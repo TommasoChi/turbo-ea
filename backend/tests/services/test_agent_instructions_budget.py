@@ -244,7 +244,8 @@ def test_translate_skill_checks_the_translators_changed_paths():
     assert "requires `git status --porcelain --untracked-files=all` to be empty" in text
     assert "git rev-parse HEAD" in text
     assert "git hash-object" not in text
-    assert "--untracked-files=all --ignored" in text
+    assert "--ignored" not in text
+    assert "files git ignores (new, edited or deleted" in text
     assert "paths, not contents" in text
     assert "outside the checkout" in text
     assert "inside `.git/`" in text
