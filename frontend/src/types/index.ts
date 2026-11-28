@@ -2884,6 +2884,14 @@ export interface PpmRollupYear {
  * `has_budget_lines` / `has_cost_lines` describe the initiative itself;
  * `by_year` is ascending with the undated entry last.
  */
+/** Cost of the initiatives beneath, per (parent Provider, effective Provider) pair. */
+export interface PpmRollupProvider {
+  parent: PmlReferenceDisplay | null;
+  provider: PmlReferenceDisplay | null;
+  actual: number;
+  invoiced: number;
+}
+
 export interface PpmRollupOut {
   descendant_count: number;
   /** The amounts are absent when withheld from the reader. */
@@ -2899,6 +2907,9 @@ export interface PpmRollupOut {
   has_budget_lines?: boolean;
   has_cost_lines?: boolean;
   by_year?: PpmRollupYear[];
+  /** Invoiced total of the initiatives beneath; absent when the amounts are withheld. */
+  total_invoiced?: number;
+  by_provider?: PpmRollupProvider[];
 }
 
 export type PpmHealthValue = "onTrack" | "atRisk" | "offTrack";
