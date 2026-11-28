@@ -1,6 +1,6 @@
 name = "frontend-dev"
 description = "Implements and tests Turbo EA frontend changes under frontend/. Uses the shared Claude agent instructions; never commits, pushes or touches GitHub."
-model = "gpt-6.1-terra"
+model = "gpt-6.1-sol"
 model_reasoning_effort = "medium"
 developer_instructions = """
 Read AGENTS.md and .claude/agents/frontend-dev.md before starting. Follow the
