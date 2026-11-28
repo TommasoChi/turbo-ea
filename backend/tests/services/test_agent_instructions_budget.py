@@ -181,8 +181,7 @@ def test_setup_agent_table_matches_agent_files():
 def test_docs_capture_refuses_base_url(tmp_path: Path):
     # A stub docker comes first on PATH: a regressed refusal would reach it and fail on 97.
     bash = shutil.which("bash")
-    if bash is None:
-        pytest.skip("bash is required to run docker-docs.sh")
+    assert bash is not None, "bash is required to run docker-docs.sh"
     called = tmp_path / "docker-called"
     stub = tmp_path / "docker"
     stub.write_text(f"#!/bin/sh\ntouch '{called.as_posix()}'\nexit 97\n", encoding="utf-8")
@@ -216,8 +215,7 @@ def test_docs_capture_refuses_base_url(tmp_path: Path):
 )
 def test_docs_stack_refuses_a_reserved_or_non_numeric_port(tmp_path: Path, var: str, value: str):
     bash = shutil.which("bash")
-    if bash is None:
-        pytest.skip("bash is required to run docker-docs.sh")
+    assert bash is not None, "bash is required to run docker-docs.sh"
     called = tmp_path / "docker-called"
     stub = tmp_path / "docker"
     stub.write_text(f"#!/bin/sh\ntouch '{called.as_posix()}'\nexit 97\n", encoding="utf-8")
