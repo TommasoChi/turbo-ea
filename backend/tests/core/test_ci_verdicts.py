@@ -43,6 +43,13 @@ def test_the_parser_reads_the_real_block():
         "backend/**",
         "scripts/dump_openapi.py",
         "scripts/guard_ratchet.py",
+        "CLAUDE.md",
+        "SETUP.md",
+        ".claude/agents/**",
+        ".claude/rules/**",
+        ".claude/skills/translate/SKILL.md",
+        ".codex/agents/**",
+        "scripts/docs/docker-docs.sh",
     ]
     assert filters["ci"] == [".github/workflows/**", "scripts/ci/**"]
     assert "!deploy/terraform/**" in filters["deploy"]
