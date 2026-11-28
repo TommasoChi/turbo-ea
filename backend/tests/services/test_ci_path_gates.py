@@ -58,6 +58,13 @@ def output_patterns(changes, output):
     [
         ("docs/api/openapi.json", "openapi-spec"),
         ("docker-compose.yml", "backend-test-unit"),
+        ("CLAUDE.md", "backend-test-unit"),
+        ("SETUP.md", "backend-test-unit"),
+        (".claude/agents/e2e-tester.md", "backend-test-unit"),
+        (".claude/rules/testing-ci.md", "backend-test-unit"),
+        (".claude/skills/translate/SKILL.md", "backend-test-unit"),
+        (".codex/agents/e2e-tester.toml", "backend-test-unit"),
+        ("scripts/docs/docker-docs.sh", "backend-test-unit"),
         (".github/workflows/ci.yml", "tooling-tests"),
         *((path, "tooling-tests") for path, _ in TOOLING_INPUTS),
     ],

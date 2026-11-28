@@ -1,6 +1,6 @@
 /**
  * The sign-in form, in a fresh context: the login page renders in place at the
- * requested URL and lands there once signed in. The run's second and last
+ * requested URL and lands there once signed in. The run's third and last
  * login — `/auth/login` is rate-limited and locks after five failures.
  */
 // The shared `test`, not @playwright/test's: its `page` fixture is what records

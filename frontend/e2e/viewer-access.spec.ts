@@ -1,10 +1,15 @@
 import { test, expect, gotoApp, VIEWER_STORAGE_STATE } from "./fixtures";
-import { t } from "./i18n";
+import { type Page } from "@playwright/test";
 
-const usersHeading = (page: import("@playwright/test").Page) =>
+import { t } from "./i18n";
+import { requireDisposableStack } from "./ppm-support";
+
+const usersHeading = (page: Page) =>
   page.getByRole("heading", { name: t("admin:users.title") });
 
 test.describe("viewer role", () => {
+  test.beforeAll(() => requireDisposableStack());
+
   test("an admin page works for the admin", async ({ page }) => {
     await gotoApp(page, "/admin/users");
     await expect(usersHeading(page)).toBeVisible();

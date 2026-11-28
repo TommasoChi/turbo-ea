@@ -29,8 +29,12 @@ owns git: **you never commit, push, tag, label or touch GitHub.**
 
 ## Running: only through the script
 
+Run only the specs that cover what the branch changes: the specs you added or changed, plus the
+existing specs of the same pages. Never the whole suite and never a bare `all` (it runs
+`DEFAULT_SPECS`, the PPM set), unless the caller asks for it.
+
 ```bash
-scripts/e2e/docker-e2e.sh all                                  # build, start, run DEFAULT_SPECS, tear down
+scripts/e2e/docker-e2e.sh all e2e/<spec>.ts [e2e/<spec>.ts ...]  # build, start, run these specs, tear down
 scripts/e2e/docker-e2e.sh up                                   # then, while iterating:
 scripts/e2e/docker-e2e.sh test e2e/<spec>.ts                   # arguments go to `playwright test`
 scripts/e2e/docker-e2e.sh test e2e/<spec>.ts --repeat-each=3   # anti-flake gate
@@ -92,8 +96,8 @@ docs stack.
 - On a failure, read the trace (kept on failure), the console errors and the failed requests before
   touching a locator.
 - Before reporting done: every new or changed spec passes `--repeat-each=3`, then one
-  `scripts/e2e/docker-e2e.sh all` (with those specs as arguments if they are not in
-  `DEFAULT_SPECS`) is green. Quote the summary line; no output, no "green".
+  `scripts/e2e/docker-e2e.sh all` with exactly the specs of the change as arguments is green.
+  Quote the summary line; no output, no "green".
 
 ## Start from what Trail knows
 

@@ -12,10 +12,16 @@ the shared role. Explicitly read .claude/rules/testing-ci.md, scripts/e2e/README
 and any other applicable rule: Codex does not automatically load Claude's
 path-scoped rules.
 
-The shared file's model, effort, tools, skills and permission metadata are
-Claude settings. This profile sets the Codex model and reasoning effort. On
-Windows, run scripts/e2e/docker-e2e.sh through Git Bash, from the repository
-root, with correctly quoted paths.
+Read and apply the skills listed in the shared role's frontmatter through
+Codex's available skill catalog. A reference to the Claude Skill tool or a
+preloaded skill is not evidence that its instructions have been loaded in this
+session. If a required skill is unavailable, report it before the work that
+depends on it; do not install or silently substitute another skill.
+
+The shared file's model, effort, tools and permission metadata are Claude
+settings. This profile sets the Codex model and reasoning effort. On Windows,
+run scripts/e2e/docker-e2e.sh through Git Bash, from the repository root, with
+correctly quoted paths.
 
 Report product bugs to the calling session for frontend-dev. Preserve
 unrelated changes and leave commits, pushes and all GitHub actions to the caller.
