@@ -292,15 +292,10 @@ class PermissionService:
             if perms.get(permission):
                 return True
 
-        from app.services.organization_cones import (
-            inherited_stakeholder_grants,
-            organization_cones_enabled,
-        )
+        from app.services.organization_cones import inherited_stakeholder_grants
 
-        if not await organization_cones_enabled(db):
-            return False
         inherited = await db.execute(inherited_stakeholder_grants(user.id, {card_id}))
-        if not any((perms or {}).get(permission) for _, _, perms, _, _ in inherited):
+        if not any((perms or {}).get(permission) is True for _, _, perms, _, _ in inherited):
             return False
         if permission == "card.view":
             return True
@@ -518,36 +513,69 @@ class PermissionService:
                 else:
                     allowed.discard(card_id)
                     pending.add(card_id)
+        return allowed | await PermissionService._card_ids_with_stakeholder_permission(
+            db, user, pending, card_permission
+        )
+
+    @staticmethod
+    async def card_ids_with_permission(
+        db: AsyncSession,
+        user: User,
+        cards: dict[UUID, tuple[str, str | None]],
+        app_permission: str,
+        card_permission: str,
+    ) -> set[UUID]:
+        """Bulk check for callers that already know the card types and subtypes."""
+        allowed = {
+            cid
+            for cid, (type_key, subtype) in cards.items()
+            if await PermissionService.has_app_permission(
+                db, user, app_permission, card_type_key=type_key, subtype=subtype
+            )
+        }
+        return allowed | await PermissionService._card_ids_with_stakeholder_permission(
+            db, user, cards.keys() - allowed, card_permission
+        )
+
+    @staticmethod
+    async def _card_ids_with_stakeholder_permission(
+        db: AsyncSession, user: User, pending: set[UUID], card_permission: str
+    ) -> set[UUID]:
         if not pending:
-            return allowed
+            return set()
         held = await db.execute(
             PermissionService.direct_stakeholder_card_roles(user.id).where(
                 Stakeholder.card_id.in_(pending)
             )
         )
         rows = ((card_id, type_key, role) for card_id, type_key, role in held)
-        async for card_id, _, perms in PermissionService.iter_stakeholder_grants(db, rows):
-            if perms.get(card_permission):
-                allowed.add(card_id)
-        from app.services.organization_cones import (
-            inherited_stakeholder_grants,
-            organization_cones_enabled,
-        )
+        allowed = {
+            card_id
+            async for card_id, _, perms in PermissionService.iter_stakeholder_grants(db, rows)
+            if perms.get(card_permission)
+        }
+        remaining = pending - allowed
+        if not remaining:
+            return allowed
 
-        if await organization_cones_enabled(db):
-            inherited = (await db.execute(inherited_stakeholder_grants(user.id, pending))).all()
-            inherited_ids = {
-                cid for cid, _, perms, _, _ in inherited if (perms or {}).get(card_permission)
-            }
-            inherited_read = {
-                cid for cid, _, perms, _, _ in inherited if (perms or {}).get("card.view")
-            }
+        from app.services.organization_cones import inherited_stakeholder_grants
+
+        inherited = (await db.execute(inherited_stakeholder_grants(user.id, remaining))).all()
+        inherited_ids = {
+            cid for cid, _, perms, _, _ in inherited if (perms or {}).get(card_permission) is True
+        }
+        if card_permission == "card.view" or not inherited_ids:
+            return allowed | inherited_ids
+        inherited_read = {
+            cid for cid, _, perms, _, _ in inherited if (perms or {}).get("card.view") is True
+        }
+        requires_read_check = inherited_ids - inherited_read
+        if requires_read_check:
             from app.services.card_read_scope import CardReadScope
 
             scope = await CardReadScope.load(db, user, include_subtype_denials=True)
-            readable = await scope.readable_card_ids(db, inherited_ids, mode="inventory")
-            allowed.update(inherited_ids & (readable | inherited_read))
-        return allowed
+            allowed.update(await scope.readable_card_ids(db, requires_read_check, mode="inventory"))
+        return allowed | (inherited_ids & inherited_read)
 
     @staticmethod
     async def can_edit_costs(db: AsyncSession, user: User, card_id: UUID) -> bool:
@@ -631,14 +659,20 @@ class PermissionService:
                     if v:
                         card_level[k] = True
 
-        inherited_roles = None
         from app.services.organization_cones import (
             inherited_stakeholder_grants,
             organization_cones_enabled,
         )
 
-        if type_key and await organization_cones_enabled(db):
-            grant_rows = (await db.execute(inherited_stakeholder_grants(user.id, {card_id}))).all()
+        grant_rows = (
+            (await db.execute(inherited_stakeholder_grants(user.id, {card_id}))).all()
+            if type_key
+            else []
+        )
+        inherited_roles: list[dict] | None = (
+            [] if grant_rows or (type_key and await organization_cones_enabled(db)) else None
+        )
+        if grant_rows and inherited_roles is not None:
             inherited = [(role, perms, holder, path) for _, role, perms, holder, path in grant_rows]
             from app.services.card_read_scope import CardReadScope, is_card_readable
 
@@ -647,7 +681,7 @@ class PermissionService:
             )
             for _, perms, _, _ in inherited:
                 for key, value in (perms or {}).items():
-                    if value and (key == "card.view" or readable):
+                    if value is True and (key == "card.view" or readable):
                         card_level[key] = True
             scope = await CardReadScope.load(db, user, include_subtype_denials=True)
             path_ids = {position for _, _, _, path in inherited for position in path}
@@ -662,21 +696,16 @@ class PermissionService:
                 if visible_ids
                 else {}
             )
-            holders = (
-                {
-                    holder.id: holder.display_name
-                    for holder in (
-                        await db.scalars(
-                            select(User).where(
-                                User.id.in_({holder_id for _, _, holder_id, _ in inherited})
-                            )
+            holders = {
+                holder.id: holder.display_name
+                for holder in (
+                    await db.scalars(
+                        select(User).where(
+                            User.id.in_({holder_id for _, _, holder_id, _ in inherited})
                         )
-                    ).all()
-                }
-                if inherited
-                else {}
-            )
-            inherited_roles = []
+                    )
+                ).all()
+            }
             for role_key in sorted({role for role, _, _, _ in inherited}):
                 choices = sorted(
                     (

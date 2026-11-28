@@ -2311,3 +2311,105 @@ async def test_relation_update_prelocks_actual_bo_targets_once_in_order(
         await db.refresh(relation)
         assert relation.source_id == ends.app.id
         assert relation.attributes == {"crudRead": True}
+
+
+@pytest.mark.parametrize("type_key", ["Organization", "Application"])
+@pytest.mark.parametrize("has_parent", [False, True])
+async def test_imported_chart_state_depends_on_the_card_type_and_resolved_parent(
+    db, env, published, type_key, has_parent
+):
+    if type_key == "Organization":
+        await create_card_type(db, key=type_key, has_hierarchy=True)
+    parent = await create_card(db, card_type=type_key, name="Parent")
+    await stage(db, env, "card", "parent", action="skip", target_id=parent.id)
+    staged = await stage(
+        db,
+        env,
+        "card",
+        "child",
+        parent_source_id="parent" if has_parent else None,
+        data={"payload": {"type": type_key, "name": "Imported"}},
+    )
+
+    await ap._apply_single_card(db, staged, env.admin)
+
+    imported = await db.get(Card, staged.target_id)
+    assert imported.parent_id == (parent.id if has_parent else None)
+    expected = "connected" if has_parent else "unconfirmed_root"
+    assert imported.organization_cone_state == (expected if type_key == "Organization" else None)
+    assert published == [
+        {
+            "type": "card.created",
+            "data": {
+                "id": str(imported.id),
+                "type": type_key,
+                "name": "Imported",
+                "source": "migration",
+                "source_type": "inmem",
+            },
+            "db": db,
+            "card_id": imported.id,
+            "user_id": env.admin.id,
+        }
+    ]
+
+
+@pytest.mark.parametrize("change", ["delete", "source", "target", "type"])
+async def test_relation_refresh_refuses_targets_changed_after_the_prelock_snapshot(
+    db, env, ends, monkeypatch, change
+):
+    relation = await create_relation(
+        db,
+        type_key="app_to_itc",
+        source_id=ends.app.id,
+        target_id=ends.server.id,
+        attributes={"note": "stored"},
+    )
+    await stage(
+        db,
+        env,
+        "relation",
+        "edge",
+        action="update",
+        target_id=relation.id,
+        data={
+            "tea_type": "app_to_itc",
+            "from_entity_id": "app",
+            "to_entity_id": "server",
+            "attributes": {"note": "incoming"},
+        },
+    )
+    lock = ap.lock_relation_endpoints
+
+    async def change_before_lock(session, card_ids):
+        result = await lock(session, card_ids)
+        if change == "delete":
+            await session.delete(relation)
+        else:
+            field = {"source": "source_id", "target": "target_id", "type": "type"}[change]
+            value = "org_app" if change == "type" else ends.other.id
+            if change == "type":
+                await create_relation_type(session, key="org_app")
+            await session.execute(
+                update(Relation)
+                .where(Relation.id == relation.id)
+                .values(**{field: value})
+                .execution_options(synchronize_session=False)
+            )
+        await session.flush()
+        return result
+
+    monkeypatch.setattr(ap, "lock_relation_endpoints", change_before_lock)
+    result = await ap._apply_relation_pass(db, env.m, env.admin)
+
+    assert result == zero(errors=1)
+    staged = await db.scalar(select(StagedRecord).where(StagedRecord.source_id == "edge"))
+    assert staged.status == "error"
+    assert staged.error_message == (
+        "target relation no longer exists"
+        if change == "delete"
+        else "Relation endpoints changed during import"
+    )
+    if change != "delete":
+        await db.refresh(relation)
+        assert relation.attributes == {"note": "stored"}

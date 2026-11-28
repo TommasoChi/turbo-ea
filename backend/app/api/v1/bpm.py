@@ -381,6 +381,22 @@ async def list_elements(
     elements = result.scalars().all()
     # A link to a card the reader may not see is shown as no link at all.
     read_scope = await CardReadScope.load(db, user)
+    read_scope = await read_scope.with_candidate_grants(
+        db,
+        (
+            card.id
+            for element in elements
+            for card in (
+                element.application,
+                element.data_object,
+                element.it_component,
+                element.business_process,
+                *element.organizations,
+            )
+            if card is not None
+        ),
+        mode="module",
+    )
 
     def _ref(card: Card | None) -> tuple[str | None, str | None]:
         if card is None or not read_scope.readable(
@@ -441,18 +457,19 @@ async def list_processes_by_organization(
     await PermissionService.require_permission(db, user, "bpm.view")
     org_id = uuid.UUID(organization_id)
 
+    read_scope = await CardReadScope.load(db, user)
     org_result = await db.execute(
         select(Card).where(
             Card.id == org_id,
             Card.type == "Organization",
             Card.status == "ACTIVE",
+            *read_scope.where(Card, mode="module"),
         )
     )
     # An Organization the reader may not see does not exist for them, and
     # neither does a process named in the answer.
-    read_scope = await CardReadScope.load(db, user)
     org = org_result.scalar_one_or_none()
-    if org is None or not read_scope.readable(org.id, org.type, mode="module", subtype=org.subtype):
+    if org is None:
         raise HTTPException(404, "Organization not found")
 
     elements_result = await db.execute(
@@ -578,14 +595,12 @@ async def update_element(
         if org_ids - await read_scope.readable_card_ids(db, org_ids, mode="module"):
             raise HTTPException(404, "Organization card not found")
         # The client was only shown the readable links; keep the hidden ones.
-        existing_orgs = await db.execute(
-            select(Card.id, Card.type)
-            .join(ProcessElementOrganization, ProcessElementOrganization.organization_id == Card.id)
-            .where(ProcessElementOrganization.element_id == elem.id)
+        existing_orgs = await db.scalars(
+            select(ProcessElementOrganization.organization_id).where(
+                ProcessElementOrganization.element_id == elem.id
+            )
         )
-        org_ids = read_scope.keep_hidden(
-            {r[0]: r[1] for r in existing_orgs.all()}, org_ids, mode="module"
-        )
+        org_ids |= await read_scope.hidden_card_ids(db, existing_orgs, mode="module")
         if org_ids:
             found = await db.execute(
                 select(Card.id).where(
@@ -633,9 +648,13 @@ async def list_message_flows(
         .where(ProcessMessageFlow.process_id == pid)
         .order_by(ProcessMessageFlow.sequence_order)
     )
+    flows = result.scalars().all()
     read_scope = await CardReadScope.load(db, user)
+    read_scope = await read_scope.with_candidate_grants(
+        db, (flow.interface.id for flow in flows if flow.interface is not None), mode="module"
+    )
     out = []
-    for f in result.scalars().all():
+    for f in flows:
         row = message_flow_to_dict(f)
         # An Interface hidden from the reader is shown as no link.
         if f.interface is not None and not read_scope.readable(

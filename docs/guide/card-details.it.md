@@ -248,6 +248,10 @@ Gli stakeholder sono persone con un **ruolo** specifico su questa card. I ruoli 
 
 Le assegnazioni degli stakeholder influenzano i **permessi**: i permessi effettivi di un utente su una card sono la combinazione del suo ruolo a livello di applicazione e di qualsiasi ruolo di stakeholder che detiene su quella card.
 
+Quando i [coni di visibilità](../admin/metamodel.md#visibility-cones) sono attivi, i responsabili ricevono anche i permessi sulle schede derivanti dalle assegnazioni stakeholder delle persone sotto di loro nella gerarchia Organization. La scheda **Stakeholder** mostra i ruoli ereditati in sola lettura. Se la fonte è visibile, mostra il percorso della posizione e il titolare. **Le mie schede**, le attività personali e le notifiche restano legate alle assegnazioni dirette.
+
+Un permesso ereditato di visualizzazione può aprire una scheda il cui tipo nega Visualizza. Per usare un permesso ereditato di modifica, il responsabile deve anche poter vedere la scheda. Continuano ad applicarsi i permessi per costi, licenze e singoli moduli.
+
 Solo Admin può modificare le schede Organization e le relative assegnazioni di stakeholder. Quando crea una posizione Organization, Admin può selezionare un **Responsabile** o lasciarla vacante per assegnarlo in seguito. Gli altri utenti con accesso in lettura possono vedere la scheda e le sue assegnazioni.
 
 

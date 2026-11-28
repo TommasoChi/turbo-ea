@@ -145,7 +145,17 @@ Une relation marquée obligatoire sur le type de fiche s'applique à toutes les 
 
 Définissez des rôles personnalisés pour ce type (par ex. « Responsable Applicatif », « Responsable Technique »). Chaque rôle porte des **permissions au niveau de la fiche** qui sont combinées avec le rôle au niveau de l'application de l'utilisateur lors de l'accès à une fiche. Voir [Utilisateurs et rôles](users.md) pour plus de détails sur le modèle de permissions.
 
-Pour **Organization**, seul Admin peut modifier l’organigramme ou attribuer ses rôles de partie prenante. Dans l’onglet **Rôles de parties prenantes**, Admin peut marquer les rôles admissibles comme rôles de poste. Le rôle intégré **Responsable** est marqué par défaut. Admin peut désactiver cette option, qui reste enregistrée après un redémarrage. **Observateur** ne peut pas occuper un poste. Cette version enregistre le paramètre, tandis que les cônes de visibilité restent désactivés.
+Pour **Organization**, seul Admin peut modifier l’organigramme ou attribuer ses rôles de partie prenante. Dans l’onglet **Rôles de parties prenantes**, Admin peut marquer les rôles admissibles comme rôles de poste. Le rôle intégré **Responsable** est marqué par défaut. Admin peut désactiver cette option, qui reste enregistrée après un redémarrage. **Observateur** ne peut pas occuper un poste.
+
+##### Cônes de visibilité { #visibility-cones }
+
+Les cônes de visibilité sont désactivés dans tout espace de travail. Pour les activer, ouvrez **Admin → Métamodèle → Organization → Parties prenantes**. Vérifiez les liens **Parent** et les personnes affectées à chaque poste. Examinez les postes racines affichés et confirmez ceux qui doivent figurer au sommet de l’organigramme. Rattachez explicitement une branche orpheline à un parent actif.
+
+Pour rattacher une branche, envoyez `PATCH /api/v1/cards/{id}` en tant qu’Admin avec l’identifiant de l’Organization active comme `parent_id` et `reattach_organization_branch: true`. Utilisez l’identifiant de la racine de la branche dans le chemin.
+
+Sélectionnez **Activer les cônes de visibilité** et confirmez votre vérification. Chaque responsable reçoit les permissions sur les fiches des titulaires actifs situés sous son poste, y compris à plusieurs niveaux. Un poste vacant relie toujours les branches inférieures. Les racines non confirmées et les branches orphelines restent exclues de l’héritage, tandis que les branches valides restent actives.
+
+Désactivez l’option pour retirer les accès hérités tout en conservant l’organigramme et les affectations. L’import d’un espace de travail conserve l’option de destination. Après un import, examinez les nouveaux postes racines dans la destination.
 
 Chaque rôle possède une **clé** (l'identifiant stocké sur les fiches, utilisé par les colonnes d'import/export `stakeholder:<clé_du_rôle>`) et un **libellé** (ce que voient les utilisateurs). La clé suit la même convention que toute autre clé du métamodèle — uniquement des lettres et des chiffres, commençant par une lettre, 3 à 50 caractères, par convention en camelCase comme `businessArchitect`. Elle est renseignée automatiquement à partir du libellé, vous avez donc rarement besoin d'en saisir une.
 
@@ -193,11 +203,11 @@ Quelques règles à connaître :
 
 Refuser **Voir** masque entièrement le type au rôle. Pour ses utilisateurs, les fiches de ce type n'existent pas : elles sont absentes de l'inventaire, de la recherche, des décomptes et des exports, des relations et de la hiérarchie des autres fiches, de chaque rapport, graphique, graphe de dépendances et tableau de bord, ainsi que des listes du BPM, du PML, de la GRC, des décisions, des diagrammes et de TurboLens. Ouvrir une telle fiche depuis un lien affiche **introuvable** plutôt qu'**accès refusé**, si bien que la page ne révèle même pas que la fiche existe.
 
-- **Autoriser Voir fonctionne dans l'autre sens.** Un rôle qui ne peut pas du tout parcourir l'inventaire peut se voir autoriser **Voir** sur un type ; ses utilisateurs voient alors les fiches de ce type, et de ce type seulement.
+- **Autoriser Voir donne accès à l’inventaire.** Une autorisation Voir sur un type permet à ses utilisateurs de parcourir ce type. Des droits de consultation directs ou hérités peuvent aussi afficher des fiches précises d’autres types.
 - **Hériter se lit de deux façons pour Voir.** Dans l'inventaire, sur les pages de fiche, dans la recherche et dans les exports, *hériter* suit l'autorisation **Voir** du rôle à l'échelle du paysage. Dans les modules dotés de leur propre autorisation — rapports, BPM, PML, risques, décisions, diagrammes, TurboLens —, seul un **Refuser** explicite masque quoi que ce soit : un rôle qui peut lire les rapports sans pouvoir parcourir l'inventaire conserve donc ses rapports.
-- **Un refus de Voir verrouille les autres actions.** Un rôle qui ne peut pas voir un type ne peut pas non plus créer, modifier, archiver ni supprimer ses fiches. Les autres cellules de la ligne affichent une icône de cadenas et conservent leurs valeurs enregistrées, qui s'appliquent de nouveau dès que **Voir** n'est plus refusé.
-- **Les parties prenantes conservent leurs fiches.** Une personne affectée à une fiche par un rôle de partie prenante qui accorde la consultation voit toujours cette fiche — et elle seule — même si son rôle applicatif ne peut pas voir le type de la fiche.
-- **Un refus de Voir sur Initiative s'applique aussi au PML.** L'autorisation PML ne fait pas réapparaître les initiatives masquées ; le rôle ne voit que celles dont il est partie prenante.
+- **Un refus de Voir verrouille les autres cellules.** Dans l’onglet **Autorisations**, les cellules **Créer**, **Modifier**, **Archiver** et **Supprimer** affichent une icône de cadenas. Leurs valeurs enregistrées s’appliquent de nouveau lorsque le rôle applicatif peut voir le type.
+- **Les droits de consultation par fiche restent applicables.** Un rôle direct de partie prenante ou un cône de visibilité activé peut rendre une fiche visible malgré un refus de consultation. L’accès à l’inventaire exige toujours la permission globale de consultation de l’utilisateur ou une autorisation de consultation sur au moins un type.
+- **Un refus de Voir sur Initiative s’applique aussi au PML.** La permission PML seule laisse ces initiatives masquées. Un droit de consultation approprié au niveau de la fiche peut afficher une initiative particulière.
 - **Les liens invisibles sont conservés.** Lorsqu'une personne modifie les fiches liées à une décision, à un diagramme ou à une étape de processus, les liens vers des fiches qu'elle ne peut pas voir restent en place.
 - **L'Architecture IA a besoin de tout le paysage.** L'Architecture IA de TurboLens raisonne sur l'ensemble des fiches ; elle est donc indisponible pour tout rôle auquel un type de fiche, quel qu'il soit, est masqué.
 

@@ -245,6 +245,10 @@ Interessenter er personer med en specifik **rolle** på dette kort. De tilgænge
 
 Interessenttildelinger påvirker **tilladelser**: en brugers effektive tilladelser på et kort er kombinationen af deres app-niveau-rolle og enhver interessentrolle, de har på det kort.
 
+Når [synlighedskegler](../admin/metamodel.md#visibility-cones) er aktiveret, får ledere også korttilladelser fra interessenttildelingerne for personer under dem i Organization-hierarkiet. Fanen **Interessenter** viser arvede roller skrivebeskyttet. Når kilden er synlig, vises positionens sti og indehaver. **Mine kort**, personlig aktivitet og underretninger er fortsat knyttet til direkte tildelinger.
+
+En arvet visningstilladelse kan åbne et kort, hvis type afviser visning. En leder skal også kunne se kortet for at bruge en arvet redigeringstilladelse. Tilladelser til omkostninger, licenser og særskilte moduler gælder stadig.
+
 Kun Admin kan ændre Organization-kort og deres interessenttilknytninger. Når Admin opretter en Organization-position, kan vedkommende vælge en **Responsible** eller lade positionen stå ubesat til senere tildeling. Andre brugere med læseadgang kan se kortet og dets tilknytninger.
 
 

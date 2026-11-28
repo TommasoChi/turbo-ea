@@ -4,10 +4,9 @@ A card type can deny (or allow) a role **View** through its per-role override
 map (``card_types.role_permissions``, the Permissions tab in Admin → Metamodel).
 A card of a type the role may not read does not exist for that user: it is left
 out of every list, count, report, relation, graph and linked-card chip. The one
-exception is a card on which the user holds a stakeholder role whose definition
-grants ``card.view`` — a type deny removes the *landscape-wide* grant, never the
-authority someone holds on one specific card (the same rule the four write
-overrides follow).
+exception is a card for which a direct or inherited stakeholder role grants
+``card.view``. A type deny removes the *landscape-wide* grant and specific-card
+viewing grants still apply.
 
 Two modes, because two kinds of surface read cards:
 
@@ -37,10 +36,10 @@ Rules for callers:
   ``inventory.view``; module mode everywhere else.
 - Filter relation edges on **both** ends, and give a paired ``count`` query
   the same clause as its item query.
-- A write that replaces a whole set of links from client input
-  (ADR/diagram card links, BPM organisation links) merges back the links the
-  caller cannot see with ``keep_hidden`` — the client only ever saw the
-  filtered set, so "what it sent" is not "what it wants removed".
+- Before calling ``readable`` for loaded rows, supply inherited evidence with
+  ``with_candidate_grants``. SQL callers get the current grants in the predicate.
+- A write that replaces a set of links merges back the existing links the
+  caller cannot see. Use ``hidden_card_ids`` for persisted card references.
 - System and derived writes (calculations, data-quality rescoring, archive
   cascades, uniqueness checks) never go through a scope: they are not reads on
   anyone's behalf.
@@ -50,13 +49,14 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from typing import Literal
 
 from fastapi import HTTPException
 from sqlalchemy import UUID, ColumnElement, and_, case, cast, exists, false, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
+from sqlalchemy.sql import Select
 
 from app.core.permissions import VIEW_PERMISSION, resolve_cell
 from app.models.card import Card
@@ -92,6 +92,20 @@ class CardReadScope:
     # serves both modes). Empty on the fast path.
     stakeholder_card_ids: frozenset[uuid.UUID]
     subtype_denials: tuple[tuple[str, frozenset[str]], ...] = ()
+    # SQL uses this identity without materializing a manager's whole cone.
+    # Synchronous callers enrich only their bounded candidates explicitly.
+    subject_id: uuid.UUID | None = None
+    inherited_candidate_ids: frozenset[uuid.UUID] = _EMPTY
+    _inherited_card_ids: Select[tuple[uuid.UUID]] | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
+
+    def __post_init__(self) -> None:
+        if self.subject_id is not None and not self.is_unrestricted(mode="inventory"):
+            from app.services.organization_cones import inherited_readable_card_ids
+
+            membership = inherited_readable_card_ids(self.subject_id).cte()
+            object.__setattr__(self, "_inherited_card_ids", select(membership.c.card_id))
 
     # ── Construction ──────────────────────────────────────────────────────
 
@@ -163,6 +177,7 @@ class CardReadScope:
             allowed_types=frozenset(allowed),
             stakeholder_card_ids=stakeholder_ids,
             subtype_denials=tuple(subtype_denials.items()),
+            subject_id=user.id if include_stakeholders else None,
         )
 
     # ── Questions ─────────────────────────────────────────────────────────
@@ -217,7 +232,7 @@ class CardReadScope:
                 card_id = uuid.UUID(card_id)
             except ValueError:
                 return False
-        return card_id in self.stakeholder_card_ids
+        return card_id in self.stakeholder_card_ids or card_id in self.inherited_candidate_ids
 
     def _subtype_clause(self, card) -> ColumnElement[bool]:
         return and_(
@@ -246,7 +261,9 @@ class CardReadScope:
         if self.subtype_denials:
             type_ok = and_(type_ok, self._subtype_clause(card))
         if self.stakeholder_card_ids:
-            return or_(type_ok, card.id.in_(self.stakeholder_card_ids))
+            type_ok = or_(type_ok, card.id.in_(self.stakeholder_card_ids))
+        if self._inherited_card_ids is not None:
+            type_ok = or_(type_ok, card.id.in_(self._inherited_card_ids))
         return type_ok
 
     def ref_clause(self, type_expr, id_expr, *, mode: ReadMode) -> ColumnElement[bool] | None:
@@ -285,6 +302,17 @@ class CardReadScope:
         branches = [type_expr.is_(None), type_ok]
         if self.stakeholder_card_ids:
             branches.append(id_expr.in_([str(i) for i in self.stakeholder_card_ids]))
+        if self._inherited_card_ids is not None:
+            # PostgreSQL may reorder boolean predicates: protect the cast itself.
+            referenced_id = cast(case((id_expr.op("~*")(_CANONICAL_UUID), id_expr)), UUID)
+            referenced_card = aliased(Card)
+            branches.append(
+                exists().where(
+                    referenced_card.id == referenced_id,
+                    referenced_card.type == type_expr,
+                    referenced_card.id.in_(self._inherited_card_ids),
+                )
+            )
         return or_(*branches)
 
     def where(self, card, *, mode: ReadMode) -> tuple[ColumnElement[bool], ...]:
@@ -311,6 +339,20 @@ class CardReadScope:
         )
         return set(rows.scalars())
 
+    async def with_candidate_grants(
+        self, db: AsyncSession, ids: Iterable[uuid.UUID], *, mode: ReadMode
+    ) -> CardReadScope:
+        """Enrich synchronous checks with only these candidates' inherited grants."""
+        if self.subject_id is None or self.is_unrestricted(mode=mode):
+            return self
+        candidates = {card_id for card_id in ids if card_id is not None}
+        if not candidates:
+            return replace(self, inherited_candidate_ids=_EMPTY)
+        from app.services.organization_cones import inherited_readable_card_ids
+
+        inherited = await db.scalars(inherited_readable_card_ids(self.subject_id, candidates))
+        return replace(self, inherited_candidate_ids=frozenset(inherited))
+
     async def hidden_card_ids(
         self, db: AsyncSession, ids: Iterable[uuid.UUID], *, mode: ReadMode
     ) -> set[uuid.UUID]:
@@ -321,14 +363,13 @@ class CardReadScope:
         was never shown" rule needs: a dangling link may still be cleared.
         """
         id_set = {i for i in ids if i is not None}
-        if not id_set or self.is_unrestricted(mode=mode):
+        if not id_set:
             return set()
-        rows = await db.execute(select(Card.id, Card.type, Card.subtype).where(Card.id.in_(id_set)))
-        return {
-            cid
-            for cid, ctype, subtype in rows
-            if not self.readable(cid, ctype, mode=mode, subtype=subtype)
-        }
+        predicate = self.clause(Card, mode=mode)
+        if predicate is None:
+            return set()
+        rows = await db.scalars(select(Card.id).where(Card.id.in_(id_set), ~predicate))
+        return set(rows)
 
     def keep_hidden(
         self,
@@ -407,11 +448,14 @@ def event_read_filters(read_scope: CardReadScope) -> tuple[ColumnElement[bool], 
     filters: list[ColumnElement[bool]] = [
         or_(Event.card_id.is_(None), Event.card_id.in_(select(event_card.id).where(card_ok)))
     ]
-    refs = [("type", "id"), ("peer_type", "peer_id")]
-    if read_scope.subtype_denials:
-        # A deleted card clears the event's FK. A relation event can still
-        # name it through the stored source/target even when its peer is visible.
-        refs.extend([("source_type", "source_id"), ("target_type", "target_id")])
+    # Deleting an endpoint clears Event.card_id. Its type and identity still
+    # appear in the relation payload even when the other endpoint is readable.
+    refs = [
+        ("type", "id"),
+        ("peer_type", "peer_id"),
+        ("source_type", "source_id"),
+        ("target_type", "target_id"),
+    ]
     for type_key, id_key in refs:
         clause = read_scope.ref_clause(
             Event.data[type_key].astext, Event.data[id_key].astext, mode="module"

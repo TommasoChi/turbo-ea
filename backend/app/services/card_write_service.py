@@ -953,6 +953,27 @@ async def update_card(
     # update (defensive: CardUpdate no longer carries it, but drop any stray).
     updates = dict(updates)
     updates.pop("reference", None)
+    confirm_root = updates.pop("confirm_organization_root", False)
+    if confirm_root:
+        if "parent_id" in updates or updates.get("reattach_organization_branch"):
+            raise HTTPException(400, "Root confirmation cannot change Parent or reattach a branch")
+        persisted = await db.scalar(
+            select(Card)
+            .where(Card.id == card.id)
+            .with_for_update()
+            .execution_options(populate_existing=True)
+        )
+        if persisted is None:
+            raise HTTPException(404, "Card not found")
+        require_organization_admin_role(actor.effective_role, "Organization")
+        if (
+            persisted.type != "Organization"
+            or persisted.status != "ACTIVE"
+            or persisted.parent_id is not None
+            or persisted.organization_cone_state not in ("unconfirmed_root", "connected")
+        ):
+            raise HTTPException(400, "Confirmation requires an active Organization root")
+        updates["organization_cone_state"] = "connected"
     if "lifecycle_stage" in updates:
         from app.services.lifecycle_stages import validate_stage
 

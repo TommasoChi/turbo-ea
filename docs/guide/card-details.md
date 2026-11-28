@@ -247,6 +247,10 @@ Stakeholders are people with a specific **role** on this card. The available rol
 
 Stakeholder assignments affect **permissions**: a user's effective permissions on a card are the combination of their app-level role and any stakeholder roles they hold on that card.
 
+When [visibility cones](../admin/metamodel.md#visibility-cones) are enabled, managers also receive card permissions from stakeholder assignments held by the people below them in the Organization hierarchy. The **Stakeholders** tab shows inherited roles as read-only. Where the source is visible, it shows the position path and holder. Viewing a card through a cone leaves **My Cards**, personal activity and notifications tied to direct assignments.
+
+An inherited viewing grant can open a card whose type denies View. An inherited edit grant requires the manager to be able to see the card. Cost and licensing permissions and any separate module permissions still apply.
+
 Only Admin can change Organization cards and their stakeholder assignments. When creating an Organization position, Admin can select a **Responsible** or leave the position vacant for later assignment. Other users with read access can view the card and its assignments.
 
 Where a role has a **colour** set in the metamodel, its group is marked with it, so you can pick out an owner from an observer at a glance.

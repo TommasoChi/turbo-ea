@@ -141,3 +141,72 @@ async def test_survey_writes_only_the_active_peer_set_it_authorized(db, monkeypa
     assert restored
     assert changed is False
     assert not (await db.scalars(select(Relation).where(Relation.type == "survey_snapshot"))).all()
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+async def test_archive_forwards_suspension_context_and_preview_mode(db, monkeypatch, dry_run):
+    from app.models.event import Event
+    from app.services import card_write_service
+
+    await create_card_type(db, key="Organization", has_hierarchy=True)
+    actor = await create_user(db)
+    parent = await create_card(db, card_type="Organization", name="Archive parent")
+    child = await create_card(
+        db, card_type="Organization", name="Archived child", parent_id=parent.id, status="ARCHIVED"
+    )
+    parent.organization_cone_state = child.organization_cone_state = "connected"
+    await db.flush()
+    calls = []
+    original = card_lifecycle.suspend_organization_children
+
+    async def suspend(session, primary, children, user_id, *, dry_run=False):
+        calls.append((session, primary, children, user_id, dry_run))
+        await original(session, primary, children, user_id, dry_run=dry_run)
+
+    monkeypatch.setattr(card_lifecycle, "suspend_organization_children", suspend)
+    await card_write_service.archive_card_set(
+        db,
+        card_write_service.WriteActor.from_user(actor),
+        parent,
+        child_strategy=None,
+        descendants=[],
+        related_card_ids=[],
+        full_affected=[],
+        direct_children=[child],
+        dry_run=dry_run,
+    )
+    assert calls == [(db, parent, [child], actor.id, dry_run)]
+    await db.flush()
+    await db.refresh(child)
+    assert child.organization_cone_state == "orphaned"
+    assert child.updated_by == actor.id
+    events = (await db.scalars(select(Event).where(Event.card_id == child.id))).all()
+    if dry_run:
+        assert events == []
+    else:
+        assert len(events) == 1
+        assert events[0].event_type == "card.updated"
+        assert events[0].user_id == actor.id
+        assert events[0].data == {
+            "id": str(child.id),
+            "changes": {"organization_cone_state": {"old": "connected", "new": "orphaned"}},
+        }
+
+
+@pytest.mark.parametrize("role", ["admin", "member"])
+async def test_relation_chart_boundary_reads_actual_endpoint_types(db, role):
+    from app.services.card_write_service import WriteActor, require_relation_organization_admin
+
+    await create_card_type(db, key="Application")
+    await create_card_type(db, key="Organization")
+    actor = await create_user(db, role=role)
+    app = await create_card(db, name="App endpoint")
+    organization = await create_card(db, card_type="Organization", name="Org endpoint")
+    write_actor = WriteActor.from_user(actor)
+    await require_relation_organization_admin(db, write_actor, [app.id])
+    if role == "admin":
+        await require_relation_organization_admin(db, write_actor, [organization.id])
+    else:
+        with pytest.raises(HTTPException) as error:
+            await require_relation_organization_admin(db, write_actor, [app.id, organization.id])
+        assert error.value.status_code == 403

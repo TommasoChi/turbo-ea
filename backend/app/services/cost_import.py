@@ -212,12 +212,7 @@ async def plan_import(
         .scalars()
         .all()
     )
-    plan.cards = {
-        card.id: card
-        for card in cards
-        if card.type in card_costs.COST_ITEM_TYPES
-        and scope.readable(card.id, card.type, subtype=card.subtype, mode="module")
-    }
+    plan.cards = {card.id: card for card in cards if card.type in card_costs.COST_ITEM_TYPES}
     allowed = await PermissionService.card_ids_with_cost_edit_access(db, user, plan.cards)
     editable = {cid: cid in allowed for cid in plan.cards}
     if for_apply:
@@ -239,15 +234,16 @@ async def plan_import(
             plan.cards.pop(cid, None)
             editable.pop(cid, None)
         scope = await CardReadScope.load(db, user)
+        readable = await scope.readable_card_ids(db, (card.id for card in locked), mode="module")
         for card in locked:
-            if card.type not in card_costs.COST_ITEM_TYPES or not scope.readable(
-                card.id, card.type, subtype=card.subtype, mode="module"
-            ):
+            if card.type not in card_costs.COST_ITEM_TYPES or card.id not in readable:
                 plan.cards.pop(card.id, None)
                 editable.pop(card.id, None)
             else:
                 plan.cards[card.id] = card
-                editable[card.id] = await PermissionService.can_edit_costs(db, user, card.id)
+        locked_ids = {card.id for card in locked if card.id in plan.cards}
+        allowed = await PermissionService.card_ids_with_cost_edit_access(db, user, locked_ids)
+        editable.update({cid: cid in allowed for cid in locked_ids})
     catalogue = await card_costs.archived_keys(db)
     start = await get_fiscal_year_start(db)
     current = current_fiscal_year(start)

@@ -4,20 +4,31 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy import and_, func, or_, select
-from sqlalchemy.dialects.postgresql import array
+from sqlalchemy import and_, exists, func, literal, or_, select
+from sqlalchemy.dialects.postgresql import JSONB, array
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from app.models.app_settings import AppSettings
 from app.models.card import Card
 from app.models.stakeholder import Stakeholder
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.models.user import User
 
+ORGANIZATION_CONES_SETTING = "organizationVisibilityCones"
+
+
+def _organization_cones_enabled():
+    """Read activation in the same statement and snapshot as inherited grants."""
+    return exists().where(
+        AppSettings.id == "default",
+        AppSettings.organization_visibility_cones.is_(True),
+    )
+
 
 async def organization_cones_enabled(db: AsyncSession) -> bool:
-    """Phase 2 cannot activate inheritance in deployed requests."""
-    return False
+    """Read the current workspace switch without process or identity-map caching."""
+    return bool(await db.scalar(select(_organization_cones_enabled())))
 
 
 def valid_organization_positions():
@@ -30,7 +41,7 @@ def valid_organization_positions():
             root.organization_cone_state == "connected",
             root.parent_id.is_(None),
         )
-        .cte("valid_positions", recursive=True)
+        .cte(recursive=True)
     )
     child = aliased(Card)
     valid = valid.union(
@@ -62,14 +73,17 @@ def organization_subordinate_positions(user_id: UUID):
             definition.is_archived.is_(False),
             definition.is_position_role.is_(True),
             holder.is_active.is_(True),
-            or_(holder.access_expires_at.is_(None), holder.access_expires_at >= func.now()),
+            or_(
+                holder.access_expires_at.is_(None),
+                holder.access_expires_at >= func.statement_timestamp(),
+            ),
         )
-        .cte("position_holders")
+        .cte()
     )
     descendants = (
         select(positions.c.position_id.label("id"), array([positions.c.position_id]).label("path"))
         .where(positions.c.holder_id == user_id)
-        .cte("position_descendants", recursive=True)
+        .cte(recursive=True)
     )
     descendant = aliased(Card)
     descendants = descendants.union_all(
@@ -107,10 +121,10 @@ async def organization_path_is_orphaned(db: AsyncSession, card: Card) -> bool:
     return False
 
 
-def inherited_stakeholder_grants(user_id: UUID, candidate_ids: set[UUID]):
-    """Current inherited role grants for only the requested target cards."""
+def inherited_stakeholder_grants(user_id: UUID, candidate_ids: set[UUID] | None = None):
+    """Current inherited role grants, optionally bounded to target cards."""
     sources = organization_subordinate_positions(user_id).subquery()
-    return (
+    query = (
         select(
             Stakeholder.card_id,
             Stakeholder.role,
@@ -126,7 +140,20 @@ def inherited_stakeholder_grants(user_id: UUID, candidate_ids: set[UUID]):
             (StakeholderRoleDefinition.card_type_key == Card.type)
             & (StakeholderRoleDefinition.key == Stakeholder.role),
         )
+        .where(_organization_cones_enabled(), StakeholderRoleDefinition.is_archived.is_(False))
+    )
+    if candidate_ids is not None:
+        query = query.where(Stakeholder.card_id.in_(candidate_ids))
+    return query
+
+
+def inherited_readable_card_ids(user_id: UUID, candidate_ids: set[UUID] | None = None):
+    """Relational inherited visibility, gated by the current exact workspace flag."""
+    grants = inherited_stakeholder_grants(user_id, candidate_ids).subquery()
+    return (
+        select(grants.c.card_id)
         .where(
-            Stakeholder.card_id.in_(candidate_ids), StakeholderRoleDefinition.is_archived.is_(False)
+            grants.c.permissions["card.view"] == literal(True, type_=JSONB),
         )
+        .distinct()
     )

@@ -146,7 +146,17 @@ Definer brugerdefinerede roller for denne type (f.eks. "Application Owner", "Tec
 
 Hver rolle har en **nøgle** (den identifikator der gemmes på kort, og som bruges af `stakeholder:<rollenøgle>`-import/eksportkolonnerne) og en **etiket** (det brugerne ser). Nøglen følger samme konvention som enhver anden metamodelnøgle — kun bogstaver og cifre, begyndende med et bogstav, 3–50 tegn, efter konvention camelCase som `businessArchitect`. Den udfyldes automatisk ud fra etiketten, så du sjældent selv skal skrive en.
 
-For **Organization** kan kun Admin ændre organisationsdiagrammet eller tildele dets interessentroller. På fanen **Interessentroller** kan Admin markere egnede roller som positionsroller. Den indbyggede rolle **Responsible** er markeret som standard. Admin kan slå markeringen fra, og indstillingen bevares efter genstart. **Observer** kan ikke bestride en position. Denne version gemmer indstillingen, mens synlighedskeglerne fortsat er slået fra.
+For **Organization** kan kun Admin ændre organisationsdiagrammet eller tildele dets interessentroller. På fanen **Interessentroller** kan Admin markere egnede roller som positionsroller. Den indbyggede rolle **Responsible** er markeret som standard. Admin kan slå markeringen fra, og indstillingen bevares efter genstart. **Observer** kan ikke bestride en position.
+
+##### Synlighedskegler { #visibility-cones }
+
+Synlighedskegler er som udgangspunkt slået fra i alle arbejdsområder. For at slå dem til skal du åbne **Admin → Metamodel → Organization → Interessenter**. Kontrollér **Parent**-forbindelserne og personerne på hver position. Gennemgå de viste toppositioner, og bekræft dem, der skal være øverst i organisationsdiagrammet. Tilknyt en forældreløs gren udtrykkeligt til en aktiv overordnet position.
+
+For at tilknytte en gren igen skal du som Admin sende `PATCH /api/v1/cards/{id}` med den aktive Organizations ID som `parent_id` og `reattach_organization_branch: true`. Brug grenens rod-ID i stien.
+
+Vælg **Aktivér synlighedskegler**, og bekræft gennemgangen. Hver leder får korttilladelserne fra aktive personer på underliggende positioner, også over flere niveauer. Ubesatte positioner forbinder stadig grenene nedenunder. Ubekræftede rødder og forældreløse grene indgår ikke i arven, mens gyldige grene fortsat virker.
+
+Slå kontakten fra for at fjerne arvet adgang og bevare diagrammet og rolletildelingerne. Import af arbejdsområde bevarer indstillingen i destinationen. Gennemgå nye toppositioner i destinationen efter import.
 
 Giv en rolle en **beskrivelse** for at angive, hvad den betyder i din organisation – hvad en *Kontraktejer* underskriver, hvad en *Teknisk ejer* står til ansvar for. Brugerne ser den som et infoikon ved siden af rollen på et korts fane **Interessenter**, under rollens navn i rollevælgeren, som et værktøjstip på rollens kolonneoverskrift i Lageret, i **Mine roller** på dashboardet og i interessentoversigten. Beskrivelsen oversættes pr. sprog ligesom etiketten: hvert aktiveret sprog har sit eget beskrivelsesfelt under **Oversættelser** i rolleeditoren, og typens **oversættelsesdialog** viser den også. Et sprog, der står tomt, falder tilbage til den engelske beskrivelse. De indbyggede roller (**Ansvarlig**, **Observatør**, de to applikationsejere, **IT-projektleder** og **Procesejer**) leveres med en beskrivelse på alle sprog, som du kan redigere eller rydde som enhver anden, og knappen **Gem** i skuffens header gemmer også en rolle, du redigerer under denne fane.
 
@@ -192,11 +202,11 @@ Nogle regler er værd at kende:
 
 At nægte **Vis** skjuler typen helt for rollen. For rollens brugere findes kort af den type ikke: de er udeladt af lageret, søgning, optællinger og eksporter, af relationerne og hierarkiet på andre kort og af alle rapporter, grafer, afhængighedsgrafer og dashboards samt af listerne i BPM, PML, GRC, beslutninger, diagrammer og TurboLens. Åbnes et sådant kort fra et link, vises **ikke fundet** i stedet for **adgang nægtet**, så siden ikke engang afslører, at kortet findes.
 
-- **At tillade Vis virker den modsatte vej.** En rolle, der slet ikke må gennemse lageret, kan få tilladt **Vis** på én type; dens brugere ser så kortene af den type og kun den type.
+- **Tilladt visning giver en rolle adgang til inventaret.** Tilladt visning på én type lader rollens brugere gennemse den type. Direkte eller arvede visningstilladelser kan også vise bestemte kort af andre typer.
 - **Arv læses på to måder for Vis.** I lageret, på kortsider, i søgning og i eksporter følger *arv* rollens landskabsdækkende **Vis**-tilladelse. I moduler, der har deres egen tilladelse — rapporter, BPM, PML, risici, beslutninger, diagrammer, TurboLens — skjuler kun et udtrykkeligt **Nægt** noget, så en rolle, der må læse rapporter, men ikke gennemse lageret, beholder sine rapporter.
-- **Et nej til Vis låser de øvrige handlinger.** En rolle, der ikke må se en type, kan heller ikke oprette, redigere, arkivere eller slette dens kort. Rækkens øvrige celler viser et låseikon og bevarer deres gemte værdier, som gælder igen, så snart **Vis** ikke længere er nægtet.
-- **Interessenter beholder deres kort.** En person, der er tildelt et kort gennem en interessentrolle, som giver adgang til at se det, ser stadig det kort — og kun det — selv når vedkommendes applikationsrolle ikke må se typen.
-- **Et nej til Vis på Initiativ gælder også i PML.** PML-tilladelsen bringer ikke skjulte initiativer tilbage; rollen ser kun dem, den er interessent på.
+- **Et nej til Vis låser de øvrige celler.** På fanen **Tilladelser** viser cellerne **Opret**, **Rediger**, **Arkiver** og **Slet** et låseikon. Deres gemte værdier gælder igen, når applikationsrollen kan se typen.
+- **Visningstilladelser på kort gælder stadig.** En direkte interessentrolle eller en aktiveret synlighedskegle kan vise et bestemt kort på trods af afvist visning. Adgang til inventaret kræver fortsat brugerens egen globale visningstilladelse eller tilladt visning på mindst én type.
+- **Nægtet visning af Initiative gælder også i PML.** PML-tilladelsen alene lader disse initiativer forblive skjult. En passende visningstilladelse på kortniveau kan vise et enkelt initiativ.
 - **Links, du ikke kan se, bevares.** Når nogen redigerer de kort, der er knyttet til en beslutning, et diagram eller et procestrin, bliver links til kort, som vedkommende ikke kan se, liggende.
 - **Architecture AI kræver hele landskabet.** TurboLens' Architecture AI ræsonnerer over alle kort, så den er ikke tilgængelig for en rolle, der har blot én korttype skjult.
 

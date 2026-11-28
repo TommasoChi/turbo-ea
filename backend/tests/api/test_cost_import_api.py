@@ -385,8 +385,10 @@ async def test_apply_reloads_scope_after_lock(client, env, monkeypatch):
         def __getattr__(self, name):
             return getattr(self.scope, name)
 
-        def readable(self, *args, **kwargs):
-            return False
+        async def readable_card_ids(self, db, ids, *, mode):
+            assert set(ids) == {env["card"].id}
+            assert mode == "module"
+            return set()
 
     async def changed_scope(cls, db, user, **kwargs):
         nonlocal calls

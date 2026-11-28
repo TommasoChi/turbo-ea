@@ -144,7 +144,17 @@ Eine am Kartentyp als Pflicht markierte Beziehung gilt für jede Karte dieses Ty
 
 Definieren Sie benutzerdefinierte Rollen für diesen Typ (z.B. «Anwendungseigner», «Technischer Eigner»). Jede Rolle hat **kartenebene Berechtigungen**, die beim Zugriff auf eine Karte mit der anwendungsweiten Rolle des Benutzers kombiniert werden. Siehe [Benutzer & Rollen](users.md) für mehr zum Berechtigungsmodell.
 
-Für **Organization** kann nur Admin das Organigramm ändern oder Stakeholder-Rollen zuweisen. Im Tab **Stakeholder-Rollen** kann Admin geeignete Rollen als Positionsrollen markieren. Die integrierte Rolle **Verantwortlicher** ist standardmäßig markiert. Admin kann die Markierung entfernen; die Einstellung bleibt nach einem Neustart erhalten. **Beobachter** kann keine Position innehaben. In dieser Version wird die Einstellung gespeichert, während Sichtbarkeitskegel deaktiviert bleiben.
+Für **Organization** kann nur Admin das Organigramm ändern oder Stakeholder-Rollen zuweisen. Im Tab **Stakeholder-Rollen** kann Admin geeignete Rollen als Positionsrollen markieren. Die integrierte Rolle **Verantwortlicher** ist standardmäßig markiert. Admin kann die Markierung entfernen; die Einstellung bleibt nach einem Neustart erhalten. **Beobachter** kann keine Position innehaben.
+
+##### Sichtbarkeitskegel { #visibility-cones }
+
+Sichtbarkeitskegel sind in jedem Arbeitsbereich zunächst ausgeschaltet. Öffnen Sie zum Aktivieren **Admin → Metamodell → Organization → Stakeholder**. Prüfen Sie die **Parent**-Verknüpfungen und die zugewiesenen Personen. Bestätigen Sie die angezeigten Positionen, die an der Spitze des Organigramms stehen sollen. Verbinden Sie einen verwaisten Zweig ausdrücklich mit einem aktiven übergeordneten Element.
+
+Um einen Zweig wieder zu verbinden, senden Sie als Admin `PATCH /api/v1/cards/{id}` mit der ID der aktiven Organization als `parent_id` und `reattach_organization_branch: true`. Verwenden Sie im Pfad die ID der Zweigwurzel.
+
+Wählen Sie **Sichtbarkeitskegel aktivieren** und bestätigen Sie die Prüfung. Jede Führungskraft erhält die Kartenberechtigungen der aktiven Positionsinhaber unter ihr, auch über mehrere Ebenen. Unbesetzte Positionen verbinden die darunterliegenden Zweige weiterhin. Unbestätigte Wurzeln und verwaiste Zweige bleiben von der Vererbung ausgeschlossen; gültige Zweige funktionieren weiterhin.
+
+Schalten Sie den Schalter aus, um geerbten Zugriff zu entziehen und das Organigramm sowie seine Rollenzuweisungen zu behalten. Ein Arbeitsbereichsimport behält die Einstellung des Ziels bei. Prüfen Sie danach neue oberste Positionen im Ziel.
 
 Jede Rolle hat einen **Schlüssel** (die auf Karten gespeicherte Kennung, die auch von den `stakeholder:<Rollenschlüssel>`-Import-/Exportspalten verwendet wird) und eine **Bezeichnung** (was Benutzer sehen). Der Schlüssel folgt derselben Konvention wie jeder andere Metamodell-Schlüssel — nur Buchstaben und Ziffern, beginnend mit einem Buchstaben, 3–50 Zeichen, üblicherweise camelCase wie `businessArchitect`. Er wird automatisch aus der Bezeichnung abgeleitet, sodass Sie ihn selten selbst eingeben müssen.
 
@@ -192,11 +202,11 @@ Einige Regeln sind wichtig:
 
 Wird **Anzeigen** verweigert, ist der Typ für die Rolle vollständig ausgeblendet. Für ihre Benutzer existieren Karten dieses Typs nicht: Sie fehlen im Inventar, in der Suche, in Zählungen und Exporten, in den Beziehungen und der Hierarchie anderer Karten, in allen Berichten, Grafiken, Abhängigkeitsgraphen und Dashboards sowie in den Listen von BPM, PML, GRC, Entscheidungen, Diagrammen und TurboLens. Wird eine solche Karte über einen Link geöffnet, erscheint **nicht gefunden** statt **Zugriff verweigert**, sodass die Seite nicht einmal verrät, dass die Karte existiert.
 
-- **Anzeigen zu erlauben wirkt in die andere Richtung.** Einer Rolle, die das Inventar überhaupt nicht durchsuchen darf, kann **Anzeigen** für einen einzelnen Typ erlaubt werden; ihre Benutzer sehen dann die Karten dieses Typs, und zwar nur dieses Typs.
+- **Eine Ansichtserlaubnis ermöglicht den Inventarzugang.** Eine Ansichtserlaubnis für einen Typ lässt dessen Benutzer diesen Typ im Inventar durchsuchen. Direkte oder geerbte Anzeigerechte können außerdem einzelne Karten anderer Typen sichtbar machen.
 - **Erben hat bei Anzeigen zwei Bedeutungen.** Im Inventar, auf Kartenseiten, in der Suche und in Exporten folgt *Erben* der systemweiten Berechtigung **Anzeigen** der Rolle. In Modulen mit eigener Berechtigung — Berichte, BPM, PML, Risiken, Entscheidungen, Diagramme, TurboLens — blendet nur ein ausdrückliches **Verweigern** etwas aus, sodass eine Rolle, die Berichte lesen, aber das Inventar nicht durchsuchen darf, ihre Berichte behält.
-- **Ein verweigertes Anzeigen sperrt die übrigen Aktionen.** Eine Rolle, die einen Typ nicht sehen darf, kann dessen Karten auch nicht erstellen, bearbeiten, archivieren oder löschen. Die übrigen Zellen der Zeile zeigen ein Schlosssymbol und behalten ihre gespeicherten Werte, die wieder gelten, sobald **Anzeigen** nicht mehr verweigert wird.
-- **Stakeholder behalten ihre Karten.** Wer einer Karte über eine Stakeholder-Rolle zugewiesen ist, die das Anzeigen gewährt, sieht diese Karte weiterhin — und nur diese —, auch wenn die eigene Anwendungsrolle ihren Typ nicht anzeigen darf.
-- **Ein verweigertes Anzeigen für Initiativen gilt auch in PML.** Die PML-Berechtigung holt ausgeblendete Initiativen nicht zurück; die Rolle sieht nur diejenigen, bei denen sie Stakeholder ist.
+- **Eine Ansichtsverweigerung sperrt die übrigen Zellen.** Auf der Registerkarte **Berechtigungen** zeigen die Zellen **Erstellen**, **Bearbeiten**, **Archivieren** und **Löschen** ein Schlosssymbol. Ihre gespeicherten Werte gelten wieder, sobald die Anwendungsrolle den Typ anzeigen darf.
+- **Anzeigerechte auf Kartenebene gelten weiterhin.** Eine direkte Stakeholder-Rolle oder ein aktivierter Sichtbarkeitskegel kann eine einzelne Karte trotz verweigerter Ansicht sichtbar machen. Für den Inventarzugang braucht der Benutzer ein eigenes globales Anzeigerecht oder eine Ansichtserlaubnis für mindestens einen Typ.
+- **Eine Ansichtsverweigerung für Initiative gilt auch für PML.** Die PML-Berechtigung allein lässt diese Initiativen verborgen. Ein passendes Anzeigerecht auf Kartenebene kann eine einzelne Initiative sichtbar machen.
 - **Nicht sichtbare Verknüpfungen bleiben erhalten.** Bearbeitet jemand die Karten, die mit einer Entscheidung, einem Diagramm oder einem Prozessschritt verknüpft sind, bleiben Verknüpfungen zu Karten, die diese Person nicht sehen kann, bestehen.
 - **Die Architektur-KI braucht die gesamte Landschaft.** Die Architektur-KI von TurboLens bezieht jede Karte in ihre Überlegungen ein und steht deshalb keiner Rolle zur Verfügung, vor der auch nur ein Kartentyp ausgeblendet ist.
 

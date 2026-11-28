@@ -42,6 +42,353 @@ from tests.conftest import (
 MODES = ("inventory", "module")
 
 
+@pytest.fixture
+async def cone_world(db):
+    from types import SimpleNamespace
+
+    from app.models.app_settings import AppSettings
+
+    settings = AppSettings(id="default", organization_visibility_cones=True)
+    db.add(settings)
+    await create_role(db, key="cone_reader", permissions={"inventory.view": True})
+    await create_card_type(db, key="Organization")
+    await create_card_type(
+        db, key="ConeSecret", role_permissions={"cone_reader": {"inventory.view": False}}
+    )
+    await create_card_type(
+        db,
+        key="ConeScoped",
+        role_permissions={
+            "cone_reader": {"inventory.view": {"value": False, "subtypes": ["hidden"]}}
+        },
+    )
+    position_role = await create_stakeholder_role_def(
+        db, card_type_key="Organization", key="position", permissions={}
+    )
+    position_role.is_position_role = True
+    for key, permissions, archived in (
+        ("reader", {"card.view": True}, False),
+        ("editor", {"card.edit": True}, False),
+        ("retired", {"card.view": True}, True),
+    ):
+        for card_type in ("ConeSecret", "ConeScoped"):
+            await create_stakeholder_role_def(
+                db, card_type_key=card_type, key=key, permissions=permissions, is_archived=archived
+            )
+    manager = await create_user(db, role="cone_reader")
+    report = await create_user(db, role="cone_reader")
+    peer = await create_user(db, role="cone_reader")
+    root = await create_card(db, card_type="Organization", name="Manager")
+    vacant = await create_card(db, card_type="Organization", name="Vacant", parent_id=root.id)
+    child = await create_card(db, card_type="Organization", name="Report", parent_id=vacant.id)
+    peer_position = await create_card(db, card_type="Organization", name="Peer")
+    for position in (root, vacant, child, peer_position):
+        position.organization_cone_state = "connected"
+    for position, holder in ((root, manager), (child, report), (peer_position, peer)):
+        db.add(Stakeholder(card_id=position.id, user_id=holder.id, role="position"))
+    cards = {}
+    for name, card_type, holder, role in (
+        ("inherited", "ConeSecret", report, "reader"),
+        ("subtype", "ConeScoped", report, "reader"),
+        ("direct", "ConeSecret", manager, "reader"),
+        ("write_only", "ConeSecret", report, "editor"),
+        ("retired", "ConeSecret", report, "retired"),
+        ("peer", "ConeSecret", peer, "reader"),
+        ("hidden", "ConeSecret", None, None),
+    ):
+        card = await create_card(db, card_type=card_type, name=name, subtype="hidden")
+        cards[name] = card
+        if holder:
+            db.add(Stakeholder(card_id=card.id, user_id=holder.id, role=role))
+    await db.flush()
+    return SimpleNamespace(
+        manager=manager,
+        report=report,
+        peer=peer,
+        root=root,
+        child=child,
+        vacant=vacant,
+        settings=settings,
+        cards=cards,
+    )
+
+
+@pytest.mark.parametrize("mode", MODES)
+@pytest.mark.parametrize("enabled", [False, True])
+async def test_cone_sql_python_point_and_reference_answers_agree(db, cone_world, mode, enabled):
+    from sqlalchemy import literal
+
+    w = cone_world
+    w.settings.organization_visibility_cones = enabled
+    await db.flush()
+    scope = await CardReadScope.load(db, w.manager)
+    ids = {card.id for card in w.cards.values()}
+    expected = {w.cards["direct"].id}
+    if enabled:
+        expected |= {w.cards["inherited"].id, w.cards["subtype"].id}
+    found = set(
+        await db.scalars(select(Card.id).where(Card.id.in_(ids), *scope.where(Card, mode=mode)))
+    )
+    assert found == expected
+    assert await scope.readable_card_ids(db, ids, mode=mode) == expected
+    assert await scope.hidden_card_ids(db, ids, mode=mode) == ids - expected
+    bounded = await scope.with_candidate_grants(db, ids, mode=mode)
+    for card in w.cards.values():
+        assert bounded.readable(card.id, card.type, mode=mode, subtype=card.subtype) is (
+            card.id in expected
+        )
+        assert await is_card_readable(db, w.manager, card.id, mode=mode) is (card.id in expected)
+        reference = scope.ref_clause(literal(card.type), literal(str(card.id)), mode=mode)
+        assert await db.scalar(select(literal(True)).where(reference)) is (
+            True if card.id in expected else None
+        )
+    target = w.cards["inherited"]
+    for value in ("not-a-uuid", "", None, "a" * 36):
+        clause = scope.ref_clause(literal("ConeSecret"), literal(value, String), mode=mode)
+        assert await db.scalar(select(literal(True)).where(clause)) is None
+    mismatch = scope.ref_clause(literal("ConeScoped"), literal(str(target.id)), mode=mode)
+    assert await db.scalar(select(literal(True)).where(mismatch)) is None
+    no_reference = scope.ref_clause(literal(None, String), literal(None, String), mode=mode)
+    assert await db.scalar(select(literal(True)).where(no_reference)) is True
+    application_only = await CardReadScope.load(db, w.manager, include_stakeholders=False)
+    assert not set(
+        await db.scalars(
+            select(Card.id).where(Card.id.in_(ids), *application_only.where(Card, mode=mode))
+        )
+    )
+
+
+async def test_two_cone_subjects_can_share_one_sql_statement(db, cone_world):
+    from sqlalchemy import literal, union_all
+
+    w = cone_world
+    manager_scope = await CardReadScope.load(db, w.manager)
+    peer_scope = await CardReadScope.load(db, w.peer)
+    ids = {card.id for card in w.cards.values()}
+    query = union_all(
+        select(literal("manager"), Card.id).where(
+            Card.id.in_(ids), *manager_scope.where(Card, mode="inventory")
+        ),
+        select(literal("peer"), Card.id).where(
+            Card.id.in_(ids), *peer_scope.where(Card, mode="inventory")
+        ),
+    )
+    assert set(await db.execute(query)) == {
+        ("manager", w.cards["inherited"].id),
+        ("manager", w.cards["subtype"].id),
+        ("manager", w.cards["direct"].id),
+        ("peer", w.cards["peer"].id),
+    }
+
+
+async def test_relation_events_keep_both_endpoint_types_scoped_after_card_deletion(db, cone_world):
+    from app.models.event import Event
+    from app.services.card_read_scope import event_read_filters
+    from app.services.card_write_service import _emit_relation_events
+    from tests.conftest import create_relation, create_relation_type
+
+    hidden = cone_world.cards["hidden"]
+    direct = cone_world.cards["direct"]
+    inherited = cone_world.cards["inherited"]
+    await create_relation_type(
+        db, key="cone_links", source_type_key="ConeSecret", target_type_key="ConeSecret"
+    )
+    visible = await create_relation(
+        db, type_key="cone_links", source_id=direct.id, target_id=inherited.id
+    )
+    hidden_relation = await create_relation(
+        db, type_key="cone_links", source_id=hidden.id, target_id=inherited.id
+    )
+    visible_id = str(visible.id)
+    hidden_id = str(hidden_relation.id)
+    for relation, source in ((visible, direct), (hidden_relation, hidden)):
+        await _emit_relation_events(
+            db,
+            event_type="relation.created",
+            rel=relation,
+            source_card=source,
+            target_card=inherited,
+            actor_id=None,
+        )
+    await db.flush()
+    await db.delete(hidden)
+    await db.flush()
+
+    event_ids = (Event.data["id"].astext, Event.data["direction"].astext)
+    query = select(*event_ids).where(Event.data["id"].astext.in_((visible_id, hidden_id)))
+    stored = set((await db.execute(query.where(Event.card_id.is_(None)))).all())
+    assert (hidden_id, "outgoing") in stored
+
+    scope = await CardReadScope.load(db, cone_world.manager, include_subtype_denials=False)
+    assert scope.subtype_denials == ()
+    actual = set((await db.execute(query.where(*event_read_filters(scope)))).all())
+    assert actual == {(visible_id, "outgoing"), (visible_id, "incoming")}
+
+
+@pytest.mark.parametrize("include_subtype_denials", [False, True])
+async def test_event_predicates_share_one_recursive_membership_tree(
+    db, cone_world, include_subtype_denials
+):
+    import re
+
+    from sqlalchemy.dialects import postgresql
+
+    from app.models.event import Event
+    from app.services.card_read_scope import event_read_filters
+
+    scope = await CardReadScope.load(
+        db, cone_world.manager, include_subtype_denials=include_subtype_denials
+    )
+    query = select(Event.id).where(*event_read_filters(scope))
+    sql = str(query.compile(dialect=postgresql.dialect()))
+    assert len(re.findall(r"\b\w+\(id\) AS\s*\(", sql)) == 1
+    assert len(re.findall(r"\b\w+\(id, path\) AS\s*\(", sql)) == 1
+
+
+@pytest.mark.parametrize("mode", MODES)
+async def test_empty_candidate_enrichment_clears_previous_grants_without_sql(db, cone_world, mode):
+    from sqlalchemy import event
+
+    inherited = cone_world.cards["inherited"]
+    direct = cone_world.cards["direct"]
+    scope = await CardReadScope.load(db, cone_world.manager)
+    enriched = await scope.with_candidate_grants(db, [inherited.id], mode=mode)
+    assert enriched.readable(inherited.id, inherited.type, mode=mode)
+    cone_world.settings.organization_visibility_cones = False
+    await db.flush()
+    statements = []
+    engine = db.sync_session.get_bind()
+
+    def record(_connection, _cursor, statement, _parameters, _context, _many):
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        cleared = await enriched.with_candidate_grants(db, [], mode=mode)
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    assert statements == []
+    assert cleared.inherited_candidate_ids == frozenset()
+    assert not cleared.readable(inherited.id, inherited.type, mode=mode)
+    assert cleared.readable(direct.id, direct.type, mode=mode)
+
+
+async def test_prefetched_grants_never_become_direct_sql_evidence(db, cone_world):
+    from sqlalchemy import literal
+
+    w = cone_world
+    inherited = w.cards["inherited"]
+    direct = w.cards["direct"]
+    scope = await CardReadScope.load(db, w.manager)
+    enriched = await scope.with_candidate_grants(db, [inherited.id], mode="inventory")
+    assert enriched.readable(inherited.id, inherited.type, mode="inventory")
+    assert inherited.id not in enriched.stakeholder_card_ids
+    mismatched = enriched.ref_clause(
+        literal("ConeScoped"), literal(str(inherited.id)), mode="inventory"
+    )
+    assert await db.scalar(select(literal(True)).where(mismatched)) is None
+
+    w.settings.organization_visibility_cones = False
+    await db.flush()
+    ids = {inherited.id, direct.id}
+    assert set(
+        await db.scalars(
+            select(Card.id).where(Card.id.in_(ids), *enriched.where(Card, mode="inventory"))
+        )
+    ) == {direct.id}
+    reference = enriched.ref_clause(
+        literal(inherited.type), literal(str(inherited.id)), mode="inventory"
+    )
+    assert await db.scalar(select(literal(True)).where(reference)) is None
+    refreshed = await enriched.with_candidate_grants(db, ids, mode="inventory")
+    assert not refreshed.readable(inherited.id, inherited.type, mode="inventory")
+    assert refreshed.readable(direct.id, direct.type, mode="inventory")
+
+
+@pytest.mark.parametrize("value", ["true", 1, [True], {"value": True}])
+async def test_malformed_legacy_inherited_grants_fail_closed_everywhere(db, cone_world, value):
+    w = cone_world
+    await create_stakeholder_role_def(
+        db,
+        card_type_key="ConeSecret",
+        key="malformed",
+        permissions={"card.view": value, "card.edit": value, "card.view_costs": value},
+    )
+    target = w.cards["hidden"]
+    db.add(Stakeholder(card_id=target.id, user_id=w.report.id, role="malformed"))
+    await db.flush()
+    scope = await CardReadScope.load(db, w.manager)
+    assert await scope.readable_card_ids(db, [target.id], mode="inventory") == set()
+    assert not await is_card_readable(db, w.manager, target.id, mode="inventory")
+    assert not await PermissionService.has_card_permission(db, w.manager, target.id, "card.edit")
+    assert await PermissionService.card_ids_with_cost_access(db, w.manager, [target.id]) == set()
+    result = await PermissionService.get_effective_card_permissions(db, w.manager, target.id)
+    assert result["card_level"] == {}
+    assert result["effective"]["can_view"] is False
+    assert result["effective"]["can_edit"] is False
+
+
+async def test_candidate_enrichment_stays_bounded_when_the_subtree_grows(db, cone_world):
+    from sqlalchemy import event
+
+    w = cone_world
+    scope = await CardReadScope.load(db, w.manager)
+    target = w.cards["inherited"]
+    measured = []
+    engine = db.sync_session.get_bind()
+
+    def record(_connection, _cursor, statement, parameters, _context, _many):
+        measured.append((statement, len(parameters)))
+
+    async def measure():
+        measured.clear()
+        event.listen(engine, "before_cursor_execute", record)
+        try:
+            bounded = await scope.with_candidate_grants(db, [target.id], mode="inventory")
+        finally:
+            event.remove(engine, "before_cursor_execute", record)
+        assert bounded.readable(target.id, target.type, mode="inventory", subtype=target.subtype)
+        assert not bounded.readable(
+            w.cards["subtype"].id, "ConeScoped", mode="inventory", subtype="hidden"
+        )
+        assert len(measured) == 1
+        return measured[0][1]
+
+    small_parameters = await measure()
+    for index in range(12):
+        card = await create_card(db, card_type="ConeSecret", name=f"Extra {index}")
+        db.add(Stakeholder(card_id=card.id, user_id=w.report.id, role="reader"))
+    await db.flush()
+    assert await measure() == small_parameters
+    assert target.id not in scope.stakeholder_card_ids
+
+
+@pytest.mark.parametrize("mode", MODES)
+async def test_unrestricted_scope_does_no_cone_work(db, cone_world, mode):
+    from sqlalchemy import event
+
+    await create_role(db, key="unrestricted", permissions={"inventory.view": True})
+    user = await create_user(db, role="unrestricted")
+    await CardReadScope.load(db, user)
+    statements = []
+    engine = db.sync_session.get_bind()
+
+    def record(_connection, _cursor, statement, _parameters, _context, _many):
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", record)
+    try:
+        scope = await CardReadScope.load(db, user)
+        assert scope.clause(Card, mode=mode) is None
+        assert (
+            await scope.with_candidate_grants(db, [cone_world.cards["inherited"].id], mode=mode)
+            is scope
+        )
+    finally:
+        event.remove(engine, "before_cursor_execute", record)
+    assert statements == []
+
+
 async def _set_cells(db, type_key: str, overrides: dict) -> None:
     ct = (await db.execute(select(CardType).where(CardType.key == type_key))).scalar_one()
     ct.role_permissions = overrides

@@ -25,6 +25,7 @@ from tests.conftest import (
     create_card_type,
     create_relation,
     create_relation_type,
+    create_role,
     create_stakeholder_role_def,
     create_user,
 )
@@ -47,6 +48,80 @@ async def test_member_cannot_apply_stakeholder_answer_to_organization(db):
     with pytest.raises(HTTPException) as exc:
         await sa.apply_response(db, survey, response, card, actor, can_edit_costs=False)
     assert exc.value.status_code == 403
+
+
+@pytest.mark.parametrize("provided_actor", [False, True])
+async def test_relation_apply_preserves_module_scope_and_actor_context(
+    db, monkeypatch, provided_actor
+):
+    from app.services import card_write_service
+
+    await create_role(db, key="survey_editor", permissions={"surveys.manage": True})
+    actor = await create_user(db, role="survey_editor", display_name="Survey Editor")
+    await create_card_type(db, key="Application")
+    await create_card_type(db, key="ITComponent")
+    await create_relation_type(
+        db, key="survey_module_peer", source_type_key="Application", target_type_key="ITComponent"
+    )
+    card = await create_card(db, name="Survey card")
+    peer = await create_card(db, card_type="ITComponent", name="Module peer")
+    seen = []
+    original = card_write_service.require_relation_organization_admin
+
+    async def check(session, write_actor, card_ids):
+        seen.append((write_actor, set(card_ids)))
+        await original(session, write_actor, card_ids)
+
+    monkeypatch.setattr(card_write_service, "require_relation_organization_admin", check)
+    changed = await sa.apply_relation_change(
+        db,
+        card,
+        {"relation_type_key": "survey_module_peer", "direction": "outgoing"},
+        [{"id": str(peer.id)}],
+        actor.id,
+        actor=actor if provided_actor else None,
+    )
+    assert changed is True
+    assert seen == [(WriteActor.from_user(actor), {card.id, peer.id})]
+    relation = await db.scalar(select(Relation).where(Relation.type == "survey_module_peer"))
+    assert (relation.source_id, relation.target_id) == (card.id, peer.id)
+    events = (await db.scalars(select(Event).where(Event.event_type == "relation.created"))).all()
+    assert {event.card_id for event in events} == {card.id, peer.id}
+    assert all(event.user_id == actor.id for event in events)
+
+
+async def test_relation_response_keeps_an_earlier_change_when_a_later_answer_is_unchanged(db):
+    await create_role(db, key="admin", permissions={"*": True})
+    actor = await create_user(db)
+    await create_card_type(db, key="Application")
+    await create_card_type(db, key="ITComponent")
+    fields = [
+        {"key": key, "kind": "relation", "relation_type_key": key, "direction": "outgoing"}
+        for key in ("survey_first", "survey_second")
+    ]
+    for field in fields:
+        await create_relation_type(
+            db, key=field["key"], source_type_key="Application", target_type_key="ITComponent"
+        )
+    card = await create_card(db, name="Survey card")
+    peer = await create_card(db, card_type="ITComponent", name="Chosen peer")
+    survey = SimpleNamespace(id=uuid.uuid4(), name="Sequential answers", fields=fields)
+    response = SimpleNamespace(
+        id=uuid.uuid4(),
+        user_id=actor.id,
+        responses={
+            "survey_first": {"new_value": [{"id": str(peer.id)}]},
+            "survey_second": {"new_value": []},
+        },
+    )
+    assert await sa.apply_response(db, survey, response, card, actor, can_edit_costs=False) is True
+    relations = (await db.scalars(select(Relation))).all()
+    assert [(row.type, row.source_id, row.target_id) for row in relations] == [
+        ("survey_first", card.id, peer.id)
+    ]
+    events = (await db.scalars(select(Event).where(Event.event_type == "relation.created"))).all()
+    assert {event.card_id for event in events} == {card.id, peer.id}
+    assert all(event.user_id == actor.id for event in events)
 
 
 class TestFieldKinds:

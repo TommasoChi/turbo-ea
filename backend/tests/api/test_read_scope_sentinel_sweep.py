@@ -25,18 +25,24 @@ for the restricted reader.
 from __future__ import annotations
 
 import re
+from uuid import UUID
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
 from app.core.permissions import ALL_APP_PERMISSION_KEYS
+from app.models.app_settings import AppSettings
 from app.models.card_cost import CardCost
 from app.models.card_type import CardType
+from app.models.notification import Notification
+from app.models.stakeholder import Stakeholder
 from app.models.turbolens import TurboLensVendorAnalysis
+from app.models.user_favorite import UserFavorite
 from app.services.fiscal_year import current_fiscal_year
 from app.services.permission_service import PermissionService
 from tests.conftest import (
     auth_headers,
+    create_card,
     create_card_type,
     create_relation_type,
     create_role,
@@ -382,6 +388,77 @@ async def test_the_sweep_is_not_vacuous(app, client, db, world):
     # The hidden Provider shows in the cost routes (the item's name, the filter's options).
     for path in ("/api/v1/cards/{card_id}/costs", "/api/v1/reports/cost-filter-options"):
         assert SENTINEL in bodies[path], path
+
+
+async def test_cone_exposes_nested_references_to_manager_and_keeps_personal_feed_direct(
+    app, client, db, world
+):
+    await create_card_type(db, key="Organization", has_hierarchy=True)
+    position_role = await create_stakeholder_role_def(
+        db, card_type_key="Organization", key="responsible", permissions={}
+    )
+    position_role.is_position_role = True
+    root = await create_card(db, card_type="Organization", name="Root")
+    branch = await create_card(db, card_type="Organization", name="Report", parent_id=root.id)
+    root.organization_cone_state = branch.organization_cone_state = "connected"
+    report = await create_user(db, role="restricted")
+    peer = await create_user(db, role="restricted")
+    manager = world["reader"]
+    sentinel = UUID(world["sentinel_id"])
+    await db.execute(
+        delete(UserFavorite).where(
+            UserFavorite.user_id == manager.id, UserFavorite.card_id == sentinel
+        )
+    )
+    db.add_all(
+        [
+            Stakeholder(card_id=root.id, user_id=manager.id, role="responsible"),
+            Stakeholder(card_id=branch.id, user_id=report.id, role="responsible"),
+            Stakeholder(card_id=sentinel, user_id=report.id, role="responsible"),
+        ]
+    )
+    settings = await db.get(AppSettings, "default")
+    if settings is None:
+        settings = AppSettings(id="default")
+        db.add(settings)
+    settings.organization_visibility_cones = True
+    await db.commit()
+
+    bodies, errors = await _sweep(app, client, db, peer, world["ids"])
+    leaks = [path for path, body in bodies.items() if SENTINEL in body or str(sentinel) in body]
+    assert not errors, errors
+    assert not leaks, leaks
+
+    headers = auth_headers(manager)
+    for path in (
+        "/api/v1/todos",
+        f"/api/v1/adr/{world['ids']['adr_id']}/history/{world['ids']['entry_id']}",
+    ):
+        response = await client.get(path, headers=headers)
+        assert response.status_code == 200, response.text
+        assert SENTINEL in response.text and str(sentinel) in response.text, path
+    feed = await client.get("/api/v1/events/my-cards", headers=headers)
+    assert feed.status_code == 200, feed.text
+    assert str(sentinel) not in feed.text
+    report_feed = await client.get("/api/v1/events/my-cards", headers=auth_headers(report))
+    assert report_feed.status_code == 200, report_feed.text
+    assert str(sentinel) in report_feed.text
+    assignments = await client.get(f"/api/v1/cards/{sentinel}/stakeholders", headers=headers)
+    assert assignments.status_code == 200, assignments.text
+    assert [row["user_id"] for row in assignments.json()] == [str(report.id)]
+
+    new_comment = await client.post(
+        f"/api/v1/cards/{sentinel}/comments",
+        json={"content": "Direct subscribers only"},
+        headers=auth_headers(world["admin"]),
+    )
+    assert new_comment.status_code in (200, 201), new_comment.text
+    recipients = await db.scalars(
+        select(Notification.user_id).where(
+            Notification.card_id == sentinel, Notification.type == "comment_added"
+        )
+    )
+    assert recipients.all() == [report.id]
 
 
 async def test_a_saved_version_reads_the_mention_restricted(client, world):

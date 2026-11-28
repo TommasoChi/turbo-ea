@@ -82,6 +82,7 @@ from app.services.card_resolver import CardResolver
 from app.services.card_write_service import lock_bo_relation_writes
 from app.services.email_backends.runtime import apply_email_settings_to_runtime
 from app.services.licensing_migration import LICENSING_TYPES, MODEL_KEY, without_model_field
+from app.services.organization_cones import ORGANIZATION_CONES_SETTING
 from app.services.principle_service import ensure_principle_references
 from app.services.relation_orientation import oriented
 from app.services.workspace_io import exporter as exp
@@ -2053,9 +2054,8 @@ async def _apply_settings(
     if "general_settings" in incoming and isinstance(incoming["general_settings"], dict):
         general = dict(row_obj.general_settings or {})
         clean_general, _ = strip_secrets(incoming["general_settings"], None)
-        clean_general = {
-            k: v for k, v in clean_general.items() if k not in (excluded_general_keys or set())
-        }
+        excluded_keys = {ORGANIZATION_CONES_SETTING, *(excluded_general_keys or set())}
+        clean_general = {k: v for k, v in clean_general.items() if k not in excluded_keys}
         merged = _merge_settings(general, clean_general, GENERAL_SECRET_PATHS)
         if "pml.timeline" in clean_general:
             merged["pml.timeline"] = clean_general["pml.timeline"]

@@ -13,7 +13,9 @@ import uuid
 
 import pytest
 from fastapi import HTTPException
+from sqlalchemy import select
 
+from app.models.event import Event
 from app.services import card_write_service as svc
 from app.services.card_write_service import WriteActor
 from app.services.event_bus import request_impersonation
@@ -50,6 +52,114 @@ async def env(db):
 
 def detail_of(exc: pytest.ExceptionInfo) -> tuple[int, object]:
     return exc.value.status_code, exc.value.detail
+
+
+@pytest.mark.parametrize("card_type", ["Organization", "Application"])
+async def test_create_sets_chart_state_only_for_organization(db, card_type):
+    await create_card_type(db, key=card_type)
+    user = await create_user(db)
+    card = await svc.create_card(
+        db, WriteActor.from_user(user), type_key=card_type, name="New card"
+    )
+    await db.flush()
+    await db.refresh(card)
+    assert card.organization_cone_state == ("connected" if card_type == "Organization" else None)
+
+
+@pytest.mark.parametrize("role", ["member", None])
+async def test_shared_writers_refuse_organization_before_mutating_it(db, role):
+    await create_card_type(db, key="Organization")
+    user = await create_user(db)
+    card = await create_card(db, card_type="Organization", name="Original")
+    actor = WriteActor(user_id=user.id, display_name=user.display_name, effective_role=role)
+    with pytest.raises(HTTPException) as created:
+        await svc.create_card(db, actor, type_key="Organization", name="Forbidden")
+    assert detail_of(created) == (403, "Not enough permissions")
+    with pytest.raises(HTTPException) as updated:
+        await svc.update_card(db, actor, card, {"name": "Forbidden"})
+    assert detail_of(updated) == (403, "Not enough permissions")
+    assert card.name == "Original"
+    assert (await db.scalars(select(Event).where(Event.card_id == card.id))).all() == []
+
+
+@pytest.mark.parametrize("parent_value", [None, "same", "other"])
+async def test_ordinary_position_move_retains_inherited_suspension(db, parent_value):
+    await create_card_type(db, key="Organization", has_hierarchy=True)
+    user = await create_user(db)
+    root = await create_card(db, card_type="Organization", name="Root")
+    suspended = await create_card(db, card_type="Organization", name="Suspended", parent_id=root.id)
+    child = await create_card(db, card_type="Organization", name="Child", parent_id=suspended.id)
+    root.organization_cone_state = child.organization_cone_state = "connected"
+    suspended.organization_cone_state = "orphaned"
+    await db.flush()
+    target = (
+        suspended.id if parent_value == "same" else root.id if parent_value == "other" else None
+    )
+    assert await svc.update_card(
+        db, WriteActor.from_user(user), child, {"parent_id": str(target) if target else None}
+    )
+    await db.flush()
+    await db.refresh(child)
+    assert child.parent_id == target
+    assert child.organization_cone_state == "orphaned"
+    events = (await db.scalars(select(Event).where(Event.card_id == child.id))).all()
+    assert any(
+        event.user_id == user.id
+        and event.data.get("changes", {}).get("organization_cone_state")
+        == {"old": "connected", "new": "orphaned"}
+        for event in events
+    )
+
+
+@pytest.mark.parametrize(
+    "card_type,parent_value", [("Application", "parent"), ("Organization", None)]
+)
+async def test_explicit_reattachment_requires_organization_and_a_parent(
+    db, card_type, parent_value
+):
+    await create_card_type(db, key=card_type, has_hierarchy=True)
+    user = await create_user(db)
+    parent = await create_card(db, card_type=card_type, name="Parent")
+    card = await create_card(db, card_type=card_type, name="Child")
+    with pytest.raises(HTTPException) as error:
+        await svc.update_card(
+            db,
+            WriteActor.from_user(user),
+            card,
+            {
+                "parent_id": str(parent.id) if parent_value else None,
+                "reattach_organization_branch": True,
+            },
+        )
+    assert detail_of(error) == (400, "Reattachment requires an Organization parent")
+    assert card.parent_id is None
+
+
+async def test_explicit_reattachment_restores_a_valid_position_and_records_it(db):
+    await create_card_type(db, key="Organization", has_hierarchy=True)
+    user = await create_user(db)
+    parent = await create_card(db, card_type="Organization", name="Eligible root")
+    child = await create_card(db, card_type="Organization", name="Suspended position")
+    parent.organization_cone_state = "connected"
+    child.organization_cone_state = "orphaned"
+    await db.flush()
+    assert await svc.update_card(
+        db,
+        WriteActor.from_user(user),
+        child,
+        {"parent_id": str(parent.id), "reattach_organization_branch": True},
+    )
+    await db.flush()
+    await db.refresh(child)
+    assert child.parent_id == parent.id
+    assert child.organization_cone_state == "connected"
+    events = (await db.scalars(select(Event).where(Event.card_id == child.id))).all()
+    assert any(
+        event.user_id == user.id
+        and event.data.get("changes", {}).get("organization_cone_state")
+        == {"old": "orphaned", "new": "connected"}
+        for event in events
+    )
 
 
 # ── constants and the actor ─────────────────────────────────────────────────

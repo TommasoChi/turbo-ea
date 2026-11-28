@@ -626,21 +626,13 @@ def _tag_groups(
 @dataclass(frozen=True)
 class _CardCheck:
     """What the write paths check the picks against: ``cards`` the picked
-    cards as ``{id: type key}``, ``read_scope`` the writer's, and
+    cards as ``{id: type key}``, ``readable`` the ones in the writer's scope, and
     ``trusted`` the ids exempt from the scope check (the picks a shared view
     already held when a collaborator edits it)."""
 
     cards: Mapping[uuid.UUID, str]
-    read_scope: CardReadScope
+    readable: set[uuid.UUID]
     trusted: frozenset[uuid.UUID]
-
-
-def _pick_readable(card_id: uuid.UUID, type_key: str, check: _CardCheck) -> bool:
-    """Whether the writer's scope reads the pick ``card_id`` (of ``type_key``)
-    in inventory mode — the mode of the inventory the view opens on
-    (``test_a_pick_needs_inventory_not_module_reading``)."""
-    # pragma: no mutate block, CardReadScope reads every mode but "module" as inventory
-    return check.read_scope.readable(card_id, type_key, mode="inventory")
 
 
 def _card_ids(where: CardWhere | None, type_key: str, check: _CardCheck | None) -> list[uuid.UUID]:
@@ -662,7 +654,7 @@ def _card_ids(where: CardWhere | None, type_key: str, check: _CardCheck | None) 
         if check is not None:
             if card_id is None or check.cards.get(card_id) != type_key:
                 raise CardQueryError("unknown_card")
-            if card_id not in check.trusted and not _pick_readable(card_id, type_key, check):
+            if card_id not in check.trusted and card_id not in check.readable:
                 raise CardQueryError("unknown_card")
         if card_id is not None and card_id not in out:
             out.append(card_id)
@@ -790,7 +782,9 @@ async def resolve_card_query(
     if read_scope is not None:
         card_ids = uuids(v for where in wheres for v in where.cards or [])
         cards = await _load_card_types(db, card_ids)
-        check = _CardCheck(cards, read_scope, frozenset(trusted_card_ids))
+        trusted = frozenset(trusted_card_ids)
+        readable = await read_scope.readable_card_ids(db, cards.keys() - trusted, mode="inventory")
+        check = _CardCheck(cards, readable, trusted)
     return resolve_groups(query, types, relation_types, tags, check)
 
 

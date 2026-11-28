@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from sqlalchemy import DateTime, LargeBinary, String, Text, func
+from sqlalchemy import Boolean, DateTime, LargeBinary, String, Text, false, func
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -17,6 +17,10 @@ class AppSettings(Base):
     id: Mapped[str] = mapped_column(String(50), primary_key=True, default="default")
     email_settings: Mapped[dict | None] = mapped_column(JSONB, default=dict)
     general_settings: Mapped[dict | None] = mapped_column(JSONB, default=dict)
+    # Workspace-local activation is excluded from transfer and isolated from legacy JSON writers.
+    organization_visibility_cones: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default=false(), nullable=False
+    )
     # The branding binaries are up to 5 MB each and live on the same singleton
     # row as every scalar setting, so a plain ``select(AppSettings)`` — of which
     # there are 40-odd, one per settings endpoint — used to haul both blobs out

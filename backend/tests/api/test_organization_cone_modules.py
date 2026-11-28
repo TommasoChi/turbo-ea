@@ -2,15 +2,15 @@
 
 from sqlalchemy import select
 
+from app.models.app_settings import AppSettings
 from app.models.event import Event
 from app.models.stakeholder import Stakeholder
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
-from app.services import organization_cones
 from app.services.permission_service import PermissionService
 from tests.conftest import auth_headers, create_card, create_card_type, create_role, create_user
 
 
-async def _setup(db, monkeypatch, type_key, app_permissions):
+async def _setup(db, type_key, app_permissions):
     await create_role(db, key="module_cone", label="Manager", permissions=app_permissions)
     await create_card_type(db, key="Organization", has_hierarchy=True)
     await create_card_type(db, key=type_key)
@@ -44,20 +44,14 @@ async def _setup(db, monkeypatch, type_key, app_permissions):
             Stakeholder(card_id=target.id, user_id=report.id, role="editor"),
         ]
     )
+    db.add(AppSettings(id="default", organization_visibility_cones=True))
     await db.flush()
-
-    async def enabled(_db):
-        return True
-
-    monkeypatch.setattr(organization_cones, "organization_cones_enabled", enabled)
     PermissionService.invalidate_role_cache("module_cone")
     return manager, target
 
 
-async def test_ppm_requires_both_function_permissions_even_with_inherited_edit(
-    client, db, monkeypatch
-):
-    manager, target = await _setup(db, monkeypatch, "Initiative", {"ppm.view": True})
+async def test_ppm_requires_both_function_permissions_even_with_inherited_edit(client, db):
+    manager, target = await _setup(db, "Initiative", {"ppm.view": True})
     url = f"/api/v1/ppm/initiatives/{target.id}/tasks"
     denied = await client.post(url, json={"title": "Task"}, headers=auth_headers(manager))
     assert denied.status_code == 403
@@ -76,8 +70,8 @@ async def test_ppm_requires_both_function_permissions_even_with_inherited_edit(
     assert allowed.status_code == 200
 
 
-async def test_bpm_draft_and_card_audit_use_inherited_edit_and_real_actor(client, db, monkeypatch):
-    manager, target = await _setup(db, monkeypatch, "BusinessProcess", {"bpm.view": True})
+async def test_bpm_draft_and_card_audit_use_inherited_edit_and_real_actor(client, db):
+    manager, target = await _setup(db, "BusinessProcess", {"bpm.view": True})
     response = await client.get(
         f"/api/v1/bpm/processes/{target.id}/flow/permissions", headers=auth_headers(manager)
     )

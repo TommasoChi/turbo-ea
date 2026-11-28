@@ -250,6 +250,10 @@ Stakeholder sind Personen mit einer bestimmten **Rolle** auf dieser Karte. Die v
 
 Stakeholder-Zuweisungen beeinflussen **Berechtigungen**: Die effektiven Berechtigungen eines Benutzers auf einer Karte sind die Kombination aus seiner anwendungsweiten Rolle und allen Stakeholder-Rollen, die er auf dieser Karte innehat.
 
+Wenn [Sichtbarkeitskegel](../admin/metamodel.md#visibility-cones) aktiviert sind, erhalten Führungskräfte auch Kartenberechtigungen aus Stakeholder-Zuweisungen der Personen unter ihnen in der Organization-Hierarchie. Der Tab **Stakeholder** zeigt geerbte Rollen schreibgeschützt. Wenn die Quelle sichtbar ist, zeigt er den Positionspfad und den Inhaber. **Meine Karten**, persönliche Aktivitäten und Benachrichtigungen bleiben an direkte Zuweisungen gebunden.
+
+Ein geerbtes Anzeigerecht kann eine Karte öffnen, deren Typ die Ansicht verweigert. Für ein geerbtes Bearbeitungsrecht muss die Führungskraft die Karte auch sehen können. Kosten-, Lizenz- und separate Modulberechtigungen gelten weiterhin.
+
 Nur Admin kann Organization-Karten und ihre Stakeholder-Zuweisungen ändern. Beim Erstellen einer Organization-Position kann Admin einen **Verantwortlichen** auswählen oder die Position bis zur späteren Zuweisung unbesetzt lassen. Andere Benutzer mit Leserecht können die Karte und ihre Zuweisungen sehen.
 
 

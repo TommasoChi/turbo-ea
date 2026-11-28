@@ -39,6 +39,7 @@ from app.models.relation import Relation
 from app.models.relation_type import RelationType
 from app.models.tag import CardTag, Tag, TagGroup
 from app.models.user import User
+from app.services.organization_cones import ORGANIZATION_CONES_SETTING
 from app.services.workspace_io import bundle as bundle_io
 from app.services.workspace_io import entities, schema
 from app.services.workspace_io.secrets import strip_secrets
@@ -296,6 +297,7 @@ async def build_bundle(db: AsyncSession, *, include_archived: bool = False) -> b
         settings_row.general_settings if settings_row else {},
         settings_row.email_settings if settings_row else {},
     )
+    general_clean.pop(ORGANIZATION_CONES_SETTING, None)
     settings_records: list[dict] = [
         {"key": "general_settings", "value": general_clean},
         {"key": "email_settings", "value": email_clean},

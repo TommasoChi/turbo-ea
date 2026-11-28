@@ -380,6 +380,103 @@ class TestSubmitForApproval:
 
 
 class TestApproveVersion:
+    async def test_notification_omits_archived_links_visible_only_to_inherited_approver(
+        self, client, db, wf_env
+    ):
+        from sqlalchemy import select
+
+        from app.models.app_settings import AppSettings
+        from app.models.notification import Notification
+        from app.models.process_element import ProcessElement
+        from app.models.process_flow_version import ProcessFlowVersion
+        from app.models.stakeholder import Stakeholder
+        from app.services.card_read_scope import is_card_readable
+        from tests.conftest import create_stakeholder_role_def
+
+        await create_role(
+            db,
+            key="cone_approver",
+            permissions={"inventory.view": True, "bpm.view": True, "bpm.approve_flows": True},
+        )
+        await create_card_type(db, key="Organization", has_hierarchy=True)
+        await create_card_type(
+            db,
+            key="Application",
+            role_permissions={
+                "viewer": {"inventory.view": False},
+                "cone_approver": {"inventory.view": False},
+            },
+        )
+        position = await create_stakeholder_role_def(
+            db, card_type_key="Organization", key="position", permissions={}
+        )
+        position.is_position_role = True
+        await create_stakeholder_role_def(
+            db, card_type_key="Application", key="reader", permissions={"card.view": True}
+        )
+        approver = await create_user(db, role="cone_approver", display_name="Approver")
+        report = await create_user(db, role="viewer")
+        root = await create_card(db, card_type="Organization", name="Approver position")
+        child = await create_card(
+            db, card_type="Organization", name="Report position", parent_id=root.id
+        )
+        root.organization_cone_state = child.organization_cone_state = "connected"
+        archived = await create_card(
+            db, name="Confidential archived application", status="ARCHIVED"
+        )
+        submitter, process = wf_env["viewer"], wf_env["process"]
+        version = ProcessFlowVersion(
+            process_id=process.id,
+            status="pending",
+            revision=1,
+            bpmn_xml=(
+                '<definitions xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL">'
+                '<process id="Process_1"><task id="Task_1" name="Task"/></process>'
+                "</definitions>"
+            ),
+            created_by=submitter.id,
+            submitted_by=submitter.id,
+            draft_element_links={"Task_1": {"application_id": str(archived.id)}},
+        )
+        db.add_all(
+            [
+                AppSettings(id="default", organization_visibility_cones=True),
+                Stakeholder(card_id=root.id, user_id=approver.id, role="position"),
+                Stakeholder(card_id=child.id, user_id=report.id, role="position"),
+                Stakeholder(card_id=archived.id, user_id=report.id, role="reader"),
+                version,
+            ]
+        )
+        await db.flush()
+        assert await is_card_readable(db, approver, archived.id, mode="module")
+        assert not await is_card_readable(db, submitter, archived.id, mode="module")
+
+        response = await client.post(
+            f"/api/v1/bpm/processes/{process.id}/flow/versions/{version.id}/approve",
+            headers=auth_headers(approver),
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["status"] == "published"
+        element = await db.scalar(
+            select(ProcessElement).where(ProcessElement.process_id == process.id)
+        )
+        assert element is not None
+        assert element.application_id is None
+        note = (
+            await db.scalars(
+                select(Notification).where(
+                    Notification.user_id == submitter.id,
+                    Notification.type == "process_flow_approved",
+                )
+            )
+        ).one()
+        assert note.card_id == process.id
+        assert note.actor_id == approver.id
+        assert note.title == f"Process flow approved for {process.name}"
+        assert note.message == "Approver approved revision 1."
+        assert archived.name not in note.message
+        assert str(archived.id)[:8] not in note.message
+
     async def test_approve_pending(self, client, db, wf_env):
         """Approving a pending version publishes it."""
         admin = wf_env["admin"]
