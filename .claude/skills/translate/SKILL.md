@@ -52,3 +52,12 @@ on this branch and fill any older gaps in the user manual.
    correct; checks that could not run and why.
 
 Do not commit. Do not touch any English file.
+
+**Caller, around the run.** The translator edits with `acceptEdits` and Bash, so its file list is
+not enforced. Before dispatching, note `git status --porcelain`. When it returns, run
+`git diff --name-only` and `git ls-files --others --exclude-standard`, and take the paths that
+were not already in the first list (or changed again). Each must be one of: a non-English
+`frontend/src/i18n/locales/<locale>/` file, `backend/app/services/seed.py`,
+`docs/**/*.<locale>.md`, `mkdocs.yml`, `scripts/screenshots/pages.ts`. For any path outside the
+translator's allowlist, report it to the user and revert it (`git checkout -- <path>`, or delete an
+untracked file); never keep it silently.

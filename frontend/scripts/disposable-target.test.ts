@@ -1,6 +1,28 @@
 import { describe, expect, it } from "vitest";
 
-import { isDisposableTarget } from "./disposable-target";
+import { canCreateViewer, isDisposableTarget } from "./disposable-target";
+
+describe("canCreateViewer", () => {
+  it.each(["1", "true"])("allows an unset URL under CI=%s", (ci) => {
+    expect(canCreateViewer({ CI: ci }).ok).toBe(true);
+  });
+
+  it("allows the isolated stack's URL with the flag", () => {
+    expect(canCreateViewer({ E2E_BASE_URL: "http://localhost:18930", E2E_PML_DISPOSABLE: "1" }).ok).toBe(true);
+  });
+
+  it("refuses an unset URL with the flag but without CI", () => {
+    const r = canCreateViewer({ E2E_PML_DISPOSABLE: "1" });
+    expect(r.ok).toBe(false);
+    expect(r.reason).toMatch(/only on the isolated stack .* or in CI/);
+  });
+
+  it("refuses a target that is not disposable", () => {
+    const r = canCreateViewer({ E2E_BASE_URL: "http://localhost:8920", E2E_PML_DISPOSABLE: "1" });
+    expect(r.ok).toBe(false);
+    expect(r.reason).not.toBe("");
+  });
+});
 
 describe("isDisposableTarget", () => {
   it.each([

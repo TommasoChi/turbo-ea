@@ -23,11 +23,27 @@ export interface DisposableTarget {
   reason: string;
 }
 
-export function isDisposableTarget(env: Record<string, string | undefined>): DisposableTarget {
+type Env = Record<string, string | undefined>;
+
+const isCi = (env: Env) => env.CI === "true" || env.CI === "1";
+
+/** The viewer account is never deleted, so it is created only where the database is throwaway. */
+export function canCreateViewer(env: Env): DisposableTarget {
+  const target = isDisposableTarget(env);
+  if (!target.ok) return target;
+  return isCi(env) || env.E2E_BASE_URL
+    ? target
+    : {
+        ok: false,
+        reason: "The viewer account is created only on the isolated stack (E2E_BASE_URL set) or in CI.",
+      };
+}
+
+export function isDisposableTarget(env: Env): DisposableTarget {
   const flag = env.E2E_PML_DISPOSABLE === "1";
   const baseUrl = env.E2E_BASE_URL;
   if (!baseUrl) {
-    return env.CI === "true" || env.CI === "1" || flag
+    return isCi(env) || flag
       ? { ok: true, reason: "" }
       : {
           ok: false,

@@ -31,6 +31,25 @@ PROJECT="tea-docs"
 HOST_PORT_DOCS="${DOCS_HOST_PORT:-18920}"
 TLS_PORT_DOCS="${DOCS_TLS_PORT:-18443}"
 
+# Ports first: nothing below may reach a docker daemon or a port before they are accepted. The list
+# mirrors FORBIDDEN_PORTS in scripts/e2e/docker-e2e.sh, minus this stack's own defaults and plus
+# the e2e stack's (18930, 18444).
+FORBIDDEN_PORTS=" 8920 8930 5433 9443 9444 18930 18444 8000 8001 4173 5173 "
+# Rewrites the variable $1 (reported as $2) to the port in decimal ("08920" is 8920, which docker would publish).
+check_port() {
+    local var="$1" name="$2" value="${!1}"
+    if ! [[ "$value" =~ ^[0-9]{1,5}$ ]] || [ "$((10#$value))" -lt 1024 ] || [ "$((10#$value))" -gt 65535 ]; then
+        echo "$name=$value: must be a number between 1024 and 65535" >&2; exit 1
+    fi
+    value=$((10#$value))
+    case "$FORBIDDEN_PORTS" in
+        *" $value "*) echo "$name=$value: refused, that port belongs to another instance or the dev servers" >&2; exit 1 ;;
+    esac
+    printf -v "$var" '%s' "$value"
+}
+check_port HOST_PORT_DOCS DOCS_HOST_PORT
+check_port TLS_PORT_DOCS DOCS_TLS_PORT
+
 usage() { sed -n '3,19p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-1}"; }
 [ $# -ge 1 ] || usage
 MODE="$1"

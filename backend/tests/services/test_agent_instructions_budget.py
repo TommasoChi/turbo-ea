@@ -201,6 +201,52 @@ def test_docs_capture_refuses_base_url(tmp_path: Path):
         assert not called.exists(), "docker was reached before the refusal"
 
 
+@pytest.mark.parametrize(
+    ("var", "value"),
+    [
+        ("DOCS_HOST_PORT", "8920"),
+        ("DOCS_HOST_PORT", "08920"),
+        ("DOCS_HOST_PORT", "18930"),
+        ("DOCS_HOST_PORT", "abc"),
+        ("DOCS_HOST_PORT", "80"),
+        ("DOCS_TLS_PORT", "8930"),
+        ("DOCS_TLS_PORT", "18444"),
+        ("DOCS_TLS_PORT", "1x"),
+    ],
+)
+def test_docs_stack_refuses_a_reserved_or_non_numeric_port(tmp_path: Path, var: str, value: str):
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.skip("bash is required to run docker-docs.sh")
+    called = tmp_path / "docker-called"
+    stub = tmp_path / "docker"
+    stub.write_text(f"#!/bin/sh\ntouch '{called.as_posix()}'\nexit 97\n", encoding="utf-8")
+    stub.chmod(0o755)
+    env = {
+        **os.environ,
+        "PATH": os.pathsep.join([str(tmp_path), "/usr/bin", "/bin"]),
+        var: value,
+    }
+    result = subprocess.run(
+        [bash, str(_DOCS_SCRIPT), "capture"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        env=env,
+    )
+    assert result.returncode != 0
+    assert f"{var}=" in result.stderr, result.stderr
+    assert not called.exists(), "docker was reached before the port check"
+
+
+def test_translate_skill_checks_the_translators_changed_paths():
+    text = " ".join(_SKILL.read_text(encoding="utf-8").split())
+    assert "git status --porcelain" in text
+    assert "git ls-files --others --exclude-standard" in text
+    assert "outside the translator's allowlist" in text
+    assert "report it to the user and revert it" in text
+
+
 def test_translate_skill_forks_the_translator():
     meta = _frontmatter(_SKILL)
     assert meta.get("name") == "translate"

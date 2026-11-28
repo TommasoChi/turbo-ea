@@ -2,13 +2,16 @@ import { test, expect, gotoApp, VIEWER_STORAGE_STATE } from "./fixtures";
 import { type Page } from "@playwright/test";
 
 import { t } from "./i18n";
-import { requireDisposableStack } from "./ppm-support";
+import { canCreateViewer } from "../scripts/disposable-target";
 
 const usersHeading = (page: Page) =>
   page.getByRole("heading", { name: t("admin:users.title") });
 
 test.describe("viewer role", () => {
-  test.beforeAll(() => requireDisposableStack());
+  test.beforeAll(() => {
+    const { ok, reason } = canCreateViewer(process.env);
+    expect(ok, reason).toBe(true);
+  });
 
   test("an admin page works for the admin", async ({ page }) => {
     await gotoApp(page, "/admin/users");

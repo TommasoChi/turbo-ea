@@ -6,11 +6,12 @@
  */
 import { test as setup, expect } from "@playwright/test";
 
-import { isDisposableTarget } from "../scripts/disposable-target";
+import { canCreateViewer } from "../scripts/disposable-target";
 import { ADMIN, STORAGE_STATE, VIEWER, VIEWER_STORAGE_STATE } from "./fixtures";
 
-// The viewer has a committed password, so it is only created on a disposable stack.
-const disposable = isDisposableTarget(process.env);
+// The viewer has a committed password, so it is only created on a disposable stack
+// (and never on a developer's dev-backend database).
+const disposable = canCreateViewer(process.env);
 
 setup("sign in as the demo admin through the API", async ({ request }) => {
   const res = await request.post("/api/v1/auth/login", { data: ADMIN });
