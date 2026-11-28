@@ -285,6 +285,19 @@ The development dependencies are in `backend/pyproject.toml`, section `[project.
 `ruff`, `vulture` (pinned version), `pip-audit`, `pip-tools`, `mypy`. `mutmut` and `vulture` are pinned
 on purpose: do not upgrade them on your own.
 
+CI installs these dependencies fresh on every run, so a venv left alone falls behind it, and
+`python -m mypy app/` then reports errors CI does not see. Before running mypy, bring the venv level
+with CI (the pinned `mutmut` and `vulture` stay where they are):
+
+```powershell
+Push-Location backend
+.\venv\Scripts\python.exe -m pip install -e '.[dev]' --upgrade --upgrade-strategy eager
+.\venv\Scripts\python.exe -m mypy app/
+Pop-Location
+```
+
+A plain `--upgrade` keeps every dependency that already satisfies its requirement, so it changes nothing.
+
 The existing reference venv uses Python 3.12.10 and Ruff 0.17.6.
 
 ### Run the local development stack
@@ -567,6 +580,7 @@ Each role has one shared definition in `.claude/agents/<name>.md`. Its Codex pro
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | backend-dev | Backend implementation and regression tests | [.claude/agents/backend-dev.md](.claude/agents/backend-dev.md) | sonnet | medium | [.codex/agents/backend-dev.toml](.codex/agents/backend-dev.toml) | gpt-6.1-terra | medium |
 | frontend-dev | Frontend implementation and regression tests | [.claude/agents/frontend-dev.md](.claude/agents/frontend-dev.md) | sonnet | medium | [.codex/agents/frontend-dev.toml](.codex/agents/frontend-dev.toml) | gpt-6.1-terra | medium |
+| e2e-tester | Playwright specs for the pages a branch adds or changes, run on the isolated tea-e2e stack; reports product bugs | [.claude/agents/e2e-tester.md](.claude/agents/e2e-tester.md) | sonnet | medium | [.codex/agents/e2e-tester.toml](.codex/agents/e2e-tester.toml) | gpt-6.1-terra | medium |
 | translator | Nine non-English locales and translation parity checks | [.claude/agents/translator.md](.claude/agents/translator.md) | haiku | medium | [.codex/agents/translator.toml](.codex/agents/translator.toml) | gpt-6-luna | medium |
 | docs-keeper | Manual, screenshot references and screenshot capture | [.claude/agents/docs-keeper.md](.claude/agents/docs-keeper.md) | haiku | medium | [.codex/agents/docs-keeper.toml](.codex/agents/docs-keeper.toml) | gpt-6.2-sol | medium |
 | code-simplifier | Simplifies the changed code without changing behaviour, then re-runs the tests of the files it touched | [.claude/agents/code-simplifier.md](.claude/agents/code-simplifier.md) | opus | high | [.codex/agents/code-simplifier.toml](.codex/agents/code-simplifier.toml) | gpt-6-sol | medium |

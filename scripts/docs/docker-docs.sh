@@ -36,6 +36,18 @@ usage() { sed -n '3,19p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-1}"; }
 MODE="$1"
 shift
 
+# capture logs in and writes preferences: it runs against its own stack only, never a chosen URL.
+if [ "$MODE" = "capture" ]; then
+    for arg in "$@"; do
+        case "$arg" in
+            --base-url | --base-url=*)
+                echo "capture refuses --base-url: it only runs against its own isolated stack" >&2
+                exit 2
+                ;;
+        esac
+    done
+fi
+
 command -v docker >/dev/null || { echo "docker not found"; exit 1; }
 docker info >/dev/null 2>&1 || { echo "Docker is not running"; exit 1; }
 

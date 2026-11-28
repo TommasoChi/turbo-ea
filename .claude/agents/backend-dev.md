@@ -87,7 +87,10 @@ Backend tests mirror the source tree under `backend/tests/` (`core/`, `services/
 factories in `backend/tests/conftest.py` (`create_user`, `create_card`, `create_card_type`, ...).
 Before reporting, run the relevant Pytest files together once with `./scripts/test.sh <paths>`.
 Pass test paths relative to `backend/`, such as `tests/services/test_example.py`. The runner starts
-a throwaway Postgres. Add `--serial` for a fixed order. Traps that have already cost a CI run:
+a throwaway Postgres. Add `--serial` for a fixed order. Then refresh the venv to what CI installs
+(`pip install -e ".[dev]" --upgrade --upgrade-strategy eager` from `backend/`) and run `python -m mypy app/`: CI's Backend
+Type Check runs it, ruff and pytest never cover it, and a venv behind CI's dependencies reports
+errors CI does not see. Traps that have already cost a CI run:
 
 - **No random value in an assertion about digits or text**: a UUID can contain "678". Exclude `id`
   from a "no amount leaks" scan.
