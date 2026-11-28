@@ -1,7 +1,9 @@
 # Set up Turbo EA on Windows
 
-Use this guide to prepare a Windows checkout for Claude Code or Codex. Install tools in user
-space. Docker Desktop's per-user installation needs WSL 2 already enabled on the machine.
+Use this guide to prepare a Windows checkout for Claude Code or Codex. Claude Code works in
+`claude-work` and Codex works in `chatgpt-work`. Use the tools, sessions and credentials of
+the host that owns the checkout. Install tools in user space. Docker Desktop's per-user
+installation needs WSL 2 already enabled on the machine.
 
 1. [System prerequisites](#1-system-prerequisites)
 2. [Clone the repository](#2-clone-the-repository)
@@ -570,7 +572,10 @@ The `/translate` command starts the [translator](.claude/agents/translator.md) a
 - Source on GitHub. [translate skill in the fork](https://github.com/TommasoChi/turbo-ea/tree/main/.claude/skills/translate)
 - Updated by the Turbo EA maintainers, through a PR to the repository.
 
-The specialised agents are defined in `.claude/agents/`. The per-area rules are in `.claude/rules/` and are referenced from [CLAUDE.md](CLAUDE.md).
+The specialised agents are defined in `.claude/agents/`. Per-area rules live in
+`.claude/rules/`. [CLAUDE.md](CLAUDE.md) is the entry point for Claude Code and
+[AGENTS.md](AGENTS.md) for Codex. Codex agents read the rules that apply to their files
+explicitly when starting the task.
 
 ### Project agents for Claude Code and Codex
 
@@ -578,11 +583,11 @@ Each role has one shared definition in `.claude/agents/<name>.md`. Its Codex pro
 
 | Agent | Responsibility | Claude Code definition | Claude model | Claude effort | Codex TOML profile | Codex model | Codex effort |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| backend-dev | Backend implementation and regression tests | [.claude/agents/backend-dev.md](.claude/agents/backend-dev.md) | sonnet | medium | [.codex/agents/backend-dev.toml](.codex/agents/backend-dev.toml) | gpt-6.1-terra | medium |
-| frontend-dev | Frontend implementation and regression tests | [.claude/agents/frontend-dev.md](.claude/agents/frontend-dev.md) | sonnet | medium | [.codex/agents/frontend-dev.toml](.codex/agents/frontend-dev.toml) | gpt-6.1-terra | medium |
-| e2e-tester | Playwright specs for the pages a branch adds or changes, run on the isolated tea-e2e stack; reports product bugs | [.claude/agents/e2e-tester.md](.claude/agents/e2e-tester.md) | sonnet | medium | [.codex/agents/e2e-tester.toml](.codex/agents/e2e-tester.toml) | gpt-6.1-terra | medium |
-| translator | Nine non-English locales and translation parity checks | [.claude/agents/translator.md](.claude/agents/translator.md) | haiku | medium | [.codex/agents/translator.toml](.codex/agents/translator.toml) | gpt-6-luna | medium |
-| docs-keeper | Manual, screenshot references and screenshot capture | [.claude/agents/docs-keeper.md](.claude/agents/docs-keeper.md) | haiku | medium | [.codex/agents/docs-keeper.toml](.codex/agents/docs-keeper.toml) | gpt-6.2-sol | medium |
+| backend-dev | Backend implementation and regression tests | [.claude/agents/backend-dev.md](.claude/agents/backend-dev.md) | sonnet | medium | [.codex/agents/backend-dev.toml](.codex/agents/backend-dev.toml) | gpt-6.1-sol | medium |
+| frontend-dev | Frontend implementation and regression tests | [.claude/agents/frontend-dev.md](.claude/agents/frontend-dev.md) | sonnet | medium | [.codex/agents/frontend-dev.toml](.codex/agents/frontend-dev.toml) | gpt-6.1-sol | medium |
+| e2e-tester | Playwright specs for changed pages on the isolated tea-e2e stack | [.claude/agents/e2e-tester.md](.claude/agents/e2e-tester.md) | sonnet | medium | [.codex/agents/e2e-tester.toml](.codex/agents/e2e-tester.toml) | gpt-6.1-sol | medium |
+| translator | Nine non-English locales and translation parity checks | [.claude/agents/translator.md](.claude/agents/translator.md) | haiku | medium | [.codex/agents/translator.toml](.codex/agents/translator.toml) | gpt-6.1-terra | low |
+| docs-keeper | Manual, screenshot references and screenshot capture | [.claude/agents/docs-keeper.md](.claude/agents/docs-keeper.md) | haiku | medium | [.codex/agents/docs-keeper.toml](.codex/agents/docs-keeper.toml) | gpt-6.1-terra | low |
 | code-simplifier | Simplifies the changed code without changing behaviour, then re-runs the tests of the files it touched | [.claude/agents/code-simplifier.md](.claude/agents/code-simplifier.md) | opus | high | [.codex/agents/code-simplifier.toml](.codex/agents/code-simplifier.toml) | gpt-6-sol | medium |
 | code-reviewer | Independent, read-only review with ponytail-review and project rules, plus targeted Python, React composition and React performance checks | [.claude/agents/code-reviewer.md](.claude/agents/code-reviewer.md) | opus | high | [.codex/agents/code-reviewer.toml](.codex/agents/code-reviewer.toml) | gpt-6.2-astra | high |
 | security-reviewer | Independent, read-only Trail of Bits and GetSentry static reviews of the same diff, including permissions and CardReadScope | [.claude/agents/security-reviewer.md](.claude/agents/security-reviewer.md) | opus | high | [.codex/agents/security-reviewer.toml](.codex/agents/security-reviewer.toml) | gpt-6.2-astra | high |
@@ -591,6 +596,11 @@ Each role has one shared definition in `.claude/agents/<name>.md`. Its Codex pro
 
 To change a role's duties on both hosts, edit the shared definition. To change its Codex model
 or reasoning effort, edit its TOML profile. The calling session handles Git.
+
+After adding or changing a role, start a fresh Codex session from the checkout that contains
+the profile. Verify that the session can launch the role by name before assigning it work.
+If the standalone Windows CLI rejects the configured model, verify the role from the Codex
+desktop runtime. Check the model and effort used by the child session.
 
 #### Review project hooks
 
@@ -611,8 +621,9 @@ after Git operations. Trail's chat hooks supply project context.
 flowchart TD
     plan["Update main, create a branch and agree the change"] --> dev["Implement with the backend or frontend agent<br/>Post-edit lint and targeted handoff tests"]
     dev --> docs["Before PR: translations and manual checks as applicable"]
-    docs --> suites["Run the full backend and frontend suites in sequence"]
-    suites --> review["Simplify, retest, review code, then review security<br/>Fix findings and rerun affected tests"]
+    docs --> tests["Test changed files and guards<br/>Run mypy for backend changes"]
+    tests --> browser["Test changed pages on the isolated browser stack"]
+    browser --> review["Simplify, retest, review code, then review security<br/>Fix findings and rerun affected tests"]
     review --> finish["Check rules and learnings<br/>Complete applicable VAPT, version and changelog steps"]
     finish --> pr["Record the current security review and open the PR"]
     pr --> merge["Merge after review and required CI checks"]
@@ -621,10 +632,26 @@ flowchart TD
 ```
 
 The [project instructions](AGENTS.md#before-opening-a-pr-in-this-order) give the full order.
-Review specs and implementation plans when applicable. Before the full suites, run
+Have a fresh `spec-plan-reviewer` review each spec and plan before presenting it. Run
 `/translate` for affected source strings and manual pages, then use `docs-keeper` for the
-required manual checks. Run `./scripts/test.sh` from the root and `npm run test:run` from
-`frontend/`, one after the other.
+applicable manual checks. Select the tests and guards from the diff against `origin/main`.
+Run the affected backend tests with `./scripts/test.sh <paths>` from the root and affected
+frontend tests with `npm run test:run -- <paths>` from `frontend/`. Run one suite selection
+at a time. For backend changes, refresh the checkout's venv as described above and run
+`python -m mypy app/` from `backend/`.
+
+For changed pages, run the named `e2e-tester` before the review chain. The agent owns the
+Playwright specs and reports product bugs to the calling session. It uses
+`scripts/e2e/docker-e2e.sh all <specs>` on the disposable `tea-e2e` stack at
+`127.0.0.1:18930`. Pass the specific specs covering the changed pages. See the
+[browser test guide](scripts/e2e/README.md).
+
+GitHub Actions runs the affected full suites and mutation gate. Read the PR mutation jobs
+for the score on changed lines and the module floors. The nightly reports suite and module
+scores on `main`.
+For backend PRs with a changed-line mutant selection, the `Mutation progress` lines in the
+job log show assessed and selected mutants and elapsed time. The percentage tracks work
+completed in that run. Read the score and thresholds in the job summary when it finishes.
 
 Start `code-simplifier`, `code-reviewer` and `security-reviewer` in that order, each in a
 fresh context. The simplifier uses `ce-simplify-code` for code and tests and Ponytail for
@@ -1039,10 +1066,11 @@ Run the Ruff and Biome contract tests after installing both development environm
 node --test scripts/quality/python-check.test.cjs scripts/quality/frontend-check.test.cjs
 ```
 
-Open a fresh Claude Code or Codex chat on the root and verify that it can start the named
-project agents. If you use both hosts, try one clean and one failing edit in each. A clean edit
-produces no quality-hook feedback. For a remaining error, verify that the agent receives a
-diagnostic in `concise` format. Remove the probe files afterwards.
+Open a fresh chat from the project root in the host that owns the checkout. Verify that it
+can start the named project agents, including `e2e-tester`. Try one clean and one failing
+edit in that checkout. A clean edit produces no quality-hook feedback. For a remaining
+error, verify that the agent receives a diagnostic in `concise` format. Remove the probe
+files afterwards.
 
 For ordinary development, use the [frontend](#frontend-checks-during-development) and
 [backend](#while-editing-python) handoff checks. Use the

@@ -491,8 +491,19 @@ def mutmut(
         return subprocess.run(
             [*MUTMUT, *args], cwd=directory, capture_output=True, text=True, check=False
         )
+    command = [*MUTMUT, *args]
+    # Explicit names are the PR's changed-line selection, not the nightly's patterns.
+    if (
+        os.environ.get("GITHUB_ACTIONS") == "true"
+        and directory.name == "backend"
+        and MUTMUT == ["mutmut"]
+        and args[:1] == ("run",)
+        and len(args) > 3
+        and all("__mutmut_" in name and not any(c in name for c in "*?[") for name in args[3:])
+    ):
+        command = [sys.executable, str(Path(__file__).with_name("mutmut_progress.py")), *args]
     proc = subprocess.Popen(
-        [*MUTMUT, *args],
+        command,
         cwd=directory,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
