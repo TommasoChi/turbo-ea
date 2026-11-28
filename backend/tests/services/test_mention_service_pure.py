@@ -23,6 +23,7 @@ from sqlalchemy.sql import visitors
 from sqlalchemy.sql.selectable import TableValuedAlias
 
 from app.config import settings
+from app.models.card import Card
 from app.models.document_comment import DocumentComment
 from app.models.soaw import SoAW
 from app.services import mention_service as ms
@@ -69,20 +70,27 @@ class FakeSession:
         self.params.append(dict(compiled.params))
         return _Result(self.answers.pop(0) if self.answers else [])
 
+    async def scalars(self, stmt: Any) -> _Result:
+        return (await self.execute(stmt)).scalars()
+
 
 USER = SimpleNamespace(id=U(99))
 
 
 class SpyScope:
-    """Readable only for the module-mode question about a known card."""
+    """Restricts module-mode queries to the known readable card IDs."""
 
     def __init__(self, readable_ids: set[uuid.UUID]):
         self.readable_ids = readable_ids
-        self.calls: list[tuple[Any, Any, Any]] = []
+        self.calls: list[tuple[Any, Any]] = []
 
-    def readable(self, card_id, card_type, *, mode, subtype=None):
-        self.calls.append((card_id, card_type, mode))
-        return mode == "module" and card_id in self.readable_ids
+    def clause(self, model, *, mode):
+        self.calls.append((model, mode))
+        assert mode == "module"
+        return model.id.in_(self.readable_ids)
+
+    def where(self, model, *, mode):
+        return (self.clause(model, mode=mode),)
 
 
 def _strict_permission(monkeypatch, session, granted: set[str]):
@@ -177,13 +185,17 @@ def test_a_decision_row_without_a_standing_says_none():
 async def test_a_new_card_mention_is_checked_in_module_mode_with_the_passed_scope(monkeypatch):
     _no_loading(monkeypatch)
     card = uuid.UUID(CARD)
-    session = FakeSession([(card, "Application", None)])
+    session = FakeSession([card])
     scope = SpyScope({card})
     await ms.check_new_mentions(
         session, {("card", CARD)}, user=USER, read_scope=scope, system=False
     )
-    assert scope.calls == [(card, "Application", "module")]
-    assert session.sql[0].startswith("SELECT cards.id, cards.type, cards.subtype \nFROM cards")
+    assert scope.calls == [(Card, "module")]
+    assert session.sql == [
+        "SELECT cards.id \nFROM cards \nWHERE cards.id IN (__[POSTCOMPILE_id_1])"
+        " AND cards.id IN (__[POSTCOMPILE_id_2])"
+    ]
+    assert session.params == [{"id_1": [card], "id_2": [card]}]
 
 
 async def test_a_new_decision_mention_asks_adr_view_on_the_session(monkeypatch):
@@ -199,15 +211,17 @@ async def test_a_new_decision_mention_asks_adr_view_on_the_session(monkeypatch):
 # ── mention_states ──────────────────────────────────────────────────────────
 
 
-async def test_mention_states_use_the_passed_scope_register_and_permission(monkeypatch):
+@pytest.mark.parametrize("readable", [True, False])
+async def test_mention_states_use_the_passed_scope_register_and_permission(monkeypatch, readable):
     _no_loading(monkeypatch)
     card = uuid.UUID(CARD)
     decision = uuid.UUID(DECISION)
     session = FakeSession(
-        [SimpleNamespace(id=card, name="CRM", type="Application", subtype=None, status="ACTIVE")]
+        [SimpleNamespace(id=card, name="CRM", status="ACTIVE", readable=readable)]
     )
     calls = _strict_permission(monkeypatch, session, {"adr.view"})
-    scope = SpyScope({card})
+    visible_ids = {card} if readable else set()
+    scope = SpyScope(visible_ids)
     reg = FakeRegister({decision: _decision_row(3, "ADR-007", 2, "Pick")})
     states = await ms.mention_states(
         session,
@@ -217,10 +231,12 @@ async def test_mention_states_use_the_passed_scope_register_and_permission(monke
         register=reg,
     )
     assert states == {
-        ("card", CARD): ms.resolved("@CRM"),
+        ("card", CARD): ms.resolved("@CRM") if readable else ms.restricted(),
         ("decision", DECISION): ms.resolved(ms.decision_label("ADR-007", 2, "Pick")),
     }
-    assert scope.calls == [(card, "Application", "module")]
+    assert scope.calls == [(Card, "module")]
+    assert "cards.id IN (__[POSTCOMPILE_id_1]) AS readable" in session.sql[0]
+    assert session.params == [{"id_1": list(visible_ids), "id_2": [card]}]
     assert calls == [(session, USER, "adr.view")]
 
 

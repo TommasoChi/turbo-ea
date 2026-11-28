@@ -2439,7 +2439,7 @@ describe("CostReport field and relation filters", () => {
     consumedConfig = { view: "table", cardFilters: ACME_FILTER };
     renderCost();
     await waitFor(() => expect(param(treemapPaths().at(-1)!)).toBe(ACME_PARAM));
-    await userEvent.click(screen.getByRole("button", { name: /reset/i }));
+    await userEvent.click(await screen.findByRole("button", { name: /reset/i }));
     await waitFor(() => expect(param(treemapPaths().at(-1)!)).toBeNull());
   });
 });
