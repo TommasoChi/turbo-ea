@@ -1,6 +1,7 @@
 /**
  * Decides whether the browser suite may write data. Plain TypeScript with no Playwright import so
- * Vitest can test it; `e2e/ppm-support.ts` (`requireDisposableStack`) is its only caller.
+ * Vitest can test it; called by `e2e/ppm-support.ts` (`requireDisposableStack`) and, through
+ * `canCreateViewer`, by `e2e/auth.setup.ts` and `e2e/viewer-access.spec.ts`.
  */
 
 const DEFAULT_E2E_PORT = 18930;

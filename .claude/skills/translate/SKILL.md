@@ -64,7 +64,9 @@ Otherwise every path in `git status --porcelain --untracked-files=all` must be a
 `git restore --staged --worktree -- <path>` reverts a tracked file, and deleting it reverts a new
 untracked one. For any path outside the translator's allowlist, report it to the user and revert
 it; never keep it silently. The check does not see files git ignores (new, edited or deleted, for
-example `.claude/settings.local.json`, `.env`, `.claude/commands/`), anything inside `.git/`, or
-paths outside the checkout. It checks paths, not contents: a non-translation edit inside an
+example `.claude/settings.local.json`, `.env`, `.claude/commands/`), anything inside `.git/` (and a
+change there, such as `git update-index --skip-worktree` or a `core.fsmonitor` setting, can also
+hide edits to tracked files and run commands when the caller runs `git status`), or paths outside
+the checkout. It checks paths, not contents: a non-translation edit inside an
 allowlisted file (`seed.py`, `mkdocs.yml`, `pages.ts`) is caught only by the review of the branch
 diff. There, the boundary rests on the translator's instructions.

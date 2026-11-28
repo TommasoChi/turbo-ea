@@ -249,6 +249,8 @@ def test_translate_skill_checks_the_translators_changed_paths():
     assert "paths, not contents" in text
     assert "outside the checkout" in text
     assert "inside `.git/`" in text
+    assert "skip-worktree" in text
+    assert "core.fsmonitor" in text
     assert "git restore --staged --worktree" in text
     assert "outside the translator's allowlist" in text
     assert "report it to the user and revert it" in text
