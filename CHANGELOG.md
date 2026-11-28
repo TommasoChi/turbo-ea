@@ -5,6 +5,17 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.218.0] - 2026-11-28
+
+### Added
+
+- Admins can review Organization roots and enable visibility cones. Managers can see cards and use card permissions inherited from their reports.
+
+### Security
+
+- Hide inaccessible ancestors from hierarchy levels and inaccessible endpoints from relation events.
+- Keep BPM approval notifications limited to the approval outcome.
+
 ## [2.217.0] - 2026-11-28
 
 ### Changed

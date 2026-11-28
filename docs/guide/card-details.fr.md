@@ -248,6 +248,10 @@ Les parties prenantes sont des personnes ayant un **rôle** spécifique sur cett
 
 Les affectations de parties prenantes affectent les **permissions** : les permissions effectives d'un utilisateur sur une fiche sont la combinaison de son rôle au niveau de l'application et de tous les rôles de parties prenantes qu'il détient sur cette fiche.
 
+Lorsque les [cônes de visibilité](../admin/metamodel.md#visibility-cones) sont activés, les responsables reçoivent aussi les permissions sur les fiches issues des affectations de parties prenantes des personnes sous leur poste dans la hiérarchie Organization. L’onglet **Parties prenantes** présente les rôles hérités en lecture seule. Si la source est visible, il affiche le chemin du poste et son titulaire. **Mes fiches**, l’activité personnelle et les notifications restent liés aux affectations directes.
+
+Une permission de consultation héritée peut ouvrir une fiche dont le type refuse la consultation. Pour utiliser une permission de modification héritée, le responsable doit aussi pouvoir voir la fiche. Les permissions de coûts, de licences et les permissions distinctes des modules continuent de s’appliquer.
+
 Seul Admin peut modifier les fiches Organization et leurs affectations de parties prenantes. Lors de la création d’un poste Organization, Admin peut choisir un **Responsable** ou laisser le poste vacant pour l’attribuer plus tard. Les autres utilisateurs disposant d’un accès en lecture peuvent consulter la fiche et ses affectations.
 
 

@@ -14,9 +14,11 @@ from __future__ import annotations
 import pytest
 from sqlalchemy import select
 
+from app.models.app_settings import AppSettings
 from app.models.card_type import CardType
 from app.models.process_element import ProcessElement, ProcessElementOrganization
 from app.models.relation import Relation
+from app.models.stakeholder import Stakeholder
 from app.services.permission_service import PermissionService
 from tests.conftest import (
     auth_headers,
@@ -24,6 +26,7 @@ from tests.conftest import (
     create_card_type,
     create_relation_type,
     create_role,
+    create_stakeholder_role_def,
     create_user,
 )
 
@@ -102,6 +105,57 @@ async def _junction_org_ids(db, element_id):
 
 
 class TestElementOrganizationLinks:
+    async def test_replacing_links_removes_a_cone_visible_link_and_keeps_a_hidden_link(
+        self, client, db, org_env
+    ):
+        await create_role(
+            db, key="process_manager", permissions={"bpm.edit": True, "bpm.view": True}
+        )
+        manager = await create_user(db, role="process_manager")
+        report = org_env["viewer"]
+        sales, finance = org_env["org_sales"], org_env["org_finance"]
+        process, element = org_env["process"], org_env["elem"]
+        root = await create_card(db, card_type="Organization", name="Manager position")
+        branch = await create_card(
+            db, card_type="Organization", name="Report position", parent_id=root.id
+        )
+        root.organization_cone_state = branch.organization_cone_state = "connected"
+        position = await create_stakeholder_role_def(
+            db, card_type_key="Organization", key="responsible", permissions={}
+        )
+        position.is_position_role = True
+        await create_stakeholder_role_def(
+            db, card_type_key="Organization", key="reader", permissions={"card.view": True}
+        )
+        db.add_all(
+            [
+                Stakeholder(card_id=root.id, user_id=manager.id, role="responsible"),
+                Stakeholder(card_id=branch.id, user_id=report.id, role="responsible"),
+                Stakeholder(card_id=sales.id, user_id=report.id, role="reader"),
+                ProcessElementOrganization(element_id=element.id, organization_id=sales.id),
+                ProcessElementOrganization(element_id=element.id, organization_id=finance.id),
+                AppSettings(id="default", organization_visibility_cones=True),
+            ]
+        )
+        org_type = (await db.scalars(select(CardType).where(CardType.key == "Organization"))).one()
+        org_type.role_permissions = {"process_manager": {"inventory.view": False}}
+        await db.flush()
+        PermissionService.invalidate_type_permission_cache()
+        process_id, element_id, sales_id, finance_id = process.id, element.id, sales.id, finance.id
+        headers = auth_headers(manager)
+        db.expire_all()
+
+        elements = f"/api/v1/bpm/processes/{process_id}/elements"
+        visible = await client.get(elements, headers=headers)
+        assert visible.status_code == 200, visible.text
+        assert [org["id"] for org in visible.json()[0]["organizations"]] == [str(sales_id)]
+
+        clear = await client.put(
+            f"{elements}/{element_id}", headers=headers, json={"organization_ids": []}
+        )
+        assert clear.status_code == 200, clear.text
+        assert await _junction_org_ids(db, element_id) == {finance_id}
+
     async def test_link_multiple_orgs_to_one_step(self, client, db, org_env):
         process, elem = org_env["process"], org_env["elem"]
         sales, finance = org_env["org_sales"], org_env["org_finance"]

@@ -250,6 +250,10 @@ Las partes interesadas son personas con un **rol** específico en esta ficha. Lo
 
 Las asignaciones de partes interesadas afectan los **permisos**: los permisos efectivos de un usuario en una ficha son la combinación de su rol a nivel de aplicación y cualquier rol de parte interesada que tenga en esa ficha.
 
+Cuando están activados los [conos de visibilidad](../admin/metamodel.md#visibility-cones), los responsables reciben también los permisos sobre fichas de las asignaciones de partes interesadas de las personas situadas debajo en la jerarquía Organization. La pestaña **Partes interesadas** muestra los roles heredados en modo de solo lectura. Si la fuente es visible, muestra la ruta del puesto y su titular. **Mis fichas**, la actividad personal y las notificaciones siguen vinculadas a asignaciones directas.
+
+Un permiso heredado de visualización puede abrir una ficha cuyo tipo deniega la visualización. Para usar un permiso heredado de edición, el responsable también debe poder ver la ficha. Siguen aplicándose los permisos de costes, licencias y módulos.
+
 Solo Admin puede modificar las fichas de Organization y sus asignaciones de partes interesadas. Al crear un puesto de Organization, Admin puede seleccionar un **Responsable** o dejarlo vacante para asignarlo más adelante. Los demás usuarios con acceso de lectura pueden ver la ficha y sus asignaciones.
 
 

@@ -145,7 +145,17 @@ Una relación marcada como obligatoria en el tipo de ficha se aplica a todas las
 
 Defina roles personalizados para este tipo (ej., «Propietario de Aplicación», «Propietario Técnico»). Cada rol tiene **permisos a nivel de ficha** que se combinan con el rol a nivel de aplicación del usuario al acceder a una ficha. Ver [Usuarios y Roles](users.es.md) para más información sobre el modelo de permisos.
 
-En **Organization**, solo Admin puede modificar el organigrama o asignar sus roles de partes interesadas. En la pestaña **Roles de partes interesadas**, Admin puede marcar los roles aptos como roles de puesto. El rol integrado **Responsable** aparece marcado de forma predeterminada. Admin puede desactivar la opción y la elección se conserva al reiniciar. **Observador** no puede ocupar un puesto. Esta versión guarda la configuración mientras los conos de visibilidad siguen desactivados.
+En **Organization**, solo Admin puede modificar el organigrama o asignar sus roles de partes interesadas. En la pestaña **Roles de partes interesadas**, Admin puede marcar los roles aptos como roles de puesto. El rol integrado **Responsable** aparece marcado de forma predeterminada. Admin puede desactivar la opción y la elección se conserva al reiniciar. **Observador** no puede ocupar un puesto.
+
+##### Conos de visibilidad { #visibility-cones }
+
+Los conos de visibilidad están desactivados inicialmente en todos los espacios de trabajo. Para activarlos, abra **Admin → Metamodelo → Organization → Partes interesadas**. Compruebe los enlaces **Parent** y las personas asignadas a cada puesto. Revise los puestos superiores mostrados y confirme los que deben encabezar el organigrama. Vuelva a conectar explícitamente una rama huérfana a un elemento padre activo.
+
+Para volver a conectar una rama, envíe `PATCH /api/v1/cards/{id}` como Admin con el identificador de la Organization activa como `parent_id` y `reattach_organization_branch: true`. Use el identificador de la raíz de la rama en la ruta.
+
+Seleccione **Activar conos de visibilidad** y confirme la revisión. Cada responsable recibe los permisos sobre fichas de los titulares activos situados debajo, incluidos los niveles indirectos. Los puestos vacantes siguen conectando las ramas inferiores. Las raíces no confirmadas y las ramas huérfanas quedan fuera de la herencia, mientras las ramas válidas continúan funcionando.
+
+Desactive el interruptor para retirar el acceso heredado conservando el organigrama y las asignaciones. La importación conserva el ajuste del espacio de destino. Tras importar, revise los nuevos puestos superiores del destino.
 
 Cada rol tiene una **clave** (el identificador almacenado en las tarjetas, utilizado por las columnas de importación/exportación `stakeholder:<clave_del_rol>`) y una **etiqueta** (lo que ven los usuarios). La clave sigue la misma convención que cualquier otra clave del metamodelo: solo letras y dígitos, empezando por una letra, de 3 a 50 caracteres, por convención en camelCase como `businessArchitect`. Se rellena automáticamente a partir de la etiqueta, por lo que rara vez tendrá que escribirla.
 
@@ -193,11 +203,11 @@ Algunas reglas que conviene conocer:
 
 Denegar **Ver** oculta el tipo por completo al rol. Para sus usuarios, las tarjetas de ese tipo no existen: quedan fuera del inventario, de la búsqueda, de los recuentos y de las exportaciones, de las relaciones y de la jerarquía de otras tarjetas, y de todo informe, gráfico, grafo de dependencias y panel, así como de las listas de BPM, PML, GRC, decisiones, diagramas y TurboLens. Abrir una de esas tarjetas desde un enlace muestra **no encontrado** en lugar de **acceso denegado**, de modo que la página ni siquiera revela que la tarjeta existe.
 
-- **Permitir Ver funciona en sentido contrario.** A un rol que no puede explorar el inventario en absoluto se le puede permitir **Ver** en un tipo; sus usuarios ven entonces las tarjetas de ese tipo, y solo las de ese tipo.
+- **Permitir Ver da acceso al inventario.** Permitir Ver en un tipo permite a sus usuarios explorar ese tipo. Los permisos de visualización directos o heredados también pueden mostrar fichas concretas de otros tipos.
 - **Heredar se interpreta de dos maneras para Ver.** En el inventario, en las páginas de tarjeta, en la búsqueda y en las exportaciones, *heredar* sigue el permiso **Ver** del rol a nivel de todo el panorama. En los módulos que tienen su propio permiso — informes, BPM, PML, riesgos, decisiones, diagramas, TurboLens — solo un **Denegar** explícito oculta algo, de modo que un rol que puede leer informes pero no explorar el inventario conserva sus informes.
-- **Denegar Ver bloquea las demás acciones.** Un rol que no puede ver un tipo tampoco puede crear, editar, archivar ni eliminar sus tarjetas. Las demás celdas de la fila muestran un icono de candado y conservan sus valores guardados, que vuelven a aplicarse en cuanto **Ver** deja de estar denegado.
-- **Las partes interesadas conservan sus tarjetas.** Quien esté asignado a una tarjeta mediante un rol de parte interesada que concede la visualización sigue viendo esa tarjeta —y solo esa— aunque su rol de aplicación no pueda ver su tipo.
-- **Denegar Ver en Iniciativa también se aplica a PML.** El permiso de PML no recupera las iniciativas ocultas; el rol solo ve aquellas en las que es parte interesada.
+- **Denegar Ver bloquea las demás celdas.** En la pestaña **Permisos**, las celdas **Crear**, **Editar**, **Archivar** y **Eliminar** muestran un icono de candado. Sus valores guardados vuelven a aplicarse cuando el rol de aplicación puede ver el tipo.
+- **Los permisos de visualización de cada ficha siguen aplicándose.** Un rol directo de parte interesada o un cono de visibilidad activo puede mostrar una ficha pese a una denegación de visualización. Para acceder al inventario, el usuario aún necesita su propio permiso global de visualización o una autorización en al menos un tipo.
+- **Denegar Ver en Initiative también se aplica a PML.** El permiso PML por sí solo mantiene esas iniciativas ocultas. Un permiso de visualización adecuado a nivel de ficha puede mostrar una iniciativa concreta.
 - **Se conservan los vínculos que no se pueden ver.** Cuando alguien edita las tarjetas vinculadas a una decisión, un diagrama o un paso de proceso, los vínculos a tarjetas que esa persona no puede ver se mantienen.
 - **La IA de Arquitectura necesita todo el panorama.** La IA de Arquitectura de TurboLens razona sobre todas las tarjetas, por lo que no está disponible para un rol al que se le oculte cualquier tipo de tarjeta.
 

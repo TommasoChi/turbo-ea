@@ -29,6 +29,7 @@ import { LOCALE_LABELS } from "@/i18n";
 import { useEnabledLocales } from "@/hooks/useEnabledLocales";
 import type { StakeholderRoleDefinitionFull, MetamodelTranslations } from "@/types";
 import { brand } from "@/theme/tokens";
+import OrganizationVisibilityConesControl from "./OrganizationVisibilityConesControl";
 
 /** What blocks deleting or re-keying a role, from `.../stakeholder-roles/{key}/usage`. */
 interface RoleUsage {
@@ -541,6 +542,7 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
 
   return (
     <Box>
+      {typeKey === "Organization" && canEditRoles && <OrganizationVisibilityConesControl />}
       {/* Header row */}
       <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "center", mb: 1 }}>
         <Typography variant="subtitle1" fontWeight={600}>

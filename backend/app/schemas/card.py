@@ -5,7 +5,7 @@ from datetime import datetime
 from typing import Annotated, Any, Literal
 
 from fastapi import HTTPException
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, StrictBool, field_validator, model_validator
 
 from app.services.card_query_matches import MAX_IDS, MAX_KEY_CHARS, MAX_NODES
 
@@ -133,6 +133,7 @@ class CardUpdateFields(BaseModel):
 
 
 class CardUpdate(CardUpdateFields):
+    confirm_organization_root: StrictBool = False
     reattach_organization_branch: bool = False
     lifecycle_stage: str | None = Field(None, max_length=50)
 

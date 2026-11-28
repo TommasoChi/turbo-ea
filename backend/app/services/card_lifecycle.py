@@ -242,16 +242,12 @@ async def gather_archive_impact(
 
     grandparent: Card | None = None
     if primary.parent_id:
-        gp_res = await db.execute(select(Card).where(Card.id == primary.parent_id))
+        gp_res = await db.execute(
+            select(Card)
+            .where(Card.id == primary.parent_id)
+            .where(*(read_scope.where(Card, mode="module") if read_scope else ()))
+        )
         grandparent = gp_res.scalar_one_or_none()
-        if (
-            grandparent is not None
-            and read_scope is not None
-            and not read_scope.readable(
-                grandparent.id, grandparent.type, mode="module", subtype=grandparent.subtype
-            )
-        ):
-            grandparent = None
 
     # Exclude peers that are hidden by type OR already archived. Archived peers
     # should never appear in an active card's archive-impact dialog because
@@ -272,7 +268,15 @@ async def gather_archive_impact(
     peer_ids: set[uuid.UUID] = set()
     for rel in relations:
         peer_ids.add(rel.target_id if rel.source_id == primary.id else rel.source_id)
-    peers_res = await db.execute(select(Card).where(Card.id.in_(peer_ids))) if peer_ids else None
+    peers_res = (
+        await db.execute(
+            select(Card)
+            .where(Card.id.in_(peer_ids))
+            .where(*(read_scope.where(Card, mode="module") if read_scope else ()))
+        )
+        if peer_ids
+        else None
+    )
     peers_by_id: dict[uuid.UUID, Card] = (
         {c.id: c for c in peers_res.scalars().all()} if peers_res else {}
     )
@@ -287,10 +291,6 @@ async def gather_archive_impact(
         peer_id = rel.target_id if is_outgoing else rel.source_id
         peer = peers_by_id.get(peer_id)
         if peer is None:
-            continue
-        if read_scope is not None and not read_scope.readable(
-            peer.id, peer.type, mode="module", subtype=peer.subtype
-        ):
             continue
         rt = rel_types_by_key.get(rel.type)
         if rt is None:
@@ -383,13 +383,12 @@ async def gather_restore_impact(
     if not all_ids:
         return []
     res = await db.execute(
-        select(Card).where(Card.id.in_(all_ids), Card.status == "ARCHIVED").order_by(Card.name)
+        select(Card)
+        .where(Card.id.in_(all_ids), Card.status == "ARCHIVED")
+        .where(*(read_scope.where(Card, mode="module") if read_scope else ()))
+        .order_by(Card.name)
     )
     rows = list(res.scalars().all())
-    if read_scope is not None:
-        rows = [
-            c for c in rows if read_scope.readable(c.id, c.type, mode="module", subtype=c.subtype)
-        ]
     role_for: dict[uuid.UUID, str] = {}
     for cid in child_ids:
         role_for[cid] = "child"

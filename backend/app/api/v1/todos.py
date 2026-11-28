@@ -94,8 +94,12 @@ async def list_all_todos(
 
     q = q.options(selectinload(Todo.card), selectinload(Todo.assignee), selectinload(Todo.creator))
     result = await db.execute(q)
+    todos = result.scalars().all()
     read_scope = await CardReadScope.load(db, user)
-    return [_todo_to_dict(t, read_scope) for t in result.scalars().all()]
+    read_scope = await read_scope.with_candidate_grants(
+        db, (todo.card.id for todo in todos if todo.card is not None), mode="module"
+    )
+    return [_todo_to_dict(todo, read_scope) for todo in todos]
 
 
 @router.get("/cards/{card_id}/todos")

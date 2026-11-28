@@ -14,10 +14,11 @@ from difflib import SequenceMatcher
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import any_, bindparam, select
+from sqlalchemy.dialects.postgresql import ARRAY, UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, parse_uuid
 from app.database import get_db
 from app.models.card import Card
 from app.models.user import User
@@ -37,6 +38,7 @@ from app.services.card_flags import eol_type_keys
 from app.services.card_read_scope import CardReadScope
 from app.services.eol_service import fetch_product_cycles, resolve_eol_statuses
 from app.services.event_bus import event_bus
+from app.services.organization_chart import require_organization_admin
 from app.services.permission_service import PermissionService
 
 logger = logging.getLogger("turboea.eol")
@@ -556,21 +558,34 @@ async def mass_eol_link(
         ):
             raise HTTPException(422, f"Unknown cycle '{link['eol_cycle']}' of '{product}'")
 
+    candidates = [
+        (parse_uuid(str(card_id)), product, cycle)
+        for link in links
+        if (card_id := link.get("card_id"))
+        and (product := link.get("eol_product"))
+        and (cycle := link.get("eol_cycle"))
+    ]
+    cards: dict[uuid.UUID, Card] = {}
+    if candidates:
+        candidate_ids = bindparam(
+            "eol_link_candidates",
+            list({card_id for card_id, _, _ in candidates}),
+            type_=ARRAY(UUID(as_uuid=True)),
+        )
+        result = await db.scalars(
+            select(Card).where(
+                Card.id == any_(candidate_ids),
+                *read_scope.where(Card, mode="module"),
+            )
+        )
+        cards = {card.id: card for card in result}
+        for target in cards.values():
+            require_organization_admin(user, target.type)
+
     updated = []
-
-    for link in links:
-        card_id = link.get("card_id")
-        product = link.get("eol_product")
-        cycle = link.get("eol_cycle")
-        if not card_id or not product or not cycle:
-            continue
-
-        stmt = select(Card).where(Card.id == card_id)
-        result = await db.execute(stmt)
-        card = result.scalar_one_or_none()
-        if not card or not read_scope.readable(
-            card.id, card.type, mode="module", subtype=card.subtype
-        ):
+    for card_id, product, cycle in candidates:
+        card = cards.get(card_id)
+        if card is None:
             continue
 
         # Update attributes. Re-linking a card to the product/cycle it already

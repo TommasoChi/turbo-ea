@@ -118,11 +118,11 @@ async def test_inherited_grant_revocation_is_fresh_across_sessions(test_engine, 
     from sqlalchemy import delete
     from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+    from app.models.app_settings import AppSettings
     from app.models.card import Card
     from app.models.card_type import CardType
     from app.models.role import Role
     from app.models.user import User
-    from app.services import organization_cones
     from app.services.permission_service import PermissionService
     from tests.conftest import create_role
 
@@ -158,6 +158,7 @@ async def test_inherited_grant_revocation_is_fresh_across_sessions(test_engine, 
         )
         writer.add_all(
             [
+                AppSettings(id="default", organization_visibility_cones=True),
                 position,
                 editor,
                 Stakeholder(card_id=root.id, user_id=manager.id, role="position"),
@@ -170,10 +171,6 @@ async def test_inherited_grant_revocation_is_fresh_across_sessions(test_engine, 
         ids = [root.id, other_root.id, child.id, target.id]
         users = [manager.id, other_manager.id, report.id]
 
-        async def enabled(_db):
-            return True
-
-        monkeypatch.setattr(organization_cones, "organization_cones_enabled", enabled)
         try:
             PermissionService.invalidate_srd_cache("Application", "editor")
             reader_manager = await reader.get(User, manager.id)
@@ -263,6 +260,7 @@ async def test_inherited_grant_revocation_is_fresh_across_sessions(test_engine, 
             )
             await writer.execute(delete(User).where(User.id.in_(users)))
             await writer.execute(delete(Role).where(Role.key == "cone_worker"))
+            await writer.execute(delete(AppSettings).where(AppSettings.id == "default"))
             await writer.commit()
             PermissionService.invalidate_srd_cache()
 

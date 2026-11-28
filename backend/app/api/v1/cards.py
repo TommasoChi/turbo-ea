@@ -409,15 +409,8 @@ async def list_cards(
             return CardListResponse(items=[], total=0, page=page, page_size=page_size)
         q = q.where(Card.id.in_(id_list))
         count_q = count_q.where(Card.id.in_(id_list))
-        if not read_scope.is_unrestricted(mode="inventory"):
-            rows = await db.execute(
-                select(Card.id, Card.type, Card.subtype).where(Card.id.in_(id_list))
-            )
-            withheld_ids = [
-                str(cid)
-                for cid, ctype, csub in rows.all()
-                if not read_scope.readable(cid, ctype, mode="inventory", subtype=csub)
-            ]
+        hidden_ids = await read_scope.hidden_card_ids(db, id_list, mode="inventory")
+        withheld_ids = [str(cid) for cid in dict.fromkeys(id_list) if cid in hidden_ids]
 
     if type:
         types_list = [t.strip() for t in type.split(",") if t.strip()]
@@ -1059,11 +1052,10 @@ async def bulk_create_cards(
                     resolved_parent = uuid.UUID(r.parent_id)
                 except ValueError as exc:
                     raise HTTPException(422, f"Invalid parent_id UUID: {r.parent_id}") from exc
-                parent_type, parent_subtype = await PermissionService._card_type_and_subtype(
-                    db, resolved_parent
-                )
-                if not read_scope.readable(
-                    resolved_parent, parent_type, mode="module", subtype=parent_subtype
+                if not await db.scalar(
+                    select(Card.id).where(
+                        Card.id == resolved_parent, *read_scope.where(Card, mode="module")
+                    )
                 ):
                     raise HTTPException(404, "Parent card not found")
             elif r.parent_name:
@@ -1442,14 +1434,12 @@ async def get_hierarchy(
     if not card:
         raise HTTPException(404, "Card not found")
 
-    # Walk up parent chain to collect ancestors. The walk covers the full
-    # chain (the level is structural), but an ancestor hidden from the caller
-    # by a type deny is left out of the list they are shown. Module mode, like
+    # Walk the full chain, then scope both its visible ancestors and level.
+    # Module mode, like
     # the card's other sub-reads (relation summary, descendants, history): the
     # gate above admits a card through `ppm.view` or a stakeholder role too,
     # and inventory mode would show such a reader an empty tree.
-    ancestors: list[dict] = []
-    depth = 0
+    parents: list[Card] = []
     current = card
     seen: set[uuid.UUID] = {uid}
     while current.parent_id and current.parent_id not in seen:
@@ -1458,19 +1448,22 @@ async def get_hierarchy(
         parent = res.scalar_one_or_none()
         if not parent:
             break
-        depth += 1
-        if read_scope.readable(parent.id, parent.type, mode="module", subtype=parent.subtype):
-            ancestors.append(
-                {
-                    "id": str(parent.id),
-                    "name": parent.name,
-                    "type": parent.type,
-                    "subtype": parent.subtype,
-                    "parent_label": parent.parent_label,
-                }
-            )
+        parents.append(parent)
         current = parent
-    ancestors.reverse()  # root first
+    read_scope = await read_scope.with_candidate_grants(
+        db, (parent.id for parent in parents), mode="module"
+    )
+    ancestors = [
+        {
+            "id": str(parent.id),
+            "name": parent.name,
+            "type": parent.type,
+            "subtype": parent.subtype,
+            "parent_label": parent.parent_label,
+        }
+        for parent in reversed(parents)
+        if read_scope.readable(parent.id, parent.type, mode="module", subtype=parent.subtype)
+    ]
 
     # Direct children
     children_result = await db.execute(
@@ -1493,7 +1486,7 @@ async def get_hierarchy(
     return {
         "ancestors": ancestors,
         "children": children,
-        "level": depth + 1,
+        "level": len(ancestors) + 1,
         "parent_label": card.parent_label,
     }
 
@@ -1647,12 +1640,10 @@ async def relation_summary(
     parent_name: str | None = None
     parent_type: str | None = None
     if card.parent_id is not None:
-        parent = await db.get(Card, card.parent_id)
-        if (
-            parent
-            and parent.status == "ACTIVE"
-            and read_scope.readable(parent.id, parent.type, mode="module", subtype=parent.subtype)
-        ):
+        parent = await db.scalar(
+            select(Card).where(Card.id == card.parent_id, Card.status == "ACTIVE", *peer_readable)
+        )
+        if parent:
             parent_id_str = str(parent.id)
             parent_name = parent.name
             parent_type = parent.type
@@ -2998,8 +2989,6 @@ async def _ensure_permission_on_each(
 ) -> None:
     if not card_ids:
         return
-    # One query for every card's type and subtype, so the per-type/subtype
-    # override lookup inside `check_permission` does not re-read each row.
     type_rows = await db.execute(
         select(Card.id, Card.type, Card.subtype).where(Card.id.in_(card_ids))
     )
@@ -3009,6 +2998,14 @@ async def _ensure_permission_on_each(
         type_by_id[row_id] = row_type
         subtype_by_id[row_id] = row_subtype
     read_scope = await CardReadScope.load(db, user)
+    read_scope = await read_scope.with_candidate_grants(db, type_by_id, mode="module")
+    allowed = await PermissionService.card_ids_with_permission(
+        db,
+        user,
+        {cid: (type_key, subtype_by_id[cid]) for cid, type_key in type_by_id.items()},
+        app_permission=app_perm,
+        card_permission=card_perm,
+    )
     denied: list[str] = []
     for cid in card_ids:
         type_key = type_by_id.get(cid)
@@ -3017,15 +3014,7 @@ async def _ensure_permission_on_each(
         ):
             raise HTTPException(404, "Card not found")
         require_organization_admin(user, type_key)
-        if not await PermissionService.check_permission(
-            db,
-            user,
-            app_perm,
-            cid,
-            card_perm,
-            card_type_key=type_key,
-            subtype=subtype_by_id.get(cid),
-        ):
+        if cid not in allowed:
             denied.append(str(cid))
             if len(denied) >= 5:
                 break

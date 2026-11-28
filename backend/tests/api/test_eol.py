@@ -6,8 +6,14 @@ to avoid real network requests during tests.
 
 from __future__ import annotations
 
+import uuid
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
+from sqlalchemy import select
+
+from app.core.security import create_access_token
+from app.models.event import Event
 from tests.conftest import (
     auth_headers,
     create_card,
@@ -365,6 +371,74 @@ class TestEolCardStatus:
 
 
 class TestMassEolLink:
+    @pytest.mark.parametrize("impersonated", [False, True])
+    async def test_organization_denial_precedes_every_batch_write(self, client, db, impersonated):
+        await create_role(
+            db, key="eol_manager", permissions={"eol.manage": True, "inventory.view": True}
+        )
+        await create_role(db, key="admin", permissions={"*": True})
+        actor = await create_user(db, role="admin" if impersonated else "eol_manager")
+        await create_card_type(db, key="Application")
+        await create_card_type(db, key="Organization", built_in=True)
+        ordinary = await create_card(db, name="First ordinary card", attributes={"keep": "first"})
+        organization = await create_card(
+            db, card_type="Organization", name="Protected position", attributes={"keep": "second"}
+        )
+        headers = auth_headers(actor)
+        if impersonated:
+            token = create_access_token(actor.id, actor.role, impersonated_role="eol_manager")
+            headers = {"Authorization": f"Bearer {token}"}
+        response = await client.post(
+            "/api/v1/eol/mass-link",
+            headers=headers,
+            json=[
+                {"card_id": str(card.id), "eol_product": "nginx", "eol_cycle": "1.25"}
+                for card in (ordinary, organization)
+            ],
+        )
+        assert response.status_code == 403
+        await db.refresh(ordinary)
+        await db.refresh(organization)
+        assert ordinary.attributes == {"keep": "first"}
+        assert organization.attributes == {"keep": "second"}
+        assert not list(
+            await db.scalars(select(Event).where(Event.card_id.in_([ordinary.id, organization.id])))
+        )
+
+    async def test_mass_link_handles_large_candidate_list_and_preserves_duplicate_order(
+        self, client, db
+    ):
+        await create_role(db, key="admin", permissions={"*": True})
+        admin = await create_user(db, role="admin")
+        await create_card_type(db, key="Application")
+        card = await create_card(db, name="Large batch target")
+        links = [
+            {"card_id": str(uuid.UUID(int=index)), "eol_product": "nginx", "eol_cycle": "1.25"}
+            for index in range(1, 32769)
+        ]
+        links.extend(
+            [
+                {"card_id": str(card.id), "eol_product": "nginx", "eol_cycle": cycle}
+                for cycle in ("1.25", "1.26", "1.26")
+            ]
+        )
+        response = await client.post(
+            "/api/v1/eol/mass-link", headers=auth_headers(admin), json=links
+        )
+        assert response.status_code == 200
+        assert response.json() == {"updated": [str(card.id), str(card.id)], "count": 2}
+        await db.refresh(card)
+        assert card.attributes == {"eol_product": "nginx", "eol_cycle": "1.26"}
+        events = list(
+            await db.scalars(
+                select(Event).where(Event.card_id == card.id).order_by(Event.created_at)
+            )
+        )
+        assert [row.data["changes"]["attributes"]["new"]["eol_cycle"] for row in events] == [
+            "1.25",
+            "1.26",
+        ]
+
     async def test_mass_link_records_attributes_only(self, client, db):
         """Mass-link records eol_product/eol_cycle but never touches lifecycle.
 

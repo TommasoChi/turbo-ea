@@ -63,7 +63,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import Text, case, cast, column, exists, func, literal, or_, select
+from sqlalchemy import Text, case, cast, column, exists, func, literal, or_, select, true
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -317,19 +317,14 @@ async def check_new_mentions(
     card_ids = {uuid.UUID(mid) for kind, mid in mentions if kind == "card"}
     decision_ids = {uuid.UUID(mid) for kind, mid in mentions if kind == "decision"}
     if card_ids:
-        rows = (
-            await db.execute(select(Card.id, Card.type, Card.subtype).where(Card.id.in_(card_ids)))
-        ).all()
-        if len(rows) != len(card_ids):
-            raise MentionRefused(404, "Card not found")
+        scope = None
         if not system:
             assert user is not None
             scope = read_scope if read_scope is not None else await CardReadScope.load(db, user)
-            if any(
-                not scope.readable(cid, ctype, mode="module", subtype=csub)
-                for cid, ctype, csub in rows
-            ):
-                raise MentionRefused(404, "Card not found")
+        scoped = scope.where(Card, mode="module") if scope else ()
+        rows = await db.scalars(select(Card.id).where(Card.id.in_(card_ids), *scoped))
+        if len(rows.all()) != len(card_ids):
+            raise MentionRefused(404, "Card not found")
     if decision_ids:
         # The permission first: a writer who may not read decisions learns
         # nothing about which ids exist.
@@ -416,16 +411,18 @@ async def mention_states(
     states: dict[Mention, MentionState] = {}
     card_ids = {mid for kind, mid in wanted if kind == "card"}
     if card_ids:
+        scope = read_scope if read_scope is not None else await CardReadScope.load(db, user)
+        predicate = scope.clause(Card, mode="module")
+        visible = true() if predicate is None else predicate
         rows = (
             await db.execute(
-                select(Card.id, Card.name, Card.type, Card.subtype, Card.status).where(
+                select(Card.id, Card.name, Card.status, visible.label("readable")).where(
                     Card.id.in_([uuid.UUID(mid) for mid in card_ids])
                 )
             )
         ).all()
-        scope = read_scope if read_scope is not None else await CardReadScope.load(db, user)
         for row in rows:
-            if not scope.readable(row.id, row.type, mode="module", subtype=row.subtype):
+            if not row.readable:
                 states[("card", str(row.id))] = restricted()
             else:
                 states[("card", str(row.id))] = resolved(

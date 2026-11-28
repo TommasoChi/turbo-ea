@@ -265,16 +265,13 @@ async def apply_card_tag_operations(
     """
     ops = list(body.operations)
     card_uuids = {u for u in (_parse_uuid(op.card_id) for op in ops) if u is not None}
-    cards: dict[uuid.UUID, Card] = {}
-    if card_uuids:
-        rows = await db.execute(select(Card).where(Card.id.in_(card_uuids)))
-        cards = {c.id: c for c in rows.scalars().all()}
     read_scope = await CardReadScope.load(db, user)
-    visible = {
-        cid: card
-        for cid, card in cards.items()
-        if read_scope.readable(cid, card.type, subtype=card.subtype, mode="inventory")
-    }
+    visible: dict[uuid.UUID, Card] = {}
+    if card_uuids:
+        rows = await db.scalars(
+            select(Card).where(Card.id.in_(card_uuids), *read_scope.where(Card, mode="inventory"))
+        )
+        visible = {card.id: card for card in rows}
 
     from app.services.organization_chart import require_organization_admin
 

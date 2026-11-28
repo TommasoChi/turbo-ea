@@ -416,6 +416,43 @@ async def test_each_moved_child_gets_its_event(db, env, published, delivered):
     ]
 
 
+async def test_disconnected_position_event_records_the_durable_suspension(
+    db, env, published, delivered
+):
+    await create_card_type(db, key="Organization", has_hierarchy=True)
+    previous_parent = await create_card(db, card_type="Organization", name="Old position")
+    child = await create_card(db, card_type="Organization", name="Disconnected position")
+    child.organization_cone_state = "orphaned"
+    await db.flush()
+    await card_approval.record_child_strategy_effects(
+        db,
+        results=[
+            result(
+                disconnected_ids=[child.id],
+                previous_parent_ids={child.id: previous_parent.id},
+                previous_cone_states={child.id: "connected"},
+            )
+        ],
+        actor_id=env["editor"].id,
+        actor_display_name=env["editor"].display_name,
+    )
+    assert published == [
+        {
+            "type": "card.updated",
+            "data": {
+                "id": str(child.id),
+                "changes": {
+                    "parent_id": {"old": str(previous_parent.id), "new": None},
+                    "organization_cone_state": {"old": "connected", "new": "orphaned"},
+                },
+            },
+            "db": db,
+            "card_id": child.id,
+            "user_id": env["editor"].id,
+        }
+    ]
+
+
 async def test_a_cleared_label_and_a_break_are_recorded_with_the_move(
     db, env, published, delivered
 ):

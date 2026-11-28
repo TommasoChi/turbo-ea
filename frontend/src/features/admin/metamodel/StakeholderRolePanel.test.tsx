@@ -89,6 +89,9 @@ function mockApi({
   roles = ROLES,
 }: { usage?: typeof UNUSED; roles?: typeof ROLES } = {}) {
   apiMock.get.mockImplementation((path: string) => {
+    if (path.startsWith("/settings/organization-visibility-cones")) {
+      return Promise.resolve({ enabled: false, roots: [], total: 0 });
+    }
     if (path.includes("/usage")) return Promise.resolve(usage);
     if (path.includes("permissions-schema")) return Promise.resolve({ "card.view": "View card" });
     return Promise.resolve(roles);
@@ -1006,6 +1009,7 @@ it("does not offer a position role switch outside Organization", async () => {
   await screen.findByText("Typo Role");
   await userEvent.click(screen.getByRole("button", { name: /add role/i }));
   expect(screen.queryByRole("checkbox", { name: /position role/i })).not.toBeInTheDocument();
+  expect(apiMock.get.mock.calls.some(([path]) => path.startsWith("/settings/organization-visibility-cones"))).toBe(false);
 });
 
 
@@ -1015,6 +1019,7 @@ it.each([{ role: "member", impersonated_role: null }, { role: "admin", impersona
   render(<StakeholderRolePanel typeKey="Organization" onError={() => {}} />);
   await screen.findByText("Typo Role");
   expect(screen.queryByRole("button", { name: /add role|edit|archive|delete/i })).not.toBeInTheDocument();
+  expect(apiMock.get.mock.calls.some(([path]) => path.startsWith("/settings/organization-visibility-cones"))).toBe(false);
 });
 
 it("retains role editing for a non-admin on Application", async () => {

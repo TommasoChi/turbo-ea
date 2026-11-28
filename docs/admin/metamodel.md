@@ -146,7 +146,17 @@ A relation marked mandatory on the card type applies to every card of that type.
 
 Define custom roles for this type (e.g., "Application Owner", "Technical Owner"). Each role carries **card-level permissions** that are combined with the user's app-level role when accessing a card. See [Users & Roles](users.md) for more on the permission model.
 
-For **Organization**, only Admin can change the chart or assign its stakeholder roles. On the **Stakeholder roles** tab, Admin can mark eligible roles as position roles. The built-in **Responsible** role starts marked. Admin can turn the flag off, and the choice survives a restart. **Observer** cannot occupy a position. This release records the configuration while visibility cones remain off.
+For **Organization**, only Admin can change the chart or assign its stakeholder roles. On the **Stakeholder roles** tab, Admin can mark eligible roles as position roles. The built-in **Responsible** role starts marked. Admin can turn the flag off, and the choice survives a restart. **Observer** cannot occupy a position.
+
+##### Visibility cones
+
+Visibility cones start off in every workspace. To turn them on, open **Admin → Metamodel → Organization → Stakeholders**. Check the **Parent** links and the people assigned to each position. Review the listed top-level positions and confirm the ones that belong at the top of the chart. Use an explicit reattachment to reconnect an orphaned branch to an active parent.
+
+To reattach a branch, send `PATCH /api/v1/cards/{id}` as Admin with the active Organization's ID as `parent_id` and `reattach_organization_branch: true`. Use the branch root's ID in the path.
+
+Select **Enable visibility cones** and confirm that you reviewed the chart. Each manager receives the card permissions of active position holders below them, including indirect reports. Vacant positions still connect the branches underneath them. Unconfirmed roots and orphaned branches remain outside the inheritance calculation while the valid branches continue to work.
+
+Turn the switch off to remove inherited access and keep the chart and its role assignments. Workspace import leaves the destination switch as it was. After an import, review any new top-level positions in the destination.
 
 Each role has a **key** (the identifier stored on cards, used by the `stakeholder:<role_key>` import/export columns) and a **label** (what users see). The key follows the same convention as every other metamodel key — letters and digits only, starting with a letter, 3–50 characters, conventionally camelCase such as `businessArchitect`. It is filled in automatically from the label, so you rarely need to type one.
 
@@ -194,11 +204,11 @@ A few rules are worth knowing:
 
 Denying **View** hides the type from the role entirely. For its users, cards of that type do not exist: they are left out of the inventory, search, counts and exports, out of the relations and hierarchy on other cards, and out of every report, chart, dependency graph and dashboard, as well as the lists in BPM, PML, GRC, decisions, diagrams and TurboLens. Opening such a card from a link shows **not found** rather than **access denied**, so the page does not even reveal that the card exists.
 
-- **Allowing View works the other way.** A role that cannot browse the inventory at all can be allowed **View** on one type; its users then see the cards of that type, and only that type.
+- **Allowing View admits a role to the inventory.** A View Allow on one type lets its users browse that type. Direct or inherited viewing grants can also show specific cards of other types.
 - **Inherit reads two ways for View.** In the inventory, on card pages, in search and in exports, *inherit* follows the role's landscape-wide **View** permission. In modules that have their own permission — reports, BPM, PML, risks, decisions, diagrams, TurboLens — only an explicit **Deny** hides anything, so a role that may read reports but not browse the inventory keeps its reports.
-- **A View deny locks the other actions.** A role that may not see a type cannot create, edit, archive or delete its cards either. The row's other cells show a lock icon and keep their stored values, which apply again once **View** is no longer denied.
-- **Stakeholders keep their cards.** Someone assigned to a card through a stakeholder role that grants viewing still sees that card — and only that one — even when their app role may not view its type.
-- **A View deny on Initiative applies to PML too.** The PML permission does not bring hidden initiatives back; the role sees only the ones it is a stakeholder on.
+- **A View deny locks the other cells.** In the Permissions tab, the **Create**, **Edit**, **Archive** and **Delete** cells show a lock icon. Their stored values apply again when the application role can view the type.
+- **Card-level viewing grants still apply.** A direct stakeholder role or an enabled visibility cone can make a specific card visible through a View deny. Inventory admission still requires the user's own global View permission or a View Allow on at least one type.
+- **A View deny on Initiative applies to PML too.** The PML permission alone leaves those initiatives hidden. A qualifying card-level viewing grant can show an individual initiative.
 - **Links you cannot see are kept.** When someone edits the cards linked to a decision, a diagram or a process step, links to cards they cannot see are left in place.
 - **Architecture AI needs the whole landscape.** The TurboLens Architecture AI reasons over every card, so it is unavailable to a role from which any card type is hidden.
 

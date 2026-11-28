@@ -702,7 +702,6 @@ async def approve_version(
     version.approved_at = now
 
     # Extract process elements from BPMN XML for the elements table
-    stale_link_warnings: list[str] = []
     if version.bpmn_xml:
         parsed = parse_bpmn(version.bpmn_xml)
         draft_links = version.draft_element_links or {}
@@ -718,30 +717,15 @@ async def approve_version(
 
         valid_card_ids: set[str] = set()
         if linked_card_ids:
-            card_result = await db.execute(
-                select(Card.id, Card.name, Card.status, Card.type).where(
-                    Card.id.in_([uuid.UUID(cid) for cid in linked_card_ids])
-                )
-            )
-            approver_scope = await CardReadScope.load(db, user)
-            card_name_map: dict[str, str] = {}
-            for row in card_result.all():
-                cid_str = str(row[0])
-                card_name_map[cid_str] = row[1]
-                if row[2] == "ACTIVE":
-                    valid_card_ids.add(cid_str)
-                else:
-                    # Never name a card the approver may not see.
-                    label = (
-                        f"{row[1]} ({cid_str[:8]}...)"
-                        if approver_scope.readable(row[0], row[3], mode="module")
-                        else "A linked card"
+            valid_card_ids = {
+                str(card_id)
+                for card_id in await db.scalars(
+                    select(Card.id).where(
+                        Card.id.in_([uuid.UUID(cid) for cid in linked_card_ids]),
+                        Card.status == "ACTIVE",
                     )
-                    stale_link_warnings.append(f"{label} is no longer active")
-            # Check for deleted (not found) cards
-            for cid in linked_card_ids:
-                if cid not in card_name_map:
-                    stale_link_warnings.append(f"Linked card {cid[:8]}... no longer exists")
+                )
+            }
 
         # Upsert the derived rows, keeping EA links on elements that survive
         # and applying the draft's pre-links (only to cards still valid).
@@ -804,19 +788,12 @@ async def approve_version(
 
     # Notify the submitter
     if version.submitted_by:
-        msg = f"{user.display_name} approved revision {version.revision}."
-        if stale_link_warnings:
-            msg += (
-                " Warning: some pre-linked elements were skipped"
-                " because they no longer exist or are inactive: "
-                + "; ".join(stale_link_warnings[:5])
-            )
         await notification_service.create_notification(
             db,
             user_id=version.submitted_by,
             notif_type="process_flow_approved",
             title=f"Process flow approved for {process.name}",
-            message=msg,
+            message=f"{user.display_name} approved revision {version.revision}.",
             link=_flow_tab_link(process_id, _PUBLISHED_SUBTAB),
             card_id=pid,
             actor_id=user.id,
@@ -1176,12 +1153,16 @@ async def get_draft_elements(
     hidden: set[str] = set()
     if card_ids:
         card_result = await db.execute(
-            select(Card.id, Card.name, Card.type).where(
+            select(Card.id, Card.name, Card.type, Card.subtype).where(
                 Card.id.in_([uuid.UUID(cid) for cid in card_ids])
             )
         )
-        for cid, cname, ctype in card_result.all():
-            if read_scope.readable(cid, ctype, mode="module"):
+        linked_cards = card_result.all()
+        read_scope = await read_scope.with_candidate_grants(
+            db, (card.id for card in linked_cards), mode="module"
+        )
+        for cid, cname, ctype, subtype in linked_cards:
+            if read_scope.readable(cid, ctype, mode="module", subtype=subtype):
                 name_map[str(cid)] = cname
             else:
                 hidden.add(str(cid))

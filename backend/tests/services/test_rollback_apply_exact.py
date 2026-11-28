@@ -34,7 +34,7 @@ from app.services import (
 )
 from app.services import rollback_service as rs
 from app.services.event_bus import request_origin
-from tests.conftest import create_card, create_user
+from tests.conftest import create_card, create_card_type, create_user
 
 GHOST = str(uuid.uuid4())
 
@@ -84,6 +84,66 @@ def ok(op):
 async def test_an_unknown_op_is_skipped(db):
     op = {"op": "teleport"}
     assert await apply(db, op) == skipped(op, "unsupported")
+
+
+@pytest.mark.parametrize("restored_field", ["parent_id", "organization_cone_state"])
+@pytest.mark.parametrize("stored_state", ["connected", "orphaned"])
+async def test_rollback_preserves_suspension_and_attributes_its_event(
+    db, actor, restored_field, stored_state
+):
+    await create_card_type(db, key="Organization", has_hierarchy=True)
+    root = await create_card(db, card_type="Organization", name="Root")
+    suspended = await create_card(db, card_type="Organization", name="Suspended", parent_id=root.id)
+    position = await create_card(
+        db, card_type="Organization", name="Position", parent_id=suspended.id
+    )
+    root.organization_cone_state = "connected"
+    suspended.organization_cone_state = "orphaned"
+    position.organization_cone_state = stored_state
+    await db.flush()
+    fields = {restored_field: str(root.id) if restored_field == "parent_id" else "connected"}
+    op = {"op": "restore_card_fields", "card_id": str(position.id), "fields": fields}
+
+    result = await rs._apply_inverse(db, op, actor.id)
+    assert result["status"] == "ok"
+    await db.flush()
+    await db.refresh(position)
+    assert position.organization_cone_state == "orphaned"
+    assert position.parent_id == (root.id if restored_field == "parent_id" else suspended.id)
+    events = (await db.scalars(select(Event).where(Event.card_id == position.id))).all()
+    if stored_state == "orphaned":
+        assert events == []
+    else:
+        assert len(events) == 1
+        assert events[0].event_type == "card.updated"
+        assert events[0].user_id == actor.id
+        assert events[0].data == {
+            "id": str(position.id),
+            "changes": {"organization_cone_state": {"old": "connected", "new": "orphaned"}},
+        }
+
+
+@pytest.mark.parametrize("card_type", ["Organization", "Application"])
+async def test_rollback_without_a_suspended_organization_path_restores_the_snapshot(
+    db, actor, card_type
+):
+    await create_card_type(db, key=card_type, has_hierarchy=True)
+    parent = await create_card(db, card_type=card_type, name="Parent")
+    position = await create_card(db, card_type=card_type, name="Position")
+    parent.organization_cone_state = "connected"
+    position.organization_cone_state = "connected"
+    await db.flush()
+    op = {
+        "op": "restore_card_fields",
+        "card_id": str(position.id),
+        "fields": {"parent_id": str(parent.id)},
+    }
+    assert await rs._apply_inverse(db, op, actor.id) == ok(op)
+    await db.flush()
+    await db.refresh(position)
+    assert position.parent_id == parent.id
+    assert position.organization_cone_state == "connected"
+    assert (await db.scalars(select(Event).where(Event.card_id == position.id))).all() == []
 
 
 # ── cards ───────────────────────────────────────────────────────────────────

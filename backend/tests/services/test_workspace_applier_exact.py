@@ -14,6 +14,7 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.models.app_settings import AppSettings
@@ -369,6 +370,192 @@ async def test_an_imported_stakeholder_role_loses_its_dead_card_keys(db):
         ("Application", "owner", {"card.view": True})
     ]
     assert counts(sr) == (1, 0, 0, 0, 2)
+
+
+@pytest.mark.parametrize(
+    "type_key,key,flag,detail",
+    [
+        ("Organization", "manager", "not-bool", "Invalid position role flag"),
+        ("Application", "manager", True, "Invalid position role"),
+        ("Organization", "observer", True, "Invalid position role"),
+    ],
+)
+async def test_invalid_position_definition_is_rejected_before_insert(
+    db, type_key, key, flag, detail
+):
+    await create_card_type(db, key=type_key)
+    sheet = schema.SHEET_STAKEHOLDER_ROLES
+    rows = [{"card_type_key": type_key, "key": key, "label": "Position", "is_position_role": flag}]
+    with pytest.raises(HTTPException) as error:
+        await config(sheet)(db, bundle(sheet, rows), section(sheet), False)
+    assert (error.value.status_code, error.value.detail) == (422, detail)
+    assert (await db.scalars(select(StakeholderRoleDefinition))).all() == []
+
+
+@pytest.mark.parametrize("change", ["create", "update", "identical"])
+@pytest.mark.parametrize("actor_role", [None, "member", "admin"])
+async def test_organization_role_import_requires_admin_only_when_content_changes(
+    db, change, actor_role
+):
+    await create_card_type(db, key="Organization")
+    sheet = schema.SHEET_STAKEHOLDER_ROLES
+    old = None
+    if change != "create":
+        old = StakeholderRoleDefinition(
+            card_type_key="Organization",
+            key="manager",
+            label="Stored",
+            is_position_role=False,
+        )
+        db.add(old)
+        await db.flush()
+    actor = await create_user(db, role=actor_role) if actor_role else None
+    row = {
+        "card_type_key": "Organization",
+        "key": "manager",
+        "label": "Stored" if change == "identical" else "Imported",
+        "is_position_role": False,
+    }
+    definition = next(s for s in schema.CONFIG_SECTIONS if s.sheet == sheet)
+    apply = applier._make_config_applier(definition, actor)
+    result = section(sheet)
+    if actor_role != "admin" and change != "identical":
+        with pytest.raises(HTTPException) as error:
+            await apply(db, bundle(sheet, [row]), result, False)
+        assert (error.value.status_code, error.value.detail) == (403, "Not enough permissions")
+        if old is not None:
+            await db.refresh(old)
+            assert old.label == "Stored"
+        else:
+            assert (await db.scalars(select(StakeholderRoleDefinition))).all() == []
+    else:
+        await apply(db, bundle(sheet, [row]), result, False)
+        stored = (await db.scalars(select(StakeholderRoleDefinition))).one()
+        assert (stored.key, stored.label, stored.is_position_role) == (
+            "manager",
+            row["label"],
+            False,
+        )
+        assert (
+            counts(result)
+            == {
+                "create": (1, 0, 0, 0, 0),
+                "update": (0, 1, 0, 0, 0),
+                "identical": (0, 0, 1, 0, 0),
+            }[change]
+        )
+
+
+@pytest.mark.parametrize("type_key,key", [("Organization", "manager"), ("Application", "observer")])
+async def test_valid_position_flag_applies_only_to_organization_non_observer(db, type_key, key):
+    await create_card_type(db, key=type_key)
+    actor = await create_user(db)
+    sheet = schema.SHEET_STAKEHOLDER_ROLES
+    definition = next(s for s in schema.CONFIG_SECTIONS if s.sheet == sheet)
+    flag = type_key == "Organization"
+    await applier._make_config_applier(definition, actor)(
+        db,
+        bundle(
+            sheet,
+            [{"card_type_key": type_key, "key": key, "label": "Role", "is_position_role": flag}],
+        ),
+        section(sheet),
+        False,
+    )
+    stored = (await db.scalars(select(StakeholderRoleDefinition))).one()
+    assert (stored.card_type_key, stored.key, stored.is_position_role) == (type_key, key, flag)
+
+
+@pytest.mark.parametrize("actor_role", [None, "member", "admin"])
+async def test_role_import_cannot_change_organization_denials_without_admin(db, actor_role):
+    organization = await create_card_type(db, key="Organization", role_permissions={})
+    actor = await create_user(db, role=actor_role) if actor_role else None
+    definition = next(s for s in schema.CONFIG_SECTIONS if s.sheet == schema.SHEET_ROLES)
+    incoming = bundle(schema.SHEET_ROLES, [{"key": "imported", "label": "Imported"}])
+    result = section(schema.SHEET_ROLES)
+    if actor_role != "admin":
+        with pytest.raises(HTTPException) as error:
+            await applier._make_config_applier(definition, actor)(db, incoming, result, False)
+        assert (error.value.status_code, error.value.detail) == (403, "Not enough permissions")
+        assert organization.role_permissions == {}
+    else:
+        await applier._make_config_applier(definition, actor)(db, incoming, result, False)
+        await db.refresh(organization)
+        assert organization.role_permissions == {
+            "imported": {
+                "inventory.create": False,
+                "inventory.edit": False,
+                "inventory.delete": False,
+            }
+        }
+
+
+@pytest.mark.parametrize("create", [False, True])
+@pytest.mark.parametrize("actor_role", [None, "member", "admin"])
+async def test_importing_an_organization_matrix_requires_admin_for_actual_changes(
+    db, create, actor_role
+):
+    matrix = {
+        "member": {
+            "inventory.create": False,
+            "inventory.edit": False,
+            "inventory.delete": False,
+            "inventory.view": True,
+        }
+    }
+    await create_role(db, key="member", permissions={"inventory.view": True})
+    organization = None
+    if not create:
+        organization = await create_card_type(
+            db, key="Organization", label="Organization", role_permissions=matrix
+        )
+    actor = await create_user(db, role=actor_role) if actor_role else None
+    rows = [
+        {
+            "key": "Organization",
+            "label": "Organization",
+            "role_permissions": json.dumps(matrix),
+        }
+    ]
+    result = section(schema.SHEET_CARD_TYPES)
+    apply = applier._apply_card_types
+    if create and actor_role != "admin":
+        with pytest.raises(HTTPException) as error:
+            await apply(db, bundle(schema.SHEET_CARD_TYPES, rows), result, True, user=actor)
+        assert (error.value.status_code, error.value.detail) == (403, "Not enough permissions")
+        assert await card_type(db, "Organization") is None
+    else:
+        await apply(db, bundle(schema.SHEET_CARD_TYPES, rows), result, True, user=actor)
+        if organization is None:
+            organization = await card_type(db, "Organization")
+        await db.refresh(organization)
+        assert organization.role_permissions == matrix
+        assert counts(result) == ((1, 0, 0, 0, 0) if create else (0, 0, 1, 0, 0))
+
+
+@pytest.mark.parametrize("actor_role", [None, "member", "admin"])
+async def test_role_reimport_keeps_an_already_normalized_organization_matrix(db, actor_role):
+    matrix = {
+        "imported": {
+            "inventory.create": False,
+            "inventory.edit": False,
+            "inventory.delete": False,
+        }
+    }
+    organization = await create_card_type(db, key="Organization", role_permissions=matrix)
+    await create_role(db, key="imported", label="Imported", permissions={})
+    actor = await create_user(db, role=actor_role) if actor_role else None
+    definition = next(s for s in schema.CONFIG_SECTIONS if s.sheet == schema.SHEET_ROLES)
+    result = section(schema.SHEET_ROLES)
+    await applier._make_config_applier(definition, actor)(
+        db,
+        bundle(schema.SHEET_ROLES, [{"key": "imported", "label": "Imported"}]),
+        result,
+        False,
+    )
+    await db.refresh(organization)
+    assert organization.role_permissions == matrix
+    assert counts(result) == (0, 0, 1, 0, 0)
 
 
 # ── tags ────────────────────────────────────────────────────────────────────

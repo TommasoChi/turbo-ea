@@ -4070,6 +4070,15 @@ export interface LicenseImportResult {
   skipped: LicenseImportIssue[];
 }
 
+export interface OrganizationVisibilityConeReview {
+  enabled: boolean;
+  roots: {
+    id: string;
+    name: string;
+  }[];
+  total: number;
+}
+
 export interface CostImportResult {
   matched: number;
   applied: number;

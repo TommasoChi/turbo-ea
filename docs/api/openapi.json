@@ -5978,6 +5978,11 @@
             ],
             "title": "Attributes"
           },
+          "confirm_organization_root": {
+            "default": false,
+            "title": "Confirm Organization Root",
+            "type": "boolean"
+          },
           "description": {
             "anyOf": [
               {
@@ -13115,6 +13120,88 @@
           }
         },
         "title": "OccurrenceCompleteRequest",
+        "type": "object"
+      },
+      "OrganizationConeReviewResponse": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "roots": {
+            "items": {
+              "$ref": "#/components/schemas/OrganizationConeRootResponse"
+            },
+            "title": "Roots",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "roots",
+          "total"
+        ],
+        "title": "OrganizationConeReviewResponse",
+        "type": "object"
+      },
+      "OrganizationConeRootResponse": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "title": "OrganizationConeRootResponse",
+        "type": "object"
+      },
+      "OrganizationConeSettingsResponse": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "OrganizationConeSettingsResponse",
+        "type": "object"
+      },
+      "OrganizationConeSettingsUpdate": {
+        "properties": {
+          "enabled": {
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "reviewed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed"
+          }
+        },
+        "required": [
+          "enabled"
+        ],
+        "title": "OrganizationConeSettingsUpdate",
         "type": "object"
       },
       "PmlCalculation": {
@@ -53110,6 +53197,101 @@
           }
         },
         "summary": "Update Navbar Style",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/settings/organization-visibility-cones": {
+      "get": {
+        "operationId": "get_organization_visibility_cones_api_v1_settings_organization_visibility_cones_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "default": 0,
+              "minimum": 0,
+              "title": "Offset",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationConeReviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Organization Visibility Cones",
+        "tags": [
+          "settings"
+        ]
+      },
+      "patch": {
+        "operationId": "update_organization_visibility_cones_api_v1_settings_organization_visibility_cones_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrganizationConeSettingsUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrganizationConeSettingsResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Organization Visibility Cones",
         "tags": [
           "settings"
         ]

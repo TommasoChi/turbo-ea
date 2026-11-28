@@ -12,6 +12,7 @@ import uuid
 from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
 from sqlalchemy import select
 
 from app.models.card import Card
@@ -137,6 +138,126 @@ async def test_a_bare_card_row_takes_the_defaults(db, env, published):
     assert (card.lifecycle, card.attributes) == ({}, {})
     assert (card.status, card.approval_status) == ("ACTIVE", "DRAFT")
     assert (card.reference, card.external_id, card.parent_id) == (None, None, None)
+
+
+@pytest.mark.parametrize("match", ["source_id", "external_id", "path", "archived"])
+@pytest.mark.parametrize("dry_run", [False, True])
+async def test_imported_orphan_state_is_audited_for_each_existing_card_match(
+    db, env, published, match, dry_run
+):
+    await create_card_type(db, key="Organization", has_hierarchy=True)
+    cards = [
+        await create_card(
+            db,
+            card_type="Organization",
+            name=f"Position {number}",
+            status="ARCHIVED" if match == "archived" else "ACTIVE",
+        )
+        for number in range(2)
+    ]
+    for number, card in enumerate(cards):
+        card.organization_cone_state = "connected"
+        if match == "external_id":
+            card.external_id = f"position-{number}"
+    await db.flush()
+    rows = []
+    for card in cards:
+        row = {
+            "type": "Organization",
+            "name": card.name,
+            "organization_cone_state": "orphaned",
+        }
+        if match == "source_id":
+            row[schema.SOURCE_ID_COLUMN] = str(card.id)
+        elif match == "external_id":
+            row["external_id"] = card.external_id
+            row["name"] = "Exported name " + card.name
+        elif match == "archived":
+            row["status"] = "ARCHIVED"
+        rows.append(row)
+    result = await run_cards(db, env.user, rows, dry_run=dry_run)
+    assert counts(result) == (0, 2, 0, 0, 0)
+    for card in cards:
+        await db.refresh(card)
+        assert card.organization_cone_state == "orphaned"
+        assert card.updated_by == env.user.id
+    assert published == (
+        []
+        if dry_run
+        else [
+            {
+                "type": "card.updated",
+                "data": {
+                    "id": str(card.id),
+                    "changes": {"organization_cone_state": {"old": "connected", "new": "orphaned"}},
+                },
+                "db": db,
+                "card_id": card.id,
+                "user_id": env.user.id,
+            }
+            for card in cards
+        ]
+    )
+    published.clear()
+    unchanged = await run_cards(db, env.user, rows, dry_run=dry_run)
+    assert counts(unchanged) == (0, 0, 2, 0, 0)
+    assert unchanged.skip_reasons == {"already_present": 2}
+    assert published == []
+
+
+@pytest.mark.parametrize("state", ["connected", "orphaned", "unconfirmed_root"])
+async def test_new_organization_card_preserves_each_explicit_chart_state(db, env, published, state):
+    await create_card_type(db, key="Organization")
+    result = await run_cards(
+        db,
+        env.user,
+        [{"type": "Organization", "name": "Position", "organization_cone_state": state}],
+    )
+    card = await card_named(db, "Position", "Organization")
+    assert card.organization_cone_state == state
+    assert counts(result) == (1, 0, 0, 0, 0)
+
+
+async def test_legacy_organization_child_is_connected_to_its_imported_parent(db, env, published):
+    await create_card_type(db, key="Organization", has_hierarchy=True)
+    result = await run_cards(
+        db,
+        env.user,
+        [
+            {"type": "Organization", "name": "Root"},
+            {"type": "Organization", "name": "Child", "parent_path": "Root"},
+        ],
+    )
+    root = await card_named(db, "Root", "Organization")
+    child = await card_named(db, "Child", "Organization")
+    assert (root.organization_cone_state, child.organization_cone_state) == (
+        "unconfirmed_root",
+        "connected",
+    )
+    assert child.parent_id == root.id
+    assert counts(result) == (2, 0, 0, 0, 0)
+
+
+@pytest.mark.parametrize(
+    "type_key,state,detail",
+    [
+        ("Organization", "invalid", "Invalid Organization chart state"),
+        ("Application", "orphaned", "Chart state is only valid for Organization"),
+    ],
+)
+async def test_card_import_rejects_invalid_chart_state_before_creating_a_row(
+    db, env, published, type_key, state, detail
+):
+    await create_card_type(db, key="Organization")
+    with pytest.raises(HTTPException) as error:
+        await run_cards(
+            db,
+            env.user,
+            [{"type": type_key, "name": "Refused", "organization_cone_state": state}],
+        )
+    assert (error.value.status_code, error.value.detail) == (422, detail)
+    assert await maybe_card(db, "Refused", type_key) is None
+    assert published == []
 
 
 async def test_parents_are_created_before_their_children_whatever_the_order(db, env, published):
@@ -778,3 +899,112 @@ async def test_an_ambiguous_match_does_not_stop_the_pass(db, env, published):
     sr = await run_cards(db, env.user, rows)
     assert counts(sr) == (1, 0, 1, 0, 0)
     assert sr.skip_reasons == {"ambiguous_match": 1}
+
+
+@pytest.mark.parametrize("sheet", [schema.SHEET_CARD_TAGS, schema.SHEET_RELATIONS])
+@pytest.mark.parametrize("actor_role", [None, "member"])
+@pytest.mark.parametrize("hidden", [False, True])
+async def test_imported_organization_links_use_scoped_denials(db, sheet, actor_role, hidden):
+    from tests.conftest import create_role, create_tag, create_tag_group
+
+    await create_role(db, key="member", permissions={"inventory.view": True})
+    await create_card_type(
+        db,
+        key="Organization",
+        role_permissions={"member": {"inventory.view": False}} if hidden else {},
+    )
+    await create_card_type(db, key="Application")
+    organization = await create_card(db, card_type="Organization", name="Position")
+    other = await create_card(db, name="Application")
+    actor = await create_user(db, role=actor_role) if actor_role else None
+    if sheet == schema.SHEET_CARD_TAGS:
+        group = await create_tag_group(db, name="Region")
+        await create_tag(db, group=group, name="EMEA")
+        rows = [
+            {
+                "card_type": "Organization",
+                "card_ref": organization.name,
+                "group_name": group.name,
+                "tag_name": "EMEA",
+            }
+        ]
+        apply = applier._apply_card_tags
+        model = CardTag
+    else:
+        await create_relation_type(
+            db, key="org_app", source_type_key="Organization", target_type_key="Application"
+        )
+        rows = [
+            {
+                "type": "org_app",
+                "source_type": "Organization",
+                "source_ref": organization.name,
+                "target_type": "Application",
+                "target_ref": other.name,
+            }
+        ]
+        apply = applier._apply_relations
+        model = Relation
+    with pytest.raises(HTTPException) as error:
+        await apply(
+            db, bundle({sheet: rows}), applier.SectionResult(sheet=sheet), False, user=actor
+        )
+    expected = (404, "Card not found") if hidden and actor else (403, "Not enough permissions")
+    assert (error.value.status_code, error.value.detail) == expected
+    assert (await db.scalars(select(model))).all() == []
+
+
+@pytest.mark.parametrize("sheet", [schema.SHEET_CARD_TAGS, schema.SHEET_RELATIONS])
+async def test_selective_delegated_import_preflight_preserves_its_requested_sheets(
+    db, env, finalized, invalidated, sheet, monkeypatch
+):
+    actor = await create_user(db, role="member")
+    calls = []
+
+    async def record(db_, incoming, result, dry_run, *, id_map, user):
+        calls.append((incoming, result.sheet, dry_run, user))
+
+    monkeypatch.setattr(
+        applier,
+        "_apply_card_tags" if sheet == schema.SHEET_CARD_TAGS else "_apply_relations",
+        record,
+    )
+    incoming = bundle(
+        {
+            sheet: [],
+            schema.SHEET_CARDS: [{"type": "Organization", "name": "Unselected"}],
+        }
+    )
+    result = await applier._run(db, incoming, actor, dry_run=False, sheets={sheet}, commit=False)
+    assert calls == [(incoming, sheet, True, actor), (incoming, sheet, False, actor)]
+    assert [s.sheet for s in result.sections] == [sheet]
+    assert result.dry_run is False
+    assert finalized == [(db, False), (db, False)]
+    assert invalidated == []
+    assert await maybe_card(db, "Unselected", "Organization") is None
+
+
+async def test_finalize_default_includes_organization_cards(db, env, monkeypatch):
+    from app.services import calculation_engine, card_costs, data_quality
+
+    await create_card_type(db, key="Organization")
+    card = await create_card(db, card_type="Organization", name="Position")
+    order = []
+
+    async def costs(db_, current):
+        order.append(("costs", current.id))
+
+    async def calculations(db_, current, *, exclude_fields):
+        order.append(("calculations", current.id))
+
+    async def quality(db_, current):
+        order.append(("quality", current.id))
+        return 87.0
+
+    monkeypatch.setattr(card_costs, "recompute_derived", costs)
+    monkeypatch.setattr(calculation_engine, "run_calculations_for_card", calculations)
+    monkeypatch.setattr(data_quality, "calc_data_quality", quality)
+    await applier._finalize_cards(db)
+    assert order == [("costs", card.id), ("calculations", card.id), ("quality", card.id)]
+    await db.refresh(card)
+    assert card.data_quality == 87.0

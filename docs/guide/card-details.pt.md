@@ -247,6 +247,10 @@ Partes interessadas são pessoas com um **papel** específico neste card. Os pap
 
 Atribuições de partes interessadas afetam **permissões**: as permissões efetivas de um usuário em um card são a combinação do seu papel em nível de aplicação e quaisquer papéis de parte interessada que ele possua naquele card.
 
+Quando os [cones de visibilidade](../admin/metamodel.md#visibility-cones) estão ativos, os responsáveis também recebem permissões sobre cards das atribuições de partes interessadas das pessoas abaixo na hierarquia Organization. O separador **Partes interessadas** mostra os papéis herdados apenas para leitura. Quando a origem é visível, mostra o caminho da posição e o titular. **Os meus cards**, a atividade pessoal e as notificações continuam associados às atribuições diretas.
+
+Uma permissão herdada de visualização pode abrir um card cujo tipo nega a visualização. Para usar uma permissão herdada de edição, o responsável também tem de ver o card. As permissões de custos, licenças e módulos continuam a aplicar-se.
+
 Só Admin pode alterar os cards Organization e as respetivas atribuições de partes interessadas. Ao criar uma posição Organization, Admin pode selecionar um **Responsável** ou deixá-la vaga para atribuição posterior. Os restantes utilizadores com acesso de leitura podem ver o card e as respetivas atribuições.
 
 

@@ -16,6 +16,7 @@ import pytest
 from sqlalchemy import select
 
 from app.core.permissions import MEMBER_PERMISSIONS, VIEWER_PERMISSIONS
+from app.models.app_settings import AppSettings
 from app.models.architecture_decision_card import ArchitectureDecisionCard
 from app.models.card_type import CardType
 from app.models.role import Role
@@ -170,6 +171,51 @@ class TestSingleCard:
 
 
 class TestAllowOnlyRole:
+    async def test_cone_keeps_detail_and_inventory_admission_separate(self, client, db, env):
+        await create_role(db, key="cone_browse", permissions={})
+        manager = await create_user(db, role="cone_browse")
+        await create_card_type(db, key="Organization", has_hierarchy=True)
+        root = await create_card(db, card_type="Organization", name="Manager position")
+        child = await create_card(
+            db, card_type="Organization", name="Report position", parent_id=root.id
+        )
+        root.organization_cone_state = child.organization_cone_state = "connected"
+        position_role = await create_stakeholder_role_def(
+            db, card_type_key="Organization", key="responsible", permissions={}
+        )
+        position_role.is_position_role = True
+        db.add_all(
+            [
+                Stakeholder(card_id=root.id, user_id=manager.id, role="responsible"),
+                Stakeholder(card_id=child.id, user_id=env["member"].id, role="responsible"),
+            ]
+        )
+        settings = await db.get(AppSettings, "default")
+        if settings is None:
+            settings = AppSettings(id="default")
+            db.add(settings)
+        settings.organization_visibility_cones = True
+        await set_overrides(db, "Initiative", {"cone_browse": {"inventory.view": False}})
+        headers = auth_headers(manager)
+        held_id = str(env["held"].id)
+        secret_id = str(env["secret"].id)
+
+        detail = await client.get(f"/api/v1/cards/{held_id}", headers=headers)
+        assert detail.status_code == 200, detail.text
+        assert (await client.get("/api/v1/cards", headers=headers)).status_code == 403
+
+        await set_overrides(db, "Application", {"cone_browse": {"inventory.view": True}})
+        visible = await client.get(
+            "/api/v1/cards",
+            params={"type": "Initiative", "ids": f"{held_id},{secret_id}", "page_size": 1},
+            headers=headers,
+        )
+        assert visible.status_code == 200, visible.text
+        result = visible.json()
+        assert [card["id"] for card in result["items"]] == [held_id]
+        assert result["total"] == 1
+        assert result["withheld_ids"] == [secret_id]
+
     async def test_allow_opens_one_type(self, client, db, env):
         await create_role(db, key="initonly", label="Init only", permissions={})
         user = await create_user(db, email="io@t.com", role="initonly")
@@ -298,6 +344,53 @@ class TestReports:
 
 class TestHierarchy:
     """The tree is read in module mode: a deny subtracts, nothing else does."""
+
+    @pytest.mark.parametrize("inherited", [False, True])
+    async def test_level_counts_only_visible_ancestors(self, client, db, env, inherited):
+        env["held"].parent_id = env["secret"].id
+        env["secret"].parent_id = env["app"].id
+        reader = env["member"]
+        if inherited:
+            await create_role(db, key="hierarchy_manager", permissions={})
+            reader = await create_user(db, role="hierarchy_manager")
+            await create_card_type(db, key="Organization", has_hierarchy=True)
+            root = await create_card(db, card_type="Organization", name="Manager position")
+            child = await create_card(
+                db, card_type="Organization", name="Report position", parent_id=root.id
+            )
+            root.organization_cone_state = child.organization_cone_state = "connected"
+            position = await create_stakeholder_role_def(
+                db, card_type_key="Organization", key="position", permissions={}
+            )
+            position.is_position_role = True
+            db.add_all(
+                [
+                    AppSettings(id="default", organization_visibility_cones=True),
+                    Stakeholder(card_id=root.id, user_id=reader.id, role="position"),
+                    Stakeholder(card_id=child.id, user_id=env["member"].id, role="position"),
+                ]
+            )
+            await set_overrides(db, "Initiative", {"hierarchy_manager": {"inventory.view": False}})
+        await db.flush()
+        response = await client.get(
+            f"/api/v1/cards/{env['held'].id}/hierarchy", headers=auth_headers(reader)
+        )
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert [parent["id"] for parent in body["ancestors"]] == [str(env["app"].id)]
+        assert body["level"] == 2
+        assert body["children"] == []
+        assert str(env["secret"].id) not in response.text
+        assert env["secret"].name not in response.text
+        admin_response = await client.get(
+            f"/api/v1/cards/{env['held'].id}/hierarchy", headers=auth_headers(env["admin"])
+        )
+        assert admin_response.status_code == 200
+        assert admin_response.json()["level"] == 3
+        assert [parent["id"] for parent in admin_response.json()["ancestors"]] == [
+            str(env["app"].id),
+            str(env["secret"].id),
+        ]
 
     async def test_hidden_type_relatives_are_omitted(self, client, db, env):
         await create_card(db, card_type="Initiative", name="Hidden child", parent_id=env["app"].id)
