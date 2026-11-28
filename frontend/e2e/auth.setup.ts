@@ -6,7 +6,7 @@
  */
 import { test as setup, expect } from "@playwright/test";
 
-import { ADMIN, BASE_URL, STORAGE_STATE, VIEWER, VIEWER_STORAGE_STATE } from "./fixtures";
+import { ADMIN, STORAGE_STATE, VIEWER, VIEWER_STORAGE_STATE } from "./fixtures";
 
 setup("sign in as the demo admin through the API", async ({ request }) => {
   const res = await request.post("/api/v1/auth/login", { data: ADMIN });
@@ -25,13 +25,8 @@ setup("sign in as the demo admin through the API", async ({ request }) => {
   ).toBeTruthy();
 });
 
-setup("sign in as the viewer through the API", async ({ playwright }) => {
-  const api = await playwright.request.newContext({ baseURL: BASE_URL });
-  try {
-    const res = await api.post("/api/v1/auth/login", { data: VIEWER });
-    expect(res.ok(), `viewer login answered ${res.status()}: ${await res.text()}`).toBeTruthy();
-    await api.storageState({ path: VIEWER_STORAGE_STATE });
-  } finally {
-    await api.dispose();
-  }
+setup("sign in as the viewer through the API", async ({ request }) => {
+  const res = await request.post("/api/v1/auth/login", { data: VIEWER });
+  expect(res.ok(), `viewer login answered ${res.status()}: ${await res.text()}`).toBeTruthy();
+  await request.storageState({ path: VIEWER_STORAGE_STATE });
 });
