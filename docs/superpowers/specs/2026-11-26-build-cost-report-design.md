@@ -77,8 +77,8 @@ Available to users with `ppm.view`; **`costs.view` is not required and must not 
   - **EV** (earned value) = Completion × Budget, where Completion is the initiative's root work-package completion (`root_wbs_completion_map`, 0-100, divided by 100); an initiative with no work packages has no Completion. The formulas come from the shared earned-value helper that part 2 PR B adds (`frontend/src/features/ppm/earnedValue.ts`, with a function that combines several initiatives); this PR builds the portfolio tiles on it as its last task, after PR B has merged (C rebases on it; the rest of the report does not wait).
   - **CPI** = EV ÷ Cost. Below 1 the spending exceeds the work done; above 1 it is lower.
   - **EAC** (estimate at completion) = Budget ÷ CPI.
-  - **Variance at completion** = Budget − EAC; negative means an expected overrun.
-  Marked "estimate"; always on the lifetime totals ("does not follow the fiscal year"). Portfolio CPI = sum of EV ÷ sum of Cost over the initiatives that have a Completion, Cost and Budget; EAC and Variance use the Budget of those same initiatives; the others are left out and their count is shown in the (i). The (i) also says the portfolio counts own lines only, so a programme's CPI here can differ from its page (part 2 derives a parent from its children).
+  - **Variance at completion** = EAC − Budget, the same direction as Variance (cost − budget): positive means an expected overrun (owner's decision, recorded in part 2).
+  Marked "estimate"; always on the lifetime totals ("does not follow the fiscal year"). Portfolio CPI = sum of EV ÷ sum of Cost over the initiatives that have a Completion (0% included, EV 0), Cost > 0 and Budget > 0, with the unrounded CPI; EAC and Variance use the Budget of those same initiatives; the others are left out and their count is shown in the (i). The (i) also says the portfolio counts own lines only, so a programme's CPI here can differ from its page (part 2 derives a parent from its children).
 
 ## The aggregate endpoint
 
