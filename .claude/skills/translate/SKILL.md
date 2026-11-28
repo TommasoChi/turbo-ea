@@ -54,15 +54,19 @@ on this branch and fill any older gaps in the user manual.
 Do not commit. Do not touch any English file.
 
 **Caller, around the run.** The translator edits with `acceptEdits` and Bash, so its file list is
-not enforced. The caller requires `git status --porcelain` to be empty before dispatching (nothing
-staged, modified or untracked: commit or stash first) and records `git rev-parse HEAD`; on a dirty
-tree it does not run the translator. When the translator returns, if `git rev-parse HEAD` moved,
-stop and report it to the user (the translator never commits). Otherwise every path in
-`git status --porcelain --untracked-files=all` must be a non-English
-`frontend/src/i18n/locales/<locale>/` file, `backend/app/services/seed.py`,
+not enforced. The caller requires `git status --porcelain --untracked-files=all` to be empty before
+dispatching (nothing staged, modified or untracked: commit or stash first); on a dirty tree it does
+not run the translator. It then records `git rev-parse HEAD` and the output of
+`git status --porcelain --untracked-files=all --ignored`. When the translator returns, if
+`git rev-parse HEAD` moved, stop and report it to the user (the translator never commits).
+Otherwise compare `git status --porcelain --untracked-files=all --ignored` with the recorded
+listing: every new line (tracked change, untracked file, new `!!` ignored entry) must be a
+non-English `frontend/src/i18n/locales/<locale>/` file, `backend/app/services/seed.py`,
 `docs/**/*.<locale>.md`, `mkdocs.yml` or `scripts/screenshots/pages.ts`. Since the tree was clean,
-`git restore --staged --worktree -- <path>` (or deleting a new untracked file) reverts exactly the
-translator's change. For any path outside the translator's allowlist, report it to the user and
-revert it; never keep it silently. The check does not see changes to files git ignores that
-already existed (for example `.claude/settings.local.json`, `.env`) or inside `.git/`; the
-translator's Bash reaches them, so its edit boundary there rests on its instructions.
+`git restore --staged --worktree -- <path>` reverts a tracked file, and deleting it reverts a new
+untracked or ignored one. For any path outside the translator's allowlist, report it to the user
+and revert it; never keep it silently. The check does not see edits to ignored files that already
+existed (for example `.claude/settings.local.json`, `.env`), anything inside `.git/`, or paths
+outside the checkout. It checks paths, not contents: a non-translation edit inside an allowlisted
+file (`seed.py`, `mkdocs.yml`, `pages.ts`) is caught only by the review of the branch diff. There,
+the boundary rests on the translator's instructions.
