@@ -100,10 +100,12 @@ choice. The API itself never assigns the creator implicitly.
 `POST /cards` accepts optional `stakeholders: [{role, user_id}]`. A missing or empty list
 remains valid regardless of flags. Once the actor passes the existing create checks for the
 requested type and subtype, they can submit assignments for active required roles of that type
-in the same transaction. The create route grants this authority only for that new card. It covers
-required Cost Controller and Business Sponsor and lets the creator choose any eligible user,
-including themselves. Any optional role supplied to the API still requires the ordinary
-assignment authority. The UI offers only required roles at creation.
+in the same transaction. The create route grants this authority only for that new card and
+for one eligible holder per required role. It covers required Cost Controller and Business
+Sponsor and lets the creator choose themselves. A second holder for a required role, or any
+holder for an optional role, requires ordinary assignment authority. Reject the entire create
+request with `403` and `stakeholder_assignment_permission_required` when it exceeds the
+creator's authority. The UI offers only required roles at creation.
 
 Resolve roles for the requested type and validate users in bulk. Reject unknown or archived
 roles, ineligible users and duplicate role/user pairs without creating a partial card.
@@ -160,8 +162,9 @@ and time-based expiry, including the stored score used by inventory and reports.
 ## Verification and handoff
 
 - Backend tests cover the upgrade backfill, seed idempotence, live role API and compatibility,
-  create-only authority for required roles including cost grants, optional-role denial without the
-  ordinary grant, rollback of all submitted writes on invalid input, Organization compatibility,
+  create-only authority for one holder per required role including cost grants, denial of an
+  additional or optional holder without the ordinary grant, rollback of all submitted writes on
+  invalid input, Organization compatibility,
   last-holder protection and replacement, expiry and deactivation, concurrency, transfer and the
   quality detail/query count. Update the OpenAPI snapshot for changed contracts.
 - Frontend tests cover the switch, role fetch and retry, type changes, required picks, the
