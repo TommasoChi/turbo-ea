@@ -54,13 +54,15 @@ on this branch and fill any older gaps in the user manual.
 Do not commit. Do not touch any English file.
 
 **Caller, around the run.** The translator edits with `acceptEdits` and Bash, so its file list is
-not enforced. Before dispatching, record `git rev-parse HEAD` and
-`git status --porcelain=v1 --untracked-files=all --ignored`. When it returns, if
-`git rev-parse HEAD` moved, stop and report it to the user (the translator never commits). Compare
-the full status (staged, unstaged, untracked and ignored entries) with the one recorded: every path
-that appeared or changed state must be a non-English `frontend/src/i18n/locales/<locale>/` file,
-`backend/app/services/seed.py`, `docs/**/*.<locale>.md`, `mkdocs.yml` or
-`scripts/screenshots/pages.ts`. A path that was already dirty before is compared by content
-(`git hash-object` before and after), not by name. For any path outside the translator's
-allowlist, report it to the user and revert it (`git restore --staged --worktree -- <path>`, or
-delete a new untracked or ignored file); never keep it silently.
+not enforced. The caller requires `git status --porcelain` to be empty before dispatching (nothing
+staged, modified or untracked: commit or stash first) and records `git rev-parse HEAD`; on a dirty
+tree it does not run the translator. When the translator returns, if `git rev-parse HEAD` moved,
+stop and report it to the user (the translator never commits). Otherwise every path in
+`git status --porcelain --untracked-files=all` must be a non-English
+`frontend/src/i18n/locales/<locale>/` file, `backend/app/services/seed.py`,
+`docs/**/*.<locale>.md`, `mkdocs.yml` or `scripts/screenshots/pages.ts`. Since the tree was clean,
+`git restore --staged --worktree -- <path>` (or deleting a new untracked file) reverts exactly the
+translator's change. For any path outside the translator's allowlist, report it to the user and
+revert it; never keep it silently. The check does not see changes to files git ignores that
+already existed (for example `.claude/settings.local.json`, `.env`) or inside `.git/`; the
+translator's Bash reaches them, so its edit boundary there rests on its instructions.

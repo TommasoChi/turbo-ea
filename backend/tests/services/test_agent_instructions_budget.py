@@ -241,9 +241,11 @@ def test_docs_stack_refuses_a_reserved_or_non_numeric_port(tmp_path: Path, var: 
 
 def test_translate_skill_checks_the_translators_changed_paths():
     text = " ".join(_SKILL.read_text(encoding="utf-8").split())
+    assert "requires `git status --porcelain` to be empty" in text
     assert "git rev-parse HEAD" in text
-    assert "git status --porcelain=v1 --untracked-files=all --ignored" in text
-    assert "git hash-object" in text
+    assert "git hash-object" not in text
+    assert "--ignored" not in text
+    assert "inside `.git/`" in text
     assert "git restore --staged --worktree" in text
     assert "outside the translator's allowlist" in text
     assert "report it to the user and revert it" in text
