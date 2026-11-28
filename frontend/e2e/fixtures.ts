@@ -34,6 +34,10 @@ export const E2E_DIR = path.dirname(fileURLToPath(import.meta.url));
 export const BASE_URL = process.env.E2E_BASE_URL ?? "http://localhost:4173";
 /** Where `auth.setup.ts` saves the admin session; the chromium project loads it. */
 export const STORAGE_STATE = path.join(E2E_DIR, ".auth", "admin.json");
+/** Where `auth.setup.ts` saves the viewer session (a read-only role, to test what a lesser role cannot do). */
+export const VIEWER_STORAGE_STATE = path.join(E2E_DIR, ".auth", "viewer.json");
+/** A throwaway local `viewer` account `auth.setup.ts` creates (or reuses) under the demo domain. */
+export const VIEWER = { email: "e2e-viewer@turboea.demo", password: "E2e-Viewer!2025" };
 /** The demo admin the seed creates (`SEED_DEMO=true`). */
 export const ADMIN = { email: "admin@turboea.demo", password: "TurboEA!2025" };
 

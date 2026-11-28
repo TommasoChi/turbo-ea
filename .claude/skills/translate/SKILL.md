@@ -52,3 +52,21 @@ on this branch and fill any older gaps in the user manual.
    correct; checks that could not run and why.
 
 Do not commit. Do not touch any English file.
+
+**Caller, around the run.** The translator edits with `acceptEdits` and Bash, so its file list is
+not enforced. The caller requires `git status --porcelain --untracked-files=all` to be empty before
+dispatching (nothing staged, modified or untracked: commit or stash first); on a dirty tree it does
+not run the translator. It then records `git rev-parse HEAD`. When the translator returns, if
+`git rev-parse HEAD` moved, stop and report it to the user (the translator never commits).
+Otherwise every path in `git status --porcelain --untracked-files=all` must be a non-English
+`frontend/src/i18n/locales/<locale>/` file, `backend/app/services/seed.py`,
+`docs/**/*.<locale>.md`, `mkdocs.yml` or `scripts/screenshots/pages.ts`. Since the tree was clean,
+`git restore --staged --worktree -- <path>` reverts a tracked file, and deleting it reverts a new
+untracked one. For any path outside the translator's allowlist, report it to the user and revert
+it; never keep it silently. The check does not see files git ignores (new, edited or deleted, for
+example `.claude/settings.local.json`, `.env`, `.claude/commands/`), anything inside `.git/` (and a
+change there, such as `git update-index --skip-worktree` or a `core.fsmonitor` setting, can also
+hide edits to tracked files and run commands when the caller runs `git status`), or paths outside
+the checkout. It checks paths, not contents: a non-translation edit inside an
+allowlisted file (`seed.py`, `mkdocs.yml`, `pages.ts`) is caught only by the review of the branch
+diff. There, the boundary rests on the translator's instructions.

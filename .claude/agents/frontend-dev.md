@@ -45,7 +45,8 @@ back. The session that called you owns git: **you never commit, push, tag, label
    | uploads | `uploads.md` |
    | card visibility on screen | `card-read-scope.md` |
    | any translation key or label | `i18n-locales.md` |
-   | CI, e2e, mutation config | not yours: say so |
+   | e2e specs (`frontend/e2e/`) | not yours: `e2e-tester` writes them |
+   | CI, mutation config | not yours: say so |
 
 2. Write the **failing test first** (the TDD skill is loaded), then the code.
 
