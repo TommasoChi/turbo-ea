@@ -1076,6 +1076,9 @@ class TestTestEndpointFillOutcome:
         calc, card = await self._setup(db, formula='"low"', only_when_empty=False)
         body = (await self._test(client, calc_env, calc, card)).json()
         assert body["success"] is True
+        assert body["error"] is None
+        assert "computed_value" in body
+        assert "card_name" in body
         assert "fill_outcome" not in body
 
     async def test_member_forbidden(self, client, db, calc_env):
