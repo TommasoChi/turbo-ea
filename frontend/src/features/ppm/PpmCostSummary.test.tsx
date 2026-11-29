@@ -178,7 +178,7 @@ describe("PpmCostSummary", () => {
     await user.click(screen.getByRole("button", { name: "Cost performance (CPI)" }));
     const popover = await screen.findByRole("dialog");
     expect(popover).toHaveTextContent(/62\s?%/);
-    expect(popover).toHaveTextContent("$744,000");
+    expect(popover).toHaveTextContent("$744000");
     expect(popover).toHaveTextContent("CPI 0.8,");
     expect(popover).toHaveTextContent(/fiscal year/i);
   });
@@ -231,7 +231,7 @@ describe("PpmCostSummary", () => {
     await user.click(screen.getByRole("button", { name: "Variance at completion" }));
     const dialog = await screen.findByRole("dialog");
     // EAC 1,580,645 against a budget of 1,200,000: the example gives the VAC itself.
-    expect(dialog).toHaveTextContent(/VAC = EAC . Total Budget = \$380,645\.2/);
+    expect(dialog).toHaveTextContent(/VAC = EAC . Total Budget = \$380645\.2/);
     await user.keyboard("{Escape}");
     await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await user.click(screen.getByRole("button", { name: "Estimate at completion (EAC)" }));
@@ -363,9 +363,9 @@ describe("PpmCostSummary details", () => {
     );
     await user.click(screen.getByRole("button", { name: "Estimate at completion (EAC)" }));
     const text = (await screen.findByRole("dialog")).textContent ?? "";
-    expect(text).toContain("earned value $333,000 ");
+    expect(text).toContain("earned value $333000 ");
     expect(text).toContain("CPI 0.3,");
-    expect(text).toMatch(/EAC \$2,942,942.\d\./);
+    expect(text).toMatch(/EAC \$2942942.\d\./);
     expect(text).not.toMatch(/\d\.\d{2,}/);
   });
 
@@ -376,8 +376,8 @@ describe("PpmCostSummary details", () => {
     const dialog = await screen.findByRole("dialog");
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(dialog).toHaveTextContent("EAC = Total Budget ÷ CPI.");
-    expect(dialog).toHaveTextContent(/Example with these figures: earned value \$744,000/);
-    expect(dialog).toHaveTextContent("EAC $1,580,645.2.");
+    expect(dialog).toHaveTextContent(/Example with these figures: earned value \$744000/);
+    expect(dialog).toHaveTextContent("EAC $1580645.2.");
   });
 
   it("without work packages the popover says what is needed instead of an example", async () => {

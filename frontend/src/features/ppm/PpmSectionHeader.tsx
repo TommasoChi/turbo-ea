@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Stack from "@mui/material/Stack";
 import Typography from "@mui/material/Typography";
+import { GROUP_HEADER_SX, GROUP_TITLE_SX } from "@/features/cards/sections/groupHeaderStyle";
 
 interface Props {
   title: string;
@@ -17,11 +18,11 @@ export default function PpmSectionHeader({ title, action, titleId, group }: Prop
       direction="row"
       alignItems="center"
       justifyContent="space-between"
-      sx={group ? { borderBottom: 1, borderColor: "divider", pb: 0.5, mb: 1 } : { mb: 1 }}
+      sx={group ? GROUP_HEADER_SX : { mb: 1 }}
     >
       <Typography
         variant={group ? "subtitle2" : "subtitle1"}
-        sx={{ fontWeight: 600, color: group ? "text.secondary" : undefined }}
+        sx={group ? GROUP_TITLE_SX : { fontWeight: 600 }}
         id={titleId}
       >
         {title}

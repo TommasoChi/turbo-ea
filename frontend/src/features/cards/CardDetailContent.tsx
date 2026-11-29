@@ -372,7 +372,7 @@ export default function CardDetailContent({
     ? initiativeSummaryAnchors(customSections.filter((_, index) => !secHidden("custom:" + index)), hiddenFieldKeys)
     : undefined;
 
-  // Health Summary and Risk Management are the last groups of the Cost & Timeline section (or of the first visible one holding a date field).
+  // The Health, Risk and Comments groups go into the Cost & Timeline section (or the first visible one holding a date field).
   const healthAnchorIndex = customSections.findIndex((section, index) => !secHidden("custom:" + index) && !allFieldsHidden(section, hiddenFieldKeys)
     && (section.section === "Cost & Timeline" || section.fields.some((field) => INITIATIVE_DATE_FIELDS.includes(field.key))));
 
@@ -618,7 +618,7 @@ export default function CardDetailContent({
       if (!section) return null;
       // Skip section if all its fields are hidden for the active subtype
       if (allFieldsHidden(section, hiddenFieldKeys)) return null;
-      const showHealthAndRisk = showPpmSummary && !!summaryAnchors && idx === healthAnchorIndex;
+      const showSummaryGroups = showPpmSummary && !!summaryAnchors && idx === healthAnchorIndex;
       return (
         <ErrorBoundary key={key} label={section.section}>
           <AttributeSection
@@ -660,7 +660,7 @@ export default function CardDetailContent({
                 )}
               </>
             ) : undefined}
-            widgetGroups={showHealthAndRisk ? [
+            widgetGroups={showSummaryGroups ? [
               { name: "Health Summary", node: (
                 <ErrorBoundary label="Health Summary">
                   <Suspense fallback={null}>

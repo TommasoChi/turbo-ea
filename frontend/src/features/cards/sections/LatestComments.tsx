@@ -1,3 +1,4 @@
+import { useId } from "react";
 import Alert from "@mui/material/Alert";
 import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
@@ -12,12 +13,14 @@ const LATEST = 2;
 /** A group of the Initiative card page: the card's two latest comments, read-only. */
 export default function LatestComments({ cardId, onOpen }: { cardId: string; onOpen: () => void }) {
   const { t } = useTranslation("cards");
+  const titleId = useId();
   const { data, error } = useApiQuery<Comment[]>(`/cards/${cardId}/comments`, { keepPreviousData: false });
   return (
-    <section aria-label={t("tabs.comments")}>
+    <section aria-labelledby={titleId}>
       <PpmSectionHeader
         group
         title={t("tabs.comments")}
+        titleId={titleId}
         action={<Button size="small" onClick={onOpen}>{t("comments.viewAll")}</Button>}
       />
       {error ? (

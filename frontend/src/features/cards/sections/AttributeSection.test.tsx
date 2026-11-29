@@ -605,6 +605,45 @@ describe("AttributeSection — group layout and aside", () => {
       expect(screen.getAllByTestId("w-health")).toHaveLength(1);
     });
 
+    it("places a widget by group rank even when the field order renders a later group first", () => {
+      const timelineFirst = { ...groupedFields, fields: [groupedFields.fields[2], ...groupedFields.fields.slice(0, 2)] };
+      render(
+        <AttributeSection
+          section={{ ...timelineFirst, groups: ["Cost", "Health Summary", "Timeline"] }}
+          card={groupedCard}
+          onSave={async () => {}}
+          canEdit={false}
+          widgetGroups={[widgets[0]]}
+        />,
+      );
+      expect(before(screen.getByText("Actual Cost"), screen.getByTestId("w-health"))).toBe(true);
+    });
+
+    describe("in a two-column section", () => {
+      const twoCol = {
+        ...groupedFields,
+        columns: 2 as const,
+        fields: [
+          { ...groupedFields.fields[0], column: 0 as const },
+          { ...groupedFields.fields[2], column: 1 as const },
+        ],
+      };
+
+      it("draws the widgets after both columns in read mode", () => {
+        render(<AttributeSection section={twoCol} card={groupedCard} onSave={async () => {}} canEdit={false} widgetGroups={widgets} />);
+        expect(before(screen.getByText("Start Date"), screen.getByTestId("w-health"))).toBe(true);
+        expect(before(screen.getByText("Budget"), screen.getByTestId("w-health"))).toBe(true);
+        expect(before(screen.getByTestId("w-health"), screen.getByTestId("w-risk"))).toBe(true);
+      });
+
+      it("draws nothing in edit mode", () => {
+        render(<AttributeSection section={twoCol} card={groupedCard} onSave={async () => {}} canEdit widgetGroups={widgets} />);
+        expect(screen.getByTestId("w-health")).toBeInTheDocument();
+        fireEvent.click(screen.getByText("edit"));
+        expect(screen.queryByTestId("w-health")).not.toBeInTheDocument();
+      });
+    });
+
     it("draws nothing in edit mode", () => {
       render(
         <AttributeSection section={groupedFields} card={groupedCard} onSave={async () => {}} canEdit widgetGroups={widgets} />,

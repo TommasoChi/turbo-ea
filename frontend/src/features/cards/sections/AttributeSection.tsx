@@ -36,6 +36,7 @@ import {
   type SectionEditRequest,
 } from "@/features/cards/dataQualityJump";
 import { ApiError } from "@/api/client";
+import { GROUP_HEADER_SX, GROUP_TITLE_SX } from "./groupHeaderStyle";
 import type { Card, FieldDef, SectionDef } from "@/types";
 
 // ── Section: Type-specific attributes ───────────────────────────
@@ -307,9 +308,12 @@ function AttributeSection({
     const ranked = (widgetGroups ?? []).map(({ name, node }) => ({ item: { kind: "widget", name, node } as const, rank: groupRank(name) }));
     const listed = ranked.filter((w) => w.rank >= 0).sort((a, b) => a.rank - b.rank);
     for (const { item, rank } of listed) {
-      // Before the first group the section lists after this widget, else at the end.
-      const at = placed.findIndex((other) => other.kind !== "field" && groupRank(other.name) > rank);
-      placed.splice(at < 0 ? placed.length : at, 0, item);
+      // DOM order follows field order, not `groups`: go after the last group listed before this widget, else before the first listed after it.
+      const ranks = placed.map((other) => (other.kind === "field" ? -1 : groupRank(other.name)));
+      const last = ranks.reduce((found, r, index) => (r >= 0 && r < rank ? index : found), -1);
+      const next = ranks.findIndex((r) => r > rank);
+      const at = last >= 0 ? last + 1 : next < 0 ? placed.length : next;
+      placed.splice(at, 0, item);
     }
     const unlisted = ranked.filter((w) => w.rank < 0);
     return [...placed, ...unlisted.map((w) => w.item)];
@@ -450,8 +454,8 @@ function AttributeSection({
           const aside = !isEdit && expanded ? renderGroupAside?.(keys) : null;
           return (
             <Box key={`group-${item.name}`} sx={{ mb: 1.5 }}>
-              <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", borderBottom: 1, borderColor: "divider", pb: 0.5, mb: 1, mt: i > 0 ? 1 : 0 }}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 600, color: "text.secondary" }}>
+              <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", ...GROUP_HEADER_SX, mt: i > 0 ? 1 : 0 }}>
+                <Typography variant="subtitle2" sx={GROUP_TITLE_SX}>
                   {rl(item.name, section.groupTranslations?.[item.name])}
                 </Typography>
                 {!isEdit && expanded && renderGroupAction?.(keys)}

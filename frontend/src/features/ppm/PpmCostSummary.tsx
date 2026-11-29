@@ -115,12 +115,8 @@ export default function PpmCostSummary({
     maximumFractionDigits: 2,
   });
   const oneDecimal = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 });
-  const exampleAmount = new Intl.NumberFormat(i18n.language, {
-    style: "currency",
-    currency,
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 1,
-  });
+  const exact = usePpmFinancialAmount();
+  const rounded = (n: number) => exact(Math.round(n * 10) / 10);
 
   const ev = earnedValue({
     completion: completion && completion.wbs_count > 0 ? completion.completion : null,
@@ -182,15 +178,15 @@ export default function PpmCostSummary({
     ev.ev == null || ev.cpi == null
       ? null
       : {
-          ev: exampleAmount.format(ev.ev),
+          ev: rounded(ev.ev),
           completion: pct(completion?.completion ?? 0),
-          budget: exampleAmount.format(totals.budget.total),
+          budget: rounded(totals.budget.total),
           cpi: oneDecimal.format(ev.cpi),
-          eac: ev.eac == null ? notAvailable : exampleAmount.format(ev.eac),
+          eac: ev.eac == null ? notAvailable : rounded(ev.eac),
         };
   const example = exampleValues ? t("evExample", exampleValues) : t("evNoExample");
   const vacExample = exampleValues
-    ? t("vacExample", { ...exampleValues, vac: ev.vac == null ? notAvailable : exampleAmount.format(ev.vac) })
+    ? t("vacExample", { ...exampleValues, vac: ev.vac == null ? notAvailable : rounded(ev.vac) })
     : t("evNoExample");
   const help: Record<EvKind, string> = {
     cpi: t("cpiHelp", { example }),

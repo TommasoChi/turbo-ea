@@ -27,6 +27,14 @@ describe("LatestComments", () => {
     expect(screen.getByText("Comments")).toHaveClass("MuiTypography-subtitle2");
   });
 
+  it("is a region named by its heading", async () => {
+    mockApi.on("get", PATH, []);
+    render(<LatestComments cardId="card-1" onOpen={() => {}} />);
+    const region = await screen.findByRole("region", { name: "Comments" });
+    expect(region).not.toHaveAttribute("aria-label");
+    expect(region.getAttribute("aria-labelledby")).toBe(screen.getByText("Comments").id);
+  });
+
   it("shows the tab's empty text when there are no comments", async () => {
     mockApi.on("get", PATH, []);
     render(<LatestComments cardId="card-1" onOpen={() => {}} />);

@@ -58,6 +58,12 @@ describe("InitiativeHealthAndRisk", () => {
     expect(await screen.findByText("No risks yet")).toBeInTheDocument();
   });
 
+  it("both group titles are drawn as attribute group headers", async () => {
+    renderIt();
+    expect(await screen.findByText("Health Summary")).toHaveClass("MuiTypography-subtitle2");
+    expect(await screen.findByText("Risk Management")).toHaveClass("MuiTypography-subtitle2");
+  });
+
   it("draws the Cost dot from the report and reads no schedule", async () => {
     renderIt();
     expect(await screen.findByText("Cost")).toBeInTheDocument();
