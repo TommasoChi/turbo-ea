@@ -696,6 +696,12 @@ class TestRelationAttributeFilters:
 
 
 class TestRobustInput:
+    async def test_nul_in_group_by_is_422(self, client, db, bc):
+        card = await create_card(db, card_type="Initiative", name="Alpha")
+        await _budget(db, card)
+        resp = await _get(client, bc["admin"], group_by="Cap" + chr(0))
+        assert resp.status_code == 422
+
     async def test_nul_in_a_relation_filter_key_is_ignored(self, client, db, bc):
         card = await create_card(db, card_type="Initiative", name="Alpha")
         await _budget(db, card)

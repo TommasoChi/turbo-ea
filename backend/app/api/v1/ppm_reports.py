@@ -158,7 +158,7 @@ async def build_cost(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
     fiscal_year: int | None = Query(None, ge=MIN_FISCAL_YEAR, le=MAX_FISCAL_YEAR),
-    group_by: str | None = Query(None, max_length=200),
+    group_by: str | None = Query(None, max_length=200, pattern=r"^[^\x00]*$"),
     card_filters: str | None = Query(None),
     page: int = Query(1, ge=1, le=MAX_PAGE),
     page_size: int = Query(2000, ge=1, le=10000),
