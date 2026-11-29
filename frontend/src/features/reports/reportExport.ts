@@ -1,8 +1,8 @@
 import * as XLSX from "xlsx";
-import { keepInCapture } from "@/lib/captureIgnore";
 import { toPng } from "html-to-image";
 import PptxGenJS from "pptxgenjs";
 import i18n, { isRtlLocale } from "@/i18n";
+import { keepInCapture } from "@/lib/captureIgnore";
 import { toIsoDate } from "@/lib/dates";
 import { PRINT_COLORS, brand } from "@/theme/tokens";
 import { canvasMaxArea, isAppleMobileDevice } from "./ldvExportSizing";

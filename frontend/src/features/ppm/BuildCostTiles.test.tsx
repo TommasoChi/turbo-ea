@@ -160,17 +160,26 @@ describe("BuildCostTiles", () => {
       const { unmount } = renderEv([init("a", 50, 100, 100)]);
       expect(getComputedStyle(tile("CPI (estimate)")).borderLeftColor).toBe(amber);
       expect(getComputedStyle(tile("Variance at completion (estimate)")).borderLeftColor).toBe(amber);
-      expect(getComputedStyle(tile("EAC (estimate)")).borderLeftColor).not.toBe(amber);
+      const eacBorder = getComputedStyle(tile("EAC (estimate)")).borderLeftColor;
+      expect([amber, green]).not.toContain(eacBorder);
       unmount();
       renderEv([init("a", 100, 100, 50)]);
       expect(getComputedStyle(tile("CPI (estimate)")).borderLeftColor).toBe(green);
       expect(getComputedStyle(tile("Variance at completion (estimate)")).borderLeftColor).toBe(green);
+      expect(getComputedStyle(tile("EAC (estimate)")).borderLeftColor).toBe(eacBorder);
     });
 
-    it("keeps the (i) buttons out of print and of a captured picture", () => {
+    it("keeps the (i) buttons out of a captured picture and hides them in print", () => {
       renderEv([init("a", 50, 100, 60)]);
+      const css = Array.from(document.styleSheets)
+        .flatMap((sheet) => Array.from(sheet.cssRules))
+        .map((r) => r.cssText)
+        .join("\n");
       for (const label of ["CPI (estimate)", "EAC (estimate)", "Variance at completion (estimate)"]) {
-        expect(within(tile(label)).getByRole("button")).toHaveAttribute("data-capture-ignore");
+        const button = within(tile(label)).getByRole("button");
+        expect(button).toHaveAttribute("data-capture-ignore");
+        const cls = Array.from(button.classList).find((c) => c.startsWith("css-"));
+        expect(css).toMatch(new RegExp(String.raw`@media print \{[^}]*\.${cls}[^}]*display: none`));
       }
     });
 
