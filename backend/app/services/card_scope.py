@@ -12,7 +12,8 @@ from app.schemas.cost_report import CostScopeItem, CostScopeResponse
 from app.services.card_read_scope import CardReadScope
 from app.services.card_search import card_search_filter, card_search_rank
 
-# Keeps (page - 1) * page_size inside the database integer range: a larger page is a 422.
+# OFFSET is a bigint: past ~9e18 the query is a database error (500), so a larger page is a 422.
+# 1_000_000 pages of the largest page_size (10_000) is far below that.
 MAX_PAGE = 1_000_000
 
 

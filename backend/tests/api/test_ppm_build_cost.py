@@ -709,8 +709,10 @@ class TestRobustInput:
         for url in (BUILD, URL, "/api/v1/reports/cost-scope?type=Application"):
             sep = "&" if "?" in url else "?"
             assert (await client.get(f"{url}{sep}page=1000001", headers=headers)).status_code == 422
-        ok = await client.get(f"{URL}?page=1000000&page_size=10000", headers=headers)
-        assert ok.status_code == 200
+        for url in (BUILD, URL, "/api/v1/reports/cost-scope?type=Application"):
+            sep = "&" if "?" in url else "?"
+            ok = await client.get(f"{url}{sep}page=1000000&page_size=10000", headers=headers)
+            assert ok.status_code == 200
 
     async def test_served_year_is_always_offered(self, client, db, bc):
         card = await create_card(db, card_type="Initiative", name="Alpha")
@@ -739,3 +741,25 @@ class TestRobustInput:
         data = (await _get(client, bc["admin"])).json()
         assert [r["amount"] for r in data["rows"]] == [-12.5]
         assert data["initiatives"][0]["lifetime_cost"] == -12.5
+
+
+class TestRelationSchemasLoadedOnDemand:
+    async def test_loader_runs_only_with_relation_filters(self, client, db, bc, monkeypatch):
+        from app.api.v1 import ppm_reports
+
+        calls = []
+        real = ppm_reports.relation_attribute_schemas
+
+        async def counting(session):
+            calls.append(1)
+            return await real(session)
+
+        monkeypatch.setattr(ppm_reports, "relation_attribute_schemas", counting)
+        await _get(client, bc["admin"], card_filters=_filters(Provider=[str(uuid.uuid4())]))
+        assert calls == []
+        await _get(
+            client,
+            bc["admin"],
+            card_filters=_rel_filter("relProviderToInitiative::tier", ["gold"]),
+        )
+        assert calls == [1]

@@ -180,8 +180,11 @@ async def build_cost(
     initiative_type = await db.scalar(
         select(CardType).where(CardType.key == portfolio.INITIATIVE_TYPE)
     )
+    wants_relation_filters = (filters.get(portfolio.INITIATIVE_TYPE) or {}).get("relSubtypeFilters")
     filters = offered_attribute_filters(
-        filters, initiative_type, await relation_attribute_schemas(db)
+        filters,
+        initiative_type,
+        await relation_attribute_schemas(db) if wants_relation_filters else None,
     )
     conditions = (await filter_conditions(db, read_scope, filters)).get(portfolio.INITIATIVE_TYPE)
     return await build_cost_report(

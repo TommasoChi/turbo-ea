@@ -42,8 +42,10 @@ from app.services.ppm_providers import project_providers
 PROVIDER_TYPE = "Provider"
 
 
-def _is_facet(spec: dict[str, Any]) -> bool:
-    """Mirror of `isFacetField` (frontend/src/lib/fieldFacets.ts)."""
+def _is_facet(spec: Any) -> bool:
+    """Mirror of `isFacetField` (frontend/src/lib/fieldFacets.ts); a malformed entry is no facet."""
+    if not isinstance(spec, dict) or not isinstance(spec.get("key"), str):
+        return False
     kind = spec.get("type")
     return kind == "boolean" or (
         kind in ("single_select", "multiple_select") and bool(spec.get("options"))
@@ -57,8 +59,10 @@ def _facet_keys(type_schema: CardType | None) -> set[str]:
     return keys
 
 
-def _facet_keys_of(attributes_schema: list[dict]) -> set[str]:
-    return {f["key"] for f in attributes_schema or [] if _is_facet(f)}
+def _facet_keys_of(attributes_schema: Any) -> set[str]:
+    if not isinstance(attributes_schema, list):
+        return set()
+    return {f["key"] for f in attributes_schema if _is_facet(f)}
 
 
 def offered_attribute_filters(

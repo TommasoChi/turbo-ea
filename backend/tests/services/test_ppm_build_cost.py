@@ -283,3 +283,17 @@ def test_aggregate_passes_negative_amounts_through():
 
 def test_fiscal_year_window_for_is_the_pure_core():
     assert fiscal_year_window_for(2026) == (2021, 2027)
+
+
+def test_malformed_relation_schema_offers_no_facet():
+    schema = [
+        {"type": "single_select", "options": [{"key": "a"}]},
+        "oops",
+        None,
+        {"key": 5, "type": "boolean"},
+        {"key": "ok", "type": "boolean"},
+    ]
+    entry = {"relSubtypeFilters": {"rel::ok": ["true"], "rel::bad": ["a"]}}
+    out = offered_attribute_filters({"Initiative": entry}, None, {"rel": schema})
+    assert out["Initiative"]["relSubtypeFilters"] == {"rel::ok": ["true"]}
+    assert offered_attribute_filters({"Initiative": entry}, None, {"rel": "nope"}) == {}
