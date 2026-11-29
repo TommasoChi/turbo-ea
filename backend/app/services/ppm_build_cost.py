@@ -5,7 +5,9 @@ from __future__ import annotations
 import uuid
 from collections import defaultdict
 from collections.abc import Iterable
+from dataclasses import dataclass, field
 from datetime import date
+from decimal import Decimal
 from typing import Any
 
 from sqlalchemy import ColumnElement, select
@@ -27,7 +29,7 @@ from app.schemas.ppm_fields import PmlSectionConfig
 from app.services import portal_card_filters as pcf
 from app.services.calculation_ppm import root_wbs_completion_map
 from app.services.card_read_scope import CardReadScope
-from app.services.fiscal_year import FISCAL_YEAR_LOOKAHEAD, FISCAL_YEAR_LOOKBACK, fiscal_year_for
+from app.services.fiscal_year import fiscal_year_for, fiscal_year_window_for
 from app.services.permission_service import PermissionService
 from app.services.ppm_portfolio_service import (
     INITIATIVE_TYPE,
@@ -40,29 +42,49 @@ from app.services.ppm_providers import project_providers
 PROVIDER_TYPE = "Provider"
 
 
-def _facet_keys(type_schema: CardType | None) -> set[str]:
+def _is_facet(spec: dict[str, Any]) -> bool:
     """Mirror of `isFacetField` (frontend/src/lib/fieldFacets.ts)."""
+    kind = spec.get("type")
+    return kind == "boolean" or (
+        kind in ("single_select", "multiple_select") and bool(spec.get("options"))
+    )
+
+
+def _facet_keys(type_schema: CardType | None) -> set[str]:
     keys: set[str] = set()
     for section in (type_schema.fields_schema if type_schema else None) or []:
-        for field in section.get("fields", []):
-            kind = field.get("type")
-            if kind == "boolean" or (
-                kind in ("single_select", "multiple_select") and field.get("options")
-            ):
-                keys.add(field["key"])
+        keys |= {f["key"] for f in section.get("fields", []) if _is_facet(f)}
     return keys
 
 
+def _facet_keys_of(attributes_schema: list[dict]) -> set[str]:
+    return {f["key"] for f in attributes_schema or [] if _is_facet(f)}
+
+
 def offered_attribute_filters(
-    filters: dict[str, dict], type_schema: CardType | None
+    filters: dict[str, dict],
+    type_schema: CardType | None,
+    relation_schemas: dict[str, list[dict]] | None = None,
 ) -> dict[str, dict]:
-    """Drop the Initiative attribute filters the type no longer offers, silently."""
+    """Drop the attribute filters the Initiative or its relations no longer offer, silently.
+
+    A relation attribute is honoured only when it is a facet field of its relation type: a cost
+    field would otherwise answer an exact-value probe the caller's cost access does not cover.
+    """
     entry = filters.get(INITIATIVE_TYPE)
     if entry is None:
         return filters
     facets = _facet_keys(type_schema)
     kept = {k: v for k, v in (entry.get("attrFilters") or {}).items() if k in facets}
-    pruned = {**entry, "attrFilters": kept}
+    rel_facets = {
+        rel_key: _facet_keys_of(schema) for rel_key, schema in (relation_schemas or {}).items()
+    }
+    kept_rel = {}
+    for composite, values in (entry.get("relSubtypeFilters") or {}).items():
+        rel_key, _, field_key = composite.partition("::")
+        if field_key in rel_facets.get(rel_key, ()):
+            kept_rel[composite] = values
+    pruned = {**entry, "attrFilters": kept, "relSubtypeFilters": kept_rel}
     rest = {k: v for k, v in filters.items() if k != INITIATIVE_TYPE}
     return {**rest, INITIATIVE_TYPE: pruned} if pcf.has_active_card_filters(pruned) else rest
 
@@ -76,19 +98,15 @@ def row_fiscal_year(
     return fiscal_year_for(when, start_month)
 
 
-def _window(current: int) -> tuple[int, int]:
-    return current - FISCAL_YEAR_LOOKBACK, current + FISCAL_YEAR_LOOKAHEAD
-
-
 def offered_years(line_years: Iterable[int], current: int) -> list[int]:
-    low, high = _window(current)
+    low, high = fiscal_year_window_for(current)
     return sorted({current, high} | {y for y in line_years if low <= y <= high})
 
 
 def resolve_fiscal_year(requested: int | None, current: int) -> int:
     if requested is None:
         return current
-    low, high = _window(current)
+    low, high = fiscal_year_window_for(current)
     if not low <= requested <= high:
         raise ValueError(f"fiscal_year {requested} is outside the offered window")
     return requested
@@ -115,12 +133,18 @@ def _visible(display: dict[str, Any] | None) -> tuple[str | None, str | None]:
     return None, None
 
 
+async def relation_attribute_schemas(db: AsyncSession) -> dict[str, list[dict]]:
+    rows = await db.execute(select(RelationType.key, RelationType.attributes_schema))
+    return {key: schema or [] for key, schema in rows.all()}
+
+
 async def _picked_providers(
     db: AsyncSession, read_scope: CardReadScope, filters: dict[str, dict]
 ) -> set[str]:
     """The readable Providers an Initiative relation filter names."""
     relation_filters = (filters.get(INITIATIVE_TYPE) or {}).get("relationFilters") or {}
-    bases = {key: pcf.parse_side_key(key)[0] for key in relation_filters}
+    # A NUL byte cannot reach the driver, and such a key names no relation type anyway.
+    bases = {key: pcf.parse_side_key(key)[0] for key in relation_filters if "\x00" not in key}
     joining: set[str] = set()
     if bases:
         rows = await db.execute(
@@ -134,7 +158,7 @@ async def _picked_providers(
     named = {
         u
         for key, values in relation_filters.items()
-        if key == PROVIDER_TYPE or bases[key] in joining
+        if key == PROVIDER_TYPE or bases.get(key) in joining
         for u in pcf.uuids(values)
     }
     if not named:
@@ -147,6 +171,123 @@ async def _picked_providers(
         )
     )
     return {str(card_id) for card_id in readable}
+
+
+def _money(value: float | Decimal) -> Decimal:
+    """Float and Numeric columns alike, summed without binary rounding drift."""
+    return Decimal(str(value))
+
+
+def _decimals() -> defaultdict[uuid.UUID, Decimal]:
+    return defaultdict(Decimal)
+
+
+@dataclass
+class Aggregate:
+    rows: list[PpmBuildCostRow] = field(default_factory=list)
+    lifetime_budget: defaultdict[uuid.UUID, Decimal] = field(default_factory=_decimals)
+    lifetime_cost: defaultdict[uuid.UUID, Decimal] = field(default_factory=_decimals)
+    undated: defaultdict[uuid.UUID, Decimal] = field(default_factory=_decimals)
+    with_lines: set[uuid.UUID] = field(default_factory=set)
+    line_years: set[int] = field(default_factory=set)
+
+
+def aggregate(
+    budgets: list[PpmBudgetLine],
+    costs: list[PpmCostLine],
+    invoices: list[PpmInvoice],
+    *,
+    budget_view: dict[uuid.UUID, dict[str, Any]],
+    cost_view: dict[uuid.UUID, dict[str, Any]],
+    picks: set[str],
+    fiscal_year: int,
+    current: int,
+    start_month: int,
+) -> Aggregate:
+    """Rows of ``fiscal_year`` and the lifetime totals; no I/O, no clock read.
+
+    An initiative with any line stays listed even when the Provider narrowing drops all of them.
+    """
+    out = Aggregate()
+
+    def add(
+        kind: BuildCostKind,
+        line: PpmBudgetLine | PpmCostLine | PpmInvoice,
+        category: str,
+        amount: float,
+        when: date | None,
+        year: int | None,
+        parent: dict[str, Any] | None,
+        effective: dict[str, Any] | None,
+    ) -> None:
+        if year is not None:
+            out.line_years.add(year)
+        if year != fiscal_year or (kind != "budget" and fiscal_year == current + 1):
+            return
+        parent_id, parent_name = _visible(parent)
+        provider_id, provider_name = _visible(effective)
+        out.rows.append(
+            PpmBuildCostRow(
+                id=str(line.id),
+                kind=kind,
+                initiative_id=str(line.initiative_id),
+                category=category,
+                amount=amount,
+                fiscal_year=year,
+                date=when,
+                parent_provider_id=parent_id,
+                parent_provider_name=parent_name,
+                provider_id=provider_id,
+                provider_name=provider_name,
+            )
+        )
+
+    for budget in budgets:
+        out.with_lines.add(budget.initiative_id)
+        shown = budget_view[budget.id]["provider"]
+        visible_id = _visible(shown)[0]
+        if not line_kept("budget", visible_id, visible_id, picks):
+            continue
+        out.lifetime_budget[budget.initiative_id] += _money(budget.amount)
+        year = row_fiscal_year(
+            "budget", fiscal_year=budget.fiscal_year, when=None, start_month=start_month
+        )
+        add("budget", budget, budget.category, float(budget.amount), None, year, shown, shown)
+
+    kept_costs: dict[uuid.UUID, tuple[PpmCostLine, dict[str, Any] | None]] = {}
+    for cost in costs:
+        out.with_lines.add(cost.initiative_id)
+        budget_shown = budget_view.get(cost.budget_line_id) if cost.budget_line_id else None
+        parent = budget_shown["provider"] if budget_shown else None
+        effective = cost_view[cost.id]["provider"]
+        if not line_kept("cost", _visible(parent)[0], _visible(effective)[0], picks):
+            continue
+        kept_costs[cost.id] = (cost, parent)
+        out.lifetime_cost[cost.initiative_id] += _money(cost.actual)
+        if cost.date is None:
+            out.undated[cost.initiative_id] += _money(cost.actual)
+        year = row_fiscal_year("cost", fiscal_year=None, when=cost.date, start_month=start_month)
+        add("cost", cost, cost.category, float(cost.actual), cost.date, year, parent, effective)
+
+    for invoice in invoices:
+        found = kept_costs.get(invoice.cost_item_id)
+        if found is None:
+            continue
+        cost, parent = found
+        year = row_fiscal_year(
+            "invoice", fiscal_year=None, when=invoice.invoice_date, start_month=start_month
+        )
+        add(
+            "invoice",
+            invoice,
+            cost.category,
+            float(invoice.amount),
+            invoice.invoice_date,
+            year,
+            parent,
+            cost_view[cost.id]["provider"],
+        )
+    return out
 
 
 async def build_cost_report(
@@ -189,104 +330,27 @@ async def build_cost_report(
     budget_providers = {_visible(v["provider"])[0] for v in budget_view.values()}
     narrowed = bool(picks - budget_providers)
 
-    lifetime_budget: defaultdict[uuid.UUID, float] = defaultdict(float)
-    lifetime_cost: defaultdict[uuid.UUID, float] = defaultdict(float)
-    undated: defaultdict[uuid.UUID, float] = defaultdict(float)
-    with_lines: set[uuid.UUID] = set()
-    line_years: set[int] = set()
-    rows: list[PpmBuildCostRow] = []
-
-    def add(
-        kind: BuildCostKind,
-        line: PpmBudgetLine | PpmCostLine | PpmInvoice,
-        category: str,
-        amount: float,
-        when: date | None,
-        year: int | None,
-        parent: dict[str, Any] | None,
-        effective: dict[str, Any] | None,
-    ) -> None:
-        if year is not None:
-            line_years.add(year)
-        with_lines.add(line.initiative_id)
-        if year != fiscal_year or (kind != "budget" and fiscal_year == current + 1):
-            return
-        parent_id, parent_name = _visible(parent)
-        provider_id, provider_name = _visible(effective)
-        rows.append(
-            PpmBuildCostRow(
-                id=str(line.id),
-                kind=kind,
-                initiative_id=str(line.initiative_id),
-                category=category,
-                amount=amount,
-                fiscal_year=year,
-                date=when,
-                parent_provider_id=parent_id,
-                parent_provider_name=parent_name,
-                provider_id=provider_id,
-                provider_name=provider_name,
-            )
-        )
-
-    for budget in budgets:
-        shown = budget_view[budget.id]["provider"]
-        visible_id = _visible(shown)[0]
-        if not line_kept("budget", visible_id, visible_id, picks):
-            continue
-        amount = float(budget.amount)
-        lifetime_budget[budget.initiative_id] += amount
-        year = row_fiscal_year(
-            "budget", fiscal_year=budget.fiscal_year, when=None, start_month=start_month
-        )
-        add("budget", budget, budget.category, amount, None, year, shown, shown)
-
-    kept_costs: dict[uuid.UUID, tuple[PpmCostLine, dict[str, Any] | None]] = {}
-    for cost in costs:
-        budget_shown = budget_view.get(cost.budget_line_id) if cost.budget_line_id else None
-        parent = budget_shown["provider"] if budget_shown else None
-        effective = cost_view[cost.id]["provider"]
-        if not line_kept("cost", _visible(parent)[0], _visible(effective)[0], picks):
-            continue
-        kept_costs[cost.id] = (cost, parent)
-        actual = float(cost.actual)
-        lifetime_cost[cost.initiative_id] += actual
-        if cost.date is None:
-            undated[cost.initiative_id] += actual
-        year = row_fiscal_year("cost", fiscal_year=None, when=cost.date, start_month=start_month)
-        add("cost", cost, cost.category, actual, cost.date, year, parent, effective)
-
-    for invoice in invoices:
-        found = kept_costs.get(invoice.cost_item_id)
-        if found is None:
-            continue
-        cost, parent = found
-        year = row_fiscal_year(
-            "invoice", fiscal_year=None, when=invoice.invoice_date, start_month=start_month
-        )
-        add(
-            "invoice",
-            invoice,
-            cost.category,
-            float(invoice.amount),
-            invoice.invoice_date,
-            year,
-            parent,
-            cost_view[cost.id]["provider"],
-        )
-
-    rows.sort(key=lambda r: (r.kind, names[uuid.UUID(r.initiative_id)], r.id))
+    agg = aggregate(
+        budgets,
+        costs,
+        invoices,
+        budget_view=budget_view,
+        cost_view=cost_view,
+        picks=picks,
+        fiscal_year=fiscal_year,
+        current=current,
+        start_month=start_month,
+    )
+    rows = sorted(agg.rows, key=lambda r: (r.kind, names[uuid.UUID(r.initiative_id)], r.id))
     offset = (page - 1) * page_size
     initiatives = None
     if page == 1:
-        initiatives = await _initiative_list(
-            db, read_scope, names, with_lines, group_by, lifetime_budget, lifetime_cost, undated
-        )
+        initiatives = await _initiative_list(db, read_scope, names, agg, group_by)
     return PpmBuildCostOut(
         fiscal_year=fiscal_year,
         current_fiscal_year=current,
         fiscal_year_start=start_month,
-        years=offered_years(line_years, current),
+        years=offered_years(agg.line_years | {fiscal_year}, current),
         narrowed_by_child_provider=narrowed,
         initiatives=initiatives,
         rows=rows[offset : offset + page_size],
@@ -300,13 +364,10 @@ async def _initiative_list(
     db: AsyncSession,
     read_scope: CardReadScope,
     names: dict[uuid.UUID, str],
-    with_lines: set[uuid.UUID],
+    agg: Aggregate,
     group_by: str | None,
-    lifetime_budget: dict[uuid.UUID, float],
-    lifetime_cost: dict[uuid.UUID, float],
-    undated: dict[uuid.UUID, float],
 ) -> list[PpmBuildCostInitiative]:
-    ids = sorted(with_lines, key=lambda i: (names[i], i))
+    ids = sorted(agg.with_lines, key=lambda i: (names[i], i))
     groups = await build_group_map(db, ids, group_by, read_scope=read_scope) if group_by else {}
     completion = await root_wbs_completion_map(db, ids)
     return [
@@ -315,9 +376,9 @@ async def _initiative_list(
             name=names[i],
             group_id=str(groups[i][0]) if i in groups else None,
             group_name=groups[i][1] if i in groups else None,
-            lifetime_budget=lifetime_budget.get(i, 0.0),
-            lifetime_cost=lifetime_cost.get(i, 0.0),
-            undated_cost=undated.get(i, 0.0),
+            lifetime_budget=float(agg.lifetime_budget.get(i, 0)),
+            lifetime_cost=float(agg.lifetime_cost.get(i, 0)),
+            undated_cost=float(agg.undated.get(i, 0)),
             completion=completion.get(str(i)),
         )
         for i in ids

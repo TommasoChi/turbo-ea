@@ -71,10 +71,14 @@ def current_fiscal_year(start_month: int) -> int:
     return _fiscal_year(today.year, today.month, start_month)
 
 
+def fiscal_year_window_for(current: int) -> tuple[int, int]:
+    """The window around a given current fiscal year (no clock read)."""
+    return current - FISCAL_YEAR_LOOKBACK, current + FISCAL_YEAR_LOOKAHEAD
+
+
 def fiscal_year_window(start_month: int) -> tuple[int, int]:
     """The oldest and newest fiscal year cost history may be recorded for."""
-    current = current_fiscal_year(start_month)
-    return current - FISCAL_YEAR_LOOKBACK, current + FISCAL_YEAR_LOOKAHEAD
+    return fiscal_year_window_for(current_fiscal_year(start_month))
 
 
 async def get_fiscal_year_start(db: AsyncSession) -> int:

@@ -3,7 +3,11 @@ from datetime import date
 
 import pytest
 
+from app.models.ppm_cost_line import PpmBudgetLine, PpmCostLine
+from app.models.ppm_invoice import PpmInvoice
+from app.services.fiscal_year import fiscal_year_window_for
 from app.services.ppm_build_cost import (
+    aggregate,
     line_kept,
     offered_attribute_filters,
     offered_years,
@@ -147,3 +151,135 @@ async def test_conftest_helpers_store_what_they_are_given(db):
         "INV-9",
         date(2025, 1, 2),
     )
+
+
+CUR = 2026
+INIT = uuid.uuid4()
+
+
+def _shown(provider_id):
+    return {"provider": {"id": provider_id, "name": provider_id.upper()}}
+
+
+def _budget(provider_id=X, *, year=CUR, amount=100):
+    return PpmBudgetLine(
+        id=uuid.uuid4(),
+        initiative_id=INIT,
+        fiscal_year=year,
+        category="capex",
+        amount=amount,
+        field_values={},
+    ), _shown(provider_id)
+
+
+def _cost(*, actual=10, when=date(CUR, 3, 1), budget=None, provider_id=X):
+    return PpmCostLine(
+        id=uuid.uuid4(),
+        initiative_id=INIT,
+        budget_line_id=budget.id if budget else None,
+        category="opex",
+        actual=actual,
+        date=when,
+    ), _shown(provider_id)
+
+
+def _invoice(cost, *, amount=4, when=date(CUR, 4, 1)):
+    return PpmInvoice(
+        id=uuid.uuid4(),
+        initiative_id=INIT,
+        cost_item_id=cost.id,
+        invoice_date=when,
+        amount=amount,
+    )
+
+
+def _run(budgets=(), costs=(), invoices=(), *, picks=frozenset(), fiscal_year=CUR):
+    return aggregate(
+        [b for b, _ in budgets],
+        [c for c, _ in costs],
+        list(invoices),
+        budget_view={b.id: v for b, v in budgets},
+        cost_view={c.id: v for c, v in costs},
+        picks=set(picks),
+        fiscal_year=fiscal_year,
+        current=CUR,
+        start_month=1,
+    )
+
+
+def test_aggregate_sums_lifetime_in_decimal():
+    costs = [_cost(actual=0.1) for _ in range(3)]
+    result = _run(costs=costs)
+    assert float(result.lifetime_cost[INIT]) == 0.3
+    assert result.undated == {}
+
+
+def test_aggregate_year_gate_keeps_the_year_but_remembers_the_others():
+    old = _cost(when=date(CUR - 2, 5, 1))
+    result = _run(costs=[old, _cost()])
+    assert [r.kind for r in result.rows] == ["cost"]
+    assert result.line_years == {CUR - 2, CUR}
+    assert result.lifetime_cost[INIT] == 20
+
+
+def test_aggregate_forecast_year_keeps_only_budgets():
+    cost = _cost(when=date(CUR + 1, 5, 1))
+    result = _run(
+        budgets=[_budget(year=CUR + 1)],
+        costs=[cost],
+        invoices=[_invoice(cost[0], when=date(CUR + 1, 6, 1))],
+        fiscal_year=CUR + 1,
+    )
+    assert [r.kind for r in result.rows] == ["budget"]
+    assert result.line_years == {CUR + 1}
+
+
+def test_aggregate_undated_cost_is_a_total_not_a_row():
+    result = _run(costs=[_cost(actual=7, when=None)])
+    assert result.rows == []
+    assert result.undated[INIT] == 7
+    assert result.lifetime_cost[INIT] == 7
+    assert result.with_lines == {INIT}
+
+
+def test_aggregate_narrows_to_the_picked_provider_but_keeps_the_initiative():
+    result = _run(budgets=[_budget(Y, amount=50)], costs=[_cost(provider_id=Y)], picks={X})
+    assert result.rows == []
+    assert INIT not in result.lifetime_budget
+    assert INIT not in result.lifetime_cost
+    assert result.with_lines == {INIT}
+
+
+def test_aggregate_narrowing_counts_only_the_picked_provider_lines():
+    kept = _budget(X, amount=100)
+    result = _run(budgets=[kept, _budget(Y, amount=50)], picks={X})
+    assert [r.id for r in result.rows] == [str(kept[0].id)]
+    assert result.lifetime_budget[INIT] == 100
+
+
+def test_aggregate_invoice_follows_its_kept_cost_line():
+    kept = _cost(provider_id=X)
+    dropped = _cost(provider_id=Y)
+    result = _run(
+        costs=[kept, dropped], invoices=[_invoice(kept[0]), _invoice(dropped[0])], picks={X}
+    )
+    assert sorted(r.kind for r in result.rows) == ["cost", "invoice"]
+    invoice_row = next(r for r in result.rows if r.kind == "invoice")
+    assert invoice_row.category == "opex"
+
+
+def test_aggregate_discards_an_orphan_invoice():
+    orphan = _invoice(PpmCostLine(id=uuid.uuid4()))
+    assert _run(costs=[_cost()], invoices=[orphan]).rows[0].kind == "cost"
+    assert len(_run(costs=[_cost()], invoices=[orphan]).rows) == 1
+
+
+def test_aggregate_passes_negative_amounts_through():
+    cost = _cost(actual=-12.5)
+    result = _run(costs=[cost], invoices=[_invoice(cost[0], amount=-3.25)])
+    assert {r.kind: r.amount for r in result.rows} == {"cost": -12.5, "invoice": -3.25}
+    assert result.lifetime_cost[INIT] == -12.5
+
+
+def test_fiscal_year_window_for_is_the_pure_core():
+    assert fiscal_year_window_for(2026) == (2021, 2027)

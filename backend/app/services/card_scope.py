@@ -12,6 +12,9 @@ from app.schemas.cost_report import CostScopeItem, CostScopeResponse
 from app.services.card_read_scope import CardReadScope
 from app.services.card_search import card_search_filter, card_search_rank
 
+# Keeps (page - 1) * page_size inside the database integer range: a larger page is a 422.
+MAX_PAGE = 1_000_000
+
 
 async def scope_page(
     db: AsyncSession,

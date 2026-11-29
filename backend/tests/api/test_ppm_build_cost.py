@@ -12,6 +12,7 @@ from sqlalchemy import select
 from app.core.permissions import VIEWER_PERMISSIONS
 from app.models.app_settings import AppSettings
 from app.models.card_type import CardType
+from app.models.relation_type import RelationType
 from app.models.stakeholder import Stakeholder
 from app.services.fiscal_year import current_fiscal_year
 from app.services.permission_service import PermissionService
@@ -633,3 +634,108 @@ class TestBuildCost:
 
     async def test_page_size_over_10000_is_422(self, client, bc):
         assert (await _get(client, bc["admin"], page_size=10001)).status_code == 422
+
+
+async def _relation_attributes(db, schema):
+    rt = (
+        await db.execute(select(RelationType).where(RelationType.key == "relProviderToInitiative"))
+    ).scalar_one()
+    rt.attributes_schema = schema
+    await db.flush()
+
+
+COST_AND_TIER = [
+    {"key": "cost", "type": "cost", "label": "Cost"},
+    {
+        "key": "tier",
+        "type": "single_select",
+        "label": "Tier",
+        "options": [{"key": "gold", "label": "Gold"}, {"key": "silver", "label": "Silver"}],
+    },
+]
+
+
+def _rel_filter(composite, values):
+    return json.dumps({"Initiative": {"relSubtypeFilters": {composite: values}}})
+
+
+class TestRelationAttributeFilters:
+    async def _world(self, db, prov):
+        await _relation_attributes(db, COST_AND_TIER)
+        await _watcher_role(db)
+        alpha = await create_card(db, card_type="Initiative", name="Alpha")
+        await _budget(db, alpha)
+        await create_relation(
+            db,
+            type_key="relProviderToInitiative",
+            source_id=prov["X"].id,
+            target_id=alpha.id,
+            attributes={"cost": 4242, "tier": "gold"},
+        )
+        _grant(db, prov["viewer"], alpha)
+        await db.flush()
+
+    async def test_cost_attribute_filter_is_no_oracle(self, client, db, prov):
+        await self._world(db, prov)
+        names = []
+        for value in ("4242", "4241"):
+            filters = _rel_filter("relProviderToInitiative::cost", [value])
+            resp = await _get(client, prov["viewer"], card_filters=filters)
+            assert resp.status_code == 200
+            names.append([i["name"] for i in resp.json()["initiatives"]])
+        assert names == [["Alpha"], ["Alpha"]]
+
+    async def test_facet_relation_attribute_still_filters(self, client, db, prov):
+        await self._world(db, prov)
+        found = {}
+        for value in ("gold", "silver"):
+            filters = _rel_filter("relProviderToInitiative::tier", [value])
+            resp = await _get(client, prov["viewer"], card_filters=filters)
+            found[value] = [i["name"] for i in resp.json()["initiatives"]]
+        assert found == {"gold": ["Alpha"], "silver": []}
+
+
+class TestRobustInput:
+    async def test_nul_in_a_relation_filter_key_is_ignored(self, client, db, bc):
+        card = await create_card(db, card_type="Initiative", name="Alpha")
+        await _budget(db, card)
+        filters = _filters(**{"Prov\u0000ider": ["x"]})
+        resp = await _get(client, bc["admin"], card_filters=filters)
+        assert resp.status_code == 200
+        assert len(resp.json()["initiatives"]) == 1
+
+    async def test_page_is_bounded(self, client, bc):
+        headers = auth_headers(bc["admin"])
+        for url in (BUILD, URL, "/api/v1/reports/cost-scope?type=Application"):
+            sep = "&" if "?" in url else "?"
+            assert (await client.get(f"{url}{sep}page=1000001", headers=headers)).status_code == 422
+        ok = await client.get(f"{URL}?page=1000000&page_size=10000", headers=headers)
+        assert ok.status_code == 200
+
+    async def test_served_year_is_always_offered(self, client, db, bc):
+        card = await create_card(db, card_type="Initiative", name="Alpha")
+        await _budget(db, card, year=CUR)
+        data = (await _get(client, bc["admin"], fiscal_year=CUR - 3)).json()
+        assert data["fiscal_year"] == CUR - 3
+        assert data["rows"] == []
+        assert CUR - 3 in data["years"]
+
+    async def test_initiative_whose_lines_are_all_narrowed_away_stays_listed(
+        self, client, db, prov
+    ):
+        alpha = await create_card(db, card_type="Initiative", name="Alpha")
+        await _budget(db, alpha, prov["Y"], amount=50)
+        await _link(db, prov["X"], alpha)
+        filters = _filters(Provider=[str(prov["X"].id)])
+        data = (await _get(client, prov["admin"], card_filters=filters)).json()
+        assert data["rows"] == []
+        assert [
+            (i["name"], i["lifetime_budget"], i["lifetime_cost"]) for i in data["initiatives"]
+        ] == [("Alpha", 0, 0)]
+
+    async def test_negative_cost_line_passes_through(self, client, db, bc):
+        alpha = await create_card(db, card_type="Initiative", name="Alpha")
+        await _cost(db, alpha, actual=-12.5)
+        data = (await _get(client, bc["admin"])).json()
+        assert [r["amount"] for r in data["rows"]] == [-12.5]
+        assert data["initiatives"][0]["lifetime_cost"] == -12.5

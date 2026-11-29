@@ -57,7 +57,7 @@ from app.services.card_read_scope import (
     require_card_readable,
     scrub_event_payloads,
 )
-from app.services.card_scope import scope_page
+from app.services.card_scope import MAX_PAGE, scope_page
 from app.services.cost_attribution import SPLIT, parse_attribution, split_share
 from app.services.cost_components import cost_components
 from app.services.cost_event_redaction import redact_cost_events
@@ -124,7 +124,7 @@ async def cost_scope(
     db: Annotated[AsyncSession, Depends(get_db)],
     user: Annotated[User, Depends(get_current_user)],
     type: str = Query(...),
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=MAX_PAGE),
     page_size: int = Query(1000, ge=1, le=10000),
     search: str | None = Query(None, max_length=200),
 ):

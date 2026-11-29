@@ -27,7 +27,7 @@ from app.schemas.cost_report import CostScopeResponse
 from app.schemas.ppm import PpmBuildCostOut, PpmGanttItem, PpmGroupOption
 from app.services import ppm_portfolio_service as portfolio
 from app.services.card_read_scope import CardReadScope
-from app.services.card_scope import scope_page
+from app.services.card_scope import MAX_PAGE, scope_page
 from app.services.cost_filters import filter_conditions, parse_card_filters
 from app.services.cost_redaction import redact_portfolio_costs
 from app.services.fiscal_year import (
@@ -41,6 +41,7 @@ from app.services.portfolio_payload import build_portfolio_payload
 from app.services.ppm_build_cost import (
     build_cost_report,
     offered_attribute_filters,
+    relation_attribute_schemas,
     resolve_fiscal_year,
 )
 
@@ -159,7 +160,7 @@ async def build_cost(
     fiscal_year: int | None = Query(None, ge=MIN_FISCAL_YEAR, le=MAX_FISCAL_YEAR),
     group_by: str | None = Query(None, max_length=200),
     card_filters: str | None = Query(None),
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=MAX_PAGE),
     page_size: int = Query(2000, ge=1, le=10000),
 ):
     """One row per budget line, cost line and invoice of a fiscal year, for the initiatives
@@ -179,7 +180,9 @@ async def build_cost(
     initiative_type = await db.scalar(
         select(CardType).where(CardType.key == portfolio.INITIATIVE_TYPE)
     )
-    filters = offered_attribute_filters(filters, initiative_type)
+    filters = offered_attribute_filters(
+        filters, initiative_type, await relation_attribute_schemas(db)
+    )
     conditions = (await filter_conditions(db, read_scope, filters)).get(portfolio.INITIATIVE_TYPE)
     return await build_cost_report(
         db,
@@ -202,7 +205,7 @@ async def initiative_scope(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
     type: str = Query("Initiative", pattern="^Initiative$"),
-    page: int = Query(1, ge=1),
+    page: int = Query(1, ge=1, le=MAX_PAGE),
     page_size: int = Query(1000, ge=1, le=10000),
     search: str | None = Query(None, max_length=200),
 ):
