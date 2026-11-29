@@ -30,8 +30,8 @@ async def lock_stakeholder_users(
     db: AsyncSession, user_ids: Iterable[uuid.UUID], *, for_account_change: bool = False
 ) -> None:
     ids = sorted(set(user_ids))
-    if ids:
-        statement = select(User.id).where(User.id.in_(ids)).order_by(User.id)
+    for start in range(0, len(ids), 500):
+        statement = select(User.id).where(User.id.in_(ids[start : start + 500])).order_by(User.id)
         statement = (
             statement.with_for_update(key_share=True)
             if for_account_change
@@ -43,10 +43,10 @@ async def lock_stakeholder_users(
 
 async def lock_stakeholder_cards(db: AsyncSession, card_ids: Iterable[uuid.UUID]) -> None:
     ids = sorted(set(card_ids))
-    if ids:
+    for start in range(0, len(ids), 500):
         await db.execute(
             select(Card.id)
-            .where(Card.id.in_(ids))
+            .where(Card.id.in_(ids[start : start + 500]))
             .order_by(Card.id)
             .with_for_update(key_share=True)
         )

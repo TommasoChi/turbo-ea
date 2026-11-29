@@ -22232,6 +22232,46 @@
         "title": "StakeholderReplaceRequest",
         "type": "object"
       },
+      "StakeholderReplaceResponse": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "role_label": {
+            "title": "Role Label",
+            "type": "string"
+          },
+          "user_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Display Name"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "user_id",
+          "user_display_name",
+          "role",
+          "role_label"
+        ],
+        "title": "StakeholderReplaceResponse",
+        "type": "object"
+      },
       "StakeholderRoleCreate": {
         "properties": {
           "color": {
@@ -55473,7 +55513,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/StakeholderReplaceResponse"
+                }
               }
             },
             "description": "Successful Response"

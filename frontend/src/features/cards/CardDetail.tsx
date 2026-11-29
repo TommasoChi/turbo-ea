@@ -340,9 +340,20 @@ export default function CardDetail() {
         setIsObserver(true);
         setSnack(t("cards:actions.observeAdded"));
       }
-    } catch {
-      // best effort — most likely the Observer role was archived between
-      // page load and click; the menu item will re-hide on next reload.
+      const updated = await api.get<Card>(`/cards/${id}`);
+      reportSaveOrigin("card-tab-stakeholders");
+      setCard(updated);
+    } catch (err) {
+      if (
+        err instanceof ApiError &&
+        err.status === 409 &&
+        typeof err.detail === "object" &&
+        err.detail !== null &&
+        "code" in err.detail &&
+        err.detail.code === "required_stakeholder_last_holder"
+      ) {
+        setSnack(t("cards:stakeholders.requiredLastHolder"));
+      }
     } finally {
       setObserveSaving(false);
     }

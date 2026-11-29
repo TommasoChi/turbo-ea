@@ -12,6 +12,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Configure required stakeholder roles per card type, select their first holders during card creation, and replace a required holder in one step.
 - Show missing required stakeholder roles in the data quality breakdown.
 
+### Fixed
+
+- Keep required-role quality scores current after card restores, workspace imports and account access changes.
+- Explain blocked observer removal and refresh the quality breakdown after observing a card.
+
 ## [2.219.0] - 2026-11-29
 
 ### Added

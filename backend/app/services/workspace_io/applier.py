@@ -789,19 +789,27 @@ async def _run(
     ]
 
     try:
-        if stakeholder_role_types or (
-            _wanted(schema.SHEET_ROLES) and bundle.rows(schema.SHEET_ROLES)
-        ):
+        configuration_types = set(stakeholder_role_types)
+        if _wanted(schema.SHEET_CARD_TYPES):
+            configuration_types.update(
+                row["key"] for row in bundle.rows(schema.SHEET_CARD_TYPES) if row.get("key")
+            )
+        if _wanted(schema.SHEET_ROLES) and bundle.rows(schema.SHEET_ROLES):
+            configuration_types.add("Organization")
+        card_types = (
+            {row["type"] for row in bundle.rows(schema.SHEET_CARDS) if row.get("type")}
+            if _wanted(schema.SHEET_CARDS)
+            else set()
+        )
+        if configuration_types or card_types:
             from app.services.data_quality import lock_scoring_configuration
 
-            configuration_types = set(stakeholder_role_types)
-            if _wanted(schema.SHEET_CARD_TYPES):
-                configuration_types.update(
-                    row["key"] for row in bundle.rows(schema.SHEET_CARD_TYPES) if row.get("key")
-                )
-            if _wanted(schema.SHEET_ROLES):
-                configuration_types.add("Organization")
-            await lock_scoring_configuration(db, configuration_types)
+            # Acquire the strongest needed mode once, before any card or role write.
+            for type_key in sorted(configuration_types | card_types):
+                if type_key in configuration_types:
+                    await lock_scoring_configuration(db, [type_key])
+                else:
+                    await lock_scoring_configuration(db, [type_key], shared=True)
         for sheet, applier in sections:
             if not _wanted(sheet):
                 continue

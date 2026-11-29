@@ -154,6 +154,7 @@ import { makeCardType, makeField, makeSection, makeSubtype } from "@/test/fixtur
 import { makeUser, renderWithProviders } from "@/test/render";
 import { AuthProvider } from "@/hooks/AuthContext";
 import { setViewportWidth } from "@/test/matchMedia";
+import { DATA_QUALITY_PANEL_KEY } from "@/lib/dataQualityPanel";
 import type { Card } from "@/types";
 
 const APP = makeCardType({
@@ -357,6 +358,64 @@ describe("CardDetail — overflow actions", () => {
     const { user } = renderPage();
     const menu = await openActions(user);
     expect(within(menu).queryByRole("menuitem", { name: /Observe/ })).not.toBeInTheDocument();
+  });
+
+  it("explains why the last required observer cannot stop observing", async () => {
+    mockApi.on("get", "/cards/c1/me/observe", { is_observer: true, observer_role_available: true });
+    mockApi.fail("delete", "/cards/c1/me/observe", 409, {
+      code: "required_stakeholder_last_holder",
+      message: "Replace the last eligible holder of a required stakeholder role.",
+    });
+    const { user } = renderPage();
+    let menu = await openActions(user);
+    await user.click(await within(menu).findByRole("menuitem", { name: /Stop observing/ }));
+
+    expect(await screen.findByText("Replace the last holder of this required role before removing them.")).toBeInTheDocument();
+    expect(screen.queryByText("You have stopped observing this card")).not.toBeInTheDocument();
+    menu = await openActions(user);
+    expect(within(menu).getByRole("menuitem", { name: /Stop observing/ })).toBeEnabled();
+  });
+
+  it("refreshes the open quality breakdown after observing with an unchanged score", async () => {
+    setViewportWidth(1280);
+    window.localStorage.setItem(DATA_QUALITY_PANEL_KEY, "true");
+    let observing = false;
+    routeCard({ data_quality: 0 });
+    mockApi.on("get", "/cards/c1/me/observe", { is_observer: false, observer_role_available: true });
+    mockApi.on("get", "/cards/c1/data-quality", () => ({
+      score: 0,
+      ungated_score: 0,
+      total_weight: 1,
+      filled_weight: 0,
+      blocked_by_required: [],
+      factors: [{
+        kind: "stakeholders",
+        key: "stakeholders",
+        weight: 1,
+        filled: false,
+        gain: 100,
+        score_if_filled: 100,
+        missing_stakeholder_roles: observing
+          ? [{ key: "owner", label: "Accountable owner" }]
+          : [{ key: "observer", label: "Observer" }, { key: "owner", label: "Accountable owner" }],
+      }],
+    }));
+    mockApi.on("post", "/cards/c1/me/observe", () => {
+      observing = true;
+      return {};
+    });
+    try {
+      const { user } = renderPage();
+      expect(await screen.findByText(/Observer, Accountable owner/)).toBeInTheDocument();
+      const menu = await openActions(user);
+      await user.click(await within(menu).findByRole("menuitem", { name: /Observe this card/ }));
+      expect(await screen.findByText("You are now observing this card")).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByText(/Observer, Accountable owner/)).not.toBeInTheDocument());
+      expect(screen.getByText(/Accountable owner/)).toBeInTheDocument();
+      expect(screen.getByTestId("data-quality-breakdown-header")).toHaveTextContent("0% data quality");
+    } finally {
+      window.localStorage.removeItem(DATA_QUALITY_PANEL_KEY);
+    }
   });
 
   it("keeps the observe state when the toggle fails", async () => {

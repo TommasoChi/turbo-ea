@@ -19,6 +19,14 @@ class StakeholderReplaceRequest(BaseModel):
     user_id: UUID
 
 
+class StakeholderReplaceResponse(BaseModel):
+    id: str
+    user_id: str
+    user_display_name: str | None
+    role: str
+    role_label: str
+
+
 class StakeholderBulkOperation(BaseModel):
     """One add/remove of a (card, user, role) stakeholder assignment.
 

@@ -424,6 +424,36 @@ class TestRequiredStakeholderAssignments:
         assert response.status_code == 200, response.text
         assert response.json()["id"] == str(original_id)
 
+    async def test_replacement_advertises_its_exact_success_contract(
+        self, client, app, required_assignment_env
+    ):
+        env = required_assignment_env
+        response = await client.post(
+            f"/api/v1/stakeholders/{env['assignment'].id}/replace",
+            json={"user_id": str(env["viewer"].id)},
+            headers=auth_headers(env["admin"]),
+        )
+        assert response.status_code == 200, response.text
+        expected_fields = {"id", "user_id", "user_display_name", "role", "role_label"}
+        assert set(response.json()) == expected_fields
+        spec = app.openapi()
+        advertised = spec["paths"]["/api/v1/stakeholders/{stakeholder_id}/replace"]["post"][
+            "responses"
+        ]["200"]["content"]["application/json"]["schema"]
+        assert advertised, "Replacement success must advertise its assignment response"
+        if "$ref" in advertised:
+            advertised = spec["components"]["schemas"][advertised["$ref"].rsplit("/", 1)[-1]]
+        assert set(advertised["properties"]) == expected_fields
+        assert set(advertised["required"]) == expected_fields
+        for field in ("id", "user_id", "role", "role_label"):
+            assert advertised["properties"][field]["type"] == "string"
+        assert {
+            entry["type"] for entry in advertised["properties"]["user_display_name"]["anyOf"]
+        } == {
+            "string",
+            "null",
+        }
+
     @pytest.mark.parametrize("definition_state", ["archived", "legacy"])
     async def test_replacement_distinguishes_archived_definition_from_legacy_fallback(
         self, client, db, stakeholders_env, definition_state

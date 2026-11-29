@@ -486,19 +486,22 @@ async def lock_stakeholder_user_cards(
     """Capture and lock affected cards before an account edit or assignment cascade."""
     from app.services.stakeholder_service import lock_stakeholder_cards, lock_stakeholder_users
 
-    ids = list(dict.fromkeys(user_ids))
+    ids = sorted(set(user_ids))
     if not ids:
         return []
     # User-first locking also covers an assignment not yet visible to this transaction.
     with db.no_autoflush:
         await lock_stakeholder_users(db, ids, for_account_change=True)
-        card_ids = list(
-            (
+        affected: set[uuid.UUID] = set()
+        for start in range(0, len(ids), 500):
+            affected.update(
                 await db.scalars(
-                    select(Stakeholder.card_id).where(Stakeholder.user_id.in_(ids)).distinct()
+                    select(Stakeholder.card_id)
+                    .where(Stakeholder.user_id.in_(ids[start : start + 500]))
+                    .distinct()
                 )
-            ).all()
-        )
+            )
+        card_ids = sorted(affected)
         await lock_stakeholder_cards(db, card_ids)
     return card_ids
 
@@ -517,20 +520,24 @@ async def rescore_stakeholder_users(
 
 async def lock_new_card_scoring(db: AsyncSession, type_key: str) -> None:
     """Keep scoring configuration stable until a new card is committed."""
-    await db.execute(
-        select(CardType.key).where(CardType.key == type_key).with_for_update(read=True)
-    )
+    await lock_scoring_configuration(db, [type_key], shared=True)
 
 
-async def lock_scoring_configuration(db: AsyncSession, type_keys: Iterable[str]) -> None:
-    """Serialize scoring configuration changes in type-key order."""
+async def lock_scoring_configuration(
+    db: AsyncSession, type_keys: Iterable[str], *, shared: bool = False
+) -> None:
+    """Lock types in key order, shared for card creation and restoration."""
     keys = sorted(set(type_keys))
     for start in range(0, len(keys), 500):
-        await db.execute(
+        statement = (
             select(CardType.key)
             .where(CardType.key.in_(keys[start : start + 500]))
             .order_by(CardType.key)
-            .with_for_update(key_share=True)
+        )
+        await db.execute(
+            statement.with_for_update(read=True)
+            if shared
+            else statement.with_for_update(key_share=True)
         )
 
 

@@ -19,6 +19,7 @@ from app.schemas.common import (
     StakeholderBulkResult,
     StakeholderCreate,
     StakeholderReplaceRequest,
+    StakeholderReplaceResponse,
 )
 from app.services import stakeholder_service
 from app.services.card_read_scope import require_card_readable
@@ -273,7 +274,7 @@ async def update_stakeholder(
     }
 
 
-@router.post("/stakeholders/{stakeholder_id}/replace")
+@router.post("/stakeholders/{stakeholder_id}/replace", response_model=StakeholderReplaceResponse)
 async def replace_stakeholder(
     stakeholder_id: uuid.UUID,
     body: StakeholderReplaceRequest,

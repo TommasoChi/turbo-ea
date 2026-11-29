@@ -142,7 +142,12 @@ from app.services.cost_field_filter import (
 from app.services.cost_redaction import attributes_for_new_card
 from app.services.cost_redaction import card_cost_redaction_map as _cost_redaction_map
 from app.services.cost_redaction import card_cost_write_guard_map as _cost_write_guard_map
-from app.services.data_quality import calc_data_quality, calc_data_quality_breakdown, rescore_cards
+from app.services.data_quality import (
+    calc_data_quality,
+    calc_data_quality_breakdown,
+    lock_scoring_configuration,
+    rescore_cards,
+)
 from app.services.document_event_scope import document_event_read_filters
 from app.services.event_bus import event_bus
 from app.services.extensions import field_gate
@@ -2694,6 +2699,7 @@ async def bulk_restore_cards(
         app_perm="inventory.archive",
         card_perm="card.archive",
     )
+    await lock_scoring_configuration(db, [card.type for card in to_restore], shared=True)
 
     restored_card_ids: list[str] = []
     for card in to_restore:
@@ -3166,6 +3172,12 @@ async def restore_card(
         app_perm="inventory.archive",
         card_perm="card.archive",
     )
+    passengers = list(
+        await db.scalars(select(Card).where(Card.id.in_(passenger_ids), Card.status == "ARCHIVED"))
+    )
+    await lock_scoring_configuration(
+        db, [card.type, *(passenger.type for passenger in passengers)], shared=True
+    )
 
     # Flip primary.
     card.status = "ACTIVE"
@@ -3181,22 +3193,18 @@ async def restore_card(
 
     # Flip passengers that are still archived.
     restored_passenger_ids: list[uuid.UUID] = []
-    if passenger_ids:
-        pass_res = await db.execute(
-            select(Card).where(Card.id.in_(passenger_ids), Card.status == "ARCHIVED")
+    for passenger in passengers:
+        passenger.status = "ACTIVE"
+        passenger.archived_at = None
+        passenger.updated_by = user.id
+        restored_passenger_ids.append(passenger.id)
+        await event_bus.publish(
+            "card.restored",
+            {"id": str(passenger.id), "type": passenger.type, "name": passenger.name},
+            db=db,
+            card_id=passenger.id,
+            user_id=user.id,
         )
-        for p in pass_res.scalars().all():
-            p.status = "ACTIVE"
-            p.archived_at = None
-            p.updated_by = user.id
-            restored_passenger_ids.append(p.id)
-            await event_bus.publish(
-                "card.restored",
-                {"id": str(p.id), "type": p.type, "name": p.name},
-                db=db,
-                card_id=p.id,
-                user_id=user.id,
-            )
 
     await rescore_cards(db, [card.id, *restored_passenger_ids])
     await db.commit()
