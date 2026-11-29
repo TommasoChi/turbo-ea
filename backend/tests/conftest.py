@@ -534,7 +534,14 @@ async def create_diagram(db, *, name="Test Diagram", data=None, user_id=None, ca
 
 
 async def create_budget_line(
-    db, *, initiative_id, fiscal_year=2025, category="capex", amount=0.0, description=None
+    db,
+    *,
+    initiative_id,
+    fiscal_year=2025,
+    category="capex",
+    amount=0.0,
+    description=None,
+    field_values=None,
 ):
     """Insert a PPM budget line (planned spend for one fiscal year)."""
     from app.models.ppm_cost_line import PpmBudgetLine
@@ -545,6 +552,7 @@ async def create_budget_line(
         category=category,
         description=description,
         amount=amount,
+        field_values=field_values or {},
     )
     db.add(line)
     await db.flush()
@@ -560,6 +568,8 @@ async def create_cost_line(
     planned=0.0,
     actual=0.0,
     date=None,
+    budget_line_id=None,
+    provider_child_id=None,
 ):
     """Insert a PPM cost line. ``date`` may be None — such a row counts towards
     the totals but belongs to no fiscal year."""
@@ -572,10 +582,30 @@ async def create_cost_line(
         planned=planned,
         actual=actual,
         date=date,
+        budget_line_id=budget_line_id,
+        provider_child_id=provider_child_id,
     )
     db.add(line)
     await db.flush()
     return line
+
+
+async def create_invoice(
+    db, *, initiative_id, cost_item_id, invoice_date, amount, invoice_id="INV-1"
+):
+    """Insert a PPM invoice against a cost line."""
+    from app.models.ppm_invoice import PpmInvoice
+
+    invoice = PpmInvoice(
+        initiative_id=initiative_id,
+        cost_item_id=cost_item_id,
+        invoice_date=invoice_date,
+        invoice_id=invoice_id,
+        amount=amount,
+    )
+    db.add(invoice)
+    await db.flush()
+    return invoice
 
 
 async def create_wbs(
