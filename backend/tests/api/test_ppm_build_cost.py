@@ -987,6 +987,7 @@ class TestBuildCostRadar:
         await db.flush()
         PermissionService.invalidate_type_permission_cache()
         resp = await _get(client, viewer)
+        assert "organization" not in [f["key"] for f in resp.json()["radar"]["spoke_fields"]]
         item = resp.json()["initiatives"][0]
         assert (item["organization_id"], item["organization_name"]) == (None, None)
         assert str(secret.id) not in resp.text
@@ -1140,3 +1141,89 @@ class TestBuildCostRadar:
         data = (await _get(client, bc["admin"])).json()
         assert [r["id"] for r in data["rows"]] == [str(shown.id)]
         assert seen[0] == 1
+
+    async def test_organization_hidden_by_a_subtype_deny_is_none_though_the_type_is_readable(
+        self, client, db, bc
+    ):
+        viewer = bc["viewer"]
+        await _watcher_role(db)
+        await create_relation_type(
+            db, key="relOrgToInit", source_type_key="Organization", target_type_key="Initiative"
+        )
+        secret = await create_card(
+            db, card_type="Organization", name="Org Secret", subtype="hidden"
+        )
+        alpha = await create_card(db, card_type="Initiative", name="Alpha")
+        await _budget(db, alpha)
+        await create_relation(db, type_key="relOrgToInit", source_id=secret.id, target_id=alpha.id)
+        _grant(db, viewer, alpha)
+        ct = (await db.execute(select(CardType).where(CardType.key == "Organization"))).scalar_one()
+        ct.subtypes = [{"key": "hidden", "label": "Hidden"}]
+        ct.role_permissions = {
+            "viewer": {"inventory.view": {"value": False, "subtypes": ["hidden"]}}
+        }
+        await db.flush()
+        PermissionService.invalidate_type_permission_cache()
+        resp = await _get(client, viewer)
+        assert [f["key"] for f in resp.json()["radar"]["spoke_fields"]] == ["organization"]
+        item = resp.json()["initiatives"][0]
+        assert (item["organization_id"], item["organization_name"]) == (None, None)
+        assert str(secret.id) not in resp.text
+        assert "Org Secret" not in resp.text
+
+    async def test_provider_spoke_needs_only_module_read_of_the_provider_type(
+        self, client, db, prov
+    ):
+        await create_role(db, key="ppmonly", permissions={"ppm.view": True})
+        user = await create_user(db, email="ppmonly@test.com", role="ppmonly")
+        await create_card(db, card_type="Initiative", name="Alpha")
+        spokes = (await _get(client, user)).json()["radar"]["spoke_fields"]
+        assert [f["key"] for f in spokes] == ["provider"]
+
+    async def test_calculated_series_are_projected_for_the_caller_with_a_session(
+        self, client, db, bc, monkeypatch
+    ):
+        from app.services import ppm_build_cost_radar
+
+        def echo(key):
+            return {
+                "key": key,
+                "label": key,
+                "kind": "calculated",
+                "calculation": {
+                    "result_type": "text",
+                    "inputs": {"x": "category"},
+                    "expression": "x",
+                },
+            }
+
+        await _pml_sections(db, budget={"fields": [echo("b")]}, cost_item={"fields": [echo("c")]})
+        alpha = await create_card(db, card_type="Initiative", name="Alpha")
+        budget = await _budget(db, alpha)
+        await _cost(db, alpha, budget)
+        seen: list[tuple] = []
+        real = ppm_build_cost_radar.ppm_field_values.project_many
+
+        async def spy(db_, user_, config, rows, **kw):
+            seen.append((db_ is not None, getattr(user_, "id", None)))
+            return await real(db_, user_, config, rows, **kw)
+
+        monkeypatch.setattr(ppm_build_cost_radar.ppm_field_values, "project_many", spy)
+        rows = (await _get(client, bc["admin"])).json()["rows"]
+        assert seen == [(True, bc["admin"].id)] * 2
+        assert {r["kind"]: r["fields"] for r in rows}["cost"] == {
+            "budget:b": "capex",
+            "cost_item:c": "capex",
+        }
+
+    async def test_initiatives_are_listed_without_fields_when_the_type_is_missing(
+        self, client, db, bc
+    ):
+        alpha = await create_card(db, card_type="Initiative", name="Alpha")
+        await _budget(db, alpha)
+        ct = (await db.execute(select(CardType).where(CardType.key == "Initiative"))).scalar_one()
+        await db.delete(ct)
+        await db.flush()
+        resp = await _get(client, bc["admin"])
+        assert resp.status_code == 200
+        assert [i["fields"] for i in resp.json()["initiatives"]] == [{}]

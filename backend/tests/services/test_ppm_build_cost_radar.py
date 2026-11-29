@@ -5,11 +5,14 @@ from __future__ import annotations
 import uuid
 from datetime import date
 
+import pytest
+
 from app.core.permissions import VIEWER_PERMISSIONS
 from app.models.card_type import CardType
 from app.models.ppm_cost_line import PpmBudgetLine, PpmCostLine
 from app.models.ppm_invoice import PpmInvoice
 from app.schemas.ppm_fields import PmlSectionConfig
+from app.services import ppm_build_cost_radar
 from app.services.permission_service import PermissionService
 from app.services.ppm_build_cost import aggregate, radar_lines
 from app.services.ppm_build_cost_radar import (
@@ -389,7 +392,6 @@ def test_radar_lines_keep_only_what_can_feed_a_row_of_the_year():
 
 
 async def test_select_only_series_read_stored_values_without_projecting(db, monkeypatch):
-    from app.services import ppm_build_cost_radar
 
     await create_role(db, key="admin", permissions={"*": True})
     await create_card_type(db, key="Initiative", label="Initiative")
@@ -402,3 +404,147 @@ async def test_select_only_series_read_stored_values_without_projecting(db, monk
     monkeypatch.setattr(ppm_build_cost_radar.ppm_field_values, "project_many", boom)
     fields, _, _ = await _fields(db, user, initiative, budget, cost, _cfg(TIER), _cfg())
     assert fields[budget.id] == {"budget:tier": "gold"}
+
+
+# ── catalogue labels and option parsing ────────────────────────────────────────────
+
+
+def test_catalogue_initiative_spoke_labels_fall_back_to_the_key():
+    schema = [
+        {
+            "section": "Info",
+            "fields": [
+                {
+                    "key": "area",
+                    "type": "single_select",
+                    "label": "Area",
+                    "options": [
+                        {"key": "n", "label": "North"},
+                        {"key": "bare"},
+                        "not-a-dict",
+                        {"key": 7, "label": "Numeric"},
+                        {"label": "No key"},
+                    ],
+                },
+                {"key": "unlabelled", "type": "single_select", "options": [{"key": "a"}]},
+            ],
+        }
+    ]
+    spokes = build_catalogue(
+        _initiative(schema), EMPTY, EMPTY, organization=False, provider=False
+    ).spoke_fields
+    area, unlabelled = spokes
+    assert area.label == "Area"
+    assert [(o.id, o.label, o.active) for o in area.options] == [
+        ("n", "North", True),
+        ("bare", "bare", True),
+    ]
+    assert unlabelled.label == "unlabelled"
+    assert [(o.id, o.label) for o in unlabelled.options] == [("a", "a")]
+
+
+def test_catalogue_provider_and_organization_spokes_are_labelled():
+    cfg = _cfg(provider_source={"budget_field_key": "origin"})
+    spokes = build_catalogue(
+        _initiative([]), EMPTY, cfg, organization=True, provider=True
+    ).spoke_fields
+    assert [(f.key, f.label, f.source) for f in spokes] == [
+        ("provider", "Provider", "provider"),
+        ("organization", "Organization", "organization"),
+    ]
+
+
+def test_catalogue_without_an_initiative_type_offers_no_initiative_spoke():
+    cfg = _cfg(provider_source={"budget_field_key": "origin"})
+    spokes = build_catalogue(None, EMPTY, cfg, organization=True, provider=True).spoke_fields
+    assert _keys(spokes) == ["provider", "organization"]
+
+
+def test_a_calculated_series_never_carries_options():
+    calc = {
+        **_text_calc("echo"),
+        "options": [{"id": "stray", "label": "Stray"}],
+    }
+    series = build_catalogue(
+        _initiative([]), _cfg(TIER, calc), EMPTY, organization=False, provider=False
+    ).series_fields
+    echo = next(f for f in series if f.key == "budget:echo")
+    assert echo.options == []
+
+
+# ── per-line values, standard values reaching the calculations ────────────────────
+
+
+async def test_budget_and_cost_calculations_read_their_own_standard_values(db):
+    await create_role(db, key="admin", permissions={"*": True})
+    await create_card_type(db, key="Initiative", label="Initiative")
+    user = await create_user(db, role="admin")
+    budget_cfg = _cfg(_text_calc("cat", inputs={"x": "category"}))
+    cost_cfg = _cfg(_text_calc("when", inputs={"x": "date"}))
+    initiative, budget, cost, _ = await _lines(db)
+    fields, _, _ = await _fields(db, user, initiative, budget, cost, budget_cfg, cost_cfg)
+    assert fields[budget.id] == {"budget:cat": "capex"}
+    assert fields[cost.id] == {"budget:cat": "capex", "cost_item:when": "2026-03-01"}
+
+
+async def test_a_section_without_series_fields_adds_no_entry_for_its_lines(db):
+    await create_role(db, key="admin", permissions={"*": True})
+    await create_card_type(db, key="Initiative", label="Initiative")
+    user = await create_user(db, role="admin")
+    initiative, budget, cost, _ = await _lines(db, budget_values={"tier": "gold"})
+    fields, _, _ = await _fields(db, user, initiative, budget, cost, _cfg(), _cfg())
+    assert budget.id not in fields
+    assert fields[cost.id] == {}
+
+
+async def test_calculations_are_projected_for_the_caller_with_the_session(db, monkeypatch):
+
+    await create_role(db, key="admin", permissions={"*": True})
+    await create_card_type(db, key="Initiative", label="Initiative")
+    user = await create_user(db, role="admin")
+    initiative, budget, cost, _ = await _lines(db, budget_values={"tier": "gold"})
+    seen: list[tuple] = []
+    real = ppm_build_cost_radar.ppm_field_values.project_many
+
+    async def spy(db_, user_, config, rows, **kw):
+        seen.append((db_, user_))
+        return await real(db_, user_, config, rows, **kw)
+
+    monkeypatch.setattr(ppm_build_cost_radar.ppm_field_values, "project_many", spy)
+    budget_cfg = _cfg(TIER, _text_calc("echo"))
+    cost_cfg = _cfg(_text_calc("echo", inputs={"x": "budget.category"}))
+    await _fields(db, user, initiative, budget, cost, budget_cfg, cost_cfg)
+    assert len(seen) == 2
+    assert all(db_ is db and user_ is user for db_, user_ in seen)
+
+
+async def test_a_projection_that_loses_a_row_is_an_error(db, monkeypatch):
+
+    await create_role(db, key="admin", permissions={"*": True})
+    await create_card_type(db, key="Initiative", label="Initiative")
+    user = await create_user(db, role="admin")
+    initiative, budget, cost, _ = await _lines(db, budget_values={"tier": "gold"})
+
+    async def lossy(*args, **kwargs):
+        return []
+
+    monkeypatch.setattr(ppm_build_cost_radar.ppm_field_values, "project_many", lossy)
+    with pytest.raises(ValueError):
+        await _fields(db, user, initiative, budget, cost, _cfg(TIER, _text_calc("echo")), _cfg())
+
+
+def test_radar_lines_in_the_forecast_year_keep_no_cost_line():
+    def cost(when):
+        return PpmCostLine(id=uuid.uuid4(), date=when, budget_line_id=None)
+
+    in_forecast = cost(date(2027, 3, 1))
+    invoiced = cost(date(2026, 3, 1))
+    invoice = PpmInvoice(id=uuid.uuid4(), cost_item_id=invoiced.id, invoice_date=date(2027, 5, 1))
+    _, costs = radar_lines(
+        [], [in_forecast, invoiced], [invoice], fiscal_year=2027, current=2026, start_month=1
+    )
+    assert costs == []
+    _, current_costs = radar_lines(
+        [], [in_forecast, invoiced], [invoice], fiscal_year=2027, current=2027, start_month=1
+    )
+    assert {c.id for c in current_costs} == {in_forecast.id, invoiced.id}
