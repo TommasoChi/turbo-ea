@@ -4,12 +4,33 @@ import { expandScopeIds } from "@/hooks/useCardScope";
 import type { CardSearchSource } from "@/hooks/useCardSearch";
 import { useAbortableEffect } from "@/hooks/useLatestRequest";
 
-export const costScopeSource: CardSearchSource = (params) =>
-  api.get(`/reports/cost-scope?${params.toString()}`);
+export interface ScopeSource {
+  url: string;
+  type: string;
+}
+
+export const COST_SCOPE_SOURCE: ScopeSource = {
+  url: "/reports/cost-scope",
+  type: "Application,ITComponent",
+};
+export const INITIATIVE_SCOPE_SOURCE: ScopeSource = {
+  url: "/reports/ppm/initiative-scope",
+  type: "Initiative",
+};
+
+export function scopeSearchSource(url: string): CardSearchSource {
+  return (params) => api.get(`${url}?${params.toString()}`);
+}
+
+export const costScopeSource = scopeSearchSource(COST_SCOPE_SOURCE.url);
+export const initiativeScopeSource = scopeSearchSource(INITIATIVE_SCOPE_SOURCE.url);
 
 type ScopeCard = Awaited<ReturnType<CardSearchSource>>["items"][number];
 
-export function useCostReportScope(activeTypes: string[]) {
+export function useCostReportScope(
+  activeTypes: string[],
+  source: ScopeSource = COST_SCOPE_SOURCE,
+) {
   const [scopeIds, setRoots] = useState<string[]>([]);
   const [nodes, setNodes] = useState<ScopeCard[] | null>(null);
   const [error, setError] = useState(false);
@@ -34,12 +55,12 @@ export function useCostReportScope(activeTypes: string[]) {
         let page = 1;
         do {
           const params = new URLSearchParams({
-            type: "Application,ITComponent",
+            type: source.type,
             page: String(page++),
             page_size: "1000",
           });
           const result = await api.get<Awaited<ReturnType<CardSearchSource>>>(
-            `/reports/cost-scope?${params}`,
+            `${source.url}?${params}`,
             { signal },
           );
           if (!isCurrent()) return;
@@ -61,7 +82,7 @@ export function useCostReportScope(activeTypes: string[]) {
         if (isCurrent()) setError(true);
       }
     },
-    [scopeIds.length > 0, attempt],
+    [scopeIds.length > 0, attempt, source.url, source.type],
   );
 
   const activeNodes = useMemo(

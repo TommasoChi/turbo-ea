@@ -2762,6 +2762,57 @@ export interface PpmFinancialSubtotal extends PpmFinancialTotals {
   category: PpmBudgetLine["category"];
 }
 
+export interface BuildCostRow {
+  id: string;
+  kind: "budget" | "cost" | "invoice";
+  initiative_id: string;
+  category: string;
+  amount: number;
+  fiscal_year: number | null;
+  date: string | null;
+  parent_provider_id: string | null;
+  parent_provider_name: string | null;
+  provider_id: string | null;
+  provider_name: string | null;
+}
+
+export interface BuildCostInitiative {
+  id: string;
+  name: string;
+  group_id: string | null;
+  group_name: string | null;
+  lifetime_budget: number;
+  lifetime_cost: number;
+  undated_cost: number;
+  completion: number | null;
+}
+
+export interface BuildCostResponse {
+  fiscal_year: number;
+  current_fiscal_year: number;
+  fiscal_year_start: number;
+  years: number[];
+  narrowed_by_child_provider: boolean;
+  /** Null on pages after the first. */
+  initiatives: BuildCostInitiative[] | null;
+  rows: BuildCostRow[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface BuildCostTotals {
+  initiatives: number;
+  budget: number;
+  cost: number;
+  invoiced: number;
+  budgetUsed: number | null;
+  remainingBudget: number;
+  remainingToInvoice: number;
+  overInvoiced: number;
+  overBudget: number;
+}
+
 export interface PpmFinancialComparisonSide {
   capex: string;
   opex: string;
