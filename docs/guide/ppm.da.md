@@ -87,7 +87,7 @@ Overblikket viser et resumé af initiativets sundhed og økonomi i én kolonne i
 - **Tidslinje** — planlagte og faktiske datoer og to spor på samme kvartalsskala, med ringen **Fuldførelse** ved siden af datoerne
 - **Sundhedsoversigt** — Rapportdatoen, indikatorerne for tid, omkostning og omfang og tre tekster (resumé, resultater, næste skridt) fra den seneste statusrapport, afhængigt af synlighedstilladelser. **Administrer** åbner statusrapport-editoren til en ny rapport
 - **Risikostyring** — De aktive risici (åbne og under afbødning): felter, en donut efter scoreinterval, hvis forklaring du klikker på for at skjule eller vise et interval, et diagram efter status og et kompakt varmekort. **Administrer** åbner popup'en **Administrer** på fanen **Risici**
-- **Økonomi** — Budget vs. faktisk for i alt, CapEx og OpEx, med varians; vises for læsere, der må se omkostninger
+- **Økonomi** — Budget vs. omkostninger for i alt, CapEx og OpEx, med afvigelsen (omkostninger minus budget: grøn under budgettet, gul over); vises for læsere, der må se omkostninger
 
 Knapperne **Administrer** kræver PML-administrationstilladelsen og redigeringsrettigheder på kortet. Sidens tilbagepil, i overskriften og på en telefon, fører tilbage til fanen **Portefølje**.
 
@@ -130,20 +130,36 @@ Hvis administratoren har konfigureret en leverandør på budgettet, vises den i 
 
 Hvis initiativet ikke har egne budget- eller omkostningsposter, kan det pågældende tal komme fra synlige underordnede initiativer. Budget og omkostning vurderes uafhængigt, og afledte rækker viser en streg for tilknyttede omkostninger og fakturering. Budget- og omkostningstotalerne opdaterer `costBudget` og `costActual` på initiativkortet automatisk. Når initiativet har egne omkostningsposter, beregnes felterne automatisk og er skrivebeskyttede på kortet.
 
-#### Forbrug over tid
+#### Totaler
 
-Over budget- og omkostningstabellerne viser tre diagrammer, hvordan forbruget akkumuleres måned for måned:
+En bjælke øverst på fanen opsummerer initiativets penge over hele dets levetid:
 
-- **Akkumuleret forbrug efter kategori** — akkumuleret CapEx og OpEx for det valgte regnskabsår med prikkede vandrette linjer, der markerer årets CapEx- og OpEx-budget
-- **Akkumuleret samlet forbrug** — samme regnskabsår med begge kategorier lagt sammen, holdt op mod en prikket linje for det samlede budget
-- **Projektet til dato** — akkumuleret CapEx og OpEx på tværs af alle projektets måneder, holdt op mod det samlede budget for alle regnskabsår
+- **Samlet budget** og **Samlede omkostninger** — beløbene registreret under Planlagt budget og Omkostningsposter. Klik på **Samlet budget** for at se budget, omkostninger og afvigelse opdelt på **CapEx** og **OpEx**.
+- **Afvigelse** — omkostninger minus budget, med dens procentdel af budgettet. Den er grøn, så længe omkostningerne er under budgettet, og gul over det. Oversigten og initiativrapporten viser samme tal.
+- **Faktureret i alt** og **Resterende at fakturere** — det, der er faktureret, og de omkostninger, der endnu ikke er faktureret, hver som procent af Samlede omkostninger. De tæller alle omkostningsposter med, også omkostninger uden budget, så de kan være højere end sumlinjen under Planlagt budget.
 
-Regnskabsårsvælgeren gælder for de to første diagrammer og tilbyder indeværende år, ethvert andet år med data samt **Alle regnskabsår**. Dine valg af regnskabsår og sammenfoldet eller udfoldet tilstand huskes mellem besøg.
+En anden række giver et **estimat af earned value**, opbygget af initiativets færdiggørelse (dets arbejdspakker) og totalerne ovenfor. Hvert felt har et **(i)** med formlen og et gennemregnet eksempel ud fra initiativets egne tal:
 
-To ting at være opmærksom på, når diagrammerne læses:
+- **EV** (earned value) = Færdiggørelse × Budget
+- **CPI** (omkostningsydelse) = EV ÷ Omkostninger. Under 1 er forbruget foran det udførte arbejde; over 1 er det bagud.
+- **EAC** (estimat ved færdiggørelse) = Budget ÷ CPI
+- **Afvigelse ved færdiggørelse** = EAC − Budget. Positiv betyder en forventet overskridelse (gul), negativ en forventet besparelse (grøn). Den har samme fortegn som Afvigelse; klassisk earned value management skriver den den modsatte vej.
 
-- Linjerne stopper ved indeværende måned i stedet for at fortsætte fladt til årets slutning, så et igangværende år ikke forveksles med et, hvor forbruget er stoppet
-- Omkostningsposter uden dato kan ikke placeres på en tidslinje og udelades. En note under diagrammerne oplyser, hvor mange der blev udeladt, så diagrammernes totaler kan afstemmes med oversigtslinjen
+Det er estimater: Færdiggørelse er ikke en regnskabsmæssig værdi, og de bruger totaler for hele levetiden, så de følger ikke regnskabsåret. Uden arbejdspakker, omkostninger eller budget viser felterne **n/a**.
+
+#### Omkostninger efter Leverandør
+
+Under bjælken viser tre diagrammer, hvor pengene går hen:
+
+- **Hvor går omkostningerne hen, efter overordnet Leverandør** — en ring med Samlede omkostninger efter budgetlinjens Leverandør. De seks største har hver deres segment, resten samles under **Andre**; midten viser summen af de synlige segmenter.
+- **Hvilke Leverandører får pengene** — søjler med Samlede omkostninger efter Leverandøren for hver omkostningspost (underleverandøren, når en er valgt), farvet ligesom deres overordnede Leverandør i ringen. De ti største har hver sin søjle.
+- **Faktureres der i takt med forbruget?** — en søjle **Omkostninger** og en søjle **Faktureret**, hver stablet efter Leverandør, over for en stiplet linje ved Samlet budget. En faktura tæller for Leverandøren på sin omkostningspost.
+
+Klik på en forklaringspost for at skjule eller vise den pågældende Leverandør; totalerne følger det, der vises. En omkostning uden Leverandør vises som **Ikke angivet**, og en Leverandør, du ikke må se, som **Leverandør ikke synlig** uden navn, så diagrammerne stadig summer til Samlede omkostninger. En Leverandør, hvis nettoomkostning er nul eller negativ (for eksempel efter en kreditnota), står opført under diagrammet i stedet for at blive tegnet. Når der ikke er konfigureret en Leverandør for budgetter, erstattes de to første diagrammer af en note.
+
+Når initiativet ikke har egne omkostningsposter, og dets omkostninger kommer fra underliggende initiativer, bruger Faktureret i alt og de tre diagrammer også deres fakturaer og Leverandører.
+
+Bjælken og diagrammerne vises også i pop-op-vinduet **Administrer**, som kortsiden åbner ved omkostningerne.
 
 ### Risikostyring-fane
 
@@ -298,9 +314,9 @@ Knappen **Rapport** i initiativets overskrift, ved siden af undertype-chippen (e
 
 | Afsnit | Hvad det viser |
 |--------|----------------|
-| **Oversigt** | Felter for **Samlet budget**, **Samlet realiseret**, **Afvigelse** og **Fuldførelse**; **Sundhedsoversigt** med de tre vurderinger fra den seneste statusrapport i farve og i ord, rapportdatoen og teksterne; bjælkerne under **Økonomi** for i alt, CapEx og OpEx; kortet **Tidslinje** med synlige planlagte og faktiske datoer, undertype og initiativstatus; og beskrivelsen. Tal hentet fra de underliggende initiativer er markeret med en note, der forklarer dem |
+| **Oversigt** | Felter for **Samlet budget**, **Samlede omkostninger**, **Afvigelse** (omkostninger minus budget) og **Fuldførelse**; **Sundhedsoversigt** med de tre vurderinger fra den seneste statusrapport i farve og i ord, rapportdatoen og teksterne; bjælkerne under **Økonomi** for i alt, CapEx og OpEx; kortet **Tidslinje** med synlige planlagte og faktiske datoer, undertype og initiativstatus; og beskrivelsen. Tal hentet fra de underliggende initiativer er markeret med en note, der forklarer dem |
 | **Statusrapporter** | Den seneste rapport i sin helhed med dens vurderinger og derefter de tidligere rapporter i en tabel med dato, rapportør og sundhedsvurderinger |
-| **Budget og omkostninger** | Felter for samlet budget, realiseret og afvigelse samt for CapEx og OpEx brugt i forhold til deres budget; diagrammerne **Forbrug over tid** for det regnskabsår, der står i deres chip, og for hele projektet; derefter det udfoldede hierarki **Planlagt budget → Omkostningsposter → Faktisk faktureret** med delsummer pr. regnskabsår |
+| **Budget og omkostninger** | Den samme totalbjælke som fanen (Samlet budget, Samlede omkostninger, Afvigelse, Faktureret i alt, Resterende at fakturere og estimatet af earned value) med CapEx-/OpEx-tabellen under, og de tre diagrammer **Omkostninger efter Leverandør** med alle forklaringsposter vist; derefter det udfoldede hierarki **Planlagt budget → Omkostningsposter → Faktisk faktureret** med delsummer pr. regnskabsår |
 | **Risikostyring** | Felter for **Risici i alt**, **Åben** og **Høje risici**; **Risikovarmekort** over sandsynlighed mod konsekvens, hvor hver celle er farvet efter scoreinterval og viser, hvor mange risici den rummer, ved siden af en optælling **Efter status**; derefter hver risiko med sin score (og sandsynlighed × konsekvens), status, ejer, fuld beskrivelse og fuld afbødning, højeste score først |
 | **Opgaver og tidsplan** | En tabel over arbejdspakker, hver med sine opgaver under sig, og derefter opgaverne uden arbejdspakke, ved siden af en tidslinje på en kvartalsskala: en bjælke for hver arbejdspakke udfyldt efter dens fuldførelse, en bjælke for hver opgave i dens statusfarve, en rombe for en milepæl (som i Gantt-diagrammet), en prik for et element med kun én dato og en linje for i dag, når den falder inden for intervallet. Hver række viser også sin fremdrift eller status og sin prioritet, og en signaturforklaring forklarer markeringerne |
 

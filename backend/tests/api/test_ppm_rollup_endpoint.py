@@ -127,6 +127,10 @@ class TestRollupEndpoint:
                     "opex_actual": 10,
                 },
             ],
+            "total_invoiced": 0,
+            "by_provider": [
+                {"parent": None, "provider": None, "actual": 110, "invoiced": 0},
+            ],
         }
 
         mid_resp = (await client.get(_url(mid), headers=auth_headers(env["admin"]))).json()
@@ -207,6 +211,8 @@ class TestRollupEndpoint:
             "has_budget_lines": True,
             "has_cost_lines": True,
             "by_year": [],
+            "total_invoiced": 0,
+            "by_provider": [],
         }
 
     async def test_non_initiative_child_ignored(self, client, db, env):

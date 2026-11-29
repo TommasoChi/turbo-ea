@@ -1,9 +1,15 @@
 import { randomUUID } from "node:crypto";
 import type { APIRequestContext, APIResponse, Page } from "@playwright/test";
 
-import { expect, gotoApp, test } from "./fixtures";
+import { BASE_URL, expect, gotoApp, STORAGE_STATE, test } from "./fixtures";
 import { t } from "./i18n";
-import { requireDisposableStack } from "./ppm-support";
+import {
+  chartTexts,
+  clickChartText,
+  installChartTextProbe,
+  requireDisposableStack,
+  Scratch,
+} from "./ppm-support";
 
 async function json<T>(response: APIResponse): Promise<T> {
   expect(response.ok(), "API " + response.url() + ": " + (await response.text())).toBeTruthy();
@@ -320,4 +326,240 @@ test("keeps the module navigation and multi-year timeline labels readable", asyn
     return boxes.slice(1).every((box, index) => boxes[index].right <= box.left);
   });
   expect(nonOverlapping).toBe(true);
+});
+
+test.describe("Budget & Costs strip and Provider charts", () => {
+  const settings = "/api/v1/settings/pml/financial-fields";
+  type Section = { fields: Record<string, unknown>[]; visible_columns: string[] };
+  let scratch: Scratch;
+  let originals: Record<"budget" | "cost_item", Section>;
+  let budgetChanged = false;
+  let costChanged = false;
+  let providerA = "";
+  let providerB = "";
+  let parent = { id: "", name: "" };
+  let child = { id: "", name: "" };
+  let apiContext: APIRequestContext;
+
+  const donutTitle = t("ppm:chartCostByParentProvider");
+  const barsTitle = t("ppm:chartCostByProvider");
+  const columnsTitle = t("ppm:chartCostVsInvoiced");
+  const invoicedAndPercent = (page: Page) =>
+    page
+      .getByRole("heading", { level: 5 })
+      .filter({ hasText: t("ppm:ofTotalCost", { pct: "37.5%" }) });
+
+  // The centre total is drawn as a formatted amount (a currency symbol, decimals): read its number.
+  const donutTotal = async (page: Page) => {
+    const hit = [...(await chartTexts(page, donutTitle))]
+      .reverse()
+      .find(
+        (entry) =>
+          entry.text !== providerA &&
+          entry.text !== providerB &&
+          /^\D*\d[\d.,]*\D*$/.test(entry.text),
+      );
+    return hit ? Number.parseFloat(hit.text.replace(/[^0-9.]/g, "")) : undefined;
+  };
+
+  test.beforeAll(async ({ playwright }) => {
+    test.setTimeout(120_000);
+    requireDisposableStack();
+    apiContext = await playwright.request.newContext({
+      baseURL: BASE_URL,
+      storageState: STORAGE_STATE,
+    });
+    scratch = new Scratch(apiContext);
+    originals = await json(await apiContext.get(settings));
+    const suffix = randomUUID().slice(0, 8);
+    providerA = "PCA " + suffix;
+    providerB = "PCB " + suffix;
+    const idA = await scratch.card("Provider", providerA);
+    const idB = await scratch.card("Provider", providerB);
+    const originKey = "e2eChartOrigin" + randomUUID().replaceAll("-", "");
+    budgetChanged = true;
+    await json(
+      await apiContext.put(settings + "/budget", {
+        data: {
+          ...originals.budget,
+          fields: [
+            ...originals.budget.fields,
+            {
+              key: originKey,
+              label: "PML E2E chart",
+              kind: "card_reference",
+              card_type: "Provider",
+            },
+          ],
+        },
+      }),
+    );
+    costChanged = true;
+    await json(
+      await apiContext.put(settings + "/cost_item", {
+        data: {
+          ...originals.cost_item,
+          provider_source: { budget_field_key: originKey, allow_child_selection: false },
+        },
+      }),
+    );
+    parent = await scratch.initiative("PML chart parent");
+    child = await scratch.initiative("PML chart child");
+    const base = "/api/v1/ppm/initiatives/" + child.id;
+    for (const [description, provider, actual, invoice] of [
+      ["Hosting", idA, 100, 150],
+      ["Licences", idB, 300, 0],
+    ] as const) {
+      const budget = await json<{ id: string }>(
+        await apiContext.post(base + "/budgets", {
+          data: {
+            fiscal_year: 2026,
+            category: "opex",
+            description,
+            amount: 500,
+            field_values: { [originKey]: provider },
+          },
+        }),
+      );
+      const cost = await json<{ id: string }>(
+        await apiContext.post(base + "/costs", {
+          data: { budget_line_id: budget.id, description, category: "opex", actual },
+        }),
+      );
+      if (invoice > 0) {
+        await json(
+          await apiContext.post(base + "/invoices", {
+            data: {
+              cost_item_id: cost.id,
+              invoice_date: "2026-11-23",
+              invoice_id: "CHART-" + suffix,
+              amount: invoice,
+            },
+          }),
+        );
+      }
+    }
+  });
+
+  test.afterAll(async () => {
+    const failures: string[] = [];
+    const attempt = async (label: string, action: () => Promise<unknown>) => {
+      try {
+        await action();
+      } catch (error) {
+        failures.push(label + ": " + String(error));
+      }
+    };
+    if (costChanged) {
+      await attempt("restore cost_item", async () =>
+        json(await apiContext.put(settings + "/cost_item", { data: originals.cost_item })),
+      );
+    }
+    // the budget field is populated until the scratch cards are gone, and the API refuses to drop a populated field
+    await attempt("dispose", () => scratch.dispose());
+    if (budgetChanged) {
+      await attempt("restore budget", async () =>
+        json(await apiContext.put(settings + "/budget", { data: originals.budget })),
+      );
+    }
+    await apiContext.dispose();
+    expect(failures, "clean up isolated test data").toEqual([]);
+  });
+
+  test("the strip shows Total Invoiced with its share of the cost", async ({ page }) => {
+    await gotoApp(page, "/ppm/" + child.id + "?tab=cost");
+    await expect(page.getByText(t("ppm:totalInvoiced"), { exact: true })).toBeVisible();
+    const invoiced = invoicedAndPercent(page);
+    await expect(invoiced).toHaveCount(1);
+    await expect(invoiced).toContainText(/150/);
+    const remaining = page
+      .getByRole("heading", { level: 5 })
+      .filter({ hasText: t("ppm:ofTotalCost", { pct: "62.5%" }) });
+    await expect(remaining).toContainText(/250/);
+    await expect(page.getByText(t("ppm:remainingToInvoice"), { exact: true })).toBeVisible();
+  });
+
+  test("the Total Budget tile opens the CapEx / OpEx split", async ({ page }) => {
+    await gotoApp(page, "/ppm/" + child.id + "?tab=cost");
+    await page.getByRole("button", { name: new RegExp(t("ppm:totalBudget")) }).click();
+    const popover = page.getByRole("dialog", { name: t("ppm:capexOpexTitle") });
+    await expect(popover.getByRole("cell", { name: t("ppm:opex"), exact: true })).toBeVisible();
+    await expect(popover.getByRole("cell", { name: t("ppm:capex"), exact: true })).toBeVisible();
+  });
+
+  test("the donut and the bars draw, with a legend entry per Provider", async ({ page }) => {
+    await installChartTextProbe(page);
+    await gotoApp(page, "/ppm/" + child.id + "?tab=cost");
+    for (const title of [donutTitle, barsTitle, columnsTitle]) {
+      const chart = page.getByRole("img", { name: title });
+      await expect(chart).toBeVisible();
+      await expect(chart.locator("canvas").first()).toBeVisible();
+      await expect
+        .poll(async () => (await chartTexts(page, title)).map((hit) => hit.text))
+        .toEqual(expect.arrayContaining([providerA, providerB]));
+    }
+    await expect.poll(() => donutTotal(page)).toBe(400);
+  });
+
+  test("a legend click hides a Provider from the donut and a second click brings it back", async ({
+    page,
+  }) => {
+    await installChartTextProbe(page);
+    await gotoApp(page, "/ppm/" + child.id + "?tab=cost");
+    const donut = page.getByRole("img", { name: donutTitle });
+    await expect.poll(() => donutTotal(page)).toBe(400);
+    await clickChartText(page, donut, donutTitle, providerA);
+    await expect.poll(() => donutTotal(page)).toBe(300);
+    await clickChartText(page, donut, donutTitle, providerA);
+    await expect.poll(() => donutTotal(page)).toBe(400);
+  });
+
+  test("a parent Initiative shows the invoiced total and Providers of its child", async ({
+    page,
+    request,
+  }) => {
+    await json(
+      await request.patch("/api/v1/cards/" + child.id, { data: { parent_id: parent.id } }),
+    );
+    await expect
+      .poll(async () => {
+        const rollup = await json<{ total_invoiced?: number | null }>(
+          await request.get("/api/v1/ppm/initiatives/" + parent.id + "/rollup"),
+        );
+        return Number(rollup.total_invoiced);
+      })
+      .toBe(150);
+    await installChartTextProbe(page);
+    await gotoApp(page, "/ppm/" + parent.id + "?tab=cost");
+    const invoiced = invoicedAndPercent(page);
+    await expect(invoiced).toHaveCount(1);
+    await expect(invoiced).toContainText(/150/);
+    await expect
+      .poll(async () => (await chartTexts(page, donutTitle)).map((hit) => hit.text))
+      .toEqual(expect.arrayContaining([providerA, providerB]));
+    await expect.poll(() => donutTotal(page)).toBe(400);
+  });
+
+  test("the printable report shows the strip, the CapEx / OpEx table and the three charts", async ({
+    page,
+  }) => {
+    await installChartTextProbe(page);
+    await gotoApp(page, "/ppm/" + child.id + "/report");
+    await expect(page.getByText(t("ppm:totalInvoiced"), { exact: true })).toBeVisible();
+    await expect(invoicedAndPercent(page)).toContainText(/150/);
+    await expect(
+      page.getByRole("button", { name: new RegExp(t("ppm:totalBudget")) }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole("cell", { name: t("ppm:capex"), exact: true }).first(),
+    ).toBeVisible();
+    for (const title of [donutTitle, barsTitle, columnsTitle]) {
+      const chart = page.getByRole("img", { name: title });
+      await expect(chart).toBeVisible();
+      await expect(chart.locator("canvas").first()).toBeVisible();
+    }
+    await expect
+      .poll(async () => (await chartTexts(page, donutTitle)).map((hit) => hit.text))
+      .toEqual(expect.arrayContaining([providerA, providerB]));
+  });
 });

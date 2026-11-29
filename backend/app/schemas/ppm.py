@@ -583,6 +583,20 @@ class PpmRollupYear(BaseModel):
     opex_actual: float = 0
 
 
+class PpmRollupProvider(BaseModel):
+    """Cost of the initiatives beneath one initiative for one (parent, effective) Provider.
+
+    Each side is ``{"id", "name", "status"}``, ``{"status": "UNAVAILABLE"}`` for a Provider the
+    reader cannot see (every such Provider is one entry, no id, no name), or ``None`` when the
+    cost has none. ``invoiced`` covers the counted cost lines only.
+    """
+
+    parent: dict[str, Any] | None = None
+    provider: dict[str, Any] | None = None
+    actual: float = 0
+    invoiced: float = 0
+
+
 class PpmRollupOut(BaseModel):
     """``GET /ppm/initiatives/{id}/rollup``: the initiatives beneath one initiative.
 
@@ -605,6 +619,8 @@ class PpmRollupOut(BaseModel):
     has_budget_lines: bool = False
     has_cost_lines: bool = False
     by_year: list[PpmRollupYear] = []
+    total_invoiced: float | None = None
+    by_provider: list[PpmRollupProvider] | None = None
 
 
 class PpmGanttItem(BaseModel):

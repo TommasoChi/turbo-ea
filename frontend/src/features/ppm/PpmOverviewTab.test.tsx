@@ -477,20 +477,48 @@ describe("PpmOverviewTab — beneath this initiative", () => {
       [],
     );
     await screen.findByTestId("ppm-beneath");
-    expect(kpi("Total Actual")).toHaveTextContent("subdirectory_arrow_right5.7 MUSD");
+    expect(kpi("Total Cost")).toHaveTextContent("subdirectory_arrow_right5.7 MUSD");
     expect(kpi("Total Budget")).toHaveTextContent("$70");
-    expect(kpi("Variance")).toHaveTextContent("-5.7 MUSD");
+    expect(kpi("Variance")).toHaveTextContent("5.7 MUSD");
+    expect(kpi("Variance")).not.toHaveTextContent("-");
     // The explanation line keeps the exact figures: it is a sentence, not a cell.
     expect(beneath()!.children[1]).toHaveTextContent("Budget $1200 · Actual $5710000");
+  });
+
+  describe("variance is cost minus budget", () => {
+    const cost = (actual: number) => [{ ...OWN_COSTS[0], actual }] as PpmCostLine[];
+    const AMBER = "rgb(237, 108, 2)";
+    const GREEN = "rgb(46, 125, 50)";
+
+    it("is amber above budget, with no percentage", () => {
+      show(null, OWN_BUDGET, cost(100));
+      expect(kpi("Variance")).toHaveTextContent("$30");
+      expect(kpi("Variance")).not.toHaveTextContent("%");
+      expect(kpi("Variance")).toHaveStyle({ color: AMBER });
+      expect(screen.getByText("Total Cost")).toBeInTheDocument();
+      expect(screen.queryByText("Total Actual")).not.toBeInTheDocument();
+    });
+
+    it("is green below budget", () => {
+      show(null, OWN_BUDGET, cost(40));
+      expect(kpi("Variance")).toHaveTextContent("$-30");
+      expect(kpi("Variance")).toHaveStyle({ color: GREEN });
+    });
+
+    it("keeps the default colour at zero", () => {
+      show(null, OWN_BUDGET, cost(70));
+      expect(kpi("Variance")).toHaveTextContent("$0");
+      expect(kpi("Variance")).toHaveStyle({ color: "rgba(0, 0, 0, 0.87)" });
+    });
   });
 
   it("keeps both sides its own when it has lines of both kinds", async () => {
     show(ROLLUP);
     await screen.findByTestId("ppm-beneath");
     expect(kpi("Total Budget")).toHaveTextContent("$70");
-    expect(kpi("Total Actual")).toHaveTextContent("$30");
-    expect(kpi("Variance")).toHaveTextContent("$40");
-    for (const caption of ["Total Budget", "Total Actual", "Variance"]) {
+    expect(kpi("Total Cost")).toHaveTextContent("$30");
+    expect(kpi("Variance")).toHaveTextContent("$-40");
+    for (const caption of ["Total Budget", "Total Cost", "Variance"]) {
       expect(kpi(caption).querySelector("[data-derived]")).toBeNull();
     }
     const bar = barOf("Total");
@@ -507,11 +535,11 @@ describe("PpmOverviewTab — beneath this initiative", () => {
     expect(budget).toHaveTextContent("subdirectory_arrow_right1.2 kUSD");
     expect(budget).toHaveStyle({ fontStyle: "italic" });
     expect(budget).toHaveAttribute("data-derived", "true");
-    expect(kpi("Total Actual")).toHaveTextContent("$30");
-    expect(kpi("Total Actual").querySelector("[data-derived]")).toBeNull();
+    expect(kpi("Total Cost")).toHaveTextContent("$30");
+    expect(kpi("Total Cost").querySelector("[data-derived]")).toBeNull();
     // The variance compares the derived budget with the own actuals.
     expect(screen.getAllByLabelText(BUDGET_TIP)).toHaveLength(2);
-    expect(kpi("Variance")).toHaveTextContent("1.2 kUSD");
+    expect(kpi("Variance")).toHaveTextContent("-1.2 kUSD");
 
     const bar = barOf("Total");
     expect(bar).toHaveAttribute("data-derived-budget", "true");
@@ -535,12 +563,12 @@ describe("PpmOverviewTab — beneath this initiative", () => {
   it("derives only the actuals when the initiative has no cost lines", async () => {
     show(ROLLUP, OWN_BUDGET, []);
     await screen.findByTestId("ppm-beneath");
-    const actual = within(kpi("Total Actual")).getByLabelText(ACTUAL_TIP);
+    const actual = within(kpi("Total Cost")).getByLabelText(ACTUAL_TIP);
     expect(actual).toHaveTextContent("$450");
     expect(actual).toHaveStyle({ fontStyle: "italic" });
     expect(kpi("Total Budget")).toHaveTextContent("$70");
     expect(kpi("Total Budget").querySelector("[data-derived]")).toBeNull();
-    expect(within(kpi("Variance")).getByLabelText(ACTUAL_TIP)).toHaveTextContent("$-380");
+    expect(within(kpi("Variance")).getByLabelText(ACTUAL_TIP)).toHaveTextContent("$380");
 
     const bar = barOf("Total");
     expect(bar).toHaveAttribute("data-derived-actual", "true");
@@ -562,10 +590,10 @@ describe("PpmOverviewTab — beneath this initiative", () => {
     show(ROLLUP, [], []);
     const block = await screen.findByTestId("ppm-beneath");
     expect(within(kpi("Total Budget")).getByLabelText(BUDGET_TIP)).toHaveTextContent("1.2 kUSD");
-    expect(within(kpi("Total Actual")).getByLabelText(ACTUAL_TIP)).toHaveTextContent("$450");
+    expect(within(kpi("Total Cost")).getByLabelText(ACTUAL_TIP)).toHaveTextContent("$450");
     expect(
       within(kpi("Variance")).getByLabelText(`${BUDGET_TIP} · ${ACTUAL_TIP}`),
-    ).toHaveTextContent("$750");
+    ).toHaveTextContent("$-750");
     const bar = barOf("Total");
     expect(bar).toHaveAttribute("data-derived-budget", "true");
     expect(bar).toHaveAttribute("data-derived-actual", "true");

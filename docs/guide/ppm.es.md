@@ -85,7 +85,7 @@ La visión general muestra un resumen de la salud y finanzas de la iniciativa, e
 - **Línea de tiempo** — Fechas planificadas y reales y dos pistas en la misma escala trimestral, con el anillo de **Finalización** junto a las fechas
 - **Resumen de salud** — La fecha del informe, los indicadores de plazo, coste y alcance y tres textos (resumen, logros, próximos pasos) del último informe de estado, según los permisos de visibilidad. **Gestionar** abre el editor de informes de estado para un informe nuevo
 - **Gestión de riesgos** — Los riesgos activos (abiertos y en mitigación): mosaicos, un anillo por franja de puntuación cuya leyenda se pulsa para ocultar o mostrar una franja, un gráfico por estado y un mapa de calor compacto. **Gestionar** abre la ventana **Gestionar** en su pestaña **Riesgos**
-- **Finanzas** — Presupuesto vs. real para Total, CapEx y OpEx, con variación; se muestra a los lectores que pueden ver costes
+- **Finanzas** — Presupuesto vs. coste para Total, CapEx y OpEx, con la variación (coste menos presupuesto: verde por debajo del presupuesto, ámbar por encima); se muestra a los lectores que pueden ver costes
 
 Los botones **Gestionar** requieren el permiso de gestión de PML y derechos de edición sobre la ficha. La flecha de retroceso de la página, en la cabecera y en un teléfono, vuelve a la pestaña **Portafolio**.
 
@@ -128,20 +128,36 @@ Si hay un proveedor configurado en el presupuesto, aparece en la columna **Prove
 
 Si una iniciativa no tiene líneas de presupuesto o partidas propias, la cifra correspondiente puede proceder de iniciativas descendientes visibles. Presupuesto y costes se determinan por separado. Las filas derivadas muestran un guion para costes vinculados y facturación. Los totales actualizan `costBudget` y `costActual` en la tarjeta de iniciativa. Si hay partidas PML, esos campos son de solo lectura.
 
-#### Gasto a lo largo del tiempo
+#### Totales
 
-Encima de las tablas de presupuesto y costes, tres gráficos muestran cómo se acumula el gasto mes a mes:
+Una franja en la parte superior de la pestaña resume el dinero de la iniciativa a lo largo de toda su vida:
 
-- **Gasto acumulado por categoría** — CapEx y OpEx acumulados del ejercicio seleccionado, con líneas horizontales punteadas que marcan el presupuesto CapEx y OpEx de ese ejercicio
-- **Gasto total acumulado** — el mismo ejercicio con ambas categorías combinadas, frente a una línea punteada de presupuesto total
-- **Proyecto hasta la fecha** — CapEx y OpEx acumulados a lo largo de todos los meses del proyecto, frente al presupuesto total de todos los ejercicios
+- **Presupuesto total** y **Coste total** — los importes registrados en Presupuesto planificado y Partidas de coste. Haga clic en **Presupuesto total** para ver presupuesto, coste y variación divididos por **CapEx** y **OpEx**.
+- **Variación** — coste menos presupuesto, con su porcentaje sobre el presupuesto. Es verde mientras el coste esté por debajo del presupuesto y ámbar por encima. La visión general y el informe de la iniciativa muestran la misma cifra.
+- **Total facturado** y **Pendiente de facturar** — lo facturado y el coste aún no facturado, cada uno como porcentaje del coste total. Cuentan todas las partidas de coste, incluidos los costes sin presupuesto, por lo que pueden superar el pie de Presupuesto planificado.
 
-El selector de ejercicio se aplica a los dos primeros gráficos y ofrece el ejercicio actual, cualquier otro ejercicio con datos y **Todos los ejercicios fiscales**. Sus elecciones de ejercicio y estado plegado o desplegado se recuerdan entre visitas.
+Una segunda fila ofrece una **estimación de valor ganado**, calculada a partir de la finalización de la iniciativa (sus paquetes de trabajo) y de los totales anteriores. Cada mosaico tiene una **(i)** con la fórmula y un ejemplo resuelto con las cifras de la propia iniciativa:
 
-Dos aspectos a tener en cuenta al leer los gráficos:
+- **EV** (valor ganado) = Finalización × Presupuesto
+- **CPI** (rendimiento de coste) = EV ÷ Coste. Por debajo de 1, el gasto va por delante del trabajo realizado; por encima de 1, va por detrás.
+- **EAC** (estimación a la finalización) = Presupuesto ÷ CPI
+- **Desviación a la finalización** = EAC − Presupuesto. Positivo significa un sobrecoste previsto (ámbar), negativo un ahorro previsto (verde). Tiene el mismo signo que la Variación; la gestión clásica del valor ganado lo escribe al revés.
 
-- Las líneas se detienen en el mes actual en lugar de continuar planas hasta el final del ejercicio, de modo que un ejercicio en curso no se confunda con uno en el que el gasto se ha detenido
-- Las partidas de coste sin fecha no pueden situarse en una línea temporal y quedan excluidas. Una nota bajo los gráficos indica cuántas se excluyeron, para poder conciliar los totales del gráfico con la barra de resumen
+Son estimaciones: la finalización no es un valor contable y usan totales de toda la vida del proyecto, por lo que no siguen el ejercicio fiscal. Sin paquetes de trabajo, sin coste o sin presupuesto, los mosaicos muestran **n/d**.
+
+#### Coste por Proveedor
+
+Debajo de la franja, tres gráficos muestran a dónde va el dinero:
+
+- **¿A dónde va el coste, por Proveedor padre?** — un donut del Coste total según el Proveedor de la línea presupuestaria. Los seis mayores tienen su propio sector; el resto se agrupa como **Otros**; el centro muestra el total de los sectores visibles.
+- **¿Qué Proveedores reciben el dinero?** — barras del Coste total según el Proveedor de cada partida de coste (el Proveedor hijo cuando hay uno seleccionado), coloreadas como su Proveedor padre en el donut. Los diez mayores tienen su propia barra.
+- **¿Facturamos a medida que gastamos?** — una barra **Coste** y otra **Facturado**, cada una apilada por Proveedor, frente a una línea discontinua en el Presupuesto total. Una factura cuenta para el Proveedor de su partida de coste.
+
+Haga clic en una entrada de la leyenda para ocultar o mostrar ese Proveedor; los totales siguen lo que se muestra. Un coste sin Proveedor se muestra como **Sin especificar**, y un Proveedor que no tiene permiso para ver como **Proveedor no visible**, sin su nombre, de modo que los gráficos siguen sumando el Coste total. Un Proveedor cuyo coste neto es cero o negativo (por ejemplo, tras una nota de abono) se lista bajo el gráfico en lugar de dibujarse. Cuando no hay ningún Proveedor configurado para los presupuestos, los dos primeros gráficos se sustituyen por una nota.
+
+Cuando la iniciativa no tiene partidas de coste propias y su coste procede de las iniciativas subordinadas, el Total facturado y los tres gráficos usan también sus facturas y Proveedores.
+
+La franja y los gráficos aparecen también en la ventana **Gestionar** que la página de la ficha abre en los costes.
 
 ### Pestaña de gestión de riesgos
 
@@ -286,9 +302,9 @@ El botón **Informe** en la cabecera de la iniciativa, junto al chip del subtipo
 
 | Sección | Qué muestra |
 |---------|-------------|
-| **Resumen** | Mosaicos de **Presupuesto total**, **Real total**, **Variación** y **Finalización**; el **Resumen de salud** con las tres valoraciones del último informe de estado, en color y en palabras, su fecha de informe y sus textos; las barras de **Finanzas** para Total, CapEx y OpEx; el recuadro **Línea de tiempo** con las fechas planificadas y reales visibles, el subtipo y el estado de la iniciativa; y la descripción. Las cifras tomadas de las iniciativas subordinadas van marcadas, con una nota que las explica |
+| **Resumen** | Mosaicos de **Presupuesto total**, **Coste total**, **Variación** (coste menos presupuesto) y **Finalización**; el **Resumen de salud** con las tres valoraciones del último informe de estado, en color y en palabras, su fecha de informe y sus textos; las barras de **Finanzas** para Total, CapEx y OpEx; el recuadro **Línea de tiempo** con las fechas planificadas y reales visibles, el subtipo y el estado de la iniciativa; y la descripción. Las cifras tomadas de las iniciativas subordinadas van marcadas, con una nota que las explica |
 | **Informes de estado** | El último informe completo, con sus valoraciones, y después los informes anteriores en una tabla con la fecha, el autor y las valoraciones de salud |
-| **Presupuesto y costes** | Mosaicos del presupuesto total, el real y la variación, y del CapEx y OpEx gastados frente a su presupuesto; los gráficos de **Gasto a lo largo del tiempo** para el ejercicio fiscal indicado en su chip y para el proyecto completo; Jerarquía desplegada **Presupuesto planificado → Partidas de coste → Facturación real**, subtotales por ejercicio |
+| **Presupuesto y costes** | La misma franja de totales que la pestaña (Presupuesto total, Coste total, Variación, Total facturado, Pendiente de facturar y la estimación de valor ganado), con la tabla CapEx / OpEx debajo, y los tres gráficos **Coste por Proveedor** con todas las entradas de la leyenda; después la jerarquía desplegada **Presupuesto planificado → Partidas de coste → Facturación real**, con subtotales por ejercicio |
 | **Gestión de riesgos** | Mosaicos de **Total de riesgos**, **Abierto** y **Riesgos altos**; el **Mapa de calor de riesgos** de probabilidad frente a impacto, con cada celda coloreada por franja de puntuación y mostrando cuántos riesgos contiene, junto a un recuento **Por estado**; después, cada riesgo con su puntuación (y probabilidad × impacto), su estado, su responsable, su descripción completa y su mitigación completa, con la puntuación más alta primero |
 | **Tareas y cronograma** | Una tabla de paquetes de trabajo, cada uno con sus tareas debajo, y a continuación las tareas sin paquete de trabajo, junto a una línea de tiempo en escala trimestral: una barra para cada paquete de trabajo, rellena según su avance, una barra para cada tarea en el color de su estado, un rombo para un hito (como en el diagrama de Gantt), un punto para un elemento con una sola fecha y una línea para hoy cuando cae dentro del intervalo. Cada fila muestra además su progreso o estado y su prioridad, y una leyenda explica las marcas |
 
