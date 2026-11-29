@@ -66,7 +66,7 @@ const CATALOGUE: RadarCatalogue = {
     select("organization", "organization"),
   ],
   series_fields: [
-    { ...select("category", "category", opts("capex", "opex")), label: "Category" },
+    { ...select("category", "category", opts("capex", "opex")), label: "Server category" },
     { ...select("budget:tier", "budget", opts("gold")), label: "Tier" },
     { ...select("cost_item:kind", "cost_item", opts("run")), label: "Kind" },
   ],
@@ -186,8 +186,11 @@ describe("BuildCostRadar", () => {
   it("stacks the visible series per spoke on Radar 1 and draws independent polygons on Radar 2", () => {
     renderWithProviders(<Harness data={response()} />);
 
-    const [stack] = chartTitled(TITLE1).option.series[0].data;
-    expect(stack.value).toEqual([100, 60, 0]);
+    const polygons = () => chartTitled(TITLE1).option.series[0].data;
+    expect(polygons()[0].value).toEqual([100, 60, 0]);
+    expect(polygons()[1].value).toEqual([140, 60, 20]);
+    toggle({ capex: false, opex: true });
+    expect(polygons()[1].value).toEqual([40, 0, 20]);
     const drawn = chartTitled(TITLE2).option.series[0].data;
     expect(drawn.map((s: any) => s.name)).toEqual(["cost", "budget"]);
     expect(drawn[0].value).toEqual([140, 60, 20]);
@@ -217,6 +220,7 @@ describe("BuildCostRadar", () => {
     const one = within(panel(TITLE1));
     expect(one.getByText(/Min: GAMMA \$20/)).toBeInTheDocument();
     expect(one.getByText(/Max: ALPHA \$140/)).toBeInTheDocument();
+    expect(one.getByText("Spread: 7×")).toBeInTheDocument();
     expect(chartTitled(TITLE1).option.radar.indicator[0].max).toBe(140);
 
     toggle({ capex: false, opex: true });
@@ -225,6 +229,35 @@ describe("BuildCostRadar", () => {
     expect(one.getByText(/Max: ALPHA \$40/)).toBeInTheDocument();
     expect(chartTitled(TITLE1).option.radar.indicator[0].max).toBe(40);
     expect(one.getByText(/At zero or below: BETA/)).toBeInTheDocument();
+  });
+
+  it("names the Category series field by the translated label, not the server's", () => {
+    renderWithProviders(<Harness data={response()} />);
+
+    expect(
+      within(panel(TITLE1)).getByRole("combobox", { name: "Series" }),
+    ).toHaveTextContent("Category");
+  });
+
+  it("a legend click on Radar 1 leaves Radar 2's option untouched", () => {
+    renderWithProviders(<Harness data={response()} />);
+    const before = chartTitled(TITLE2).option;
+
+    toggle({ capex: false, opex: true });
+
+    expect(chartTitled(TITLE2).option).toBe(before);
+  });
+
+  it("with every series hidden, says so instead of the zero messages", () => {
+    renderWithProviders(<Harness data={response()} />);
+
+    toggle({ capex: false, opex: false });
+
+    const one = within(panel(TITLE1));
+    expect(one.getByText(/Every series is hidden/)).toBeInTheDocument();
+    expect(one.queryByText(/nothing to compare/)).not.toBeInTheDocument();
+    expect(one.queryByText(/At zero or below/)).not.toBeInTheDocument();
+    expect(one.queryByText(/Spread/)).not.toBeInTheDocument();
   });
 
   it("the Total scale is the measure over every spoke", () => {
@@ -253,7 +286,7 @@ describe("BuildCostRadar", () => {
 
     const one = within(panel(TITLE1));
     expect(one.getByText(/nothing to compare/)).toBeInTheDocument();
-    expect(one.queryByText(/Spread/)).not.toBeInTheDocument();
+    expect(one.getByText("Spread: n/a")).toBeInTheDocument();
     expect(one.queryByText(/Forecast year/)).not.toBeInTheDocument();
     expect(one.getByText(/At zero or below: ALPHA, BETA, GAMMA/)).toBeInTheDocument();
   });

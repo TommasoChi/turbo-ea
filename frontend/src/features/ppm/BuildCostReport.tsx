@@ -125,7 +125,7 @@ export default function BuildCostReport() {
     // A linked report that has not arrived yet answers null too; a failed fetch must not hold forever.
     if (cfg || !hasSavedReportId || saved.loadFailed) setRestored(true);
     if (!cfg) return;
-    if (cfg.view === "radar") setView("radar");
+    setView(cfg.view === "radar" ? "radar" : "chart");
     setRadar(restoreRadarState(cfg.radar));
     if (typeof cfg.groupBy === "string") setGroupBy(cfg.groupBy);
     if (typeof cfg.fiscalYear === "number") setPendingYear(cfg.fiscalYear);
@@ -197,7 +197,7 @@ export default function BuildCostReport() {
           },
         ]
       : []),
-    ...(servedGroupBy
+    ...(servedGroupBy && view !== "radar"
       ? [
           {
             label: t("buildCost.toolbar.groupBy"),
@@ -304,6 +304,7 @@ export default function BuildCostReport() {
             label={t("buildCost.toolbar.groupBy")}
             value={effectiveGroupBy ?? ""}
             onChange={(e) => setGroupBy(e.target.value || null)}
+            disabled={view === "radar"}
             sx={{ minWidth: 150 }}
           >
             <MenuItem value="">{t("buildCost.toolbar.groupByNone")}</MenuItem>

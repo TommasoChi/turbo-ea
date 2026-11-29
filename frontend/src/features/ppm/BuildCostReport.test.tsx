@@ -1140,6 +1140,24 @@ describe("BuildCostReport", () => {
       expect(one.getByRole("combobox", { name: "Series" })).toHaveTextContent("Category");
     });
 
+    it("Group by is disabled and left out of the print header in the Radar view", async () => {
+      store({ groupBy: "Organization" });
+      const { user } = renderWithProviders(<BuildCostReport />);
+      expect(await screen.findByText("Group by:")).toBeInTheDocument();
+      expect(screen.getByRole("combobox", { name: "Group by" })).not.toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+
+      await user.click(await radarToggle());
+
+      expect(screen.getByRole("combobox", { name: "Group by" })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+      expect(screen.queryByText("Group by:")).not.toBeInTheDocument();
+    });
+
     it("a chart view with nothing saved for the radar opens the chart", async () => {
       store({ view: "chart" });
       renderWithProviders(<BuildCostReport />);
