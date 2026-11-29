@@ -412,10 +412,21 @@ async def test_bulk_create_applies_fill_rule(client, db, bulk_env):
         )
     )
     await db.flush()
-    payload = {"cards": [{"row_index": 1, "type": "Initiative", "name": "Init A"}]}
+    payload = {
+        "cards": [
+            {"row_index": 1, "type": "Initiative", "name": "Init A"},
+            {
+                "row_index": 2,
+                "type": "Initiative",
+                "name": "Init B",
+                "attributes": {"Priority": "high"},
+            },
+        ]
+    }
     resp = await client.post(
         "/api/v1/cards/bulk-create", json=payload, headers=auth_headers(bulk_env["admin"])
     )
-    assert resp.json()["created"] == 1
-    card = (await db.execute(select(Card).where(Card.name == "Init A"))).scalar_one()
-    assert card.attributes["Priority"] == "low"
+    assert resp.status_code == 200
+    assert resp.json()["created"] == 2
+    rows = (await db.execute(select(Card).where(Card.type == "Initiative"))).scalars().all()
+    assert {c.name: c.attributes["Priority"] for c in rows} == {"Init A": "low", "Init B": "high"}

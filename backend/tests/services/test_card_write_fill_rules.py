@@ -39,6 +39,18 @@ async def env(db):
     return {"actor": WriteActor.from_user(user), "user": user}
 
 
+def _ordinary(formula):
+    return Calculation(
+        name="Ordinary",
+        formula=formula,
+        target_type_key="Initiative",
+        target_field_key="Priority",
+        is_active=True,
+        execution_order=1,
+        only_when_empty=False,
+    )
+
+
 async def _updated_event(db, card):
     events = (
         (
@@ -58,22 +70,75 @@ async def test_create_card_applies_fill_rule(db, env):
     assert card.attributes["Priority"] == "low"
 
 
+async def test_create_card_keeps_a_value_the_person_gave(db, env):
+    card = await svc.create_card(
+        db, env["actor"], type_key="Initiative", name="I", attributes={"Priority": "high"}
+    )
+    assert card.attributes["Priority"] == "high"
+
+
 async def test_update_card_event_shows_filled_value(db, env):
-    card = await create_card(db, card_type="Initiative", name="I", attributes={"Priority": "high"})
-    await svc.update_card(db, env["actor"], card, {"attributes": {"Priority": ""}})
+    card = await create_card(
+        db, card_type="Initiative", name="I", attributes={"Priority": "high", "Other": "x"}
+    )
+    await svc.update_card(db, env["actor"], card, {"attributes": {"Priority": "", "Other": "x"}})
     assert card.attributes["Priority"] == "low"
     changes = await _updated_event(db, card)
-    assert changes["attributes"]["old"]["Priority"] == "high"
-    assert changes["attributes"]["new"]["Priority"] == "low"
+    assert changes["attributes"]["old"] == {"Priority": "high", "Other": "x"}
+    assert changes["attributes"]["new"] == {"Priority": "low", "Other": "x"}
 
 
 async def test_update_card_event_gains_attributes_when_only_external_id_changed(db, env):
-    card = await create_card(db, card_type="Initiative", name="I")
+    card = await create_card(db, card_type="Initiative", name="I", attributes={"Other": "x"})
     await svc.update_card(db, env["actor"], card, {"external_id": "X-1"})
     changes = await _updated_event(db, card)
-    assert "Priority" not in changes["attributes"]["old"]
-    assert changes["attributes"]["new"]["Priority"] == "low"
+    assert changes["attributes"]["old"] == {"Other": "x"}
+    assert changes["attributes"]["new"] == {"Other": "x", "Priority": "low"}
     assert changes["external_id"]["new"] == "X-1"
+
+
+async def test_update_card_dry_run_publishes_no_event(db, env):
+    card = await create_card(db, card_type="Initiative", name="I")
+    await svc.update_card(db, env["actor"], card, {"external_id": "X-1"}, dry_run=True)
+    events = (await db.execute(select(Event).where(Event.card_id == card.id))).scalars().all()
+    assert events == []
+
+
+async def test_later_ordinary_calculation_that_clears_the_field_leaves_it_out(db, env):
+    db.add(_ordinary("None"))
+    card = await create_card(db, card_type="Initiative", name="I")
+    assert await svc.update_card(db, env["actor"], card, {"external_id": "X-1"})
+    assert "Priority" not in (card.attributes or {})
+    assert "Priority" not in (await _updated_event(db, card))["attributes"]["new"]
+
+
+async def test_later_ordinary_calculation_wins_in_the_event(db, env):
+    db.add(_ordinary('"high"'))
+    card = await create_card(db, card_type="Initiative", name="I")
+    await svc.update_card(db, env["actor"], card, {"external_id": "X-1"})
+    assert card.attributes["Priority"] == "high"
+    assert (await _updated_event(db, card))["attributes"]["new"]["Priority"] == "high"
+
+
+async def test_rolling_back_the_update_undoes_the_fill_with_it(db, env):
+    from app.models.mutation_batch import MutationBatch
+    from app.services.event_bus import request_batch_id
+    from app.services.rollback_service import execute_rollback
+
+    card = await create_card(db, card_type="Initiative", name="I", attributes={"Other": "x"})
+    batch = MutationBatch(tool_name="ext:test", actor_user_id=env["user"].id, dry_run=False)
+    db.add(batch)
+    await db.flush()
+    token = request_batch_id.set(batch.id)
+    try:
+        await svc.update_card(db, env["actor"], card, {"external_id": "X-1"})
+    finally:
+        request_batch_id.reset(token)
+    assert card.attributes["Priority"] == "low"
+    await execute_rollback(db, batch, env["user"].id)
+    await db.refresh(card)
+    assert card.attributes == {"Other": "x"}
+    assert card.external_id is None
 
 
 async def test_update_card_fill_does_not_break_approval(db, env):

@@ -1158,7 +1158,7 @@ async def update_card(
             # were decided from the person's own changes above.
             stored = card.attributes or {}
             entry = changes.get("attributes") or {"old": attrs_before, "new": dict(attrs_before)}
-            entry["new"] = {**(entry["new"] or {}), **{k: stored[k] for k in filled}}
+            entry["new"] = {**(entry["new"] or {}), **{k: stored[k] for k in filled if k in stored}}
             changes["attributes"] = entry
         await sync_current_fy_history(db, card)
     # Re-run calcs for descendants whose level moved (after the card's own
