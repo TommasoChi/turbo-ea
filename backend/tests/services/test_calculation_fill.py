@@ -273,7 +273,9 @@ async def test_fill_card_skips_a_card_archived_after_the_candidate_read(db, env)
 
 async def test_nightly_fill_marks_the_card_as_a_system_write(db, env, patched_async_session):
     card = await create_card(db, card_type="Initiative", name="I")
+    card.updated_via = "web"
     await db.commit()
+    assert (await db.get(Card, card.id)).updated_via == "web"
     await fill.run_nightly_fill()
     assert (await db.get(Card, card.id)).updated_via == "system"
 
@@ -283,18 +285,23 @@ async def test_a_failing_commit_is_not_counted_as_changed(
 ):
     await create_card(db, card_type="Initiative", name="I")
     await db.commit()
-    real_commit = db.commit
-    calls = []
+    real_commit, real_fill = db.commit, fill.fill_card
+    filled = []
+
+    async def fill_card(*args, **kwargs):
+        did = await real_fill(*args, **kwargs)
+        filled.append(did)
+        return did
 
     async def commit():
-        calls.append(1)
-        if len(calls) == 3:  # batch row, candidate read, then the card's own commit
+        if filled:  # the commit that carries the fill
             raise RuntimeError("commit failed")
         await real_commit()
 
+    monkeypatch.setattr(fill, "fill_card", fill_card)
     monkeypatch.setattr(db, "commit", commit)
     assert await fill.run_nightly_fill() == {"examined": 1, "changed": 0, "failed": 1}
-    assert await _batches(db) == []
+    assert filled == [True]
 
 
 async def test_a_failing_candidate_read_leaves_no_batch_and_reaches_the_caller(
