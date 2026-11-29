@@ -522,6 +522,18 @@ async def lock_new_card_scoring(db: AsyncSession, type_key: str) -> None:
     )
 
 
+async def lock_scoring_configuration(db: AsyncSession, type_keys: Iterable[str]) -> None:
+    """Serialize scoring configuration changes in type-key order."""
+    keys = sorted(set(type_keys))
+    for start in range(0, len(keys), 500):
+        await db.execute(
+            select(CardType.key)
+            .where(CardType.key.in_(keys[start : start + 500]))
+            .order_by(CardType.key)
+            .with_for_update(key_share=True)
+        )
+
+
 async def rescore_card_type(db: AsyncSession, type_key: str) -> int:
     """Rescore every active card of a type after a scoring-config change.
 
@@ -531,9 +543,7 @@ async def rescore_card_type(db: AsyncSession, type_key: str) -> int:
     edited. Does not commit; the caller owns the transaction.
     """
     # Wait for in-flight creations before taking the snapshot of existing cards.
-    await db.execute(
-        select(CardType.key).where(CardType.key == type_key).with_for_update(key_share=True)
-    )
+    await lock_scoring_configuration(db, [type_key])
     ids = list(
         (
             await db.execute(

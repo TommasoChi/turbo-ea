@@ -148,7 +148,8 @@ async def test_selected_stakeholders_rescore_only_imported_assignments(db, card_
             }
         },
     )
-    await create_stakeholder_role_def(db, is_required=True)
+    role = await create_stakeholder_role_def(db)
+    role.is_required = True
     card = await create_card(db)
     untouched = await create_card(db, name="Unrelated", data_quality=37)
     assignment = Stakeholder(card_id=card.id, user_id=actor.id, role="responsible")
@@ -182,6 +183,151 @@ async def test_selected_stakeholders_rescore_only_imported_assignments(db, card_
     assert await db.scalar(select(Card.data_quality).where(Card.id == untouched_id)) == 37
     assert card_update_sql.statements
     assert not card_update_sql.bumped()
+
+
+async def test_selected_first_stakeholder_and_user_disable_keep_current_score(
+    test_engine, monkeypatch
+):
+    from sqlalchemy import func
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.api.v1 import users
+    from app.models.audit_log import AuditLogEntry
+    from app.models.stakeholder import Stakeholder
+    from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+    from app.services import data_quality
+    from app.services.event_bus import request_batch_id
+    from tests.conftest import create_stakeholder_role_def
+
+    sessions = async_sessionmaker(test_engine, expire_on_commit=False)
+    key = "SelectedHolderRace" + uuid.uuid4().hex[:10]
+    async with sessions() as setup:
+        had_settings = await setup.get(AppSettings, "default") is not None
+        created_admin_role = await setup.scalar(select(Role.id).where(Role.key == "admin")) is None
+        if created_admin_role:
+            await create_role(setup)
+        await create_card_type(
+            setup,
+            key=key,
+            fields_schema=[{"section": "Details", "fields": [{"key": "a", "weight": 4}]}],
+            section_config={
+                "__dataQuality": {
+                    "description": 0,
+                    "lifecycle": 0,
+                    "relations": 0,
+                    "tags": 0,
+                    "stakeholders": 1,
+                }
+            },
+        )
+        role = await create_stakeholder_role_def(setup, card_type_key=key)
+        role.is_required = True
+        actor = await create_user(setup, role="admin")
+        holder = await create_user(setup, role="admin")
+        card = await create_card(setup, card_type=key, attributes={"a": "filled"}, data_quality=80)
+        await setup.commit()
+        card_id, actor_id, holder_id = card.id, actor.id, holder.id
+        user_ids = [actor_id, holder_id]
+        incoming = bundle_io.WorkspaceBundle(
+            manifest={},
+            sheets={
+                "Stakeholders": [
+                    {
+                        "id": str(uuid.uuid4()),
+                        "card_id__type": key,
+                        "card_id__ref": card.name,
+                        "user_id__email": holder.email,
+                        "role": "responsible",
+                    }
+                ]
+            },
+        )
+
+    scored, release_import = asyncio.Event(), asyncio.Event()
+    real_rescore = data_quality.rescore_cards
+
+    async def score_then_pause(db, card_ids, **kwargs):
+        changed = await real_rescore(db, card_ids, **kwargs)
+        if db is assignment:
+            scored.set()
+            await release_import.wait()
+        return changed
+
+    monkeypatch.setattr(data_quality, "rescore_cards", score_then_pause)
+    batch_token = request_batch_id.set(None)
+    try:
+        async with sessions() as assignment, sessions() as account, sessions() as observer:
+            assignment_actor = await assignment.get(User, actor_id)
+            account_actor = await account.get(User, actor_id)
+            assignment_pid = await assignment.scalar(select(func.pg_backend_pid()))
+            account_pid = await account.scalar(select(func.pg_backend_pid()))
+            task = asyncio.create_task(
+                apply_selected(
+                    assignment, incoming, assignment_actor, sheets={"Stakeholders"}, dry_run=False
+                )
+            )
+            account_task = None
+            try:
+                await asyncio.wait_for(scored.wait(), timeout=10)
+                account_task = asyncio.create_task(
+                    users.update_user(
+                        str(holder_id),
+                        users.UserUpdate(is_active=False),
+                        db=account,
+                        current_user=account_actor,
+                    )
+                )
+
+                async def wait_for_account_outcome():
+                    while not account_task.done():
+                        blockers = await observer.scalar(select(func.pg_blocking_pids(account_pid)))
+                        if assignment_pid in blockers:
+                            return
+                        await asyncio.sleep(0.01)
+
+                await asyncio.wait_for(wait_for_account_outcome(), timeout=10)
+                release_import.set()
+                imported, updated = await asyncio.wait_for(
+                    asyncio.gather(task, account_task), timeout=10
+                )
+                assert imported.total_failed == 0
+                assert updated["is_active"] is False
+            finally:
+                release_import.set()
+                tasks = [task] + ([account_task] if account_task is not None else [])
+                for running in tasks:
+                    if not running.done():
+                        running.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
+        async with sessions() as reader:
+            stored = await reader.get(Card, card_id)
+            assert await data_quality.calc_data_quality(reader, stored) == 80
+            assert stored.data_quality == 80
+            assert await reader.scalar(select(User.is_active).where(User.id == holder_id)) is False
+            assert await reader.scalar(select(Stakeholder.id).where(Stakeholder.card_id == card_id))
+    finally:
+        request_batch_id.reset(batch_token)
+        async with sessions() as cleanup:
+            await cleanup.execute(delete(Event).where(Event.user_id.in_(user_ids)))
+            await cleanup.execute(
+                delete(AuditLogEntry).where(AuditLogEntry.actor_user_id.in_(user_ids))
+            )
+            await cleanup.execute(
+                delete(MutationBatch).where(MutationBatch.actor_user_id.in_(user_ids))
+            )
+            await cleanup.execute(delete(Card).where(Card.id == card_id))
+            await cleanup.execute(delete(User).where(User.id.in_(user_ids)))
+            await cleanup.execute(
+                delete(StakeholderRoleDefinition).where(
+                    StakeholderRoleDefinition.card_type_key == key
+                )
+            )
+            await cleanup.execute(delete(CardType).where(CardType.key == key))
+            if created_admin_role:
+                await cleanup.execute(delete(Role).where(Role.key == "admin"))
+            if not had_settings:
+                await cleanup.execute(delete(AppSettings).where(AppSettings.id == "default"))
+            await cleanup.commit()
 
 
 @pytest.mark.parametrize("flag", [True, False])
