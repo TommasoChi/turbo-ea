@@ -1095,6 +1095,25 @@ class TestBuildCostRadar:
         assert [f["key"] for f in data["radar"]["spoke_fields"]] == ["initiative:area"]
         assert [f["key"] for f in data["radar"]["series_fields"]] == ["category", "budget:tier"]
 
+    async def test_role_denied_the_initiative_type_gets_no_radar_catalogue(self, client, db, bc):
+        await _initiative_type(db)
+        await _pml_sections(
+            db,
+            budget={"fields": [_TIER_FIELD]},
+            cost_item={"fields": [_PHASE_FIELD]},
+        )
+        alpha = await create_card(db, card_type="Initiative", name="Alpha")
+        await _budget(db, alpha)
+        ct = (await db.execute(select(CardType).where(CardType.key == "Initiative"))).scalar_one()
+        ct.role_permissions = {"viewer": {"inventory.view": False}}
+        await db.flush()
+        PermissionService.invalidate_type_permission_cache()
+        resp = await _get(client, bc["viewer"])
+        assert resp.status_code == 200
+        assert resp.json()["radar"] is None
+        for label in ("Tier", "Gold", "Phase"):
+            assert label not in resp.text
+
     async def test_values_are_computed_only_for_lines_of_the_served_year(
         self, client, db, bc, monkeypatch
     ):

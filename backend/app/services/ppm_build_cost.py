@@ -431,7 +431,9 @@ async def build_cost_report(
     offset = (page - 1) * page_size
     initiatives = None
     radar = None
-    if page == 1:
+    if page == 1 and not cards:
+        initiatives = []
+    elif page == 1:
         organization = any(
             o.type_key == ORGANIZATION_TYPE
             for o in await build_group_options(db, read_scope=read_scope)
