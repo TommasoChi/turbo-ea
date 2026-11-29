@@ -73,7 +73,7 @@ Fate clic su una voce della legenda di un grafico per nascondere o mostrare la s
 
 Accanto a **Grafici**, la **Vista radar** mostra lo stesso report in due radar, uno sopra l'altro. Ogni asse è un valore del campo scelto, e l'anello esterno è la scala.
 
-![Vista radar dei costi di realizzazione](../assets/img/it/108_ppm_build_cost_radar.png)
+![Vista radar dei costi di realizzazione](../assets/img/it/108_ppm_costi_realizzazione_radar.png)
 
 **Dove va il denaro** (il primo radar) confronta gli assi in base alla misura scelta:
 

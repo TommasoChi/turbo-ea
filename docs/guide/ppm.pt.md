@@ -73,7 +73,7 @@ Clique numa entrada da legenda de um gráfico para ocultar ou mostrar a sua sér
 
 Ao lado de **Gráficos**, a **Vista radar** mostra o mesmo relatório em dois radares, um por cima do outro. Cada eixo é um valor do campo que escolher, e o anel exterior é a escala.
 
-![Vista radar do custo de implementação](../assets/img/pt/108_ppm_build_cost_radar.png)
+![Vista radar do custo de implementação](../assets/img/pt/108_ppm_custo_implementacao_radar.png)
 
 **Para onde vai o dinheiro** (o primeiro radar) compara os eixos pela medida que escolher:
 

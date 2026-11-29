@@ -73,7 +73,7 @@ Cliquez sur une entrée de la légende d'un graphique pour masquer ou afficher s
 
 À côté de **Graphiques**, la **Vue radar** présente le même rapport sous forme de deux radars, l'un au-dessus de l'autre. Chaque axe correspond à une valeur du champ choisi, et l'anneau extérieur est l'échelle.
 
-![Vue radar du coût de réalisation](../assets/img/fr/108_ppm_build_cost_radar.png)
+![Vue radar du coût de réalisation](../assets/img/fr/108_ppm_cout_realisation_radar.png)
 
 **Où va l'argent** (le premier radar) compare les axes selon la mesure choisie :
 

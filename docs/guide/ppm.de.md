@@ -73,7 +73,7 @@ Klicken Sie auf einen Eintrag in der Legende eines Diagramms, um seine Reihe ein
 
 Neben **Diagramme** zeigt die **Radar-Ansicht** denselben Bericht als zwei Radardiagramme untereinander. Jede Achse ist ein Wert des gewählten Feldes, und der äußere Ring ist die Skala.
 
-![Radar-Ansicht der Umsetzungskosten](../assets/img/de/108_ppm_build_cost_radar.png)
+![Radar-Ansicht der Umsetzungskosten](../assets/img/de/108_ppm_umsetzungskosten_radar.png)
 
 **Wohin fließt das Geld** (das erste Radar) vergleicht die Achsen nach der gewählten Kennzahl:
 

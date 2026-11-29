@@ -73,7 +73,7 @@ Haga clic en una entrada de la leyenda de un gráfico para ocultar o mostrar su 
 
 Junto a **Gráficos**, la **Vista radar** muestra el mismo informe en dos radares, uno encima del otro. Cada eje es un valor del campo que elija, y el anillo exterior es la escala.
 
-![Vista radar del coste de ejecución](../assets/img/es/108_ppm_build_cost_radar.png)
+![Vista radar del coste de ejecución](../assets/img/es/108_ppm_coste_ejecucion_radar.png)
 
 **Adónde va el dinero** (el primer radar) compara los ejes según la medida que elija:
 
