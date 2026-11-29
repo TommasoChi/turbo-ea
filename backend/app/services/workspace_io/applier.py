@@ -725,7 +725,7 @@ async def _run(
             {
                 row["card_type_key"]
                 for row in bundle.rows(schema.SHEET_STAKEHOLDER_ROLES)
-                if row.get("card_type_key")
+                if isinstance(row.get("card_type_key"), str) and row["card_type_key"]
             }
         )
         if _wanted(schema.SHEET_STAKEHOLDER_ROLES)
@@ -792,12 +792,18 @@ async def _run(
         configuration_types = set(stakeholder_role_types)
         if _wanted(schema.SHEET_CARD_TYPES):
             configuration_types.update(
-                row["key"] for row in bundle.rows(schema.SHEET_CARD_TYPES) if row.get("key")
+                row["key"]
+                for row in bundle.rows(schema.SHEET_CARD_TYPES)
+                if isinstance(row.get("key"), str) and row["key"]
             )
         if _wanted(schema.SHEET_ROLES) and bundle.rows(schema.SHEET_ROLES):
             configuration_types.add("Organization")
         card_types = (
-            {row["type"] for row in bundle.rows(schema.SHEET_CARDS) if row.get("type")}
+            {
+                row["type"]
+                for row in bundle.rows(schema.SHEET_CARDS)
+                if isinstance(row.get("type"), str) and row["type"]
+            }
             if _wanted(schema.SHEET_CARDS)
             else set()
         )

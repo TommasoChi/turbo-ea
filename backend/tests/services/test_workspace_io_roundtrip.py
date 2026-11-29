@@ -1306,6 +1306,37 @@ def _make_bundle(sheets: dict[str, tuple[tuple[str, ...], frozenset[str], list[d
     )
 
 
+@pytest.mark.parametrize("dry_run", [True, False], ids=["preview", "apply"])
+async def test_numeric_card_type_in_bad_workbook_row_keeps_valid_sibling(db, dry_run):
+    await create_role(db)
+    await create_card_type(db, key="Application")
+    user = await create_user(db, role="admin")
+    raw = _make_bundle(
+        {
+            schema.SHEET_CARDS: (
+                ("type", "name"),
+                frozenset(),
+                [
+                    {"type": "Application", "name": "Valid sibling"},
+                    {"type": 123, "name": None},
+                ],
+            )
+        }
+    )
+    with parse_bundle(raw) as incoming:
+        assert type(incoming.rows(schema.SHEET_CARDS)[1]["type"]) is int
+        result = await apply_selected(
+            db, incoming, user, sheets={schema.SHEET_CARDS}, dry_run=dry_run
+        )
+    cards_section = next(
+        section for section in result.sections if section.sheet == schema.SHEET_CARDS
+    )
+    assert (cards_section.created, cards_section.failed) == (1, 1)
+    assert result.total_failed == 1
+    stored = list(await db.scalars(select(Card.name).where(Card.type == "Application")))
+    assert stored == ([] if dry_run else ["Valid sibling"])
+
+
 async def test_import_creates_hierarchy_and_relation(db):
     """The create path: a card type, a parent→child hierarchy, and a relation
     between two cards all land correctly from a hand-built bundle."""

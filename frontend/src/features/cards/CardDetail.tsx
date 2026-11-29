@@ -57,6 +57,7 @@ import OriginChip from "@/components/OriginChip";
 import CardDetailContent from "@/features/cards/CardDetailContent";
 import { CLOSED_CARD_PERMISSIONS, DEFAULT_CARD_PERMISSIONS } from "@/features/cards/defaultPermissions";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
+import { useLatestRequest } from "@/hooks/useLatestRequest";
 import type {
   Card,
   CardEffectivePermissions,
@@ -132,6 +133,12 @@ export default function CardDetail() {
   const [isObserver, setIsObserver] = useState(false);
   const [observerRoleAvailable, setObserverRoleAvailable] = useState(false);
   const [observeSaving, setObserveSaving] = useState(false);
+  const { run: runObserve, cancel: cancelObserve } = useLatestRequest();
+  useLayoutEffect(() => {
+    setObserveSaving(false);
+    setSnack("");
+    return cancelObserve;
+  }, [id, identity, cancelObserve]);
 
   // Inline title editing. The alias rides along with the name: it IS a name —
   // the internal one a company calls the thing by — so the two are edited
@@ -330,33 +337,39 @@ export default function CardDetail() {
   const toggleObserve = async () => {
     if (!id || observeSaving) return;
     setObserveSaving(true);
-    try {
-      if (isObserver) {
-        await api.delete(`/cards/${id}/me/observe`);
-        setIsObserver(false);
-        setSnack(t("cards:actions.observeRemoved"));
-      } else {
-        await api.post(`/cards/${id}/me/observe`, undefined);
-        setIsObserver(true);
-        setSnack(t("cards:actions.observeAdded"));
+    await runObserve(async ({ signal, isCurrent }) => {
+      try {
+        if (isObserver) {
+          await api.delete(`/cards/${id}/me/observe`);
+          if (!isCurrent()) return;
+          setIsObserver(false);
+          setSnack(t("cards:actions.observeRemoved"));
+        } else {
+          await api.post(`/cards/${id}/me/observe`, undefined);
+          if (!isCurrent()) return;
+          setIsObserver(true);
+          setSnack(t("cards:actions.observeAdded"));
+        }
+        const updated = await api.get<Card>(`/cards/${id}`, { signal });
+        if (!isCurrent()) return;
+        reportSaveOrigin("card-tab-stakeholders");
+        setCard(updated);
+      } catch (err) {
+        if (
+          isCurrent() &&
+          err instanceof ApiError &&
+          err.status === 409 &&
+          typeof err.detail === "object" &&
+          err.detail !== null &&
+          "code" in err.detail &&
+          err.detail.code === "required_stakeholder_last_holder"
+        ) {
+          setSnack(t("cards:stakeholders.requiredLastHolder"));
+        }
+      } finally {
+        if (isCurrent()) setObserveSaving(false);
       }
-      const updated = await api.get<Card>(`/cards/${id}`);
-      reportSaveOrigin("card-tab-stakeholders");
-      setCard(updated);
-    } catch (err) {
-      if (
-        err instanceof ApiError &&
-        err.status === 409 &&
-        typeof err.detail === "object" &&
-        err.detail !== null &&
-        "code" in err.detail &&
-        err.detail.code === "required_stakeholder_last_holder"
-      ) {
-        setSnack(t("cards:stakeholders.requiredLastHolder"));
-      }
-    } finally {
-      setObserveSaving(false);
-    }
+    });
   };
 
   const ppmAutoFieldKeys = useMemo(() => {
