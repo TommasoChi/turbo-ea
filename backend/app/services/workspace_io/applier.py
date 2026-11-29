@@ -720,6 +720,17 @@ async def _run(
         finalize_cards and _wanted("Stakeholders") and bool(bundle.rows("Stakeholders"))
     )
     locked_user_map: dict[str, uuid.UUID] | None = None
+    stakeholder_role_types = (
+        sorted(
+            {
+                row["card_type_key"]
+                for row in bundle.rows(schema.SHEET_STAKEHOLDER_ROLES)
+                if row.get("card_type_key")
+            }
+        )
+        if _wanted(schema.SHEET_STAKEHOLDER_ROLES)
+        else []
+    )
 
     # Source-instance id → target id for every card, relation and tag the core
     # passes create or match, so the entity sections can translate the ids
@@ -778,6 +789,19 @@ async def _run(
     ]
 
     try:
+        if stakeholder_role_types or (
+            _wanted(schema.SHEET_ROLES) and bundle.rows(schema.SHEET_ROLES)
+        ):
+            from app.services.data_quality import lock_scoring_configuration
+
+            configuration_types = set(stakeholder_role_types)
+            if _wanted(schema.SHEET_CARD_TYPES):
+                configuration_types.update(
+                    row["key"] for row in bundle.rows(schema.SHEET_CARD_TYPES) if row.get("key")
+                )
+            if _wanted(schema.SHEET_ROLES):
+                configuration_types.add("Organization")
+            await lock_scoring_configuration(db, configuration_types)
         for sheet, applier in sections:
             if not _wanted(sheet):
                 continue
@@ -832,22 +856,12 @@ async def _run(
             sheets is not None and not finalize_cards and "Stakeholders" in sheets
         )
         scoring_card_ids: set[uuid.UUID] = set()
-        if sheets is not None and not finalize_cards and schema.SHEET_STAKEHOLDER_ROLES in sheets:
-            from app.services.data_quality import lock_scoring_configuration
-
-            affected_types = sorted(
-                {
-                    row["card_type_key"]
-                    for row in bundle.rows(schema.SHEET_STAKEHOLDER_ROLES)
-                    if row.get("card_type_key")
-                }
-            )
-            await lock_scoring_configuration(db, affected_types)
-            for start in range(0, len(affected_types), 500):
+        if not finalize_cards and stakeholder_role_types:
+            for start in range(0, len(stakeholder_role_types), 500):
                 scoring_card_ids.update(
                     await db.scalars(
                         select(Card.id).where(
-                            Card.type.in_(affected_types[start : start + 500]),
+                            Card.type.in_(stakeholder_role_types[start : start + 500]),
                             Card.status == "ACTIVE",
                         )
                     )

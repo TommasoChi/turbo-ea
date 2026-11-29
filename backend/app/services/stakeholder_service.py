@@ -173,10 +173,20 @@ async def replace_assignment(
     type_key = await db.scalar(select(Card.type).where(Card.id == stakeholder.card_id))
     if type_key is None:
         raise HTTPException(404, "Card not found")
-    labels = role_labels(await roles_for_type(db, type_key))
-    if stakeholder.role not in labels:
+    definition = await db.scalar(
+        select(StakeholderRoleDefinition)
+        .where(
+            StakeholderRoleDefinition.card_type_key == type_key,
+            StakeholderRoleDefinition.key == stakeholder.role,
+        )
+        .execution_options(populate_existing=True)
+    )
+    if definition is None:
+        role_label = role_labels(await roles_for_type(db, type_key)).get(stakeholder.role)
+    else:
+        role_label = None if definition.is_archived else definition.label
+    if role_label is None:
         raise HTTPException(422, "Stakeholder role is unavailable for this card type")
-    role_label = labels[stakeholder.role]
     await require_required_holders(
         db,
         stakeholder.card_id,

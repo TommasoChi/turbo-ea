@@ -723,3 +723,109 @@ async def test_new_role_gets_organization_write_denies(client, db):
         "inventory.edit": False,
         "inventory.delete": False,
     }
+
+
+async def test_default_role_creation_locks_organization_before_existing_default(test_engine):
+    import asyncio
+    import uuid
+
+    from sqlalchemy import delete, func, select, update
+    from sqlalchemy.exc import DBAPIError
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.api.v1.roles import RoleCreate
+    from app.api.v1.roles import create_role as create_role_endpoint
+    from app.models.audit_log import AuditLogEntry
+    from app.models.card_type import CardType
+    from app.models.role import Role
+    from app.models.user import User
+    from tests.conftest import create_card_type
+
+    sessions = async_sessionmaker(test_engine, expire_on_commit=False)
+    suffix = uuid.uuid4().hex[:12]
+    old_key, new_key = "old_default_" + suffix, "new_default_" + suffix
+    async with sessions() as setup:
+        prior_defaults = set(await setup.scalars(select(Role.id).where(Role.is_default)))
+        created_admin_role = await setup.scalar(select(Role.id).where(Role.key == "admin")) is None
+        if created_admin_role:
+            await create_role(setup)
+        organization = await setup.scalar(select(CardType).where(CardType.key == "Organization"))
+        created_organization = organization is None
+        if organization is None:
+            organization = await create_card_type(setup, key="Organization")
+        prior_permissions = dict(organization.role_permissions or {})
+        old_default = await create_role(setup, key=old_key, is_default=True, is_system=False)
+        actor = await create_user(setup, role="admin")
+        await setup.commit()
+        old_id, actor_id = old_default.id, actor.id
+
+    try:
+        async with sessions() as holding, sessions() as creating, sessions() as observer:
+            holding_pid = await holding.scalar(select(func.pg_backend_pid()))
+            creating_pid = await creating.scalar(select(func.pg_backend_pid()))
+            await holding.execute(
+                select(CardType).where(CardType.key == "Organization").with_for_update()
+            )
+            creating_actor = await creating.get(User, actor_id)
+            task = asyncio.create_task(
+                create_role_endpoint(
+                    RoleCreate(key=new_key, label="New default", is_default=True),
+                    creating,
+                    creating_actor,
+                )
+            )
+            try:
+
+                async def wait_for_organization_lock():
+                    while holding_pid not in (
+                        await observer.scalar(select(func.pg_blocking_pids(creating_pid)))
+                    ):
+                        if task.done():
+                            await task
+                            raise AssertionError("Role creation did not wait for Organization")
+                        await asyncio.sleep(0.01)
+
+                await asyncio.wait_for(wait_for_organization_lock(), timeout=10)
+                prior_default_locked = False
+                try:
+                    async with observer.begin_nested():
+                        await observer.execute(
+                            select(Role.id).where(Role.id == old_id).with_for_update(nowait=True)
+                        )
+                except DBAPIError as exc:
+                    assert exc.orig.sqlstate == "55P03"
+                    prior_default_locked = True
+                assert not prior_default_locked, "Role row locked before Organization"
+                await observer.rollback()
+                await holding.commit()
+                created = await asyncio.wait_for(task, timeout=10)
+                assert created["key"] == new_key
+                assert created["is_default"] is True
+            finally:
+                if not task.done():
+                    task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+        async with sessions() as reader:
+            assert await reader.scalar(select(Role.is_default).where(Role.id == old_id)) is False
+    finally:
+        async with sessions() as cleanup:
+            await cleanup.execute(
+                delete(AuditLogEntry).where(AuditLogEntry.actor_user_id == actor_id)
+            )
+            await cleanup.execute(delete(User).where(User.id == actor_id))
+            await cleanup.execute(delete(Role).where(Role.key.in_([old_key, new_key])))
+            if prior_defaults:
+                await cleanup.execute(
+                    update(Role).where(Role.id.in_(prior_defaults)).values(is_default=True)
+                )
+            if created_organization:
+                await cleanup.execute(delete(CardType).where(CardType.key == "Organization"))
+            else:
+                await cleanup.execute(
+                    update(CardType)
+                    .where(CardType.key == "Organization")
+                    .values(role_permissions=prior_permissions)
+                )
+            if created_admin_role:
+                await cleanup.execute(delete(Role).where(Role.key == "admin"))
+            await cleanup.commit()

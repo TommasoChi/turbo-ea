@@ -22,7 +22,7 @@ from app.models.user import User
 from app.schemas.stakeholder_role import StakeholderRoleCreate, StakeholderRoleUpdate
 from app.services import audit_changes, audit_labels, audit_log
 from app.services.card_read_scope import CardReadScope
-from app.services.data_quality import rescore_card_type
+from app.services.data_quality import lock_scoring_configuration, rescore_card_type
 from app.services.organization_chart import require_organization_admin
 from app.services.permission_service import PermissionService
 
@@ -366,6 +366,7 @@ async def create_stakeholder_role(
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
     require_organization_admin(user, type_key)
+    await lock_scoring_configuration(db, [type_key])
     await _ensure_type_exists(db, type_key)
 
     if body.is_position_role and (type_key != "Organization" or body.key == "observer"):
@@ -440,6 +441,7 @@ async def update_stakeholder_role(
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
     require_organization_admin(user, type_key)
+    await lock_scoring_configuration(db, [type_key])
 
     result = await db.execute(
         select(StakeholderRoleDefinition).where(
@@ -538,6 +540,7 @@ async def delete_stakeholder_role(
     """
     await PermissionService.require_permission(db, user, "admin.metamodel")
     require_organization_admin(user, type_key)
+    await lock_scoring_configuration(db, [type_key])
 
     result = await db.execute(
         select(StakeholderRoleDefinition).where(
@@ -573,6 +576,7 @@ async def archive_stakeholder_role(
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
     require_organization_admin(user, type_key)
+    await lock_scoring_configuration(db, [type_key])
 
     result = await db.execute(
         select(StakeholderRoleDefinition).where(
@@ -630,6 +634,7 @@ async def restore_stakeholder_role(
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
     require_organization_admin(user, type_key)
+    await lock_scoring_configuration(db, [type_key])
 
     result = await db.execute(
         select(StakeholderRoleDefinition).where(

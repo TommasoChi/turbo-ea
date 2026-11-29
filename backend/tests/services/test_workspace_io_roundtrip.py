@@ -130,6 +130,343 @@ async def test_selected_role_requirement_rescores_only_affected_type(db, card_up
         assert not card_update_sql.bumped()
 
 
+@pytest.mark.parametrize("import_mode", ["selected", "mixed", "full"])
+async def test_imported_role_requirement_serializes_with_creation(test_engine, import_mode):
+    from sqlalchemy import func
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.models.license_metric import LicenseMetric
+    from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+    from app.services.card_write_service import WriteActor
+    from app.services.card_write_service import create_card as write_card
+    from app.services.data_quality import calc_data_quality
+    from tests.conftest import create_stakeholder_role_def
+
+    sessions = async_sessionmaker(test_engine, expire_on_commit=False)
+    key = "ImportedRequirementRace" + uuid.uuid4().hex[:10]
+    async with sessions() as setup:
+        existing_metric_ids = set(await setup.scalars(select(LicenseMetric.id)))
+        had_settings = await setup.get(AppSettings, "default") is not None
+        created_admin_role = await setup.scalar(select(Role.id).where(Role.key == "admin")) is None
+        if created_admin_role:
+            await create_role(setup)
+        await create_card_type(
+            setup,
+            key=key,
+            fields_schema=[{"section": "Details", "fields": [{"key": "a", "weight": 4}]}],
+            section_config={
+                "__dataQuality": {
+                    "description": 0,
+                    "lifecycle": 0,
+                    "relations": 0,
+                    "tags": 0,
+                    "stakeholders": 1,
+                }
+            },
+        )
+        await create_stakeholder_role_def(setup, card_type_key=key, counts_for_quality=False)
+        actor = await create_user(setup, role="admin")
+        await setup.commit()
+        actor_id = actor.id
+        incoming = bundle_io.WorkspaceBundle(
+            manifest={},
+            sheets={
+                schema.SHEET_STAKEHOLDER_ROLES: [
+                    {"card_type_key": key, "key": "responsible", "is_required": True}
+                ]
+            },
+        )
+
+    try:
+        async with sessions() as creating, sessions() as importing, sessions() as observer:
+            creating_pid = await creating.scalar(select(func.pg_backend_pid()))
+            importing_pid = await importing.scalar(select(func.pg_backend_pid()))
+            await write_card(
+                creating,
+                WriteActor(user_id=None, display_name="Quality test"),
+                type_key=key,
+                name="Created during required-role import",
+                attributes={"a": "filled"},
+                dry_run=True,
+            )
+            importing_actor = await importing.get(User, actor_id)
+            import_call = (
+                apply_bundle(importing, incoming, importing_actor)
+                if import_mode == "full"
+                else apply_selected(
+                    importing,
+                    incoming,
+                    importing_actor,
+                    sheets=(
+                        {schema.SHEET_STAKEHOLDER_ROLES, schema.SHEET_CARD_TAGS}
+                        if import_mode == "mixed"
+                        else {schema.SHEET_STAKEHOLDER_ROLES}
+                    ),
+                    dry_run=False,
+                )
+            )
+            task = asyncio.create_task(import_call)
+            try:
+
+                async def wait_for_import_outcome():
+                    while not task.done():
+                        blockers = await observer.scalar(
+                            select(func.pg_blocking_pids(importing_pid))
+                        )
+                        if creating_pid in blockers:
+                            return
+                        await asyncio.sleep(0.01)
+
+                await asyncio.wait_for(wait_for_import_outcome(), timeout=10)
+                await creating.commit()
+                imported = await asyncio.wait_for(task, timeout=10)
+                assert imported.total_failed == 0
+            finally:
+                if not task.done():
+                    task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+        async with sessions() as reader:
+            card = await reader.scalar(select(Card).where(Card.type == key))
+            assert await calc_data_quality(reader, card) == 80.0
+            assert card.data_quality == 80.0
+    finally:
+        async with sessions() as cleanup:
+            await cleanup.execute(delete(Card).where(Card.type == key))
+            await cleanup.execute(delete(User).where(User.id == actor_id))
+            await cleanup.execute(
+                delete(StakeholderRoleDefinition).where(
+                    StakeholderRoleDefinition.card_type_key == key
+                )
+            )
+            await cleanup.execute(delete(CardType).where(CardType.key == key))
+            if created_admin_role:
+                await cleanup.execute(delete(Role).where(Role.key == "admin"))
+            if not had_settings:
+                await cleanup.execute(delete(AppSettings).where(AppSettings.id == "default"))
+            added_metric_ids = (
+                set(await cleanup.scalars(select(LicenseMetric.id))) - existing_metric_ids
+            )
+            if added_metric_ids:
+                await cleanup.execute(
+                    delete(LicenseMetric).where(LicenseMetric.id.in_(added_metric_ids))
+                )
+            await cleanup.commit()
+
+
+async def test_role_import_and_metamodel_update_share_type_first_lock_order(
+    test_engine, monkeypatch
+):
+    from sqlalchemy import func
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.api.v1 import stakeholder_roles
+    from app.models.audit_log import AuditLogEntry
+    from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+    from app.schemas.stakeholder_role import StakeholderRoleUpdate
+    from app.services import data_quality
+    from tests.conftest import create_stakeholder_role_def
+
+    sessions = async_sessionmaker(test_engine, expire_on_commit=False)
+    key = "RoleDefinitionLockRace" + uuid.uuid4().hex[:10]
+    async with sessions() as setup:
+        created_admin_role = await setup.scalar(select(Role.id).where(Role.key == "admin")) is None
+        if created_admin_role:
+            await create_role(setup)
+        await create_card_type(
+            setup,
+            key=key,
+            fields_schema=[{"section": "Details", "fields": [{"key": "a", "weight": 4}]}],
+            section_config={
+                "__dataQuality": {
+                    "description": 0,
+                    "lifecycle": 0,
+                    "relations": 0,
+                    "tags": 0,
+                    "stakeholders": 1,
+                }
+            },
+        )
+        await create_stakeholder_role_def(setup, card_type_key=key, counts_for_quality=False)
+        actor = await create_user(setup, role="admin")
+        await create_card(setup, card_type=key, attributes={"a": "filled"}, data_quality=100)
+        await setup.commit()
+        actor_id = actor.id
+        incoming = bundle_io.WorkspaceBundle(
+            manifest={},
+            sheets={
+                schema.SHEET_STAKEHOLDER_ROLES: [
+                    {
+                        "card_type_key": key,
+                        "key": "responsible",
+                        "label": "Imported",
+                        "is_required": False,
+                    }
+                ]
+            },
+        )
+
+    type_locked, release_import = asyncio.Event(), asyncio.Event()
+    real_lock = data_quality.lock_scoring_configuration
+
+    async def lock_then_pause(db, type_keys):
+        await real_lock(db, type_keys)
+        if db is importing:
+            type_locked.set()
+            await release_import.wait()
+
+    monkeypatch.setattr(data_quality, "lock_scoring_configuration", lock_then_pause)
+    try:
+        async with sessions() as importing, sessions() as editing, sessions() as observer:
+            importing_actor = await importing.get(User, actor_id)
+            editing_actor = await editing.get(User, actor_id)
+            importing_pid = await importing.scalar(select(func.pg_backend_pid()))
+            editing_pid = await editing.scalar(select(func.pg_backend_pid()))
+            import_task = asyncio.create_task(
+                apply_selected(
+                    importing,
+                    incoming,
+                    importing_actor,
+                    sheets={schema.SHEET_STAKEHOLDER_ROLES},
+                    dry_run=False,
+                )
+            )
+            edit_task = None
+            try:
+                await asyncio.wait_for(type_locked.wait(), timeout=10)
+                edit_task = asyncio.create_task(
+                    stakeholder_roles.update_stakeholder_role(
+                        key,
+                        "responsible",
+                        StakeholderRoleUpdate(is_required=True, label="Edited"),
+                        db=editing,
+                        user=editing_actor,
+                    )
+                )
+
+                async def wait_for_editor_outcome():
+                    while not edit_task.done():
+                        blockers = await observer.scalar(select(func.pg_blocking_pids(editing_pid)))
+                        if importing_pid in blockers:
+                            return
+                        await asyncio.sleep(0.01)
+
+                await asyncio.wait_for(wait_for_editor_outcome(), timeout=10)
+                release_import.set()
+                imported, edited = await asyncio.wait_for(
+                    asyncio.gather(import_task, edit_task), timeout=10
+                )
+                assert imported.total_failed == 0
+                assert edited["is_required"] is True
+                assert edited["label"] == "Edited"
+            finally:
+                release_import.set()
+                tasks = [import_task] + ([edit_task] if edit_task is not None else [])
+                for task in tasks:
+                    if not task.done():
+                        task.cancel()
+                await asyncio.gather(*tasks, return_exceptions=True)
+        async with sessions() as reader:
+            role = await reader.scalar(
+                select(StakeholderRoleDefinition).where(
+                    StakeholderRoleDefinition.card_type_key == key
+                )
+            )
+            card = await reader.scalar(select(Card).where(Card.type == key))
+            assert (role.is_required, role.label) == (True, "Edited")
+            assert await data_quality.calc_data_quality(reader, card) == 80.0
+            assert card.data_quality == 80.0
+    finally:
+        async with sessions() as cleanup:
+            await cleanup.execute(
+                delete(AuditLogEntry).where(AuditLogEntry.actor_user_id == actor_id)
+            )
+            await cleanup.execute(delete(Card).where(Card.type == key))
+            await cleanup.execute(delete(User).where(User.id == actor_id))
+            await cleanup.execute(
+                delete(StakeholderRoleDefinition).where(
+                    StakeholderRoleDefinition.card_type_key == key
+                )
+            )
+            await cleanup.execute(delete(CardType).where(CardType.key == key))
+            if created_admin_role:
+                await cleanup.execute(delete(Role).where(Role.key == "admin"))
+            await cleanup.commit()
+
+
+async def test_role_only_import_locks_organization_before_updating_role(test_engine):
+    from sqlalchemy import func
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    sessions = async_sessionmaker(test_engine, expire_on_commit=False)
+    role_key = "RoleOnlyLockRace" + uuid.uuid4().hex[:10]
+    async with sessions() as setup:
+        organization = await setup.scalar(select(CardType).where(CardType.key == "Organization"))
+        created_organization = organization is None
+        if created_organization:
+            organization = await create_card_type(setup, key="Organization")
+        original_permissions = organization.role_permissions
+        created_admin_role = await setup.scalar(select(Role.id).where(Role.key == "admin")) is None
+        if created_admin_role:
+            await create_role(setup)
+        await create_role(setup, key=role_key, label="Original")
+        actor = await create_user(setup, role="admin")
+        await setup.commit()
+        actor_id = actor.id
+    incoming = bundle_io.WorkspaceBundle(
+        manifest={}, sheets={schema.SHEET_ROLES: [{"key": role_key, "label": "Imported"}]}
+    )
+    try:
+        async with sessions() as first, sessions() as importing, sessions() as observer:
+            await first.scalar(
+                select(CardType).where(CardType.key == "Organization").with_for_update()
+            )
+            first_pid = await first.scalar(select(func.pg_backend_pid()))
+            import_pid = await importing.scalar(select(func.pg_backend_pid()))
+            actor = await importing.get(User, actor_id)
+            task = asyncio.create_task(
+                apply_selected(
+                    importing, incoming, actor, sheets={schema.SHEET_ROLES}, dry_run=False
+                )
+            )
+            try:
+
+                async def wait_for_import_outcome():
+                    while not task.done():
+                        blockers = await observer.scalar(select(func.pg_blocking_pids(import_pid)))
+                        if first_pid in blockers:
+                            return
+                        await asyncio.sleep(0.01)
+
+                await asyncio.wait_for(wait_for_import_outcome(), timeout=10)
+                role = await first.scalar(
+                    select(Role).where(Role.key == role_key).with_for_update(nowait=True)
+                )
+                assert role.label == "Original"
+                await first.commit()
+                imported = await asyncio.wait_for(task, timeout=10)
+                assert imported.total_failed == 0
+            finally:
+                if not task.done():
+                    task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+        async with sessions() as reader:
+            assert await reader.scalar(select(Role.label).where(Role.key == role_key)) == "Imported"
+    finally:
+        async with sessions() as cleanup:
+            await cleanup.execute(delete(User).where(User.id == actor_id))
+            await cleanup.execute(delete(Role).where(Role.key == role_key))
+            if created_admin_role:
+                await cleanup.execute(delete(Role).where(Role.key == "admin"))
+            if created_organization:
+                await cleanup.execute(delete(CardType).where(CardType.key == "Organization"))
+            else:
+                organization = await cleanup.scalar(
+                    select(CardType).where(CardType.key == "Organization")
+                )
+                organization.role_permissions = original_permissions
+            await cleanup.commit()
+
+
 async def test_selected_stakeholders_rescore_only_imported_assignments(db, card_update_sql):
     from app.models.stakeholder import Stakeholder
     from app.services.data_quality import rescore_cards

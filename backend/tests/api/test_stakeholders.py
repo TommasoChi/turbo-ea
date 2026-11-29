@@ -424,6 +424,45 @@ class TestRequiredStakeholderAssignments:
         assert response.status_code == 200, response.text
         assert response.json()["id"] == str(original_id)
 
+    @pytest.mark.parametrize("definition_state", ["archived", "legacy"])
+    async def test_replacement_distinguishes_archived_definition_from_legacy_fallback(
+        self, client, db, stakeholders_env, definition_state
+    ):
+        env = stakeholders_env
+        await create_role(
+            db,
+            key="assignment_manager",
+            permissions={"inventory.view": True, "stakeholders.manage": True},
+        )
+        manager = await create_user(db, role="assignment_manager")
+        await create_card_type(db, key="ReplacementType")
+        if definition_state == "archived":
+            definition = await create_stakeholder_role_def(
+                db, card_type_key="ReplacementType", key="responsible"
+            )
+            definition.is_archived = True
+        card = await create_card(db, card_type="ReplacementType")
+        assignment = Stakeholder(card_id=card.id, user_id=env["member"].id, role="responsible")
+        db.add(assignment)
+        await db.flush()
+        original_id, card_id = assignment.id, card.id
+        old_holder_id, new_holder_id = env["member"].id, env["viewer"].id
+        response = await client.post(
+            f"/api/v1/stakeholders/{original_id}/replace",
+            json={"user_id": str(new_holder_id)},
+            headers=auth_headers(manager),
+        )
+        if definition_state == "archived":
+            assert response.status_code == 422, response.text
+            assert response.json()["detail"] == "Stakeholder role is unavailable for this card type"
+            expected_holder = old_holder_id
+        else:
+            assert response.status_code == 200, response.text
+            assert response.json()["user_id"] == str(new_holder_id)
+            expected_holder = new_holder_id
+        rows = (await db.scalars(select(Stakeholder).where(Stakeholder.card_id == card_id))).all()
+        assert [(row.role, row.user_id) for row in rows] == [("responsible", expected_holder)]
+
     @pytest.mark.parametrize("target", ["inactive", "expired", "missing", "malformed"])
     async def test_failed_replacement_keeps_original(
         self, client, db, required_assignment_env, target
