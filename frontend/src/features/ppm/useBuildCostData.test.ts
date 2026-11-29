@@ -151,13 +151,23 @@ describe("useBuildCostData", () => {
     await waitFor(() => expect(result.current.data).not.toBeNull());
     rerender({ ...params, fiscalYear: 2027 });
     await waitFor(() => expect(result.current.error).toBe(true));
-    expect(result.current.data?.rows).toHaveLength(1);
+    expect(result.current.loading).toBe(false);
+    expect(result.current.data?.rows[0].id).toBe("old");
   });
 
   it("fails when a page carries more rows than the total", async () => {
     get.mockResolvedValueOnce(page(1, ["a", "b"], 1) as never);
     const { result } = renderHook(() => useBuildCostData(params));
     await waitFor(() => expect(result.current.error).toBe(true));
+  });
+
+  it("loads an empty report with no rows and no error", async () => {
+    get.mockResolvedValueOnce(page(1, [], 0) as never);
+    const { result } = renderHook(() => useBuildCostData(params));
+    await waitFor(() => expect(result.current.data).not.toBeNull());
+    expect(result.current.data?.rows).toEqual([]);
+    expect(result.current.error).toBe(false);
+    expect(result.current.loading).toBe(false);
   });
 
   it("retry loads again after a failure", async () => {

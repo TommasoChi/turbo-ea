@@ -3,6 +3,7 @@ import { api } from "@/api/client";
 import { expandScopeIds } from "@/hooks/useCardScope";
 import type { CardSearchSource } from "@/hooks/useCardSearch";
 import { useAbortableEffect } from "@/hooks/useLatestRequest";
+import { loadAllPages } from "@/lib/loadAllPages";
 
 export interface ScopeSource {
   url: string;
@@ -49,35 +50,21 @@ export function useCostReportScope(
       setNodes(null);
       setError(false);
       try {
-        const all: ScopeCard[] = [];
-        const seen = new Set<string>();
-        let total: number | undefined;
-        let page = 1;
-        do {
-          const params = new URLSearchParams({
-            type: source.type,
-            page: String(page++),
-            page_size: "1000",
-          });
-          const result = await api.get<Awaited<ReturnType<CardSearchSource>>>(
-            `${source.url}?${params}`,
-            { signal },
-          );
-          if (!isCurrent()) return;
-          if (
-            (total !== undefined && total !== result.total) ||
-            (!result.items.length && all.length < result.total)
-          )
-            throw new Error("Incomplete hierarchy");
-          for (const item of result.items) {
-            if (seen.has(item.id)) throw new Error("Overlapping hierarchy pages");
-            seen.add(item.id);
-          }
-          all.push(...result.items);
-          total = result.total;
-          if (all.length > total) throw new Error("Incomplete hierarchy");
-        } while (all.length < total);
-        if (isCurrent()) setNodes(all);
+        const loaded = await loadAllPages(
+          (page) => {
+            const params = new URLSearchParams({
+              type: source.type,
+              page: String(page),
+              page_size: "1000",
+            });
+            return api.get<Awaited<ReturnType<CardSearchSource>>>(`${source.url}?${params}`, {
+              signal,
+            });
+          },
+          (result) => result.items,
+          isCurrent,
+        );
+        if (loaded && isCurrent()) setNodes(loaded.items);
       } catch {
         if (isCurrent()) setError(true);
       }

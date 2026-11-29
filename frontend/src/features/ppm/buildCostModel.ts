@@ -3,12 +3,21 @@ import type {
   BuildCostResponse,
   BuildCostRow,
   BuildCostTotals,
+  InitiativeBar,
+  ProviderShare,
 } from "@/types";
 
 export const PROVIDER_LIMIT = 6;
 export const UNSPECIFIED = "__unspecified__";
 export const OTHER = "__other__";
 const TOP_LIMIT = 10;
+
+// Sums of decimal amounts drift (0.1 + 0.2): round every sum before it is compared or clamped.
+// The `+ 0` turns a -0 into 0.
+const toCents = (x: number) => Math.round(x * 100) / 100 + 0;
+
+const addTo = (map: Map<string, number>, key: string, amount: number) =>
+  map.set(key, (map.get(key) ?? 0) + amount);
 
 export function inScope(data: BuildCostResponse, scope: Set<string> | null) {
   const keep = (id: string) => scope === null || scope.has(id);
@@ -22,7 +31,7 @@ export function inScope(data: BuildCostResponse, scope: Set<string> | null) {
 function sumKind(rows: BuildCostRow[], kind: BuildCostRow["kind"]): number {
   let total = 0;
   for (const r of rows) if (r.kind === kind) total += r.amount;
-  return total;
+  return toCents(total);
 }
 
 export function buildCostTotals(
@@ -35,11 +44,11 @@ export function buildCostTotals(
   const perBudget = new Map<string, number>();
   const perCost = new Map<string, number>();
   for (const r of rows) {
-    if (r.kind === "budget") perBudget.set(r.initiative_id, (perBudget.get(r.initiative_id) ?? 0) + r.amount);
-    if (r.kind === "cost") perCost.set(r.initiative_id, (perCost.get(r.initiative_id) ?? 0) + r.amount);
+    if (r.kind === "budget") addTo(perBudget, r.initiative_id, r.amount);
+    if (r.kind === "cost") addTo(perCost, r.initiative_id, r.amount);
   }
   const overBudget = initiatives.filter(
-    (i) => (perCost.get(i.id) ?? 0) > (perBudget.get(i.id) ?? 0),
+    (i) => toCents(perCost.get(i.id) ?? 0) > toCents(perBudget.get(i.id) ?? 0),
   ).length;
   return {
     initiatives: initiatives.length,
@@ -47,21 +56,15 @@ export function buildCostTotals(
     cost,
     invoiced,
     budgetUsed: budget === 0 ? null : cost / budget,
-    remainingBudget: budget - cost,
-    remainingToInvoice: Math.max(0, cost - invoiced),
-    overInvoiced: Math.max(0, invoiced - cost),
+    remainingBudget: toCents(budget - cost),
+    remainingToInvoice: Math.max(0, toCents(cost - invoiced)),
+    overInvoiced: Math.max(0, toCents(invoiced - cost)),
     overBudget,
   };
 }
 
 export function undatedTotal(allInitiatives: BuildCostInitiative[]): number {
-  return allInitiatives.reduce((sum, i) => sum + i.undated_cost, 0);
-}
-
-export interface ProviderShare {
-  key: string;
-  name: string | null;
-  value: number;
+  return toCents(allInitiatives.reduce((sum, i) => sum + i.undated_cost, 0));
 }
 
 function providerOf(r: BuildCostRow, by: "parent" | "effective") {
@@ -84,13 +87,17 @@ export function providerShares(rows: BuildCostRow[], by: "parent" | "effective")
     share.value += r.amount;
     named.set(id, share);
   }
-  const ranked = [...named.values()].sort((a, b) => b.value - a.value || (a.key < b.key ? -1 : 1));
+  const ranked = [...named.values()]
+    .map((s) => ({ ...s, value: toCents(s.value) }))
+    .sort((a, b) => b.value - a.value || (a.key < b.key ? -1 : 1));
   const out = ranked.slice(0, PROVIDER_LIMIT);
   const rest = ranked.slice(PROVIDER_LIMIT);
   if (rest.length) {
-    out.push({ key: OTHER, name: null, value: rest.reduce((s, x) => s + x.value, 0) });
+    out.push({ key: OTHER, name: null, value: toCents(rest.reduce((s, x) => s + x.value, 0)) });
   }
-  if (unspecified !== null) out.push({ key: UNSPECIFIED, name: null, value: unspecified });
+  if (unspecified !== null) {
+    out.push({ key: UNSPECIFIED, name: null, value: toCents(unspecified) });
+  }
   return out;
 }
 
@@ -107,9 +114,7 @@ export function providerColors(
 ): Record<string, string> {
   const effective = new Map<string, number>();
   for (const r of rows) {
-    if (r.kind === "cost" && r.provider_id !== null) {
-      effective.set(r.provider_id, (effective.get(r.provider_id) ?? 0) + r.amount);
-    }
+    if (r.kind === "cost" && r.provider_id !== null) addTo(effective, r.provider_id, r.amount);
   }
   const isNamed = (s: ProviderShare) => s.key !== OTHER && s.key !== UNSPECIFIED;
   const shown = new Set(
@@ -119,9 +124,8 @@ export function providerColors(
         .map((s) => s.key),
     ),
   );
-  const ranked = [...shown].sort(
-    (a, b) => (effective.get(b) ?? 0) - (effective.get(a) ?? 0) || (a < b ? -1 : 1),
-  );
+  const net = (id: string) => toCents(effective.get(id) ?? 0);
+  const ranked = [...shown].sort((a, b) => net(b) - net(a) || (a < b ? -1 : 1));
   const colors: Record<string, string> = {
     [OTHER]: palette.other,
     [UNSPECIFIED]: palette.unspecified,
@@ -132,24 +136,17 @@ export function providerColors(
   return colors;
 }
 
-export interface InitiativeBar {
-  key: string;
-  name: string | null;
-  budget: number;
-  cost: number;
-  invoiced: number;
-}
-
 export function perInitiative(
   rows: BuildCostRow[],
   initiatives: BuildCostInitiative[],
   grouped: boolean,
 ): InitiativeBar[] {
-  const byInitiative = new Map<string, InitiativeBar>();
+  const keyFor = (i: BuildCostInitiative) => (grouped ? (i.group_id ?? UNSPECIFIED) : i.id);
+  const byKey = new Map<string, InitiativeBar>();
   for (const i of initiatives) {
-    const key = grouped ? (i.group_id ?? UNSPECIFIED) : i.id;
-    if (!byInitiative.has(key)) {
-      byInitiative.set(key, {
+    const key = keyFor(i);
+    if (!byKey.has(key)) {
+      byKey.set(key, {
         key,
         name: grouped ? i.group_name : i.name,
         budget: 0,
@@ -158,26 +155,33 @@ export function perInitiative(
       });
     }
   }
-  const keyOf = new Map(initiatives.map((i) => [i.id, grouped ? (i.group_id ?? UNSPECIFIED) : i.id]));
+  const keyOf = new Map(initiatives.map((i) => [i.id, keyFor(i)]));
   for (const r of rows) {
-    const bar = byInitiative.get(keyOf.get(r.initiative_id) ?? "");
+    const bar = byKey.get(keyOf.get(r.initiative_id) ?? "");
     if (!bar) continue;
     if (r.kind === "budget") bar.budget += r.amount;
     else if (r.kind === "cost") bar.cost += r.amount;
     else bar.invoiced += r.amount;
   }
-  const ranked = [...byInitiative.values()].sort(
-    (a, b) => b.cost - a.cost || (a.key < b.key ? -1 : 1),
-  );
+  const ranked = [...byKey.values()]
+    .map((b) => ({
+      ...b,
+      budget: toCents(b.budget),
+      cost: toCents(b.cost),
+      invoiced: toCents(b.invoiced),
+    }))
+    .sort((a, b) => b.cost - a.cost || (a.key < b.key ? -1 : 1));
   const top = ranked.slice(0, TOP_LIMIT);
   const rest = ranked.slice(TOP_LIMIT);
   if (grouped && rest.length) {
+    const sum = (pick: (b: InitiativeBar) => number) =>
+      toCents(rest.reduce((s, b) => s + pick(b), 0));
     top.push({
       key: OTHER,
       name: null,
-      budget: rest.reduce((s, x) => s + x.budget, 0),
-      cost: rest.reduce((s, x) => s + x.cost, 0),
-      invoiced: rest.reduce((s, x) => s + x.invoiced, 0),
+      budget: sum((b) => b.budget),
+      cost: sum((b) => b.cost),
+      invoiced: sum((b) => b.invoiced),
     });
   }
   return top;
@@ -187,7 +191,7 @@ export function cumulativeByMonth(rows: BuildCostRow[], startMonth: number) {
   const cost = new Array<number>(12).fill(0);
   const invoiced = new Array<number>(12).fill(0);
   for (const r of rows) {
-    if (r.date === null || r.kind === "budget") continue;
+    if (r.date === null) continue;
     const month = Number(r.date.slice(5, 7));
     const index = (month - startMonth + 12) % 12;
     (r.kind === "cost" ? cost : invoiced)[index] += r.amount;
@@ -196,5 +200,5 @@ export function cumulativeByMonth(rows: BuildCostRow[], startMonth: number) {
     cost[i] += cost[i - 1];
     invoiced[i] += invoiced[i - 1];
   }
-  return { cost, invoiced };
+  return { cost: cost.map(toCents), invoiced: invoiced.map(toCents) };
 }

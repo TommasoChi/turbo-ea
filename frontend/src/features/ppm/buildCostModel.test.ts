@@ -299,3 +299,57 @@ describe("tie-breaks and fiscal start months", () => {
     expect(out.cost).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3]);
   });
 });
+
+describe("float drift", () => {
+  it("cost equal to budget, built from 0.1 + 0.2, is not over budget", () => {
+    const t = buildCostTotals(
+      [
+        row({ kind: "budget", amount: 0.3, date: null }),
+        row({ kind: "cost", amount: 0.1 }),
+        row({ kind: "cost", amount: 0.2 }),
+      ],
+      [ini("i1")],
+    );
+    expect(t.overBudget).toBe(0);
+    expect(t.cost).toBe(0.3);
+    expect(t.remainingBudget).toBe(0);
+  });
+
+  it("still to invoice and over-invoiced carry no float residue", () => {
+    const t = buildCostTotals(
+      [
+        row({ kind: "cost", amount: 0.1 }),
+        row({ kind: "cost", amount: 0.2 }),
+        row({ kind: "invoice", amount: 0.3 }),
+      ],
+      [ini("i1")],
+    );
+    expect(t.remainingToInvoice).toBe(0);
+    expect(t.overInvoiced).toBe(0);
+  });
+
+  it("a credit note netting to exactly 0 is left out of the donut", () => {
+    const rows = [row(prov("a", 0.1)), row(prov("a", 0.2)), row(prov("a", -0.3))];
+    const shares = providerShares(rows, "effective");
+    expect(shares[0].value).toBe(0);
+    expect(donutSlices(shares).shown).toEqual([]);
+    expect(donutSlices(shares).leftOut).toHaveLength(1);
+  });
+
+  it("per initiative bars and the undated total are rounded to the cent", () => {
+    const rows = [
+      row({ kind: "cost", amount: 0.1 }),
+      row({ kind: "cost", amount: 0.2 }),
+      row({ kind: "budget", amount: 0.1, date: null }),
+      row({ kind: "budget", amount: 0.2, date: null }),
+      row({ kind: "invoice", amount: 0.1 }),
+      row({ kind: "invoice", amount: 0.2 }),
+    ];
+    expect(perInitiative(rows, [ini("i1")], false)[0]).toMatchObject({
+      budget: 0.3,
+      cost: 0.3,
+      invoiced: 0.3,
+    });
+    expect(undatedTotal([ini("a", { undated_cost: 0.1 }), ini("b", { undated_cost: 0.2 })])).toBe(0.3);
+  });
+});

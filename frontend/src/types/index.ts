@@ -2801,6 +2801,26 @@ export interface BuildCostResponse {
   page_size: number;
 }
 
+export interface BuildCostParams {
+  fiscalYear: number | null;
+  groupBy: string | null;
+  cardFilters: string | undefined;
+}
+
+export interface ProviderShare {
+  key: string;
+  name: string | null;
+  value: number;
+}
+
+export interface InitiativeBar {
+  key: string;
+  name: string | null;
+  budget: number;
+  cost: number;
+  invoiced: number;
+}
+
 export interface BuildCostTotals {
   initiatives: number;
   budget: number;
