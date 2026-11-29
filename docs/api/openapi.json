@@ -48434,6 +48434,91 @@
         ]
       }
     },
+    "/api/v1/reports/ppm/initiative-scope": {
+      "get": {
+        "description": "Initiatives the All cards picker offers; no cost filter, the hierarchy stays whole.",
+        "operationId": "initiative_scope_api_v1_reports_ppm_initiative_scope_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "default": "Initiative",
+              "pattern": "^Initiative$",
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 1000,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostScopeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Initiative Scope",
+        "tags": [
+          "ppm-reports"
+        ]
+      }
+    },
     "/api/v1/reports/roadmap": {
       "get": {
         "description": "Roadmap: lifecycle timeline data.\n\nWith ``type`` naming a visible card type the cards also carry their\nrelations and tags, with the relation types, related-card options and tag\ngroups the Lifecycle report's filter section reads (the same payload as\n``/reports/app-portfolio``). Without it \u2014 *All types* \u2014 or for a type that\nis unknown or hidden, the rows are the plain timeline rows.\n\nDeliberately behind this report's own gate rather than ``reports.portfolio``:\nthe extra payload is metamodel and tag-group configuration, and every card\nin it \u2014 the rows, their related cards, the ancestor closure \u2014 stays inside\nthe reader's ``CardReadScope``, so a reports-only role sees nothing here it\ncould not see on the report itself.",

@@ -22,9 +22,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user, get_db
 from app.models.card_type import CardType
 from app.models.user import User
+from app.schemas.cost_report import CostScopeResponse
 from app.schemas.ppm import PpmGanttItem, PpmGroupOption
 from app.services import ppm_portfolio_service as portfolio
 from app.services.card_read_scope import CardReadScope
+from app.services.card_scope import scope_page
 from app.services.cost_redaction import redact_portfolio_costs
 from app.services.permission_service import PermissionService
 from app.services.portfolio_payload import build_portfolio_payload
@@ -135,3 +137,20 @@ async def ppm_filter_data(
             key: value for key, value in attrs.items() if key not in date_keys or key in visible
         }
     return portfolio.card_filter_payload(payload)
+
+
+@router.get("/initiative-scope", response_model=CostScopeResponse)
+async def initiative_scope(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+    type: str = Query("Initiative", pattern="^Initiative$"),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(1000, ge=1, le=10000),
+    search: str | None = Query(None, max_length=200),
+):
+    """Initiatives the All cards picker offers; no cost filter, the hierarchy stays whole."""
+    await PermissionService.require_permission(db, user, "ppm.view")
+    read_scope = await CardReadScope.load(db, user, include_subtype_denials=True)
+    return await scope_page(
+        db, read_scope, {"Initiative"}, page=page, page_size=page_size, search=search
+    )
