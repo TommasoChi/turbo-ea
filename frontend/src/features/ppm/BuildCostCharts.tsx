@@ -18,7 +18,7 @@ import EChart from "@/components/charts/EChart";
 import { type EChartsThemeValue, useEChartsTheme } from "@/components/charts/echartsTheme";
 import { useCurrency } from "@/hooks/useCurrency";
 import { CHART_OTHER, COST_UNSPECIFIED } from "@/theme/tokens";
-import type { BuildCostInitiative, BuildCostRow } from "@/types";
+import type { BuildCostInitiative, BuildCostRow, ProviderShare } from "@/types";
 import {
   buildCostTotals,
   cumulativeByMonth,
@@ -52,6 +52,18 @@ interface Slice {
 }
 
 const labelsOf = (slices: Slice[]) => Object.fromEntries(slices.map((s) => [s.key, s.label]));
+
+const visibleTotal = (slices: Slice[], selected: Selected) =>
+  toCents(slices.reduce((s, x) => s + (isShown(selected, x.key) ? x.value : 0), 0));
+
+function valueAxis(ctx: ChartChromeContext, format: (v: number) => string) {
+  return {
+    type: "value",
+    position: ctx.isRtl ? "right" : "left",
+    axisLabel: axisLabel(ctx, { formatter: (v: number) => format(v) }),
+    splitLine: splitLine(ctx),
+  };
+}
 
 /** Legend entries are named by key: show the label in the entry and in its hover tooltip. */
 function legendLabels(labels: Record<string, string>, selected: Selected) {
@@ -124,9 +136,7 @@ function donutOption(
   slices: Slice[],
   selected: Selected,
 ) {
-  const visible = toCents(
-    slices.reduce((s, x) => s + (isShown(selected, x.key) ? x.value : 0), 0),
-  );
+  const visible = visibleTotal(slices, selected);
   const labels = labelsOf(slices);
   return {
     ...base(ctx),
@@ -202,27 +212,19 @@ export default function BuildCostCharts({
     [t],
   );
 
-  const parent = useMemo(() => {
-    const { shown, leftOut } = donutSlices(providerShares(rows, "parent"));
-    const named = (s: { key: string; name: string | null; value: number }): Slice => ({
+  const { parent, providers } = useMemo(() => {
+    const toSlice = (s: ProviderShare): Slice => ({
       key: s.key,
       label: labelOf(s.key, s.name),
       value: s.value,
       color: colors[s.key],
     });
-    return { slices: shown.map(named), leftOut: leftOut.map(named) };
+    const { shown, leftOut } = donutSlices(providerShares(rows, "parent").map(toSlice));
+    return {
+      parent: { slices: shown, leftOut },
+      providers: providerShares(rows, "effective").map(toSlice),
+    };
   }, [rows, colors, labelOf]);
-
-  const providers = useMemo(
-    () =>
-      providerShares(rows, "effective").map((s) => ({
-        key: s.key,
-        label: labelOf(s.key, s.name),
-        value: s.value,
-        color: colors[s.key],
-      })),
-    [rows, colors, labelOf],
-  );
 
   const parentOption = useMemo(
     () => donutOption(ctx, chartTheme, parent.slices, parentSel),
@@ -246,12 +248,7 @@ export default function BuildCostCharts({
         data: providers.map((p) => p.label),
         axisLabel: wrappedAxisLabel(ctx, 80),
       },
-      yAxis: {
-        type: "value",
-        position: ctx.isRtl ? "right" : "left",
-        axisLabel: axisLabel(ctx, { formatter: (v: number) => fmtShort(v) }),
-        splitLine: splitLine(ctx),
-      },
+      yAxis: valueAxis(ctx, fmtShort),
       series: providers.map((p, i) => ({
         name: p.key,
         type: "bar",
@@ -262,9 +259,7 @@ export default function BuildCostCharts({
       })),
     };
   }, [ctx, providers, providerSel, fmtShort]);
-  const providersShown = toCents(
-    providers.reduce((s, p) => s + (isShown(providerSel, p.key) ? p.value : 0), 0),
-  );
+  const providersShown = visibleTotal(providers, providerSel);
 
   const initiativeOption = useMemo(() => {
     const bars = perInitiative(rows, initiatives, grouped);
@@ -283,12 +278,7 @@ export default function BuildCostCharts({
         data: names,
         axisLabel: wrappedAxisLabel(ctx, 80),
       },
-      yAxis: {
-        type: "value",
-        position: ctx.isRtl ? "right" : "left",
-        axisLabel: axisLabel(ctx, { formatter: (v: number) => fmtShort(v) }),
-        splitLine: splitLine(ctx),
-      },
+      yAxis: valueAxis(ctx, fmtShort),
       series: [
         {
           name: budget,
@@ -359,12 +349,7 @@ export default function BuildCostCharts({
       legend: legend(ctx, [costName, invoicedName], { selected: timelineSel }),
       grid: grid(ctx, 16, 56),
       xAxis: { type: "category", inverse: ctx.isRtl, data: months, axisLabel: axisLabel(ctx) },
-      yAxis: {
-        type: "value",
-        position: ctx.isRtl ? "right" : "left",
-        axisLabel: axisLabel(ctx, { formatter: (v: number) => fmtShort(v) }),
-        splitLine: splitLine(ctx),
-      },
+      yAxis: valueAxis(ctx, fmtShort),
       series: [
         line(costName, cost, chartTheme.categorical[0]),
         line(invoicedName, invoiced, chartTheme.categorical[1]),

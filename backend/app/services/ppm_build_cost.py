@@ -29,7 +29,6 @@ from app.services.calculation_ppm import root_wbs_completion_map
 from app.services.card_read_scope import CardReadScope
 from app.services.fiscal_year import FISCAL_YEAR_LOOKAHEAD, FISCAL_YEAR_LOOKBACK, fiscal_year_for
 from app.services.permission_service import PermissionService
-from app.services.portal_card_filters import has_active_card_filters
 from app.services.ppm_portfolio_service import (
     INITIATIVE_TYPE,
     PortfolioScope,
@@ -65,7 +64,7 @@ def offered_attribute_filters(
     kept = {k: v for k, v in (entry.get("attrFilters") or {}).items() if k in facets}
     pruned = {**entry, "attrFilters": kept}
     rest = {k: v for k, v in filters.items() if k != INITIATIVE_TYPE}
-    return {**rest, INITIATIVE_TYPE: pruned} if has_active_card_filters(pruned) else rest
+    return {**rest, INITIATIVE_TYPE: pruned} if pcf.has_active_card_filters(pruned) else rest
 
 
 def row_fiscal_year(

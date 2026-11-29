@@ -19,7 +19,7 @@ export const INITIATIVE_SCOPE_SOURCE: ScopeSource = {
   type: "Initiative",
 };
 
-export function scopeSearchSource(url: string): CardSearchSource {
+function scopeSearchSource(url: string): CardSearchSource {
   return (params) => api.get(`${url}?${params.toString()}`);
 }
 

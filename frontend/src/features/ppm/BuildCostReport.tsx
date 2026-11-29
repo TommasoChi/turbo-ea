@@ -11,8 +11,8 @@ import { useTranslation } from "react-i18next";
 import CardScopeFilter from "@/components/CardScopeFilter";
 import FiscalYearTimeTravel from "@/components/FiscalYearTimeTravel";
 import CardFilterSection from "@/features/reports/CardFilterSection";
-import type { CardFilterValue } from "@/features/reports/cardFilters";
 import {
+  type CardFilterValue,
   EMPTY_CARD_FILTERS,
   restoreCardFilters,
 } from "@/features/reports/cardFilters";
