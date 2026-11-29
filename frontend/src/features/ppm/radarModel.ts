@@ -31,13 +31,6 @@ export interface RadarData {
 const MAX_SPOKES = 12;
 const MAX_SERIES = 6;
 const KIND = { budget: "budget", cost: "cost", invoiced: "invoice" } as const;
-const CATEGORY_FIELD: RadarField = {
-  key: "category",
-  label: "category",
-  source: "category",
-  kind: "select",
-  options: [],
-};
 
 const byLabel = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label);
 
@@ -128,8 +121,18 @@ function spokeModel(field: RadarField, rows: BuildCostRow[], initiatives: BuildC
   return { spokes, keyOf };
 }
 
-function pickField(list: RadarField[], key: string, fallback: RadarField): RadarField {
-  return list.find((f) => f.key === key) ?? fallback;
+function spokeSetup(
+  catalogue: RadarCatalogue,
+  spokeField: string,
+  rows: BuildCostRow[],
+  initiatives: BuildCostInitiative[],
+) {
+  const field =
+    catalogue.spoke_fields.find((f) => f.key === spokeField) ?? catalogue.spoke_fields[0];
+  if (!field) return null;
+  const model = spokeModel(field, rows, initiatives);
+  const index = new Map(model.spokes.map((s, i) => [s.key, i]));
+  return { ...model, index };
 }
 
 const sumValues = (xs: number[]) => toCents(xs.reduce((a, b) => a + b, 0));
@@ -151,8 +154,9 @@ function finish(
   series: RadarSeries[],
   totals: number[],
   max: number,
+  allTotals: number[] = totals,
 ): RadarData {
-  const counted = spokes.filter((s, i) => s.key !== UNSPECIFIED || totals[i] !== 0).length;
+  const counted = spokes.filter((s, i) => s.key !== UNSPECIFIED || allTotals[i] !== 0).length;
   return {
     spokes,
     series,
@@ -189,16 +193,12 @@ export function radar1(
   scale: RadarScale,
   visible: ReadonlySet<string> | null,
 ): RadarData {
-  const sField =
-    catalogue.spoke_fields.find((f) => f.key === spokeField) ?? catalogue.spoke_fields[0];
-  if (!sField) return finish([], [], [], 0);
-  const { spokes, keyOf } = spokeModel(sField, rows, initiatives);
-  const spokeIndex = new Map(spokes.map((s, i) => [s.key, i]));
-  const field = pickField(
-    seriesFieldsFor(measure, catalogue),
-    seriesField,
-    pickField(catalogue.series_fields, "category", CATEGORY_FIELD),
-  );
+  const setup = spokeSetup(catalogue, spokeField, rows, initiatives);
+  const field =
+    seriesFieldsFor(measure, catalogue).find((f) => f.key === seriesField) ??
+    catalogue.series_fields.find((f) => f.key === "category");
+  if (!setup || !field) return finish([], [], [], 0);
+  const { spokes, keyOf, index } = setup;
 
   const labels = new Map<string, string>();
   const cells = new Map<string, Map<string, Cell>>();
@@ -248,14 +248,18 @@ export function radar1(
     .concat(kept.size < ranked.length ? [OTHER] : [])
     .map((key) => {
       const values = spokes.map(() => 0);
-      for (const [pKey, c] of merged.get(key) ?? []) values[spokeIndex.get(pKey) ?? 0] = valueOf(c);
+      for (const [pKey, c] of merged.get(key) ?? []) {
+        const at = index.get(pKey);
+        if (at !== undefined) values[at] = valueOf(c);
+      }
       return { key, label: label(key), values };
     });
 
-  const shown = series.filter((s) => visible === null || visible.has(s.key));
-  const totals = spokes.map((_, i) => sumValues(shown.map((s) => s.values[i])));
-  const max = scale === "total" ? sumValues(totals) : Math.max(0, ...totals);
-  return finish(spokes, series, totals, max);
+  const stack = (list: RadarSeries[]) =>
+    spokes.map((_, i) => sumValues(list.map((s) => s.values[i])));
+  const totals = stack(series.filter((s) => visible === null || visible.has(s.key)));
+  const max = Math.max(0, ...totals, scale === "total" ? sumValues(totals) : 0);
+  return finish(spokes, series, totals, max, stack(series));
 }
 
 export function radar2(
@@ -266,25 +270,26 @@ export function radar2(
   measure: Radar2Measure,
   scale: RadarScale,
 ): RadarData {
-  const sField =
-    catalogue.spoke_fields.find((f) => f.key === spokeField) ?? catalogue.spoke_fields[0];
-  if (!sField) return finish([], [], [], 0);
-  const { spokes, keyOf } = spokeModel(sField, rows, initiatives);
-  const spokeIndex = new Map(spokes.map((s, i) => [s.key, i]));
+  const setup = spokeSetup(catalogue, spokeField, rows, initiatives);
+  if (!setup) return finish([], [], [], 0);
+  const { spokes, keyOf, index } = setup;
   const drawn: (keyof typeof KIND)[] =
     measure === "cost" ? ["cost", "budget"] : ["invoiced", "cost", "budget"];
 
   const series: RadarSeries[] = drawn.map((key) => {
     const cents = spokes.map(() => 0);
     for (const r of rows) {
-      if (r.kind === KIND[key]) cents[spokeIndex.get(keyOf(r)) ?? 0] += Math.round(r.amount * 100);
+      const at = index.get(keyOf(r));
+      if (r.kind === KIND[key] && at !== undefined) cents[at] += Math.round(r.amount * 100);
     }
     return { key, label: key, values: cents.map((c) => toCents(c / 100)) };
   });
   const totals = series[0].values;
-  const max =
-    scale === "total"
-      ? Math.max(0, ...series.map((s) => sumValues(s.values)))
-      : Math.max(0, ...series.flatMap((s) => s.values));
+  const points = series.flatMap((s) => s.values);
+  const max = Math.max(
+    0,
+    ...points,
+    scale === "total" ? Math.max(...series.map((s) => sumValues(s.values))) : 0,
+  );
   return finish(spokes, series, totals, max);
 }

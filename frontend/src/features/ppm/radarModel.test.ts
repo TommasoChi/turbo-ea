@@ -321,22 +321,6 @@ describe("radar1", () => {
     expect(radar1(...args, "total", new Set()).max).toBe(0);
   });
 
-  it("a row outside the scope never counts (the caller passes the scoped rows)", () => {
-    const rows = [row("cost", "1", 5)];
-    const d = radar1(
-      rows,
-      [initiatives[0]],
-      catalogue(),
-      "initiative:status",
-      "cost",
-      "category",
-      "total",
-      null,
-    );
-    expect(d.max).toBe(5);
-    expect(d.series[0].values).toEqual([5, 0]);
-  });
-
   it("falls back to the first spoke field and to Category for unknown keys", () => {
     const rows = [row("cost", "1", 5)];
     const d = radar1(rows, initiatives, catalogue(), "nope", "cost", "nope", "total", null);
@@ -346,7 +330,11 @@ describe("radar1", () => {
 
   it("fallback is true with fewer than 3 spokes, counting Unspecified only when it has a value", () => {
     const rows = [row("cost", "1", 5), row("cost", "2", 5), row("budget", "3", 5)];
-    const inits = [...initiatives, init("3", { "initiative:status": null })];
+    const inits = [
+      init("1", { "initiative:two": "a" }),
+      init("2", { "initiative:two": "b" }),
+      init("3", { "initiative:two": null }),
+    ];
     const two = sel("initiative:two", "initiative", opts("a", "b"));
     const withUnspec = radar1(
       rows,
@@ -440,19 +428,12 @@ describe("minMax", () => {
   it("spread is null when no spoke is above zero, with no NaN or Infinity", () => {
     const m = minMax(spokes, [0, 0, 0, 0]);
     expect(m).toEqual({ min: null, max: null, spread: null });
-    const d = radar1([], [], catalogue(), "initiative:status", "cost", "category", "total", null);
-    expect(d.max).toBe(0);
-    expect(d.minMax.spread).toBeNull();
-    expect(d.series.flatMap((s) => s.values).every(Number.isFinite)).toBe(true);
-  });
-
-  it("radar data lists the zero and negative spokes", () => {
     const inits = [
       init("1", { "initiative:status": "a" }),
       init("2", { "initiative:status": "b" }),
     ];
     const d = radar1(
-      [row("cost", "1", 5), row("cost", "2", -2)],
+      [row("cost", "1", 0), row("cost", "2", 0)],
       inits,
       catalogue(),
       "initiative:status",
@@ -461,6 +442,128 @@ describe("minMax", () => {
       "total",
       null,
     );
-    expect(keys(d.zeroSpokes)).toEqual(["b"]);
+    expect(d.series).toEqual([{ key: "capex", label: "CAPEX", values: [0, 0] }]);
+    expect(d.max).toBe(0);
+    expect(d.minMax).toEqual({ min: null, max: null, spread: null });
+  });
+
+  it("radar data lists the zero and negative spokes", () => {
+    const three = sel("initiative:three", "initiative", opts("a", "b", "c"));
+    const inits = [init("1", { "initiative:three": "a" }), init("2", { "initiative:three": "b" })];
+    const d = radar1(
+      [row("cost", "1", 5), row("cost", "2", -2)],
+      inits,
+      catalogue([three]),
+      "initiative:three",
+      "cost",
+      "category",
+      "total",
+      null,
+    );
+    expect(keys(d.zeroSpokes)).toEqual(["b", "c"]);
+  });
+});
+
+describe("radar model review fixes", () => {
+  const two = [init("1", { "initiative:status": "a" }), init("2", { "initiative:status": "b" })];
+  const cost = (rows: BuildCostRow[], extra: RadarCatalogue = catalogue()) =>
+    radar1(rows, two, extra, "initiative:status", "cost", "category", "total", null);
+
+  it("hiding the series that carries Unspecified keeps fallback false", () => {
+    const inits = [...two, init("3", { "initiative:status": null })];
+    const rows = [
+      row("cost", "1", 5),
+      row("cost", "2", 5),
+      row("cost", "3", 4, { category: "opex" }),
+    ];
+    const d = radar1(
+      rows,
+      inits,
+      catalogue(),
+      "initiative:status",
+      "cost",
+      "category",
+      "total",
+      new Set(["capex"]),
+    );
+    expect(keys(d.spokes)).toEqual(["a", "b", UNSPECIFIED]);
+    expect(d.fallback).toBe(false);
+    expect(keys(d.zeroSpokes)).toEqual([UNSPECIFIED]);
+  });
+
+  it("a row whose spoke is not listed is skipped, not added to the first spoke", () => {
+    const rows = [row("cost", "1", 5), row("cost", "ghost", 7)];
+    expect(cost(rows).series[0].values).toEqual([5, 0]);
+    const r2 = radar2(rows, two, catalogue(), "initiative:status", "cost", "total");
+    expect(r2.series[0].values).toEqual([5, 0]);
+  });
+
+  it("a negative spoke never makes the Total smaller than a spoke", () => {
+    const rows = [row("cost", "1", 10), row("cost", "2", -4)];
+    expect(cost(rows).max).toBe(10);
+    const r2 = radar2(
+      [...rows, row("budget", "1", 1)],
+      two,
+      catalogue(),
+      "initiative:status",
+      "cost",
+      "total",
+    );
+    expect(r2.max).toBe(10);
+  });
+
+  it("top 12 spokes tie on one initiative each: label order keeps o00 to o11", () => {
+    const ids = Array.from({ length: 14 }, (_, i) => `o${String(i).padStart(2, "0")}`);
+    const field = sel("initiative:big", "initiative", opts(...ids));
+    const spokes = spokesFor(
+      field,
+      [],
+      ids.map((id) => init(id, { "initiative:big": id })),
+    );
+    expect(keys(spokes)).toEqual([...ids.slice(0, 12), OTHER]);
+  });
+
+  it("an option-less field lists the spoke with most initiatives first", () => {
+    const rows = [
+      row("cost", "1", 1, { provider_id: "pa", provider_name: "Acme" }),
+      row("cost", "1", 1, { provider_id: "pz", provider_name: "Zed" }),
+      row("cost", "2", 1, { provider_id: "pz", provider_name: "Zed" }),
+    ];
+    const spokes = spokesFor(sel("provider", "provider"), rows, two);
+    expect(spokes.map((s) => s.label)).toEqual(["Zed", "Acme"]);
+  });
+
+  it("series with equal totals are ordered by label", () => {
+    const sf = sel("budget:t", "budget", opts("z", "a"));
+    const rows = [
+      row("cost", "1", 5, { fields: { "budget:t": "z" } }),
+      row("cost", "1", 5, { fields: { "budget:t": "a" } }),
+    ];
+    const d = radar1(
+      rows,
+      two,
+      catalogue([STATUS], [CAT, sf]),
+      "initiative:status",
+      "cost",
+      "budget:t",
+      "total",
+      null,
+    );
+    expect(keys(d.series)).toEqual(["a", "z"]);
+  });
+
+  it("a series field not offered for the measure reads Category", () => {
+    const cf = sel("cost_item:v", "cost_item", opts("v1"));
+    const d = radar1(
+      [row("budget", "1", 4)],
+      two,
+      catalogue([STATUS], [cf, CAT]),
+      "initiative:status",
+      "budget",
+      "cost_item:v",
+      "total",
+      null,
+    );
+    expect(keys(d.series)).toEqual(["capex"]);
   });
 });
