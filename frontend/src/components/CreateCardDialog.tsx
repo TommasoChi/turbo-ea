@@ -138,9 +138,10 @@ export default function CreateCardDialog({
     () => (roleQuery.data ?? []).filter((role) => role.is_required && !role.is_archived),
     [roleQuery.data],
   );
+  const canPickOrganizationHolder = selectedType === "Organization" && canNominate;
   const stakeholderUsers = useApiQuery<User[]>(
-    open && requiredRoles.length > 0
-      ? selectedType === "Organization" && canNominate
+    open && (canPickOrganizationHolder || requiredRoles.length > 0)
+      ? canPickOrganizationHolder
         ? "/users?eligible_for_organization_position=true"
         : "/users?eligible_for_stakeholder=true"
       : null,
@@ -156,11 +157,6 @@ export default function CreateCardDialog({
       ...current, itProjectManager: stakeholderUsers.data?.find((person) => person.id === user?.id) ?? null,
     });
   }, [open, selectedType, roleQuery.loading, stakeholderUsers.loading, stakeholderUsers.data, requiredRoles, user?.id]);
-  const { data: users = [] } = useApiQuery<User[]>(
-    open && selectedType === "Organization" && canNominate
-      ? "/users?eligible_for_organization_position=true"
-      : null,
-  );
   const [parentCard, setParentCard] = useState<CardOption | null>(null);
   const [name, setName] = useState("");
   // Field-level error for the Name input — populated when the backend
@@ -852,7 +848,7 @@ export default function CreateCardDialog({
             {t("create.stakeholderRolesFailed")}
           </Alert>
         )}
-        {stakeholderUsers.error && (
+        {requiredRoles.length > 0 && stakeholderUsers.error && (
           <Alert severity="error" sx={{ mb: 2 }} action={<Button onClick={stakeholderUsers.refetch}>{t("common:actions.retry")}</Button>}>
             {t("create.stakeholderUsersFailed")}
           </Alert>
@@ -873,7 +869,7 @@ export default function CreateCardDialog({
         ))}
         {selectedType === "Organization" && canNominate && !requiredRoles.some((role) => role.key === "responsible") && (
           <Autocomplete
-            options={users.filter((person) => person.is_active)}
+            options={(stakeholderUsers.data ?? []).filter((person) => person.is_active)}
             value={responsible}
             onChange={(_, person) => setResponsible(person)}
             getOptionLabel={(person) => person.display_name}

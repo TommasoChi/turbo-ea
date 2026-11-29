@@ -253,6 +253,20 @@ describe("CreateCardDialog — required stakeholders", () => {
     expect(onCreate.mock.calls[0][0]).not.toHaveProperty("position_responsible_user_id");
   });
 
+  it("fetches eligible Organization people once for a required Responsible", async () => {
+    setupRoles([{ key: "responsible", label: "Responsible", is_required: true }], "Organization");
+    vi.mocked(api.get).mockImplementation((path: string) => Promise.resolve(
+      path.startsWith("/stakeholder-roles?")
+        ? [{ key: "responsible", label: "Responsible", is_required: true }]
+        : path === "/users?eligible_for_organization_position=true" ? people : [],
+    ));
+    renderDialog({ initialType: "Organization" });
+    const picker = await screen.findByRole("combobox", { name: /^Responsible\s*\*?$/i });
+    await userEvent.click(picker);
+    await screen.findByRole("option", { name: /Ada/ });
+    expect(vi.mocked(api.get).mock.calls.filter(([path]) => path === "/users?eligible_for_organization_position=true")).toHaveLength(1);
+  });
+
   it("does not preselect a creator absent from the eligible people", async () => {
     setupRoles();
     vi.mocked(api.get).mockImplementation((path: string) => Promise.resolve(
