@@ -500,7 +500,7 @@ async def apply_entity_section(
     remap: RemapContext | None = None,
     *,
     actor: Any = None,
-    created_stakeholder_card_ids: set[uuid_mod.UUID] | None = None,
+    stakeholder_scoring_card_ids: set[uuid_mod.UUID] | None = None,
 ) -> None:
     """Create rows for a section, preserving PKs and resolving card/user FKs.
 
@@ -867,16 +867,16 @@ async def apply_entity_section(
         if nk:
             existing_by_nk[tuple(kwargs.get(c) for c in nk)] = obj
         sr.created += 1
-        if created_stakeholder_card_ids is not None and section.sheet == "Stakeholders":
-            created_stakeholder_card_ids.add(obj.card_id)
+        if stakeholder_scoring_card_ids is not None and section.sheet == "Stakeholders":
+            stakeholder_scoring_card_ids.add(obj.card_id)
             created_stakeholder_users.add(obj.user_id)
-    if created_stakeholder_users and created_stakeholder_card_ids is not None:
+    if created_stakeholder_users and stakeholder_scoring_card_ids is not None:
         from app.services.stakeholder_service import lock_stakeholder_cards, lock_stakeholder_users
 
         user_ids = sorted(created_stakeholder_users)
         for start in range(0, len(user_ids), 500):
             await lock_stakeholder_users(db, user_ids[start : start + 500])
-        card_ids = sorted(created_stakeholder_card_ids)
+        card_ids = sorted(stakeholder_scoring_card_ids)
         for start in range(0, len(card_ids), 500):
             await lock_stakeholder_cards(db, card_ids[start : start + 500])
     await db.flush()

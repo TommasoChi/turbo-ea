@@ -818,17 +818,27 @@ async def _run(
         selective_stakeholders = (
             sheets is not None and not finalize_cards and "Stakeholders" in sheets
         )
+        scoring_card_ids: set[uuid.UUID] = set()
         if sheets is not None and not finalize_cards and schema.SHEET_STAKEHOLDER_ROLES in sheets:
             from app.services.data_quality import lock_scoring_configuration
 
-            await lock_scoring_configuration(
-                db,
+            affected_types = sorted(
                 {
                     row["card_type_key"]
                     for row in bundle.rows(schema.SHEET_STAKEHOLDER_ROLES)
                     if row.get("card_type_key")
-                },
+                }
             )
+            await lock_scoring_configuration(db, affected_types)
+            for start in range(0, len(affected_types), 500):
+                scoring_card_ids.update(
+                    await db.scalars(
+                        select(Card.id).where(
+                            Card.type.in_(affected_types[start : start + 500]),
+                            Card.status == "ACTIVE",
+                        )
+                    )
+                )
         wanted_entity_sections = [ent for ent in ENTITY_SECTIONS if _wanted(ent.sheet)]
         needs_resolver = (
             bool(wanted_entity_sections)
@@ -859,7 +869,7 @@ async def _run(
         # decisions exist before the entity pass, so only the ones it creates
         # are given their links and dates afterwards.
         adr_ids_before = await _legacy_adr_baseline(db, bundle) if _wanted(SHEET_ADRS) else None
-        imported_stakeholder_cards: set[uuid.UUID] = set()
+        scoring_cards_locked = False
         for ent in wanted_entity_sections:
             sr = SectionResult(sheet=ent.sheet)
             result.sections.append(sr)
@@ -884,10 +894,10 @@ async def _run(
                     email_to_id,
                     remap_ctx,
                     actor=user,
-                    created_stakeholder_card_ids=(
-                        imported_stakeholder_cards if collect_stakeholders else None
-                    ),
+                    stakeholder_scoring_card_ids=scoring_card_ids if collect_stakeholders else None,
                 )
+            if collect_stakeholders and sr.created:
+                scoring_cards_locked = True
         if adr_ids_before is not None:
             await _apply_legacy_decisions(db, bundle, result, adr_ids_before)
 
@@ -920,22 +930,17 @@ async def _run(
             from app.services.permission_service import effective_role_key
 
             await _finalize_cards(db, include_organizations=effective_role_key(user) == "admin")
-        elif sheets is not None:
-            from app.services.data_quality import rescore_card_type, rescore_cards
+        elif scoring_card_ids:
+            from app.services.data_quality import rescore_cards
+            from app.services.derived_writes import derived_maintenance
+            from app.services.stakeholder_service import lock_stakeholder_cards
 
-            if schema.SHEET_STAKEHOLDER_ROLES in sheets:
-                affected_types = {
-                    row["card_type_key"]
-                    for row in bundle.rows(schema.SHEET_STAKEHOLDER_ROLES)
-                    if row.get("card_type_key")
-                }
-                for type_key in sorted(affected_types):
-                    await rescore_card_type(db, type_key)
-            if imported_stakeholder_cards:
-                from app.services.derived_writes import derived_maintenance
-
-                with derived_maintenance(db):
-                    await rescore_cards(db, imported_stakeholder_cards)
+            if not scoring_cards_locked:
+                ordered_ids = sorted(scoring_card_ids)
+                for start in range(0, len(ordered_ids), 500):
+                    await lock_stakeholder_cards(db, ordered_ids[start : start + 500])
+            with derived_maintenance(db):
+                await rescore_cards(db, scoring_card_ids)
     finally:
         if root is not None:
             await root.rollback()
