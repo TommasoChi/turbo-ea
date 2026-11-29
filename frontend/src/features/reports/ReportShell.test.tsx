@@ -319,6 +319,42 @@ describe("ReportShell", () => {
     expect(onViewChange).toHaveBeenCalledWith("sankey");
   });
 
+  describe("without a table toggle", () => {
+    const radar = [{ value: "radar", icon: "radar", label: "Radar view" }];
+
+    it("shows Chart and the extra views and no Table button", async () => {
+      const user = userEvent.setup();
+      const onViewChange = vi.fn();
+      renderShell({ hasTableToggle: false, view: "chart", onViewChange, extraViews: radar });
+
+      expect(screen.getByRole("button", { name: "Chart view" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Table view" })).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Radar view" }));
+      expect(onViewChange).toHaveBeenCalledWith("radar");
+    });
+
+    it("shows no view toggle without extra views", () => {
+      renderShell({ hasTableToggle: false, view: "chart", onViewChange: vi.fn() });
+      expect(screen.queryByRole("button", { name: "Chart view" })).not.toBeInTheDocument();
+      expect(screen.getAllByRole("button")).toHaveLength(2);
+    });
+
+    it("keeps the export menu of a chart-only report with extra views", async () => {
+      const user = userEvent.setup();
+      renderShell({
+        chartRef: { current: document.createElement("div") },
+        hasTableToggle: false,
+        view: "radar",
+        onViewChange: vi.fn(),
+        extraViews: radar,
+      });
+      await user.click(screen.getByRole("button", { name: /more actions/i }));
+      await screen.findByText("Copy link");
+      expect(screen.getByText("Export to PowerPoint (.pptx)")).toBeInTheDocument();
+      expect(screen.queryByText("Export to Excel (.xlsx)")).not.toBeInTheDocument();
+    });
+  });
+
   it("uses chartViewLabel to override the chart button's tooltip", () => {
     renderShell({
       view: "chart",

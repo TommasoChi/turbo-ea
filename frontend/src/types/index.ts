@@ -2774,6 +2774,8 @@ export interface BuildCostRow {
   parent_provider_name: string | null;
   provider_id: string | null;
   provider_name: string | null;
+  /** Keys `budget:<key>` / `cost_item:<key>`. */
+  fields: Record<string, string | null>;
 }
 
 export interface BuildCostInitiative {
@@ -2785,6 +2787,29 @@ export interface BuildCostInitiative {
   lifetime_cost: number;
   undated_cost: number;
   completion: number | null;
+  organization_id: string | null;
+  organization_name: string | null;
+  /** Keys `initiative:<key>`. */
+  fields: Record<string, string | null>;
+}
+
+export interface RadarOption {
+  id: string;
+  label: string;
+  active: boolean;
+}
+
+export interface RadarField {
+  key: string;
+  label: string;
+  source: "initiative" | "provider" | "organization" | "budget" | "cost_item" | "category";
+  kind: "select" | "text";
+  options: RadarOption[];
+}
+
+export interface RadarCatalogue {
+  spoke_fields: RadarField[];
+  series_fields: RadarField[];
 }
 
 export interface BuildCostResponse {
@@ -2799,6 +2824,7 @@ export interface BuildCostResponse {
   total: number;
   page: number;
   page_size: number;
+  radar?: RadarCatalogue | null;
 }
 
 export interface BuildCostParams {

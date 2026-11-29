@@ -15,6 +15,7 @@ import {
   HeatmapChart,
   LineChart,
   PieChart,
+  RadarChart,
   SankeyChart,
   ScatterChart,
   TreemapChart,
@@ -25,6 +26,7 @@ import {
   LegendComponent,
   MarkAreaComponent,
   MarkLineComponent,
+  RadarComponent,
   TitleComponent,
   TooltipComponent,
   VisualMapComponent,
@@ -42,6 +44,8 @@ echarts.use([
   SankeyChart,
   // An extension's quadrant plot: discs over shaded reference areas.
   ScatterChart,
+  // The Build cost report's radar views: a `radar` coordinate system with its polygons.
+  RadarChart,
   GridComponent,
   TooltipComponent,
   LegendComponent,
@@ -54,6 +58,7 @@ echarts.use([
   // The shaded reference areas behind that quadrant plot (a `markArea`).
   MarkAreaComponent,
   AriaComponent,
+  RadarComponent,
   CanvasRenderer,
 ]);
 

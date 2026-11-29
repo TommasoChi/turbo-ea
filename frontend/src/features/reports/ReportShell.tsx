@@ -253,7 +253,7 @@ export default function ReportShell<V extends string = "chart" | "table">({
           sx={{ display: "flex", alignItems: "center", gap: 0.5 }}
         >
           {actions}
-          {hasTableToggle && onViewChange && (
+          {onViewChange && (hasTableToggle || extraViews.length > 0) && (
             <ToggleButtonGroup
               value={view}
               exclusive
@@ -276,13 +276,15 @@ export default function ReportShell<V extends string = "chart" | "table">({
                   </Tooltip>
                 </ToggleButton>
               ))}
-              <ToggleButton value="table">
-                <Tooltip title={t("shell.tableView")}>
-                  <Box sx={{ display: "flex" }}>
-                    <MaterialSymbol icon="table_rows" size={18} />
-                  </Box>
-                </Tooltip>
-              </ToggleButton>
+              {hasTableToggle && (
+                <ToggleButton value="table">
+                  <Tooltip title={t("shell.tableView")}>
+                    <Box sx={{ display: "flex" }}>
+                      <MaterialSymbol icon="table_rows" size={18} />
+                    </Box>
+                  </Tooltip>
+                </ToggleButton>
+              )}
             </ToggleButtonGroup>
           )}
 
