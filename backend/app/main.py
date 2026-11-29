@@ -226,11 +226,15 @@ async def _ops_access_maintenance_once(db, *, now=None) -> tuple[int, int]:
     expired = (
         (
             await db.execute(
-                select(User).where(
+                select(User)
+                .where(
                     User.access_expires_at.isnot(None),
                     User.access_expires_at <= now,
                     User.is_active == True,  # noqa: E712
                 )
+                .order_by(User.id)
+                .with_for_update(key_share=True)
+                .execution_options(populate_existing=True)
             )
         )
         .scalars()

@@ -483,7 +483,14 @@ async def bulk_update_users(
     except ValueError as exc:
         raise HTTPException(400, f"Invalid user id: {exc}") from exc
 
-    result = await db.execute(select(User).where(User.id.in_(target_uuids)))
+    targets = select(User).where(User.id.in_(target_uuids))
+    if "is_active" in data:
+        targets = (
+            targets.order_by(User.id)
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+    result = await db.execute(targets)
     users = result.scalars().all()
     if not users:
         raise HTTPException(404, "No matching users found")
@@ -612,7 +619,13 @@ async def bulk_delete_users(
     except ValueError as exc:
         raise HTTPException(400, f"Invalid user id: {exc}") from exc
 
-    result = await db.execute(select(User).where(User.id.in_(target_uuids)))
+    result = await db.execute(
+        select(User)
+        .where(User.id.in_(target_uuids))
+        .order_by(User.id)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
+    )
     users = result.scalars().all()
 
     skipped: list[dict[str, str]] = []
@@ -912,7 +925,10 @@ async def update_user(
     if not is_admin and not is_self:
         raise HTTPException(403, "Admin only or own profile")
 
-    result = await db.execute(select(User).where(User.id == uuid.UUID(user_id)))
+    target = select(User).where(User.id == uuid.UUID(user_id))
+    if "is_active" in body.model_fields_set:
+        target = target.with_for_update(key_share=True).execution_options(populate_existing=True)
+    result = await db.execute(target)
     u = result.scalar_one_or_none()
     if not u:
         raise HTTPException(404, "User not found")
@@ -1097,7 +1113,12 @@ async def delete_user(
     if str(current_user.id) == user_id:
         raise HTTPException(400, "Cannot delete your own account")
 
-    result = await db.execute(select(User).where(User.id == uuid.UUID(user_id)))
+    result = await db.execute(
+        select(User)
+        .where(User.id == uuid.UUID(user_id))
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
+    )
     u = result.scalar_one_or_none()
     if not u:
         raise HTTPException(404, "User not found")

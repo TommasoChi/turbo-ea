@@ -25,6 +25,21 @@ from app.services.event_bus import event_bus
 from app.services.permission_service import PermissionService
 
 
+async def lock_stakeholder_users(
+    db: AsyncSession, user_ids: Iterable[uuid.UUID], *, for_account_change: bool = False
+) -> None:
+    ids = sorted(set(user_ids))
+    if ids:
+        statement = select(User.id).where(User.id.in_(ids)).order_by(User.id)
+        statement = (
+            statement.with_for_update(key_share=True)
+            if for_account_change
+            else statement.with_for_update(read=True)
+        )
+        with db.no_autoflush:
+            await db.execute(statement)
+
+
 async def lock_stakeholder_cards(db: AsyncSession, card_ids: Iterable[uuid.UUID]) -> None:
     ids = sorted(set(card_ids))
     if ids:
@@ -56,12 +71,17 @@ async def authorize_stakeholder_card(
 
 
 async def locked_assignment(
-    db: AsyncSession, stakeholder_id: uuid.UUID, actor: User
+    db: AsyncSession,
+    stakeholder_id: uuid.UUID,
+    actor: User,
+    *,
+    candidate_user_ids: Iterable[uuid.UUID] = (),
 ) -> Stakeholder:
     card_id = await db.scalar(select(Stakeholder.card_id).where(Stakeholder.id == stakeholder_id))
     if card_id is None:
         raise HTTPException(404, "Stakeholder not found")
     await authorize_stakeholder_card(db, actor, card_id)
+    await lock_stakeholder_users(db, candidate_user_ids)
     await lock_stakeholder_cards(db, [card_id])
     stakeholder = await db.scalar(
         select(Stakeholder)
@@ -231,15 +251,6 @@ async def validate_creation_stakeholders(
     }
     if definitions.keys() != role_keys:
         raise HTTPException(422, "Stakeholder role is unavailable for this card type")
-    user_ids = {entry.user_id for entry in assignments}
-    candidates = {
-        person.id: person
-        for person in await db.scalars(
-            select(User).where(User.id.in_(user_ids), eligible_stakeholder_user(now))
-        )
-    }
-    if candidates.keys() != user_ids:
-        raise HTTPException(422, "Stakeholder user is not eligible")
 
     counts = Counter(entry.role for entry in assignments)
     needs_ordinary_authority = any(
@@ -255,6 +266,17 @@ async def validate_creation_stakeholders(
                 "message": "Managing stakeholders is required for optional or additional holders",
             },
         )
+    user_ids = {entry.user_id for entry in assignments}
+    await lock_stakeholder_users(db, user_ids)
+    candidates = {
+        person.id: person
+        for person in await db.scalars(
+            select(User).where(User.id.in_(user_ids), eligible_stakeholder_user(now))
+        )
+    }
+    if candidates.keys() != user_ids:
+        raise HTTPException(422, "Stakeholder user is not eligible")
+
     return [(definitions[entry.role], candidates[entry.user_id]) for entry in assignments]
 
 

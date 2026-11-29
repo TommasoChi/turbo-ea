@@ -748,6 +748,7 @@ async def apply_responses(
                 can_manage_stakeholders=can_manage_stakeholders[card.id],
                 can_edit_costs=can_edit_costs[card.id],
                 deferred_notifications=mine,
+                users_locked=True,
             )
             resp.applied = True
             resp.applied_at = datetime.now(timezone.utc)

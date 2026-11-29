@@ -52,6 +52,162 @@ async def required_quality_env(db, *, stakeholder_weight=1):
 
 
 class TestRequiredStakeholderQuality:
+    async def test_first_assignment_and_user_disable_keep_current_score(
+        self, test_engine, monkeypatch
+    ):
+        import asyncio
+        from uuid import uuid4
+
+        from sqlalchemy import delete, func, select
+        from sqlalchemy.ext.asyncio import async_sessionmaker
+
+        from app.api.v1 import stakeholders, users
+        from app.models.audit_log import AuditLogEntry
+        from app.models.card import Card
+        from app.models.card_type import CardType
+        from app.models.event import Event
+        from app.models.mutation_batch import MutationBatch
+        from app.models.role import Role
+        from app.models.stakeholder import Stakeholder
+        from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+        from app.models.user import User
+        from app.schemas.common import StakeholderCreate
+        from app.services.event_bus import request_batch_id
+
+        sessions = async_sessionmaker(test_engine, expire_on_commit=False)
+        key = "FirstAssignmentRace" + uuid4().hex[:10]
+        actor_role = key + "Admin"
+        async with sessions() as setup:
+            await create_role(setup, key=key, permissions={})
+            await create_role(setup, key=actor_role, permissions={"*": True})
+            await create_card_type(
+                setup,
+                key=key,
+                fields_schema=[{"section": "Details", "fields": [{"key": "a", "weight": 4}]}],
+                section_config={
+                    "__dataQuality": {
+                        "description": 0,
+                        "lifecycle": 0,
+                        "relations": 0,
+                        "tags": 0,
+                        "stakeholders": 1,
+                    }
+                },
+            )
+            role = await create_stakeholder_role_def(setup, card_type_key=key)
+            role.is_required = True
+            actor = await create_user(setup, role=actor_role)
+            holder = await create_user(setup, role=key)
+            card = await create_card(setup, card_type=key, attributes={"a": "filled"})
+            card.data_quality = 80.0
+            await setup.commit()
+            card_id, actor_id, holder_id = card.id, actor.id, holder.id
+            user_ids = [actor_id, holder_id]
+
+        scored, release_assignment = asyncio.Event(), asyncio.Event()
+        real_rescore = stakeholders.rescore_cards
+
+        async def score_then_pause(db, card_ids):
+            result = await real_rescore(db, card_ids)
+            if db is assignment:
+                scored.set()
+                await release_assignment.wait()
+            return result
+
+        monkeypatch.setattr(stakeholders, "rescore_cards", score_then_pause)
+        batch_token = request_batch_id.set(None)
+        try:
+            async with sessions() as assignment, sessions() as account, sessions() as observer:
+                assignment_actor = await assignment.get(User, actor_id)
+                account_actor = await account.get(User, actor_id)
+                assignment_pid = await assignment.scalar(select(func.pg_backend_pid()))
+                account_pid = await account.scalar(select(func.pg_backend_pid()))
+                assignment_task = asyncio.create_task(
+                    stakeholders.create_stakeholder(
+                        str(card_id),
+                        StakeholderCreate(user_id=str(holder_id), role="responsible"),
+                        db=assignment,
+                        user=assignment_actor,
+                    )
+                )
+                account_task = None
+                try:
+                    await asyncio.wait_for(scored.wait(), timeout=10)
+                    account_task = asyncio.create_task(
+                        users.update_user(
+                            str(holder_id),
+                            users.UserUpdate(is_active=False),
+                            db=account,
+                            current_user=account_actor,
+                        )
+                    )
+
+                    async def wait_for_account_outcome():
+                        while not account_task.done():
+                            blockers = await observer.scalar(
+                                select(func.pg_blocking_pids(account_pid))
+                            )
+                            if assignment_pid in blockers:
+                                return
+                            await asyncio.sleep(0.01)
+
+                    # Release on actual database waiting, or after the account update commits.
+                    await asyncio.wait_for(wait_for_account_outcome(), timeout=10)
+                    release_assignment.set()
+                    assigned, updated = await asyncio.wait_for(
+                        asyncio.gather(assignment_task, account_task), timeout=10
+                    )
+                    assert assigned["user_id"] == str(holder_id)
+                    assert updated["is_active"] is False
+                finally:
+                    release_assignment.set()
+                    tasks = [assignment_task]
+                    if account_task is not None:
+                        tasks.append(account_task)
+                    for task in tasks:
+                        if not task.done():
+                            task.cancel()
+                    await asyncio.gather(*tasks, return_exceptions=True)
+            async with sessions() as reader:
+                assert (
+                    await reader.scalar(select(Card.data_quality).where(Card.id == card_id)) == 80.0
+                )
+                assert (
+                    await reader.scalar(select(User.is_active).where(User.id == holder_id)) is False
+                )
+                assert (
+                    await reader.scalar(
+                        select(func.count())
+                        .select_from(Stakeholder)
+                        .where(
+                            Stakeholder.card_id == card_id,
+                            Stakeholder.user_id == holder_id,
+                            Stakeholder.role == "responsible",
+                        )
+                    )
+                    == 1
+                )
+        finally:
+            request_batch_id.reset(batch_token)
+            async with sessions() as cleanup:
+                await cleanup.execute(delete(Event).where(Event.user_id.in_(user_ids)))
+                await cleanup.execute(
+                    delete(AuditLogEntry).where(AuditLogEntry.actor_user_id.in_(user_ids))
+                )
+                await cleanup.execute(
+                    delete(MutationBatch).where(MutationBatch.actor_user_id.in_(user_ids))
+                )
+                await cleanup.execute(delete(Card).where(Card.id == card_id))
+                await cleanup.execute(delete(User).where(User.id.in_(user_ids)))
+                await cleanup.execute(
+                    delete(StakeholderRoleDefinition).where(
+                        StakeholderRoleDefinition.card_type_key == key
+                    )
+                )
+                await cleanup.execute(delete(CardType).where(CardType.key == key))
+                await cleanup.execute(delete(Role).where(Role.key.in_([key, actor_role])))
+                await cleanup.commit()
+
     async def test_account_rescore_preserves_modified_timestamp(self, db, card_update_sql):
         from app.models.stakeholder import Stakeholder
         from app.services.data_quality import rescore_stakeholder_users
@@ -73,7 +229,10 @@ class TestRequiredStakeholderQuality:
         assert card_update_sql.statements
         assert not card_update_sql.bumped()
 
-    async def test_concurrent_holder_deactivation_serializes_stored_score(self, test_engine):
+    @pytest.mark.parametrize("first_write", ["account", "configuration"])
+    async def test_concurrent_holder_deactivation_serializes_stored_score(
+        self, test_engine, first_write
+    ):
         import asyncio
         from uuid import uuid4
 
@@ -86,7 +245,7 @@ class TestRequiredStakeholderQuality:
         from app.models.stakeholder import Stakeholder
         from app.models.stakeholder_role_definition import StakeholderRoleDefinition
         from app.models.user import User
-        from app.services.data_quality import rescore_stakeholder_users
+        from app.services.data_quality import rescore_card_type, rescore_stakeholder_users
 
         sessions = async_sessionmaker(test_engine, expire_on_commit=False)
         key = "RequiredConcurrent" + uuid4().hex[:10]
@@ -108,9 +267,17 @@ class TestRequiredStakeholderQuality:
             )
             role = await create_stakeholder_role_def(setup, card_type_key=key)
             role.is_required = True
-            users = [await create_user(setup, role=key) for _ in range(2)]
+            if first_write == "configuration":
+                missing_role = await create_stakeholder_role_def(
+                    setup, card_type_key=key, key="sponsor", counts_for_quality=False
+                )
+                missing_role.is_required = True
+            users = [
+                await create_user(setup, role=key)
+                for _ in range(2 if first_write == "account" else 1)
+            ]
             card = await create_card(setup, card_type=key, attributes={"a": "filled"})
-            card.data_quality = 100.0
+            card.data_quality = 100.0 if first_write == "account" else 80.0
             setup.add_all(
                 [Stakeholder(card_id=card.id, user_id=user.id, role=role.key) for user in users]
             )
@@ -120,9 +287,19 @@ class TestRequiredStakeholderQuality:
         try:
             async with sessions() as first, sessions() as second:
                 first_user = await first.get(User, user_ids[0])
-                second_user = await second.get(User, user_ids[1])
-                first_user.is_active = False
-                await rescore_stakeholder_users(first, [first_user.id])
+                second_user = await second.get(User, user_ids[-1])
+                if first_write == "account":
+                    first_user.is_active = False
+                    await rescore_stakeholder_users(first, [first_user.id])
+                else:
+                    missing_role = await first.scalar(
+                        select(StakeholderRoleDefinition).where(
+                            StakeholderRoleDefinition.card_type_key == key,
+                            StakeholderRoleDefinition.key == "sponsor",
+                        )
+                    )
+                    missing_role.is_required = False
+                    await rescore_card_type(first, key)
                 entered = asyncio.Event()
 
                 async def deactivate_second():
@@ -150,7 +327,7 @@ class TestRequiredStakeholderQuality:
                 )
                 assert (
                     await reader.scalars(select(User.is_active).where(User.id.in_(user_ids)))
-                ).all() == [False, False]
+                ).all() == [False] * len(user_ids)
         finally:
             async with sessions() as cleanup:
                 await cleanup.execute(delete(Card).where(Card.id == card_id))

@@ -309,23 +309,53 @@ async def lock_survey_stakeholder_cards(
     db: AsyncSession, survey: Survey, response_ids: list[str], actor: User
 ) -> None:
     if any(is_stakeholder_field(field) for field in survey.fields or [] if isinstance(field, dict)):
-        card_ids = await db.scalars(
-            select(SurveyResponse.card_id).where(
-                SurveyResponse.id.in_([uuid.UUID(value) for value in response_ids]),
-                SurveyResponse.survey_id == survey.id,
-                SurveyResponse.status == "completed",
-                SurveyResponse.applied.is_(False),
+        responses = list(
+            await db.scalars(
+                select(SurveyResponse)
+                .where(
+                    SurveyResponse.id.in_([uuid.UUID(value) for value in response_ids]),
+                    SurveyResponse.survey_id == survey.id,
+                )
+                .order_by(SurveyResponse.id)
+                .with_for_update()
             )
         )
         authorized = []
-        for card_id in sorted(set(card_ids)):
+        eligible_responses = [
+            response
+            for response in responses
+            if response.status == "completed" and not response.applied
+        ]
+        for card_id in sorted({response.card_id for response in eligible_responses}):
             try:
                 await stakeholder_service.authorize_stakeholder_card(db, actor, card_id)
             except HTTPException:
                 # Each response reports its own refusal inside its savepoint.
                 continue
             authorized.append(card_id)
+        candidate_ids: set[uuid.UUID] = set()
+        for response in eligible_responses:
+            if response.card_id in authorized:
+                try:
+                    candidate_ids.update(
+                        stakeholder_answer_user_ids(survey.fields, response.responses)
+                    )
+                except SurveyFieldError:
+                    continue
+        await stakeholder_service.lock_stakeholder_users(db, candidate_ids)
         await stakeholder_service.lock_stakeholder_cards(db, authorized)
+
+
+def stakeholder_answer_user_ids(
+    fields: list[dict] | None, responses: dict | None
+) -> set[uuid.UUID]:
+    keys = {field.get("key") for field in fields or [] if is_stakeholder_field(field)}
+    ids: set[uuid.UUID] = set()
+    for key, answer in (responses or {}).items():
+        if key in keys and isinstance(answer, dict) and not answer.get("confirmed"):
+            if answer.get("new_value") is not None:
+                ids.update(ref_ids(answer["new_value"]))
+    return ids
 
 
 async def apply_relation_change(
@@ -471,6 +501,8 @@ async def apply_stakeholder_change(
     actor_id: uuid.UUID,
     extra: dict | None = None,
     snapshot: object = None,
+    *,
+    users_locked: bool = False,
 ) -> bool:
     """Apply the respondent's edit to the holders of ``role`` on the card.
 
@@ -493,6 +525,9 @@ async def apply_stakeholder_change(
     is never removed, since the respondent could not see them. Returns True
     when anything changed.
     """
+    wanted = ref_ids(new_value)
+    if not users_locked:
+        await stakeholder_service.lock_stakeholder_users(db, wanted)
     await stakeholder_service.lock_stakeholder_cards(db, [card.id])
     roles = await stakeholder_service.roles_for_type(db, card.type)
     labels = stakeholder_service.role_labels([r for r in roles if isinstance(r, dict)])
@@ -500,10 +535,11 @@ async def apply_stakeholder_change(
         raise SurveyFieldError(f"Unknown stakeholder role for {card.type}: {role}")
     role_label = labels[role] or role
 
-    wanted = ref_ids(new_value)
     known: dict[uuid.UUID, User] = {}
     if wanted:
-        rows = await db.execute(select(User).where(User.id.in_(wanted)))
+        rows = await db.execute(
+            select(User).where(User.id.in_(wanted)).execution_options(populate_existing=True)
+        )
         known = {u.id: u for u in rows.scalars().all()}
     unknown = wanted - set(known)
     if unknown:
@@ -584,6 +620,7 @@ async def apply_response(
     can_manage_stakeholders: bool = True,
     can_edit_costs: bool,
     deferred_notifications: list[dict] | None = None,
+    users_locked: bool = False,
 ) -> bool:
     """Write one completed response onto its card. Flushes, never commits.
 
@@ -612,6 +649,10 @@ async def apply_response(
     from app.services.organization_chart import require_organization_admin
 
     field_defs = {f.get("key"): f for f in (survey.fields or []) if isinstance(f, dict)}
+    candidate_ids = stakeholder_answer_user_ids(survey.fields, resp.responses)
+    if candidate_ids and not users_locked:
+        await stakeholder_service.authorize_stakeholder_card(db, actor, card.id)
+        await stakeholder_service.lock_stakeholder_users(db, candidate_ids)
     respondent = await db.get(User, resp.user_id)
     extra = provenance(survey, resp, respondent)
 
@@ -652,6 +693,7 @@ async def apply_response(
                 actor.id,
                 extra,
                 snapshot=field_data.get("current_value"),
+                users_locked=True,
             )
         elif is_lifecycle_field(field_def):
             answer = normalise_lifecycle_answer(new_value)

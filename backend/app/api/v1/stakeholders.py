@@ -131,6 +131,7 @@ async def create_stakeholder(
 ):
     card_uuid = uuid.UUID(card_id)
     await stakeholder_service.authorize_stakeholder_card(db, user, card_uuid)
+    await stakeholder_service.lock_stakeholder_users(db, [uuid.UUID(body.user_id)])
     await stakeholder_service.lock_stakeholder_cards(db, [card_uuid])
     card_type_key = await require_card_readable(db, user, card_uuid, mode="module")
     require_organization_admin(user, card_type_key)
@@ -280,7 +281,9 @@ async def replace_stakeholder(
     user: User = Depends(get_current_user),
 ):
     try:
-        stakeholder = await stakeholder_service.locked_assignment(db, stakeholder_id, user)
+        stakeholder = await stakeholder_service.locked_assignment(
+            db, stakeholder_id, user, candidate_user_ids=[body.user_id]
+        )
         type_key = await require_card_readable(db, user, stakeholder.card_id, mode="module")
     except HTTPException as exc:
         if exc.status_code == 404:
@@ -370,6 +373,22 @@ async def bulk_stakeholders(
             authorization_errors[candidate_id] = exc
         else:
             authorized_cards.add(candidate_id)
+    membership_user_ids: set[uuid.UUID] = set()
+    membership_emails: set[str] = set()
+    for i, op in enumerate(operations):
+        if i in parse_errors or op.action != "add" or op.card_id is None:
+            continue
+        if uuid.UUID(op.card_id) not in authorized_cards:
+            continue
+        if op.user_id:
+            membership_user_ids.add(uuid.UUID(op.user_id))
+        elif op.user_email:
+            membership_emails.add(op.user_email.strip().lower())
+    if membership_emails:
+        membership_user_ids.update(
+            await db.scalars(select(User.id).where(func.lower(User.email).in_(membership_emails)))
+        )
+    await stakeholder_service.lock_stakeholder_users(db, membership_user_ids)
     await stakeholder_service.lock_stakeholder_cards(db, authorized_cards)
     unavailable_assignments: set[int] = set()
     if assignment_ids:
@@ -714,6 +733,7 @@ async def add_me_as_observer(
     """
     card_uuid = uuid.UUID(card_id)
     await stakeholder_service.authorize_stakeholder_card(db, user, card_uuid, manage=False)
+    await stakeholder_service.lock_stakeholder_users(db, [user.id])
     await stakeholder_service.lock_stakeholder_cards(db, [card_uuid])
     card_type_key = await require_card_readable(db, user, card_uuid, mode="module")
     require_organization_admin(user, card_type_key)

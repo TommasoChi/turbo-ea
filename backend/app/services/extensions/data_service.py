@@ -1233,12 +1233,17 @@ class ExtensionData:
             if card is None:
                 raise ExtensionDataError(f"Card {card_id} not found")
             self._require_organization_admin(card.type)
+            await stakeholder_service.lock_stakeholder_users(db, [uid])
             await stakeholder_service.lock_stakeholder_cards(db, [cid])
             await db.refresh(card)
             self._require_organization_admin(card.type)
             if card.status == "ARCHIVED":
                 raise ExtensionDataError(f"Card {card_id} is archived")
-            user = (await db.execute(select(User).where(User.id == uid))).scalar_one_or_none()
+            user = (
+                await db.execute(
+                    select(User).where(User.id == uid).execution_options(populate_existing=True)
+                )
+            ).scalar_one_or_none()
             if user is None:
                 raise ExtensionDataError(f"User {user_id} not found")
             if not user.is_active:

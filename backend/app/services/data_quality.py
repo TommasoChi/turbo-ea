@@ -75,9 +75,9 @@ def _bucket_weight(dq_cfg: dict, name: str) -> float:
 class ScoringContext:
     """Everything about a card *type* the scorer reads, loaded once per type.
 
-    ``mandatory`` is ``None`` when both the relations and tags buckets are
-    switched off, and ``counting_role_keys`` is empty when the stakeholders
-    bucket is off — in both cases nothing about the card is loaded for them.
+    ``mandatory`` is ``None`` when both relations and tags are switched off.
+    ``counting_role_keys`` is empty when stakeholders are switched off, while
+    required roles remain available to explain missing assignments.
     """
 
     fields_schema: list
@@ -484,13 +484,14 @@ async def lock_stakeholder_user_cards(
     db: AsyncSession, user_ids: Iterable[uuid.UUID]
 ) -> list[uuid.UUID]:
     """Capture and lock affected cards before an account edit or assignment cascade."""
-    from app.services.stakeholder_service import lock_stakeholder_cards
+    from app.services.stakeholder_service import lock_stakeholder_cards, lock_stakeholder_users
 
     ids = list(dict.fromkeys(user_ids))
     if not ids:
         return []
-    # Keep the same Card-before-User order as stakeholder assignment writers.
+    # User-first locking also covers an assignment not yet visible to this transaction.
     with db.no_autoflush:
+        await lock_stakeholder_users(db, ids, for_account_change=True)
         card_ids = list(
             (
                 await db.scalars(
@@ -524,7 +525,12 @@ async def rescore_card_type(db: AsyncSession, type_key: str) -> int:
     """
     ids = list(
         (
-            await db.execute(select(Card.id).where(Card.type == type_key, Card.status == "ACTIVE"))
+            await db.execute(
+                select(Card.id)
+                .where(Card.type == type_key, Card.status == "ACTIVE")
+                .order_by(Card.id)
+                .with_for_update(key_share=True)
+            )
         ).scalars()
     )
     # Config-driven housekeeping: the admin who moved a weight did not review

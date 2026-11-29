@@ -119,7 +119,14 @@ async def create_rescue_access(body: RescueAccessRequest, db: AsyncSession = Dep
     and the hourly deactivation loop — a control-plane outage cannot extend access.
     """
     email = rescue_email_for(body.request_id)
-    existing = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
+    existing = (
+        await db.execute(
+            select(User)
+            .where(User.email == email)
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
 
     token = generate_setup_token()
     if existing:
@@ -203,7 +210,14 @@ async def create_rescue_access(body: RescueAccessRequest, db: AsyncSession = Dep
 async def revoke_rescue_access(body: RescueAccessRevoke, db: AsyncSession = Depends(get_db)):
     """Immediately deactivate the rescue account created for a request."""
     email = rescue_email_for(body.request_id)
-    user = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
+    user = (
+        await db.execute(
+            select(User)
+            .where(User.email == email)
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
     if user:
         user.is_active = False
         user.password_setup_token = None
