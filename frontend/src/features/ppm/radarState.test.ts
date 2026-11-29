@@ -6,7 +6,6 @@ const field = (key: string, source: RadarField["source"]): RadarField => ({
   key,
   label: key,
   source,
- 
   options: [],
 });
 

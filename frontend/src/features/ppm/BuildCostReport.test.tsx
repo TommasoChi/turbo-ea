@@ -156,7 +156,6 @@ const RADAR = {
       key: "initiative:status",
       label: "Status",
       source: "initiative",
-     
       options: ["a", "b", "c"].map((id) => ({ id, label: id.toUpperCase(), active: true })),
     },
     { key: "organization", label: "Organization", source: "organization", options: [] },
@@ -245,6 +244,7 @@ const totals = () => JSON.parse(screen.getByTestId("tiles").textContent ?? "{}")
 
 describe("BuildCostReport", () => {
   beforeEach(() => {
+    echartState.reset();
     // jsdom has no ResizeObserver; the Time Travel slider measures its track with one.
     vi.stubGlobal(
       "ResizeObserver",
