@@ -8,6 +8,8 @@ const PAGE_SIZE = 2000;
 
 export function useBuildCostData({ fiscalYear, groupBy, cardFilters }: BuildCostParams) {
   const [data, setData] = useState<BuildCostResponse | null>(null);
+  // The grouping `data` was served for: `groupBy` moves before the answer lands.
+  const [servedGroupBy, setServedGroupBy] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -30,6 +32,7 @@ export function useBuildCostData({ fiscalYear, groupBy, cardFilters }: BuildCost
         );
         if (loaded && isCurrent()) {
           setData({ ...loaded.first, rows: loaded.items });
+          setServedGroupBy(groupBy);
           setLoading(false);
         }
       } catch {
@@ -42,5 +45,5 @@ export function useBuildCostData({ fiscalYear, groupBy, cardFilters }: BuildCost
     [fiscalYear, groupBy, cardFilters, attempt],
   );
 
-  return { data, loading, error, retry: () => setAttempt((n) => n + 1) };
+  return { data, servedGroupBy, loading, error, retry: () => setAttempt((n) => n + 1) };
 }

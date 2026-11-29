@@ -46,15 +46,31 @@ vi.mock("@/features/reports/CardFilterSection", () => ({
   default: ({
     label,
     onToggle,
+    onClearAll,
+    collapsed,
+    disabledReason,
     tagGroups,
   }: {
     label: string;
     onToggle: () => void;
+    onClearAll: () => void;
+    collapsed: boolean;
+    disabledReason?: string;
     tagGroups: unknown[];
   }) => (
-    <button type="button" data-testid="filters" data-tag-groups={tagGroups.length} onClick={onToggle}>
-      {label}
-    </button>
+    <div
+      data-testid="filters"
+      data-tag-groups={tagGroups.length}
+      data-collapsed={String(collapsed)}
+      data-reason={disabledReason}
+    >
+      <button type="button" onClick={onToggle}>
+        {label}
+      </button>
+      <button type="button" onClick={onClearAll}>
+        clear filters
+      </button>
+    </div>
   ),
 }));
 
@@ -392,10 +408,12 @@ describe("BuildCostReport", () => {
   });
 
   it("names the fiscal year and the grouping in the print header", async () => {
-    store({ groupBy: "Organization" });
+    store({ groupBy: "Organization", scopeIds: ["i1"] });
     renderWithProviders(<BuildCostReport />);
     await screen.findByTestId("tiles");
 
+    const scopeLabel = await screen.findByText("Scope:");
+    expect(scopeLabel.parentElement).toHaveTextContent("Scope: 1 card");
     const year = await screen.findByText("Fiscal year:");
     expect(year.parentElement).toHaveTextContent("Fiscal year: FY26 - Current");
     const group = await screen.findByText("Group by:");
@@ -443,6 +461,93 @@ describe("BuildCostReport", () => {
 
     expect(await screen.findByRole("progressbar")).toBeInTheDocument();
     expect(screen.getByTestId("tiles")).toBeInTheDocument();
+  });
+
+  it("keeps charts ungrouped while the grouped answer is still loading", async () => {
+    const { user } = renderWithProviders(<BuildCostReport />);
+    await screen.findByTestId("tiles");
+    mockApi.on("get", /^\/reports\/ppm\/build-cost\?/, () => new Promise(() => {}));
+
+    await user.click(screen.getByRole("combobox", { name: "Group by" }));
+    await user.click(await screen.findByRole("option", { name: "Organization" }));
+
+    expect(await screen.findByRole("progressbar")).toBeInTheDocument();
+    expect(screen.getByTestId("charts")).toHaveAttribute("data-grouped", "false");
+  });
+
+  it("offers Clear all while the scope loads, and clearing shows the unscoped totals", async () => {
+    store({ scopeIds: ["i1"] });
+    mockApi.on("get", /^\/reports\/ppm\/initiative-scope\?/, () => new Promise(() => {}));
+    const { user } = renderWithProviders(<BuildCostReport />);
+
+    await user.click(await screen.findByRole("button", { name: "Clear all" }));
+
+    await waitFor(() => expect(totals().initiatives).toBe(2));
+  });
+
+  it("a saved fiscal year equal to the current year sends exactly one request", async () => {
+    store({ fiscalYear: CURRENT });
+    renderWithProviders(<BuildCostReport />);
+    await screen.findByTestId("tiles");
+    await new Promise((r) => setTimeout(r, 20));
+
+    expect(reportCalls()).toHaveLength(1);
+    expect(reportCalls()[0].has("fiscal_year")).toBe(false);
+  });
+
+  it("keeps the saved scope in storage while the scope is still loading", async () => {
+    store({ scopeIds: ["i1"] });
+    mockApi.on("get", /^\/reports\/ppm\/initiative-scope\?/, () => new Promise(() => {}));
+    renderWithProviders(<BuildCostReport />);
+    await waitFor(() => expect(reportCalls().length).toBeGreaterThan(0));
+    await new Promise((r) => setTimeout(r, 20));
+
+    expect(stored().scopeIds).toEqual(["i1"]);
+  });
+
+  it("shows a failed filter load open, with the failure as its reason", async () => {
+    mockApi.fail("get", "/reports/ppm/filter-data");
+    const { user } = renderWithProviders(<BuildCostReport />);
+    await screen.findByTestId("tiles");
+    expect(screen.getByTestId("filters")).toHaveAttribute("data-collapsed", "true");
+
+    await user.click(screen.getByRole("button", { name: /initiative filters/i }));
+    await waitFor(() =>
+      expect(screen.getByTestId("filters")).toHaveAttribute("data-reason", "Filters could not be loaded."),
+    );
+    await user.click(screen.getByRole("button", { name: /initiative filters/i }));
+
+    expect(screen.getByTestId("filters")).toHaveAttribute("data-collapsed", "false");
+  });
+
+  it("gives Loading as the filter reason until the payload arrives, then none", async () => {
+    let release!: (v: unknown) => void;
+    mockApi.on("get", "/reports/ppm/filter-data", () => new Promise((r) => (release = r)));
+    const { user } = renderWithProviders(<BuildCostReport />);
+    await screen.findByTestId("tiles");
+
+    await user.click(screen.getByRole("button", { name: /initiative filters/i }));
+    await waitFor(() =>
+      expect(screen.getByTestId("filters")).toHaveAttribute("data-reason", "Loading..."),
+    );
+    release({ items: [], relation_types: [], groupable_types: {}, tag_groups: [] });
+
+    await waitFor(() => expect(screen.getByTestId("filters")).not.toHaveAttribute("data-reason"));
+  });
+
+  it("clearing the filters keeps Include sub-cards", async () => {
+    store({
+      filtersCollapsed: false,
+      cardFilters: { ...EMPTY_CARD_FILTERS, includeDescendants: true, subtypeFilters: ["project"] },
+    });
+    const { user } = renderWithProviders(<BuildCostReport />);
+    await screen.findByTestId("tiles");
+
+    await user.click(screen.getByRole("button", { name: "clear filters" }));
+
+    await waitFor(() =>
+      expect(stored().cardFilters).toMatchObject({ includeDescendants: true, subtypeFilters: [] }),
+    );
   });
 
   it("offers no view toggle", async () => {

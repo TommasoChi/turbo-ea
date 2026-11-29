@@ -6,7 +6,7 @@ import LinearProgress from "@mui/material/LinearProgress";
 import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import CardScopeFilter from "@/components/CardScopeFilter";
 import FiscalYearTimeTravel from "@/components/FiscalYearTimeTravel";
@@ -40,7 +40,8 @@ import { buildCostTotals, inScope, undatedTotal } from "./buildCostModel";
 import type { PpmFilterData } from "./ppmBoardFilters";
 import { useBuildCostData } from "./useBuildCostData";
 
-const INITIATIVE_TYPES = ["Initiative"];
+const INITIATIVE = "Initiative";
+const INITIATIVE_TYPES = [INITIATIVE];
 const FISCAL_YEAR_LOOKBACK = 5;
 const FISCAL_YEAR_LOOKAHEAD = 1;
 const NO_RELATION_TYPES: NonNullable<PpmFilterData["relation_types"]> = [];
@@ -56,7 +57,7 @@ export default function BuildCostReport() {
     saved.setSaveDialogOpen(true),
   );
   const scope = useCostReportScope(INITIATIVE_TYPES, INITIATIVE_SCOPE_SOURCE);
-  const { scopeIds, effectiveScopeIds, restore: restoreScope, clear: clearScope } = scope;
+  const { scopeIds, effectiveScopeIds, restore: restoreScope } = scope;
 
   const [groupBy, setGroupBy] = useState<string | null>(null);
   const [fiscalYear, setFiscalYear] = useState<number | null>(null);
@@ -90,10 +91,10 @@ export default function BuildCostReport() {
   }, [groupOptions, groupBy, effectiveGroupBy]);
 
   const cardFiltersParam = useMemo(
-    () => costCardFiltersParam({ Initiative: cardFilters }, INITIATIVE_TYPES),
+    () => costCardFiltersParam({ [INITIATIVE]: cardFilters }, INITIATIVE_TYPES),
     [cardFilters],
   );
-  const { data, loading, error, retry } = useBuildCostData({
+  const { data, servedGroupBy, loading, error, retry } = useBuildCostData({
     fiscalYear,
     groupBy: effectiveGroupBy,
     cardFilters: cardFiltersParam,
@@ -135,27 +136,27 @@ export default function BuildCostReport() {
     saved.persistConfig(getConfig());
   }, [scopeIds, effectiveScopeIds, scope.loading, scope.error, groupBy, fiscalYear, pendingYear, cardFilters, filtersCollapsed]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleReset = useCallback(() => {
+  const handleReset = () => {
     saved.resetAll();
     setGroupBy(null);
     setFiscalYear(null);
     setPendingYear(null);
     setCardFilters(EMPTY_CARD_FILTERS);
     setFiltersCollapsed(true);
-    clearScope();
-  }, [saved, clearScope]);
+    scope.clear();
+  };
 
   const filterQuery = useApiQuery<PpmFilterData>(
     filtersRequested || !filtersCollapsed ? "/reports/ppm/filter-data" : null,
   );
   const filterData = filterQuery.data;
   const { relationOptions, relSubtypes, facetFields } = useCardFilterOptions({
-    cardTypeKey: "Initiative",
+    cardTypeKey: INITIATIVE,
     relationTypes: filterData?.relation_types ?? NO_RELATION_TYPES,
     groupableTypes: filterData?.groupable_types ?? NO_GROUPABLE,
     includeDescendants: cardFilters.includeDescendants,
   });
-  const initiativeLabel = typeLabel(types.find((tp) => tp.key === "Initiative"));
+  const initiativeLabel = typeLabel(types.find((tp) => tp.key === INITIATIVE));
 
   const scoped = useMemo(() => (data ? inScope(data, scope.closure) : null), [data, scope.closure]);
 
@@ -165,6 +166,14 @@ export default function BuildCostReport() {
           {
             label: t("reports:cost.fiscalYear"),
             value: costFiscalYearName(data.fiscal_year, data.current_fiscal_year),
+          },
+        ]
+      : []),
+    ...(effectiveScopeIds.length > 0
+      ? [
+          {
+            label: t("reports:common.scope"),
+            value: t("buildCost.toolbar.scopeCount", { count: effectiveScopeIds.length }),
           },
         ]
       : []),
@@ -197,6 +206,9 @@ export default function BuildCostReport() {
       return (
         <Box sx={{ display: "flex", justifyContent: "center", py: 8 }}>
           <CircularProgress />
+          {scope.loading && (
+            <Button onClick={scope.clear}>{t("common:cardScope.clearAll")}</Button>
+          )}
         </Box>
       );
     if (scoped.allInitiatives.length === 0)
@@ -211,13 +223,13 @@ export default function BuildCostReport() {
       undated > 0 && t("buildCost.notes.undated", { amount: fmt.format(undated) }),
       data.fiscal_year === data.current_fiscal_year + 1 && t("buildCost.notes.forecast"),
       data.narrowed_by_child_provider && t("buildCost.notes.childProvider"),
-    ].filter(Boolean);
+    ].filter((n): n is string => Boolean(n));
     return (
       <>
         <BuildCostTiles totals={buildCostTotals(scoped.rows, scoped.initiatives)} />
         <Box sx={{ my: 2 }}>
           {notes.map((note) => (
-            <Typography key={String(note)} variant="body2" color="text.secondary">
+            <Typography key={note} variant="body2" color="text.secondary">
               {note}
             </Typography>
           ))}
@@ -225,7 +237,7 @@ export default function BuildCostReport() {
         <BuildCostCharts
           rows={scoped.rows}
           initiatives={scoped.initiatives}
-          grouped={effectiveGroupBy !== null}
+          grouped={servedGroupBy !== null}
           startMonth={data.fiscal_year_start}
         />
       </>

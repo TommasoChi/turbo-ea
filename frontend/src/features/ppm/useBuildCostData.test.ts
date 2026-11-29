@@ -170,6 +170,23 @@ describe("useBuildCostData", () => {
     expect(result.current.loading).toBe(false);
   });
 
+  it("reports the grouping the data on screen was served for, not the requested one", async () => {
+    let resolveNext!: (v: unknown) => void;
+    get
+      .mockResolvedValueOnce(page(1, ["old"], 1) as never)
+      .mockImplementationOnce(() => new Promise((resolve) => (resolveNext = resolve)) as never);
+    const { result, rerender } = renderHook((p) => useBuildCostData(p), {
+      initialProps: { ...params, groupBy: "A" as string | null },
+    });
+    await waitFor(() => expect(result.current.data).not.toBeNull());
+    expect(result.current.servedGroupBy).toBe("A");
+    rerender({ ...params, groupBy: null });
+    await waitFor(() => expect(result.current.loading).toBe(true));
+    expect(result.current.servedGroupBy).toBe("A");
+    resolveNext(page(1, ["new"], 1));
+    await waitFor(() => expect(result.current.servedGroupBy).toBeNull());
+  });
+
   it("retry loads again after a failure", async () => {
     get.mockRejectedValueOnce(new Error("boom")).mockResolvedValueOnce(page(1, ["a"], 1) as never);
     const { result } = renderHook(() => useBuildCostData(params));
