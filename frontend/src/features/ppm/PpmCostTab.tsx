@@ -1,18 +1,14 @@
-import { lazy, Suspense } from "react";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import CircularProgress from "@mui/material/CircularProgress";
-import Paper from "@mui/material/Paper";
-import Typography from "@mui/material/Typography";
-import { useTranslation } from "react-i18next";
-import { useCurrency } from "@/hooks/useCurrency";
 import type { PpmBudgetLine, PpmCostLine, PpmRollupOut } from "@/types";
 import { financialTotals } from "./derivedFinancials";
-import DerivedValue from "./DerivedValue";
+import { invoicedTotal } from "./costSummary";
+import PpmCostSummary from "./PpmCostSummary";
 import PpmFinanceTree from "./PpmFinanceTree";
-import { usePpmFinancialAmount, usePpmFinancials } from "./usePpmFinancials";
-
-const PpmCostCharts = lazy(() => import("./PpmCostCharts"));
+import ProviderCostCharts from "./ProviderCostCharts";
+import { buildProviderCostModel, providerRowsFromFinancials, providerRowsFromRollup } from "./providerCostModel";
+import { usePpmCompletion, usePpmFinancials } from "./usePpmFinancials";
 
 interface Props {
   initiativeId: string;
@@ -24,10 +20,8 @@ interface Props {
 }
 
 export default function PpmCostTab({ initiativeId, rollup, onRefresh, canEdit }: Props) {
-  const { t } = useTranslation(["ppm", "common"]);
   const financials = usePpmFinancials(initiativeId);
-  const format = usePpmFinancialAmount();
-  const { fmt } = useCurrency();
+  const completion = usePpmCompletion(initiativeId);
   const data = financials.data;
   const budgetLines: PpmBudgetLine[] = (data?.budget_lines ?? []).map((row) => ({
     id: row.id, initiative_id: initiativeId, fiscal_year: row.fiscal_year,
@@ -41,28 +35,19 @@ export default function PpmCostTab({ initiativeId, rollup, onRefresh, canEdit }:
   }));
   const totals = financialTotals(budgetLines, costLines, rollup);
   const changed = () => { financials.refetch(); onRefresh(); };
-  const budget = totals.budget.derived ? totals.budget.total : data?.budget_totals?.amount;
-  const actual = totals.actual.total;
+  const descendantCount = rollup?.descendant_count ?? 0;
+  const derivedRows = totals.actual.derived && rollup;
 
   return <Box>
     {financials.error && <Alert severity="error">{financials.error.message}</Alert>}
     {financials.loading && <CircularProgress />}
     {data && <>
-      <Paper variant="outlined" sx={{ display: "flex", gap: 3, p: 2, mb: 3, flexWrap: "wrap" }}>
-        <Box><Typography variant="caption">{t("totalBudget")}</Typography>
-          <Typography variant="h6"><DerivedValue tip={totals.budget.derived ? t("derivedBudgetTooltip", { count: rollup?.descendant_count ?? 0 }) : undefined}>{format(budget)}</DerivedValue></Typography>
-        </Box>
-        <Box><Typography variant="caption">{t("totalActual")}</Typography>
-          <Typography variant="h6"><DerivedValue tip={totals.actual.derived ? t("derivedActualTooltip", { count: rollup?.descendant_count ?? 0 }) : undefined}>{fmt.format(actual)}</DerivedValue></Typography>
-        </Box>
-        <Box><Typography variant="caption">{t("variance")}</Typography>
-          <Typography variant="h6">{fmt.format(totals.budget.total - actual)}</Typography></Box>
-        <Box><Typography variant="caption">{t("capex")}</Typography>
-          <Typography variant="body2">{fmt.format(totals.actual.capex)} / {fmt.format(totals.budget.capex)}</Typography></Box>
-        <Box><Typography variant="caption">{t("opex")}</Typography>
-          <Typography variant="body2">{fmt.format(totals.actual.opex)} / {fmt.format(totals.budget.opex)}</Typography></Box>
-      </Paper>
-      <Suspense fallback={null}><PpmCostCharts costLines={costLines} budgetLines={budgetLines} /></Suspense>
+      <PpmCostSummary totals={totals} invoiced={invoicedTotal(data, rollup, totals.actual.derived)}
+        completion={completion.data} descendantCount={descendantCount} />
+      <ProviderCostCharts
+        model={buildProviderCostModel(derivedRows ? providerRowsFromRollup(rollup) : providerRowsFromFinancials(data))}
+        budget={totals.budget.total}
+        providerSourceConfigured={!!data.field_definitions.budget?.provider_field_key} />
     </>}
     <PpmFinanceTree key={initiativeId} data={data} rollup={rollup}
       readOnly={!canEdit} onChanged={changed} />

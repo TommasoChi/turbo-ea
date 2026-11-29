@@ -334,7 +334,6 @@
   "pdfLegendWorkPackage": "Arbeitspaket (Füllung zeigt Fertigstellung)",
   "pdfLegendTask": "Aufgabe",
   "pdfLegendOneDate": "Nur ein Datum",
-  "pdfOfBudget": "von {{amount}} Budget",
   "pdfByStatus": "Nach Status",
   "reportButton": "Bericht",
   "reportBackToInitiative": "Zurück zur Initiative",

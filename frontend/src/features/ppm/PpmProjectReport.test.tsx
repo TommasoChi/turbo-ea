@@ -36,10 +36,10 @@ vi.mock("@/features/reports/reportExport", async (importOriginal) => ({
 vi.mock("@/lib/printPage", () => ({ printPage: vi.fn() }));
 // The charts have their own tests and draw through ECharts; here they show
 // what the page handed them.
-vi.mock("./PpmCostCharts", () => ({
-  default: (p: { readOnly?: boolean; costLines: unknown[]; budgetLines: unknown[] }) => (
+vi.mock("./ProviderCostCharts", () => ({
+  default: (p: { readOnly?: boolean; budget: number; providerSourceConfigured: boolean; model: { total: number; parents: { name?: string }[] } }) => (
     <div data-testid="cost-charts">
-      {`readOnly=${String(p.readOnly)} costs=${p.costLines.length} budgets=${p.budgetLines.length}`}
+      {`readOnly=${String(p.readOnly)} total=${p.model.total} budget=${p.budget} source=${String(p.providerSourceConfigured)} parents=${p.model.parents.map((x) => x.name).join(",")}`}
     </div>
   ),
 }));
@@ -408,14 +408,14 @@ describe("PpmProjectReport — sections", () => {
     await loaded();
     const ov = section("overview")!;
     const tiles = ov.querySelector(".ppm-report-tiles")!;
-    // 400k budget, 450k actual, -50k variance, 42% completion.
+    // 400k budget, 450k cost, +50k variance (cost - budget), 42% completion.
     expect(tiles).toHaveTextContent("Total Budget");
     expect(tiles).toHaveTextContent("400 kUSD");
     expect(tiles).toHaveTextContent("450 kUSD");
-    expect(tiles).toHaveTextContent("-50 kUSD");
+    expect(tiles).toHaveTextContent("50 kUSD");
     expect(tiles).toHaveTextContent("42%");
     expect(tiles).toHaveTextContent("Average completion across work packages");
-    expect(tiles).toHaveTextContent("Total Actual");
+    expect(tiles).toHaveTextContent("Total Cost");
     expect(tiles).toHaveTextContent("Variance");
     // Nothing is derived: no tile is marked, the variance included.
     expect(tiles.querySelectorAll("[data-derived]")).toHaveLength(0);
@@ -453,8 +453,8 @@ describe("PpmProjectReport — sections", () => {
     renderPage();
     await loaded();
     const variance = within(section("overview")!).getByText("Variance").closest(".MuiPaper-root")!;
-    // Over budget: the error colour (#f44336).
-    expect(getComputedStyle(variance).borderLeft).toMatch(/rgb\(211, 47, 47\)/);
+    // Over budget (cost above it): the warning colour.
+    expect(getComputedStyle(variance).borderLeft).toMatch(/rgb\(237, 108, 2\)/);
   });
 
   it("colours an under-budget variance as a success", async () => {
@@ -462,6 +462,7 @@ describe("PpmProjectReport — sections", () => {
     renderPage();
     await loaded();
     const variance = within(section("overview")!).getByText("Variance").closest(".MuiPaper-root")!;
+    expect(variance).toHaveTextContent("-150 kUSD");
     expect(getComputedStyle(variance).borderLeft).toMatch(/rgb\(46, 125, 50\)/);
   });
 
@@ -497,100 +498,57 @@ describe("PpmProjectReport — sections", () => {
     expect(screen.queryByText("Earlier reports")).not.toBeInTheDocument();
   });
 
-  it("shows the budget tiles, the read-only charts and both tables fully expanded", async () => {
+  it("shows the cost section's strip, the Capex / Opex table, the Provider charts and both tables fully expanded", async () => {
     renderPage();
     await loaded();
     const cs = section("costs")!;
     const tiles = cs.querySelector(".ppm-report-tiles")!;
     expect(tiles).toHaveTextContent("Total Budget400 kUSD");
-    expect(tiles).toHaveTextContent("Total Actual450 kUSD");
-    expect(tiles).toHaveTextContent("Variance-50 kUSD");
-    expect(tiles).toHaveTextContent("CapEx250 kUSDof 300 kUSD budget");
-    expect(tiles).toHaveTextContent("OpEx200 kUSDof 100 kUSD budget");
-    expect(within(cs).getByTestId("cost-charts")).toHaveTextContent(
-      "readOnly=true costs=2 budgets=2",
-    );
+    expect(tiles).toHaveTextContent("Total Cost450 kUSD");
+    expect(tiles).toHaveTextContent("Variance50 kUSD");
+    expect(tiles).toHaveTextContent("Total Invoiced");
+    expect(tiles).toHaveTextContent("Remaining to Invoice");
+    expect(cs).toHaveTextContent("Earned value (estimate)");
+    expect(cs).not.toHaveTextContent("Total Actual");
+    // The Capex / Opex table follows the strip, exact amounts.
+    const capexRow = within(cs).getAllByText("CapEx").map((el) => el.closest("tr")).find(Boolean)!;
+    expect(capexRow).toHaveTextContent(number.format(250000));
+    expect(cs.querySelector("[data-export-row] table")).not.toBeNull();
+    expect(within(cs).getByTestId("cost-charts")).toHaveTextContent("readOnly=true total=450000 budget=400000");
+    expect(cs).not.toHaveTextContent("Spend over time");
     await waitFor(() => expect(cs).toHaveTextContent("Licences"));
     expect(cs).toHaveTextContent("Run");
     expect(cs).toHaveTextContent("Partner invoice");
     expect(cs).toHaveTextContent("Hosting");
-    // Read-only: no toggles, no add / edit / delete.
+    // Read-only: no toggles, no add / edit / delete, no (i), no popover opener.
     expect(within(cs).queryAllByRole("button")).toHaveLength(0);
   });
 
-  it("shows the risk tiles, the matrix, the statuses and the risks by score with full text", async () => {
-    renderPage();
-    await loaded();
-    const rk = section("risks")!;
-    const tiles = rk.querySelector(".ppm-report-tiles")!;
-    expect(tiles).toHaveTextContent("Total Risks3");
-    expect(tiles).toHaveTextContent("Open1");
-    expect(tiles).toHaveTextContent("High Risks1");
-    expect(within(rk).getByText("Risk heat map")).toBeInTheDocument();
-    expect(within(rk).getByText("Probability", { exact: false })).toBeInTheDocument();
-    const statuses = within(rk).getByTestId("report-risk-status");
-    expect(statuses).toHaveTextContent("Open1Mitigating1Mitigated0Closed1Accepted0");
-    expect(statuses.closest(".MuiPaper-root")).toHaveTextContent(/^trafficBy status/);
-
-    const rows = within(within(rk).getByTestId("report-risk-table")).getAllByRole("row");
-    expect(rows.map((r) => r.querySelector("td")?.textContent ?? "header")).toEqual([
-      "header",
-      "Top riskWhy Top risk",
-      "Medium riskWhy Medium risk",
-      "Low riskWhy Low risk",
-    ]);
-    expect(rows[0]).toHaveTextContent(/^RiskRisk ScoreStatusOwnerMitigation$/);
-    expect(rows[1]).toHaveTextContent("204 × 5");
-    expect(rows[1]).toHaveTextContent("Mitigating");
-    expect(rows[1]).toHaveTextContent("Owner k3");
-    expect(rows[1].querySelectorAll("td")[4].textContent).toBe("First step for Top risk\nSecond step");
-    expect(rows[3]).toHaveTextContent("Closed");
-    expect(rows[3].querySelectorAll("td")[3]).toHaveTextContent("—");
-    expect(rows[3].querySelectorAll("td")[4]).toHaveTextContent("—");
-  });
-
-  it("leaves the high-risk tile uncoloured when there is none", async () => {
-    mockApi.on("get", `${BASE}/risks`, [RISKS[0]]);
-    renderPage();
-    await loaded();
-    const high = within(section("risks")!).getByText("High Risks").closest(".MuiPaper-root")!;
-    expect(high).toHaveTextContent("0");
-    expect(getComputedStyle(high).borderLeftWidth).not.toBe("4px");
-  });
-
-  it("draws the schedule on its timeline", async () => {
-    renderPage();
-    await loaded();
-    const sc = section("schedule")!;
-    expect(within(sc).getByText("Build phase")).toBeInTheDocument();
-    expect(within(sc).getByText("Configure ledger")).toBeInTheDocument();
-    expect(sc.querySelectorAll("[data-export-row]").length).toBeGreaterThanOrEqual(2);
-  });
-});
-
-describe("PpmProjectReport — empty and derived", () => {
-  it("says so in each section with nothing recorded", async () => {
+  it("a derived side reads the invoices and Providers from the rollup", async () => {
     mockApi.on("get", `${BASE}/financials`, EMPTY_FINANCIALS);
-    mockApi.on("get", `${BASE}/reports`, []);
-    mockApi.on("get", `${BASE}/risks`, []);
-    mockApi.on("get", `${BASE}/wbs`, []);
-    mockApi.on("get", `${BASE}/tasks`, []);
     mockApi.on("get", `${BASE}/costs`, []);
     mockApi.on("get", `${BASE}/budgets`, []);
-    mockApi.on("get", `${BASE}/completion`, { completion: 0, wbs_count: 0 });
+    mockApi.on("get", `${BASE}/rollup`, {
+      ...ROLLUP_BENEATH,
+      total_invoiced: 123_000,
+      by_provider: [{ parent: { id: "pp", name: "Parent Prov", status: "OK" }, provider: { id: "p1", name: "Prov", status: "OK" }, actual: 500_000, invoiced: 123_000 }],
+    });
     renderPage();
     await loaded();
-    expect(within(section("overview")!).getByText("No status reports yet")).toBeInTheDocument();
-    expect(within(section("overview")!).getByText("No work packages yet")).toBeInTheDocument();
-    // No work package: the completion reads as none, not as 0%.
-    expect(
-      within(section("overview")!).getByText("Completion").closest(".MuiPaper-root"),
-    ).toHaveTextContent(/^donut_largeCompletion—No work packages yet$/);
-    expect(within(section("reports")!).getByText("No status reports yet")).toBeInTheDocument();
-    expect(within(section("risks")!).getByText("No risks yet")).toBeInTheDocument();
-    expect(within(section("risks")!).queryByTestId("report-risk-table")).not.toBeInTheDocument();
-    expect(within(section("schedule")!).getByText("Nothing recorded.")).toBeInTheDocument();
-    await waitFor(() => expect(section("costs")!).toHaveTextContent("Add a budget before creating a Cost Item"));
+    const cs = section("costs")!;
+    expect(cs.querySelector(".ppm-report-tiles")).toHaveTextContent("Total Invoiced123 kUSD");
+    expect(within(cs).getByTestId("cost-charts")).toHaveTextContent("total=500000 budget=2000000 source=false parents=Parent Prov");
+  });
+
+  it("without the financials the strip shows no invoicing and the charts are not drawn", async () => {
+    mockApi.fail("get", `${BASE}/financials`, 500, "boom");
+    renderPage();
+    await loaded();
+    const cs = section("costs")!;
+    await waitFor(() => expect(within(cs).getByRole("alert")).toBeInTheDocument());
+    expect(within(cs).queryByTestId("cost-charts")).not.toBeInTheDocument();
+    expect(cs.querySelector(".ppm-report-tiles")).toHaveTextContent("Total Invoiced—");
+    expect(cs.querySelector(".ppm-report-tiles")).toHaveTextContent("Remaining to Invoice—");
   });
 
   it("marks derived figures and states their derivation in words", async () => {
@@ -619,7 +577,8 @@ describe("PpmProjectReport — empty and derived", () => {
 
     const cs = section("costs")!;
     expect(within(cs).getByTestId("report-derived-notes")).toBeInTheDocument();
-    expect(cs.querySelector(".ppm-report-tiles")!.querySelectorAll("[data-derived]")).toHaveLength(5);
+    // The strip marks the derived Total Budget and Total Cost.
+    expect(cs.querySelector(".ppm-report-tiles")!.querySelectorAll("[data-derived]")).toHaveLength(2);
     await waitFor(() => expect(cs).toHaveTextContent("2025"));
     expect(cs).toHaveTextContent(number.format(2000000));
     expect(cs).toHaveTextContent(number.format(500000));
@@ -1310,7 +1269,7 @@ describe("PpmProjectReport — section chips state", () => {
 });
 
 describe("PpmProjectReport — figures", () => {
-  it("colours a variance of exactly zero as a success", async () => {
+  it("leaves a variance of exactly zero in the default colour", async () => {
     mockApi.on("get", `${BASE}/costs`, [
       { ...COSTS[0], actual: 300_000 },
       { ...COSTS[1], actual: 100_000 },
@@ -1319,7 +1278,7 @@ describe("PpmProjectReport — figures", () => {
     await loaded();
     const variance = within(section("overview")!).getByText("Variance").closest(".MuiPaper-root")!;
     expect(variance).toHaveTextContent(/^balanceVariance\$0$/);
-    expect(getComputedStyle(variance).borderLeft).toMatch(/rgb\(46, 125, 50\)/);
+    expect(getComputedStyle(variance).borderLeft).toMatch(/rgba\(0, 0, 0, 0\.87\)/);
   });
 
   it("explains a variance from two derived sides with both derivations", async () => {

@@ -362,7 +362,6 @@
   "pdfLegendWorkPackage": "Рабочий пакет (заливка показывает завершение)",
   "pdfLegendTask": "Задача",
   "pdfLegendOneDate": "Только одна дата",
-  "pdfOfBudget": "из бюджета {{amount}}",
   "pdfByStatus": "По статусу",
   "reportButton": "Отчёт",
   "reportBackToInitiative": "Назад к инициативе",

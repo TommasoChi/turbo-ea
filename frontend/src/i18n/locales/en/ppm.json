@@ -335,7 +335,6 @@
   "pdfLegendWorkPackage": "Work package (fill shows completion)",
   "pdfLegendTask": "Task",
   "pdfLegendOneDate": "One date only",
-  "pdfOfBudget": "of {{amount}} budget",
   "pdfByStatus": "By status",
   "reportButton": "Report",
   "reportBackToInitiative": "Back to the initiative",

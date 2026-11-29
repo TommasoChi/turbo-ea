@@ -334,7 +334,6 @@
   "pdfLegendWorkPackage": "Lot de travail (le remplissage indique l'avancement)",
   "pdfLegendTask": "Tâche",
   "pdfLegendOneDate": "Une seule date",
-  "pdfOfBudget": "sur un budget de {{amount}}",
   "pdfByStatus": "Par statut",
   "reportButton": "Rapport",
   "reportBackToInitiative": "Retour à l'initiative",

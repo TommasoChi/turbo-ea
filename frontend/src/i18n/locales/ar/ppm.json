@@ -390,7 +390,6 @@
   "pdfLegendWorkPackage": "حزمة عمل (تُظهر التعبئة نسبة الإنجاز)",
   "pdfLegendTask": "مهمة",
   "pdfLegendOneDate": "تاريخ واحد فقط",
-  "pdfOfBudget": "من ميزانية {{amount}}",
   "pdfByStatus": "حسب الحالة",
   "reportButton": "التقرير",
   "reportBackToInitiative": "العودة إلى المبادرة",

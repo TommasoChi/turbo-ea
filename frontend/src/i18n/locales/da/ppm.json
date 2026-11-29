@@ -334,7 +334,6 @@
   "pdfLegendWorkPackage": "Arbejdspakke (udfyldningen viser fuldførelse)",
   "pdfLegendTask": "Opgave",
   "pdfLegendOneDate": "Kun én dato",
-  "pdfOfBudget": "af et budget på {{amount}}",
   "pdfByStatus": "Efter status",
   "reportButton": "Rapport",
   "reportBackToInitiative": "Tilbage til initiativet",
