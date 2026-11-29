@@ -15,21 +15,34 @@ users or permissions.
 
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_db
+from app.api.v1.ppm_field_settings import load_section
 from app.models.card_type import CardType
 from app.models.user import User
 from app.schemas.cost_report import CostScopeResponse
-from app.schemas.ppm import PpmGanttItem, PpmGroupOption
+from app.schemas.ppm import PpmBuildCostOut, PpmGanttItem, PpmGroupOption
 from app.services import ppm_portfolio_service as portfolio
 from app.services.card_read_scope import CardReadScope
 from app.services.card_scope import scope_page
+from app.services.cost_filters import filter_conditions, parse_card_filters
 from app.services.cost_redaction import redact_portfolio_costs
+from app.services.fiscal_year import (
+    MAX_FISCAL_YEAR,
+    MIN_FISCAL_YEAR,
+    current_fiscal_year,
+    get_fiscal_year_start,
+)
 from app.services.permission_service import PermissionService
 from app.services.portfolio_payload import build_portfolio_payload
+from app.services.ppm_build_cost import (
+    build_cost_report,
+    offered_attribute_filters,
+    resolve_fiscal_year,
+)
 
 router = APIRouter(prefix="/reports/ppm", tags=["ppm-reports"])
 
@@ -137,6 +150,51 @@ async def ppm_filter_data(
             key: value for key, value in attrs.items() if key not in date_keys or key in visible
         }
     return portfolio.card_filter_payload(payload)
+
+
+@router.get("/build-cost", response_model=PpmBuildCostOut)
+async def build_cost(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+    fiscal_year: int | None = Query(None, ge=MIN_FISCAL_YEAR, le=MAX_FISCAL_YEAR),
+    group_by: str | None = Query(None, max_length=200),
+    card_filters: str | None = Query(None),
+    page: int = Query(1, ge=1),
+    page_size: int = Query(2000, ge=1, le=10000),
+):
+    """One row per budget line, cost line and invoice of a fiscal year, for the initiatives
+    whose costs the caller may see; the Provider filter narrows the lines, not only the cards."""
+    await PermissionService.require_permission(db, user, "ppm.view")
+    read_scope = await CardReadScope.load(db, user, include_subtype_denials=True)
+    start = await get_fiscal_year_start(db)
+    current = current_fiscal_year(start)
+    try:
+        year = resolve_fiscal_year(fiscal_year, current)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
+    try:
+        filters = parse_card_filters(card_filters, [portfolio.INITIATIVE_TYPE])
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    initiative_type = await db.scalar(
+        select(CardType).where(CardType.key == portfolio.INITIATIVE_TYPE)
+    )
+    filters = offered_attribute_filters(filters, initiative_type)
+    conditions = (await filter_conditions(db, read_scope, filters)).get(portfolio.INITIATIVE_TYPE)
+    return await build_cost_report(
+        db,
+        user,
+        read_scope,
+        config=await load_section(db, "cost_item"),
+        start_month=start,
+        current=current,
+        fiscal_year=year,
+        group_by=group_by,
+        filters=filters,
+        conditions=conditions or [],
+        page=page,
+        page_size=page_size,
+    )
 
 
 @router.get("/initiative-scope", response_model=CostScopeResponse)
