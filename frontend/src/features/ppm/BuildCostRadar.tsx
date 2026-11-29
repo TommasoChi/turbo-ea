@@ -176,7 +176,7 @@ interface Drawing {
   /** Spokes and stacked series: the Unspecified / Other markers by key, the rest as labelled. */
   markerLabel: (s: { key: string; label: string }) => string;
   /** A reference series is named by the measure it shows. */
-  referenceLabels: Record<string, string>;
+  referenceLabels?: Record<string, string>;
   color: (s: RadarSeries, index: number) => string;
   /** Exact figures for the tooltip. */
   format: (v: number) => string;
@@ -190,7 +190,7 @@ function drawingOption(ctx: ChartChromeContext, d: Drawing): Record<string, unkn
   const labels = Object.fromEntries(
     data.series.map((s) => [
       s.key,
-      d.variant === "reference" ? (d.referenceLabels[s.key] ?? s.key) : d.markerLabel(s),
+      d.variant === "reference" ? (d.referenceLabels?.[s.key] ?? s.key) : d.markerLabel(s),
     ]),
   );
   const colors = Object.fromEntries(data.series.map((s, i) => [s.key, d.color(s, i)]));
@@ -354,7 +354,6 @@ export default function BuildCostRadar({ data, scoped, state, onStateChange }: P
           selected,
           variant: "stacked",
           markerLabel,
-          referenceLabels: measureLabel,
           color: (s, i) =>
             s.key === UNSPECIFIED
               ? COST_UNSPECIFIED[mode]
@@ -365,7 +364,7 @@ export default function BuildCostRadar({ data, scoped, state, onStateChange }: P
           formatShort: formatShort1,
         },
       ),
-    [radarOne, selected, markerLabel, measureLabel, chartTheme, mode, format1, formatShort1],
+    [radarOne, selected, markerLabel, chartTheme, mode, format1, formatShort1],
   );
   const optionTwo = useMemo(() => {
     const colors: Record<string, string> = {

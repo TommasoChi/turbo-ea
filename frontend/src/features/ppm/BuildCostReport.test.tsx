@@ -1156,6 +1156,37 @@ describe("BuildCostReport", () => {
         "true",
       );
       expect(screen.queryByText("Group by:")).not.toBeInTheDocument();
+      expect(screen.getByLabelText("The radar does not use Group by")).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Chart view" }));
+
+      const select = screen.getByRole("combobox", { name: "Group by" });
+      expect(select).not.toHaveAttribute("aria-disabled", "true");
+      expect(select).toHaveTextContent("Organization");
+      expect(screen.getByText("Group by:")).toBeInTheDocument();
+      expect(screen.queryByLabelText("The radar does not use Group by")).not.toBeInTheDocument();
+    });
+
+    it("a saved report without a radar view brings the chart back over a Radar view already on screen", async () => {
+      let deliver: (v: unknown) => void = () => {};
+      mockApi.on(
+        "get",
+        "/saved-reports/sr1",
+        () => new Promise((resolve) => (deliver = resolve)),
+      );
+      const { user } = renderWithProviders(<BuildCostReport />, {
+        route: "/?saved_report_id=sr1",
+      });
+      await user.click(await radarToggle());
+
+      deliver({
+        id: "sr1",
+        name: "Linked",
+        config: { scopeIds: [], cardFilters: EMPTY_CARD_FILTERS },
+      });
+
+      expect(await screen.findByTestId("charts")).toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Where does the money go" })).not.toBeInTheDocument();
     });
 
     it("a chart view with nothing saved for the radar opens the chart", async () => {
