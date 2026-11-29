@@ -16,8 +16,21 @@ vi.mock("./BuildCostTiles", () => ({
   ),
 }));
 vi.mock("./BuildCostCharts", () => ({
-  default: ({ rows, grouped }: { rows: unknown[]; grouped: boolean }) => (
-    <div data-testid="charts" data-rows={rows.length} data-grouped={String(grouped)} />
+  default: ({
+    rows,
+    grouped,
+    totals,
+  }: {
+    rows: unknown[];
+    grouped: boolean;
+    totals: { budget: number };
+  }) => (
+    <div
+      data-testid="charts"
+      data-rows={rows.length}
+      data-grouped={String(grouped)}
+      data-budget={totals.budget}
+    />
   ),
 }));
 vi.mock("@/components/CardScopeFilter", () => ({
@@ -110,6 +123,7 @@ interface Overrides {
   initiatives?: ReturnType<typeof initiative>[];
   rows?: ReturnType<typeof line>[];
   narrowed?: boolean;
+  years?: number[];
 }
 
 function reportFor(path: string, o: Overrides = {}) {
@@ -123,13 +137,13 @@ function reportFor(path: string, o: Overrides = {}) {
     fiscal_year: Number(qs.get("fiscal_year") ?? CURRENT),
     current_fiscal_year: CURRENT,
     fiscal_year_start: 1,
-    years: [2021, 2022, 2023, 2024, 2025, 2026, 2027],
+    years: o.years ?? [2021, 2022, 2023, 2024, 2025, 2026, 2027],
     narrowed_by_child_provider: o.narrowed ?? false,
     initiatives: o.initiatives ?? [initiative("i1"), initiative("i2")],
     rows,
     total: rows.length,
     page: 1,
-    page_size: 2000,
+    page_size: 10000,
   };
 }
 
@@ -204,6 +218,7 @@ describe("BuildCostReport", () => {
     expect(await screen.findByTestId("tiles")).toBeInTheDocument();
     expect(screen.getByTestId("charts")).toHaveAttribute("data-rows", "3");
     expect(totals()).toMatchObject({ initiatives: 2, budget: 150, cost: 60 });
+    expect(screen.getByTestId("charts")).toHaveAttribute("data-budget", "150");
     expect(reportCalls()[0].has("fiscal_year")).toBe(false);
     expect(reportCalls()[0].has("group_by")).toBe(false);
     expect(screen.getByTestId("scope")).toHaveAttribute("data-types", "Initiative");
@@ -270,15 +285,25 @@ describe("BuildCostReport", () => {
     expect(reportCalls()).toHaveLength(before);
   });
 
-  it("shows progress, not totals, while the scope closure loads", async () => {
+  it("keeps the charts mounted and shows progress while the scope closure loads", async () => {
+    const { user } = renderWithProviders(<BuildCostReport />);
+    const charts = await screen.findByTestId("charts");
+    mockApi.on("get", /^\/reports\/ppm\/initiative-scope\?/, () => new Promise(() => {}));
+
+    await user.click(screen.getByTestId("scope"));
+
+    expect(await screen.findByRole("progressbar")).toBeInTheDocument();
+    expect(charts).toBeInTheDocument();
+    expect(screen.getByTestId("charts")).toBe(charts);
+  });
+
+  it("shows only a spinner while the scope loads and no report has arrived yet", async () => {
     store({ scopeIds: ["i1"] });
     mockApi.on("get", /^\/reports\/ppm\/initiative-scope\?/, () => new Promise(() => {}));
+    mockApi.on("get", /^\/reports\/ppm\/build-cost\?/, () => new Promise(() => {}));
     renderWithProviders(<BuildCostReport />);
 
-    await waitFor(() => expect(reportCalls().length).toBeGreaterThan(0));
-    await new Promise((r) => setTimeout(r, 20));
-
-    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    expect(await screen.findByRole("progressbar")).toBeInTheDocument();
     expect(screen.queryByTestId("tiles")).not.toBeInTheDocument();
   });
 
@@ -418,6 +443,63 @@ describe("BuildCostReport", () => {
     expect(year.parentElement).toHaveTextContent("Fiscal year: FY26 - Current");
     const group = await screen.findByText("Group by:");
     expect(group.parentElement).toHaveTextContent("Group by: Organization");
+  });
+
+  it("names the grouping the charts show in the print header, not the one still loading", async () => {
+    const { user } = renderWithProviders(<BuildCostReport />);
+    await screen.findByTestId("tiles");
+    mockApi.on("get", /^\/reports\/ppm\/build-cost\?/, () => new Promise(() => {}));
+
+    await user.click(screen.getByRole("combobox", { name: "Group by" }));
+    await user.click(await screen.findByRole("option", { name: "Organization" }));
+
+    expect(await screen.findByRole("progressbar")).toBeInTheDocument();
+    expect(screen.getByTestId("charts")).toHaveAttribute("data-grouped", "false");
+    expect(screen.queryByText("Group by:")).not.toBeInTheDocument();
+  });
+
+  it("holds the report request until the group options answer, so a saved Group by loads once", async () => {
+    store({ groupBy: "Organization" });
+    let release!: (v: unknown) => void;
+    mockApi.on("get", "/reports/ppm/group-options", () => new Promise((r) => (release = r)));
+    renderWithProviders(<BuildCostReport />);
+    await waitFor(() => expect(mockApi.callsOf("get", "/reports/ppm/group-options")).toHaveLength(1));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(reportCalls()).toHaveLength(0);
+
+    release([{ type_key: "Organization", type_label: "Organization" }]);
+
+    await screen.findByTestId("tiles");
+    expect(reportCalls()).toHaveLength(1);
+    expect(reportCalls()[0].get("group_by")).toBe("Organization");
+  });
+
+  it("loads the report without the group when the group options fail", async () => {
+    store({ groupBy: "Organization" });
+    mockApi.fail("get", "/reports/ppm/group-options");
+    renderWithProviders(<BuildCostReport />);
+
+    await screen.findByTestId("tiles");
+    expect(reportCalls().every((qs) => !qs.has("group_by"))).toBe(true);
+  });
+
+  it("accepts a saved fiscal year the report lists in years, however old", async () => {
+    arrange({ years: [CURRENT - 6, CURRENT - 5, CURRENT, CURRENT + 1] });
+    store({ fiscalYear: CURRENT - 6 });
+    renderWithProviders(<BuildCostReport />);
+
+    await waitFor(() => expect(reportCalls().at(-1)?.get("fiscal_year")).toBe(String(CURRENT - 6)));
+  });
+
+  it("drops a saved fiscal year the report does not list in years", async () => {
+    arrange({ years: [CURRENT - 1, CURRENT, CURRENT + 1] });
+    store({ fiscalYear: CURRENT - 3 });
+    renderWithProviders(<BuildCostReport />);
+    await screen.findByTestId("tiles");
+    await new Promise((r) => setTimeout(r, 20));
+
+    expect(reportCalls().every((qs) => !qs.has("fiscal_year"))).toBe(true);
+    await waitFor(() => expect(stored().fiscalYear).toBeNull());
   });
 
   it.each([

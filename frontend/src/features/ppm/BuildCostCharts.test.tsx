@@ -22,7 +22,7 @@ vi.mock("@/components/charts/EChart", () => ({
 }));
 
 import { hookState } from "@/test/hooks";
-import { OTHER, UNSPECIFIED } from "./buildCostModel";
+import { buildCostTotals, OTHER, UNSPECIFIED } from "./buildCostModel";
 import BuildCostCharts from "./BuildCostCharts";
 
 const TITLES = {
@@ -98,7 +98,13 @@ function renderCharts(
   grouped = false,
 ) {
   const ui = (r: BuildCostRow[]) => (
-    <BuildCostCharts rows={r} initiatives={initiatives} grouped={grouped} startMonth={1} />
+    <BuildCostCharts
+      rows={r}
+      initiatives={initiatives}
+      totals={buildCostTotals(r, initiatives)}
+      grouped={grouped}
+      startMonth={1}
+    />
   );
   const view = render(ui(rows));
   return { ...view, redraw: (r: BuildCostRow[]) => view.rerender(ui(r)) };
@@ -314,7 +320,15 @@ describe("BuildCostCharts", () => {
       row({ kind: "cost", amount: 10, date: "2026-07-10" }),
       row({ kind: "cost", amount: 5, date: "2027-06-05" }),
     ];
-    render(<BuildCostCharts rows={rows} initiatives={INITIATIVES} grouped={false} startMonth={7} />);
+    render(
+      <BuildCostCharts
+        rows={rows}
+        initiatives={INITIATIVES}
+        totals={buildCostTotals(rows, INITIATIVES)}
+        grouped={false}
+        startMonth={7}
+      />,
+    );
     const option = chartTitled(TITLES.timeline).option;
     expect(option.xAxis.data[0]).toBe("Jul");
     expect(option.xAxis.data[11]).toBe("Jun");

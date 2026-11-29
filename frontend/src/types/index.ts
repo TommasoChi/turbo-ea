@@ -2805,6 +2805,8 @@ export interface BuildCostParams {
   fiscalYear: number | null;
   groupBy: string | null;
   cardFilters: string | undefined;
+  /** Wait: a parameter above is still being judged, so a request now could be the wrong one. */
+  hold?: boolean;
 }
 
 export interface ProviderShare {

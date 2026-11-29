@@ -40,7 +40,7 @@ function page(
     rows: rows.map(row),
     total,
     page: n,
-    page_size: 2000,
+    page_size: 10000,
     ...over,
   };
 }
@@ -65,7 +65,7 @@ describe("useBuildCostData", () => {
     const first = String(get.mock.calls[0][0]);
     expect(first).toContain("/reports/ppm/build-cost?");
     expect(first).toContain("page=1");
-    expect(first).toContain("page_size=2000");
+    expect(first).toContain("page_size=10000");
     expect(first).toContain("fiscal_year=2026");
     expect(first).toContain("group_by=g");
     expect(first).toContain("card_filters=f%3D1");

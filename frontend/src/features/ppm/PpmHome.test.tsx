@@ -136,6 +136,10 @@ describe("PpmHome", () => {
         await i18n.changeLanguage("es");
       });
       expect(screen.getByRole("tab", { name: /Portafolio/ })).toHaveAttribute("aria-selected", "true");
+      expect(screen.getByRole("tab", { name: /Coste de ejecución/ })).toHaveAttribute(
+        "aria-selected",
+        "false",
+      );
       await waitFor(() => expect(screen.getByTestId("section")).toHaveTextContent("Portafolio"));
     } finally {
       await act(async () => {

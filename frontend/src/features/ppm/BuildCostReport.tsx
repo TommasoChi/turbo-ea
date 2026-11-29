@@ -42,8 +42,6 @@ import { useBuildCostData } from "./useBuildCostData";
 
 const INITIATIVE = "Initiative";
 const INITIATIVE_TYPES = [INITIATIVE];
-const FISCAL_YEAR_LOOKBACK = 5;
-const FISCAL_YEAR_LOOKAHEAD = 1;
 const NO_RELATION_TYPES: NonNullable<PpmFilterData["relation_types"]> = [];
 const NO_GROUPABLE: PpmFilterData["groupable_types"] = {};
 
@@ -65,10 +63,13 @@ export default function BuildCostReport() {
   const [pendingYear, setPendingYear] = useState<number | null>(null);
   const [cardFilters, setCardFilters] = useState<CardFilterValue>(EMPTY_CARD_FILTERS);
   const [filtersCollapsed, setFiltersCollapsed] = useState(true);
+  // False until the saved config had its say: a request before it would be for the defaults.
+  const [restored, setRestored] = useState(false);
   // Latched: a path that returns to null would clear the payload and refetch on every re-open.
   const [filtersRequested, setFiltersRequested] = useState(false);
 
-  const groupOptions = useApiQuery<PpmGroupOption[]>("/reports/ppm/group-options").data;
+  const groupOptionsQuery = useApiQuery<PpmGroupOption[]>("/reports/ppm/group-options");
+  const groupOptions = groupOptionsQuery.data;
   const offeredGroups = useMemo(
     () =>
       (groupOptions ?? []).map((o) => ({
@@ -98,22 +99,22 @@ export default function BuildCostReport() {
     fiscalYear,
     groupBy: effectiveGroupBy,
     cardFilters: cardFiltersParam,
+    // A saved Group by is judged against the offered groups: asking first would load the report twice.
+    hold:
+      !restored ||
+      (groupBy !== null && groupOptions === undefined && groupOptionsQuery.error === null),
   });
 
   useEffect(() => {
     if (pendingYear === null || !data) return;
-    const current = data.current_fiscal_year;
-    if (
-      pendingYear >= current - FISCAL_YEAR_LOOKBACK &&
-      pendingYear <= current + FISCAL_YEAR_LOOKAHEAD &&
-      pendingYear !== current
-    )
+    if (pendingYear !== data.current_fiscal_year && data.years.includes(pendingYear))
       setFiscalYear(pendingYear);
     setPendingYear(null);
   }, [pendingYear, data]);
 
   useEffect(() => {
     const cfg = saved.consumeConfig();
+    setRestored(true);
     if (!cfg) return;
     if (typeof cfg.groupBy === "string") setGroupBy(cfg.groupBy);
     if (typeof cfg.fiscalYear === "number") setPendingYear(cfg.fiscalYear);
@@ -160,6 +161,8 @@ export default function BuildCostReport() {
 
   const scoped = useMemo(() => (data ? inScope(data, scope.closure) : null), [data, scope.closure]);
 
+  const totals = useMemo(() => (scoped ? buildCostTotals(scoped.rows, scoped.initiatives) : null), [scoped]);
+
   const printParams = [
     ...(data
       ? [
@@ -177,11 +180,11 @@ export default function BuildCostReport() {
           },
         ]
       : []),
-    ...(effectiveGroupBy
+    ...(servedGroupBy
       ? [
           {
             label: t("buildCost.toolbar.groupBy"),
-            value: offeredGroups.find((o) => o.value === effectiveGroupBy)?.label ?? effectiveGroupBy,
+            value: offeredGroups.find((o) => o.value === servedGroupBy)?.label ?? servedGroupBy,
           },
         ]
       : []),
@@ -202,7 +205,7 @@ export default function BuildCostReport() {
           {scope.error ? t("buildCost.scopeLoadError") : t("buildCost.loadError")}
         </Alert>
       );
-    if (!data || !scoped || scope.loading)
+    if (!data || !scoped || !totals)
       return (
         <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 2, py: 8 }}>
           <CircularProgress />
@@ -226,7 +229,7 @@ export default function BuildCostReport() {
     ].filter((n): n is string => Boolean(n));
     return (
       <>
-        <BuildCostTiles totals={buildCostTotals(scoped.rows, scoped.initiatives)} />
+        <BuildCostTiles totals={totals} />
         <Box sx={{ my: 2 }}>
           {notes.map((note) => (
             <Typography key={note} variant="body2" color="text.secondary">
@@ -237,6 +240,7 @@ export default function BuildCostReport() {
         <BuildCostCharts
           rows={scoped.rows}
           initiatives={scoped.initiatives}
+          totals={totals}
           grouped={servedGroupBy !== null}
           startMonth={data.fiscal_year_start}
         />
@@ -330,7 +334,10 @@ export default function BuildCostReport() {
           />
         </Box>
       )}
-      {loading && data && !failed && <LinearProgress />}
+      {(loading || scope.loading) && data && !failed && <LinearProgress />}
+      {scope.loading && data && !failed && (
+        <Button onClick={scope.clear}>{t("common:cardScope.clearAll")}</Button>
+      )}
       {body}
       <SaveReportDialog
         open={saved.saveDialogOpen}

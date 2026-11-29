@@ -18,9 +18,8 @@ import EChart from "@/components/charts/EChart";
 import { type EChartsThemeValue, useEChartsTheme } from "@/components/charts/echartsTheme";
 import { useCurrency } from "@/hooks/useCurrency";
 import { CHART_OTHER, COST_UNSPECIFIED } from "@/theme/tokens";
-import type { BuildCostInitiative, BuildCostRow, ProviderShare } from "@/types";
+import type { BuildCostInitiative, BuildCostRow, BuildCostTotals, ProviderShare } from "@/types";
 import {
-  buildCostTotals,
   cumulativeByMonth,
   donutSlices,
   OTHER,
@@ -167,11 +166,13 @@ function donutOption(
 export default function BuildCostCharts({
   rows,
   initiatives,
+  totals,
   grouped,
   startMonth,
 }: {
   rows: BuildCostRow[];
   initiatives: BuildCostInitiative[];
+  totals: BuildCostTotals;
   grouped: boolean;
   startMonth: number;
 }) {
@@ -198,7 +199,6 @@ export default function BuildCostCharts({
       }),
     [rows, chartTheme.categorical, mode],
   );
-  const totals = useMemo(() => buildCostTotals(rows, initiatives), [rows, initiatives]);
   const listLeftOut = (items: Slice[]) =>
     items.map((s) => `${s.label}: ${fmt.format(s.value)}`).join(", ");
 

@@ -4,9 +4,9 @@ import { useAbortableEffect } from "@/hooks/useLatestRequest";
 import { loadAllPages } from "@/lib/loadAllPages";
 import type { BuildCostParams, BuildCostResponse } from "@/types";
 
-const PAGE_SIZE = 2000;
+const PAGE_SIZE = 10000;
 
-export function useBuildCostData({ fiscalYear, groupBy, cardFilters }: BuildCostParams) {
+export function useBuildCostData({ fiscalYear, groupBy, cardFilters, hold = false }: BuildCostParams) {
   const [data, setData] = useState<BuildCostResponse | null>(null);
   // The grouping `data` was served for: `groupBy` moves before the answer lands.
   const [servedGroupBy, setServedGroupBy] = useState<string | null>(null);
@@ -16,6 +16,7 @@ export function useBuildCostData({ fiscalYear, groupBy, cardFilters }: BuildCost
 
   useAbortableEffect(
     async ({ signal, isCurrent }) => {
+      if (hold) return;
       setError(false);
       setLoading(true);
       try {
@@ -42,7 +43,7 @@ export function useBuildCostData({ fiscalYear, groupBy, cardFilters }: BuildCost
         }
       }
     },
-    [fiscalYear, groupBy, cardFilters, attempt],
+    [fiscalYear, groupBy, cardFilters, hold, attempt],
   );
 
   return { data, servedGroupBy, loading, error, retry: () => setAttempt((n) => n + 1) };
