@@ -248,9 +248,9 @@ Atribuições de partes interessadas afetam **permissões**: as permissões efet
 
 ### Papéis obrigatórios e substituição
 
-Na janela **Criar card**, selecione uma pessoa elegível para cada papel obrigatório do tipo. Se **IT Project Manager** for obrigatório numa Initiative, é proposta a pessoa que cria o card. Pode escolher outra. A primeira nomeação aplica-se apenas ao novo card; as alterações seguintes seguem as permissões normais.
+Na janela **Criar card**, selecione uma pessoa elegível para cada papel obrigatório do tipo. Uma pessoa elegível tem uma conta ativa e não expirada. Se **IT Project Manager** for obrigatório numa Initiative, é proposta a pessoa que cria o card, se for elegível. Pode escolher outra. A primeira nomeação aplica-se apenas ao novo card; as alterações seguintes seguem as permissões normais.
 
-Em **Partes interessadas**, substitua o titular por outro utilizador ativo. O último titular elegível pode ser substituído numa operação e não pode ser removido sem substituto. O detalhe da qualidade indica os papéis em falta e considera contas inativas ou expiradas. As pontuações de inventário e relatórios são atualizadas no próximo ciclo horário bem-sucedido após a expiração.
+Em **Partes interessadas**, substitua o titular por outra pessoa elegível. O último titular elegível pode ser substituído numa operação e não pode ser removido sem substituto. O detalhe da qualidade indica os papéis em falta e considera contas inativas ou expiradas. As pontuações de inventário e relatórios são atualizadas no próximo ciclo horário bem-sucedido após a expiração.
 
 Quando os [cones de visibilidade](../admin/metamodel.md#visibility-cones) estão ativos, os responsáveis também recebem permissões sobre cards das atribuições de partes interessadas das pessoas abaixo na hierarquia Organization. O separador **Partes interessadas** mostra os papéis herdados apenas para leitura. Quando a origem é visível, mostra o caminho da posição e o titular. **Os meus cards**, a atividade pessoal e as notificações continuam associados às atribuições diretas.
 

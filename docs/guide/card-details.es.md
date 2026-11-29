@@ -251,9 +251,9 @@ Las asignaciones de partes interesadas afectan los **permisos**: los permisos ef
 
 ### Roles obligatorios y sustitución
 
-En **Crear ficha**, seleccione una persona elegible por cada rol obligatorio del tipo. Si **IT Project Manager** es obligatorio para una Initiative, se propone al creador. Puede elegir otra persona. El primer nombramiento afecta solo a la nueva ficha; los cambios posteriores siguen los permisos habituales.
+En **Crear ficha**, seleccione una persona elegible por cada rol obligatorio del tipo. Una persona elegible tiene una cuenta activa y no caducada. Si **IT Project Manager** es obligatorio para una Initiative, se propone al creador si es elegible. Puede elegir otra persona. El primer nombramiento afecta solo a la nueva ficha; los cambios posteriores siguen los permisos habituales.
 
-En **Partes interesadas**, sustituya al titular por otro usuario activo. Puede reemplazar al último titular elegible en una operación y no eliminarlo sin sustituto. El detalle de calidad indica los roles ausentes y considera las cuentas inactivas o caducadas. Las puntuaciones del inventario y los informes se actualizan en el siguiente ciclo horario correcto tras la caducidad.
+En **Partes interesadas**, sustituya al titular por otra persona elegible. Puede reemplazar al último titular elegible en una operación y no eliminarlo sin sustituto. El detalle de calidad indica los roles ausentes y considera las cuentas inactivas o caducadas. Las puntuaciones del inventario y los informes se actualizan en el siguiente ciclo horario correcto tras la caducidad.
 
 Cuando están activados los [conos de visibilidad](../admin/metamodel.md#visibility-cones), los responsables reciben también los permisos sobre fichas de las asignaciones de partes interesadas de las personas situadas debajo en la jerarquía Organization. La pestaña **Partes interesadas** muestra los roles heredados en modo de solo lectura. Si la fuente es visible, muestra la ruta del puesto y su titular. **Mis fichas**, la actividad personal y las notificaciones siguen vinculadas a asignaciones directas.
 

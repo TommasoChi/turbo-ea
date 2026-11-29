@@ -249,9 +249,9 @@ Les affectations de parties prenantes affectent les **permissions** : les permis
 
 ### Rôles obligatoires et remplacement
 
-Dans **Créer une fiche**, choisissez une personne admissible pour chaque rôle obligatoire du type. Si **IT Project Manager** est obligatoire pour une Initiative, la personne qui crée la fiche est proposée. Vous pouvez en choisir une autre. La première affectation s'applique uniquement à la nouvelle fiche; les modifications ultérieures suivent les permissions habituelles.
+Dans **Créer une fiche**, choisissez une personne admissible pour chaque rôle obligatoire du type. Une personne admissible possède un compte actif et non expiré. Si **IT Project Manager** est obligatoire pour une Initiative, la personne qui crée la fiche est proposée si elle est admissible. Vous pouvez en choisir une autre. La première affectation s'applique uniquement à la nouvelle fiche; les modifications ultérieures suivent les permissions habituelles.
 
-Dans **Parties prenantes**, remplacez le titulaire d'un rôle obligatoire par un autre utilisateur actif. Le dernier titulaire admissible peut être remplacé en une opération et ne peut être retiré sans remplaçant. Le détail de qualité nomme les rôles manquants et tient compte des comptes inactifs ou expirés. Les scores d'inventaire et de rapport sont mis à jour au prochain cycle horaire réussi après expiration.
+Dans **Parties prenantes**, remplacez le titulaire d'un rôle obligatoire par une autre personne admissible. Le dernier titulaire admissible peut être remplacé en une opération et ne peut être retiré sans remplaçant. Le détail de qualité nomme les rôles manquants et tient compte des comptes inactifs ou expirés. Les scores d'inventaire et de rapport sont mis à jour au prochain cycle horaire réussi après expiration.
 
 Lorsque les [cônes de visibilité](../admin/metamodel.md#visibility-cones) sont activés, les responsables reçoivent aussi les permissions sur les fiches issues des affectations de parties prenantes des personnes sous leur poste dans la hiérarchie Organization. L’onglet **Parties prenantes** présente les rôles hérités en lecture seule. Si la source est visible, il affiche le chemin du poste et son titulaire. **Mes fiches**, l’activité personnelle et les notifications restent liés aux affectations directes.
 

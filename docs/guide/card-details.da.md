@@ -246,9 +246,9 @@ Interessenttildelinger påvirker **tilladelser**: en brugers effektive tilladels
 
 ### Påkrævede roller og udskiftning
 
-Vælg én berettiget person for hver påkrævet rolle i dialogen **Opret kort**. Hvis **IT Project Manager** er påkrævet for en Initiative, foreslås opretteren. Du kan vælge en anden. Den første udpegning gælder kun det nye kort, og senere ændringer følger de almindelige tilladelser.
+Vælg én berettiget person for hver påkrævet rolle i dialogen **Opret kort**. En berettiget person har en aktiv konto, som ikke er udløbet. Hvis **IT Project Manager** er påkrævet for en Initiative, foreslås opretteren, hvis personen er berettiget. Du kan vælge en anden. Den første udpegning gælder kun det nye kort, og senere ændringer følger de almindelige tilladelser.
 
-Under **Interessenter** erstatter du en indehaver af en påkrævet rolle med en anden aktiv bruger. Den sidste berettigede indehaver kan erstattes i én handling, men ikke fjernes uden en afløser. Kvalitetsoversigten viser manglende roller og tager højde for inaktive og udløbne konti. Lager- og rapportscorer opdateres ved næste vellykkede timelige vedligeholdelse efter udløb.
+Under **Interessenter** erstatter du en indehaver af en påkrævet rolle med en anden berettiget person. Den sidste berettigede indehaver kan erstattes i én handling, men ikke fjernes uden en afløser. Kvalitetsoversigten viser manglende roller og tager højde for inaktive og udløbne konti. Lager- og rapportscorer opdateres ved næste vellykkede timelige vedligeholdelse efter udløb.
 
 Når [synlighedskegler](../admin/metamodel.md#visibility-cones) er aktiveret, får ledere også korttilladelser fra interessenttildelingerne for personer under dem i Organization-hierarkiet. Fanen **Interessenter** viser arvede roller skrivebeskyttet. Når kilden er synlig, vises positionens sti og indehaver. **Mine kort**, personlig aktivitet og underretninger er fortsat knyttet til direkte tildelinger.
 

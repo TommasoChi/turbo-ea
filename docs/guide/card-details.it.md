@@ -249,9 +249,9 @@ Le assegnazioni degli stakeholder influenzano i **permessi**: i permessi effetti
 
 ### Ruoli obbligatori e sostituzione
 
-Nella finestra **Crea scheda**, seleziona una persona idonea per ogni ruolo obbligatorio del tipo. Se **IT Project Manager** è obbligatorio per un'Initiative, viene proposto il creatore. Puoi scegliere un'altra persona. La prima nomina vale solo per la nuova scheda; le modifiche successive seguono i normali permessi stakeholder.
+Nella finestra **Crea scheda**, seleziona una persona idonea per ogni ruolo obbligatorio del tipo. Una persona è idonea se il suo account è attivo e non è scaduto. Se **IT Project Manager** è obbligatorio per un'Initiative, viene proposto il creatore se è idoneo. Puoi scegliere un'altra persona. La prima nomina vale solo per la nuova scheda; le modifiche successive seguono i normali permessi stakeholder.
 
-Per cambiare il titolare di un ruolo obbligatorio, sostituiscilo con un altro utente attivo in **Stakeholder**. L'ultimo titolare idoneo si sostituisce in un'unica operazione e non si può rimuovere senza sostituto. Il dettaglio della qualità indica i ruoli mancanti e considera gli account inattivi o scaduti. I punteggi di inventario e report aggiornati per scadenza vengono ricalcolati al successivo ciclo orario riuscito.
+Per cambiare il titolare di un ruolo obbligatorio, sostituiscilo con un'altra persona idonea in **Stakeholder**. L'ultimo titolare idoneo si sostituisce in un'unica operazione e non si può rimuovere senza sostituto. Il dettaglio della qualità indica i ruoli mancanti e considera gli account inattivi o scaduti. I punteggi di inventario e report aggiornati per scadenza vengono ricalcolati al successivo ciclo orario riuscito.
 
 Quando i [coni di visibilità](../admin/metamodel.md#visibility-cones) sono attivi, i responsabili ricevono anche i permessi sulle schede derivanti dalle assegnazioni stakeholder delle persone sotto di loro nella gerarchia Organization. La scheda **Stakeholder** mostra i ruoli ereditati in sola lettura. Se la fonte è visibile, mostra il percorso della posizione e il titolare. **Le mie schede**, le attività personali e le notifiche restano legate alle assegnazioni dirette.
 

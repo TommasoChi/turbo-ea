@@ -251,9 +251,9 @@ Stakeholder-Zuweisungen beeinflussen **Berechtigungen**: Die effektiven Berechti
 
 ### Erforderliche Rollen und Ersatz
 
-Wählen Sie im Dialog **Karte erstellen** für jede erforderliche Rolle eine berechtigte Person. Ist **IT Project Manager** für eine Initiative erforderlich, wird die erstellende Person vorgeschlagen. Sie können jemand anderen wählen. Die erste Benennung gilt nur für die neue Karte; spätere Änderungen folgen den üblichen Stakeholder-Berechtigungen.
+Wählen Sie im Dialog **Karte erstellen** für jede erforderliche Rolle eine berechtigte Person. Berechtigt ist eine Person mit einem aktiven, nicht abgelaufenen Konto. Ist **IT Project Manager** für eine Initiative erforderlich, wird die erstellende Person vorgeschlagen, sofern sie berechtigt ist. Sie können jemand anderen wählen. Die erste Benennung gilt nur für die neue Karte; spätere Änderungen folgen den üblichen Stakeholder-Berechtigungen.
 
-Ersetzen Sie eine Person einer erforderlichen Rolle unter **Stakeholder** durch ein anderes aktives Konto. Die letzte berechtigte Person kann in einem Vorgang ersetzt werden, aber nicht ohne Ersatz entfernt werden. Die Qualitätsübersicht nennt fehlende Rollen und berücksichtigt inaktive und abgelaufene Konten. Inventar- und Berichtswerte werden bei zeitbedingtem Ablauf beim nächsten erfolgreichen stündlichen Wartungslauf aktualisiert.
+Ersetzen Sie eine Person einer erforderlichen Rolle unter **Stakeholder** durch eine andere berechtigte Person. Die letzte berechtigte Person kann in einem Vorgang ersetzt werden, aber nicht ohne Ersatz entfernt werden. Die Qualitätsübersicht nennt fehlende Rollen und berücksichtigt inaktive und abgelaufene Konten. Inventar- und Berichtswerte werden bei zeitbedingtem Ablauf beim nächsten erfolgreichen stündlichen Wartungslauf aktualisiert.
 
 Wenn [Sichtbarkeitskegel](../admin/metamodel.md#visibility-cones) aktiviert sind, erhalten Führungskräfte auch Kartenberechtigungen aus Stakeholder-Zuweisungen der Personen unter ihnen in der Organization-Hierarchie. Der Tab **Stakeholder** zeigt geerbte Rollen schreibgeschützt. Wenn die Quelle sichtbar ist, zeigt er den Positionspfad und den Inhaber. **Meine Karten**, persönliche Aktivitäten und Benachrichtigungen bleiben an direkte Zuweisungen gebunden.
 
