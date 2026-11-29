@@ -24,6 +24,7 @@ from app.schemas.ppm import (
     PpmBuildCostInitiative,
     PpmBuildCostOut,
     PpmBuildCostRow,
+    PpmRadarCatalogue,
 )
 from app.schemas.ppm_fields import PmlSectionConfig
 from app.services import portal_card_filters as pcf
@@ -31,15 +32,22 @@ from app.services.calculation_ppm import root_wbs_completion_map
 from app.services.card_read_scope import CardReadScope
 from app.services.fiscal_year import fiscal_year_for, fiscal_year_window_for
 from app.services.permission_service import PermissionService
+from app.services.ppm_build_cost_radar import (
+    build_catalogue,
+    initiative_fields,
+    project_line_fields,
+)
 from app.services.ppm_portfolio_service import (
     INITIATIVE_TYPE,
     PortfolioScope,
     build_group_map,
+    build_group_options,
     load_initiatives,
 )
 from app.services.ppm_providers import project_providers
 
 PROVIDER_TYPE = "Provider"
+ORGANIZATION_TYPE = "Organization"
 
 
 def _is_facet(spec: Any) -> bool:
@@ -207,12 +215,14 @@ def aggregate(
     fiscal_year: int,
     current: int,
     start_month: int,
+    line_fields: dict[uuid.UUID, dict[str, str | None]] | None = None,
 ) -> Aggregate:
     """Rows of ``fiscal_year`` and the lifetime totals; no I/O, no clock read.
 
     An initiative with any line stays listed even when the Provider narrowing drops all of them.
     """
     out = Aggregate()
+    line_fields = line_fields or {}
 
     def add(
         kind: BuildCostKind,
@@ -223,6 +233,7 @@ def aggregate(
         year: int | None,
         parent: dict[str, Any] | None,
         effective: dict[str, Any] | None,
+        fields: dict[str, str | None],
     ) -> None:
         if year is not None:
             out.line_years.add(year)
@@ -243,6 +254,7 @@ def aggregate(
                 parent_provider_name=parent_name,
                 provider_id=provider_id,
                 provider_name=provider_name,
+                fields=fields,
             )
         )
 
@@ -256,7 +268,17 @@ def aggregate(
         year = row_fiscal_year(
             "budget", fiscal_year=budget.fiscal_year, when=None, start_month=start_month
         )
-        add("budget", budget, budget.category, float(budget.amount), None, year, shown, shown)
+        add(
+            "budget",
+            budget,
+            budget.category,
+            float(budget.amount),
+            None,
+            year,
+            shown,
+            shown,
+            dict(line_fields.get(budget.id, {})),
+        )
 
     kept_costs: dict[uuid.UUID, tuple[PpmCostLine, dict[str, Any] | None]] = {}
     for cost in costs:
@@ -271,7 +293,17 @@ def aggregate(
         if cost.date is None:
             out.undated[cost.initiative_id] += _money(cost.actual)
         year = row_fiscal_year("cost", fiscal_year=None, when=cost.date, start_month=start_month)
-        add("cost", cost, cost.category, float(cost.actual), cost.date, year, parent, effective)
+        add(
+            "cost",
+            cost,
+            cost.category,
+            float(cost.actual),
+            cost.date,
+            year,
+            parent,
+            effective,
+            dict(line_fields.get(cost.id, {})),
+        )
 
     for invoice in invoices:
         found = kept_costs.get(invoice.cost_item_id)
@@ -290,6 +322,7 @@ def aggregate(
             year,
             parent,
             cost_view[cost.id]["provider"],
+            dict(line_fields.get(cost.id, {})),
         )
     return out
 
@@ -300,6 +333,7 @@ async def build_cost_report(
     read_scope: CardReadScope,
     *,
     config: PmlSectionConfig,
+    budget_config: PmlSectionConfig,
     start_month: int,
     current: int,
     fiscal_year: int,
@@ -330,6 +364,21 @@ async def build_cost_report(
     cost_view = await project_providers(
         db, user, config, budgets, costs, budget_projection=budget_view
     )
+    by_id = {c.id: c for c in cards if c.id in access}
+    line_fields = (
+        await project_line_fields(
+            db,
+            user,
+            budget_config=budget_config,
+            cost_config=config,
+            budgets=budgets,
+            costs=costs,
+            cost_view=cost_view,
+            initiatives=by_id,
+        )
+        if ids
+        else {}
+    )
     picks = await _picked_providers(db, read_scope, filters)
     budget_providers = {_visible(v["provider"])[0] for v in budget_view.values()}
     narrowed = bool(picks - budget_providers)
@@ -344,12 +393,22 @@ async def build_cost_report(
         fiscal_year=fiscal_year,
         current=current,
         start_month=start_month,
+        line_fields=line_fields,
     )
     rows = sorted(agg.rows, key=lambda r: (r.kind, names[uuid.UUID(r.initiative_id)], r.id))
     offset = (page - 1) * page_size
     initiatives = None
+    radar = None
     if page == 1:
-        initiatives = await _initiative_list(db, read_scope, names, agg, group_by)
+        initiative_type = await db.scalar(select(CardType).where(CardType.key == INITIATIVE_TYPE))
+        organization = any(
+            o.type_key == ORGANIZATION_TYPE
+            for o in await build_group_options(db, read_scope=read_scope)
+        )
+        radar = build_catalogue(initiative_type, budget_config, config, organization=organization)
+        initiatives = await _initiative_list(
+            db, read_scope, by_id, agg, group_by, radar, initiative_type
+        )
     return PpmBuildCostOut(
         fiscal_year=fiscal_year,
         current_fiscal_year=current,
@@ -357,6 +416,7 @@ async def build_cost_report(
         years=offered_years(agg.line_years | {fiscal_year}, current),
         narrowed_by_child_provider=narrowed,
         initiatives=initiatives,
+        radar=radar,
         rows=rows[offset : offset + page_size],
         total=len(rows),
         page=page,
@@ -367,23 +427,33 @@ async def build_cost_report(
 async def _initiative_list(
     db: AsyncSession,
     read_scope: CardReadScope,
-    names: dict[uuid.UUID, str],
+    cards: dict[uuid.UUID, Card],
     agg: Aggregate,
     group_by: str | None,
+    radar: PpmRadarCatalogue,
+    initiative_type: CardType | None,
 ) -> list[PpmBuildCostInitiative]:
-    ids = sorted(agg.with_lines, key=lambda i: (names[i], i))
+    ids = sorted(agg.with_lines, key=lambda i: (cards[i].name, i))
     groups = await build_group_map(db, ids, group_by, read_scope=read_scope) if group_by else {}
+    organizations = (
+        await build_group_map(db, ids, ORGANIZATION_TYPE, read_scope=read_scope)
+        if any(f.key == "organization" for f in radar.spoke_fields)
+        else {}
+    )
     completion = await root_wbs_completion_map(db, ids)
     return [
         PpmBuildCostInitiative(
             id=str(i),
-            name=names[i],
+            name=cards[i].name,
             group_id=str(groups[i][0]) if i in groups else None,
             group_name=groups[i][1] if i in groups else None,
             lifetime_budget=float(agg.lifetime_budget.get(i, 0)),
             lifetime_cost=float(agg.lifetime_cost.get(i, 0)),
             undated_cost=float(agg.undated.get(i, 0)),
             completion=completion.get(str(i)),
+            fields=initiative_fields(cards[i], initiative_type, radar) if initiative_type else {},
+            organization_id=str(organizations[i][0]) if i in organizations else None,
+            organization_name=organizations[i][1] if i in organizations else None,
         )
         for i in ids
     ]

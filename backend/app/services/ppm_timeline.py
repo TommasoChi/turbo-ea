@@ -216,15 +216,16 @@ def validate_actual_date_pair(mapping: PmlTimelineMapping, attributes: dict[str,
         raise TimelineValidationError("Actual End must be on or after Actual Start")
 
 
-def visible_date_fields(
-    card: Card, type_schema: CardType, keys: list[str]
-) -> dict[str, date | None]:
+def visible_fields(
+    type_schema: CardType, subtype: str | None, field_type: str
+) -> list[dict[str, Any]]:
+    """Field specs of ``field_type`` that survive the section layout and the subtype's hiding."""
     hidden: set[str] = set()
-    for subtype in type_schema.subtypes or []:
-        if isinstance(subtype, dict) and subtype.get("key") == card.subtype:
-            hidden.update(subtype.get("hidden_fields") or [])
+    for entry in type_schema.subtypes or []:
+        if isinstance(entry, dict) and entry.get("key") == subtype:
+            hidden.update(entry.get("hidden_fields") or [])
     layout = type_schema.section_config or {}
-    values: dict[str, date | None] = {}
+    found: list[dict[str, Any]] = []
     custom_index = 0
     for section in type_schema.fields_schema or []:
         if not isinstance(section, dict):
@@ -239,19 +240,36 @@ def visible_date_fields(
             continue
         hidden_in_section = (config.get("hidden_fields") or []) if isinstance(config, dict) else []
         for field in section.get("fields") or []:
-            if not isinstance(field, dict):
-                continue
-            key = field.get("key")
             if (
-                key in keys
-                and key not in hidden
-                and key not in hidden_in_section
-                and field.get("type") == "date"
+                isinstance(field, dict)
+                and field.get("type") == field_type
+                and field.get("key") not in hidden
+                and field.get("key") not in hidden_in_section
             ):
-                try:
-                    values[key] = _date_value((card.attributes or {}).get(key))
-                except TimelineValidationError:
-                    values[key] = None
+                found.append(field)
+    return found
+
+
+def visible_field_values(
+    card: Card, type_schema: CardType, keys: list[str], field_type: str
+) -> dict[str, Any]:
+    attributes = card.attributes or {}
+    return {
+        field["key"]: attributes.get(field["key"])
+        for field in visible_fields(type_schema, card.subtype, field_type)
+        if field.get("key") in keys
+    }
+
+
+def visible_date_fields(
+    card: Card, type_schema: CardType, keys: list[str]
+) -> dict[str, date | None]:
+    values: dict[str, date | None] = {}
+    for key, raw in visible_field_values(card, type_schema, keys, "date").items():
+        try:
+            values[key] = _date_value(raw)
+        except TimelineValidationError:
+            values[key] = None
     return values
 
 

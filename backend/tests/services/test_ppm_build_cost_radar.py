@@ -1,0 +1,326 @@
+"""The Build cost report's Radar data: the field catalogue and the per-line values."""
+
+from __future__ import annotations
+
+from datetime import date
+
+from app.core.permissions import VIEWER_PERMISSIONS
+from app.models.card_type import CardType
+from app.schemas.ppm_fields import PmlSectionConfig
+from app.services.permission_service import PermissionService
+from app.services.ppm_build_cost import aggregate
+from app.services.ppm_build_cost_radar import (
+    build_catalogue,
+    initiative_fields,
+    project_line_fields,
+)
+from app.services.ppm_providers import project_providers
+from app.services.ppm_timeline import visible_field_values
+from tests.conftest import (
+    create_budget_line,
+    create_card,
+    create_card_type,
+    create_cost_line,
+    create_invoice,
+    create_role,
+    create_user,
+)
+
+
+def _select(key, *ids, hidden=()):
+    return {
+        "key": key,
+        "type": "single_select",
+        "options": [{"key": i, "label": i.title(), **({"hidden": i in hidden})} for i in ids],
+    }
+
+
+def _initiative(fields_schema, **kw) -> CardType:
+    return CardType(
+        key="Initiative",
+        label="Initiative",
+        fields_schema=fields_schema,
+        section_config=kw.get("section_config", {}),
+        subtypes=kw.get("subtypes", []),
+    )
+
+
+def _cfg(*fields: dict, provider_source=None) -> PmlSectionConfig:
+    return PmlSectionConfig.model_validate(
+        {
+            "fields": [{"label": f["key"].title(), **f} for f in fields],
+            "provider_source": provider_source,
+        }
+    )
+
+
+def _text_calc(key, expression="x", inputs=None, **kw):
+    return {
+        "key": key,
+        "kind": "calculated",
+        "calculation": {
+            "result_type": "text",
+            "inputs": inputs or {"x": "tier"},
+            "expression": expression,
+        },
+        **kw,
+    }
+
+
+TIER = {
+    "key": "tier",
+    "kind": "select",
+    "options": [{"id": "gold", "label": "Gold"}, {"id": "old", "label": "Old", "active": False}],
+}
+EMPTY = _cfg()
+
+
+def _keys(fields):
+    return [f.key for f in fields]
+
+
+def test_catalogue_offers_initiative_single_selects_of_visible_sections():
+    schema = [
+        {
+            "section": "Info",
+            "fields": [
+                _select("kind", "a", "b", hidden=("b",)),
+                {"key": "tags", "type": "multiple_select", "options": [{"key": "t", "label": "T"}]},
+                {"key": "flag", "type": "boolean"},
+            ],
+        },
+        {"section": "Secret", "fields": [_select("secret", "z")]},
+    ]
+    initiative = _initiative(schema, section_config={"custom:1": {"hidden": True}})
+    spokes = build_catalogue(initiative, EMPTY, EMPTY, organization=False).spoke_fields
+    assert _keys(spokes) == ["initiative:kind"]
+    kind = spokes[0]
+    assert (kind.source, kind.kind) == ("initiative", "select")
+    assert [(o.id, o.label, o.active) for o in kind.options] == [
+        ("a", "A", True),
+        ("b", "B", False),
+    ]
+
+
+def test_catalogue_skips_section_layout_hidden_fields():
+    schema = [{"section": "Info", "fields": [_select("kind", "a"), _select("area", "x")]}]
+    initiative = _initiative(schema, section_config={"custom:0": {"hidden_fields": ["area"]}})
+    spokes = build_catalogue(initiative, EMPTY, EMPTY, organization=False).spoke_fields
+    assert _keys(spokes) == ["initiative:kind"]
+
+
+def test_catalogue_offers_organization_and_provider_only_when_available():
+    initiative = _initiative([])
+    none = build_catalogue(initiative, EMPTY, EMPTY, organization=False).spoke_fields
+    assert none == []
+    source = {"budget_field_key": "origin"}
+    both = build_catalogue(initiative, EMPTY, _cfg(provider_source=source), organization=True)
+    assert _keys(both.spoke_fields) == ["provider", "organization"]
+    assert [(f.source, f.kind, f.options) for f in both.spoke_fields] == [
+        ("provider", "select", []),
+        ("organization", "select", []),
+    ]
+
+
+def test_catalogue_series_select_and_text_calculated_only():
+    budget = _cfg(
+        TIER,
+        _text_calc("label_calc"),
+        {"key": "amt", "kind": "number"},
+        {"key": "ref", "kind": "card_reference", "card_type": "Provider"},
+        {
+            "key": "num_calc",
+            "kind": "calculated",
+            "calculation": {"result_type": "number", "expression": "1"},
+        },
+        {**TIER, "key": "retired", "active": False},
+    )
+    cost = _cfg({**TIER, "key": "phase"})
+    series = build_catalogue(_initiative([]), budget, cost, organization=False).series_fields
+    assert _keys(series) == ["category", "budget:tier", "budget:label_calc", "cost_item:phase"]
+    assert [(f.source, f.kind) for f in series] == [
+        ("category", "select"),
+        ("budget", "select"),
+        ("budget", "text"),
+        ("cost_item", "select"),
+    ]
+    assert series[2].options == []
+
+
+def test_catalogue_keeps_inactive_pml_options_flagged():
+    series = build_catalogue(_initiative([]), _cfg(TIER), EMPTY, organization=False).series_fields
+    tier = next(f for f in series if f.key == "budget:tier")
+    assert [(o.id, o.label, o.active) for o in tier.options] == [
+        ("gold", "Gold", True),
+        ("old", "Old", False),
+    ]
+
+
+def test_initiative_fields_read_visible_option_keys_only():
+    schema = [{"section": "Info", "fields": [_select("kind", "a", "b"), _select("area", "x")]}]
+    initiative = _initiative(
+        schema,
+        section_config={"custom:0": {"hidden_fields": ["area"]}},
+        subtypes=[{"key": "prog", "hidden_fields": ["kind"]}],
+    )
+    catalogue = build_catalogue(initiative, EMPTY, EMPTY, organization=False)
+    card = create_card_obj({"kind": "b", "area": "x"})
+    assert initiative_fields(card, initiative, catalogue) == {"initiative:kind": "b"}
+    card.attributes = {"kind": "gone"}
+    assert initiative_fields(card, initiative, catalogue) == {"initiative:kind": None}
+    card.attributes = {"kind": "a"}
+    card.subtype = "prog"
+    assert initiative_fields(card, initiative, catalogue) == {"initiative:kind": None}
+
+
+def test_visible_field_values_filter_by_type():
+    from app.models.card import Card
+
+    schema = [{"section": "Info", "fields": [_select("kind", "a"), {"key": "d", "type": "date"}]}]
+    card = Card(attributes={"kind": "a", "d": "2025-01-02"}, subtype=None)
+    assert visible_field_values(card, _initiative(schema), ["kind", "d"], "single_select") == {
+        "kind": "a"
+    }
+
+
+def create_card_obj(attributes):
+    from app.models.card import Card
+
+    return Card(attributes=attributes, subtype=None)
+
+
+# ── per-line values ────────────────────────────────────────────────────────────────
+
+
+async def _lines(db, *, budget_values=None, cost_values=None, with_budget=True):
+    initiative = await create_card(db, card_type="Initiative", name="Alpha")
+    budget = await create_budget_line(
+        db, initiative_id=initiative.id, fiscal_year=2026, amount=100, field_values=budget_values
+    )
+    cost = await create_cost_line(
+        db,
+        initiative_id=initiative.id,
+        budget_line_id=budget.id if with_budget else None,
+        actual=10,
+        date=date(2026, 3, 1),
+    )
+    cost.field_values = cost_values or {}
+    invoice = await create_invoice(
+        db,
+        initiative_id=initiative.id,
+        cost_item_id=cost.id,
+        invoice_date=date(2026, 3, 2),
+        amount=4,
+    )
+    await db.flush()
+    return initiative, budget, cost, invoice
+
+
+async def _fields(db, user, initiative, budget, cost, budget_cfg, cost_cfg):
+    budget_view: dict = {}
+    cost_view = await project_providers(
+        db, user, cost_cfg, [budget], [cost], budget_projection=budget_view
+    )
+    return (
+        await project_line_fields(
+            db,
+            user,
+            budget_config=budget_cfg,
+            cost_config=cost_cfg,
+            budgets=[budget],
+            costs=[cost],
+            cost_view=cost_view,
+            initiatives={initiative.id: initiative},
+        ),
+        budget_view,
+        cost_view,
+    )
+
+
+async def test_cost_inherits_budget_values_and_invoice_inherits_both(db):
+    await create_role(db, key="admin", permissions={"*": True})
+    await create_card_type(db, key="Initiative", label="Initiative")
+    user = await create_user(db, role="admin")
+    budget_cfg = _cfg(TIER, _text_calc("echo"))
+    cost_cfg = _cfg({**TIER, "key": "phase", "options": [{"id": "run", "label": "Run"}]})
+    initiative, budget, cost, invoice = await _lines(
+        db, budget_values={"tier": "gold"}, cost_values={"phase": "run"}
+    )
+    fields, budget_view, cost_view = await _fields(
+        db, user, initiative, budget, cost, budget_cfg, cost_cfg
+    )
+    assert fields[budget.id] == {"budget:tier": "gold", "budget:echo": "gold"}
+    assert fields[cost.id] == {
+        "budget:tier": "gold",
+        "budget:echo": "gold",
+        "cost_item:phase": "run",
+    }
+    rows = aggregate(
+        [budget],
+        [cost],
+        [invoice],
+        budget_view=budget_view,
+        cost_view=cost_view,
+        picks=set(),
+        fiscal_year=2026,
+        current=2026,
+        start_month=1,
+        line_fields=fields,
+    ).rows
+    by_kind = {r.kind: r.fields for r in rows}
+    assert by_kind["budget"] == fields[budget.id]
+    assert by_kind["cost"] == fields[cost.id]
+    assert by_kind["invoice"] == fields[cost.id]
+
+
+async def test_cost_without_budget_line_reads_unspecified_budget_values(db):
+    await create_role(db, key="admin", permissions={"*": True})
+    await create_card_type(db, key="Initiative", label="Initiative")
+    user = await create_user(db, role="admin")
+    initiative, budget, cost, _ = await _lines(
+        db, budget_values={"tier": "gold"}, with_budget=False
+    )
+    fields, _, _ = await _fields(db, user, initiative, budget, cost, _cfg(TIER), _cfg())
+    assert fields[cost.id] == {"budget:tier": None}
+
+
+async def test_unavailable_calculation_reads_none(db):
+    await create_role(db, key="admin", permissions={"*": True})
+    await create_role(db, key="scoped", permissions={**VIEWER_PERMISSIONS})
+    await create_card_type(db, key="Initiative", label="Initiative")
+    await create_card_type(
+        db,
+        key="Organization",
+        label="Organization",
+        role_permissions={"scoped": {"inventory.view": False}},
+    )
+    PermissionService.invalidate_type_permission_cache()
+    org = await create_card(db, card_type="Organization", name="Hidden org")
+    admin = await create_user(db, role="admin", email="a@test.com")
+    scoped = await create_user(db, role="scoped", email="s@test.com")
+    cfg = _cfg(
+        {
+            "key": "org",
+            "kind": "card_reference",
+            "card_type": "Organization",
+            "default": str(org.id),
+        },
+        {
+            "key": "verdict",
+            "kind": "calculated",
+            "calculation": {
+                "result_type": "text",
+                "inputs": {"o": "org"},
+                "rules": [
+                    {"when": {"op": "eq", "input": "o", "value": str(org.id)}, "then": "yes"}
+                ],
+                "fallback": "no",
+            },
+        },
+    )
+    initiative, budget, cost, _ = await _lines(db, budget_values={"org": str(org.id)})
+    seen_by_admin, _, _ = await _fields(db, admin, initiative, budget, cost, cfg, _cfg())
+    seen_by_scoped, _, _ = await _fields(db, scoped, initiative, budget, cost, cfg, _cfg())
+    assert seen_by_admin[budget.id] == {"budget:verdict": "yes"}
+    assert seen_by_scoped[budget.id] == {"budget:verdict": None}
+    assert str(org.id) not in str(seen_by_scoped)
