@@ -49,7 +49,7 @@
   "financialForm.unavailable": "Ikke tilgængelig",
   "tabs": {
     "portfolio": "Portefølje",
-    "eaDelivery": "EA-levering"
+    "buildCost": "Realiseringsomkostninger"
   },
   "title": "Project Master List",
   "totalInitiatives": "Initiativer i alt",
@@ -377,5 +377,83 @@
   "excludedGroups": "Ikke tegnet (nettoomkostning 0 eller mindre): {{list}}",
   "seriesCost": "Omkostninger",
   "seriesInvoiced": "Faktureret",
-  "budgetLine": "Budget"
+  "budgetLine": "Budget",
+  "buildCost": {
+    "title": "Realiseringsomkostninger",
+    "toolbar": {
+      "scopeAll": "Alle kort",
+      "scopeCount_one": "{{count}} kort",
+      "scopeCount_other": "{{count}} kort",
+      "scopeDialogTitle": "Vælg initiativer",
+      "scopeHelper": "Vælg de initiativer, der skal medtages. Deres underordnede initiativer medtages også.",
+      "scopeTooltip": "Begræns rapporten til nogle initiativer",
+      "groupBy": "Gruppér efter",
+      "groupByNone": "Ingen"
+    },
+    "loadError": "Rapporten Realiseringsomkostninger kunne ikke indlæses.",
+    "scopeLoadError": "Listen over initiativer kunne ikke indlæses.",
+    "empty": "Ingen initiativer at rapportere om.",
+    "notes": {
+      "parentOwnLines": "Overordnede initiativer tæller kun deres egne linjer",
+      "undated": "Omkostningsposter uden dato: {{amount}}, uden for alle regnskabsår",
+      "forecast": "Prognoseår: omkostninger og fakturaer viser nul",
+      "childProvider": "En underordnet Provider har intet budget: budgetlinjer hører til dens overordnede Provider, så Budget tildelt viser 0 for den, og Budget brugt og Initiativer over budget vises uden budget"
+    },
+    "tiles": {
+      "initiatives": "Initiativer",
+      "initiativesMeaning": "I rapporten",
+      "budget": "Budget tildelt",
+      "budgetMeaning": "Budgetlinjer for året",
+      "cost": "Samlede tildelte omkostninger",
+      "costMeaning": "Faktiske omkostninger for omkostningslinjerne",
+      "invoiced": "Samlet fakturert",
+      "invoicedMeaning": "Fakturaer dateret i året",
+      "budgetUsed": "Budget brugt",
+      "budgetUsedMeaning": "omkostninger ÷ budget",
+      "remainingBudget": "Resterende budget",
+      "remainingBudgetMeaning": "budget − omkostninger",
+      "remainingToInvoice": "Resterende at fakturere",
+      "remainingToInvoiceMeaning": "omkostninger − fakturert, aldrig under 0",
+      "overBudget": "Initiativer over budget",
+      "overBudgetMeaning": "omkostninger > budget",
+      "notAvailable": "n/a"
+    },
+    "ev": {
+      "cpi": "CPI (estimat)",
+      "eac": "EAC (estimat)",
+      "vac": "Afvigelse ved færdiggørelse (estimat)",
+      "cpiHelp": "Hvor meget arbejde der er udført for de penge, der er brugt: over 1 er under omkostningerne, under 1 er over omkostningerne. CPI = earned value ÷ omkostninger, hvor earned value = færdiggørelse × budget, summeret over initiativerne.",
+      "eacHelp": "De forventede omkostninger til sidst, hvis arbejdet fastholder den hidtidige omkostningsydelse. EAC = budget ÷ CPI.",
+      "vacHelp": "Forventet overskridelse til sidst: EAC − budget. Positiv betyder over budget (modsat fortegn af det sædvanlige earned value).",
+      "example": "Eksempel: budget 100.000, omkostninger 60.000, færdiggørelse 50 % giver earned value 50.000, CPI 0,83, EAC 120.000, afvigelse 20.000.",
+      "excluded_one": "{{count}} initiativ udeladt: det kræver en færdiggørelse, et budget og omkostninger over nul.",
+      "excluded_other": "{{count}} initiativer udeladt: hvert kræver en færdiggørelse, et budget og omkostninger over nul.",
+      "ownLines": "Porteføljen tæller kun egne linjer, så CPI her kan afvige fra CPI på programmets side.",
+      "lifetime": "Earned value bruger totaler for hele levetiden; følger ikke regnskabsåret"
+    },
+    "charts": {
+      "other": "Andre",
+      "unspecified": "Ikke angivet",
+      "budget": "Budget",
+      "cost": "Omkostninger",
+      "invoiced": "Fakturert",
+      "leftOut": "Udeladt (netto nul eller under): {{items}}",
+      "parentTitle": "Hvor går omkostningerne hen, efter overordnet Provider",
+      "parentSubtitle": "Samlede tildelte omkostninger, fordelt efter Provider på budgetlinjen (overordnet Provider)",
+      "providersTitle": "Hvilke Providers modtager pengene",
+      "providersSubtitle": "Samlede tildelte omkostninger, som hver Provider modtager, efter kreditnotaer",
+      "totalShown": "Samlet vist: {{amount}}",
+      "perInitiativeTitle": "Budget, omkostninger og fakturert pr. initiativ",
+      "perGroupTitle": "Budget, omkostninger og fakturert pr. gruppe",
+      "perInitiativeSubtitle": "Budget tildelt, samlede tildelte omkostninger og samlet fakturert, top 10 efter omkostninger",
+      "invoicedTitle": "Omkostninger mod fakturert",
+      "invoicedSubtitle": "Samlet fakturert mod samlede tildelte omkostninger",
+      "stillToInvoice": "Resterende at fakturere",
+      "percentInvoiced": "{{percent}} fakturert",
+      "overInvoiced": "Overfakturert med {{amount}}",
+      "noNetCost": "Der er endnu ingen nettoomkostninger, så der er intet at sammenligne fakturaerne med.",
+      "timelineTitle": "Omkostninger og fakturering i regnskabsåret",
+      "timelineSubtitle": "Samlede tildelte omkostninger og samlet fakturert, kumulativt pr. måned"
+    }
+  }
 }

@@ -2,7 +2,7 @@
 
 **EA 交付**模块管理**架构项目及其工件** —— 图表、架构工作说明书（SoAW）和架构决策记录（ADR）。它提供所有正在进行的架构项目及其交付物的统一视图。
 
-当启用 PML（典型配置）时，EA 交付**位于 PML 模块内**：在顶部导航中打开 **PML**，并切换到 **EA Delivery** 标签页（`/ppm?tab=ea-delivery`）。当禁用 PML 时，**EA Delivery** 会出现在 **IT Governance** 菜单中，名称为 **EA Governance**（链接到 `/reports/ea-delivery`）；如果 GRC 已关闭，或您的角色无法打开 IT Governance，则改为显示顶级导航项 **EA 交付**。无论哪种情况，旧的 `/ea-delivery` 链接都仍以重定向方式工作，因此现有书签仍可解析。
+EA Delivery 位于 **IT Governance** 菜单下的 **EA Governance** 子标签页中，也可直接访问 `/reports/ea-delivery`。当 PML 禁用、且您的角色无法打开 IT Governance（或 GRC 已关闭）时，**EA Delivery** 会作为顶级项目显示在导航中。旧的 `/ea-delivery` 网址在两种情况下都会重定向，因此现有书签仍然有效。
 
 ![EA 交付管理](../assets/img/zh/17_ea_delivery.png)
 

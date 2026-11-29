@@ -28,6 +28,7 @@ VALID_REPORT_TYPES = {
     "matrix",
     "data-quality",
     "eol",
+    "build-cost",
 }
 
 # Extension-contributed reports participate in Saved Reports with a namespaced

@@ -7,9 +7,9 @@
  * remembers), with a functional `setSearchParams`, which in react-router starts
  * from the parameters of the last render. When the page switched its tab in
  * local state, the board mounted before the router had applied the tab switch,
- * so its write started from a link still carrying `tab=ea-delivery` and put it
+ * so its write started from a link still carrying the old tab and put it
  * back: the page showed Portfolio while the link — and the next reload — said
- * EA Delivery. `PpmHome.test.tsx` stubs the board, so it could not see this.
+ * Build cost. `PpmHome.test.tsx` stubs the board, so it could not see this.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
@@ -27,8 +27,8 @@ vi.mock("@/api/client", () => ({
   ApiError: class ApiError extends Error {},
 }));
 
-vi.mock("@/features/reports/EaDeliveryReport", () => ({
-  default: () => <div data-testid="ea-delivery" />,
+vi.mock("@/features/ppm/BuildCostReport", () => ({
+  default: () => <div data-testid="build-cost" />,
 }));
 
 vi.mock("@/hooks/useCurrency", () => ({
@@ -127,83 +127,83 @@ function renderHome(route = "/ppm") {
 const link = () => new URLSearchParams(screen.getByTestId("location").textContent ?? "");
 const tab = (name: RegExp) => screen.getByRole("tab", { name });
 
+const params = () => Object.fromEntries(link());
+
 describe("PpmHome — the tab in the link with the real Portfolio board", () => {
-  it("drops `tab` from the link when going back from EA Delivery to Portfolio, keeping the board's search", async () => {
+  it("drops `tab` from the link when going back to Build cost, then returns to Portfolio keeping the board's search", async () => {
     // Open on the board first: the lazy board has then loaded, so going back to
     // it mounts it in the same commit as the tab switch, as in the browser.
-    const { user } = renderHome("/ppm?search=Beta&groupBy=Organization");
+    const { user } = renderHome("/ppm?tab=portfolio&search=Beta&groupBy=Organization");
     expect(await screen.findByText("Beta Upgrade")).toBeInTheDocument();
-    await user.click(tab(/EA Delivery/));
-    expect(await screen.findByTestId("ea-delivery")).toBeInTheDocument();
-    expect(link().get("tab")).toBe("ea-delivery");
+    await user.click(tab(/Build cost/));
+    expect(await screen.findByTestId("build-cost")).toBeInTheDocument();
+    expect(link().has("tab")).toBe(false);
 
     await user.click(tab(/Portfolio/));
     expect(await screen.findByText("Beta Upgrade")).toBeInTheDocument();
     expect(screen.queryByText("Alpha Rollout")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("ea-delivery")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("build-cost")).not.toBeInTheDocument();
     expect(tab(/Portfolio/)).toHaveAttribute("aria-selected", "true");
     // The board has written its own parameters by now (the opening `groupBy` is
     // its default, so it leaves the link); the tab switch survives them.
-    await waitFor(() => expect(link().toString()).toBe("search=Beta"));
-    expect(link().has("tab")).toBe(false);
+    await waitFor(() => expect(params()).toEqual({ search: "Beta", tab: "portfolio" }));
   });
 
-  it("writes `tab=ea-delivery` when leaving the board for EA Delivery", async () => {
+  it("writes `tab=portfolio` when leaving Build cost for the board, mounting the board only then", async () => {
     const { user } = renderHome("/ppm?search=Beta");
-    expect(await screen.findByText("Beta Upgrade")).toBeInTheDocument();
+    expect(await screen.findByTestId("build-cost")).toBeInTheDocument();
+    expect(screen.queryByText("Beta Upgrade")).not.toBeInTheDocument();
 
-    await user.click(tab(/EA Delivery/));
-    expect(await screen.findByTestId("ea-delivery")).toBeInTheDocument();
-    expect(tab(/EA Delivery/)).toHaveAttribute("aria-selected", "true");
-    expect(link().get("tab")).toBe("ea-delivery");
+    await user.click(tab(/Portfolio/));
+    expect(await screen.findByText("Beta Upgrade")).toBeInTheDocument();
+    expect(tab(/Portfolio/)).toHaveAttribute("aria-selected", "true");
+    await waitFor(() => expect(link().get("tab")).toBe("portfolio"));
     expect(link().get("search")).toBe("Beta");
   });
 
-  it("keeps a remembered board search through a round trip, and ends on a link without `tab`", async () => {
+  it("keeps a remembered board search through a round trip, and ends on a link with `tab=portfolio`", async () => {
+    saveBoardPrefs({ params: { search: "Beta" }, filtersCollapsed: true }, admin.id, admin.role + "/");
+    const { user } = renderHome("/ppm?tab=portfolio");
+    // The link naming the board gets the remembered search before the board opens.
+    expect(await screen.findByText("Beta Upgrade")).toBeInTheDocument();
+    expect(screen.queryByText("Alpha Rollout")).not.toBeInTheDocument();
+    await waitFor(() => expect(params()).toEqual({ search: "Beta", tab: "portfolio" }));
+
+    await user.click(tab(/Build cost/));
+    expect(await screen.findByTestId("build-cost")).toBeInTheDocument();
+    expect(params()).toEqual({ search: "Beta" });
+
+    await user.click(tab(/Portfolio/));
+    expect(await screen.findByText("Beta Upgrade")).toBeInTheDocument();
+    expect(screen.queryByText("Alpha Rollout")).not.toBeInTheDocument();
+    await waitFor(() => expect(params()).toEqual({ search: "Beta", tab: "portfolio" }));
+    expect(tab(/Portfolio/)).toHaveAttribute("aria-selected", "true");
+  });
+
+  it("restores a remembered search when going to Portfolio from a link without board parameters", async () => {
     saveBoardPrefs({ params: { search: "Beta" }, filtersCollapsed: true }, admin.id, admin.role + "/");
     const { user } = renderHome("/ppm");
-    // The bare link gets the remembered search before the board opens.
-    expect(await screen.findByText("Beta Upgrade")).toBeInTheDocument();
-    expect(screen.queryByText("Alpha Rollout")).not.toBeInTheDocument();
-    await waitFor(() => expect(link().toString()).toBe("search=Beta"));
-
-    await user.click(tab(/EA Delivery/));
-    expect(await screen.findByTestId("ea-delivery")).toBeInTheDocument();
-    expect(link().toString()).toBe("search=Beta&tab=ea-delivery");
+    expect(await screen.findByTestId("build-cost")).toBeInTheDocument();
 
     await user.click(tab(/Portfolio/));
     expect(await screen.findByText("Beta Upgrade")).toBeInTheDocument();
     expect(screen.queryByText("Alpha Rollout")).not.toBeInTheDocument();
-    await waitFor(() => expect(link().toString()).toBe("search=Beta"));
+    await waitFor(() => expect(params()).toEqual({ search: "Beta", tab: "portfolio" }));
     expect(tab(/Portfolio/)).toHaveAttribute("aria-selected", "true");
   });
 
-  it("restores a remembered search when returning to a bare Portfolio link from EA Delivery", async () => {
-    saveBoardPrefs({ params: { search: "Beta" }, filtersCollapsed: true }, admin.id, admin.role + "/");
-    // EA Delivery opened by a link without board parameters: going to Portfolio
-    // leaves the link bare, so the board restores what the browser remembers.
-    const { user } = renderHome("/ppm?tab=ea-delivery");
-    expect(await screen.findByTestId("ea-delivery")).toBeInTheDocument();
-
-    await user.click(tab(/Portfolio/));
-    expect(await screen.findByText("Beta Upgrade")).toBeInTheDocument();
+  it("opens Build cost straight from a bare link, without mounting the board", async () => {
+    renderHome("/ppm");
+    expect(await screen.findByTestId("build-cost")).toBeInTheDocument();
     expect(screen.queryByText("Alpha Rollout")).not.toBeInTheDocument();
-    await waitFor(() => expect(link().toString()).toBe("search=Beta"));
-    expect(tab(/Portfolio/)).toHaveAttribute("aria-selected", "true");
+    expect(tab(/Build cost/)).toHaveAttribute("aria-selected", "true");
+    expect(link().has("tab")).toBe(false);
   });
 
-  it("opens EA Delivery straight from a link naming it", async () => {
-    renderHome("/ppm?tab=ea-delivery");
-    expect(await screen.findByTestId("ea-delivery")).toBeInTheDocument();
-    expect(screen.queryByText("Alpha Rollout")).not.toBeInTheDocument();
-    expect(tab(/EA Delivery/)).toHaveAttribute("aria-selected", "true");
-    expect(link().get("tab")).toBe("ea-delivery");
-  });
-
-  it("shows the board for an unknown tab value", async () => {
+  it("shows Build cost for an unknown tab value", async () => {
     renderHome("/ppm?tab=nope");
-    expect(await screen.findByText("Alpha Rollout")).toBeInTheDocument();
-    expect(screen.queryByTestId("ea-delivery")).not.toBeInTheDocument();
-    expect(tab(/Portfolio/)).toHaveAttribute("aria-selected", "true");
+    expect(await screen.findByTestId("build-cost")).toBeInTheDocument();
+    expect(screen.queryByText("Alpha Rollout")).not.toBeInTheDocument();
+    expect(tab(/Build cost/)).toHaveAttribute("aria-selected", "true");
   });
 });

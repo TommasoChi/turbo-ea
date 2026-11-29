@@ -19,7 +19,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Sequence
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.card import Card
@@ -128,9 +128,13 @@ class PortfolioScope:
 
 
 async def load_initiatives(
-    db: AsyncSession, scope: PortfolioScope, *, read_scope: CardReadScope | None = None
+    db: AsyncSession,
+    scope: PortfolioScope,
+    *,
+    read_scope: CardReadScope | None = None,
+    extra: Sequence[ColumnElement[bool]] = (),
 ) -> list[Card]:
-    """Every ACTIVE Initiative card matching ``scope``.
+    """Every ACTIVE Initiative card matching ``scope`` and every ``extra`` condition.
 
     ``read_scope`` (authenticated callers) leaves out Initiatives hidden from
     the reader; the public portfolio portal passes none.
@@ -138,6 +142,7 @@ async def load_initiatives(
     q = select(Card).where(Card.type == INITIATIVE_TYPE, Card.status == "ACTIVE")
     if read_scope is not None:
         q = q.where(*read_scope.where(Card, mode="module"))
+    q = q.where(*extra)
     if scope.subtypes:
         q = q.where(Card.subtype.in_(scope.subtypes))
     if scope.approval_statuses:

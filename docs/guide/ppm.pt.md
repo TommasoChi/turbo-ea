@@ -2,14 +2,78 @@
 
 Abra a **Lista principal de projetos** na navegação principal para acompanhar iniciativas, orçamentos, riscos, tarefas e prazos. O módulo reúne relatórios de estado, acompanhamento financeiro e vistas Gantt.
 
+A página inicial tem dois separadores: **Custo de implementação**, o primeiro e aquele em que abre, e **Portfólio**, o painel das iniciativas. Uma ligação para `/ppm` sem separador, ou com um separador desconhecido, abre o Custo de implementação; o painel Portfólio está em `/ppm?tab=portfolio`.
+
 !!! note
     O módulo PML pode ser habilitado ou desabilitado por um administrador nas [Configurações](../admin/settings.md). Quando desabilitado, a navegação e funcionalidades do PML ficam ocultas.
+
+## Custo de implementação {: #build-cost }
+
+![Relatório PML de custo de implementação](../assets/img/pt/107_ppm_custo_implementacao.png)
+
+**Custo de implementação** mostra quanto custa o portfólio de iniciativas, repartido por Provider, e quanto já foi faturado. É o mesmo relatório que a entrada **Custo de implementação** do menu **Relatórios**, que o abre em `/reports/build-cost` (a entrada fica oculta quando o PML está desativado). O relatório **Custos correntes** do mesmo menu abrange apenas Aplicações e Componentes de TI; os dois não coincidem de propósito, porque o Custo de implementação agrupa por iniciativa.
+
+O relatório lista **apenas as iniciativas cujos custos pode ver**, e só as ativas: uma iniciativa arquivada não é contada. Cada iniciativa conta apenas as **suas próprias** linhas. Uma iniciativa principal não soma as iniciativas abaixo dela, e a página indica-o sob os mosaicos. Cada total é a soma das iniciativas listadas no relatório. Se não puder ver os custos de nenhuma iniciativa, o relatório mostra *Não há iniciativas para incluir no relatório.* e não diz nada sobre acessos.
+
+### Barra de ferramentas
+
+- **Todos os cartões** — restringe o relatório às iniciativas que escolher. As iniciativas subordinadas também são incluídas.
+- **Agrupar por** — agrupa as iniciativas da mesma forma que o menu Agrupar por do painel Portfólio. Cada iniciativa fica num só grupo, pelo que nenhum valor é contado duas vezes. Com um grupo definido, o gráfico *Orçamento vs Custo vs Faturado por iniciativa* mostra um grupo de barras por grupo; os outros gráficos e os mosaicos não mudam.
+- **Time Travel** — o ano fiscal, começando com o atual selecionado. Oferece os anos que têm linhas (ver [Anos fiscais](#build-cost-fiscal-years)).
+- **Filtros** — os campos da Iniciativa e os cartões relacionados, como no painel Portfólio, com **Incluir subcartões**. Os tags não são oferecidos. Os filtros são aplicados pelo servidor, pelo que um valor e a lista que ele soma estão sempre de acordo.
+
+Use a barra de título para imprimir o relatório ou guardá-lo como relatório guardado.
+
+### Anos fiscais {: #build-cost-fiscal-years }
+
+Cada linha pertence ao ano em que tem data: uma linha de orçamento ao seu ano fiscal, uma linha de custo à sua data e uma fatura à sua data de faturação. Uma iniciativa conta no ano escolhido quando tem alguma linha nesse ano. Orçamento e custo nunca se misturam entre anos num mesmo valor. Os anos fiscais começam no mês definido em [Definições](../admin/settings.md#fiscal-year-start).
+
+- Os **itens de custo sem data** não pertencem a nenhum ano. O seu total é apresentado numa nota: *Itens de custo sem data: …, fora de qualquer ano fiscal*.
+- **O ano de previsão** (o ano fiscal atual + 1) também é oferecido. Custos e faturas mostram zero nesse ano, e uma nota o indica.
+
+### Restrição por Provider
+
+O filtro **Provider** restringe as linhas, não só as iniciativas. Com um Provider escolhido, o relatório mantém as iniciativas ligadas a ele e conta apenas as linhas desse Provider, pelo que o total mostra *quanto vai para este Provider*. Cada item de custo tem um **Provider efetivo**: o seu próprio Provider ou, na falta dele, o Provider da sua linha de orçamento, que é o Provider principal.
+
+- Uma linha de orçamento conta quando o seu Provider é um dos Providers escolhidos.
+- Uma linha de custo e as suas faturas contam quando o Provider da sua linha de orçamento, ou o seu Provider efetivo, é um dos Providers escolhidos.
+
+Assim, com um Provider **principal** escolhido, contam as suas linhas de orçamento, e também as linhas de custo e faturas desse Provider e dos seus subordinados. Com um Provider **subordinado** escolhido, contam as linhas de custo e faturas desse Provider, mas nenhuma linha de orçamento, porque o orçamento pertence ao Provider principal. Nesse caso, uma nota na página indica-o: o Provider subordinado aparece sem orçamento, e Orçamento utilizado e Iniciativas acima do orçamento aparecem então sem orçamento. Um Provider que não pode ler é apresentado como *Não especificado* e não corresponde a nada. Todos os outros filtros selecionam iniciativas e mantêm todas as suas linhas.
+
+### Mosaicos de KPI
+
+| Mosaico | Significado |
+|------|---------|
+| **Iniciativas** | O número de iniciativas no relatório |
+| **Orçamento atribuído** | Linhas de orçamento do ano |
+| **Custo total atribuído** | Custo real das linhas de custo |
+| **Total faturado** | Faturas datadas do ano |
+| **Orçamento utilizado** | Custo ÷ orçamento, em percentagem. Com um orçamento de 0 mostra *n/d* |
+| **Orçamento restante** | Orçamento − custo |
+| **Por faturar** | Custo − faturado, nunca abaixo de 0 |
+| **Iniciativas acima do orçamento** | Iniciativas cujo custo é superior ao seu orçamento. Com um orçamento de 0, uma iniciativa com qualquer custo conta como acima do orçamento |
+
+Uma segunda linha apresenta uma **estimativa de valor adquirido** para todo o portfólio: **CPI**, **EAC** e **Variância até à conclusão**, com as mesmas fórmulas da aba **Orçamento e custos** de uma iniciativa. Cada mosaico tem um **(i)** com a fórmula, um exemplo resolvido e o número de iniciativas deixadas de fora. O CPI do portfólio é a soma do valor adquirido dividida pela soma do custo, nas iniciativas que têm uma Conclusão (0 % incluído), um custo e um orçamento; o EAC e a variância até à conclusão usam o orçamento dessas mesmas iniciativas. A linha abrange as iniciativas do relatório que têm pelo menos uma linha contada em qualquer ano e usa totais de toda a vida, por isso não segue o ano fiscal. Cada iniciativa conta apenas as suas próprias linhas, por isso o CPI de um programa aqui pode diferir do da sua página. Sem nada para calcular, ou com um CPI de 0, um mosaico mostra *n/d*.
+
+### Gráficos
+
+A vista **Gráficos** tem cinco gráficos. O subtítulo de cada gráfico indica a pergunta a que responde.
+
+- **Para onde vai o custo, por Provider principal** (anel) — o custo total, repartido pelo Provider da linha de orçamento. Um custo sem Provider e um Provider que não pode ler vão para *Não especificado*, pelo que as fatias somam o custo total.
+- **Que Providers recebem o dinheiro** (barras, ordenadas) — o custo total que cada Provider efetivo recebe. São mostrados os seis maiores Providers, e os restantes são agrupados como *Outros*.
+- **Orçamento vs Custo vs Faturado por iniciativa** (barras) — as dez iniciativas com maior custo, com os seus valores de orçamento, custo e faturado lado a lado.
+- **Custo vs faturado** (anel) — a parte faturada e a parte ainda por faturar. A parte por faturar nunca fica abaixo de 0. Quando as faturas excedem o custo, uma nota indica *Faturado em excesso em …* com o valor.
+- **Custo e faturação ao longo do ano fiscal** (linhas) — o custo e as faturas do ano, acumulados por mês.
+
+Clique numa entrada da legenda de um gráfico para ocultar ou mostrar a sua série; os totais seguem as séries apresentadas.
+
+**Notas de crédito.** O custo real de uma linha de custo pode ser negativo. Os mosaicos e as barras usam os valores líquidos. Um anel deixa de fora cada fatia cujo líquido seja zero ou inferior, e uma nota por baixo lista essas fatias com os seus valores. Quando o custo líquido é zero ou inferior, *Custo vs faturado* mostra uma mensagem em vez do anel, porque não há nada com que comparar as faturas.
 
 ## Painel do Portfólio
 
 ![Painel do Portfólio PML](../assets/img/pt/40_ppm_portfolio.png)
 
-O **Painel do Portfólio** é o ponto de entrada principal para o PML. Ele fornece:
+O separador **Portfólio** (`/ppm?tab=portfolio`) é o painel principal do PML. Oferece:
 
 - **Barra de KPIs** — O número de iniciativas, o orçamento total delas (quando os custos lhe são mostrados) e quantas estão No caminho, Em risco e Fora do caminho no cronograma. Os valores acompanham o portfólio: a pesquisa, o subtipo escolhido e a secção **Filtros** restringem-nos às iniciativas que você está consultando
 - O portefólio interno mostra **Plano** e **Real** na mesma escala trimestral. Uma única data aparece como marcador. As datas exatas são visíveis de acordo com as permissões. O portefólio público mostra o plano.
@@ -341,7 +405,7 @@ Aplicam-se duas camadas. A permissão da aplicação abre uma função; a permis
 
 - **Gerir** relatórios de estado, riscos, tarefas e o Gantt exige `ppm.manage` **e** direitos de edição no cartão (`inventory.edit` ou um papel de parte interessada com **card.edit**).
 - Os custos (linhas de orçamento, itens de custo, faturas) escrevem-se com `ppm.manage` **e** direitos de edição de custos no cartão (`costs.edit` ou um papel de parte interessada com **card.edit_costs**), e os custos têm de ser visíveis.
-- Um utilizador sem acesso aos custos (`costs.view`, ou um papel de parte interessada com **card.view_costs**) não vê **nenhum montante** na iniciativa: as linhas, descrições, anos, fornecedores e datas permanecem, enquanto os montantes, totais, subtotais, agregações e valores personalizados calculados ou numéricos são omitidos. O separador **Orçamento e custos** fica oculto, sem mensagem, e o portefólio não mostra valores. O relatório de custos lista apenas as iniciativas cujos custos pode ver.
+- Um utilizador sem acesso aos custos (`costs.view`, ou um papel de parte interessada com **card.view_costs**) não vê **nenhum montante** na iniciativa: as linhas, descrições, anos, fornecedores e datas permanecem, enquanto os montantes, totais, subtotais, agregações e valores personalizados calculados ou numéricos são omitidos. O separador **Orçamento e custos** fica oculto, sem mensagem, e o portefólio não mostra valores. O relatório Custo de implementação lista apenas as iniciativas cujos custos pode ver.
 - As rotas de faturas respondem «não encontrado» (404) a um utilizador sem acesso aos custos.
 - Moderar (editar ou eliminar) os comentários de outras pessoas exige direitos de edição no cartão.
 - Os botões Gerir da iniciativa seguem estes direitos, e o botão **Gerir** dos custos na página do cartão exige `ppm.manage` e direitos de edição de custos: um utilizador que apenas vê os custos não o vê.

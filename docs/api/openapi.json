@@ -14132,6 +14132,250 @@
         "title": "PpmBudgetLineUpdate",
         "type": "object"
       },
+      "PpmBuildCostInitiative": {
+        "properties": {
+          "completion": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completion"
+          },
+          "group_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Id"
+          },
+          "group_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Group Name"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "lifetime_budget": {
+            "title": "Lifetime Budget",
+            "type": "number"
+          },
+          "lifetime_cost": {
+            "title": "Lifetime Cost",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "undated_cost": {
+            "title": "Undated Cost",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "lifetime_budget",
+          "lifetime_cost",
+          "undated_cost"
+        ],
+        "title": "PpmBuildCostInitiative",
+        "type": "object"
+      },
+      "PpmBuildCostOut": {
+        "properties": {
+          "current_fiscal_year": {
+            "title": "Current Fiscal Year",
+            "type": "integer"
+          },
+          "fiscal_year": {
+            "title": "Fiscal Year",
+            "type": "integer"
+          },
+          "fiscal_year_start": {
+            "title": "Fiscal Year Start",
+            "type": "integer"
+          },
+          "initiatives": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PpmBuildCostInitiative"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initiatives"
+          },
+          "narrowed_by_child_provider": {
+            "title": "Narrowed By Child Provider",
+            "type": "boolean"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/PpmBuildCostRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "years": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Years",
+            "type": "array"
+          }
+        },
+        "required": [
+          "fiscal_year",
+          "current_fiscal_year",
+          "fiscal_year_start",
+          "years",
+          "narrowed_by_child_provider",
+          "rows",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "PpmBuildCostOut",
+        "type": "object"
+      },
+      "PpmBuildCostRow": {
+        "properties": {
+          "amount": {
+            "title": "Amount",
+            "type": "number"
+          },
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date"
+          },
+          "fiscal_year": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Fiscal Year"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "initiative_id": {
+            "title": "Initiative Id",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "budget",
+              "cost",
+              "invoice"
+            ],
+            "title": "Kind",
+            "type": "string"
+          },
+          "parent_provider_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Provider Id"
+          },
+          "parent_provider_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent Provider Name"
+          },
+          "provider_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Id"
+          },
+          "provider_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider Name"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "initiative_id",
+          "category",
+          "amount"
+        ],
+        "title": "PpmBuildCostRow",
+        "type": "object"
+      },
       "PpmCostLineCreate": {
         "additionalProperties": false,
         "properties": {
@@ -47789,6 +48033,7 @@
             "required": false,
             "schema": {
               "default": 1,
+              "maximum": 1000000,
               "minimum": 1,
               "title": "Page",
               "type": "integer"
@@ -48564,6 +48809,116 @@
         ]
       }
     },
+    "/api/v1/reports/ppm/build-cost": {
+      "get": {
+        "description": "One row per budget line, cost line and invoice of a fiscal year, for the initiatives\nwhose costs the caller may see; the Provider filter narrows the lines, not only the cards.",
+        "operationId": "build_cost_api_v1_reports_ppm_build_cost_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fiscal_year",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 2200,
+                  "minimum": 1900,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Fiscal Year"
+            }
+          },
+          {
+            "in": "query",
+            "name": "group_by",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "pattern": "^[^\\x00]*$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Group By"
+            }
+          },
+          {
+            "in": "query",
+            "name": "card_filters",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Card Filters"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 1000000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 2000,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PpmBuildCostOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Build Cost",
+        "tags": [
+          "ppm-reports"
+        ]
+      }
+    },
     "/api/v1/reports/ppm/dashboard": {
       "get": {
         "operationId": "ppm_dashboard_api_v1_reports_ppm_dashboard_get",
@@ -48679,6 +49034,92 @@
           }
         },
         "summary": "Ppm Group Options",
+        "tags": [
+          "ppm-reports"
+        ]
+      }
+    },
+    "/api/v1/reports/ppm/initiative-scope": {
+      "get": {
+        "description": "Initiatives the All cards picker offers; no cost filter, the hierarchy stays whole.",
+        "operationId": "initiative_scope_api_v1_reports_ppm_initiative_scope_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "default": "Initiative",
+              "pattern": "^Initiative$",
+              "title": "Type",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 1000000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 1000,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostScopeResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Initiative Scope",
         "tags": [
           "ppm-reports"
         ]

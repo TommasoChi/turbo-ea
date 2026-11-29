@@ -245,7 +245,7 @@ test("tracks invoices through the budget hierarchy, Initiative, portfolio and pr
     for (const date of [actualStart, actualEnd]) {
       await expect(page.getByText(date).filter({ visible: true }).first()).toBeVisible();
     }
-    await gotoApp(page, "/ppm");
+    await gotoApp(page, "/ppm?tab=portfolio");
     const row = page
       .locator("[data-export-row]")
       .filter({ has: page.getByText(name, { exact: true }) });

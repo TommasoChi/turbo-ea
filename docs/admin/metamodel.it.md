@@ -40,7 +40,6 @@ Cliccate su **+ Nuovo tipo** per creare un tipo di card personalizzato. Configur
 | **Colore** | Colore del brand per il tipo (utilizzato nell'inventario, nei report e nei diagrammi) |
 | **Categoria** | Il livello architetturale in cui è raggruppato il tipo: scegliete una categoria esistente o digitate un nuovo nome per crearne una (vedi [Categorie](#categorie-livelli-architetturali)) |
 | **Ha gerarchia** | Se le card di questo tipo possono avere relazioni genitore/figlio |
-| **Consenti loghi personalizzati** | Se gli editor possono caricare un logo per ogni scheda, mostrato al posto dell'icona del tipo (attivo di serie per Applicazione e Componente IT) |
 
 ### Modifica di un tipo
 
@@ -317,7 +316,7 @@ I nomi di elementi e relazioni sono quelli del formato di scambio dell'Open Grou
 
 Le **elementi di costo** sono il catalogo delle righe di costo che le card Applicazione e Componente IT possono avere (vedi la [sezione Costi](../guide/card-details.md#sezione-costi-applicazione-e-componente-it)). Si gestisce in **Admin > Metamodello > Elementi di costo**.
 
-Ogni elemento ha una **chiave** stabile, un'**etichetta** e **traduzioni** facoltative dell'etichetta. Gli elementi vengono **archiviati**, non eliminate: un elemento archiviato non può più essere aggiunta a una card, ma gli importi già inseriti continuano a contare nel TCO e nel [Report dei costi](../guide/reports.md#report-costi).
+Ogni elemento ha una **chiave** stabile, un'**etichetta** e **traduzioni** facoltative dell'etichetta. Gli elementi vengono **archiviati**, non eliminate: un elemento archiviato non può più essere aggiunta a una card, ma gli importi già inseriti continuano a contare nel TCO e in [Costi correnti](../guide/reports.md#cost-report).
 
 Il [modello di importazione Excel](../guide/reports.it.md#import-costs-from-excel) scaricabile usa questo catalogo. Salvare una modifica al catalogo aggiorna il foglio di riferimento per i download successivi. Fino ad allora viene riutilizzato il modello corrente. Il foglio di riferimento contiene le chiavi attive nell'ordine del catalogo, senza dati o importi delle schede.
 

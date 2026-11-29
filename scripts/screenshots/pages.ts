@@ -1452,8 +1452,25 @@ export const DOC_PAGES: PageDef[] = [
 
   // ── PML (Project Master List) ──────────────────────────────────
   {
-    id: "40_ppm_portfolio",
+    // The first PML tab, the default: the Build cost report, Charts view.
+    id: "107_ppm_build_cost",
     route: "/ppm",
+    waitFor: ".echart-container",
+    actions: [{ type: "wait", ms: 800 }],
+    filenames: {
+      en: "107_ppm_build_cost",
+      de: "107_ppm_umsetzungskosten",
+      fr: "107_ppm_cout_realisation",
+      es: "107_ppm_coste_ejecucion",
+      it: "107_ppm_costi_realizzazione",
+      pt: "107_ppm_custo_implementacao",
+      zh: "107_ppm_shishi_chengben",
+      ru: "107_ppm_zatraty_realizacii",
+    },
+  },
+  {
+    id: "40_ppm_portfolio",
+    route: "/ppm?tab=portfolio",
     waitFor: "[data-qlabel]",
     actions: [{ type: "wait", ms: 800 }],
     filenames: {
@@ -1472,7 +1489,7 @@ export const DOC_PAGES: PageDef[] = [
     // Platform, the demo's programs and their projects share a group, so the
     // tree nests; grouped by Organization they mostly sit in different ones.
     id: "101_ppm_portfolio_hierarchy",
-    route: "/ppm?groupBy=Platform&hierarchy=1",
+    route: "/ppm?tab=portfolio&groupBy=Platform&hierarchy=1",
     waitFor: "[data-depth]",
     actions: [{ type: "wait", ms: 800 }],
     filenames: {
@@ -3057,7 +3074,7 @@ export const MARKETING_PAGES: PageDef[] = [
   // PPM
   {
     id: "ppm-portfolio-dashboard",
-    route: "/ppm",
+    route: "/ppm?tab=portfolio",
     waitFor: ".MuiPaper-root",
     actions: [{ type: "wait", ms: 800 }],
     viewport: { width: 1200, height: 800 },

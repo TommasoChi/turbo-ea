@@ -15,7 +15,7 @@ O **Relatório de Portfólio** (**Relatórios → Portfólio de aplicações**) 
 
 Ao lado ficam uma caixa **Pesquisar**, os filtros recolhíveis (**Relacionado por**, **Etiquetas**, **Campos**, **Subtipos de relação**), o seletor de colunas e a alternância **Visualização de gráfico** / **Visualização de tabela**, que lista os mesmos cards numa tabela ordenável.
 
-**Colorir e filtrar por campos sim/não e de seleção múltipla** — Qualquer campo de seleção, de seleção múltipla ou sim/não do tipo de card pode colorir os cards e filtrá-los — aqui, no Portfólio flexível, no Mapa de capacidades (*Colorir aplicações por*), na visão por intervalo de datas do Relatório de ciclo de vida e no menu *Colorir por* de um diagrama. Um campo sim/não aparece como **Sim** e **Não**, um card com vários valores de um campo de seleção múltipla aparece como **Múltiplos**, e uma opção que um administrador deixou sem cor recebe uma cor própria na legenda em vez do cinza de *Não definido*. Os campos sim/não também podem agrupar os cards — aqui, na tabela do Relatório de custos e no [Inventário](inventory.md); um campo de seleção múltipla não, porque um card com dois valores pertenceria a dois grupos.
+**Colorir e filtrar por campos sim/não e de seleção múltipla** — Qualquer campo de seleção, de seleção múltipla ou sim/não do tipo de card pode colorir os cards e filtrá-los — aqui, no Portfólio flexível, no Mapa de capacidades (*Colorir aplicações por*), na visão por intervalo de datas do Relatório de ciclo de vida e no menu *Colorir por* de um diagrama. Um campo sim/não aparece como **Sim** e **Não**, um card com vários valores de um campo de seleção múltipla aparece como **Múltiplos**, e uma opção que um administrador deixou sem cor recebe uma cor própria na legenda em vez do cinza de *Não definido*. Os campos sim/não também podem agrupar os cards — aqui, na tabela de [Custos correntes](#cost-report) e no [Inventário](inventory.md); um campo de seleção múltipla não, porque um card com dois valores pertenceria a dois grupos.
 
 **Filtrar por subtipo** — Quando o tipo de cartão tem subtipos, a linha de filtros **Campos** começa com um filtro **Subtipo**. Escolha um ou mais subtipos, ou *(vazio)* para os cartões que não têm nenhum. O filtro é guardado com o relatório e transportado por **Ver no inventário**.
 
@@ -156,16 +156,16 @@ Alterne para a **Layered Dependency View** usando os botões de modo de visualiz
 
 ![Relações agrupadas por tipo de cartão](../assets/img/pt/13c_dependencias_agregadas.png)
 
-## Relatório de Custos
+## Custos correntes {: #cost-report }
 
-![Relatório de Custos](../assets/img/pt/34_relatorio_custos.png)
+![Custos correntes](../assets/img/pt/34_relatorio_custos.png)
 
-O **Relatório de Custos** fornece análise financeira do seu cenário tecnológico:
+O relatório **Custos correntes** fornece análise financeira do seu cenário tecnológico:
 
 - **Visualização treemap** — Retângulos aninhados dimensionados por custo, com agrupamento opcional (ex.: por organização ou capacidade)
 - **Vista de tabela** — Lista ordenável de cartões com itens de custo e totais
 - **Vista Sankey** — O mesmo relatório desenhado como um fluxo de custos (ver [Vista Sankey](#sankey-view))
-- **Tipo de cartão** — Dois botões de alternância, **Aplicação** e **Componente de TI**. Prima um para construir o relatório em torno desse tipo, ou mantenha os dois premidos para **Aplicação + Componente de TI** (os dois tipos num só gráfico, cada card com o seu próprio custo). Pelo menos um botão fica sempre ativo; por isso, para passar de um tipo para o outro, prima primeiro o outro botão e depois solte o primeiro. Um tipo que não pode ler não é apresentado. As iniciativas deixaram de fazer parte do relatório de custos.
+- **Tipo de cartão** — Dois botões de alternância, **Aplicação** e **Componente de TI**. Prima um para construir o relatório em torno desse tipo, ou mantenha os dois premidos para **Aplicação + Componente de TI** (os dois tipos num só gráfico, cada card com o seu próprio custo). Pelo menos um botão fica sempre ativo; por isso, para passar de um tipo para o outro, prima primeiro o outro botão e depois solte o primeiro. Um tipo que não pode ler não é apresentado. As iniciativas não fazem parte dos Custos correntes: para o custo das iniciativas de todo o portfólio, veja [Custo de implementação](ppm.md#build-cost), no menu Relatórios ao lado.
 - **Tipo de custo** — Escolha o que é somado: **TCO** (o total de todos os itens de custo de cada cartão) ou qualquer item de custo individual do catálogo. Para a opção combinada só são oferecidos os tipos de custo que existem nos dois tipos.
 
 Todas as vistas partilham a mesma barra de ferramentas, os mesmos filtros, o mesmo ano fiscal e o mesmo tipo de custo, pelo que mudar de vista só altera o desenho.
@@ -186,7 +186,7 @@ Todas as vistas partilham a mesma barra de ferramentas, os mesmos filtros, o mes
 
 ### Importar custos do Excel {#import-costs-from-excel}
 
-1. Abra **Importar custos do Excel** na barra do Relatório de Custos e escolha **Transferir modelo Excel**. A folha **Cost Items** lista as chaves e etiquetas disponíveis para novas entradas. Se o catálogo mudou, transfira um modelo atualizado.
+1. Abra **Importar custos do Excel** na barra de Custos correntes e escolha **Transferir modelo Excel**. A folha **Cost Items** lista as chaves e etiquetas disponíveis para novas entradas. Se o catálogo mudou, transfira um modelo atualizado.
 2. Na primeira folha, introduza uma linha por cartão, ano fiscal e item de custo. Em **Card ID**, use o UUID do URL do cartão. O ID copiado da pílula **Card ID** é a referência apresentada. Introduza o ano fiscal com quatro dígitos, a chave **Cost Item** do catálogo e um **Amount** na moeda do espaço de trabalho. Zero é aceite. Deixe **Renewal Date** vazio para limpar a data desse item; omitir a coluna opcional tem o mesmo efeito.
 3. Escolha o livro `.xlsx` e pré-visualize-o. A pré-visualização indica quantas linhas podem ser aplicadas e lista as ignoradas com o número da linha do Excel e o motivo. Se várias linhas tiverem o mesmo cartão, ano e item de custo, são todas ignoradas.
 4. Confirme a importação para aplicar as linhas válidas. O resultado mostra o que foi aplicado e ignorado após validar o catálogo e as permissões. O relatório atualiza totais e gráficos, mantendo os filtros, ano fiscal e vista atuais.
@@ -290,14 +290,14 @@ O botão de ecrã inteiro no treemap e no Sankey faz o gráfico ocupar todo o ec
 
 O **Relatório de Licenciamento** (**Relatórios → Licenciamento**) compara, para cada Aplicação ou Componente de TI, as licenças contratadas com as realmente usadas e assinala um excesso. Requer a permissão `licenses.view`. Os dados são introduzidos na [seção Licenciamento](card-details.md#seção-de-licenças-aplicação-e-componente-de-ti) de cada card ou importados do Excel.
 
-A barra de ferramentas escolhe o **tipo de card** (Aplicação, Componente de TI ou ambos, como no relatório de custos), a **métrica**, o **tipo de licença**, o **agrupamento** e o âmbito dos cards. O seletor **Métrica** oferece **Todas as métricas** e uma entrada por métrica. O seletor **Tipo de licença** acompanha a métrica: sob uma métrica lista os tipos dessa métrica, e sob **Todas as métricas** lista todos os tipos como **Métrica: Tipo**. Cada par é designado *Métrica: Tipo* no relatório. O **ano fiscal** escolhe-se com a mesma linha verde **Time Travel** do relatório de custos, sem o ano Forecast. Quatro mosaicos no topo contam os cards **Conforme**, **Perto do limite**, **Sobrelicenciado** ou **Sem dados reais** no ano selecionado. Clique num mosaico para manter apenas os cards com esse estado (os outros mosaicos ficam atenuados); clique de novo para limpar.
+A barra de ferramentas escolhe o **tipo de card** (Aplicação, Componente de TI ou ambos, como em Custos correntes), a **métrica**, o **tipo de licença**, o **agrupamento** e o âmbito dos cards. O seletor **Métrica** oferece **Todas as métricas** e uma entrada por métrica. O seletor **Tipo de licença** acompanha a métrica: sob uma métrica lista os tipos dessa métrica, e sob **Todas as métricas** lista todos os tipos como **Métrica: Tipo**. Cada par é designado *Métrica: Tipo* no relatório. O **ano fiscal** escolhe-se com a mesma linha verde **Time Travel** de Custos correntes, sem o ano Forecast. Quatro mosaicos no topo contam os cards **Conforme**, **Perto do limite**, **Sobrelicenciado** ou **Sem dados reais** no ano selecionado. Clique num mosaico para manter apenas os cards com esse estado (os outros mosaicos ficam atenuados); clique de novo para limpar.
 
 ### Vistas
 
 | Vista | O que mostra |
 |---|---|
 | **Utilização** | Uma lista com uma linha por card: logótipo, nome e alias à esquerda, estado à direita. O ícone **Abrir** no fim da linha abre o painel lateral do card. Expanda uma linha para ver o que a seção de Licenciamento do card mostra para o ano: uma barra por par, com Licenciado e Real sobrepostos, agrupadas por métrica. **Clique num par** para abrir o seu histórico por baixo da lista; sem card e par escolhidos, não há gráfico na página. |
-| **Tabela** | Uma linha por card com um grupo de colunas por par (licenciado, real e %), uma coluna de estado e totais **por métrica**, nunca entre métricas. O menu **Colunas** adiciona campos do card. Transfira para Excel ou imprima como o relatório de custos. |
+| **Tabela** | Uma linha por card com um grupo de colunas por par (licenciado, real e %), uma coluna de estado e totais **por métrica**, nunca entre métricas. O menu **Colunas** adiciona campos do card. Transfira para Excel ou imprima como Custos correntes. |
 
 **Que cards são linhas.** Com **Todas as métricas**, cada card do tipo de card selecionado dentro do âmbito é uma linha, incluindo um card sem nenhum par no ano, que mostra **Sem dados reais**. Com uma métrica ou um tipo de licença selecionado, só são listados os cards que têm no ano um par dessa seleção. Para um ano diferente do atual, só são listados os cards com licenças guardadas para esse ano. Escolher uma **Plataforma** no seletor **Card** soma as Aplicações e os Componentes de TI ligados a ela, contando cada um uma só vez; as suas linhas não têm estado.
 

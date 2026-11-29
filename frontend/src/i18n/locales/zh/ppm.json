@@ -49,7 +49,7 @@
   "financialForm.unavailable": "不可用",
   "tabs": {
     "portfolio": "组合",
-    "eaDelivery": "EA 交付"
+    "buildCost": "实施成本"
   },
   "title": "项目总表",
   "totalInitiatives": "举措总数",
@@ -377,5 +377,83 @@
   "excludedGroups": "未绘制（净成本为 0 或更低）：{{list}}",
   "seriesCost": "成本",
   "seriesInvoiced": "已开票",
-  "budgetLine": "预算"
+  "budgetLine": "预算",
+  "buildCost": {
+    "title": "实施成本",
+    "toolbar": {
+      "scopeAll": "全部卡片",
+      "scopeCount_one": "{{count}} 张卡片",
+      "scopeCount_other": "{{count}} 张卡片",
+      "scopeDialogTitle": "选择举措",
+      "scopeHelper": "选择要纳入的举措。其下级举措也会一并纳入。",
+      "scopeTooltip": "将报告范围限定为部分举措",
+      "groupBy": "分组方式",
+      "groupByNone": "无"
+    },
+    "loadError": "无法加载实施成本报告。",
+    "scopeLoadError": "无法加载举措列表。",
+    "empty": "没有可报告的举措。",
+    "notes": {
+      "parentOwnLines": "父级举措仅统计其自身的明细行",
+      "undated": "未标注日期的成本项：{{amount}}，不在任何财年之内",
+      "forecast": "预测年度：成本和发票显示为零",
+      "childProvider": "子级 Provider 没有预算：预算行归属其父级 Provider，因此其「已分配预算」显示为 0，「已用预算」和「超出预算的举措」在无预算的情况下显示"
+    },
+    "tiles": {
+      "initiatives": "举措",
+      "initiativesMeaning": "纳入报告",
+      "budget": "已分配预算",
+      "budgetMeaning": "本年度的预算行",
+      "cost": "已分配成本总额",
+      "costMeaning": "成本行的实际成本",
+      "invoiced": "已开票总额",
+      "invoicedMeaning": "本年度开具的发票",
+      "budgetUsed": "已用预算",
+      "budgetUsedMeaning": "成本 ÷ 预算",
+      "remainingBudget": "剩余预算",
+      "remainingBudgetMeaning": "预算 − 成本",
+      "remainingToInvoice": "待开票金额",
+      "remainingToInvoiceMeaning": "成本 − 已开票，不低于 0",
+      "overBudget": "超出预算的举措",
+      "overBudgetMeaning": "成本 > 预算",
+      "notAvailable": "不适用"
+    },
+    "ev": {
+      "cpi": "CPI（估算）",
+      "eac": "EAC（估算）",
+      "vac": "完工偏差（估算）",
+      "cpiHelp": "为所花费用完成了多少工作：高于 1 表示成本低于计划，低于 1 表示成本超支。CPI = 挣值 ÷ 成本，其中挣值 = 完成度 × 预算，按各举措求和。",
+      "eacHelp": "若工作保持目前的成本绩效，最终预计的成本。EAC = 预算 ÷ CPI。",
+      "vacHelp": "期末预计超支：EAC − 预算。正值表示超出预算（与常见挣值符号相反）。",
+      "example": "示例：预算 100,000，成本 60,000，完成度 50%，则挣值为 50,000，CPI 0.83，EAC 120,000，偏差 20,000。",
+      "excluded_one": "已排除 {{count}} 个举措：需要有完成度、预算，且成本大于零。",
+      "excluded_other": "已排除 {{count}} 个举措：每个都需要有完成度、预算，且成本大于零。",
+      "ownLines": "组合只统计各自的明细行，因此这里的 CPI 可能与项目集页面上的不同。",
+      "lifetime": "挣值使用全周期总额，不随财年变化"
+    },
+    "charts": {
+      "other": "其他",
+      "unspecified": "未指定",
+      "budget": "预算",
+      "cost": "成本",
+      "invoiced": "已开票",
+      "leftOut": "已排除（净额为零或为负）：{{items}}",
+      "parentTitle": "成本流向哪里（按父级 Provider）",
+      "parentSubtitle": "已分配成本总额，按预算行的 Provider（父级 Provider）划分",
+      "providersTitle": "哪些 Provider 收到了款项",
+      "providersSubtitle": "每个 Provider 收到的已分配成本总额，扣除贷记单后",
+      "totalShown": "显示总计：{{amount}}",
+      "perInitiativeTitle": "各举措的预算、成本与已开票金额对比",
+      "perGroupTitle": "各分组的预算、成本与已开票金额对比",
+      "perInitiativeSubtitle": "已分配预算、已分配成本总额和已开票总额，按成本取前 10 名",
+      "invoicedTitle": "成本与已开票金额对比",
+      "invoicedSubtitle": "已开票总额与已分配成本总额的对比",
+      "stillToInvoice": "待开票金额",
+      "percentInvoiced": "已开票 {{percent}}",
+      "overInvoiced": "超额开票 {{amount}}",
+      "noNetCost": "目前尚无净成本，因此没有可与发票比较的内容。",
+      "timelineTitle": "财年内的成本与开票情况",
+      "timelineSubtitle": "已分配成本总额与已开票总额，按月累计"
+    }
+  }
 }

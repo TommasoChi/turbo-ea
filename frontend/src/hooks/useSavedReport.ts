@@ -24,6 +24,7 @@ export function useSavedReport(reportType: string) {
   const [savedReport, setSavedReport] = useState<SavedReport | null>(null);
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
   const [loadedConfig, setLoadedConfig] = useState<Record<string, unknown> | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const appliedRef = useRef(false);
   const persistReadyRef = useRef(false);
 
@@ -41,6 +42,7 @@ export function useSavedReport(reportType: string) {
 
   // Fetch URL saved report from backend
   useEffect(() => {
+    setLoadFailed(false);
     if (!savedReportId) {
       setSavedReport(null);
       setLoadedConfig(null);
@@ -56,6 +58,7 @@ export function useSavedReport(reportType: string) {
       .catch(() => {
         setSavedReport(null);
         setLoadedConfig(null);
+        setLoadFailed(true);
       });
   }, [savedReportId]);
 
@@ -130,6 +133,7 @@ export function useSavedReport(reportType: string) {
     saveDialogOpen,
     setSaveDialogOpen,
     loadedConfig,
+    loadFailed,
     consumeConfig,
     resetSavedReport,
     persistConfig,

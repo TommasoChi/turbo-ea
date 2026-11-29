@@ -40,7 +40,6 @@ Cliquez sur **+ Nouveau type** pour créer un type de fiche personnalisé. Confi
 | **Couleur** | Couleur de marque pour le type (utilisée dans l'inventaire, les rapports et les diagrammes) |
 | **Catégorie** | La couche d'architecture sous laquelle le type est regroupé — choisissez une catégorie existante ou saisissez un nouveau nom pour en créer une (voir [Catégories](#categories-couches-darchitecture)) |
 | **À une hiérarchie** | Si les fiches de ce type peuvent avoir des relations parent/enfant |
-| **Autoriser les logos personnalisés** | Si les éditeurs peuvent téléverser un logo par fiche, affiché à la place de l'icône du type (activé par défaut pour Application et Composant informatique) |
 
 ### Modification d'un type
 
@@ -317,7 +316,7 @@ Les noms d'éléments et de relations sont ceux du format d'échange de l'Open G
 
 Les **postes de coûts** forment le catalogue des lignes de coûts que peuvent porter les fiches Application et Composant IT (voir la [section Coûts](../guide/card-details.md#section-coûts-application-et-composant-it)). Vous le gérez sous **Admin > Métamodèle > Postes de coûts**.
 
-Chaque poste a une **clé** stable, un **libellé** et des **traductions** facultatives du libellé. Les postes sont **archivés**, jamais supprimés : un poste archivé ne peut plus être ajouté à une fiche, mais les montants déjà saisis continuent d'être comptés dans le TCO et dans le [rapport des coûts](../guide/reports.md#rapport-coûts).
+Chaque poste a une **clé** stable, un **libellé** et des **traductions** facultatives du libellé. Les postes sont **archivés**, jamais supprimés : un poste archivé ne peut plus être ajouté à une fiche, mais les montants déjà saisis continuent d'être comptés dans le TCO et dans [Coûts courants](../guide/reports.md#cost-report).
 
 Le [modèle d'import Excel](../guide/reports.fr.md#import-costs-from-excel) téléchargeable utilise ce catalogue. Toute modification du catalogue actualise la feuille de référence pour les téléchargements suivants. Le modèle courant est réutilisé jusqu'à ce changement. La feuille de référence contient les clés actives dans l'ordre du catalogue, sans données de fiche ni montants.
 

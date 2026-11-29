@@ -263,7 +263,7 @@ describe("AppLayout — Reports dropdown", () => {
     expect(dividedFrom).toEqual(["Saved Reports", "TurboLens"]);
 
     const selected = Array.from(menu.querySelectorAll(".Mui-selected")).map((el) => el.textContent);
-    expect(selected).toEqual(["paymentsCost"]);
+    expect(selected).toEqual(["paymentsRunning costs"]);
   });
 });
 
@@ -285,7 +285,7 @@ describe("AppLayout — mobile drawer", () => {
     ["/", ["Dashboard"]],
     ["/inventory", ["Inventory"]],
     ["/diagrams/d1", ["Diagrams"]],
-    ["/reports/cost", ["Cost"]],
+    ["/reports/cost", ["Running costs"]],
     ["/admin/surveys/new", ["Surveys"]],
   ])("highlights only the current page's entry at %s", async (path, expected) => {
     const user = userEvent.setup();

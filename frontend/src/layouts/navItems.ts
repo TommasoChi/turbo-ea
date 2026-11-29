@@ -37,13 +37,12 @@ export const NAV_ITEM_DEFS: NavItemDef[] = [
       { labelKey: "reports.lifecycle", icon: "timeline", path: "/reports/lifecycle" },
       { labelKey: "reports.dependencies", icon: "hub", path: "/reports/dependencies" },
       { labelKey: "reports.cost", icon: "payments", path: "/reports/cost" },
+      { labelKey: "reports.buildCost", icon: "request_quote", path: "/reports/build-cost" },
       { labelKey: "reports.licensing", icon: "badge", path: "/reports/licensing" },
       { labelKey: "reports.matrix", icon: "table_chart", path: "/reports/matrix" },
       { labelKey: "reports.dataQuality", icon: "verified", path: "/reports/data-quality" },
       { labelKey: "reports.endOfLife", icon: "update", path: "/reports/eol" },
-      // EA Delivery lives inside /ppm as a tab when PPM is enabled. When PPM
-      // is disabled the nav memo in AppLayout promotes EA Delivery to a
-      // top-level nav item (in PPM's old slot) so the surface stays reachable.
+      // Build cost is a PPM report: AppLayout drops it when PPM is disabled.
       { labelKey: "reports.saved", icon: "bookmarks", path: "/reports/saved" },
     ],
   },

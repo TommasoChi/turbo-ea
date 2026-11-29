@@ -40,7 +40,6 @@ Clique em **+ Novo Tipo** para criar um tipo de card personalizado. Configure:
 | **Cor** | Cor da marca para o tipo (usada no inventário, relatórios e diagramas) |
 | **Categoria** | A camada de arquitetura em que o tipo é agrupado — escolha uma categoria existente ou escreva um novo nome para criar uma (consulte [Categorias](#categorias-camadas-de-arquitetura)) |
 | **Possui Hierarquia** | Se cards deste tipo podem ter relacionamentos pai/filho |
-| **Permitir logótipos personalizados** | Se os editores podem carregar um logótipo por cartão, apresentado em vez do ícone do tipo (ativo de origem para Aplicação e Componente de TI) |
 
 ### Editando um Tipo
 
@@ -317,7 +316,7 @@ Os nomes de elementos e relacionamentos são os do formato de intercâmbio da Op
 
 Os **itens de custo** são o catálogo de linhas de custo que os cards de Aplicação e Componente de TI podem ter (veja a [seção de Custos](../guide/card-details.md#seção-de-custos-aplicação-e-componente-de-ti)). Gerencia-se em **Admin > Metamodelo > Itens de custo**.
 
-Cada item tem uma **chave** estável, um **rótulo** e **traduções** opcionais do rótulo. Os itens são **arquivados**, não eliminados: um item arquivado já não pode ser adicionado a um card, mas os montantes já introduzidos continuam a contar no TCO e no [Relatório de custos](../guide/reports.md#relatório-de-custos).
+Cada item tem uma **chave** estável, um **rótulo** e **traduções** opcionais do rótulo. Os itens são **arquivados**, não eliminados: um item arquivado já não pode ser adicionado a um card, mas os montantes já introduzidos continuam a contar no TCO e em [Custos correntes](../guide/reports.md#cost-report).
 
 O [modelo de importação Excel](../guide/reports.pt.md#import-costs-from-excel) transferível utiliza este catálogo. Guardar uma alteração ao catálogo atualiza a folha de referência para transferências posteriores. Até lá, o modelo atual é reutilizado. A folha de referência contém as chaves ativas pela ordem do catálogo e não inclui dados nem montantes dos cartões.
 

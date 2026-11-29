@@ -28,13 +28,23 @@ def test_migration_and_old_bundle_agree(role, stored):
     assert with_legacy_license_grant(role, stored) == (stored if planned is None else planned)
 
 
-def test_defaults_match_existing_role_migration():
+@pytest.mark.parametrize(
+    "role",
+    [
+        "responsible",
+        "observer",
+        "processOwner",
+        "technicalApplicationOwner",
+        "businessApplicationOwner",
+        "itProjectManager",
+    ],
+)
+def test_defaults_match_existing_role_migration(role):
     assert migration.down_revision == "195"
-    for role, permissions in DEFAULT_CARD_PERMISSIONS_BY_ROLE.items():
-        if role == "costController":  # the role post-dates migration 196
-            continue
-        old = {key: value for key, value in permissions.items() if key != "card.view_licenses"}
-        assert migration.plan_permissions(role, old) == permissions
+    # These six roles existed when revision 196 ran; later defaults are independent.
+    permissions = DEFAULT_CARD_PERMISSIONS_BY_ROLE[role]
+    old = {key: value for key, value in permissions.items() if key != "card.view_licenses"}
+    assert migration.plan_permissions(role, old) == permissions
 
 
 def test_observer_and_downgrade():

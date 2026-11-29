@@ -40,7 +40,6 @@ Haga clic en **+ Nuevo Tipo** para crear un tipo de ficha personalizado. Configu
 | **Color** | Color de marca para el tipo (usado en inventario, informes y diagramas) |
 | **Categoría** | La capa de arquitectura en la que se agrupa el tipo: elija una categoría existente o escriba un nombre nuevo para crearla (consulte [Categorías](#categorias-capas-de-arquitectura)) |
 | **Tiene Jerarquía** | Si las fichas de este tipo pueden tener relaciones padre/hijo |
-| **Permitir logotipos personalizados** | Si los editores pueden subir un logotipo por tarjeta, que se muestra en lugar del icono del tipo (activado de origen para Aplicación y Componente de TI) |
 
 ### Editar un Tipo
 
@@ -317,7 +316,7 @@ Los nombres de elementos y relaciones son los del formato de intercambio de Open
 
 Las **partidas de coste** son el catálogo de líneas de coste que pueden llevar las fichas de Aplicación y Componente de TI (véase la [sección de Costes](../guide/card-details.md#sección-de-costes-aplicación-y-componente-de-ti)). Se gestiona en **Admin > Metamodelo > Partidas de coste**.
 
-Cada partida tiene una **clave** estable, una **etiqueta** y **traducciones** opcionales de la etiqueta. Las partidas se **archivan**, no se eliminan: una partida archivada ya no se puede añadir a una ficha, pero los importes ya introducidos siguen contando en el TCO y en el [Informe de costes](../guide/reports.md#informe-de-costos).
+Cada partida tiene una **clave** estable, una **etiqueta** y **traducciones** opcionales de la etiqueta. Las partidas se **archivan**, no se eliminan: una partida archivada ya no se puede añadir a una ficha, pero los importes ya introducidos siguen contando en el TCO y en [Costos recurrentes](../guide/reports.md#cost-report).
 
 La [plantilla de importación de Excel](../guide/reports.es.md#import-costs-from-excel) descargable usa este catálogo. Guardar un cambio del catálogo actualiza la hoja de referencia para las descargas posteriores. Hasta entonces se reutiliza la plantilla actual. La hoja de referencia contiene las claves activas en el orden del catálogo y no incluye datos de tarjetas ni importes.
 

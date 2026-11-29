@@ -52,6 +52,8 @@ export interface ReportShellProps<V extends string = "chart" | "table"> {
   extraViews?: { value: V; icon: string; label: string }[];
   /** Called when user clicks "Save Report" — parent should open SaveReportDialog */
   onSaveReport?: () => void;
+  /** The report is not final yet (a thumbnail would capture the wrong figures). */
+  saveDisabled?: boolean;
   /** If viewing a saved report, show banner with name and reset option */
   savedReportName?: string;
   onResetSavedReport?: () => void;
@@ -111,6 +113,7 @@ export default function ReportShell<V extends string = "chart" | "table">({
   chartViewLabel,
   extraViews = [],
   onSaveReport,
+  saveDisabled = false,
   savedReportName,
   onResetSavedReport,
   onReset,
@@ -285,9 +288,16 @@ export default function ReportShell<V extends string = "chart" | "table">({
 
           {onSaveReport && (
             <Tooltip title={t("shell.saveReport")}>
-              <IconButton size="small" onClick={onSaveReport}>
-                <MaterialSymbol icon="bookmark_add" size={20} />
-              </IconButton>
+              <span>
+                <IconButton
+                  size="small"
+                  aria-label={t("shell.saveReport")}
+                  onClick={onSaveReport}
+                  disabled={saveDisabled}
+                >
+                  <MaterialSymbol icon="bookmark_add" size={20} />
+                </IconButton>
+              </span>
             </Tooltip>
           )}
 

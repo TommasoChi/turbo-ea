@@ -1,7 +1,12 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/api/client";
-import { useCostReportScope } from "./useCostReportScope";
+import {
+  COST_SCOPE_SOURCE,
+  INITIATIVE_SCOPE_SOURCE,
+  initiativeScopeSource,
+  useCostReportScope,
+} from "./useCostReportScope";
 
 vi.mock("@/api/client", () => ({ api: { get: vi.fn() } }));
 
@@ -66,6 +71,47 @@ describe("useCostReportScope", () => {
     expect(result.current.closure).toEqual(new Set(["it"]));
     act(() => result.current.clear());
     expect(result.current.scopeIds).toEqual([]);
+  });
+
+  it("loads the initiative source with its own url and type", async () => {
+    const { result } = renderHook(() =>
+      useCostReportScope(["Initiative"], INITIATIVE_SCOPE_SOURCE),
+    );
+    act(() => result.current.restore(["app"]));
+    await waitFor(() =>
+      expect(api.get).toHaveBeenCalledWith(
+        "/reports/ppm/initiative-scope?type=Initiative&page=1&page_size=1000",
+        { signal: expect.any(AbortSignal) },
+      ),
+    );
+    expect(api.get).toHaveBeenCalledTimes(1);
+  });
+
+  it("reloads from the new source when the source changes", async () => {
+    const { result, rerender } = renderHook(
+      ({ source }) => useCostReportScope(["Application", "Initiative"], source),
+      { initialProps: { source: COST_SCOPE_SOURCE } },
+    );
+    act(() => result.current.restore(["app"]));
+    await waitFor(() =>
+      expect(api.get).toHaveBeenCalledWith(
+        "/reports/cost-scope?type=Application%2CITComponent&page=1&page_size=1000",
+        expect.anything(),
+      ),
+    );
+    rerender({ source: INITIATIVE_SCOPE_SOURCE });
+    await waitFor(() =>
+      expect(api.get).toHaveBeenCalledWith(
+        "/reports/ppm/initiative-scope?type=Initiative&page=1&page_size=1000",
+        expect.anything(),
+      ),
+    );
+    expect(api.get).toHaveBeenCalledTimes(2);
+  });
+
+  it("builds a search source on the given url", async () => {
+    await initiativeScopeSource(new URLSearchParams({ search: "x" }));
+    expect(api.get).toHaveBeenCalledWith("/reports/ppm/initiative-scope?search=x");
   });
 
   it("restores a single root when both types are active", async () => {

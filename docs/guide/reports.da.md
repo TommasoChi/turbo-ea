@@ -15,7 +15,7 @@ Turbo EA indeholder et kraftfuldt **visuelt rapporteringsmodul**, der gør det m
 
 Ved siden af dem finder du et **Søg**-felt, de sammenfoldelige filtre (**Relateret via**, **Tags**, **Felter**, **Relationsundertyper**), kolonnevælgeren og skiftet mellem **Diagramvisning** / **Tabelvisning**, der viser de samme kort i en sorterbar tabel.
 
-**Farvning og filtrering efter ja/nej- og multi-select-felter** — Ethvert select-, multi-select- og ja/nej-felt på korttypen kan farve kortene og filtrere dem — her, i den fleksible portefølje, på kapabilitetskortet (*Farvelæg apps efter*), i livscyklusrapportens datointervalvisning og i et diagrams *Farvelæg efter*-menu. Et ja/nej-felt vises som **Ja** og **Nej**, et kort med flere værdier i et multi-select-felt vises som **Flere**, og en mulighed, som en administrator har ladet være uden farve, får sin egen farve i forklaringen i stedet for gråtonen for *Ikke angivet*. Ja/nej-felter kan også gruppere kortene — her, i tabellen i omkostningsrapporten og i [inventaret](inventory.md); et multi-select-felt kan ikke, fordi et kort med to værdier ville høre til to grupper.
+**Farvning og filtrering efter ja/nej- og multi-select-felter** — Ethvert select-, multi-select- og ja/nej-felt på korttypen kan farve kortene og filtrere dem — her, i den fleksible portefølje, på kapabilitetskortet (*Farvelæg apps efter*), i livscyklusrapportens datointervalvisning og i et diagrams *Farvelæg efter*-menu. Et ja/nej-felt vises som **Ja** og **Nej**, et kort med flere værdier i et multi-select-felt vises som **Flere**, og en mulighed, som en administrator har ladet være uden farve, får sin egen farve i forklaringen i stedet for gråtonen for *Ikke angivet*. Ja/nej-felter kan også gruppere kortene — her, i tabellen i [Løbende omkostninger](#cost-report) og i [inventaret](inventory.md); et multi-select-felt kan ikke, fordi et kort med to værdier ville høre til to grupper.
 
 **Filtrering efter undertype** — Når korttypen har undertyper, begynder filterrækken **Felter** med et filter **Undertype**. Vælg en eller flere undertyper, eller *(tom)* for de kort, der ikke har nogen. Filteret gemmes sammen med rapporten og tages med af **Vis i lageret**.
 
@@ -156,16 +156,16 @@ Skift til **lagdelt afhængighedsvisning** ved hjælp af view-mode-knapperne i v
 
 ![Relationer samlet efter korttype](../assets/img/da/13c_dependencies_aggregate.png)
 
-## Omkostningsrapport
+## Løbende omkostninger {: #cost-report }
 
-![Omkostningsrapport](../assets/img/da/34_report_cost.png)
+![Løbende omkostninger](../assets/img/da/34_report_cost.png)
 
-**Omkostningsrapporten** giver finansiel analyse af dit teknologilandskab:
+Rapporten **Løbende omkostninger** giver finansiel analyse af dit teknologilandskab:
 
 - **Treemap-visning** — Indlejrede rektangler størrelses-justeret efter omkostning, med valgfri gruppering (f.eks. efter organisation eller kompetence)
 - **Tabelvisning** — Sorterbar liste over kort med omkostningsposter og totaler
 - **Sankey-visning** — Den samme rapport tegnet som et omkostningsflow (se [Sankey-visning](#sankey-view))
-- **Korttype** — To skifteknapper, **Application** og **IT Component**. Tryk på én for at bygge rapporten omkring den type, eller hold begge trykket ind for **Application + IT Component** (begge typer i ét diagram, hvert kort med sin egen omkostning). Mindst én knap forbliver altid aktiv, så for at skifte fra én type til den anden skal du først trykke på den anden knap og derefter slippe den første. En type, du ikke må læse, tilbydes ikke. Initiativer er ikke længere en del af omkostningsrapporten.
+- **Korttype** — To skifteknapper, **Application** og **IT Component**. Tryk på én for at bygge rapporten omkring den type, eller hold begge trykket ind for **Application + IT Component** (begge typer i ét diagram, hvert kort med sin egen omkostning). Mindst én knap forbliver altid aktiv, så for at skifte fra én type til den anden skal du først trykke på den anden knap og derefter slippe den første. En type, du ikke må læse, tilbydes ikke. Initiativer er en del af Løbende omkostninger: omkostningerne for initiativer på tværs af porteføljen finder du under [Realiseringsomkostninger](ppm.md#build-cost), i menuen Rapporter ved siden af.
 - **Omkostningstype** — Vælg hvad der summeres: **TCO** (summen af alle omkostningsposter på hvert kort) eller en enkelt omkostningspost fra kataloget. For den kombinerede mulighed tilbydes kun de omkostningstyper, der findes i begge typer.
 
 Alle visninger deler samme værktøjslinje, filtre, regnskabsår og omkostningstype, så et skift af visning ændrer kun tegningen.
@@ -186,7 +186,7 @@ Alle visninger deler samme værktøjslinje, filtre, regnskabsår og omkostningst
 
 ### Importér omkostninger fra Excel {#import-costs-from-excel}
 
-1. Åbn **Importér omkostninger fra Excel** i omkostningsrapportens værktøjslinje, og vælg **Download Excel-skabelon**. Arket **Cost Items** viser de aktuelle nøgler og etiketter til nye poster. Download en ny skabelon, hvis kataloget er ændret.
+1. Åbn **Importér omkostninger fra Excel** i værktøjslinjen i Løbende omkostninger, og vælg **Download Excel-skabelon**. Arket **Cost Items** viser de aktuelle nøgler og etiketter til nye poster. Download en ny skabelon, hvis kataloget er ændret.
 2. Indtast én række pr. kort, regnskabsår og omkostningspost i det første ark. Brug kortets UUID fra URL'en som **Card ID**. ID'et kopieret fra **Card ID**-pillen er kortets visningsreference. Angiv regnskabsåret med fire cifre, katalogets **Cost Item**-nøgle og et **Amount** i arbejdsområdets valuta. Nul accepteres. Lad **Renewal Date** være tom for at rydde datoen for posten. Hvis den valgfrie kolonne udelades, sker det samme.
 3. Vælg `.xlsx`-projektmappen, og få vist en forhåndsvisning. Den viser antallet af rækker, der kan anvendes, og viser oversprungne rækker med Excel-rækkenummer og årsag. Hvis flere rækker har samme kort, år og omkostningspost, springes alle over.
 4. Bekræft importen for at anvende gyldige rækker. Resultatet viser anvendte og oversprungne rækker efter validering mod det aktuelle katalog og tilladelser. Rapporten opdaterer totaler og diagrammer og bevarer aktuelle filtre, regnskabsår og visning.
@@ -290,14 +290,14 @@ Fuldskærmsknappen på treemap'et og Sankey får diagrammet til at fylde hele sk
 
 **Licensrapporten** (**Rapporter → Licensering**) sammenligner for hver applikation eller IT-komponent de licenser, der er under kontrakt, med dem, der reelt bruges, og markerer en overskridelse. Den kræver tilladelsen `licenses.view`. Dataene indtastes i [licenssektionen](card-details.md#licenssektion-applikation-og-it-komponent) på hvert kort eller importeres fra Excel.
 
-Værktøjslinjen vælger **korttype** (Applikation, IT-komponent eller begge, som i omkostningsrapporten), **måling**, **licenstype**, **gruppering** og kortomfang. Vælgeren **Måling** tilbyder **Alle målinger** og én post pr. måling. Vælgeren **Licenstype** følger målingen: under en måling viser den målingens typer, og under **Alle målinger** viser den alle typer som **Måling: Type**. Hvert par hedder *Måling: Type* i rapporten. **Regnskabsåret** vælges med den samme grønne **Time Travel**-række som i omkostningsrapporten, uden Forecast-året. Fire felter øverst tæller de kort, der er **Kompatibel**, **Tæt på grænsen**, **Overlicenseret** eller har **Ingen faktiske data** i det valgte år. Klik på et felt for kun at beholde kortene med den status (de andre felter nedtones); klik igen for at fjerne filteret.
+Værktøjslinjen vælger **korttype** (Applikation, IT-komponent eller begge, som i Løbende omkostninger), **måling**, **licenstype**, **gruppering** og kortomfang. Vælgeren **Måling** tilbyder **Alle målinger** og én post pr. måling. Vælgeren **Licenstype** følger målingen: under en måling viser den målingens typer, og under **Alle målinger** viser den alle typer som **Måling: Type**. Hvert par hedder *Måling: Type* i rapporten. **Regnskabsåret** vælges med den samme grønne **Time Travel**-række som i Løbende omkostninger, uden Forecast-året. Fire felter øverst tæller de kort, der er **Kompatibel**, **Tæt på grænsen**, **Overlicenseret** eller har **Ingen faktiske data** i det valgte år. Klik på et felt for kun at beholde kortene med den status (de andre felter nedtones); klik igen for at fjerne filteret.
 
 ### Visninger
 
 | Visning | Hvad den viser |
 |---|---|
 | **Udnyttelse** | En liste med én række pr. kort: dets logo, navn og alias til venstre og dets status til højre. Ikonet **Åbn** i enden af rækken åbner kortets sidepanel. Udvid en række for at se, hvad kortets licenssektion viser for året: én søjle pr. par, med Licenseret og Faktisk lagt over hinanden, grupperet efter måling. **Klik på et par** for at åbne dets historik under listen; uden valgt kort og par er der intet diagram på siden. |
-| **Tabel** | Én række pr. kort med en kolonnegruppe pr. par (licenseret, faktisk og %), en statuskolonne og totaler **pr. måling**, aldrig på tværs af målinger. Menuen **Kolonner** tilføjer kortfelter. Download til Excel eller udskriv som omkostningsrapporten. |
+| **Tabel** | Én række pr. kort med en kolonnegruppe pr. par (licenseret, faktisk og %), en statuskolonne og totaler **pr. måling**, aldrig på tværs af målinger. Menuen **Kolonner** tilføjer kortfelter. Download til Excel eller udskriv som Løbende omkostninger. |
 
 **Hvilke kort der bliver til rækker.** Med **Alle målinger** er hvert kort af den valgte korttype inden for omfanget en række, også et kort uden par i året, som viser **Ingen faktiske data**. Med en måling eller licenstype valgt vises kun de kort, der har et par af det valg i året. For et andet år end det aktuelle vises kun kort med licenser gemt for det år. Hvis du vælger en **Platform** i vælgeren **Kort**, summeres de applikationer og IT-komponenter, der er knyttet til den, hver talt én gang; dens rækker har ingen status.
 

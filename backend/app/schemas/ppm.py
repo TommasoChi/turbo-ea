@@ -659,3 +659,46 @@ class PpmGroupOption(BaseModel):
     translations: dict = {}
     icon: str | None = None
     color: str | None = None
+
+
+# --- Build cost report ---
+
+BuildCostKind = Literal["budget", "cost", "invoice"]
+
+
+class PpmBuildCostRow(BaseModel):
+    id: str
+    kind: BuildCostKind
+    initiative_id: str
+    category: str
+    amount: float
+    fiscal_year: int | None = None
+    date: date_type | None = None
+    parent_provider_id: str | None = None
+    parent_provider_name: str | None = None
+    provider_id: str | None = None
+    provider_name: str | None = None
+
+
+class PpmBuildCostInitiative(BaseModel):
+    id: str
+    name: str
+    group_id: str | None = None
+    group_name: str | None = None
+    lifetime_budget: float
+    lifetime_cost: float
+    undated_cost: float
+    completion: float | None = None
+
+
+class PpmBuildCostOut(BaseModel):
+    fiscal_year: int
+    current_fiscal_year: int
+    fiscal_year_start: int
+    years: list[int]
+    narrowed_by_child_provider: bool
+    initiatives: list[PpmBuildCostInitiative] | None = None
+    rows: list[PpmBuildCostRow]
+    total: int
+    page: int
+    page_size: int

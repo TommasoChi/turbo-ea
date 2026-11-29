@@ -2,14 +2,78 @@
 
 Open **Project Master List** from the main navigation to track Initiative cards, budgets, risks, tasks and timelines. The module combines status reports, financial tracking and Gantt views.
 
+The home page has two tabs: **Build cost**, the first and the one it opens on, and **Portfolio**, the board of initiatives. A link to `/ppm` with no tab, or with a tab it does not know, opens Build cost; the Portfolio board is at `/ppm?tab=portfolio`.
+
 !!! note
     The PML module can be enabled or disabled by an administrator in [Settings](../admin/settings.md). When disabled, PML navigation and features are hidden.
+
+## Build cost
+
+![PML Build cost report](../assets/img/en/107_ppm_build_cost.png)
+
+**Build cost** shows what the initiative portfolio costs, split by Provider, and how much of it has been invoiced. It is the same report as the **Build cost** entry in the **Reports** menu, which opens it at `/reports/build-cost` (the entry is hidden when PML is off). The **Running costs** report in the same menu covers Applications and IT Components only; the two do not match on purpose, because Build cost groups by initiative.
+
+The report lists **only the initiatives whose costs you can see**, and only active ones: an archived initiative is not counted. Each initiative counts its **own** lines only. A parent initiative does not add up the initiatives beneath it, and the page says so under the tiles. Every total is the sum of the initiatives the report lists. If you can see no initiative's costs, the report shows *No initiatives to report on.* and says nothing about access.
+
+### Toolbar
+
+- **All cards** — narrows the report to the initiatives you pick. Their child initiatives are included too.
+- **Group by** — groups the initiatives in the same way as the Group by menu of the Portfolio board. Each initiative sits in one group, so no amount is counted twice. With a group set, the *Budget vs Cost vs Invoiced per initiative* chart shows one bar group per group; the other charts and the tiles do not change.
+- **Time Travel** — the fiscal year, with the current one selected at first. It offers the years that have lines (see [Fiscal years](#build-cost-fiscal-years)).
+- **Filters** — the Initiative's fields and related cards, as on the Portfolio board, with **Include sub-cards**. Tags are not offered. The filters are applied by the server, so a figure and the list it adds up always agree.
+
+Use the title bar to print the report or save it as a saved report.
+
+### Fiscal years {: #build-cost-fiscal-years }
+
+Each line belongs to the year it is dated in: a budget line to its fiscal year, a cost line to its date and an invoice to its invoice date. An initiative counts in the chosen year when it has any line in that year. Budget and cost are never mixed across years in one figure. Fiscal years start in the month set in [Settings](../admin/settings.md#fiscal-year-start).
+
+- **Undated cost items** belong to no year. Their total is shown in a note, *Undated cost items: …, outside every fiscal year*.
+- **The forecast year** (the current fiscal year + 1) is offered too. Cost and invoices show zero there, and a note says so.
+
+### Provider narrowing
+
+The **Provider** filter narrows the lines, not only the initiatives. With a Provider picked, the report keeps the initiatives linked to it and counts only that Provider's lines, so the total reads *how much goes to this Provider*. Each cost item has an **effective Provider**: its own Provider, or else the Provider of its budget line, which is the parent Provider.
+
+- A budget line counts when its Provider is one of the picked Providers.
+- A cost line and its invoices count when the Provider of their budget line, or their effective Provider, is one of the picked Providers.
+
+So with a **parent** Provider picked, its budget lines count, and so do the cost lines and invoices of that Provider and of its children. With a **child** Provider picked, the cost lines and invoices of that Provider count, but no budget line does, because budget is held by the parent Provider. In that case a note on the page says so: the child Provider reads with no budget, and Budget used and Initiatives over budget then read with no budget. A Provider you cannot read is shown as *Unspecified* and matches nothing. Every other filter selects initiatives and keeps all of their lines.
+
+### KPI tiles
+
+| Tile | Meaning |
+|------|---------|
+| **Initiatives** | The number of initiatives in the report |
+| **Budget allocated** | Budget lines of the year |
+| **Total cost allocated** | Actual cost of the cost lines |
+| **Total invoiced** | Invoices dated in the year |
+| **Budget used** | Cost ÷ budget, as a percentage. With a budget of 0 it reads *n/a* |
+| **Remaining budget** | Budget − cost |
+| **Remaining to invoice** | Cost − invoiced, never below 0 |
+| **Initiatives over budget** | Initiatives whose cost is greater than their budget. With a budget of 0, an initiative with any cost counts as over budget |
+
+A second row gives an **earned value estimate** for the whole portfolio: **CPI**, **EAC** and **Variance at completion**, with the same formulas as an initiative's Budget & Costs tab. Each tile has an **(i)** with the formula, a worked example and the number of initiatives left out. The portfolio CPI is the sum of earned value divided by the sum of cost, over the initiatives that have a Completion (0% included), a cost and a budget; EAC and Variance at completion use the budget of those same initiatives. The row covers the initiatives in the report that have at least one counted line in any year, and uses lifetime totals, so it does not follow the fiscal year. Each initiative counts its own lines only, so a programme's CPI here can differ from the one on its page. With nothing to compute, or a CPI of 0, a tile reads *n/a*.
+
+### Charts
+
+The **Charts** view has five charts. Each chart's subtitle names the question it answers.
+
+- **Where does the cost go, by parent Provider** (donut) — the total cost, split by the Provider of the budget line. A cost with no Provider, and a Provider you cannot read, go to *Unspecified*, so the slices add up to the total cost.
+- **Which Providers receive the money** (bars, sorted) — the total cost each effective Provider receives. The six largest Providers are shown, and the rest are grouped as *Other*.
+- **Budget vs Cost vs Invoiced per initiative** (bars) — the ten initiatives with the highest cost, with their budget, cost and invoiced amounts side by side.
+- **Cost vs invoiced** (donut) — the invoiced part and the part still to invoice. The part still to invoice is never below 0. When the invoices exceed the cost, a note says *Over-invoiced by …* with the amount.
+- **Cost and invoicing over the fiscal year** (lines) — the cost and the invoices of the year, cumulative by month.
+
+Click an entry in a chart's legend to hide or show its series; the totals follow the series that are shown.
+
+**Credit notes.** A cost line's actual cost may be negative. The tiles and bars use the net amounts. A donut leaves out every slice whose net is zero or below, and a note under it lists those slices with their amounts. When the net cost is zero or below, *Cost vs invoiced* shows a message instead of the donut, because there is nothing to compare the invoices with.
 
 ## Portfolio Dashboard
 
 ![PML Portfolio Dashboard](../assets/img/en/40_ppm_portfolio.png)
 
-The **Portfolio Dashboard** is the main entry point for PML. It provides:
+The **Portfolio** tab (`/ppm?tab=portfolio`) is the main board of PML. It provides:
 
 - **KPI Bar** — The number of initiatives, their total budget (where costs are shown to you) and how many are On Track, At Risk and Off Track on schedule. The figures follow the board: the search, the subtype pick and the **Filters** section narrow them to the initiatives you are looking at
 - **Gantt Overview** — Quarterly **Plan** and **Actual** tracks with exact dates and health indicators. A single date appears as a marker. The public portfolio shows the **Plan** track.
@@ -349,7 +413,7 @@ Two layers apply. The application permission opens a function; the card permissi
 
 - **Manage** on status reports, risks, tasks and the Gantt needs `ppm.manage` **and** edit rights on the card (`inventory.edit` or a stakeholder role with **card.edit**).
 - Costs (budget lines, cost items, invoices) are written with `ppm.manage` **and** cost edit rights on the card (`costs.edit` or a stakeholder role with **card.edit_costs**), and the costs must be viewable.
-- A user without cost access (`costs.view`, or a stakeholder role with **card.view_costs**) sees **no amounts** on the initiative: rows, descriptions, years, Providers and dates stay, while amounts, totals, subtotals, roll-ups and calculated or numeric custom values are left out. The **Budget & Costs** tab is hidden, without a message, and the portfolio shows no figures. The Cost Report lists only initiatives whose costs you can see.
+- A user without cost access (`costs.view`, or a stakeholder role with **card.view_costs**) sees **no amounts** on the initiative: rows, descriptions, years, Providers and dates stay, while amounts, totals, subtotals, roll-ups and calculated or numeric custom values are left out. The **Budget & Costs** tab is hidden, without a message, and the portfolio shows no figures. The Build cost report lists only initiatives whose costs you can see.
 - The invoice routes answer "not found" (404) to a user without cost access.
 - Moderating (editing or deleting) other people's comments needs edit rights on the card.
 - The Manage buttons on the initiative follow these rights, and the cost **Manage** button on the card page needs `ppm.manage` and cost edit rights: a user who only views costs does not see it.

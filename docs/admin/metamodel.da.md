@@ -316,7 +316,7 @@ Element- og relationsnavnene er dem fra Open Groups udvekslingsformat. Standardv
 
 **Omkostningsposter** er kataloget over omkostningslinjer, som kort af typen Applikation og IT-komponent kan have (se [omkostningssektionen](../guide/card-details.md#omkostningssektion-applikation-og-it-komponent)). Det administreres under **Admin > Metamodel > Omkostningsposter**.
 
-Hver post har en fast **nøgle**, en **etiket** og valgfri **oversættelser** af etiketten. Poster **arkiveres**, de slettes ikke: en arkiveret post kan ikke længere føjes til et kort, men beløb, der allerede er indtastet, tæller stadig med i TCO og i [omkostningsrapporten](../guide/reports.md#omkostningsrapport).
+Hver post har en fast **nøgle**, en **etiket** og valgfri **oversættelser** af etiketten. Poster **arkiveres**, de slettes ikke: en arkiveret post kan ikke længere føjes til et kort, men beløb, der allerede er indtastet, tæller stadig med i TCO og i [Løbende omkostninger](../guide/reports.md#cost-report).
 
 Den downloadbare [Excel-importskabelon](../guide/reports.da.md#import-costs-from-excel) bruger dette katalog. Når en katalogændring gemmes, opdateres referencearket til efterfølgende downloads. Den aktuelle skabelon genbruges, indtil kataloget ændres. Referencearket indeholder aktive nøgler i katalogrækkefølge, men ingen kortdata eller beløb.
 

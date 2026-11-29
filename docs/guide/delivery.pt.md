@@ -2,7 +2,7 @@
 
 O módulo de **Entregas de EA** gerencia **iniciativas de arquitetura e seus artefatos** — diagramas, Statements of Architecture Work (SoAW) e Architecture Decision Records (ADR). Ele fornece uma visão única de todos os projetos de arquitetura em andamento e seus entregáveis.
 
-Quando o PML está habilitado — a configuração típica — Entregas de EA vive **dentro do módulo PML**: abra **PML** na navegação superior e mude para a aba **EA Delivery** (`/ppm?tab=ea-delivery`). Quando o PML está desabilitado, **EA Delivery** aparece no menu **IT Governance** com o nome **EA Governance** (apontando para `/reports/ea-delivery`); se o GRC estiver desativado, ou se o seu papel não puder abrir IT Governance, aparece em vez disso como um item de nível superior **Entrega EA**. A URL legada `/ea-delivery` continua funcionando como redirecionamento em ambos os casos, para que os favoritos existentes ainda resolvam.
+O EA Delivery está no menu **IT Governance**, como o subseparador **EA Governance**, e diretamente em `/reports/ea-delivery`. Quando o PML está desabilitado e o IT Governance não está aberto ao seu papel (ou o GRC está desligado), o **EA Delivery** aparece como item de topo na navegação. O URL antigo `/ea-delivery` continua a redirecionar nos dois casos, por isso os favoritos existentes continuam a funcionar.
 
 ![Gestão de Entregas de EA](../assets/img/pt/17_entrega_ea.png)
 
