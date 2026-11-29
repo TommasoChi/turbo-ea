@@ -1,8 +1,9 @@
 """Admin review and activation contracts for Organization visibility cones."""
 
+from typing import Self
 from uuid import UUID
 
-from pydantic import BaseModel, StrictBool
+from pydantic import BaseModel, ConfigDict, StrictBool, model_validator
 
 
 class OrganizationConeSettingsUpdate(BaseModel):
@@ -17,6 +18,20 @@ class OrganizationConeSettingsResponse(BaseModel):
 class OrganizationConeRootResponse(BaseModel):
     id: UUID
     name: str
+    confirmed: bool
+
+
+class OrganizationConeRootUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    confirmed: StrictBool
+    replacement_root_id: UUID | None = None
+
+    @model_validator(mode="after")
+    def replacement_requires_revocation(self) -> Self:
+        if self.confirmed and self.replacement_root_id is not None:
+            raise ValueError("A replacement requires revoking the current root")
+        return self
 
 
 class OrganizationConeReviewResponse(OrganizationConeSettingsResponse):

@@ -8,9 +8,12 @@ vi.mock("@/api/client", () => ({
   api: apiMock,
   isAbortError: (error: unknown) => error instanceof DOMException && error.name === "AbortError",
 }));
+vi.mock("@/hooks/useMetamodel", () => ({
+  useMetamodel: () => ({ getType: () => undefined }),
+}));
 
 const endpoint = "/settings/organization-visibility-cones";
-const firstPage = `${endpoint}?offset=0&limit=25`;
+const firstPage = `${endpoint}?offset=0&limit=25&include_confirmed=true`;
 const empty = { enabled: false, roots: [], total: 0 };
 
 beforeEach(() => {
@@ -19,6 +22,242 @@ beforeEach(() => {
 });
 
 describe("OrganizationVisibilityConesControl", () => {
+  it("offers revoke and change actions only for confirmed roots", async () => {
+    apiMock.get.mockResolvedValue({
+      ...empty,
+      roots: [
+        { id: "confirmed-root", name: "Head office", confirmed: true },
+        { id: "pending-root", name: "Other company", confirmed: false },
+      ],
+      total: 2,
+    });
+    render(<OrganizationVisibilityConesControl />);
+    expect(
+      await screen.findByRole("button", {
+        name: "Revoke confirmation for Head office (confirmed-root)",
+      }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: "Change root Head office (confirmed-root)" }),
+    ).toBeEnabled();
+    expect(
+      screen.getByRole("button", { name: "Confirm root Other company (pending-root)" }),
+    ).toBeEnabled();
+    expect(apiMock.get).toHaveBeenCalledWith(
+      firstPage,
+      expect.anything(),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Confirm root Head office (confirmed-root)" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("revokes a root only after confirmation and accepts an empty 204 response", async () => {
+    const root = { id: "confirmed-root", name: "Head office", confirmed: true };
+    apiMock.get.mockResolvedValue({ ...empty, enabled: true, roots: [root], total: 1 });
+    apiMock.patch.mockImplementation(async () => {
+      apiMock.get.mockResolvedValue({
+        ...empty,
+        enabled: true,
+        roots: [{ ...root, confirmed: false }],
+        total: 1,
+      });
+      return undefined;
+    });
+    render(<OrganizationVisibilityConesControl />);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Revoke confirmation for Head office (confirmed-root)",
+      }),
+    );
+    let dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/Head office \(confirmed-root\)/)).toBeVisible();
+    expect(apiMock.patch).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Revoke confirmation for Head office (confirmed-root)",
+      }),
+    );
+    dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Revoke confirmation" }));
+    await waitFor(() =>
+      expect(apiMock.patch).toHaveBeenCalledWith(`${endpoint}/roots/confirmed-root`, {
+        confirmed: false,
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(
+      await screen.findByRole("button", { name: "Confirm root Head office (confirmed-root)" }),
+    ).toBeEnabled();
+    expect(screen.getByRole("checkbox", { name: "Enable visibility cones" })).toBeChecked();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps a root change disabled until another root is selected", async () => {
+    apiMock.get.mockResolvedValue({
+      ...empty,
+      roots: [{ id: "confirmed-root", name: "Head office", confirmed: true }],
+      total: 1,
+    });
+    render(<OrganizationVisibilityConesControl />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Change root Head office (confirmed-root)" }),
+    );
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByRole("button", { name: "Change root" })).toBeDisabled();
+    expect(within(dialog).getByRole("combobox", { name: "New root" })).toBeVisible();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(apiMock.patch).not.toHaveBeenCalled();
+  });
+
+  it("changes the selected same-named root atomically using the chosen UUID", async () => {
+    const source = { id: "source", name: "Main", confirmed: true };
+    const first = { id: "first-target", name: "Other", confirmed: false };
+    const second = { id: "second-target", name: "Other", confirmed: false };
+    apiMock.get.mockResolvedValue({ ...empty, roots: [source, first, second], total: 3 });
+    apiMock.patch.mockResolvedValue(undefined);
+    render(<OrganizationVisibilityConesControl />);
+    fireEvent.click(await screen.findByRole("button", { name: "Change root Main (source)" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.focus(within(dialog).getByRole("combobox", { name: "New root" }));
+    const selected = await screen.findByRole("option", { name: "Other (second-target)" });
+    expect(screen.getByRole("option", { name: "Other (first-target)" })).toBeVisible();
+    expect(screen.queryByRole("option", { name: "Main (source)" })).not.toBeInTheDocument();
+    fireEvent.click(selected);
+    fireEvent.click(within(dialog).getByRole("button", { name: "Change root" }));
+    await waitFor(() =>
+      expect(apiMock.patch).toHaveBeenCalledWith(`${endpoint}/roots/source`, {
+        confirmed: false,
+        replacement_root_id: "second-target",
+      }),
+    );
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(apiMock.patch).toHaveBeenCalledOnce();
+  });
+
+  it("searches eligible roots on the server and pages beyond the first 25 candidates", async () => {
+    const roots = Array.from({ length: 26 }, (_, index) => ({
+      id: `root-${index}`,
+      name: `Root ${String(index).padStart(2, "0")}`,
+      confirmed: index === 0,
+    }));
+    apiMock.get.mockImplementation(async (path: string) => {
+      const params = new URL(path, "http://localhost").searchParams;
+      const matches = params.get("search") ? [roots[25]] : roots;
+      const offset = Number(params.get("offset"));
+      const limit = Number(params.get("limit"));
+      return { ...empty, roots: matches.slice(offset, offset + limit), total: matches.length };
+    });
+    render(<OrganizationVisibilityConesControl />);
+    fireEvent.click(await screen.findByRole("button", { name: "Change root Root 00 (root-0)" }));
+    const dialog = await screen.findByRole("dialog");
+    const input = within(dialog).getByRole("combobox", { name: "New root" });
+    fireEvent.focus(input);
+    const listbox = await screen.findByRole("listbox");
+    fireEvent.scroll(listbox, { target: { scrollTop: 300 } });
+    expect(await screen.findByRole("option", { name: "Root 25 (root-25)" })).toBeVisible();
+    await waitFor(() =>
+      expect(
+        apiMock.get.mock.calls.some(([path]) => {
+          const params = new URL(path, "http://localhost").searchParams;
+          return params.get("offset") === "25" && params.get("limit") === "25";
+        }),
+      ).toBe(true),
+    );
+    fireEvent.change(input, { target: { value: "Root 25" } });
+    await waitFor(() =>
+      expect(
+        apiMock.get.mock.calls.some(([path]) => {
+          const params = new URL(path, "http://localhost").searchParams;
+          return params.get("search") === "Root 25" && params.get("include_confirmed") === "true";
+        }),
+      ).toBe(true),
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  });
+
+  it("blocks root actions across remount until a lost write has been reconciled", async () => {
+    const root = { id: "root", name: "Main", confirmed: true };
+    let loseResponse!: () => void;
+    let finishReconciliation!: (value: object) => void;
+    apiMock.get.mockResolvedValue({ ...empty, enabled: true, roots: [root], total: 1 });
+    apiMock.patch.mockImplementationOnce(
+      () => new Promise((_, reject) => {
+        loseResponse = () => reject(new TypeError("Root response lost"));
+      }),
+    );
+    const original = render(<OrganizationVisibilityConesControl />);
+    fireEvent.click(await screen.findByRole("button", { name: "Revoke confirmation for Main (root)" }));
+    fireEvent.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Revoke confirmation" }),
+    );
+    await waitFor(() => expect(apiMock.patch).toHaveBeenCalledOnce());
+    original.unmount();
+    render(<OrganizationVisibilityConesControl />);
+    const reopened = await screen.findByRole("button", { name: "Revoke confirmation for Main (root)" });
+    expect(reopened).toBeDisabled();
+    apiMock.get.mockImplementationOnce(
+      () => new Promise((resolve) => { finishReconciliation = resolve; }),
+    );
+    await act(async () => loseResponse());
+    await waitFor(() => expect(apiMock.get).toHaveBeenCalledTimes(3));
+    expect(reopened).toBeDisabled();
+    await act(async () => finishReconciliation({
+      ...empty,
+      enabled: true,
+      roots: [{ ...root, confirmed: false }],
+      total: 1,
+    }));
+    expect(await screen.findByRole("button", { name: "Confirm root Main (root)" })).toBeEnabled();
+    expect(screen.queryByRole("button", { name: "Change root Main (root)" })).not.toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: "Enable visibility cones" })).toBeChecked();
+    expect(apiMock.patch).toHaveBeenCalledOnce();
+  });
+
+  it("retains an unchanged root and the dialog after a failed revocation refresh", async () => {
+    const root = { id: "root", name: "Main", confirmed: true };
+    apiMock.get.mockResolvedValue({ ...empty, roots: [root], total: 1 });
+    apiMock.patch.mockRejectedValue(new Error("Root update refused"));
+    render(<OrganizationVisibilityConesControl />);
+    fireEvent.click(await screen.findByRole("button", { name: "Revoke confirmation for Main (root)" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Revoke confirmation" }));
+    await within(dialog).findByText("Root update refused");
+    await waitFor(() => expect(apiMock.get).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(within(dialog).getByRole("button", { name: "Revoke confirmation" })).toBeEnabled(),
+    );
+    expect(screen.queryByRole("button", { name: "Confirm root Main (root)" })).not.toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+  });
+
+  it("does not offer a replacement retry after a conflict reveals the old root was revoked", async () => {
+    const root = { id: "root", name: "Main", confirmed: true };
+    const target = { id: "target", name: "Other", confirmed: false };
+    apiMock.get.mockResolvedValue({ ...empty, roots: [root, target], total: 2 });
+    apiMock.patch.mockImplementation(async () => {
+      apiMock.get.mockResolvedValue({
+        ...empty,
+        roots: [{ ...root, confirmed: false }, target],
+        total: 2,
+      });
+      throw Object.assign(new Error("Root changed elsewhere"), { status: 409 });
+    });
+    render(<OrganizationVisibilityConesControl />);
+    fireEvent.click(await screen.findByRole("button", { name: "Change root Main (root)" }));
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.focus(within(dialog).getByRole("combobox", { name: "New root" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Other (target)" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Change root" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(await screen.findByRole("button", { name: "Confirm root Main (root)" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "Confirm root Other (target)" })).toBeEnabled();
+    expect(screen.getByText("Root changed elsewhere")).toBeVisible();
+    expect(apiMock.patch).toHaveBeenCalledOnce();
+  });
+
   it("reconciles a lost workspace-write response across remount without showing a known false state", async () => {
     let loseResponse!: () => void;
     let finishReconciliation!: (value: typeof empty) => void;
@@ -258,8 +497,8 @@ describe("OrganizationVisibilityConesControl", () => {
     await screen.findByText("Legacy root");
     fireEvent.click(screen.getByRole("button", { name: "Confirm root Legacy root (root-26)" }));
     await waitFor(() =>
-      expect(apiMock.patch).toHaveBeenCalledWith("/cards/root-26", {
-        confirm_organization_root: true,
+      expect(apiMock.patch).toHaveBeenCalledWith(`${endpoint}/roots/root-26`, {
+        confirmed: true,
       }),
     );
     await screen.findByText("First root");
@@ -301,8 +540,8 @@ describe("OrganizationVisibilityConesControl", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: `Confirm root Alpha (${secondId})` }));
     await waitFor(() =>
-      expect(apiMock.patch).toHaveBeenCalledWith(`/cards/${secondId}`, {
-        confirm_organization_root: true,
+      expect(apiMock.patch).toHaveBeenCalledWith(`${endpoint}/roots/${secondId}`, {
+        confirmed: true,
       }),
     );
   });

@@ -29,9 +29,10 @@
 
 **Owner:** backend-dev. **Files:** `backend/app/schemas/organization_cone_settings.py`, `backend/app/services/organization_cone_settings.py`, `backend/app/api/v1/settings.py`, `backend/tests/api/test_organization_cone_settings.py`; add focused service tests under `backend/tests/services/` if needed.
 
-**Interfaces:** GET adds include_confirmed/search and root.confirmed; PATCH roots/{root_id} accepts confirmed/replacement_root_id and returns 204, exactly as the spec. Existing review_roots gains optional keyword arguments; add `update_root(db, user, root_id, payload)` for validation, locks, writes, audit and persisted events, leaving commit to the route.
+**Interfaces:** GET adds include_confirmed/search and root.confirmed; PATCH roots/{root_id} accepts confirmed/replacement_root_id and returns 204, exactly as the spec. Existing review_roots gains optional keyword arguments; add `update_root(db, user, root_id, payload)` for validation, locks, writes and persisted events, returning the actual root changes for the settings controller to audit and commit. This follows the existing route audit guard without changing its scope.
 
-- [ ] Write API tests first: all-root listing excludes children/orphans/inactive cards; revoke changes connected → unconfirmed_root, repeat produces no event; replace changes exactly two roots, invalid/stale targets change neither. Assert 403 for non-Admin/impersonation, 404 for hidden/missing IDs and 422 for malformed/unknown payload fields.
+- [ ] Write API tests first: all-root listing excludes children/orphans/inactive cards; revoke changes connected → unconfirmed_root, repeat produces no event; replace changes exactly two roots when the target is unconfirmed and only the source when the target is already confirmed; invalid/stale targets change neither. Assert 403 for non-Admin/impersonation, 404 for hidden/missing IDs and 422 for malformed/unknown payload fields.
+- [ ] Cover literal search `%`/`_`, the 200-character limit, filtered total and pagination; a stale source returns 409 with unchanged target/audit. Preserve `updated_by` attribution on each changed root.
 - [ ] Stop before implementation and give the parent the test paths/names; parent runs and observes the failing tests against the old code.
 - [ ] Implement schemas, parameterized ORM search, sorted row locking, validation and event/audit writes; preserve legacy generic card confirmation.
 - [ ] Add assertions that revocation removes descendant-derived grants, leaves direct/unrelated grants and Parent links intact, and reconfirmation restores inheritance on the next request.
@@ -41,19 +42,19 @@
 
 **Owner:** frontend-dev. **Files:** `frontend/src/features/admin/metamodel/OrganizationVisibilityConesControl.tsx`, adjacent `.test.tsx`, `frontend/src/types/index.ts`, `frontend/src/i18n/locales/en/admin.json`.
 
-**Interfaces:** Consume the exact Task 1 HTTP contract; root searchSource maps CardPicker page/page_size/search to root offset/limit/search, include_confirmed=true, mapping roots to `{id,name,type:"Organization",parent_id:null,alias:null}`.
+**Interfaces:** Consume the exact Task 1 HTTP contract; root searchSource maps CardPicker page/page_size/search to root offset/limit/search, include_confirmed=true, mapping roots to `{id,name: name + " (" + id + ")",type:"Organization",parent_id:null,alias:null}`. Set `pageSize={25}` and pass the source ID through `excludeIds`; verify offset 25. The root PATCH returns no body: never read `.enabled` from its result.
 
 - [ ] Write failing interaction tests for confirmed rows and revoke/cancel/replace; parent observes the focused red run before runtime changes.
 - [ ] Implement confirmation dialogs and root CardPicker. Preserve existing global-switch concurrency guards; invalidate stale reads after mutations, refresh all mounted controls and clamp an empty final page.
-- [ ] Test server-side picker search/paging, selection excluded self, disabled controls while saving, errors retaining dialog and no premature success; old global enable/disable tests must pass.
+- [ ] Test server-side picker search/paging, same-name UUID disambiguation, selection excluded self, disabled controls while saving, real 204 undefined responses, errors retaining dialog and no premature success; refresh authoritative state after ambiguous failure/409, including remount, before enabling further actions. Old global enable/disable tests must pass.
 - [ ] Parent runs only related Vitest files, touched-file ESLint/Biome and frontend TypeScript checking, sequentially after backend tests.
 
 ## Task 3: Integrate and independently verify
 
-**Owner:** parent session, with required project agents. **Files:** `VERSION`, `CHANGELOG.md`, generated `docs/api/openapi.json`, relevant English manual page and translation siblings, `frontend/e2e/organization-visibility-roots.spec.ts`.
+**Owner:** parent session, with required project agents. **Files:** `VERSION`, `CHANGELOG.md`, generated `docs/api/openapi.json`, relevant English manual page and translation siblings, `frontend/e2e/organization-visibility-roots.spec.ts`, existing `frontend/e2e/visibility-cones.spec.ts`.
 
 - [ ] Bump VERSION once (minor feature) and add one concise user-facing changelog entry. Regenerate OpenAPI via backend Python and `scripts/dump_openapi.py`.
 - [ ] Update the existing manual section; run translate agent, then docs-keeper strict manual/image checks before final targeted tests. No screenshots of the owner's instance.
-- [ ] e2e-tester writes and runs the root-confirm/revoke/change main flow on tea-e2e with explicit spec paths and disposable data; never VAPT.
+- [ ] e2e-tester writes and runs the root-confirm/revoke/change main flow on tea-e2e with explicit spec paths and disposable data; never VAPT. Adapt existing visibility-cones.spec.ts to the new root PATCH and paginate/find its test root rather than assuming the first page, then include it in the selected browser run.
 - [ ] Run code-simplifier, rerun only tests it changes, then fresh code-reviewer and security-reviewer. Fix all findings and rerun affected tests. A fresh read-only check compares touched rules; request approval only if a specific rule actually needs an edit.
 - [ ] Before any commit run backend Ruff format/check and trail check. Before publication sync main, record test evidence and CI-only mutation limitation, and use the exact PR template when PR creation is authorized. Ask about a learning only if a real non-obvious lesson warrants saving; never invent a status note.

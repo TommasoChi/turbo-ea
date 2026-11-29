@@ -11,6 +11,7 @@ Allow an administrator to revoke a confirmed Organization root and change it to 
 - A target already confirmed is valid: retain its confirmation and revoke the old root. Never relocate a card or silently reattach an orphaned branch.
 - Permissions reflect committed changes on the next request using the existing recursive Organization scope. Descendant markers remain unchanged; reconfirming the old root can restore its branch.
 - Pending operations disable competing controls; failures leave the dialog available for correction/retry and never display an uncommitted state as success.
+- Distinguish same-name roots by showing their UUID in both the picker and confirmation. After an ambiguous write failure or 409, reload authoritative state before allowing further actions, including on remount; retry replacement only while the source is still confirmed. A 409 alone never proves success.
 
 ## API and implementation
 
@@ -20,9 +21,11 @@ Add PATCH `/settings/organization-visibility-cones/roots/{root_id}` with a schem
 
 The controller requires `admin.settings`; the service requires the effective Admin role (including impersonation rules). Named cards are loaded through CardReadScope in module mode; unreadable/missing cards return 404. Visible but ineligible cards return 400; malformed payloads return 422. Validate every participating card before any write. Acquire participating card row locks in ID order, refresh their values after waiting, and then validate. The service never commits or rolls back its caller's session.
 
+The service returns the actual root changes for the controller to audit before committing, following the existing settings-controller audit pattern and its static guard. Record `updated_by` on every changed root.
+
 Use the existing `organization_cone_state` values: `connected` for confirmation, `unconfirmed_root` for revocation. No schema migration or change to the recursive grant calculation is needed. Preserve the legacy generic card confirmation API. Persist one card.updated event with old/new changes for each changed root before the route commits. Record a readable admin audit entry for each changed root using existing audit vocabulary. Idempotent calls produce no false changes/events.
 
-Use CardPicker's existing `searchSource` to adapt the paginated review endpoint into card options; do not extend the shared picker or fetch/filter a partial inventory list. Revalidate all IDs on submission. English keys are authored first, then the translation agent fills all supported locales.
+Use CardPicker's existing `searchSource` to adapt the paginated review endpoint into card options, formatting their display name as name plus UUID; do not extend the shared picker or fetch/filter a partial inventory list. Revalidate all IDs on submission. English keys are authored first, then the translation agent fills all supported locales.
 
 ## Verification
 

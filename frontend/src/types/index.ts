@@ -4196,6 +4196,7 @@ export interface OrganizationVisibilityConeReview {
   roots: {
     id: string;
     name: string;
+    confirmed: boolean;
   }[];
   total: number;
 }

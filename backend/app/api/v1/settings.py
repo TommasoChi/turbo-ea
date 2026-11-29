@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Iterable, Mapping
 from typing import Any
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import RedirectResponse, Response
@@ -25,6 +26,7 @@ from app.models.resource_type import ResourceType
 from app.models.user import User
 from app.schemas.organization_cone_settings import (
     OrganizationConeReviewResponse,
+    OrganizationConeRootUpdate,
     OrganizationConeSettingsResponse,
     OrganizationConeSettingsUpdate,
 )
@@ -61,11 +63,38 @@ MAX_LOGO_SIZE = 2 * 1024 * 1024  # 2 MB
 async def get_organization_visibility_cones(
     offset: int = Query(0, ge=0),
     limit: int = Query(25, ge=1, le=100),
+    include_confirmed: bool = Query(False),
+    search: str | None = Query(None, max_length=200),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "admin.settings")
-    return await organization_cone_settings.review_roots(db, user, offset=offset, limit=limit)
+    return await organization_cone_settings.review_roots(
+        db, user, offset=offset, limit=limit, include_confirmed=include_confirmed, search=search
+    )
+
+
+@router.patch("/organization-visibility-cones/roots/{root_id}", status_code=204)
+async def update_organization_visibility_root(
+    root_id: UUID,
+    body: OrganizationConeRootUpdate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    await PermissionService.require_permission(db, user, "admin.settings")
+    changes = await organization_cone_settings.update_root(db, user, root_id, body)
+    for card, old, new in changes:
+        await audit_log.record(
+            db,
+            action="admin.settings.updated",
+            category="admin",
+            actor=user,
+            target=("setting", f"organization-root/{card.id}", card.name),
+            changes={"enabled": {"old": old, "new": new}},
+            context={"setting": "Organization visibility root"},
+        )
+    await db.commit()
+    return Response(status_code=204)
 
 
 @router.patch("/organization-visibility-cones", response_model=OrganizationConeSettingsResponse)
