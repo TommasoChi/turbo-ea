@@ -1,0 +1,262 @@
+"""``GET /ppm/initiatives/{id}/rollup``: invoiced total and cost per Provider."""
+
+from __future__ import annotations
+
+import json
+from datetime import date
+
+import pytest
+from sqlalchemy import select
+
+from app.models.card_type import CardType
+from app.models.stakeholder import Stakeholder
+from app.services.permission_service import PermissionService
+from tests.api.test_ppm import ppm_env as ppm_env
+from tests.conftest import (
+    auth_headers,
+    create_card,
+    create_card_type,
+    create_cost_line,
+    create_role,
+    create_stakeholder_role_def,
+    create_user,
+)
+
+SETTINGS = "/api/v1/settings/pml/financial-fields"
+
+
+def _url(card) -> str:
+    return f"/api/v1/ppm/initiatives/{card.id}/rollup"
+
+
+async def _line(client, headers, base, kind, body):
+    response = await client.post(f"{base}/{kind}", json=body, headers=headers)
+    assert response.status_code == 200, response.text
+    return response.json()
+
+
+async def _spend(client, headers, initiative, parent, child):
+    """Budget on ``parent``, an 80 cost on it (30 invoiced), a 50 cost on ``child`` (20)."""
+    base = f"/api/v1/ppm/initiatives/{initiative.id}"
+    budget = await _line(
+        client,
+        headers,
+        base,
+        "budgets",
+        {
+            "fiscal_year": 2026,
+            "category": "opex",
+            "amount": 500,
+            "field_values": {"origin": str(parent.id)},
+        },
+    )
+    costs = []
+    for actual, extra in ((80, {}), (50, {"provider_child_id": str(child.id)})):
+        costs.append(
+            await _line(
+                client,
+                headers,
+                base,
+                "costs",
+                {
+                    "budget_line_id": budget["id"],
+                    "description": "Spend",
+                    "category": "opex",
+                    "actual": actual,
+                    **extra,
+                },
+            )
+        )
+    for cost, amount, number in ((costs[0], "30", "INV-1"), (costs[1], "20", "INV-2")):
+        await _line(
+            client,
+            headers,
+            base,
+            "invoices",
+            {
+                "cost_item_id": cost["id"],
+                "invoice_date": "2026-11-23",
+                "invoice_id": number,
+                "amount": amount,
+            },
+        )
+
+
+@pytest.fixture
+async def tree(client, db, ppm_env):
+    await create_card_type(db, key="Provider", label="Provider", has_hierarchy=True)
+    parent = await create_card(db, card_type="Provider", name="Aruba Software")
+    child = await create_card(
+        db, card_type="Provider", name="Software Licensing", parent_id=parent.id
+    )
+    headers = auth_headers(ppm_env["admin"])
+    configs = {
+        "budget": {
+            "fields": [
+                {
+                    "key": "origin",
+                    "label": "Origin",
+                    "kind": "card_reference",
+                    "card_type": "Provider",
+                }
+            ],
+            "visible_columns": ["origin"],
+        },
+        "cost_item": {
+            "fields": [],
+            "visible_columns": [],
+            "provider_source": {"budget_field_key": "origin", "allow_child_selection": True},
+        },
+    }
+    for section, body in configs.items():
+        response = await client.put(f"{SETTINGS}/{section}", json=body, headers=headers)
+        assert response.status_code == 200, response.text
+    root = await create_card(db, card_type="Initiative", name="Root")
+    kid = await create_card(db, card_type="Initiative", name="Kid", parent_id=root.id)
+    await _spend(client, headers, kid, parent, child)
+    return {"admin": headers, "root": root, "kid": kid}
+
+
+async def _hide_type_from(db, type_key, role_key):
+    card_type = (await db.execute(select(CardType).where(CardType.key == type_key))).scalar_one()
+    card_type.role_permissions = {role_key: {"inventory.view": False}}
+    await db.flush()
+    PermissionService.invalidate_type_permission_cache()
+
+
+async def test_rollup_sums_the_children_invoices(client, tree):
+    body = (await client.get(_url(tree["root"]), headers=tree["admin"])).json()
+    assert body["total_invoiced"] == 50
+
+
+async def test_rollup_breaks_cost_down_by_parent_and_effective_provider(client, tree):
+    body = (await client.get(_url(tree["root"]), headers=tree["admin"])).json()
+    entries = body["by_provider"]
+    assert len(entries) == 2
+    assert {e["parent"]["name"] for e in entries} == {"Aruba Software"}
+    assert [(e["provider"]["name"], e["actual"], e["invoiced"]) for e in entries] == [
+        ("Aruba Software", 80, 30),
+        ("Software Licensing", 50, 20),
+    ]
+    assert sum(e["actual"] for e in entries) == body["total_actual"]
+
+
+async def test_a_provider_the_reader_cannot_see_is_unavailable_without_a_name(client, db, tree):
+    await create_role(
+        db, key="reader", permissions={"ppm.view": True, "inventory.view": True, "costs.view": True}
+    )
+    reader = await create_user(db, email="reader@test.com", role="reader")
+    await _hide_type_from(db, "Provider", "reader")
+
+    body = (await client.get(_url(tree["root"]), headers=auth_headers(reader))).json()
+    entries = body["by_provider"]
+    assert entries
+    assert all(e["parent"] == {"status": "UNAVAILABLE"} for e in entries)
+    assert all(e["provider"] == {"status": "UNAVAILABLE"} for e in entries)
+    assert "name" not in json.dumps(entries)
+
+
+async def test_a_child_without_cost_access_or_hidden_is_left_out(client, db, tree):
+    await create_role(db, key="reader", permissions={"ppm.view": True, "inventory.view": True})
+    reader = await create_user(db, email="reader@test.com", role="reader")
+    for key, permissions in (
+        ("responsible", {"card.view": True, "card.view_costs": True}),
+        ("observer", {"card.view": True}),
+    ):
+        await create_stakeholder_role_def(
+            db, card_type_key="Initiative", key=key, permissions=permissions
+        )
+    root, kid = tree["root"], tree["kid"]
+    no_cost = await create_card(db, card_type="Initiative", name="No cost", parent_id=root.id)
+    hidden = await create_card(db, card_type="Initiative", name="Hidden", parent_id=root.id)
+    for card in (no_cost, hidden):
+        await create_cost_line(db, initiative_id=card.id, category="opex", actual=900)
+    db.add(Stakeholder(card_id=root.id, user_id=reader.id, role="responsible"))
+    db.add(Stakeholder(card_id=kid.id, user_id=reader.id, role="responsible"))
+    db.add(Stakeholder(card_id=no_cost.id, user_id=reader.id, role="observer"))
+    await _hide_type_from(db, "Initiative", "reader")
+
+    body = (await client.get(_url(root), headers=auth_headers(reader))).json()
+    assert body["descendant_count"] == 2
+    assert body["total_actual"] == 130
+    assert sum(e["actual"] for e in body["by_provider"]) == 130
+    assert body["total_invoiced"] == 50
+
+
+async def test_without_cost_access_on_the_root_both_fields_are_absent(client, db, tree):
+    await create_role(db, key="reader", permissions={"ppm.view": True, "inventory.view": True})
+    reader = await create_user(db, email="reader@test.com", role="reader")
+    body = (await client.get(_url(tree["root"]), headers=auth_headers(reader))).json()
+    assert "total_invoiced" not in body
+    assert "by_provider" not in body
+
+
+async def test_no_descendants_gives_zero_and_empty(client, tree):
+    body = (await client.get(_url(tree["kid"]), headers=tree["admin"])).json()
+    assert body["total_invoiced"] == 0
+    assert body["by_provider"] == []
+
+
+async def test_a_cost_line_outside_capex_and_opex_is_not_counted(client, db, tree):
+    await create_cost_line(db, initiative_id=tree["kid"].id, category="other", actual=700)
+    body = (await client.get(_url(tree["root"]), headers=tree["admin"])).json()
+    assert sum(e["actual"] for e in body["by_provider"]) == body["total_actual"] == 130
+
+
+async def test_an_invoice_on_a_cost_line_outside_capex_and_opex_is_not_counted(client, db, tree):
+    from app.models.ppm_invoice import PpmInvoice
+
+    other = await create_cost_line(db, initiative_id=tree["kid"].id, category="other", actual=7)
+    db.add(
+        PpmInvoice(
+            initiative_id=tree["kid"].id,
+            cost_item_id=other.id,
+            invoice_date=date(2026, 11, 23),
+            invoice_id="INV-X",
+            amount=900,
+        )
+    )
+    await db.flush()
+    body = (await client.get(_url(tree["root"]), headers=tree["admin"])).json()
+    assert body["total_invoiced"] == 50
+
+
+async def test_two_hidden_providers_make_one_entry_without_id_or_name(client, db, tree):
+    second = await create_card(db, card_type="Provider", name="Second Provider")
+    base = f"/api/v1/ppm/initiatives/{tree['kid'].id}"
+    budget = await _line(
+        client,
+        tree["admin"],
+        base,
+        "budgets",
+        {
+            "fiscal_year": 2026,
+            "category": "opex",
+            "amount": 5,
+            "field_values": {"origin": str(second.id)},
+        },
+    )
+    await _line(
+        client,
+        tree["admin"],
+        base,
+        "costs",
+        {"budget_line_id": budget["id"], "description": "More", "category": "opex", "actual": 5},
+    )
+    await create_role(
+        db, key="reader", permissions={"ppm.view": True, "inventory.view": True, "costs.view": True}
+    )
+    reader = await create_user(db, email="reader@test.com", role="reader")
+    await _hide_type_from(db, "Provider", "reader")
+
+    entries = (await client.get(_url(tree["root"]), headers=auth_headers(reader))).json()[
+        "by_provider"
+    ]
+    assert entries == [
+        {
+            "parent": {"status": "UNAVAILABLE"},
+            "provider": {"status": "UNAVAILABLE"},
+            "actual": 135,
+            "invoiced": 50,
+        }
+    ]

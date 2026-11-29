@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from typing import Any, Sequence
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
@@ -12,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.card import Card
 from app.models.card_type import CardType
 from app.models.ppm_cost_line import PpmBudgetLine, PpmCostLine
+from app.models.ppm_invoice import PpmInvoice
 from app.models.user import User
 from app.schemas.ppm_fields import PmlSectionConfig
 from app.services.card_read_scope import CardReadScope, is_card_readable
@@ -259,3 +260,68 @@ async def project_providers(
             "effective_provider_context": effective_context,
         }
     return result
+
+
+def _provider_key(display: dict[str, Any] | None) -> str | None:
+    """Group key of a projected Provider: its id, or one shared key for every hidden one."""
+    return None if display is None else display.get("id", "UNAVAILABLE")
+
+
+async def provider_cost_breakdown(
+    db: AsyncSession, user: User, initiative_ids: Sequence[uuid.UUID]
+) -> tuple[float, list[dict[str, Any]]]:
+    """Capex / opex cost and its invoices of ``initiative_ids``, per (parent, effective) Provider.
+
+    The cost lines are the ones ``by_year`` counts, so the entries sum to its actuals. A Provider
+    the reader cannot see is grouped as one ``UNAVAILABLE`` entry. Returns the invoiced total of
+    those same lines and the entries, largest ``actual`` first.
+    """
+    if not initiative_ids:
+        return 0.0, []
+    # ppm_field_settings imports the PPM services, so it is imported here.
+    from app.api.v1.ppm_field_settings import load_section
+
+    config = await load_section(db, "cost_item")
+    counted = func.lower(PpmCostLine.category).in_(("capex", "opex"))
+    budgets = list(
+        (
+            await db.scalars(
+                select(PpmBudgetLine).where(PpmBudgetLine.initiative_id.in_(initiative_ids))
+            )
+        ).all()
+    )
+    costs = list(
+        (
+            await db.scalars(
+                select(PpmCostLine).where(PpmCostLine.initiative_id.in_(initiative_ids), counted)
+            )
+        ).all()
+    )
+    invoiced = {
+        cost_id: float(total)
+        for cost_id, total in (
+            await db.execute(
+                select(PpmInvoice.cost_item_id, func.sum(PpmInvoice.amount))
+                .join(PpmCostLine, PpmCostLine.id == PpmInvoice.cost_item_id)
+                .where(PpmInvoice.initiative_id.in_(initiative_ids), counted)
+                .group_by(PpmInvoice.cost_item_id)
+            )
+        ).all()
+    }
+    budget_projection: dict[uuid.UUID, dict[str, Any]] = {}
+    projection = await project_providers(
+        db, user, config, budgets, costs, budget_projection=budget_projection
+    )
+    groups: dict[tuple[str | None, str | None], dict[str, Any]] = {}
+    for cost in costs:
+        budget = budget_projection.get(cost.budget_line_id) if cost.budget_line_id else None
+        parent = budget["provider"] if budget else None
+        provider = projection[cost.id]["provider"]
+        key = (_provider_key(parent), _provider_key(provider))
+        entry = groups.setdefault(
+            key, {"parent": parent, "provider": provider, "actual": 0.0, "invoiced": 0.0}
+        )
+        entry["actual"] += float(cost.actual or 0)
+        entry["invoiced"] += invoiced.get(cost.id, 0.0)
+    entries = sorted(groups.values(), key=lambda e: e["actual"], reverse=True)
+    return sum(e["invoiced"] for e in entries), entries
