@@ -1450,7 +1450,6 @@ export const DOC_PAGES: PageDef[] = [
   // ── PML (Project Master List) ──────────────────────────────────
   {
     // The first PML tab, the default: the Build cost report, Charts view.
-    // Its filenames are English placeholders until /translate localises them.
     id: "107_ppm_build_cost",
     route: "/ppm",
     waitFor: ".echart-container",
