@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/api/client";
 import {
+  COST_SCOPE_SOURCE,
   INITIATIVE_SCOPE_SOURCE,
   initiativeScopeSource,
   useCostReportScope,
@@ -77,6 +78,28 @@ describe("useCostReportScope", () => {
       useCostReportScope(["Initiative"], INITIATIVE_SCOPE_SOURCE),
     );
     act(() => result.current.restore(["app"]));
+    await waitFor(() =>
+      expect(api.get).toHaveBeenCalledWith(
+        "/reports/ppm/initiative-scope?type=Initiative&page=1&page_size=1000",
+        expect.anything(),
+      ),
+    );
+    expect(api.get).toHaveBeenCalledTimes(1);
+  });
+
+  it("reloads from the new source when the source changes", async () => {
+    const { result, rerender } = renderHook(
+      ({ source }) => useCostReportScope(["Application", "Initiative"], source),
+      { initialProps: { source: COST_SCOPE_SOURCE } },
+    );
+    act(() => result.current.restore(["app"]));
+    await waitFor(() =>
+      expect(api.get).toHaveBeenCalledWith(
+        "/reports/cost-scope?type=Application%2CITComponent&page=1&page_size=1000",
+        expect.anything(),
+      ),
+    );
+    rerender({ source: INITIATIVE_SCOPE_SOURCE });
     await waitFor(() =>
       expect(api.get).toHaveBeenCalledWith(
         "/reports/ppm/initiative-scope?type=Initiative&page=1&page_size=1000",
