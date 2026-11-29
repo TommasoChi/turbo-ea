@@ -53,6 +53,8 @@ So with a **parent** Provider picked, its budget lines count, and so do the cost
 | **Remaining to invoice** | Cost − invoiced, never below 0 |
 | **Initiatives over budget** | Initiatives whose cost is greater than their budget. With a budget of 0, an initiative with any cost counts as over budget |
 
+A second row gives an **earned value estimate** for the whole portfolio: **CPI**, **EAC** and **Variance at completion**, with the same formulas as an initiative's Budget & Costs tab. Each tile has an **(i)** with the formula, a worked example and the number of initiatives left out. The portfolio CPI is the sum of earned value divided by the sum of cost, over the initiatives that have a Completion (0% included), a cost and a budget; EAC and Variance at completion use the budget of those same initiatives. The row covers the initiatives in the report that have at least one counted line in any year, and uses lifetime totals, so it does not follow the fiscal year. Each initiative counts its own lines only, so a programme's CPI here can differ from the one on its page. With nothing to compute, or a CPI of 0, a tile reads *n/a*.
+
 ### Charts
 
 The **Charts** view has five charts. Each chart's subtitle names the question it answers.
@@ -65,7 +67,7 @@ The **Charts** view has five charts. Each chart's subtitle names the question it
 
 Click an entry in a chart's legend to hide or show its series; the totals follow the series that are shown.
 
-**Credit notes.** A cost line's actual cost and an invoice's amount may be negative. The tiles and bars use the net amounts. A donut leaves out every slice whose net is zero or below, and a note under it lists those slices with their amounts. When the net cost is zero or below, *Cost vs invoiced* shows a message instead of the donut, because there is nothing to compare the invoices with.
+**Credit notes.** A cost line's actual cost may be negative. The tiles and bars use the net amounts. A donut leaves out every slice whose net is zero or below, and a note under it lists those slices with their amounts. When the net cost is zero or below, *Cost vs invoiced* shows a message instead of the donut, because there is nothing to compare the invoices with.
 
 ## Portfolio Dashboard
 
