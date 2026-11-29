@@ -361,6 +361,125 @@ async def test_selected_first_stakeholder_and_user_disable_keep_current_score(
             await cleanup.commit()
 
 
+@pytest.mark.parametrize("import_mode", ["selected", "mixed", "full"])
+async def test_import_skips_holder_deleted_before_user_lock(test_engine, monkeypatch, import_mode):
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.models.license_metric import LicenseMetric
+    from app.models.stakeholder import Stakeholder
+    from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+    from app.services.workspace_io import applier
+    from tests.conftest import create_stakeholder_role_def
+
+    sessions = async_sessionmaker(test_engine, expire_on_commit=False)
+    key = "DeletedImportedHolder" + uuid.uuid4().hex[:10]
+    async with sessions() as setup:
+        existing_metric_ids = set(await setup.scalars(select(LicenseMetric.id)))
+        had_settings = await setup.get(AppSettings, "default") is not None
+        created_admin_role = await setup.scalar(select(Role.id).where(Role.key == "admin")) is None
+        if created_admin_role:
+            await create_role(setup)
+        await create_card_type(setup, key=key)
+        role = await create_stakeholder_role_def(setup, card_type_key=key)
+        role.is_required = True
+        actor = await create_user(setup, role="admin")
+        holder = await create_user(setup, role="member")
+        card = await create_card(setup, card_type=key)
+        await setup.commit()
+        card_id, actor_id, holder_id = card.id, actor.id, holder.id
+        incoming = bundle_io.WorkspaceBundle(
+            manifest={},
+            sheets={
+                "Stakeholders": [
+                    {
+                        "id": str(uuid.uuid4()),
+                        "card_id__type": key,
+                        "card_id__ref": card.name,
+                        "user_id__email": holder.email,
+                        "role": "responsible",
+                    }
+                ]
+            },
+        )
+
+    mapped, release_map = asyncio.Event(), asyncio.Event()
+    real_map = applier._load_user_email_map
+    paused = False
+
+    async def map_then_pause(db):
+        nonlocal paused
+        result = await real_map(db)
+        if db is importing and not paused:
+            paused = True
+            mapped.set()
+            await release_map.wait()
+        return result
+
+    monkeypatch.setattr(applier, "_load_user_email_map", map_then_pause)
+    try:
+        async with sessions() as importing, sessions() as deleting:
+            importing_actor = await importing.get(User, actor_id)
+            import_call = (
+                apply_bundle(importing, incoming, importing_actor)
+                if import_mode == "full"
+                else apply_selected(
+                    importing,
+                    incoming,
+                    importing_actor,
+                    sheets=(
+                        {"Stakeholders", schema.SHEET_CARD_TAGS}
+                        if import_mode == "mixed"
+                        else {"Stakeholders"}
+                    ),
+                    dry_run=False,
+                )
+            )
+            task = asyncio.create_task(import_call)
+            try:
+                await asyncio.wait_for(mapped.wait(), timeout=10)
+                await deleting.execute(delete(User).where(User.id == holder_id))
+                await deleting.commit()
+                release_map.set()
+                imported = await asyncio.wait_for(task, timeout=10)
+                assert imported.total_failed == 0
+                [section] = [s for s in imported.sections if s.sheet == "Stakeholders"]
+                assert section.created == 0
+                assert section.conflict == 1
+            finally:
+                release_map.set()
+                if not task.done():
+                    task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+        async with sessions() as reader:
+            assert await reader.get(User, holder_id) is None
+            assert (
+                await reader.scalar(select(Stakeholder.id).where(Stakeholder.card_id == card_id))
+                is None
+            )
+    finally:
+        async with sessions() as cleanup:
+            await cleanup.execute(delete(Card).where(Card.id == card_id))
+            await cleanup.execute(delete(User).where(User.id.in_([actor_id, holder_id])))
+            await cleanup.execute(
+                delete(StakeholderRoleDefinition).where(
+                    StakeholderRoleDefinition.card_type_key == key
+                )
+            )
+            await cleanup.execute(delete(CardType).where(CardType.key == key))
+            if created_admin_role:
+                await cleanup.execute(delete(Role).where(Role.key == "admin"))
+            if not had_settings:
+                await cleanup.execute(delete(AppSettings).where(AppSettings.id == "default"))
+            added_metric_ids = (
+                set(await cleanup.scalars(select(LicenseMetric.id))) - existing_metric_ids
+            )
+            if added_metric_ids:
+                await cleanup.execute(
+                    delete(LicenseMetric).where(LicenseMetric.id.in_(added_metric_ids))
+                )
+            await cleanup.commit()
+
+
 async def test_selected_role_and_holder_import_lock_cards_in_global_order(test_engine, monkeypatch):
     from sqlalchemy import func
     from sqlalchemy.ext.asyncio import async_sessionmaker

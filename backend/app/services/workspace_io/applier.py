@@ -852,6 +852,8 @@ async def _run(
                         )
                     )
                 )
+        if selective_stakeholders and bundle.rows("Stakeholders"):
+            locked_user_map = await _lock_stakeholder_import_users(db, bundle)
         wanted_entity_sections = [ent for ent in ENTITY_SECTIONS if _wanted(ent.sheet)]
         needs_resolver = (
             bool(wanted_entity_sections)
@@ -862,8 +864,6 @@ async def _run(
         # nothing is loaded for a run that applies none of them.
         if needs_resolver or _wanted(SHEET_BOOKMARK_SHARES):
             ent_resolver, email_to_id = await _load_entity_context(db)
-            if locked_user_map is not None:
-                email_to_id = locked_user_map
         remap_ctx = None
         if wanted_entity_sections or (financial_keys & incoming_general.keys()):
             remap_ctx = await _load_remap_context(
@@ -906,7 +906,11 @@ async def _run(
                     bundle,
                     sr,
                     ent_resolver,
-                    email_to_id,
+                    (
+                        locked_user_map
+                        if ent.sheet == "Stakeholders" and locked_user_map is not None
+                        else email_to_id
+                    ),
                     remap_ctx,
                     actor=user,
                     stakeholder_scoring_card_ids=scoring_card_ids if collect_stakeholders else None,
@@ -1060,8 +1064,6 @@ async def _load_user_email_map(db: AsyncSession) -> dict[str, uuid.UUID]:
 async def _lock_stakeholder_import_users(
     db: AsyncSession, bundle: WorkspaceBundle
 ) -> dict[str, uuid.UUID]:
-    from app.services.stakeholder_service import lock_stakeholder_users
-
     email_to_id = await _load_user_email_map(db)
     user_ids = sorted(
         {
@@ -1070,9 +1072,17 @@ async def _lock_stakeholder_import_users(
             if (email := row.get("user_id__email")) and str(email).lower() in email_to_id
         }
     )
-    for start in range(0, len(user_ids), 500):
-        await lock_stakeholder_users(db, user_ids[start : start + 500])
-    return email_to_id
+    locked_map: dict[str, uuid.UUID] = {}
+    with db.no_autoflush:
+        for start in range(0, len(user_ids), 500):
+            rows = await db.execute(
+                select(User.email, User.id)
+                .where(User.id.in_(user_ids[start : start + 500]))
+                .order_by(User.id)
+                .with_for_update(read=True)
+            )
+            locked_map.update((email.lower(), user_id) for email, user_id in rows)
+    return locked_map
 
 
 async def _load_entity_context(db) -> tuple[CardResolver, dict[str, uuid.UUID]]:
