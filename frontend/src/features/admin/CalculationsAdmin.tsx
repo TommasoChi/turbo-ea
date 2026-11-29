@@ -35,6 +35,7 @@ import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
 import { api } from "@/api/client";
 import LinkifiedText from "@/components/LinkifiedText";
 import MaterialSymbol from "@/components/MaterialSymbol";
@@ -48,7 +49,9 @@ import { useFieldLabel, useRelationLabel, useTypeLabel } from "@/hooks/useResolv
 import { STATUS_COLORS } from "@/theme";
 import type {
   Calculation,
+  CalculationFillOutcome,
   CalculationRunReport,
+  CalculationTestResult,
   Card as CardItem,
   CardType,
   FieldDef,
@@ -180,6 +183,8 @@ function FormulaReference({ cardType, relationTypes }: FormulaReferenceProps) {
     { name: "PLUCK(list, key)", desc: "Extract field from each dict" },
     { name: "FILTER(list, key, val)", desc: "Filter list by field value" },
     { name: 'MAP_SCORE(val, {"a":1,...})', desc: "Map key to score" },
+    { name: "TODAY()", desc: "Today's date" },
+    { name: "YEAR(date)", desc: "Year of a date" },
   ];
 
   const contextVars = [
@@ -456,6 +461,21 @@ function EditDialog({ open, calculation, cardTypes, relationTypes, onClose, onSa
             </Typography>
           </Box>
 
+          <Box>
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={form.only_when_empty ?? false}
+                  onChange={(e) => setForm({ ...form, only_when_empty: e.target.checked })}
+                />
+              }
+              label={t("calculations.onlyWhenEmpty")}
+            />
+            <Typography variant="caption" color="text.secondary" display="block">
+              {t("calculations.onlyWhenEmptyHelp")}
+            </Typography>
+          </Box>
+
           <FormulaEditor
             value={form.formula || ""}
             onChange={(v) => {
@@ -515,6 +535,20 @@ function EditDialog({ open, calculation, cardTypes, relationTypes, onClose, onSa
 
 // ── Test Dialog ────────────────────────────────────────────────────
 
+function fillOutcomeMessage(o: CalculationFillOutcome, t: TFunction): string {
+  if (o.would_write) return t("calculations.fillWouldWrite", { value: JSON.stringify(o.value) });
+  switch (o.reason) {
+    case "field_set":
+      return t("calculations.fillFieldSet");
+    case "invalid_option":
+      return t("calculations.fillInvalidOption", { value: String(o.value) });
+    case "error":
+      return t("calculations.fillError", { error: o.error });
+    default:
+      return t("calculations.fillEmptyResult");
+  }
+}
+
 interface TestDialogProps {
   open: boolean;
   calculation: Calculation | null;
@@ -528,7 +562,7 @@ function TestDialog({ open, calculation, onClose }: TestDialogProps) {
   const [options, setOptions] = useState<CardItem[]>([]);
   const [searchLoading, setSearchLoading] = useState(false);
   const [testing, setTesting] = useState(false);
-  const [result, setResult] = useState<{ success: boolean; error?: string; computed_value?: unknown; card_name?: string } | null>(null);
+  const [result, setResult] = useState<CalculationTestResult | null>(null);
 
   const { types } = useMetamodel();
   const resolveTypeLabel = useTypeLabel();
@@ -576,7 +610,7 @@ function TestDialog({ open, calculation, onClose }: TestDialogProps) {
     setTesting(true);
     setResult(null);
     try {
-      const res = await api.post<{ success: boolean; error?: string; computed_value?: unknown; card_name?: string }>(
+      const res = await api.post<CalculationTestResult>(
         `/calculations/${calculation.id}/test`,
         { card_id: selectedCard.id }
       );
@@ -658,6 +692,11 @@ function TestDialog({ open, calculation, onClose }: TestDialogProps) {
                 <>
                   {t("calculations.computedValue", { name: result.card_name })}{" "}
                   <strong>{JSON.stringify(result.computed_value)}</strong>
+                  {result.fill_outcome && (
+                    <Typography variant="body2" sx={{ mt: 0.5 }}>
+                      {fillOutcomeMessage(result.fill_outcome, t)}
+                    </Typography>
+                  )}
                 </>
               ) : (
                 result.error
@@ -713,6 +752,11 @@ function RecalcResultDialog({ open, report, typeName, onClose }: RecalcResultDia
             failed: report.calculations_failed,
           })}
         </Typography>
+        {!!report.cards_filled && (
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            {t("calculations.runCardsFilled", { count: report.cards_filled })}
+          </Typography>
+        )}
 
         {report.calculations.length === 0 ? (
           <Typography variant="body2" color="text.secondary">
@@ -853,6 +897,7 @@ export default function CalculationsAdmin() {
       formula: data.formula,
       execution_order: data.execution_order,
       blanks_as_zero: data.blanks_as_zero ?? false,
+      only_when_empty: data.only_when_empty ?? false,
     };
     if (data.id) {
       await api.patch(`/calculations/${data.id}`, payload);
@@ -1071,6 +1116,14 @@ export default function CalculationsAdmin() {
                     )}
                   </TableCell>
                   <TableCell>
+                    {calc.only_when_empty && (
+                      <Chip
+                        size="small"
+                        variant="outlined"
+                        label={t("calculations.onlyWhenEmptyChip")}
+                        sx={{ mr: 0.5 }}
+                      />
+                    )}
                     {!!calc.warnings?.length && (
                       <Tooltip title={calc.warnings.join("\n")}>
                         <Chip

@@ -98,6 +98,16 @@ describe("formatRunReport", () => {
     expect(text).toContain("Payroll Portal, Billing Engine, …");
   });
 
+  it("states the filled count only when it is above zero", () => {
+    expect(formatRunReport({ ...FAILING_REPORT, cards_filled: 3 }, "Application")).toContain(
+      "3 cards filled by fill-when-empty rules",
+    );
+    expect(formatRunReport({ ...FAILING_REPORT, cards_filled: 0 }, "Application")).not.toContain(
+      "filled",
+    );
+    expect(formatRunReport(FAILING_REPORT, "Application")).not.toContain("filled");
+  });
+
   it("omits the ellipsis when the card list is complete", () => {
     const complete: CalculationRunReport = {
       ...FAILING_REPORT,
