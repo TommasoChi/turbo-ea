@@ -15,7 +15,7 @@ The **Portfolio Report** (**Reports → Application Portfolio**) shows your appl
 
 Next to them sit a **Search** box, the collapsible filters (**Related By**, **Tags**, **Fields**, **Relation Subtypes**), the column picker and the **Chart view** / **Table view** toggle, which lists the same cards as a sortable table.
 
-**Colouring and filtering by yes/no and multi-select fields** — Every select, multi-select and yes/no field of the card type can colour the cards and filter them — here, in the Flexible Portfolio, in the [Capability Map](#capability-map) (*Color Apps By*), in the [Lifecycle Report](#lifecycle-report)'s date-range view and in a diagram's *Color by* menu. A yes/no field shows as **Yes** and **No**, a card carrying several values of a multi-select field is shown as **Multiple**, and an option an administrator left without a colour gets a colour of its own in the legend instead of the grey of *Not set*. Yes/no fields can also group the cards — here, in the [Cost Report](#cost-report)'s table and in the [Inventory](inventory.md); a multi-select field cannot, because a card with two values would belong to two groups.
+**Colouring and filtering by yes/no and multi-select fields** — Every select, multi-select and yes/no field of the card type can colour the cards and filter them — here, in the Flexible Portfolio, in the [Capability Map](#capability-map) (*Color Apps By*), in the [Lifecycle Report](#lifecycle-report)'s date-range view and in a diagram's *Color by* menu. A yes/no field shows as **Yes** and **No**, a card carrying several values of a multi-select field is shown as **Multiple**, and an option an administrator left without a colour gets a colour of its own in the legend instead of the grey of *Not set*. Yes/no fields can also group the cards — here, in the [Running costs](#cost-report)'s table and in the [Inventory](inventory.md); a multi-select field cannot, because a card with two values would belong to two groups.
 
 **Filtering by subtype** — When the card type has subtypes, the **Fields** filter row starts with a **Subtype** filter. Pick one or more subtypes, or *(empty)* for the cards that have none. The filter is saved with the report and carried over by **View in inventory**.
 
@@ -156,16 +156,16 @@ Toggle to the **Layered Dependency View** using the view-mode buttons in the too
 
 ![Relations aggregated by card type](../assets/img/en/13c_dependencies_aggregate.png)
 
-## Cost Report
+## Running costs {: #cost-report }
 
-![Cost Report](../assets/img/en/34_report_cost.png)
+![Running costs](../assets/img/en/34_report_cost.png)
 
-The **Cost Report** provides financial analysis of your technology landscape:
+The **Running costs** report provides financial analysis of your technology landscape:
 
 - **Treemap view** — Nested rectangles sized by cost, with optional grouping (e.g., by organization or capability)
 - **Table view** — A sortable list of cards with cost items and totals
 - **Sankey view** — The same report drawn as a flow of cost (see [Sankey view](#sankey-view))
-- **Card Type** — Two toggle buttons, **Application** and **IT Component**. Press one to build the report around that type, or keep both pressed for **Application + IT Component** (both types in one chart, each card with its own cost). At least one button always stays on, so to go from one type to the other, press the other button first and then release the first. A type you may not read is not offered. Initiatives are no longer part of the Cost Report.
+- **Card Type** — Two toggle buttons, **Application** and **IT Component**. Press one to build the report around that type, or keep both pressed for **Application + IT Component** (both types in one chart, each card with its own cost). At least one button always stays on, so to go from one type to the other, press the other button first and then release the first. A type you may not read is not offered. Initiatives are not part of Running costs: for the cost of initiatives across the portfolio, see [Build cost](ppm.md#build-cost), in the Reports menu next to it.
 - **Cost type** — Pick what is summed: **TCO** (the total of all cost items of each card) or any single cost item of the catalogue. For the combined option only the cost types that exist in both types are offered.
 
 All views share the same toolbar, filters, fiscal year and cost field, so switching view only changes the drawing.
@@ -186,7 +186,7 @@ All views share the same toolbar, filters, fiscal year and cost field, so switch
 
 ### Import costs from Excel
 
-1. Open **Import costs from Excel** in the Cost Report toolbar and choose **Download Excel template**. The **Cost Items** sheet lists the keys and labels currently available for new entries. If the catalogue has changed, download a fresh copy.
+1. Open **Import costs from Excel** in the Running costs toolbar and choose **Download Excel template**. The **Cost Items** sheet lists the keys and labels currently available for new entries. If the catalogue has changed, download a fresh copy.
 2. Enter one row per card, fiscal year and cost item on the first sheet. Use the card's UUID from its URL for **Card ID**. The ID copied from the **Card ID** pill is the card's display reference. Enter the fiscal year as a four-digit year, the **Cost Item** key from the catalogue and an **Amount** in the workspace currency. Zero is accepted. Leave **Renewal Date** empty to clear the date for that item. Omitting the optional column has the same effect.
 3. Choose the `.xlsx` workbook and preview it. The preview shows how many rows can be applied and lists skipped rows by Excel row number and reason. If multiple rows target the same card, year and cost item, all rows for that combination are skipped.
 4. Confirm the import to apply the valid rows. The result shows what was applied and what was skipped after validation against the current catalogue and permissions. The report refreshes its totals and charts while keeping the current filters, fiscal year and view.
@@ -290,14 +290,14 @@ The full-screen button on the treemap and the Sankey makes the chart fill the wh
 
 The **Licensing Report** (**Reports → Licensing**) compares, for every Application or IT Component, the licenses under contract with the ones really used, and flags an overrun. It needs the `licenses.view` permission. The data is entered in the [Licensing section](card-details.md#licensing-section-application-and-it-component) of each card or imported from Excel.
 
-The toolbar picks the **card type** (Application, IT Component or both, as in the Cost Report), the **metric**, the **license type**, the **group by** and the card scope. The **Metric** select offers **All metrics** and one entry per metric. The **License type** select follows the metric: under a metric it lists that metric's types, and under **All metrics** it lists every type as **Metric: Type**. Every pair is named *Metric: Type* in the report. The **fiscal year** is chosen with the same green **Time Travel** row as in the Cost Report, without the Forecast year. Four tiles on top count the cards that are **Compliant**, **Approaching**, **Over-licensed** or have **No actual data** in the selected year. Click a tile to keep only the cards with that status (the other tiles dim); click it again to clear.
+The toolbar picks the **card type** (Application, IT Component or both, as in Running costs), the **metric**, the **license type**, the **group by** and the card scope. The **Metric** select offers **All metrics** and one entry per metric. The **License type** select follows the metric: under a metric it lists that metric's types, and under **All metrics** it lists every type as **Metric: Type**. Every pair is named *Metric: Type* in the report. The **fiscal year** is chosen with the same green **Time Travel** row as in the Cost Report, without the Forecast year. Four tiles on top count the cards that are **Compliant**, **Approaching**, **Over-licensed** or have **No actual data** in the selected year. Click a tile to keep only the cards with that status (the other tiles dim); click it again to clear.
 
 ### Views
 
 | View | What it shows |
 |---|---|
 | **Utilisation** | A list with one row per card: its logo, name and alias on the left, and its status on the right. The **open** icon at the end of the row opens the card's side panel. Expand a row to see what the card's Licensing section shows for the year: one bar per pair, Licensed and Actual overlapped, grouped by metric. **Click a pair** to open its history below the list; with no card and pair chosen there is no chart on the page. |
-| **Table** | One row per card with a column group per pair (licensed, actual and %), a status column and totals **per metric**, never across metrics. The **Columns** menu adds card fields. Download to Excel or print it like the Cost Report. |
+| **Table** | One row per card with a column group per pair (licensed, actual and %), a status column and totals **per metric**, never across metrics. The **Columns** menu adds card fields. Download to Excel or print it like Running costs. |
 
 **Which cards are rows.** With **All metrics**, every card of the selected card type inside the scope is a row, including a card with no pair in the year, which shows **No actual data**. With a metric or a license type selected, only the cards that have a pair of that selection in the year are listed. For a year other than the current one, only cards with licensing stored for that year are listed. Picking a **Platform** in the **Card** picker sums the Applications and IT Components linked to it, each counted once; its rows have no status.
 
