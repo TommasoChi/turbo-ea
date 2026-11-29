@@ -170,6 +170,37 @@ async def creation_stakeholders_env(db, cards_env):
 
 
 class TestCreateCardStakeholders:
+    async def test_creation_rechecks_stored_type_deny_despite_cached_allow(
+        self, client, db, creation_stakeholders_env
+    ):
+        from app.models.event import Event
+        from app.models.stakeholder import Stakeholder
+
+        env = creation_stakeholders_env
+        await create_role(db, key="cached_type_creator", permissions={"inventory.view": True})
+        creator = await create_user(db, role="cached_type_creator")
+        card_type = await db.scalar(select(CardType).where(CardType.key == "Initiative"))
+        card_type.role_permissions = {"cached_type_creator": {"inventory.create": True}}
+        await db.flush()
+        assert await PermissionService.has_app_permission(
+            db, creator, "inventory.create", card_type_key="Initiative"
+        )
+        card_type.role_permissions = {"cached_type_creator": {"inventory.create": False}}
+        await db.flush()
+        response = await client.post(
+            "/api/v1/cards",
+            headers=auth_headers(creator),
+            json={
+                "type": "Initiative",
+                "name": "Denied after cached type allow",
+                "stakeholders": [{"role": "costController", "user_id": str(env["member"].id)}],
+            },
+        )
+        assert response.status_code == 403, response.text
+        assert (await db.scalars(select(Card))).all() == []
+        assert (await db.scalars(select(Stakeholder))).all() == []
+        assert (await db.scalars(select(Event))).all() == []
+
     @pytest.mark.parametrize("nomination", ["required", "optional", "additional"])
     async def test_creation_rechecks_management_after_nominee_lock_wait(
         self, client, db, creation_stakeholders_env, monkeypatch, nomination

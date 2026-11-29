@@ -93,7 +93,9 @@ class PermissionService:
         return None
 
     @staticmethod
-    async def load_type_role_permissions(db: AsyncSession, type_key: str) -> dict:
+    async def load_type_role_permissions(
+        db: AsyncSession, type_key: str, *, fresh: bool = False
+    ) -> dict:
         """Load a card type's per-role permission overrides, with caching.
 
         Returns ``{}`` for an unknown type — an override map that does not
@@ -103,7 +105,7 @@ class PermissionService:
         """
         now = time.time()
         cached = PermissionService._type_perm_cache.get(type_key)
-        if cached and (now - cached[1]) < PermissionService.CACHE_TTL:
+        if not fresh and cached and (now - cached[1]) < PermissionService.CACHE_TTL:
             return cached[0]
 
         result = await db.execute(select(CardType.role_permissions).where(CardType.key == type_key))
@@ -166,7 +168,11 @@ class PermissionService:
         if perms.get("*"):
             return True
         if card_type_key:
-            overrides = await PermissionService.load_type_role_permissions(db, card_type_key)
+            overrides = (
+                await PermissionService.load_type_role_permissions(db, card_type_key, fresh=True)
+                if fresh
+                else await PermissionService.load_type_role_permissions(db, card_type_key)
+            )
             decision = type_cell_decision(overrides.get(role_key), permission, subtype)
             if decision is not None:
                 return decision
