@@ -110,6 +110,54 @@ class TestInitiativeScope:
         found = (await client.get(f"{URL}?search=Alp", headers=headers)).json()
         assert [i["name"] for i in found["items"]] == ["Alpha"]
 
+    async def test_scope_pages_by_whole_pages(self, client, db, env):
+        for name in ("Alpha", "Beta", "Gamma"):
+            await create_card(db, card_type="Initiative", name=name)
+        headers = auth_headers(env["admin"])
+        third = (await client.get(f"{URL}?page=2&page_size=2", headers=headers)).json()
+        assert [i["name"] for i in third["items"]] == ["Gamma"]
+        assert third["total"] == 3
+
+    async def test_scope_orders_by_lowercase_name_then_search_rank(self, client, db, env):
+        for name in ("ab", "a_", "Banana", "apple"):
+            await create_card(db, card_type="Initiative", name=name)
+        headers = auth_headers(env["admin"])
+        listed = (await client.get(URL, headers=headers)).json()
+        assert [i["name"] for i in listed["items"]] == ["a_", "ab", "apple", "Banana"]
+        for name in ("Abra", "Brazil"):
+            await create_card(db, card_type="Initiative", name=name)
+        ranked = (await client.get(f"{URL}?search=bra", headers=headers)).json()
+        assert [i["name"] for i in ranked["items"]] == ["Brazil", "Abra"]
+
+    async def test_scope_search_ignores_descriptions_and_matches_aliases(self, client, db, env):
+        await create_card(
+            db, card_type="Initiative", name="Alpha", description="mentions zebra", alias="stripe"
+        )
+        headers = auth_headers(env["admin"])
+        by_text = (await client.get(f"{URL}?search=zebra", headers=headers)).json()
+        assert by_text["items"] == [] and by_text["total"] == 0
+        by_alias = (await client.get(f"{URL}?search=stripe", headers=headers)).json()
+        assert [i["name"] for i in by_alias["items"]] == ["Alpha"]
+
+    async def test_scope_returns_alias_and_the_visible_parent(self, client, db, env):
+        parent = await create_card(db, card_type="Initiative", name="Programme")
+        child = await create_card(
+            db, card_type="Initiative", name="Project", parent_id=parent.id, alias="PRJ"
+        )
+        items = (await client.get(URL, headers=auth_headers(env["admin"]))).json()["items"]
+        by_name = {i["name"]: i for i in items}
+        assert by_name["Project"]["parent_id"] == str(parent.id)
+        assert by_name["Project"]["alias"] == "PRJ"
+        assert by_name["Project"]["id"] == str(child.id)
+        assert by_name["Programme"]["parent_id"] is None
+
+    async def test_scope_module_read_needs_no_inventory_view(self, client, db, env):
+        await create_role(db, key="ppmonly", permissions={"ppm.view": True})
+        user = await create_user(db, email="ppmonly@test.com", role="ppmonly")
+        await create_card(db, card_type="Initiative", name="Alpha")
+        resp = await client.get(URL, headers=auth_headers(user))
+        assert [i["name"] for i in resp.json()["items"]] == ["Alpha"]
+
 
 def mid(year: int) -> date:
     """A date inside fiscal year ``year`` for a start month of October."""
@@ -360,6 +408,15 @@ class TestBuildCost:
         assert items["Alpha"]["lifetime_cost"] == 6
         assert items["Alpha"]["completion"] == 40
         assert items["Beta"]["completion"] is None
+        assert items["Beta"]["undated_cost"] == 0
+        assert items["Alpha"]["id"] == str(alpha.id)
+
+    async def test_initiatives_are_listed_by_name(self, client, db, bc):
+        names = ["Foxtrot", "Echo", "Delta", "Charlie", "Bravo", "Alpha"]
+        for name in names:
+            await _budget(db, await create_card(db, card_type="Initiative", name=name))
+        data = (await _get(client, bc["admin"])).json()
+        assert [i["name"] for i in data["initiatives"]] == sorted(names)
 
     async def test_initiatives_only_on_the_first_page(self, client, db, bc):
         alpha = await create_card(db, card_type="Initiative", name="Alpha")
@@ -518,6 +575,42 @@ class TestBuildCost:
         data = (await _get(client, prov["admin"], card_filters=filters)).json()
         assert [r["id"] for r in data["rows"]] == [str(bz.id)]
         assert data["narrowed_by_child_provider"] is False
+
+    async def test_a_picked_card_that_is_no_provider_names_no_provider(self, client, db, prov):
+        loner = await create_card(db, card_type="Initiative", name="Loner")
+        budget = await _budget(db, loner, prov["Y"])
+        other = await create_card(db, card_type="Organization", name="Org")
+        filters = _filters(Provider=[EMPTY_KEY, str(other.id)])
+        data = (await _get(client, prov["admin"], card_filters=filters)).json()
+        assert [r["id"] for r in data["rows"]] == [str(budget.id)]
+
+    async def test_a_provider_the_caller_cannot_read_narrows_nothing(self, client, db, prov):
+        viewer = prov["viewer"]
+        loner = await create_card(db, card_type="Initiative", name="Loner")
+        budget = await _budget(db, loner, prov["Y"])
+        cost = await _cost(db, loner, budget)
+        await _watcher_role(db)
+        _grant(db, viewer, loner)
+        ptype = (await db.execute(select(CardType).where(CardType.key == "Provider"))).scalar_one()
+        ptype.role_permissions = {"viewer": {"inventory.view": False}}
+        await db.flush()
+        PermissionService.invalidate_type_permission_cache()
+        filters = _filters(Provider=[EMPTY_KEY, str(prov["X"].id)])
+        data = (await _get(client, viewer, card_filters=filters)).json()
+        assert {r["id"] for r in data["rows"]} == {str(budget.id), str(cost.id)}
+
+    async def test_providers_are_read_in_module_mode_without_inventory_view(self, client, db, prov):
+        await create_role(db, key="ppmonly", permissions={"ppm.view": True})
+        user = await create_user(db, email="ppmonly@test.com", role="ppmonly")
+        alpha = await create_card(db, card_type="Initiative", name="Alpha")
+        bx = await _budget(db, alpha, prov["X"], amount=100)
+        await _budget(db, alpha, prov["Y"], amount=50)
+        await _link(db, prov["X"], alpha)
+        await _watcher_role(db)
+        _grant(db, user, alpha)
+        filters = _filters(Provider=[str(prov["X"].id)])
+        data = (await _get(client, user, card_filters=filters)).json()
+        assert [r["id"] for r in data["rows"]] == [str(bx.id)]
 
     async def test_unreadable_provider_is_unspecified(self, client, db, prov):
         viewer = prov["viewer"]

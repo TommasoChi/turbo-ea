@@ -3,6 +3,7 @@ from datetime import date
 
 import pytest
 
+from app.models.card_type import CardType
 from app.models.ppm_cost_line import PpmBudgetLine, PpmCostLine
 from app.models.ppm_invoice import PpmInvoice
 from app.services.fiscal_year import fiscal_year_window_for
@@ -43,6 +44,11 @@ def test_cost_line_kept_by_its_budget_provider_or_its_own():
     assert not line_kept("budget", X, X, {C})
 
 
+def test_budget_line_ignores_the_effective_provider():
+    assert not line_kept("budget", Y, X, {X})
+    assert line_kept("cost", Y, X, {X})
+
+
 def test_unavailable_provider_never_matches():
     assert not line_kept("cost", None, None, {X})
     assert not line_kept("budget", None, None, {X})
@@ -71,7 +77,7 @@ def test_resolve_fiscal_year():
     assert resolve_fiscal_year(2021, 2026) == 2021
     assert resolve_fiscal_year(2027, 2026) == 2027
     for bad in (2020, 2028):
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match=f"fiscal_year {bad} is outside the offered window"):
             resolve_fiscal_year(bad, 2026)
 
 
@@ -103,6 +109,7 @@ async def test_offered_attribute_filters_drops_non_facet_keys(db):
                     "tier": ["a"],
                     "bare": ["a"],
                     "noopt": ["a"],
+                    "tags": ["t"],
                 },
                 "includeSubCards": True,
             },
@@ -110,7 +117,7 @@ async def test_offered_attribute_filters_drops_non_facet_keys(db):
         },
         ct,
     )
-    assert out["Initiative"]["attrFilters"] == {"tier": ["a"]}
+    assert out["Initiative"]["attrFilters"] == {"tier": ["a"], "tags": ["t"]}
     assert out["Initiative"]["includeSubCards"] is True
     assert out["Other"] == {"attrFilters": {"zzz": ["1"]}}
 
@@ -297,3 +304,58 @@ def test_malformed_relation_schema_offers_no_facet():
     out = offered_attribute_filters({"Initiative": entry}, None, {"rel": schema})
     assert out["Initiative"]["relSubtypeFilters"] == {"rel::ok": ["true"]}
     assert offered_attribute_filters({"Initiative": entry}, None, {"rel": "nope"}) == {}
+
+
+def test_facets_of_every_section_count_and_a_section_without_fields_is_skipped():
+    schema = CardType(
+        key="Initiative",
+        fields_schema=[
+            {"section": "Empty"},
+            {"section": "A", "fields": [{"key": "one", "type": "boolean"}]},
+            {"section": "B", "fields": [{"key": "two", "type": "boolean"}]},
+        ],
+    )
+    entry = {"attrFilters": {"one": ["true"], "two": ["true"]}}
+    out = offered_attribute_filters({"Initiative": entry}, schema)
+    assert out["Initiative"]["attrFilters"] == {"one": ["true"], "two": ["true"]}
+
+
+def test_a_relation_facet_key_may_contain_the_separator():
+    schema = [{"key": "a::b", "type": "boolean"}]
+    entry = {"relSubtypeFilters": {"rel::a::b": ["true"]}}
+    out = offered_attribute_filters({"Initiative": entry}, None, {"rel": schema})
+    assert out["Initiative"]["relSubtypeFilters"] == {"rel::a::b": ["true"]}
+
+
+def test_aggregate_rows_carry_date_and_providers():
+    budget = _budget(X)
+    cost = _cost(budget=budget[0], provider_id=C)
+    invoice = _invoice(cost[0], when=date(CUR, 5, 6))
+    result = _run(budgets=[budget], costs=[cost], invoices=[invoice])
+    rows = {r.kind: r for r in result.rows}
+    assert rows["budget"].date is None
+    assert (rows["budget"].provider_id, rows["budget"].parent_provider_id) == (X, X)
+    assert rows["cost"].date == date(CUR, 3, 1)
+    assert (rows["cost"].provider_id, rows["cost"].parent_provider_id) == (C, X)
+    assert rows["cost"].parent_provider_name == X.upper()
+    assert rows["invoice"].date == date(CUR, 5, 6)
+    assert (rows["invoice"].provider_id, rows["invoice"].parent_provider_id) == (C, X)
+
+
+def test_aggregate_a_dropped_line_does_not_stop_the_ones_after_it():
+    dropped_budget, kept_budget = _budget(Y, amount=1), _budget(X, amount=2)
+    dropped_cost, kept_cost = _cost(provider_id=Y), _cost(provider_id=X)
+    orphan = _invoice(PpmCostLine(id=uuid.uuid4()))
+    result = _run(
+        budgets=[dropped_budget, kept_budget],
+        costs=[dropped_cost, kept_cost],
+        invoices=[orphan, _invoice(kept_cost[0])],
+        picks={X},
+    )
+    assert sorted(r.kind for r in result.rows) == ["budget", "cost", "invoice"]
+    assert result.lifetime_budget[INIT] == 2
+
+
+def test_aggregate_undated_cost_lines_add_up():
+    result = _run(costs=[_cost(actual=7, when=None), _cost(actual=5, when=None)])
+    assert result.undated[INIT] == 12
