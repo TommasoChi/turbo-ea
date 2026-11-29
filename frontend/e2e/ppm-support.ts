@@ -64,7 +64,14 @@ export interface InitiativeSeed {
     amount: number;
   }[];
   /** `budget` is the index into `budgets`. */
-  costs?: { budget?: number; description: string; category: "capex" | "opex"; actual: number }[];
+  costs?: {
+    budget?: number;
+    description: string;
+    category: "capex" | "opex";
+    actual: number;
+    /** ISO date; a cost with none is outside every fiscal year. */
+    date?: string;
+  }[];
   reports?: ReportSeed[];
   risks?: RiskSeed[];
 }

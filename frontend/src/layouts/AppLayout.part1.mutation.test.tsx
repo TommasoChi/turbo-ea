@@ -199,6 +199,7 @@ const CORE_REPORTS = [
   "/reports/lifecycle",
   "/reports/dependencies",
   "/reports/cost",
+  "/reports/build-cost",
   "/reports/licensing",
   "/reports/matrix",
   "/reports/data-quality",
@@ -358,6 +359,16 @@ describe("AppLayout — the bar follows the module flags and ROUTE_PERMISSIONS",
     await user.click(screen.getByRole("button", { name: /reports/i }));
     await screen.findAllByRole("menuitem");
     expect(menuHrefs()).toEqual([...CORE_REPORTS, "/reports/saved"]);
+  });
+
+  it("PPM off: the Reports menu has no Build cost", async () => {
+    hookState.ppm = { ppmEnabled: false, ppmLoaded: true };
+    const user = userEvent.setup();
+    render(<Layout />);
+    await user.click(screen.getByRole("button", { name: /reports/i }));
+    await screen.findAllByRole("menuitem");
+    const hrefs = menuHrefs();
+    expect(hrefs).toEqual(CORE_REPORTS.filter((h) => h !== "/reports/build-cost").concat("/reports/saved"));
   });
 
   it("IT Governance stays a plain link to /grc when PPM is off -- EA Delivery lives inside the page itself now", async () => {

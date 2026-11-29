@@ -47,10 +47,9 @@
   "financialForm.saveError": "Could not save. Please try again.",
   "financialForm.invalidAmount": "Enter a valid non-negative amount.",
   "financialForm.unavailable": "Unavailable",
-
   "tabs": {
     "portfolio": "Portfolio",
-    "eaDelivery": "EA Delivery"
+    "buildCost": "Build cost"
   },
   "title": "Project Master List",
   "totalInitiatives": "Total Initiatives",
@@ -378,5 +377,83 @@
   "excludedGroups": "Not drawn (net cost 0 or less): {{list}}",
   "seriesCost": "Cost",
   "seriesInvoiced": "Invoiced",
-  "budgetLine": "Budget"
+  "budgetLine": "Budget",
+  "buildCost": {
+    "title": "Build cost",
+    "toolbar": {
+      "scopeAll": "All cards",
+      "scopeCount_one": "{{count}} card",
+      "scopeCount_other": "{{count}} cards",
+      "scopeDialogTitle": "Choose initiatives",
+      "scopeHelper": "Pick the initiatives to include. Their child initiatives are included too.",
+      "scopeTooltip": "Narrow the report to some initiatives",
+      "groupBy": "Group by",
+      "groupByNone": "None"
+    },
+    "loadError": "The Build cost report could not be loaded.",
+    "scopeLoadError": "The list of initiatives could not be loaded.",
+    "empty": "No initiatives to report on.",
+    "notes": {
+      "parentOwnLines": "Parent initiatives count their own lines only",
+      "undated": "Undated cost items: {{amount}}, outside every fiscal year",
+      "forecast": "Forecast year: cost and invoices show zero",
+      "childProvider": "A child Provider holds no budget: budget lines belong to its parent Provider, so Budget reads 0 for it and Budget used and Initiatives over budget read with no budget"
+    },
+    "tiles": {
+      "initiatives": "Initiatives",
+      "initiativesMeaning": "In the report",
+      "budget": "Budget allocated",
+      "budgetMeaning": "Budget lines of the year",
+      "cost": "Total cost allocated",
+      "costMeaning": "Actual cost of the cost lines",
+      "invoiced": "Total invoiced",
+      "invoicedMeaning": "Invoices dated in the year",
+      "budgetUsed": "Budget used",
+      "budgetUsedMeaning": "cost ÷ budget",
+      "remainingBudget": "Remaining budget",
+      "remainingBudgetMeaning": "budget − cost",
+      "remainingToInvoice": "Remaining to invoice",
+      "remainingToInvoiceMeaning": "cost − invoiced, never below 0",
+      "overBudget": "Initiatives over budget",
+      "overBudgetMeaning": "cost > budget",
+      "notAvailable": "n/a"
+    },
+    "ev": {
+      "cpi": "CPI (estimate)",
+      "eac": "EAC (estimate)",
+      "vac": "Variance at completion (estimate)",
+      "cpiHelp": "How much work is done for the money spent: above 1 is under cost, below 1 over cost. CPI = earned value ÷ cost, where earned value = Completion × budget, summed over the initiatives.",
+      "eacHelp": "The expected cost at the end if the work keeps the cost performance seen so far. EAC = budget ÷ CPI.",
+      "vacHelp": "Expected overrun at the end: EAC − budget. Positive means over budget (the reverse of the usual earned value sign).",
+      "example": "Example: Budget 100 000, Cost 60 000, Completion 50 % gives earned value 50 000, CPI 0.83, EAC 120 000, Variance 20 000.",
+      "excluded_one": "{{count}} initiative left out: it needs a Completion, a budget and a cost above zero.",
+      "excluded_other": "{{count}} initiatives left out: each needs a Completion, a budget and a cost above zero.",
+      "ownLines": "The portfolio counts own lines only, so a programme's CPI here can differ from its page.",
+      "lifetime": "Earned value uses lifetime totals; it does not follow the fiscal year"
+    },
+    "charts": {
+      "other": "Other",
+      "unspecified": "Unspecified",
+      "budget": "Budget",
+      "cost": "Cost",
+      "invoiced": "Invoiced",
+      "leftOut": "Left out (net of zero or below): {{items}}",
+      "parentTitle": "Where does the cost go, by parent Provider",
+      "parentSubtitle": "Total cost allocated, split by the Provider of the budget line (parent Provider)",
+      "providersTitle": "Which Providers receive the money",
+      "providersSubtitle": "Total cost allocated that each Provider receives, net of credit notes",
+      "totalShown": "Total shown: {{amount}}",
+      "perInitiativeTitle": "Budget vs Cost vs Invoiced per initiative",
+      "perGroupTitle": "Budget vs Cost vs Invoiced per group",
+      "perInitiativeSubtitle": "Budget allocated, Total cost allocated and Total invoiced, top 10 by cost",
+      "invoicedTitle": "Cost vs invoiced",
+      "invoicedSubtitle": "Total invoiced against Total cost allocated",
+      "stillToInvoice": "Still to invoice",
+      "percentInvoiced": "{{percent}} invoiced",
+      "overInvoiced": "Over-invoiced by {{amount}}",
+      "noNetCost": "No net cost yet, so there is nothing to compare the invoices with.",
+      "timelineTitle": "Cost and invoicing over the fiscal year",
+      "timelineSubtitle": "Total cost allocated and Total invoiced, cumulative by month"
+    }
+  }
 }

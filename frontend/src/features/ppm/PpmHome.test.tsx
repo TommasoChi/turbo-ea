@@ -1,17 +1,18 @@
 /**
- * PpmHome — the /ppm tab container (Portfolio + EA Delivery).
+ * PpmHome — the /ppm tab container (Build cost + Portfolio).
  *
  * Both tab bodies are lazy and heavy, so they are stubbed: what is pinned is
  * which one renders for a given `?tab=`, that switching tabs rewrites the URL
- * (and drops `tab` for the default), and that the active tab names the page.
+ * (Build cost is the default and carries no `tab`), and that the active tab
+ * names the page.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, screen, waitFor } from "@testing-library/react";
 import { useLocation, useNavigate, useNavigationType } from "react-router";
 
 vi.mock("@/features/ppm/PpmPortfolio", () => ({ default: () => <div data-testid="ppm-portfolio" /> }));
-vi.mock("@/features/reports/EaDeliveryReport", () => ({
-  default: () => <div data-testid="ea-delivery" />,
+vi.mock("@/features/ppm/BuildCostReport", () => ({
+  default: () => <div data-testid="build-cost" />,
 }));
 
 import { renderWithProviders, userWith } from "@/test/render";
@@ -30,8 +31,8 @@ function Probe() {
       <div data-testid="nav-type">{navigationType}</div>
       <div data-testid="section">{section?.text ?? ""}</div>
       {/* A link elsewhere in the app pointing at a tab while the page is open. */}
-      <button onClick={() => navigate("/ppm?tab=ea-delivery")}>go to EA Delivery</button>
-      <button onClick={() => navigate("/ppm")}>go to PPM</button>
+      <button onClick={() => navigate("/ppm?tab=portfolio")}>go to Portfolio</button>
+      <button onClick={() => navigate("/ppm")}>go to Build cost</button>
     </>
   );
 }
@@ -51,98 +52,94 @@ beforeEach(() => {
 });
 
 describe("PpmHome", () => {
-  it("opens on the Portfolio tab by default", async () => {
-    renderHome();
-    expect(await screen.findByTestId("ppm-portfolio")).toBeInTheDocument();
-    expect(screen.queryByTestId("ea-delivery")).not.toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Portfolio/ })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByTestId("section")).toHaveTextContent("Portfolio");
-  });
-
-  it("opens the tab named in the URL", async () => {
-    renderHome("/ppm?tab=ea-delivery");
-    expect(await screen.findByTestId("ea-delivery")).toBeInTheDocument();
-    expect(screen.queryByTestId("ppm-portfolio")).not.toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /EA Delivery/ })).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByTestId("section")).toHaveTextContent("EA Delivery");
-  });
-
-  // Issue #1400: the tab follows the EA Delivery route's own gate.
-  it.each([["soaw.view"], ["adr.view"]])(
-    "offers the EA Delivery tab to a role holding %s alone",
-    async (permission) => {
-      renderHome("/ppm?tab=ea-delivery", userWith("ppm.view", permission));
-      expect(await screen.findByTestId("ea-delivery")).toBeInTheDocument();
-      expect(screen.getByRole("tab", { name: /EA Delivery/ })).toHaveAttribute(
-        "aria-selected",
-        "true",
-      );
+  it.each([["/ppm"], ["/ppm?tab=ea-delivery"], ["/ppm?tab=nope"]])(
+    "opens Build cost with no tab, with tab=ea-delivery and with an unknown tab (%s)",
+    async (route) => {
+      renderHome(route);
+      expect(await screen.findByTestId("build-cost")).toBeInTheDocument();
+      expect(screen.queryByTestId("ppm-portfolio")).not.toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: /Build cost/ })).toHaveAttribute("aria-selected", "true");
+      expect(screen.getByTestId("section")).toHaveTextContent("Build cost");
     },
   );
 
-  it("leaves the EA Delivery tab out for a role that reads neither SoAWs nor decisions", async () => {
-    renderHome("/ppm?tab=ea-delivery", userWith("ppm.view", "inventory.view"));
-    // The link to the tab opens Portfolio instead of a page of refused requests.
-    expect(await screen.findByTestId("ppm-portfolio")).toBeInTheDocument();
-    expect(screen.queryByTestId("ea-delivery")).not.toBeInTheDocument();
-    expect(screen.getAllByRole("tab")).toHaveLength(1);
-    expect(screen.getByRole("tab", { name: /Portfolio/ })).toHaveAttribute("aria-selected", "true");
+  it("Build cost is the first tab for every ppm.view user, with no EA Delivery tab", async () => {
+    renderHome("/ppm", userWith("ppm.view"));
+    expect(await screen.findByTestId("build-cost")).toBeInTheDocument();
+    const tabs = screen.getAllByRole("tab");
+    expect(tabs).toHaveLength(2);
+    expect(tabs[0]).toHaveAccessibleName(/Build cost/);
+    expect(tabs[1]).toHaveAccessibleName(/Portfolio/);
     expect(screen.queryByRole("tab", { name: /EA Delivery/ })).not.toBeInTheDocument();
+  });
+
+  it("opens Portfolio at tab=portfolio", async () => {
+    renderHome("/ppm?tab=portfolio");
+    expect(await screen.findByTestId("ppm-portfolio")).toBeInTheDocument();
+    expect(screen.queryByTestId("build-cost")).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Portfolio/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByTestId("section")).toHaveTextContent("Portfolio");
   });
 
-  it("ignores an unknown tab and falls back to Portfolio", async () => {
-    renderHome("/ppm?tab=nope");
-    expect(await screen.findByTestId("ppm-portfolio")).toBeInTheDocument();
-  });
-
-  it("writes the tab into the URL, and removes it again for the default tab", async () => {
-    const { user } = renderHome("/ppm?groupBy=Organization");
-    await screen.findByTestId("ppm-portfolio");
-
-    await user.click(screen.getByRole("tab", { name: /EA Delivery/ }));
-    expect(await screen.findByTestId("ea-delivery")).toBeInTheDocument();
-    expect(screen.getByTestId("search")).toHaveTextContent("?groupBy=Organization&tab=ea-delivery");
-    await waitFor(() => expect(screen.getByTestId("section")).toHaveTextContent("EA Delivery"));
+  it("choosing Portfolio writes tab=portfolio, keeps the board params and drops saved_report_id", async () => {
+    const { user } = renderHome("/ppm?groupBy=Organization&saved_report_id=r1");
+    await screen.findByTestId("build-cost");
 
     await user.click(screen.getByRole("tab", { name: /Portfolio/ }));
     expect(await screen.findByTestId("ppm-portfolio")).toBeInTheDocument();
+    const search = screen.getByTestId("search");
+    expect(search).toHaveTextContent("groupBy=Organization");
+    expect(search).toHaveTextContent("tab=portfolio");
+    expect(search).not.toHaveTextContent("saved_report_id");
+    await waitFor(() => expect(screen.getByTestId("section")).toHaveTextContent("Portfolio"));
+  });
+
+  it("choosing Build cost deletes tab and drops saved_report_id", async () => {
+    const { user } = renderHome("/ppm?tab=portfolio&groupBy=Organization&saved_report_id=r1");
+    await screen.findByTestId("ppm-portfolio");
+
+    await user.click(screen.getByRole("tab", { name: /Build cost/ }));
+    expect(await screen.findByTestId("build-cost")).toBeInTheDocument();
     expect(screen.getByTestId("search")).toHaveTextContent("?groupBy=Organization");
     expect(screen.getByTestId("search")).not.toHaveTextContent("tab=");
+    expect(screen.getByTestId("search")).not.toHaveTextContent("saved_report_id");
   });
 
   it("replaces the history entry when switching tabs instead of pushing one", async () => {
     const { user } = renderHome();
-    await screen.findByTestId("ppm-portfolio");
+    await screen.findByTestId("build-cost");
     expect(screen.getByTestId("nav-type")).toHaveTextContent("POP");
-    await user.click(screen.getByRole("tab", { name: /EA Delivery/ }));
-    expect(await screen.findByTestId("ea-delivery")).toBeInTheDocument();
+    await user.click(screen.getByRole("tab", { name: /Portfolio/ }));
+    expect(await screen.findByTestId("ppm-portfolio")).toBeInTheDocument();
     expect(screen.getByTestId("nav-type")).toHaveTextContent("REPLACE");
   });
 
   it("follows the URL when it changes under the open page", async () => {
     const { user } = renderHome();
-    await screen.findByTestId("ppm-portfolio");
+    await screen.findByTestId("build-cost");
 
-    await user.click(screen.getByRole("button", { name: "go to EA Delivery" }));
-    expect(await screen.findByTestId("ea-delivery")).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /EA Delivery/ })).toHaveAttribute("aria-selected", "true");
-    expect(screen.queryByTestId("ppm-portfolio")).not.toBeInTheDocument();
-
-    await user.click(screen.getByRole("button", { name: "go to PPM" }));
+    await user.click(screen.getByRole("button", { name: "go to Portfolio" }));
     expect(await screen.findByTestId("ppm-portfolio")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Portfolio/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.queryByTestId("build-cost")).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "go to Build cost" }));
+    expect(await screen.findByTestId("build-cost")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Build cost/ })).toHaveAttribute("aria-selected", "true");
   });
 
   it("relabels the tabs and the page section when the language changes", async () => {
-    renderHome();
+    renderHome("/ppm?tab=portfolio");
     await screen.findByTestId("ppm-portfolio");
     try {
       await act(async () => {
         await i18n.changeLanguage("es");
       });
       expect(screen.getByRole("tab", { name: /Portafolio/ })).toHaveAttribute("aria-selected", "true");
-      expect(screen.getByRole("tab", { name: /Entrega EA/ })).toBeInTheDocument();
+      expect(screen.getByRole("tab", { name: /Coste de ejecución/ })).toHaveAttribute(
+        "aria-selected",
+        "false",
+      );
       await waitFor(() => expect(screen.getByTestId("section")).toHaveTextContent("Portafolio"));
     } finally {
       await act(async () => {

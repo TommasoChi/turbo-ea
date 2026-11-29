@@ -559,7 +559,7 @@ describe("CostReport permission", () => {
     renderCost();
     expect(await screen.findByText("Cost data restricted")).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", { name: "Cost Analysis" }),
+      screen.getByRole("heading", { name: "Running costs" }),
     ).toBeInTheDocument();
     expect(
       screen.getByText(/You don't have permission to view cost reports/),
@@ -633,7 +633,7 @@ describe("CostReport permission", () => {
     renderCost();
     await screen.findByTestId("treemap");
     expect(
-      screen.getByRole("heading", { name: "Cost Analysis" }),
+      screen.getByRole("heading", { name: "Running costs" }),
     ).toBeInTheDocument();
   });
 });

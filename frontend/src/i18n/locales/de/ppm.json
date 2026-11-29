@@ -49,7 +49,7 @@
   "financialForm.unavailable": "Nicht verfügbar",
   "tabs": {
     "portfolio": "Portfolio",
-    "eaDelivery": "EA Delivery"
+    "buildCost": "Umsetzungskosten"
   },
   "title": "Projektstammliste",
   "totalInitiatives": "Initiativen gesamt",
@@ -377,5 +377,83 @@
   "excludedGroups": "Nicht dargestellt (Nettokosten 0 oder weniger): {{list}}",
   "seriesCost": "Kosten",
   "seriesInvoiced": "Fakturiert",
-  "budgetLine": "Budget"
+  "budgetLine": "Budget",
+  "buildCost": {
+    "title": "Umsetzungskosten",
+    "toolbar": {
+      "scopeAll": "Alle Karten",
+      "scopeCount_one": "{{count}} Karte",
+      "scopeCount_other": "{{count}} Karten",
+      "scopeDialogTitle": "Initiativen auswählen",
+      "scopeHelper": "Wählen Sie die einzubeziehenden Initiativen. Deren untergeordnete Initiativen werden ebenfalls einbezogen.",
+      "scopeTooltip": "Bericht auf einige Initiativen eingrenzen",
+      "groupBy": "Gruppieren nach",
+      "groupByNone": "Keine"
+    },
+    "loadError": "Der Bericht Umsetzungskosten konnte nicht geladen werden.",
+    "scopeLoadError": "Die Liste der Initiativen konnte nicht geladen werden.",
+    "empty": "Keine Initiativen für diesen Bericht.",
+    "notes": {
+      "parentOwnLines": "Übergeordnete Initiativen zählen nur ihre eigenen Zeilen",
+      "undated": "Undatierte Kostenpositionen: {{amount}}, außerhalb jedes Geschäftsjahres",
+      "forecast": "Planjahr: Kosten und Rechnungen zeigen null",
+      "childProvider": "Ein untergeordneter Provider hat kein Budget: Budgetzeilen gehören zu seinem übergeordneten Provider. Deshalb zeigt Zugewiesenes Budget für ihn 0, und Budgetauslastung sowie Initiativen über Budget zeigen ohne Budget an"
+    },
+    "tiles": {
+      "initiatives": "Initiativen",
+      "initiativesMeaning": "Im Bericht",
+      "budget": "Zugewiesenes Budget",
+      "budgetMeaning": "Budgetzeilen des Jahres",
+      "cost": "Gesamte zugewiesene Kosten",
+      "costMeaning": "Ist-Kosten der Kostenzeilen",
+      "invoiced": "Gesamt fakturiert",
+      "invoicedMeaning": "Rechnungen mit Datum im Jahr",
+      "budgetUsed": "Budgetauslastung",
+      "budgetUsedMeaning": "Kosten ÷ Budget",
+      "remainingBudget": "Restbudget",
+      "remainingBudgetMeaning": "Budget − Kosten",
+      "remainingToInvoice": "Noch zu fakturieren",
+      "remainingToInvoiceMeaning": "Kosten − fakturiert, nie unter 0",
+      "overBudget": "Initiativen über Budget",
+      "overBudgetMeaning": "Kosten > Budget",
+      "notAvailable": "k. A."
+    },
+    "ev": {
+      "cpi": "CPI (Schätzung)",
+      "eac": "EAC (Schätzung)",
+      "vac": "Abweichung bei Fertigstellung (Schätzung)",
+      "cpiHelp": "Wie viel Arbeit für das ausgegebene Geld erledigt ist: über 1 bedeutet unter den Kosten, unter 1 über den Kosten. CPI = Earned Value ÷ Kosten, wobei Earned Value = Fertigstellung × Budget, summiert über die Initiativen.",
+      "eacHelp": "Die voraussichtlichen Kosten am Ende, wenn die Arbeit die bisher beobachtete Kostenleistung beibehält. EAC = Budget ÷ CPI.",
+      "vacHelp": "Erwartete Überschreitung am Ende: EAC − Budget. Positiv bedeutet über dem Budget (umgekehrtes Vorzeichen gegenüber der üblichen Earned-Value-Logik).",
+      "example": "Beispiel: Budget 100.000, Kosten 60.000, Fertigstellung 50 % ergibt Earned Value 50.000, CPI 0,83, EAC 120.000, Abweichung 20.000.",
+      "excluded_one": "{{count}} Initiative ausgeschlossen: Benötigt werden eine Fertigstellung, ein Budget und Kosten über null.",
+      "excluded_other": "{{count}} Initiativen ausgeschlossen: Jede benötigt eine Fertigstellung, ein Budget und Kosten über null.",
+      "ownLines": "Das Portfolio zählt nur eigene Zeilen, daher kann der CPI hier vom CPI auf der Seite des Programms abweichen.",
+      "lifetime": "Earned Value verwendet Gesamtwerte über die Laufzeit; sie folgt nicht dem Geschäftsjahr"
+    },
+    "charts": {
+      "other": "Sonstige",
+      "unspecified": "Nicht angegeben",
+      "budget": "Budget",
+      "cost": "Kosten",
+      "invoiced": "Fakturiert",
+      "leftOut": "Ausgeschlossen (netto null oder darunter): {{items}}",
+      "parentTitle": "Wohin fließen die Kosten, nach übergeordnetem Provider",
+      "parentSubtitle": "Gesamte zugewiesene Kosten, aufgeteilt nach dem Provider der Budgetzeile (übergeordneter Provider)",
+      "providersTitle": "Welche Provider erhalten das Geld",
+      "providersSubtitle": "Gesamte zugewiesene Kosten je Provider, nach Gutschriften",
+      "totalShown": "Angezeigte Summe: {{amount}}",
+      "perInitiativeTitle": "Budget, Kosten und Fakturiert je Initiative",
+      "perGroupTitle": "Budget, Kosten und Fakturiert je Gruppe",
+      "perInitiativeSubtitle": "Zugewiesenes Budget, gesamte zugewiesene Kosten und gesamt fakturiert, die 10 höchsten nach Kosten",
+      "invoicedTitle": "Kosten gegen Fakturiert",
+      "invoicedSubtitle": "Gesamt fakturiert gegenüber gesamten zugewiesenen Kosten",
+      "stillToInvoice": "Noch zu fakturieren",
+      "percentInvoiced": "{{percent}} fakturiert",
+      "overInvoiced": "Überfakturiert um {{amount}}",
+      "noNetCost": "Noch keine Nettokosten, daher gibt es nichts, womit die Rechnungen verglichen werden könnten.",
+      "timelineTitle": "Kosten und Fakturierung über das Geschäftsjahr",
+      "timelineSubtitle": "Gesamte zugewiesene Kosten und gesamt fakturiert, kumulativ je Monat"
+    }
+  }
 }

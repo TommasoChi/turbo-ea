@@ -2,14 +2,78 @@
 
 Öffnen Sie die **Projektstammliste** in der Hauptnavigation, um Initiativen, Budgets, Risiken, Aufgaben und Termine zu verfolgen. Das Modul bündelt Statusberichte, Finanzdaten und Gantt-Ansichten.
 
+Die Startseite hat zwei Reiter: **Umsetzungskosten**, der erste und der Reiter, auf dem sie sich öffnet, sowie **Portfolio**, das Board der Initiativen. Ein Link auf `/ppm` ohne Reiter oder mit einem unbekannten Reiter öffnet Umsetzungskosten; das Portfolio-Board finden Sie unter `/ppm?tab=portfolio`.
+
 !!! note
     Das PML-Modul kann von einem Administrator in den [Einstellungen](../admin/settings.md) aktiviert oder deaktiviert werden. Wenn deaktiviert, sind PML-Navigation und -Funktionen ausgeblendet.
+
+## Umsetzungskosten {: #build-cost }
+
+![PML-Bericht Umsetzungskosten](../assets/img/de/107_ppm_umsetzungskosten.png)
+
+**Umsetzungskosten** zeigt, was das Initiativenportfolio kostet, aufgeschlüsselt nach Provider, und wie viel davon fakturiert wurde. Es ist derselbe Bericht wie der Eintrag **Umsetzungskosten** im Menü **Berichte**, der ihn unter `/reports/build-cost` öffnet (der Eintrag ist ausgeblendet, wenn PML ausgeschaltet ist). Der Bericht **Laufende Kosten** im selben Menü umfasst nur Anwendungen und IT-Komponenten; beide stimmen absichtlich nicht überein, weil Umsetzungskosten nach Initiative gruppiert.
+
+Der Bericht listet **nur die Initiativen, deren Kosten Sie sehen können**, und nur aktive: Eine archivierte Initiative wird nicht gezählt. Jede Initiative zählt nur ihre **eigenen** Zeilen. Eine übergeordnete Initiative addiert die darunter liegenden Initiativen nicht, und die Seite weist unter den Kacheln darauf hin. Jede Summe ist die Summe der Initiativen, die der Bericht listet. Wenn Sie keine Kosten einer Initiative sehen, zeigt der Bericht *Keine Initiativen für diesen Bericht.* und sagt nichts über Zugriffsrechte.
+
+### Werkzeugleiste
+
+- **Alle Karten** — grenzt den Bericht auf die von Ihnen gewählten Initiativen ein. Deren untergeordnete Initiativen sind ebenfalls enthalten.
+- **Gruppieren nach** — gruppiert die Initiativen wie das Menü Gruppieren nach im Portfolio-Dashboard. Jede Initiative liegt in genau einer Gruppe, sodass kein Betrag doppelt gezählt wird. Ist eine Gruppe gesetzt, zeigt das Diagramm *Budget, Kosten und Fakturiert je Initiative* eine Balkengruppe je Gruppe; die übrigen Diagramme und die Kacheln ändern sich nicht.
+- **Time Travel** — das Geschäftsjahr, zunächst mit dem aktuellen ausgewählt. Es bietet die Jahre an, für die Zeilen existieren (siehe [Geschäftsjahre](#build-cost-fiscal-years)).
+- **Filter** — die Felder der Initiative und verknüpfte Karten wie im Portfolio-Dashboard, mit **Unterkarten einbeziehen**. Tags werden nicht angeboten. Die Filter werden vom Server angewendet, sodass eine Zahl und die Liste, aus der sie sich ergibt, immer übereinstimmen.
+
+Verwenden Sie die Titelleiste, um den Bericht zu drucken oder als gespeicherten Bericht zu sichern.
+
+### Geschäftsjahre {: #build-cost-fiscal-years }
+
+Jede Zeile gehört zu dem Jahr, in das sie datiert ist: eine Budgetzeile zu ihrem Geschäftsjahr, eine Kostenzeile zu ihrem Datum und eine Rechnung zu ihrem Rechnungsdatum. Eine Initiative zählt im gewählten Jahr, wenn sie dort eine Zeile hat. Budget und Kosten werden in einer Zahl nie über Jahre hinweg vermischt. Geschäftsjahre beginnen in dem Monat, der unter [Einstellungen](../admin/settings.md#fiscal-year-start) festgelegt ist.
+
+- **Kostenpositionen ohne Datum** gehören zu keinem Jahr. Ihre Summe wird in einem Hinweis angezeigt: *Kostenpositionen ohne Datum: …, außerhalb jedes Geschäftsjahres*.
+- **Das Planjahr** (das aktuelle Geschäftsjahr + 1) wird ebenfalls angeboten. Kosten und Rechnungen zeigen dort null, und ein Hinweis sagt das.
+
+### Eingrenzung nach Provider
+
+Der Filter **Provider** grenzt die Zeilen ein, nicht nur die Initiativen. Mit einem gewählten Provider behält der Bericht die damit verknüpften Initiativen und zählt nur die Zeilen dieses Providers, sodass die Summe *wie viel an diesen Provider geht* ausweist. Jede Kostenposition hat einen **wirksamen Provider**: ihren eigenen Provider, sonst den Provider ihrer Budgetzeile, also den übergeordneten Provider.
+
+- Eine Budgetzeile zählt, wenn ihr Provider einer der gewählten Provider ist.
+- Eine Kostenzeile und ihre Rechnungen zählen, wenn der Provider ihrer Budgetzeile oder ihr wirksamer Provider einer der gewählten Provider ist.
+
+Bei einem gewählten **übergeordneten** Provider zählen also seine Budgetzeilen, ebenso die Kostenzeilen und Rechnungen dieses Providers und seiner untergeordneten Provider. Bei einem gewählten **untergeordneten** Provider zählen die Kostenzeilen und Rechnungen dieses Providers, aber keine Budgetzeile, weil das Budget beim übergeordneten Provider liegt. In diesem Fall weist ein Hinweis auf der Seite darauf hin: Der untergeordnete Provider zeigt kein Budget, und Budgetauslastung sowie Initiativen über Budget zeigen dann ohne Budget an. Ein Provider, den Sie nicht lesen können, wird als *Nicht angegeben* angezeigt und passt zu nichts. Jeder andere Filter wählt Initiativen aus und behält alle ihre Zeilen.
+
+### Kennzahlenkacheln
+
+| Kachel | Bedeutung |
+|------|---------|
+| **Initiativen** | Die Anzahl der Initiativen im Bericht |
+| **Zugewiesenes Budget** | Budgetzeilen des Jahres |
+| **Gesamte zugewiesene Kosten** | Ist-Kosten der Kostenzeilen |
+| **Gesamt fakturiert** | Im Jahr datierte Rechnungen |
+| **Budgetauslastung** | Kosten ÷ Budget, als Prozentwert. Bei einem Budget von 0 zeigt sie *k. A.* |
+| **Restbudget** | Budget − Kosten |
+| **Noch zu fakturieren** | Kosten − fakturiert, nie unter 0 |
+| **Initiativen über Budget** | Initiativen, deren Kosten höher sind als ihr Budget. Bei einem Budget von 0 zählt eine Initiative mit beliebigen Kosten als über Budget |
+
+Eine zweite Zeile liefert eine **Schätzung des Earned Value** für das gesamte Portfolio: **CPI**, **EAC** und **Abweichung bei Fertigstellung**, mit denselben Formeln wie der Tab **Budget & Kosten** einer Initiative. Jede Kachel hat ein **(i)** mit der Formel, einem Rechenbeispiel und der Anzahl der ausgelassenen Initiativen. Der CPI des Portfolios ist die Summe des Earned Value geteilt durch die Summe der Kosten, über die Initiativen mit einer Fertigstellung (0 % eingeschlossen), Kosten und Budget; EAC und Abweichung bei Fertigstellung verwenden das Budget genau dieser Initiativen. Die Zeile umfasst die Initiativen des Berichts mit mindestens einer gezählten Zeile in irgendeinem Jahr und verwendet Gesamtwerte über die Laufzeit, folgt also nicht dem Geschäftsjahr. Jede Initiative zählt nur ihre eigenen Zeilen, daher kann der CPI eines Programms hier vom CPI auf seiner Seite abweichen. Gibt es nichts zu berechnen oder beträgt der CPI 0, zeigt eine Kachel *k. A.*.
+
+### Diagramme
+
+Die Ansicht **Diagramme** hat fünf Diagramme. Der Untertitel jedes Diagramms nennt die Frage, die es beantwortet.
+
+- **Wohin fließen die Kosten, nach übergeordnetem Provider** (Ring) — die gesamten Kosten, aufgeteilt nach dem Provider der Budgetzeile. Eine Kostenposition ohne Provider und ein Provider, den Sie nicht lesen können, landen bei *Nicht angegeben*, sodass die Segmente zusammen die gesamten Kosten ergeben.
+- **Welche Provider erhalten das Geld** (Balken, sortiert) — die gesamten Kosten, die jeder wirksame Provider erhält. Die sechs größten Provider werden angezeigt, der Rest ist als *Sonstige* zusammengefasst.
+- **Budget, Kosten und Fakturiert je Initiative** (Balken) — die zehn Initiativen mit den höchsten Kosten, mit Budget, Kosten und fakturierten Beträgen nebeneinander.
+- **Kosten gegen Fakturiert** (Ring) — der fakturierte Teil und der noch zu fakturierende Teil. Der noch zu fakturierende Teil liegt nie unter 0. Übersteigen die Rechnungen die Kosten, weist ein Hinweis *Überfakturiert um …* mit dem Betrag aus.
+- **Kosten und Fakturierung über das Geschäftsjahr** (Linien) — die Kosten und Rechnungen des Jahres, kumuliert je Monat.
+
+Klicken Sie auf einen Eintrag in der Legende eines Diagramms, um seine Reihe ein- oder auszublenden; die Summen folgen den angezeigten Reihen.
+
+**Gutschriften.** Die Ist-Kosten einer Kostenzeile können negativ sein. Die Kacheln und Balken verwenden die Nettobeträge. Ein Ring lässt jedes Segment weg, dessen Netto null oder darunter liegt, und ein Hinweis darunter führt diese Segmente mit ihren Beträgen auf. Liegen die Netto-Kosten bei null oder darunter, zeigt *Kosten gegen Fakturiert* eine Meldung statt des Rings, weil es nichts gibt, womit die Rechnungen verglichen werden könnten.
 
 ## Portfolio-Dashboard
 
 ![PML Portfolio-Dashboard](../assets/img/de/40_ppm_portfolio.png)
 
-Das **Portfolio-Dashboard** ist der Haupteinstiegspunkt für PML. Es bietet:
+Der Reiter **Portfolio** (`/ppm?tab=portfolio`) ist das Haupt-Board der PML. Es bietet:
 
 - **KPI-Leiste** — Die Anzahl der Initiativen, ihr Gesamtbudget (sofern Ihnen Kosten angezeigt werden) und wie viele beim Zeitplan Im Plan, Gefährdet oder Nicht im Plan sind. Die Werte folgen dem Portfolio: Die Suche, die Subtyp-Auswahl und der Abschnitt **Filter** grenzen sie auf die Initiativen ein, die Sie gerade betrachten
 - Im internen Portfolio liegen **Plan** und **Ist** auf derselben Quartalsskala. Ein einzelnes Datum erscheint als Markierung. Berechtigte Personen sehen die genauen Termine. Das öffentliche Portfolio zeigt den Plan.
@@ -341,7 +405,7 @@ Es gelten zwei Ebenen. Die Anwendungsberechtigung öffnet eine Funktion; die Kar
 
 - **Verwalten** von Statusberichten, Risiken, Aufgaben und Gantt erfordert `ppm.manage` **und** Bearbeitungsrechte auf der Karte (`inventory.edit` oder eine Stakeholder-Rolle mit **card.edit**).
 - Kosten (Budgetzeilen, Kostenpositionen, Rechnungen) werden mit `ppm.manage` **und** Kostenbearbeitungsrechten auf der Karte geschrieben (`costs.edit` oder eine Stakeholder-Rolle mit **card.edit_costs**), und die Kosten müssen sichtbar sein.
-- Ein Benutzer ohne Kostenzugriff (`costs.view` oder eine Stakeholder-Rolle mit **card.view_costs**) sieht auf der Initiative **keine Beträge**: Zeilen, Beschreibungen, Jahre, Anbieter und Datumsangaben bleiben, während Beträge, Summen, Zwischensummen, Aufsummierungen sowie berechnete oder numerische benutzerdefinierte Werte weggelassen werden. Der Tab **Budget & Kosten** wird ohne Hinweis ausgeblendet, und das Portfolio zeigt keine Zahlen. Der Kostenbericht listet nur Initiativen auf, deren Kosten Sie sehen können.
+- Ein Benutzer ohne Kostenzugriff (`costs.view` oder eine Stakeholder-Rolle mit **card.view_costs**) sieht auf der Initiative **keine Beträge**: Zeilen, Beschreibungen, Jahre, Anbieter und Datumsangaben bleiben, während Beträge, Summen, Zwischensummen, Aufsummierungen sowie berechnete oder numerische benutzerdefinierte Werte weggelassen werden. Der Tab **Budget & Kosten** wird ohne Hinweis ausgeblendet, und das Portfolio zeigt keine Zahlen. Der Bericht Umsetzungskosten listet nur Initiativen auf, deren Kosten Sie sehen können.
 - Die Rechnungs-Routen antworten einem Benutzer ohne Kostenzugriff mit „nicht gefunden“ (404).
 - Das Moderieren (Bearbeiten oder Löschen) von Kommentaren anderer erfordert Bearbeitungsrechte auf der Karte.
 - Die Schaltflächen „Verwalten“ der Initiative folgen diesen Rechten, und die Kostenschaltfläche **Verwalten** auf der Kartenseite erfordert `ppm.manage` und Kostenbearbeitungsrechte: Ein Benutzer, der Kosten nur ansieht, sieht sie nicht.

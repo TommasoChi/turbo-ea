@@ -15,7 +15,7 @@ Il **Report Portfolio** (**Report → Portfolio applicazioni**) mostra le vostre
 
 Accanto si trovano una casella **Cerca**, i filtri comprimibili (**Correlato per**, **Tag**, **Campi**, **Sottotipi di relazione**), il selettore delle colonne e il selettore **Vista grafico** / **Vista tabella**, che elenca le stesse card in una tabella ordinabile.
 
-**Colorare e filtrare per campi sì/no e a selezione multipla** — Ogni campo di selezione, a selezione multipla o sì/no del tipo di card può colorare le card e filtrarle — qui, nel Portfolio flessibile, nella Mappa delle capability (*Colora applicazioni per*), nella vista per intervallo di date del Report del ciclo di vita e nel menu *Colora per* di un diagramma. Un campo sì/no appare come **Sì** e **No**, una card con più valori di un campo a selezione multipla appare come **Multipli**, e un'opzione che un amministratore ha lasciato senza colore riceve un colore proprio nella legenda invece del grigio di *Non impostato*. I campi sì/no possono anche raggruppare le card — qui, nella tabella del Report dei costi e nell'[Inventario](inventory.md); un campo a selezione multipla no, perché una card con due valori apparterrebbe a due gruppi.
+**Colorare e filtrare per campi sì/no e a selezione multipla** — Ogni campo di selezione, a selezione multipla o sì/no del tipo di card può colorare le card e filtrarle — qui, nel Portfolio flessibile, nella Mappa delle capability (*Colora applicazioni per*), nella vista per intervallo di date del Report del ciclo di vita e nel menu *Colora per* di un diagramma. Un campo sì/no appare come **Sì** e **No**, una card con più valori di un campo a selezione multipla appare come **Multipli**, e un'opzione che un amministratore ha lasciato senza colore riceve un colore proprio nella legenda invece del grigio di *Non impostato*. I campi sì/no possono anche raggruppare le card — qui, nella tabella di [Costi correnti](#cost-report) e nell'[Inventario](inventory.md); un campo a selezione multipla no, perché una card con due valori apparterrebbe a due gruppi.
 
 **Filtrare per sottotipo** — Quando il tipo di scheda ha dei sottotipi, la riga di filtri **Campi** inizia con un filtro **Sottotipo**. Scegliete uno o più sottotipi, oppure *(vuoto)* per le schede che non ne hanno. Il filtro viene salvato con il report e riportato da **Visualizza nell'inventario**.
 
@@ -156,16 +156,16 @@ Passate alla **Layered Dependency View** usando i pulsanti di modalità di visua
 
 ![Relazioni raggruppate per tipo di scheda](../assets/img/it/13c_dipendenze_aggregate.png)
 
-## Report Costi
+## Costi correnti {: #cost-report }
 
-![Report Costi](../assets/img/it/34_report_costi.png)
+![Costi correnti](../assets/img/it/34_report_costi.png)
 
-Il **Report Costi** fornisce un'analisi finanziaria del vostro panorama tecnologico:
+Il report **Costi correnti** fornisce un'analisi finanziaria del vostro panorama tecnologico:
 
 - **Vista treemap** — Rettangoli annidati dimensionati per costo, con raggruppamento opzionale (es. per organizzazione o capability)
 - **Vista tabella** — Elenco ordinabile di schede con voci di costo e totali
 - **Vista Sankey** — Lo stesso report disegnato come flusso di costo (vedi [Vista Sankey](#sankey-view))
-- **Tipo di scheda** — Due pulsanti a commutazione, **Applicazione** e **Componente IT**. Premetene uno per costruire il report attorno a quel tipo, oppure teneteli premuti entrambi per **Applicazione + Componente IT** (entrambi i tipi in un solo grafico, ogni scheda con il proprio costo). Almeno un pulsante resta sempre attivo: per passare da un tipo all'altro, premete prima l'altro pulsante e poi rilasciate il primo. Un tipo che non potete leggere non viene proposto. Le iniziative non fanno più parte del report dei costi.
+- **Tipo di scheda** — Due pulsanti a commutazione, **Applicazione** e **Componente IT**. Premetene uno per costruire il report attorno a quel tipo, oppure teneteli premuti entrambi per **Applicazione + Componente IT** (entrambi i tipi in un solo grafico, ogni scheda con il proprio costo). Almeno un pulsante resta sempre attivo: per passare da un tipo all'altro, premete prima l'altro pulsante e poi rilasciate il primo. Un tipo che non potete leggere non viene proposto. Le iniziative non fanno parte dei Costi correnti: per il costo delle iniziative di tutto il portafoglio, vedi [Costi di realizzazione](ppm.md#build-cost), nel menu Report accanto.
 - **Tipo di costo** — Scegliete cosa viene sommato: **TCO** (il totale di tutte le voci di costo di ogni scheda) o una qualsiasi singola voce di costo del catalogo. Per l'opzione combinata sono offerti solo i tipi di costo presenti in entrambi i tipi.
 
 Tutte le viste condividono la stessa barra degli strumenti, gli stessi filtri, lo stesso anno fiscale e lo stesso tipo di costo, quindi cambiare vista modifica solo il disegno.
@@ -186,7 +186,7 @@ Tutte le viste condividono la stessa barra degli strumenti, gli stessi filtri, l
 
 ### Importare costi da Excel {#import-costs-from-excel}
 
-1. Apri **Importare costi da Excel** nella barra degli strumenti del Report Costi e scegli **Scarica modello Excel**. Il foglio **Cost Items** elenca chiavi ed etichette disponibili per i nuovi inserimenti. Se il catalogo è cambiato, scarica un nuovo modello.
+1. Apri **Importare costi da Excel** nella barra degli strumenti di Costi correnti e scegli **Scarica modello Excel**. Il foglio **Cost Items** elenca chiavi ed etichette disponibili per i nuovi inserimenti. Se il catalogo è cambiato, scarica un nuovo modello.
 2. Nel primo foglio inserisci una riga per scheda, anno fiscale e voce di costo. Per **Card ID**, usa l'UUID dell'URL della scheda. L'ID copiato dalla pill **Card ID** è il riferimento visualizzato. Inserisci l'anno fiscale a quattro cifre, la chiave **Cost Item** del catalogo e un **Amount** nella valuta dell'area di lavoro. Zero è accettato. Lascia vuoto **Renewal Date** per cancellare la data di quella voce; omettere la colonna facoltativa ha lo stesso effetto.
 3. Scegli la cartella di lavoro `.xlsx` e visualizzane l'anteprima. L'anteprima mostra quante righe possono essere applicate ed elenca quelle ignorate con numero di riga Excel e motivo. Se più righe puntano alla stessa scheda, anno e voce di costo, vengono ignorate tutte.
 4. Conferma l'importazione per applicare le righe valide. Il risultato mostra ciò che è stato applicato e ignorato dopo la verifica di catalogo e autorizzazioni. Il report aggiorna totali e grafici mantenendo filtri, anno fiscale e vista correnti.
@@ -290,14 +290,14 @@ Il pulsante schermo intero sulla treemap e sul Sankey fa occupare al grafico tut
 
 Il **Report Licenze** (**Report → Licenze**) confronta, per ogni Applicazione o Componente IT, le licenze a contratto con quelle realmente utilizzate e segnala un superamento. Richiede il permesso `licenses.view`. I dati si inseriscono nella [sezione Licenze](card-details.md#sezione-licenze-applicazione-e-componente-it) di ogni scheda o si importano da Excel.
 
-La barra degli strumenti sceglie il **tipo di card** (Applicazione, Componente IT o entrambi, come nel report costi), la **metrica**, il **tipo di licenza**, il **raggruppamento** e l'ambito delle card. Il selettore **Metrica** offre **Tutte le metriche** e una voce per metrica. Il selettore **Tipo di licenza** segue la metrica: sotto una metrica elenca i tipi di quella metrica, sotto **Tutte le metriche** elenca tutti i tipi come **Metrica: Tipo**. Ogni coppia è denominata *Metrica: Tipo* nel report. L'**anno fiscale** si sceglie con la stessa riga verde **Time Travel** del report costi, senza l'anno Forecast. Quattro riquadri in alto contano le card **Conforme**, **Vicino al limite**, **Sovralicenziato** o **Senza dati effettivi** nell'anno selezionato. Fai clic su un riquadro per mantenere solo le card con quello stato (gli altri riquadri si attenuano); fai di nuovo clic per annullare.
+La barra degli strumenti sceglie il **tipo di card** (Applicazione, Componente IT o entrambi, come in Costi correnti), la **metrica**, il **tipo di licenza**, il **raggruppamento** e l'ambito delle card. Il selettore **Metrica** offre **Tutte le metriche** e una voce per metrica. Il selettore **Tipo di licenza** segue la metrica: sotto una metrica elenca i tipi di quella metrica, sotto **Tutte le metriche** elenca tutti i tipi come **Metrica: Tipo**. Ogni coppia è denominata *Metrica: Tipo* nel report. L'**anno fiscale** si sceglie con la stessa riga verde **Time Travel** di Costi correnti, senza l'anno Forecast. Quattro riquadri in alto contano le card **Conforme**, **Vicino al limite**, **Sovralicenziato** o **Senza dati effettivi** nell'anno selezionato. Fai clic su un riquadro per mantenere solo le card con quello stato (gli altri riquadri si attenuano); fai di nuovo clic per annullare.
 
 ### Viste
 
 | Vista | Cosa mostra |
 |---|---|
 | **Utilizzo** | Un elenco con una riga per card: logo, nome e alias a sinistra, stato a destra. L'icona **Apri** a fine riga apre il pannello laterale della card. Espandi una riga per vedere ciò che la sezione Licenze della card mostra per l'anno: una barra per coppia, con In licenza ed Effettivo sovrapposti, raggruppate per metrica. **Fai clic su una coppia** per aprirne lo storico sotto l'elenco; senza card e coppia scelte non c'è nessun grafico nella pagina. |
-| **Tabella** | Una riga per card con un gruppo di colonne per coppia (in licenza, effettivo e %), una colonna di stato e totali **per metrica**, mai tra metriche diverse. Il menu **Colonne** aggiunge campi della card. Scarica in Excel o stampa come il report costi. |
+| **Tabella** | Una riga per card con un gruppo di colonne per coppia (in licenza, effettivo e %), una colonna di stato e totali **per metrica**, mai tra metriche diverse. Il menu **Colonne** aggiunge campi della card. Scarica in Excel o stampa come Costi correnti. |
 
 **Quali card sono righe.** Con **Tutte le metriche**, ogni card del tipo di card selezionato nell'ambito è una riga, compresa una card senza coppie nell'anno, che mostra **Senza dati effettivi**. Con una metrica o un tipo di licenza selezionato, vengono elencate solo le card che hanno nell'anno una coppia di quella selezione. Per un anno diverso da quello corrente vengono elencate solo le card con licenze memorizzate per quell'anno. Scegliere una **Piattaforma** nel selettore **Card** somma le Applicazioni e i Componenti IT collegati ad essa, contando ciascuno una sola volta; le sue righe non hanno stato.
 

@@ -66,7 +66,7 @@ Mindst ét sprog skal forblive aktiveret til enhver tid.
 
 ### Regnskabsårets start { #fiscal-year-start }
 
-Vælg den måned, der starter din organisations regnskabsår (januar til december). Denne indstilling påvirker, hvordan **budgetlinjer** i PML-modulet grupperes efter regnskabsår. For eksempel, hvis regnskabsåret starter i april, tilhører en budgetlinje dateret juni 2026 regnskabsåret 2026-2027. Den afgør også, hvilket regnskabsår [Omkostningsrapporten](../guide/reports.md) viser.
+Vælg den måned, der starter din organisations regnskabsår (januar til december). Denne indstilling påvirker, hvordan **budgetlinjer** i PML-modulet grupperes efter regnskabsår. For eksempel, hvis regnskabsåret starter i april, tilhører en budgetlinje dateret juni 2026 regnskabsåret 2026-2027. Den afgør også, hvilket regnskabsår rapporten [Løbende omkostninger](../guide/reports.md#cost-report) og rapporten [Realiseringsomkostninger](../guide/ppm.md#build-cost) viser.
 
 Standarden er **januar** (kalenderår = regnskabsår).
 

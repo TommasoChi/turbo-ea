@@ -6,19 +6,17 @@ import CircularProgress from "@mui/material/CircularProgress";
 import Tab from "@mui/material/Tab";
 import Tabs from "@mui/material/Tabs";
 import MaterialSymbol from "@/components/MaterialSymbol";
-import { useAuthContext } from "@/hooks/AuthContext";
 import { usePageSection } from "@/hooks/usePageTitle";
-import { canAccessPath } from "@/lib/routePermissions";
 
+const BuildCostReport = lazy(() => import("./BuildCostReport"));
 const PpmPortfolio = lazy(() => import("./PpmPortfolio"));
-const EaDeliveryReport = lazy(() => import("@/features/reports/EaDeliveryReport"));
 
-const TAB_KEYS = ["portfolio", "ea-delivery"] as const;
+const TAB_KEYS = ["build-cost", "portfolio"] as const;
 type TabKey = (typeof TAB_KEYS)[number];
 
 const TAB_ICONS: Record<TabKey, string> = {
+  "build-cost": "request_quote",
   portfolio: "view_timeline",
-  "ea-delivery": "architecture",
 };
 
 function TabFallback() {
@@ -30,51 +28,37 @@ function TabFallback() {
 }
 
 /**
- * PPM home — tab container.
- *
- * The Portfolio Gantt was the original /ppm landing. The EA Delivery report
- * (relocated Initiatives + SoAW + ADR workspace) now lives alongside it as
- * a second tab so initiative managers see strategy + execution in one place.
- *
- * EA Delivery also keeps its standalone /reports/ea-delivery route so it
- * stays reachable when PPM is disabled. The Reports dropdown re-injects an
- * EA Delivery entry in that case (see AppLayout's nav memo).
- *
- * The EA Delivery tab is offered to whoever may open that standalone route —
- * one gate, in `ROUTE_PERMISSIONS`, so the tab and the URL cannot disagree.
+ * PPM home — tab container: Build cost (the default) and the Portfolio board.
+ * Both are offered to every `ppm.view` user, the route's own gate.
  */
 export default function PpmHome() {
   const { t } = useTranslation("ppm");
   const [searchParams, setSearchParams] = useSearchParams();
-  const { user } = useAuthContext();
-  const canOpenDelivery = canAccessPath(user?.permissions, "/reports/ea-delivery");
-  const tabKeys = useMemo<TabKey[]>(
-    () => TAB_KEYS.filter((key) => key !== "ea-delivery" || canOpenDelivery),
-    [canOpenDelivery],
-  );
   const paramTab = searchParams.get("tab") as TabKey | null;
-  // The link is the only record of the tab: a link to a tab this role is not
-  // offered (or to none) opens Portfolio. Not local state on purpose — the
-  // board writes its own parameters into the link as it mounts, starting from
-  // the parameters of the render it mounted in, so it must mount only once the
+  // The link is the only record of the tab: no tab, or a tab that is not
+  // offered, opens Build cost. Not local state on purpose — the board writes
+  // its own parameters into the link as it mounts, starting from the
+  // parameters of the render it mounted in, so it must mount only once the
   // link already shows the tab switch, or its write puts the old tab back.
-  const tab: TabKey = paramTab && tabKeys.includes(paramTab) ? paramTab : "portfolio";
+  const tab: TabKey = paramTab && TAB_KEYS.includes(paramTab) ? paramTab : "build-cost";
 
   const handleChange = (_: React.SyntheticEvent, val: string) => {
     const next = val as TabKey;
     const params = new URLSearchParams(searchParams);
-    if (next === "portfolio") {
+    if (next === "build-cost") {
       params.delete("tab");
     } else {
       params.set("tab", next);
     }
+    // A saved Build cost report must not follow the user onto the other tab.
+    params.delete("saved_report_id");
     setSearchParams(params, { replace: true });
   };
 
   const labels: Record<TabKey, string> = useMemo(
     () => ({
+      "build-cost": t("tabs.buildCost"),
       portfolio: t("tabs.portfolio"),
-      "ea-delivery": t("tabs.eaDelivery"),
     }),
     [t],
   );
@@ -91,7 +75,7 @@ export default function PpmHome() {
         scrollButtons="auto"
         sx={{ borderBottom: 1, borderColor: "divider", mb: 2 }}
       >
-        {tabKeys.map((key) => (
+        {TAB_KEYS.map((key) => (
           <Tab
             key={key}
             value={key}
@@ -103,8 +87,8 @@ export default function PpmHome() {
         ))}
       </Tabs>
       <Suspense fallback={<TabFallback />}>
+        {tab === "build-cost" && <BuildCostReport />}
         {tab === "portfolio" && <PpmPortfolio />}
-        {tab === "ea-delivery" && <EaDeliveryReport />}
       </Suspense>
     </Box>
   );

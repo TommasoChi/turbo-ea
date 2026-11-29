@@ -2,7 +2,7 @@
 
 **EA Delivery**-modulet håndterer **arkitekturinitiativer og deres artefakter** — diagrammer, Statements of Architecture Work (SoAW) og Architecture Decision Records (ADR). Det giver et samlet overblik over alle igangværende arkitekturprojekter og deres leverancer.
 
-Når PML er aktiveret — den typiske konfiguration — lever EA Delivery **inde i PML-modulet**: åbn **PML** i topnavigationen, og skift til fanen **EA Delivery** (`/ppm?tab=ea-delivery`). Når PML er deaktiveret, vises **EA Delivery** i menuen **IT Governance** under navnet **EA Governance** (linker til `/reports/ea-delivery`); hvis GRC er slået fra, eller din rolle ikke kan åbne IT Governance, vises det i stedet som et topniveau-element **EA-levering**. Den ældre URL `/ea-delivery` virker fortsat som en omdirigering uanset, så eksisterende bogmærker stadig fungerer.
+EA Delivery findes i menuen **IT Governance** som fanen **EA Governance**, og direkte på `/reports/ea-delivery`. Når PML er deaktiveret, og IT Governance ikke er åben for din rolle (eller GRC er slået fra), vises **EA Delivery** i stedet som et punkt på øverste niveau i navigationen. Den gamle URL `/ea-delivery` videresender i begge tilfælde, så eksisterende bogmærker virker stadig.
 
 ![EA Delivery-styring](../assets/img/da/17_ea_delivery.png)
 

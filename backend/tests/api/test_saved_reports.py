@@ -122,6 +122,20 @@ class TestCreateSavedReport:
         assert resp.status_code == 201
         assert resp.json()["report_type"] == "ext:digital-autonomy:quadrant"
 
+    async def test_build_cost_report_type_accepted(self, client, db, reports_env):
+        resp = await client.post(
+            "/api/v1/saved-reports",
+            json={
+                "name": "Build cost",
+                "report_type": "build-cost",
+                "config": {},
+                "visibility": "private",
+            },
+            headers=auth_headers(reports_env["admin"]),
+        )
+        assert resp.status_code == 201
+        assert resp.json()["report_type"] == "build-cost"
+
     async def test_malformed_extension_report_type_rejected(self, client, db, reports_env):
         admin = reports_env["admin"]
         for bad in ["ext:", "ext:daaf", "ext:DAAF:quadrant", "ext:daaf:", "ext:daaf:a b"]:

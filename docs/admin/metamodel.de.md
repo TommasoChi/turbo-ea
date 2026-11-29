@@ -312,7 +312,7 @@ Element- und Beziehungsnamen sind die des Open-Group-Austauschformats. Die Stand
 
 **Kostenelemente** sind der Katalog der Kostenzeilen, die Karten vom Typ Anwendung und IT-Komponente tragen können (siehe den [Kostenabschnitt](../guide/card-details.md#kostenabschnitt-anwendung-und-it-komponente)). Sie verwalten ihn unter **Admin > Metamodell > Kostenelemente**.
 
-Jedes Element hat einen festen **Schlüssel**, eine **Bezeichnung** und optionale **Übersetzungen** der Bezeichnung. Elemente werden **archiviert**, nicht gelöscht: Ein archiviertes Element kann einer Karte nicht mehr hinzugefügt werden, bereits erfasste Beträge zählen aber weiterhin zu den TCO und im [Kostenbericht](../guide/reports.md#kostenbericht).
+Jedes Element hat einen festen **Schlüssel**, eine **Bezeichnung** und optionale **Übersetzungen** der Bezeichnung. Elemente werden **archiviert**, nicht gelöscht: Ein archiviertes Element kann einer Karte nicht mehr hinzugefügt werden, bereits erfasste Beträge zählen aber weiterhin zu den TCO und in [Laufende Kosten](../guide/reports.md#cost-report).
 
 Die herunterladbare [Excel-Importvorlage](../guide/reports.de.md#import-costs-from-excel) verwendet diesen Katalog. Änderungen am Katalog aktualisieren das Referenzblatt für spätere Downloads. Bis dahin wird die aktuelle Vorlage wiederverwendet. Das Referenzblatt enthält aktive Schlüssel in Katalogreihenfolge, keine Kartendaten oder Beträge.
 

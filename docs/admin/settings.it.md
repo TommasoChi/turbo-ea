@@ -66,7 +66,7 @@ Almeno una lingua deve rimanere abilitata in ogni momento.
 
 ### Inizio dell'anno fiscale
 
-Selezionate il mese in cui inizia l'anno fiscale della vostra organizzazione (da gennaio a dicembre). Questa impostazione influisce sul raggruppamento delle **linee di budget** nel modulo PML per anno fiscale. Ad esempio, se l'anno fiscale inizia ad aprile, una linea di budget di giugno 2026 appartiene all'AF 2026–2027. Determina inoltre quale anno fiscale mostra il [Report Costi](../guide/reports.md).
+Selezionate il mese in cui inizia l'anno fiscale della vostra organizzazione (da gennaio a dicembre). Questa impostazione influisce sul raggruppamento delle **linee di budget** nel modulo PML per anno fiscale. Ad esempio, se l'anno fiscale inizia ad aprile, una linea di budget di giugno 2026 appartiene all'AF 2026–2027. Determina inoltre quale anno fiscale mostra il report [Costi correnti](../guide/reports.md#cost-report) e il report [Costi di realizzazione](../guide/ppm.md#build-cost).
 
 Il valore predefinito è **gennaio** (anno solare = anno fiscale).
 

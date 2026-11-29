@@ -117,6 +117,28 @@ describe("useSavedReport", () => {
     expect(localStorage.getItem("turboea-report:portfolio")).toBeNull();
   });
 
+  it("loadFailed turns true when the saved report cannot be fetched, and not before", async () => {
+    vi.mocked(api.get).mockRejectedValueOnce(new Error("boom"));
+
+    const { result } = renderHook(() => useSavedReport("portfolio"), {
+      wrapper: wrapperWithSavedId,
+    });
+    expect(result.current.loadFailed).toBe(false);
+
+    await waitFor(() => expect(result.current.loadFailed).toBe(true));
+  });
+
+  it("loadFailed stays false when the saved report loads", async () => {
+    vi.mocked(api.get).mockResolvedValueOnce({ id: "sr-123", name: "R", config: {} });
+
+    const { result } = renderHook(() => useSavedReport("portfolio"), {
+      wrapper: wrapperWithSavedId,
+    });
+
+    await waitFor(() => expect(result.current.savedReportName).toBe("R"));
+    expect(result.current.loadFailed).toBe(false);
+  });
+
   it("fetches saved report from API when URL has saved_report_id", async () => {
     const mockReport = {
       id: "sr-123",
