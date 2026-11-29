@@ -293,7 +293,9 @@ async def provider_cost_breakdown(
     costs = list(
         (
             await db.scalars(
-                select(PpmCostLine).where(PpmCostLine.initiative_id.in_(initiative_ids), counted)
+                select(PpmCostLine)
+                .where(PpmCostLine.initiative_id.in_(initiative_ids), counted)
+                .order_by(PpmCostLine.id)
             )
         ).all()
     )
@@ -323,5 +325,12 @@ async def provider_cost_breakdown(
         )
         entry["actual"] += float(cost.actual or 0)
         entry["invoiced"] += invoiced.get(cost.id, 0.0)
-    entries = sorted(groups.values(), key=lambda e: e["actual"], reverse=True)
+    entries = sorted(
+        groups.values(),
+        key=lambda e: (
+            -e["actual"],
+            _provider_key(e["parent"]) or "",
+            _provider_key(e["provider"]) or "",
+        ),
+    )
     return sum(e["invoiced"] for e in entries), entries

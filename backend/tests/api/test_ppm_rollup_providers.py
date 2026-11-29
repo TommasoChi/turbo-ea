@@ -9,6 +9,7 @@ import pytest
 from sqlalchemy import select
 
 from app.models.card_type import CardType
+from app.models.ppm_invoice import PpmInvoice
 from app.models.stakeholder import Stakeholder
 from app.services.permission_service import PermissionService
 from tests.api.test_ppm import ppm_env as ppm_env
@@ -170,7 +171,16 @@ async def test_a_child_without_cost_access_or_hidden_is_left_out(client, db, tre
     no_cost = await create_card(db, card_type="Initiative", name="No cost", parent_id=root.id)
     hidden = await create_card(db, card_type="Initiative", name="Hidden", parent_id=root.id)
     for card in (no_cost, hidden):
-        await create_cost_line(db, initiative_id=card.id, category="opex", actual=900)
+        line = await create_cost_line(db, initiative_id=card.id, category="opex", actual=900)
+        db.add(
+            PpmInvoice(
+                initiative_id=card.id,
+                cost_item_id=line.id,
+                invoice_date=date(2026, 11, 23),
+                invoice_id=f"INV-{card.name}",
+                amount=900,
+            )
+        )
     db.add(Stakeholder(card_id=root.id, user_id=reader.id, role="responsible"))
     db.add(Stakeholder(card_id=kid.id, user_id=reader.id, role="responsible"))
     db.add(Stakeholder(card_id=no_cost.id, user_id=reader.id, role="observer"))
@@ -181,6 +191,7 @@ async def test_a_child_without_cost_access_or_hidden_is_left_out(client, db, tre
     assert body["total_actual"] == 130
     assert sum(e["actual"] for e in body["by_provider"]) == 130
     assert body["total_invoiced"] == 50
+    assert sum(e["invoiced"] for e in body["by_provider"]) == 50
 
 
 async def test_without_cost_access_on_the_root_both_fields_are_absent(client, db, tree):
@@ -204,8 +215,6 @@ async def test_a_cost_line_outside_capex_and_opex_is_not_counted(client, db, tre
 
 
 async def test_an_invoice_on_a_cost_line_outside_capex_and_opex_is_not_counted(client, db, tree):
-    from app.models.ppm_invoice import PpmInvoice
-
     other = await create_cost_line(db, initiative_id=tree["kid"].id, category="other", actual=7)
     db.add(
         PpmInvoice(
@@ -260,3 +269,37 @@ async def test_two_hidden_providers_make_one_entry_without_id_or_name(client, db
             "invoiced": 50,
         }
     ]
+
+
+async def test_providers_with_equal_cost_come_back_in_a_fixed_order(client, db, tree):
+    first = await create_card(db, card_type="Provider", name="Tie One")
+    second = await create_card(db, card_type="Provider", name="Tie Two")
+    base = f"/api/v1/ppm/initiatives/{tree['kid'].id}"
+    for provider in sorted((first, second), key=lambda card: str(card.id), reverse=True):
+        budget = await _line(
+            client,
+            tree["admin"],
+            base,
+            "budgets",
+            {
+                "fiscal_year": 2026,
+                "category": "opex",
+                "amount": 5,
+                "field_values": {"origin": str(provider.id)},
+            },
+        )
+        await _line(
+            client,
+            tree["admin"],
+            base,
+            "costs",
+            {
+                "budget_line_id": budget["id"],
+                "description": "Tie",
+                "category": "opex",
+                "actual": 200,
+            },
+        )
+
+    entries = (await client.get(_url(tree["root"]), headers=tree["admin"])).json()["by_provider"]
+    assert [e["provider"]["id"] for e in entries[:2]] == sorted([str(first.id), str(second.id)])
