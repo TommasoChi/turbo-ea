@@ -5,6 +5,17 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.223.0] - 2026-11-30
+
+### Added
+
+- Mark a calculation **Only fill when empty** so it fills a blank field once, on card create or save, on Run and every night at 00:15 UTC, and never changes it afterwards.
+- Use `TODAY()` and `YEAR()` in calculation formulas.
+
+### Fixed
+
+- Workspace transfer now carries a calculation's *Treat blank numbers as zero* setting.
+
 ## [2.222.0] - 2026-11-29
 
 ### Added
