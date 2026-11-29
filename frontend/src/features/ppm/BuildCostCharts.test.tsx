@@ -181,6 +181,15 @@ describe("BuildCostCharts", () => {
     expect(screen.getByText("Total shown: $145")).toBeInTheDocument();
   });
 
+  it("the legend tooltip shows the Provider label, escaped, not its id", () => {
+    renderCharts([cost(100, ["x", "<b>Acme</b>"])]);
+    for (const title of [TITLES.parent, TITLES.providers]) {
+      const { tooltip } = chartTitled(title).option.legend;
+      expect(tooltip.show).toBe(true);
+      expect(tooltip.formatter({ name: "x" })).toBe("&lt;b&gt;Acme&lt;/b&gt;");
+    }
+  });
+
   it("the Provider tooltip shows the label and escapes it", () => {
     renderCharts([cost(100, ["x", "<b>Acme</b>"])]);
     const { formatter } = chartTitled(TITLES.providers).option.tooltip;
@@ -238,6 +247,15 @@ describe("BuildCostCharts", () => {
     const data = chartTitled(TITLES.invoiced).option.series[0].data;
     expect(data.map((d: any) => d.name)).toEqual(["Invoiced"]);
     expect(screen.queryByText(/Left out/)).not.toBeInTheDocument();
+  });
+
+  it("a fully invoiced cost lists a still-to-invoice of 0 and has no over-invoiced note", () => {
+    renderCharts([cost(100, ALPHA), row({ kind: "invoice", amount: 100 })]);
+    const data = chartTitled(TITLES.invoiced).option.series[0].data;
+    expect(data.map((d: any) => d.name)).toEqual(["Invoiced"]);
+    expect(screen.getByText(/Left out/)).toHaveTextContent("Still to invoice: $0");
+    expect(screen.queryByText(/over-invoiced/i)).not.toBeInTheDocument();
+    expect(screen.getByText("100% invoiced")).toBeInTheDocument();
   });
 
   it("an Invoiced of 0 is left out of the donut and listed in the note", () => {

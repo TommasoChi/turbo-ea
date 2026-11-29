@@ -53,6 +53,16 @@ interface Slice {
 
 const labelsOf = (slices: Slice[]) => Object.fromEntries(slices.map((s) => [s.key, s.label]));
 
+/** Legend entries are named by key: show the label in the entry and in its hover tooltip. */
+function legendLabels(labels: Record<string, string>, selected: Selected) {
+  const labelOf = (key: string) => labels[key] ?? key;
+  return {
+    selected,
+    formatter: labelOf,
+    tooltip: { show: true, formatter: (p: { name: string }) => escapeHtml(labelOf(p.name)) },
+  };
+}
+
 function itemTooltip(
   ctx: ChartChromeContext,
   labels: Record<string, string>,
@@ -124,7 +134,7 @@ function donutOption(
     legend: legend(
       ctx,
       slices.map((s) => s.key),
-      { selected, formatter: (key: string) => labels[key] ?? key },
+      legendLabels(labels, selected),
     ),
     title: {
       text: ctx.valueFormatter?.(visible),
@@ -227,7 +237,7 @@ export default function BuildCostCharts({
       legend: legend(
         ctx,
         providers.map((p) => p.key),
-        { selected: providerSel, formatter: (key: string) => labels[key] ?? key },
+        legendLabels(labels, providerSel),
       ),
       grid: grid(ctx, 16, 56),
       xAxis: {
