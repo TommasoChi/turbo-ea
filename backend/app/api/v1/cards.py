@@ -734,9 +734,11 @@ async def create_card(
     if body.parent_id:
         # A parent hidden from the caller does not exist for them.
         await require_card_readable(db, user, uuid.UUID(body.parent_id), mode="module")
+    card_type = await db.scalar(
+        select(CardType).where(CardType.key == body.type).with_for_update(read=True)
+    )
     now = datetime.now(timezone.utc)
     assignments = await stakeholder_service.validate_creation_stakeholders(db, user, body, now=now)
-    card_type = await db.scalar(select(CardType).where(CardType.key == body.type))
     card = await card_write_service.create_card(
         db,
         card_write_service.WriteActor.from_user(user),
@@ -959,7 +961,10 @@ async def bulk_create_cards(
         key: schema
         for key, schema in (
             await db.execute(
-                select(CardType.key, CardType.fields_schema).where(CardType.key.in_(batch_types))
+                select(CardType.key, CardType.fields_schema)
+                .where(CardType.key.in_(batch_types))
+                .order_by(CardType.key)
+                .with_for_update(read=True)
             )
         ).all()
     }

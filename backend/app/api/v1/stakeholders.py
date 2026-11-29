@@ -640,6 +640,8 @@ async def bulk_stakeholders(
             failed += 1
             continue
 
+        if body.dry_run:
+            op_result.stakeholder_id = None
         results.append(op_result)
         if op_result.status == "added":
             added += 1

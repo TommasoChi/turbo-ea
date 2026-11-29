@@ -843,7 +843,9 @@ async def create_card(
 
     require_organization_admin_role(actor.effective_role, type_key)
     card_type_row = (
-        await db.execute(select(CardType).where(CardType.key == type_key))
+        await db.execute(
+            select(CardType).where(CardType.key == type_key).with_for_update(read=True)
+        )
     ).scalar_one_or_none()
     validate_dataobject_subtype(type_key, subtype, card_type_row)
     # Guard: a field an inactive or unlicensed extension contributed is

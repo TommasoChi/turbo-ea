@@ -809,6 +809,7 @@ export default function CardDetail() {
           <Box sx={{ display: "flex", alignItems: "center", gap: 1, width: { xs: "100%", sm: "auto" }, justifyContent: { xs: "flex-end", sm: "flex-start" } }}>
             <DataQualityPill
               value={card.data_quality}
+              revision={saveOrigin?.nonce}
               cardId={card.id}
               cardType={card.type}
               onOpenBreakdown={openBreakdown}
@@ -1124,6 +1125,7 @@ export default function CardDetail() {
             cardId={card.id}
             cardType={card.type}
             value={card.data_quality}
+            revision={saveOrigin?.nonce}
             onJump={jumpTo}
             onClose={closeBreakdown}
             docked={panelFits}

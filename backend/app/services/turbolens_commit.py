@@ -20,7 +20,7 @@ from app.models.turbolens import TurboLensAnalysisRun, TurboLensAssessment
 from app.services import adr_service
 from app.services.bo_relationship_constants import ER_RELATION
 from app.services.card_write_service import find_relation, lock_bo_relation_writes
-from app.services.data_quality import calc_data_quality
+from app.services.data_quality import calc_data_quality, lock_new_card_scoring
 from app.services.relation_orientation import orient_endpoints
 
 logger = logging.getLogger("turboea.turbolens.commit")
@@ -217,6 +217,7 @@ async def execute_commit(db: AsyncSession, run_id: str, data: dict[str, Any]) ->
 
     initiative_desc = _build_initiative_description(session_data)
 
+    await lock_new_card_scoring(db, "Initiative")
     initiative = Card(
         id=uuid.uuid4(),
         type="Initiative",
@@ -275,6 +276,7 @@ async def execute_commit(db: AsyncSession, run_id: str, data: dict[str, Any]) ->
         # AI-generate description
         card_desc = await _generate_description(db, card_name, card_type_key, card_subtype)
 
+        await lock_new_card_scoring(db, card_type_key)
         new_card = Card(
             id=uuid.uuid4(),
             type=card_type_key,

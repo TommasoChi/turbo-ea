@@ -1430,6 +1430,36 @@ class TestBulkStakeholders:
         )
         assert len(list_resp.json()) == 1
 
+    async def test_bulk_preview_omits_transient_ids_and_apply_returns_persisted_id(
+        self, client, db, stakeholders_env
+    ):
+        admin = stakeholders_env["admin"]
+        member = stakeholders_env["member"]
+        card = stakeholders_env["card"]
+        op = {"card_id": str(card.id), "user_id": str(member.id), "role": "responsible"}
+        headers = auth_headers(admin)
+        preview = await client.post(
+            "/api/v1/stakeholders/bulk",
+            json={"operations": [op, op], "dry_run": True},
+            headers=headers,
+        )
+        assert preview.status_code == 200
+        assert [row["status"] for row in preview.json()["results"]] == ["added", "noop"]
+        assert all(row["stakeholder_id"] is None for row in preview.json()["results"])
+        current = await client.get(f"/api/v1/cards/{card.id}/stakeholders", headers=headers)
+        assert current.json() == []
+
+        applied = await client.post(
+            "/api/v1/stakeholders/bulk", json={"operations": [op, op]}, headers=headers
+        )
+        assert applied.status_code == 200
+        [added, repeated] = applied.json()["results"]
+        assert added["status"] == "added"
+        assert repeated["status"] == "noop"
+        assert added["stakeholder_id"] == repeated["stakeholder_id"]
+        current = await client.get(f"/api/v1/cards/{card.id}/stakeholders", headers=headers)
+        assert added["stakeholder_id"] == current.json()[0]["id"]
+
     async def test_bulk_dry_run_persists_nothing(self, client, db, stakeholders_env):
         """dry_run validates and reports but rolls everything back."""
         admin = stakeholders_env["admin"]

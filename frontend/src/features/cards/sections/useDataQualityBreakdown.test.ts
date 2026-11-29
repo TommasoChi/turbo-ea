@@ -35,10 +35,10 @@ const BREAKDOWN: DataQualityBreakdown = {
 
 const URL = "/cards/c1/data-quality";
 
-type Props = { cardId?: string; active: boolean; value: number };
+type Props = { cardId?: string; active: boolean; value: number; revision?: number };
 
 function setup(initial: Props) {
-  return renderHook((p: Props) => useDataQualityBreakdown(p.cardId, p.active, p.value), {
+  return renderHook((p: Props) => useDataQualityBreakdown(p.cardId, p.active, p.value, p.revision), {
     initialProps: initial,
   });
 }
@@ -49,6 +49,19 @@ beforeEach(() => {
 });
 
 describe("useDataQualityBreakdown", () => {
+  it("drops a same-score save while idle and refetches on the next look", async () => {
+    const { result, rerender } = setup({ cardId: "c1", active: true, value: 40, revision: 0 });
+    await waitFor(() => expect(result.current.data).toBe(BREAKDOWN));
+    rerender({ cardId: "c1", active: false, value: 40, revision: 1 });
+    expect(result.current.data).toBeUndefined();
+    expect(api.get).toHaveBeenCalledTimes(1);
+    const fresh = { ...BREAKDOWN, factors: [] };
+    vi.mocked(api.get).mockResolvedValue(fresh);
+    rerender({ cardId: "c1", active: true, value: 40, revision: 1 });
+    await waitFor(() => expect(result.current.data).toBe(fresh));
+    expect(api.get).toHaveBeenCalledTimes(2);
+  });
+
   it("fetches nothing until someone looks", () => {
     const { result } = setup({ cardId: "c1", active: false, value: 40 });
     expect(api.get).not.toHaveBeenCalled();

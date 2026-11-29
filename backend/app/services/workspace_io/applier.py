@@ -59,6 +59,7 @@ from app.models.license_type import LicenseType
 from app.models.relation import Relation
 from app.models.relation_type import RelationType
 from app.models.role import Role
+from app.models.stakeholder import Stakeholder
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.models.tag import CardTag, Tag, TagGroup
 from app.models.user import User
@@ -834,9 +835,19 @@ async def _run(
         # decisions exist before the entity pass, so only the ones it creates
         # are given their links and dates afterwards.
         adr_ids_before = await _legacy_adr_baseline(db, bundle) if _wanted(SHEET_ADRS) else None
+        imported_stakeholder_cards: set[uuid.UUID] = set()
         for ent in wanted_entity_sections:
             sr = SectionResult(sheet=ent.sheet)
             result.sections.append(sr)
+            new_stakeholder_ids: set[uuid.UUID] = set()
+            if ent.sheet == "Stakeholders" and sheets is not None:
+                incoming_ids = {
+                    uuid.UUID(str(row["id"])) for row in bundle.rows(ent.sheet) if row.get("id")
+                }
+                existing_ids = set(
+                    await db.scalars(select(Stakeholder.id).where(Stakeholder.id.in_(incoming_ids)))
+                )
+                new_stakeholder_ids = incoming_ids - existing_ids
             if ent.sheet == SHEET_CARD_LICENSES:
                 sr.errors.extend(
                     f"license cell {name}: its metric or type is on neither this instance "
@@ -850,6 +861,12 @@ async def _run(
             await apply_entity_section(
                 db, ent, bundle, sr, ent_resolver, email_to_id, remap_ctx, actor=user
             )
+            if new_stakeholder_ids and sr.created:
+                imported_stakeholder_cards.update(
+                    await db.scalars(
+                        select(Stakeholder.card_id).where(Stakeholder.id.in_(new_stakeholder_ids))
+                    )
+                )
         if adr_ids_before is not None:
             await _apply_legacy_decisions(db, bundle, result, adr_ids_before)
 
@@ -888,16 +905,22 @@ async def _run(
             from app.services.permission_service import effective_role_key
 
             await _finalize_cards(db, include_organizations=effective_role_key(user) == "admin")
-        elif schema.SHEET_STAKEHOLDER_ROLES in sheets:
-            from app.services.data_quality import rescore_card_type
+        else:
+            from app.services.data_quality import rescore_card_type, rescore_cards
 
-            affected_types = {
-                row["card_type_key"]
-                for row in bundle.rows(schema.SHEET_STAKEHOLDER_ROLES)
-                if row.get("card_type_key")
-            }
-            for type_key in sorted(affected_types):
-                await rescore_card_type(db, type_key)
+            if schema.SHEET_STAKEHOLDER_ROLES in sheets:
+                affected_types = {
+                    row["card_type_key"]
+                    for row in bundle.rows(schema.SHEET_STAKEHOLDER_ROLES)
+                    if row.get("card_type_key")
+                }
+                for type_key in sorted(affected_types):
+                    await rescore_card_type(db, type_key)
+            if imported_stakeholder_cards:
+                from app.services.derived_writes import derived_maintenance
+
+                with derived_maintenance(db):
+                    await rescore_cards(db, imported_stakeholder_cards)
     finally:
         if root is not None:
             await root.rollback()

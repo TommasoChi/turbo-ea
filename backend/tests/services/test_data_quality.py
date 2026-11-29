@@ -52,6 +52,114 @@ async def required_quality_env(db, *, stakeholder_weight=1):
 
 
 class TestRequiredStakeholderQuality:
+    @pytest.mark.parametrize("first_write", ["configuration", "creation"])
+    async def test_creation_and_required_configuration_keep_current_score(
+        self, test_engine, first_write
+    ):
+        import asyncio
+        from uuid import uuid4
+
+        from sqlalchemy import delete, func, select
+        from sqlalchemy.ext.asyncio import async_sessionmaker
+
+        from app.models.card import Card
+        from app.models.card_type import CardType
+        from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+        from app.services.card_write_service import WriteActor
+        from app.services.card_write_service import create_card as write_card
+        from app.services.data_quality import calc_data_quality, rescore_card_type
+
+        sessions = async_sessionmaker(test_engine, expire_on_commit=False)
+        key = "CreateRequiredRace" + uuid4().hex[:10]
+        async with sessions() as setup:
+            await create_card_type(
+                setup,
+                key=key,
+                fields_schema=[{"section": "Details", "fields": [{"key": "a", "weight": 4}]}],
+                section_config={
+                    "__dataQuality": {
+                        "description": 0,
+                        "lifecycle": 0,
+                        "relations": 0,
+                        "tags": 0,
+                        "stakeholders": 1,
+                    }
+                },
+            )
+            await create_stakeholder_role_def(setup, card_type_key=key, counts_for_quality=False)
+            await setup.commit()
+
+        async def change_configuration(db):
+            role = await db.scalar(
+                select(StakeholderRoleDefinition).where(
+                    StakeholderRoleDefinition.card_type_key == key
+                )
+            )
+            role.is_required = True
+            await db.flush()
+            await rescore_card_type(db, key)
+
+        async def create_scored_card(db):
+            return await write_card(
+                db,
+                WriteActor(user_id=None, display_name="Quality test"),
+                type_key=key,
+                name="A fully populated card without a holder",
+                attributes={"a": "filled"},
+                dry_run=True,
+            )
+
+        try:
+            async with sessions() as first, sessions() as second, sessions() as observer:
+                first_pid = await first.scalar(select(func.pg_backend_pid()))
+                second_pid = await second.scalar(select(func.pg_backend_pid()))
+                if first_write == "configuration":
+                    await change_configuration(first)
+                else:
+                    await create_scored_card(first)
+
+                async def finish_second():
+                    if first_write == "configuration":
+                        await create_scored_card(second)
+                    else:
+                        await change_configuration(second)
+                    await second.commit()
+
+                task = asyncio.create_task(finish_second())
+                try:
+
+                    async def wait_for_second_outcome():
+                        while not task.done():
+                            blockers = await observer.scalar(
+                                select(func.pg_blocking_pids(second_pid))
+                            )
+                            if first_pid in blockers:
+                                return
+                            await asyncio.sleep(0.01)
+
+                    await asyncio.wait_for(wait_for_second_outcome(), timeout=10)
+                    await first.commit()
+                    await asyncio.wait_for(task, timeout=10)
+                finally:
+                    if not task.done():
+                        task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
+
+            async with sessions() as reader:
+                card = await reader.scalar(select(Card).where(Card.type == key))
+                assert await calc_data_quality(reader, card) == 80.0
+                assert card.data_quality == 80.0
+        finally:
+            async with sessions() as cleanup:
+                await cleanup.execute(delete(Card).where(Card.type == key))
+                await cleanup.execute(
+                    delete(StakeholderRoleDefinition).where(
+                        StakeholderRoleDefinition.card_type_key == key
+                    )
+                )
+                await cleanup.execute(delete(CardType).where(CardType.key == key))
+                await cleanup.commit()
+
     async def test_first_assignment_and_user_disable_keep_current_score(
         self, test_engine, monkeypatch
     ):

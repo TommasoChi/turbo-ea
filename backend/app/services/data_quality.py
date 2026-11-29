@@ -515,6 +515,13 @@ async def rescore_stakeholder_users(
         return await rescore_cards(db, card_ids, now=now)
 
 
+async def lock_new_card_scoring(db: AsyncSession, type_key: str) -> None:
+    """Keep scoring configuration stable until a new card is committed."""
+    await db.execute(
+        select(CardType.key).where(CardType.key == type_key).with_for_update(read=True)
+    )
+
+
 async def rescore_card_type(db: AsyncSession, type_key: str) -> int:
     """Rescore every active card of a type after a scoring-config change.
 
@@ -523,6 +530,10 @@ async def rescore_card_type(db: AsyncSession, type_key: str) -> int:
     has to take effect immediately rather than waiting for each card to be
     edited. Does not commit; the caller owns the transaction.
     """
+    # Wait for in-flight creations before taking the snapshot of existing cards.
+    await db.execute(
+        select(CardType.key).where(CardType.key == type_key).with_for_update(key_share=True)
+    )
     ids = list(
         (
             await db.execute(

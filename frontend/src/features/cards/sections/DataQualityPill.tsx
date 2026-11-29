@@ -16,7 +16,7 @@
  * Without `onOpenBreakdown` (the card preview's side panel) a click does
  * nothing.
  *
- * When `value` changes (a save rescored the card) the fetched breakdown is
+ * When the score or save revision changes the fetched breakdown is
  * dropped, so the next hover fetches the fresh one (`useDataQualityBreakdown`).
  *
  * With `animate` (gamified data quality, an admin toggle) the fill is the
@@ -59,6 +59,7 @@ const TOOLTIP_TOP = 3;
 
 export function DataQualityPill({
   value,
+  revision,
   cardId,
   cardType,
   onOpenBreakdown,
@@ -69,6 +70,7 @@ export function DataQualityPill({
   onRootRef,
 }: {
   value: number;
+  revision?: number;
   /** Turns on the breakdown tooltip. */
   cardId?: string;
   /** The card's type key, to name its fields. */
@@ -114,7 +116,7 @@ export function DataQualityPill({
   // Fetch on first interest: hovered or focused.
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
-  const { data, blocked, unmet } = useDataQualityBreakdown(cardId, hovered || focused, value);
+  const { data, blocked, unmet } = useDataQualityBreakdown(cardId, hovered || focused, value, revision);
   const text = useFactorText(cardType);
 
   const headline = t("utils.dataQuality", { value: v });

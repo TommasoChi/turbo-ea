@@ -130,6 +130,60 @@ async def test_selected_role_requirement_rescores_only_affected_type(db, card_up
         assert not card_update_sql.bumped()
 
 
+async def test_selected_stakeholders_rescore_only_imported_assignments(db, card_update_sql):
+    from app.models.stakeholder import Stakeholder
+    from app.services.data_quality import rescore_cards
+    from tests.conftest import create_stakeholder_role_def
+
+    actor = await create_user(db, role="admin")
+    await create_card_type(
+        db,
+        section_config={
+            "__dataQuality": {
+                "description": 0,
+                "lifecycle": 0,
+                "relations": 0,
+                "tags": 0,
+                "stakeholders": 1,
+            }
+        },
+    )
+    await create_stakeholder_role_def(db, is_required=True)
+    card = await create_card(db)
+    untouched = await create_card(db, name="Unrelated", data_quality=37)
+    assignment = Stakeholder(card_id=card.id, user_id=actor.id, role="responsible")
+    db.add_all(
+        [assignment, Stakeholder(card_id=untouched.id, user_id=actor.id, role="responsible")]
+    )
+    await db.flush()
+    with parse_bundle(await build_bundle(db)) as exported:
+        incoming = bundle_io.WorkspaceBundle(
+            manifest={}, sheets={"Stakeholders": exported.rows("Stakeholders")}
+        )
+    await db.delete(assignment)
+    await db.flush()
+    await rescore_cards(db, [card.id])
+    await db.flush()
+    card_id, untouched_id = card.id, untouched.id
+    assert card.data_quality == 0
+
+    preview = await apply_selected(db, incoming, actor, sheets={"Stakeholders"}, dry_run=True)
+    assert preview.total_failed == 0
+    assert await db.scalar(select(Card.data_quality).where(Card.id == card_id)) == 0
+    assert await db.scalar(select(Stakeholder.id).where(Stakeholder.card_id == card_id)) is None
+
+    card_update_sql.clear()
+    applied = await apply_selected(db, incoming, actor, sheets={"Stakeholders"}, dry_run=False)
+    assert applied.total_failed == 0
+    [section] = applied.sections
+    assert section.created == 1
+    assert section.skipped == 1
+    assert await db.scalar(select(Card.data_quality).where(Card.id == card_id)) == 100
+    assert await db.scalar(select(Card.data_quality).where(Card.id == untouched_id)) == 37
+    assert card_update_sql.statements
+    assert not card_update_sql.bumped()
+
+
 @pytest.mark.parametrize("flag", [True, False])
 async def test_required_role_flag_roundtrip_and_legacy_preservation(db, flag):
     from app.models.stakeholder_role_definition import StakeholderRoleDefinition

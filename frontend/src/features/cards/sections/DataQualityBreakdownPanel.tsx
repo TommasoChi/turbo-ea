@@ -8,8 +8,8 @@
  * drawer. The page makes room for it (`DATA_QUALITY_PANEL_WIDTH`).
  *
  * A thin host over `DataQualityBreakdownContent`. It fetches the breakdown as
- * soon as it mounts and again whenever a save rescores the card (`value`
- * moves). A jump hands the target to the page and leaves the panel open; the
+ * soon as it mounts and again whenever a save or score changes. A jump hands
+ * the target to the page and leaves the panel open; the
  * page then opens the slot's section in edit mode (`useEditRequest`).
  * Non-modal: it takes no focus and Esc does not close it.
  *
@@ -57,6 +57,7 @@ export function DataQualityBreakdownPanel({
   cardId,
   cardType,
   value,
+  revision,
   onJump,
   onClose,
 }: {
@@ -65,12 +66,13 @@ export function DataQualityBreakdownPanel({
   cardType?: string;
   /** The card's stored score; a change refetches the breakdown. */
   value: number;
+  revision?: number;
   /** Makes each unmet slot a link to where it is filled. */
   onJump?: (target: DataQualityJumpTarget) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation(["cards", "common"]);
-  const breakdown = useDataQualityBreakdown(cardId, true, value);
+  const breakdown = useDataQualityBreakdown(cardId, true, value, revision);
   const v = Math.max(0, Math.min(100, Math.round(value)));
   const headline = t("utils.dataQuality", { value: v });
 
