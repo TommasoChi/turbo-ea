@@ -507,7 +507,7 @@ export const DOC_PAGES: PageDef[] = [
     actions: [
       { type: "wait", ms: 400 },
       { type: "click", selector: TAB_STAKEHOLDERS },
-      { type: "wait", ms: 400 },
+      { type: "waitFor", selector: '[data-testid^="stakeholder-role-color-"]' },
     ],
     filenames: {
       en: "07_card_stakeholders",
