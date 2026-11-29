@@ -235,7 +235,7 @@ export default function BuildCostReport() {
     ].filter((n): n is string => Boolean(n));
     return (
       <>
-        <BuildCostTiles totals={totals} />
+        <BuildCostTiles totals={totals} initiatives={scoped.allInitiatives} />
         <Box sx={{ my: 2 }}>
           {notes.map((note) => (
             <Typography key={note} variant="body2" color="text.secondary">
