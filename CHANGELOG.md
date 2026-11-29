@@ -5,6 +5,19 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.220.0] - 2026-11-29
+
+### Added
+
+- A Build cost report for initiatives, the first tab of the Project Master List and also under Reports: budget, cost and invoiced for a fiscal year, with tiles, charts by Provider and per initiative, and the monthly cost and invoicing curve.
+- The Build cost report narrows to some initiatives (All cards), filters by Provider and other fields, groups like the portfolio board, and can be saved and printed.
+- Earned value estimates (CPI, EAC, Variance at completion) for the whole portfolio on the Build cost report, on lifetime totals.
+
+### Changed
+
+- The Project Master List opens on Build cost; the portfolio board is the Portfolio tab, and EA Delivery is no longer a tab there (it stays under Reports).
+- The Cost report is now named "Running costs".
+
 ## [2.219.0] - 2026-11-29
 
 ### Added
