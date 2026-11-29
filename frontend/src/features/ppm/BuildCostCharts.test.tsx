@@ -21,6 +21,8 @@ vi.mock("@/components/charts/EChart", () => ({
   },
 }));
 
+import { hookState } from "@/test/hooks";
+import { OTHER, UNSPECIFIED } from "./buildCostModel";
 import BuildCostCharts from "./BuildCostCharts";
 
 const TITLES = {
@@ -106,6 +108,7 @@ const select = (title: string, selected: Record<string, boolean>) =>
   act(() => chartTitled(title).onLegendSelectChanged?.({ name: "", selected }));
 
 beforeEach(() => {
+  hookState.reset();
   mocks.charts.length = 0;
   seq = 0;
 });
@@ -136,25 +139,54 @@ describe("BuildCostCharts", () => {
   it("the parent donut centre is the total cost and drops a hidden slice", () => {
     renderCharts();
     expect(chartTitled(TITLES.parent).option.title.text).toBe("$150");
-    select(TITLES.parent, { Alpha: true, Beta: false });
+    select(TITLES.parent, { a: true, b: false });
     expect(chartTitled(TITLES.parent).option.title.text).toBe("$100");
   });
 
   it("hiding every slice shows 0 and the selection survives new rows", () => {
     const { redraw } = renderCharts();
-    select(TITLES.parent, { Alpha: false, Beta: false });
+    select(TITLES.parent, { a: false, b: false });
     expect(chartTitled(TITLES.parent).option.title.text).toBe("$0");
     redraw([cost(120, ALPHA), cost(60, BETA)]);
     const option = chartTitled(TITLES.parent).option;
     expect(option.title.text).toBe("$0");
-    expect(option.legend.selected).toEqual({ Alpha: false, Beta: false });
+    expect(option.legend.selected).toEqual({ a: false, b: false });
   });
 
   it("a Provider with a net of zero or below is left out of the donut and listed in the note", () => {
     renderCharts([...ROWS, cost(-30, GAMMA)]);
     const names = chartTitled(TITLES.parent).option.series[0].data.map((d: any) => d.name);
-    expect(names).toEqual(["Alpha", "Beta"]);
+    expect(names).toEqual(["a", "b"]);
     expect(screen.getByText(/Gamma/)).toHaveTextContent("$-30");
+  });
+
+  it("two Providers with the same name, and one named Other, keep separate legend entries", () => {
+    const acme1: [string, string] = ["x", "Acme"];
+    const acme2: [string, string] = ["y", "Acme"];
+    const other: [string, string] = ["z", "Other"];
+    renderCharts([cost(100, acme1), cost(60, acme2), cost(40, other), cost(5, null)]);
+    for (const title of [TITLES.parent, TITLES.providers]) {
+      const { legend } = chartTitled(title).option;
+      expect(legend.data).toEqual(["x", "y", "z", UNSPECIFIED]);
+      expect(["x", "y", "z", UNSPECIFIED].map(legend.formatter)).toEqual([
+        "Acme",
+        "Acme",
+        "Other",
+        "Unspecified",
+      ]);
+    }
+    select(TITLES.parent, { x: false, y: true, z: true, [UNSPECIFIED]: true });
+    expect(chartTitled(TITLES.parent).option.title.text).toBe("$105");
+    select(TITLES.providers, { x: true, y: false, z: true, [UNSPECIFIED]: true });
+    expect(screen.getByText("Total shown: $145")).toBeInTheDocument();
+  });
+
+  it("the Provider tooltip shows the label and escapes it", () => {
+    renderCharts([cost(100, ["x", "<b>Acme</b>"])]);
+    const { formatter } = chartTitled(TITLES.providers).option.tooltip;
+    expect(formatter({ seriesName: "x", value: 100, marker: "" })).toBe(
+      " &lt;b&gt;Acme&lt;/b&gt;: $100",
+    );
   });
 
   it("the Provider bars have one legend entry per Provider and Other and Unspecified", () => {
@@ -162,7 +194,9 @@ describe("BuildCostCharts", () => {
     renderCharts([...eight.map((p, i) => cost(100 - i, p)), cost(5, null)]);
     const option = chartTitled(TITLES.providers).option;
     const names = option.series.map((s: any) => s.name);
-    expect(names).toEqual([
+    expect(names).toEqual(["p0", "p1", "p2", "p3", "p4", "p5", OTHER, UNSPECIFIED]);
+    expect(option.legend.data).toEqual(names);
+    expect(names.map(option.legend.formatter)).toEqual([
       "Prov 0",
       "Prov 1",
       "Prov 2",
@@ -172,14 +206,13 @@ describe("BuildCostCharts", () => {
       "Other",
       "Unspecified",
     ]);
-    expect(option.legend.data).toEqual(names);
     expect(new Set(option.series.map((s: any) => s.stack)).size).toBe(1);
   });
 
   it("the Provider bars caption follows the visible series", () => {
     renderCharts();
     expect(screen.getByText("Total shown: $150")).toBeInTheDocument();
-    select(TITLES.providers, { Alpha: false, Beta: true });
+    select(TITLES.providers, { a: false, b: true });
     expect(screen.getByText("Total shown: $50")).toBeInTheDocument();
   });
 
@@ -198,26 +231,51 @@ describe("BuildCostCharts", () => {
     expect(budget.symbol).toBe("rect");
   });
 
-  it("the over-invoiced note shows the excess", () => {
+  it("the over-invoiced note shows the excess and leaves out a still-to-invoice of 0", () => {
     renderCharts([cost(100, ALPHA), row({ kind: "invoice", amount: 130 })]);
     expect(screen.getByText(/over-invoiced/i)).toHaveTextContent("$30");
     expect(screen.getByText("130% invoiced")).toBeInTheDocument();
     const data = chartTitled(TITLES.invoiced).option.series[0].data;
-    expect(data.find((d: any) => d.name === "Still to invoice").value).toBe(0);
+    expect(data.map((d: any) => d.name)).toEqual(["Invoiced"]);
+    expect(screen.queryByText(/Left out/)).not.toBeInTheDocument();
   });
 
-  it("cost vs invoiced shows the message when the net cost is zero or below", () => {
-    renderCharts([cost(-20, ALPHA), row({ kind: "invoice", amount: 10 })]);
+  it("an Invoiced of 0 is left out of the donut and listed in the note", () => {
+    renderCharts([cost(100, ALPHA)]);
+    const data = chartTitled(TITLES.invoiced).option.series[0].data;
+    expect(data.map((d: any) => d.name)).toEqual(["Still to invoice"]);
+    expect(screen.getByText(/Left out/)).toHaveTextContent("Invoiced: $0");
+    expect(screen.getByText("0% invoiced")).toBeInTheDocument();
+  });
+
+  it("a net invoiced below zero is left out of the donut and listed in the note", () => {
+    renderCharts([cost(100, ALPHA), row({ kind: "invoice", amount: -20 })]);
+    const data = chartTitled(TITLES.invoiced).option.series[0].data;
+    expect(data.map((d: any) => d.name)).toEqual(["Still to invoice"]);
+    expect(screen.getByText(/Left out/)).toHaveTextContent("Invoiced: $-20");
+  });
+
+  it.each([
+    [100, 300, "33% invoiced"],
+    [200, 300, "67% invoiced"],
+  ])("invoiced %s of a cost of %s reads %s", (invoiced, costAmount, caption) => {
+    renderCharts([cost(costAmount, ALPHA), row({ kind: "invoice", amount: invoiced })]);
+    expect(screen.getByText(caption)).toBeInTheDocument();
+  });
+
+  it.each([-20, 0])("cost vs invoiced shows the message when the net cost is %s", (amount) => {
+    renderCharts([cost(amount, ALPHA), row({ kind: "invoice", amount: 10 })]);
     expect(screen.getByText(/no net cost/i)).toBeInTheDocument();
+    expect(screen.getByText(/Total invoiced against Total cost allocated/)).toBeInTheDocument();
     expect(() => chartTitled(TITLES.invoiced)).toThrow();
   });
 
   it("a Provider has the same colour in the donut and the bars", () => {
     renderCharts();
     const donut = chartTitled(TITLES.parent).option.series[0].data.find(
-      (d: any) => d.name === "Beta",
+      (d: any) => d.name === "b",
     );
-    const bars = chartTitled(TITLES.providers).option.series.find((s: any) => s.name === "Beta");
+    const bars = chartTitled(TITLES.providers).option.series.find((s: any) => s.name === "b");
     expect(donut.itemStyle.color).toBe(bars.itemStyle.color);
     expect(donut.itemStyle.color).toBeTruthy();
   });
@@ -231,5 +289,35 @@ describe("BuildCostCharts", () => {
     ]);
     expect(option.xAxis.data).toHaveLength(12);
     expect(option.xAxis.data[0]).toBe("Jan");
+  });
+
+  it("the timeline starts at the fiscal-year start month", () => {
+    const rows = [
+      row({ kind: "cost", amount: 10, date: "2026-07-10" }),
+      row({ kind: "cost", amount: 5, date: "2027-06-05" }),
+    ];
+    render(<BuildCostCharts rows={rows} initiatives={INITIATIVES} grouped={false} startMonth={7} />);
+    const option = chartTitled(TITLES.timeline).option;
+    expect(option.xAxis.data[0]).toBe("Jul");
+    expect(option.xAxis.data[11]).toBe("Jun");
+    const costLine = option.series[0].data;
+    expect([costLine[0], costLine[10], costLine[11]]).toEqual([10, 10, 15]);
+  });
+
+  it("mirrors the three category axes right-to-left", () => {
+    hookState.isRtl = true;
+    renderCharts();
+    for (const title of [TITLES.providers, TITLES.perInitiative, TITLES.timeline]) {
+      const { xAxis, yAxis } = chartTitled(title).option;
+      expect(xAxis.inverse).toBe(true);
+      expect(yAxis.position).toBe("right");
+    }
+  });
+
+  it("keeps the category axes left-to-right otherwise", () => {
+    renderCharts();
+    const { xAxis, yAxis } = chartTitled(TITLES.providers).option;
+    expect(xAxis.inverse).toBe(false);
+    expect(yAxis.position).toBe("left");
   });
 });

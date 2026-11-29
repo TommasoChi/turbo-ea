@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import {
   axisLabel,
   base,
+  escapeHtml,
   type ChartChromeContext,
   grid,
   legend,
@@ -42,17 +43,37 @@ function useLegendSelection() {
 
 const isShown = (selected: Selected, name: string) => selected[name] !== false;
 
+/** `key` names the series / slice (a Provider id never collides with another's label); `label` is what is shown. */
 interface Slice {
-  name: string;
+  key: string;
+  label: string;
   value: number;
   color: string;
+}
+
+const labelsOf = (slices: Slice[]) => Object.fromEntries(slices.map((s) => [s.key, s.label]));
+
+function itemTooltip(
+  ctx: ChartChromeContext,
+  labels: Record<string, string>,
+  keyOf: (p: { name?: string; seriesName?: string }) => string,
+) {
+  return tooltip(ctx, {
+    trigger: "item",
+    formatter: (p: { name?: string; seriesName?: string; value?: unknown; marker?: string }) => {
+      const key = keyOf(p);
+      const amount = ctx.valueFormatter?.(Number(p.value)) ?? "";
+      return `${p.marker ?? ""} ${escapeHtml(labels[key] ?? key)}: ${escapeHtml(amount)}`;
+    },
+  });
 }
 
 interface CardProps {
   title: string;
   subtitle: string;
-  option: Record<string, unknown>;
-  onLegendSelectChanged: (p: { selected: Selected }) => void;
+  /** Left out when there is nothing to draw: the card then holds its children alone. */
+  option?: Record<string, unknown>;
+  onLegendSelectChanged?: (p: { selected: Selected }) => void;
   children?: ReactNode;
 }
 
@@ -66,12 +87,14 @@ function ChartCard({ title, subtitle, option, onLegendSelectChanged, children }:
       <Typography variant="caption" color="text.secondary" component="div" sx={{ mb: 1 }}>
         {subtitle}
       </Typography>
-      <EChart
-        option={option}
-        labelledBy={titleId}
-        style={{ height: CHART_HEIGHT }}
-        onLegendSelectChanged={onLegendSelectChanged}
-      />
+      {option && (
+        <EChart
+          option={option}
+          labelledBy={titleId}
+          style={{ height: CHART_HEIGHT }}
+          onLegendSelectChanged={onLegendSelectChanged}
+        />
+      )}
       {children}
     </Paper>
   );
@@ -92,15 +115,16 @@ function donutOption(
   selected: Selected,
 ) {
   const visible = toCents(
-    slices.reduce((s, x) => s + (isShown(selected, x.name) ? x.value : 0), 0),
+    slices.reduce((s, x) => s + (isShown(selected, x.key) ? x.value : 0), 0),
   );
+  const labels = labelsOf(slices);
   return {
     ...base(ctx),
-    tooltip: tooltip(ctx, { trigger: "item" }),
+    tooltip: itemTooltip(ctx, labels, (p) => p.name ?? ""),
     legend: legend(
       ctx,
-      slices.map((s) => s.name),
-      { selected },
+      slices.map((s) => s.key),
+      { selected, formatter: (key: string) => labels[key] ?? key },
     ),
     title: {
       text: ctx.valueFormatter?.(visible),
@@ -114,7 +138,7 @@ function donutOption(
         radius: ["50%", "72%"],
         center: ["50%", "45%"],
         label: { show: false },
-        data: slices.map((s) => ({ name: s.name, value: s.value, itemStyle: { color: s.color } })),
+        data: slices.map((s) => ({ name: s.key, value: s.value, itemStyle: { color: s.color } })),
       },
     ],
   };
@@ -155,8 +179,8 @@ export default function BuildCostCharts({
     [rows, chartTheme.categorical, mode],
   );
   const totals = useMemo(() => buildCostTotals(rows, initiatives), [rows, initiatives]);
-  const listLeftOut = (items: { name: string; value: number }[]) =>
-    items.map((s) => `${s.name}: ${fmt.format(s.value)}`).join(", ");
+  const listLeftOut = (items: Slice[]) =>
+    items.map((s) => `${s.label}: ${fmt.format(s.value)}`).join(", ");
 
   const labelOf = useCallback(
     (key: string, name: string | null) =>
@@ -171,7 +195,8 @@ export default function BuildCostCharts({
   const parent = useMemo(() => {
     const { shown, leftOut } = donutSlices(providerShares(rows, "parent"));
     const named = (s: { key: string; name: string | null; value: number }): Slice => ({
-      name: labelOf(s.key, s.name),
+      key: s.key,
+      label: labelOf(s.key, s.name),
       value: s.value,
       color: colors[s.key],
     });
@@ -181,7 +206,8 @@ export default function BuildCostCharts({
   const providers = useMemo(
     () =>
       providerShares(rows, "effective").map((s) => ({
-        name: labelOf(s.key, s.name),
+        key: s.key,
+        label: labelOf(s.key, s.name),
         value: s.value,
         color: colors[s.key],
       })),
@@ -194,30 +220,40 @@ export default function BuildCostCharts({
   );
 
   const providersOption = useMemo(() => {
-    const names = providers.map((p) => p.name);
+    const labels = labelsOf(providers);
     return {
       ...base(ctx),
-      tooltip: tooltip(ctx, { trigger: "item" }),
-      legend: legend(ctx, names, { selected: providerSel }),
+      tooltip: itemTooltip(ctx, labels, (p) => p.seriesName ?? ""),
+      legend: legend(
+        ctx,
+        providers.map((p) => p.key),
+        { selected: providerSel, formatter: (key: string) => labels[key] ?? key },
+      ),
       grid: grid(ctx, 16, 56),
-      xAxis: { type: "category", data: names, axisLabel: wrappedAxisLabel(ctx, 80) },
+      xAxis: {
+        type: "category",
+        inverse: ctx.isRtl,
+        data: providers.map((p) => p.label),
+        axisLabel: wrappedAxisLabel(ctx, 80),
+      },
       yAxis: {
         type: "value",
+        position: ctx.isRtl ? "right" : "left",
         axisLabel: axisLabel(ctx, { formatter: (v: number) => fmtShort(v) }),
         splitLine: splitLine(ctx),
       },
       series: providers.map((p, i) => ({
-        name: p.name,
+        name: p.key,
         type: "bar",
         stack: "providers",
         barMaxWidth: 40,
         itemStyle: { color: p.color },
-        data: names.map((_, j) => (j === i ? p.value : null)),
+        data: providers.map((_, j) => (j === i ? p.value : null)),
       })),
     };
   }, [ctx, providers, providerSel, fmtShort]);
   const providersShown = toCents(
-    providers.reduce((s, p) => s + (isShown(providerSel, p.name) ? p.value : 0), 0),
+    providers.reduce((s, p) => s + (isShown(providerSel, p.key) ? p.value : 0), 0),
   );
 
   const initiativeOption = useMemo(() => {
@@ -231,9 +267,15 @@ export default function BuildCostCharts({
       tooltip: tooltip(ctx, { trigger: "axis", axisPointer: { type: "shadow" } }),
       legend: legend(ctx, [budget, cost, invoiced], { selected: initiativeSel }),
       grid: grid(ctx, 16, 56),
-      xAxis: { type: "category", data: names, axisLabel: wrappedAxisLabel(ctx, 80) },
+      xAxis: {
+        type: "category",
+        inverse: ctx.isRtl,
+        data: names,
+        axisLabel: wrappedAxisLabel(ctx, 80),
+      },
       yAxis: {
         type: "value",
+        position: ctx.isRtl ? "right" : "left",
         axisLabel: axisLabel(ctx, { formatter: (v: number) => fmtShort(v) }),
         splitLine: splitLine(ctx),
       },
@@ -266,22 +308,21 @@ export default function BuildCostCharts({
   }, [ctx, chartTheme, rows, initiatives, grouped, initiativeSel, labelOf, t, fmtShort]);
 
   const invoicedDonut = useMemo(() => {
-    const slices: Slice[] = [
-      {
-        name: t("buildCost.charts.invoiced"),
-        value: totals.invoiced,
-        color: chartTheme.categorical[0],
-      },
-      {
-        name: t("buildCost.charts.stillToInvoice"),
-        value: totals.remainingToInvoice,
-        color: COST_UNSPECIFIED[mode],
-      },
-    ];
-    const drawn = slices.map((s) => ({ ...s, value: Math.max(0, s.value) }));
+    const slice = (label: string, value: number, color: string): Slice => ({
+      key: label,
+      label,
+      value,
+      color,
+    });
+    const still = t("buildCost.charts.stillToInvoice");
+    const { shown, leftOut } = donutSlices([
+      slice(t("buildCost.charts.invoiced"), totals.invoiced, chartTheme.categorical[0]),
+      slice(still, totals.remainingToInvoice, COST_UNSPECIFIED[mode]),
+    ]);
     return {
-      leftOut: slices.filter((s) => s.value < 0),
-      option: donutOption(ctx, chartTheme, drawn, invoicedSel),
+      // The over-invoiced note already says why nothing is left to invoice.
+      leftOut: totals.overInvoiced > 0 ? leftOut.filter((s) => s.key !== still) : leftOut,
+      option: donutOption(ctx, chartTheme, shown, invoicedSel),
     };
   }, [ctx, chartTheme, mode, totals, invoicedSel, t]);
 
@@ -307,9 +348,10 @@ export default function BuildCostCharts({
       tooltip: tooltip(ctx, { trigger: "axis" }),
       legend: legend(ctx, [costName, invoicedName], { selected: timelineSel }),
       grid: grid(ctx, 16, 56),
-      xAxis: { type: "category", data: months, axisLabel: axisLabel(ctx) },
+      xAxis: { type: "category", inverse: ctx.isRtl, data: months, axisLabel: axisLabel(ctx) },
       yAxis: {
         type: "value",
+        position: ctx.isRtl ? "right" : "left",
         axisLabel: axisLabel(ctx, { formatter: (v: number) => fmtShort(v) }),
         splitLine: splitLine(ctx),
       },
@@ -360,35 +402,32 @@ export default function BuildCostCharts({
         option={initiativeOption}
         onLegendSelectChanged={onInitiativeSel}
       />
-      {totals.cost > 0 ? (
-        <ChartCard
-          title={t("buildCost.charts.invoicedTitle")}
-          subtitle={t("buildCost.charts.invoicedSubtitle")}
-          option={invoicedDonut.option}
-          onLegendSelectChanged={onInvoicedSel}
-        >
-          <ChartNote>
-            {t("buildCost.charts.percentInvoiced", { percent: `${percentInvoiced}%` })}
-          </ChartNote>
-          {totals.overInvoiced > 0 && (
+      <ChartCard
+        title={t("buildCost.charts.invoicedTitle")}
+        subtitle={t("buildCost.charts.invoicedSubtitle")}
+        option={totals.cost > 0 ? invoicedDonut.option : undefined}
+        onLegendSelectChanged={onInvoicedSel}
+      >
+        {totals.cost > 0 ? (
+          <>
             <ChartNote>
-              {t("buildCost.charts.overInvoiced", { amount: fmt.format(totals.overInvoiced) })}
+              {t("buildCost.charts.percentInvoiced", { percent: `${percentInvoiced}%` })}
             </ChartNote>
-          )}
-          {invoicedDonut.leftOut.length > 0 && (
-            <ChartNote>
-              {t("buildCost.charts.leftOut", { items: listLeftOut(invoicedDonut.leftOut) })}
-            </ChartNote>
-          )}
-        </ChartCard>
-      ) : (
-        <Paper variant="outlined" sx={{ p: 2 }}>
-          <Typography variant="subtitle2">{t("buildCost.charts.invoicedTitle")}</Typography>
-          <Typography color="text.secondary" sx={{ mt: 1 }}>
-            {t("buildCost.charts.noNetCost")}
-          </Typography>
-        </Paper>
-      )}
+            {totals.overInvoiced > 0 && (
+              <ChartNote>
+                {t("buildCost.charts.overInvoiced", { amount: fmt.format(totals.overInvoiced) })}
+              </ChartNote>
+            )}
+            {invoicedDonut.leftOut.length > 0 && (
+              <ChartNote>
+                {t("buildCost.charts.leftOut", { items: listLeftOut(invoicedDonut.leftOut) })}
+              </ChartNote>
+            )}
+          </>
+        ) : (
+          <Typography color="text.secondary">{t("buildCost.charts.noNetCost")}</Typography>
+        )}
+      </ChartCard>
       <Box sx={{ gridColumn: { md: "1 / -1" }, minWidth: 0 }}>
         <ChartCard
           title={t("buildCost.charts.timelineTitle")}
