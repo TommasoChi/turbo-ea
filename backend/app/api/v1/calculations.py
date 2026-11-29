@@ -4,7 +4,7 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -75,6 +75,7 @@ class CalculationCreate(BaseModel):
     formula: str = Field(..., max_length=MAX_FORMULA_LENGTH)
     execution_order: int = 0
     blanks_as_zero: bool = False
+    only_when_empty: StrictBool = False
 
 
 class CalculationUpdate(BaseModel):
@@ -85,6 +86,7 @@ class CalculationUpdate(BaseModel):
     formula: str | None = Field(None, max_length=MAX_FORMULA_LENGTH)
     execution_order: int | None = None
     blanks_as_zero: bool | None = None
+    only_when_empty: StrictBool | None = None
 
 
 class CalculationResponse(BaseModel):
@@ -97,6 +99,7 @@ class CalculationResponse(BaseModel):
     is_active: bool
     execution_order: int
     blanks_as_zero: bool = False
+    only_when_empty: bool = False
     # Advisory only: things the formula will do that are probably not what the
     # author meant, and that produce no error at runtime. Computed from the
     # formula text alone (no DB), so it is cheap enough for the list endpoint.
@@ -169,6 +172,7 @@ def _to_response(calc: Calculation) -> CalculationResponse:
         is_active=calc.is_active,
         execution_order=calc.execution_order,
         blanks_as_zero=bool(calc.blanks_as_zero),
+        only_when_empty=bool(calc.only_when_empty),
         warnings=list(lint_formula(calc.formula)),
         last_error=calc.last_error,
         last_run_at=calc.last_run_at.isoformat() if calc.last_run_at else None,
@@ -204,10 +208,14 @@ async def get_calculated_fields(
     db: AsyncSession = Depends(get_db),
     _user: User = Depends(get_current_user),
 ):
-    """Return a map of type_key -> list of field keys that are targeted by active calculations."""
+    """Return a map of type_key -> field keys locked by an active calculation.
+
+    A fill-when-empty rule leaves its field editable, so it is not listed.
+    """
     result = await db.execute(
         select(Calculation.target_type_key, Calculation.target_field_key).where(
             Calculation.is_active == True,  # noqa: E712
+            Calculation.only_when_empty == False,  # noqa: E712
         )
     )
     rows = result.all()
@@ -264,6 +272,7 @@ async def create_calculation(
         formula=body.formula,
         execution_order=body.execution_order,
         blanks_as_zero=body.blanks_as_zero,
+        only_when_empty=body.only_when_empty,
         is_active=False,
         created_by=user.id,
     )

@@ -474,6 +474,52 @@ class TestBlanksAsZero:
         assert patched.json()["blanks_as_zero"] is False
 
 
+class TestOnlyWhenEmpty:
+    async def test_defaults_to_false(self, client, db, calc_env):
+        resp = await client.post(BASE, json=_payload(), headers=auth_headers(calc_env["admin"]))
+        assert resp.json()["only_when_empty"] is False
+
+    async def test_create_calculation_with_only_when_empty(self, client, db, calc_env):
+        resp = await client.post(
+            BASE, json=_payload(only_when_empty=True), headers=auth_headers(calc_env["admin"])
+        )
+        assert resp.status_code == 201
+        assert resp.json()["only_when_empty"] is True
+
+    async def test_update_only_when_empty(self, client, db, calc_env):
+        headers = auth_headers(calc_env["admin"])
+        created = await client.post(BASE, json=_payload(), headers=headers)
+        patched = await client.patch(
+            f"{BASE}/{created.json()['id']}", json={"only_when_empty": True}, headers=headers
+        )
+        assert patched.json()["only_when_empty"] is True
+
+    async def test_requires_admin_metamodel(self, client, db, calc_env):
+        resp = await client.post(
+            BASE, json=_payload(only_when_empty=True), headers=auth_headers(calc_env["member"])
+        )
+        assert resp.status_code == 403
+
+    async def test_rejects_non_boolean(self, client, db, calc_env):
+        resp = await client.post(
+            BASE, json=_payload(only_when_empty="yes"), headers=auth_headers(calc_env["admin"])
+        )
+        assert resp.status_code == 422
+
+    async def test_calculated_fields_omits_fill_rules(self, client, db, calc_env):
+        headers = auth_headers(calc_env["admin"])
+        await _activate(client, headers, only_when_empty=True)
+        resp = await client.get(f"{BASE}/calculated-fields", headers=headers)
+        assert "doubledCost" not in resp.json().get("Application", [])
+
+    async def test_calculated_fields_keeps_field_targeted_by_both(self, client, db, calc_env):
+        headers = auth_headers(calc_env["admin"])
+        await _activate(client, headers, only_when_empty=True)
+        await _activate(client, headers, name="Ordinary")
+        resp = await client.get(f"{BASE}/calculated-fields", headers=headers)
+        assert "doubledCost" in resp.json()["Application"]
+
+
 class TestCalculationReadPermissions:
     async def test_viewer_cannot_list_calculations(self, client, db, calc_env):
         # Formulas and their error text are admin-only configuration.
