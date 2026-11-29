@@ -1466,6 +1466,21 @@ export const DOC_PAGES: PageDef[] = [
     },
   },
   {
+    // The Build cost report, Radar view: the two radars, one above the other.
+    id: "108_ppm_build_cost_radar",
+    route: "/ppm",
+    waitFor: ".echart-container",
+    actions: [
+      { type: "click", selector: 'button[value="radar"]' },
+      { type: "wait", ms: 800 },
+      { type: "scroll", target: "", pixels: 900 },
+      { type: "wait", ms: 800 },
+    ],
+    filenames: {
+      en: "108_ppm_build_cost_radar",
+    },
+  },
+  {
     id: "40_ppm_portfolio",
     route: "/ppm?tab=portfolio",
     waitFor: "[data-qlabel]",
