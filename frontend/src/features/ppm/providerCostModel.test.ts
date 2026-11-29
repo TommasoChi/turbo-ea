@@ -116,6 +116,35 @@ describe("buildProviderCostModel", () => {
     expect(m.bars.map((b) => b.name)).toEqual(["Alpha", "Zed"]);
   });
 
+  it("providers with the same cost are ordered by name, not by id, in either input order", () => {
+    const x = row(ref("z", "Alpha"), ref("pz", "Alpha"), 50);
+    const y = row(ref("b", "Yak"), ref("pb", "Yak"), 50);
+    for (const rows of [[x, y], [y, x]]) {
+      const m = buildProviderCostModel(rows);
+      expect(m.parents.map((p) => p.name)).toEqual(["Alpha", "Yak"]);
+      expect(m.bars.map((b) => b.name)).toEqual(["Alpha", "Yak"]);
+    }
+  });
+
+  it("a hidden or unspecified group carries no name, even when the reference has one", () => {
+    const m = buildProviderCostModel([
+      row({ status: "UNAVAILABLE", name: "Secret" }, null, 5),
+      row(null, { status: "UNAVAILABLE", name: "Secret" }, 3),
+    ]);
+    const named = [
+      ["__unspecified", undefined],
+      ["__hidden", undefined],
+    ];
+    expect(m.parents.map((p) => [p.key, p.name])).toEqual(named);
+    expect(m.bars.map((b) => [b.key, b.name])).toEqual(named);
+  });
+
+  it("Other adds up the invoiced amount of every Provider it folds", () => {
+    const rows = Array.from({ length: 12 }, (_, i) => row(ref("P"), ref(`c${i}`), 100 - i, i + 1));
+    const { bars } = buildProviderCostModel(rows);
+    expect(bars[10]).toMatchObject({ key: "__other", actual: 90 + 89, invoiced: 11 + 12 });
+  });
+
   it("a group with net cost <= 0 is excluded and listed", () => {
     const m = buildProviderCostModel([
       row(ref("A", "Alpha"), ref("A", "Alpha"), 10, 1),

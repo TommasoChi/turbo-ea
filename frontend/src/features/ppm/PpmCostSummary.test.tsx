@@ -312,6 +312,126 @@ describe("PpmCostSummary", () => {
   });
 });
 
+describe("PpmCostSummary details", () => {
+  const strip = (over: Partial<React.ComponentProps<typeof PpmCostSummary>> = {}) => (
+    <PpmCostSummary
+      totals={totals()}
+      invoiced={0}
+      completion={{ completion: 62, wbs_count: 4 }}
+      descendantCount={0}
+      {...over}
+    />
+  );
+
+  it("colours the variance figure itself by its verdict", () => {
+    const { rerender } = renderStrip(strip({ totals: totals({ actual: { total: 1_300_000 } }) }));
+    const figure = () => within(tile("Variance")).getByText("100 kUSD");
+    expect(getComputedStyle(figure()).color).toBe("rgb(237, 108, 2)");
+    rerender(<ThemeProvider theme={theme}>{strip()}</ThemeProvider>);
+    expect(getComputedStyle(within(tile("Variance")).getByText("-220 kUSD")).color).toBe(
+      "rgb(46, 125, 50)",
+    );
+  });
+
+  it("each earned value tile carries its own icon", () => {
+    renderStrip(strip());
+    expect(within(tile("Cost performance (CPI)")).getByText("speed")).toBeInTheDocument();
+    expect(within(tile("Estimate at completion (EAC)")).getByText("trending_up")).toBeInTheDocument();
+    expect(within(tile("Variance at completion")).getByText("difference")).toBeInTheDocument();
+  });
+
+  it("the Total Budget button says whether its table is open", async () => {
+    const user = userEvent.setup();
+    renderStrip(strip());
+    const button = screen.getByRole("button", { name: /Total Budget/ });
+    expect(button).toHaveAttribute("aria-expanded", "false");
+    await user.click(button);
+    expect(button).toHaveAttribute("aria-expanded", "true");
+    expect(await screen.findByRole("table")).toBeInTheDocument();
+    expect(screen.getByRole("dialog")).not.toHaveTextContent(/fiscal year/i);
+  });
+
+  it("an earned value popover holds its explanation and no table", async () => {
+    const user = userEvent.setup();
+    renderStrip(strip());
+    await user.click(screen.getByRole("button", { name: "Estimate at completion (EAC)" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(dialog).toHaveTextContent("EAC = Total Budget ÷ CPI.");
+    expect(dialog).toHaveTextContent(/Example with these figures: earned value \$744000/);
+    expect(dialog).toHaveTextContent("EAC $1580645");
+  });
+
+  it("without work packages the popover says what is needed instead of an example", async () => {
+    const user = userEvent.setup();
+    renderStrip(strip({ completion: null }));
+    await user.click(screen.getByRole("button", { name: "Cost performance (CPI)" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Needs work packages, a budget and a cost above zero.");
+    expect(dialog).not.toHaveTextContent("Example with these figures");
+    await user.keyboard("{Escape}");
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Variance at completion" }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      "Needs work packages, a budget and a cost above zero.",
+    );
+  });
+
+  it("with work packages all open, the examples say n/a for the EAC and the VAC it cannot give", async () => {
+    const user = userEvent.setup();
+    renderStrip(strip({ completion: { completion: 0, wbs_count: 2 } }));
+    await user.click(screen.getByRole("button", { name: "Cost performance (CPI)" }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent("CPI 0.00, EAC n/a.");
+    await user.keyboard("{Escape}");
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Variance at completion" }));
+    expect(await screen.findByRole("dialog")).toHaveTextContent("EAC n/a, so VAC = EAC − Total Budget = n/a.");
+  });
+
+  it("an invoicing tile shows no share when the invoices are unknown or there is no cost", () => {
+    const { rerender } = renderStrip(strip({ invoiced: null }));
+    expect(within(tile("Total Invoiced")).queryByText(/of Total Cost/)).not.toBeInTheDocument();
+    expect(within(tile("Remaining to Invoice")).queryByText(/of Total Cost/)).not.toBeInTheDocument();
+    rerender(
+      <ThemeProvider theme={theme}>
+        {strip({
+          invoiced: 5,
+          totals: totals({ actual: { capex: 0, opex: 0, total: 0 } }),
+        })}
+      </ThemeProvider>,
+    );
+    expect(within(tile("Total Invoiced")).queryByText(/of Total Cost/)).not.toBeInTheDocument();
+    expect(within(tile("Remaining to Invoice")).queryByText(/of Total Cost/)).not.toBeInTheDocument();
+  });
+
+  it("the variance tile shows no share of a budget of 0", () => {
+    renderStrip(strip({ totals: totals({ budget: { capex: 0, opex: 0, total: 0 } }) }));
+    expect(within(tile("Variance")).queryByText(/of budget/)).not.toBeInTheDocument();
+  });
+
+  it("print marks both tile rows as export units", () => {
+    const { container } = renderStrip(strip({ print: true }));
+    const rows = container.querySelectorAll(".ppm-report-tiles");
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(row.getAttribute("data-export-row")).toBe("true");
+  });
+});
+
+describe("CapexOpexTable labels", () => {
+  it("names its columns and its rows", () => {
+    renderStrip(<CapexOpexTable summary={costSummary(totals(), 0)} />);
+    const table = screen.getByRole("table");
+    expect(within(table).getAllByRole("columnheader").map((c) => c.textContent)).toEqual([
+      "Category",
+      "Total Budget",
+      "Total Cost",
+      "Variance",
+    ]);
+    const rows = within(table).getAllByRole("row").slice(1);
+    expect(rows.map((r) => r.querySelector("td")?.textContent)).toEqual(["CapEx", "OpEx", "Total"]);
+  });
+});
+
 describe("CapexOpexTable", () => {
   it("lists budget, cost and variance for Capex, Opex and the total", () => {
     renderStrip(<CapexOpexTable summary={costSummary(totals(), 0)} />);

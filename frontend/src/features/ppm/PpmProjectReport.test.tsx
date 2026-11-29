@@ -589,6 +589,18 @@ describe("PpmProjectReport — sections", () => {
     expect(within(cs).getByTestId("cost-charts")).toHaveTextContent("total=500000 budget=2000000 source=false parents=Parent Prov");
   });
 
+  it("the derived tooltip of the strip counts the initiatives beneath", async () => {
+    mockApi.on("get", `${BASE}/financials`, EMPTY_FINANCIALS);
+    mockApi.on("get", `${BASE}/costs`, []);
+    mockApi.on("get", `${BASE}/budgets`, []);
+    mockApi.on("get", `${BASE}/rollup`, { ...ROLLUP_BENEATH, descendant_count: 5 });
+    renderPage();
+    await loaded();
+    const derived = section("costs")!.querySelectorAll("[data-derived='true']");
+    await userEvent.setup().hover(derived[derived.length - 1] as HTMLElement);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(/actuals of the 5 initiatives beneath it/);
+  });
+
   it("without the financials the strip shows no invoicing and the charts are not drawn", async () => {
     mockApi.fail("get", `${BASE}/financials`, 500, "boom");
     renderPage();

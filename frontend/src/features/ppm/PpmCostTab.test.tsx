@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { PpmFinancials, PpmRollupOut } from "@/types";
 import type { ComponentProps } from "react";
 
@@ -139,4 +140,19 @@ describe("PpmCostTab strip and Provider charts", () => {
     expect(dump).toContain("Parent Prov");
     expect(dump).toContain("Child Prov");
   });
+
+  it("the derived tooltip counts the initiatives beneath", async () => {
+    query.data = { ...financials, budget_lines: [], budget_totals: null, cost_items: [], actual_invoiced: "0" };
+    const rollup: PpmRollupOut = {
+      descendant_count: 3, start_date: null, end_date: null,
+      capex_planned: 0, capex_actual: 0, opex_planned: 0, opex_actual: 400, total_planned: 0, total_actual: 400,
+      has_budget_lines: false, has_cost_lines: true,
+      by_year: [{ year: 2026, capex_budget: 0, opex_budget: 0, capex_actual: 0, opex_actual: 400 }],
+      total_invoiced: 0, by_provider: [],
+    };
+    renderTab(rollup);
+    await userEvent.setup().hover(document.querySelector("[data-derived='true']") as HTMLElement);
+    expect(await screen.findByText(/actuals of the 3 initiatives beneath it/)).toBeInTheDocument();
+  });
 });
+

@@ -5,10 +5,11 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen } from "@testing-library/react";
+import i18n from "@/i18n";
 import { ThemeProvider, createTheme } from "@mui/material/styles";
 import type { ReactElement } from "react";
 import { CHART_HIDDEN, CHART_CATEGORICAL, CHART_OTHER, COST_UNSPECIFIED } from "@/theme/tokens";
-import { niceMax } from "@/components/charts/chrome";
+import { BAR_MAX_THICKNESS, niceMax } from "@/components/charts/chrome";
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- an option tree is plain JSON a test digs into */
 interface ChartProps {
@@ -318,5 +319,221 @@ describe("ProviderCostCharts", () => {
     show();
     expect(chart(T1).option.legend.selectedMode).not.toBe(false);
     expect(chart(T1).devicePixelRatio).toBeUndefined();
+  });
+});
+
+describe("ProviderCostCharts option details", () => {
+  const html = (c: ChartProps, rows: object[]) => c.option.tooltip.formatter(rows) as string;
+  const view = (model: ReturnType<typeof buildProviderCostModel>, budget = 1200) => (
+    <ProviderCostCharts model={model} budget={budget} providerSourceConfigured />
+  );
+
+  it("the tooltips fire on the item for the donut and chart 3, on the axis for chart 2, and format money", () => {
+    show();
+    expect(chart(T1).option.tooltip.trigger).toBe("item");
+    expect(chart(T3).option.tooltip.trigger).toBe("item");
+    expect(chart(T2).option.tooltip.trigger).toBe("axis");
+    expect(chart(T2).option.tooltip.axisPointer).toEqual({ type: "shadow" });
+    for (const t of [T1, T2, T3]) expect(chart(t).option.tooltip.valueFormatter(900)).toBe("$900");
+  });
+
+  it("the donut centres its total, draws no slice labels", () => {
+    show();
+    const o = chart(T1).option;
+    expect(o.title.left).toBe("center");
+    expect(o.title.top).toBe("center");
+    expect(o.title.textStyle).toMatchObject({
+      fontSize: 24,
+      color: expect.any(String),
+      fontFamily: expect.any(String),
+    });
+    expect(o.series[0].center).toEqual(["50%", "45%"]);
+    expect(o.series[0].label).toEqual({ show: false });
+  });
+
+  it("charts 2 and 3 draw without animation and with the same axis furniture", () => {
+    show();
+    const o2 = chart(T2).option;
+    const o3 = chart(T3).option;
+    expect(o2.animation).toBe(false);
+    expect(o3.animation).toBe(false);
+    expect(o2.xAxis.type).toBe("value");
+    expect(o2.xAxis.inverse).toBe(false);
+    expect(o2.xAxis.axisLabel.formatter(1500)).toBe("$1500");
+    expect(o2.yAxis).toMatchObject({
+      type: "category",
+      inverse: true,
+      position: "left",
+      axisTick: { show: false },
+      axisLine: { lineStyle: { color: expect.any(String) } },
+      axisLabel: { interval: 0 },
+    });
+    expect(o3.xAxis).toMatchObject({
+      type: "category",
+      inverse: false,
+      axisTick: { show: false },
+      axisLine: { lineStyle: { color: expect.any(String) } },
+      axisLabel: { interval: 0 },
+    });
+    expect(o3.yAxis).toMatchObject({ type: "value", position: "left" });
+    expect(o3.yAxis.axisLabel.formatter(1500)).toBe("$1500");
+  });
+
+  it("in right-to-left the axes mirror", () => {
+    hookState.isRtl = true;
+    show();
+    expect(chart(T2).option.xAxis.inverse).toBe(true);
+    expect(chart(T2).option.yAxis.position).toBe("right");
+    expect(chart(T3).option.xAxis.inverse).toBe(true);
+    expect(chart(T3).option.yAxis.position).toBe("right");
+  });
+
+  it("chart 2 has one thin bar series per parent; chart 3 columns are twice as wide", () => {
+    show();
+    const o2 = chart(T2).option;
+    expect(o2.series).toHaveLength(2);
+    expect(
+      o2.series.every((s: any) => s.type === "bar" && s.barMaxWidth === BAR_MAX_THICKNESS),
+    ).toBe(true);
+    const bars = chart(T3).option.series.filter((s: any) => s.type === "bar");
+    expect(bars).toHaveLength(3);
+    expect(bars.every((s: any) => s.barMaxWidth === BAR_MAX_THICKNESS * 2)).toBe(true);
+  });
+
+  it("chart 2 tooltip: the bar's name, then each parent with its marker, joined by line breaks", () => {
+    show();
+    const c = chart(T2);
+    const rows = [
+      { seriesName: "Acme", value: 100, marker: "●", axisValueLabel: "Prov <One>" },
+      { seriesName: "Beta", value: 5, marker: "◆", axisValueLabel: "Prov <One>" },
+      { seriesName: "Zero", value: 0, marker: "x", axisValueLabel: "Prov <One>" },
+    ];
+    expect(html(c, rows)).toBe("Prov &lt;One&gt;<br/>●Acme: $100<br/>◆Beta: $5");
+    expect(html(c, [{ seriesName: "Acme", value: 100 }])).toBe("<br/>Acme: $100");
+    expect(html(c, [])).toBe("");
+  });
+
+  it("chart 2 draws the cost under an excluded parent as one extra series named with a dash", () => {
+    show({}, [...ROWS, { parent: ref("c", "Credit"), provider: P1, actual: -50, invoiced: 0 }]);
+    const o2 = chart(T2).option;
+    expect(o2.series).toHaveLength(3);
+    expect(o2.series[2]).toMatchObject({
+      type: "bar",
+      name: "—",
+      stack: "cost",
+      barMaxWidth: BAR_MAX_THICKNESS,
+    });
+  });
+
+  it("chart 3 names each segment's provider in its own tooltip", () => {
+    show();
+    const bars = chart(T3).option.series.filter((s: any) => s.type === "bar");
+    expect(bars.map((s: any) => s.tooltip.formatter())).toEqual([
+      "Prov One · Acme<br/>Cost: $600<br/>Invoiced: $300",
+      "Prov Two · Acme<br/>Cost: $200<br/>Invoiced: $100",
+      "Prov One · Beta<br/>Cost: $100<br/>Invoiced: $50",
+    ]);
+  });
+
+  it("chart 3 axis has no max key when the columns reach the budget", () => {
+    show({ budget: 900 });
+    expect(Object.keys(chart(T3).option.yAxis)).not.toContain("max");
+  });
+
+  it("the tallest column counts the invoiced total, not its negation", () => {
+    show({ budget: 300 }, [{ parent: A, provider: P1, actual: 100, invoiced: 500 }]);
+    expect(chart(T3).option.yAxis.max).toBeUndefined();
+  });
+
+  it("the budget line is a silent line series placed by the axis it sits on", () => {
+    show();
+    const line = chart(T3).option.series.find((s: any) => s.markLine);
+    expect(line).toMatchObject({ type: "line", silent: true, data: [] });
+    expect(line.markLine).toMatchObject({ silent: true, symbol: "none", animation: false });
+    const item = line.markLine.data[0];
+    expect(item.lineStyle).toMatchObject({ opacity: 0.8, width: 1 });
+    expect(item.label).toMatchObject({
+      show: true,
+      formatter: "Budget",
+      position: "insideEndTop",
+      fontSize: 11,
+    });
+  });
+
+  it("no budget adds no series besides the stacks", () => {
+    show({ budget: 0 });
+    const series = chart(T3).option.series;
+    expect(series).toHaveLength(3);
+    expect(series.every((s: any) => s.type === "bar")).toBe(true);
+  });
+
+  it("a repeated name takes the next free number, three times over", () => {
+    show({}, [
+      { parent: ref("a1", "Same"), provider: P1, actual: 50, invoiced: 0 },
+      { parent: ref("a2", "Same"), provider: P1, actual: 40, invoiced: 0 },
+      { parent: ref("a3", "Same"), provider: P1, actual: 30, invoiced: 0 },
+    ]);
+    expect(chart(T1).option.series[0].data.map((d: any) => d.name)).toEqual([
+      "Same",
+      "Same (2)",
+      "Same (3)",
+    ]);
+  });
+
+  it("follows a new model on the next render", () => {
+    const { rerender } = render(wrap(view(buildProviderCostModel(ROWS))));
+    const other = buildProviderCostModel([
+      { parent: ref("z", "Zeta"), provider: ref("q", "Quark"), actual: 70, invoiced: 0 },
+    ]);
+    rerender(wrap(view(other)));
+    expect(chart(T1).option.series[0].data.map((d: any) => d.name)).toEqual(["Zeta"]);
+    expect(chart(T2).option.yAxis.data).toEqual(["Quark"]);
+    expect(chart(T2).option.legend.data).toEqual(["Zeta"]);
+  });
+
+  it("special labels follow the language of the page", async () => {
+    i18n.addResource("de", "ppm", "providerUnspecified", "Nicht angegeben");
+    const model = buildProviderCostModel([{ parent: null, provider: P1, actual: 10, invoiced: 0 }]);
+    try {
+      const { rerender } = render(wrap(view(model)));
+      expect(chart(T1).option.series[0].data[0].name).toBe("Unspecified");
+      await act(() => i18n.changeLanguage("de"));
+      rerender(wrap(view(model)));
+      const donut = mocks.charts.filter((c) => c.labelledBy === "ppm-provider-chart-1").at(-1)!;
+      expect(donut.option.series[0].data[0].name).toBe("Nicht angegeben");
+    } finally {
+      await act(() => i18n.changeLanguage("en"));
+    }
+  });
+
+  it("a legend report that names only some entries keeps the choice made earlier for the others", () => {
+    show();
+    click(T1, ["Acme"]);
+    act(() => chart(T1).onLegendSelectChanged?.({ name: "Beta", selected: { Beta: false } }));
+    expect(chart(T1).option.legend.selected).toEqual({ Acme: false, Beta: false });
+  });
+
+  it("a total of zero with cost drawn, or a total with nothing to draw, shows the empty line", () => {
+    const model = buildProviderCostModel(ROWS);
+    const first = render(wrap(view({ ...model, total: 0 }, 1)));
+    expect(screen.getByText("No cost recorded yet.")).toBeInTheDocument();
+    first.unmount();
+    render(wrap(view({ ...model, segments: [] }, 1)));
+    expect(screen.getByText("No cost recorded yet.")).toBeInTheDocument();
+    expect(mocks.charts).toHaveLength(0);
+  });
+
+  it("lists nothing under a chart without excluded groups, and joins several names with a comma", () => {
+    const first = show();
+    expect(screen.queryByText(/Not drawn/)).not.toBeInTheDocument();
+    first.unmount();
+    show({}, [
+      ...ROWS,
+      { parent: ref("c", "Credit"), provider: P1, actual: -50, invoiced: 0 },
+      { parent: ref("d", "Debit"), provider: P1, actual: -5, invoiced: 0 },
+    ]);
+    expect(
+      screen.getByText(/Not drawn \(net cost 0 or less\): Credit, Debit/),
+    ).toBeInTheDocument();
   });
 });

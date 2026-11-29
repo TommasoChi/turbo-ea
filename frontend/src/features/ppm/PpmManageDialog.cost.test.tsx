@@ -45,6 +45,23 @@ describe("PpmManageDialog cost tab", () => {
     expect(screen.getByText("Earned value (estimate)")).toBeInTheDocument();
   });
 
+  it("hands the tab the rollup: a derived cost side reads the invoices beneath", async () => {
+    mockApi.on("get", "/ppm/initiatives/i1/rollup", {
+      descendant_count: 2,
+      start_date: null,
+      end_date: null,
+      capex_planned: 0, capex_actual: 0, opex_planned: 0, opex_actual: 400, total_planned: 0, total_actual: 400,
+      has_budget_lines: false,
+      has_cost_lines: true,
+      by_year: [{ year: 2026, capex_budget: 0, opex_budget: 0, capex_actual: 0, opex_actual: 400 }],
+      total_invoiced: 123,
+      by_provider: [],
+    });
+    render(<PpmManageDialog card={CARD} tab="cost" onClose={vi.fn()} onChanged={vi.fn()} />);
+    const label = await screen.findByText("Total Invoiced");
+    expect(label.closest(".MuiPaper-root")).toHaveTextContent("123");
+  });
+
   it("does not mount the tab while the rollup is pending", () => {
     mockApi.on("get", "/ppm/initiatives/i1/rollup", new Promise(() => {}));
     render(<PpmManageDialog card={CARD} tab="cost" onClose={vi.fn()} onChanged={vi.fn()} />);
