@@ -14,7 +14,7 @@ const TOP_LIMIT = 10;
 
 // Sums of decimal amounts drift (0.1 + 0.2): round every sum before it is compared or clamped.
 // The `+ 0` turns a -0 into 0.
-const toCents = (x: number) => Math.round(x * 100) / 100 + 0;
+export const toCents = (x: number) => Math.round(x * 100) / 100 + 0;
 
 const addTo = (map: Map<string, number>, key: string, amount: number) =>
   map.set(key, (map.get(key) ?? 0) + amount);

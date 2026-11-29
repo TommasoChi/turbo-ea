@@ -47,7 +47,6 @@
   "financialForm.saveError": "Could not save. Please try again.",
   "financialForm.invalidAmount": "Enter a valid non-negative amount.",
   "financialForm.unavailable": "Unavailable",
-
   "tabs": {
     "portfolio": "Portfolio",
     "eaDelivery": "EA Delivery"
@@ -349,5 +348,50 @@
   "riskSummaryOpen": "Open",
   "riskSummaryHighOpen": "High open",
   "riskSummaryManage": "Manage risks",
-  "riskSummaryLoading": "Loading risks…"
+  "riskSummaryLoading": "Loading risks…",
+  "buildCost": {
+    "tiles": {
+      "initiatives": "Initiatives",
+      "initiativesMeaning": "In the report",
+      "budget": "Budget allocated",
+      "budgetMeaning": "Budget lines of the year",
+      "cost": "Total cost allocated",
+      "costMeaning": "Actual cost of the cost lines",
+      "invoiced": "Total invoiced",
+      "invoicedMeaning": "Invoices dated in the year",
+      "budgetUsed": "Budget used",
+      "budgetUsedMeaning": "cost ÷ budget",
+      "remainingBudget": "Remaining budget",
+      "remainingBudgetMeaning": "budget − cost",
+      "remainingToInvoice": "Remaining to invoice",
+      "remainingToInvoiceMeaning": "cost − invoiced, never below 0",
+      "overBudget": "Initiatives over budget",
+      "overBudgetMeaning": "cost > budget",
+      "notAvailable": "n/a"
+    },
+    "charts": {
+      "other": "Other",
+      "unspecified": "Unspecified",
+      "budget": "Budget",
+      "cost": "Cost",
+      "invoiced": "Invoiced",
+      "leftOut": "Left out (net of zero or below): {{items}}",
+      "parentTitle": "Where does the cost go, by parent Provider",
+      "parentSubtitle": "Total cost allocated, split by the Provider of the budget line (parent Provider)",
+      "providersTitle": "Which Providers receive the money",
+      "providersSubtitle": "Total cost allocated that each Provider receives, net of credit notes",
+      "totalShown": "Total shown: {{amount}}",
+      "perInitiativeTitle": "Budget vs Cost vs Invoiced per initiative",
+      "perGroupTitle": "Budget vs Cost vs Invoiced per group",
+      "perInitiativeSubtitle": "Budget allocated, Total cost allocated and Total invoiced, top 10 by cost",
+      "invoicedTitle": "Cost vs invoiced",
+      "invoicedSubtitle": "Total invoiced against Total cost allocated",
+      "stillToInvoice": "Still to invoice",
+      "percentInvoiced": "{{percent}} invoiced",
+      "overInvoiced": "Over-invoiced by {{amount}}",
+      "noNetCost": "No net cost yet, so there is nothing to compare the invoices with.",
+      "timelineTitle": "Cost and invoicing over the fiscal year",
+      "timelineSubtitle": "Total cost allocated and Total invoiced, cumulative by month"
+    }
+  }
 }

@@ -273,7 +273,11 @@ describe("tie-breaks and fiscal start months", () => {
 
   it("equal effective cost ranks colours by id", () => {
     const rows = [row(prov("b", 5)), row(prov("a", 5))];
-    const colors = providerColors(rows, { categorical: ["c0", "c1"], other: "o", unspecified: "u" });
+    const colors = providerColors(rows, {
+      categorical: ["c0", "c1"],
+      other: "o",
+      unspecified: "u",
+    });
     expect(colors.a).toBe("c0");
     expect(colors.b).toBe("c1");
   });
@@ -350,6 +354,7 @@ describe("float drift", () => {
       cost: 0.3,
       invoiced: 0.3,
     });
-    expect(undatedTotal([ini("a", { undated_cost: 0.1 }), ini("b", { undated_cost: 0.2 })])).toBe(0.3);
+    const undated = [ini("a", { undated_cost: 0.1 }), ini("b", { undated_cost: 0.2 })];
+    expect(undatedTotal(undated)).toBe(0.3);
   });
 });
