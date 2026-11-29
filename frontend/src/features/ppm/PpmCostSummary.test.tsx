@@ -3,7 +3,7 @@
  * printable report), with invoicing and the earned-value estimate.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { act, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ThemeProvider, createTheme } from "@mui/material/styles";
 import type { ReactElement } from "react";
@@ -14,6 +14,7 @@ vi.mock("./usePpmFinancials", () => ({
     value == null ? "—" : `$${String(value)}`,
 }));
 
+import i18n from "@/i18n";
 import { hookState } from "@/test/hooks";
 import PpmCostSummary, { CapexOpexTable } from "./PpmCostSummary";
 import { costSummary } from "./costSummary";
@@ -196,6 +197,81 @@ describe("PpmCostSummary", () => {
     expect(await screen.findByRole("dialog")).toHaveTextContent(/EAC/);
   });
 
+  it("formats the CPI in the language of the page, in the tile and in the example", async () => {
+    const user = userEvent.setup();
+    try {
+      await act(() => i18n.changeLanguage("de"));
+      renderStrip(
+        <PpmCostSummary
+          totals={totals()}
+          invoiced={0}
+          completion={{ completion: 62, wbs_count: 4 }}
+          descendantCount={0}
+        />,
+      );
+      expect(screen.getByText("0,76")).toBeInTheDocument();
+      expect(screen.queryByText("0.76")).not.toBeInTheDocument();
+      await user.click(screen.getAllByRole("button", { name: /CPI/ })[0]);
+      expect(await screen.findByRole("dialog")).toHaveTextContent("0,76");
+    } finally {
+      await act(() => i18n.changeLanguage("en"));
+    }
+  });
+
+  it("the (i) of variance at completion ends its example with VAC = EAC - Budget", async () => {
+    const user = userEvent.setup();
+    renderStrip(
+      <PpmCostSummary
+        totals={totals()}
+        invoiced={0}
+        completion={{ completion: 62, wbs_count: 4 }}
+        descendantCount={0}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Variance at completion" }));
+    const dialog = await screen.findByRole("dialog");
+    // EAC 1,580,645 against a budget of 1,200,000: the example gives the VAC itself.
+    expect(dialog).toHaveTextContent(/VAC = EAC . Total Budget = \$380645/);
+    await user.keyboard("{Escape}");
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: "Estimate at completion (EAC)" }));
+    expect(await screen.findByRole("dialog")).not.toHaveTextContent(/VAC =/);
+  });
+
+  it("each popover is named for what it explains and its opener says whether it is expanded", async () => {
+    const user = userEvent.setup();
+    renderStrip(
+      <PpmCostSummary
+        totals={totals()}
+        invoiced={0}
+        completion={{ completion: 62, wbs_count: 4 }}
+        descendantCount={0}
+      />,
+    );
+    const opener = screen.getByRole("button", { name: "Estimate at completion (EAC)" });
+    expect(opener).toHaveAttribute("aria-expanded", "false");
+    await user.click(opener);
+    expect(await screen.findByRole("dialog", { name: /EAC/ })).toBeInTheDocument();
+    expect(opener).toHaveAttribute("aria-expanded", "true");
+    await user.keyboard("{Escape}");
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await user.click(screen.getByRole("button", { name: /Total Budget/ }));
+    expect(await screen.findByRole("dialog", { name: "CapEx / OpEx" })).toBeInTheDocument();
+  });
+
+  it("print marks the earned value heading so a slide never ends on it", () => {
+    const { rerender } = renderStrip(
+      <PpmCostSummary totals={totals()} invoiced={0} completion={null} descendantCount={0} print />,
+    );
+    expect(screen.getByText("Earned value (estimate)")).toHaveAttribute("data-export-heading");
+    rerender(
+      <ThemeProvider theme={theme}>
+        <PpmCostSummary totals={totals()} invoiced={0} completion={null} descendantCount={0} />
+      </ThemeProvider>,
+    );
+    expect(screen.getByText("Earned value (estimate)")).not.toHaveAttribute("data-export-heading");
+  });
+
   it("print renders the Capex / Opex table, the rows as export units and no buttons", () => {
     const { container } = renderStrip(
       <PpmCostSummary
@@ -245,5 +321,46 @@ describe("CapexOpexTable", () => {
     expect(rows[1]).toHaveTextContent("$800000");
     expect(rows[1]).toHaveTextContent("$600000");
     expect(rows[1]).toHaveTextContent("$-200000");
+  });
+});
+
+describe("CapexOpexTable variance", () => {
+  const cell = (row: HTMLElement) => row.querySelectorAll("td")[3] as HTMLElement;
+
+  it("shows the percentage of the budget and colours it: amber above budget, green below", () => {
+    renderStrip(
+      <CapexOpexTable
+        summary={costSummary(
+          totals({ actual: { capex: 900_000, opex: 380_000, total: 1_280_000 } }),
+          0,
+        )}
+      />,
+    );
+    const rows = within(screen.getByRole("table")).getAllByRole("row");
+    expect(cell(rows[1])).toHaveTextContent(/\$100000.*12\.5\s?%/);
+    expect(cell(rows[1])).toHaveStyle({ color: "rgb(237, 108, 2)" });
+    expect(cell(rows[2])).toHaveTextContent(/\$-20000.*-5\s?%/);
+    expect(cell(rows[2])).toHaveStyle({ color: "rgb(46, 125, 50)" });
+    expect(cell(rows[3])).toHaveTextContent(/\$80000.*6\.7\s?%/);
+    expect(cell(rows[3])).toHaveStyle({ color: "rgb(237, 108, 2)" });
+  });
+
+  it("a budget of 0 has no percentage and a variance of 0 keeps the default colour", () => {
+    renderStrip(
+      <CapexOpexTable
+        summary={costSummary(
+          totals({
+            budget: { capex: 0, opex: 380_000, total: 380_000 },
+            actual: { capex: 600_000, opex: 380_000, total: 980_000 },
+          }),
+          0,
+        )}
+      />,
+    );
+    const rows = within(screen.getByRole("table")).getAllByRole("row");
+    expect(cell(rows[1])).not.toHaveTextContent("%");
+    expect(cell(rows[2])).toHaveTextContent(/^\$0\s?0\s?%$|^\$0$/);
+    expect(cell(rows[2])).not.toHaveStyle({ color: "rgb(237, 108, 2)" });
+    expect(cell(rows[2])).not.toHaveStyle({ color: "rgb(46, 125, 50)" });
   });
 });

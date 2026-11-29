@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import CircularProgress from "@mui/material/CircularProgress";
@@ -36,15 +37,20 @@ export default function PpmCostTab({ initiativeId, rollup, onRefresh, canEdit }:
   const totals = financialTotals(budgetLines, costLines, rollup);
   const changed = () => { financials.refetch(); onRefresh(); };
   const descendantCount = rollup?.descendant_count ?? 0;
+  const derived = totals.actual.derived;
+  const providerModel = useMemo(
+    () => (data ? buildProviderCostModel(providerCostRows(data, rollup, derived)) : null),
+    [data, rollup, derived],
+  );
 
   return <Box>
     {financials.error && <Alert severity="error">{financials.error.message}</Alert>}
     {financials.loading && <CircularProgress />}
-    {data && <>
+    {data && providerModel && <>
       <PpmCostSummary totals={totals} invoiced={invoicedTotal(data, rollup, totals.actual.derived)}
         completion={completion.data} descendantCount={descendantCount} />
       <ProviderCostCharts
-        model={buildProviderCostModel(providerCostRows(data, rollup, totals.actual.derived))}
+        model={providerModel}
         budget={totals.budget.total}
         providerSourceConfigured={!!data.field_definitions.budget?.provider_field_key} />
     </>}

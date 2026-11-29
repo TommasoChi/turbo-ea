@@ -524,6 +524,55 @@ describe("PpmProjectReport — sections", () => {
     expect(within(cs).queryAllByRole("button")).toHaveLength(0);
   });
 
+  it("shows the risk tiles, the matrix, the statuses and the risks by score with full text", async () => {
+    renderPage();
+    await loaded();
+    const rk = section("risks")!;
+    const tiles = rk.querySelector(".ppm-report-tiles")!;
+    expect(tiles).toHaveTextContent("Total Risks3");
+    expect(tiles).toHaveTextContent("Open1");
+    expect(tiles).toHaveTextContent("High Risks1");
+    expect(within(rk).getByText("Risk heat map")).toBeInTheDocument();
+    expect(within(rk).getByText("Probability", { exact: false })).toBeInTheDocument();
+    const statuses = within(rk).getByTestId("report-risk-status");
+    expect(statuses).toHaveTextContent("Open1Mitigating1Mitigated0Closed1Accepted0");
+    expect(statuses.closest(".MuiPaper-root")).toHaveTextContent(/^trafficBy status/);
+
+    const rows = within(within(rk).getByTestId("report-risk-table")).getAllByRole("row");
+    expect(rows.map((r) => r.querySelector("td")?.textContent ?? "header")).toEqual([
+      "header",
+      "Top riskWhy Top risk",
+      "Medium riskWhy Medium risk",
+      "Low riskWhy Low risk",
+    ]);
+    expect(rows[0]).toHaveTextContent(/^RiskRisk ScoreStatusOwnerMitigation$/);
+    expect(rows[1]).toHaveTextContent("204 × 5");
+    expect(rows[1]).toHaveTextContent("Mitigating");
+    expect(rows[1]).toHaveTextContent("Owner k3");
+    expect(rows[1].querySelectorAll("td")[4].textContent).toBe("First step for Top risk\nSecond step");
+    expect(rows[3]).toHaveTextContent("Closed");
+    expect(rows[3].querySelectorAll("td")[3]).toHaveTextContent("—");
+    expect(rows[3].querySelectorAll("td")[4]).toHaveTextContent("—");
+  });
+
+  it("leaves the high-risk tile uncoloured when there is none", async () => {
+    mockApi.on("get", `${BASE}/risks`, [RISKS[0]]);
+    renderPage();
+    await loaded();
+    const high = within(section("risks")!).getByText("High Risks").closest(".MuiPaper-root")!;
+    expect(high).toHaveTextContent("0");
+    expect(getComputedStyle(high).borderLeftWidth).not.toBe("4px");
+  });
+
+  it("draws the schedule on its timeline", async () => {
+    renderPage();
+    await loaded();
+    const sc = section("schedule")!;
+    expect(within(sc).getByText("Build phase")).toBeInTheDocument();
+    expect(within(sc).getByText("Configure ledger")).toBeInTheDocument();
+    expect(sc.querySelectorAll("[data-export-row]").length).toBeGreaterThanOrEqual(2);
+  });
+
   it("a derived side reads the invoices and Providers from the rollup", async () => {
     mockApi.on("get", `${BASE}/financials`, EMPTY_FINANCIALS);
     mockApi.on("get", `${BASE}/costs`, []);
@@ -549,6 +598,33 @@ describe("PpmProjectReport — sections", () => {
     expect(within(cs).queryByTestId("cost-charts")).not.toBeInTheDocument();
     expect(cs.querySelector(".ppm-report-tiles")).toHaveTextContent("Total Invoiced—");
     expect(cs.querySelector(".ppm-report-tiles")).toHaveTextContent("Remaining to Invoice—");
+  });
+
+});
+
+describe("PpmProjectReport — empty and derived", () => {
+  it("says so in each section with nothing recorded", async () => {
+    mockApi.on("get", `${BASE}/financials`, EMPTY_FINANCIALS);
+    mockApi.on("get", `${BASE}/reports`, []);
+    mockApi.on("get", `${BASE}/risks`, []);
+    mockApi.on("get", `${BASE}/wbs`, []);
+    mockApi.on("get", `${BASE}/tasks`, []);
+    mockApi.on("get", `${BASE}/costs`, []);
+    mockApi.on("get", `${BASE}/budgets`, []);
+    mockApi.on("get", `${BASE}/completion`, { completion: 0, wbs_count: 0 });
+    renderPage();
+    await loaded();
+    expect(within(section("overview")!).getByText("No status reports yet")).toBeInTheDocument();
+    expect(within(section("overview")!).getByText("No work packages yet")).toBeInTheDocument();
+    // No work package: the completion reads as none, not as 0%.
+    expect(
+      within(section("overview")!).getByText("Completion").closest(".MuiPaper-root"),
+    ).toHaveTextContent(/^donut_largeCompletion—No work packages yet$/);
+    expect(within(section("reports")!).getByText("No status reports yet")).toBeInTheDocument();
+    expect(within(section("risks")!).getByText("No risks yet")).toBeInTheDocument();
+    expect(within(section("risks")!).queryByTestId("report-risk-table")).not.toBeInTheDocument();
+    expect(within(section("schedule")!).getByText("Nothing recorded.")).toBeInTheDocument();
+    await waitFor(() => expect(section("costs")!).toHaveTextContent("Add a budget before creating a Cost Item"));
   });
 
   it("marks derived figures and states their derivation in words", async () => {
@@ -898,7 +974,7 @@ describe("PpmProjectReport — PowerPoint export", () => {
     const headings = [...document.querySelectorAll("h6[data-export-heading], [data-export-heading].MuiTypography-subtitle1")].map(
       (el) => el.textContent,
     );
-    expect(headings).toEqual(["Latest report", "Earlier reports", "Planned Budget"]);
+    expect(headings).toEqual(["Latest report", "Earlier reports", "Earned value (estimate)", "Planned Budget"]);
   });
 });
 
@@ -1278,7 +1354,7 @@ describe("PpmProjectReport — figures", () => {
     await loaded();
     const variance = within(section("overview")!).getByText("Variance").closest(".MuiPaper-root")!;
     expect(variance).toHaveTextContent(/^balanceVariance\$0$/);
-    expect(getComputedStyle(variance).borderLeft).toMatch(/rgba\(0, 0, 0, 0\.87\)/);
+    expect(getComputedStyle(variance).borderLeftWidth).not.toBe("4px");
   });
 
   it("explains a variance from two derived sides with both derivations", async () => {

@@ -363,6 +363,7 @@
   "eacHelp": "El coste total previsto al final si el trabajo mantiene el rendimiento de coste observado hasta ahora. EAC = presupuesto total ÷ CPI. {{example}}",
   "vacHelp": "Sobrecoste previsto al final: EAC − presupuesto total. Positivo significa por encima del presupuesto (signo contrario al habitual del valor ganado). {{example}}",
   "evExample": "Ejemplo con estas cifras: valor ganado {{ev}} ({{completion}} de {{budget}}), CPI {{cpi}}, EAC {{eac}}.",
+  "vacExample": "Ejemplo con estas cifras: valor ganado {{ev}} ({{completion}} de {{budget}}), CPI {{cpi}}, EAC {{eac}}, por lo que VAC = EAC − presupuesto total = {{vac}}.",
   "evNoExample": "Necesita paquetes de trabajo, un presupuesto y un coste superior a cero.",
   "evNotFiscalYear": "Estimación: la finalización no es un valor contable; los totales abarcan toda la vida del proyecto y no siguen el ejercicio fiscal.",
   "chartCostByParentProvider": "¿A dónde va el coste, por Proveedor padre?",

@@ -107,6 +107,15 @@ describe("buildProviderCostModel", () => {
     expect(m.segments).toEqual([{ barKey: "__hidden", parentKey: "P", actual: 7, invoiced: 2 }]);
   });
 
+  it("providers with the same cost keep a name order, whatever the order of the rows", () => {
+    const m = buildProviderCostModel([
+      row(ref("z", "Zed"), ref("pz", "Zed"), 50),
+      row(ref("a", "Alpha"), ref("pa", "Alpha"), 50),
+    ]);
+    expect(m.parents.map((p) => p.name)).toEqual(["Alpha", "Zed"]);
+    expect(m.bars.map((b) => b.name)).toEqual(["Alpha", "Zed"]);
+  });
+
   it("a group with net cost <= 0 is excluded and listed", () => {
     const m = buildProviderCostModel([
       row(ref("A", "Alpha"), ref("A", "Alpha"), 10, 1),

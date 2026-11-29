@@ -363,6 +363,7 @@
   "eacHelp": "O custo total esperado no fim se o trabalho mantiver o desempenho de custo observado até agora. EAC = orçamento total ÷ CPI. {{example}}",
   "vacHelp": "Desvio esperado no fim: EAC − orçamento total. Positivo significa acima do orçamento (sinal contrário ao habitual do valor adquirido). {{example}}",
   "evExample": "Exemplo com estes valores: valor adquirido {{ev}} ({{completion}} de {{budget}}), CPI {{cpi}}, EAC {{eac}}.",
+  "vacExample": "Exemplo com estes valores: valor adquirido {{ev}} ({{completion}} de {{budget}}), CPI {{cpi}}, EAC {{eac}}, portanto VAC = EAC − orçamento total = {{vac}}.",
   "evNoExample": "Requer pacotes de trabalho, um orçamento e um custo superior a zero.",
   "evNotFiscalYear": "Estimativa: a conclusão não é um valor contabilístico; os totais são de toda a vida do projeto e não seguem o ano fiscal.",
   "chartCostByParentProvider": "Para onde vai o custo, por Fornecedor pai",

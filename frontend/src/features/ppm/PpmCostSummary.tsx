@@ -25,7 +25,14 @@ import DerivedValue from "./DerivedValue";
 import type { FinancialTotals } from "./derivedFinancials";
 import { earnedValue } from "./earnedValue";
 import { compactAmount } from "./ppmPortfolioFormat";
-import { cpiTone, costSummary, varianceTone, type CostSummary, type Tone } from "./costSummary";
+import {
+  cpiTone,
+  costSummary,
+  toneColor,
+  varianceTone,
+  type CostSummary,
+  type Tone,
+} from "./costSummary";
 import { usePpmFinancialAmount } from "./usePpmFinancials";
 
 interface Props {
@@ -42,9 +49,16 @@ type EvKind = "cpi" | "eac" | "vac";
 
 const ROW_SX = { display: "flex", gap: 2, flexWrap: "wrap", mb: 2 } as const;
 
+function percentFormat(language: string) {
+  const format = new Intl.NumberFormat(language, { style: "percent", maximumFractionDigits: 1 });
+  return (value: number) => format.format(value / 100);
+}
+
 export function CapexOpexTable({ summary }: { summary: CostSummary }) {
-  const { t } = useTranslation("ppm");
+  const { t, i18n } = useTranslation("ppm");
+  const { palette } = useTheme();
   const amount = usePpmFinancialAmount();
+  const percent = percentFormat(i18n.language);
   const rows = [
     { key: "capex", label: t("capex"), figure: summary.capex },
     { key: "opex", label: t("opex"), figure: summary.opex },
@@ -66,7 +80,14 @@ export function CapexOpexTable({ summary }: { summary: CostSummary }) {
             <TableCell>{label}</TableCell>
             <TableCell align="right">{amount(figure.budget)}</TableCell>
             <TableCell align="right">{amount(figure.cost)}</TableCell>
-            <TableCell align="right">{amount(figure.variance)}</TableCell>
+            <TableCell align="right" sx={{ color: toneColor(palette, varianceTone(figure.variance)) }}>
+              {amount(figure.variance)}
+              {figure.pct != null && (
+                <Typography component="span" variant="body2" sx={{ ml: 1 }}>
+                  {percent(figure.pct)}
+                </Typography>
+              )}
+            </TableCell>
           </TableRow>
         ))}
       </TableBody>
@@ -89,8 +110,11 @@ export default function PpmCostSummary({
 
   const summary = costSummary(totals, invoiced ?? 0);
   const compact = (n: number) => compactAmount(n, currency, fmt.format);
-  const percent = new Intl.NumberFormat(i18n.language, { style: "percent", maximumFractionDigits: 1 });
-  const pct = (value: number) => percent.format(value / 100);
+  const pct = percentFormat(i18n.language);
+  const decimal = new Intl.NumberFormat(i18n.language, {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 
   const ev = earnedValue({
     completion: completion && completion.wbs_count > 0 ? completion.completion : null,
@@ -98,10 +122,10 @@ export default function PpmCostSummary({
     cost: totals.actual.total,
   });
 
-  const toneColor = (tone: Tone) => (tone === "default" ? undefined : theme.palette[tone].main);
+  const toneOf = (tone: Tone) => toneColor(theme.palette, tone);
 
   const figure = (amount: ReactNode, tone: Tone, note?: string, info?: ReactNode) => (
-    <Box component="span" sx={{ color: toneColor(tone) }}>
+    <Box component="span" sx={{ color: toneOf(tone) }}>
       {amount}
       {note && (
         <Typography component="span" variant="body2" sx={{ ml: 1, fontWeight: 400 }}>
@@ -118,6 +142,7 @@ export default function PpmCostSummary({
         size="small"
         aria-label={name}
         aria-haspopup="dialog"
+        aria-expanded={popover?.kind === kind}
         onClick={(e) => setPopover({ el: e.currentTarget, kind })}
         sx={{ ml: 0.5, verticalAlign: "baseline" }}
       >
@@ -147,20 +172,24 @@ export default function PpmCostSummary({
   const notAvailable = t("notAvailable");
   const na = (n: number | null, show: (v: number) => string) => (n == null ? notAvailable : show(n));
 
-  const example =
+  const exampleValues =
     ev.ev == null || ev.cpi == null
-      ? t("evNoExample")
-      : t("evExample", {
+      ? null
+      : {
           ev: exact(ev.ev),
           completion: pct(completion?.completion ?? 0),
           budget: exact(totals.budget.total),
-          cpi: ev.cpi.toFixed(2),
+          cpi: decimal.format(ev.cpi),
           eac: ev.eac == null ? notAvailable : exact(ev.eac),
-        });
+        };
+  const example = exampleValues ? t("evExample", exampleValues) : t("evNoExample");
+  const vacExample = exampleValues
+    ? t("vacExample", { ...exampleValues, vac: ev.vac == null ? notAvailable : exact(ev.vac) })
+    : t("evNoExample");
   const help: Record<EvKind, string> = {
     cpi: t("cpiHelp", { example }),
     eac: t("eacHelp", { example }),
-    vac: t("vacHelp", { example }),
+    vac: t("vacHelp", { example: vacExample }),
   };
   const evName: Record<EvKind, string> = { cpi: t("cpi"), eac: t("eac"), vac: t("vac") };
 
@@ -168,8 +197,8 @@ export default function PpmCostSummary({
     <MetricCard
       label={evName[kind]}
       icon={icon}
-      color={toneColor(tone)}
-      iconColor={toneColor(tone)}
+      color={toneOf(tone)}
+      iconColor={toneOf(tone)}
       value={figure(text, tone, undefined, infoButton(kind, evName[kind]))}
     />
   );
@@ -212,8 +241,8 @@ export default function PpmCostSummary({
         <MetricCard
           label={t("variance")}
           icon="balance"
-          color={toneColor(totalVarianceTone)}
-          iconColor={toneColor(totalVarianceTone)}
+          color={toneOf(totalVarianceTone)}
+          iconColor={toneOf(totalVarianceTone)}
           subtitle={print ? undefined : t("varianceSubtitle")}
           value={figure(
             compact(summary.total.variance),
@@ -233,11 +262,11 @@ export default function PpmCostSummary({
         />
       </Box>
 
-      <Typography variant="subtitle2" sx={{ mb: 1 }}>
+      <Typography variant="subtitle2" sx={{ mb: 1 }} data-export-heading={print || undefined}>
         {t("earnedValueTitle")}
       </Typography>
       <Box sx={ROW_SX} {...rowProps}>
-        {evTile("cpi", "speed", na(ev.cpi, (v) => v.toFixed(2)), cpiTone(ev.cpi))}
+        {evTile("cpi", "speed", na(ev.cpi, decimal.format), cpiTone(ev.cpi))}
         {evTile("eac", "trending_up", na(ev.eac, compact), "default")}
         {evTile("vac", "difference", na(ev.vac, compact), varianceTone(ev.vac))}
       </Box>
@@ -255,7 +284,7 @@ export default function PpmCostSummary({
         slotProps={{
           paper: {
             role: "dialog",
-            "aria-label": popover?.kind === "budget" ? t("capexOpexTitle") : t("earnedValueTitle"),
+            "aria-label": popover?.kind === "budget" ? t("capexOpexTitle") : evName[popover?.kind ?? "cpi"],
             sx: { p: 2, maxWidth: 420 },
           },
         }}

@@ -62,6 +62,16 @@ describe("PpmCostTab financial projection", () => {
   });
 });
 
+describe("PpmCostTab charts", () => {
+  it("hands the charts the same option while the data does not change", () => {
+    const { rerender } = render(<PpmCostTab initiativeId="i1" costLines={[]} rollup={null} onRefresh={vi.fn()} canEdit />);
+    rerender(<PpmCostTab initiativeId="i1" costLines={[]} rollup={null} onRefresh={vi.fn()} canEdit />);
+    const options = chartOptions.titles;
+    expect(options.length).toBeGreaterThanOrEqual(2);
+    expect(options[options.length - 1]).toBe(options[options.length - 2]);
+  });
+});
+
 describe("PpmCostTab write access", () => {
   it("offers adding a budget line when canEdit", () => {
     render(<PpmCostTab initiativeId="i1" costLines={[]} rollup={null} onRefresh={vi.fn()} canEdit />);

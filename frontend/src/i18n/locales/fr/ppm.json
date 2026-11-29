@@ -363,6 +363,7 @@
   "eacHelp": "Le coût total attendu à la fin si le travail conserve la performance de coût observée jusqu’ici. EAC = budget total ÷ CPI. {{example}}",
   "vacHelp": "Dépassement attendu à la fin : EAC − budget total. Positif signifie dépassement du budget (signe inverse de la convention habituelle de la valeur acquise). {{example}}",
   "evExample": "Exemple avec ces chiffres : valeur acquise {{ev}} ({{completion}} sur {{budget}}), CPI {{cpi}}, EAC {{eac}}.",
+  "vacExample": "Exemple avec ces chiffres : valeur acquise {{ev}} ({{completion}} sur {{budget}}), CPI {{cpi}}, EAC {{eac}}, donc VAC = EAC − budget total = {{vac}}.",
   "evNoExample": "Nécessite des lots de travail, un budget et un coût supérieur à zéro.",
   "evNotFiscalYear": "Estimation : l’achèvement n’est pas une valeur comptable ; les totaux portent sur toute la durée et ne suivent pas l’exercice.",
   "chartCostByParentProvider": "Où va le coût, par Fournisseur parent",

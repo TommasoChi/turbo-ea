@@ -363,6 +363,7 @@
   "eacHelp": "De forventede samlede omkostninger til sidst, hvis arbejdet fastholder den hidtidige omkostningsydelse. EAC = samlet budget ÷ CPI. {{example}}",
   "vacHelp": "Forventet overskridelse til sidst: EAC − samlet budget. Positiv betyder over budget (modsat fortegn af det sædvanlige earned value). {{example}}",
   "evExample": "Eksempel med disse tal: earned value {{ev}} ({{completion}} af {{budget}}), CPI {{cpi}}, EAC {{eac}}.",
+  "vacExample": "Eksempel med disse tal: earned value {{ev}} ({{completion}} af {{budget}}), CPI {{cpi}}, EAC {{eac}}, så VAC = EAC − samlet budget = {{vac}}.",
   "evNoExample": "Kræver arbejdspakker, et budget og omkostninger over nul.",
   "evNotFiscalYear": "Estimat: færdiggørelse er ikke en regnskabsmæssig værdi; totaler for hele levetiden og følger ikke regnskabsåret.",
   "chartCostByParentProvider": "Hvor går omkostningerne hen, efter overordnet Leverandør",

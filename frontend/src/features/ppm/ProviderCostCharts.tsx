@@ -53,9 +53,16 @@ function sliceLabel(e: { kind: SliceKind; name?: string }, t: TFunction<"ppm">):
   return t(e.kind === "unspecified" ? "providerUnspecified" : "providerHidden");
 }
 
-/** ECharts names series by label, so a repeated label becomes "Name (2)", "Name (3)", … */
-function distinctLabels<T>(items: readonly T[], labelOf: (item: T) => string): string[] {
-  const used = new Set<string>();
+/**
+ * ECharts names series by label, so a repeated label becomes "Name (2)", "Name (3)", …;
+ * `reserved` labels belong to series drawn outside the entries and are never handed out.
+ */
+function distinctLabels<T>(
+  items: readonly T[],
+  labelOf: (item: T) => string,
+  reserved: readonly string[] = [],
+): string[] {
+  const used = new Set<string>(reserved);
   return items.map((item) => {
     const plain = labelOf(item);
     let label = plain;
@@ -84,7 +91,7 @@ export default function ProviderCostCharts({
   const labelOf = useCallback((e: { kind: SliceKind; name?: string }) => sliceLabel(e, t), [t]);
 
   const entries = useMemo<Entry[]>(() => {
-    const labels = distinctLabels(model.parents, labelOf);
+    const labels = distinctLabels(model.parents, labelOf, [t("budgetLine"), OUTSIDE_LEGEND]);
     let providerIndex = 0;
     return model.parents.map((p, i) => {
       const color =
@@ -93,7 +100,7 @@ export default function ProviderCostCharts({
           : { other, unspecified, hidden }[p.kind];
       return { key: p.key, label: labels[i], color };
     });
-  }, [model.parents, labelOf, chrome.categorical, other, unspecified, hidden]);
+  }, [model.parents, labelOf, t, chrome.categorical, other, unspecified, hidden]);
 
   const barLabels = useMemo(() => distinctLabels(model.bars, labelOf), [model.bars, labelOf]);
 
@@ -148,7 +155,23 @@ export default function ProviderCostCharts({
       ...base(ctx),
       animation: false,
       grid: grid(ctx, 8, 40),
-      tooltip: tooltip(ctx, { trigger: "axis", axisPointer: { type: "shadow" } }),
+      tooltip: tooltip(ctx, {
+        trigger: "axis",
+        axisPointer: { type: "shadow" },
+        formatter: (rows: { axisValueLabel?: string; marker?: string; seriesName?: string; value?: unknown }[]) =>
+          [escapeHtml(rows[0]?.axisValueLabel ?? "")]
+            .concat(
+              rows
+                .filter((r) => Number(r.value) !== 0)
+                .map(
+                  (r) =>
+                    `${r.marker ?? ""}${escapeHtml(r.seriesName ?? "")}: ${escapeHtml(
+                      fmt.format(Number(r.value)),
+                    )}`,
+                ),
+            )
+            .join("<br/>"),
+      }),
       legend: legendFor(sel2),
       xAxis: {
         type: "value",
@@ -235,10 +258,14 @@ export default function ProviderCostCharts({
             itemStyle: { color: e?.color ?? hidden },
             data: [s.actual, s.invoiced],
             tooltip: {
-              formatter: (p: { value?: unknown }) =>
-                `${escapeHtml(barLabelOf(s.barKey))} · ${escapeHtml(parentLabel)}<br/>${escapeHtml(
-                  fmt.format(Number(p.value ?? 0)),
-                )}`,
+              formatter: () =>
+                [
+                  `${barLabelOf(s.barKey)} · ${parentLabel}`,
+                  `${t("seriesCost")}: ${fmt.format(s.actual)}`,
+                  `${t("seriesInvoiced")}: ${fmt.format(s.invoiced)}`,
+                ]
+                  .map(escapeHtml)
+                  .join("<br/>"),
             },
           };
         }),
@@ -246,7 +273,6 @@ export default function ProviderCostCharts({
           ? [
               {
                 type: "line",
-                name: t("budgetLine"),
                 silent: true,
                 data: [],
                 markLine: {

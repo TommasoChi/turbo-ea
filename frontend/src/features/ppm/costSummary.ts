@@ -1,4 +1,5 @@
 /** The figures of the Budget & Costs strip, from the totals the page already derives. */
+import type { Palette } from "@mui/material/styles";
 import type { PpmFinancials, PpmRollupOut } from "@/types";
 import type { FinancialTotals, SideTotals } from "./derivedFinancials";
 
@@ -8,6 +9,11 @@ export type Tone = "success" | "warning" | "default";
 export function varianceTone(value: number | null): Tone {
   if (value == null || value === 0) return "default";
   return value < 0 ? "success" : "warning";
+}
+
+/** The palette colour of a verdict; undefined for the default tone, so the text keeps its own. */
+export function toneColor(palette: Pick<Palette, "success" | "warning">, tone: Tone): string | undefined {
+  return tone === "default" ? undefined : palette[tone].main;
 }
 
 /** Judged on the CPI as displayed (2 decimals), so 0.999 reads "1.00" and is never amber. */

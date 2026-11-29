@@ -14,7 +14,7 @@
  * showing only Risk Management is the risk report. `print.css` scopes its page
  * break rules to `.ppm-project-report`.
  */
-import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link as RouterLink, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import Alert from "@mui/material/Alert";
@@ -61,7 +61,7 @@ import type {
   PpmWbs,
 } from "@/types";
 import DerivedValue from "./DerivedValue";
-import { invoicedTotal, varianceTone } from "./costSummary";
+import { invoicedTotal, toneColor, varianceTone } from "./costSummary";
 import { financialTotals } from "./derivedFinancials";
 import PpmCostSummary from "./PpmCostSummary";
 import PpmFinanceTree from "./PpmFinanceTree";
@@ -541,13 +541,6 @@ function DerivedNotes({ notes }: { notes: (string | undefined)[] }) {
   );
 }
 
-/** The variance tile's colour: the number is a verdict. */
-function useVarianceColor(variance: number): string {
-  const { palette } = useTheme();
-  const tone = varianceTone(variance);
-  return tone === "default" ? palette.text.primary : palette[tone].main;
-}
-
 // ─── Overview ───────────────────────────────────────────────────────────────
 
 function OverviewSection({ data, schedule }: { data: ReportData; schedule: PmlInitiativeSchedule | undefined }) {
@@ -559,7 +552,7 @@ function OverviewSection({ data, schedule }: { data: ReportData; schedule: PmlIn
   const ratingLabel = useHealthRatingLabel();
   const statusLabel = useInitiativeStatusLabel();
   const money = useMoney(data);
-  const varianceColor = useVarianceColor(money.variance);
+  const varianceColor = toneColor(theme.palette, varianceTone(money.variance));
   const { card, rollup, completion } = data;
   const latest = data.reports[0] ?? null;
   const { totals } = money;
@@ -796,6 +789,14 @@ function CostsSection({
   const money = useMoney(data);
   const { totals } = money;
   const { rollup } = data;
+  const derived = totals.actual.derived;
+  const providerModel = useMemo(
+    () =>
+      financials && !financialsError
+        ? buildProviderCostModel(providerCostRows(financials, rollup, derived))
+        : null,
+    [financials, financialsError, rollup, derived],
+  );
 
   return (
     <Section section="costs">
@@ -808,13 +809,11 @@ function CostsSection({
       />
       <DerivedNotes notes={[money.budgetNote, money.actualNote]} />
 
-      {financials && !financialsError && (
+      {financials && providerModel && (
         <Suspense fallback={null}>
           <ProviderCostCharts
             readOnly
-            model={buildProviderCostModel(
-              providerCostRows(financials, rollup, totals.actual.derived),
-            )}
+            model={providerModel}
             budget={totals.budget.total}
             providerSourceConfigured={!!financials.field_definitions.budget?.provider_field_key}
           />

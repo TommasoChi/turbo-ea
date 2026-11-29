@@ -13,7 +13,7 @@ import PpmInitiativeTimeline from "./PpmInitiativeTimeline";
 import { usePpmCompletion, usePpmSchedule } from "./usePpmFinancials";
 import { KPI_VALUE_SX } from "./ppmStyles";
 import DerivedValue from "./DerivedValue";
-import { varianceTone, type Tone } from "./costSummary";
+import { toneColor, varianceTone } from "./costSummary";
 import { financialTotals } from "./derivedFinancials";
 import { compactAmount } from "./ppmPortfolioFormat";
 import { BudgetBar, CompletionRing } from "./ppmVisuals";
@@ -29,13 +29,6 @@ import type {
   PpmRollupOut,
   PpmRisk,
 } from "@/types";
-
-/** Variance is cost minus budget: below it is good, above it a warning. */
-const VARIANCE_COLOR: Record<Tone, string> = {
-  success: "success.main",
-  warning: "warning.main",
-  default: "text.primary",
-};
 
 interface Props {
   card: Card;
@@ -206,7 +199,7 @@ export default function PpmOverviewTab({
             <Typography
               variant="h6"
               fontWeight={600}
-              color={VARIANCE_COLOR[varianceTone(variance)]}
+              color={toneColor(theme.palette, varianceTone(variance))}
               sx={KPI_VALUE_SX}
             >
               <DerivedValue tip={varianceTip}>{kpiAmount(variance)}</DerivedValue>

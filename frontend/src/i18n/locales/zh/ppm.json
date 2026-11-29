@@ -363,6 +363,7 @@
   "eacHelp": "若工作保持目前的成本绩效，最终预计的总成本。EAC = 总预算 ÷ CPI。{{example}}",
   "vacHelp": "期末预计超支：EAC − 总预算。正值表示超出预算（与常见挣值符号相反）。{{example}}",
   "evExample": "示例数据：挣值 {{ev}}（{{budget}} 的 {{completion}}），CPI {{cpi}}，EAC {{eac}}。",
+  "vacExample": "示例数据：挣值 {{ev}}（{{budget}} 的 {{completion}}），CPI {{cpi}}，EAC {{eac}}，因此 VAC = EAC − 总预算 = {{vac}}。",
   "evNoExample": "需要工作包、预算以及大于零的成本。",
   "evNotFiscalYear": "估算：完成度不是会计数值；总额按整个周期计算，不随财年变化。",
   "chartCostByParentProvider": "成本去向（按上级供应商）",

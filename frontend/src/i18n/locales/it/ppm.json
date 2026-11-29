@@ -363,6 +363,7 @@
   "eacHelp": "Il costo totale atteso alla fine se il lavoro mantiene la performance di costo osservata finora. EAC = budget totale ÷ CPI. {{example}}",
   "vacHelp": "Sforamento atteso alla fine: EAC − budget totale. Positivo significa oltre il budget (segno opposto alla convenzione usuale dell’earned value). {{example}}",
   "evExample": "Esempio con questi valori: earned value {{ev}} ({{completion}} di {{budget}}), CPI {{cpi}}, EAC {{eac}}.",
+  "vacExample": "Esempio con questi valori: earned value {{ev}} ({{completion}} di {{budget}}), CPI {{cpi}}, EAC {{eac}}, quindi VAC = EAC − budget totale = {{vac}}.",
   "evNoExample": "Servono pacchetti di lavoro, un budget e un costo maggiore di zero.",
   "evNotFiscalYear": "Stima: il completamento non è un valore contabile; i totali riguardano l’intera durata e non seguono l’anno fiscale.",
   "chartCostByParentProvider": "Dove va il costo, per Provider padre",

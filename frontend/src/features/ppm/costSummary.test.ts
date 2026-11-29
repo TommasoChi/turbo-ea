@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { PpmFinancials, PpmRollupOut } from "@/types";
-import { costSummary, cpiTone, invoicedTotal, percentOf, varianceTone } from "./costSummary";
+import {
+  costSummary,
+  cpiTone,
+  invoicedTotal,
+  percentOf,
+  toneColor,
+  varianceTone,
+} from "./costSummary";
 import type { FinancialTotals } from "./derivedFinancials";
 
 function totals(
@@ -104,5 +111,15 @@ describe("invoicedTotal", () => {
     expect(invoicedTotal(null, null, true)).toBe(0);
     expect(invoicedTotal({} as PpmFinancials, null, false)).toBe(0);
     expect(invoicedTotal(undefined, null, false)).toBe(0);
+  });
+});
+
+describe("toneColor", () => {
+  const palette = { success: { main: "S" }, warning: { main: "W" } } as never;
+
+  it("is the palette colour of a verdict and undefined for the default tone", () => {
+    expect(toneColor(palette, "success")).toBe("S");
+    expect(toneColor(palette, "warning")).toBe("W");
+    expect(toneColor(palette, "default")).toBeUndefined();
   });
 });

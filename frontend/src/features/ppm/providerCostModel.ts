@@ -126,7 +126,7 @@ function arrange(groups: Group[], cap: number) {
   const live = groups.filter((g) => g.actual > 0);
   const providers = live
     .filter((g) => kindOf(g.key) === "provider")
-    .sort((a, b) => b.actual - a.actual);
+    .sort((a, b) => b.actual - a.actual || (a.name ?? a.key).localeCompare(b.name ?? b.key));
   const kept = providers.slice(0, cap);
   const folded = providers.slice(cap);
   const entries: Group[] = [...kept];

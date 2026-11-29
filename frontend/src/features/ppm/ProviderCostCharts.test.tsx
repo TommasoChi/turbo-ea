@@ -177,6 +177,37 @@ describe("ProviderCostCharts", () => {
     expect(html).not.toContain("<b>");
   });
 
+  it("chart 3 tooltip shows the cost and the invoiced amount of the segment", () => {
+    show({}, [{ parent: A, provider: ref("x", "Evil <i>"), actual: 10, invoiced: 5 }]);
+    const s = chart(T3).option.series.find((x: any) => x.type === "bar");
+    const html: string = s.tooltip.formatter({ value: 10 });
+    expect(html).toBe("Evil &lt;i&gt; · Acme<br/>Cost: $10<br/>Invoiced: $5");
+  });
+
+  it("a parent named like the budget line is told apart and its legend entry never hides the budget line", () => {
+    show({}, [{ parent: ref("b", "Budget"), provider: P1, actual: 50, invoiced: 0 }]);
+    click(T3, ["Budget (2)"]);
+    const o = chart(T3).option;
+    expect(o.legend.data).toEqual(["Budget (2)"]);
+    const budget = o.series.find((s: any) => s.markLine);
+    expect(budget.name).toBeUndefined();
+    expect(Object.keys(o.legend.selected)).not.toContain(budget.name);
+    expect(budget.markLine.data[0].label.formatter).toBe("Budget");
+  });
+
+  it("chart 2 tooltip lists only the parents with a cost in the bar", () => {
+    show();
+    const fmt = chart(T2).option.tooltip.formatter;
+    const html: string = fmt([
+      { seriesName: "Acme", value: 100, marker: "" },
+      { seriesName: "Be<ta", value: 0, marker: "" },
+    ].map((p) => ({ ...p, axisValueLabel: "Prov <One>" })));
+    expect(html).toContain("Prov &lt;One&gt;");
+    expect(html).toContain("Acme");
+    expect(html).toContain("$100");
+    expect(html).not.toContain("Be");
+  });
+
   it("chart 3 axis follows the visible stacks: no max above a budget the columns pass, a max when everything is hidden", () => {
     show({ budget: 500 });
     expect(chart(T3).option.yAxis.max).toBeUndefined();
