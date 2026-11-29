@@ -7,8 +7,9 @@
  * It is built from the app's own pieces and nothing else: `ReportShell` for the
  * title bar, the print header and the print button; `MetricCard` strips;
  * `SectionPaper` cards; the tabs' own building blocks (`HealthDot`,
- * `BudgetBar`, `StatusReportCard`, `PpmCostCharts`, the cost tables, the risk
- * chips, `PpmRiskMatrix`, `PpmScheduleTimeline`); MUI tables. The toolbar's
+ * `BudgetBar`, `StatusReportCard`, `PpmCostSummary`, `ProviderCostCharts`,
+ * the cost tables, the risk chips, `PpmRiskMatrix`, `PpmScheduleTimeline`);
+ * MUI tables. The toolbar's
  * chips choose the sections, remembered per browser (`loadReportSections`);
  * showing only Risk Management is the risk report. `print.css` scopes its page
  * break rules to `.ppm-project-report`.
@@ -64,7 +65,7 @@ import { invoicedTotal, varianceTone } from "./costSummary";
 import { financialTotals } from "./derivedFinancials";
 import PpmCostSummary from "./PpmCostSummary";
 import PpmFinanceTree from "./PpmFinanceTree";
-import { buildProviderCostModel, providerRowsFromFinancials, providerRowsFromRollup } from "./providerCostModel";
+import { buildProviderCostModel, providerCostRows } from "./providerCostModel";
 import { usePpmFinancials, usePpmSchedule } from "./usePpmFinancials";
 import PpmRiskMatrix from "./PpmRiskMatrix";
 import PpmScheduleTimeline from "./PpmScheduleTimeline";
@@ -85,7 +86,7 @@ import { RiskScoreChip, RiskStatusChip } from "./ppmRiskChips";
 import { bandColor, riskSummary, sortRisksForPrint } from "./ppmRiskModel";
 import { BudgetBar, HealthDot } from "./ppmVisuals";
 
-// Lazy, as on the Budget & Costs tab: ECharts stays out of the route chunk
+// Lazy: ECharts stays out of the route chunk
 // until a section that draws a chart is on screen.
 const ProviderCostCharts = lazy(() => import("./ProviderCostCharts"));
 
@@ -795,7 +796,6 @@ function CostsSection({
   const money = useMoney(data);
   const { totals } = money;
   const { rollup } = data;
-  const derivedRows = totals.actual.derived && rollup;
 
   return (
     <Section section="costs">
@@ -813,7 +813,7 @@ function CostsSection({
           <ProviderCostCharts
             readOnly
             model={buildProviderCostModel(
-              derivedRows ? providerRowsFromRollup(rollup) : providerRowsFromFinancials(financials),
+              providerCostRows(financials, rollup, totals.actual.derived),
             )}
             budget={totals.budget.total}
             providerSourceConfigured={!!financials.field_definitions.budget?.provider_field_key}

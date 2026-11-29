@@ -2879,11 +2879,6 @@ export interface PpmRollupYear {
   opex_actual: number;
 }
 
-/**
- * `GET /ppm/initiatives/{id}/rollup`: always over the descendants alone.
- * `has_budget_lines` / `has_cost_lines` describe the initiative itself;
- * `by_year` is ascending with the undated entry last.
- */
 /** Cost of the initiatives beneath, per (parent Provider, effective Provider) pair. */
 export interface PpmRollupProvider {
   parent: PmlReferenceDisplay | null;
@@ -2892,6 +2887,11 @@ export interface PpmRollupProvider {
   invoiced: number;
 }
 
+/**
+ * `GET /ppm/initiatives/{id}/rollup`: always over the descendants alone.
+ * `has_budget_lines` / `has_cost_lines` describe the initiative itself;
+ * `by_year` is ascending with the undated entry last.
+ */
 export interface PpmRollupOut {
   descendant_count: number;
   /** The amounts are absent when withheld from the reader. */

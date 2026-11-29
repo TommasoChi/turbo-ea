@@ -132,7 +132,7 @@ export default function PpmCostSummary({
     ? t("derivedActualTooltip", { count: descendantCount })
     : undefined;
 
-  const varianceTone_ = varianceTone(summary.total.variance);
+  const totalVarianceTone = varianceTone(summary.total.variance);
   const budgetTile = (
     <MetricCard
       label={t("totalBudget")}
@@ -146,8 +146,6 @@ export default function PpmCostSummary({
 
   const notAvailable = t("notAvailable");
   const na = (n: number | null, show: (v: number) => string) => (n == null ? notAvailable : show(n));
-  const cpiT = cpiTone(ev.cpi);
-  const vacT = varianceTone(ev.vac);
 
   const example =
     ev.ev == null || ev.cpi == null
@@ -214,12 +212,12 @@ export default function PpmCostSummary({
         <MetricCard
           label={t("variance")}
           icon="balance"
-          color={toneColor(varianceTone_)}
-          iconColor={toneColor(varianceTone_)}
+          color={toneColor(totalVarianceTone)}
+          iconColor={toneColor(totalVarianceTone)}
           subtitle={print ? undefined : t("varianceSubtitle")}
           value={figure(
             compact(summary.total.variance),
-            varianceTone_,
+            totalVarianceTone,
             summary.total.pct == null ? undefined : t("ofBudget", { pct: pct(summary.total.pct) }),
           )}
         />
@@ -239,9 +237,9 @@ export default function PpmCostSummary({
         {t("earnedValueTitle")}
       </Typography>
       <Box sx={ROW_SX} {...rowProps}>
-        {evTile("cpi", "speed", na(ev.cpi, (v) => v.toFixed(2)), cpiT)}
+        {evTile("cpi", "speed", na(ev.cpi, (v) => v.toFixed(2)), cpiTone(ev.cpi))}
         {evTile("eac", "trending_up", na(ev.eac, compact), "default")}
-        {evTile("vac", "difference", na(ev.vac, compact), vacT)}
+        {evTile("vac", "difference", na(ev.vac, compact), varianceTone(ev.vac))}
       </Box>
 
       {print && (

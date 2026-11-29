@@ -8,7 +8,7 @@
  * handler maps it back. `EChart` redraws with `notMerge`, so the selection
  * must be in every option it receives.
  */
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import { useTranslation } from "react-i18next";
@@ -53,6 +53,18 @@ function sliceLabel(e: { kind: SliceKind; name?: string }, t: TFunction<"ppm">):
   return t(e.kind === "unspecified" ? "providerUnspecified" : "providerHidden");
 }
 
+/** ECharts names series by label, so a repeated label becomes "Name (2)", "Name (3)", … */
+function distinctLabels<T>(items: readonly T[], labelOf: (item: T) => string): string[] {
+  const used = new Set<string>();
+  return items.map((item) => {
+    const plain = labelOf(item);
+    let label = plain;
+    for (let n = 2; used.has(label); n++) label = `${plain} (${n})`;
+    used.add(label);
+    return label;
+  });
+}
+
 export default function ProviderCostCharts({
   model,
   budget,
@@ -72,31 +84,18 @@ export default function ProviderCostCharts({
   const labelOf = useCallback((e: { kind: SliceKind; name?: string }) => sliceLabel(e, t), [t]);
 
   const entries = useMemo<Entry[]>(() => {
-    const used = new Set<string>();
+    const labels = distinctLabels(model.parents, labelOf);
     let providerIndex = 0;
-    return model.parents.map((p) => {
-      const base_ = labelOf(p);
-      let label = base_;
-      for (let n = 2; used.has(label); n++) label = `${base_} (${n})`;
-      used.add(label);
+    return model.parents.map((p, i) => {
       const color =
         p.kind === "provider"
           ? chrome.categorical[providerIndex++ % chrome.categorical.length]
           : { other, unspecified, hidden }[p.kind];
-      return { key: p.key, label, color };
+      return { key: p.key, label: labels[i], color };
     });
   }, [model.parents, labelOf, chrome.categorical, other, unspecified, hidden]);
 
-  const barLabels = useMemo(() => {
-    const used = new Set<string>();
-    return model.bars.map((b) => {
-      const base_ = labelOf(b);
-      let label = base_;
-      for (let n = 2; used.has(label); n++) label = `${base_} (${n})`;
-      used.add(label);
-      return label;
-    });
-  }, [model.bars, labelOf]);
+  const barLabels = useMemo(() => distinctLabels(model.bars, labelOf), [model.bars, labelOf]);
 
   const options = useMemo(() => {
     const ctx: ChartChromeContext = {
@@ -106,11 +105,13 @@ export default function ProviderCostCharts({
     };
     const labels = entries.map((e) => e.label);
     const legendFor = (sel: Selection) =>
-      legend(ctx, labels, {
-        ...(readOnly
+      legend(
+        ctx,
+        labels,
+        readOnly
           ? { selectedMode: false }
-          : { selected: Object.fromEntries(entries.map((e) => [e.label, sel[e.key] !== false])) }),
-      });
+          : { selected: Object.fromEntries(entries.map((e) => [e.label, sel[e.key] !== false])) },
+      );
     const on = (sel: Selection, key: string) => sel[key] !== false;
     const byKey = new Map(entries.map((e) => [e.key, e]));
     const segmentOf = (barKey: string, parentKey: string) =>
@@ -310,7 +311,7 @@ export default function ProviderCostCharts({
     title: string,
     option: Record<string, unknown>,
     onLegend: ReturnType<typeof handler>,
-    note?: React.ReactNode,
+    note?: ReactNode,
   ) => (
     <Box data-export-keep flex="1 1 380px" minWidth={0}>
       <Typography data-export-heading variant="body2" fontWeight={600} mb={0.5} id={id}>

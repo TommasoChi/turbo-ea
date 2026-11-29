@@ -7,7 +7,7 @@ import { invoicedTotal } from "./costSummary";
 import PpmCostSummary from "./PpmCostSummary";
 import PpmFinanceTree from "./PpmFinanceTree";
 import ProviderCostCharts from "./ProviderCostCharts";
-import { buildProviderCostModel, providerRowsFromFinancials, providerRowsFromRollup } from "./providerCostModel";
+import { buildProviderCostModel, providerCostRows } from "./providerCostModel";
 import { usePpmCompletion, usePpmFinancials } from "./usePpmFinancials";
 
 interface Props {
@@ -36,7 +36,6 @@ export default function PpmCostTab({ initiativeId, rollup, onRefresh, canEdit }:
   const totals = financialTotals(budgetLines, costLines, rollup);
   const changed = () => { financials.refetch(); onRefresh(); };
   const descendantCount = rollup?.descendant_count ?? 0;
-  const derivedRows = totals.actual.derived && rollup;
 
   return <Box>
     {financials.error && <Alert severity="error">{financials.error.message}</Alert>}
@@ -45,7 +44,7 @@ export default function PpmCostTab({ initiativeId, rollup, onRefresh, canEdit }:
       <PpmCostSummary totals={totals} invoiced={invoicedTotal(data, rollup, totals.actual.derived)}
         completion={completion.data} descendantCount={descendantCount} />
       <ProviderCostCharts
-        model={buildProviderCostModel(derivedRows ? providerRowsFromRollup(rollup) : providerRowsFromFinancials(data))}
+        model={buildProviderCostModel(providerCostRows(data, rollup, totals.actual.derived))}
         budget={totals.budget.total}
         providerSourceConfigured={!!data.field_definitions.budget?.provider_field_key} />
     </>}

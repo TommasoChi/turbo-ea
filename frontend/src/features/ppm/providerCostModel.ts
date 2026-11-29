@@ -70,6 +70,17 @@ export function providerRowsFromRollup(rollup: PpmRollupOut): ProviderCostRow[] 
   return rollup.by_provider ?? [];
 }
 
+/** A derived cost side reads the Providers of the initiatives beneath; otherwise the page's own. */
+export function providerCostRows(
+  financials: PpmFinancials,
+  rollup: PpmRollupOut | null,
+  costDerived: boolean,
+): ProviderCostRow[] {
+  return costDerived && rollup
+    ? providerRowsFromRollup(rollup)
+    : providerRowsFromFinancials(financials);
+}
+
 function keyOf(ref: PmlReferenceDisplay | null): string {
   if (ref === null) return UNSPECIFIED;
   return ref.status === "UNAVAILABLE" || !ref.id ? HIDDEN : ref.id;
