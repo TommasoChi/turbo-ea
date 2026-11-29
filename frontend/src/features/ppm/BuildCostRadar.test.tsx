@@ -1,8 +1,11 @@
+import { createTheme } from "@mui/material/styles";
 /* eslint-disable @typescript-eslint/no-explicit-any -- an option tree is plain JSON a test digs into */
 
 import { act, screen, within } from "@testing-library/react";
 import { useState } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import i18n from "@/i18n";
+import { CHART_CATEGORICAL, CHART_OTHER, COST_UNSPECIFIED } from "@/theme/tokens";
 import { makeCardType, makeField, makeOption, makeSection } from "@/test/fixtures/metamodel";
 import { hookState, withMetamodel } from "@/test/hooks";
 import { renderWithProviders, wrapWithProviders } from "@/test/render";
@@ -14,12 +17,13 @@ import type {
   RadarField,
 } from "@/types";
 import BuildCostRadar from "./BuildCostRadar";
-import { inScope, UNSPECIFIED } from "./buildCostModel";
+import { inScope, OTHER, UNSPECIFIED } from "./buildCostModel";
 import { DEFAULT_RADAR_STATE, type RadarState } from "./radarState";
 
 interface ChartProps {
   option: any;
   labelledBy?: string;
+  style?: unknown;
   onLegendSelectChanged?: (p: { selected: Record<string, boolean> }) => void;
 }
 const mocks = vi.hoisted(() => ({ charts: [] as any[] }));
@@ -161,9 +165,20 @@ function Harness({
 const toggle = (selected: Record<string, boolean>) =>
   act(() => chartTitled(TITLE1).onLegendSelectChanged?.({ selected }));
 
+const CAT = CHART_CATEGORICAL.light;
+const one = () => chartTitled(TITLE1).option;
+const two = () => chartTitled(TITLE2).option;
+const amounts = (...cost: number[]) =>
+  response({ rows: cost.map((amount, i) => row("cost", `i${i + 1}`, amount)) });
+
 describe("BuildCostRadar", () => {
+  afterEach(async () => {
+    await act(() => i18n.changeLanguage("en"));
+  });
+
   beforeEach(() => {
     mocks.charts.length = 0;
+    hookState.isRtl = false;
     hookState.currency = { currency: "USD", symbol: "$", loading: false };
     withMetamodel([makeCardType({ key: "Initiative", label: "Initiative" })]);
   });
@@ -449,5 +464,444 @@ describe("BuildCostRadar", () => {
     await user.click(await screen.findByRole("option", { name: "Invoiced" }));
 
     expect(spy).toHaveBeenLastCalledWith({ ...COST_STATE, measure2: "invoiced" });
+  });
+
+  describe("catalogue labels", () => {
+    const provider = { ...CATALOGUE, spoke_fields: [select("provider", "provider")] };
+    const asProvider = (types: Parameters<typeof withMetamodel>[0]) => {
+      withMetamodel(types);
+      renderWithProviders(
+        <Harness
+          data={response({ radar: provider })}
+          initial={{ ...COST_STATE, spokeField: "provider" }}
+        />,
+      );
+    };
+    const axes = () => within(panel(TITLE1)).getByRole("combobox", { name: "Radial axes" });
+
+    it("names a Provider spoke field by the metamodel type label", () => {
+      asProvider([
+        makeCardType({ key: "Initiative", label: "Initiative" }),
+        makeCardType({ key: "Provider", label: "Vendor" }),
+      ]);
+
+      expect(axes()).toHaveTextContent("Vendor");
+    });
+
+    it("keeps the server's name for a Provider field when the metamodel has no Provider type", () => {
+      asProvider([makeCardType({ key: "Initiative", label: "Initiative" })]);
+
+      expect(axes()).toHaveTextContent("provider");
+    });
+
+    it("renders with no Initiative type and takes no field from another type", () => {
+      withMetamodel([
+        makeCardType({
+          key: "Organization",
+          label: "Org",
+          fields_schema: [
+            makeSection({
+              fields: [makeField({ key: "status", label: "Wrong", type: "single_select" })],
+            }),
+          ],
+        }),
+      ]);
+      renderWithProviders(<Harness data={response()} />);
+
+      expect(axes()).toHaveTextContent("Status");
+    });
+
+    it("tolerates an Initiative field with no options", () => {
+      withMetamodel([
+        makeCardType({
+          key: "Initiative",
+          label: "Initiative",
+          fields_schema: [
+            makeSection({
+              fields: [makeField({ key: "status", label: "Strategic area", type: "single_select" })],
+            }),
+          ],
+        }),
+      ]);
+      renderWithProviders(<Harness data={response()} />);
+
+      expect(axes()).toHaveTextContent("Strategic area");
+      expect(one().radar.indicator.map((i: any) => i.name)).toEqual(["ALPHA", "BETA", "GAMMA"]);
+    });
+
+    it("follows a metamodel change", () => {
+      const typeWith = (label: string) =>
+        makeCardType({
+          key: "Initiative",
+          label: "Initiative",
+          fields_schema: [
+            makeSection({ fields: [makeField({ key: "status", label, type: "single_select" })] }),
+          ],
+        });
+      withMetamodel([typeWith("First name")]);
+      const { rerender } = renderWithProviders(<Harness data={response()} />);
+      expect(axes()).toHaveTextContent("First name");
+
+      withMetamodel([typeWith("Second name")]);
+      rerender(wrapWithProviders(<Harness data={response()} />));
+
+      expect(axes()).toHaveTextContent("Second name");
+    });
+
+    it("names the OpEx option by its translation", () => {
+      renderWithProviders(<Harness data={response()} />);
+
+      expect(one().legend.formatter("opex")).toBe("OpEx");
+    });
+  });
+
+  describe("what is drawn", () => {
+    it("gives the chart its height", () => {
+      renderWithProviders(<Harness data={response()} />);
+
+      expect(chartTitled(TITLE1).style).toEqual({ height: 320 });
+      expect(chartTitled(TITLE2).style).toEqual({ height: 320 });
+    });
+
+    it("draws nothing when the radar catalogue is absent", () => {
+      const { container } = renderWithProviders(<Harness data={response({ radar: undefined })} />);
+
+      expect(container).toBeEmptyDOMElement();
+    });
+
+    it("draws no chart and no notes when there is no spoke", () => {
+      const data = response({
+        initiatives: [],
+        rows: [],
+        radar: { ...CATALOGUE, spoke_fields: [select("initiative:status", "initiative")] },
+      });
+      renderWithProviders(<Harness data={data} />);
+
+      for (const title of [TITLE1, TITLE2]) {
+        const p = within(panel(title));
+        expect(p.queryByRole("img")).not.toBeInTheDocument();
+        expect(p.queryByText(/Fewer than 3 spokes/)).not.toBeInTheDocument();
+        expect(p.queryByText(/nothing to compare/)).not.toBeInTheDocument();
+      }
+    });
+
+    it("draws no chart for a measure with no series, and says the spokes are at zero", () => {
+      renderWithProviders(
+        <Harness data={response()} initial={{ ...COST_STATE, measure1: "budget" }} />,
+      );
+
+      const p = within(panel(TITLE1));
+      expect(p.queryByRole("img")).not.toBeInTheDocument();
+      expect(p.getByText(/nothing to compare/)).toBeInTheDocument();
+      expect(p.queryByText(/Every series is hidden/)).not.toBeInTheDocument();
+    });
+
+    it("shows only the notes that apply on a plain render", () => {
+      renderWithProviders(<Harness data={response()} />);
+
+      for (const title of [TITLE1, TITLE2]) {
+        const p = within(panel(title));
+        expect(p.queryByText(/Every series is hidden/)).not.toBeInTheDocument();
+        expect(p.queryByText(/At zero or below/)).not.toBeInTheDocument();
+      }
+    });
+
+    it("draws each polygon in its series colour, area and line", () => {
+      renderWithProviders(<Harness data={response()} />);
+
+      const [capex, opex] = one().series[0].data;
+      for (const [poly, color] of [
+        [capex, CAT[0]],
+        [opex, CAT[1]],
+      ] as const) {
+        expect(poly.itemStyle).toEqual({ color });
+        expect(poly.lineStyle).toEqual({ color, width: 2 });
+        expect(poly.areaStyle).toEqual({ color, opacity: 0.22 });
+      }
+    });
+
+    it("stacks the next series on the visible ones only", () => {
+      renderWithProviders(<Harness data={response()} />);
+
+      toggle({ capex: false, opex: true });
+
+      const [capex, opex] = one().series[0].data;
+      expect(capex.value).toEqual([0, 0, 0]);
+      expect(opex.value).toEqual([40, 0, 20]);
+    });
+
+    it("draws Radar 2's polygons in the cost and budget colours", () => {
+      renderWithProviders(<Harness data={response()} />);
+
+      const [cost, budget] = two().series[0].data;
+      expect(cost.itemStyle.color).toBe(CAT[0]);
+      expect(cost.lineStyle).toEqual({ color: CAT[0], width: 2 });
+      expect(budget.areaStyle.color).toBe(CHART_OTHER.light);
+    });
+
+    it("colours Other with its neutral and the rest from the palette", () => {
+      const cats = ["c1", "c2", "c3", "c4", "c5", "c6", "c7"];
+      const many = response({
+        radar: { ...CATALOGUE, series_fields: [select("category", "category", opts(...cats))] },
+        rows: cats.map((c, n) => row("cost", "i1", (8 - n) * 10, c)),
+      });
+      renderWithProviders(<Harness data={many} />);
+
+      const { series, legend } = one();
+      const polys = series[0].data;
+      expect(polys.map((p: any) => p.name)).toEqual(["c1", "c2", "c3", "c4", "c5", "c6", OTHER]);
+      polys.slice(0, 6).forEach((p: any, i: number) => {
+        expect(p.itemStyle.color).toBe(CAT[i]);
+      });
+      expect(polys[6].itemStyle.color).toBe(CHART_OTHER.light);
+      expect(legend.formatter(OTHER)).toBe("Other");
+      expect(legend.formatter("c1")).toBe("C1");
+    });
+
+    it("colours an Unspecified series with its own neutral", () => {
+      renderWithProviders(
+        <Harness data={response()} initial={{ ...COST_STATE, seriesField: "budget:tier" }} />,
+      );
+
+      const [poly] = one().series[0].data;
+      expect(poly.name).toBe(UNSPECIFIED);
+      expect(poly.itemStyle.color).toBe(COST_UNSPECIFIED.light);
+      expect(one().legend.formatter(UNSPECIFIED)).toBe("Unspecified");
+    });
+
+    it("lays the radar out with the theme's chrome", () => {
+      renderWithProviders(<Harness data={response()} />);
+
+      const { radar, textStyle, tooltip } = one();
+      const { palette } = createTheme();
+      expect(textStyle.color).toBe(palette.text.secondary);
+      expect(tooltip.borderColor).toBe(palette.divider);
+      expect(radar.center).toEqual(["50%", "46%"]);
+      expect(radar.radius).toBe("60%");
+      expect(radar.axisName).toEqual({ color: textStyle.color, fontFamily: textStyle.fontFamily });
+      expect(radar.axisLine).toEqual({ lineStyle: { color: tooltip.borderColor } });
+      expect(radar.splitLine).toEqual({ lineStyle: { color: tooltip.borderColor } });
+      expect(radar.splitArea).toEqual({ show: false });
+      expect(radar.indicator).toEqual([
+        { name: "ALPHA", max: 140 },
+        { name: "BETA", max: 140 },
+        { name: "GAMMA", max: 140 },
+      ]);
+    });
+
+    it("gives every spoke a scale of 1 when all are at zero", () => {
+      renderWithProviders(
+        <Harness data={response({ rows: ROWS.map((r) => ({ ...r, amount: 0 })) })} />,
+      );
+
+      expect(one().radar.indicator.map((i: any) => i.max)).toEqual([1, 1, 1]);
+    });
+
+    it("gives the legend's tooltip the series name, escaped", () => {
+      const data = response({
+        radar: {
+          ...CATALOGUE,
+          series_fields: [
+            select("category", "category", [{ id: "x&y", label: "P&Q", active: true }]),
+          ],
+        },
+        rows: [row("cost", "i1", 100, "x&y")],
+      });
+      renderWithProviders(<Harness data={data} />);
+
+      const { legend } = one();
+      expect(legend.tooltip.show).toBe(true);
+      expect(legend.tooltip.formatter({ name: "x&y" })).toBe("P&amp;Q");
+      expect(legend.formatter("x&y")).toBe("P&Q");
+    });
+  });
+
+  describe("tooltips", () => {
+    it("lists every spoke of the hovered polygon, with its marker", () => {
+      renderWithProviders(<Harness data={response()} />);
+      const { tooltip } = one();
+
+      expect(tooltip.trigger).toBe("item");
+      expect(tooltip.formatter({ name: "capex", marker: "M" })).toBe(
+        "M CapEx<br/>ALPHA: $100<br/>BETA: $60<br/>GAMMA: $0",
+      );
+      expect(tooltip.formatter({ name: "opex" })).toBe(
+        " OpEx<br/>ALPHA: $40<br/>BETA: $0<br/>GAMMA: $20",
+      );
+      expect(tooltip.formatter({ name: "nope", marker: "M" })).toBe("");
+    });
+
+    it("escapes the series and spoke names", () => {
+      const status = select("initiative:status", "initiative", [
+        { id: "a", label: "A<B", active: true },
+        { id: "b", label: "BETA", active: true },
+        { id: "c", label: "GAMMA", active: true },
+      ]);
+      const data = response({
+        radar: {
+          spoke_fields: [status],
+          series_fields: [
+            select("category", "category", [{ id: "x&y", label: "P&Q", active: true }]),
+          ],
+        },
+        rows: [row("cost", "i1", 100, "x&y")],
+      });
+      renderWithProviders(<Harness data={data} />);
+
+      expect(one().tooltip.formatter({ name: "x&y", marker: "M" })).toBe(
+        "M P&amp;Q<br/>A&lt;B: $100<br/>BETA: $0<br/>GAMMA: $0",
+      );
+    });
+
+    it("reads the bar tooltip as marker, series, spoke and figure", () => {
+      renderWithProviders(
+        <Harness data={response()} initial={{ ...COST_STATE, spokeField: "initiative:pair" }} />,
+      );
+      const { tooltip } = one();
+
+      expect(tooltip.trigger).toBe("item");
+      expect(tooltip.formatter({ marker: "M", seriesName: "capex", name: "X", value: 220 })).toBe(
+        "M CapEx · X: $220",
+      );
+      expect(tooltip.formatter({ value: 5 })).toBe("  · : $5");
+    });
+
+    it("counts initiatives without the currency", () => {
+      renderWithProviders(
+        <Harness data={response()} initial={{ ...COST_STATE, measure1: "initiatives" }} />,
+      );
+
+      expect(one().tooltip.formatter({ name: "capex" })).toBe(
+        " CapEx<br/>ALPHA: 1<br/>BETA: 1<br/>GAMMA: 0",
+      );
+      const p = within(panel(TITLE1));
+      expect(p.getByText("Min: BETA 1")).toBeInTheDocument();
+      expect(p.getByText("Max: ALPHA 2")).toBeInTheDocument();
+    });
+  });
+
+  describe("grouped bars", () => {
+    const bars = (rtl = false) => {
+      hookState.isRtl = rtl;
+      renderWithProviders(
+        <Harness data={response()} initial={{ ...COST_STATE, spokeField: "initiative:pair" }} />,
+      );
+      return one();
+    };
+
+    it("draws the spokes on a category axis and the figures on a short-form value axis", () => {
+      const o = bars();
+
+      expect(o.xAxis.type).toBe("category");
+      expect(o.xAxis.inverse).toBe(false);
+      expect(o.xAxis.data).toEqual(["X", "Y"]);
+      expect(o.yAxis.type).toBe("value");
+      expect(o.yAxis.position).toBe("left");
+      expect(o.yAxis.axisLabel.formatter(1234)).toBe("$1234");
+      expect(o.series.map((s: any) => s.itemStyle.color)).toEqual([CAT[0], CAT[1]]);
+    });
+
+    it("mirrors the axes in a right-to-left language", () => {
+      const o = bars(true);
+
+      expect(o.xAxis.inverse).toBe(true);
+      expect(o.yAxis.position).toBe("right");
+    });
+  });
+
+  describe("selectors", () => {
+    it("moves both radars to another radial axis and saves it", async () => {
+      const spy = vi.fn();
+      const { user } = renderWithProviders(<Harness data={response()} spy={spy} />);
+
+      await user.click(within(panel(TITLE1)).getByRole("combobox", { name: "Radial axes" }));
+      await user.click(await screen.findByRole("option", { name: "initiative:pair" }));
+
+      expect(spy).toHaveBeenLastCalledWith({ ...COST_STATE, spokeField: "initiative:pair" });
+      expect(one().xAxis.data).toEqual(["X", "Y"]);
+      expect(two().xAxis.data).toEqual(["X", "Y"]);
+    });
+
+    it("the Scale selector offers Total and Subtotal and moves Radar 1's scale", async () => {
+      const spy = vi.fn();
+      const { user } = renderWithProviders(<Harness data={response()} spy={spy} />);
+      expect(one().radar.indicator[0].max).toBe(140);
+
+      await user.click(within(panel(TITLE1)).getByRole("combobox", { name: "Scale" }));
+      expect(await screen.findByRole("option", { name: "Subtotal" })).toBeInTheDocument();
+      await user.click(screen.getByRole("option", { name: "Total" }));
+
+      expect(spy).toHaveBeenLastCalledWith({ ...COST_STATE, scale1: "total" });
+      expect(one().radar.indicator[0].max).toBe(220);
+    });
+
+    it("moves Radar 2's scale", async () => {
+      const spy = vi.fn();
+      const { user } = renderWithProviders(<Harness data={response()} spy={spy} />);
+      expect(two().radar.indicator[0].max).toBe(140);
+
+      await user.click(within(panel(TITLE2)).getByRole("combobox", { name: "Scale" }));
+      await user.click(await screen.findByRole("option", { name: "Total" }));
+
+      expect(spy).toHaveBeenLastCalledWith({ ...COST_STATE, scale2: "total" });
+      expect(two().radar.indicator[0].max).toBe(220);
+    });
+
+    it("keeps the legend selection when only a scale or the radial axis changes", async () => {
+      const { user } = renderWithProviders(<Harness data={response()} />);
+      toggle({ capex: false, opex: true });
+
+      await user.click(within(panel(TITLE1)).getByRole("combobox", { name: "Scale" }));
+      await user.click(await screen.findByRole("option", { name: "Total" }));
+      expect(one().legend.selected).toEqual({ capex: false, opex: true });
+
+      await user.click(within(panel(TITLE1)).getByRole("combobox", { name: "Radial axes" }));
+      await user.click(await screen.findByRole("option", { name: "organization" }));
+      expect(one().legend.selected).toEqual({ capex: false, opex: true });
+    });
+  });
+
+  describe("notes", () => {
+    it("rounds the spread to one decimal", () => {
+      renderWithProviders(<Harness data={amounts(140, 60, 60)} />);
+
+      expect(within(panel(TITLE1)).getByText("Spread: 2.3×")).toBeInTheDocument();
+    });
+
+    it("formats the spread in the interface language", async () => {
+      renderWithProviders(<Harness data={amounts(140, 60, 60)} />);
+
+      await act(() => i18n.changeLanguage("en-u-nu-arab"));
+
+      expect(within(panel(TITLE1)).getByText("Spread: ٢٫٣×")).toBeInTheDocument();
+    });
+
+    it("formats a count in the interface language", async () => {
+      renderWithProviders(
+        <Harness data={response()} initial={{ ...COST_STATE, measure1: "initiatives" }} />,
+      );
+
+      await act(() => i18n.changeLanguage("en-u-nu-arab"));
+
+      expect(within(panel(TITLE1)).getByText("Min: BETA ١")).toBeInTheDocument();
+    });
+
+    it("adds the cost-item caveat after the stacking note, separated by a space", () => {
+      renderWithProviders(
+        <Harness data={response()} initial={{ ...COST_STATE, seriesField: "cost_item:kind" }} />,
+      );
+
+      expect(within(panel(TITLE1)).getByRole("button")).toHaveAccessibleName(
+        "Each spoke adds up the visible series. An initiative with lines in two series counts in both. Budget lines carry no value for a cost item field and fall into Unspecified, also for the number of initiatives.",
+      );
+    });
+
+    it("gives the stacking note alone for any other series field", () => {
+      renderWithProviders(<Harness data={response()} />);
+
+      expect(within(panel(TITLE1)).getByRole("button")).toHaveAccessibleName(
+        "Each spoke adds up the visible series. An initiative with lines in two series counts in both.",
+      );
+    });
   });
 });

@@ -1189,6 +1189,54 @@ describe("BuildCostReport", () => {
 
       expect(await screen.findByTestId("charts")).toBeInTheDocument();
       expect(screen.queryByRole("region", { name: "Where does the money go" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Chart view" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+    });
+
+    it("the Radar toggle carries the radar icon", async () => {
+      renderWithProviders(<BuildCostReport />);
+      expect(await radarToggle()).toHaveTextContent("radar");
+    });
+
+    it("Group by keeps a 150px minimum width", async () => {
+      renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("charts");
+      const root = screen.getByRole("combobox", { name: "Group by" }).closest(".MuiTextField-root");
+      expect(root).toHaveStyle({ minWidth: "150px" });
+    });
+
+    it("Group by carries the ignored hint in the Radar view only", async () => {
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("charts");
+      const hint = () => screen.getByRole("combobox", { name: "Group by" }).closest("span[aria-label]");
+      expect(hint()?.getAttribute("aria-label")).toBe("");
+
+      await user.click(await radarToggle());
+
+      expect(hint()).toHaveAttribute("aria-label", "The radar does not use Group by");
+    });
+
+    it("Reset brings the radar selectors back to their defaults", async () => {
+      store({ view: "radar", radar: { spokeField: "organization", measure1: "invoiced" } });
+      const { user } = renderWithProviders(<BuildCostReport />);
+      const one = () => within(screen.getByRole("region", { name: "Where does the money go" }));
+      await screen.findByRole("region", { name: "Where does the money go" });
+      expect(await one().findByRole("combobox", { name: "Radial axes" })).toHaveTextContent(
+        "Organization",
+      );
+
+      await user.click(screen.getByRole("button", { name: "Reset to defaults" }));
+      expect(await screen.findByTestId("charts")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Chart view" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      await user.click(await radarToggle());
+
+      expect(one().getByRole("combobox", { name: "Radial axes" })).toHaveTextContent("Status");
+      expect(one().getByRole("combobox", { name: "Measure" })).toHaveTextContent("Number of initiatives");
     });
 
     it("a saved report restored over a Radar view clears the legend selection", async () => {

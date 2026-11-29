@@ -604,3 +604,125 @@ describe("radar model review fixes", () => {
     expect(d.max).toBe(49);
   });
 });
+
+describe("radar model survivor hardening", () => {
+  const two = [init("1", { "initiative:status": "a" }), init("2", { "initiative:status": "b" })];
+  const EMPTY = {
+    spokes: [],
+    series: [],
+    max: 0,
+    minMax: { min: null, max: null, spread: null },
+    fallback: true,
+    zeroSpokes: [],
+  };
+
+  it("minMax keeps the first spoke on a tie, for the smallest and the largest", () => {
+    const spokes = ["a", "b", "c", "d"].map((key) => ({ key, label: key, inactive: false }));
+    const m = minMax(spokes, [5, 5, 9, 9]);
+    expect(m.min?.spoke.key).toBe("a");
+    expect(m.max?.spoke.key).toBe("c");
+    expect(m.spread).toBe(1.8);
+  });
+
+  it("a spoke with no value still counts as a spoke for the fallback", () => {
+    const three = sel("initiative:three", "initiative", opts("a", "b", "c"));
+    const inits = [init("1", { "initiative:three": "a" }), init("2", { "initiative:three": "b" })];
+    const d = radar1(
+      [row("cost", "1", 5), row("cost", "2", 2)],
+      inits,
+      catalogue([three]),
+      "initiative:three",
+      "cost",
+      "category",
+      "total",
+      null,
+    );
+    expect(keys(d.zeroSpokes)).toEqual(["c"]);
+    expect(d.fallback).toBe(false);
+  });
+
+  it("no spoke field, or no series field, gives the empty radar", () => {
+    const rows = [row("cost", "1", 5)];
+    const args = ["initiative:status", "cost", "category", "total", null] as const;
+    expect(radar1(rows, two, catalogue([]), ...args)).toEqual(EMPTY);
+    expect(radar1(rows, two, catalogue([STATUS], []), ...args)).toEqual(EMPTY);
+    expect(radar2(rows, two, catalogue([]), "initiative:status", "cost", "total")).toEqual(EMPTY);
+  });
+
+  it("an organization spoke skips a row whose initiative is unknown", () => {
+    const inits = [init("1", {}, { organization_id: "o1", organization_name: "Org One" })];
+    const d = radar1(
+      [row("cost", "1", 7), row("cost", "ghost", 3)],
+      inits,
+      catalogue([sel("organization", "organization")]),
+      "organization",
+      "cost",
+      "category",
+      "total",
+      null,
+    );
+    expect(keys(d.spokes)).toEqual(["o1"]);
+    expect(d.series[0].values).toEqual([7]);
+  });
+
+  it.each([
+    ["category", "category"],
+    ["cost_item:v", "cost_item"],
+    ["budget:x", "budget"],
+  ] as const)("a %s spoke field has nothing to read from an initiative: Unspecified", (key, source) => {
+    expect(keys(spokesFor(sel(key, source), [], [init("1")]))).toEqual([UNSPECIFIED]);
+  });
+
+  it("an empty string id reads Unspecified, not a series of its own", () => {
+    const sf = sel("budget:t", "budget");
+    const rows = [row("cost", "1", 2, { fields: { "budget:t": "" } })];
+    const d = radar1(
+      rows,
+      two,
+      catalogue([STATUS], [CAT, sf]),
+      "initiative:status",
+      "cost",
+      "budget:t",
+      "total",
+      null,
+    );
+    expect(d.series).toEqual([{ key: UNSPECIFIED, label: UNSPECIFIED, values: [2, 0] }]);
+  });
+
+  it("a budget line never takes a cost item value, even one that is present", () => {
+    const sf = sel("cost_item:v", "cost_item", opts("v1"));
+    const rows = [row("budget", "1", 4, { fields: { "cost_item:v": "v1" } })];
+    const d = radar1(
+      rows,
+      two,
+      catalogue([STATUS], [CAT, sf]),
+      "initiative:status",
+      "initiatives",
+      "cost_item:v",
+      "total",
+      null,
+    );
+    expect(d.series).toEqual([{ key: UNSPECIFIED, label: UNSPECIFIED, values: [1, 0] }]);
+  });
+
+  it.each([
+    ["unspecified first", ["__none__", "z"]],
+    ["unspecified last", ["z", "__none__"]],
+  ])("on equal totals Unspecified comes last whatever the label (%s)", (_name, order) => {
+    const sf = sel("budget:t", "budget", opts("z"));
+    const rows = order.map((v) =>
+      row("cost", "1", 5, { fields: v === "z" ? { "budget:t": "z" } : {} }),
+    );
+    const d = radar1(
+      rows,
+      two,
+      catalogue([STATUS], [CAT, sf]),
+      "initiative:status",
+      "cost",
+      "budget:t",
+      "total",
+      null,
+    );
+    expect(keys(d.series)).toEqual(["z", UNSPECIFIED]);
+  });
+});

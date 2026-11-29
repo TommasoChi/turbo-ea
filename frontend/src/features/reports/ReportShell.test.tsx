@@ -319,6 +319,12 @@ describe("ReportShell", () => {
     expect(onViewChange).toHaveBeenCalledWith("sankey");
   });
 
+  it("lays the Table icon out as a flex box, like the Chart icon", () => {
+    renderShell({ view: "chart", onViewChange: vi.fn() });
+    const icon = within(screen.getByRole("button", { name: "Table view" })).getByText("table_rows");
+    expect(icon.parentElement).toHaveStyle({ display: "flex" });
+  });
+
   describe("without a table toggle", () => {
     const radar = [{ value: "radar", icon: "radar", label: "Radar view" }];
 
