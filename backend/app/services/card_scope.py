@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import uuid
+
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -42,7 +44,7 @@ async def scope_page(
         )
     ).all()
     parent_ids = {row.parent_id for row in rows if row.parent_id is not None}
-    visible_parents = set()
+    visible_parents: set[uuid.UUID] = set()
     if parent_ids:
         visible_parents = set(
             (await db.execute(select(Card.id).where(Card.id.in_(parent_ids), *hierarchy_filters)))

@@ -152,5 +152,5 @@ async def initiative_scope(
     await PermissionService.require_permission(db, user, "ppm.view")
     read_scope = await CardReadScope.load(db, user, include_subtype_denials=True)
     return await scope_page(
-        db, read_scope, {"Initiative"}, page=page, page_size=page_size, search=search
+        db, read_scope, {portfolio.INITIATIVE_TYPE}, page=page, page_size=page_size, search=search
     )

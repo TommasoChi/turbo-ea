@@ -88,5 +88,7 @@ class TestInitiativeScope:
         paged = (await client.get(f"{URL}?page_size=1", headers=headers)).json()
         assert len(paged["items"]) == 1
         assert paged["total"] == 2
+        second = (await client.get(f"{URL}?page=2&page_size=1", headers=headers)).json()
+        assert [i["name"] for i in second["items"]] == ["Beta"]
         found = (await client.get(f"{URL}?search=Alp", headers=headers)).json()
         assert [i["name"] for i in found["items"]] == ["Alpha"]
