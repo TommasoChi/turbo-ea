@@ -74,7 +74,9 @@ async function printAndCheck(page: Page, charts: number) {
 
 test("the Initiative Report prints its spend charts as images without soft masks", async ({ page, demo }) => {
   await gotoApp(page, `/ppm/${demo.migrationId}/report`);
-  const charts = await waitForCharts(page, 3);
+  // The demo has no Provider source, so only the cost-against-invoiced chart draws; the donut and
+  // the bars are checked on the report in pml-financials.spec.ts.
+  const charts = await waitForCharts(page, 1);
   await printAndCheck(page, charts);
 });
 

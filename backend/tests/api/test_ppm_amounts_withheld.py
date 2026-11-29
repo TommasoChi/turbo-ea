@@ -74,6 +74,8 @@ ROLLUP_AMOUNTS = {
     "total_planned",
     "total_actual",
     "by_year",
+    "total_invoiced",
+    "by_provider",
 }
 
 

@@ -5,12 +5,27 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [2.219.0] - 2026-11-29
+## [2.220.0] - 2026-11-29
 
 ### Added
 
 - Configure required stakeholder roles per card type, select their first holders during card creation, and replace a required holder in one step.
 - Show missing required stakeholder roles in the data quality breakdown.
+
+## [2.219.0] - 2026-11-29
+
+### Added
+
+- The Budget & Costs tab shows Total Invoiced and Remaining to Invoice with their share of Total Cost, and a CapEx / OpEx breakdown when you click Total Budget.
+- An earned value estimate (CPI, EAC, Variance at completion) from the initiative's Completion, each with the formula and a worked example.
+- Three charts of cost by Provider: by parent Provider, by Provider, and cost against invoiced; click a legend entry to hide or show a Provider.
+- A parent initiative whose costs come from the initiatives beneath it also shows their invoiced total and their Providers.
+
+### Changed
+
+- "Total Actual" is now "Total Cost".
+- Variance is cost minus budget, green below budget and amber above, on the Budget & Costs tab, the Overview and the Initiative Report.
+- The Initiative Report's Budget & Costs section shows the same totals and Provider charts as the tab; the "Spend over time" charts are no longer shown.
 
 ## [2.218.0] - 2026-11-28
 

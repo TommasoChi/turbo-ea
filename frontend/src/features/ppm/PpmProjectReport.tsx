@@ -7,13 +7,14 @@
  * It is built from the app's own pieces and nothing else: `ReportShell` for the
  * title bar, the print header and the print button; `MetricCard` strips;
  * `SectionPaper` cards; the tabs' own building blocks (`HealthDot`,
- * `BudgetBar`, `StatusReportCard`, `PpmCostCharts`, the cost tables, the risk
- * chips, `PpmRiskMatrix`, `PpmScheduleTimeline`); MUI tables. The toolbar's
+ * `BudgetBar`, `StatusReportCard`, `PpmCostSummary`, `ProviderCostCharts`,
+ * the cost tables, the risk chips, `PpmRiskMatrix`, `PpmScheduleTimeline`);
+ * MUI tables. The toolbar's
  * chips choose the sections, remembered per browser (`loadReportSections`);
  * showing only Risk Management is the risk report. `print.css` scopes its page
  * break rules to `.ppm-project-report`.
  */
-import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link as RouterLink, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import Alert from "@mui/material/Alert";
@@ -60,8 +61,11 @@ import type {
   PpmWbs,
 } from "@/types";
 import DerivedValue from "./DerivedValue";
+import { invoicedTotal, toneColor, varianceTone } from "./costSummary";
 import { financialTotals } from "./derivedFinancials";
+import PpmCostSummary from "./PpmCostSummary";
 import PpmFinanceTree from "./PpmFinanceTree";
+import { buildProviderCostModel, providerCostRows } from "./providerCostModel";
 import { usePpmFinancials, usePpmSchedule } from "./usePpmFinancials";
 import PpmRiskMatrix from "./PpmRiskMatrix";
 import PpmScheduleTimeline from "./PpmScheduleTimeline";
@@ -82,9 +86,9 @@ import { RiskScoreChip, RiskStatusChip } from "./ppmRiskChips";
 import { bandColor, riskSummary, sortRisksForPrint } from "./ppmRiskModel";
 import { BudgetBar, HealthDot } from "./ppmVisuals";
 
-// Lazy, as on the Budget & Costs tab: ECharts stays out of the route chunk
+// Lazy: ECharts stays out of the route chunk
 // until a section that draws a chart is on screen.
-const PpmCostCharts = lazy(() => import("./PpmCostCharts"));
+const ProviderCostCharts = lazy(() => import("./ProviderCostCharts"));
 
 /** Each section's label (the initiative tab it mirrors) and its glyph. */
 const SECTION_META: Record<ReportSection, { labelKey: string; icon: string }> = {
@@ -509,7 +513,7 @@ function useMoney(data: ReportData) {
     budgetNote,
     actualNote,
     varianceNote,
-    variance: totals.budget.total - totals.actual.total,
+    variance: totals.actual.total - totals.budget.total,
     amount: (n: number) => compactAmount(n, currency, fmt.format),
     currency,
     fmt,
@@ -537,12 +541,6 @@ function DerivedNotes({ notes }: { notes: (string | undefined)[] }) {
   );
 }
 
-/** The variance tile's colour: the number is a verdict. */
-function useVarianceColor(variance: number): string {
-  const theme = useTheme();
-  return variance < 0 ? theme.palette.error.main : theme.palette.success.main;
-}
-
 // ─── Overview ───────────────────────────────────────────────────────────────
 
 function OverviewSection({ data, schedule }: { data: ReportData; schedule: PmlInitiativeSchedule | undefined }) {
@@ -554,7 +552,7 @@ function OverviewSection({ data, schedule }: { data: ReportData; schedule: PmlIn
   const ratingLabel = useHealthRatingLabel();
   const statusLabel = useInitiativeStatusLabel();
   const money = useMoney(data);
-  const varianceColor = useVarianceColor(money.variance);
+  const varianceColor = toneColor(theme.palette, varianceTone(money.variance));
   const { card, rollup, completion } = data;
   const latest = data.reports[0] ?? null;
   const { totals } = money;
@@ -788,56 +786,39 @@ function CostsSection({
   financials: PpmFinancials | undefined;
   financialsError: Error | null;
 }) {
-  const { t } = useTranslation("ppm");
   const money = useMoney(data);
-  const varianceColor = useVarianceColor(money.variance);
   const { totals } = money;
-  const { budgetLines, costLines, rollup } = data;
-  const pair = (actual: number, budget: number) => ({
-    value: money.amount(actual),
-    subtitle: t("pdfOfBudget", { amount: money.amount(budget) }),
-  });
-  const capex = pair(totals.actual.capex, totals.budget.capex);
-  const opex = pair(totals.actual.opex, totals.budget.opex);
+  const { rollup } = data;
+  const derived = totals.actual.derived;
+  const providerModel = useMemo(
+    () =>
+      financials && !financialsError
+        ? buildProviderCostModel(providerCostRows(financials, rollup, derived))
+        : null,
+    [financials, financialsError, rollup, derived],
+  );
 
   return (
     <Section section="costs">
-      <Box className="ppm-report-tiles" data-export-row sx={STRIP_SX}>
-        <MetricCard
-          label={t("totalBudget")}
-          icon="savings"
-          value={<DerivedValue tip={money.budgetNote}>{money.amount(totals.budget.total)}</DerivedValue>}
-        />
-        <MetricCard
-          label={t("totalActual")}
-          icon="payments"
-          value={<DerivedValue tip={money.actualNote}>{money.amount(totals.actual.total)}</DerivedValue>}
-        />
-        <MetricCard
-          label={t("variance")}
-          icon="balance"
-          color={varianceColor}
-          iconColor={varianceColor}
-          value={<DerivedValue tip={money.varianceNote}>{money.amount(money.variance)}</DerivedValue>}
-        />
-        <MetricCard
-          label={t("capex")}
-          icon="account_balance"
-          value={<DerivedValue tip={money.actualNote}>{capex.value}</DerivedValue>}
-          subtitle={capex.subtitle}
-        />
-        <MetricCard
-          label={t("opex")}
-          icon="receipt_long"
-          value={<DerivedValue tip={money.actualNote}>{opex.value}</DerivedValue>}
-          subtitle={opex.subtitle}
-        />
-      </Box>
+      <PpmCostSummary
+        print
+        totals={totals}
+        invoiced={financialsError ? null : invoicedTotal(financials, rollup, totals.actual.derived)}
+        completion={data.completion}
+        descendantCount={rollup?.descendant_count ?? 0}
+      />
       <DerivedNotes notes={[money.budgetNote, money.actualNote]} />
 
-      <Suspense fallback={null}>
-        <PpmCostCharts readOnly costLines={costLines} budgetLines={budgetLines} />
-      </Suspense>
+      {financials && providerModel && (
+        <Suspense fallback={null}>
+          <ProviderCostCharts
+            readOnly
+            model={providerModel}
+            budget={totals.budget.total}
+            providerSourceConfigured={!!financials.field_definitions.budget?.provider_field_key}
+          />
+        </Suspense>
+      )}
 
       {financialsError ? (
         <Alert severity="error">{financialsError.message}</Alert>

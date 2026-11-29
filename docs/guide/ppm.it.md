@@ -85,7 +85,7 @@ La panoramica mostra un riepilogo della salute e delle finanze dell'iniziativa, 
 - **Cronologia** — Date pianificate ed effettive e due tracce sulla stessa scala trimestrale, con l'anello **Completamento** accanto alle date
 - **Riepilogo salute** — La data del report, gli indicatori di tempo, costo e ambito e tre testi (riepilogo, risultati, prossimi passi) dell'ultimo report di stato, secondo i permessi di visibilità. **Gestisci** apre l'editor del report di stato per un nuovo report
 - **Gestione dei rischi** — I rischi attivi (aperti e in mitigazione): riquadri, una ciambella per fascia di punteggio la cui legenda si clicca per nascondere o mostrare una fascia, un grafico per stato e una mappa di calore compatta. **Gestisci** apre il popup **Gestisci** nella scheda **Rischi**
-- **Finanze** — Budget vs. effettivo per totale, CapEx e OpEx, con varianza; mostrate ai lettori che possono vedere i costi
+- **Finanze** — Budget vs. costo per totale, CapEx e OpEx, con lo scostamento (costo meno budget: verde sotto il budget, ambra sopra); mostrate ai lettori che possono vedere i costi
 
 I pulsanti **Gestisci** richiedono il permesso di gestione PML e i diritti di modifica sulla card. La freccia indietro della pagina, nell'intestazione e su un telefono, riporta alla scheda **Portafoglio**.
 
@@ -128,20 +128,36 @@ Se configurato, il Provider della riga di budget compare nella colonna **Provide
 
 Quando l'iniziativa non ha budget o costi propri, il dato corrispondente può provenire dalle iniziative discendenti visibili. I due lati sono indipendenti; le righe derivate mostrano un trattino per costi collegati e fatturazione. I totali del budget e dei costi aggiornano automaticamente `costBudget` e `costActual` sulla scheda. Quando esistono voci di costo PML, questi campi diventano di sola lettura.
 
-#### Spesa nel tempo
+#### Totali
 
-Sopra le tabelle di budget e costi, tre grafici mostrano come la spesa si accumula mese per mese:
+Una striscia in cima alla scheda riassume il denaro dell'iniziativa per tutta la sua durata:
 
-- **Spesa cumulata per categoria** — CapEx e OpEx cumulate per l'esercizio selezionato, con linee orizzontali tratteggiate che indicano il budget CapEx e OpEx di quell'esercizio
-- **Spesa totale cumulata** — lo stesso esercizio con entrambe le categorie combinate, rispetto a una linea tratteggiata di budget totale
-- **Progetto a oggi** — CapEx e OpEx cumulate su tutti i mesi del progetto, rispetto al budget totale di tutti gli esercizi
+- **Budget totale** e **Costo totale** — gli importi registrati in Budget pianificato e Voci di costo. Fare clic su **Budget totale** per vedere budget, costo e scostamento suddivisi per **CapEx** e **OpEx**.
+- **Scostamento** — costo meno budget, con la sua percentuale sul budget. È verde finché il costo è sotto il budget e ambra sopra. La Panoramica e il Report dell'iniziativa mostrano lo stesso valore.
+- **Totale fatturato** e **Da fatturare** — quanto è stato fatturato e il costo non ancora fatturato, ciascuno come percentuale del Costo totale. Contano ogni voce di costo, comprese le spese senza budget, quindi possono superare il piè di pagina di Budget pianificato.
 
-Il selettore dell'esercizio si applica ai primi due grafici e propone l'esercizio corrente, qualsiasi altro esercizio con dati e **Tutti gli esercizi**. Le scelte di esercizio e stato aperto o chiuso vengono ricordate tra una visita e l'altra.
+Una seconda riga fornisce una **stima dell'earned value**, costruita dal completamento dell'iniziativa (i suoi pacchetti di lavoro) e dai totali sopra. Ogni riquadro ha una **(i)** con la formula e un esempio svolto con i dati dell'iniziativa:
 
-Due aspetti da tenere presenti nella lettura dei grafici:
+- **EV** (earned value) = Completamento × Budget
+- **CPI** (performance dei costi) = EV ÷ Costo. Sotto 1 la spesa è avanti rispetto al lavoro svolto; sopra 1 è indietro.
+- **EAC** (stima a finire) = Budget ÷ CPI
+- **Scostamento a finire** = EAC − Budget. Positivo significa uno sforamento atteso (ambra), negativo un risparmio atteso (verde). Ha lo stesso segno dello Scostamento; il metodo classico dell'earned value lo scrive al contrario.
 
-- Le linee si fermano al mese corrente anziché proseguire piatte fino a fine esercizio, così un esercizio in corso non viene scambiato per uno in cui la spesa si è fermata
-- Le voci di costo senza data non possono essere collocate su una linea temporale e vengono escluse. Una nota sotto i grafici riporta quante ne sono state escluse, per riconciliare i totali del grafico con la barra di riepilogo
+Sono stime: il completamento non è un valore contabile e usano totali sull'intera durata, quindi non seguono l'anno fiscale. Senza pacchetti di lavoro, senza costo o senza budget i riquadri mostrano **n.d.**.
+
+#### Costo per Provider
+
+Sotto la striscia, tre grafici mostrano dove va il denaro:
+
+- **Dove va il costo, per Provider padre** — un ciambellone del Costo totale per Provider della riga di budget. I sei più grandi hanno una fetta propria, il resto è raggruppato come **Altri**; al centro compare il totale delle fette visibili.
+- **Quali Provider ricevono il denaro** — barre del Costo totale per Provider di ciascuna voce di costo (il Provider figlio quando ne è selezionato uno), colorate come il loro Provider padre nel ciambellone. I dieci più grandi hanno una barra propria.
+- **Fatturiamo man mano che spendiamo?** — una barra **Costo** e una barra **Fatturato**, ciascuna impilata per Provider, rispetto a una linea tratteggiata sul Budget totale. Una fattura conta per il Provider della sua voce di costo.
+
+Fare clic su una voce della legenda per nascondere o mostrare quel Provider; i totali seguono ciò che è mostrato. Un costo senza Provider è mostrato come **Non specificato**, e un Provider che non puoi vedere come **Provider non visibile**, senza il nome, così i grafici continuano a sommarsi al Costo totale. Un Provider il cui costo netto è zero o negativo (ad esempio dopo una nota di credito) è elencato sotto il grafico invece di essere disegnato. Quando per i budget non è configurato alcun Provider, i primi due grafici sono sostituiti da una nota.
+
+Quando l'iniziativa non ha voci di costo proprie e il suo costo deriva dalle iniziative sottostanti, anche Totale fatturato e i tre grafici usano le loro fatture e i loro Provider.
+
+La striscia e i grafici compaiono anche nel popup **Gestisci** che la pagina della card apre sui costi.
 
 ### Scheda Gestione dei Rischi
 
@@ -286,9 +302,9 @@ Il pulsante **Report** nell'intestazione dell'iniziativa, accanto al chip del so
 
 | Sezione | Cosa mostra |
 |---------|-------------|
-| **Panoramica** | Riquadri per **Budget totale**, **Consuntivo totale**, **Scostamento** e **Completamento**; il **Riepilogo salute** con i tre indicatori dell'ultimo rapporto di stato a colori e a parole, con la data del report e i testi; le barre **Finanze** per totale, CapEx e OpEx; la scheda **Cronologia** con le date pianificate ed effettive visibili, il sottotipo e lo stato dell'iniziativa; e la descrizione. Gli importi presi dalle iniziative sottostanti sono contrassegnati, con una nota che li spiega |
+| **Panoramica** | Riquadri per **Budget totale**, **Costo totale**, **Scostamento** (costo meno budget) e **Completamento**; il **Riepilogo salute** con i tre indicatori dell'ultimo rapporto di stato a colori e a parole, con la data del report e i testi; le barre **Finanze** per totale, CapEx e OpEx; la scheda **Cronologia** con le date pianificate ed effettive visibili, il sottotipo e lo stato dell'iniziativa; e la descrizione. Gli importi presi dalle iniziative sottostanti sono contrassegnati, con una nota che li spiega |
 | **Rapporti di stato** | L'ultimo rapporto per intero, con i suoi indicatori, poi i rapporti precedenti in una tabella con data, relatore e indicatori di salute |
-| **Budget e costi** | Riquadri per budget, consuntivo e scostamento totali e per la spesa CapEx e OpEx rispetto al relativo budget; i grafici **Spesa nel tempo** per l'anno fiscale indicato nel loro chip e per l'intero progetto; Gerarchia espansa **Budget pianificato → Voci di costo → Fatturato effettivo**, con subtotali per esercizio |
+| **Budget e costi** | La stessa striscia di totali della scheda (Budget totale, Costo totale, Scostamento, Totale fatturato, Da fatturare e la stima dell'earned value), con la tabella CapEx / OpEx sotto, e i tre grafici **Costo per Provider** con tutte le voci della legenda; poi la gerarchia espansa **Budget pianificato → Voci di costo → Fatturato effettivo**, con subtotali per esercizio |
 | **Gestione dei rischi** | Riquadri per **Totale rischi**, **Aperto** e **Rischi elevati**; la **Mappa di calore dei rischi** di probabilità rispetto a impatto, con ogni cella colorata per fascia di punteggio e il numero di rischi che contiene, accanto a un conteggio **Per stato**; poi ogni rischio con il punteggio (e probabilità × impatto), lo stato, il responsabile, la descrizione completa e la mitigazione completa, dal punteggio più alto |
 | **Attività e pianificazione** | Una tabella dei pacchetti di lavoro, ciascuno con le sue attività sotto, poi le attività senza pacchetto di lavoro, affiancata da una timeline su scala trimestrale: una barra per ogni pacchetto di lavoro riempita fino al suo completamento, una barra per ogni attività nel colore del suo stato, un rombo per una milestone (come nel diagramma di Gantt), un punto per un elemento con una sola data e una linea per oggi quando cade nell'intervallo. Ogni riga mostra anche l'avanzamento o lo stato e la priorità, e una legenda spiega i simboli |
 

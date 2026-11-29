@@ -505,6 +505,8 @@ export const COST_DELTA_DOWN_ON_LIGHT = "#b71c1c";
 export const CHART_OTHER = { light: "#b4b2a8", dark: "#4b4a45" } as const;
 /** The Cost report's no-group bucket, lighter than `CHART_OTHER` so the two never read as one. */
 export const COST_UNSPECIFIED = { light: "#d9d7cf", dark: "#6a6860" } as const;
+/** The "Provider not visible" bucket of the Provider cost charts: the most contrasting of the three neutrals against the paper. */
+export const CHART_HIDDEN = { light: "#8a887e", dark: "#807e74" } as const;
 
 /** Label text printed on a light chart fill. */
 export const CHART_LABEL_ON_LIGHT = "#0b0b0b";

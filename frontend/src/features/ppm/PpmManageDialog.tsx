@@ -60,13 +60,17 @@ export default function PpmManageDialog({ card, tab, onClose, onChanged }: Props
           }
         >
           {tab === "cost" ? (
-            <PpmCostTab
-              initiativeId={card.id}
-              costLines={[]}
-              rollup={rollup.data ?? null}
-              canEdit
-              onRefresh={onChanged}
-            />
+            rollup.loading ? (
+              <CircularProgress />
+            ) : (
+              <PpmCostTab
+                initiativeId={card.id}
+                costLines={[]}
+                rollup={rollup.data ?? null}
+                canEdit
+                onRefresh={onChanged}
+              />
+            )
           ) : tab === "risks" ? (
             risks.data ? (
               <PpmRiskTab
