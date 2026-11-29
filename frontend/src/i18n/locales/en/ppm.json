@@ -365,7 +365,7 @@
   "vacHelp": "Expected overrun at the end: EAC − Total Budget. Positive means over budget (the reverse of the usual earned value sign). {{example}}",
   "evExample": "Example with these figures: earned value {{ev}} ({{completion}} of {{budget}}), CPI {{cpi}}, EAC {{eac}}.",
   "evNoExample": "Needs work packages, a budget and a cost above zero.",
-  "evNotFiscalYear": "Estimate: Completion is not an accounting value; lifetime totals, does not follow the fiscal year.",
+  "evNotFiscalYear": "Estimate: Completion is not an accounting value. It uses lifetime totals and does not follow the fiscal year.",
   "chartCostByParentProvider": "Where does the cost go, by parent Provider",
   "chartCostByProvider": "Which Providers receive the money",
   "chartCostVsInvoiced": "Are we invoiced as we spend?",

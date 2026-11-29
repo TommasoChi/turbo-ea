@@ -85,7 +85,7 @@ La vue d'ensemble montre un résumé de la santé et des finances de l'initiativ
 - **Chronologie** — Dates prévisionnelles et réelles et deux pistes sur la même échelle trimestrielle, avec l'anneau **Achèvement** à côté des dates
 - **Résumé de santé** — La date du rapport, les indicateurs de délai, de coût et de périmètre et trois textes (résumé, réalisations, prochaines étapes) du dernier rapport de statut, selon les permissions de visibilité. **Gérer** ouvre l'éditeur de rapport de statut pour un nouveau rapport
 - **Gestion des risques** — Les risques actifs (ouverts et en cours d'atténuation) : des tuiles, un anneau par tranche de score dont vous cliquez sur la légende pour masquer ou afficher une tranche, un graphique par statut et une carte thermique compacte. **Gérer** ouvre la fenêtre **Gérer** sur son onglet **Risques**
-- **Finances** — Budget vs. réel pour le total, CapEx et OpEx, avec écart ; affichées aux lecteurs autorisés à voir les coûts
+- **Finances** — Budget vs. coût pour le total, CapEx et OpEx, avec l'écart (coût moins budget : vert sous le budget, ambre au-dessus) ; affichées aux lecteurs autorisés à voir les coûts
 
 Les boutons **Gérer** nécessitent la permission de gestion PML et les droits de modification sur la fiche. La flèche de retour de la page, dans l'en-tête et sur un téléphone, ramène à l'onglet **Portefeuille**.
 
@@ -128,20 +128,36 @@ Si un fournisseur est configuré sur la ligne budgétaire, il apparaît dans la 
 
 Si l'initiative n'a pas de budget ou de coûts propres, la valeur correspondante peut venir d'initiatives descendantes visibles. Les deux côtés sont indépendants. Les lignes dérivées affichent un tiret pour les coûts liés et la facturation. Les totaux actualisent automatiquement `costBudget` et `costActual` sur la fiche. En présence de postes de coût PML, ces champs sont en lecture seule.
 
-#### Dépenses dans le temps
+#### Totaux
 
-Au-dessus des tableaux de budget et de coûts, trois graphiques montrent comment les dépenses se cumulent mois après mois :
+Une bande en haut de l'onglet additionne les montants de l'initiative sur toute sa durée :
 
-- **Dépenses cumulées par catégorie** — CapEx et OpEx cumulées pour l'exercice sélectionné, avec des lignes horizontales pointillées marquant le budget CapEx et OpEx de cet exercice
-- **Dépenses totales cumulées** — le même exercice avec les deux catégories combinées, face à une ligne pointillée de budget total
-- **Projet à ce jour** — CapEx et OpEx cumulées sur tous les mois du projet, face au budget total de tous les exercices
+- **Budget total** et **Coût total** — les montants enregistrés dans Budget prévisionnel et Postes de coût. Cliquez sur **Budget total** pour voir le budget, le coût et l'écart répartis par **CapEx** et **OpEx**.
+- **Écart** — coût moins budget, avec son pourcentage du budget. Il est vert tant que le coût est inférieur au budget, et ambre au-delà. La vue d'ensemble et le rapport d'initiative affichent le même chiffre.
+- **Total facturé** et **Reste à facturer** — ce qui a été facturé, et le coût encore non facturé, chacun en pourcentage du coût total. Ils comptent chaque poste de coût, y compris les coûts sans budget ; ils peuvent donc dépasser le pied du Budget prévisionnel.
 
-Le sélecteur d'exercice s'applique aux deux premiers graphiques et propose l'exercice en cours, tout autre exercice comportant des données, ainsi que **Tous les exercices**. Vos choix d'exercice et d'affichage replié ou déplié sont mémorisés d'une visite à l'autre.
+Une seconde ligne donne une **estimation de la valeur acquise**, calculée à partir de l'achèvement de l'initiative (ses lots de travail) et des totaux ci-dessus. Chaque tuile porte un **(i)** avec la formule et un exemple chiffré tiré des données de l'initiative :
 
-Deux points à garder à l'esprit :
+- **VA** (valeur acquise) = Achèvement × Budget
+- **CPI** (performance de coût) = VA ÷ Coût. En dessous de 1, les dépenses sont en avance sur le travail réalisé ; au-dessus de 1, elles sont en retard.
+- **EAC** (estimation à terminaison) = Budget ÷ CPI
+- **Écart à terminaison** = EAC − Budget. Positif signifie un dépassement attendu (ambre), négatif une économie attendue (vert). Il a le même signe que l'Écart ; la gestion classique de la valeur acquise l'écrit dans l'autre sens.
 
-- Les courbes s'arrêtent au mois en cours au lieu de se prolonger à plat jusqu'à la fin de l'exercice, afin qu'un exercice en cours ne soit pas confondu avec un exercice où les dépenses se sont arrêtées
-- Les postes de coût sans date ne peuvent pas être placés sur une chronologie et sont exclus. Une note sous les graphiques indique combien ont été exclus, ce qui permet de rapprocher les totaux des graphiques de la barre de synthèse
+Ce sont des estimations : l'achèvement n'est pas une valeur comptable, et elles utilisent les totaux sur toute la durée, elles ne suivent donc pas l'exercice. Sans lots de travail, sans coût ou sans budget, les tuiles affichent **n.d.**.
+
+#### Coût par Fournisseur
+
+Sous la bande, trois graphiques montrent où va l'argent :
+
+- **Où va le coût, par Fournisseur parent** — un anneau des coûts totaux par Fournisseur de la ligne budgétaire. Les six plus importants ont leur propre segment, le reste est regroupé sous **Autres** ; le centre affiche le total des segments visibles.
+- **Quels Fournisseurs reçoivent l'argent** — barres des coûts totaux par Fournisseur de chaque poste de coût (le Fournisseur enfant lorsqu'il est choisi), colorées comme leur Fournisseur parent dans l'anneau. Les dix plus importants ont leur propre barre.
+- **Facturons-nous au rythme des dépenses ?** — une barre **Coût** et une barre **Facturé**, chacune empilée par Fournisseur, face à une ligne en pointillés au niveau du budget total. Une facture compte pour le Fournisseur de son poste de coût.
+
+Cliquez sur une entrée de légende pour masquer ou afficher ce Fournisseur ; les totaux suivent ce qui est affiché. Un coût sans Fournisseur est affiché comme **Non précisé**, et un Fournisseur que vous n'êtes pas autorisé à voir comme **Fournisseur non visible**, sans son nom, afin que les graphiques restent égaux au coût total. Un Fournisseur dont le coût net est nul ou négatif (par exemple après un avoir) est listé sous le graphique plutôt que tracé. Lorsqu'aucun Fournisseur n'est configuré pour les budgets, les deux premiers graphiques sont remplacés par une note.
+
+Lorsque l'initiative n'a pas de postes de coût propres et que son coût provient des initiatives qui lui sont subordonnées, le Total facturé et les trois graphiques utilisent aussi leurs factures et leurs Fournisseurs.
+
+La bande et les graphiques apparaissent aussi dans la fenêtre **Gérer** que la page de la fiche ouvre sur les coûts.
 
 ### Onglet Gestion des Risques
 
@@ -286,9 +302,9 @@ Le bouton **Rapport** dans l'en-tête de l'initiative, à côté de la puce du s
 
 | Section | Ce qui est affiché |
 |---------|--------------------|
-| **Vue d'ensemble** | Des tuiles pour **Budget total**, **Réel total**, **Écart** et **Achèvement** ; le **Résumé de santé** avec les trois indicateurs du dernier rapport de statut, en couleur et en toutes lettres, sa date de rapport et ses textes ; les barres **Finances** pour le total, CapEx et OpEx ; l'encadré **Chronologie** avec les dates prévisionnelles et réelles visibles, le sous-type et le statut d'initiative ; et la description. Les montants issus des initiatives sous-jacentes sont signalés, avec une note qui les explique |
+| **Vue d'ensemble** | Des tuiles pour **Budget total**, **Coût total**, **Écart** (coût moins budget) et **Achèvement** ; le **Résumé de santé** avec les trois indicateurs du dernier rapport de statut, en couleur et en toutes lettres, sa date de rapport et ses textes ; les barres **Finances** pour le total, CapEx et OpEx ; l'encadré **Chronologie** avec les dates prévisionnelles et réelles visibles, le sous-type et le statut d'initiative ; et la description. Les montants issus des initiatives sous-jacentes sont signalés, avec une note qui les explique |
 | **Rapports de statut** | Le dernier rapport en entier, avec ses indicateurs, puis les rapports précédents dans un tableau avec la date, l'auteur et les indicateurs de santé |
-| **Budget et coûts** | Des tuiles pour le budget total, le réel et l'écart, et pour les CapEx et OpEx dépensées par rapport à leur budget ; les graphiques **Dépenses dans le temps** pour l'exercice fiscal indiqué dans leur puce et pour le projet entier ; Hiérarchie développée **Budget prévisionnel → Postes de coût → Facturé réel**, sous-totaux par exercice |
+| **Budget et coûts** | La même bande de totaux que l'onglet (Budget total, Coût total, Écart, Total facturé, Reste à facturer et l'estimation de la valeur acquise), avec le tableau CapEx / OpEx dessous, et les trois graphiques **Coût par Fournisseur** avec toutes les entrées de légende affichées ; puis la hiérarchie développée **Budget prévisionnel → Postes de coût → Facturé réel**, avec sous-totaux par exercice |
 | **Gestion des risques** | Des tuiles pour **Total des risques**, **Ouvert** et **Risques élevés** ; la **Carte thermique des risques** croisant probabilité et impact, chaque cellule colorée selon la tranche de score et indiquant combien de risques elle contient, à côté d'un décompte **Par statut** ; puis chaque risque avec son score (et probabilité × impact), son statut, son responsable, sa description complète et son atténuation complète, le score le plus élevé en premier |
 | **Tâches et planning** | Un tableau des lots de travail, chacun avec ses tâches en dessous, puis les tâches sans lot de travail, à côté d'une frise chronologique sur une échelle trimestrielle : une barre pour chaque lot de travail, remplie selon son achèvement, une barre pour chaque tâche dans la couleur de son statut, un losange pour un jalon (comme sur le diagramme de Gantt), un point pour un élément n'ayant qu'une seule date, et une ligne pour aujourd'hui lorsqu'il se trouve dans la période. Chaque ligne indique aussi son avancement ou son statut et sa priorité, et une légende explique les repères |
 
