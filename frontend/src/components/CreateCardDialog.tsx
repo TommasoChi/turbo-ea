@@ -54,6 +54,7 @@ import type {
   TagGroup,
   SiblingNameConflictDetail,
   User,
+  StakeholderCandidate,
   StakeholderRoleDef,
   CardStakeholderInput,
 } from "@/types";
@@ -129,7 +130,7 @@ export default function CreateCardDialog({
   const typeAllowed = hasTypePermission(user, "inventory.create", selectedType || null);
   const [subtype, setSubtype] = useState(initialType ? initialSubtype || "" : "");
   const [responsible, setResponsible] = useState<User | null>(null);
-  const [stakeholderPicks, setStakeholderPicks] = useState<Record<string, User | null>>({});
+  const [stakeholderPicks, setStakeholderPicks] = useState<Record<string, StakeholderCandidate | null>>({});
   const roleQuery = useApiQuery<StakeholderRoleDef[]>(
     open && selectedType ? `/stakeholder-roles?type_key=${encodeURIComponent(selectedType)}` : null,
     { keepPreviousData: false },
@@ -139,7 +140,7 @@ export default function CreateCardDialog({
     [roleQuery.data],
   );
   const canPickOrganizationHolder = selectedType === "Organization" && canNominate;
-  const stakeholderUsers = useApiQuery<User[]>(
+  const stakeholderUsers = useApiQuery<(StakeholderCandidate | User)[]>(
     open && (canPickOrganizationHolder || requiredRoles.length > 0)
       ? canPickOrganizationHolder
         ? "/users?eligible_for_organization_position=true"
@@ -869,7 +870,7 @@ export default function CreateCardDialog({
         ))}
         {selectedType === "Organization" && canNominate && !requiredRoles.some((role) => role.key === "responsible") && (
           <Autocomplete
-            options={(stakeholderUsers.data ?? []).filter((person) => person.is_active)}
+            options={(stakeholderUsers.data ?? []).filter((person): person is User => "is_active" in person && person.is_active)}
             value={responsible}
             onChange={(_, person) => setResponsible(person)}
             getOptionLabel={(person) => person.display_name}

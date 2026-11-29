@@ -218,7 +218,7 @@ async def replace_assignment(
 
 
 async def validate_creation_stakeholders(
-    db: AsyncSession, actor: User, body: CardCreate, *, now: datetime
+    db: AsyncSession, actor: User, body: CardCreate
 ) -> list[tuple[StakeholderRoleDefinition, User]]:
     """Validate the whole proposal before any new card can grant authority."""
     if body.type != "Organization" and "position_responsible_user_id" in body.model_fields_set:
@@ -268,6 +268,7 @@ async def validate_creation_stakeholders(
         )
     user_ids = {entry.user_id for entry in assignments}
     await lock_stakeholder_users(db, user_ids)
+    now = datetime.now(timezone.utc)
     candidates = {
         person.id: person
         for person in await db.scalars(
@@ -286,7 +287,6 @@ async def assign_creation_stakeholders(
     assignments: list[tuple[StakeholderRoleDefinition, User]],
     *,
     actor_id: uuid.UUID,
-    now: datetime,
 ) -> None:
     """Write validated first assignments and events in the caller's transaction."""
     for definition, person in assignments:
@@ -302,7 +302,7 @@ async def assign_creation_stakeholders(
             actor_id=actor_id,
         )
     if assignments:
-        await rescore_cards(db, [card.id], now=now)
+        await rescore_cards(db, [card.id])
 
 
 async def roles_for_type(db: AsyncSession, type_key: str) -> list[dict]:

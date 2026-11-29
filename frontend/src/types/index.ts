@@ -36,6 +36,8 @@ export interface User {
   failed_login_attempts?: number;
 }
 
+export type StakeholderCandidate = Pick<User, "id" | "display_name">;
+
 export interface AppRole {
   id: string;
   key: string;

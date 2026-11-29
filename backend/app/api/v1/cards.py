@@ -3,7 +3,7 @@ from __future__ import annotations
 import csv
 import io
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Body, Depends, HTTPException, Query
@@ -737,8 +737,7 @@ async def create_card(
     card_type = await db.scalar(
         select(CardType).where(CardType.key == body.type).with_for_update(read=True)
     )
-    now = datetime.now(timezone.utc)
-    assignments = await stakeholder_service.validate_creation_stakeholders(db, user, body, now=now)
+    assignments = await stakeholder_service.validate_creation_stakeholders(db, user, body)
     card = await card_write_service.create_card(
         db,
         card_write_service.WriteActor.from_user(user),
@@ -756,9 +755,7 @@ async def create_card(
         alias=body.alias,
         strict_attributes=body.strict_attributes,
     )
-    await stakeholder_service.assign_creation_stakeholders(
-        db, card, assignments, actor_id=user.id, now=now
-    )
+    await stakeholder_service.assign_creation_stakeholders(db, card, assignments, actor_id=user.id)
     await db.commit()
     result = await db.execute(
         select(Card)

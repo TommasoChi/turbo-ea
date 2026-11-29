@@ -22,6 +22,7 @@ from app.models.user import (
     NOTIFICATION_TYPE_SPECS,
     User,
 )
+from app.schemas.auth import StakeholderCandidateResponse
 from app.services import audit_changes, audit_labels, audit_log
 from app.services.data_quality import (
     lock_stakeholder_user_cards,
@@ -219,11 +220,17 @@ async def list_users(
     result = await db.execute(stmt)
     users = result.scalars().all()
 
+    if eligible_for_stakeholder:
+        return [
+            StakeholderCandidateResponse(id=str(person.id), display_name=person.display_name)
+            for person in users
+        ]
+
     # Shape the payload to the caller. Admins (Users admin screen) get the full
     # record; everyone else gets the lite payload the pickers need — never the
     # PII / attacker-surface metadata.
     is_admin = await PermissionService.has_app_permission(db, user, "admin.users")
-    serialize = _user_response if is_admin and not eligible_for_stakeholder else _user_response_lite
+    serialize = _user_response if is_admin else _user_response_lite
     return [serialize(u) for u in users]
 
 

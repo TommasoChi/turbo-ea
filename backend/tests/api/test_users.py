@@ -48,7 +48,7 @@ async def users_env(db):
 
 
 class TestListUsers:
-    @pytest.mark.parametrize("caller", ["admin", "member"])
+    @pytest.mark.parametrize("caller", ["admin", "member", "viewer"])
     async def test_stakeholder_candidates_are_eligible_lite_identities(
         self, client, db, users_env, monkeypatch, caller
     ):
@@ -84,7 +84,7 @@ class TestListUsers:
             str(users_env["viewer"].id),
             str(candidates["future"].id),
         }
-        assert all(set(row) == {"id", "display_name", "email", "is_active"} for row in rows)
+        assert all(set(row) == {"id", "display_name"} for row in rows)
         ordinary = await client.get("/api/v1/users", headers=auth_headers(users_env[caller]))
         assert ordinary.status_code == 200
         assert str(candidates["expired"].id) in {row["id"] for row in ordinary.json()}

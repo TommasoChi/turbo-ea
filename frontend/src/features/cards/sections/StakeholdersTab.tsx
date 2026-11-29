@@ -23,7 +23,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { focusFirstControl, useEditRequest, type EditRequest } from "@/hooks/useEditRequest";
 import { api } from "@/api/client";
 import { useApiQuery } from "@/hooks/useApiQuery";
-import type { Card, StakeholderRef, StakeholderRoleDef, User, InheritedStakeholderRole } from "@/types";
+import type { Card, StakeholderRef, StakeholderRoleDef, User, InheritedStakeholderRole, StakeholderCandidate } from "@/types";
 
 // Loose email check — server-side EmailStr is authoritative; this just decides
 // whether to surface the "Invite this email" sentinel in the dropdown.
@@ -60,11 +60,11 @@ function StakeholdersTab({
   const [addUser, setAddUser] = useState<UserOption | null>(null);
   const [userQuery, setUserQuery] = useState("");
   const [replacing, setReplacing] = useState<StakeholderRef | null>(null);
-  const [replacement, setReplacement] = useState<User | null>(null);
+  const [replacement, setReplacement] = useState<StakeholderCandidate | null>(null);
   const [replacementSaving, setReplacementSaving] = useState(false);
   const replacementSavingRef = useRef(false);
   const [mutationError, setMutationError] = useState("");
-  const eligibleUsers = useApiQuery<User[]>(replacing ? "/users?eligible_for_stakeholder=true" : null);
+  const eligibleUsers = useApiQuery<StakeholderCandidate[]>(replacing ? "/users?eligible_for_stakeholder=true" : null);
   const mutationMessage = (error: unknown) => {
     if (error && typeof error === "object" && "detail" in error) {
       const detail = error.detail;

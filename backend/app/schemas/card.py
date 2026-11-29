@@ -69,7 +69,7 @@ class CardStakeholderInput(BaseModel):
 
 class CardCreate(BaseModel):
     position_responsible_user_id: uuid.UUID | None = None
-    stakeholders: list[CardStakeholderInput] = Field(default_factory=list)
+    stakeholders: list[CardStakeholderInput] = Field(default_factory=list, max_length=2000)
     type: str
     subtype: str | None = None
     name: str

@@ -109,7 +109,9 @@ describe("StakeholdersTab", () => {
   it.each([false, true])("replaces a holder with one request and preserves the old row on failure (%s)", async (fail) => {
     const old = { id: "s1", user_id: "u1", role: "responsible", user_display_name: "Alice Wonder" };
     vi.mocked(api.get).mockImplementation((path: string) => Promise.resolve(
-      path.endsWith("/stakeholders") ? [old] : path.startsWith("/stakeholder-roles") ? ROLES : USERS,
+      path.endsWith("/stakeholders") ? [old] : path.startsWith("/stakeholder-roles") ? ROLES
+        : path === "/users?eligible_for_stakeholder=true"
+          ? USERS.map(({ id, display_name }) => ({ id, display_name })) : USERS,
     ));
     if (fail) vi.mocked(api.post).mockRejectedValueOnce(new Error("Replacement failed"));
     const refresh = vi.fn();

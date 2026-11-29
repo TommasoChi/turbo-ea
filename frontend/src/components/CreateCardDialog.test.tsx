@@ -198,8 +198,8 @@ beforeEach(() => {
 
 describe("CreateCardDialog — required stakeholders", () => {
   const people = [
-    { id: "u1", display_name: "Admin", is_active: true },
-    { id: "u2", display_name: "Ada", is_active: true },
+    { id: "u1", display_name: "Admin" },
+    { id: "u2", display_name: "Ada" },
   ];
   const manager = { key: "itProjectManager", label: "IT Project Manager", is_required: true };
   function setupRoles(roles: { key: string; label: string; is_required: boolean; is_archived?: boolean }[] = [manager], type = "Initiative") {

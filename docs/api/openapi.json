@@ -4775,6 +4775,7 @@
             "items": {
               "$ref": "#/components/schemas/CardStakeholderInput"
             },
+            "maxItems": 2000,
             "title": "Stakeholders",
             "type": "array"
           },

@@ -170,6 +170,66 @@ async def creation_stakeholders_env(db, cards_env):
 
 
 class TestCreateCardStakeholders:
+    async def test_assignment_rechecks_expiry_after_user_lock_wait(
+        self, client, db, creation_stakeholders_env, monkeypatch
+    ):
+        import asyncio
+
+        from app.api.v1 import cards
+        from app.models.event import Event
+        from app.models.stakeholder import Stakeholder
+        from app.services import stakeholder_service
+
+        before_wait = datetime(2026, 11, 29, 12, tzinfo=timezone.utc)
+        expiry = before_wait + timedelta(seconds=1)
+        current_time = before_wait
+        waiting, resume = asyncio.Event(), asyncio.Event()
+
+        class ControlledDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return current_time
+
+        monkeypatch.setattr(cards, "datetime", ControlledDatetime)
+        monkeypatch.setattr(stakeholder_service, "datetime", ControlledDatetime, raising=False)
+        real_lock = stakeholder_service.lock_stakeholder_users
+
+        async def wait_for_user_lock(session, user_ids):
+            waiting.set()
+            await resume.wait()
+            await real_lock(session, user_ids)
+
+        monkeypatch.setattr(stakeholder_service, "lock_stakeholder_users", wait_for_user_lock)
+        env = creation_stakeholders_env
+        env["member"].access_expires_at = expiry
+        await db.flush()
+        request = asyncio.create_task(
+            client.post(
+                "/api/v1/cards",
+                headers=auth_headers(env["creator"]),
+                json={
+                    "type": "Initiative",
+                    "name": "Expired while waiting for account lock",
+                    "stakeholders": [{"role": "costController", "user_id": str(env["member"].id)}],
+                },
+            )
+        )
+        try:
+            await asyncio.wait_for(waiting.wait(), timeout=5)
+            current_time = expiry
+            resume.set()
+            response = await asyncio.wait_for(request, timeout=5)
+        finally:
+            resume.set()
+            if not request.done():
+                request.cancel()
+            await asyncio.gather(request, return_exceptions=True)
+
+        assert response.status_code == 422, response.text
+        assert (await db.scalars(select(Card))).all() == []
+        assert (await db.scalars(select(Stakeholder))).all() == []
+        assert (await db.scalars(select(Event))).all() == []
+
     async def test_assignment_rejects_user_at_exact_expiry(
         self, client, db, creation_stakeholders_env, monkeypatch
     ):

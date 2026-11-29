@@ -124,6 +124,15 @@ class TestValidateJsonbDict:
 
 
 class TestCardCreateValidators:
+    def test_stakeholder_nominations_are_bounded(self):
+        assignment = {"role": "responsible", "user_id": "00000000-0000-0000-0000-000000000001"}
+        card = CardCreate(type="Application", name="App", stakeholders=[assignment] * 2000)
+        assert len(card.stakeholders) == 2000
+        with pytest.raises(ValidationError) as exc:
+            CardCreate(type="Application", name="App", stakeholders=[assignment] * 2001)
+        assert exc.value.errors()[0]["loc"] == ("stakeholders",)
+        assert exc.value.errors()[0]["type"] == "too_long"
+
     def test_valid_card_create(self):
         card = CardCreate(
             type="Application",
