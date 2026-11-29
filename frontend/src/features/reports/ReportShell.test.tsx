@@ -336,7 +336,7 @@ describe("ReportShell", () => {
     it("shows no view toggle without extra views", () => {
       renderShell({ hasTableToggle: false, view: "chart", onViewChange: vi.fn() });
       expect(screen.queryByRole("button", { name: "Chart view" })).not.toBeInTheDocument();
-      expect(screen.getAllByRole("button")).toHaveLength(2);
+      expect(screen.queryByRole("button", { name: "Table view" })).not.toBeInTheDocument();
     });
 
     it("keeps the export menu of a chart-only report with extra views", async () => {

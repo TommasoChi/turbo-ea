@@ -42,7 +42,10 @@ export interface ReportShellProps<V extends string = "chart" | "table"> {
   toolbar?: ReactNode;
   /** Legend rendered below visualization */
   legend?: ReactNode;
-  /** Whether to show chart/table toggle (default true) */
+  /**
+   * Whether to show chart/table toggle (default true). Without it the report is
+   * chart-only, yet `extraViews` still give it a Chart / extra-views toggle.
+   */
   hasTableToggle?: boolean;
   view?: V;
   onViewChange?: (v: V) => void;
@@ -180,7 +183,8 @@ export default function ReportShell<V extends string = "chart" | "table">({
   const exportEnabled = !disableExport && !!chartRef;
   // Match the export format to what the user is currently looking at:
   // PPTX captures the chart, XLSX harvests the rendered tables. Reports
-  // without a table toggle are inherently chart-only — unless they supply
+  // without a table toggle are inherently chart-only (even when `extraViews`
+  // give them a Chart / extra-views toggle) — unless they supply
   // their own `buildExportData`, which means they hand over real tabular
   // data instead of relying on the DOM scrape, so XLSX always applies.
   // `exportFormats`, when given, narrows that further.
