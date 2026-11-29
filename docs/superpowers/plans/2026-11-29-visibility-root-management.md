@@ -42,7 +42,7 @@
 
 **Owner:** frontend-dev. **Files:** `frontend/src/features/admin/metamodel/OrganizationVisibilityConesControl.tsx`, adjacent `.test.tsx`, `frontend/src/types/index.ts`, `frontend/src/i18n/locales/en/admin.json`.
 
-**Interfaces:** Consume the exact Task 1 HTTP contract; root searchSource maps CardPicker page/page_size/search to root offset/limit/search, include_confirmed=true, mapping roots to `{id,name: name + " (" + id + ")",type:"Organization",parent_id:null,alias:null}`. Set `pageSize={25}` and pass the source ID through `excludeIds`; verify offset 25. The root PATCH returns no body: never read `.enabled` from its result.
+**Interfaces:** Consume the exact Task 1 HTTP contract; root searchSource maps CardPicker page/page_size/search to root offset/limit/search, include_confirmed=true, mapping roots to `{id,name: name + " (" + id + ")",type:"Organization",parent_id:null}`. Set `pageSize={25}` and pass the source ID through `excludeIds`; verify offset 25. The root PATCH returns no body: never read `.enabled` from its result.
 
 - [ ] Write failing interaction tests for confirmed rows and revoke/cancel/replace; parent observes the focused red run before runtime changes.
 - [ ] Implement confirmation dialogs and root CardPicker. Preserve existing global-switch concurrency guards; invalidate stale reads after mutations, refresh all mounted controls and clamp an empty final page.

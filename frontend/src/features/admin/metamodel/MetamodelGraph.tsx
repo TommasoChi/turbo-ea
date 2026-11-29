@@ -693,6 +693,7 @@ const MetamodelGraph = memo(function MetamodelGraph({ types, relationTypes, onNo
             // biome-ignore lint/a11y/useSemanticElements: an SVG group cannot be a native button, so role="button" with a key handler is the only form
             <g
               key={t.key}
+              data-testid={`metamodel-type-${t.key}`}
               style={{ cursor: "pointer" }}
               role="button"
               tabIndex={0}

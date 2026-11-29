@@ -44,7 +44,6 @@ const searchRoots: CardSearchSource = async (params) => {
       name: `${root.name} (${root.id})`,
       type: "Organization",
       parent_id: null,
-      alias: null,
     })),
     total: response.total,
   };
