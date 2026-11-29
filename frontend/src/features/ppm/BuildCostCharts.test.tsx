@@ -287,6 +287,20 @@ describe("BuildCostCharts", () => {
     expect(screen.getByText(caption)).toBeInTheDocument();
   });
 
+  it("the invoiced caption follows the totals prop, not a recount of the rows", () => {
+    const rows = [cost(10, ALPHA)];
+    render(
+      <BuildCostCharts
+        rows={rows}
+        initiatives={INITIATIVES}
+        totals={{ ...buildCostTotals(rows, INITIATIVES), cost: 300, invoiced: 100 }}
+        grouped={false}
+        startMonth={1}
+      />,
+    );
+    expect(screen.getByText("33% invoiced")).toBeInTheDocument();
+  });
+
   it.each([-20, 0])("cost vs invoiced shows the message when the net cost is %s", (amount) => {
     renderCharts([cost(amount, ALPHA), row({ kind: "invoice", amount: 10 })]);
     expect(screen.getByText(/no net cost/i)).toBeInTheDocument();

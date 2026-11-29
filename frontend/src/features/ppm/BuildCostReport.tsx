@@ -7,6 +7,7 @@ import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import CardScopeFilter from "@/components/CardScopeFilter";
 import FiscalYearTimeTravel from "@/components/FiscalYearTimeTravel";
@@ -51,6 +52,7 @@ export default function BuildCostReport() {
   const typeLabel = useTypeLabel();
   const { fmt } = useCurrency();
   const saved = useSavedReport("build-cost");
+  const hasSavedReportId = useSearchParams()[0].has("saved_report_id");
   const { chartRef, thumbnail, captureAndSave } = useThumbnailCapture(() =>
     saved.setSaveDialogOpen(true),
   );
@@ -114,7 +116,8 @@ export default function BuildCostReport() {
 
   useEffect(() => {
     const cfg = saved.consumeConfig();
-    setRestored(true);
+    // A linked report that has not arrived yet answers null too; a failed fetch must not hold forever.
+    if (cfg || !hasSavedReportId || saved.loadFailed) setRestored(true);
     if (!cfg) return;
     if (typeof cfg.groupBy === "string") setGroupBy(cfg.groupBy);
     if (typeof cfg.fiscalYear === "number") setPendingYear(cfg.fiscalYear);
@@ -123,7 +126,7 @@ export default function BuildCostReport() {
     if (typeof cfg.filtersCollapsed === "boolean") setFiltersCollapsed(cfg.filtersCollapsed);
     if (Array.isArray(cfg.scopeIds))
       restoreScope(cfg.scopeIds.filter((v): v is string => typeof v === "string"));
-  }, [saved.loadedConfig, restoreScope]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [saved.loadedConfig, saved.loadFailed, restoreScope]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const getConfig = () => ({
     view: "chart",
@@ -161,7 +164,10 @@ export default function BuildCostReport() {
 
   const scoped = useMemo(() => (data ? inScope(data, scope.closure) : null), [data, scope.closure]);
 
-  const totals = useMemo(() => (scoped ? buildCostTotals(scoped.rows, scoped.initiatives) : null), [scoped]);
+  const totals = useMemo(
+    () => (scoped ? buildCostTotals(scoped.rows, scoped.initiatives) : null),
+    [scoped],
+  );
 
   const printParams = [
     ...(data
@@ -256,6 +262,7 @@ export default function BuildCostReport() {
       hasTableToggle={false}
       chartRef={chartRef}
       onSaveReport={captureAndSave}
+      saveDisabled={scope.loading}
       savedReportName={saved.savedReportName ?? undefined}
       onResetSavedReport={saved.resetSavedReport}
       onReset={handleReset}
@@ -338,7 +345,12 @@ export default function BuildCostReport() {
       {scope.loading && data && !failed && (
         <Button onClick={scope.clear}>{t("common:cardScope.clearAll")}</Button>
       )}
-      {body}
+      <Box
+        aria-busy={scope.loading}
+        sx={(theme) => ({ opacity: scope.loading ? theme.palette.action.disabledOpacity : 1 })}
+      >
+        {body}
+      </Box>
       <SaveReportDialog
         open={saved.saveDialogOpen}
         onClose={() => saved.setSaveDialogOpen(false)}

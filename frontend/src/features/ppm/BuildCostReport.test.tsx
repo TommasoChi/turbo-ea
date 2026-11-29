@@ -483,6 +483,43 @@ describe("BuildCostReport", () => {
     expect(reportCalls().every((qs) => !qs.has("group_by"))).toBe(true);
   });
 
+  it("a report opened from a link loads once, with its own Group by", async () => {
+    mockApi.on("get", "/saved-reports/sr1", {
+      id: "sr1",
+      name: "Linked",
+      config: { view: "chart", groupBy: "Organization", scopeIds: [], cardFilters: EMPTY_CARD_FILTERS },
+    });
+    renderWithProviders(<BuildCostReport />, { route: "/?saved_report_id=sr1" });
+
+    await screen.findByTestId("tiles");
+    await new Promise((r) => setTimeout(r, 20));
+
+    expect(reportCalls()).toHaveLength(1);
+    expect(reportCalls()[0].get("group_by")).toBe("Organization");
+  });
+
+  it("a report link whose fetch fails still loads the default report", async () => {
+    mockApi.fail("get", "/saved-reports/sr1");
+    renderWithProviders(<BuildCostReport />, { route: "/?saved_report_id=sr1" });
+
+    await screen.findByTestId("tiles");
+    expect(reportCalls()).toHaveLength(1);
+    expect(reportCalls()[0].has("group_by")).toBe(false);
+  });
+
+  it("marks the body busy, and cannot be saved, while the scope closure loads", async () => {
+    const { user } = renderWithProviders(<BuildCostReport />);
+    const charts = await screen.findByTestId("charts");
+    expect(charts.closest("[aria-busy]")).toHaveAttribute("aria-busy", "false");
+    expect(screen.getByRole("button", { name: "Save report" })).toBeEnabled();
+    mockApi.on("get", /^\/reports\/ppm\/initiative-scope\?/, () => new Promise(() => {}));
+
+    await user.click(screen.getByTestId("scope"));
+
+    await waitFor(() => expect(charts.closest("[aria-busy]")).toHaveAttribute("aria-busy", "true"));
+    expect(screen.getByRole("button", { name: "Save report" })).toBeDisabled();
+  });
+
   it("accepts a saved fiscal year the report lists in years, however old", async () => {
     arrange({ years: [CURRENT - 6, CURRENT - 5, CURRENT, CURRENT + 1] });
     store({ fiscalYear: CURRENT - 6 });
@@ -505,7 +542,7 @@ describe("BuildCostReport", () => {
   it.each([
     ["current − 5", CURRENT - 5],
     ["current + 1", CURRENT + 1],
-  ])("a saved fiscal year at %s is inside the window and is requested", async (_label, year) => {
+  ])("a saved fiscal year at %s is listed in years and is requested", async (_label, year) => {
     store({ fiscalYear: year });
     renderWithProviders(<BuildCostReport />);
 
