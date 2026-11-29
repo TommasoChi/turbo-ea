@@ -85,7 +85,7 @@ The overview shows a summary of the initiative's health and financials, in one c
 - **Timeline** — Planned and actual dates and two tracks on the same quarterly scale, with the **Completion** ring next to the dates
 - **Health Summary** — The report date, the schedule, cost and scope indicators and three texts (summary, accomplishments, next steps) from the latest status report, subject to visibility permissions. **Manage** opens the status report editor for a new report
 - **Risk Management** — The active risks (open and mitigating): tiles, a donut by score band whose legend you click to hide or show a band, a chart by status and a compact heat map. **Manage** opens the **Manage** popup on its **Risks** tab
-- **Financials** — Budget vs. actual for Total, CapEx and OpEx, with variance; shown to readers who may see costs
+- **Financials** — Budget vs. cost for Total, CapEx and OpEx, with the variance (cost minus budget: green below budget, amber above); shown to readers who may see costs
 
 The **Manage** buttons need the PML manage permission and edit rights on the card. The back arrow of the page, in the header and on a phone, returns to the **Portfolio** tab.
 
@@ -130,20 +130,36 @@ When an initiative has no budget lines or no Cost Items of its own, the correspo
 
 Budget and cost totals automatically roll up to the Initiative card's `costBudget` and `costActual` attributes. When PML cost lines exist, these card fields are marked as auto-computed and become read-only in the card detail view.
 
-#### Spend Over Time
+#### Totals
 
-Above the budget and cost tables, three charts plot how spend has accumulated month by month:
+A strip at the top of the tab sums up the initiative's money over its whole life:
 
-- **Cumulative spend by category** — cumulative CapEx and OpEx for the selected fiscal year, with dotted horizontal lines marking the CapEx and OpEx budget for that year
-- **Cumulative total spend** — the same fiscal year with both categories combined, against a dotted total-budget line
-- **Project to date** — cumulative CapEx and OpEx across every month of the project, against the total budget for all fiscal years
+- **Total Budget** and **Total Cost** — the amounts recorded in Planned Budget and Cost Items. Click **Total Budget** to see Budget, Cost and Variance split by **CapEx** and **OpEx**.
+- **Variance** — cost minus budget, with its percentage of the budget. It is green while cost is below budget and amber above it. The Overview and the Initiative Report show the same figure.
+- **Total Invoiced** and **Remaining to Invoice** — what has been invoiced, and the cost not invoiced yet, each as a percentage of Total Cost. They count every Cost Item, including the Costs without a budget, so they can be higher than the Planned Budget footer.
 
-The fiscal-year selector applies to the first two charts and offers the current year, any other year with data, and **All fiscal years**. Your fiscal-year and expand/collapse choices are remembered between visits.
+A second row gives an **earned value estimate**, built from the initiative's Completion (its work packages) and the totals above. Each tile has an **(i)** with the formula and a worked example from the initiative's own figures:
 
-Two things to be aware of when reading the charts:
+- **EV** (earned value) = Completion × Budget
+- **CPI** (cost performance) = EV ÷ Cost. Below 1 the spending is ahead of the work done; above 1 it is behind.
+- **EAC** (estimate at completion) = Budget ÷ CPI
+- **Variance at completion** = EAC − Budget. Positive means an expected overrun (amber), negative an expected saving (green). It has the same sign as Variance; classic earned value management writes it the other way round.
 
-- Lines stop at the current month rather than running flat to the end of the year, so an unfinished year is not mistaken for one where spending has stopped
-- Cost lines with no date cannot be placed on a timeline and are left out. A note below the charts reports how many were excluded, so the chart totals can be reconciled with the summary bar
+These are estimates: Completion is not an accounting value, and they use lifetime totals, so they do not follow the fiscal year. With no work packages, no cost or no budget the tiles show **n/a**.
+
+#### Cost by Provider
+
+Under the strip, three charts show where the money goes:
+
+- **Where does the cost go, by parent Provider** — a donut of Total Cost by the budget line's Provider. The six largest have their own slice, the rest are grouped as **Other**; the centre shows the total of the visible slices.
+- **Which Providers receive the money** — bars of Total Cost by the Provider of each Cost Item (the child Provider when one is selected), coloured like their parent Provider in the donut. The ten largest have their own bar.
+- **Are we invoiced as we spend?** — a **Cost** bar and an **Invoiced** bar, each stacked by Provider, against a dashed line at the Total Budget. An invoice counts for its Cost Item's Provider.
+
+Click a legend entry to hide or show that Provider; the totals follow what is shown. A cost with no Provider is shown as **Unspecified**, and a Provider you are not allowed to see as **Provider not visible**, without its name, so the charts still add up to Total Cost. A Provider whose net cost is zero or negative (for example after a credit note) is listed under the chart instead of drawn. When no Provider is configured for budgets, the first two charts are replaced by a note.
+
+When the initiative has no Cost Items of its own and its cost comes from the initiatives beneath it, Total Invoiced and the three charts use their invoices and Providers too.
+
+The strip and the charts also appear in the **Manage** popup that the card page opens on the costs.
 
 ### Risk Management Tab
 
@@ -294,9 +310,9 @@ The **Report** button in the initiative's header, next to the subtype chip (an i
 
 | Section | What it shows |
 |---------|---------------|
-| **Overview** | Tiles for **Total Budget**, **Total Actual**, **Variance** and **Completion**; the **Health Summary** with the three ratings of the latest status report in colour and in words, its report date and texts; the **Financials** bars for Total, CapEx and OpEx; the **Timeline** card with the visible planned and actual dates, subtype and initiative status; and the description. Figures taken from the initiatives beneath are marked, with a note explaining them |
+| **Overview** | Tiles for **Total Budget**, **Total Cost**, **Variance** (cost minus budget) and **Completion**; the **Health Summary** with the three ratings of the latest status report in colour and in words, its report date and texts; the **Financials** bars for Total, CapEx and OpEx; the **Timeline** card with the visible planned and actual dates, subtype and initiative status; and the description. Figures taken from the initiatives beneath are marked, with a note explaining them |
 | **Status Reports** | The latest report in full, with its ratings, then the earlier reports in a table of date, reporter and health ratings |
-| **Budget & Costs** | Tiles for the total budget, actual and variance and for CapEx and OpEx spent against their budget; the **Spend over time** charts for the fiscal year named in their chip and for the whole project; then the expanded **Planned Budget → Cost Items → Actual Invoiced** hierarchy with fiscal-year subtotals |
+| **Budget & Costs** | The same totals strip as the tab (Total Budget, Total Cost, Variance, Total Invoiced, Remaining to Invoice and the earned value estimate) with the CapEx / OpEx table under it, and the three **Cost by Provider** charts with every legend entry shown; then the expanded **Planned Budget → Cost Items → Actual Invoiced** hierarchy with fiscal-year subtotals |
 | **Risk Management** | Tiles for **Total Risks**, **Open** and **High Risks**; the **Risk heat map** of probability against impact, each cell coloured by score band and showing how many risks it holds, beside a **By status** count; then every risk with its score (and probability × impact), status, owner, full description and full mitigation, highest score first |
 | **Tasks & Schedule** | A table of work packages, each with its tasks beneath it, then the tasks with no work package, alongside a timeline on a quarter scale: a bar for each work package filled to its completion, a bar for each task in its status colour, a diamond for a milestone (as on the Gantt chart), a dot for an item with only one date, and a line for today when it falls inside the range. Each row also shows its progress or status and its priority, and a legend explains the marks |
 
