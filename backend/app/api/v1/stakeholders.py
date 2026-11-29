@@ -361,14 +361,17 @@ async def bulk_stakeholders(
                 select(Stakeholder.card_id).where(Stakeholder.id.in_(assignment_ids.values()))
             )
         )
+    card_type_by_id: dict[uuid.UUID, str] = {}
+    if card_ids:
+        rows = await db.execute(select(Card.id, Card.type).where(Card.id.in_(card_ids)))
+        card_type_by_id = {row[0]: row[1] for row in rows.all()}
     authorized_cards: set[uuid.UUID] = set()
     authorization_errors: dict[uuid.UUID, HTTPException] = {}
-    for candidate_id in sorted(card_ids):
+    for candidate_id in sorted(card_type_by_id):
         try:
             await stakeholder_service.authorize_stakeholder_card(db, user, candidate_id)
         except HTTPException as exc:
-            candidate_type = await db.scalar(select(Card.type).where(Card.id == candidate_id))
-            if candidate_type == "Organization" and exc.status_code == 403:
+            if card_type_by_id[candidate_id] == "Organization" and exc.status_code == 403:
                 raise
             authorization_errors[candidate_id] = exc
         else:
@@ -416,9 +419,8 @@ async def bulk_stakeholders(
             )
             user_ids.add(row.user_id)
 
-    card_type_by_id: dict[uuid.UUID, str] = {}
-    if card_ids:
-        rows = await db.execute(select(Card.id, Card.type).where(Card.id.in_(card_ids)))
+    if card_type_by_id:
+        rows = await db.execute(select(Card.id, Card.type).where(Card.id.in_(card_type_by_id)))
         card_type_by_id = {row[0]: row[1] for row in rows.all()}
 
     for card_uuid, type_key in card_type_by_id.items():

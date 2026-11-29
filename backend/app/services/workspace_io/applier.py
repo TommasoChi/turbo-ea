@@ -706,6 +706,21 @@ async def _run(
     def _wanted(sheet: str) -> bool:
         return sheets is None or sheet in sheets
 
+    finalize_cards = sheets is None or bool(
+        sheets
+        & {
+            schema.SHEET_CARDS,
+            schema.SHEET_CARD_TAGS,
+            schema.SHEET_RELATIONS,
+            schema.SHEET_CALCULATIONS,
+            "CardCosts",
+        }
+    )
+    lock_imported_users = (
+        finalize_cards and _wanted("Stakeholders") and bool(bundle.rows("Stakeholders"))
+    )
+    locked_user_map: dict[str, uuid.UUID] | None = None
+
     # Source-instance id → target id for every card, relation and tag the core
     # passes create or match, so the entity sections can translate the ids
     # their blobs hold (#1246).
@@ -766,6 +781,12 @@ async def _run(
         for sheet, applier in sections:
             if not _wanted(sheet):
                 continue
+            if (
+                lock_imported_users
+                and locked_user_map is None
+                and sheet in {schema.SHEET_CARDS, schema.SHEET_CARD_TAGS, schema.SHEET_RELATIONS}
+            ):
+                locked_user_map = await _lock_stakeholder_import_users(db, bundle)
             sr = SectionResult(sheet=sheet)
             result.sections.append(sr)
             if sheet == schema.SHEET_CARDS:
@@ -790,6 +811,8 @@ async def _run(
             ):
                 sr.conflict += 1
                 sr.errors.append(f"PML Timeline mapping: {timeline_conflict}")
+        if lock_imported_users and locked_user_map is None:
+            locked_user_map = await _lock_stakeholder_import_users(db, bundle)
         # The license catalogue also runs for a CardLicenses-only import: it is what drops the
         # cells whose metric or type exists nowhere.
         dropped_license_cells: list[str] = []
@@ -805,16 +828,6 @@ async def _run(
         # --- Generic entity sections (module + card-context tables) -----
         # Built after the cards pass so every card FK resolves. Cards never
         # preserve UUIDs; module rows do, so intra-module FKs copy verbatim.
-        finalize_cards = sheets is None or bool(
-            sheets
-            & {
-                schema.SHEET_CARDS,
-                schema.SHEET_CARD_TAGS,
-                schema.SHEET_RELATIONS,
-                schema.SHEET_CALCULATIONS,
-                "CardCosts",
-            }
-        )
         selective_stakeholders = (
             sheets is not None and not finalize_cards and "Stakeholders" in sheets
         )
@@ -849,6 +862,8 @@ async def _run(
         # nothing is loaded for a run that applies none of them.
         if needs_resolver or _wanted(SHEET_BOOKMARK_SHARES):
             ent_resolver, email_to_id = await _load_entity_context(db)
+            if locked_user_map is not None:
+                email_to_id = locked_user_map
         remap_ctx = None
         if wanted_entity_sections or (financial_keys & incoming_general.keys()):
             remap_ctx = await _load_remap_context(
@@ -1037,12 +1052,34 @@ async def _apply_legacy_decisions(
     await db.flush()
 
 
+async def _load_user_email_map(db: AsyncSession) -> dict[str, uuid.UUID]:
+    users = (await db.execute(select(User))).scalars().all()
+    return {u.email.lower(): u.id for u in users}
+
+
+async def _lock_stakeholder_import_users(
+    db: AsyncSession, bundle: WorkspaceBundle
+) -> dict[str, uuid.UUID]:
+    from app.services.stakeholder_service import lock_stakeholder_users
+
+    email_to_id = await _load_user_email_map(db)
+    user_ids = sorted(
+        {
+            email_to_id[str(email).lower()]
+            for row in bundle.rows("Stakeholders")
+            if (email := row.get("user_id__email")) and str(email).lower() in email_to_id
+        }
+    )
+    for start in range(0, len(user_ids), 500):
+        await lock_stakeholder_users(db, user_ids[start : start + 500])
+    return email_to_id
+
+
 async def _load_entity_context(db) -> tuple[CardResolver, dict[str, uuid.UUID]]:
     """The card resolver and email → user id map the entity sections share."""
     all_types = {str(k) for (k,) in (await db.execute(select(CardType.key))).all()}
     resolver = await CardResolver.load(db, all_types)
-    users = (await db.execute(select(User))).scalars().all()
-    return resolver, {u.email.lower(): u.id for u in users}
+    return resolver, await _load_user_email_map(db)
 
 
 def _card_end(

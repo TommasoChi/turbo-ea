@@ -1291,6 +1291,68 @@ class TestSelfObserve:
 
 
 class TestBulkStakeholders:
+    @pytest.mark.parametrize("dry_run", [False, True])
+    async def test_bulk_preloads_missing_cards_without_exposing_hidden_cards(
+        self, client, db, stakeholders_env, dry_run
+    ):
+        from sqlalchemy import event
+
+        from app.models.card_type import CardType
+
+        env = stakeholders_env
+        card_type = await db.scalar(select(CardType).where(CardType.key == "Application"))
+        card_type.role_permissions = {"viewer": {"inventory.view": False}}
+        await db.flush()
+        missing_ids = [uuid.uuid4() for _ in range(3)]
+        missing_lookups = []
+
+        def observe(connection, cursor, statement, parameters, context, executemany):
+            if "FROM cards" in statement and any(
+                str(card_id) in str(parameters) for card_id in missing_ids
+            ):
+                missing_lookups.append(statement)
+
+        bind = db.get_bind()
+        event.listen(bind, "before_cursor_execute", observe)
+        try:
+            response = await client.post(
+                "/api/v1/stakeholders/bulk",
+                json={
+                    "dry_run": dry_run,
+                    "operations": [
+                        {
+                            "card_id": str(card_id),
+                            "user_id": str(env["viewer"].id),
+                            "role": "observer",
+                        }
+                        for card_id in [env["card"].id, *missing_ids]
+                    ],
+                },
+                headers=auth_headers(env["viewer"]),
+            )
+        finally:
+            event.remove(bind, "before_cursor_execute", observe)
+
+        assert response.status_code == 200, response.text
+        assert response.json() == {
+            "results": [
+                {
+                    "row_index": index,
+                    "status": "error",
+                    "error": "Card not found",
+                    "error_code": None,
+                    "http_status": 404,
+                    "stakeholder_id": None,
+                }
+                for index in range(4)
+            ],
+            "added": 0,
+            "removed": 0,
+            "failed": 4,
+            "dry_run": dry_run,
+        }
+        assert len(missing_lookups) == 1
+
     async def test_bulk_add_by_id_and_email(self, client, db, stakeholders_env):
         """Ops may reference the user by user_id or (case-insensitive) email."""
         admin = stakeholders_env["admin"]

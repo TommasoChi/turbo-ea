@@ -185,14 +185,16 @@ async def test_selected_stakeholders_rescore_only_imported_assignments(db, card_
     assert not card_update_sql.bumped()
 
 
+@pytest.mark.parametrize("import_mode", ["selected", "mixed", "full"])
 async def test_selected_first_stakeholder_and_user_disable_keep_current_score(
-    test_engine, monkeypatch
+    test_engine, monkeypatch, import_mode
 ):
     from sqlalchemy import func
     from sqlalchemy.ext.asyncio import async_sessionmaker
 
     from app.api.v1 import users
     from app.models.audit_log import AuditLogEntry
+    from app.models.license_metric import LicenseMetric
     from app.models.stakeholder import Stakeholder
     from app.models.stakeholder_role_definition import StakeholderRoleDefinition
     from app.services import data_quality
@@ -202,6 +204,7 @@ async def test_selected_first_stakeholder_and_user_disable_keep_current_score(
     sessions = async_sessionmaker(test_engine, expire_on_commit=False)
     key = "SelectedHolderRace" + uuid.uuid4().hex[:10]
     async with sessions() as setup:
+        existing_metric_ids = set(await setup.scalars(select(LicenseMetric.id)))
         had_settings = await setup.get(AppSettings, "default") is not None
         created_admin_role = await setup.scalar(select(Role.id).where(Role.key == "admin")) is None
         if created_admin_role:
@@ -245,6 +248,7 @@ async def test_selected_first_stakeholder_and_user_disable_keep_current_score(
 
     scored, release_import = asyncio.Event(), asyncio.Event()
     real_rescore = data_quality.rescore_cards
+    real_calc = data_quality.calc_data_quality
 
     async def score_then_pause(db, card_ids, **kwargs):
         changed = await real_rescore(db, card_ids, **kwargs)
@@ -254,6 +258,15 @@ async def test_selected_first_stakeholder_and_user_disable_keep_current_score(
         return changed
 
     monkeypatch.setattr(data_quality, "rescore_cards", score_then_pause)
+
+    async def calc_then_pause(db, card):
+        result = await real_calc(db, card)
+        if db is assignment and card.id == card_id:
+            scored.set()
+            await release_import.wait()
+        return result
+
+    monkeypatch.setattr(data_quality, "calc_data_quality", calc_then_pause)
     batch_token = request_batch_id.set(None)
     try:
         async with sessions() as assignment, sessions() as account, sessions() as observer:
@@ -261,11 +274,22 @@ async def test_selected_first_stakeholder_and_user_disable_keep_current_score(
             account_actor = await account.get(User, actor_id)
             assignment_pid = await assignment.scalar(select(func.pg_backend_pid()))
             account_pid = await account.scalar(select(func.pg_backend_pid()))
-            task = asyncio.create_task(
-                apply_selected(
-                    assignment, incoming, assignment_actor, sheets={"Stakeholders"}, dry_run=False
+            import_call = (
+                apply_bundle(assignment, incoming, assignment_actor)
+                if import_mode == "full"
+                else apply_selected(
+                    assignment,
+                    incoming,
+                    assignment_actor,
+                    sheets=(
+                        {"Stakeholders", schema.SHEET_CARD_TAGS}
+                        if import_mode == "mixed"
+                        else {"Stakeholders"}
+                    ),
+                    dry_run=False,
                 )
             )
+            task = asyncio.create_task(import_call)
             account_task = None
             try:
                 await asyncio.wait_for(scored.wait(), timeout=10)
@@ -327,6 +351,13 @@ async def test_selected_first_stakeholder_and_user_disable_keep_current_score(
                 await cleanup.execute(delete(Role).where(Role.key == "admin"))
             if not had_settings:
                 await cleanup.execute(delete(AppSettings).where(AppSettings.id == "default"))
+            added_metric_ids = (
+                set(await cleanup.scalars(select(LicenseMetric.id))) - existing_metric_ids
+            )
+            if added_metric_ids:
+                await cleanup.execute(
+                    delete(LicenseMetric).where(LicenseMetric.id.in_(added_metric_ids))
+                )
             await cleanup.commit()
 
 
