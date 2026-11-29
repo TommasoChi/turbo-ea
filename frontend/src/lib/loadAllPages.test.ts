@@ -35,21 +35,25 @@ describe("loadAllPages", () => {
   it("fails when the total changes between pages", async () => {
     await expect(
       loadAllPages(pages(page(2, "a"), page(3, "b")), itemsOf, current),
-    ).rejects.toThrow();
+    ).rejects.toThrow("Incomplete pages");
   });
 
   it("fails on a repeated id", async () => {
     await expect(
       loadAllPages(pages(page(2, "a"), page(2, "a")), itemsOf, current),
-    ).rejects.toThrow();
+    ).rejects.toThrow("Overlapping pages");
   });
 
   it("fails on an empty page before the total is reached", async () => {
-    await expect(loadAllPages(pages(page(2, "a"), page(2)), itemsOf, current)).rejects.toThrow();
+    const fetchPage = vi.fn(async (n: number) => (n === 1 ? page(2, "a") : page(2)));
+    await expect(loadAllPages(fetchPage, itemsOf, current)).rejects.toThrow("Incomplete pages");
+    expect(fetchPage).toHaveBeenCalledTimes(2);
   });
 
   it("fails on more items than the total", async () => {
-    await expect(loadAllPages(pages(page(1, "a", "b")), itemsOf, current)).rejects.toThrow();
+    await expect(loadAllPages(pages(page(1, "a", "b")), itemsOf, current)).rejects.toThrow(
+      "Incomplete pages",
+    );
   });
 
   it("returns null and stops once the request is superseded", async () => {

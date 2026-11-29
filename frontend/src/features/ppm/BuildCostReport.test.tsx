@@ -2,7 +2,7 @@ import { screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_CARD_FILTERS } from "@/features/reports/cardFilters";
 import { mockApi } from "@/test/apiMock";
-import { makeCardType } from "@/test/fixtures/metamodel";
+import { makeCardType, makeField, makeSection } from "@/test/fixtures/metamodel";
 import { hookState, withMetamodel } from "@/test/hooks";
 import { renderWithProviders } from "@/test/render";
 import BuildCostReport from "./BuildCostReport";
@@ -10,6 +10,7 @@ import BuildCostReport from "./BuildCostReport";
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
 vi.mock("@/hooks/useMetamodel", () => import("@/test/hooks").then((m) => m.useMetamodelModule()));
 vi.mock("@/hooks/useCurrency", () => import("@/test/hooks").then((m) => m.useCurrencyModule()));
+vi.mock("html-to-image", () => ({ toPng: vi.fn().mockResolvedValue("data:image/png;base64,AA") }));
 vi.mock("./BuildCostTiles", () => ({
   default: ({ totals, initiatives }: { totals: unknown; initiatives: { id: string }[] }) => (
     <div data-testid="tiles" data-initiatives={initiatives.map((i) => i.id).join(",")}>
@@ -40,16 +41,31 @@ vi.mock("@/components/CardScopeFilter", () => ({
     types,
     onChange,
     searchSource,
+    labelAll,
+    labelCount,
+    dialogTitle,
+    helperText,
+    tooltip,
   }: {
     types: string;
     onChange: (ids: string[]) => void;
     searchSource: unknown;
+    labelAll: string;
+    labelCount: (count: number) => string;
+    dialogTitle: string;
+    helperText: string;
+    tooltip: string;
   }) => (
     <button
       type="button"
       data-testid="scope"
       data-types={types}
       data-source={typeof searchSource}
+      data-label-all={labelAll}
+      data-label-count={labelCount(2)}
+      data-dialog-title={dialogTitle}
+      data-helper={helperText}
+      data-tooltip={tooltip}
       onClick={() => onChange(["i1"])}
     >
       scope
@@ -65,6 +81,8 @@ vi.mock("@/features/reports/CardFilterSection", () => ({
     collapsed,
     disabledReason,
     tagGroups,
+    subtypeOptions,
+    fields,
   }: {
     label: string;
     onToggle: () => void;
@@ -72,10 +90,14 @@ vi.mock("@/features/reports/CardFilterSection", () => ({
     collapsed: boolean;
     disabledReason?: string;
     tagGroups: unknown[];
+    subtypeOptions: unknown[];
+    fields: unknown[];
   }) => (
     <div
       data-testid="filters"
       data-tag-groups={tagGroups.length}
+      data-subtype-options={subtypeOptions.length}
+      data-fields={fields.length}
       data-collapsed={String(collapsed)}
       data-reason={disabledReason}
     >
@@ -689,5 +711,342 @@ describe("BuildCostReport", () => {
     await screen.findByTestId("tiles");
 
     expect(container.querySelector(".MuiToggleButtonGroup-root")).toBeNull();
+  });
+
+  describe("survivor hardening", () => {
+    const settle = () => new Promise((r) => setTimeout(r, 20));
+    const pending = () => new Promise(() => {});
+    const twoGroups = () =>
+      mockApi.on("get", "/reports/ppm/group-options", [
+        { type_key: "Organization", type_label: "Organization" },
+        { type_key: "Vendor", type_label: "Vendor" },
+      ]);
+    const pickGroup = async (
+      user: ReturnType<typeof renderWithProviders>["user"],
+      name: string,
+    ) => {
+      await user.click(screen.getByRole("combobox", { name: "Group by" }));
+      await user.click(await screen.findByRole("option", { name }));
+    };
+
+    it("Save report opens the save dialog and Cancel closes it", async () => {
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("tiles");
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Save report" }));
+      expect(await screen.findByRole("dialog")).toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    });
+
+    it("titles the page and gives the toolbar its labels", async () => {
+      renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("tiles");
+
+      expect(screen.getByText("Build cost")).toBeInTheDocument();
+      const scope = screen.getByTestId("scope");
+      expect(scope).toHaveAttribute("data-label-all", "All cards");
+      expect(scope).toHaveAttribute("data-label-count", "2 cards");
+      expect(scope).toHaveAttribute("data-dialog-title", "Choose initiatives");
+      expect(scope.getAttribute("data-helper")).toMatch(/^Pick the initiatives to include/);
+      expect(scope).toHaveAttribute("data-tooltip", "Narrow the report to some initiatives");
+    });
+
+    it("Group by reads None until a group is picked, and offers nothing else while options load", async () => {
+      mockApi.on("get", "/reports/ppm/group-options", pending);
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("tiles");
+      const select = screen.getByRole("combobox", { name: "Group by" });
+      expect(select.parentElement?.querySelector("input")).toHaveValue("");
+
+      await user.click(select);
+
+      expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["None"]);
+    });
+
+    it("keeps a picked Group by once the options are known", async () => {
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("tiles");
+
+      await pickGroup(user, "Organization");
+      await waitFor(() => expect(reportCalls().at(-1)?.get("group_by")).toBe("Organization"));
+      await settle();
+
+      expect(screen.getByRole("combobox", { name: "Group by" })).toHaveTextContent("Organization");
+      expect(reportCalls().at(-1)?.get("group_by")).toBe("Organization");
+      expect(stored().groupBy).toBe("Organization");
+    });
+
+    it("labels the groups with the metamodel type label, in the menu and in the print header", async () => {
+      withMetamodel([
+        makeCardType({ key: "Initiative", label: "Initiative" }),
+        makeCardType({ key: "Organization", label: "Org (metamodel)" }),
+        makeCardType({ key: "Vendor", label: "Vendor (metamodel)" }),
+      ]);
+      twoGroups();
+      store({ groupBy: "Vendor" });
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("tiles");
+
+      const group = await screen.findByText("Group by:");
+      expect(group.parentElement).toHaveTextContent("Group by: Vendor (metamodel)");
+      await user.click(screen.getByRole("combobox", { name: "Group by" }));
+      expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual([
+        "None",
+        "Org (metamodel)",
+        "Vendor (metamodel)",
+      ]);
+    });
+
+    it("does not hold the report for the group options when no Group by was saved", async () => {
+      mockApi.on("get", "/reports/ppm/group-options", pending);
+      renderWithProviders(<BuildCostReport />);
+
+      expect(await screen.findByTestId("tiles")).toBeInTheDocument();
+      expect(reportCalls()).toHaveLength(1);
+    });
+
+    it("a saved config missing its optional keys keeps the defaults", async () => {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ view: "chart" }));
+      mockApi.on("get", "/reports/ppm/group-options", pending);
+      renderWithProviders(<BuildCostReport />);
+
+      expect(await screen.findByTestId("tiles")).toBeInTheDocument();
+      await settle();
+
+      expect(reportCalls()).toHaveLength(1);
+      expect(reportCalls()[0].has("card_filters")).toBe(false);
+      expect(screen.getByTestId("filters")).toHaveAttribute("data-collapsed", "true");
+      expect(mockApi.callsOf("get", "/reports/ppm/filter-data")).toHaveLength(0);
+      expect(totals().initiatives).toBe(2);
+      await waitFor(() => expect(stored().view).toBe("chart"));
+    });
+
+    it("restores only the string ids of a saved scope", async () => {
+      store({ scopeIds: ["i1", 7, null] });
+      mockApi.on("get", /^\/reports\/ppm\/initiative-scope\?/, pending);
+      renderWithProviders(<BuildCostReport />);
+      await waitFor(() => expect(reportCalls().length).toBeGreaterThan(0));
+      await settle();
+
+      expect(stored().scopeIds).toEqual(["i1"]);
+    });
+
+    it("stores the scope ids that still exist once the scope has loaded", async () => {
+      store({ scopeIds: ["i1", "gone"] });
+      renderWithProviders(<BuildCostReport />);
+
+      await waitFor(() => expect(totals().initiatives).toBe(1));
+      await waitFor(() => expect(stored().scopeIds).toEqual(["i1"]));
+    });
+
+    it("keeps the saved scope ids in storage when the scope failed to load", async () => {
+      store({ scopeIds: ["i1", "gone"] });
+      mockApi.fail("get", /^\/reports\/ppm\/initiative-scope\?/);
+      renderWithProviders(<BuildCostReport />);
+      await screen.findByRole("alert");
+      await settle();
+
+      expect(stored().scopeIds).toEqual(["i1", "gone"]);
+    });
+
+    it("Reset empties the card filters, folds the filter section and drops a year still waiting", async () => {
+      store({
+        filtersCollapsed: false,
+        scopeIds: [],
+        fiscalYear: 2024,
+        cardFilters: { ...EMPTY_CARD_FILTERS, subtypeFilters: ["project"] },
+      });
+      let release!: () => void;
+      const gate = new Promise<void>((r) => {
+        release = r;
+      });
+      mockApi.on("get", /^\/reports\/ppm\/build-cost\?/, async (path) => {
+        await gate;
+        return reportFor(path);
+      });
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await waitFor(() => expect(reportCalls()).toHaveLength(1));
+      expect(reportCalls()[0].has("card_filters")).toBe(true);
+      expect(screen.getByTestId("filters")).toHaveAttribute("data-collapsed", "false");
+
+      await user.click(screen.getByRole("button", { name: "Reset to defaults" }));
+      release();
+      await screen.findByTestId("tiles");
+      await settle();
+
+      expect(screen.getByTestId("filters")).toHaveAttribute("data-collapsed", "true");
+      expect(reportCalls().at(-1)?.has("card_filters")).toBe(false);
+      expect(reportCalls().every((qs) => !qs.has("fiscal_year"))).toBe(true);
+    });
+
+    it("stores the view and the filter fold with every change", async () => {
+      renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("tiles");
+
+      await waitFor(() => expect(stored()).toMatchObject({ view: "chart", filtersCollapsed: true }));
+    });
+
+    it("unfolds and folds the filter section on its toggle", async () => {
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("tiles");
+      const toggle = screen.getByRole("button", { name: /initiative filters/i });
+
+      await user.click(toggle);
+      await waitFor(() =>
+        expect(screen.getByTestId("filters")).toHaveAttribute("data-collapsed", "false"),
+      );
+      await user.click(toggle);
+
+      await waitFor(() =>
+        expect(screen.getByTestId("filters")).toHaveAttribute("data-collapsed", "true"),
+      );
+    });
+
+    it("names the filter section after the Initiative type and hands it that type's facets", async () => {
+      withMetamodel([
+        makeCardType({ key: "Application" }),
+        makeCardType({
+          key: "Initiative",
+          label: "Programme",
+          fields_schema: [makeSection({ fields: [makeField({ key: "flag", type: "boolean" })] })],
+        }),
+      ]);
+      renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("tiles");
+
+      expect(screen.getByRole("button", { name: "Programme Filters" })).toBeInTheDocument();
+      expect(screen.getByTestId("filters")).toHaveAttribute("data-fields", "1");
+      expect(screen.getByTestId("filters")).toHaveAttribute("data-subtype-options", "0");
+    });
+
+    it("calls the filter section Filters when the metamodel has no Initiative type", async () => {
+      withMetamodel([]);
+      renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("tiles");
+
+      expect(screen.getByRole("button", { name: "Filters" })).toBeInTheDocument();
+    });
+
+    it("prints the fiscal year only, when there is no scope and no grouping", async () => {
+      renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("tiles");
+
+      expect(await screen.findByText("Fiscal year:")).toBeInTheDocument();
+      expect(screen.queryByText("Scope:")).not.toBeInTheDocument();
+      expect(screen.queryByText("Group by:")).not.toBeInTheDocument();
+    });
+
+    it("lists no empty note line", async () => {
+      renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("tiles");
+
+      const only = screen.getByText(/parent initiatives count their own lines only/i);
+      expect(only.parentElement?.children).toHaveLength(1);
+    });
+
+    it("says the report could not be loaded when only the report fails", async () => {
+      mockApi.fail("get", /^\/reports\/ppm\/build-cost\?/);
+      renderWithProviders(<BuildCostReport />);
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "The Build cost report could not be loaded.",
+      );
+    });
+
+    it("a fiscal-year step back to the current year asks for no fiscal_year", async () => {
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("tiles");
+      await user.click(await screen.findByRole("button", { name: "Previous fiscal year" }));
+      await waitFor(() => expect(reportCalls().at(-1)?.get("fiscal_year")).toBe("2025"));
+
+      await user.click(await screen.findByRole("button", { name: "Next fiscal year" }));
+
+      await waitFor(() => expect(stored().fiscalYear).toBeNull());
+      await settle();
+      expect(reportCalls().at(-1)?.has("fiscal_year")).toBe(false);
+    });
+
+    it("shows a linked saved report's name in the banner", async () => {
+      mockApi.on("get", "/saved-reports/sr1", {
+        id: "sr1",
+        name: "Linked",
+        config: { view: "chart", scopeIds: [], cardFilters: EMPTY_CARD_FILTERS },
+      });
+      renderWithProviders(<BuildCostReport />, { route: "/?saved_report_id=sr1" });
+
+      expect(await screen.findByText("Linked")).toBeInTheDocument();
+    });
+
+    it("offers no Clear all while nothing is loading", async () => {
+      renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("tiles");
+
+      expect(screen.queryByRole("button", { name: "Clear all" })).not.toBeInTheDocument();
+    });
+
+    it("offers one Clear all over the report while the scope reloads, and it drops the scope", async () => {
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("tiles");
+      mockApi.on("get", /^\/reports\/ppm\/initiative-scope\?/, pending);
+      await user.click(screen.getByTestId("scope"));
+
+      await user.click(await screen.findByRole("button", { name: "Clear all" }));
+
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: "Clear all" })).not.toBeInTheDocument(),
+      );
+      expect(totals().initiatives).toBe(2);
+    });
+
+    it("shows no Clear all while the report, without any scope, is the only thing loading", async () => {
+      mockApi.on("get", /^\/reports\/ppm\/build-cost\?/, pending);
+      renderWithProviders(<BuildCostReport />);
+
+      expect(await screen.findByRole("progressbar")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Clear all" })).not.toBeInTheDocument();
+    });
+
+    it("offers a single Clear all when both the report and the scope are loading, and it keeps the spinner", async () => {
+      store({ scopeIds: ["i1"] });
+      mockApi.on("get", /^\/reports\/ppm\/initiative-scope\?/, pending);
+      mockApi.on("get", /^\/reports\/ppm\/build-cost\?/, pending);
+      const { user } = renderWithProviders(<BuildCostReport />);
+
+      await user.click(await screen.findByRole("button", { name: "Clear all" }));
+
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: "Clear all" })).not.toBeInTheDocument(),
+      );
+      expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    });
+
+    it("offers no Clear all next to the error while a scope still loads over earlier data", async () => {
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("tiles");
+      mockApi.on("get", /^\/reports\/ppm\/initiative-scope\?/, pending);
+      await user.click(screen.getByTestId("scope"));
+      await screen.findByRole("button", { name: "Clear all" });
+      mockApi.fail("get", /^\/reports\/ppm\/build-cost\?/);
+
+      await user.click(await screen.findByRole("button", { name: "Previous fiscal year" }));
+
+      expect(await screen.findByRole("alert")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "Clear all" })).not.toBeInTheDocument();
+    });
+
+    it("dims the report to the disabled opacity while the scope loads", async () => {
+      const { user } = renderWithProviders(<BuildCostReport />);
+      const charts = await screen.findByTestId("charts");
+      const busy = charts.closest("[aria-busy]") as HTMLElement;
+      expect(getComputedStyle(busy).opacity).toBe("1");
+      mockApi.on("get", /^\/reports\/ppm\/initiative-scope\?/, pending);
+
+      await user.click(screen.getByTestId("scope"));
+
+      await waitFor(() => expect(getComputedStyle(busy).opacity).toBe("0.38"));
+    });
   });
 });

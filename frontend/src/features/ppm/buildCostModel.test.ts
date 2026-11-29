@@ -9,6 +9,7 @@ import {
   perInitiative,
   providerColors,
   providerShares,
+  toCents,
   UNSPECIFIED,
   undatedTotal,
 } from "./buildCostModel";
@@ -301,6 +302,86 @@ describe("tie-breaks and fiscal start months", () => {
       12,
     );
     expect(out.cost).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3]);
+  });
+});
+
+describe("ordering and edge cases", () => {
+  it("toCents never returns a negative zero", () => {
+    expect(Object.is(toCents(-0.001), 0)).toBe(true);
+    expect(Object.is(toCents(-0), 0)).toBe(true);
+  });
+
+  it("inScope tolerates a response without an initiatives list", () => {
+    const out = inScope({ rows: [row({})] } as BuildCostResponse, null);
+    expect(out.allInitiatives).toEqual([]);
+    expect(out.initiatives).toEqual([]);
+  });
+
+  it("several cost lines without a Provider add up under Unspecified", () => {
+    const shares = providerShares([row({ amount: 10 }), row({ amount: 5 })], "effective");
+    expect(shares).toEqual([{ key: UNSPECIFIED, name: null, value: 15 }]);
+  });
+
+  it.each([
+    ["a first", ["a", "b", "c"]],
+    ["b first", ["b", "c", "a"]],
+    ["c first", ["c", "b", "a"]],
+  ])("equal values rank by key whatever the input order (%s)", (_, order) => {
+    const rows = order.map((id) => row(prov(id, 5)));
+    expect(providerShares(rows, "effective").map((s) => s.key)).toEqual(["a", "b", "c"]);
+    const bars = order.map((id) => row({ initiative_id: id, amount: 5 }));
+    expect(
+      perInitiative(bars, order.map((id) => ini(id)), false).map((b) => b.key),
+    ).toEqual(["a", "b", "c"]);
+  });
+
+  it("Other and Unspecified keep their grey however many Providers there are", () => {
+    const rows = [
+      ...Array.from({ length: 8 }, (_, i) => row(prov(`p${i}`, 100 - i))),
+      row({ amount: 3 }),
+    ];
+    const colors = providerColors(rows, {
+      categorical: ["c0", "c1", "c2"],
+      other: "grey-o",
+      unspecified: "grey-u",
+    });
+    expect(colors[OTHER]).toBe("grey-o");
+    expect(colors[UNSPECIFIED]).toBe("grey-u");
+    expect(colors.p0).toBe("c0");
+    expect(colors.p1).toBe("c1");
+  });
+
+  it("only cost lines with a Provider rank the colours", () => {
+    const rows = [
+      row(prov("a", 10)),
+      row(prov("b", 20)),
+      row({ kind: "invoice", ...prov("a", 1000) }),
+      row({ kind: "budget", ...prov("a", 1000), date: null }),
+    ];
+    const colors = providerColors(rows, { categorical: ["c0", "c1"], other: "o", unspecified: "u" });
+    expect(colors.b).toBe("c0");
+    expect(colors.a).toBe("c1");
+  });
+
+  it("a row of an initiative that is not listed is ignored", () => {
+    const rows = [
+      row({ initiative_id: "i1", amount: 5 }),
+      row({ initiative_id: "ghost", amount: 99 }),
+    ];
+    expect(perInitiative(rows, [ini("i1")], false)).toEqual([
+      { key: "i1", name: "Name i1", budget: 0, cost: 5, invoiced: 0 },
+    ]);
+  });
+
+  it("the Other group carries the invoiced amount of the groups left out", () => {
+    const inis = Array.from({ length: 12 }, (_, i) => ini(`i${i}`, { group_id: `g${i}` }));
+    const rows = inis.flatMap((x, i) => [
+      row({ initiative_id: x.id, kind: "cost", amount: 100 - i }),
+      row({ initiative_id: x.id, kind: "budget", amount: 10, date: null }),
+      row({ initiative_id: x.id, kind: "invoice", amount: 1 }),
+    ]);
+    const other = perInitiative(rows, inis, true)[10];
+    expect(other).toEqual({ key: OTHER, name: null, budget: 20, cost: 179, invoiced: 2 });
   });
 });
 

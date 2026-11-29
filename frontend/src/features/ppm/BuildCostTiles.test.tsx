@@ -42,6 +42,22 @@ describe("BuildCostTiles", () => {
     expect(screen.getByText("3")).toBeInTheDocument();
   });
 
+  it("every tile says what it counts and lays out as a wrapping row", () => {
+    const { container } = render(<BuildCostTiles totals={TOTALS} initiatives={[]} />);
+    for (const meaning of [
+      "In the report",
+      "Budget lines of the year",
+      "Actual cost of the cost lines",
+      "Invoices dated in the year",
+      "budget − cost",
+      "cost − invoiced, never below 0",
+    ]) {
+      expect(screen.getByText(meaning)).toBeInTheDocument();
+    }
+    const style = getComputedStyle(container.firstElementChild as Element);
+    expect([style.display, style.flexWrap, style.gap]).toEqual(["flex", "wrap", "16px"]);
+  });
+
   it("budget used reads n/a without budget", () => {
     render(<BuildCostTiles totals={{ ...TOTALS, budget: 0, budgetUsed: null }} initiatives={[]} />);
     const used = screen.getByText("Budget used").closest(".MuiPaper-root") as HTMLElement;
@@ -180,6 +196,59 @@ describe("BuildCostTiles", () => {
         expect(button).toHaveAttribute("data-capture-ignore");
         const cls = Array.from(button.classList).find((c) => c.startsWith("css-"));
         expect(css).toMatch(new RegExp(String.raw`@media print \{[^}]*\.${cls}[^}]*display: none`));
+      }
+    });
+
+    it("recomputes the row when the initiatives change", () => {
+      const { rerender } = renderEv([init("a", 50, 100, 100)]);
+      expect(within(tile("CPI (estimate)")).getByText("0.50")).toBeInTheDocument();
+      rerender(<BuildCostTiles totals={TOTALS} initiatives={[init("a", 100, 100, 100)]} />);
+      expect(within(tile("CPI (estimate)")).getByText("1.00")).toBeInTheDocument();
+    });
+
+    it("names each (i) button after its tile and marks it for capture", () => {
+      renderEv([init("a", 50, 100, 60)]);
+      for (const label of ["CPI (estimate)", "EAC (estimate)", "Variance at completion (estimate)"]) {
+        const button = within(tile(label)).getByRole("button", { name: label });
+        expect(button).toHaveAttribute("aria-haspopup", "dialog");
+        expect(button).toHaveAttribute("data-capture-ignore", "");
+        expect(getComputedStyle(button).verticalAlign).toBe("baseline");
+      }
+    });
+
+    it("draws each earned value tile with its icon and tinted figure", () => {
+      renderEv([init("a", 50, 100, 100)]);
+      expect(within(tile("CPI (estimate)")).getByText("speed")).toBeInTheDocument();
+      expect(within(tile("EAC (estimate)")).getByText("trending_up")).toBeInTheDocument();
+      expect(within(tile("Variance at completion (estimate)")).getByText("difference")).toBeInTheDocument();
+      const figure = within(tile("CPI (estimate)")).getByText("0.50");
+      expect(getComputedStyle(figure).color).toBe("rgb(237, 108, 2)");
+    });
+
+    it("lays the earned value row out as a full-width wrapping row", () => {
+      renderEv([init("a", 50, 100, 60)]);
+      const row = tile("CPI (estimate)").parentElement as HTMLElement;
+      const style = getComputedStyle(row);
+      expect([style.display, style.flexBasis, style.flexWrap, style.gap]).toEqual([
+        "flex",
+        "100%",
+        "wrap",
+        "16px",
+      ]);
+      const note = screen.getByText(/does not follow the fiscal year/);
+      expect(note).toHaveClass("MuiTypography-caption");
+      expect(getComputedStyle(note).flexBasis).toBe("100%");
+      expect(getComputedStyle(note).color).toBe("rgba(0, 0, 0, 0.6)");
+    });
+
+    it("the (i) popover is padded, capped in width and spaces its paragraphs", async () => {
+      renderEv([init("a", 50, 100, 60), init("b", null, 100, 100)]);
+      await userEvent.setup().click(within(tile("EAC (estimate)")).getByRole("button"));
+      const dialog = await screen.findByRole("dialog", { name: "EAC (estimate)" });
+      expect(getComputedStyle(dialog).padding).toBe("16px");
+      expect(getComputedStyle(dialog).maxWidth).toBe("420px");
+      for (const text of [/EAC = budget/, /^Example:/, /1 initiative left out/]) {
+        expect(getComputedStyle(within(dialog).getByText(text)).marginBottom).toBe("8px");
       }
     });
 

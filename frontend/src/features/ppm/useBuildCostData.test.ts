@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/api/client";
 import type { BuildCostResponse, BuildCostRow } from "@/types";
@@ -194,5 +194,56 @@ describe("useBuildCostData", () => {
     result.current.retry();
     await waitFor(() => expect(result.current.data?.rows).toHaveLength(1));
     expect(result.current.error).toBe(false);
+  });
+
+  it("while held it sends nothing and stays loading without an error", async () => {
+    const { result } = renderHook(() => useBuildCostData({ ...params, hold: true }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(get).not.toHaveBeenCalled();
+    expect(result.current.loading).toBe(true);
+    expect(result.current.error).toBe(false);
+    expect(result.current.data).toBeNull();
+  });
+
+  it("passes the abort signal to every page request", async () => {
+    get.mockResolvedValueOnce(page(1, ["a"], 1) as never);
+    renderHook(() => useBuildCostData(params));
+    await waitFor(() => expect(get).toHaveBeenCalled());
+    const options = get.mock.calls[0][1] as { signal: AbortSignal };
+    expect(options.signal).toBeInstanceOf(AbortSignal);
+  });
+
+  it("does not flag an error for a superseded request that fails late", async () => {
+    let rejectOld!: (e: Error) => void;
+    get
+      .mockImplementationOnce(() => new Promise((_, reject) => (rejectOld = reject)) as never)
+      .mockResolvedValueOnce(page(1, ["new"], 1) as never);
+    const { result, rerender } = renderHook((p) => useBuildCostData(p), { initialProps: params });
+    await waitFor(() => expect(rejectOld).toBeDefined());
+    rerender({ ...params, fiscalYear: 2027 });
+    await waitFor(() => expect(result.current.data?.rows.map((r) => r.id)).toEqual(["new"]));
+
+    await act(async () => {
+      rejectOld(new Error("late"));
+      await new Promise((r) => setTimeout(r, 0));
+    });
+
+    expect(result.current.error).toBe(false);
+    expect(result.current.data?.rows.map((r) => r.id)).toEqual(["new"]);
+  });
+
+  it("retry sends a fresh request and clears the error while it loads", async () => {
+    get.mockRejectedValueOnce(new Error("boom"));
+    const { result } = renderHook(() => useBuildCostData(params));
+    await waitFor(() => expect(result.current.error).toBe(true));
+    expect(get).toHaveBeenCalledTimes(1);
+    get.mockResolvedValueOnce(page(1, ["a"], 1) as never);
+
+    act(() => result.current.retry());
+    await waitFor(() => expect(result.current.data).not.toBeNull());
+
+    expect(get).toHaveBeenCalledTimes(2);
+    act(() => result.current.retry());
+    await waitFor(() => expect(get).toHaveBeenCalledTimes(3));
   });
 });

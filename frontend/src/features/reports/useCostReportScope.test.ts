@@ -81,7 +81,7 @@ describe("useCostReportScope", () => {
     await waitFor(() =>
       expect(api.get).toHaveBeenCalledWith(
         "/reports/ppm/initiative-scope?type=Initiative&page=1&page_size=1000",
-        expect.anything(),
+        { signal: expect.any(AbortSignal) },
       ),
     );
     expect(api.get).toHaveBeenCalledTimes(1);

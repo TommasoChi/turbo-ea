@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { BuildCostInitiative, BuildCostRow } from "@/types";
 
 interface ChartProps {
+  style?: Record<string, unknown>;
   option: any;
   labelledBy?: string;
   onLegendSelectChanged?: (p: { name: string; selected: Record<string, boolean> }) => void;
@@ -365,5 +366,207 @@ describe("BuildCostCharts", () => {
     const { xAxis, yAxis } = chartTitled(TITLES.providers).option;
     expect(xAxis.inverse).toBe(false);
     expect(yAxis.position).toBe("left");
+  });
+
+  describe("option contents", () => {
+    const allCss = () =>
+      Array.from(document.styleSheets)
+        .flatMap((sheet) => Array.from(sheet.cssRules))
+        .map((r) => r.cssText)
+        .join("\n");
+    const paperOf = (title: string) =>
+      screen.getByText(title).closest(".MuiPaper-root") as HTMLElement;
+
+    it("the donut draws a centred total and a pie ring with no slice labels", () => {
+      renderCharts();
+      const { title, series } = chartTitled(TITLES.parent).option;
+      expect(title).toMatchObject({ left: "center", top: "38%" });
+      expect(title.textStyle.fontSize).toBe(22);
+      expect(title.textStyle.color).toBeTruthy();
+      expect(title.textStyle.fontFamily).toBeTruthy();
+      expect(series[0]).toMatchObject({
+        type: "pie",
+        radius: ["50%", "72%"],
+        center: ["50%", "45%"],
+        label: { show: false },
+      });
+    });
+
+    it("the donut tooltips are per item and print marker, label and amount", () => {
+      renderCharts();
+      const parent = chartTitled(TITLES.parent).option.tooltip;
+      const providers = chartTitled(TITLES.providers).option.tooltip;
+      expect(parent.trigger).toBe("item");
+      expect(providers.trigger).toBe("item");
+      expect(parent.formatter({ name: "a", value: 100, marker: "M" })).toBe("M Alpha: $100");
+      expect(parent.formatter({ name: "unknown", value: 5 })).toBe(" unknown: $5");
+      expect(parent.formatter({ value: 5, marker: "M" })).toBe("M : $5");
+      expect(providers.formatter({ seriesName: "b", value: 50, marker: "M" })).toBe("M Beta: $50");
+      expect(providers.formatter({ value: 5 })).toBe(" : $5");
+    });
+
+    it("the Provider bars sit on a category x axis and a value y axis with money labels", () => {
+      renderCharts();
+      const { xAxis, yAxis } = chartTitled(TITLES.providers).option;
+      expect(xAxis.type).toBe("category");
+      expect(xAxis.data).toEqual(["Alpha", "Beta"]);
+      expect(yAxis.type).toBe("value");
+      expect(yAxis.axisLabel.formatter(5)).toBe("$5");
+    });
+
+    it("each Provider bar carries its value on its own row and nothing elsewhere", () => {
+      renderCharts();
+      const series = chartTitled(TITLES.providers).option.series;
+      expect(series.map((s: any) => [s.type, s.stack, s.barMaxWidth])).toEqual([
+        ["bar", "providers", 40],
+        ["bar", "providers", 40],
+      ]);
+      expect(series[0].data).toEqual([100, null]);
+      expect(series[1].data).toEqual([null, 50]);
+    });
+
+    it("the per-initiative chart is an axis tooltip with a shadow pointer and a legend", () => {
+      renderCharts();
+      const option = chartTitled(TITLES.perInitiative).option;
+      expect(option.tooltip.trigger).toBe("axis");
+      expect(option.tooltip.axisPointer).toEqual({ type: "shadow" });
+      expect(option.legend.data).toEqual(["Budget", "Cost", "Invoiced"]);
+      expect(option.xAxis.type).toBe("category");
+      expect(option.yAxis.type).toBe("value");
+      expect(option.yAxis.axisLabel.formatter(7)).toBe("$7");
+    });
+
+    it("the per-initiative series carry the budget, cost and invoiced figures", () => {
+      const rows = [
+        row({ kind: "budget", amount: 200, date: null }),
+        cost(100, ALPHA),
+        row({ kind: "invoice", amount: 40 }),
+      ];
+      renderCharts(rows);
+      const series = chartTitled(TITLES.perInitiative).option.series;
+      expect(series.map((s: any) => [s.name, s.type, s.data])).toEqual([
+        ["Budget", "scatter", [200]],
+        ["Cost", "bar", [100]],
+        ["Invoiced", "bar", [40]],
+      ]);
+      expect(series[0].symbolSize).toEqual([28, 3]);
+      const colors = series.map((s: any) => s.itemStyle.color);
+      expect(colors.every(Boolean)).toBe(true);
+      expect(new Set(colors).size).toBe(3);
+    });
+
+    it("the legend selection is kept in the options of the charts that toggle it", () => {
+      renderCharts();
+      select(TITLES.perInitiative, { Cost: false });
+      expect(chartTitled(TITLES.perInitiative).option.legend.selected).toEqual({ Cost: false });
+      select(TITLES.timeline, { Invoiced: false });
+      expect(chartTitled(TITLES.timeline).option.legend.selected).toEqual({ Invoiced: false });
+      select(TITLES.providers, { a: false });
+      expect(chartTitled(TITLES.providers).option.legend.selected).toEqual({ a: false });
+      select(TITLES.invoiced, { "Still to invoice": false });
+      expect(chartTitled(TITLES.invoiced).option.legend.selected).toEqual({
+        "Still to invoice": false,
+      });
+    });
+
+    it("the timeline lines are circle lines with a coloured line and legend", () => {
+      renderCharts([cost(10, ALPHA)]);
+      const option = chartTitled(TITLES.timeline).option;
+      expect(option.tooltip.trigger).toBe("axis");
+      expect(option.legend.data).toEqual(["Cost", "Invoiced"]);
+      expect(option.xAxis.type).toBe("category");
+      expect(option.yAxis.axisLabel.formatter(3)).toBe("$3");
+      for (const s of option.series) {
+        expect(s.type).toBe("line");
+        expect(s.itemStyle.color).toBeTruthy();
+        expect(s.lineStyle.color).toBe(s.itemStyle.color);
+      }
+      expect(option.series[0].itemStyle.color).not.toBe(option.series[1].itemStyle.color);
+    });
+
+    it("the chart cards hold the chart at a fixed height", () => {
+      renderCharts();
+      expect(chartTitled(TITLES.parent).style).toEqual({ height: 280 });
+    });
+
+    it("new rows redraw every chart", () => {
+      const { redraw } = renderCharts();
+      redraw([cost(7, GAMMA)]);
+      const slice = chartTitled(TITLES.parent).option.series[0].data[0];
+      expect(slice).toMatchObject({ name: "g", value: 7 });
+      expect(slice.itemStyle.color).toBeTruthy();
+      expect(chartTitled(TITLES.providers).option.series.map((s: any) => s.name)).toEqual(["g"]);
+      expect(chartTitled(TITLES.perInitiative).option.series[1].data).toEqual([7]);
+      expect(chartTitled(TITLES.timeline).option.series[0].data[11]).toBe(7);
+    });
+
+    it("a new currency redraws the axes and the donut total", () => {
+      const { redraw } = renderCharts();
+      hookState.currency = { ...hookState.currency, symbol: "€" };
+      redraw(ROWS);
+      expect(chartTitled(TITLES.parent).option.title.text).toBe("€150");
+      for (const title of [TITLES.providers, TITLES.perInitiative, TITLES.timeline]) {
+        expect(chartTitled(title).option.yAxis.axisLabel.formatter(5)).toBe("€5");
+      }
+    });
+
+    it("a Provider with an id and no name is shown as Unspecified", () => {
+      renderCharts([
+        row({
+          kind: "cost",
+          amount: 10,
+          provider_id: "c",
+          provider_name: "Child",
+          parent_provider_id: "x",
+          parent_provider_name: null,
+        }),
+      ]);
+      const { legend } = chartTitled(TITLES.parent).option;
+      expect(legend.data).toEqual(["x"]);
+      expect(legend.formatter("x")).toBe("Unspecified");
+      const bars = chartTitled(TITLES.providers).option;
+      expect(bars.legend.data).toEqual(["c"]);
+      expect(bars.legend.formatter("c")).toBe("Child");
+    });
+
+    it("the parent donut groups by the parent Provider and the bars by the effective one", () => {
+      renderCharts([
+        row({
+          kind: "cost",
+          amount: 10,
+          provider_id: "c",
+          provider_name: "Child",
+          parent_provider_id: "p",
+          parent_provider_name: "Parent",
+        }),
+      ]);
+      expect(chartTitled(TITLES.parent).option.series[0].data.map((d: any) => d.name)).toEqual([
+        "p",
+      ]);
+      expect(chartTitled(TITLES.providers).option.series.map((s: any) => s.name)).toEqual(["c"]);
+    });
+
+    it("the left-out note lists every Provider separated by a comma", () => {
+      renderCharts([...ROWS, cost(-30, GAMMA), cost(-5, ["d", "Delta"])]);
+      expect(screen.getByText(/Delta/)).toHaveTextContent("Delta: $-5, Gamma: $-30");
+    });
+
+    it("the cards, notes and the timeline row are laid out in a grid", () => {
+      const { container } = renderCharts();
+      expect(getComputedStyle(container.firstElementChild as Element).display).toBe("grid");
+      const css = allCss();
+      expect(css).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+      expect(css).toMatch(/grid-template-columns:\s*repeat\(2,\s*minmax\(0,\s*1fr\)\)/);
+      expect(css).toMatch(/grid-column:\s*1\s*\/\s*-1/);
+    });
+
+    it("a card pads its content and spaces its subtitle and notes", () => {
+      renderCharts();
+      expect(getComputedStyle(paperOf(TITLES.parent)).padding).toBe("16px");
+      expect(getComputedStyle(paperOf(TITLES.parent)).minWidth).toBe("0");
+      const subtitle = screen.getByText(/Total cost allocated.*parent Provider/i);
+      expect(getComputedStyle(subtitle).marginBottom).toBe("8px");
+      expect(getComputedStyle(screen.getByText("Total shown: $150")).marginTop).toBe("8px");
+    });
   });
 });
