@@ -752,6 +752,7 @@ class TestCalculationAudit:
             "context": {
                 "cards": 1,
                 "succeeded": recalc.json()["calculations_succeeded"],
+                "filled": 0,
                 "failed": recalc.json()["calculations_failed"],
             }
         }
@@ -953,3 +954,5 @@ class TestRecalculateFill:
         assert len(events) == 1
         assert events[0].user_id == calc_env["admin"].id
         assert events[0].data["source"] == "calculation_fill"
+        (row,) = await _audit_rows(db, "admin.calculation.recalculated")
+        assert row.details["context"]["filled"] == 1

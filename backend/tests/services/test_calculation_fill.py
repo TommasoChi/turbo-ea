@@ -2,14 +2,18 @@
 
 from __future__ import annotations
 
+import logging
+
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event as sa_event
+from sqlalchemy import select, update
 
 from app.models.calculation import Calculation
 from app.models.card import Card
 from app.models.event import Event
 from app.models.mutation_batch import MutationBatch
 from app.models.notification import Notification
+from app.models.stakeholder import Stakeholder
 from app.services import calculation_fill as fill
 from app.services.event_bus import event_bus, request_batch_id, request_origin
 from app.services.rollback_service import execute_rollback, plan_rollback
@@ -126,8 +130,10 @@ async def test_fill_card_without_fill_pins_updated_at(db, env):
 
 async def test_fill_card_keeps_approval_and_sends_no_notification(db, env):
     user = await create_user(db, email="sub@test.com")
+    watcher = await create_user(db, email="watcher@test.com")
     card = await create_card(db, card_type="Initiative", name="I")
     card.approval_status = "APPROVED"
+    db.add(Stakeholder(card_id=card.id, user_id=watcher.id, role="owner"))
     await db.commit()
     assert await fill.fill_card(db, card.id, actor_id=user.id) is True
     await db.commit()
@@ -158,7 +164,7 @@ async def test_run_nightly_fill_counts_and_survives_a_failing_card(
             raise RuntimeError("boom")
 
     monkeypatch.setattr(event_bus, "publish", publish_then_fail)
-    result = await fill.run_nightly_fill(patched_async_session)
+    result = await fill.run_nightly_fill()
     assert result == {"examined": 3, "changed": 2, "failed": 1}
     (batch,) = await _batches(db)
     events = await _events(db)
@@ -173,12 +179,12 @@ async def test_run_nightly_fill_uses_one_batch_per_run_and_resets_context(
 ):
     await create_card(db, card_type="Initiative", name="A")
     await db.commit()
-    assert (await fill.run_nightly_fill(patched_async_session))["changed"] == 1
+    assert (await fill.run_nightly_fill())["changed"] == 1
     assert request_batch_id.get() is None
     assert request_origin.get() is None
     await create_card(db, card_type="Initiative", name="B")
     await db.commit()
-    assert (await fill.run_nightly_fill(patched_async_session))["changed"] == 1
+    assert (await fill.run_nightly_fill())["changed"] == 1
     assert request_batch_id.get() is None
     assert len({b.id for b in await _batches(db)}) == 2
 
@@ -188,7 +194,7 @@ async def test_run_nightly_fill_with_nothing_to_fill_leaves_no_batch(
 ):
     await create_card(db, card_type="Initiative", name="A", attributes={"Priority": "high"})
     await db.commit()
-    assert await fill.run_nightly_fill(patched_async_session) == {
+    assert await fill.run_nightly_fill() == {
         "examined": 0,
         "changed": 0,
         "failed": 0,
@@ -201,7 +207,7 @@ async def test_rollback_of_nightly_batch_restores_empty_field(db, env, patched_a
     admin = await create_user(db, email="rb@test.com")
     await db.commit()
     card_id, admin_id = card.id, admin.id
-    await fill.run_nightly_fill(patched_async_session)
+    await fill.run_nightly_fill()
     (batch,) = await _batches(db)
     plan = await plan_rollback(db, batch)
     assert plan["unsupported_events"] == []
@@ -218,3 +224,106 @@ async def test_workspace_import_does_not_fill(db, env):
     await db.commit()
     await _finalize_cards(db)
     assert "Priority" not in ((await db.get(Card, card.id)).attributes or {})
+
+
+async def test_fill_card_select_locks_the_row(db, env):
+    card = await create_card(db, card_type="Initiative", name="I")
+    await db.commit()
+    statements: list[str] = []
+    bind = db.sync_session.get_bind()
+
+    @sa_event.listens_for(bind, "before_cursor_execute")
+    def _record(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement)
+
+    try:
+        await fill.fill_card(db, card.id, actor_id=None)
+    finally:
+        sa_event.remove(bind, "before_cursor_execute", _record)
+    assert any("FROM cards" in q and q.rstrip().endswith("FOR UPDATE") for q in statements)
+
+
+async def test_fill_card_rereads_a_value_changed_behind_the_loaded_card(db, env):
+    card = await create_card(db, card_type="Initiative", name="I")
+    await db.commit()
+    await db.execute(
+        update(Card)
+        .where(Card.id == card.id)
+        .values(attributes={"Priority": "high"})
+        .execution_options(synchronize_session=False)
+    )
+    assert (card.attributes or {}).get("Priority") is None  # the loaded copy is stale
+    assert await fill.fill_card(db, card.id, actor_id=None) is False
+    await db.refresh(card)
+    assert card.attributes["Priority"] == "high"
+
+
+async def test_fill_card_skips_a_card_archived_after_the_candidate_read(db, env):
+    card = await create_card(db, card_type="Initiative", name="I")
+    await db.commit()
+    before = card.updated_at
+    assert await fill.candidate_card_ids(db, "Initiative", ["Priority"]) == [card.id]
+    card.status = "ARCHIVED"
+    await db.commit()
+    assert await fill.fill_card(db, card.id, actor_id=None) is False
+    assert (await db.get(Card, card.id)).attributes in (None, {})
+    assert (await db.get(Card, card.id)).updated_at == before
+    assert await _events(db, card.id) == []
+
+
+async def test_nightly_fill_marks_the_card_as_a_system_write(db, env, patched_async_session):
+    card = await create_card(db, card_type="Initiative", name="I")
+    await db.commit()
+    await fill.run_nightly_fill()
+    assert (await db.get(Card, card.id)).updated_via == "system"
+
+
+async def test_a_failing_commit_is_not_counted_as_changed(
+    db, env, patched_async_session, monkeypatch
+):
+    await create_card(db, card_type="Initiative", name="I")
+    await db.commit()
+    real_commit = db.commit
+    calls = []
+
+    async def commit():
+        calls.append(1)
+        if len(calls) == 3:  # batch row, candidate read, then the card's own commit
+            raise RuntimeError("commit failed")
+        await real_commit()
+
+    monkeypatch.setattr(db, "commit", commit)
+    assert await fill.run_nightly_fill() == {"examined": 1, "changed": 0, "failed": 1}
+    assert await _batches(db) == []
+
+
+async def test_a_failing_candidate_read_leaves_no_batch_and_reaches_the_caller(
+    db, env, patched_async_session, monkeypatch
+):
+    async def boom(*args, **kwargs):
+        raise RuntimeError("read failed")
+
+    monkeypatch.setattr(fill, "candidate_card_ids", boom)
+    await create_card(db, card_type="Initiative", name="I")
+    await db.commit()
+    with pytest.raises(RuntimeError, match="read failed"):
+        await fill.run_nightly_fill()
+    assert await _batches(db) == []
+
+
+async def test_a_failing_batch_close_is_logged_and_does_not_mask_the_result(db, env, caplog):
+    from tests.seams import session_factory_for
+
+    ok = session_factory_for(db)
+    opened = []
+
+    def factory():
+        opened.append(1)
+        if len(opened) == 3:  # batch create, candidate read, then the close
+            raise RuntimeError("close failed")
+        return ok()
+
+    with caplog.at_level(logging.ERROR, logger="app.services.calculation_fill"):
+        result = await fill.run_nightly_fill(factory)
+    assert result == {"examined": 0, "changed": 0, "failed": 0}
+    assert "Could not close the nightly fill batch" in caplog.text

@@ -10,15 +10,18 @@ from __future__ import annotations
 import logging
 import uuid
 from collections import defaultdict
+from collections.abc import Callable
+from contextlib import AbstractAsyncContextManager
 from datetime import datetime, timezone
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.database import async_session
+import app.database
 from app.models.calculation import Calculation
 from app.models.card import Card
 from app.models.mutation_batch import MutationBatch
+from app.models.provenance import current_origin
 from app.services import mutation_batch_service
 from app.services.calculation_engine import (
     filled_fields,
@@ -32,6 +35,8 @@ from app.services.derived_writes import derived_maintenance
 from app.services.event_bus import event_bus, request_batch_id, request_origin
 
 logger = logging.getLogger(__name__)
+
+SessionFactory = Callable[[], AbstractAsyncContextManager[AsyncSession]]
 
 NIGHTLY_LABEL = "Nightly calculation fill"
 
@@ -65,8 +70,17 @@ async def candidate_card_ids(
     return [cid for cid, attrs in rows if _any_empty(attrs, field_keys)]
 
 
-async def fill_card(db: AsyncSession, card_id: uuid.UUID, *, actor_id: uuid.UUID | None) -> bool:
-    """Fill one card under a row lock; ``True`` when a fill wrote. Never commits."""
+async def fill_card(
+    db: AsyncSession,
+    card_id: uuid.UUID,
+    *,
+    actor_id: uuid.UUID | None,
+    targets: list[str] | None = None,
+) -> bool:
+    """Fill one card under a row lock; ``True`` when a fill wrote. Never commits.
+
+    ``targets`` are the type's fill fields when the caller already knows them.
+    """
     card = (
         await db.execute(
             select(Card)
@@ -75,9 +89,10 @@ async def fill_card(db: AsyncSession, card_id: uuid.UUID, *, actor_id: uuid.UUID
             .execution_options(populate_existing=True)
         )
     ).scalar_one_or_none()
-    if card is None:
+    if card is None or card.status != "ACTIVE":
         return False
-    targets = (await fill_types(db)).get(card.type, [])
+    if targets is None:
+        targets = (await fill_types(db)).get(card.type, [])
     if not _any_empty(card.attributes, targets):
         return False
 
@@ -94,6 +109,7 @@ async def fill_card(db: AsyncSession, card_id: uuid.UUID, *, actor_id: uuid.UUID
         if not filled_fields(results):
             return False
         card.updated_at = datetime.now(timezone.utc)
+        card.updated_via = current_origin()
         await event_bus.publish(
             "card.updated",
             {
@@ -115,13 +131,14 @@ async def fill_cards_of_type(db: AsyncSession, type_key: str, *, actor_id: uuid.
         return 0
     filled = 0
     for card_id in await candidate_card_ids(db, type_key, targets):
-        if await fill_card(db, card_id, actor_id=actor_id):
+        if await fill_card(db, card_id, actor_id=actor_id, targets=targets):
             filled += 1
     return filled
 
 
-async def run_nightly_fill(session_factory=async_session) -> dict[str, int]:
+async def run_nightly_fill(session_factory: SessionFactory | None = None) -> dict[str, int]:
     """One pass over every type with a fill rule, one committed session per card."""
+    session_factory = session_factory or app.database.async_session
     async with session_factory() as db:
         batch = await mutation_batch_service.create_batch(
             db, tool_name=NIGHTLY_LABEL, actor=None, origin="system"
@@ -135,18 +152,18 @@ async def run_nightly_fill(session_factory=async_session) -> dict[str, int]:
     try:
         async with session_factory() as db:
             todo = [
-                card_id
+                (card_id, keys)
                 for type_key, keys in (await fill_types(db)).items()
                 for card_id in await candidate_card_ids(db, type_key, keys)
             ]
             await db.commit()
         examined = len(todo)
-        for card_id in todo:
+        for card_id, keys in todo:
             async with session_factory() as db:
                 try:
-                    if await fill_card(db, card_id, actor_id=None):
-                        changed += 1
+                    did = await fill_card(db, card_id, actor_id=None, targets=keys)
                     await db.commit()
+                    changed += did
                 except Exception:
                     logger.exception("Calculation fill failed for card %s", card_id)
                     await db.rollback()
@@ -158,7 +175,7 @@ async def run_nightly_fill(session_factory=async_session) -> dict[str, int]:
     return {"examined": examined, "changed": changed, "failed": failed}
 
 
-async def _close_batch(session_factory, batch_id: uuid.UUID, changed: int) -> None:
+async def _close_batch(session_factory: SessionFactory, batch_id: uuid.UUID, changed: int) -> None:
     try:
         async with session_factory() as db:
             row = await db.get(MutationBatch, batch_id)

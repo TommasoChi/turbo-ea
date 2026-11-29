@@ -555,6 +555,7 @@ async def recalculate_type(
             "cards": report["cards_processed"],
             "succeeded": report["calculations_succeeded"],
             "failed": report["calculations_failed"],
+            "filled": filled,
         },
     )
     await db.commit()
