@@ -15,7 +15,7 @@ El **Informe de Portafolio** (**Informes → Portafolio de aplicaciones**) muest
 
 Junto a ellas se encuentran un cuadro **Buscar**, los filtros plegables (**Relacionado por**, **Etiquetas**, **Campos**, **Subtipos de relación**), el selector de columnas y el conmutador **Vista de gráfico** / **Vista de tabla**, que lista las mismas fichas en una tabla ordenable.
 
-**Colorear y filtrar por campos de sí/no y de selección múltiple** — Cualquier campo de selección, de selección múltiple o de sí/no del tipo de ficha puede colorear las fichas y filtrarlas — aquí, en el Portafolio flexible, en el Mapa de capacidades (*Colorear apps por*), en la vista por rango de fechas del Informe de ciclo de vida y en el menú *Colorear por* de un diagrama. Un campo de sí/no se muestra como **Sí** y **No**, una ficha con varios valores de un campo de selección múltiple aparece como **Múltiples**, y una opción que un administrador dejó sin color recibe un color propio en la leyenda en lugar del gris de *No definido*. Los campos de sí/no también pueden agrupar las fichas — aquí, en la tabla del Informe de costos y en el [Inventario](inventory.md); un campo de selección múltiple no, porque una ficha con dos valores pertenecería a dos grupos.
+**Colorear y filtrar por campos de sí/no y de selección múltiple** — Cualquier campo de selección, de selección múltiple o de sí/no del tipo de ficha puede colorear las fichas y filtrarlas — aquí, en el Portafolio flexible, en el Mapa de capacidades (*Colorear apps por*), en la vista por rango de fechas del Informe de ciclo de vida y en el menú *Colorear por* de un diagrama. Un campo de sí/no se muestra como **Sí** y **No**, una ficha con varios valores de un campo de selección múltiple aparece como **Múltiples**, y una opción que un administrador dejó sin color recibe un color propio en la leyenda en lugar del gris de *No definido*. Los campos de sí/no también pueden agrupar las fichas — aquí, en la tabla de [Costos recurrentes](#cost-report) y en el [Inventario](inventory.md); un campo de selección múltiple no, porque una ficha con dos valores pertenecería a dos grupos.
 
 **Filtrar por subtipo** — Cuando el tipo de ficha tiene subtipos, la fila de filtros **Campos** empieza con un filtro **Subtipo**. Elija uno o varios subtipos, o *(vacío)* para las fichas que no tienen ninguno. El filtro se guarda con el informe y lo traslada **Ver en el inventario**.
 
@@ -156,16 +156,16 @@ Cambie a la **Layered Dependency View** utilizando los botones de modo de vista 
 
 ![Relaciones agrupadas por tipo de tarjeta](../assets/img/es/13c_dependencias_agregadas.png)
 
-## Informe de Costos
+## Costos recurrentes {: #cost-report }
 
-![Informe de Costos](../assets/img/es/34_informe_costos.png)
+![Costos recurrentes](../assets/img/es/34_informe_costos.png)
 
-El **Informe de Costos** proporciona un análisis financiero de su panorama tecnológico:
+El informe **Costos recurrentes** proporciona un análisis financiero de su panorama tecnológico:
 
 - **Vista de mapa de árbol** — Rectángulos anidados dimensionados por costo, con agrupación opcional (por ejemplo, por organización o capacidad)
 - **Vista de tabla** — Lista ordenable de tarjetas con partidas de coste y totales
 - **Vista Sankey** — El mismo informe dibujado como un flujo de costes (véase [Vista Sankey](#sankey-view))
-- **Tipo de tarjeta** — Dos botones de alternancia, **Aplicación** y **Componente TI**. Pulse uno para construir el informe en torno a ese tipo, o mantenga ambos pulsados para **Aplicación + Componente TI** (ambos tipos en un mismo gráfico, cada ficha con su propio coste). Siempre queda al menos un botón activo, así que para pasar de un tipo al otro, pulse primero el otro botón y después suelte el primero. No se ofrece un tipo que usted no puede leer. Las iniciativas ya no forman parte del informe de costes.
+- **Tipo de tarjeta** — Dos botones de alternancia, **Aplicación** y **Componente TI**. Pulse uno para construir el informe en torno a ese tipo, o mantenga ambos pulsados para **Aplicación + Componente TI** (ambos tipos en un mismo gráfico, cada ficha con su propio coste). Siempre queda al menos un botón activo, así que para pasar de un tipo al otro, pulse primero el otro botón y después suelte el primero. No se ofrece un tipo que usted no puede leer. Las iniciativas no forman parte de Costos recurrentes: para el coste de las iniciativas de todo el portafolio, consulte [Coste de ejecución](ppm.md#build-cost), en el menú Informes junto a él.
 - **Tipo de coste** — Elija qué se suma: **TCO** (el total de todas las partidas de coste de cada tarjeta) o cualquier partida de coste individual del catálogo. Para la opción combinada solo se ofrecen los tipos de coste que existen en ambos tipos.
 
 Todas las vistas comparten la misma barra de herramientas, los mismos filtros, el mismo año fiscal y el mismo tipo de coste, de modo que cambiar de vista solo cambia el dibujo.
@@ -186,7 +186,7 @@ Todas las vistas comparten la misma barra de herramientas, los mismos filtros, e
 
 ### Importar costes desde Excel {#import-costs-from-excel}
 
-1. Abra **Importar costes desde Excel** en la barra del Informe de Costos y elija **Descargar plantilla de Excel**. La hoja **Cost Items** contiene las claves y etiquetas disponibles para nuevas entradas. Si cambió el catálogo, descargue una plantilla nueva.
+1. Abra **Importar costes desde Excel** en la barra de Costos recurrentes y elija **Descargar plantilla de Excel**. La hoja **Cost Items** contiene las claves y etiquetas disponibles para nuevas entradas. Si cambió el catálogo, descargue una plantilla nueva.
 2. En la primera hoja, introduzca una fila por tarjeta, año fiscal y partida de coste. Para **Card ID**, use el UUID de la URL de la tarjeta. El ID copiado de la píldora **Card ID** es la referencia visible de la tarjeta. Introduzca el año fiscal con cuatro dígitos, la clave **Cost Item** del catálogo y un **Amount** en la moneda del espacio de trabajo. Se acepta cero. Deje **Renewal Date** vacío para borrar la fecha de esa partida. Omitir la columna opcional produce el mismo efecto.
 3. Elija el libro `.xlsx` y previsualícelo. La vista previa indica cuántas filas se pueden aplicar y enumera las omitidas con el número de fila de Excel y el motivo. Si varias filas se refieren a la misma tarjeta, año y partida, se omiten todas.
 4. Confirme la importación para aplicar las filas válidas. El resultado muestra lo aplicado y lo omitido tras validar el catálogo y los permisos. El informe actualiza totales y gráficos y conserva los filtros, el año fiscal y la vista actuales.
@@ -290,14 +290,14 @@ El botón de pantalla completa del mapa de árbol y del Sankey hace que el gráf
 
 El **Informe de Licencias** (**Informes → Licencias**) compara, para cada Aplicación o Componente de TI, las licencias contratadas con las realmente usadas, y señala un exceso. Requiere el permiso `licenses.view`. Los datos se introducen en la [sección de Licencias](card-details.md#sección-de-licencias-aplicación-y-componente-de-ti) de cada ficha o se importan desde Excel.
 
-La barra de herramientas elige el **tipo de ficha** (Aplicación, Componente de TI o ambos, como en el informe de costes), la **métrica**, el **tipo de licencia**, la **agrupación** y el alcance de las fichas. El selector **Métrica** ofrece **Todas las métricas** y una entrada por métrica. El selector **Tipo de licencia** sigue a la métrica: bajo una métrica lista los tipos de esa métrica, y bajo **Todas las métricas** lista todos los tipos como **Métrica: Tipo**. Cada par se denomina *Métrica: Tipo* en el informe. El **año fiscal** se elige con la misma fila verde **Time Travel** que en el informe de costes, sin el año Forecast. Cuatro mosaicos arriba cuentan las fichas **Conforme**, **Cerca del límite**, **Sobrelicenciado** o **Sin datos reales** en el año seleccionado. Haga clic en un mosaico para conservar solo las fichas con ese estado (los demás mosaicos se atenúan); haga clic de nuevo para quitarlo.
+La barra de herramientas elige el **tipo de ficha** (Aplicación, Componente de TI o ambos, como en Costos recurrentes), la **métrica**, el **tipo de licencia**, la **agrupación** y el alcance de las fichas. El selector **Métrica** ofrece **Todas las métricas** y una entrada por métrica. El selector **Tipo de licencia** sigue a la métrica: bajo una métrica lista los tipos de esa métrica, y bajo **Todas las métricas** lista todos los tipos como **Métrica: Tipo**. Cada par se denomina *Métrica: Tipo* en el informe. El **año fiscal** se elige con la misma fila verde **Time Travel** que en Costos recurrentes, sin el año Forecast. Cuatro mosaicos arriba cuentan las fichas **Conforme**, **Cerca del límite**, **Sobrelicenciado** o **Sin datos reales** en el año seleccionado. Haga clic en un mosaico para conservar solo las fichas con ese estado (los demás mosaicos se atenúan); haga clic de nuevo para quitarlo.
 
 ### Vistas
 
 | Vista | Qué muestra |
 |---|---|
 | **Utilización** | Una lista con una fila por ficha: su logotipo, nombre y alias a la izquierda, y su estado a la derecha. El icono **Abrir** al final de la fila abre el panel lateral de la ficha. Expanda una fila para ver lo que muestra la sección de Licencias de la ficha para el año: una barra por par, con Licenciado y Real superpuestos, agrupadas por métrica. **Haga clic en un par** para abrir su historial debajo de la lista; sin ficha ni par elegidos no hay gráfico en la página. |
-| **Tabla** | Una fila por ficha con un grupo de columnas por par (licenciado, real y %), una columna de estado y totales **por métrica**, nunca entre métricas. El menú **Columnas** añade campos de la ficha. Se descarga a Excel o se imprime como el informe de costes. |
+| **Tabla** | Una fila por ficha con un grupo de columnas por par (licenciado, real y %), una columna de estado y totales **por métrica**, nunca entre métricas. El menú **Columnas** añade campos de la ficha. Se descarga a Excel o se imprime como Costos recurrentes. |
 
 **Qué fichas son filas.** Con **Todas las métricas**, cada ficha del tipo de ficha seleccionado dentro del alcance es una fila, incluida una ficha sin ningún par en el año, que muestra **Sin datos reales**. Con una métrica o un tipo de licencia seleccionado, solo se listan las fichas que tienen un par de esa selección en el año. Para un año distinto del actual, solo se listan las fichas con licencias almacenadas para ese año. Elegir una **Plataforma** en el selector **Ficha** suma las Aplicaciones y los Componentes de TI vinculados a ella, contando cada uno una sola vez; sus filas no tienen estado.
 

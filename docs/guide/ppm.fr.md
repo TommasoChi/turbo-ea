@@ -2,14 +2,76 @@
 
 Ouvrez la **Liste principale des projets** dans le menu principal pour suivre les fiches Initiative, les budgets, les risques, les tâches et les échéances. Le module réunit les rapports de statut, le suivi financier et les vues Gantt.
 
+La page d'accueil compte deux onglets : **Coût de réalisation**, le premier et celui sur lequel elle s'ouvre, et **Portefeuille**, le tableau des initiatives. Un lien vers `/ppm` sans onglet, ou avec un onglet inconnu, ouvre Coût de réalisation ; le tableau Portefeuille se trouve à `/ppm?tab=portfolio`.
+
 !!! note
     Le module PML peut être activé ou désactivé par un administrateur dans les [Paramètres](../admin/settings.md). Lorsqu'il est désactivé, la navigation et les fonctionnalités PML sont masquées.
+
+## Coût de réalisation {: #build-cost }
+
+![Rapport PML Coût de réalisation](../assets/img/en/107_ppm_build_cost.png)
+
+**Coût de réalisation** indique ce que coûte le portefeuille d'initiatives, réparti par Provider, et la part déjà facturée. C'est le même rapport que l'entrée **Coût de réalisation** du menu **Rapports**, qui l'ouvre à `/reports/build-cost` (l'entrée est masquée lorsque PML est désactivé). Le rapport **Coûts courants** du même menu ne couvre que les Applications et les Composants IT ; les deux ne concordent pas volontairement, car le Coût de réalisation regroupe par initiative.
+
+Le rapport ne liste **que les initiatives dont vous pouvez voir les coûts**, et seulement les actives : une initiative archivée n'est pas comptée. Chaque initiative ne compte que **ses propres** lignes. Une initiative parente n'additionne pas les initiatives qui se trouvent en dessous, et la page le précise sous les vignettes. Chaque total est la somme des initiatives listées dans le rapport. Si vous ne voyez les coûts d'aucune initiative, le rapport affiche *Aucune initiative à inclure dans le rapport.* et ne dit rien sur les droits d'accès.
+
+### Barre d'outils
+
+- **Toutes les fiches** — restreint le rapport aux initiatives que vous choisissez. Leurs initiatives enfants sont également incluses.
+- **Regrouper par** — regroupe les initiatives comme le menu Regrouper par du tableau de bord Portefeuille. Chaque initiative se trouve dans un seul groupe, de sorte qu'aucun montant n'est compté deux fois. Lorsqu'un groupe est défini, le graphique *Budget, coût et facturé par initiative* affiche un groupe de barres par groupe ; les autres graphiques et les vignettes ne changent pas.
+- **Time Travel** — l'exercice, avec l'exercice en cours sélectionné au départ. Il propose les exercices qui comportent des lignes (voir [Exercices](#build-cost-fiscal-years)).
+- **Filtres** — les champs de l'Initiative et les fiches liées, comme sur le tableau de bord Portefeuille, avec **Inclure les sous-fiches**. Les tags ne sont pas proposés. Les filtres sont appliqués par le serveur, de sorte qu'un chiffre et la liste qui le compose concordent toujours.
+
+Utilisez la barre de titre pour imprimer le rapport ou l'enregistrer comme rapport sauvegardé.
+
+### Exercices {: #build-cost-fiscal-years }
+
+Chaque ligne appartient à l'exercice de sa date : une ligne budgétaire à son exercice, une ligne de coût à sa date et une facture à sa date de facturation. Une initiative compte dans l'exercice choisi lorsqu'elle y possède au moins une ligne. Budget et coût ne sont jamais mélangés entre exercices dans un même chiffre. Les exercices commencent le mois défini dans [Paramètres](../admin/settings.md#fiscal-year-start).
+
+- **Postes de coût sans date** n'appartiennent à aucun exercice. Leur total est indiqué dans une note : *Postes de coût sans date : …, hors de tout exercice*.
+- **L'exercice prévisionnel** (l'exercice en cours + 1) est également proposé. Les coûts et les factures y affichent zéro, et une note le précise.
+
+### Restriction par Provider
+
+Le filtre **Provider** restreint les lignes, pas seulement les initiatives. Lorsqu'un Provider est choisi, le rapport conserve les initiatives qui lui sont liées et ne compte que les lignes de ce Provider, de sorte que le total indique *combien va à ce Provider*. Chaque poste de coût a un **Provider effectif** : son propre Provider, sinon le Provider de sa ligne budgétaire, c'est-à-dire le Provider parent.
+
+- Une ligne budgétaire compte lorsque son Provider fait partie des Providers choisis.
+- Une ligne de coût et ses factures comptent lorsque le Provider de leur ligne budgétaire, ou leur Provider effectif, fait partie des Providers choisis.
+
+Ainsi, avec un Provider **parent** choisi, ses lignes budgétaires comptent, de même que les lignes de coût et les factures de ce Provider et de ses enfants. Avec un Provider **enfant** choisi, les lignes de coût et les factures de ce Provider comptent, mais aucune ligne budgétaire, car le budget est porté par le Provider parent. Dans ce cas, une note sur la page le signale : le Provider enfant s'affiche sans budget, et Budget consommé ainsi que Initiatives au-delà du budget s'affichent alors sans budget. Un Provider que vous ne pouvez pas lire est affiché comme *Non précisé* et ne correspond à rien. Tous les autres filtres sélectionnent des initiatives et conservent toutes leurs lignes.
+
+### Vignettes d'indicateurs
+
+| Vignette | Signification |
+|------|---------|
+| **Initiatives** | Le nombre d'initiatives dans le rapport |
+| **Budget alloué** | Lignes budgétaires de l'exercice |
+| **Coût total alloué** | Coût réel des lignes de coût |
+| **Total facturé** | Factures datées de l'exercice |
+| **Budget consommé** | Coût ÷ budget, en pourcentage. Avec un budget de 0, affiche *n/d* |
+| **Budget restant** | Budget − coût |
+| **Reste à facturer** | Coût − facturé, jamais en dessous de 0 |
+| **Initiatives au-delà du budget** | Initiatives dont le coût est supérieur au budget. Avec un budget de 0, une initiative avec un coût quelconque compte comme au-delà du budget |
+
+### Graphiques
+
+La vue **Graphiques** comporte cinq graphiques. Le sous-titre de chaque graphique indique la question à laquelle il répond.
+
+- **Où va le coût, par Provider parent** (anneau) — le coût total, réparti par Provider de la ligne budgétaire. Un coût sans Provider, et un Provider que vous ne pouvez pas lire, vont dans *Non précisé*, de sorte que les segments totalisent le coût total.
+- **Quels Providers reçoivent l'argent** (barres, triées) — le coût total que reçoit chaque Provider effectif. Les six plus grands Providers sont affichés, et les autres sont regroupés sous *Autres*.
+- **Budget, coût et facturé par initiative** (barres) — les dix initiatives au coût le plus élevé, avec leurs montants de budget, de coût et facturés côte à côte.
+- **Coût et facturation** (anneau) — la part facturée et la part restant à facturer. La part restant à facturer n'est jamais inférieure à 0. Lorsque les factures dépassent le coût, une note indique *Sur-facturé de …* avec le montant.
+- **Coût et facturation sur l'exercice** (courbes) — le coût et les factures de l'exercice, cumulés par mois.
+
+Cliquez sur une entrée de la légende d'un graphique pour masquer ou afficher sa série ; les totaux suivent les séries affichées.
+
+**Avoirs.** Le coût réel d'une ligne de coût et le montant d'une facture peuvent être négatifs. Les vignettes et les barres utilisent les montants nets. Un anneau omet chaque segment dont le net est nul ou négatif, et une note sous le graphique liste ces segments avec leurs montants. Lorsque le coût net est nul ou négatif, *Coût et facturation* affiche un message à la place de l'anneau, car il n'y a rien à comparer aux factures.
 
 ## Tableau de Bord du Portefeuille
 
 ![Tableau de bord du portefeuille PML](../assets/img/fr/40_ppm_portefeuille.png)
 
-Le **Tableau de Bord du Portefeuille** est le point d'entrée principal pour PML. Il fournit :
+L'onglet **Portefeuille** (`/ppm?tab=portfolio`) est le tableau de bord principal du PML. Il propose :
 
 - **Barre KPI** — Le nombre d'initiatives, leur budget total (lorsque les coûts vous sont affichés) et combien sont En bonne voie, À risque et Hors piste pour le calendrier. Les chiffres suivent le portefeuille : la recherche, le choix du sous-type et la section **Filtres** les restreignent aux initiatives que vous consultez
 - Le portefeuille interne affiche le **Prévisionnel** et le **Réel** sur la même échelle trimestrielle. Une date unique apparaît comme un repère. Les dates exactes sont affichées selon les droits. Le portefeuille public présente le prévisionnel.
@@ -270,7 +332,7 @@ Interagir avec le diagramme de Gantt :
 - **Points aux extrémités des barres** — Glissez du point droit d'une barre vers le point gauche d'une autre pour créer une dépendance « finish-to-start ». Fonctionne entre lots de travaux et tâches dans toutes les combinaisons. Les cycles sont rejetés automatiquement. **Double-cliquez sur une flèche** pour la supprimer.
 - **La ligne +** en bas de la liste demande quoi créer — un lot de travaux, un jalon ou une tâche — de sorte qu'une tâche saisie là atterrit dans l'onglet Tâches.
 
-### Onglet Détails de la Carte
+### Onglet Détails de la fiche
 
 Le dernier onglet affiche la vue complète des détails de la fiche, y compris toutes les sections standard.
 
@@ -325,7 +387,7 @@ Deux niveaux s'appliquent. La permission applicative ouvre une fonction ; la per
 
 - **Gérer** les rapports de statut, les risques, les tâches et le Gantt exige `ppm.manage` **et** des droits de modification sur la fiche (`inventory.edit` ou un rôle de partie prenante avec **card.edit**).
 - Les coûts (lignes de budget, postes de coût, factures) s'écrivent avec `ppm.manage` **et** des droits de modification des coûts sur la fiche (`costs.edit` ou un rôle de partie prenante avec **card.edit_costs**), et les coûts doivent être consultables.
-- Un utilisateur sans accès aux coûts (`costs.view`, ou un rôle de partie prenante avec **card.view_costs**) ne voit **aucun montant** sur l'initiative : les lignes, descriptions, années, fournisseurs et dates restent, tandis que les montants, totaux, sous-totaux, cumuls et valeurs personnalisées calculées ou numériques sont omis. L'onglet **Budget et coûts** est masqué, sans message, et le portefeuille n'affiche aucun chiffre. Le rapport de coûts ne liste que les initiatives dont vous pouvez voir les coûts.
+- Un utilisateur sans accès aux coûts (`costs.view`, ou un rôle de partie prenante avec **card.view_costs**) ne voit **aucun montant** sur l'initiative : les lignes, descriptions, années, fournisseurs et dates restent, tandis que les montants, totaux, sous-totaux, cumuls et valeurs personnalisées calculées ou numériques sont omis. L'onglet **Budget et coûts** est masqué, sans message, et le portefeuille n'affiche aucun chiffre. Le rapport Coût de réalisation ne liste que les initiatives dont vous pouvez voir les coûts.
 - Les routes de factures répondent « introuvable » (404) à un utilisateur sans accès aux coûts.
 - Modérer (modifier ou supprimer) les commentaires des autres exige des droits de modification sur la fiche.
 - Les boutons Gérer de l'initiative suivent ces droits, et le bouton **Gérer** des coûts sur la page de la fiche exige `ppm.manage` et des droits de modification des coûts : un utilisateur qui ne fait que consulter les coûts ne le voit pas.

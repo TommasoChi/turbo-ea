@@ -66,7 +66,7 @@ Au moins une langue doit rester activée en permanence.
 
 ### Début de l'exercice fiscal
 
-Sélectionnez le mois de début de l'exercice fiscal de votre organisation (janvier à décembre). Ce paramètre affecte le regroupement des **lignes budgétaires** dans le module PML par exercice fiscal. Par exemple, si l'exercice fiscal commence en avril, une ligne budgétaire de juin 2026 appartient à l'EF 2026–2027. Il détermine aussi l'exercice présenté par le [Rapport Coûts](../guide/reports.md).
+Sélectionnez le mois de début de l'exercice fiscal de votre organisation (janvier à décembre). Ce paramètre affecte le regroupement des **lignes budgétaires** dans le module PML par exercice fiscal. Par exemple, si l'exercice fiscal commence en avril, une ligne budgétaire de juin 2026 appartient à l'EF 2026–2027. Il détermine aussi l'exercice présenté par le rapport [Coûts courants](../guide/reports.md#cost-report) et par le rapport [Coût de réalisation](../guide/ppm.md#build-cost).
 
 La valeur par défaut est **janvier** (année civile = exercice fiscal).
 
@@ -155,9 +155,9 @@ Activez ou désactivez le module **Gestion des processus métier**. Lorsqu'il es
 
 Ceci est utile pour les organisations qui n'utilisent pas le BPM et souhaitent une expérience de navigation plus épurée.
 
-### Cartes de la chaîne de valeur
+### Fiches de la chaîne de valeur
 
-Sous l'interrupteur BPM, **Les cartes de la chaîne de valeur sont visibles pour les utilisateurs** affiche ou masque les pages [Chaîne de valeur et cartes de flux de valeur](../guide/value-chain.md) sous **Org&Process**. Il est activé par défaut.
+Sous l'interrupteur BPM, **Les fiches de la chaîne de valeur sont visibles pour les utilisateurs** affiche ou masque les pages [Chaîne de valeur et fiches de flux de valeur](../guide/value-chain.md) sous **Org&Process**. Il est activé par défaut.
 
 - Le désactiver masque l'entrée de menu et les deux pages. Aucune donnée n'est modifiée.
 - L'interrupteur dépend du BPM : tant que le module BPM est désactivé, l'interrupteur de la chaîne de valeur est désactivé et les pages restent masquées, quelle que soit sa position.
@@ -231,9 +231,9 @@ Voir le [guide GRC](../guide/grc.md) pour la référence complète des fonctionn
 
 ## Module ArchiMate
 
-La carte **Diagrammes ArchiMate** active ou désactive le module [ArchiMate](../guide/archimate.md). Il est **désactivé par défaut**.
+La fiche **Diagrammes ArchiMate** active ou désactive le module [ArchiMate](../guide/archimate.md). Il est **désactivé par défaut**.
 
-- Lorsqu'il est activé, le bac à sable, à l'adresse `/admin/architectureStudio`, et l'éditeur ArchiMate deviennent disponibles. Cette carte n'a pas de bouton pour eux : ouvrez les diagrammes ArchiMate depuis la page **Diagrammes** ou depuis l'onglet **Ressources** d'une fiche.
+- Lorsqu'il est activé, le bac à sable, à l'adresse `/admin/architectureStudio`, et l'éditeur ArchiMate deviennent disponibles. Cette fiche n'a pas de bouton pour eux : ouvrez les diagrammes ArchiMate depuis la page **Diagrammes** ou depuis l'onglet **Ressources** d'une fiche.
 - Lorsqu'il est désactivé, les deux pages sont inaccessibles et affichent l'espace réservé standard « module désactivé » à quiconque suit un lien direct. Les diagrammes déjà enregistrés sont conservés et réapparaissent à l'identique si le module est réactivé.
 
 Pour ouvrir le bac à sable, il faut une permission sur au moins une couche ArchiMate et le module activé. Le commutateur ne masque que l'interface : l'API REST et les outils MCP (`get_archimate_mapping`, `create_archimate_diagram`, `update_archimate_diagram`) restent appelables lorsque le module est désactivé.

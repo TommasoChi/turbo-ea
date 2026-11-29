@@ -48,8 +48,8 @@
   "financialForm.invalidAmount": "Geben Sie einen gültigen nicht negativen Betrag ein.",
   "financialForm.unavailable": "Nicht verfügbar",
   "tabs": {
-    "portfolio": "Portfolio",
-    "eaDelivery": "EA Delivery"
+    "buildCost": "Umsetzungskosten",
+    "portfolio": "Portfolio"
   },
   "title": "Projektstammliste",
   "totalInitiatives": "Initiativen gesamt",
@@ -348,5 +348,70 @@
   "riskSummaryOpen": "Offen",
   "riskSummaryHighOpen": "Hoch (offen)",
   "riskSummaryManage": "Risiken verwalten",
-  "riskSummaryLoading": "Risiken werden geladen…"
+  "riskSummaryLoading": "Risiken werden geladen…",
+  "buildCost": {
+    "title": "Umsetzungskosten",
+    "toolbar": {
+      "scopeAll": "Alle Karten",
+      "scopeCount_one": "{{count}} Karte",
+      "scopeCount_other": "{{count}} Karten",
+      "scopeDialogTitle": "Initiativen auswählen",
+      "scopeHelper": "Wählen Sie die einzubeziehenden Initiativen. Deren untergeordnete Initiativen werden ebenfalls einbezogen.",
+      "scopeTooltip": "Bericht auf einige Initiativen eingrenzen",
+      "groupBy": "Gruppieren nach",
+      "groupByNone": "Keine"
+    },
+    "loadError": "Der Bericht Umsetzungskosten konnte nicht geladen werden.",
+    "scopeLoadError": "Die Liste der Initiativen konnte nicht geladen werden.",
+    "empty": "Keine Initiativen für diesen Bericht.",
+    "notes": {
+      "parentOwnLines": "Übergeordnete Initiativen zählen nur ihre eigenen Zeilen",
+      "undated": "Undatierte Kostenpositionen: {{amount}}, außerhalb jedes Geschäftsjahres",
+      "forecast": "Planjahr: Kosten und Rechnungen zeigen null",
+      "childProvider": "Ein untergeordneter Provider hat kein Budget: Budgetzeilen gehören zu seinem übergeordneten Provider. Deshalb zeigt Zugewiesenes Budget für ihn 0, und Budgetauslastung sowie Initiativen über Budget zeigen ohne Budget an"
+    },
+    "tiles": {
+      "initiatives": "Initiativen",
+      "initiativesMeaning": "Im Bericht",
+      "budget": "Zugewiesenes Budget",
+      "budgetMeaning": "Budgetzeilen des Jahres",
+      "cost": "Gesamte zugewiesene Kosten",
+      "costMeaning": "Ist-Kosten der Kostenzeilen",
+      "invoiced": "Gesamt fakturiert",
+      "invoicedMeaning": "Rechnungen mit Datum im Jahr",
+      "budgetUsed": "Budgetauslastung",
+      "budgetUsedMeaning": "Kosten ÷ Budget",
+      "remainingBudget": "Restbudget",
+      "remainingBudgetMeaning": "Budget − Kosten",
+      "remainingToInvoice": "Noch zu fakturieren",
+      "remainingToInvoiceMeaning": "Kosten − fakturiert, nie unter 0",
+      "overBudget": "Initiativen über Budget",
+      "overBudgetMeaning": "Kosten > Budget",
+      "notAvailable": "k. A."
+    },
+    "charts": {
+      "other": "Sonstige",
+      "unspecified": "Nicht angegeben",
+      "budget": "Budget",
+      "cost": "Kosten",
+      "invoiced": "Fakturiert",
+      "leftOut": "Ausgeschlossen (netto null oder darunter): {{items}}",
+      "parentTitle": "Wohin fließen die Kosten, nach übergeordnetem Provider",
+      "parentSubtitle": "Gesamte zugewiesene Kosten, aufgeteilt nach dem Provider der Budgetzeile (übergeordneter Provider)",
+      "providersTitle": "Welche Provider erhalten das Geld",
+      "providersSubtitle": "Gesamte zugewiesene Kosten je Provider, nach Gutschriften",
+      "totalShown": "Angezeigte Summe: {{amount}}",
+      "perInitiativeTitle": "Budget, Kosten und Fakturiert je Initiative",
+      "perGroupTitle": "Budget, Kosten und Fakturiert je Gruppe",
+      "perInitiativeSubtitle": "Zugewiesenes Budget, gesamte zugewiesene Kosten und gesamt fakturiert, die 10 höchsten nach Kosten",
+      "invoicedTitle": "Kosten gegen Fakturiert",
+      "invoicedSubtitle": "Gesamt fakturiert gegenüber gesamten zugewiesenen Kosten",
+      "stillToInvoice": "Noch zu fakturieren",
+      "percentInvoiced": "{{percent}} fakturiert",
+      "overInvoiced": "Überfakturiert um {{amount}}",
+      "noNetCost": "Noch keine Nettokosten, daher gibt es nichts, womit die Rechnungen verglichen werden könnten.",
+      "timelineTitle": "Kosten und Fakturierung über das Geschäftsjahr",
+      "timelineSubtitle": "Gesamte zugewiesene Kosten und gesamt fakturiert, kumulativ je Monat"
+    }
+  }
 }

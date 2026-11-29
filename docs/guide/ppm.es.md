@@ -2,14 +2,76 @@
 
 Abra **Lista maestra de proyectos** en la navegación principal para seguir las iniciativas, los presupuestos, los riesgos, las tareas y los plazos. El módulo reúne informes de estado, datos financieros y vistas de Gantt.
 
+La página de inicio tiene dos pestañas: **Coste de ejecución**, la primera y la que se abre por defecto, y **Portafolio**, el tablero de iniciativas. Un enlace a `/ppm` sin pestaña, o con una pestaña que no reconoce, abre Coste de ejecución; el tablero Portafolio está en `/ppm?tab=portfolio`.
+
 !!! note
     El módulo PML puede ser habilitado o deshabilitado por un administrador en [Configuración](../admin/settings.md). Cuando está deshabilitado, la navegación y funciones de PML quedan ocultas.
+
+## Coste de ejecución {: #build-cost }
+
+![Informe PML de coste de ejecución](../assets/img/en/107_ppm_build_cost.png)
+
+**Coste de ejecución** muestra cuánto cuesta la cartera de iniciativas, desglosado por Provider, y cuánto se ha facturado. Es el mismo informe que la entrada **Coste de ejecución** del menú **Informes**, que lo abre en `/reports/build-cost` (la entrada se oculta cuando PML está desactivado). El informe **Costos recurrentes** del mismo menú cubre solo aplicaciones y componentes de TI; ambos no coinciden a propósito, porque Coste de ejecución agrupa por iniciativa.
+
+El informe solo lista **las iniciativas cuyos costes puede ver**, y solo las activas: una iniciativa archivada no se cuenta. Cada iniciativa cuenta solo **sus propias** líneas. Una iniciativa padre no suma las iniciativas que tiene debajo, y la página lo indica bajo las tarjetas de resumen. Cada total es la suma de las iniciativas que lista el informe. Si no puede ver los costes de ninguna iniciativa, el informe muestra *No hay iniciativas que incluir en el informe.* y no dice nada sobre los accesos.
+
+### Barra de herramientas
+
+- **Todas las fichas** — limita el informe a las iniciativas que elija. Sus iniciativas hijas también se incluyen.
+- **Agrupar por** — agrupa las iniciativas de la misma forma que el menú Agrupar por del tablero Portafolio. Cada iniciativa está en un solo grupo, así que ningún importe se cuenta dos veces. Con un grupo definido, el gráfico *Presupuesto frente a coste frente a facturado por iniciativa* muestra un grupo de barras por grupo; los demás gráficos y las tarjetas no cambian.
+- **Time Travel** — el año fiscal, con el actual seleccionado al principio. Ofrece los años que tienen líneas (véase [Años fiscales](#build-cost-fiscal-years)).
+- **Filtros** — los campos de la Iniciativa y las fichas relacionadas, como en el tablero Portafolio, con **Incluir subfichas**. No se ofrecen etiquetas. El servidor aplica los filtros, así que una cifra y la lista que suma siempre coinciden.
+
+Use la barra de título para imprimir el informe o guardarlo como informe guardado.
+
+### Años fiscales {: #build-cost-fiscal-years }
+
+Cada línea pertenece al año en que está fechada: una línea de presupuesto a su año fiscal, una línea de coste a su fecha y una factura a su fecha de factura. Una iniciativa cuenta en el año elegido cuando tiene alguna línea en ese año. Presupuesto y coste nunca se mezclan entre años en una misma cifra. Los años fiscales empiezan en el mes configurado en [Ajustes](../admin/settings.md#fiscal-year-start).
+
+- Las **partidas de coste sin fecha** no pertenecen a ningún año. Su total se muestra en una nota: *Partidas de coste sin fecha: …, fuera de cualquier año fiscal*.
+- **El año de previsión** (el año fiscal actual + 1) también se ofrece. Los costes y las facturas muestran cero ahí, y una nota lo indica.
+
+### Restricción por Provider
+
+El filtro **Provider** restringe las líneas, no solo las iniciativas. Con un Provider elegido, el informe conserva las iniciativas vinculadas a él y cuenta solo las líneas de ese Provider, así que el total indica *cuánto va a este Provider*. Cada partida de coste tiene un **Provider efectivo**: el suyo propio o, si no lo tiene, el Provider de su línea de presupuesto, que es el Provider padre.
+
+- Una línea de presupuesto cuenta cuando su Provider es uno de los Providers elegidos.
+- Una línea de coste y sus facturas cuentan cuando el Provider de su línea de presupuesto, o su Provider efectivo, es uno de los Providers elegidos.
+
+Así, con un Provider **padre** elegido, cuentan sus líneas de presupuesto, y también las líneas de coste y facturas de ese Provider y de sus hijos. Con un Provider **hijo** elegido, cuentan las líneas de coste y facturas de ese Provider, pero ninguna línea de presupuesto, porque el presupuesto lo tiene el Provider padre. En ese caso, una nota de la página lo indica: el Provider hijo aparece sin presupuesto, y Presupuesto usado e Iniciativas por encima del presupuesto aparecen entonces sin presupuesto. Un Provider que no puede leer se muestra como *Sin especificar* y no coincide con nada. Todos los demás filtros seleccionan iniciativas y conservan todas sus líneas.
+
+### Tarjetas de indicadores
+
+| Tarjeta | Significado |
+|------|---------|
+| **Iniciativas** | El número de iniciativas en el informe |
+| **Presupuesto asignado** | Líneas de presupuesto del año |
+| **Coste total asignado** | Coste real de las líneas de coste |
+| **Total facturado** | Facturas fechadas en el año |
+| **Presupuesto usado** | Coste ÷ presupuesto, en porcentaje. Con un presupuesto de 0 muestra *n/d* |
+| **Presupuesto restante** | Presupuesto − coste |
+| **Pendiente de facturar** | Coste − facturado, nunca por debajo de 0 |
+| **Iniciativas por encima del presupuesto** | Iniciativas cuyo coste es mayor que su presupuesto. Con un presupuesto de 0, una iniciativa con cualquier coste cuenta como por encima del presupuesto |
+
+### Gráficos
+
+La vista **Gráficos** tiene cinco gráficos. El subtítulo de cada gráfico indica la pregunta que responde.
+
+- **¿A dónde va el coste, por Provider padre?** (anillo) — el coste total, repartido por el Provider de la línea de presupuesto. Un coste sin Provider, y un Provider que no puede leer, van a *Sin especificar*, así que las porciones suman el coste total.
+- **Qué Providers reciben el dinero** (barras, ordenadas) — el coste total que recibe cada Provider efectivo. Se muestran los seis Providers más grandes, y el resto se agrupa como *Otros*.
+- **Presupuesto frente a coste frente a facturado por iniciativa** (barras) — las diez iniciativas con mayor coste, con sus importes de presupuesto, coste y facturado en paralelo.
+- **Coste frente a facturado** (anillo) — la parte facturada y la parte pendiente de facturar. La parte pendiente nunca es inferior a 0. Cuando las facturas superan el coste, una nota indica *Sobrefacturado en …* con el importe.
+- **Coste y facturación a lo largo del año fiscal** (líneas) — el coste y las facturas del año, acumulados por mes.
+
+Haga clic en una entrada de la leyenda de un gráfico para ocultar o mostrar su serie; los totales siguen a las series que se muestran.
+
+**Notas de crédito.** El coste real de una línea de coste y el importe de una factura pueden ser negativos. Las tarjetas y las barras usan los importes netos. Un anillo omite cada porción cuyo neto es cero o inferior, y una nota debajo lista esas porciones con sus importes. Cuando el coste neto es cero o inferior, *Coste frente a facturado* muestra un mensaje en lugar del anillo, porque no hay nada con lo que comparar las facturas.
 
 ## Panel de Portafolio
 
 ![Panel de Portafolio PML](../assets/img/es/40_ppm_portafolio.png)
 
-El **Panel de Portafolio** es el punto de entrada principal para PML. Proporciona:
+La pestaña **Portafolio** (`/ppm?tab=portfolio`) es el tablero principal de PML. Ofrece:
 
 - **Barra de KPI** — El número de iniciativas, su presupuesto total (cuando se le muestran los costes) y cuántas están En camino, En riesgo y Fuera de camino en el cronograma. Las cifras siguen a la cartera: la búsqueda, el subtipo elegido y la sección **Filtros** las limitan a las iniciativas que está consultando
 - La cartera interna muestra **Plan** y **Real** en la misma escala trimestral. Si hay una sola fecha, se muestra un marcador. Las fechas exactas se ven según los permisos. La cartera pública muestra el plan.
@@ -325,7 +387,7 @@ Se aplican dos capas. El permiso de aplicación abre una función; el permiso de
 
 - **Gestionar** informes de estado, riesgos, tareas y el Gantt exige `ppm.manage` **y** derechos de edición sobre la ficha (`inventory.edit` o un rol de parte interesada con **card.edit**).
 - Los costes (líneas de presupuesto, partidas de coste, facturas) se escriben con `ppm.manage` **y** derechos de edición de costes sobre la ficha (`costs.edit` o un rol de parte interesada con **card.edit_costs**), y los costes deben poder verse.
-- Un usuario sin acceso a los costes (`costs.view`, o un rol de parte interesada con **card.view_costs**) no ve **ningún importe** en la iniciativa: las filas, descripciones, años, proveedores y fechas permanecen, mientras que los importes, totales, subtotales, acumulados y valores personalizados calculados o numéricos se omiten. La pestaña **Presupuesto y costes** se oculta, sin mensaje, y la cartera no muestra cifras. El informe de costes solo lista las iniciativas cuyos costes puede ver.
+- Un usuario sin acceso a los costes (`costs.view`, o un rol de parte interesada con **card.view_costs**) no ve **ningún importe** en la iniciativa: las filas, descripciones, años, proveedores y fechas permanecen, mientras que los importes, totales, subtotales, acumulados y valores personalizados calculados o numéricos se omiten. La pestaña **Presupuesto y costes** se oculta, sin mensaje, y la cartera no muestra cifras. El informe Coste de ejecución solo lista las iniciativas cuyos costes puede ver.
 - Las rutas de facturas responden «no encontrado» (404) a un usuario sin acceso a los costes.
 - Moderar (editar o eliminar) los comentarios de otras personas exige derechos de edición sobre la ficha.
 - Los botones Gestionar de la iniciativa siguen estos derechos, y el botón **Gestionar** de costes en la página de la ficha exige `ppm.manage` y derechos de edición de costes: un usuario que solo ve los costes no lo ve.

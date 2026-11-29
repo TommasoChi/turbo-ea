@@ -2,14 +2,76 @@
 
 Apri **Elenco principale dei progetti** dalla navigazione principale per seguire schede Iniziativa, budget, rischi, attività e date. Il modulo riunisce report di stato, dati finanziari e viste Gantt.
 
+La home page ha due schede: **Costi di realizzazione**, la prima e quella su cui si apre, e **Portafoglio**, la bacheca delle iniziative. Un collegamento a `/ppm` senza scheda, o con una scheda sconosciuta, apre Costi di realizzazione; la bacheca Portafoglio si trova in `/ppm?tab=portfolio`.
+
 !!! note
     Il modulo PML può essere abilitato o disabilitato da un amministratore nelle [Impostazioni](../admin/settings.md). Quando disabilitato, la navigazione e le funzionalità PML sono nascoste.
+
+## Costi di realizzazione {: #build-cost }
+
+![Report PML Costi di realizzazione](../assets/img/en/107_ppm_build_cost.png)
+
+**Costi di realizzazione** mostra quanto costa il portafoglio di iniziative, suddiviso per Provider, e quanta parte è stata fatturata. È lo stesso report della voce **Costi di realizzazione** nel menu **Report**, che lo apre in `/reports/build-cost` (la voce è nascosta quando PML è disattivato). Il report **Costi correnti** dello stesso menu copre solo Applicazioni e Componenti IT; i due non coincidono di proposito, perché Costi di realizzazione raggruppa per iniziativa.
+
+Il report elenca **solo le iniziative di cui potete vedere i costi**, e solo quelle attive: un'iniziativa archiviata non viene conteggiata. Ogni iniziativa conta **solo le proprie** righe. Un'iniziativa padre non somma le iniziative sottostanti, e la pagina lo indica sotto le tessere. Ogni totale è la somma delle iniziative elencate nel report. Se non potete vedere i costi di nessuna iniziativa, il report mostra *Nessuna iniziativa da includere nel report.* e non dice nulla sugli accessi.
+
+### Barra degli strumenti
+
+- **Tutte le schede** — restringe il report alle iniziative scelte. Vengono incluse anche le relative iniziative figlie.
+- **Raggruppa per** — raggruppa le iniziative come il menu Raggruppa per della bacheca Portafoglio. Ogni iniziativa sta in un solo gruppo, quindi nessun importo viene contato due volte. Con un gruppo impostato, il grafico *Budget, costo e fatturato per iniziativa* mostra un gruppo di barre per gruppo; gli altri grafici e le tessere non cambiano.
+- **Time Travel** — l'anno fiscale, con quello corrente selezionato all'inizio. Propone gli anni che hanno righe (vedi [Anni fiscali](#build-cost-fiscal-years)).
+- **Filtri** — i campi dell'Iniziativa e le schede correlate, come nella bacheca Portafoglio, con **Includi sotto-schede**. I tag non sono proposti. I filtri sono applicati dal server, quindi una cifra e l'elenco da cui deriva concordano sempre.
+
+Usate la barra del titolo per stampare il report o salvarlo come report salvato.
+
+### Anni fiscali {: #build-cost-fiscal-years }
+
+Ogni riga appartiene all'anno in cui è datata: una riga di budget al proprio anno fiscale, una riga di costo alla propria data e una fattura alla propria data di fatturazione. Un'iniziativa conta nell'anno scelto quando ha almeno una riga in quell'anno. Budget e costo non vengono mai mescolati tra anni in una stessa cifra. Gli anni fiscali iniziano nel mese impostato in [Impostazioni](../admin/settings.md#fiscal-year-start).
+
+- Le **voci di costo senza data** non appartengono ad alcun anno. Il loro totale è indicato in una nota: *Voci di costo senza data: …, fuori da ogni anno fiscale*.
+- **L'anno di previsione** (l'anno fiscale corrente + 1) è proposto anch'esso. Costi e fatture vi mostrano zero, e una nota lo dichiara.
+
+### Restrizione per Provider
+
+Il filtro **Provider** restringe le righe, non solo le iniziative. Con un Provider scelto, il report mantiene le iniziative collegate a esso e conta solo le righe di quel Provider, quindi il totale indica *quanto va a questo Provider*. Ogni voce di costo ha un **Provider effettivo**: il proprio Provider, altrimenti il Provider della propria riga di budget, cioè il Provider padre.
+
+- Una riga di budget conta quando il suo Provider è uno dei Provider scelti.
+- Una riga di costo e le sue fatture contano quando il Provider della loro riga di budget, o il loro Provider effettivo, è uno dei Provider scelti.
+
+Quindi con un Provider **padre** scelto contano le sue righe di budget, e così le righe di costo e le fatture di quel Provider e dei suoi figli. Con un Provider **figlio** scelto contano le righe di costo e le fatture di quel Provider, ma nessuna riga di budget, perché il budget è detenuto dal Provider padre. In quel caso una nota nella pagina lo segnala: il Provider figlio risulta senza budget, e Budget utilizzato e Iniziative oltre budget risultano allora senza budget. Un Provider che non potete leggere è mostrato come *Non specificato* e non corrisponde a nulla. Ogni altro filtro seleziona iniziative e mantiene tutte le loro righe.
+
+### Tessere KPI
+
+| Tessera | Significato |
+|------|---------|
+| **Iniziative** | Il numero di iniziative nel report |
+| **Budget allocato** | Righe di budget dell'anno |
+| **Costo totale allocato** | Costo effettivo delle righe di costo |
+| **Totale fatturato** | Fatture datate nell'anno |
+| **Budget utilizzato** | Costo ÷ budget, in percentuale. Con un budget di 0 mostra *n/d* |
+| **Budget residuo** | Budget − costo |
+| **Da fatturare** | Costo − fatturato, mai sotto 0 |
+| **Iniziative oltre budget** | Iniziative il cui costo è superiore al loro budget. Con un budget di 0, un'iniziativa con un costo qualsiasi conta come oltre budget |
+
+### Grafici
+
+La vista **Grafici** contiene cinque grafici. Il sottotitolo di ogni grafico indica la domanda a cui risponde.
+
+- **Dove va il costo, per Provider padre** (ciambella) — il costo totale, suddiviso per Provider della riga di budget. Un costo senza Provider e un Provider che non potete leggere confluiscono in *Non specificato*, così le fette sommano il costo totale.
+- **Quali Provider ricevono il denaro** (barre, ordinate) — il costo totale che ogni Provider effettivo riceve. Sono mostrati i sei Provider più grandi, e gli altri sono raggruppati come *Altri*.
+- **Budget, costo e fatturato per iniziativa** (barre) — le dieci iniziative con il costo più alto, con gli importi di budget, costo e fatturato affiancati.
+- **Costo rispetto al fatturato** (ciambella) — la parte fatturata e la parte ancora da fatturare. La parte da fatturare non scende mai sotto 0. Quando le fatture superano il costo, una nota indica *Fatturato in eccesso di …* con l'importo.
+- **Costi e fatturazione nell'anno fiscale** (linee) — costo e fatture dell'anno, cumulati per mese.
+
+Fate clic su una voce della legenda di un grafico per nascondere o mostrare la sua serie; i totali seguono le serie mostrate.
+
+**Note di credito.** Il costo effettivo di una riga di costo e l'importo di una fattura possono essere negativi. Tessere e barre usano gli importi netti. Una ciambella esclude ogni fetta il cui netto è zero o inferiore, e una nota sotto di essa elenca quelle fette con i loro importi. Quando il costo netto è zero o inferiore, *Costo rispetto al fatturato* mostra un messaggio al posto della ciambella, perché non c'è nulla con cui confrontare le fatture.
 
 ## Dashboard del Portafoglio
 
 ![Dashboard del Portafoglio PML](../assets/img/it/40_ppm_portafoglio.png)
 
-Il **Dashboard del Portafoglio** è il punto di ingresso principale per PML. Fornisce:
+La scheda **Portafoglio** (`/ppm?tab=portfolio`) è la bacheca principale di PML. Offre:
 
 - **Barra dei KPI** — Il numero di iniziative, il loro budget totale (se i costi vi vengono mostrati) e quante sono In linea, A rischio e Fuori linea sul calendario. I valori seguono il portafoglio: la ricerca, il sottotipo scelto e la sezione **Filtri** li restringono alle iniziative che state guardando
 - La vista interna mostra **Pianificato** ed **Effettivo** sulla stessa scala trimestrale. Una sola data appare come indicatore. Le date esatte sono visibili secondo i permessi. Il portafoglio pubblico mostra il piano.
@@ -325,7 +387,7 @@ Si applicano due livelli. Il permesso applicativo apre una funzione; il permesso
 
 - **Gestire** report di stato, rischi, attività e Gantt richiede `ppm.manage` **e** diritti di modifica sulla scheda (`inventory.edit` o un ruolo di stakeholder con **card.edit**).
 - I costi (righe di budget, voci di costo, fatture) si scrivono con `ppm.manage` **e** diritti di modifica dei costi sulla scheda (`costs.edit` o un ruolo di stakeholder con **card.edit_costs**), e i costi devono essere visibili.
-- Un utente senza accesso ai costi (`costs.view`, o un ruolo di stakeholder con **card.view_costs**) non vede **alcun importo** sull'iniziativa: righe, descrizioni, anni, fornitori e date restano, mentre importi, totali, subtotali, aggregazioni e valori personalizzati calcolati o numerici vengono omessi. La scheda **Budget e costi** è nascosta, senza messaggio, e il portafoglio non mostra cifre. Il report dei costi elenca solo le iniziative di cui puoi vedere i costi.
+- Un utente senza accesso ai costi (`costs.view`, o un ruolo di stakeholder con **card.view_costs**) non vede **alcun importo** sull'iniziativa: righe, descrizioni, anni, fornitori e date restano, mentre importi, totali, subtotali, aggregazioni e valori personalizzati calcolati o numerici vengono omessi. La scheda **Budget e costi** è nascosta, senza messaggio, e il portafoglio non mostra cifre. Il report Costi di realizzazione elenca solo le iniziative di cui puoi vedere i costi.
 - Le route delle fatture rispondono «non trovato» (404) a un utente senza accesso ai costi.
 - Moderare (modificare o eliminare) i commenti altrui richiede diritti di modifica sulla scheda.
 - I pulsanti Gestisci dell'iniziativa seguono questi diritti, e il pulsante **Gestisci** dei costi nella pagina della scheda richiede `ppm.manage` e diritti di modifica dei costi: un utente che si limita a vedere i costi non lo vede.

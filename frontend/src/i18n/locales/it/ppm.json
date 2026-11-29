@@ -48,8 +48,8 @@
   "financialForm.invalidAmount": "Inserisci un importo valido non negativo.",
   "financialForm.unavailable": "Non disponibile",
   "tabs": {
-    "portfolio": "Portafoglio",
-    "eaDelivery": "EA Delivery"
+    "buildCost": "Costi di realizzazione",
+    "portfolio": "Portafoglio"
   },
   "title": "Elenco principale dei progetti",
   "totalInitiatives": "Totale iniziative",
@@ -348,5 +348,70 @@
   "riskSummaryOpen": "Aperti",
   "riskSummaryHighOpen": "Alti aperti",
   "riskSummaryManage": "Gestisci rischi",
-  "riskSummaryLoading": "Caricamento dei rischi…"
+  "riskSummaryLoading": "Caricamento dei rischi…",
+  "buildCost": {
+    "title": "Costi di realizzazione",
+    "toolbar": {
+      "scopeAll": "Tutte le schede",
+      "scopeCount_one": "{{count}} scheda",
+      "scopeCount_other": "{{count}} schede",
+      "scopeDialogTitle": "Scegli le iniziative",
+      "scopeHelper": "Scegli le iniziative da includere. Vengono incluse anche le relative iniziative figlie.",
+      "scopeTooltip": "Limita il report ad alcune iniziative",
+      "groupBy": "Raggruppa per",
+      "groupByNone": "Nessuno"
+    },
+    "loadError": "Impossibile caricare il report Costi di realizzazione.",
+    "scopeLoadError": "Impossibile caricare l'elenco delle iniziative.",
+    "empty": "Nessuna iniziativa da includere nel report.",
+    "notes": {
+      "parentOwnLines": "Le iniziative padre contano solo le proprie righe",
+      "undated": "Voci di costo senza data: {{amount}}, fuori da ogni anno fiscale",
+      "forecast": "Anno di previsione: costi e fatture mostrano zero",
+      "childProvider": "Un Provider figlio non ha budget: le righe di budget appartengono al suo Provider padre, quindi Budget allocato mostra 0 per lui, e Budget utilizzato e Iniziative oltre budget risultano senza budget"
+    },
+    "tiles": {
+      "initiatives": "Iniziative",
+      "initiativesMeaning": "Nel report",
+      "budget": "Budget allocato",
+      "budgetMeaning": "Righe di budget dell'anno",
+      "cost": "Costo totale allocato",
+      "costMeaning": "Costo effettivo delle righe di costo",
+      "invoiced": "Totale fatturato",
+      "invoicedMeaning": "Fatture datate nell'anno",
+      "budgetUsed": "Budget utilizzato",
+      "budgetUsedMeaning": "costo ÷ budget",
+      "remainingBudget": "Budget residuo",
+      "remainingBudgetMeaning": "budget − costo",
+      "remainingToInvoice": "Da fatturare",
+      "remainingToInvoiceMeaning": "costo − fatturato, mai sotto 0",
+      "overBudget": "Iniziative oltre budget",
+      "overBudgetMeaning": "costo > budget",
+      "notAvailable": "n/d"
+    },
+    "charts": {
+      "other": "Altri",
+      "unspecified": "Non specificato",
+      "budget": "Budget",
+      "cost": "Costo",
+      "invoiced": "Fatturato",
+      "leftOut": "Esclusi (netto zero o inferiore): {{items}}",
+      "parentTitle": "Dove va il costo, per Provider padre",
+      "parentSubtitle": "Costo totale allocato, ripartito per Provider della riga di budget (Provider padre)",
+      "providersTitle": "Quali Provider ricevono il denaro",
+      "providersSubtitle": "Costo totale allocato che ogni Provider riceve, al netto delle note di credito",
+      "totalShown": "Totale mostrato: {{amount}}",
+      "perInitiativeTitle": "Budget, costo e fatturato per iniziativa",
+      "perGroupTitle": "Budget, costo e fatturato per gruppo",
+      "perInitiativeSubtitle": "Budget allocato, costo totale allocato e totale fatturato, primi 10 per costo",
+      "invoicedTitle": "Costo rispetto al fatturato",
+      "invoicedSubtitle": "Totale fatturato rispetto al costo totale allocato",
+      "stillToInvoice": "Da fatturare",
+      "percentInvoiced": "{{percent}} fatturato",
+      "overInvoiced": "Fatturato in eccesso di {{amount}}",
+      "noNetCost": "Nessun costo netto per ora, quindi non c'è nulla con cui confrontare le fatture.",
+      "timelineTitle": "Costi e fatturazione nell'anno fiscale",
+      "timelineSubtitle": "Costo totale allocato e totale fatturato, cumulati per mese"
+    }
+  }
 }

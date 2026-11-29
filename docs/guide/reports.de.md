@@ -15,7 +15,7 @@ Der **Portfoliobericht** (**Berichte → Anwendungsportfolio**) zeigt Ihre Anwen
 
 Daneben befinden sich ein Feld **Suchen**, die einklappbaren Filter (**Verknüpft über**, **Tags**, **Felder**, **Beziehungs-Untertypen**), die Spaltenauswahl und der Umschalter **Diagrammansicht** / **Tabellenansicht**, der dieselben Karten als sortierbare Tabelle auflistet.
 
-**Färben und Filtern nach Ja/Nein- und Mehrfachauswahlfeldern** — Jedes Auswahl-, Mehrfachauswahl- und Ja/Nein-Feld des Kartentyps kann die Karten färben und filtern — hier, im Flexiblen Portfolio, in der Fähigkeitenkarte (*Apps einfärben nach*), in der Datumsbereichsansicht des Lebenszyklusberichts und im Menü *Färben nach* eines Diagramms. Ein Ja/Nein-Feld erscheint als **Ja** und **Nein**, eine Karte mit mehreren Werten eines Mehrfachauswahlfelds als **Mehrere**, und eine Option, der ein Administrator keine Farbe gegeben hat, erhält in der Legende eine eigene Farbe statt des Graus von *Nicht gesetzt*. Ja/Nein-Felder können die Karten auch gruppieren — hier, in der Tabelle des Kostenberichts und im [Inventar](inventory.md); ein Mehrfachauswahlfeld nicht, weil eine Karte mit zwei Werten zu zwei Gruppen gehören würde.
+**Färben und Filtern nach Ja/Nein- und Mehrfachauswahlfeldern** — Jedes Auswahl-, Mehrfachauswahl- und Ja/Nein-Feld des Kartentyps kann die Karten färben und filtern — hier, im Flexiblen Portfolio, in der Fähigkeitenkarte (*Apps einfärben nach*), in der Datumsbereichsansicht des Lebenszyklusberichts und im Menü *Färben nach* eines Diagramms. Ein Ja/Nein-Feld erscheint als **Ja** und **Nein**, eine Karte mit mehreren Werten eines Mehrfachauswahlfelds als **Mehrere**, und eine Option, der ein Administrator keine Farbe gegeben hat, erhält in der Legende eine eigene Farbe statt des Graus von *Nicht gesetzt*. Ja/Nein-Felder können die Karten auch gruppieren — hier, in der Tabelle von [Laufende Kosten](#cost-report) und im [Inventar](inventory.md); ein Mehrfachauswahlfeld nicht, weil eine Karte mit zwei Werten zu zwei Gruppen gehören würde.
 
 **Filtern nach Subtyp** — Hat der Kartentyp Subtypen, beginnt die Filterzeile **Felder** mit einem Filter **Subtyp**. Wählen Sie einen oder mehrere Subtypen oder *(leer)* für die Karten ohne Subtyp. Der Filter wird mit dem Bericht gespeichert und von **Im Inventar anzeigen** übernommen.
 
@@ -156,16 +156,16 @@ Wechseln Sie über die Ansichtsmodus-Schaltflächen in der Symbolleiste zur **La
 
 ![Nach Kartentyp gebündelte Beziehungen](../assets/img/de/13c_abhaengigkeiten_aggregiert.png)
 
-## Kostenbericht
+## Laufende Kosten {: #cost-report }
 
-![Kostenbericht](../assets/img/de/34_bericht_kosten.png)
+![Laufende Kosten](../assets/img/de/34_bericht_kosten.png)
 
-Der **Kostenbericht** bietet eine finanzielle Analyse Ihrer Technologielandschaft:
+Der Bericht **Laufende Kosten** bietet eine finanzielle Analyse Ihrer Technologielandschaft:
 
 - **Treemap-Ansicht** — Verschachtelte Rechtecke, nach Kosten dimensioniert, mit optionaler Gruppierung (z.B. nach Organisation oder Fähigkeit)
 - **Tabellenansicht** — Sortierbare Liste der Karten mit Kostenelementen und Summen
 - **Sankey-Ansicht** — Derselbe Bericht als Kostenfluss gezeichnet (siehe [Sankey-Ansicht](#sankey-view))
-- **Kartentyp** — Zwei Umschalter, **Anwendung** und **IT-Komponente**. Drücken Sie einen, um den Bericht um diesen Typ aufzubauen, oder lassen Sie beide gedrückt für **Anwendung + IT-Komponente** (beide Typen in einem Diagramm, jede Karte mit ihren eigenen Kosten). Mindestens ein Umschalter bleibt immer aktiv: Um von einem Typ zum anderen zu wechseln, drücken Sie zuerst den anderen Umschalter und lösen dann den ersten. Ein Typ, den Sie nicht lesen dürfen, wird nicht angeboten. Initiativen sind nicht mehr Teil des Kostenberichts.
+- **Kartentyp** — Zwei Umschalter, **Anwendung** und **IT-Komponente**. Drücken Sie einen, um den Bericht um diesen Typ aufzubauen, oder lassen Sie beide gedrückt für **Anwendung + IT-Komponente** (beide Typen in einem Diagramm, jede Karte mit ihren eigenen Kosten). Mindestens ein Umschalter bleibt immer aktiv: Um von einem Typ zum anderen zu wechseln, drücken Sie zuerst den anderen Umschalter und lösen dann den ersten. Ein Typ, den Sie nicht lesen dürfen, wird nicht angeboten. Initiativen gehören nicht zu den Laufenden Kosten: Die Kosten der Initiativen im gesamten Portfolio finden Sie unter [Umsetzungskosten](ppm.md#build-cost), im Menü Berichte daneben.
 - **Kostenart** — Wählen Sie, was summiert wird: **TCO** (die Summe aller Kostenelemente jeder Karte) oder ein einzelnes Kostenelement des Katalogs. Für die kombinierte Option werden nur die Kostenarten angeboten, die in beiden Typen vorhanden sind.
 
 Alle Ansichten teilen sich dieselbe Werkzeugleiste, dieselben Filter, dasselbe Geschäftsjahr und dieselbe Kostenart; ein Wechsel der Ansicht ändert also nur die Darstellung.
@@ -186,7 +186,7 @@ Alle Ansichten teilen sich dieselbe Werkzeugleiste, dieselben Filter, dasselbe G
 
 ### Kosten aus Excel importieren {#import-costs-from-excel}
 
-1. Öffnen Sie **Kosten aus Excel importieren** in der Werkzeugleiste des Kostenberichts und wählen Sie **Excel-Vorlage herunterladen**. Das Blatt **Cost Items** enthält die aktuell verfügbaren Schlüssel und Bezeichnungen für neue Einträge. Hat sich der Katalog geändert, laden Sie eine neue Vorlage herunter.
+1. Öffnen Sie **Kosten aus Excel importieren** in der Werkzeugleiste von Laufende Kosten und wählen Sie **Excel-Vorlage herunterladen**. Das Blatt **Cost Items** enthält die aktuell verfügbaren Schlüssel und Bezeichnungen für neue Einträge. Hat sich der Katalog geändert, laden Sie eine neue Vorlage herunter.
 2. Tragen Sie im ersten Blatt je Karte, Geschäftsjahr und Kostenelement eine Zeile ein. Verwenden Sie für **Card ID** die UUID aus der Karten-URL. Die ID in der **Card ID**-Pille ist die Anzeige-Referenz. Geben Sie das Geschäftsjahr vierstellig, den **Cost Item**-Schlüssel aus dem Katalog und den **Amount** in der Währung des Arbeitsbereichs an. Null ist zulässig. Lassen Sie **Renewal Date** leer, um das Datum dieses Elements zu löschen. Eine weggelassene optionale Spalte hat denselben Effekt.
 3. Wählen Sie die `.xlsx`-Datei aus und prüfen Sie die Vorschau. Sie zeigt die Anzahl der übernehmbaren Zeilen sowie übersprungene Zeilen mit Excel-Zeilennummer und Grund. Zielen mehrere Zeilen auf dieselbe Karte, dasselbe Jahr und dasselbe Kostenelement, werden alle diese Zeilen übersprungen.
 4. Bestätigen Sie den Import, um gültige Zeilen zu übernehmen. Das Ergebnis zeigt übernommene und nach Prüfung von Katalog und Berechtigungen übersprungene Zeilen. Der Bericht aktualisiert Summen und Diagramme und behält aktuelle Filter, Geschäftsjahr und Ansicht bei.
@@ -290,14 +290,14 @@ Die Vollbild-Schaltfläche an der Treemap und am Sankey lässt das Diagramm in B
 
 Der **Lizenzbericht** (**Berichte → Lizenzierung**) vergleicht für jede Anwendung oder IT-Komponente die vertraglich vorhandenen mit den tatsächlich genutzten Lizenzen und meldet eine Überschreitung. Er erfordert die Berechtigung `licenses.view`. Die Daten werden im [Lizenzabschnitt](card-details.md#lizenzabschnitt-anwendung-und-it-komponente) jeder Karte erfasst oder aus Excel importiert.
 
-Die Symbolleiste wählt den **Kartentyp** (Anwendung, IT-Komponente oder beide, wie im Kostenbericht), die **Kennzahl**, den **Lizenztyp**, die **Gruppierung** und den Kartenbereich. Die Auswahl **Kennzahl** bietet **Alle Kennzahlen** und je Kennzahl einen Eintrag. Die Auswahl **Lizenztyp** folgt der Kennzahl: Unter einer Kennzahl listet sie deren Typen, unter **Alle Kennzahlen** alle Typen als **Kennzahl: Typ**. Jedes Paar heißt im Bericht *Kennzahl: Typ*. Das **Geschäftsjahr** wird mit derselben grünen **Time Travel**-Zeile gewählt wie im Kostenbericht, ohne das Forecast-Jahr. Vier Kacheln oben zählen die Karten, die im gewählten Jahr **Konform**, **Nahe am Limit**, **Überlizenziert** sind oder **Keine Ist-Daten** haben. Klicken Sie auf eine Kachel, um nur die Karten mit diesem Status zu behalten (die anderen Kacheln werden abgeblendet); klicken Sie erneut, um den Filter aufzuheben.
+Die Symbolleiste wählt den **Kartentyp** (Anwendung, IT-Komponente oder beide, wie bei Laufende Kosten), die **Kennzahl**, den **Lizenztyp**, die **Gruppierung** und den Kartenbereich. Die Auswahl **Kennzahl** bietet **Alle Kennzahlen** und je Kennzahl einen Eintrag. Die Auswahl **Lizenztyp** folgt der Kennzahl: Unter einer Kennzahl listet sie deren Typen, unter **Alle Kennzahlen** alle Typen als **Kennzahl: Typ**. Jedes Paar heißt im Bericht *Kennzahl: Typ*. Das **Geschäftsjahr** wird mit derselben grünen **Time Travel**-Zeile gewählt wie bei Laufende Kosten, ohne das Forecast-Jahr. Vier Kacheln oben zählen die Karten, die im gewählten Jahr **Konform**, **Nahe am Limit**, **Überlizenziert** sind oder **Keine Ist-Daten** haben. Klicken Sie auf eine Kachel, um nur die Karten mit diesem Status zu behalten (die anderen Kacheln werden abgeblendet); klicken Sie erneut, um den Filter aufzuheben.
 
 ### Ansichten
 
 | Ansicht | Was sie zeigt |
 |---|---|
 | **Auslastung** | Eine Liste mit einer Zeile je Karte: links Logo, Name und Alias, rechts ihr Status. Das Symbol **Öffnen** am Zeilenende öffnet das Seitenpanel der Karte. Klappen Sie eine Zeile auf, um zu sehen, was der Lizenzabschnitt der Karte für das Jahr zeigt: ein Balken je Paar, Lizenziert und Ist überlagert, gruppiert nach Kennzahl. **Klicken Sie auf ein Paar**, um seinen Verlauf unter der Liste zu öffnen; ohne gewählte Karte und gewähltes Paar gibt es kein Diagramm auf der Seite. |
-| **Tabelle** | Eine Zeile je Karte mit einer Spaltengruppe je Paar (Lizenziert, Ist und %), einer Statusspalte und Summen **je Kennzahl**, nie über Kennzahlen hinweg. Das Menü **Spalten** fügt Kartenfelder hinzu. Als Excel herunterladen oder drucken wie beim Kostenbericht. |
+| **Tabelle** | Eine Zeile je Karte mit einer Spaltengruppe je Paar (Lizenziert, Ist und %), einer Statusspalte und Summen **je Kennzahl**, nie über Kennzahlen hinweg. Das Menü **Spalten** fügt Kartenfelder hinzu. Als Excel herunterladen oder drucken wie bei Laufende Kosten. |
 
 **Welche Karten Zeilen sind.** Bei **Alle Kennzahlen** ist jede Karte des gewählten Kartentyps im Bereich eine Zeile, auch eine Karte ohne Paar im Jahr, die **Keine Ist-Daten** zeigt. Ist eine Kennzahl oder ein Lizenztyp gewählt, werden nur die Karten gelistet, die im Jahr ein Paar dieser Auswahl haben. Für ein anderes Jahr als das aktuelle werden nur Karten mit für dieses Jahr gespeicherten Lizenzdaten gelistet. Wählen Sie in der Auswahl **Karte** eine **Plattform**, werden die mit ihr verknüpften Anwendungen und IT-Komponenten summiert, jede einmal gezählt; ihre Zeilen haben keinen Status.
 

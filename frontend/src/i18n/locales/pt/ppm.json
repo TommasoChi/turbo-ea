@@ -48,8 +48,8 @@
   "financialForm.invalidAmount": "Introduza um montante válido não negativo.",
   "financialForm.unavailable": "Indisponível",
   "tabs": {
-    "portfolio": "Portfólio",
-    "eaDelivery": "Entrega EA"
+    "buildCost": "Custo de implementação",
+    "portfolio": "Portfólio"
   },
   "title": "Lista principal de projetos",
   "totalInitiatives": "Total de iniciativas",
@@ -348,5 +348,70 @@
   "riskSummaryOpen": "Abertos",
   "riskSummaryHighOpen": "Altos abertos",
   "riskSummaryManage": "Gerir riscos",
-  "riskSummaryLoading": "A carregar riscos…"
+  "riskSummaryLoading": "A carregar riscos…",
+  "buildCost": {
+    "title": "Custo de implementação",
+    "toolbar": {
+      "scopeAll": "Todos os cartões",
+      "scopeCount_one": "{{count}} cartão",
+      "scopeCount_other": "{{count}} cartões",
+      "scopeDialogTitle": "Escolher iniciativas",
+      "scopeHelper": "Escolha as iniciativas a incluir. As iniciativas subordinadas também são incluídas.",
+      "scopeTooltip": "Limitar o relatório a algumas iniciativas",
+      "groupBy": "Agrupar por",
+      "groupByNone": "Nenhum"
+    },
+    "loadError": "Não foi possível carregar o relatório Custo de implementação.",
+    "scopeLoadError": "Não foi possível carregar a lista de iniciativas.",
+    "empty": "Não há iniciativas para incluir no relatório.",
+    "notes": {
+      "parentOwnLines": "As iniciativas principais contam apenas as suas próprias linhas",
+      "undated": "Itens de custo sem data: {{amount}}, fora de qualquer ano fiscal",
+      "forecast": "Ano de previsão: o custo e as faturas mostram zero",
+      "childProvider": "Um Provider subordinado não tem orçamento: as linhas de orçamento pertencem ao seu Provider principal, pelo que Orçamento atribuído mostra 0 para ele, e Orçamento utilizado e Iniciativas acima do orçamento aparecem sem orçamento"
+    },
+    "tiles": {
+      "initiatives": "Iniciativas",
+      "initiativesMeaning": "No relatório",
+      "budget": "Orçamento atribuído",
+      "budgetMeaning": "Linhas de orçamento do ano",
+      "cost": "Custo total atribuído",
+      "costMeaning": "Custo real das linhas de custo",
+      "invoiced": "Total faturado",
+      "invoicedMeaning": "Faturas datadas do ano",
+      "budgetUsed": "Orçamento utilizado",
+      "budgetUsedMeaning": "custo ÷ orçamento",
+      "remainingBudget": "Orçamento restante",
+      "remainingBudgetMeaning": "orçamento − custo",
+      "remainingToInvoice": "Por faturar",
+      "remainingToInvoiceMeaning": "custo − faturado, nunca abaixo de 0",
+      "overBudget": "Iniciativas acima do orçamento",
+      "overBudgetMeaning": "custo > orçamento",
+      "notAvailable": "n/d"
+    },
+    "charts": {
+      "other": "Outros",
+      "unspecified": "Não especificado",
+      "budget": "Orçamento",
+      "cost": "Custo",
+      "invoiced": "Faturado",
+      "leftOut": "Excluídos (líquido igual a zero ou inferior): {{items}}",
+      "parentTitle": "Para onde vai o custo, por Provider principal",
+      "parentSubtitle": "Custo total atribuído, repartido pelo Provider da linha de orçamento (Provider principal)",
+      "providersTitle": "Que Providers recebem o dinheiro",
+      "providersSubtitle": "Custo total atribuído que cada Provider recebe, líquido de notas de crédito",
+      "totalShown": "Total apresentado: {{amount}}",
+      "perInitiativeTitle": "Orçamento, custo e faturado por iniciativa",
+      "perGroupTitle": "Orçamento, custo e faturado por grupo",
+      "perInitiativeSubtitle": "Orçamento atribuído, custo total atribuído e total faturado, os 10 principais por custo",
+      "invoicedTitle": "Custo face ao faturado",
+      "invoicedSubtitle": "Total faturado face ao custo total atribuído",
+      "stillToInvoice": "Por faturar",
+      "percentInvoiced": "{{percent}} faturado",
+      "overInvoiced": "Faturado em excesso em {{amount}}",
+      "noNetCost": "Ainda não há custo líquido, por isso não há nada com que comparar as faturas.",
+      "timelineTitle": "Custo e faturação ao longo do ano fiscal",
+      "timelineSubtitle": "Custo total atribuído e total faturado, acumulados por mês"
+    }
+  }
 }

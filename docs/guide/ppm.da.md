@@ -2,16 +2,76 @@
 
 Åbn **Project Master List** fra hovednavigationen for at følge initiativer, budgetter, risici, opgaver og tidslinjer. Modulet samler statusrapporter, økonomi og Gantt-visninger.
 
+Startsiden har to faner: **Realiseringsomkostninger**, den første og den, den åbner på, og **Portefølje**, tavlen over initiativer. Et link til `/ppm` uden fane, eller med en fane den ikke kender, åbner Realiseringsomkostninger; porteføljetavlen ligger på `/ppm?tab=portfolio`.
+
 !!! note
     PML-modulet kan slås til eller fra af en administrator i [Indstillinger](../admin/settings.md). Når det er slået fra, skjules PML-navigation og -funktioner.
+
+## Realiseringsomkostninger {: #build-cost }
+
+![PML-rapport Realiseringsomkostninger](../assets/img/en/107_ppm_build_cost.png)
+
+**Realiseringsomkostninger** viser, hvad initiativporteføljen koster, opdelt efter Provider, og hvor meget der er fakturert. Det er den samme rapport som posten **Realiseringsomkostninger** i menuen **Rapporter**, som åbner den på `/reports/build-cost` (posten er skjult, når PML er slået fra). Rapporten **Løbende omkostninger** i samme menu dækker kun applikationer og IT-komponenter; de to stemmer bevidst ikke overens, fordi realiseringsomkostninger grupperes efter initiativ.
+
+Rapporten lister **kun de initiativer, hvis omkostninger du kan se**, og kun aktive: et arkiveret initiativ tælles ikke med. Hvert initiativ tæller kun sine **egne** linjer. Et overordnet initiativ lægger ikke de underordnede initiativer sammen, og siden siger det under flisene. Alle totaler er summen af de initiativer, rapporten lister. Hvis du ikke kan se nogen initiativers omkostninger, viser rapporten *Ingen initiativer at rapportere om.* og siger intet om adgang.
+
+### Værktøjslinje
+
+- **Alle kort** — begrænser rapporten til de initiativer, du vælger. Deres underordnede initiativer medtages også.
+- **Gruppér efter** — grupperer initiativerne på samme måde som menuen Gruppér efter på porteføljetavlen. Hvert initiativ står i én gruppe, så intet beløb tælles to gange. Når en gruppe er valgt, viser diagrammet *Budget, omkostninger og fakturert pr. initiativ* én søjlegruppe pr. gruppe; de øvrige diagrammer og flisene ændres ikke.
+- **Time Travel** — regnskabsåret, med det aktuelle valgt først. Den tilbyder de år, der har linjer (se [Regnskabsår](#build-cost-fiscal-years)).
+- **Filtre** — initiativets felter og relaterede kort, som på porteføljetavlen, med **Medtag underkort**. Tags tilbydes ikke. Filtrene anvendes af serveren, så et tal og den liste, det summerer, altid stemmer overens.
+
+Brug titellinjen til at udskrive rapporten eller gemme den som en gemt rapport.
+
+### Regnskabsår {: #build-cost-fiscal-years }
+
+Hver linje hører til det år, den er dateret i: en budgetlinje til sit regnskabsår, en omkostningslinje til sin dato og en faktura til sin fakturadato. Et initiativ tæller i det valgte år, når det har mindst én linje i det år. Budget og omkostninger blandes aldrig på tværs af år i ét tal. Regnskabsår starter i den måned, der er sat i [Indstillinger](../admin/settings.md#fiscal-year-start).
+
+- **Omkostningsposter uden dato** hører til intet år. Deres total vises i en note: *Omkostningsposter uden dato: …, uden for alle regnskabsår*.
+- **Prognoseåret** (det aktuelle regnskabsår + 1) tilbydes også. Omkostninger og fakturaer viser nul der, og en note siger det.
+
+### Indsnævring efter Provider
+
+Filteret **Provider** indsnævrer linjerne, ikke kun initiativerne. Med en valgt Provider beholder rapporten de initiativer, der er knyttet til den, og tæller kun den Providers linjer, så totalen viser *hvor meget der går til denne Provider*. Hver omkostningspost har en **effektiv Provider**: sin egen Provider, ellers Provideren på dens budgetlinje, som er den overordnede Provider.
+
+- En budgetlinje tæller, når dens Provider er en af de valgte Providers.
+- En omkostningslinje og dens fakturaer tæller, når Provideren på deres budgetlinje, eller deres effektive Provider, er en af de valgte Providers.
+
+Med en **overordnet** Provider valgt tæller dens budgetlinjer, og det samme gælder omkostningslinjer og fakturaer for den Provider og dens underordnede. Med en **underordnet** Provider valgt tæller omkostningslinjer og fakturaer for den Provider, men ingen budgetlinje, fordi budgettet ligger hos den overordnede Provider. I det tilfælde siger en note på siden det: den underordnede Provider vises uden budget, og Budget brugt og Initiativer over budget vises så uden budget. En Provider, du ikke kan læse, vises som *Ikke angivet* og matcher intet. Alle andre filtre udvælger initiativer og beholder alle deres linjer.
+
+### Nøgletal-fliser
+
+| Flise | Betydning |
+|------|---------|
+| **Initiativer** | Antallet af initiativer i rapporten |
+| **Budget tildelt** | Budgetlinjer for året |
+| **Samlede tildelte omkostninger** | Faktiske omkostninger for omkostningslinjerne |
+| **Samlet fakturert** | Fakturaer dateret i året |
+| **Budget brugt** | Omkostninger ÷ budget, som procent. Med et budget på 0 vises *n/a* |
+| **Resterende budget** | Budget − omkostninger |
+| **Resterende at fakturere** | Omkostninger − fakturert, aldrig under 0 |
+| **Initiativer over budget** | Initiativer, hvis omkostninger er større end deres budget. Med et budget på 0 tæller et initiativ med en vilkårlig omkostning som over budget |
+
+### Diagrammer
+
+Visningen **Diagrammer** har fem diagrammer. Hvert diagrams undertitel angiver det spørgsmål, det besvarer.
+
+- **Hvor går omkostningerne hen, efter overordnet Provider** (ringdiagram) — de samlede omkostninger, opdelt efter Provideren på budgetlinjen. Omkostninger uden Provider og en Provider, du ikke kan læse, går til *Ikke angivet*, så skiverne summerer til de samlede omkostninger.
+- **Hvilke Providers modtager pengene** (søjler, sorteret) — de samlede omkostninger, hver effektiv Provider modtager. De seks største Providers vises, og resten er grupperet som *Andre*.
+- **Budget, omkostninger og fakturert pr. initiativ** (søjler) — de ti initiativer med de højeste omkostninger, med budget, omkostninger og fakturerede beløb side om side.
+- **Omkostninger mod fakturert** (ringdiagram) — den fakturerede del og den del, der stadig skal faktureres. Den del, der skal faktureres, er aldrig under 0. Når fakturaerne overstiger omkostningerne, siger en note *Overfakturert med …* med beløbet.
+- **Omkostninger og fakturering i regnskabsåret** (linjer) — årets omkostninger og fakturaer, kumulativt pr. måned.
+
+Klik på en post i et diagrams forklaring for at skjule eller vise dens serie; totalerne følger de viste serier.
+
+**Kreditnotaer.** En omkostningslinjes faktiske omkostning og en fakturas beløb kan være negative. Fliser og søjler bruger nettobeløbene. Et ringdiagram udelader hver skive, hvis netto er nul eller derunder, og en note under det lister disse skiver med deres beløb. Når nettoomkostningen er nul eller derunder, viser *Omkostninger mod fakturert* en besked i stedet for ringdiagrammet, fordi der ikke er noget at sammenligne fakturaerne med.
 
 ## Portefølje-dashboard
 
 ![PML Portefølje-dashboard](../assets/img/da/40_ppm_portfolio.png)
 
-Den interne portefølje viser **Plan** og **Faktisk** på samme kvartalsskala. En enkelt dato vises som en markør, og de nøjagtige datoer er tilgængelige for brugere med adgang. Den offentlige portefølje viser **Plan**.
-
-**Portefølje-dashboardet** er hovedindgangspunktet for PML. Det tilbyder:
+Fanen **Portefølje** (`/ppm?tab=portfolio`) er PML's hovedtavle. Den tilbyder:
 
 - **KPI-linje** — Antallet af initiativer, deres samlede budget (hvor omkostninger vises for dig) og hvor mange der er På sporet, I fare og Ude af spor i tidsplanen. Tallene følger porteføljen: søgningen, den valgte undertype og sektionen **Filtre** indsnævrer dem til de initiativer, du ser på
 - **Gantt-oversigt** — Tidslinjebjælker, der viser hvert initiativs start- og slutdatoer, med RAG-sundhedsindikatorer
@@ -337,7 +397,7 @@ Der gælder to lag. App-tilladelsen åbner en funktion; korttilladelsen angiver,
 
 - **Administrér** statusrapporter, risici, opgaver og Gantt kræver `ppm.manage` **og** redigeringsrettigheder på kortet (`inventory.edit` eller en interessentrolle med **card.edit**).
 - Omkostninger (budgetlinjer, omkostningsposter, fakturaer) skrives med `ppm.manage` **og** rettigheder til at redigere omkostninger på kortet (`costs.edit` eller en interessentrolle med **card.edit_costs**), og omkostningerne skal kunne ses.
-- En bruger uden adgang til omkostninger (`costs.view` eller en interessentrolle med **card.view_costs**) ser **ingen beløb** på initiativet: rækker, beskrivelser, år, leverandører og datoer består, mens beløb, totaler, subtotaler, sammenlægninger og beregnede eller numeriske brugerdefinerede værdier udelades. Fanen **Budget og omkostninger** er skjult uden besked, og porteføljen viser ingen tal. Omkostningsrapporten viser kun initiativer, hvis omkostninger du kan se.
+- En bruger uden adgang til omkostninger (`costs.view` eller en interessentrolle med **card.view_costs**) ser **ingen beløb** på initiativet: rækker, beskrivelser, år, leverandører og datoer består, mens beløb, totaler, subtotaler, sammenlægninger og beregnede eller numeriske brugerdefinerede værdier udelades. Fanen **Budget og omkostninger** er skjult uden besked, og porteføljen viser ingen tal. Rapporten Realiseringsomkostninger viser kun initiativer, hvis omkostninger du kan se.
 - Fakturaruterne svarer »ikke fundet« (404) til en bruger uden adgang til omkostninger.
 - Moderering (redigering eller sletning) af andres kommentarer kræver redigeringsrettigheder på kortet.
 - Knapperne Administrér på initiativet følger disse rettigheder, og omkostningsknappen **Administrér** på kortsiden kræver `ppm.manage` og rettigheder til at redigere omkostninger: En bruger, der kun ser omkostninger, ser den ikke.

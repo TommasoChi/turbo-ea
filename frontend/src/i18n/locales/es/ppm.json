@@ -48,8 +48,8 @@
   "financialForm.invalidAmount": "Introduzca un importe válido no negativo.",
   "financialForm.unavailable": "No disponible",
   "tabs": {
-    "portfolio": "Portafolio",
-    "eaDelivery": "Entrega EA"
+    "buildCost": "Coste de ejecución",
+    "portfolio": "Portafolio"
   },
   "title": "Lista maestra de proyectos",
   "totalInitiatives": "Total de iniciativas",
@@ -348,5 +348,70 @@
   "riskSummaryOpen": "Abiertos",
   "riskSummaryHighOpen": "Altos abiertos",
   "riskSummaryManage": "Gestionar riesgos",
-  "riskSummaryLoading": "Cargando riesgos…"
+  "riskSummaryLoading": "Cargando riesgos…",
+  "buildCost": {
+    "title": "Coste de ejecución",
+    "toolbar": {
+      "scopeAll": "Todas las tarjetas",
+      "scopeCount_one": "{{count}} tarjeta",
+      "scopeCount_other": "{{count}} tarjetas",
+      "scopeDialogTitle": "Elegir iniciativas",
+      "scopeHelper": "Elija las iniciativas que se incluirán. Sus iniciativas hijas también se incluyen.",
+      "scopeTooltip": "Limitar el informe a algunas iniciativas",
+      "groupBy": "Agrupar por",
+      "groupByNone": "Ninguno"
+    },
+    "loadError": "No se pudo cargar el informe de Coste de ejecución.",
+    "scopeLoadError": "No se pudo cargar la lista de iniciativas.",
+    "empty": "No hay iniciativas que incluir en el informe.",
+    "notes": {
+      "parentOwnLines": "Las iniciativas padre cuentan solo sus propias líneas",
+      "undated": "Partidas de coste sin fecha: {{amount}}, fuera de cualquier año fiscal",
+      "forecast": "Año previsto: el coste y las facturas muestran cero",
+      "childProvider": "Un Provider hijo no tiene presupuesto: las líneas de presupuesto pertenecen a su Provider padre, por lo que Presupuesto asignado muestra 0 para él, y Presupuesto usado e Iniciativas por encima del presupuesto se muestran sin presupuesto"
+    },
+    "tiles": {
+      "initiatives": "Iniciativas",
+      "initiativesMeaning": "En el informe",
+      "budget": "Presupuesto asignado",
+      "budgetMeaning": "Líneas de presupuesto del año",
+      "cost": "Coste total asignado",
+      "costMeaning": "Coste real de las líneas de coste",
+      "invoiced": "Total facturado",
+      "invoicedMeaning": "Facturas fechadas en el año",
+      "budgetUsed": "Presupuesto usado",
+      "budgetUsedMeaning": "coste ÷ presupuesto",
+      "remainingBudget": "Presupuesto restante",
+      "remainingBudgetMeaning": "presupuesto − coste",
+      "remainingToInvoice": "Pendiente de facturar",
+      "remainingToInvoiceMeaning": "coste − facturado, nunca por debajo de 0",
+      "overBudget": "Iniciativas por encima del presupuesto",
+      "overBudgetMeaning": "coste > presupuesto",
+      "notAvailable": "n/d"
+    },
+    "charts": {
+      "other": "Otros",
+      "unspecified": "Sin especificar",
+      "budget": "Presupuesto",
+      "cost": "Coste",
+      "invoiced": "Facturado",
+      "leftOut": "Excluidos (neto de cero o menos): {{items}}",
+      "parentTitle": "¿A dónde va el coste, por Provider padre?",
+      "parentSubtitle": "Coste total asignado, repartido por el Provider de la línea de presupuesto (Provider padre)",
+      "providersTitle": "Qué Providers reciben el dinero",
+      "providersSubtitle": "Coste total asignado que recibe cada Provider, neto de notas de crédito",
+      "totalShown": "Total mostrado: {{amount}}",
+      "perInitiativeTitle": "Presupuesto, coste y facturado por iniciativa",
+      "perGroupTitle": "Presupuesto, coste y facturado por grupo",
+      "perInitiativeSubtitle": "Presupuesto asignado, coste total asignado y total facturado, las 10 principales por coste",
+      "invoicedTitle": "Coste frente a facturado",
+      "invoicedSubtitle": "Total facturado frente al coste total asignado",
+      "stillToInvoice": "Pendiente de facturar",
+      "percentInvoiced": "{{percent}} facturado",
+      "overInvoiced": "Sobrefacturado en {{amount}}",
+      "noNetCost": "Todavía no hay coste neto, así que no hay nada con que comparar las facturas.",
+      "timelineTitle": "Coste y facturación a lo largo del año fiscal",
+      "timelineSubtitle": "Coste total asignado y total facturado, acumulados por mes"
+    }
+  }
 }

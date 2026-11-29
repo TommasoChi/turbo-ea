@@ -48,8 +48,8 @@
   "financialForm.invalidAmount": "أدخل مبلغاً صالحاً غير سالب.",
   "financialForm.unavailable": "غير متاح",
   "tabs": {
-    "portfolio": "المحفظة",
-    "eaDelivery": "تسليم بنية المؤسسة"
+    "buildCost": "تكاليف التنفيذ",
+    "portfolio": "المحفظة"
   },
   "title": "قائمة المشاريع الرئيسية",
   "totalInitiatives": "إجمالي المبادرات",
@@ -404,5 +404,74 @@
   "riskSummaryOpen": "مفتوحة",
   "riskSummaryHighOpen": "عالية ومفتوحة",
   "riskSummaryManage": "إدارة المخاطر",
-  "riskSummaryLoading": "جارٍ تحميل المخاطر…"
+  "riskSummaryLoading": "جارٍ تحميل المخاطر…",
+  "buildCost": {
+    "title": "تكاليف التنفيذ",
+    "toolbar": {
+      "scopeAll": "كل البطاقات",
+      "scopeCount_zero": "{{count}} بطاقة",
+      "scopeCount_one": "{{count}} بطاقة",
+      "scopeCount_two": "بطاقتان",
+      "scopeCount_few": "{{count}} بطاقات",
+      "scopeCount_many": "{{count}} بطاقة",
+      "scopeCount_other": "{{count}} بطاقة",
+      "scopeDialogTitle": "اختيار المبادرات",
+      "scopeHelper": "اختر المبادرات المراد تضمينها. تُضمَّن المبادرات الفرعية التابعة لها أيضًا.",
+      "scopeTooltip": "قصر التقرير على بعض المبادرات",
+      "groupBy": "تجميع حسب",
+      "groupByNone": "بلا"
+    },
+    "loadError": "تعذر تحميل تقرير تكاليف التنفيذ.",
+    "scopeLoadError": "تعذر تحميل قائمة المبادرات.",
+    "empty": "لا توجد مبادرات لعرضها في التقرير.",
+    "notes": {
+      "parentOwnLines": "تحتسب المبادرات الأصلية بنودها الخاصة فقط",
+      "undated": "بنود تكلفة بلا تاريخ: {{amount}}، خارج كل السنوات المالية",
+      "forecast": "سنة التوقعات: التكلفة والفواتير تُظهر صفرًا",
+      "childProvider": "لا تملك الجهة المزوِّدة الفرعية ميزانية: بنود الميزانية تعود إلى جهتها المزوِّدة الأم، لذا تُظهر «الميزانية المخصصة» القيمة 0 لها، وتُعرض «الميزانية المستهلكة» و«المبادرات التي تجاوزت الميزانية» بلا ميزانية"
+    },
+    "tiles": {
+      "initiatives": "المبادرات",
+      "initiativesMeaning": "في التقرير",
+      "budget": "الميزانية المخصصة",
+      "budgetMeaning": "بنود ميزانية السنة",
+      "cost": "إجمالي التكلفة المخصصة",
+      "costMeaning": "التكلفة الفعلية لبنود التكلفة",
+      "invoiced": "إجمالي المفوتر",
+      "invoicedMeaning": "الفواتير المؤرخة في السنة",
+      "budgetUsed": "الميزانية المستهلكة",
+      "budgetUsedMeaning": "التكلفة ÷ الميزانية",
+      "remainingBudget": "الميزانية المتبقية",
+      "remainingBudgetMeaning": "الميزانية − التكلفة",
+      "remainingToInvoice": "المتبقي للفوترة",
+      "remainingToInvoiceMeaning": "التكلفة − المفوتر، ولا تنزل عن 0",
+      "overBudget": "المبادرات التي تجاوزت الميزانية",
+      "overBudgetMeaning": "التكلفة > الميزانية",
+      "notAvailable": "غير متاح"
+    },
+    "charts": {
+      "other": "أخرى",
+      "unspecified": "غير محدد",
+      "budget": "الميزانية",
+      "cost": "التكلفة",
+      "invoiced": "مفوتر",
+      "leftOut": "مستبعد (الصافي صفر أو أقل): {{items}}",
+      "parentTitle": "إلى أين تذهب التكلفة، حسب الجهة المزوِّدة الأم",
+      "parentSubtitle": "إجمالي التكلفة المخصصة، موزعًا حسب الجهة المزوِّدة لبند الميزانية (الجهة المزوِّدة الأم)",
+      "providersTitle": "أي الجهات المزوِّدة تستلم الأموال",
+      "providersSubtitle": "إجمالي التكلفة المخصصة التي تستلمها كل جهة مزوِّدة، بعد خصم إشعارات الدائن",
+      "totalShown": "الإجمالي المعروض: {{amount}}",
+      "perInitiativeTitle": "الميزانية مقابل التكلفة مقابل المفوتر لكل مبادرة",
+      "perGroupTitle": "الميزانية مقابل التكلفة مقابل المفوتر لكل مجموعة",
+      "perInitiativeSubtitle": "الميزانية المخصصة وإجمالي التكلفة المخصصة وإجمالي المفوتر، أعلى 10 حسب التكلفة",
+      "invoicedTitle": "التكلفة مقابل المفوتر",
+      "invoicedSubtitle": "إجمالي المفوتر مقابل إجمالي التكلفة المخصصة",
+      "stillToInvoice": "المتبقي للفوترة",
+      "percentInvoiced": "{{percent}} مفوتر",
+      "overInvoiced": "فوترة زائدة بمقدار {{amount}}",
+      "noNetCost": "لا توجد تكلفة صافية بعد، لذلك لا يوجد ما يمكن مقارنة الفواتير به.",
+      "timelineTitle": "التكلفة والفوترة خلال السنة المالية",
+      "timelineSubtitle": "إجمالي التكلفة المخصصة وإجمالي المفوتر، تراكميًا حسب الشهر"
+    }
+  }
 }
