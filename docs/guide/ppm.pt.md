@@ -147,7 +147,7 @@ A visão geral mostra um resumo da saúde e finanças da iniciativa, numa coluna
 - **Linha do tempo** — Datas planeadas e reais e duas faixas na mesma escala trimestral, com o anel de **Conclusão** junto às datas
 - **Resumo de saúde** — A data do relatório, os indicadores de prazo, custo e escopo e três textos (resumo, realizações, próximos passos) do último relatório de estado, conforme as permissões de visibilidade. **Gerir** abre o editor de relatórios de estado para um novo relatório
 - **Gestão de riscos** — Os riscos ativos (abertos e em mitigação): mosaicos, um anel por faixa de pontuação cuja legenda se clica para ocultar ou mostrar uma faixa, um gráfico por estado e um mapa de calor compacto. **Gerir** abre a janela **Gerir** no separador **Riscos**
-- **Finanças** — Orçamento vs. real para o total, CapEx e OpEx, com variação; mostradas aos leitores que podem ver custos
+- **Finanças** — Orçamento vs. custo para o total, CapEx e OpEx, com a variância (custo menos orçamento: verde abaixo do orçamento, âmbar acima); mostradas aos leitores que podem ver custos
 
 Os botões **Gerir** exigem a permissão de gestão PML e direitos de edição no card. A seta de voltar da página, no cabeçalho e num telemóvel, regressa ao separador **Portfólio**.
 
@@ -190,20 +190,36 @@ Se configurado, o fornecedor da linha do orçamento aparece na coluna **Forneced
 
 Quando a iniciativa não tem orçamento ou custos próprios, o valor correspondente pode vir de iniciativas descendentes visíveis. Os dois lados são independentes, e as linhas derivadas mostram um traço para custos relacionados e faturação. Os totais atualizam `costBudget` e `costActual` no cartão. Se existirem itens de custo PML, os campos são de leitura apenas.
 
-#### Gastos ao longo do tempo
+#### Totais
 
-Acima das tabelas de orçamento e custos, três gráficos mostram como os gastos se acumulam mês a mês:
+Uma faixa no topo da aba resume o dinheiro da iniciativa ao longo de toda a sua vida:
 
-- **Gasto acumulado por categoria** — CapEx e OpEx acumulados do ano fiscal selecionado, com linhas horizontais tracejadas a marcar o orçamento CapEx e OpEx desse ano
-- **Gasto total acumulado** — o mesmo ano fiscal com ambas as categorias combinadas, face a uma linha tracejada de orçamento total
-- **Projeto até à data** — CapEx e OpEx acumulados ao longo de todos os meses do projeto, face ao orçamento total de todos os anos fiscais
+- **Orçamento total** e **Custo total** — os montantes registados em Orçamento planeado e Itens de custo. Clique em **Orçamento total** para ver orçamento, custo e variância divididos por **CapEx** e **OpEx**.
+- **Variância** — custo menos orçamento, com a sua percentagem do orçamento. Fica verde enquanto o custo estiver abaixo do orçamento e âmbar acima dele. A Visão geral e o Relatório da iniciativa mostram o mesmo valor.
+- **Total faturado** e **Por faturar** — o que foi faturado e o custo ainda não faturado, cada um como percentagem do Custo total. Contam todos os itens de custo, incluindo os custos sem orçamento, pelo que podem ser superiores ao rodapé de Orçamento planeado.
 
-O seletor de ano fiscal aplica-se aos dois primeiros gráficos e oferece o ano atual, qualquer outro ano com dados e **Todos os anos fiscais**. As suas escolhas de ano fiscal e estado recolhido ou expandido são memorizadas entre visitas.
+Uma segunda linha apresenta uma **estimativa de valor adquirido**, construída a partir da Conclusão da iniciativa (os seus pacotes de trabalho) e dos totais acima. Cada mosaico tem um **(i)** com a fórmula e um exemplo resolvido com os valores da própria iniciativa:
 
-Dois aspetos a ter em conta ao ler os gráficos:
+- **EV** (valor adquirido) = Conclusão × Orçamento
+- **CPI** (desempenho de custo) = EV ÷ Custo. Abaixo de 1, a despesa está à frente do trabalho realizado; acima de 1, está atrás.
+- **EAC** (estimativa até à conclusão) = Orçamento ÷ CPI
+- **Variância até à conclusão** = EAC − Orçamento. Positivo significa um excesso previsto (âmbar), negativo uma poupança prevista (verde). Tem o mesmo sinal da Variância; a gestão clássica do valor adquirido escreve-a ao contrário.
 
-- As linhas param no mês atual em vez de seguirem planas até ao fim do ano, para que um ano em curso não seja confundido com um em que os gastos pararam
-- Os itens de custo sem data não podem ser colocados numa linha temporal e são excluídos. Uma nota por baixo dos gráficos indica quantos foram excluídos, permitindo conciliar os totais do gráfico com a barra de resumo
+São estimativas: a Conclusão não é um valor contabilístico e usam totais de toda a vida do projeto, pelo que não seguem o ano fiscal. Sem pacotes de trabalho, sem custo ou sem orçamento, os mosaicos mostram **n/d**.
+
+#### Custo por Fornecedor
+
+Abaixo da faixa, três gráficos mostram para onde vai o dinheiro:
+
+- **Para onde vai o custo, por Fornecedor pai** — uma rosca com o Custo total por Fornecedor da linha orçamental. Os seis maiores têm a sua própria fatia; o resto é agrupado como **Outros**; o centro mostra o total das fatias visíveis.
+- **Que Fornecedores recebem o dinheiro** — barras do Custo total pelo Fornecedor de cada item de custo (o Fornecedor filho, quando um é selecionado), com a cor do seu Fornecedor pai na rosca. Os dez maiores têm barra própria.
+- **Faturamos à medida que gastamos?** — uma barra **Custo** e uma barra **Faturado**, cada uma empilhada por Fornecedor, face a uma linha tracejada no Orçamento total. Uma fatura conta para o Fornecedor do seu item de custo.
+
+Clique numa entrada da legenda para ocultar ou mostrar esse Fornecedor; os totais acompanham o que está visível. Um custo sem Fornecedor é mostrado como **Não especificado**, e um Fornecedor que não pode ver como **Fornecedor não visível**, sem o nome, para que os gráficos continuem a somar o Custo total. Um Fornecedor cujo custo líquido é zero ou negativo (por exemplo, após uma nota de crédito) é listado sob o gráfico em vez de desenhado. Quando não está configurado nenhum Fornecedor para os orçamentos, os dois primeiros gráficos são substituídos por uma nota.
+
+Quando a iniciativa não tem itens de custo próprios e o seu custo vem das iniciativas subordinadas, o Total faturado e os três gráficos usam também as suas faturas e Fornecedores.
+
+A faixa e os gráficos aparecem também no popup **Gerir** que a página do card abre nos custos.
 
 ### Aba Gestão de Riscos
 
@@ -348,9 +364,9 @@ O botão **Relatório** no cabeçalho da iniciativa, ao lado do chip do subtipo 
 
 | Secção | O que mostra |
 |--------|--------------|
-| **Visão geral** | Mosaicos para **Orçamento total**, **Real total**, **Variância** e **Conclusão**; o **Resumo de saúde** com os três indicadores do relatório de estado mais recente, a cores e por extenso, a data do relatório e os textos; as barras de **Finanças** para o total, CapEx e OpEx; o cartão **Linha do tempo** com as datas de início e de fim, o subtipo e o estado da iniciativa; e a descrição. Os valores obtidos das iniciativas subordinadas são assinalados, com uma nota que os explica |
+| **Visão geral** | Mosaicos para **Orçamento total**, **Custo total**, **Variância** (custo menos orçamento) e **Conclusão**; o **Resumo de saúde** com os três indicadores do relatório de estado mais recente, a cores e por extenso, a data do relatório e os textos; as barras de **Finanças** para o total, CapEx e OpEx; o cartão **Linha do tempo** com as datas de início e de fim, o subtipo e o estado da iniciativa; e a descrição. Os valores obtidos das iniciativas subordinadas são assinalados, com uma nota que os explica |
 | **Relatórios de estado** | O relatório mais recente completo, com os seus indicadores, e, depois, os relatórios anteriores numa tabela com data, relator e indicadores de saúde |
-| **Orçamento e custos** | Mosaicos para o orçamento, o real e a variância totais e para a despesa CapEx e OpEx face ao respetivo orçamento; os gráficos **Gastos ao longo do tempo** para o ano fiscal indicado no respetivo chip e para o projeto inteiro; Hierarquia expandida **Orçamento planeado → Itens de custo → Faturação efetiva**, subtotais por exercício |
+| **Orçamento e custos** | A mesma faixa de totais da aba (Orçamento total, Custo total, Variância, Total faturado, Por faturar e a estimativa de valor adquirido), com a tabela CapEx / OpEx por baixo, e os três gráficos **Custo por Fornecedor** com todas as entradas da legenda; depois a hierarquia expandida **Orçamento planeado → Itens de custo → Faturação efetiva**, com subtotais por exercício |
 | **Gestão de riscos** | Mosaicos para **Total de riscos**, **Aberto** e **Riscos elevados**; o **Mapa de calor dos riscos** de probabilidade face ao impacto, com cada célula colorida por faixa de pontuação e a indicar quantos riscos contém, ao lado de uma contagem **Por estado**; depois, cada risco com a pontuação (e probabilidade × impacto), o estado, o responsável, a descrição completa e a mitigação completa, da pontuação mais alta para a mais baixa |
 | **Tarefas e cronograma** | Uma tabela de pacotes de trabalho, cada um com as suas tarefas por baixo, seguidos das tarefas sem pacote de trabalho, ao lado de uma linha temporal numa escala trimestral: uma barra para cada pacote de trabalho preenchida até à sua conclusão, uma barra para cada tarefa na cor do seu estado, um losango para um marco (como no diagrama de Gantt), um ponto para um item com apenas uma data e uma linha para hoje quando cai dentro do intervalo. Cada linha mostra também o progresso ou o estado e a prioridade, e uma legenda explica os símbolos |
 

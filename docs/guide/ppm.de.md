@@ -147,7 +147,7 @@ Die Übersicht zeigt eine Zusammenfassung der Gesundheit und Finanzen der Initia
 - **Zeitachse** — Plan- und Ist-Termine und zwei Spuren auf derselben Quartalsskala, mit dem Ring **Fertigstellung** neben den Terminen
 - **Gesundheitsübersicht** — Das Berichtsdatum, die Zeit-, Kosten- und Umfangsindikatoren und drei Texte (Zusammenfassung, Errungenschaften, nächste Schritte) aus dem letzten Statusbericht, je nach Sichtbarkeitsberechtigung. **Verwalten** öffnet den Editor für Statusberichte für einen neuen Bericht
 - **Risikomanagement** — Die aktiven Risiken (offen und in Minderung): Kacheln, ein Donut nach Bewertungsstufe, dessen Legende Sie anklicken, um eine Stufe aus- oder einzublenden, ein Diagramm nach Status und eine kompakte Heatmap. **Verwalten** öffnet das Popup **Verwalten** auf dem Tab **Risiken**
-- **Finanzen** — Budget vs. Ist für Gesamt, CapEx und OpEx, mit Abweichung; wird Lesern angezeigt, die Kosten sehen dürfen
+- **Finanzen** — Budget vs. Kosten für Gesamt, CapEx und OpEx, mit der Abweichung (Kosten minus Budget: grün unter dem Budget, bernsteinfarben darüber); wird Lesern angezeigt, die Kosten sehen dürfen
 
 Die Schaltflächen **Verwalten** erfordern die PML-Verwaltungsberechtigung und Bearbeitungsrechte für die Karte. Der Zurück-Pfeil der Seite, in der Kopfzeile und auf dem Smartphone, führt zum Tab **Portfolio** zurück.
 
@@ -190,20 +190,36 @@ Ist für das Budget ein Anbieter konfiguriert, erscheint er in der Spalte **Prov
 
 Wenn eine Initiative keine eigenen Budget- oder Kostenpositionen hat, kann der jeweilige Betrag aus sichtbaren untergeordneten Initiativen kommen. Budget und Kosten werden unabhängig voneinander bestimmt. Abgeleitete Zeilen zeigen einen Strich für zugeordnete Kosten und Rechnungen. Die Summen aktualisieren `costBudget` und `costActual` auf der Karte. Wenn PML-Kostenpositionen vorliegen, sind diese Felder dort schreibgeschützt.
 
-#### Ausgaben im Zeitverlauf
+#### Summen
 
-Über den Budget- und Kostentabellen zeigen drei Diagramme, wie sich die Ausgaben Monat für Monat aufsummieren:
+Ein Streifen oben auf dem Tab fasst das Geld der Initiative über ihre gesamte Laufzeit zusammen:
 
-- **Kumulierte Ausgaben nach Kategorie** — kumulierte CapEx und OpEx für das gewählte Geschäftsjahr, mit gepunkteten waagerechten Linien für das CapEx- und OpEx-Budget dieses Jahres
-- **Kumulierte Gesamtausgaben** — dasselbe Geschäftsjahr mit beiden Kategorien zusammengefasst, gegen eine gepunktete Gesamtbudget-Linie
-- **Projekt bis heute** — kumulierte CapEx und OpEx über alle Monate des Projekts, gegen das Gesamtbudget aller Geschäftsjahre
+- **Gesamtbudget** und **Gesamtkosten** — die Beträge aus Geplantes Budget und Kostenpositionen. Klicken Sie auf **Gesamtbudget**, um Budget, Kosten und Abweichung nach **CapEx** und **OpEx** aufgeteilt zu sehen.
+- **Abweichung** — Kosten minus Budget, mit ihrem Anteil am Budget in Prozent. Sie ist grün, solange die Kosten unter dem Budget liegen, und bernsteinfarben darüber. Die Übersicht und der Initiativbericht zeigen denselben Wert.
+- **Insgesamt fakturiert** und **Noch nicht fakturiert** — was fakturiert wurde und die noch nicht fakturierten Kosten, jeweils als Anteil an den Gesamtkosten. Gezählt wird jede Kostenposition, auch Kosten ohne Budget; die Werte können daher höher sein als die Fußzeile von Geplantes Budget.
 
-Die Geschäftsjahr-Auswahl gilt für die ersten beiden Diagramme und bietet das laufende Jahr, jedes weitere Jahr mit Daten sowie **Alle Geschäftsjahre**. Geschäftsjahr und der Auf-/Zugeklappt-Zustand werden zwischen Besuchen gespeichert.
+Eine zweite Zeile zeigt eine **Earned-Value-Schätzung**, die aus der Fertigstellung der Initiative (ihren Arbeitspaketen) und den obigen Summen berechnet wird. Jede Kachel hat ein **(i)** mit der Formel und einem Rechenbeispiel aus den eigenen Werten der Initiative:
 
-Zwei Hinweise zum Lesen der Diagramme:
+- **EV** (Earned Value) = Fertigstellung × Budget
+- **CPI** (Kostenleistung) = EV ÷ Kosten. Unter 1 sind die Ausgaben dem geleisteten Fortschritt voraus; darüber liegen sie dahinter.
+- **EAC** (Schätzung bei Fertigstellung) = Budget ÷ CPI
+- **Abweichung bei Fertigstellung** = EAC − Budget. Positiv bedeutet eine erwartete Überschreitung (bernsteinfarben), negativ eine erwartete Einsparung (grün). Sie hat dasselbe Vorzeichen wie die Abweichung; in der klassischen Earned-Value-Methode wird sie umgekehrt geschrieben.
 
-- Die Linien enden im aktuellen Monat, statt flach bis zum Jahresende weiterzulaufen — so wird ein laufendes Jahr nicht mit einem verwechselt, in dem die Ausgaben gestoppt wurden
-- Kostenpositionen ohne Datum lassen sich zeitlich nicht einordnen und bleiben unberücksichtigt. Ein Hinweis unter den Diagrammen nennt die Anzahl der ausgeschlossenen Positionen, damit sich die Diagrammsummen mit der Übersichtsleiste abgleichen lassen
+Dies sind Schätzungen: Die Fertigstellung ist kein Buchungswert, und sie verwenden Gesamtwerte über die Laufzeit, folgen also nicht dem Geschäftsjahr. Ohne Arbeitspakete, ohne Kosten oder ohne Budget zeigen die Kacheln **k. A.** an.
+
+#### Kosten nach Provider
+
+Unterhalb des Streifens zeigen drei Diagramme, wohin das Geld fließt:
+
+- **Wohin fließen die Kosten, nach übergeordnetem Provider** — ein Ringdiagramm der Gesamtkosten nach dem Provider der Budgetzeile. Die sechs größten erhalten ein eigenes Segment, der Rest wird als **Andere** zusammengefasst; in der Mitte steht die Summe der sichtbaren Segmente.
+- **Welche Provider erhalten das Geld** — Balken der Gesamtkosten nach dem Provider jeder Kostenposition (der untergeordnete Provider, wenn einer gewählt ist), eingefärbt wie ihr übergeordneter Provider im Ringdiagramm. Die zehn größten erhalten einen eigenen Balken.
+- **Werden wir so fakturiert, wie wir ausgeben?** — ein Balken **Kosten** und ein Balken **Fakturiert**, jeweils nach Provider gestapelt, vor einer gestrichelten Linie beim Gesamtbudget. Eine Rechnung zählt für den Provider ihrer Kostenposition.
+
+Klicken Sie auf einen Legendeneintrag, um diesen Provider ein- oder auszublenden; die Summen folgen der Anzeige. Kosten ohne Provider werden als **Nicht angegeben** dargestellt, ein Provider, den Sie nicht sehen dürfen, als **Provider nicht sichtbar** ohne Namen, damit die Diagramme weiterhin die Gesamtkosten ergeben. Ein Provider mit Nettokosten von null oder weniger (zum Beispiel nach einer Gutschrift) wird unter dem Diagramm aufgeführt statt gezeichnet. Ist für Budgets kein Provider konfiguriert, werden die ersten beiden Diagramme durch einen Hinweis ersetzt.
+
+Hat die Initiative keine eigenen Kostenpositionen und stammen ihre Kosten von darunterliegenden Initiativen, verwenden auch Insgesamt fakturiert und die drei Diagramme deren Rechnungen und Provider.
+
+Der Streifen und die Diagramme erscheinen auch im Dialog **Verwalten**, den die Kartenseite bei den Kosten öffnet.
 
 ### Risikomanagement-Tab
 
@@ -348,9 +364,9 @@ Die Schaltfläche **Bericht** in der Kopfzeile der Initiative, neben dem Unterty
 
 | Abschnitt | Was angezeigt wird |
 |-----------|--------------------|
-| **Übersicht** | Kacheln für **Gesamtbudget**, **Ist-Kosten gesamt**, **Abweichung** und **Fertigstellung**; die **Gesundheitsübersicht** mit den drei Bewertungen des neuesten Statusberichts in Farbe und in Worten, mit Berichtsdatum und Texten; die Balken unter **Finanzen** für Gesamt, CapEx und OpEx; der Bereich **Zeitachse** mit sichtbaren Plan- und Ist-Terminen, Untertyp und Initiativstatus; und die Beschreibung. Werte, die aus den untergeordneten Initiativen stammen, sind gekennzeichnet, mit einem erläuternden Hinweis |
+| **Übersicht** | Kacheln für **Gesamtbudget**, **Gesamtkosten**, **Abweichung** (Kosten minus Budget) und **Fertigstellung**; die **Gesundheitsübersicht** mit den drei Bewertungen des neuesten Statusberichts in Farbe und in Worten, mit Berichtsdatum und Texten; die Balken unter **Finanzen** für Gesamt, CapEx und OpEx; der Bereich **Zeitachse** mit sichtbaren Plan- und Ist-Terminen, Untertyp und Initiativstatus; und die Beschreibung. Werte, die aus den untergeordneten Initiativen stammen, sind gekennzeichnet, mit einem erläuternden Hinweis |
 | **Statusberichte** | Der neueste Bericht vollständig, mit seinen Bewertungen, dann die früheren Berichte in einer Tabelle mit Datum, Berichterstatter und Gesundheitsbewertungen |
-| **Budget & Kosten** | Kacheln für Gesamtbudget, Ist-Kosten und Abweichung sowie für die CapEx- und OpEx-Ausgaben gegenüber ihrem Budget; die Diagramme **Ausgaben im Zeitverlauf** für das in ihrem Chip genannte Geschäftsjahr und für das gesamte Projekt; Ausgeklappte Hierarchie **Geplantes Budget → Kostenpositionen → Fakturierter Ist-Betrag** mit Zwischensummen je Geschäftsjahr |
+| **Budget & Kosten** | Der gleiche Summenstreifen wie im Tab (Gesamtbudget, Gesamtkosten, Abweichung, Insgesamt fakturiert, Noch nicht fakturiert und die Earned-Value-Schätzung) mit der CapEx-/OpEx-Tabelle darunter und den drei Diagrammen **Kosten nach Provider** mit allen Legendeneinträgen; danach die aufgeklappte Hierarchie **Geplantes Budget → Kostenpositionen → Fakturierter Ist-Betrag** mit Zwischensummen je Geschäftsjahr |
 | **Risikomanagement** | Kacheln für **Risiken gesamt**, **Offen** und **Hohe Risiken**; die **Risiko-Heatmap** von Wahrscheinlichkeit gegen Auswirkung, jede Zelle nach Bewertungsstufe gefärbt und mit der Anzahl der Risiken darin, daneben eine Zählung **Nach Status**; dann jedes Risiko mit seiner Bewertung (und Wahrscheinlichkeit × Auswirkung), Status, Verantwortlichem, vollständiger Beschreibung und vollständiger Gegenmaßnahme, die höchste Bewertung zuerst |
 | **Aufgaben & Zeitplan** | Eine Tabelle der Arbeitspakete, jeweils mit ihren Aufgaben darunter, dann die Aufgaben ohne Arbeitspaket, neben einer Zeitleiste auf Quartalsskala: ein Balken für jedes Arbeitspaket, gefüllt entsprechend seiner Fertigstellung, ein Balken für jede Aufgabe in ihrer Statusfarbe, eine Raute für einen Meilenstein (wie im Gantt-Diagramm), ein Punkt für ein Element mit nur einem Datum und eine Linie für heute, wenn es im Zeitraum liegt. Jede Zeile zeigt außerdem ihren Fortschritt oder Status und ihre Priorität, und eine Legende erklärt die Markierungen |
 

@@ -13,6 +13,7 @@ import PpmInitiativeTimeline from "./PpmInitiativeTimeline";
 import { usePpmCompletion, usePpmSchedule } from "./usePpmFinancials";
 import { KPI_VALUE_SX } from "./ppmStyles";
 import DerivedValue from "./DerivedValue";
+import { toneColor, varianceTone } from "./costSummary";
 import { financialTotals } from "./derivedFinancials";
 import { compactAmount } from "./ppmPortfolioFormat";
 import { BudgetBar, CompletionRing } from "./ppmVisuals";
@@ -91,7 +92,7 @@ export default function PpmOverviewTab({
   const budgetTip = totals.budget.derived ? t("derivedBudgetTooltip", { count }) : undefined;
   const actualTip = totals.actual.derived ? t("derivedActualTooltip", { count }) : undefined;
   const varianceTip = [budgetTip, actualTip].filter(Boolean).join(" \u00b7 ") || undefined;
-  const variance = totals.budget.total - totals.actual.total;
+  const variance = totals.actual.total - totals.budget.total;
 
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
@@ -198,7 +199,7 @@ export default function PpmOverviewTab({
             <Typography
               variant="h6"
               fontWeight={600}
-              color={variance < 0 ? "error" : "success.main"}
+              color={toneColor(theme.palette, varianceTone(variance))}
               sx={KPI_VALUE_SX}
             >
               <DerivedValue tip={varianceTip}>{kpiAmount(variance)}</DerivedValue>

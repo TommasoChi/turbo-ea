@@ -42,6 +42,7 @@ from app.schemas.ppm import (
     PpmPortfolioReportOut,
     PpmRollup,
     PpmRollupOut,
+    PpmRollupProvider,
     PpmRollupYear,
     ReporterOut,
 )
@@ -383,10 +384,11 @@ async def build_initiative_rollup(
     initiative breaks the chain beneath it: its children are not reached
     through it, the same rule the board follows.
     """
-    # calculation_ppm imports this module (``latest_reports``), so it is
-    # imported here rather than at the top.
+    # calculation_ppm imports this module (``latest_reports``) and ppm_providers
+    # reaches calculation_engine, so they are imported here rather than at the top.
     from app.services.calculation_ppm import build_ppm_map, get_fiscal_year_start
     from app.services.permission_service import PermissionService
+    from app.services.ppm_providers import provider_cost_breakdown
 
     type_schema = await db.scalar(select(CardType).where(CardType.key == INITIATIVE_TYPE))
     ids, dates = await _visible_descendant_dates(db, root, read_scope, type_schema)
@@ -400,6 +402,7 @@ async def build_initiative_rollup(
     aggregates = cost_aggregates_from(cost_rows)
     figures = sum_figures(cost_ids, aggregates)
     ppm_map = await build_ppm_map(db, cost_ids, start_month=await get_fiscal_year_start(db))
+    total_invoiced, by_provider = await provider_cost_breakdown(db, user, cost_ids)
     return PpmRollupOut(
         descendant_count=len(ids),
         **figures,
@@ -410,6 +413,8 @@ async def build_initiative_rollup(
         has_budget_lines=own.has_budget,
         has_cost_lines=own.has_cost,
         by_year=[PpmRollupYear(**entry) for entry in sum_by_year(ppm_map.values())],
+        total_invoiced=total_invoiced,
+        by_provider=[PpmRollupProvider(**entry) for entry in by_provider],
     )
 
 

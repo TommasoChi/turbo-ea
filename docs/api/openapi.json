@@ -16692,6 +16692,20 @@
       "PpmRollupOut": {
         "description": "``GET /ppm/initiatives/{id}/rollup``: the initiatives beneath one initiative.\n\nAlways summed over the descendants alone, never including the initiative's\nown lines or dates \u2014 the Overview and Budget & Costs tabs show it beside\nthose, or in their place on a side the initiative has no lines of its own\nfor. ``has_budget_lines`` / ``has_cost_lines`` describe the initiative\nitself; ``by_year`` is ascending with the undated entry last.",
         "properties": {
+          "by_provider": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/PpmRollupProvider"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "By Provider"
+          },
           "by_year": {
             "default": [],
             "items": {
@@ -16791,6 +16805,17 @@
             ],
             "title": "Total Actual"
           },
+          "total_invoiced": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Invoiced"
+          },
           "total_planned": {
             "anyOf": [
               {
@@ -16807,6 +16832,47 @@
           "descendant_count"
         ],
         "title": "PpmRollupOut",
+        "type": "object"
+      },
+      "PpmRollupProvider": {
+        "description": "Cost of the initiatives beneath one initiative for one (parent, effective) Provider.\n\nEach side is ``{\"id\", \"name\", \"status\"}``, ``{\"status\": \"UNAVAILABLE\"}`` for a Provider the\nreader cannot see (every such Provider is one entry, no id, no name), or ``None`` when the\ncost has none. ``invoiced`` covers the counted cost lines only.",
+        "properties": {
+          "actual": {
+            "default": 0,
+            "title": "Actual",
+            "type": "number"
+          },
+          "invoiced": {
+            "default": 0,
+            "title": "Invoiced",
+            "type": "number"
+          },
+          "parent": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Parent"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          }
+        },
+        "title": "PpmRollupProvider",
         "type": "object"
       },
       "PpmRollupYear": {

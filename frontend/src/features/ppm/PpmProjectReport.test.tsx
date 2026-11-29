@@ -36,10 +36,10 @@ vi.mock("@/features/reports/reportExport", async (importOriginal) => ({
 vi.mock("@/lib/printPage", () => ({ printPage: vi.fn() }));
 // The charts have their own tests and draw through ECharts; here they show
 // what the page handed them.
-vi.mock("./PpmCostCharts", () => ({
-  default: (p: { readOnly?: boolean; costLines: unknown[]; budgetLines: unknown[] }) => (
+vi.mock("./ProviderCostCharts", () => ({
+  default: (p: { readOnly?: boolean; budget: number; providerSourceConfigured: boolean; model: { total: number; parents: { name?: string }[] } }) => (
     <div data-testid="cost-charts">
-      {`readOnly=${String(p.readOnly)} costs=${p.costLines.length} budgets=${p.budgetLines.length}`}
+      {`readOnly=${String(p.readOnly)} total=${p.model.total} budget=${p.budget} source=${String(p.providerSourceConfigured)} parents=${p.model.parents.map((x) => x.name).join(",")}`}
     </div>
   ),
 }));
@@ -408,14 +408,14 @@ describe("PpmProjectReport — sections", () => {
     await loaded();
     const ov = section("overview")!;
     const tiles = ov.querySelector(".ppm-report-tiles")!;
-    // 400k budget, 450k actual, -50k variance, 42% completion.
+    // 400k budget, 450k cost, +50k variance (cost - budget), 42% completion.
     expect(tiles).toHaveTextContent("Total Budget");
     expect(tiles).toHaveTextContent("400 kUSD");
     expect(tiles).toHaveTextContent("450 kUSD");
-    expect(tiles).toHaveTextContent("-50 kUSD");
+    expect(tiles).toHaveTextContent("50 kUSD");
     expect(tiles).toHaveTextContent("42%");
     expect(tiles).toHaveTextContent("Average completion across work packages");
-    expect(tiles).toHaveTextContent("Total Actual");
+    expect(tiles).toHaveTextContent("Total Cost");
     expect(tiles).toHaveTextContent("Variance");
     // Nothing is derived: no tile is marked, the variance included.
     expect(tiles.querySelectorAll("[data-derived]")).toHaveLength(0);
@@ -453,8 +453,8 @@ describe("PpmProjectReport — sections", () => {
     renderPage();
     await loaded();
     const variance = within(section("overview")!).getByText("Variance").closest(".MuiPaper-root")!;
-    // Over budget: the error colour (#f44336).
-    expect(getComputedStyle(variance).borderLeft).toMatch(/rgb\(211, 47, 47\)/);
+    // Over budget (cost above it): the warning colour.
+    expect(getComputedStyle(variance).borderLeft).toMatch(/rgb\(237, 108, 2\)/);
   });
 
   it("colours an under-budget variance as a success", async () => {
@@ -462,6 +462,7 @@ describe("PpmProjectReport — sections", () => {
     renderPage();
     await loaded();
     const variance = within(section("overview")!).getByText("Variance").closest(".MuiPaper-root")!;
+    expect(variance).toHaveTextContent("-150 kUSD");
     expect(getComputedStyle(variance).borderLeft).toMatch(/rgb\(46, 125, 50\)/);
   });
 
@@ -497,24 +498,29 @@ describe("PpmProjectReport — sections", () => {
     expect(screen.queryByText("Earlier reports")).not.toBeInTheDocument();
   });
 
-  it("shows the budget tiles, the read-only charts and both tables fully expanded", async () => {
+  it("shows the cost section's strip, the Capex / Opex table, the Provider charts and both tables fully expanded", async () => {
     renderPage();
     await loaded();
     const cs = section("costs")!;
     const tiles = cs.querySelector(".ppm-report-tiles")!;
     expect(tiles).toHaveTextContent("Total Budget400 kUSD");
-    expect(tiles).toHaveTextContent("Total Actual450 kUSD");
-    expect(tiles).toHaveTextContent("Variance-50 kUSD");
-    expect(tiles).toHaveTextContent("CapEx250 kUSDof 300 kUSD budget");
-    expect(tiles).toHaveTextContent("OpEx200 kUSDof 100 kUSD budget");
-    expect(within(cs).getByTestId("cost-charts")).toHaveTextContent(
-      "readOnly=true costs=2 budgets=2",
-    );
+    expect(tiles).toHaveTextContent("Total Cost450 kUSD");
+    expect(tiles).toHaveTextContent("Variance50 kUSD");
+    expect(tiles).toHaveTextContent("Total Invoiced");
+    expect(tiles).toHaveTextContent("Remaining to Invoice");
+    expect(cs).toHaveTextContent("Earned value (estimate)");
+    expect(cs).not.toHaveTextContent("Total Actual");
+    // The Capex / Opex table follows the strip, exact amounts.
+    const capexRow = within(cs).getAllByText("CapEx").map((el) => el.closest("tr")).find(Boolean)!;
+    expect(capexRow).toHaveTextContent(number.format(250000));
+    expect(cs.querySelector("[data-export-row] table")).not.toBeNull();
+    expect(within(cs).getByTestId("cost-charts")).toHaveTextContent("readOnly=true total=450000 budget=400000");
+    expect(cs).not.toHaveTextContent("Spend over time");
     await waitFor(() => expect(cs).toHaveTextContent("Licences"));
     expect(cs).toHaveTextContent("Run");
     expect(cs).toHaveTextContent("Partner invoice");
     expect(cs).toHaveTextContent("Hosting");
-    // Read-only: no toggles, no add / edit / delete.
+    // Read-only: no toggles, no add / edit / delete, no (i), no popover opener.
     expect(within(cs).queryAllByRole("button")).toHaveLength(0);
   });
 
@@ -566,6 +572,46 @@ describe("PpmProjectReport — sections", () => {
     expect(within(sc).getByText("Configure ledger")).toBeInTheDocument();
     expect(sc.querySelectorAll("[data-export-row]").length).toBeGreaterThanOrEqual(2);
   });
+
+  it("a derived side reads the invoices and Providers from the rollup", async () => {
+    mockApi.on("get", `${BASE}/financials`, EMPTY_FINANCIALS);
+    mockApi.on("get", `${BASE}/costs`, []);
+    mockApi.on("get", `${BASE}/budgets`, []);
+    mockApi.on("get", `${BASE}/rollup`, {
+      ...ROLLUP_BENEATH,
+      total_invoiced: 123_000,
+      by_provider: [{ parent: { id: "pp", name: "Parent Prov", status: "OK" }, provider: { id: "p1", name: "Prov", status: "OK" }, actual: 500_000, invoiced: 123_000 }],
+    });
+    renderPage();
+    await loaded();
+    const cs = section("costs")!;
+    expect(cs.querySelector(".ppm-report-tiles")).toHaveTextContent("Total Invoiced123 kUSD");
+    expect(within(cs).getByTestId("cost-charts")).toHaveTextContent("total=500000 budget=2000000 source=false parents=Parent Prov");
+  });
+
+  it("the derived tooltip of the strip counts the initiatives beneath", async () => {
+    mockApi.on("get", `${BASE}/financials`, EMPTY_FINANCIALS);
+    mockApi.on("get", `${BASE}/costs`, []);
+    mockApi.on("get", `${BASE}/budgets`, []);
+    mockApi.on("get", `${BASE}/rollup`, { ...ROLLUP_BENEATH, descendant_count: 5 });
+    renderPage();
+    await loaded();
+    const derived = section("costs")!.querySelectorAll("[data-derived='true']");
+    await userEvent.setup().hover(derived[derived.length - 1] as HTMLElement);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(/actuals of the 5 initiatives beneath it/);
+  });
+
+  it("without the financials the strip shows no invoicing and the charts are not drawn", async () => {
+    mockApi.fail("get", `${BASE}/financials`, 500, "boom");
+    renderPage();
+    await loaded();
+    const cs = section("costs")!;
+    await waitFor(() => expect(within(cs).getByRole("alert")).toBeInTheDocument());
+    expect(within(cs).queryByTestId("cost-charts")).not.toBeInTheDocument();
+    expect(cs.querySelector(".ppm-report-tiles")).toHaveTextContent("Total Invoiced—");
+    expect(cs.querySelector(".ppm-report-tiles")).toHaveTextContent("Remaining to Invoice—");
+  });
+
 });
 
 describe("PpmProjectReport — empty and derived", () => {
@@ -619,7 +665,8 @@ describe("PpmProjectReport — empty and derived", () => {
 
     const cs = section("costs")!;
     expect(within(cs).getByTestId("report-derived-notes")).toBeInTheDocument();
-    expect(cs.querySelector(".ppm-report-tiles")!.querySelectorAll("[data-derived]")).toHaveLength(5);
+    // The strip marks the derived Total Budget and Total Cost.
+    expect(cs.querySelector(".ppm-report-tiles")!.querySelectorAll("[data-derived]")).toHaveLength(2);
     await waitFor(() => expect(cs).toHaveTextContent("2025"));
     expect(cs).toHaveTextContent(number.format(2000000));
     expect(cs).toHaveTextContent(number.format(500000));
@@ -939,7 +986,7 @@ describe("PpmProjectReport — PowerPoint export", () => {
     const headings = [...document.querySelectorAll("h6[data-export-heading], [data-export-heading].MuiTypography-subtitle1")].map(
       (el) => el.textContent,
     );
-    expect(headings).toEqual(["Latest report", "Earlier reports", "Planned Budget"]);
+    expect(headings).toEqual(["Latest report", "Earlier reports", "Earned value (estimate)", "Planned Budget"]);
   });
 });
 
@@ -1310,7 +1357,7 @@ describe("PpmProjectReport — section chips state", () => {
 });
 
 describe("PpmProjectReport — figures", () => {
-  it("colours a variance of exactly zero as a success", async () => {
+  it("leaves a variance of exactly zero in the default colour", async () => {
     mockApi.on("get", `${BASE}/costs`, [
       { ...COSTS[0], actual: 300_000 },
       { ...COSTS[1], actual: 100_000 },
@@ -1319,7 +1366,7 @@ describe("PpmProjectReport — figures", () => {
     await loaded();
     const variance = within(section("overview")!).getByText("Variance").closest(".MuiPaper-root")!;
     expect(variance).toHaveTextContent(/^balanceVariance\$0$/);
-    expect(getComputedStyle(variance).borderLeft).toMatch(/rgb\(46, 125, 50\)/);
+    expect(getComputedStyle(variance).borderLeftWidth).not.toBe("4px");
   });
 
   it("explains a variance from two derived sides with both derivations", async () => {
