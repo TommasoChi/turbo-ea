@@ -175,6 +175,21 @@ def _MAP_SCORE(value: str | None, mapping: dict) -> float | None:  # noqa: N802
     return mapping.get(value)
 
 
+def _TODAY() -> str:  # noqa: N802
+    """Today's UTC date as an ISO string, the form date fields are stored in."""
+    return datetime.now(timezone.utc).date().isoformat()
+
+
+def _YEAR(value: Any) -> int | None:  # noqa: N802
+    """The year of an ISO date or datetime string, or None when it is not one."""
+    if not isinstance(value, str):
+        return None
+    try:
+        return datetime.fromisoformat(value.replace("Z", "+00:00")).year
+    except ValueError:
+        return None
+
+
 SAFE_FUNCTIONS = {
     "IF": _IF,
     "SUM": _SUM,
@@ -193,6 +208,8 @@ SAFE_FUNCTIONS = {
     "PLUCK": _PLUCK,
     "FILTER": _FILTER,
     "MAP_SCORE": _MAP_SCORE,
+    "TODAY": _TODAY,
+    "YEAR": _YEAR,
     # Python builtins that are safe
     "len": len,
     "str": str,
@@ -672,26 +689,82 @@ def _failed(
     return False, describe_error(exc, calc.formula, context)
 
 
+def is_empty_value(value: Any) -> bool:
+    """Whether a stored value counts as blank for a fill-only-when-empty calculation."""
+    return value is None or value == "" or value == []
+
+
+def fill_value_allowed(field_def: dict | None, value: Any) -> bool:
+    """Whether a fill calculation may write ``value`` into a field of this definition."""
+    if is_empty_value(value):
+        return False
+    ftype = (field_def or {}).get("type")
+    if ftype not in ("single_select", "multiple_select"):
+        return True
+    keys = {o.get("key") for o in (field_def or {}).get("options") or []}
+    if ftype == "single_select":
+        return value in keys
+    return isinstance(value, list) and all(v in keys for v in value)
+
+
 def apply_calculation(
-    calc: Calculation, card: Card, context: dict[str, Any]
+    calc: Calculation,
+    card: Card,
+    context: dict[str, Any],
+    *,
+    field_def: dict | None = None,
 ) -> tuple[bool, str | None]:
     """Evaluate one calculation against a built context and write its result.
 
     Returns (success, error_message) and updates the card's attributes in
     place (the caller commits). A ``None`` result removes the target field.
+    A fill-only-when-empty calculation leaves a set field alone and writes
+    only a non-blank result the target field accepts.
     """
+    attrs = dict(card.attributes or {})
+    fill = bool(calc.only_when_empty)
+    if fill and not is_empty_value(attrs.get(calc.target_field_key)):
+        return True, None
     try:
         result = _evaluate_formula(calc.formula, context, blanks_as_zero=bool(calc.blanks_as_zero))
     except Exception as e:
         return _failed(calc, card, e, context)
 
-    attrs = dict(card.attributes or {})
-    if result is None:
+    if fill:
+        if not fill_value_allowed(field_def, result):
+            return True, None
+    elif result is None:
         attrs.pop(calc.target_field_key, None)
-    else:
-        attrs[calc.target_field_key] = result
+        card.attributes = attrs
+        return True, None
+    attrs[calc.target_field_key] = result
     card.attributes = attrs
     return True, None
+
+
+def preview_fill(
+    calc: Calculation, card: Card, context: dict[str, Any], field_def: dict | None
+) -> dict:
+    """What a fill calculation would do to this card, without writing anything."""
+    try:
+        value = _evaluate_formula(calc.formula, context, blanks_as_zero=bool(calc.blanks_as_zero))
+    except Exception as e:
+        _, error = _failed(calc, card, e, context)
+        return {"would_write": False, "reason": "error", "value": None, "error": error}
+    if is_empty_value(value):
+        reason = "empty_result"
+    elif not fill_value_allowed(field_def, value):
+        reason = "invalid_option"
+    elif not is_empty_value((card.attributes or {}).get(calc.target_field_key)):
+        reason = "field_set"
+    else:
+        reason = None
+    return {"would_write": reason is None, "reason": reason, "value": value, "error": None}
+
+
+def filled_fields(results: list[dict]) -> set[str]:
+    """Target fields that a fill-only-when-empty calculation wrote in these results."""
+    return {r["target_field"] for r in results if r["only_when_empty"] and r["wrote"]}
 
 
 async def execute_calculation(
@@ -717,6 +790,7 @@ async def run_calculations_for_card(
     exclude_field: str | None = None,
     exclude_fields: set[str] | None = None,
     fiscal_year_start: int | None = None,
+    apply_fill_rules: bool = False,
 ) -> list[dict]:
     """Run all active calculations for a card's type, in execution_order.
 
@@ -728,8 +802,11 @@ async def run_calculations_for_card(
                         (e.g. PPM-managed cost fields)
         fiscal_year_start: pre-fetched setting, so a bulk caller looping over
                         thousands of cards reads it once rather than per card
+        apply_fill_rules: also run the only-when-empty calculations, which are
+                        otherwise skipped
 
-    Returns list of {calculation_id, name, success, error} dicts.
+    Returns list of {calculation_id, name, target_field, success, error,
+    only_when_empty, wrote} dicts.
     """
     result = await db.execute(
         select(Calculation)
@@ -746,6 +823,7 @@ async def run_calculations_for_card(
         and not (exclude_fields and calc.target_field_key in exclude_fields)
         # The cost total is derived from the cost lines; a legacy calculation must not write it.
         and not (card.type in COST_ITEM_TYPES and calc.target_field_key == DERIVED_KEY)
+        and (apply_fill_rules or not calc.only_when_empty)
     ]
     if not calcs:
         return []
@@ -761,9 +839,27 @@ async def run_calculations_for_card(
         fiscal_year_start=fiscal_year_start,
     )
 
+    field_defs: dict[str, dict] = {}
+    if any(calc.only_when_empty for calc in calcs):
+        card_type = (
+            await db.execute(select(CardType).where(CardType.key == card.type))
+        ).scalar_one_or_none()
+        field_defs = {
+            f["key"]: f
+            for section in (card_type.fields_schema if card_type else None) or []
+            for f in section.get("fields", [])
+        }
+
     results = []
     for calc in calcs:
-        success, error = apply_calculation(calc, card, compose_context(shared, card))
+        before = (card.attributes or {}).get(calc.target_field_key)
+        success, error = apply_calculation(
+            calc,
+            card,
+            compose_context(shared, card),
+            field_def=field_defs.get(calc.target_field_key),
+        )
+        wrote = (card.attributes or {}).get(calc.target_field_key) != before
 
         # Update calculation metadata. `last_error` is only assigned when it
         # actually changes: these rows are shared by every card of the type, and
@@ -780,6 +876,8 @@ async def run_calculations_for_card(
                 "target_field": calc.target_field_key,
                 "success": success,
                 "error": error,
+                "only_when_empty": bool(calc.only_when_empty),
+                "wrote": wrote,
             }
         )
 
@@ -999,6 +1097,8 @@ async def validate_formula(formula: str, target_type_key: str, db: AsyncSession)
                     # Mid-range so a formula that divides by (100 - x) or
                     # compares against a threshold sees a plausible value.
                     dummy_data[key] = 50
+                elif ftype == "date":
+                    dummy_data[key] = "2026-01-01"
                 else:
                     # Everything else — number/cost, text-ish, ext.* custom
                     # types, unknowns — is seeded as a NON-ZERO number. The old
