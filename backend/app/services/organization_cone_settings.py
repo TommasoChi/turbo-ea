@@ -18,11 +18,11 @@ from app.schemas.organization_cone_settings import (
     OrganizationConeSettingsUpdate,
 )
 from app.services.card_read_scope import CardReadScope
+from app.services.card_search import card_search_filter, card_search_rank
 from app.services.card_write_service import _subscriber_ids
 from app.services.event_bus import event_bus
 from app.services.organization_chart import require_organization_admin
 from app.services.organization_cones import organization_cones_enabled
-from app.services.search_rank import search_rank
 
 
 async def review_roots(
@@ -46,11 +46,11 @@ async def review_roots(
         *scope.where(Card, mode="module"),
     )
     if search:
-        conditions += (Card.name.icontains(search, autoescape=True),)
+        conditions += (card_search_filter(search, in_description=False),)
     total = await db.scalar(select(func.count()).select_from(Card).where(*conditions))
     query = select(Card.id, Card.name, Card.organization_cone_state).where(*conditions)
     if search:
-        query = query.order_by(search_rank(Card.name, search))
+        query = query.order_by(card_search_rank(search))
     roots = (await db.execute(query.order_by(Card.name, Card.id).offset(offset).limit(limit))).all()
     return OrganizationConeReviewResponse(
         enabled=await organization_cones_enabled(db),

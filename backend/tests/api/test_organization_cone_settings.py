@@ -819,6 +819,28 @@ async def test_root_search_ranks_exact_match_ahead_of_more_than_one_page_of_subs
     assert response.json()["roots"][0]["id"] == str(target.id)
 
 
+async def test_root_search_finds_and_ranks_by_alias_but_not_by_description(
+    client, db, cone_admin, reviewed_roots
+):
+    source, target = reviewed_roots
+    source.name = "Group Treasury"
+    source.alias = "Finance"
+    target.name = "Finance Shared Services"
+    hidden_words = await create_card(
+        db, card_type="Organization", name="Legal", description="finance partner"
+    )
+    hidden_words.organization_cone_state = "unconfirmed_root"
+    await db.flush()
+    response = await client.get(
+        URL,
+        headers=auth_headers(cone_admin),
+        params={"include_confirmed": True, "search": "finance"},
+    )
+    assert response.status_code == 200
+    assert response.json()["total"] == 2
+    assert [root["id"] for root in response.json()["roots"]] == [str(source.id), str(target.id)]
+
+
 @pytest.mark.parametrize("visibility", ["visible", "missing", "hidden"])
 async def test_same_root_replacement_respects_scope_before_input_error(
     client, db, cone_admin, reviewed_roots, monkeypatch, visibility
