@@ -536,14 +536,16 @@ function EditDialog({ open, calculation, cardTypes, relationTypes, onClose, onSa
 // ── Test Dialog ────────────────────────────────────────────────────
 
 function fillOutcomeMessage(o: CalculationFillOutcome, t: TFunction): string {
-  if (o.would_write) return t("calculations.fillWouldWrite", { value: JSON.stringify(o.value) });
+  const value = typeof o.value === "string" ? o.value : JSON.stringify(o.value);
+  if (o.would_write) return t("calculations.fillWouldWrite", { value });
   switch (o.reason) {
     case "field_set":
       return t("calculations.fillFieldSet");
     case "invalid_option":
-      return t("calculations.fillInvalidOption", { value: String(o.value) });
+      return t("calculations.fillInvalidOption", { value });
     case "error":
       return t("calculations.fillError", { error: o.error });
+    case "empty_result":
     default:
       return t("calculations.fillEmptyResult");
   }
@@ -698,6 +700,8 @@ function TestDialog({ open, calculation, onClose }: TestDialogProps) {
                     </Typography>
                   )}
                 </>
+              ) : result.fill_outcome ? (
+                fillOutcomeMessage(result.fill_outcome, t)
               ) : (
                 result.error
               )}

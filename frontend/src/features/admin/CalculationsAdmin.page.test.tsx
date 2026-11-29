@@ -952,13 +952,14 @@ describe("fill-when-empty rules", () => {
 
   it.each([
     [{ would_write: true, reason: null, value: 7, error: null }, "Would write: 7"],
+    [{ would_write: true, reason: null, value: "High", error: null }, "Would write: High"],
     [
       { would_write: false, reason: "field_set", value: 7, error: null },
       "Would not write: the field already has a value",
     ],
     [
-      { would_write: false, reason: "invalid_option", value: "zzz", error: null },
-      "Would not write: zzz is not an option of this field",
+      { would_write: false, reason: "invalid_option", value: "High", error: null },
+      "Would not write: High is not an option of this field",
     ],
     [
       { would_write: false, reason: "empty_result", value: null, error: null },
@@ -971,7 +972,8 @@ describe("fill-when-empty rules", () => {
   ])("Test renders the fill outcome %#", async (fill_outcome, message) => {
     mockApi.on("get", /^\/cards\?/, cardPage([CARDS[4]]));
     mockApi.on("post", "/calculations/calc-1/test", {
-      success: true,
+      success: fill_outcome.reason !== "error",
+      ...(fill_outcome.reason === "error" ? { error: "boom" } : {}),
       computed_value: 7,
       card_name: "ERP Core",
       fill_outcome,
@@ -1000,6 +1002,17 @@ describe("fill-when-empty rules", () => {
     await user.click(within(dialog).getByRole("button", { name: "Test" }));
     await within(dialog).findByText(/Computed value for "ERP Core":/);
     expect(within(dialog).queryByText(/Would (not )?write/)).not.toBeInTheDocument();
+  });
+
+  it("the run report uses the singular form for one filled card", async () => {
+    mockApi.on("post", "/calculations/recalculate/Application", { ...CLEAN_REPORT, cards_filled: 1 });
+    const { user } = await renderPage();
+    await user.click(within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }));
+    const alert = await screen.findByRole("alert");
+    await user.click(within(alert).getByRole("button", { name: "View details" }));
+    expect(
+      within(screen.getByRole("dialog")).getByText("1 card filled by fill-when-empty rules"),
+    ).toBeInTheDocument();
   });
 
   it("the run report shows the filled count only when it is above zero", async () => {
