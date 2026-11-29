@@ -350,6 +350,26 @@
   "riskSummaryManage": "Manage risks",
   "riskSummaryLoading": "Loading risks…",
   "buildCost": {
+    "title": "Build cost",
+    "toolbar": {
+      "scopeAll": "All cards",
+      "scopeCount_one": "{{count}} card",
+      "scopeCount_other": "{{count}} cards",
+      "scopeDialogTitle": "Choose initiatives",
+      "scopeHelper": "Pick the initiatives to include. Their child initiatives are included too.",
+      "scopeTooltip": "Narrow the report to some initiatives",
+      "groupBy": "Group by",
+      "groupByNone": "None"
+    },
+    "loadError": "The Build cost report could not be loaded.",
+    "scopeLoadError": "The list of initiatives could not be loaded.",
+    "empty": "No initiatives to report on.",
+    "notes": {
+      "parentOwnLines": "Parent initiatives count their own lines only",
+      "undated": "Undated cost items: {{amount}}, outside every fiscal year",
+      "forecast": "Forecast year: cost and invoices show zero",
+      "childProvider": "A child Provider holds no budget: budget lines belong to its parent Provider, so Budget reads 0 for it and Budget used, Initiatives over budget and the earned-value tiles read with no budget"
+    },
     "tiles": {
       "initiatives": "Initiatives",
       "initiativesMeaning": "In the report",

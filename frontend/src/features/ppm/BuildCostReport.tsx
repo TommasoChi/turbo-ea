@@ -1,0 +1,332 @@
+import Alert from "@mui/material/Alert";
+import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
+import CircularProgress from "@mui/material/CircularProgress";
+import LinearProgress from "@mui/material/LinearProgress";
+import MenuItem from "@mui/material/MenuItem";
+import TextField from "@mui/material/TextField";
+import Typography from "@mui/material/Typography";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import CardScopeFilter from "@/components/CardScopeFilter";
+import FiscalYearTimeTravel from "@/components/FiscalYearTimeTravel";
+import CardFilterSection from "@/features/reports/CardFilterSection";
+import type { CardFilterValue } from "@/features/reports/cardFilters";
+import {
+  EMPTY_CARD_FILTERS,
+  restoreCardFilters,
+} from "@/features/reports/cardFilters";
+import { costCardFiltersParam } from "@/features/reports/costCardFilters";
+import ReportShell from "@/features/reports/ReportShell";
+import SaveReportDialog from "@/features/reports/SaveReportDialog";
+import { useCardFilterOptions } from "@/features/reports/useCardFilterOptions";
+import {
+  INITIATIVE_SCOPE_SOURCE,
+  initiativeScopeSource,
+  useCostReportScope,
+} from "@/features/reports/useCostReportScope";
+import { useApiQuery } from "@/hooks/useApiQuery";
+import { useCurrency } from "@/hooks/useCurrency";
+import { useMetamodel } from "@/hooks/useMetamodel";
+import { useTypeLabel } from "@/hooks/useResolveLabel";
+import { useSavedReport } from "@/hooks/useSavedReport";
+import { useThumbnailCapture } from "@/hooks/useThumbnailCapture";
+import { costFiscalYearName } from "@/lib/fiscalYear";
+import { RAG_COLORS } from "@/theme/tokens";
+import type { PpmGroupOption } from "@/types";
+import BuildCostCharts from "./BuildCostCharts";
+import BuildCostTiles from "./BuildCostTiles";
+import { buildCostTotals, inScope, undatedTotal } from "./buildCostModel";
+import type { PpmFilterData } from "./ppmBoardFilters";
+import { useBuildCostData } from "./useBuildCostData";
+
+const INITIATIVE_TYPES = ["Initiative"];
+const FISCAL_YEAR_LOOKBACK = 5;
+const FISCAL_YEAR_LOOKAHEAD = 1;
+const NO_RELATION_TYPES: NonNullable<PpmFilterData["relation_types"]> = [];
+const NO_GROUPABLE: PpmFilterData["groupable_types"] = {};
+
+export default function BuildCostReport() {
+  const { t } = useTranslation(["ppm", "reports", "common"]);
+  const { types } = useMetamodel();
+  const typeLabel = useTypeLabel();
+  const { fmt } = useCurrency();
+  const saved = useSavedReport("build-cost");
+  const { chartRef, thumbnail, captureAndSave } = useThumbnailCapture(() =>
+    saved.setSaveDialogOpen(true),
+  );
+  const scope = useCostReportScope(INITIATIVE_TYPES, INITIATIVE_SCOPE_SOURCE);
+  const { scopeIds, effectiveScopeIds, restore: restoreScope, clear: clearScope } = scope;
+
+  const [groupBy, setGroupBy] = useState<string | null>(null);
+  const [fiscalYear, setFiscalYear] = useState<number | null>(null);
+  // A saved year waits here until the first answer names the current year it is judged against.
+  const [pendingYear, setPendingYear] = useState<number | null>(null);
+  const [cardFilters, setCardFilters] = useState<CardFilterValue>(EMPTY_CARD_FILTERS);
+  const [filtersCollapsed, setFiltersCollapsed] = useState(true);
+  // Latched: a path that returns to null would clear the payload and refetch on every re-open.
+  const [filtersRequested, setFiltersRequested] = useState(false);
+
+  const groupOptions = useApiQuery<PpmGroupOption[]>("/reports/ppm/group-options").data;
+  const offeredGroups = useMemo(
+    () =>
+      (groupOptions ?? []).map((o) => ({
+        value: o.type_key,
+        label:
+          typeLabel(
+            types.find((tp) => tp.key === o.type_key) ?? {
+              key: o.type_key,
+              label: o.type_label,
+              translations: o.translations,
+            },
+          ) || o.type_label,
+      })),
+    [groupOptions, types, typeLabel],
+  );
+  const effectiveGroupBy =
+    groupBy !== null && offeredGroups.some((o) => o.value === groupBy) ? groupBy : null;
+  useEffect(() => {
+    if (groupOptions && groupBy !== null && effectiveGroupBy === null) setGroupBy(null);
+  }, [groupOptions, groupBy, effectiveGroupBy]);
+
+  const cardFiltersParam = useMemo(
+    () => costCardFiltersParam({ Initiative: cardFilters }, INITIATIVE_TYPES),
+    [cardFilters],
+  );
+  const { data, loading, error, retry } = useBuildCostData({
+    fiscalYear,
+    groupBy: effectiveGroupBy,
+    cardFilters: cardFiltersParam,
+  });
+
+  useEffect(() => {
+    if (pendingYear === null || !data) return;
+    const current = data.current_fiscal_year;
+    if (
+      pendingYear >= current - FISCAL_YEAR_LOOKBACK &&
+      pendingYear <= current + FISCAL_YEAR_LOOKAHEAD &&
+      pendingYear !== current
+    )
+      setFiscalYear(pendingYear);
+    setPendingYear(null);
+  }, [pendingYear, data]);
+
+  useEffect(() => {
+    const cfg = saved.consumeConfig();
+    if (!cfg) return;
+    if (typeof cfg.groupBy === "string") setGroupBy(cfg.groupBy);
+    if (typeof cfg.fiscalYear === "number") setPendingYear(cfg.fiscalYear);
+    if (cfg.cardFilters && typeof cfg.cardFilters === "object" && !Array.isArray(cfg.cardFilters))
+      setCardFilters(restoreCardFilters(cfg.cardFilters as Record<string, unknown>));
+    if (typeof cfg.filtersCollapsed === "boolean") setFiltersCollapsed(cfg.filtersCollapsed);
+    if (Array.isArray(cfg.scopeIds))
+      restoreScope(cfg.scopeIds.filter((v): v is string => typeof v === "string"));
+  }, [saved.loadedConfig, restoreScope]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const getConfig = () => ({
+    view: "chart",
+    scopeIds: scope.loading || scope.error ? scopeIds : effectiveScopeIds,
+    groupBy,
+    fiscalYear: pendingYear ?? fiscalYear,
+    cardFilters,
+    filtersCollapsed,
+  });
+  useEffect(() => {
+    saved.persistConfig(getConfig());
+  }, [scopeIds, effectiveScopeIds, scope.loading, scope.error, groupBy, fiscalYear, pendingYear, cardFilters, filtersCollapsed]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const handleReset = useCallback(() => {
+    saved.resetAll();
+    setGroupBy(null);
+    setFiscalYear(null);
+    setPendingYear(null);
+    setCardFilters(EMPTY_CARD_FILTERS);
+    setFiltersCollapsed(true);
+    clearScope();
+  }, [saved, clearScope]);
+
+  const filterQuery = useApiQuery<PpmFilterData>(
+    filtersRequested || !filtersCollapsed ? "/reports/ppm/filter-data" : null,
+  );
+  const filterData = filterQuery.data;
+  const { relationOptions, relSubtypes, facetFields } = useCardFilterOptions({
+    cardTypeKey: "Initiative",
+    relationTypes: filterData?.relation_types ?? NO_RELATION_TYPES,
+    groupableTypes: filterData?.groupable_types ?? NO_GROUPABLE,
+    includeDescendants: cardFilters.includeDescendants,
+  });
+  const initiativeLabel = typeLabel(types.find((tp) => tp.key === "Initiative"));
+
+  const scoped = useMemo(() => (data ? inScope(data, scope.closure) : null), [data, scope.closure]);
+
+  const printParams = [
+    ...(data
+      ? [
+          {
+            label: t("reports:cost.fiscalYear"),
+            value: costFiscalYearName(data.fiscal_year, data.current_fiscal_year),
+          },
+        ]
+      : []),
+    ...(effectiveGroupBy
+      ? [
+          {
+            label: t("buildCost.toolbar.groupBy"),
+            value: offeredGroups.find((o) => o.value === effectiveGroupBy)?.label ?? effectiveGroupBy,
+          },
+        ]
+      : []),
+  ];
+
+  const failed = scope.error || error;
+  const body = (() => {
+    if (failed)
+      return (
+        <Alert
+          severity="error"
+          action={
+            <Button color="inherit" size="small" onClick={scope.error ? scope.retry : retry}>
+              {t("common:actions.retry")}
+            </Button>
+          }
+        >
+          {scope.error ? t("buildCost.scopeLoadError") : t("buildCost.loadError")}
+        </Alert>
+      );
+    if (!data || !scoped || scope.loading)
+      return (
+        <Box sx={{ display: "flex", justifyContent: "center", py: 8 }}>
+          <CircularProgress />
+        </Box>
+      );
+    if (scoped.allInitiatives.length === 0)
+      return (
+        <Typography color="text.secondary" sx={{ py: 8, textAlign: "center" }}>
+          {t("buildCost.empty")}
+        </Typography>
+      );
+    const undated = undatedTotal(scoped.allInitiatives);
+    const notes = [
+      t("buildCost.notes.parentOwnLines"),
+      undated > 0 && t("buildCost.notes.undated", { amount: fmt.format(undated) }),
+      data.fiscal_year === data.current_fiscal_year + 1 && t("buildCost.notes.forecast"),
+      data.narrowed_by_child_provider && t("buildCost.notes.childProvider"),
+    ].filter(Boolean);
+    return (
+      <>
+        <BuildCostTiles totals={buildCostTotals(scoped.rows, scoped.initiatives)} />
+        <Box sx={{ my: 2 }}>
+          {notes.map((note) => (
+            <Typography key={String(note)} variant="body2" color="text.secondary">
+              {note}
+            </Typography>
+          ))}
+        </Box>
+        <BuildCostCharts
+          rows={scoped.rows}
+          initiatives={scoped.initiatives}
+          grouped={effectiveGroupBy !== null}
+          startMonth={data.fiscal_year_start}
+        />
+      </>
+    );
+  })();
+
+  return (
+    <ReportShell
+      title={t("buildCost.title")}
+      icon="payments"
+      iconColor={RAG_COLORS.green}
+      hasTableToggle={false}
+      chartRef={chartRef}
+      onSaveReport={captureAndSave}
+      savedReportName={saved.savedReportName ?? undefined}
+      onResetSavedReport={saved.resetSavedReport}
+      onReset={handleReset}
+      printParams={printParams}
+      toolbar={
+        <>
+          <CardScopeFilter
+            types={INITIATIVE_TYPES}
+            value={effectiveScopeIds}
+            onChange={scope.setScopeIds}
+            labelAll={t("buildCost.toolbar.scopeAll")}
+            labelCount={(count) => t("buildCost.toolbar.scopeCount", { count })}
+            dialogTitle={t("buildCost.toolbar.scopeDialogTitle")}
+            helperText={t("buildCost.toolbar.scopeHelper")}
+            tooltip={t("buildCost.toolbar.scopeTooltip")}
+            searchSource={initiativeScopeSource}
+          />
+          <TextField
+            select
+            size="small"
+            label={t("buildCost.toolbar.groupBy")}
+            value={effectiveGroupBy ?? ""}
+            onChange={(e) => setGroupBy(e.target.value || null)}
+            sx={{ minWidth: 150 }}
+          >
+            <MenuItem value="">{t("buildCost.toolbar.groupByNone")}</MenuItem>
+            {offeredGroups.map((o) => (
+              <MenuItem key={o.value} value={o.value}>
+                {o.label}
+              </MenuItem>
+            ))}
+          </TextField>
+          <CardFilterSection
+            label={
+              initiativeLabel
+                ? t("reports:portfolio.typeFilters", { type: initiativeLabel })
+                : t("reports:common.filters")
+            }
+            collapsed={filtersCollapsed && filterQuery.error === null}
+            onToggle={() => {
+              setFiltersCollapsed((v) => !v);
+              setFiltersRequested(true);
+            }}
+            value={cardFilters}
+            onChange={setCardFilters}
+            relationOptions={relationOptions}
+            tagGroups={[]}
+            subtypeOptions={[]}
+            fields={facetFields}
+            relSubtypes={relSubtypes}
+            onClearAll={() =>
+              setCardFilters((prev) => ({
+                ...EMPTY_CARD_FILTERS,
+                includeDescendants: prev.includeDescendants,
+              }))
+            }
+            disabledReason={
+              filterQuery.error
+                ? t("filtersLoadFailed")
+                : filterData
+                  ? undefined
+                  : t("common:labels.loading")
+            }
+          />
+        </>
+      }
+    >
+      {data && (
+        <Box sx={{ "@media print": { display: "none" } }}>
+          <FiscalYearTimeTravel
+            years={data.years}
+            currentFy={data.current_fiscal_year}
+            value={fiscalYear ?? data.current_fiscal_year}
+            onChange={(fy) => setFiscalYear(fy === data.current_fiscal_year ? null : fy)}
+            servedYear={data.fiscal_year}
+          />
+        </Box>
+      )}
+      {loading && data && !failed && <LinearProgress />}
+      {body}
+      <SaveReportDialog
+        open={saved.saveDialogOpen}
+        onClose={() => saved.setSaveDialogOpen(false)}
+        reportType="build-cost"
+        config={getConfig()}
+        thumbnail={thumbnail}
+      />
+    </ReportShell>
+  );
+}
