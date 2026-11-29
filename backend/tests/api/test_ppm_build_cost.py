@@ -992,6 +992,44 @@ class TestBuildCostRadar:
         assert str(secret.id) not in resp.text
         assert "Org Secret" not in resp.text
 
+    async def test_provider_spoke_is_withheld_from_a_role_denied_the_provider_type(
+        self, client, db, prov
+    ):
+        alpha = await create_card(db, card_type="Initiative", name="Alpha")
+        await _budget(db, alpha, prov["X"])
+        offered = (await _get(client, prov["admin"])).json()["radar"]["spoke_fields"]
+        assert "provider" in [f["key"] for f in offered]
+        ptype = (await db.execute(select(CardType).where(CardType.key == "Provider"))).scalar_one()
+        ptype.role_permissions = {"viewer": {"inventory.view": False}}
+        await db.flush()
+        PermissionService.invalidate_type_permission_cache()
+        hidden = (await _get(client, prov["viewer"])).json()["radar"]["spoke_fields"]
+        assert "provider" not in [f["key"] for f in hidden]
+
+    async def test_organization_group_map_is_built_once_when_grouping_by_organization(
+        self, client, db, bc, monkeypatch
+    ):
+        from app.services import ppm_build_cost
+
+        await create_relation_type(
+            db, key="relOrgToInit", source_type_key="Organization", target_type_key="Initiative"
+        )
+        org = await create_card(db, card_type="Organization", name="Org")
+        alpha = await create_card(db, card_type="Initiative", name="Alpha")
+        await _budget(db, alpha)
+        await create_relation(db, type_key="relOrgToInit", source_id=org.id, target_id=alpha.id)
+        calls: list[str | None] = []
+        real = ppm_build_cost.build_group_map
+
+        async def spy(db_, ids, group_by, **kw):
+            calls.append(group_by)
+            return await real(db_, ids, group_by, **kw)
+
+        monkeypatch.setattr(ppm_build_cost, "build_group_map", spy)
+        item = (await _get(client, bc["admin"], group_by="Organization")).json()["initiatives"][0]
+        assert item["organization_name"] == "Org"
+        assert calls == ["Organization"]
+
     async def test_row_fields_for_budget_cost_invoice(self, client, db, bc):
         await _pml_sections(
             db, budget={"fields": [_TIER_FIELD]}, cost_item={"fields": [_PHASE_FIELD]}
@@ -1062,7 +1100,13 @@ class TestBuildCostRadar:
     ):
         from app.services import ppm_build_cost_radar
 
-        await _pml_sections(db, budget={"fields": [_TIER_FIELD]})
+        echo = {
+            "key": "echo",
+            "label": "Echo",
+            "kind": "calculated",
+            "calculation": {"result_type": "text", "inputs": {"x": "tier"}, "expression": "x"},
+        }
+        await _pml_sections(db, budget={"fields": [_TIER_FIELD, echo]})
         alpha = await create_card(db, card_type="Initiative", name="Alpha")
         shown = await _budget(db, alpha, year=CUR)
         await _budget(db, alpha, year=CUR - 1)

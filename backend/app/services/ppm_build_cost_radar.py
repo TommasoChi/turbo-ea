@@ -24,7 +24,6 @@ _CATEGORY = PpmRadarField(
     key="category",
     label="Category",
     source="category",
-    kind="select",
     options=[PpmRadarOption(id="capex", label="Capex"), PpmRadarOption(id="opex", label="Opex")],
 )
 
@@ -45,15 +44,13 @@ def _series_definitions(config: PmlSectionConfig) -> list[PmlFieldDefinition]:
 def _series_field(
     source: Literal["budget", "cost_item"], field: PmlFieldDefinition
 ) -> PpmRadarField:
-    select = field.kind == "select"
     return PpmRadarField(
         key=f"{source}:{field.key}",
         label=field.label,
         source=source,
-        kind="select" if select else "text",
         options=(
             [PpmRadarOption(id=o.id, label=o.label, active=o.active) for o in field.options]
-            if select
+            if field.kind == "select"
             else []
         ),
     )
@@ -64,7 +61,6 @@ def _initiative_field(spec: dict[str, Any]) -> PpmRadarField:
         key=f"initiative:{spec['key']}",
         label=spec.get("label") or spec["key"],
         source="initiative",
-        kind="select",
         options=[
             PpmRadarOption(
                 id=o["key"], label=o.get("label") or o["key"], active=not o.get("hidden")
@@ -81,6 +77,7 @@ def build_catalogue(
     cost_config: PmlSectionConfig,
     *,
     organization: bool,
+    provider: bool,
 ) -> PpmRadarCatalogue:
     spokes = [
         _initiative_field(spec)
@@ -88,15 +85,11 @@ def build_catalogue(
             visible_fields(initiative_type, None, "single_select") if initiative_type else []
         )
     ]
-    if cost_config.provider_source:
-        spokes.append(
-            PpmRadarField(key="provider", label="Provider", source="provider", kind="select")
-        )
+    if provider and cost_config.provider_source:
+        spokes.append(PpmRadarField(key="provider", label="Provider", source="provider"))
     if organization:
         spokes.append(
-            PpmRadarField(
-                key="organization", label="Organization", source="organization", kind="select"
-            )
+            PpmRadarField(key="organization", label="Organization", source="organization")
         )
     series = [
         _CATEGORY,
@@ -133,9 +126,16 @@ async def _own_values(
     source: Literal["budget", "cost_item"],
     rows: list[tuple[uuid.UUID, dict[str, Any], dict[str, Any]]],
 ) -> dict[uuid.UUID, LineFields]:
-    keys = [f.key for f in _series_definitions(config)]
+    definitions = _series_definitions(config)
+    keys = [f.key for f in definitions]
     if not keys or not rows:
         return {}
+    if all(f.kind == "select" for f in definitions):
+        # an active select's visible value is the stored one
+        return {
+            row_id: {f"{source}:{k}": _text(stored.get(k)) for k in keys}
+            for row_id, stored, _standard in rows
+        }
     projected = await ppm_field_values.project_many(
         db, user, config, [(stored, standard) for _id, stored, standard in rows]
     )

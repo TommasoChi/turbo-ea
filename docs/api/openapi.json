@@ -16433,14 +16433,6 @@
             "title": "Key",
             "type": "string"
           },
-          "kind": {
-            "enum": [
-              "select",
-              "text"
-            ],
-            "title": "Kind",
-            "type": "string"
-          },
           "label": {
             "title": "Label",
             "type": "string"
@@ -16469,8 +16461,7 @@
         "required": [
           "key",
           "label",
-          "source",
-          "kind"
+          "source"
         ],
         "title": "PpmRadarField",
         "type": "object"

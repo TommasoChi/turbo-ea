@@ -691,7 +691,6 @@ class PpmRadarField(BaseModel):
     key: str
     label: str
     source: Literal["initiative", "provider", "organization", "budget", "cost_item", "category"]
-    kind: Literal["select", "text"]
     options: list[PpmRadarOption] = []
 
 

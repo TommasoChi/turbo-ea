@@ -436,7 +436,13 @@ async def build_cost_report(
             o.type_key == ORGANIZATION_TYPE
             for o in await build_group_options(db, read_scope=read_scope)
         )
-        radar = build_catalogue(initiative_type, budget_config, config, organization=organization)
+        radar = build_catalogue(
+            initiative_type,
+            budget_config,
+            config,
+            organization=organization,
+            provider=read_scope.type_readable("Provider", mode="module"),
+        )
         initiatives = await _initiative_list(
             db, read_scope, by_id, agg, group_by, radar, initiative_type
         )
@@ -466,11 +472,12 @@ async def _initiative_list(
 ) -> list[PpmBuildCostInitiative]:
     ids = sorted(agg.with_lines, key=lambda i: (cards[i].name, i))
     groups = await build_group_map(db, ids, group_by, read_scope=read_scope) if group_by else {}
-    organizations = (
-        await build_group_map(db, ids, ORGANIZATION_TYPE, read_scope=read_scope)
-        if any(f.key == "organization" for f in radar.spoke_fields)
-        else {}
-    )
+    if not any(f.key == "organization" for f in radar.spoke_fields):
+        organizations = {}
+    elif group_by == ORGANIZATION_TYPE:
+        organizations = groups
+    else:
+        organizations = await build_group_map(db, ids, ORGANIZATION_TYPE, read_scope=read_scope)
     completion = await root_wbs_completion_map(db, ids)
     return [
         PpmBuildCostInitiative(

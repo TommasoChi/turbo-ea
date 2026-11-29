@@ -95,10 +95,12 @@ def test_catalogue_offers_initiative_single_selects_of_visible_sections():
         {"section": "Secret", "fields": [_select("secret", "z")]},
     ]
     initiative = _initiative(schema, section_config={"custom:1": {"hidden": True}})
-    spokes = build_catalogue(initiative, EMPTY, EMPTY, organization=False).spoke_fields
+    spokes = build_catalogue(
+        initiative, EMPTY, EMPTY, organization=False, provider=True
+    ).spoke_fields
     assert _keys(spokes) == ["initiative:kind"]
     kind = spokes[0]
-    assert (kind.source, kind.kind) == ("initiative", "select")
+    assert kind.source == "initiative"
     assert [(o.id, o.label, o.active) for o in kind.options] == [
         ("a", "A", True),
         ("b", "B", False),
@@ -108,20 +110,25 @@ def test_catalogue_offers_initiative_single_selects_of_visible_sections():
 def test_catalogue_skips_section_layout_hidden_fields():
     schema = [{"section": "Info", "fields": [_select("kind", "a"), _select("area", "x")]}]
     initiative = _initiative(schema, section_config={"custom:0": {"hidden_fields": ["area"]}})
-    spokes = build_catalogue(initiative, EMPTY, EMPTY, organization=False).spoke_fields
+    spokes = build_catalogue(
+        initiative, EMPTY, EMPTY, organization=False, provider=True
+    ).spoke_fields
     assert _keys(spokes) == ["initiative:kind"]
 
 
 def test_catalogue_offers_organization_and_provider_only_when_available():
     initiative = _initiative([])
-    none = build_catalogue(initiative, EMPTY, EMPTY, organization=False).spoke_fields
-    assert none == []
+    none = build_catalogue(initiative, EMPTY, EMPTY, organization=False, provider=True)
+    assert none.spoke_fields == []
     source = {"budget_field_key": "origin"}
-    both = build_catalogue(initiative, EMPTY, _cfg(provider_source=source), organization=True)
+    cfg = _cfg(provider_source=source)
+    both = build_catalogue(initiative, EMPTY, cfg, organization=True, provider=True)
     assert _keys(both.spoke_fields) == ["provider", "organization"]
-    assert [(f.source, f.kind, f.options) for f in both.spoke_fields] == [
-        ("provider", "select", []),
-        ("organization", "select", []),
+    unreadable = build_catalogue(initiative, EMPTY, cfg, organization=True, provider=False)
+    assert _keys(unreadable.spoke_fields) == ["organization"]
+    assert [(f.source, f.options) for f in both.spoke_fields] == [
+        ("provider", []),
+        ("organization", []),
     ]
 
 
@@ -139,19 +146,18 @@ def test_catalogue_series_select_and_text_calculated_only():
         {**TIER, "key": "retired", "active": False},
     )
     cost = _cfg({**TIER, "key": "phase"})
-    series = build_catalogue(_initiative([]), budget, cost, organization=False).series_fields
+    series = build_catalogue(
+        _initiative([]), budget, cost, organization=False, provider=True
+    ).series_fields
     assert _keys(series) == ["category", "budget:tier", "budget:label_calc", "cost_item:phase"]
-    assert [(f.source, f.kind) for f in series] == [
-        ("category", "select"),
-        ("budget", "select"),
-        ("budget", "text"),
-        ("cost_item", "select"),
-    ]
+    assert [f.source for f in series] == ["category", "budget", "budget", "cost_item"]
     assert series[2].options == []
 
 
 def test_catalogue_keeps_inactive_pml_options_flagged():
-    series = build_catalogue(_initiative([]), _cfg(TIER), EMPTY, organization=False).series_fields
+    series = build_catalogue(
+        _initiative([]), _cfg(TIER), EMPTY, organization=False, provider=True
+    ).series_fields
     tier = next(f for f in series if f.key == "budget:tier")
     assert [(o.id, o.label, o.active) for o in tier.options] == [
         ("gold", "Gold", True),
@@ -166,7 +172,7 @@ def test_initiative_fields_read_visible_option_keys_only():
         section_config={"custom:0": {"hidden_fields": ["area"]}},
         subtypes=[{"key": "prog", "hidden_fields": ["kind"]}],
     )
-    catalogue = build_catalogue(initiative, EMPTY, EMPTY, organization=False)
+    catalogue = build_catalogue(initiative, EMPTY, EMPTY, organization=False, provider=True)
     card = create_card_obj({"kind": "b", "area": "x"})
     assert initiative_fields(card, initiative, catalogue) == {"initiative:kind": "b"}
     card.attributes = {"kind": "gone"}
@@ -380,3 +386,19 @@ def test_radar_lines_keep_only_what_can_feed_a_row_of_the_year():
     )
     assert len(forecast_budgets) == 1
     assert forecast_costs == []
+
+
+async def test_select_only_series_read_stored_values_without_projecting(db, monkeypatch):
+    from app.services import ppm_build_cost_radar
+
+    await create_role(db, key="admin", permissions={"*": True})
+    await create_card_type(db, key="Initiative", label="Initiative")
+    user = await create_user(db, role="admin")
+    initiative, budget, cost, _ = await _lines(db, budget_values={"tier": "gold"})
+
+    async def boom(*args, **kwargs):
+        raise AssertionError("project_many must not run for select-only series")
+
+    monkeypatch.setattr(ppm_build_cost_radar.ppm_field_values, "project_many", boom)
+    fields, _, _ = await _fields(db, user, initiative, budget, cost, _cfg(TIER), _cfg())
+    assert fields[budget.id] == {"budget:tier": "gold"}
