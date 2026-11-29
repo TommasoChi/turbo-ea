@@ -13,6 +13,7 @@ interface Role {
 interface Holder { id: string; role: string; user_id: string }
 interface Person { id: string; display_name: string }
 const rolePath = (type: string) => `/api/v1/metamodel/types/${type}/stakeholder-roles`;
+const labelSuffix = (text: string) => new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$");
 const holders = async (request: APIRequestContext, id: string) =>
   json<Holder[]>(await request.get(`/api/v1/cards/${id}/stakeholders`));
 const requiredRoles = async (request: APIRequestContext, type: string) =>
@@ -34,11 +35,13 @@ async function pick(page: Page, input: Locator, user: Person) {
 
 async function createForm(page: Page, typeLabel: string): Promise<Locator> {
   await gotoApp(page, "/inventory");
-  await page.getByRole("button", { name: t("common:actions.create"), exact: true }).click();
+  await page.getByRole("main").getByRole("button", {
+    name: labelSuffix(t("common:actions.create")),
+  }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: t("cards:create.title") })).toBeVisible();
   await dialog.getByRole("combobox", { name: t("common:labels.type"), exact: true }).click();
-  await page.getByRole("option", { name: typeLabel, exact: true }).click();
+  await page.getByRole("option", { name: labelSuffix(typeLabel) }).click();
   return dialog;
 }
 

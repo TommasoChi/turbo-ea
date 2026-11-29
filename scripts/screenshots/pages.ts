@@ -945,7 +945,10 @@ export const DOC_PAGES: PageDef[] = [
     actions: [
       { type: "wait", ms: 400 },
       { type: "click", selector: BTN_CREATE },
-      { type: "wait", ms: 500 },
+      { type: "waitFor", selector: '[role="dialog"] div[role="combobox"]' },
+      { type: "click", selector: '[role="dialog"] div[role="combobox"]' },
+      { type: "click", selector: '[role="option"][data-value="Application"]' },
+      { type: "waitFor", selector: '[role="dialog"] input[role="combobox"][required]' },
     ],
     filenames: {
       en: "22_create_card",

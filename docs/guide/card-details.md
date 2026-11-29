@@ -249,9 +249,9 @@ Stakeholder assignments affect **permissions**: a user's effective permissions o
 
 ### Required roles and replacement
 
-In the **Create card** dialog, select one eligible person for each required role configured on the card type. If **IT Project Manager** is required for an Initiative, the dialog proposes the creator. Choose another person if they will manage the Initiative. The first nomination for each required role applies to this new card only. The card's normal stakeholder permissions govern later changes.
+In the **Create card** dialog, select one eligible person for each required role configured on the card type. An eligible person has an active account that has not expired. If **IT Project Manager** is required for an Initiative, the dialog proposes the creator if they are eligible. Choose another person if they will manage the Initiative. The first nomination for each required role applies to this new card only. The card's normal stakeholder permissions govern later changes.
 
-To change the holder of a required role, replace them with another active user in **Stakeholders**. You can replace the last eligible holder in one operation. Removing that holder without a replacement is blocked. The card's quality breakdown names missing roles and takes account of inactive or expired accounts. Inventory and report scores affected by time-based expiry are updated in the next successful hourly maintenance run.
+To change the holder of a required role, choose another eligible person in **Stakeholders**. You can replace the last eligible holder in one operation. Removing that holder without a replacement is blocked. The card's quality breakdown names missing roles and takes account of inactive or expired accounts. Inventory and report scores affected by time-based expiry are updated in the next successful hourly maintenance run.
 
 When [visibility cones](../admin/metamodel.md#visibility-cones) are enabled, managers also receive card permissions from stakeholder assignments held by the people below them in the Organization hierarchy. The **Stakeholders** tab shows inherited roles as read-only. Where the source is visible, it shows the position path and holder. Viewing a card through a cone leaves **My Cards**, personal activity and notifications tied to direct assignments.
 
