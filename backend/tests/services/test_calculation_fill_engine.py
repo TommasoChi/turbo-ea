@@ -56,6 +56,8 @@ def ctx_for(card):
 class _FrozenDatetime(datetime):
     @classmethod
     def now(cls, tz=None):
+        if tz is None:
+            return datetime(2026, 11, 30, 0, 30)
         return datetime(2026, 11, 29, 23, 30, tzinfo=timezone.utc).astimezone(tz)
 
 
@@ -68,6 +70,7 @@ class TestTodayAndYear:
     def test_year_parses_iso_string_date_and_datetime(self):
         assert _YEAR("2026-03-04") == 2026
         assert _YEAR("2025-12-31T10:00:00Z") == 2025
+        assert _YEAR("2025-12-31T10:00:00") == 2025
         assert calculation_engine.SAFE_FUNCTIONS["YEAR"] is _YEAR
 
     @pytest.mark.parametrize("bad", [None, "", "abc", 5])
@@ -98,11 +101,15 @@ class TestFillValueAllowed:
     def test_single_select_checks_the_key(self):
         assert fill_value_allowed(FY_DEF, "fy25") is True
         assert fill_value_allowed(FY_DEF, "fy31") is False
+        assert fill_value_allowed(FY_DEF, ["fy24"]) is False
+        assert fill_value_allowed({"type": "single_select"}, "x") is False
 
     def test_multiple_select_needs_a_list_of_keys(self):
         assert fill_value_allowed(YEARS_DEF, ["fy24", "fy25"]) is True
         assert fill_value_allowed(YEARS_DEF, ["fy24", "fy31"]) is False
         assert fill_value_allowed(YEARS_DEF, "fy24") is False
+        assert fill_value_allowed(YEARS_DEF, [{"a": 1}]) is False
+        assert fill_value_allowed(YEARS_DEF, [["fy24"]]) is False
 
 
 class TestApplyFill:
@@ -209,6 +216,37 @@ class TestRunWithFillRules:
         assert res["wrote"] is True
         assert filled_fields([res]) == set()
 
+    async def test_unhashable_result_does_not_stop_later_calculations(self, db):
+        await create_card_type(db, key="Application", fields_schema=FIELDS_SCHEMA)
+        bad = make_calc('["fy24"]', "fy")
+        later = make_calc('"low"')
+        later.execution_order = 1
+        db.add_all([bad, later])
+        await db.flush()
+        card = await create_card(db, attributes={})
+        results = await run_calculations_for_card(db, card, apply_fill_rules=True)
+        assert [r["wrote"] for r in results] == [False, True]
+        assert card.attributes == {"Priority": "low"}
+
+    async def test_ordinary_only_run_does_not_load_the_card_type(self, db):
+        await create_card_type(db, key="Application", fields_schema=FIELDS_SCHEMA)
+        db.add(make_calc('"low"', fill=False))
+        await db.flush()
+        card = await create_card(db, attributes={})
+        seen = []
+        real = db.execute
+
+        async def spy(stmt, *a, **k):
+            seen.append(str(stmt))
+            return await real(stmt, *a, **k)
+
+        db.execute = spy
+        try:
+            await run_calculations_for_card(db, card)
+        finally:
+            del db.execute
+        assert not any("FROM card_types" in q for q in seen)
+
     async def test_fill_rule_honours_select_options(self, db):
         await create_card_type(db, key="Application", fields_schema=FIELDS_SCHEMA)
         db.add(make_calc('"fy31"', "fy"))
@@ -245,6 +283,19 @@ class TestPreviewFill:
         assert out["would_write"] is False
         assert out["reason"] == "error"
         assert out["error"]
+
+    async def test_preview_list_result_on_single_select_is_invalid_option(self, db):
+        card = await create_card(db, attributes={})
+        out = preview_fill(make_calc('["fy24"]', "fy"), card, ctx_for(card), FY_DEF)
+        assert out["reason"] == "invalid_option"
+        assert out["would_write"] is False
+
+    async def test_failing_preview_logs_no_run_warning(self, db, caplog):
+        card = await create_card(db, attributes={})
+        with caplog.at_level("WARNING"):
+            out = preview_fill(make_calc("1 / 0"), card, ctx_for(card), None)
+        assert out["reason"] == "error"
+        assert caplog.records == []
 
     async def test_precedence_empty_result_beats_field_set(self, db):
         card = await create_card(db, attributes={"Priority": "high"})

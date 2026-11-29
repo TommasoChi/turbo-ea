@@ -185,7 +185,7 @@ def _YEAR(value: Any) -> int | None:  # noqa: N802
     if not isinstance(value, str):
         return None
     try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00")).year
+        return datetime.fromisoformat(value).year
     except ValueError:
         return None
 
@@ -698,13 +698,14 @@ def fill_value_allowed(field_def: dict | None, value: Any) -> bool:
     """Whether a fill calculation may write ``value`` into a field of this definition."""
     if is_empty_value(value):
         return False
-    ftype = (field_def or {}).get("type")
+    fd = field_def or {}
+    ftype = fd.get("type")
     if ftype not in ("single_select", "multiple_select"):
         return True
-    keys = {o.get("key") for o in (field_def or {}).get("options") or []}
+    keys = {o.get("key") for o in fd.get("options") or []}
     if ftype == "single_select":
-        return value in keys
-    return isinstance(value, list) and all(v in keys for v in value)
+        return isinstance(value, str) and value in keys
+    return isinstance(value, list) and all(isinstance(v, str) and v in keys for v in value)
 
 
 def apply_calculation(
@@ -749,7 +750,7 @@ def preview_fill(
     try:
         value = _evaluate_formula(calc.formula, context, blanks_as_zero=bool(calc.blanks_as_zero))
     except Exception as e:
-        _, error = _failed(calc, card, e, context)
+        error = describe_error(e, calc.formula, context)
         return {"would_write": False, "reason": "error", "value": None, "error": error}
     if is_empty_value(value):
         reason = "empty_result"
