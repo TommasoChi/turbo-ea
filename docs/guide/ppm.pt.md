@@ -9,7 +9,7 @@ A página inicial tem dois separadores: **Custo de implementação**, o primeiro
 
 ## Custo de implementação {: #build-cost }
 
-![Relatório PML de custo de implementação](../assets/img/en/107_ppm_build_cost.png)
+![Relatório PML de custo de implementação](../assets/img/pt/107_ppm_custo_implementacao.png)
 
 **Custo de implementação** mostra quanto custa o portfólio de iniciativas, repartido por Provider, e quanto já foi faturado. É o mesmo relatório que a entrada **Custo de implementação** do menu **Relatórios**, que o abre em `/reports/build-cost` (a entrada fica oculta quando o PML está desativado). O relatório **Custos correntes** do mesmo menu abrange apenas Aplicações e Componentes de TI; os dois não coincidem de propósito, porque o Custo de implementação agrupa por iniciativa.
 
@@ -53,6 +53,8 @@ Assim, com um Provider **principal** escolhido, contam as suas linhas de orçame
 | **Por faturar** | Custo − faturado, nunca abaixo de 0 |
 | **Iniciativas acima do orçamento** | Iniciativas cujo custo é superior ao seu orçamento. Com um orçamento de 0, uma iniciativa com qualquer custo conta como acima do orçamento |
 
+Uma segunda linha apresenta uma **estimativa de valor adquirido** para todo o portfólio: **CPI**, **EAC** e **Variância até à conclusão**, com as mesmas fórmulas da aba **Orçamento e custos** de uma iniciativa. Cada mosaico tem um **(i)** com a fórmula, um exemplo resolvido e o número de iniciativas deixadas de fora. O CPI do portfólio é a soma do valor adquirido dividida pela soma do custo, nas iniciativas que têm uma Conclusão (0 % incluído), um custo e um orçamento; o EAC e a variância até à conclusão usam o orçamento dessas mesmas iniciativas. A linha abrange as iniciativas do relatório que têm pelo menos uma linha contada em qualquer ano e usa totais de toda a vida, por isso não segue o ano fiscal. Cada iniciativa conta apenas as suas próprias linhas, por isso o CPI de um programa aqui pode diferir do da sua página. Sem nada para calcular, ou com um CPI de 0, um mosaico mostra *n/d*.
+
 ### Gráficos
 
 A vista **Gráficos** tem cinco gráficos. O subtítulo de cada gráfico indica a pergunta a que responde.
@@ -65,7 +67,7 @@ A vista **Gráficos** tem cinco gráficos. O subtítulo de cada gráfico indica 
 
 Clique numa entrada da legenda de um gráfico para ocultar ou mostrar a sua série; os totais seguem as séries apresentadas.
 
-**Notas de crédito.** O custo real de uma linha de custo e o valor de uma fatura podem ser negativos. Os mosaicos e as barras usam os valores líquidos. Um anel deixa de fora cada fatia cujo líquido seja zero ou inferior, e uma nota por baixo lista essas fatias com os seus valores. Quando o custo líquido é zero ou inferior, *Custo vs faturado* mostra uma mensagem em vez do anel, porque não há nada com que comparar as faturas.
+**Notas de crédito.** O custo real de uma linha de custo pode ser negativo. Os mosaicos e as barras usam os valores líquidos. Um anel deixa de fora cada fatia cujo líquido seja zero ou inferior, e uma nota por baixo lista essas fatias com os seus valores. Quando o custo líquido é zero ou inferior, *Custo vs faturado* mostra uma mensagem em vez do anel, porque não há nada com que comparar as faturas.
 
 ## Painel do Portfólio
 

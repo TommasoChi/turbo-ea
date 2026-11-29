@@ -9,7 +9,7 @@ La página de inicio tiene dos pestañas: **Coste de ejecución**, la primera y 
 
 ## Coste de ejecución {: #build-cost }
 
-![Informe PML de coste de ejecución](../assets/img/en/107_ppm_build_cost.png)
+![Informe PML de coste de ejecución](../assets/img/es/107_ppm_coste_ejecucion.png)
 
 **Coste de ejecución** muestra cuánto cuesta la cartera de iniciativas, desglosado por Provider, y cuánto se ha facturado. Es el mismo informe que la entrada **Coste de ejecución** del menú **Informes**, que lo abre en `/reports/build-cost` (la entrada se oculta cuando PML está desactivado). El informe **Costos recurrentes** del mismo menú cubre solo aplicaciones y componentes de TI; ambos no coinciden a propósito, porque Coste de ejecución agrupa por iniciativa.
 
@@ -53,6 +53,8 @@ Así, con un Provider **padre** elegido, cuentan sus líneas de presupuesto, y t
 | **Pendiente de facturar** | Coste − facturado, nunca por debajo de 0 |
 | **Iniciativas por encima del presupuesto** | Iniciativas cuyo coste es mayor que su presupuesto. Con un presupuesto de 0, una iniciativa con cualquier coste cuenta como por encima del presupuesto |
 
+Una segunda fila ofrece una **estimación de valor ganado** para todo el portafolio: **CPI**, **EAC** y **Desviación a la finalización**, con las mismas fórmulas que la pestaña **Presupuesto y costes** de una iniciativa. Cada tarjeta tiene una **(i)** con la fórmula, un ejemplo resuelto y el número de iniciativas excluidas. El CPI del portafolio es la suma del valor ganado dividida entre la suma del coste, sobre las iniciativas que tienen una Finalización (incluido el 0 %), un coste y un presupuesto; el EAC y la desviación a la finalización usan el presupuesto de esas mismas iniciativas. La fila abarca las iniciativas del informe que tienen al menos una línea contada en algún año y usa totales de toda la vida, así que no sigue el año fiscal. Cada iniciativa cuenta solo sus propias líneas, por lo que el CPI de un programa aquí puede diferir del de su página. Si no hay nada que calcular, o si el CPI es 0, una tarjeta muestra *n/d*.
+
 ### Gráficos
 
 La vista **Gráficos** tiene cinco gráficos. El subtítulo de cada gráfico indica la pregunta que responde.
@@ -65,7 +67,7 @@ La vista **Gráficos** tiene cinco gráficos. El subtítulo de cada gráfico ind
 
 Haga clic en una entrada de la leyenda de un gráfico para ocultar o mostrar su serie; los totales siguen a las series que se muestran.
 
-**Notas de crédito.** El coste real de una línea de coste y el importe de una factura pueden ser negativos. Las tarjetas y las barras usan los importes netos. Un anillo omite cada porción cuyo neto es cero o inferior, y una nota debajo lista esas porciones con sus importes. Cuando el coste neto es cero o inferior, *Coste frente a facturado* muestra un mensaje en lugar del anillo, porque no hay nada con lo que comparar las facturas.
+**Notas de crédito.** El coste real de una línea de coste puede ser negativo. Las tarjetas y las barras usan los importes netos. Un anillo omite cada porción cuyo neto es cero o inferior, y una nota debajo lista esas porciones con sus importes. Cuando el coste neto es cero o inferior, *Coste frente a facturado* muestra un mensaje en lugar del anillo, porque no hay nada con lo que comparar las facturas.
 
 ## Panel de Portafolio
 

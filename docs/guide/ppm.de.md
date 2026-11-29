@@ -9,7 +9,7 @@ Die Startseite hat zwei Reiter: **Umsetzungskosten**, der erste und der Reiter, 
 
 ## Umsetzungskosten {: #build-cost }
 
-![PML-Bericht Umsetzungskosten](../assets/img/en/107_ppm_build_cost.png)
+![PML-Bericht Umsetzungskosten](../assets/img/de/107_ppm_umsetzungskosten.png)
 
 **Umsetzungskosten** zeigt, was das Initiativenportfolio kostet, aufgeschlüsselt nach Provider, und wie viel davon fakturiert wurde. Es ist derselbe Bericht wie der Eintrag **Umsetzungskosten** im Menü **Berichte**, der ihn unter `/reports/build-cost` öffnet (der Eintrag ist ausgeblendet, wenn PML ausgeschaltet ist). Der Bericht **Laufende Kosten** im selben Menü umfasst nur Anwendungen und IT-Komponenten; beide stimmen absichtlich nicht überein, weil Umsetzungskosten nach Initiative gruppiert.
 
@@ -53,6 +53,8 @@ Bei einem gewählten **übergeordneten** Provider zählen also seine Budgetzeile
 | **Noch zu fakturieren** | Kosten − fakturiert, nie unter 0 |
 | **Initiativen über Budget** | Initiativen, deren Kosten höher sind als ihr Budget. Bei einem Budget von 0 zählt eine Initiative mit beliebigen Kosten als über Budget |
 
+Eine zweite Zeile liefert eine **Schätzung des Earned Value** für das gesamte Portfolio: **CPI**, **EAC** und **Abweichung bei Fertigstellung**, mit denselben Formeln wie der Tab **Budget & Kosten** einer Initiative. Jede Kachel hat ein **(i)** mit der Formel, einem Rechenbeispiel und der Anzahl der ausgelassenen Initiativen. Der CPI des Portfolios ist die Summe des Earned Value geteilt durch die Summe der Kosten, über die Initiativen mit einer Fertigstellung (0 % eingeschlossen), Kosten und Budget; EAC und Abweichung bei Fertigstellung verwenden das Budget genau dieser Initiativen. Die Zeile umfasst die Initiativen des Berichts mit mindestens einer gezählten Zeile in irgendeinem Jahr und verwendet Gesamtwerte über die Laufzeit, folgt also nicht dem Geschäftsjahr. Jede Initiative zählt nur ihre eigenen Zeilen, daher kann der CPI eines Programms hier vom CPI auf seiner Seite abweichen. Gibt es nichts zu berechnen oder beträgt der CPI 0, zeigt eine Kachel *k. A.*.
+
 ### Diagramme
 
 Die Ansicht **Diagramme** hat fünf Diagramme. Der Untertitel jedes Diagramms nennt die Frage, die es beantwortet.
@@ -65,7 +67,7 @@ Die Ansicht **Diagramme** hat fünf Diagramme. Der Untertitel jedes Diagramms ne
 
 Klicken Sie auf einen Eintrag in der Legende eines Diagramms, um seine Reihe ein- oder auszublenden; die Summen folgen den angezeigten Reihen.
 
-**Gutschriften.** Die Ist-Kosten einer Kostenzeile und der Betrag einer Rechnung können negativ sein. Die Kacheln und Balken verwenden die Nettobeträge. Ein Ring lässt jedes Segment weg, dessen Netto null oder darunter liegt, und ein Hinweis darunter führt diese Segmente mit ihren Beträgen auf. Liegen die Netto-Kosten bei null oder darunter, zeigt *Kosten gegen Fakturiert* eine Meldung statt des Rings, weil es nichts gibt, womit die Rechnungen verglichen werden könnten.
+**Gutschriften.** Die Ist-Kosten einer Kostenzeile können negativ sein. Die Kacheln und Balken verwenden die Nettobeträge. Ein Ring lässt jedes Segment weg, dessen Netto null oder darunter liegt, und ein Hinweis darunter führt diese Segmente mit ihren Beträgen auf. Liegen die Netto-Kosten bei null oder darunter, zeigt *Kosten gegen Fakturiert* eine Meldung statt des Rings, weil es nichts gibt, womit die Rechnungen verglichen werden könnten.
 
 ## Portfolio-Dashboard
 

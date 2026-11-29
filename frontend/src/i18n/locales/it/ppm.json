@@ -418,6 +418,19 @@
       "overBudgetMeaning": "costo > budget",
       "notAvailable": "n/d"
     },
+    "ev": {
+      "cpi": "CPI (stima)",
+      "eac": "EAC (stima)",
+      "vac": "Scostamento a finire (stima)",
+      "cpiHelp": "Quanto lavoro è stato svolto per il denaro speso: sopra 1 si è sotto costo, sotto 1 si è sopra costo. CPI = earned value ÷ costo, dove earned value = completamento × budget, sommato sulle iniziative.",
+      "eacHelp": "Il costo atteso alla fine se il lavoro mantiene la performance di costo osservata finora. EAC = budget ÷ CPI.",
+      "vacHelp": "Sforamento atteso alla fine: EAC − budget. Positivo significa oltre il budget (segno opposto alla convenzione usuale dell’earned value).",
+      "example": "Esempio: budget 100.000, costo 60.000, completamento 50% dà un earned value di 50.000, CPI 0,83, EAC 120.000, scostamento 20.000.",
+      "excluded_one": "{{count}} iniziativa esclusa: servono un completamento, un budget e un costo maggiore di zero.",
+      "excluded_other": "{{count}} iniziative escluse: ciascuna richiede un completamento, un budget e un costo maggiore di zero.",
+      "ownLines": "Il portafoglio conta solo le righe proprie, quindi il CPI qui può differire da quello della pagina del programma.",
+      "lifetime": "L’earned value usa i totali dell’intera durata; non segue l’anno fiscale"
+    },
     "charts": {
       "other": "Altri",
       "unspecified": "Non specificato",

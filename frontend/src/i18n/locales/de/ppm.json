@@ -418,6 +418,19 @@
       "overBudgetMeaning": "Kosten > Budget",
       "notAvailable": "k. A."
     },
+    "ev": {
+      "cpi": "CPI (Schätzung)",
+      "eac": "EAC (Schätzung)",
+      "vac": "Abweichung bei Fertigstellung (Schätzung)",
+      "cpiHelp": "Wie viel Arbeit für das ausgegebene Geld erledigt ist: über 1 bedeutet unter den Kosten, unter 1 über den Kosten. CPI = Earned Value ÷ Kosten, wobei Earned Value = Fertigstellung × Budget, summiert über die Initiativen.",
+      "eacHelp": "Die voraussichtlichen Kosten am Ende, wenn die Arbeit die bisher beobachtete Kostenleistung beibehält. EAC = Budget ÷ CPI.",
+      "vacHelp": "Erwartete Überschreitung am Ende: EAC − Budget. Positiv bedeutet über dem Budget (umgekehrtes Vorzeichen gegenüber der üblichen Earned-Value-Logik).",
+      "example": "Beispiel: Budget 100.000, Kosten 60.000, Fertigstellung 50 % ergibt Earned Value 50.000, CPI 0,83, EAC 120.000, Abweichung 20.000.",
+      "excluded_one": "{{count}} Initiative ausgeschlossen: Benötigt werden eine Fertigstellung, ein Budget und Kosten über null.",
+      "excluded_other": "{{count}} Initiativen ausgeschlossen: Jede benötigt eine Fertigstellung, ein Budget und Kosten über null.",
+      "ownLines": "Das Portfolio zählt nur eigene Zeilen, daher kann der CPI hier vom CPI auf der Seite des Programms abweichen.",
+      "lifetime": "Earned Value verwendet Gesamtwerte über die Laufzeit; sie folgt nicht dem Geschäftsjahr"
+    },
     "charts": {
       "other": "Sonstige",
       "unspecified": "Nicht angegeben",

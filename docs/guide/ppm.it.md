@@ -9,7 +9,7 @@ La home page ha due schede: **Costi di realizzazione**, la prima e quella su cui
 
 ## Costi di realizzazione {: #build-cost }
 
-![Report PML Costi di realizzazione](../assets/img/en/107_ppm_build_cost.png)
+![Report PML Costi di realizzazione](../assets/img/it/107_ppm_costi_realizzazione.png)
 
 **Costi di realizzazione** mostra quanto costa il portafoglio di iniziative, suddiviso per Provider, e quanta parte è stata fatturata. È lo stesso report della voce **Costi di realizzazione** nel menu **Report**, che lo apre in `/reports/build-cost` (la voce è nascosta quando PML è disattivato). Il report **Costi correnti** dello stesso menu copre solo Applicazioni e Componenti IT; i due non coincidono di proposito, perché Costi di realizzazione raggruppa per iniziativa.
 
@@ -53,6 +53,8 @@ Quindi con un Provider **padre** scelto contano le sue righe di budget, e così 
 | **Da fatturare** | Costo − fatturato, mai sotto 0 |
 | **Iniziative oltre budget** | Iniziative il cui costo è superiore al loro budget. Con un budget di 0, un'iniziativa con un costo qualsiasi conta come oltre budget |
 
+Una seconda riga fornisce una **stima dell'earned value** per l'intero portafoglio: **CPI**, **EAC** e **Scostamento a finire**, con le stesse formule della scheda **Budget e costi** di un'iniziativa. Ogni tessera ha una **(i)** con la formula, un esempio svolto e il numero di iniziative escluse. Il CPI del portafoglio è la somma dell'earned value diviso la somma dei costi, sulle iniziative che hanno un Completamento (0% incluso), un costo e un budget; EAC e scostamento a finire usano il budget di quelle stesse iniziative. La riga copre le iniziative del report che hanno almeno una riga conteggiata in un qualsiasi anno e usa totali dell'intera durata, quindi non segue l'anno fiscale. Ogni iniziativa conta solo le proprie righe, quindi il CPI di un programma qui può differire da quello della sua pagina. Senza nulla da calcolare, o con un CPI di 0, una tessera mostra *n/d*.
+
 ### Grafici
 
 La vista **Grafici** contiene cinque grafici. Il sottotitolo di ogni grafico indica la domanda a cui risponde.
@@ -65,7 +67,7 @@ La vista **Grafici** contiene cinque grafici. Il sottotitolo di ogni grafico ind
 
 Fate clic su una voce della legenda di un grafico per nascondere o mostrare la sua serie; i totali seguono le serie mostrate.
 
-**Note di credito.** Il costo effettivo di una riga di costo e l'importo di una fattura possono essere negativi. Tessere e barre usano gli importi netti. Una ciambella esclude ogni fetta il cui netto è zero o inferiore, e una nota sotto di essa elenca quelle fette con i loro importi. Quando il costo netto è zero o inferiore, *Costo rispetto al fatturato* mostra un messaggio al posto della ciambella, perché non c'è nulla con cui confrontare le fatture.
+**Note di credito.** Il costo effettivo di una riga di costo può essere negativo. Tessere e barre usano gli importi netti. Una ciambella esclude ogni fetta il cui netto è zero o inferiore, e una nota sotto di essa elenca quelle fette con i loro importi. Quando il costo netto è zero o inferiore, *Costo rispetto al fatturato* mostra un messaggio al posto della ciambella, perché non c'è nulla con cui confrontare le fatture.
 
 ## Dashboard del Portafoglio
 

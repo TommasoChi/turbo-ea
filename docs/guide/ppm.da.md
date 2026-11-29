@@ -9,7 +9,7 @@ Startsiden har to faner: **Realiseringsomkostninger**, den første og den, den �
 
 ## Realiseringsomkostninger {: #build-cost }
 
-![PML-rapport Realiseringsomkostninger](../assets/img/en/107_ppm_build_cost.png)
+![PML-rapport Realiseringsomkostninger](../assets/img/da/107_ppm_build_cost.png)
 
 **Realiseringsomkostninger** viser, hvad initiativporteføljen koster, opdelt efter Provider, og hvor meget der er fakturert. Det er den samme rapport som posten **Realiseringsomkostninger** i menuen **Rapporter**, som åbner den på `/reports/build-cost` (posten er skjult, når PML er slået fra). Rapporten **Løbende omkostninger** i samme menu dækker kun applikationer og IT-komponenter; de to stemmer bevidst ikke overens, fordi realiseringsomkostninger grupperes efter initiativ.
 
@@ -53,6 +53,8 @@ Med en **overordnet** Provider valgt tæller dens budgetlinjer, og det samme gæ
 | **Resterende at fakturere** | Omkostninger − fakturert, aldrig under 0 |
 | **Initiativer over budget** | Initiativer, hvis omkostninger er større end deres budget. Med et budget på 0 tæller et initiativ med en vilkårlig omkostning som over budget |
 
+En anden række giver et **earned value-skøn** for hele porteføljen: **CPI**, **EAC** og **Afvigelse ved færdiggørelse**, med de samme formler som initiativets fane **Budget og omkostninger**. Hver flise har et **(i)** med formlen, et regneeksempel og antallet af udeladte initiativer. Porteføljens CPI er summen af earned value divideret med summen af omkostninger, over de initiativer, der har en Fuldførelse (0 % medregnet), en omkostning og et budget; EAC og afvigelse ved færdiggørelse bruger budgettet for de samme initiativer. Rækken dækker de initiativer i rapporten, der har mindst én talt linje i et vilkårligt år, og bruger totaler for hele levetiden, så den ikke følger regnskabsåret. Hvert initiativ tæller kun sine egne linjer, så et programs CPI her kan afvige fra CPI på dets side. Uden noget at beregne, eller med en CPI på 0, viser en flise *n/a*.
+
 ### Diagrammer
 
 Visningen **Diagrammer** har fem diagrammer. Hvert diagrams undertitel angiver det spørgsmål, det besvarer.
@@ -65,7 +67,7 @@ Visningen **Diagrammer** har fem diagrammer. Hvert diagrams undertitel angiver d
 
 Klik på en post i et diagrams forklaring for at skjule eller vise dens serie; totalerne følger de viste serier.
 
-**Kreditnotaer.** En omkostningslinjes faktiske omkostning og en fakturas beløb kan være negative. Fliser og søjler bruger nettobeløbene. Et ringdiagram udelader hver skive, hvis netto er nul eller derunder, og en note under det lister disse skiver med deres beløb. Når nettoomkostningen er nul eller derunder, viser *Omkostninger mod fakturert* en besked i stedet for ringdiagrammet, fordi der ikke er noget at sammenligne fakturaerne med.
+**Kreditnotaer.** En omkostningslinjes faktiske omkostning kan være negativ. Fliser og søjler bruger nettobeløbene. Et ringdiagram udelader hver skive, hvis netto er nul eller derunder, og en note under det lister disse skiver med deres beløb. Når nettoomkostningen er nul eller derunder, viser *Omkostninger mod fakturert* en besked i stedet for ringdiagrammet, fordi der ikke er noget at sammenligne fakturaerne med.
 
 ## Portefølje-dashboard
 

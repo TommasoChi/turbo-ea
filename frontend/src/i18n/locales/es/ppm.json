@@ -418,6 +418,19 @@
       "overBudgetMeaning": "coste > presupuesto",
       "notAvailable": "n/d"
     },
+    "ev": {
+      "cpi": "CPI (estimación)",
+      "eac": "EAC (estimación)",
+      "vac": "Desviación a la finalización (estimación)",
+      "cpiHelp": "Cuánto trabajo se ha hecho por el dinero gastado: por encima de 1 el coste va por debajo de lo previsto; por debajo de 1, va por encima. CPI = valor ganado ÷ coste, donde valor ganado = finalización × presupuesto, sumado en todas las iniciativas.",
+      "eacHelp": "El coste previsto al final si el trabajo mantiene el rendimiento de coste observado hasta ahora. EAC = presupuesto ÷ CPI.",
+      "vacHelp": "Sobrecoste previsto al final: EAC − presupuesto. Positivo significa por encima del presupuesto (signo contrario al habitual del valor ganado).",
+      "example": "Ejemplo: presupuesto 100.000, coste 60.000, finalización del 50 % da un valor ganado de 50.000, CPI 0,83, EAC 120.000, desviación 20.000.",
+      "excluded_one": "{{count}} iniciativa excluida: necesita una finalización, un presupuesto y un coste superior a cero.",
+      "excluded_other": "{{count}} iniciativas excluidas: cada una necesita una finalización, un presupuesto y un coste superior a cero.",
+      "ownLines": "La cartera cuenta solo las líneas propias, así que el CPI aquí puede diferir del de la página del programa.",
+      "lifetime": "El valor ganado usa totales de toda la vida del proyecto; no sigue el ejercicio fiscal"
+    },
     "charts": {
       "other": "Otros",
       "unspecified": "Sin especificar",

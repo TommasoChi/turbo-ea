@@ -418,6 +418,19 @@
       "overBudgetMeaning": "omkostninger > budget",
       "notAvailable": "n/a"
     },
+    "ev": {
+      "cpi": "CPI (estimat)",
+      "eac": "EAC (estimat)",
+      "vac": "Afvigelse ved færdiggørelse (estimat)",
+      "cpiHelp": "Hvor meget arbejde der er udført for de penge, der er brugt: over 1 er under omkostningerne, under 1 er over omkostningerne. CPI = earned value ÷ omkostninger, hvor earned value = færdiggørelse × budget, summeret over initiativerne.",
+      "eacHelp": "De forventede omkostninger til sidst, hvis arbejdet fastholder den hidtidige omkostningsydelse. EAC = budget ÷ CPI.",
+      "vacHelp": "Forventet overskridelse til sidst: EAC − budget. Positiv betyder over budget (modsat fortegn af det sædvanlige earned value).",
+      "example": "Eksempel: budget 100.000, omkostninger 60.000, færdiggørelse 50 % giver earned value 50.000, CPI 0,83, EAC 120.000, afvigelse 20.000.",
+      "excluded_one": "{{count}} initiativ udeladt: det kræver en færdiggørelse, et budget og omkostninger over nul.",
+      "excluded_other": "{{count}} initiativer udeladt: hvert kræver en færdiggørelse, et budget og omkostninger over nul.",
+      "ownLines": "Porteføljen tæller kun egne linjer, så CPI her kan afvige fra CPI på programmets side.",
+      "lifetime": "Earned value bruger totaler for hele levetiden; følger ikke regnskabsåret"
+    },
     "charts": {
       "other": "Andre",
       "unspecified": "Ikke angivet",

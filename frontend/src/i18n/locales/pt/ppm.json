@@ -418,6 +418,19 @@
       "overBudgetMeaning": "custo > orçamento",
       "notAvailable": "n/d"
     },
+    "ev": {
+      "cpi": "CPI (estimativa)",
+      "eac": "EAC (estimativa)",
+      "vac": "Variância até à conclusão (estimativa)",
+      "cpiHelp": "Quanto trabalho está feito pelo dinheiro gasto: acima de 1 o custo está abaixo do previsto; abaixo de 1, está acima. CPI = valor adquirido ÷ custo, sendo valor adquirido = conclusão × orçamento, somado nas iniciativas.",
+      "eacHelp": "O custo esperado no fim se o trabalho mantiver o desempenho de custo observado até agora. EAC = orçamento ÷ CPI.",
+      "vacHelp": "Desvio esperado no fim: EAC − orçamento. Positivo significa acima do orçamento (sinal contrário ao habitual do valor adquirido).",
+      "example": "Exemplo: orçamento 100 000, custo 60 000, conclusão 50 % dá um valor adquirido de 50 000, CPI 0,83, EAC 120 000, desvio 20 000.",
+      "excluded_one": "{{count}} iniciativa excluída: precisa de uma conclusão, um orçamento e um custo superior a zero.",
+      "excluded_other": "{{count}} iniciativas excluídas: cada uma precisa de uma conclusão, um orçamento e um custo superior a zero.",
+      "ownLines": "O portefólio conta apenas as linhas próprias, por isso o CPI aqui pode diferir do da página do programa.",
+      "lifetime": "O valor adquirido usa totais de toda a vida do projeto; não segue o ano fiscal"
+    },
     "charts": {
       "other": "Outros",
       "unspecified": "Não especificado",

@@ -9,7 +9,7 @@ La page d'accueil compte deux onglets : **Coût de réalisation**, le premier et
 
 ## Coût de réalisation {: #build-cost }
 
-![Rapport PML Coût de réalisation](../assets/img/en/107_ppm_build_cost.png)
+![Rapport PML Coût de réalisation](../assets/img/fr/107_ppm_cout_realisation.png)
 
 **Coût de réalisation** indique ce que coûte le portefeuille d'initiatives, réparti par Provider, et la part déjà facturée. C'est le même rapport que l'entrée **Coût de réalisation** du menu **Rapports**, qui l'ouvre à `/reports/build-cost` (l'entrée est masquée lorsque PML est désactivé). Le rapport **Coûts courants** du même menu ne couvre que les Applications et les Composants IT ; les deux ne concordent pas volontairement, car le Coût de réalisation regroupe par initiative.
 
@@ -53,6 +53,8 @@ Ainsi, avec un Provider **parent** choisi, ses lignes budgétaires comptent, de 
 | **Reste à facturer** | Coût − facturé, jamais en dessous de 0 |
 | **Initiatives au-delà du budget** | Initiatives dont le coût est supérieur au budget. Avec un budget de 0, une initiative avec un coût quelconque compte comme au-delà du budget |
 
+Une seconde ligne donne une **estimation de la valeur acquise** pour l'ensemble du portefeuille : **CPI**, **EAC** et **Écart à terminaison**, avec les mêmes formules que l'onglet **Budget et coûts** d'une initiative. Chaque vignette porte un **(i)** affichant la formule, un exemple chiffré et le nombre d'initiatives exclues. Le CPI du portefeuille est la somme de la valeur acquise divisée par la somme des coûts, pour les initiatives qui ont un Achèvement (0 % compris), un coût et un budget ; l'EAC et l'écart à terminaison utilisent le budget de ces mêmes initiatives. La ligne couvre les initiatives du rapport qui ont au moins une ligne comptée sur n'importe quelle année, et utilise les totaux sur toute la durée : elle ne suit donc pas l'exercice. Chaque initiative ne compte que ses propres lignes, si bien que le CPI d'un programme peut différer ici de celui de sa page. Sans rien à calculer, ou avec un CPI de 0, une vignette affiche *n/d*.
+
 ### Graphiques
 
 La vue **Graphiques** comporte cinq graphiques. Le sous-titre de chaque graphique indique la question à laquelle il répond.
@@ -65,7 +67,7 @@ La vue **Graphiques** comporte cinq graphiques. Le sous-titre de chaque graphiqu
 
 Cliquez sur une entrée de la légende d'un graphique pour masquer ou afficher sa série ; les totaux suivent les séries affichées.
 
-**Avoirs.** Le coût réel d'une ligne de coût et le montant d'une facture peuvent être négatifs. Les vignettes et les barres utilisent les montants nets. Un anneau omet chaque segment dont le net est nul ou négatif, et une note sous le graphique liste ces segments avec leurs montants. Lorsque le coût net est nul ou négatif, *Coût et facturation* affiche un message à la place de l'anneau, car il n'y a rien à comparer aux factures.
+**Avoirs.** Le coût réel d'une ligne de coût peut être négatif. Les vignettes et les barres utilisent les montants nets. Un anneau omet chaque segment dont le net est nul ou négatif, et une note sous le graphique liste ces segments avec leurs montants. Lorsque le coût net est nul ou négatif, *Coût et facturation* affiche un message à la place de l'anneau, car il n'y a rien à comparer aux factures.
 
 ## Tableau de Bord du Portefeuille
 

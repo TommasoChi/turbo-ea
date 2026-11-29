@@ -418,6 +418,19 @@
       "overBudgetMeaning": "coût > budget",
       "notAvailable": "n/d"
     },
+    "ev": {
+      "cpi": "CPI (estimation)",
+      "eac": "EAC (estimation)",
+      "vac": "Écart à terminaison (estimation)",
+      "cpiHelp": "Quantité de travail réalisée pour l’argent dépensé : au-dessus de 1, le coût est inférieur à la prévision ; en dessous de 1, il est supérieur. CPI = valeur acquise ÷ coût, où valeur acquise = achèvement × budget, additionnés sur les initiatives.",
+      "eacHelp": "Le coût attendu à la fin si le travail conserve la performance de coût observée jusqu’ici. EAC = budget ÷ CPI.",
+      "vacHelp": "Dépassement attendu à la fin : EAC − budget. Positif signifie dépassement du budget (signe inverse de la convention habituelle de la valeur acquise).",
+      "example": "Exemple : budget 100 000, coût 60 000, achèvement 50 % donne une valeur acquise de 50 000, CPI 0,83, EAC 120 000, écart 20 000.",
+      "excluded_one": "{{count}} initiative exclue : elle doit avoir un achèvement, un budget et un coût supérieur à zéro.",
+      "excluded_other": "{{count}} initiatives exclues : chacune doit avoir un achèvement, un budget et un coût supérieur à zéro.",
+      "ownLines": "Le portefeuille ne compte que les lignes propres ; le CPI ici peut donc différer de celui de la page du programme.",
+      "lifetime": "La valeur acquise utilise les totaux sur toute la durée ; elle ne suit pas l’exercice fiscal"
+    },
     "charts": {
       "other": "Autres",
       "unspecified": "Non précisé",
