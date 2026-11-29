@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Literal
+from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -14,6 +15,10 @@ class StakeholderCreate(BaseModel):
     role: str  # responsible/accountable/observer
 
 
+class StakeholderReplaceRequest(BaseModel):
+    user_id: UUID
+
+
 class StakeholderBulkOperation(BaseModel):
     """One add/remove of a (card, user, role) stakeholder assignment.
 
@@ -24,15 +29,22 @@ class StakeholderBulkOperation(BaseModel):
 
     row_index: int | None = None
     action: Literal["add", "remove"] = "add"
-    card_id: str
+    card_id: str | None = None
+    stakeholder_id: str | None = None
     user_id: str | None = None
     user_email: str | None = None
-    role: str
+    role: str | None = None
 
     @model_validator(mode="after")
     def _require_user_ref(self) -> StakeholderBulkOperation:
-        if not self.user_id and not self.user_email:
-            raise ValueError("Either user_id or user_email is required")
+        if self.stakeholder_id is not None:
+            if self.action != "remove" or any(
+                value is not None
+                for value in (self.card_id, self.user_id, self.user_email, self.role)
+            ):
+                raise ValueError("A stakeholder_id removal cannot include assignment fields")
+        elif not self.card_id or not self.role or not (self.user_id or self.user_email):
+            raise ValueError("card_id, role and either user_id or user_email are required")
         return self
 
 
@@ -45,6 +57,9 @@ class StakeholderBulkResult(BaseModel):
     row_index: int | None = None
     status: Literal["added", "removed", "noop", "error"]
     error: str | None = None
+    error_code: str | None = None
+    http_status: int | None = None
+    stakeholder_id: str | None = None
 
 
 class StakeholderBulkResponse(BaseModel):

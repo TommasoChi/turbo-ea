@@ -54,6 +54,8 @@ import type {
   TagGroup,
   SiblingNameConflictDetail,
   User,
+  StakeholderRoleDef,
+  CardStakeholderInput,
 } from "@/types";
 import { useTheme, alpha } from "@mui/material/styles";
 import { STATUS_COLORS } from "@/theme/tokens";
@@ -70,6 +72,7 @@ interface Props {
     description?: string;
     parent_id?: string;
     position_responsible_user_id?: string;
+    stakeholders?: CardStakeholderInput[];
     attributes?: Record<string, unknown>;
     lifecycle?: Record<string, string>;
   }) => Promise<string>;
@@ -102,6 +105,7 @@ export default function CreateCardDialog({
   const fieldLabel = useFieldLabel();
   const optLabel = useOptionLabel();
   const stLabel = useSubtypeLabel();
+  const stakeholderRoleLabel = useTypeLabel();
 
   // A card type may deny this role `inventory.create` (discussion #1068), so
   // the picker offers only the types the user may actually create.
@@ -125,6 +129,33 @@ export default function CreateCardDialog({
   const typeAllowed = hasTypePermission(user, "inventory.create", selectedType || null);
   const [subtype, setSubtype] = useState(initialType ? initialSubtype || "" : "");
   const [responsible, setResponsible] = useState<User | null>(null);
+  const [stakeholderPicks, setStakeholderPicks] = useState<Record<string, User | null>>({});
+  const roleQuery = useApiQuery<StakeholderRoleDef[]>(
+    open && selectedType ? `/stakeholder-roles?type_key=${encodeURIComponent(selectedType)}` : null,
+    { keepPreviousData: false },
+  );
+  const requiredRoles = useMemo(
+    () => (roleQuery.data ?? []).filter((role) => role.is_required && !role.is_archived),
+    [roleQuery.data],
+  );
+  const stakeholderUsers = useApiQuery<User[]>(
+    open && requiredRoles.length > 0
+      ? selectedType === "Organization" && canNominate
+        ? "/users?eligible_for_organization_position=true"
+        : "/users?eligible_for_stakeholder=true"
+      : null,
+    { keepPreviousData: false },
+  );
+  const requiredStakeholdersReady = !roleQuery.loading && !roleQuery.error && roleQuery.data !== undefined
+    && (requiredRoles.length === 0 || (!stakeholderUsers.loading && !stakeholderUsers.error && stakeholderUsers.data !== undefined
+      && requiredRoles.every((role) => !!stakeholderPicks[role.key])));
+  useEffect(() => {
+    if (!open || selectedType !== "Initiative" || roleQuery.loading || stakeholderUsers.loading || !stakeholderUsers.data
+      || !requiredRoles.some((role) => role.key === "itProjectManager")) return;
+    setStakeholderPicks((current) => current.itProjectManager !== undefined ? current : {
+      ...current, itProjectManager: stakeholderUsers.data?.find((person) => person.id === user?.id) ?? null,
+    });
+  }, [open, selectedType, roleQuery.loading, stakeholderUsers.loading, stakeholderUsers.data, requiredRoles, user?.id]);
   const { data: users = [] } = useApiQuery<User[]>(
     open && selectedType === "Organization" && canNominate
       ? "/users?eligible_for_organization_position=true"
@@ -262,6 +293,7 @@ export default function CreateCardDialog({
     setSubtype(presetsApply ? initialSubtype || "" : "");
     setParentCard(null);
     setResponsible(null);
+    setStakeholderPicks({});
     setAttributes(presetsApply ? { ...(initialAttributesRef.current || {}) } : {});
     setError("");
     setEolProduct("");
@@ -307,6 +339,7 @@ export default function CreateCardDialog({
       setSubtype(initialType ? initialSubtype || "" : "");
       setParentCard(null);
       setResponsible(null);
+      setStakeholderPicks({});
       setName("");
       setNameConflict(null);
       setDescription("");
@@ -428,7 +461,7 @@ export default function CreateCardDialog({
   };
 
   const handleSubmit = async () => {
-    if (!selectedType || !name.trim() || (selectedType === "DataObject" && !typeConfig?.subtypes?.some((st) => st.key === subtype))) return;
+    if (!selectedType || !name.trim() || !requiredStakeholdersReady || (selectedType === "DataObject" && !typeConfig?.subtypes?.some((st) => st.key === subtype))) return;
     setLoading(true);
     setError("");
     setNameConflict(null);
@@ -450,6 +483,7 @@ export default function CreateCardDialog({
         description: description.trim() || undefined,
         parent_id: parentCard?.id || undefined,
         ...(selectedType === "Organization" && canNominate && responsible ? { position_responsible_user_id: responsible.id } : {}),
+        ...(requiredRoles.length > 0 ? { stakeholders: requiredRoles.map((role) => ({ role: role.key, user_id: stakeholderPicks[role.key]!.id })) } : {}),
         attributes:
           Object.keys(finalAttrs).length > 0 ? finalAttrs : undefined,
       });
@@ -813,7 +847,31 @@ export default function CreateCardDialog({
           />
         )}
 
-        {selectedType === "Organization" && canNominate && (
+        {roleQuery.error && (
+          <Alert severity="error" sx={{ mb: 2 }} action={<Button onClick={roleQuery.refetch}>{t("common:actions.retry")}</Button>}>
+            {t("create.stakeholderRolesFailed")}
+          </Alert>
+        )}
+        {stakeholderUsers.error && (
+          <Alert severity="error" sx={{ mb: 2 }} action={<Button onClick={stakeholderUsers.refetch}>{t("common:actions.retry")}</Button>}>
+            {t("create.stakeholderUsersFailed")}
+          </Alert>
+        )}
+        {requiredRoles.map((role) => (
+          <Autocomplete
+            key={role.key}
+            options={stakeholderUsers.data ?? []}
+            value={stakeholderPicks[role.key] ?? null}
+            onChange={(_, person) => setStakeholderPicks((current) => ({ ...current, [role.key]: person }))}
+            getOptionLabel={(person) => person.display_name}
+            isOptionEqualToValue={(a, b) => a.id === b.id}
+            loading={stakeholderUsers.loading}
+            disabled={loading || (selectedType === "Organization" && !canNominate)}
+            renderInput={(params) => <TextField {...params} required label={stakeholderRoleLabel(role)} />}
+            sx={{ mb: 2 }}
+          />
+        ))}
+        {selectedType === "Organization" && canNominate && !requiredRoles.some((role) => role.key === "responsible") && (
           <Autocomplete
             options={users.filter((person) => person.is_active)}
             value={responsible}
@@ -1107,7 +1165,7 @@ export default function CreateCardDialog({
             <Button
               variant="contained"
               onClick={handleSubmit}
-              disabled={!selectedType || !typeAllowed || !name.trim() || loading || (selectedType === "DataObject" && !typeConfig?.subtypes?.some((st) => st.key === subtype))}
+              disabled={!selectedType || !typeAllowed || !name.trim() || loading || !requiredStakeholdersReady || (selectedType === "DataObject" && !typeConfig?.subtypes?.some((st) => st.key === subtype))}
               startIcon={
                 loading ? <CircularProgress size={18} color="inherit" /> : undefined
               }

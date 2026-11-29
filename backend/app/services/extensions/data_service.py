@@ -1233,6 +1233,9 @@ class ExtensionData:
             if card is None:
                 raise ExtensionDataError(f"Card {card_id} not found")
             self._require_organization_admin(card.type)
+            await stakeholder_service.lock_stakeholder_cards(db, [cid])
+            await db.refresh(card)
+            self._require_organization_admin(card.type)
             if card.status == "ARCHIVED":
                 raise ExtensionDataError(f"Card {card_id} is archived")
             user = (await db.execute(select(User).where(User.id == uid))).scalar_one_or_none()
@@ -1273,12 +1276,17 @@ class ExtensionData:
         role_key = str(role or "").strip()
 
         async def op(db: AsyncSession) -> bool:
-            row = await stakeholder_service.find_assignment(db, cid, uid, role_key)
-            if row is None:
-                return False
             card = (await db.execute(select(Card).where(Card.id == cid))).scalar_one_or_none()
             if card is not None:
                 self._require_organization_admin(card.type)
+            await stakeholder_service.lock_stakeholder_cards(db, [cid])
+            row = await stakeholder_service.find_assignment(db, cid, uid, role_key)
+            if row is None:
+                return False
+            if card is not None:
+                await db.refresh(card)
+                self._require_organization_admin(card.type)
+            await stakeholder_service.require_required_holders(db, cid, [(role_key, uid)])
             user = (await db.execute(select(User).where(User.id == uid))).scalar_one_or_none()
             roles = await stakeholder_service.roles_for_type(db, card.type) if card else []
             labels = stakeholder_service.role_labels(roles)

@@ -21,6 +21,8 @@ The export captures the full workspace as a `.zip` bundle containing one Excel w
 
 The **Diagrams** section also carries the saved **BO Relationship** drawing. The import keeps node positions when cards and relations receive new IDs on the target. Drafts stay in the editor's browser. Queued inventory removals stay in the original editing session.
 
+The **StakeholderRoles** sheet carries each role's **Required** setting in `is_required`. An older bundle without that column keeps the current setting for a matching role on the destination. A newly imported role from such a bundle starts optional. Card import can leave required roles unfilled, and the quality breakdown lists those gaps afterwards.
+
 ## What's never included
 
 For security, **secrets are never exported**:

@@ -83,6 +83,7 @@ from app.services import (
     card_reference,
     card_write_service,
     notification_service,
+    stakeholder_service,
     tag_service,
 )
 from app.services.bo_inventory_deletions import record_inventory_card_deletions
@@ -141,7 +142,7 @@ from app.services.cost_field_filter import (
 from app.services.cost_redaction import attributes_for_new_card
 from app.services.cost_redaction import card_cost_redaction_map as _cost_redaction_map
 from app.services.cost_redaction import card_cost_write_guard_map as _cost_write_guard_map
-from app.services.data_quality import calc_data_quality, calc_data_quality_breakdown
+from app.services.data_quality import calc_data_quality, calc_data_quality_breakdown, rescore_cards
 from app.services.document_event_scope import document_event_read_filters
 from app.services.event_bus import event_bus
 from app.services.extensions import field_gate
@@ -725,30 +726,6 @@ async def create_card(
     user: User = Depends(get_current_user),
 ):
     require_organization_admin(user, body.type)
-    nominee = None
-    responsible_role = None
-    if body.type != "Organization" and "position_responsible_user_id" in body.model_fields_set:
-        raise HTTPException(422, "Responsible nomination is only valid for Organization")
-    if body.position_responsible_user_id is not None:
-        nominee = await db.get(User, body.position_responsible_user_id)
-        if (
-            nominee is None
-            or not nominee.is_active
-            or (
-                nominee.access_expires_at is not None
-                and nominee.access_expires_at < datetime.now(timezone.utc)
-            )
-        ):
-            raise HTTPException(422, "Responsible user is not eligible")
-        responsible_role = await db.scalar(
-            select(StakeholderRoleDefinition).where(
-                StakeholderRoleDefinition.card_type_key == "Organization",
-                StakeholderRoleDefinition.key == "responsible",
-                StakeholderRoleDefinition.is_archived.is_(False),
-            )
-        )
-        if responsible_role is None:
-            raise HTTPException(422, "Responsible role is unavailable")
     # Per-card-type overrides apply here: the role's global `inventory.create`
     # can be denied for this type, or granted where the role lacks it.
     await PermissionService.require_permission(
@@ -757,6 +734,8 @@ async def create_card(
     if body.parent_id:
         # A parent hidden from the caller does not exist for them.
         await require_card_readable(db, user, uuid.UUID(body.parent_id), mode="module")
+    now = datetime.now(timezone.utc)
+    assignments = await stakeholder_service.validate_creation_stakeholders(db, user, body, now=now)
     card_type = await db.scalar(select(CardType).where(CardType.key == body.type))
     card = await card_write_service.create_card(
         db,
@@ -775,25 +754,9 @@ async def create_card(
         alias=body.alias,
         strict_attributes=body.strict_attributes,
     )
-    if nominee is not None and responsible_role is not None:
-        stakeholder = Stakeholder(card_id=card.id, user_id=nominee.id, role="responsible")
-        db.add(stakeholder)
-        await db.flush()
-        await event_bus.publish(
-            "stakeholder.added",
-            {
-                "stakeholder_id": str(stakeholder.id),
-                "user_id": str(nominee.id),
-                "user_display_name": nominee.display_name,
-                "role": "responsible",
-                "role_label": responsible_role.label,
-                "summary": f"{nominee.display_name or 'User'} · {responsible_role.label}",
-            },
-            db=db,
-            card_id=card.id,
-            user_id=user.id,
-        )
-        card.data_quality = await calc_data_quality(db, card)
+    await stakeholder_service.assign_creation_stakeholders(
+        db, card, assignments, actor_id=user.id, now=now
+    )
     await db.commit()
     result = await db.execute(
         select(Card)
@@ -1530,6 +1493,7 @@ async def get_data_quality_breakdown(
                 other_type_key=f.other_type_key,
                 label=f.label,
                 name=f.name,
+                missing_stakeholder_roles=f.missing_stakeholder_roles,
             )
             for f in breakdown.factors
         ],
@@ -2743,6 +2707,7 @@ async def bulk_restore_cards(
             user_id=user.id,
         )
 
+    await rescore_cards(db, [card.id for card in to_restore])
     await db.commit()
 
     return CardBulkRestoreResponse(
@@ -3231,6 +3196,7 @@ async def restore_card(
                 user_id=user.id,
             )
 
+    await rescore_cards(db, [card.id, *restored_passenger_ids])
     await db.commit()
     result = await db.execute(
         select(Card)

@@ -7,10 +7,14 @@ These tests require a PostgreSQL test database and an HTTP test client.
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import pytest
+from sqlalchemy import select
 
 from app.core.permissions import MEMBER_PERMISSIONS, VIEWER_PERMISSIONS
+from app.models.stakeholder import Stakeholder
+from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from tests.conftest import (
     auth_headers,
     create_card,
@@ -75,6 +79,587 @@ async def _viewer_headers(db) -> dict[str, str]:
     await create_role(db, key="viewer", label="Viewer", permissions=VIEWER_PERMISSIONS)
     viewer = await create_user(db, email="roles-viewer@test.com", role="viewer")
     return auth_headers(viewer)
+
+
+@pytest.fixture
+async def required_assignment_env(db, stakeholders_env):
+    env = stakeholders_env
+    definition = await db.scalar(
+        select(StakeholderRoleDefinition).where(
+            StakeholderRoleDefinition.card_type_key == "Application",
+            StakeholderRoleDefinition.key == "responsible",
+        )
+    )
+    definition.is_required = True
+    assignment = Stakeholder(card_id=env["card"].id, user_id=env["member"].id, role="responsible")
+    db.add(assignment)
+    await db.flush()
+    return {**env, "assignment": assignment, "definition": definition}
+
+
+class TestRequiredStakeholderAssignments:
+    @pytest.mark.parametrize(
+        "operation", ["create", "delete", "role", "replace", "bulk", "observe", "unobserve"]
+    )
+    async def test_hidden_card_writes_never_take_card_locks(
+        self, client, db, required_assignment_env, operation
+    ):
+        from sqlalchemy import event
+
+        from app.models.card_type import CardType
+
+        env = required_assignment_env
+        card_type = await db.scalar(select(CardType).where(CardType.key == "Application"))
+        card_type.role_permissions = {"viewer": {"inventory.view": False}}
+        await db.flush()
+        lock_sql = []
+
+        def observe(connection, cursor, statement, parameters, context, executemany):
+            if "cards" in statement and "FOR " in statement and "UPDATE" in statement:
+                lock_sql.append(statement)
+
+        bind = db.get_bind()
+        event.listen(bind, "before_cursor_execute", observe)
+        headers = auth_headers(env["viewer"])
+        path = f"/api/v1/stakeholders/{env['assignment'].id}"
+        try:
+            if operation == "create":
+                response = await client.post(
+                    f"/api/v1/cards/{env['card'].id}/stakeholders",
+                    json={"user_id": str(env["viewer"].id), "role": "observer"},
+                    headers=headers,
+                )
+            elif operation == "delete":
+                response = await client.delete(path, headers=headers)
+            elif operation == "role":
+                response = await client.patch(
+                    path,
+                    json={"user_id": str(env["member"].id), "role": "observer"},
+                    headers=headers,
+                )
+            elif operation == "replace":
+                response = await client.post(
+                    path + "/replace", json={"user_id": str(env["viewer"].id)}, headers=headers
+                )
+            elif operation == "bulk":
+                response = await client.post(
+                    "/api/v1/stakeholders/bulk",
+                    json={
+                        "operations": [
+                            {
+                                "action": "remove",
+                                "stakeholder_id": str(env["assignment"].id),
+                            }
+                        ]
+                    },
+                    headers=headers,
+                )
+            else:
+                path = f"/api/v1/cards/{env['card'].id}/me/observe"
+                response = await (
+                    client.post(path, headers=headers)
+                    if operation == "observe"
+                    else client.delete(path, headers=headers)
+                )
+        finally:
+            event.remove(bind, "before_cursor_execute", observe)
+        assert response.status_code == (200 if operation == "bulk" else 404), response.text
+        assert lock_sql == []
+
+    async def test_replace_missing_and_hidden_are_indistinguishable(
+        self, client, db, required_assignment_env
+    ):
+        from app.models.card_type import CardType
+
+        env = required_assignment_env
+        card_type = await db.scalar(select(CardType).where(CardType.key == "Application"))
+        card_type.role_permissions = {"viewer": {"inventory.view": False}}
+        await db.flush()
+        bodies = []
+        for assignment_id in (env["assignment"].id, uuid.uuid4()):
+            response = await client.post(
+                f"/api/v1/stakeholders/{assignment_id}/replace",
+                json={"user_id": str(env["viewer"].id)},
+                headers=auth_headers(env["viewer"]),
+            )
+            assert response.status_code == 404, response.text
+            bodies.append(response.json())
+        assert bodies[0] == bodies[1]
+
+    @pytest.mark.parametrize("card_type", ["Application", "Organization"])
+    async def test_bulk_id_missing_and_hidden_are_indistinguishable(
+        self, client, db, required_assignment_env, card_type
+    ):
+        from app.models.card_type import CardType
+
+        env = required_assignment_env
+        if card_type == "Organization":
+            await create_card_type(db, key=card_type)
+            env["card"].type = card_type
+        definition = await db.scalar(select(CardType).where(CardType.key == card_type))
+        definition.role_permissions = {"viewer": {"inventory.view": False}}
+        await db.flush()
+        responses = []
+        for row_id in (env["assignment"].id, uuid.uuid4()):
+            response = await client.post(
+                "/api/v1/stakeholders/bulk",
+                json={"operations": [{"action": "remove", "stakeholder_id": str(row_id)}]},
+                headers=auth_headers(env["viewer"]),
+            )
+            assert response.status_code == 200, response.text
+            responses.append(response.json())
+        assert responses[0] == responses[1]
+        assert responses[0]["results"][0]["http_status"] == 404
+
+    async def test_stale_bulk_id_cannot_remove_recreated_tuple(
+        self, client, db, required_assignment_env
+    ):
+        env = required_assignment_env
+        env["definition"].is_required = False
+        await db.flush()
+        response = await client.post(
+            "/api/v1/stakeholders/bulk",
+            json={
+                "operations": [
+                    {"action": "remove", "stakeholder_id": str(env["assignment"].id)},
+                    {
+                        "action": "add",
+                        "card_id": str(env["card"].id),
+                        "role": "responsible",
+                        "user_id": str(env["member"].id),
+                    },
+                    {"action": "remove", "stakeholder_id": str(env["assignment"].id)},
+                ]
+            },
+            headers=auth_headers(env["admin"]),
+        )
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert body["removed"] == 1
+        assert body["added"] == 1
+        remaining = list(
+            await db.scalars(
+                select(Stakeholder).where(
+                    Stakeholder.card_id == env["card"].id, Stakeholder.role == "responsible"
+                )
+            )
+        )
+        assert len(remaining) == 1 and str(remaining[0].id) == body["results"][1]["stakeholder_id"]
+
+    @pytest.mark.parametrize("role_state", ["archived", "undefined"])
+    async def test_bulk_id_can_remove_retired_role_assignment(
+        self, client, db, required_assignment_env, role_state
+    ):
+        env = required_assignment_env
+        if role_state == "archived":
+            env["definition"].is_archived = True
+        else:
+            await db.delete(env["definition"])
+        await db.flush()
+        response = await client.post(
+            "/api/v1/stakeholders/bulk",
+            json={
+                "operations": [{"action": "remove", "stakeholder_id": str(env["assignment"].id)}]
+            },
+            headers=auth_headers(env["admin"]),
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["removed"] == 1
+
+    @pytest.mark.parametrize("operation", ["delete", "change_role"])
+    async def test_last_eligible_holder_cannot_be_removed(
+        self, client, db, required_assignment_env, operation
+    ):
+        env = required_assignment_env
+        path = f"/api/v1/stakeholders/{env['assignment'].id}"
+        if operation == "delete":
+            response = await client.delete(path, headers=auth_headers(env["admin"]))
+        else:
+            response = await client.patch(
+                path,
+                json={"user_id": str(env["member"].id), "role": "observer"},
+                headers=auth_headers(env["admin"]),
+            )
+        assert response.status_code == 409, response.text
+        assert response.json()["detail"]["code"] == "required_stakeholder_last_holder"
+        stored = await db.get(Stakeholder, env["assignment"].id, populate_existing=True)
+        assert stored is not None and stored.role == "responsible"
+
+    @pytest.mark.parametrize("remaining", ["active", "inactive", "expired", "exact_expiry"])
+    async def test_only_eligible_remaining_holder_allows_removal(
+        self, client, db, required_assignment_env, remaining, monkeypatch
+    ):
+        env = required_assignment_env
+        now = datetime(2030, 1, 1, tzinfo=timezone.utc)
+        other = env["viewer"]
+        other.is_active = remaining != "inactive"
+        other.access_expires_at = {
+            "active": now + timedelta(days=1),
+            "inactive": None,
+            "expired": now - timedelta(seconds=1),
+            "exact_expiry": now,
+        }[remaining]
+        db.add(Stakeholder(card_id=env["card"].id, user_id=other.id, role="responsible"))
+        await db.flush()
+
+        class Clock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return now
+
+        monkeypatch.setattr("app.services.stakeholder_service.datetime", Clock)
+        response = await client.delete(
+            f"/api/v1/stakeholders/{env['assignment'].id}",
+            headers=auth_headers(env["admin"]),
+        )
+        assert response.status_code == (204 if remaining == "active" else 409), response.text
+
+    @pytest.mark.parametrize("exemption", ["optional", "archived", "position"])
+    async def test_exempt_role_can_lose_last_holder(
+        self, client, db, required_assignment_env, exemption
+    ):
+        env = required_assignment_env
+        if exemption == "optional":
+            env["definition"].is_required = False
+        elif exemption == "archived":
+            env["definition"].is_archived = True
+        else:
+            env["definition"].is_position_role = True
+        await db.flush()
+        response = await client.delete(
+            f"/api/v1/stakeholders/{env['assignment'].id}",
+            headers=auth_headers(env["admin"]),
+        )
+        assert response.status_code == 204, response.text
+
+    async def test_required_observer_cannot_self_unsubscribe(
+        self, client, db, required_assignment_env
+    ):
+        env = required_assignment_env
+        definition = await db.scalar(
+            select(StakeholderRoleDefinition).where(
+                StakeholderRoleDefinition.card_type_key == "Application",
+                StakeholderRoleDefinition.key == "observer",
+            )
+        )
+        definition.is_required = True
+        db.add(Stakeholder(card_id=env["card"].id, user_id=env["viewer"].id, role="observer"))
+        await db.flush()
+        response = await client.delete(
+            f"/api/v1/cards/{env['card'].id}/me/observe",
+            headers=auth_headers(env["viewer"]),
+        )
+        assert response.status_code == 409, response.text
+        assert response.json()["detail"]["code"] == "required_stakeholder_last_holder"
+
+    @pytest.mark.parametrize("dry_run", [True, False])
+    async def test_bulk_reports_conflict_and_keeps_valid_row(
+        self, client, db, required_assignment_env, dry_run
+    ):
+        env = required_assignment_env
+        optional = Stakeholder(card_id=env["card"].id, user_id=env["viewer"].id, role="observer")
+        db.add(optional)
+        await db.flush()
+        original_id, optional_id = env["assignment"].id, optional.id
+        response = await client.post(
+            "/api/v1/stakeholders/bulk",
+            json={
+                "dry_run": dry_run,
+                "operations": [
+                    {
+                        "action": "remove",
+                        "card_id": str(env["card"].id),
+                        "user_id": str(env["member"].id),
+                        "role": "responsible",
+                    },
+                    {
+                        "action": "remove",
+                        "card_id": str(env["card"].id),
+                        "user_id": str(env["viewer"].id),
+                        "role": "observer",
+                    },
+                ],
+            },
+            headers=auth_headers(env["admin"]),
+        )
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert (body["failed"], body["removed"]) == (1, 1)
+        assert body["results"][0]["error_code"] == "required_stakeholder_last_holder"
+        assert body["results"][0]["http_status"] == 409
+        assert body["results"][1]["status"] == "removed"
+        ids = set(await db.scalars(select(Stakeholder.id)))
+        assert original_id in ids
+        assert (optional_id in ids) is dry_run
+
+    @pytest.mark.parametrize("already_assigned", [False, True])
+    async def test_atomic_replacement_preserves_required_role(
+        self, client, db, required_assignment_env, already_assigned
+    ):
+        env = required_assignment_env
+        if already_assigned:
+            db.add(
+                Stakeholder(card_id=env["card"].id, user_id=env["viewer"].id, role="responsible")
+            )
+            await db.flush()
+        response = await client.post(
+            f"/api/v1/stakeholders/{env['assignment'].id}/replace",
+            json={"user_id": str(env["viewer"].id)},
+            headers=auth_headers(env["admin"]),
+        )
+        assert response.status_code == 200, response.text
+        body = response.json()
+        assert (body["role"], body["user_id"]) == ("responsible", str(env["viewer"].id))
+        rows = (await db.scalars(select(Stakeholder))).all()
+        assert [(row.role, row.user_id) for row in rows] == [("responsible", env["viewer"].id)]
+
+    async def test_replacing_with_self_is_noop(self, client, db, required_assignment_env):
+        env = required_assignment_env
+        original_id = env["assignment"].id
+        response = await client.post(
+            f"/api/v1/stakeholders/{original_id}/replace",
+            json={"user_id": str(env["member"].id)},
+            headers=auth_headers(env["admin"]),
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["id"] == str(original_id)
+
+    @pytest.mark.parametrize("target", ["inactive", "expired", "missing", "malformed"])
+    async def test_failed_replacement_keeps_original(
+        self, client, db, required_assignment_env, target
+    ):
+        env = required_assignment_env
+        person = env["viewer"]
+        if target == "inactive":
+            person.is_active = False
+        elif target == "expired":
+            person.access_expires_at = datetime.now(timezone.utc) - timedelta(days=1)
+        await db.flush()
+        person_id = (
+            str(uuid.uuid4())
+            if target == "missing"
+            else "bad-id"
+            if target == "malformed"
+            else str(person.id)
+        )
+        original_id = env["assignment"].id
+        response = await client.post(
+            f"/api/v1/stakeholders/{original_id}/replace",
+            json={"user_id": person_id},
+            headers=auth_headers(env["admin"]),
+        )
+        assert response.status_code == 422, response.text
+        original = await db.get(Stakeholder, original_id, populate_existing=True)
+        assert original is not None and original.user_id == env["member"].id
+
+    async def test_replacement_requires_ordinary_management(
+        self, client, db, required_assignment_env
+    ):
+        env = required_assignment_env
+        response = await client.post(
+            f"/api/v1/stakeholders/{env['assignment'].id}/replace",
+            json={"user_id": str(env["viewer"].id)},
+            headers=auth_headers(env["viewer"]),
+        )
+        assert response.status_code == 403, response.text
+
+    @pytest.mark.parametrize("dry_run", [True, False])
+    async def test_bulk_remove_by_assignment_id_has_same_required_conflict(
+        self, client, db, required_assignment_env, dry_run
+    ):
+        env = required_assignment_env
+        response = await client.post(
+            "/api/v1/stakeholders/bulk",
+            json={
+                "dry_run": dry_run,
+                "operations": [
+                    {
+                        "action": "remove",
+                        "stakeholder_id": str(env["assignment"].id),
+                    }
+                ],
+            },
+            headers=auth_headers(env["admin"]),
+        )
+        assert response.status_code == 200, response.text
+        row = response.json()["results"][0]
+        assert row["status"] == "error"
+        assert row["error_code"] == "required_stakeholder_last_holder"
+        assert row["http_status"] == 409
+
+    async def test_bulk_assignment_id_cannot_mix_tuple_addressing(
+        self, client, db, required_assignment_env
+    ):
+        env = required_assignment_env
+        response = await client.post(
+            "/api/v1/stakeholders/bulk",
+            json={
+                "operations": [
+                    {
+                        "action": "remove",
+                        "stakeholder_id": str(env["assignment"].id),
+                        "card_id": str(env["card"].id),
+                        "user_id": str(env["member"].id),
+                        "role": "responsible",
+                    }
+                ]
+            },
+            headers=auth_headers(env["admin"]),
+        )
+        assert response.status_code == 422, response.text
+
+    async def test_bulk_add_and_noop_return_authorized_assignment_id(
+        self, client, db, required_assignment_env
+    ):
+        env = required_assignment_env
+        operation = {
+            "action": "add",
+            "card_id": str(env["card"].id),
+            "user_id": str(env["viewer"].id),
+            "role": "observer",
+        }
+        assignment_id = None
+        for status in ("added", "noop"):
+            response = await client.post(
+                "/api/v1/stakeholders/bulk",
+                json={"operations": [operation]},
+                headers=auth_headers(env["admin"]),
+            )
+            assert response.status_code == 200, response.text
+            row = response.json()["results"][0]
+            assert row["status"] == status
+            if assignment_id is None:
+                assignment_id = row["stakeholder_id"]
+            assert row["stakeholder_id"] == assignment_id
+        stored = await db.get(Stakeholder, uuid.UUID(assignment_id))
+        assert (stored.user_id, stored.role) == (env["viewer"].id, "observer")
+
+
+async def test_competing_required_holder_deletes_leave_one_committed_holder(
+    test_engine, monkeypatch
+):
+    import asyncio
+
+    from fastapi import HTTPException
+    from sqlalchemy import delete, event
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from app.api.v1.stakeholders import delete_stakeholder
+    from app.models.card import Card
+    from app.models.card_type import CardType
+    from app.models.event import Event
+    from app.models.mutation_batch import MutationBatch
+    from app.models.role import Role
+    from app.models.user import User
+    from app.services.event_bus import event_bus, request_batch_id
+
+    sessions = async_sessionmaker(test_engine, expire_on_commit=False)
+    suffix = uuid.uuid4().hex[:10]
+    type_key, role_key = "RequiredRace" + suffix, "required_race_" + suffix
+    async with sessions() as setup:
+        await create_role(
+            setup,
+            key=role_key,
+            permissions={
+                "inventory.view": True,
+                "stakeholders.manage": True,
+            },
+        )
+        await create_card_type(setup, key=type_key)
+        definition = await create_stakeholder_role_def(setup, card_type_key=type_key)
+        definition.is_required = True
+        actor = await create_user(setup, role=role_key, email=f"actor-{suffix}@example.com")
+        people = [
+            await create_user(setup, role=role_key, email=f"holder-{n}-{suffix}@example.com")
+            for n in (1, 2)
+        ]
+        card = await create_card(setup, card_type=type_key, user_id=actor.id)
+        assignments = [
+            Stakeholder(card_id=card.id, user_id=p.id, role="responsible") for p in people
+        ]
+        setup.add_all(assignments)
+        await setup.commit()
+        card_id, actor_id = card.id, actor.id
+        assignment_ids = [row.id for row in assignments]
+        user_ids = [actor.id, *(p.id for p in people)]
+
+    first_paused, second_lock, release_first = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    original_publish = event_bus.publish
+
+    async def publish(event_type, data, **kwargs):
+        if event_type == "stakeholder.removed" and data.get("stakeholder_id") == str(
+            assignment_ids[0]
+        ):
+            first_paused.set()
+            await release_first.wait()
+        return await original_publish(event_type, data, **kwargs)
+
+    def observe_second_lock(connection, cursor, statement, parameters, context, executemany):
+        if (
+            connection.info.get("required_holder_second")
+            and "cards" in statement
+            and "FOR NO KEY UPDATE" in statement
+        ):
+            second_lock.set()
+
+    async def remove(index):
+        token = request_batch_id.set(None)
+        try:
+            async with sessions() as writer:
+                if index == 1:
+                    connection = await writer.connection()
+                    connection.info["required_holder_second"] = True
+                current_actor = await writer.get(User, actor_id)
+                try:
+                    await delete_stakeholder(
+                        str(assignment_ids[index]), db=writer, user=current_actor
+                    )
+                    return 204
+                except HTTPException as error:
+                    await writer.rollback()
+                    assert error.detail["code"] == "required_stakeholder_last_holder"
+                    return error.status_code
+        finally:
+            request_batch_id.reset(token)
+
+    monkeypatch.setattr(event_bus, "publish", publish)
+    event.listen(test_engine.sync_engine, "before_cursor_execute", observe_second_lock)
+    tasks = []
+    try:
+        tasks.append(asyncio.create_task(remove(0)))
+        await asyncio.wait_for(first_paused.wait(), 10)
+        tasks.append(asyncio.create_task(remove(1)))
+        await asyncio.wait_for(second_lock.wait(), 10)
+        assert not tasks[1].done()
+        release_first.set()
+        assert await asyncio.wait_for(asyncio.gather(*tasks), 15) == [204, 409]
+        async with sessions() as reader:
+            remaining = list(
+                await reader.scalars(select(Stakeholder.id).where(Stakeholder.card_id == card_id))
+            )
+            assert remaining == [assignment_ids[1]]
+    finally:
+        release_first.set()
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        event.remove(test_engine.sync_engine, "before_cursor_execute", observe_second_lock)
+        async with sessions() as cleanup:
+            await cleanup.execute(delete(Event).where(Event.user_id == actor_id))
+            await cleanup.execute(
+                delete(MutationBatch).where(MutationBatch.actor_user_id == actor_id)
+            )
+            await cleanup.execute(delete(Card).where(Card.id == card_id))
+            await cleanup.execute(delete(User).where(User.id.in_(user_ids)))
+            await cleanup.execute(
+                delete(StakeholderRoleDefinition).where(
+                    StakeholderRoleDefinition.card_type_key == type_key
+                )
+            )
+            await cleanup.execute(delete(CardType).where(CardType.key == type_key))
+            await cleanup.execute(delete(Role).where(Role.key == role_key))
+            await cleanup.commit()
 
 
 class TestListStakeholderRoles:

@@ -5,6 +5,13 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.219.0] - 2026-11-29
+
+### Added
+
+- Configure required stakeholder roles per card type, select their first holders during card creation, and replace a required holder in one step.
+- Show missing required stakeholder roles in the data quality breakdown.
+
 ## [2.218.0] - 2026-11-28
 
 ### Added

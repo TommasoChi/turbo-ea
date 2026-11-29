@@ -128,6 +128,71 @@ async def test_rescue_access_lifecycle(client, db, monkeypatch):
     assert rescue.is_active is False
 
 
+async def test_rescue_refresh_and_revoke_update_required_role_quality(client, db, monkeypatch):
+    from app.api.v1.ops import rescue_email_for
+    from app.models.stakeholder import Stakeholder
+    from tests.conftest import create_card, create_card_type, create_stakeholder_role_def
+
+    private, public_b64 = make_keypair()
+    monkeypatch.setattr(settings, "OPS_PUBLIC_KEY", public_b64)
+    await create_role(db, key="admin")
+    request_id = uuid.uuid4().hex
+    rescue = await create_user(db, email=rescue_email_for(request_id))
+    rescue.access_expires_at = datetime.now(timezone.utc) - timedelta(hours=1)
+    await create_card_type(
+        db,
+        fields_schema=[
+            {
+                "section": "Details",
+                "fields": [{"key": "a", "weight": 4}],
+            }
+        ],
+        section_config={
+            "__dataQuality": {
+                "description": 0,
+                "lifecycle": 0,
+                "relations": 0,
+                "tags": 0,
+                "stakeholders": 1,
+            }
+        },
+    )
+    role = await create_stakeholder_role_def(db)
+    role.is_required = True
+    card = await create_card(db, attributes={"a": "filled"})
+    card.data_quality = 80.0
+    db.add(Stakeholder(card_id=card.id, user_id=rescue.id, role=role.key))
+    await db.flush()
+
+    body = json.dumps(
+        {
+            "request_id": request_id,
+            "operator_email": "operator@example.com",
+            "operator_name": "Operator",
+            "reason": "Renew support session",
+            "expires_at": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat(),
+        }
+    ).encode()
+    path = "/api/v1/ops/rescue-access"
+    response = await client.post(
+        path, content=body, headers=ops_headers(private, "POST", path, body)
+    )
+    assert response.status_code == 200
+    await db.refresh(card)
+    assert card.data_quality == 100.0
+
+    body = json.dumps({"request_id": request_id}).encode()
+    response = await client.request(
+        "DELETE",
+        path,
+        content=body,
+        headers=ops_headers(private, "DELETE", path, body),
+    )
+    assert response.status_code == 200
+    await db.refresh(card)
+    assert card.data_quality == 80.0
+
+
 async def test_expired_rescue_account_is_rejected(client, db):
     await create_role(db, key="admin")
     user = await create_user(db, role="admin")

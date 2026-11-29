@@ -124,6 +124,47 @@ async def _apply(client, admin, survey_id, response_ids):
 
 
 class TestFieldValidation:
+    @pytest.mark.parametrize("replacement", [False, True])
+    async def test_apply_preserves_required_role_or_reports_conflict(
+        self, client, db, env, replacement
+    ):
+        from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+
+        definition = await db.scalar(
+            select(StakeholderRoleDefinition).where(
+                StakeholderRoleDefinition.card_type_key == "Provider",
+                StakeholderRoleDefinition.key == "observer",
+            )
+        )
+        definition.is_required = True
+        await db.flush()
+        sid = await _send(client, env["admin"], [OBSERVER_FIELD])
+        rid = await _answer(
+            client,
+            env["member"],
+            sid,
+            env["card"].id,
+            {"sh:observer": {"new_value": [{"id": str(env["joining"].id)}] if replacement else []}},
+        )
+        card_id, leaving_id, joining_id = env["card"].id, env["leaving"].id, env["joining"].id
+        result = await _apply(client, env["admin"], sid, [rid])
+        if replacement:
+            assert result["applied"] == 1
+            assert result["errors"] == []
+        else:
+            assert result["applied"] == 0
+            assert result["errors"][0]["error_code"] == "required_stakeholder_last_holder"
+            assert result["errors"][0]["http_status"] == 409
+        rows = set(
+            await db.scalars(
+                select(Stakeholder.user_id).where(
+                    Stakeholder.card_id == card_id, Stakeholder.role == "observer"
+                )
+            )
+        )
+        assert (leaving_id in rows) is not replacement
+        assert (joining_id in rows) is replacement
+
     async def test_lifecycle_and_stakeholder_rows_are_accepted(self, client, env):
         survey = await _create_draft_survey(
             client, env["admin"], fields=[*LIFECYCLE_FIELDS, OBSERVER_FIELD]
@@ -648,7 +689,9 @@ class TestApply:
 
         result = await _apply(client, applier, sid, [roles])
         assert result["applied"] == 0
-        assert "stakeholders.manage" in result["errors"][0]["error"]
+        assert result["errors"] == [
+            {"response_id": roles, "error": "Card not found", "http_status": 404}
+        ]
         joined = await db.execute(
             select(Stakeholder).where(
                 Stakeholder.card_id == card_id, Stakeholder.user_id == joining_id

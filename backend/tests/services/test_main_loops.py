@@ -110,6 +110,43 @@ class TestPurgeAuditLogOnce:
 
 
 class TestOpsAccessMaintenanceOnce:
+    async def test_expiry_at_cutoff_refreshes_stored_required_role_quality(self, db):
+        from app.models.stakeholder import Stakeholder
+        from tests.conftest import create_card, create_card_type, create_stakeholder_role_def
+
+        await create_role(db, key="admin", permissions={"*": True})
+        await create_card_type(
+            db,
+            fields_schema=[
+                {
+                    "section": "Details",
+                    "fields": [{"key": "a", "weight": 4}],
+                }
+            ],
+            section_config={
+                "__dataQuality": {
+                    "description": 0,
+                    "lifecycle": 0,
+                    "relations": 0,
+                    "tags": 0,
+                    "stakeholders": 1,
+                }
+            },
+        )
+        role = await create_stakeholder_role_def(db)
+        role.is_required = True
+        holder = await create_user(db)
+        holder.access_expires_at = NOW
+        card = await create_card(db, attributes={"a": "filled"})
+        card.data_quality = 100.0
+        db.add(Stakeholder(card_id=card.id, user_id=holder.id, role=role.key))
+        await db.flush()
+
+        assert await main._ops_access_maintenance_once(db, now=NOW) == (1, 0)
+        assert holder.is_active is False
+        await db.refresh(card)
+        assert card.data_quality == 80.0
+
     async def test_expires_rescue_accounts_and_old_nonces(self, db):
         await create_role(db, key="admin", label="Admin", permissions={"*": True})
         expired = await create_user(db, email="expired@ops.test")

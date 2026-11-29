@@ -2698,15 +2698,13 @@ async def assign_stakeholders(
       "role": "responsible"}``
     - ``{"action": "remove", "stakeholder_id": "..."}``
 
-    The backend has no bulk endpoint for stakeholders; the wrapper
-    fans out and aggregates per-op outcomes inside a single mutation
-    batch. Permission-adjacent: assigning expands who can act on a
-    card, so the backend gates each call on ``stakeholders.manage``.
+    Both modes use the same backend bulk operation to report permission
+    and required-role conflicts per row inside one mutation batch.
 
     Args:
         operations: List of op dicts.
-        dry_run: When True (default), validate the op shapes and echo
-            the planned ops without persisting.
+        dry_run: When True (default), validate and report the outcomes
+            without persisting assignments.
         confirm_token: For commits above the per-call confirmation
             threshold (default 20 rows), the ``confirm_token`` returned by
             the prior dry-run (see ``create_cards_bulk``).
@@ -2730,22 +2728,32 @@ async def assign_stakeholders(
         dry_run=dry_run,
         confirm_token=confirm_token or None,
     ) as batch:
+        operations = [
+            {
+                "action": "add",
+                "card_id": op["card_id"],
+                "user_id": op["user_id"],
+                "role": op["role"],
+            }
+            if op["action"] == "assign"
+            else {"action": "remove", "stakeholder_id": op["stakeholder_id"]}
+            for op in ops
+        ]
+        data = await batch.client().post(
+            "/stakeholders/bulk", json={"operations": operations, "dry_run": dry_run}
+        )
+        outcomes: list[dict] = []
+        for op, result in zip(ops, data["results"], strict=True):
+            if result["status"] == "removed":
+                result = {"status": "deleted"}
+            elif result.get("stakeholder_id") is not None:
+                result = {**result, "id": result["stakeholder_id"]}
+            outcomes.append({"op": op, "result": result})
         if dry_run:
             batch.summary = {"rows": len(ops), "status": "previewed"}
-            return _fmt({"dry_run": True, "operations": ops, **_preview_fields(batch)})
-        client = batch.client()
-        outcomes: list[dict] = []
-        for op in ops:
-            if op["action"] == "assign":
-                cid = op["card_id"]
-                resp = await client.post(
-                    f"/cards/{cid}/stakeholders",
-                    json={"user_id": op["user_id"], "role": op["role"]},
-                )
-            else:  # remove
-                await client.delete(f"/stakeholders/{op['stakeholder_id']}")
-                resp = {"status": "deleted"}
-            outcomes.append({"op": op, "result": resp})
+            return _fmt(
+                {"dry_run": True, "operations": ops, "outcomes": outcomes, **_preview_fields(batch)}
+            )
         batch.summary = {"operations": len(ops)}
         return _fmt({"batch_id": batch.batch_id, "outcomes": outcomes})
 

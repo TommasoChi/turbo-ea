@@ -30,6 +30,7 @@ import MaterialSymbol from "@/components/MaterialSymbol";
 import { jumpTargetFor, type DataQualityJumpTarget } from "@/features/cards/dataQualityJump";
 import { factorKey, unlocksScore, useFactorText } from "./dataQualityFactors";
 import type { DataQualityBreakdownState } from "./useDataQualityBreakdown";
+import { useTypeLabel } from "@/hooks/useResolveLabel";
 
 export function DataQualityBreakdownContent({
   value,
@@ -50,6 +51,11 @@ export function DataQualityBreakdownContent({
 }) {
   const { t } = useTranslation(["cards", "common"]);
   const text = useFactorText(cardType);
+  const roleLabel = useTypeLabel();
+  const actionText = (factor: (typeof breakdown.unmet)[number]) =>
+    factor.kind === "stakeholders" && factor.missing_stakeholder_roles?.length
+      ? t("dataQuality.assignRequiredStakeholders", { roles: factor.missing_stakeholder_roles.map((role) => roleLabel(role)).join(", ") })
+      : text.action(factor);
   const [showCounted, setShowCounted] = useState(false);
   const { data, loading, error, blocked, unmet, met } = breakdown;
   const headline = t("utils.dataQuality", { value });
@@ -97,11 +103,11 @@ export function DataQualityBreakdownContent({
                         onClick={() => onJump(jumpTargetFor(f))}
                         sx={{ flex: 1, minWidth: 0, textAlign: "left" }}
                       >
-                        {text.action(f)}
+                        {actionText(f)}
                       </Link>
                     ) : (
                       <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }}>
-                        {text.action(f)}
+                        {actionText(f)}
                       </Typography>
                     )}
                     <Chip

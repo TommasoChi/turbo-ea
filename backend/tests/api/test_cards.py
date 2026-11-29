@@ -23,6 +23,7 @@ from tests.conftest import (
     create_relation,
     create_relation_type,
     create_role,
+    create_stakeholder_role_def,
     create_tag,
     create_tag_group,
     create_user,
@@ -141,6 +142,379 @@ class TestCreateCard:
             json={"type": "Application", "name": "No Auth"},
         )
         assert response.status_code == 401
+
+
+@pytest.fixture
+async def creation_stakeholders_env(db, cards_env):
+    await create_role(
+        db,
+        key="creator",
+        label="Creator",
+        permissions={"inventory.create": True, "inventory.view": True},
+    )
+    creator = await create_user(db, email="required-creator@example.com", role="creator")
+    await create_card_type(db, key="Initiative", label="Initiative")
+    definitions = {}
+    for key in ("costController", "businessSponsor", "itProjectManager", "observer"):
+        definition = await create_stakeholder_role_def(
+            db,
+            card_type_key="Initiative",
+            key=key,
+            label=key,
+            permissions={"card.manage_stakeholders": True} if key == "itProjectManager" else {},
+        )
+        definition.is_required = key != "observer"
+        definitions[key] = definition
+    await db.flush()
+    return {**cards_env, "creator": creator, "definitions": definitions}
+
+
+class TestCreateCardStakeholders:
+    async def test_assignment_rejects_user_at_exact_expiry(
+        self, client, db, creation_stakeholders_env, monkeypatch
+    ):
+        from app.api.v1 import cards
+        from app.models.stakeholder import Stakeholder
+        from app.services import stakeholder_service
+
+        now = datetime(2026, 11, 29, 12, tzinfo=timezone.utc)
+
+        class FrozenDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return now
+
+        monkeypatch.setattr(cards, "datetime", FrozenDatetime)
+        monkeypatch.setattr(stakeholder_service, "datetime", FrozenDatetime, raising=False)
+        env = creation_stakeholders_env
+        env["member"].access_expires_at = now
+        await db.flush()
+        response = await client.post(
+            "/api/v1/cards",
+            headers=auth_headers(env["creator"]),
+            json={
+                "type": "Initiative",
+                "name": "Expired at request instant",
+                "stakeholders": [{"role": "costController", "user_id": str(env["member"].id)}],
+            },
+        )
+        assert response.status_code == 422, response.text
+        assert (await db.scalars(select(Card))).all() == []
+        assert (await db.scalars(select(Stakeholder))).all() == []
+
+    async def test_creator_assigns_one_holder_per_required_role(
+        self, client, db, creation_stakeholders_env
+    ):
+        from app.models.event import Event
+        from app.models.stakeholder import Stakeholder
+
+        env = creation_stakeholders_env
+        response = await client.post(
+            "/api/v1/cards",
+            headers=auth_headers(env["creator"]),
+            json={
+                "type": "Initiative",
+                "name": "Accountable initiative",
+                "stakeholders": [
+                    {"role": "costController", "user_id": str(env["creator"].id)},
+                    {"role": "businessSponsor", "user_id": str(env["member"].id)},
+                ],
+            },
+        )
+        assert response.status_code == 201, response.text
+        card_id = uuid.UUID(response.json()["id"])
+        rows = (await db.scalars(select(Stakeholder).where(Stakeholder.card_id == card_id))).all()
+        assert {(row.role, row.user_id) for row in rows} == {
+            ("costController", env["creator"].id),
+            ("businessSponsor", env["member"].id),
+        }
+        events = (
+            await db.scalars(
+                select(Event).where(
+                    Event.card_id == card_id, Event.event_type == "stakeholder.added"
+                )
+            )
+        ).all()
+        assert {(event.data["role"], event.data["user_id"]) for event in events} == {
+            ("costController", str(env["creator"].id)),
+            ("businessSponsor", str(env["member"].id)),
+        }
+
+    @pytest.mark.parametrize("extra_role", ["costController", "observer"])
+    async def test_proposed_self_grant_cannot_authorize_extra_assignments(
+        self, client, db, creation_stakeholders_env, extra_role
+    ):
+        from app.models.event import Event
+        from app.models.stakeholder import Stakeholder
+
+        env = creation_stakeholders_env
+        response = await client.post(
+            "/api/v1/cards",
+            headers=auth_headers(env["creator"]),
+            json={
+                "type": "Initiative",
+                "name": "Rejected self escalation",
+                "stakeholders": [
+                    {"role": "itProjectManager", "user_id": str(env["creator"].id)},
+                    {"role": "costController", "user_id": str(env["member"].id)},
+                    {"role": extra_role, "user_id": str(env["viewer"].id)},
+                ],
+            },
+        )
+        assert response.status_code == 403, response.text
+        assert response.json()["detail"]["code"] == "stakeholder_assignment_permission_required"
+        assert (await db.scalars(select(Card))).all() == []
+        assert (await db.scalars(select(Stakeholder))).all() == []
+        assert (await db.scalars(select(Event))).all() == []
+
+    async def test_ordinary_manager_can_add_optional_and_additional_holders(
+        self, client, db, creation_stakeholders_env
+    ):
+        from app.models.stakeholder import Stakeholder
+
+        env = creation_stakeholders_env
+        await create_role(
+            db,
+            key="assignment_manager",
+            label="Assignment manager",
+            permissions={
+                "inventory.create": True,
+                "inventory.view": True,
+                "stakeholders.manage": True,
+            },
+        )
+        manager = await create_user(db, role="assignment_manager")
+        response = await client.post(
+            "/api/v1/cards",
+            headers=auth_headers(manager),
+            json={
+                "type": "Initiative",
+                "name": "Manager initiative",
+                "stakeholders": [
+                    {"role": "costController", "user_id": str(env["creator"].id)},
+                    {"role": "costController", "user_id": str(env["member"].id)},
+                    {"role": "observer", "user_id": str(env["viewer"].id)},
+                ],
+            },
+        )
+        assert response.status_code == 201, response.text
+        rows = (
+            await db.scalars(
+                select(Stakeholder).where(Stakeholder.card_id == uuid.UUID(response.json()["id"]))
+            )
+        ).all()
+        assert {(row.role, row.user_id) for row in rows} == {
+            ("costController", env["creator"].id),
+            ("costController", env["member"].id),
+            ("observer", env["viewer"].id),
+        }
+
+    @pytest.mark.parametrize(
+        "invalid", ["unknown_role", "archived_role", "duplicate", "missing", "disabled", "expired"]
+    )
+    async def test_invalid_assignment_rejects_entire_create(
+        self, client, db, creation_stakeholders_env, invalid
+    ):
+        from app.models.event import Event
+        from app.models.stakeholder import Stakeholder
+
+        env = creation_stakeholders_env
+        target = env["member"]
+        assignment = {"role": "businessSponsor", "user_id": str(target.id)}
+        if invalid == "unknown_role":
+            assignment["role"] = "notConfigured"
+        elif invalid == "archived_role":
+            env["definitions"]["businessSponsor"].is_archived = True
+        elif invalid == "missing":
+            assignment["user_id"] = str(uuid.uuid4())
+        elif invalid == "disabled":
+            target.is_active = False
+        elif invalid == "expired":
+            target.access_expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        await db.flush()
+        assignments = [
+            {"role": "costController", "user_id": str(env["creator"].id)},
+            assignment,
+        ]
+        if invalid == "duplicate":
+            assignments.append(dict(assignment))
+        response = await client.post(
+            "/api/v1/cards",
+            headers=auth_headers(env["admin"]),
+            json={"type": "Initiative", "name": "Invalid assignment", "stakeholders": assignments},
+        )
+        assert response.status_code == 422, response.text
+        assert (await db.scalars(select(Card))).all() == []
+        assert (await db.scalars(select(Stakeholder))).all() == []
+        assert (await db.scalars(select(Event))).all() == []
+
+    @pytest.mark.parametrize("include_empty", [False, True])
+    async def test_api_does_not_implicitly_assign_creator(
+        self, client, db, creation_stakeholders_env, include_empty
+    ):
+        from app.models.stakeholder import Stakeholder
+
+        payload = {"type": "Initiative", "name": "No implicit assignments"}
+        if include_empty:
+            payload["stakeholders"] = []
+        response = await client.post(
+            "/api/v1/cards",
+            headers=auth_headers(creation_stakeholders_env["creator"]),
+            json=payload,
+        )
+        assert response.status_code == 201, response.text
+        assert (await db.scalars(select(Stakeholder))).all() == []
+
+    @pytest.mark.parametrize("representation", ["legacy", "general", "identical", "conflicting"])
+    async def test_organization_nomination_compatibility(
+        self, client, db, creation_stakeholders_env, representation
+    ):
+        from app.models.stakeholder import Stakeholder
+
+        env = creation_stakeholders_env
+        await create_card_type(db, key="Organization", label="Organization")
+        definition = await create_stakeholder_role_def(
+            db, card_type_key="Organization", key="responsible"
+        )
+        definition.is_required = True
+        await db.flush()
+        payload = {
+            "type": "Organization",
+            "name": "Organization nominee",
+            "position_responsible_user_id": str(env["member"].id),
+        }
+        if representation == "general":
+            del payload["position_responsible_user_id"]
+        if representation != "legacy":
+            nominee = env["viewer"] if representation == "conflicting" else env["member"]
+            payload["stakeholders"] = [{"role": "responsible", "user_id": str(nominee.id)}]
+        response = await client.post(
+            "/api/v1/cards", headers=auth_headers(env["admin"]), json=payload
+        )
+        if representation == "conflicting":
+            assert response.status_code == 422, response.text
+            assert (await db.scalars(select(Card))).all() == []
+            assert (await db.scalars(select(Stakeholder))).all() == []
+        else:
+            assert response.status_code == 201, response.text
+            rows = (await db.scalars(select(Stakeholder))).all()
+            assert [(row.role, row.user_id) for row in rows] == [("responsible", env["member"].id)]
+
+
+async def test_create_stakeholders_rolls_back_after_first_assignment_flush(app, test_engine):
+    from httpx import ASGITransport, AsyncClient
+    from sqlalchemy import delete, event, func
+    from sqlalchemy.ext.asyncio import AsyncSession
+    from sqlalchemy.orm import Session
+
+    from app.database import get_db
+    from app.models.event import Event
+    from app.models.role import Role
+    from app.models.stakeholder import Stakeholder
+    from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+    from app.models.user import User
+
+    suffix = uuid.uuid4().hex[:12]
+    type_key = f"Atomic{suffix}"
+    role_key = f"creator{suffix}"
+    name = f"Uncommitted stakeholder card {suffix}"
+    user_ids = []
+    reached_second_assignment = False
+    original_dependency = app.dependency_overrides[get_db]
+
+    async def request_db():
+        async with AsyncSession(test_engine, expire_on_commit=False) as session:
+            try:
+                yield session
+            except Exception:
+                await session.rollback()
+                raise
+
+    def fail_second_assignment(session, flush_context, instances):
+        nonlocal reached_second_assignment
+        pending = [
+            row for row in session.new if isinstance(row, Stakeholder) and row.user_id in user_ids
+        ]
+        if not pending:
+            return
+        already_flushed = session.scalar(
+            select(func.count()).select_from(Stakeholder).where(Stakeholder.user_id.in_(user_ids))
+        )
+        if already_flushed:
+            assert session.scalar(select(Card.id).where(Card.name == name)) is not None
+            assert (
+                session.scalar(select(Event.id).where(Event.card_id == pending[0].card_id).limit(1))
+                is not None
+            )
+            reached_second_assignment = True
+            raise RuntimeError("second assignment failed")
+
+    try:
+        async with AsyncSession(test_engine, expire_on_commit=False) as setup:
+            await create_role(
+                setup,
+                key=role_key,
+                permissions={"inventory.create": True, "inventory.view": True},
+            )
+            actor = await create_user(setup, role=role_key)
+            nominee = await create_user(setup, role=role_key)
+            user_ids = [actor.id, nominee.id]
+            headers = auth_headers(actor)
+            await create_card_type(setup, key=type_key, label="Atomic assignments")
+            for key in ("first", "second"):
+                definition = await create_stakeholder_role_def(
+                    setup, card_type_key=type_key, key=key, label=key
+                )
+                definition.is_required = True
+            await setup.commit()
+
+        app.dependency_overrides[get_db] = request_db
+        event.listen(Session, "before_flush", fail_second_assignment)
+        try:
+            async with AsyncClient(
+                transport=ASGITransport(app=app), base_url="http://test"
+            ) as request_client:
+                with pytest.raises(RuntimeError, match="second assignment failed"):
+                    await request_client.post(
+                        "/api/v1/cards",
+                        headers=headers,
+                        json={
+                            "type": type_key,
+                            "name": name,
+                            "stakeholders": [
+                                {"role": "first", "user_id": str(user_ids[0])},
+                                {"role": "second", "user_id": str(user_ids[1])},
+                            ],
+                        },
+                    )
+            assert reached_second_assignment
+        finally:
+            event.remove(Session, "before_flush", fail_second_assignment)
+        async with AsyncSession(test_engine) as observer:
+            assert await observer.scalar(select(Card.id).where(Card.name == name)) is None
+            assert (
+                await observer.scalar(
+                    select(Stakeholder.id).where(Stakeholder.user_id.in_(user_ids))
+                )
+                is None
+            )
+            assert (
+                await observer.scalar(select(Event.id).where(Event.user_id.in_(user_ids))) is None
+            )
+    finally:
+        app.dependency_overrides[get_db] = original_dependency
+        async with AsyncSession(test_engine) as cleanup:
+            await cleanup.execute(delete(Event).where(Event.user_id.in_(user_ids)))
+            await cleanup.execute(delete(Card).where(Card.type == type_key))
+            await cleanup.execute(
+                delete(StakeholderRoleDefinition).where(
+                    StakeholderRoleDefinition.card_type_key == type_key
+                )
+            )
+            await cleanup.execute(delete(CardType).where(CardType.key == type_key))
+            await cleanup.execute(delete(User).where(User.id.in_(user_ids)))
+            await cleanup.execute(delete(Role).where(Role.key == role_key))
+            await cleanup.commit()
 
 
 # ---------------------------------------------------------------------------

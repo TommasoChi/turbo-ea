@@ -48,6 +48,63 @@ async def users_env(db):
 
 
 class TestListUsers:
+    @pytest.mark.parametrize("caller", ["admin", "member"])
+    async def test_stakeholder_candidates_are_eligible_lite_identities(
+        self, client, db, users_env, monkeypatch, caller
+    ):
+        from app.api.v1 import users
+
+        now = datetime(2026, 11, 29, 12, tzinfo=timezone.utc)
+
+        class FrozenDatetime(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return now
+
+        monkeypatch.setattr(users, "datetime", FrozenDatetime)
+        candidates = {}
+        for state in ("expired", "at_cutoff", "future", "inactive"):
+            person = await create_user(db, email=f"stakeholder-{state}@example.com", role="member")
+            candidates[state] = person
+        candidates["expired"].access_expires_at = now - timedelta(microseconds=1)
+        candidates["at_cutoff"].access_expires_at = now
+        candidates["future"].access_expires_at = now + timedelta(microseconds=1)
+        candidates["inactive"].is_active = False
+        await db.flush()
+
+        response = await client.get(
+            "/api/v1/users?eligible_for_stakeholder=true&include_inactive=true",
+            headers=auth_headers(users_env[caller]),
+        )
+        assert response.status_code == 200, response.text
+        rows = response.json()
+        assert {row["id"] for row in rows} == {
+            str(users_env["admin"].id),
+            str(users_env["member"].id),
+            str(users_env["viewer"].id),
+            str(candidates["future"].id),
+        }
+        assert all(set(row) == {"id", "display_name", "email", "is_active"} for row in rows)
+        ordinary = await client.get("/api/v1/users", headers=auth_headers(users_env[caller]))
+        assert ordinary.status_code == 200
+        assert str(candidates["expired"].id) in {row["id"] for row in ordinary.json()}
+
+    @pytest.mark.parametrize("impersonated", [False, True])
+    async def test_stakeholder_filter_cannot_bypass_organization_candidate_guard(
+        self, client, users_env, impersonated
+    ):
+        from app.core.security import create_access_token
+
+        actor = users_env["admin"] if impersonated else users_env["member"]
+        token = create_access_token(
+            actor.id, actor.role, impersonated_role="member" if impersonated else None
+        )
+        response = await client.get(
+            "/api/v1/users?eligible_for_stakeholder=true&eligible_for_organization_position=true",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert response.status_code == 403
+
     async def test_position_nominees_exclude_expired_and_inactive_users(
         self, client, db, users_env
     ):

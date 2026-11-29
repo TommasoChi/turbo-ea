@@ -115,6 +115,19 @@ function renderContent(props: Partial<Parameters<typeof DataQualityBreakdownCont
 }
 
 describe("DataQualityBreakdownContent", () => {
+  it("names missing required stakeholder roles without holder identities", () => {
+    const missing = factor("stakeholders", "stakeholders", false, 20, {
+      missing_stakeholder_roles: [
+        { key: "customOwner", label: "Accountable architect", translations: { label: { en: "Architecture owner" } } },
+        { key: "costController", label: "Cost Controller" },
+      ],
+    } as Partial<DataQualityFactor>);
+    const { host } = renderContent({ breakdown: state({ factors: [missing] }) });
+    expect(host).toHaveTextContent("Architecture owner");
+    expect(host).toHaveTextContent("Cost Controller");
+    expect(host).not.toHaveTextContent("customOwner");
+    expect(host).not.toHaveTextContent("Alice Wonder");
+  });
   it("heads with the score and lists every unmet slot by gain, each with its gain chip", () => {
     const { host } = renderContent();
     expect(screen.getByTestId("data-quality-breakdown-header")).toHaveTextContent(

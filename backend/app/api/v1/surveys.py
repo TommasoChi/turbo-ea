@@ -666,7 +666,7 @@ async def apply_responses(
         raise HTTPException(404, "Survey not found")
 
     applied_count = 0
-    errors = []
+    errors: list[dict[str, str | int]] = []
     # Subscriber nudges, collected per response and delivered after the commit
     # (see ``update_card``'s ``deferred_notifications``): an apply over dozens
     # of cards must not email each stakeholder inline on the request's
@@ -688,6 +688,7 @@ async def apply_responses(
         )
 
     await survey_apply.lock_survey_er_pairs(db, survey, body.response_ids)
+    await survey_apply.lock_survey_stakeholder_cards(db, survey, body.response_ids, user)
     for rid_str in body.response_ids:
         rid = uuid.UUID(rid_str)
         resp_result = await db.execute(
@@ -753,7 +754,12 @@ async def apply_responses(
             await db.flush()
         except (HTTPException, survey_apply.SurveyFieldError) as exc:
             await savepoint.rollback()
-            errors.append({"response_id": rid_str, "error": _apply_error_text(exc)})
+            error: dict[str, str | int] = {"response_id": rid_str, "error": _apply_error_text(exc)}
+            if isinstance(exc, HTTPException):
+                error["http_status"] = exc.status_code
+                if isinstance(exc.detail, dict) and exc.detail.get("code"):
+                    error["error_code"] = exc.detail["code"]
+            errors.append(error)
             continue
         except Exception:
             await savepoint.rollback()

@@ -16,6 +16,252 @@ from tests.conftest import (
     create_user,
 )
 
+
+async def required_quality_env(db, *, stakeholder_weight=1):
+    await create_card_type(
+        db,
+        key="RequiredQuality",
+        fields_schema=[{"section": "Details", "fields": [{"key": "a", "weight": 4}]}],
+        section_config={
+            "__dataQuality": {
+                "description": 0,
+                "lifecycle": 0,
+                "relations": 0,
+                "tags": 0,
+                "stakeholders": stakeholder_weight,
+            }
+        },
+    )
+    roles = []
+    for key, label in [("owner", "Owner"), ("sponsor", "Business Sponsor")]:
+        role = await create_stakeholder_role_def(
+            db,
+            card_type_key="RequiredQuality",
+            key=key,
+            label=label,
+            counts_for_quality=False,
+            translations={"it": {"label": f"IT {label}"}},
+        )
+        role.is_required = True
+        roles.append(role)
+    await create_role(db, key="quality_holder", permissions={})
+    user = await create_user(db, role="quality_holder", display_name="Private holder")
+    card = await create_card(db, card_type="RequiredQuality", attributes={"a": "filled"})
+    await db.flush()
+    return card, user, roles
+
+
+class TestRequiredStakeholderQuality:
+    async def test_account_rescore_preserves_modified_timestamp(self, db, card_update_sql):
+        from app.models.stakeholder import Stakeholder
+        from app.services.data_quality import rescore_stakeholder_users
+
+        card, user, _ = await required_quality_env(db)
+        db.add_all(
+            [
+                Stakeholder(card_id=card.id, user_id=user.id, role=key)
+                for key in ("owner", "sponsor")
+            ]
+        )
+        card.data_quality = 100.0
+        await db.flush()
+        user.is_active = False
+        card_update_sql.clear()
+        assert await rescore_stakeholder_users(db, [user.id]) == 1
+        await db.flush()
+        assert card.data_quality == 80.0
+        assert card_update_sql.statements
+        assert not card_update_sql.bumped()
+
+    async def test_concurrent_holder_deactivation_serializes_stored_score(self, test_engine):
+        import asyncio
+        from uuid import uuid4
+
+        from sqlalchemy import delete, select
+        from sqlalchemy.ext.asyncio import async_sessionmaker
+
+        from app.models.card import Card
+        from app.models.card_type import CardType
+        from app.models.role import Role
+        from app.models.stakeholder import Stakeholder
+        from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+        from app.models.user import User
+        from app.services.data_quality import rescore_stakeholder_users
+
+        sessions = async_sessionmaker(test_engine, expire_on_commit=False)
+        key = "RequiredConcurrent" + uuid4().hex[:10]
+        async with sessions() as setup:
+            await create_role(setup, key=key, permissions={})
+            await create_card_type(
+                setup,
+                key=key,
+                fields_schema=[{"section": "Details", "fields": [{"key": "a", "weight": 4}]}],
+                section_config={
+                    "__dataQuality": {
+                        "description": 0,
+                        "lifecycle": 0,
+                        "relations": 0,
+                        "tags": 0,
+                        "stakeholders": 1,
+                    }
+                },
+            )
+            role = await create_stakeholder_role_def(setup, card_type_key=key)
+            role.is_required = True
+            users = [await create_user(setup, role=key) for _ in range(2)]
+            card = await create_card(setup, card_type=key, attributes={"a": "filled"})
+            card.data_quality = 100.0
+            setup.add_all(
+                [Stakeholder(card_id=card.id, user_id=user.id, role=role.key) for user in users]
+            )
+            await setup.commit()
+            card_id, user_ids = card.id, [user.id for user in users]
+
+        try:
+            async with sessions() as first, sessions() as second:
+                first_user = await first.get(User, user_ids[0])
+                second_user = await second.get(User, user_ids[1])
+                first_user.is_active = False
+                await rescore_stakeholder_users(first, [first_user.id])
+                entered = asyncio.Event()
+
+                async def deactivate_second():
+                    second_user.is_active = False
+                    entered.set()
+                    await rescore_stakeholder_users(second, [second_user.id])
+                    await second.commit()
+
+                task = asyncio.create_task(deactivate_second())
+                try:
+                    await entered.wait()
+                    # The second writer must await the first writer's card transaction.
+                    done, _ = await asyncio.wait({task}, timeout=1)
+                    assert not done
+                    await first.commit()
+                    await asyncio.wait_for(task, timeout=10)
+                finally:
+                    if not task.done():
+                        task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
+
+            async with sessions() as reader:
+                assert (
+                    await reader.scalar(select(Card.data_quality).where(Card.id == card_id)) == 80.0
+                )
+                assert (
+                    await reader.scalars(select(User.is_active).where(User.id.in_(user_ids)))
+                ).all() == [False, False]
+        finally:
+            async with sessions() as cleanup:
+                await cleanup.execute(delete(Card).where(Card.id == card_id))
+                await cleanup.execute(delete(User).where(User.id.in_(user_ids)))
+                await cleanup.execute(
+                    delete(StakeholderRoleDefinition).where(
+                        StakeholderRoleDefinition.card_type_key == key
+                    )
+                )
+                await cleanup.execute(delete(CardType).where(CardType.key == key))
+                await cleanup.execute(delete(Role).where(Role.key == key))
+                await cleanup.commit()
+
+    async def test_upgrade_rebuilds_existing_scores_once_after_v5(self, db):
+        from app import main
+        from app.models.app_settings import AppSettings
+
+        card, _, _ = await required_quality_env(db)
+        card.data_quality = 100.0
+        settings = AppSettings(
+            id="default",
+            general_settings={
+                "dataQualityCanonicalRescoreDoneV5": True,
+            },
+        )
+        db.add(settings)
+        await db.flush()
+        assert await main.run_dq_rescore_once(db) == 1
+        assert card.data_quality == 80.0
+        assert settings.general_settings["dataQualityCanonicalRescoreDoneV5"] is True
+        assert await main.run_dq_rescore_once(db) is None
+
+    async def test_all_required_roles_fill_one_weighted_slot(self, db):
+        from app.models.stakeholder import Stakeholder
+        from app.services.data_quality import calc_data_quality_breakdown
+
+        card, user, _ = await required_quality_env(db)
+        db.add(Stakeholder(card_id=card.id, user_id=user.id, role="owner"))
+        await db.flush()
+        breakdown = await calc_data_quality_breakdown(db, card)
+        assert breakdown.score == 80.0
+        factor = next(f for f in breakdown.factors if f.kind == "stakeholders")
+        assert factor.filled is False
+        assert factor.missing_stakeholder_roles == [
+            {
+                "key": "sponsor",
+                "label": "Business Sponsor",
+                "translations": {"it": {"label": "IT Business Sponsor"}},
+            }
+        ]
+        db.add(Stakeholder(card_id=card.id, user_id=user.id, role="sponsor"))
+        await db.flush()
+        assert await calc_data_quality(db, card) == 100.0
+
+    @pytest.mark.parametrize("state", ["inactive", "expired", "at_cutoff"])
+    async def test_ineligible_direct_holders_leave_roles_missing(self, db, state):
+        from datetime import datetime, timedelta, timezone
+
+        from app.models.stakeholder import Stakeholder
+
+        card, user, _ = await required_quality_env(db)
+        now = datetime.now(timezone.utc)
+        if state == "inactive":
+            user.is_active = False
+        else:
+            user.access_expires_at = now - timedelta(seconds=1) if state == "expired" else now
+        db.add_all(
+            [
+                Stakeholder(card_id=card.id, user_id=user.id, role=key)
+                for key in ("owner", "sponsor")
+            ]
+        )
+        await db.flush()
+        assert await calc_data_quality(db, card, now=now) == 80.0
+
+    async def test_zero_weight_still_names_missing_roles(self, db):
+        from app.services.data_quality import calc_data_quality_breakdown
+
+        card, _, _ = await required_quality_env(db, stakeholder_weight=0)
+        result = await calc_data_quality_breakdown(db, card)
+        assert result.score == 100.0
+        factor = next(f for f in result.factors if f.kind == "stakeholders")
+        assert factor.weight == 0
+        assert {r["key"] for r in factor.missing_stakeholder_roles} == {"owner", "sponsor"}
+
+    async def test_assignment_facts_are_grouped_once_for_a_batch(self, db, statements):
+        from app.models.stakeholder import Stakeholder
+        from app.services.data_quality import load_scoring_context, load_scoring_facts, score_card
+
+        card, user, _ = await required_quality_env(db)
+        cards = [card] + [
+            await create_card(db, card_type="RequiredQuality", attributes={"a": "filled"})
+            for _ in range(11)
+        ]
+        for row in cards:
+            db.add_all(
+                [
+                    Stakeholder(card_id=row.id, user_id=user.id, role=key)
+                    for key in ("owner", "sponsor")
+                ]
+            )
+        await db.flush()
+        ctx = await load_scoring_context(db, "RequiredQuality")
+        statements.clear()
+        facts = await load_scoring_facts(db, ctx, [c.id for c in cards])
+        assert [score_card(c, ctx, facts[c.id]) for c in cards] == [100.0] * 12
+        assignment_queries = [sql for sql in statements if "from stakeholders" in sql.lower()]
+        assert len(assignment_queries) == 1
+        assert "group by" in assignment_queries[0].lower()
+
+
 pytestmark = pytest.mark.asyncio
 
 # Two equally-weighted fields, both unfilled by default.

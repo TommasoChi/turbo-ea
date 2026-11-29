@@ -28,6 +28,7 @@ from app.database import get_db
 from app.models.card import Card
 from app.models.user import User
 from app.services import audit_log, notification_service
+from app.services.data_quality import rescore_stakeholder_users
 from app.services.event_bus import event_bus
 
 logger = logging.getLogger(__name__)
@@ -139,6 +140,8 @@ async def create_rescue_access(body: RescueAccessRequest, db: AsyncSession = Dep
             access_expires_at=body.expires_at,
         )
         db.add(user)
+    if existing:
+        await rescore_stakeholder_users(db, [user.id])
     await db.flush()
 
     kind = "EMERGENCY break-glass" if body.break_glass else "customer-approved"
@@ -204,6 +207,7 @@ async def revoke_rescue_access(body: RescueAccessRevoke, db: AsyncSession = Depe
     if user:
         user.is_active = False
         user.password_setup_token = None
+        await rescore_stakeholder_users(db, [user.id])
         await event_bus.publish(
             event_type="ops.rescue_access_revoked",
             data={"request_id": body.request_id, "rescue_user_id": str(user.id)},

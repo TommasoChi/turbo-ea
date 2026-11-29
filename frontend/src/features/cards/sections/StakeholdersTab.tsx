@@ -22,6 +22,7 @@ import { useTypeDescription, useTypeLabel } from "@/hooks/useResolveLabel";
 import { useAuth } from "@/hooks/useAuth";
 import { focusFirstControl, useEditRequest, type EditRequest } from "@/hooks/useEditRequest";
 import { api } from "@/api/client";
+import { useApiQuery } from "@/hooks/useApiQuery";
 import type { Card, StakeholderRef, StakeholderRoleDef, User, InheritedStakeholderRole } from "@/types";
 
 // Loose email check — server-side EmailStr is authoritative; this just decides
@@ -58,6 +59,39 @@ function StakeholdersTab({
   const [addRole, setAddRole] = useState<StakeholderRoleDef | null>(null);
   const [addUser, setAddUser] = useState<UserOption | null>(null);
   const [userQuery, setUserQuery] = useState("");
+  const [replacing, setReplacing] = useState<StakeholderRef | null>(null);
+  const [replacement, setReplacement] = useState<User | null>(null);
+  const [replacementSaving, setReplacementSaving] = useState(false);
+  const replacementSavingRef = useRef(false);
+  const [mutationError, setMutationError] = useState("");
+  const eligibleUsers = useApiQuery<User[]>(replacing ? "/users?eligible_for_stakeholder=true" : null);
+  const mutationMessage = (error: unknown) => {
+    if (error && typeof error === "object" && "detail" in error) {
+      const detail = error.detail;
+      if (detail && typeof detail === "object" && "code" in detail && detail.code === "required_stakeholder_last_holder") {
+        return t("stakeholders.requiredLastHolder");
+      }
+    }
+    return error instanceof Error ? error.message : t("common:errors.generic");
+  };
+  const replaceHolder = async () => {
+    if (!replacing || !replacement || replacementSavingRef.current) return;
+    replacementSavingRef.current = true;
+    setReplacementSaving(true);
+    setMutationError("");
+    try {
+      await api.post(`/stakeholders/${replacing.id}/replace`, { user_id: replacement.id });
+      load();
+      onRefresh();
+      setReplacing(null);
+      setReplacement(null);
+    } catch (error) {
+      setMutationError(mutationMessage(error));
+    } finally {
+      replacementSavingRef.current = false;
+      setReplacementSaving(false);
+    }
+  };
 
   // A data-quality jump opens the add form and focuses its role picker, which
   // also scrolls the form (rendered below every role's list) into view.
@@ -198,6 +232,7 @@ function StakeholdersTab({
 
   return (
     <Box>
+      {mutationError && <Alert severity="error" sx={{ mb: 2 }}>{mutationError}</Alert>}
       {canManageStakeholders && (
         <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 2 }}>
           <Button
@@ -252,16 +287,33 @@ function StakeholdersTab({
                     key={s.id}
                     secondaryAction={
                       canManageStakeholders ? (
+                        <Box sx={{ display: "flex" }}>
                         <IconButton
                           size="small"
+                          aria-label={t("stakeholders.replaceHolder", { name: s.user_display_name || s.user_email })}
+                          disabled={replacementSaving}
+                          onClick={() => { setReplacing(s); setReplacement(null); setMutationError(""); }}
+                        >
+                          <MaterialSymbol icon="swap_horiz" size={16} />
+                        </IconButton>
+                        <IconButton
+                          size="small"
+                          aria-label={t("stakeholders.removeHolder", { name: s.user_display_name || s.user_email })}
+                          disabled={replacementSaving}
                           onClick={async () => {
-                            await api.delete(`/stakeholders/${s.id}`);
-                            load();
-                            onRefresh();
+                            setMutationError("");
+                            try {
+                              await api.delete(`/stakeholders/${s.id}`);
+                              load();
+                              onRefresh();
+                            } catch (error) {
+                              setMutationError(mutationMessage(error));
+                            }
                           }}
                         >
                           <MaterialSymbol icon="close" size={16} />
                         </IconButton>
+                        </Box>
                       ) : undefined
                     }
                   >
@@ -285,6 +337,30 @@ function StakeholdersTab({
           </CardContent>
         </MuiCard>
       ))}
+      {replacing && canManageStakeholders && (
+        <MuiCard sx={{ mb: 2 }}>
+          <CardContent>
+            <Typography variant="subtitle2" sx={{ mb: 1.5 }}>
+              {t("stakeholders.replaceHolder", { name: replacing.user_display_name || replacing.user_email })}
+            </Typography>
+            {eligibleUsers.error && <Alert severity="error" action={<Button onClick={eligibleUsers.refetch}>{t("common:actions.retry")}</Button>}>{t("create.stakeholderUsersFailed")}</Alert>}
+            <Autocomplete
+              options={eligibleUsers.data ?? []}
+              value={replacement}
+              onChange={(_, person) => setReplacement(person)}
+              getOptionLabel={(person) => person.display_name}
+              isOptionEqualToValue={(a, b) => a.id === b.id}
+              loading={eligibleUsers.loading}
+              disabled={replacementSaving}
+              renderInput={(params) => <TextField {...params} label={t("stakeholders.user")} />}
+            />
+            <Box sx={{ display: "flex", gap: 1, mt: 2 }}>
+              <Button variant="contained" disabled={!replacement || eligibleUsers.loading || !!eligibleUsers.error || replacementSaving} onClick={() => void replaceHolder()}>{t("stakeholders.replace")}</Button>
+              <Button disabled={replacementSaving} onClick={() => { setReplacing(null); setReplacement(null); }}>{t("common:actions.cancel")}</Button>
+            </Box>
+          </CardContent>
+        </MuiCard>
+      )}
       {inheritedRoles.length > 0 && (
         <MuiCard sx={{ mb: 2 }}>
           <CardContent>

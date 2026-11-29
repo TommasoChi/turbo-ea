@@ -46,6 +46,7 @@ vi.mock("react-router", async () => {
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn().mockResolvedValue({}), post: vi.fn().mockResolvedValue({}) },
+  isAbortError: (error: unknown) => error instanceof Error && error.name === "AbortError",
   // Re-export the ApiError class so the dialog can `instanceof` against it.
   ApiError: class ApiError extends Error {
     status: number;
@@ -178,6 +179,7 @@ const MOCK_RELATION_TYPES = [
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(api.get).mockResolvedValue([]);
   vendorFieldRef.onProviderSelected = null;
   // Reset to the admin default; the per-type tests override it.
   authRef.user.role = "admin";
@@ -191,6 +193,124 @@ beforeEach(() => {
     getType: (key: string) => MOCK_TYPES.find((t) => t.key === key),
     getRelationsForType: () => [],
     invalidateCache: vi.fn(),
+  });
+});
+
+describe("CreateCardDialog — required stakeholders", () => {
+  const people = [
+    { id: "u1", display_name: "Admin", is_active: true },
+    { id: "u2", display_name: "Ada", is_active: true },
+  ];
+  const manager = { key: "itProjectManager", label: "IT Project Manager", is_required: true };
+  function setupRoles(roles: { key: string; label: string; is_required: boolean; is_archived?: boolean }[] = [manager], type = "Initiative") {
+    const config = { ...MOCK_TYPES[1], key: type, label: type, translations: {} };
+    vi.mocked(useMetamodel).mockReturnValue({ ...vi.mocked(useMetamodel)(), types: [...MOCK_TYPES, config] });
+    vi.mocked(api.get).mockImplementation((path: string) => Promise.resolve(
+      path.startsWith("/stakeholder-roles?") ? roles : path === "/users?eligible_for_stakeholder=true" ? people : [],
+    ));
+    onCreate.mockResolvedValue("created");
+  }
+
+  it("preselects the eligible Initiative creator once and respects a manual clear after rerender", async () => {
+    setupRoles();
+    const view = renderDialog({ initialType: "Initiative" });
+    const picker = await screen.findByRole("combobox", { name: /IT Project Manager/i });
+    await waitFor(() => expect(picker).toHaveValue("Admin"));
+    await userEvent.clear(picker);
+    await userEvent.type(screen.getByRole("textbox", { name: /name/i }), "New initiative");
+    view.rerender(<MemoryRouter><CreateCardDialog open initialType="Initiative" onClose={onClose} onCreate={onCreate} /></MemoryRouter>);
+    expect(picker).toHaveValue("");
+    expect(screen.getByRole("button", { name: /^create$/i })).toBeDisabled();
+  });
+
+  it("sends the chosen person with the resolved custom required role key", async () => {
+    setupRoles([{ key: "customOwner", label: "Architecture owner", is_required: true }]);
+    renderDialog({ initialType: "Initiative" });
+    const picker = await screen.findByRole("combobox", { name: /Architecture owner/i });
+    expect(picker).toHaveValue("");
+    await userEvent.click(picker);
+    await userEvent.click(await screen.findByRole("option", { name: /Ada/ }));
+    await userEvent.type(screen.getByRole("textbox", { name: /name/i }), "New initiative");
+    await userEvent.click(screen.getByRole("button", { name: /^create$/i }));
+    await waitFor(() => expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ stakeholders: [{ role: "customOwner", user_id: "u2" }] })));
+  });
+
+  it("uses a single required responsible picker for Organization", async () => {
+    setupRoles([{ key: "responsible", label: "Responsible", is_required: true }], "Organization");
+    vi.mocked(api.get).mockImplementation((path: string) => Promise.resolve(
+      path.startsWith("/stakeholder-roles?") ? [{ key: "responsible", label: "Responsible", is_required: true }]
+        : path.startsWith("/users?") ? people : [],
+    ));
+    renderDialog({ initialType: "Organization" });
+    const picker = await screen.findByRole("combobox", { name: /^Responsible\s*\*?$/i });
+    expect(screen.getAllByRole("combobox", { name: /responsible/i })).toHaveLength(1);
+    await userEvent.type(screen.getByRole("textbox", { name: /name/i }), "Engineering");
+    expect(screen.getByRole("button", { name: /^create$/i })).toBeDisabled();
+    await userEvent.click(picker);
+    await userEvent.click(await screen.findByRole("option", { name: /Ada/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^create$/i }));
+    await waitFor(() => expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ stakeholders: [{ role: "responsible", user_id: "u2" }] })));
+    expect(onCreate.mock.calls[0][0]).not.toHaveProperty("position_responsible_user_id");
+  });
+
+  it("does not preselect a creator absent from the eligible people", async () => {
+    setupRoles();
+    vi.mocked(api.get).mockImplementation((path: string) => Promise.resolve(
+      path.startsWith("/stakeholder-roles?") ? [manager] : path === "/users?eligible_for_stakeholder=true" ? [people[1]] : [],
+    ));
+    renderDialog({ initialType: "Initiative" });
+    const picker = await screen.findByRole("combobox", { name: /IT Project Manager/i });
+    expect(picker).toHaveValue("");
+    await userEvent.type(screen.getByRole("textbox", { name: /name/i }), "Initiative");
+    expect(screen.getByRole("button", { name: /^create$/i })).toBeDisabled();
+  });
+
+  it("omits optional and archived roles from required selection and the payload", async () => {
+    setupRoles([{ key: "observer", label: "Observer", is_required: false }, { ...manager, is_archived: true }]);
+    renderDialog({ initialType: "Initiative" });
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith(
+      "/stakeholder-roles?type_key=Initiative", expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    ));
+    expect(screen.queryByRole("combobox", { name: /Observer|IT Project Manager/i })).not.toBeInTheDocument();
+    await userEvent.type(screen.getByRole("textbox", { name: /name/i }), "Initiative");
+    await userEvent.click(screen.getByRole("button", { name: /^create$/i }));
+    await waitFor(() => expect(onCreate).toHaveBeenCalled());
+    expect(onCreate.mock.calls[0][0]).not.toHaveProperty("stakeholders");
+  });
+
+  it("blocks submission while roles load and offers Retry when their lookup fails", async () => {
+    setupRoles();
+    let rejectRoles!: (error: Error) => void;
+    vi.mocked(api.get).mockImplementation((path: string) => path.startsWith("/stakeholder-roles?")
+      ? new Promise((_, reject) => { rejectRoles = reject; }) : Promise.resolve(path.startsWith("/users?") ? people : []));
+    renderDialog({ initialType: "Initiative" });
+    await userEvent.type(screen.getByRole("textbox", { name: /name/i }), "New initiative");
+    expect(screen.getByRole("button", { name: /^create$/i })).toBeDisabled();
+    await act(async () => rejectRoles(new Error("Role lookup failed")));
+    const retry = await screen.findByRole("button", { name: /retry/i });
+    expect(screen.getByRole("button", { name: /^create$/i })).toBeDisabled();
+    vi.mocked(api.get).mockResolvedValue([]);
+    await userEvent.click(retry);
+    await waitFor(() => expect(screen.getByRole("button", { name: /^create$/i })).toBeEnabled());
+  });
+
+  it("ignores a delayed role response after switching type", async () => {
+    setupRoles();
+    let resolveRoles!: (roles: typeof manager[]) => void;
+    vi.mocked(api.get).mockImplementation((path: string) => path === "/stakeholder-roles?type_key=Initiative"
+      ? new Promise((resolve) => { resolveRoles = resolve; }) : Promise.resolve([]));
+    renderDialog({ initialType: "Initiative" });
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith(
+      "/stakeholder-roles?type_key=Initiative", expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    ));
+    await userEvent.click(screen.getByRole("combobox", { name: /^type$/i }));
+    await userEvent.click(screen.getByRole("option", { name: /Objective/ }));
+    await act(async () => resolveRoles([manager]));
+    expect(screen.queryByRole("combobox", { name: /IT Project Manager/i })).not.toBeInTheDocument();
+    await userEvent.type(screen.getByRole("textbox", { name: /name/i }), "Objective");
+    await userEvent.click(screen.getByRole("button", { name: /^create$/i }));
+    await waitFor(() => expect(onCreate).toHaveBeenCalled());
+    expect(onCreate.mock.calls[0][0]).not.toHaveProperty("stakeholders");
   });
 });
 
@@ -583,7 +703,9 @@ describe("CreateCardDialog", () => {
   });
 
   it("searches for parent cards with debounce", async () => {
-    vi.mocked(api.get).mockResolvedValue({ items: [{ id: "p1", name: "Parent App" }] });
+    vi.mocked(api.get).mockImplementation((path: string) => Promise.resolve(
+      path.startsWith("/cards?") ? { items: [{ id: "p1", name: "Parent App" }] } : [],
+    ));
     const user = userEvent.setup();
 
     renderDialog({ initialType: "Application" });

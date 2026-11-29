@@ -106,6 +106,38 @@ async function openPicker() {
 }
 
 describe("StakeholdersTab", () => {
+  it.each([false, true])("replaces a holder with one request and preserves the old row on failure (%s)", async (fail) => {
+    const old = { id: "s1", user_id: "u1", role: "responsible", user_display_name: "Alice Wonder" };
+    vi.mocked(api.get).mockImplementation((path: string) => Promise.resolve(
+      path.endsWith("/stakeholders") ? [old] : path.startsWith("/stakeholder-roles") ? ROLES : USERS,
+    ));
+    if (fail) vi.mocked(api.post).mockRejectedValueOnce(new Error("Replacement failed"));
+    const refresh = vi.fn();
+    render(<StakeholdersTab card={card} onRefresh={refresh} />);
+    await userEvent.click(await screen.findByRole("button", { name: /replace/i }));
+    await userEvent.click(screen.getByRole("combobox", { name: /^user$/i }));
+    await userEvent.click(await screen.findByRole("option", { name: /Bob Builder/ }));
+    await userEvent.click(screen.getByRole("button", { name: /^replace$/i }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/stakeholders/s1/replace", { user_id: "u2" }));
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(api.delete).not.toHaveBeenCalled();
+    if (fail) {
+      expect(await screen.findByRole("alert")).toHaveTextContent("Replacement failed");
+      expect(screen.getByText("Alice Wonder")).toBeInTheDocument();
+      expect(refresh).not.toHaveBeenCalled();
+    } else await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+  });
+
+  it("explains the typed last-holder conflict when removal is refused", async () => {
+    vi.mocked(api.get).mockImplementation((path: string) => Promise.resolve(
+      path.endsWith("/stakeholders") ? [{ id: "s1", user_id: "u1", role: "responsible", user_display_name: "Alice Wonder" }] : path.startsWith("/stakeholder-roles") ? ROLES : USERS,
+    ));
+    vi.mocked(api.delete).mockRejectedValueOnce({ status: 409, detail: { code: "required_stakeholder_last_holder" } });
+    render(<StakeholdersTab card={card} onRefresh={() => {}} />);
+    await userEvent.click(await screen.findByRole("button", { name: /remove/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/replace.*last.*required role/i);
+    expect(screen.getByText("Alice Wonder")).toBeInTheDocument();
+  });
   it("filters users by email substring", async () => {
     authRef.user = {
       id: "me",

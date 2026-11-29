@@ -465,6 +465,7 @@
   "metamodel.fieldEditor.optionUsedByCards": "\"{{label}}\" is used by {{count}} card(s). Their value will be cleared on save.",
   "metamodel.fieldEditor.optionSafeToRemove": "No cards use \"{{label}}\". Safe to remove.",
   "metamodel.stakeholderPanel.title": "Stakeholder Roles",
+  "metamodel.stakeholderPanel.required": "Required",
   "metamodel.permissionsPanel.title": "Permissions",
   "metamodel.permissionsPanel.description": "Allow or deny what each role may see and do with cards of this type. A role inherits its usual permission unless you override it here.",
   "metamodel.permissionsPanel.viewNote": "Denying View hides this type's cards from the role everywhere — lists, search, reports, relations and linked cards — and denies every other action on them. People still see the individual cards they hold a stakeholder role on.",

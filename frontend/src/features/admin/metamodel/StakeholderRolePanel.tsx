@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
@@ -133,6 +133,8 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
   const [permissionsSchema, setPermissionsSchema] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [showArchived, setShowArchived] = useState(false);
+  const [requiredSaving, setRequiredSaving] = useState<string | null>(null);
+  const requiredSavingRef = useRef(false);
   const [expandedRole, setExpandedRole] = useState<string | null>(null);
 
   /* --- Create role form --- */
@@ -227,6 +229,22 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
 
   /* --- Filter by archived --- */
   const displayRoles = showArchived ? roles : roles.filter((r) => !r.is_archived);
+
+  const saveRequired = async (role: StakeholderRoleDefinitionFull, value: boolean) => {
+    if (requiredSavingRef.current) return;
+    requiredSavingRef.current = true;
+    setRequiredSaving(role.key);
+    setRoles((current) => current.map((item) => item.key === role.key ? { ...item, is_required: value } : item));
+    try {
+      await api.patch(`/metamodel/types/${typeKey}/stakeholder-roles/${role.key}`, { is_required: value });
+    } catch (error) {
+      setRoles((current) => current.map((item) => item.key === role.key ? { ...item, is_required: role.is_required } : item));
+      onError(error instanceof Error ? error.message : t("metamodel.stakeholderPanel.failedToUpdate"));
+    } finally {
+      requiredSavingRef.current = false;
+      setRequiredSaving(null);
+    }
+  };
 
   /* --- Create role --- */
   const createFormValid = isValidRoleKey(createForm.key) && !!createForm.label;
@@ -600,6 +618,12 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
                 <Typography variant="caption" color="text.secondary">
                   {role.key}
                 </Typography>
+                {!role.is_archived && (
+                  <FormControlLabel
+                    control={<Switch size="small" checked={!!role.is_required} disabled={!canEditRoles || requiredSaving !== null} onChange={(_, checked) => void saveRequired(role, checked)} />}
+                    label={t("metamodel.stakeholderPanel.required")}
+                  />
+                )}
                 {role.is_archived && (
                   <Chip size="small" label={t("metamodel.stakeholderPanel.archived")} sx={{ height: 20, fontSize: 11 }} />
                 )}

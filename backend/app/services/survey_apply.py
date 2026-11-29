@@ -25,8 +25,10 @@ import from here.
 from __future__ import annotations
 
 import uuid
+from datetime import datetime, timezone
 from typing import Any
 
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,6 +41,7 @@ from app.models.survey import Survey, SurveyResponse
 from app.models.user import User
 from app.services import stakeholder_service
 from app.services.bo_relationship_constants import ER_RELATION
+from app.services.card_read_scope import require_card_readable
 from app.services.cost_field_filter import cost_field_keys_from_card_schema, keep_stored_cost_values
 from app.services.lifecycle import PHASE_CHRONOLOGICAL, parse_lifecycle_date
 from app.services.relation_orientation import direction_for
@@ -302,6 +305,29 @@ async def lock_survey_er_pairs(db: AsyncSession, survey: Survey, response_ids: l
     await lock_bo_relation_writes(db, pairs)
 
 
+async def lock_survey_stakeholder_cards(
+    db: AsyncSession, survey: Survey, response_ids: list[str], actor: User
+) -> None:
+    if any(is_stakeholder_field(field) for field in survey.fields or [] if isinstance(field, dict)):
+        card_ids = await db.scalars(
+            select(SurveyResponse.card_id).where(
+                SurveyResponse.id.in_([uuid.UUID(value) for value in response_ids]),
+                SurveyResponse.survey_id == survey.id,
+                SurveyResponse.status == "completed",
+                SurveyResponse.applied.is_(False),
+            )
+        )
+        authorized = []
+        for card_id in sorted(set(card_ids)):
+            try:
+                await stakeholder_service.authorize_stakeholder_card(db, actor, card_id)
+            except HTTPException:
+                # Each response reports its own refusal inside its savepoint.
+                continue
+            authorized.append(card_id)
+        await stakeholder_service.lock_stakeholder_cards(db, authorized)
+
+
 async def apply_relation_change(
     db: AsyncSession,
     card: Card,
@@ -467,6 +493,7 @@ async def apply_stakeholder_change(
     is never removed, since the respondent could not see them. Returns True
     when anything changed.
     """
+    await stakeholder_service.lock_stakeholder_cards(db, [card.id])
     roles = await stakeholder_service.roles_for_type(db, card.type)
     labels = stakeholder_service.role_labels([r for r in roles if isinstance(r, dict)])
     if role not in labels:
@@ -505,6 +532,14 @@ async def apply_stakeholder_change(
     to_remove = [uid for uid in remove_ids if uid in current and current[uid][1].is_active]
     if not to_add and not to_remove:
         return False
+
+    await stakeholder_service.require_required_holders(
+        db,
+        card.id,
+        [(role, uid) for uid in to_remove],
+        added=[(role, uid) for uid in to_add],
+        now=datetime.now(timezone.utc),
+    )
 
     for uid in sorted(to_add):
         person = known[uid]
@@ -601,10 +636,14 @@ async def apply_response(
                 db, card, field_def, new_value, actor.id, extra, actor=actor
             )
         elif is_stakeholder_field(field_def):
+            await require_card_readable(db, actor, card.id, mode="module")
             if not can_manage_stakeholders:
                 raise SurveyFieldError(
                     "Applying a stakeholder answer requires stakeholders.manage on the card"
                 )
+            await stakeholder_service.authorize_stakeholder_card(db, actor, card.id)
+            await stakeholder_service.lock_stakeholder_cards(db, [card.id])
+            await stakeholder_service.authorize_stakeholder_card(db, actor, card.id)
             changed |= await apply_stakeholder_change(
                 db,
                 card,

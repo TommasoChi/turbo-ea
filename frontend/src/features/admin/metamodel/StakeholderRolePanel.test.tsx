@@ -107,6 +107,34 @@ beforeEach(() => {
   panelAuth.impersonated_role = null;
 });
 
+describe("StakeholderRolePanel — required roles", () => {
+  it("shows a labelled Required switch only for active roles and saves its flag", async () => {
+    mockApi({ roles: [ROLES[0], { ...ROLES[1], is_archived: true }] });
+    apiMock.patch.mockResolvedValueOnce({ ...ROLES[0], is_required: true });
+    render(<StakeholderRolePanel typeKey="Application" onError={() => {}} />);
+    const required = await screen.findByRole("checkbox", { name: /^required$/i });
+    expect(required).not.toBeChecked();
+    await userEvent.click(required);
+    await waitFor(() => expect(apiMock.patch).toHaveBeenCalledWith(
+      "/metamodel/types/Application/stakeholder-roles/responsible", { is_required: true },
+    ));
+    expect(required).toBeChecked();
+    await userEvent.click(screen.getByRole("checkbox", { name: /show archived/i }));
+    expect(screen.getAllByRole("checkbox", { name: /^required$/i })).toHaveLength(1);
+  });
+
+  it("restores the previous required flag and reports a failed save", async () => {
+    mockApi({ roles: [ROLES[0]] });
+    apiMock.patch.mockRejectedValueOnce(new Error("Save failed"));
+    const onError = vi.fn();
+    render(<StakeholderRolePanel typeKey="Application" onError={onError} />);
+    const required = await screen.findByRole("checkbox", { name: /^required$/i });
+    await userEvent.click(required);
+    await waitFor(() => expect(onError).toHaveBeenCalledWith("Save failed"));
+    expect(required).not.toBeChecked();
+  });
+});
+
 describe("StakeholderRolePanel — key entry", () => {
   it("derives a valid camelCase key from the label so the admin never hand-authors one", async () => {
     mockApi();

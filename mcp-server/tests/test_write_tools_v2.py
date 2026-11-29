@@ -844,8 +844,15 @@ class TestUpdateDiagramDryRun:
 class TestAssignStakeholders:
     @pytest.mark.asyncio
     async def test_assign_sends_json_body_not_query_string(self, fake_token):
-        post, patch_, get, calls = _route_writes_through_batch(
-            write_responses={"/cards/c1/stakeholders": {"id": "st-1"}}
+        post, _, _, calls = _route_writes_through_batch(
+            write_responses={
+                "/stakeholders/bulk": {
+                    "results": [{"status": "added", "stakeholder_id": "st-1"}],
+                    "added": 1,
+                    "removed": 0,
+                    "failed": 0,
+                }
+            }
         )
         with patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)):
             out = await server.assign_stakeholders(
@@ -861,27 +868,65 @@ class TestAssignStakeholders:
             )
         data = _parse(out)
         assert data["batch_id"] == "B-001"
-        st_calls = [c for c in calls["post"] if c[0].startswith("/cards/")]
-        assert len(st_calls) == 1
-        path, body = st_calls[0]
-        assert path == "/cards/c1/stakeholders"  # no ?user_id=… query string
-        assert body == {"user_id": "u1", "role": "responsible"}
+        assert data["outcomes"][0]["result"]["id"] == "st-1"
+        assert calls["post"][1] == (
+            "/stakeholders/bulk",
+            {
+                "dry_run": False,
+                "operations": [
+                    {"action": "add", "card_id": "c1", "user_id": "u1", "role": "responsible"}
+                ],
+            },
+        )
 
     @pytest.mark.asyncio
-    async def test_remove_uses_client_delete(self, fake_token):
-        post, patch_, get, calls = _route_writes_through_batch()
-        delete_mock = AsyncMock(return_value={})
+    @pytest.mark.parametrize("dry_run", [True, False])
+    async def test_both_modes_return_each_removal_outcome(self, fake_token, dry_run):
+        post, _, _, calls = _route_writes_through_batch(
+            write_responses={
+                "/stakeholders/bulk": {
+                    "results": [
+                        {"status": "removed"},
+                        {
+                            "status": "error",
+                            "error_code": "required_stakeholder_last_holder",
+                            "http_status": 409,
+                        },
+                    ],
+                    "removed": 1,
+                    "added": 0,
+                    "failed": 1,
+                }
+            },
+            confirm_token="confirmation",
+        )
+        operations = [
+            {"action": "remove", "stakeholder_id": "st-9"},
+            {"action": "remove", "stakeholder_id": "st-10"},
+        ]
+        direct_delete = AsyncMock(side_effect=AssertionError("Use the bulk route for both modes"))
         with (
             patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)),
-            patch.object(server.TurboEAClient, "delete", delete_mock),
+            patch.object(server.TurboEAClient, "delete", direct_delete),
         ):
             out = await server.assign_stakeholders(
-                operations=[{"action": "remove", "stakeholder_id": "st-9"}],
-                dry_run=False,
+                operations=operations,
+                dry_run=dry_run,
             )
         data = _parse(out)
-        delete_mock.assert_awaited_once_with("/stakeholders/st-9")
         assert data["outcomes"][0]["result"] == {"status": "deleted"}
+        assert data["outcomes"][1]["op"] == operations[1]
+        assert data["outcomes"][1]["result"]["error_code"] == "required_stakeholder_last_holder"
+        assert data["outcomes"][1]["result"]["http_status"] == 409
+        assert calls["post"][1] == (
+            "/stakeholders/bulk",
+            {"dry_run": dry_run, "operations": operations},
+        )
+        assert calls["post"][2][0] == "/mutation-batches/B-001/commit"
+        if dry_run:
+            assert data["dry_run"] is True
+            assert data["operations"] == operations
+            assert data["confirm_token"] == "confirmation"
 
     @pytest.mark.asyncio
     async def test_malformed_op_rejected_in_dry_run(self, fake_token):
