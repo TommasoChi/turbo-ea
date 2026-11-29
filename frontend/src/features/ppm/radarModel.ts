@@ -204,12 +204,13 @@ export function radar1(
   const cells = new Map<string, Map<string, Cell>>();
   for (const r of rows) {
     if (measure !== "initiatives" && r.kind !== KIND[measure]) continue;
+    const pKey = keyOf(r);
+    if (!index.has(pKey)) continue;
     const { id, name } = read(field, r, undefined);
     const sKey = id ?? UNSPECIFIED;
     if (id) labels.set(id, optionLabel(field, id, name));
     const bySpoke = cells.get(sKey) ?? new Map<string, Cell>();
     cells.set(sKey, bySpoke);
-    const pKey = keyOf(r);
     const cell = bySpoke.get(pKey) ?? { cents: 0, ids: new Set<string>() };
     bySpoke.set(pKey, cell);
     cell.cents += Math.round(r.amount * 100);
@@ -291,5 +292,6 @@ export function radar2(
     ...points,
     scale === "total" ? Math.max(...series.map((s) => sumValues(s.values))) : 0,
   );
-  return finish(spokes, series, totals, max);
+  const drawnTotals = spokes.map((_, i) => sumValues(series.map((s) => s.values[i])));
+  return finish(spokes, series, totals, max, drawnTotals);
 }

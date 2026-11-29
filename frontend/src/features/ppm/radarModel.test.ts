@@ -100,7 +100,7 @@ describe("spokesFor", () => {
 
   it("more than 12 spokes fold into Other, kept by number of initiatives then label", () => {
     const ids = Array.from({ length: 14 }, (_, i) => `o${String(i).padStart(2, "0")}`);
-    const field = sel("initiative:big", "initiative", opts(...ids));
+    const field = sel("initiative:big", "initiative", opts(...[...ids].reverse()));
     // o13 has two initiatives, o00 none: o00 and o01 (zero, then label order) are dropped
     const initiatives = [
       init("x", { "initiative:big": "o13" }),
@@ -112,7 +112,7 @@ describe("spokesFor", () => {
     expect(spokes[12].key).toBe(OTHER);
     expect(keys(spokes)).not.toContain("o00");
     expect(keys(spokes)).not.toContain("o01");
-    expect(keys(spokes).slice(0, 12)).toEqual(ids.slice(2));
+    expect(keys(spokes).slice(0, 12)).toEqual(ids.slice(2).reverse());
   });
 
   it("provider spoke lists the providers found in the data, by their names", () => {
@@ -514,13 +514,13 @@ describe("radar model review fixes", () => {
 
   it("top 12 spokes tie on one initiative each: label order keeps o00 to o11", () => {
     const ids = Array.from({ length: 14 }, (_, i) => `o${String(i).padStart(2, "0")}`);
-    const field = sel("initiative:big", "initiative", opts(...ids));
+    const field = sel("initiative:big", "initiative", opts(...[...ids].reverse()));
     const spokes = spokesFor(
       field,
       [],
       ids.map((id) => init(id, { "initiative:big": id })),
     );
-    expect(keys(spokes)).toEqual([...ids.slice(0, 12), OTHER]);
+    expect(keys(spokes)).toEqual([...ids.slice(0, 12).reverse(), OTHER]);
   });
 
   it("an option-less field lists the spoke with most initiatives first", () => {
@@ -565,5 +565,37 @@ describe("radar model review fixes", () => {
       null,
     );
     expect(keys(d.series)).toEqual(["capex"]);
+  });
+
+  it("radar2 counts Unspecified over every drawn series for fallback", () => {
+    const inits = [...two, init("3", { "initiative:status": null })];
+    const rows = [row("cost", "1", 5), row("cost", "2", 5), row("budget", "3", 4)];
+    const d = radar2(rows, inits, catalogue(), "initiative:status", "cost", "total");
+    expect(keys(d.spokes)).toEqual(["a", "b", UNSPECIFIED]);
+    expect(d.fallback).toBe(false);
+    const none = radar2(rows.slice(0, 2), inits, catalogue(), "initiative:status", "cost", "total");
+    expect(none.fallback).toBe(true);
+  });
+
+  it("a skipped row does not count in the series ranking or Other", () => {
+    const sf = sel("budget:t", "budget", opts("s1", "s2", "s3", "s4", "s5", "s6", "s7"));
+    const rows = [
+      ...["s1", "s2", "s3", "s4", "s5", "s6", "s7"].map((s, i) =>
+        row("budget", "1", 10 - i, { fields: { "budget:t": s } }),
+      ),
+      row("budget", "ghost", 1000, { fields: { "budget:t": "s7" } }),
+    ];
+    const d = radar1(
+      rows,
+      two,
+      catalogue([STATUS], [CAT, sf]),
+      "initiative:status",
+      "budget",
+      "budget:t",
+      "total",
+      null,
+    );
+    expect(d.series.map((s) => s.key)).toEqual(["s1", "s2", "s3", "s4", "s5", "s6", OTHER]);
+    expect(d.max).toBe(49);
   });
 });
