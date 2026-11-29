@@ -35,6 +35,12 @@ describe("titleKeyForPath", () => {
     expect(titleKeyForPath("/cards/abc-123")).toBe("pageTitles.card");
   });
 
+  it("titles the Build cost report from the nav namespace", () => {
+    const key = titleKeyForPath("/reports/build-cost");
+    expect(key).toBe("reports.buildCost");
+    expect(i18n.t(key!, { lng: "en", ns: "nav" })).toBe("Build cost");
+  });
+
   it("titles both ArchiMate sandbox routes from the archimate namespace", () => {
     for (const p of ["/admin/architectureStudio", "/admin/architectureStudio/abc"]) {
       const key = titleKeyForPath(p);

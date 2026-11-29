@@ -48,8 +48,8 @@
   "financialForm.invalidAmount": "Enter a valid non-negative amount.",
   "financialForm.unavailable": "Unavailable",
   "tabs": {
-    "portfolio": "Portfolio",
-    "eaDelivery": "EA Delivery"
+    "buildCost": "Build cost",
+    "portfolio": "Portfolio"
   },
   "title": "Project Master List",
   "totalInitiatives": "Total Initiatives",

@@ -206,7 +206,14 @@ export default function AppLayout({ children, user, onLogout }: Props) {
           : item,
       );
     }
-    if (!ppmEnabled) items = items.filter((item) => item.labelKey !== "ppm");
+    if (!ppmEnabled) {
+      items = items.filter((item) => item.labelKey !== "ppm");
+      items = items.map((item) =>
+        item.labelKey === "reports"
+          ? { ...item, children: item.children?.filter((c) => c.labelKey !== "reports.buildCost") }
+          : item,
+      );
+    }
     if (!grcEnabled) items = items.filter((item) => item.labelKey !== "grc");
 
     // Append single TurboLens entry to Reports dropdown when AI is configured

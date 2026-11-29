@@ -881,7 +881,7 @@ describe("CostReport trend chart", () => {
   });
 
   it.each([
-    ["chart", () => screen.getByRole("img", { name: "Cost Analysis" })],
+    ["chart", () => screen.getByRole("img", { name: "Running costs" })],
     ["sankey", () => screen.getByTestId("cost-sankey-panel")],
     ["table", () => screen.getByRole("table")],
   ] as const)("renders the trend above the %s view", async (view, panel) => {
@@ -1228,7 +1228,7 @@ describe("CostReport treemap colours, type badge and drill", () => {
       if (path.startsWith("/metamodel/cost-item-types")) return Promise.resolve(CATALOGUE) as never;
       return Promise.resolve({ items: HIERARCHY, total: HIERARCHY.length }) as never;
     });
-  const treemap = () => echartState.byName("Cost Analysis");
+  const treemap = () => echartState.byName("Running costs");
   const clickTile = (data: unknown) => act(() => treemap().onContextMenu!({ data }));
   const rightClickTile = (data: unknown) => act(() => treemap().onClick!({ data }));
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- option trees are plain JSON
@@ -1239,7 +1239,7 @@ describe("CostReport treemap colours, type badge and drill", () => {
     mockApi(TEN, [{ id: "c1", name: "Card 1", type: "Application", cost: 1000, costs: { licenses: 700, support: 300 } }]);
     consumedConfig = { view: "chart" };
     renderCost();
-    await screen.findByRole("img", { name: "Cost Analysis" });
+    await screen.findByRole("img", { name: "Running costs" });
     clickTile({ id: "c1" });
     expect(await screen.findByRole("button", { name: /back/i })).toBeInTheDocument();
     expect(screen.queryByTestId("side-panel")).not.toBeInTheDocument();
@@ -1253,7 +1253,7 @@ describe("CostReport treemap colours, type badge and drill", () => {
     );
     consumedConfig = { view: "chart" };
     renderCost();
-    await screen.findByRole("img", { name: "Cost Analysis" });
+    await screen.findByRole("img", { name: "Running costs" });
     const panel = screen.getByTestId("fullscreen-panel");
     clickTile({ id: "c1" });
     expect(await screen.findByRole("progressbar")).toBeInTheDocument();
@@ -1264,7 +1264,7 @@ describe("CostReport treemap colours, type badge and drill", () => {
   it("left click on a tile opens the side panel and does not drill", async () => {
     consumedConfig = { view: "chart" };
     renderCost();
-    await screen.findByRole("img", { name: "Cost Analysis" });
+    await screen.findByRole("img", { name: "Running costs" });
     rightClickTile({ id: "erp" });
     expect(await screen.findByTestId("side-panel")).toHaveTextContent("erp");
     expect(screen.getByTestId("side-panel")).toHaveAttribute("data-container", "body");
@@ -1274,7 +1274,7 @@ describe("CostReport treemap colours, type badge and drill", () => {
   it("pins a fullscreen drawer to its host even after fullscreen exits", async () => {
     consumedConfig = { view: "chart" };
     renderCost();
-    await screen.findByRole("img", { name: "Cost Analysis" });
+    await screen.findByRole("img", { name: "Running costs" });
     const host = screen.getByTestId("fullscreen-panel");
     Object.defineProperty(document, "fullscreenElement", { value: host, configurable: true });
     act(() => document.dispatchEvent(new Event("fullscreenchange")));
@@ -1297,7 +1297,7 @@ describe("CostReport treemap colours, type badge and drill", () => {
     ]);
     consumedConfig = { view: "chart" };
     renderCost();
-    await screen.findByRole("img", { name: "Cost Analysis" });
+    await screen.findByRole("img", { name: "Running costs" });
     clickTile({ id: "c1" });
     await waitFor(() => {
       const names = series().data.map((d: { name: string }) => d.name);
@@ -1314,7 +1314,7 @@ describe("CostReport treemap colours, type badge and drill", () => {
     mockApi(TEN, [{ id: "c1", name: "Card 1", type: "Application", cost: 1000, costs: { licenses: 1000 } }]);
     consumedConfig = { view: "chart" };
     renderCost();
-    await screen.findByRole("img", { name: "Cost Analysis" });
+    await screen.findByRole("img", { name: "Running costs" });
     clickTile({ id: "c1" });
     await screen.findByRole("button", { name: /back/i });
     await userEvent.click(screen.getByLabelText("Cost Field"));
@@ -1327,7 +1327,7 @@ describe("CostReport treemap colours, type badge and drill", () => {
     mockApi([...TEN, { id: "u", name: "Loose", type: "Application", cost: 5, group: "__other__", attributes: {} }]);
     consumedConfig = { view: "chart", groupBy: "field:tier" };
     renderCost();
-    await screen.findByRole("img", { name: "Cost Analysis" });
+    await screen.findByRole("img", { name: "Running costs" });
     await waitFor(() => expect(series().data.length).toBe(10));
     const frames = series().data as { key: string; name: string; value: number; itemStyle: { color: string } }[];
     expect(frames.map((f) => f.key)).toEqual(["g1", "g2", "g3", "g4", "g5", "g6", "g7", "g8", "__others__", "__other__"]);
@@ -1353,7 +1353,7 @@ describe("CostReport treemap colours, type badge and drill", () => {
   it("shows no legend when the report is not grouped", async () => {
     consumedConfig = { view: "chart" };
     renderCost();
-    await screen.findByRole("img", { name: "Cost Analysis" });
+    await screen.findByRole("img", { name: "Running costs" });
     expect(screen.queryByTestId("cost-legend")).not.toBeInTheDocument();
   });
 
@@ -1467,7 +1467,7 @@ describe("CostReport treemap colours, type badge and drill", () => {
       mockApi(TEN, [FIRST]);
       consumedConfig = { view: "chart" };
       renderCost();
-      await screen.findByRole("img", { name: "Cost Analysis" });
+      await screen.findByRole("img", { name: "Running costs" });
       expect(screen.queryByTestId("cost-legend")).not.toBeInTheDocument();
       clickTile({ id: "c1" });
       await waitFor(() => expect(screen.getByTestId("cost-legend-swatch-licenses")).toBeInTheDocument());
@@ -1502,7 +1502,7 @@ describe("CostReport treemap colours, type badge and drill", () => {
     mockApi(TEN);
     consumedConfig = { view: "chart", groupBy: "field:tier" };
     renderCost();
-    await screen.findByRole("img", { name: "Cost Analysis" });
+    await screen.findByRole("img", { name: "Running costs" });
     await waitFor(() => expect(series().data.length).toBe(9));
     clickTile({ id: "c10" });
     expect(await screen.findByRole("button", { name: /back/i })).toBeInTheDocument();
@@ -1514,7 +1514,7 @@ describe("CostReport treemap colours, type badge and drill", () => {
     mockApi(TEN);
     consumedConfig = { view: "chart", groupBy: "field:tier" };
     renderCost();
-    await screen.findByRole("img", { name: "Cost Analysis" });
+    await screen.findByRole("img", { name: "Running costs" });
     await waitFor(() => expect(series().data.length).toBe(9));
     clickTile({ key: "__others__", name: "Others" });
     await waitFor(() => {
@@ -1530,7 +1530,7 @@ describe("CostReport treemap colours, type badge and drill", () => {
     ]);
     consumedConfig = { view: "chart", cardTypeKey: "Application+ITComponent" };
     renderCost();
-    await screen.findByRole("img", { name: "Cost Analysis" });
+    await screen.findByRole("img", { name: "Running costs" });
     await waitFor(() =>
       expect(series().data.map((d: { typeLabel?: string }) => d.typeLabel)).toEqual(["Application", "IT Component"]),
     );
@@ -1539,7 +1539,7 @@ describe("CostReport treemap colours, type badge and drill", () => {
   it("colours an ungrouped tile by its name, the same on every render", async () => {
     consumedConfig = { view: "chart" };
     renderCost();
-    await screen.findByRole("img", { name: "Cost Analysis" });
+    await screen.findByRole("img", { name: "Running costs" });
     await waitFor(() => expect(series().data.length).toBe(3));
     const erp = series().data.find((d: { name: string }) => d.name === "ERP");
     expect(erp.itemStyle.color).toBe(cardColor("ERP", CHART_CATEGORICAL.light));
@@ -2125,7 +2125,7 @@ describe("CostReport group by Provider", () => {
       if (path.startsWith("/metamodel/cost-item-types")) return Promise.resolve(CATALOGUE) as never;
       return Promise.resolve({ items: HIERARCHY, total: HIERARCHY.length }) as never;
     });
-  const treemap = () => echartState.byName("Cost Analysis");
+  const treemap = () => echartState.byName("Running costs");
   // eslint-disable-next-line @typescript-eslint/no-explicit-any -- option trees are plain JSON
   const tiles = (): any[] => treemap().option.series[0].data.flatMap((g: any) => g.children);
   const sankey = () => echartState.byName("Sankey chart view");
@@ -2151,7 +2151,7 @@ describe("CostReport group by Provider", () => {
   it("group_by=provider is sent and tiles are one per card and provider", async () => {
     consumedConfig = { view: "chart", groupBy: "provider" };
     renderCost();
-    await screen.findByRole("img", { name: "Cost Analysis" });
+    await screen.findByRole("img", { name: "Running costs" });
     expect(shareCalls("/reports/cost-treemap").at(-1)).toContain("group_by=provider");
     expect(tiles().map((d) => d.id).sort()).toEqual(["crm|p1", "erp|p1", "erp|p2", "web|__other__"]);
     expect(tiles().filter((d) => d.cardId === "erp")).toHaveLength(2);
@@ -2160,7 +2160,7 @@ describe("CostReport group by Provider", () => {
   it("a tile click opens the card and right click drills into the tile's own provider group", async () => {
     consumedConfig = { view: "chart", groupBy: "provider" };
     renderCost();
-    await screen.findByRole("img", { name: "Cost Analysis" });
+    await screen.findByRole("img", { name: "Running costs" });
     act(() => treemap().onClick!({ data: { id: "erp|p2", cardId: "erp" } }));
     expect(await screen.findByTestId("side-panel")).toHaveTextContent("erp");
     act(() => treemap().onContextMenu!({ data: { id: "erp|p2", cardId: "erp" } }));
@@ -2187,7 +2187,7 @@ describe("CostReport group by Provider", () => {
     );
     consumedConfig = { view: "chart", groupBy: "provider", fiscalYearParam: 2025 };
     renderCost();
-    await screen.findByRole("img", { name: "Cost Analysis" });
+    await screen.findByRole("img", { name: "Running costs" });
     await waitFor(() => expect(tiles().find((d) => d.id === "erp|p1").deltaPct).toBe(0.5));
     expect(tiles().find((d) => d.id === "erp|p2").deltaPct).toBe(1);
     expect(tiles().find((d) => d.id === "crm|p1").deltaPct).toBeNull();
@@ -2270,10 +2270,10 @@ describe("CostReport group by Provider", () => {
   it("a right click on one share's tile shows the whole card in the treemap, the table and the trend", async () => {
     consumedConfig = { view: "chart", groupBy: "provider", fiscalYearParam: 2027 };
     renderCost();
-    await screen.findByRole("img", { name: "Cost Analysis" });
+    await screen.findByRole("img", { name: "Running costs" });
     act(() => treemap().onContextMenu!({ data: { id: "erp|p1", cardId: "erp" } }));
     await waitFor(() =>
-      expect(echartState.byName("Cost Analysis").option.series[0].data.map((d: { value: number }) => d.value)).toEqual([300, 100]),
+      expect(echartState.byName("Running costs").option.series[0].data.map((d: { value: number }) => d.value)).toEqual([300, 100]),
     );
     expect(await screen.findByTestId("cost-trend-chart")).toHaveAttribute("data-selection", "card:erp");
     await userEvent.click(screen.getByRole("button", { name: /table view/i }));
@@ -2286,7 +2286,7 @@ describe("CostReport group by Provider", () => {
   it("a group drill still shows only that group's shares", async () => {
     consumedConfig = { view: "chart", groupBy: "provider" };
     renderCost();
-    await screen.findByRole("img", { name: "Cost Analysis" });
+    await screen.findByRole("img", { name: "Running costs" });
     act(() => treemap().onContextMenu!({ data: { key: "p2" } }));
     await userEvent.click(await screen.findByRole("button", { name: /table view/i }));
     await screen.findByRole("table");
@@ -2394,8 +2394,8 @@ describe("CostReport field and relation filters", () => {
   it("a filter change resets the drill and refetches with the filter", async () => {
     consumedConfig = { view: "chart" };
     renderCost();
-    await screen.findByRole("img", { name: "Cost Analysis" });
-    act(() => echartState.byName("Cost Analysis").onContextMenu!({ data: { id: "crm" } }));
+    await screen.findByRole("img", { name: "Running costs" });
+    act(() => echartState.byName("Running costs").onContextMenu!({ data: { id: "crm" } }));
     await screen.findByRole("button", { name: /back/i });
     await pickAcme();
     await waitFor(() => expect(screen.queryByRole("button", { name: /back/i })).not.toBeInTheDocument());

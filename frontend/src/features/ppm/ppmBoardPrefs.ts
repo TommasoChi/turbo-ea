@@ -4,8 +4,8 @@
  * convention (see `costChartPrefs.ts`).
  *
  * The page link stays the board's state — a link that carries board settings
- * opens with them — and this remembers the last state, so a bare `/ppm` (the
- * PPM menu entry, the back arrow on an initiative) opens where the user left
+ * opens with them — and this remembers the last state, so `/ppm?tab=portfolio` (the
+ * Portfolio tab, the back arrow on an initiative) opens where the user left
  * off. `params` are the board's own link parameters, exactly as the view's
  * URL-sync effect writes them (`filterSearchParams`); `filtersCollapsed` is the
  * fold of the Filters section, folded until the user unfolds it.

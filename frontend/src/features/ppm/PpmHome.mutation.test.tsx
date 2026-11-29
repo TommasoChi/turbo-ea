@@ -9,8 +9,8 @@ import { describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 
 vi.mock("@/features/ppm/PpmPortfolio", () => ({ default: () => <div data-testid="ppm-portfolio" /> }));
-vi.mock("@/features/reports/EaDeliveryReport", () => ({
-  default: () => <div data-testid="ea-delivery" />,
+vi.mock("@/features/ppm/BuildCostReport", () => ({
+  default: () => <div data-testid="build-cost" />,
 }));
 
 import { renderWithProviders } from "@/test/render";
@@ -20,7 +20,7 @@ describe("PpmHome — lazy tab body", () => {
   it("shows a spinner until the tab body has loaded", async () => {
     renderWithProviders(<PpmHome />, { route: "/ppm", routes: [{ path: "/ppm" }] });
     expect(screen.getByRole("progressbar")).toBeInTheDocument();
-    expect(await screen.findByTestId("ppm-portfolio")).toBeInTheDocument();
+    expect(await screen.findByTestId("build-cost")).toBeInTheDocument();
     expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
   });
 });

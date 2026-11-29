@@ -126,6 +126,12 @@ describe("permissionForPath", () => {
     expect(permissionForPath("/ppm/abc-123")).toBe("ppm.view");
   });
 
+  it("gates Build cost on ppm.view alone, never costs.view", () => {
+    expect(permissionForPath("/reports/build-cost")).toBe("ppm.view");
+    expect(canAccessPath({ "ppm.view": true }, "/reports/build-cost")).toBe(true);
+    expect(canAccessPath({ "costs.view": true }, "/reports/build-cost")).toBe(false);
+  });
+
   it("prefers the more specific pattern", () => {
     expect(permissionForPath("/diagrams/abc")).toBe("diagrams.view");
     expect(permissionForPath("/diagrams/abc/edit")).toBe("diagrams.manage");
