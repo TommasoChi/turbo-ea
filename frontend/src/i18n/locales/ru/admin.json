@@ -3093,6 +3093,7 @@
   "securityLog.settings.mcp": "Сервер MCP",
   "securityLog.settings.principles-display": "Отображение принципов",
   "securityLog.settings.lifecycle-phase-help": "Справка по этапам жизненного цикла",
+  "securityLog.settings.organization-root-confirmation": "Подтверждение корня организации",
   "securityLog.fields.connection": "Подключение",
   "securityLog.fields.display_fields": "Отображаемые поля",
   "securityLog.values.description": "Описание",

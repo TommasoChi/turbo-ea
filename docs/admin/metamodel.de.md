@@ -160,6 +160,8 @@ Wählen Sie **Sichtbarkeitskegel aktivieren** und bestätigen Sie die Prüfung. 
 
 Die Liste enthält bestätigte und unbestätigte Organization-Karten der obersten Ebene. Mit **Bestätigung widerrufen** beenden Sie die geerbten Berechtigungen für den Zweig einer bestätigten Wurzel; mit **Wurzel ändern** wählen Sie eine andere aktive Organization, die bereits keinen **Parent** hat. Der Wechsel widerruft die alte Wurzel und bestätigt die ausgewählte in einem Schritt. Karten, Parent-Verknüpfungen und andere bestätigte Wurzeln bleiben unverändert. Direkte Stakeholder-Berechtigungen bleiben bestehen. Eine widerrufene Wurzel kann später erneut bestätigt werden.
 
+![Organization-Sichtbarkeitswurzeln](../assets/img/de/102_admin_organization_sichtbarkeitswurzeln.png)
+
 Schalten Sie den Schalter aus, um geerbten Zugriff zu entziehen und das Organigramm sowie seine Rollenzuweisungen zu behalten. Ein Arbeitsbereichsimport behält die Einstellung des Ziels bei. Prüfen Sie danach neue oberste Positionen im Ziel.
 
 Jede Rolle hat einen **Schlüssel** (die auf Karten gespeicherte Kennung, die auch von den `stakeholder:<Rollenschlüssel>`-Import-/Exportspalten verwendet wird) und eine **Bezeichnung** (was Benutzer sehen). Der Schlüssel folgt derselben Konvention wie jeder andere Metamodell-Schlüssel — nur Buchstaben und Ziffern, beginnend mit einem Buchstaben, 3–50 Zeichen, üblicherweise camelCase wie `businessArchitect`. Er wird automatisch aus der Bezeichnung abgeleitet, sodass Sie ihn selten selbst eingeben müssen.

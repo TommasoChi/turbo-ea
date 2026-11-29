@@ -2973,6 +2973,7 @@
   "securityLog.settings.mcp": "Server MCP",
   "securityLog.settings.principles-display": "Visualizzazione dei principi",
   "securityLog.settings.lifecycle-phase-help": "Guida alle fasi del ciclo di vita",
+  "securityLog.settings.organization-root-confirmation": "Conferma della radice dell’organizzazione",
   "securityLog.fields.connection": "Connessione",
   "securityLog.fields.display_fields": "Campi visualizzati",
   "securityLog.values.description": "Descrizione",

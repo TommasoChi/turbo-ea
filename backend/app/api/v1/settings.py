@@ -7,7 +7,7 @@ from collections.abc import Iterable, Mapping
 from typing import Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import RedirectResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy import or_, select
@@ -37,6 +37,7 @@ from app.services import (
     card_costs,
     card_type_categories,
     lifecycle_phase_help,
+    notification_service,
     organization_cone_settings,
 )
 from app.services.ai_service import DEFAULT_AZURE_API_VERSION
@@ -51,6 +52,7 @@ from app.services.email_backends.base import (
     get_backend,
 )
 from app.services.email_backends.runtime import apply_email_settings_to_runtime
+from app.services.event_bus import event_bus, request_endpoint
 from app.services.permission_service import PermissionService
 
 router = APIRouter(prefix="/settings", tags=["settings"])
@@ -78,22 +80,54 @@ async def get_organization_visibility_cones(
 async def update_organization_visibility_root(
     root_id: UUID,
     body: OrganizationConeRootUpdate,
+    background_tasks: BackgroundTasks,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "admin.settings")
-    changes = await organization_cone_settings.update_root(db, user, root_id, body)
-    for card, old, new in changes:
-        await audit_log.record(
+    pending_messages: list[dict[str, Any]] = []
+    pending_notifications: list[dict[str, Any]] = []
+    # Batch metadata is visible to auditors who may not read this particular root.
+    token = request_endpoint.set(
+        "PATCH /api/v1/settings/organization-visibility-cones/roots/{root_id}"
+    )
+    try:
+        changes = await organization_cone_settings.update_root(
             db,
-            action="admin.settings.updated",
-            category="admin",
-            actor=user,
-            target=("setting", f"organization-root/{card.id}", card.name),
-            changes={"enabled": {"old": old, "new": new}},
-            context={"setting": "Organization visibility root"},
+            user,
+            root_id,
+            body,
+            deferred_messages=pending_messages,
+            deferred_notifications=pending_notifications,
         )
-    await db.commit()
+        for old, new in changes:
+            # Card names and IDs belong in scoped card history, not this instance-wide log.
+            await audit_log.record(
+                db,
+                action="admin.settings.updated",
+                category="admin",
+                actor=user,
+                target=(
+                    "setting",
+                    "organization-root-confirmation",
+                    "Organization root confirmation",
+                ),
+                changes={"enabled": {"old": old, "new": new}},
+                context={"setting": "Organization root confirmation"},
+            )
+        await db.commit()
+    finally:
+        request_endpoint.reset(token)
+    for message in pending_messages:
+        event_bus.fanout(message)
+    if pending_notifications:
+        background_tasks.add_task(
+            notification_service.deliver_notification_batch,
+            pending_notifications,
+            notif_type="card_updated",
+            actor_id=user.id,
+            require_card_read=True,
+        )
     return Response(status_code=204)
 
 

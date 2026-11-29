@@ -2973,6 +2973,7 @@
   "securityLog.settings.mcp": "MCP-server",
   "securityLog.settings.principles-display": "Visning af principper",
   "securityLog.settings.lifecycle-phase-help": "Hjælp til livscyklusfaser",
+  "securityLog.settings.organization-root-confirmation": "Bekræftelse af organisationsrod",
   "securityLog.fields.connection": "Forbindelse",
   "securityLog.fields.display_fields": "Viste felter",
   "securityLog.values.description": "Beskrivelse",

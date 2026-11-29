@@ -1442,7 +1442,16 @@ export const DOC_PAGES: PageDef[] = [
       { type: "waitFor", selector: ORGANIZATION_ROOTS_HEADING, timeout: 15000 },
       { type: "scroll", target: ORGANIZATION_ROOTS_HEADING, align: "start" },
     ],
-    filenames: { en: "102_admin_organization_visibility_roots" },
+    filenames: {
+      en: "102_admin_organization_visibility_roots",
+      de: "102_admin_organization_sichtbarkeitswurzeln",
+      fr: "102_admin_racines_visibilite_organization",
+      es: "102_admin_raices_visibilidad_organization",
+      it: "102_admin_radici_visibilita_organization",
+      pt: "102_admin_raizes_visibilidade_organization",
+      zh: "102_admin_organization_visibility_roots",
+      ru: "102_admin_korni_vidimosti_organization",
+    },
   },
 
   {

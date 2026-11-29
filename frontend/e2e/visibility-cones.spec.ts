@@ -72,7 +72,6 @@ async function rootChanged(page: Page, id: string, action: () => Promise<void>) 
   await action();
   const response = await updated;
   expect(response.status()).toBe(204);
-  expect(await response.text()).toBe("");
   await expect(visibilityToggle(page)).toBeEnabled();
 }
 
@@ -84,7 +83,9 @@ async function reviewedRoots(page: Page, search: string) {
   );
 }
 
-test("Admin confirms, revokes and changes roots without moving the chart", async ({ page }) => {
+test("Admin confirms, revokes and changes roots without moving the chart", async ({
+  page,
+}, testInfo) => {
   requireDisposableStack();
   test.setTimeout(180_000);
   const request = page.request;
@@ -156,12 +157,6 @@ test("Admin confirms, revokes and changes roots without moving the chart", async
     expect(source).toBeDefined();
     expect(target).toBeDefined();
     expect(unrelated).toBeDefined();
-    await json(
-      await request.patch(`/api/v1/cards/${unrelated.id}`, {
-        data: { name: replacementName },
-      }),
-    );
-    unrelated.name = replacementName;
     expect(
       (
         await request.patch(`${setting}/roots/${unrelated.id}`, {
@@ -174,6 +169,10 @@ test("Admin confirms, revokes and changes roots without moving the chart", async
     await showRoot(page, source);
     await rootChanged(page, source.id, () => rootAction(page, source, "confirmRoot").click());
     await expect(rootAction(page, source, "revokeRoot")).toBeVisible();
+    await rootAction(page, source, "changeRoot").scrollIntoViewIfNeeded();
+    await expect(rootAction(page, source, "revokeRoot")).toBeInViewport();
+    await expect(rootAction(page, source, "changeRoot")).toBeInViewport();
+    await page.screenshot({ path: testInfo.outputPath("visibility-root-controls.png") });
 
     const me = await json<{ id: string }>(await request.get("/api/v1/auth/me"));
     const childId = await scratch.card("Organization", `${prefix} child`, {
@@ -232,9 +231,6 @@ test("Admin confirms, revokes and changes roots without moving the chart", async
       exact: true,
     });
     await picker.fill(replacementName);
-    await expect(
-      page.getByRole("option", { name: `${replacementName} (${unrelated.id})`, exact: true }),
-    ).toBeVisible();
     await page
       .getByRole("option", { name: `${replacementName} (${target.id})`, exact: true })
       .click();

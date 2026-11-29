@@ -3213,6 +3213,7 @@
   "securityLog.settings.mcp": "خادم MCP",
   "securityLog.settings.principles-display": "عرض المبادئ",
   "securityLog.settings.lifecycle-phase-help": "تعليمات مراحل دورة الحياة",
+  "securityLog.settings.organization-root-confirmation": "تأكيد جذر المؤسسة",
   "securityLog.fields.connection": "الاتصال",
   "securityLog.fields.display_fields": "الحقول المعروضة",
   "securityLog.values.description": "الوصف",

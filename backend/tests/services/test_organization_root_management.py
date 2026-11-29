@@ -1,13 +1,18 @@
 """Root management revalidates locked rows and never owns its caller's transaction."""
 
+import asyncio
 from unittest.mock import AsyncMock
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.models.card import Card
+from app.models.card_type import CardType
 from app.models.event import Event
+from app.models.role import Role
+from app.models.user import User
 from app.services.card_read_scope import CardReadScope
 from tests.conftest import create_card, create_card_type, create_role, create_user
 
@@ -143,3 +148,45 @@ async def test_root_service_preserves_callers_transaction_and_sets_actor(
     }
     commit.assert_not_awaited()
     rollback.assert_not_awaited()
+
+
+async def test_uncommitted_root_review_does_not_block_a_parent_foreign_key_write(test_engine):
+    from app.schemas.organization_cone_settings import OrganizationConeRootUpdate
+    from app.services.organization_cone_settings import update_root
+
+    sessions = async_sessionmaker(test_engine, class_=AsyncSession, expire_on_commit=False)
+    async with sessions() as reviewer, sessions() as writer:
+        await create_role(reviewer, key="admin", permissions={"*": True})
+        admin = await create_user(reviewer, email="concurrent-root-review@example.com")
+        await create_card_type(reviewer, key="Organization", has_hierarchy=True)
+        source = await create_card(reviewer, card_type="Organization", name="Reviewed root")
+        candidate = await create_card(reviewer, card_type="Organization", name="Concurrent child")
+        source.organization_cone_state = "connected"
+        candidate.organization_cone_state = "unconfirmed_root"
+        await reviewer.commit()
+        source_id, candidate_id, admin_id = source.id, candidate.id, admin.id
+        try:
+            await update_root(
+                reviewer, admin, source_id, OrganizationConeRootUpdate(confirmed=False)
+            )
+            assert source.organization_cone_state == "unconfirmed_root"
+            assert reviewer.in_transaction()
+
+            child = await writer.get(Card, candidate_id)
+            assert child.parent_id is None
+            child.parent_id = source_id
+            # This FK read must finish while the independent review transaction is still open.
+            await asyncio.wait_for(writer.flush(), timeout=5)
+            assert reviewer.in_transaction()
+            assert (
+                await writer.scalar(select(Card.parent_id).where(Card.id == candidate_id))
+                == source_id
+            )
+        finally:
+            await writer.rollback()
+            await reviewer.rollback()
+            await reviewer.execute(delete(Card).where(Card.id.in_([source_id, candidate_id])))
+            await reviewer.execute(delete(User).where(User.id == admin_id))
+            await reviewer.execute(delete(CardType).where(CardType.key == "Organization"))
+            await reviewer.execute(delete(Role).where(Role.key == "admin"))
+            await reviewer.commit()

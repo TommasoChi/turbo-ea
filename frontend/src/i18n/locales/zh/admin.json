@@ -2973,6 +2973,7 @@
   "securityLog.settings.mcp": "MCP 服务器",
   "securityLog.settings.principles-display": "原则显示",
   "securityLog.settings.lifecycle-phase-help": "生命周期阶段帮助",
+  "securityLog.settings.organization-root-confirmation": "组织根节点确认",
   "securityLog.fields.connection": "连接",
   "securityLog.fields.display_fields": "显示的字段",
   "securityLog.values.description": "描述",

@@ -15,7 +15,7 @@ Allow an administrator to revoke a confirmed Organization root and change it to 
 
 ## API and implementation
 
-Extend GET `/settings/organization-visibility-cones` with `include_confirmed: bool = false` and `search: str | None = None` (maximum 200 characters). Preserve offset/limit bounds and default pending-only behavior. Each returned root adds `confirmed: bool`; the new UI requests `include_confirmed=true`. Search is case-insensitive literal matching by name and the existing root ordering remains name/id.
+Extend GET `/settings/organization-visibility-cones` with `include_confirmed: bool = false` and `search: str | None = None` (maximum 200 characters). Preserve offset/limit bounds and default pending-only behavior. Each returned root adds `confirmed: bool`; the new UI requests `include_confirmed=true`. Search is case-insensitive literal matching by name. Searched requests apply the shared search ranking before pagination, with name/id tie-breakers; requests without search retain name/id ordering.
 
 Add PATCH `/settings/organization-visibility-cones/roots/{root_id}` with a schema-first body `{confirmed: StrictBool, replacement_root_id?: UUID | null}` and status 204. A replacement is allowed only with `confirmed=false` and must differ from root_id. Unknown fields are rejected. Without a replacement, repeated confirm/revoke is an idempotent no-op. With a replacement, the source must still be confirmed, otherwise return 409 and change neither root.
 
@@ -23,7 +23,11 @@ The controller requires `admin.settings`; the service requires the effective Adm
 
 The service returns the actual root changes for the controller to audit before committing, following the existing settings-controller audit pattern and its static guard. Record `updated_by` on every changed root.
 
+Root row locks use PostgreSQL FOR NO KEY UPDATE: confirmation changes no key, so a concurrent Parent foreign-key check must remain compatible. Keep the locks until the caller commits; still revalidate roots after waiting for concurrent row writers.
+
 Use the existing `organization_cone_state` values: `connected` for confirmation, `unconfirmed_root` for revocation. No schema migration or change to the recursive grant calculation is needed. Preserve the legacy generic card confirmation API. Persist one card.updated event with old/new changes for each changed root before the route commits. Record a readable admin audit entry for each changed root using existing audit vocabulary. Idempotent calls produce no false changes/events.
+
+Keep root names and UUIDs in scoped card history. Instance-wide audit entries use the stable Organization root confirmation setting, and mutation-batch metadata uses a route template without card IDs. Buffer live events until the root and audit transaction commits; failed transactions deliver none. Preserve opted-in card-update subscriber notifications through the existing background delivery service after commit, with card-read filtering and no duplicate notification for an idempotent confirmation.
 
 Use CardPicker's existing `searchSource` to adapt the paginated review endpoint into card options, formatting their display name as name plus UUID; do not extend the shared picker or fetch/filter a partial inventory list. Revalidate all IDs on submission. English keys are authored first, then the translation agent fills all supported locales.
 

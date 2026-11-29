@@ -74,7 +74,7 @@ describe("OrganizationVisibilityConesControl", () => {
     expect(within(dialog).getByText(/Head office \(confirmed-root\)/)).toBeVisible();
     expect(apiMock.patch).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     fireEvent.click(
       screen.getByRole("button", {
         name: "Revoke confirmation for Head office (confirmed-root)",
@@ -256,6 +256,75 @@ describe("OrganizationVisibilityConesControl", () => {
     expect(screen.getByRole("button", { name: "Confirm root Other (target)" })).toBeEnabled();
     expect(screen.getByText("Root changed elsewhere")).toBeVisible();
     expect(apiMock.patch).toHaveBeenCalledOnce();
+  });
+
+  it.each([400, 404])(
+    "clears a rejected replacement after HTTP %s until another eligible root is selected",
+    async (status) => {
+      const source = { id: "source", name: "Main", confirmed: true };
+      const rejected = { id: "rejected", name: "Moved company", confirmed: false };
+      const eligible = { id: "eligible", name: "Other company", confirmed: false };
+      let roots = [source, rejected, eligible];
+      apiMock.get.mockImplementation(async () => ({ ...empty, roots, total: roots.length }));
+      apiMock.patch.mockImplementationOnce(async () => {
+        roots = [source, eligible];
+        throw Object.assign(new Error("Replacement is no longer eligible"), { status });
+      });
+      apiMock.patch.mockImplementationOnce(async () => {
+        roots = [{ ...source, confirmed: false }, { ...eligible, confirmed: true }];
+        return undefined;
+      });
+      render(<OrganizationVisibilityConesControl />);
+      fireEvent.click(await screen.findByRole("button", { name: "Change root Main (source)" }));
+      const dialog = await screen.findByRole("dialog");
+      const input = within(dialog).getByRole("combobox", { name: "New root" });
+      fireEvent.focus(input);
+      fireEvent.click(await screen.findByRole("option", { name: "Moved company (rejected)" }));
+      const save = within(dialog).getByRole("button", { name: "Change root" });
+      fireEvent.click(save);
+      await within(dialog).findByText("Replacement is no longer eligible");
+      await waitFor(() => expect(input).toBeEnabled());
+      await waitFor(() => expect(input).toHaveValue(""));
+      expect(save).toBeDisabled();
+      expect(apiMock.patch).toHaveBeenCalledOnce();
+      fireEvent.focus(input);
+      fireEvent.click(await screen.findByRole("option", { name: "Other company (eligible)" }));
+      expect(save).toBeEnabled();
+      fireEvent.click(save);
+      await waitFor(() =>
+        expect(apiMock.patch).toHaveBeenLastCalledWith(`${endpoint}/roots/source`, {
+          confirmed: false,
+          replacement_root_id: "eligible",
+        }),
+      );
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    },
+  );
+
+  it("retains a replacement after HTTP 503 and permits retry after reconciliation", async () => {
+    const source = { id: "source", name: "Main", confirmed: true };
+    const target = { id: "target", name: "Other", confirmed: false };
+    apiMock.get.mockResolvedValue({ ...empty, roots: [source, target], total: 2 });
+    apiMock.patch.mockRejectedValueOnce(Object.assign(new Error("Temporarily unavailable"), { status: 503 }));
+    apiMock.patch.mockResolvedValueOnce(undefined);
+    render(<OrganizationVisibilityConesControl />);
+    fireEvent.click(await screen.findByRole("button", { name: "Change root Main (source)" }));
+    const dialog = await screen.findByRole("dialog");
+    const input = within(dialog).getByRole("combobox", { name: "New root" });
+    fireEvent.focus(input);
+    fireEvent.click(await screen.findByRole("option", { name: "Other (target)" }));
+    const save = within(dialog).getByRole("button", { name: "Change root" });
+    fireEvent.click(save);
+    await within(dialog).findByText("Temporarily unavailable");
+    await waitFor(() => expect(save).toBeEnabled());
+    expect(input).toHaveValue("Other (target)");
+    fireEvent.click(save);
+    await waitFor(() => expect(apiMock.patch).toHaveBeenCalledTimes(2));
+    expect(apiMock.patch).toHaveBeenLastCalledWith(`${endpoint}/roots/source`, {
+      confirmed: false,
+      replacement_root_id: "target",
+    });
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
   });
 
   it("reconciles a lost workspace-write response across remount without showing a known false state", async () => {

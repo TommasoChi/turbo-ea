@@ -43,7 +43,6 @@ const searchRoots: CardSearchSource = async (params) => {
       id: root.id,
       name: `${root.name} (${root.id})`,
       type: "Organization",
-      parent_id: null,
     })),
     total: response.total,
   };
@@ -160,6 +159,10 @@ export default function OrganizationVisibilityConesControl() {
         } else rootStateUncertain = true;
         reviewListeners.forEach((refresh) => refresh());
         if (isCurrent()) {
+          const status = typeof err === "object" && err !== null && "status" in err
+            ? err.status
+            : undefined;
+          if (!switchWrite && (status === 400 || status === 404)) setReplacement(null);
           setMutationError(err instanceof Error ? err.message : t("common:errors.generic"));
         }
       } finally {

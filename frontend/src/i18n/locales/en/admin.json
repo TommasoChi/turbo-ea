@@ -2973,6 +2973,7 @@
   "securityLog.settings.mcp": "MCP server",
   "securityLog.settings.principles-display": "Principles display",
   "securityLog.settings.lifecycle-phase-help": "Lifecycle phase help",
+  "securityLog.settings.organization-root-confirmation": "Organization root confirmation",
   "securityLog.fields.connection": "Connection",
   "securityLog.fields.display_fields": "Displayed fields",
   "securityLog.values.description": "Description",
