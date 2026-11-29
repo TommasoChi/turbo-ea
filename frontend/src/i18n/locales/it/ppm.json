@@ -476,7 +476,9 @@
       "allZero": "Nessun asse è sopra zero, quindi non c'è nulla da confrontare.",
       "zeroSpokes": "A zero o al di sotto: {{items}}",
       "infoStacked": "Ogni asse somma le serie visibili. Un'iniziativa con righe in due serie conta in entrambe.",
-      "infoCostItem": "Le righe di budget non hanno valore per un campo di voce di costo e rientrano in «Non specificato», anche per il numero di iniziative."
+      "infoCostItem": "Le righe di budget non hanno valore per un campo di voce di costo e rientrano in «Non specificato», anche per il numero di iniziative.",
+      "inactive": "{{label}} (inattivo)",
+      "noSpokeFields": "Nessun campo per disegnare gli assi radiali"
     }
   }
 }

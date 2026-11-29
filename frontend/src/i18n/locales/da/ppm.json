@@ -476,7 +476,9 @@
       "allZero": "Ingen akse er over nul, så der er intet at sammenligne.",
       "zeroSpokes": "Ved nul eller derunder: {{items}}",
       "infoStacked": "Hver akse lægger de synlige serier sammen. Et initiativ med linjer i to serier tæller i begge.",
-      "infoCostItem": "Budgetlinjer har ingen værdi for et omkostningspostfelt og havner under »Ikke angivet«, også for antallet af initiativer."
+      "infoCostItem": "Budgetlinjer har ingen værdi for et omkostningspostfelt og havner under »Ikke angivet«, også for antallet af initiativer.",
+      "inactive": "{{label}} (inaktiv)",
+      "noSpokeFields": "Intet felt at tegne de radiale akser ud fra"
     }
   }
 }

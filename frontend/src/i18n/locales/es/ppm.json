@@ -476,7 +476,9 @@
       "allZero": "Ningún eje supera cero, así que no hay nada que comparar.",
       "zeroSpokes": "En cero o por debajo: {{items}}",
       "infoStacked": "Cada eje suma las series visibles. Una iniciativa con líneas en dos series cuenta en ambas.",
-      "infoCostItem": "Las líneas de presupuesto no tienen valor para un campo de elemento de coste y se incluyen en «Sin especificar», también en el número de iniciativas."
+      "infoCostItem": "Las líneas de presupuesto no tienen valor para un campo de elemento de coste y se incluyen en «Sin especificar», también en el número de iniciativas.",
+      "inactive": "{{label}} (inactivo)",
+      "noSpokeFields": "No hay ningún campo para trazar los ejes radiales"
     }
   }
 }

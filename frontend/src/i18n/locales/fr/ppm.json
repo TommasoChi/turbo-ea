@@ -476,7 +476,9 @@
       "allZero": "Aucun axe n'est supérieur à zéro, il n'y a donc rien à comparer.",
       "zeroSpokes": "À zéro ou en dessous : {{items}}",
       "infoStacked": "Chaque axe additionne les séries visibles. Une initiative ayant des lignes dans deux séries compte dans les deux.",
-      "infoCostItem": "Les lignes budgétaires n'ont pas de valeur pour un champ d'élément de coût et tombent dans « Non précisé », y compris pour le nombre d'initiatives."
+      "infoCostItem": "Les lignes budgétaires n'ont pas de valeur pour un champ d'élément de coût et tombent dans « Non précisé », y compris pour le nombre d'initiatives.",
+      "inactive": "{{label}} (inactif)",
+      "noSpokeFields": "Aucun champ pour tracer les axes radiaux"
     }
   }
 }

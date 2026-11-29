@@ -476,7 +476,9 @@
       "allZero": "Keine Achse liegt über null, daher gibt es nichts zu vergleichen.",
       "zeroSpokes": "Bei null oder darunter: {{items}}",
       "infoStacked": "Jede Achse summiert die sichtbaren Reihen. Eine Initiative mit Zeilen in zwei Reihen zählt in beiden.",
-      "infoCostItem": "Budgetzeilen haben für ein Kostenpositionsfeld keinen Wert und fallen unter „Nicht angegeben“, auch bei der Anzahl der Initiativen."
+      "infoCostItem": "Budgetzeilen haben für ein Kostenpositionsfeld keinen Wert und fallen unter „Nicht angegeben“, auch bei der Anzahl der Initiativen.",
+      "inactive": "{{label}} (inaktiv)",
+      "noSpokeFields": "Kein Feld für die radialen Achsen vorhanden"
     }
   }
 }

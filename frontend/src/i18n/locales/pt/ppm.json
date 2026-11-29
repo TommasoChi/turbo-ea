@@ -476,7 +476,9 @@
       "allZero": "Nenhum eixo está acima de zero, por isso não há nada para comparar.",
       "zeroSpokes": "Em zero ou abaixo: {{items}}",
       "infoStacked": "Cada eixo soma as séries visíveis. Uma iniciativa com linhas em duas séries conta em ambas.",
-      "infoCostItem": "As linhas orçamentais não têm valor para um campo de item de custo e ficam em «Não especificado», também no número de iniciativas."
+      "infoCostItem": "As linhas orçamentais não têm valor para um campo de item de custo e ficam em «Não especificado», também no número de iniciativas.",
+      "inactive": "{{label}} (inativo)",
+      "noSpokeFields": "Nenhum campo para desenhar os eixos radiais"
     }
   }
 }
