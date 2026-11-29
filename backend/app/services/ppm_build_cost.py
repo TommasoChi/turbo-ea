@@ -374,8 +374,8 @@ async def build_cost_report(
 ) -> PpmBuildCostOut:
     cards = await load_initiatives(db, PortfolioScope(), read_scope=read_scope, extra=conditions)
     access = await PermissionService.card_ids_with_cost_access(db, user, [c.id for c in cards])
-    names = {c.id: c.name for c in cards if c.id in access}
-    ids = list(names)
+    by_id = {c.id: c for c in cards if c.id in access}
+    ids = list(by_id)
     budgets: list[PpmBudgetLine] = []
     costs: list[PpmCostLine] = []
     invoices: list[PpmInvoice] = []
@@ -393,7 +393,6 @@ async def build_cost_report(
     cost_view = await project_providers(
         db, user, config, budgets, costs, budget_projection=budget_view
     )
-    by_id = {c.id: c for c in cards if c.id in access}
     radar_budgets, radar_costs = radar_lines(
         budgets,
         costs,
@@ -402,19 +401,15 @@ async def build_cost_report(
         current=current,
         start_month=start_month,
     )
-    line_fields = (
-        await project_line_fields(
-            db,
-            user,
-            budget_config=budget_config,
-            cost_config=config,
-            budgets=radar_budgets,
-            costs=radar_costs,
-            cost_view=cost_view,
-            initiatives=by_id,
-        )
-        if ids
-        else {}
+    line_fields = await project_line_fields(
+        db,
+        user,
+        budget_config=budget_config,
+        cost_config=config,
+        budgets=radar_budgets,
+        costs=radar_costs,
+        cost_view=cost_view,
+        initiatives=by_id,
     )
     picks = await _picked_providers(db, read_scope, filters)
     budget_providers = {_visible(v["provider"])[0] for v in budget_view.values()}
@@ -432,7 +427,7 @@ async def build_cost_report(
         start_month=start_month,
         line_fields=line_fields,
     )
-    rows = sorted(agg.rows, key=lambda r: (r.kind, names[uuid.UUID(r.initiative_id)], r.id))
+    rows = sorted(agg.rows, key=lambda r: (r.kind, by_id[uuid.UUID(r.initiative_id)].name, r.id))
     offset = (page - 1) * page_size
     initiatives = None
     radar = None

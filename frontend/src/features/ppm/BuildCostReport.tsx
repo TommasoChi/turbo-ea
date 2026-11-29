@@ -301,22 +301,22 @@ export default function BuildCostReport() {
           />
           <Tooltip title={view === "radar" ? t("buildCost.radar.groupByIgnored") : ""}>
             <span>
-          <TextField
-            select
-            size="small"
-            label={t("buildCost.toolbar.groupBy")}
-            value={effectiveGroupBy ?? ""}
-            onChange={(e) => setGroupBy(e.target.value || null)}
-            disabled={view === "radar"}
-            sx={{ minWidth: 150 }}
-          >
-            <MenuItem value="">{t("buildCost.toolbar.groupByNone")}</MenuItem>
-            {offeredGroups.map((o) => (
-              <MenuItem key={o.value} value={o.value}>
-                {o.label}
-              </MenuItem>
-            ))}
-          </TextField>
+              <TextField
+                select
+                size="small"
+                label={t("buildCost.toolbar.groupBy")}
+                value={effectiveGroupBy ?? ""}
+                onChange={(e) => setGroupBy(e.target.value || null)}
+                disabled={view === "radar"}
+                sx={{ minWidth: 150 }}
+              >
+                <MenuItem value="">{t("buildCost.toolbar.groupByNone")}</MenuItem>
+                {offeredGroups.map((o) => (
+                  <MenuItem key={o.value} value={o.value}>
+                    {o.label}
+                  </MenuItem>
+                ))}
+              </TextField>
             </span>
           </Tooltip>
           <CardFilterSection
