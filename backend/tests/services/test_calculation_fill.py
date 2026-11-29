@@ -1,0 +1,220 @@
+"""The fill service: one locked card, and the nightly pass that records its History."""
+
+from __future__ import annotations
+
+import pytest
+from sqlalchemy import select
+
+from app.models.calculation import Calculation
+from app.models.card import Card
+from app.models.event import Event
+from app.models.mutation_batch import MutationBatch
+from app.models.notification import Notification
+from app.services import calculation_fill as fill
+from app.services.event_bus import event_bus, request_batch_id, request_origin
+from app.services.rollback_service import execute_rollback, plan_rollback
+from tests.conftest import create_card, create_card_type, create_user
+
+SCHEMA = [
+    {
+        "section": "Main",
+        "fields": [
+            {"key": "Priority", "label": "P", "type": "text"},
+            {"key": "Other", "label": "O", "type": "text"},
+        ],
+    }
+]
+
+
+def _calc(field="Priority", formula='"low"', *, only_when_empty=True, order=0):
+    return Calculation(
+        name=f"calc {field} {order}",
+        formula=formula,
+        target_type_key="Initiative",
+        target_field_key=field,
+        is_active=True,
+        execution_order=order,
+        only_when_empty=only_when_empty,
+    )
+
+
+@pytest.fixture
+async def env(db):
+    await create_card_type(db, key="Initiative", label="Initiative", fields_schema=SCHEMA)
+    db.add(_calc())
+    await db.commit()
+
+
+async def _events(db, card_id=None):
+    q = select(Event).where(Event.event_type == "card.updated")
+    if card_id is not None:
+        q = q.where(Event.card_id == card_id)
+    return (await db.execute(q)).scalars().all()
+
+
+async def _batches(db):
+    q = select(MutationBatch).where(MutationBatch.tool_name == "Nightly calculation fill")
+    return (await db.execute(q)).scalars().all()
+
+
+async def test_fill_types_lists_active_fill_targets_only(db, env):
+    db.add(_calc("Other", "1", only_when_empty=False, order=1))
+    inactive = _calc("Other", '"x"', order=2)
+    inactive.is_active = False
+    db.add(inactive)
+    await db.commit()
+    assert await fill.fill_types(db) == {"Initiative": ["Priority"]}
+
+
+async def test_candidate_card_ids_skips_archived_and_filled_cards(db, env):
+    empty = await create_card(db, card_type="Initiative", name="empty")
+    blank = await create_card(db, card_type="Initiative", name="blank", attributes={"Priority": ""})
+    null = await create_card(db, card_type="Initiative", name="null", attributes={"Priority": None})
+    await create_card(db, card_type="Initiative", name="set", attributes={"Priority": "high"})
+    archived = await create_card(db, card_type="Initiative", name="old")
+    archived.status = "ARCHIVED"
+    await db.commit()
+    ids = await fill.candidate_card_ids(db, "Initiative", ["Priority"])
+    assert set(ids) == {empty.id, blank.id, null.id}
+
+
+async def test_fill_card_publishes_whole_attributes_event(db, env):
+    card = await create_card(db, card_type="Initiative", name="I", attributes={"Other": "x"})
+    await db.commit()
+    before = card.updated_at
+    assert await fill.fill_card(db, card.id, actor_id=None) is True
+    await db.commit()
+    (event,) = await _events(db, card.id)
+    assert event.user_id is None
+    assert event.data["source"] == "calculation_fill"
+    assert event.data["changes"]["attributes"] == {
+        "old": {"Other": "x"},
+        "new": {"Other": "x", "Priority": "low"},
+    }
+    assert (await db.get(Card, card.id)).updated_at > before
+
+
+async def test_fill_card_rechecks_under_lock(db, env):
+    card = await create_card(db, card_type="Initiative", name="I")
+    await db.commit()
+    ids = await fill.candidate_card_ids(db, "Initiative", ["Priority"])
+    assert ids == [card.id]
+    card.attributes = {"Priority": "high"}
+    await db.commit()
+    assert await fill.fill_card(db, card.id, actor_id=None) is False
+    assert (await db.get(Card, card.id)).attributes["Priority"] == "high"
+    assert await _events(db, card.id) == []
+
+
+async def test_fill_card_without_fill_pins_updated_at(db, env):
+    db.add(_calc("Other", '"o"', only_when_empty=False, order=1))
+    fill_calc = (await db.execute(select(Calculation).where(Calculation.only_when_empty))).scalar()
+    fill_calc.formula = "None"
+    card = await create_card(
+        db, card_type="Initiative", name="I", attributes={"Priority": ""}, data_quality=0.0
+    )
+    await db.commit()
+    before = card.updated_at
+    assert await fill.fill_card(db, card.id, actor_id=None) is False
+    await db.commit()
+    stored = await db.get(Card, card.id)
+    assert stored.attributes["Other"] == "o"
+    assert stored.data_quality != 0.0
+    assert stored.updated_at == before
+    assert await _events(db, card.id) == []
+
+
+async def test_fill_card_keeps_approval_and_sends_no_notification(db, env):
+    user = await create_user(db, email="sub@test.com")
+    card = await create_card(db, card_type="Initiative", name="I")
+    card.approval_status = "APPROVED"
+    await db.commit()
+    assert await fill.fill_card(db, card.id, actor_id=user.id) is True
+    await db.commit()
+    assert (await db.get(Card, card.id)).approval_status == "APPROVED"
+    assert (await db.execute(select(Notification))).scalars().all() == []
+
+
+async def test_fill_cards_of_type_returns_the_number_filled(db, env):
+    await create_card(db, card_type="Initiative", name="A")
+    await create_card(db, card_type="Initiative", name="B", attributes={"Priority": "high"})
+    await db.commit()
+    assert await fill.fill_cards_of_type(db, "Initiative", actor_id=None) == 1
+
+
+async def test_run_nightly_fill_counts_and_survives_a_failing_card(
+    db, env, patched_async_session, monkeypatch
+):
+    for i in range(3):
+        await create_card(db, card_type="Initiative", name=f"I{i}")
+    await db.commit()
+    real = event_bus.publish
+    calls = []
+
+    async def publish_then_fail(*args, **kwargs):
+        await real(*args, **kwargs)
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("boom")
+
+    monkeypatch.setattr(event_bus, "publish", publish_then_fail)
+    result = await fill.run_nightly_fill(patched_async_session)
+    assert result == {"examined": 3, "changed": 2, "failed": 1}
+    (batch,) = await _batches(db)
+    events = await _events(db)
+    assert len(events) == 2
+    assert {e.batch_id for e in events} == {batch.id}
+    assert batch.committed_at is not None
+    assert batch.summary["writes"] == 2
+
+
+async def test_run_nightly_fill_uses_one_batch_per_run_and_resets_context(
+    db, env, patched_async_session
+):
+    await create_card(db, card_type="Initiative", name="A")
+    await db.commit()
+    assert (await fill.run_nightly_fill(patched_async_session))["changed"] == 1
+    assert request_batch_id.get() is None
+    assert request_origin.get() is None
+    await create_card(db, card_type="Initiative", name="B")
+    await db.commit()
+    assert (await fill.run_nightly_fill(patched_async_session))["changed"] == 1
+    assert request_batch_id.get() is None
+    assert len({b.id for b in await _batches(db)}) == 2
+
+
+async def test_run_nightly_fill_with_nothing_to_fill_leaves_no_batch(
+    db, env, patched_async_session
+):
+    await create_card(db, card_type="Initiative", name="A", attributes={"Priority": "high"})
+    await db.commit()
+    assert await fill.run_nightly_fill(patched_async_session) == {
+        "examined": 0,
+        "changed": 0,
+        "failed": 0,
+    }
+    assert await _batches(db) == []
+
+
+async def test_rollback_of_nightly_batch_restores_empty_field(db, env, patched_async_session):
+    card = await create_card(db, card_type="Initiative", name="A")
+    admin = await create_user(db, email="rb@test.com")
+    await db.commit()
+    card_id, admin_id = card.id, admin.id
+    await fill.run_nightly_fill(patched_async_session)
+    (batch,) = await _batches(db)
+    plan = await plan_rollback(db, batch)
+    assert plan["unsupported_events"] == []
+    await execute_rollback(db, batch, admin_id)
+    await db.commit()
+    db.expire_all()
+    assert "Priority" not in ((await db.get(Card, card_id)).attributes or {})
+
+
+async def test_workspace_import_does_not_fill(db, env):
+    from app.services.workspace_io.applier import _finalize_cards
+
+    card = await create_card(db, card_type="Initiative", name="Imported")
+    await db.commit()
+    await _finalize_cards(db)
+    assert "Priority" not in ((await db.get(Card, card.id)).attributes or {})

@@ -19010,6 +19010,11 @@
             "title": "Calculations Succeeded",
             "type": "integer"
           },
+          "cards_filled": {
+            "default": 0,
+            "title": "Cards Filled",
+            "type": "integer"
+          },
           "cards_processed": {
             "title": "Cards Processed",
             "type": "integer"

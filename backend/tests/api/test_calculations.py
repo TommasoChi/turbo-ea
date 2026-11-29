@@ -908,3 +908,48 @@ class TestFieldLabel:
         assert field_label(self.SCHEMA, "missing") == "missing"
         assert field_label(None, "one") == "one"
         assert field_label([], None) is None
+
+
+class TestRecalculateFill:
+    async def test_recalculate_reports_cards_filled_and_publishes_events(
+        self, client, db, calc_env
+    ):
+        from sqlalchemy import select
+
+        from app.models.calculation import Calculation
+        from app.models.event import Event
+
+        db.add(
+            Calculation(
+                name="Default label",
+                formula='"low"',
+                target_type_key="Application",
+                target_field_key="label",
+                is_active=True,
+                execution_order=0,
+                only_when_empty=True,
+            )
+        )
+        card = await create_card(db, name="Empty", attributes={})
+        await create_card(db, name="Set", attributes={"label": "high"})
+        await db.commit()
+
+        resp = await client.post(
+            f"{BASE}/recalculate/Application", headers=auth_headers(calc_env["admin"])
+        )
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["cards_filled"] == 1
+        events = (
+            (
+                await db.execute(
+                    select(Event).where(
+                        Event.event_type == "card.updated", Event.card_id == card.id
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert len(events) == 1
+        assert events[0].user_id == calc_env["admin"].id
+        assert events[0].data["source"] == "calculation_fill"

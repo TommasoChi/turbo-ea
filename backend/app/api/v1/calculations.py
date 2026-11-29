@@ -23,6 +23,7 @@ from app.services.calculation_engine import (
     unknown_fields_message,
     validate_formula,
 )
+from app.services.calculation_fill import fill_cards_of_type
 from app.services.calculation_lint import lint_formula
 from app.services.card_costs import COST_ITEM_TYPES, DERIVED_KEY
 from app.services.permission_service import PermissionService
@@ -153,6 +154,7 @@ class RecalcReport(BaseModel):
     cards_processed: int
     calculations_succeeded: int
     calculations_failed: int
+    cards_filled: int = 0
     # Only calculations that actually ran, in execution order.
     calculations: list[RecalcCalculationReport] = Field(default_factory=list)
 
@@ -539,7 +541,9 @@ async def recalculate_type(
     without testing the formula against every card by hand.
     """
     await PermissionService.require_permission(db, user, "admin.metamodel")
+    filled = await fill_cards_of_type(db, type_key, actor_id=user.id)
     report = await run_calculations_for_type(db, type_key)
+    report["cards_filled"] = filled
     # The engine commits its own run; the audit row is a second, small commit.
     await audit_log.record(
         db,
