@@ -368,7 +368,7 @@
       "parentOwnLines": "Parent initiatives count their own lines only",
       "undated": "Undated cost items: {{amount}}, outside every fiscal year",
       "forecast": "Forecast year: cost and invoices show zero",
-      "childProvider": "A child Provider holds no budget: budget lines belong to its parent Provider, so Budget reads 0 for it and Budget used, Initiatives over budget and the earned-value tiles read with no budget"
+      "childProvider": "A child Provider holds no budget: budget lines belong to its parent Provider, so Budget reads 0 for it and Budget used and Initiatives over budget read with no budget"
     },
     "tiles": {
       "initiatives": "Initiatives",

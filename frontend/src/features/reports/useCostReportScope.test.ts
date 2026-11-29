@@ -106,6 +106,7 @@ describe("useCostReportScope", () => {
         expect.anything(),
       ),
     );
+    expect(api.get).toHaveBeenCalledTimes(2);
   });
 
   it("builds a search source on the given url", async () => {

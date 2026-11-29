@@ -204,7 +204,7 @@ export default function BuildCostReport() {
       );
     if (!data || !scoped || scope.loading)
       return (
-        <Box sx={{ display: "flex", justifyContent: "center", py: 8 }}>
+        <Box sx={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 2, py: 8 }}>
           <CircularProgress />
           {scope.loading && (
             <Button onClick={scope.clear}>{t("common:cardScope.clearAll")}</Button>
