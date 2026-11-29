@@ -35,9 +35,12 @@ const CHART_HEIGHT = 200;
 export default function PpmRiskSummary({
   risks,
   onManage,
+  groupHeader,
 }: {
   risks: readonly PpmRisk[] | null | undefined;
   onManage?: () => void;
+  /** Draw the header as a card-section group header. */
+  groupHeader?: boolean;
 }) {
   const { t } = useTranslation("ppm");
   const theme = useTheme();
@@ -128,6 +131,7 @@ export default function PpmRiskSummary({
     <PpmSectionHeader
       title={t("riskManagement")}
       titleId={titleId}
+      group={groupHeader}
       action={
         onManage && (
           <Button size="small" aria-label={t("riskSummaryManage")} onClick={onManage}>

@@ -9,70 +9,54 @@ import PpmSectionHeader from "./PpmSectionHeader";
 import StatusReportDialog from "./StatusReportDialog";
 import { usePpmLatestReport, usePpmRisks } from "./usePpmFinancials";
 
-interface Props {
+const GROUP_SX = { mb: 1.5, mt: 1 } as const;
+
+/** The Initiative card page's Health Summary group, drawn inside the Cost & Timeline section. */
+export function InitiativeHealthGroup({
+  initiativeId,
+  revision,
+  canManage,
+  onChanged,
+}: {
   initiativeId: string;
   revision: number;
-  /** ppm.manage with card edit: the Manage buttons exist only when true. */
+  /** ppm.manage with card edit: the Manage button exists only when true. */
   canManage?: boolean;
-  onManageRisks: () => void;
   /** A status report was saved: the caller bumps `revision`. */
   onChanged: () => void;
-}
-
-/** The Initiative card page's Health Summary and Risk Management sections. */
-export default function InitiativeHealthAndRisk({ initiativeId, revision, canManage, onManageRisks, onChanged }: Props) {
+}) {
   const { t } = useTranslation("ppm");
   const [editing, setEditing] = useState(false);
-  const { data: report, error: reportError } = usePpmLatestReport(initiativeId, revision);
-  const { data: risks, error: risksError } = usePpmRisks(initiativeId, revision);
+  const { data: report, error } = usePpmLatestReport(initiativeId, revision);
   return (
-    <>
-      <Box sx={{ mb: 2 }}>
-        {reportError ? (
-          <>
-            <PpmSectionHeader
-              title={t("healthSummary")}
-              action={
-                canManage && (
-                  <Button
-                    size="small"
-                    aria-label={t("manageSection", { section: t("healthSummary") })}
-                    onClick={() => setEditing(true)}
-                  >
-                    {t("manage")}
-                  </Button>
-                )
-              }
-            />
-            <Alert severity="error">{reportError.message || t("common:errors.generic")}</Alert>
-          </>
-        ) : (
-          <PpmHealthSummary
-            report={report}
-            costHealth={report?.cost_health}
-            onManage={canManage ? () => setEditing(true) : undefined}
+    <Box sx={GROUP_SX}>
+      {error ? (
+        <>
+          <PpmSectionHeader
+            group
+            title={t("healthSummary")}
+            action={
+              canManage && (
+                <Button
+                  size="small"
+                  aria-label={t("manageSection", { section: t("healthSummary") })}
+                  onClick={() => setEditing(true)}
+                >
+                  {t("manage")}
+                </Button>
+              )
+            }
           />
-        )}
-      </Box>
-      <Box sx={{ mb: 2 }}>
-        {risksError ? (
-          <>
-            <PpmSectionHeader
-              title={t("riskManagement")}
-              action={
-                canManage && (
-                  <Button size="small" aria-label={t("riskSummaryManage")} onClick={onManageRisks}>
-                    {t("manage")}
-                  </Button>
-                )
-              }
-            />
-            <Alert severity="error">{risksError.message || t("common:errors.generic")}</Alert>
-          </>
-        ) : (
-          <PpmRiskSummary risks={risks} onManage={canManage ? onManageRisks : undefined} />
-        )}
-      </Box>
+          <Alert severity="error">{error.message || t("common:errors.generic")}</Alert>
+        </>
+      ) : (
+        <PpmHealthSummary
+          groupHeader
+          report={report}
+          costHealth={report?.cost_health}
+          onManage={canManage ? () => setEditing(true) : undefined}
+        />
+      )}
       {editing && (
         <StatusReportDialog
           initiativeId={initiativeId}
@@ -83,6 +67,44 @@ export default function InitiativeHealthAndRisk({ initiativeId, revision, canMan
           }}
         />
       )}
-    </>
+    </Box>
+  );
+}
+
+/** The Initiative card page's Risk Management group, drawn inside the Cost & Timeline section. */
+export function InitiativeRiskGroup({
+  initiativeId,
+  revision,
+  canManage,
+  onManageRisks,
+}: {
+  initiativeId: string;
+  revision: number;
+  canManage?: boolean;
+  onManageRisks: () => void;
+}) {
+  const { t } = useTranslation("ppm");
+  const { data: risks, error } = usePpmRisks(initiativeId, revision);
+  return (
+    <Box sx={GROUP_SX}>
+      {error ? (
+        <>
+          <PpmSectionHeader
+            group
+            title={t("riskManagement")}
+            action={
+              canManage && (
+                <Button size="small" aria-label={t("riskSummaryManage")} onClick={onManageRisks}>
+                  {t("manage")}
+                </Button>
+              )
+            }
+          />
+          <Alert severity="error">{error.message || t("common:errors.generic")}</Alert>
+        </>
+      ) : (
+        <PpmRiskSummary groupHeader risks={risks} onManage={canManage ? onManageRisks : undefined} />
+      )}
+    </Box>
   );
 }

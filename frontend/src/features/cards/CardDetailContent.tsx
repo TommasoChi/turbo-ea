@@ -1,4 +1,4 @@
-import { Fragment, useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense, type ReactNode } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import Box from "@mui/material/Box";
 import MuiCard from "@mui/material/Card";
@@ -22,6 +22,7 @@ import { usePpmEnabled } from "@/hooks/usePpmEnabled";
 import { useGrcEnabled } from "@/hooks/useGrcEnabled";
 import { useCardTabActivity } from "@/hooks/useCardTabActivity";
 import { api } from "@/api/client";
+import LatestComments from "@/features/cards/sections/LatestComments";
 import { usePpmSchedule } from "@/features/ppm/usePpmFinancials";
 import {
   DescriptionSection,
@@ -371,7 +372,7 @@ export default function CardDetailContent({
     ? initiativeSummaryAnchors(customSections.filter((_, index) => !secHidden("custom:" + index)), hiddenFieldKeys)
     : undefined;
 
-  // Health Summary and Risk Management follow the Cost & Timeline section (or the first visible one holding a date field).
+  // Health Summary and Risk Management are the last groups of the Cost & Timeline section (or of the first visible one holding a date field).
   const healthAnchorIndex = customSections.findIndex((section, index) => !secHidden("custom:" + index) && !allFieldsHidden(section, hiddenFieldKeys)
     && (section.section === "Cost & Timeline" || section.fields.some((field) => INITIATIVE_DATE_FIELDS.includes(field.key))));
 
@@ -618,7 +619,7 @@ export default function CardDetailContent({
       // Skip section if all its fields are hidden for the active subtype
       if (allFieldsHidden(section, hiddenFieldKeys)) return null;
       const showHealthAndRisk = showPpmSummary && !!summaryAnchors && idx === healthAnchorIndex;
-      const attributes = (
+      return (
         <ErrorBoundary key={key} label={section.section}>
           <AttributeSection
             section={summaryAnchors ? initiativeSummaryGroups(section, t("ppm:summaryCost"), t("ppm:summaryTimeline")) : section}
@@ -659,6 +660,37 @@ export default function CardDetailContent({
                 )}
               </>
             ) : undefined}
+            widgetGroups={showHealthAndRisk ? [
+              { name: "Health Summary", node: (
+                <ErrorBoundary label="Health Summary">
+                  <Suspense fallback={null}>
+                    <InitiativeHealthGroup
+                      initiativeId={card.id}
+                      revision={scheduleRevision}
+                      canManage={canManageCard}
+                      onChanged={() => setScheduleRevision((revision) => revision + 1)}
+                    />
+                  </Suspense>
+                </ErrorBoundary>
+              ) },
+              { name: "Risk Management", node: (
+                <ErrorBoundary label="Risk Management">
+                  <Suspense fallback={null}>
+                    <InitiativeRiskGroup
+                      initiativeId={card.id}
+                      revision={scheduleRevision}
+                      canManage={canManageCard}
+                      onManageRisks={() => setManageTab({ cardId: card.id, tab: "risks" })}
+                    />
+                  </Suspense>
+                </ErrorBoundary>
+              ) },
+              ...(can("comments.view") ? [{ name: "Comments", node: (
+                <ErrorBoundary label="Comments">
+                  <LatestComments cardId={card.id} onOpen={() => setRequestedTab("comments")} />
+                </ErrorBoundary>
+              ) }] : []),
+            ] : undefined}
             onSave={saveFrom(customSectionAnchor(section.section))}
             onRelationChange={() => setRelRefresh((n) => n + 1)}
             canEdit={perms.can_edit}
@@ -672,23 +704,6 @@ export default function CardDetailContent({
             editOn={editOn(customSectionAnchor(section.section))}
           />
         </ErrorBoundary>
-      );
-      if (!showHealthAndRisk) return attributes;
-      return (
-        <Fragment key={key}>
-          {attributes}
-          <ErrorBoundary label="Health Summary and Risk Management">
-            <Suspense fallback={null}>
-              <InitiativeHealthAndRisk
-                initiativeId={card.id}
-                revision={scheduleRevision}
-                canManage={canManageCard}
-                onManageRisks={() => setManageTab({ cardId: card.id, tab: "risks" })}
-                onChanged={() => setScheduleRevision((revision) => revision + 1)}
-              />
-            </Suspense>
-          </ErrorBoundary>
-        </Fragment>
       );
     }
     return null;
@@ -997,7 +1012,8 @@ const InitiativeFinancialSummary = lazy(() => import("@/features/ppm/InitiativeF
 const InitiativeCompletion = lazy(() => import("@/features/ppm/InitiativeCompletion"));
 const PpmInitiativeTimeline = lazy(() => import("@/features/ppm/PpmInitiativeTimeline"));
 
-const InitiativeHealthAndRisk = lazy(() => import("@/features/ppm/InitiativeHealthAndRisk"));
+const InitiativeHealthGroup = lazy(() => import("@/features/ppm/InitiativeHealthAndRisk").then((m) => ({ default: m.InitiativeHealthGroup })));
+const InitiativeRiskGroup = lazy(() => import("@/features/ppm/InitiativeHealthAndRisk").then((m) => ({ default: m.InitiativeRiskGroup })));
 const PpmManageDialog = lazy(() => import("@/features/ppm/PpmManageDialog"));
 
 function InitiativeTimelineSummary({ card, revision }: { card: Card; revision: number }) {

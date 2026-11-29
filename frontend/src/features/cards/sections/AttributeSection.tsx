@@ -87,6 +87,7 @@ function AttributeSection({
   renderGroupAction,
   groupLayout,
   renderGroupAside,
+  widgetGroups,
 }: {
   section: SectionDef & { defaultExpanded?: boolean; columns?: 1 | 2 };
   card: Card;
@@ -109,6 +110,12 @@ function AttributeSection({
   groupLayout?: (fieldKeys: string[]) => "sideBySide" | undefined;
   /** Read mode: a non-null node sits to the right of the group's fields. */
   renderGroupAside?: (fieldKeys: string[]) => ReactNode;
+  /**
+   * Read mode: widgets drawn as groups. Each sits where the section's `groups`
+   * list names it (case and surrounding spaces ignored), else after the field
+   * groups, in the order given.
+   */
+  widgetGroups?: { name: string; node: ReactNode }[];
 }) {
   const { t } = useTranslation(["cards", "common", "validation"]);
   const { fmt, symbol } = useCurrency();
@@ -269,7 +276,10 @@ function AttributeSection({
   const is2Col = section.columns === 2;
 
   // Build ordered column items: each item is either a group or a standalone field
-  type ColumnItem = { kind: "field"; field: FieldDef } | { kind: "group"; name: string; fields: FieldDef[] };
+  type ColumnItem =
+    | { kind: "field"; field: FieldDef }
+    | { kind: "group"; name: string; fields: FieldDef[] }
+    | { kind: "widget"; name: string; node: ReactNode };
 
   const buildColumnItems = (colNum: 0 | 1): ColumnItem[] => {
     const items: ColumnItem[] = [];
@@ -290,7 +300,19 @@ function AttributeSection({
     return items;
   };
 
-  const col0Items = buildColumnItems(0);
+  const groupRank = (name: string) => (section.groups ?? []).findIndex((g) => g.trim().toLowerCase() === name.trim().toLowerCase());
+  const withWidgets = (items: ColumnItem[]) => {
+    const placed = [...items];
+    const widgets = (widgetGroups ?? []).map((w, order) => ({ ...w, order, rank: groupRank(w.name) }));
+    widgets.sort((a, b) => (a.rank < 0 ? 1 : 0) - (b.rank < 0 ? 1 : 0) || (a.rank < 0 ? a.order - b.order : a.rank - b.rank));
+    for (const { name, node, rank } of widgets) {
+      const at = rank < 0 ? -1 : placed.findIndex((item) => item.kind !== "field" && groupRank(item.name) > rank);
+      placed.splice(at < 0 ? placed.length : at, 0, { kind: "widget", name, node });
+    }
+    return placed;
+  };
+  // shortcut: in a two-column section the widgets follow both columns, full width; upgrade if a two-column section needs one between groups.
+  const col0Items = is2Col ? buildColumnItems(0) : withWidgets(buildColumnItems(0));
   const col1Items = is2Col ? buildColumnItems(1) : [];
 
   const [expanded, setExpanded] = useSyncedExpanded(
@@ -416,6 +438,9 @@ function AttributeSection({
   const renderColumnItems = (items: ColumnItem[], isEdit: boolean) => (
     <>
       {items.map((item, i) => {
+        if (item.kind === "widget") {
+          return isEdit ? null : <Box key={`widget-${item.name}`}>{item.node}</Box>;
+        }
         if (item.kind === "group") {
           const keys = item.fields.map((field) => field.key);
           const sideBySide = !isEdit && groupLayout?.(keys) === "sideBySide";
@@ -561,6 +586,7 @@ function AttributeSection({
         ) : (
           <Box sx={{ containerType: "inline-size" }}>
             {renderSectionBody(false)}
+            {is2Col && widgetGroups?.map((w) => <Box key={`widget-${w.name}`}>{w.node}</Box>)}
           </Box>
         )}
       </AccordionDetails>

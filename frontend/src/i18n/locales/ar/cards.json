@@ -300,6 +300,7 @@
   "comments.placeholder": "اكتب تعليقًا...",
   "comments.post": "نشر",
   "comments.empty": "لا توجد تعليقات بعد.",
+  "comments.viewAll": "عرض الكل",
   "todos.add": "إضافة مهمة",
   "todos.empty": "لا توجد مهام بعد.",
   "todos.assignTo": "إسناد إلى",

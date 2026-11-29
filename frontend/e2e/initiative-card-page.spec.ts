@@ -1,7 +1,8 @@
 /**
  * The Initiative card page (`/cards/<id>`): the Cost & Timeline section with
  * Timeline before Cost, the Completion ring beside the dates and one Total
- * bar, then the Health Summary and Risk Management sections.
+ * bar, and the Health Summary, Risk Management and latest Comments groups
+ * inside that same section.
  *
  * Read-only tests share one throwaway Initiative made in `beforeAll`; a test
  * that writes makes its own and deletes it. Needs an isolated demo stack
@@ -86,14 +87,75 @@ test("puts the Timeline group before the Cost group", async ({ page }) => {
   expect(await precedes(timeline, cost)).toBe(true);
 });
 
-test("lays the sections out as Cost & Timeline, Health Summary, then Risk Management", async ({ page }) => {
+test("lays Health Summary, Risk Management and Comments out inside the Cost & Timeline section, in that order", async ({ page, request }) => {
+  const scratch = new Scratch(request);
+  try {
+    const own = await scratch.initiative("Groups order");
+    const section = await openCard(page, own.id);
+    const names = [t("ppm:healthSummary"), t("ppm:riskManagement"), t("cards:tabs.comments")];
+    const regions = names.map((name) => section.getByRole("region", { name, exact: true }));
+    for (const region of regions) await expect(region).toBeVisible();
+    expect(await precedes(regions[0], regions[1])).toBe(true);
+    expect(await precedes(regions[1], regions[2])).toBe(true);
+    expect(await precedes(groupHeading(section, t("ppm:summaryCost")), regions[0])).toBe(true);
+  } finally {
+    await scratch.dispose();
+  }
+});
+
+test("hides the Health, Risk and Comments groups while the section is edited", async ({ page }) => {
   const section = await openCard(page, shared.id);
-  const health = page.getByText(t("ppm:healthSummary"), { exact: true });
-  const risks = page.getByText(t("ppm:riskManagement"), { exact: true });
-  await expect(health).toBeVisible();
-  await expect(risks).toBeVisible();
-  expect(await precedes(section, health)).toBe(true);
-  expect(await precedes(health, risks)).toBe(true);
+  await expect(section.getByRole("region", { name: t("ppm:healthSummary"), exact: true })).toBeVisible();
+  await section.getByRole("button", { name: "edit", exact: true }).click();
+  await expect(section.getByRole("button", { name: t("common:actions.save") })).toBeVisible();
+  for (const name of [t("ppm:healthSummary"), t("ppm:riskManagement"), t("cards:tabs.comments")]) {
+    await expect(section.getByRole("region", { name, exact: true })).toHaveCount(0);
+  }
+  await section.getByRole("button", { name: t("common:actions.cancel") }).click();
+  await expect(section.getByRole("region", { name: t("ppm:healthSummary"), exact: true })).toBeVisible();
+});
+
+test("shows the two latest comments and opens the Comments tab from View all", async ({ page, request }) => {
+  const scratch = new Scratch(request);
+  try {
+    const own = await scratch.initiative("Comments group");
+    const empty = await openCard(page, own.id);
+    const group = empty.getByRole("region", { name: t("cards:tabs.comments"), exact: true });
+    await expect(group.getByText(t("cards:comments.empty"))).toBeVisible();
+    for (const content of ["First comment E2E", "Second comment E2E", "Third comment E2E"]) {
+      const res = await request.post(`/api/v1/cards/${own.id}/comments`, { data: { content } });
+      expect(res.ok(), await res.text()).toBeTruthy();
+    }
+    await page.reload();
+    const section = await openCard(page, own.id);
+    const comments = section.getByRole("region", { name: t("cards:tabs.comments"), exact: true });
+    await expect(comments.getByText("Third comment E2E")).toBeVisible();
+    await expect(comments.getByText("Second comment E2E")).toBeVisible();
+    await expect(comments.getByText("First comment E2E")).toHaveCount(0);
+    await comments.getByRole("button", { name: t("cards:comments.viewAll") }).click();
+    await expect(page.getByRole("tab", { name: new RegExp(t("cards:tabs.comments")), selected: true })).toBeVisible();
+    await expect(page.getByText("First comment E2E")).toBeVisible();
+  } finally {
+    await scratch.dispose();
+  }
+});
+
+test("shows the Comments group to a viewer, who holds comments.view", async ({ browser, request }) => {
+  const scratch = new Scratch(request);
+  try {
+    const reader = await scratch.user("viewer");
+    const context = await contextAs(browser, reader);
+    try {
+      const page = await context.newPage();
+      await gotoApp(page, `/cards/${shared.id}`);
+      await expect(page.getByText(t("ppm:healthSummary"), { exact: true })).toBeVisible();
+      await expect(page.getByRole("region", { name: t("cards:tabs.comments"), exact: true })).toBeVisible();
+    } finally {
+      await context.close();
+    }
+  } finally {
+    await scratch.dispose();
+  }
 });
 
 test("shows the Completion ring beside the dates of an Initiative with work packages", async ({ page, demo, request }) => {
@@ -108,6 +170,11 @@ test("shows the Completion ring beside the dates of an Initiative with work pack
   const ring = aside.getByRole("progressbar");
   await expect(ring).toHaveAttribute("aria-valuenow", String(Math.round(completion.completion)));
   await expect(aside).toContainText(`${Math.round(completion.completion)}%`);
+  // The label sits above the ring, both centred on one axis.
+  const labelBox = (await aside.getByText(t("ppm:completion"), { exact: true }).boundingBox())!;
+  const ringBox = (await ring.boundingBox())!;
+  expect(labelBox.y + labelBox.height).toBeLessThanOrEqual(ringBox.y + 1);
+  expect(Math.abs(labelBox.x + labelBox.width / 2 - (ringBox.x + ringBox.width / 2))).toBeLessThan(4);
   // The aside shares a row with the date fields, not a row of its own.
   const timeline = groupHeading(section, t("ppm:summaryTimeline"));
   const asideBox = (await aside.boundingBox())!;

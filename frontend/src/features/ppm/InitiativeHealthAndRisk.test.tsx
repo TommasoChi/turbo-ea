@@ -13,13 +13,17 @@ vi.mock("./StatusReportDialog", () => ({
 }));
 
 import { mockApi } from "@/test/apiMock";
-import InitiativeHealthAndRisk from "./InitiativeHealthAndRisk";
+import { InitiativeHealthGroup, InitiativeRiskGroup } from "./InitiativeHealthAndRisk";
 
 const BASE = "/ppm/initiatives/i1";
 
-function renderIt(props: Partial<React.ComponentProps<typeof InitiativeHealthAndRisk>> = {}) {
+function renderIt(props: { canManage?: boolean; onManageRisks?: () => void; onChanged?: () => void } = {}) {
+  const { onManageRisks = () => {}, onChanged = () => {}, canManage } = props;
   return render(
-    <InitiativeHealthAndRisk initiativeId="i1" revision={0} onManageRisks={() => {}} onChanged={() => {}} {...props} />,
+    <>
+      <InitiativeHealthGroup initiativeId="i1" revision={0} canManage={canManage} onChanged={onChanged} />
+      <InitiativeRiskGroup initiativeId="i1" revision={0} canManage={canManage} onManageRisks={onManageRisks} />
+    </>,
   );
 }
 
@@ -32,6 +36,20 @@ beforeEach(() => {
 });
 
 describe("InitiativeHealthAndRisk", () => {
+  it("each group stands alone: the health group reads no risks and the risk group no reports", async () => {
+    render(<InitiativeHealthGroup initiativeId="i1" revision={0} onChanged={() => {}} />);
+    expect(await screen.findByText("Latest words")).toBeInTheDocument();
+    expect(screen.queryByText("Risk Management")).not.toBeInTheDocument();
+    expect(mockApi.calls.some((c) => c.path.endsWith("/risks"))).toBe(false);
+  });
+
+  it("the risk group reads no status reports", async () => {
+    render(<InitiativeRiskGroup initiativeId="i1" revision={0} onManageRisks={() => {}} />);
+    expect(await screen.findByText("No risks yet")).toBeInTheDocument();
+    expect(screen.queryByText("Health Summary")).not.toBeInTheDocument();
+    expect(mockApi.calls.some((c) => c.path.endsWith("/reports"))).toBe(false);
+  });
+
   it("shows the latest report in Health Summary and the risks in Risk Management", async () => {
     renderIt({ canManage: true });
     expect(await screen.findByText("Latest words")).toBeInTheDocument();
@@ -124,7 +142,12 @@ describe("InitiativeHealthAndRisk", () => {
     await screen.findByText("Latest words");
     const reads = () => mockApi.calls.filter((c) => c.method === "get").length;
     const before = reads();
-    view.rerender(<InitiativeHealthAndRisk initiativeId="i1" revision={1} onManageRisks={() => {}} onChanged={() => {}} />);
+    view.rerender(
+      <>
+        <InitiativeHealthGroup initiativeId="i1" revision={1} onChanged={() => {}} />
+        <InitiativeRiskGroup initiativeId="i1" revision={1} onManageRisks={() => {}} />
+      </>,
+    );
     await waitFor(() => expect(reads()).toBe(before + 2));
   });
 });

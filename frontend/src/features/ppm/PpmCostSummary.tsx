@@ -20,6 +20,7 @@ import { useTheme } from "@mui/material/styles";
 import { useTranslation } from "react-i18next";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import MetricCard from "@/features/reports/MetricCard";
+import { usePpmFinancialAmount } from "./usePpmFinancials";
 import { useCurrency } from "@/hooks/useCurrency";
 import DerivedValue from "./DerivedValue";
 import type { FinancialTotals } from "./derivedFinancials";
@@ -33,7 +34,6 @@ import {
   type CostSummary,
   type Tone,
 } from "./costSummary";
-import { usePpmFinancialAmount } from "./usePpmFinancials";
 
 interface Props {
   totals: FinancialTotals;
@@ -105,7 +105,6 @@ export default function PpmCostSummary({
   const { t, i18n } = useTranslation("ppm");
   const theme = useTheme();
   const { fmt, currency } = useCurrency();
-  const exact = usePpmFinancialAmount();
   const [popover, setPopover] = useState<{ el: HTMLElement; kind: "budget" | EvKind } | null>(null);
 
   const summary = costSummary(totals, invoiced ?? 0);
@@ -114,6 +113,13 @@ export default function PpmCostSummary({
   const decimal = new Intl.NumberFormat(i18n.language, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
+  });
+  const oneDecimal = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 });
+  const exampleAmount = new Intl.NumberFormat(i18n.language, {
+    style: "currency",
+    currency,
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 1,
   });
 
   const ev = earnedValue({
@@ -176,15 +182,15 @@ export default function PpmCostSummary({
     ev.ev == null || ev.cpi == null
       ? null
       : {
-          ev: exact(ev.ev),
+          ev: exampleAmount.format(ev.ev),
           completion: pct(completion?.completion ?? 0),
-          budget: exact(totals.budget.total),
-          cpi: decimal.format(ev.cpi),
-          eac: ev.eac == null ? notAvailable : exact(ev.eac),
+          budget: exampleAmount.format(totals.budget.total),
+          cpi: oneDecimal.format(ev.cpi),
+          eac: ev.eac == null ? notAvailable : exampleAmount.format(ev.eac),
         };
   const example = exampleValues ? t("evExample", exampleValues) : t("evNoExample");
   const vacExample = exampleValues
-    ? t("vacExample", { ...exampleValues, vac: ev.vac == null ? notAvailable : exact(ev.vac) })
+    ? t("vacExample", { ...exampleValues, vac: ev.vac == null ? notAvailable : exampleAmount.format(ev.vac) })
     : t("evNoExample");
   const help: Record<EvKind, string> = {
     cpi: t("cpiHelp", { example }),
