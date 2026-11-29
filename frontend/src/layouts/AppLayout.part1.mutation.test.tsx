@@ -368,7 +368,6 @@ describe("AppLayout — the bar follows the module flags and ROUTE_PERMISSIONS",
     await user.click(screen.getByRole("button", { name: /reports/i }));
     await screen.findAllByRole("menuitem");
     const hrefs = menuHrefs();
-    expect(hrefs).not.toContain("/reports/build-cost");
     expect(hrefs).toEqual(CORE_REPORTS.filter((h) => h !== "/reports/build-cost").concat("/reports/saved"));
   });
 

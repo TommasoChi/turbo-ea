@@ -249,13 +249,11 @@ export default function AppLayout({ children, user, onLogout }: Props) {
       return true;
     };
 
-    // When PPM is disabled, EA Delivery has no parent tab to live under. It
-    // shows instead as the "EA Governance" sub-tab of GRC's Governance tab
-    // (GovernanceTab.tsx), after Decisions — IT Governance itself stays the
-    // plain link to /grc it always was, never a dropdown. If GRC is not on
-    // screen for this user — off, or they lack its permission — there is no
-    // GRC page to hold that sub-tab, so EA Delivery falls back to a top-level
-    // item in PPM's old slot (between BPM and Diagrams) and stays reachable.
+    // EA Delivery is never a PPM tab. It lives under GRC's Governance tab
+    // (GovernanceTab.tsx) and at /reports/ea-delivery. When PPM is off and GRC
+    // is not on screen for this user (off, or they lack its permission), it
+    // is promoted to a top-level item in PPM's old slot (between BPM and
+    // Diagrams) so it stays reachable.
     if (!ppmEnabled) {
       const grcHost = items.find((i) => i.labelKey === "grc");
       if (!grcHost || !hasNavPerm(grcHost)) {
