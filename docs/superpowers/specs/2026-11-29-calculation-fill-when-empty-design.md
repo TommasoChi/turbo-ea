@@ -95,8 +95,8 @@ this:
 
 - the target counts as **empty** when the key is absent, `None`, `""` or `[]`;
 - target **not empty** → the formula is not evaluated, nothing is written, success;
-- result `None` → nothing is written (a fill rule never removes a value; an ordinary
-  calculation still removes the field on `None`);
+- result `None`, `""` or `[]` → nothing is written (a fill rule never removes a value and never
+  writes an empty one; an ordinary calculation still removes the field on `None`);
 - target `single_select` → written only when the result is an option key of that field;
   `multiple_select` → only when every element is. Otherwise nothing is written, success.
   `apply_calculation` has no database access, so the target field definition is loaded once
@@ -133,10 +133,13 @@ ordinary one owns it. `useCalculatedFields` needs no change.
 
 | Path | Fill rules | History |
 |---|---|---|
-| Card save and every other write that runs calculations | yes | the save's event includes the filled fields (below) |
-| Admin **Run** (`run_calculations_for_type`) | yes | one event per card a fill changed |
+| Card create (one by one and bulk create, i.e. the Excel import's new rows and MCP) and card save — including survey answers, the extension bridge and catalogue imports, which save through the same service | yes | the create/save event carries the filled fields (below) |
+| Admin **Run** | yes | one event per card a fill changed |
 | **Nightly** pass (new) | yes | one event per card a fill changed |
-| **Workspace import** (`_finalize_cards`) | **no** | — |
+| Relation, PPM, TurboLens and bulk-edit writes; **workspace import** | **no** — they publish no `attributes` event, so a fill there would leave no trace; the nightly pass catches up | — |
+
+(Narrowed during planning, 2026-11-29: the first draft said "every other write that runs
+calculations".)
 
 - **Event shape** (all paths): `changes = {"attributes": {"old": <whole attributes dict before>,
   "new": <whole attributes dict after>}}`, per `.claude/rules/db-sessions-events-audit.md`; the
