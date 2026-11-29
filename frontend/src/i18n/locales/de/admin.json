@@ -465,6 +465,7 @@
   "metamodel.fieldEditor.optionUsedByCards": "\"{{label}}\" wird von {{count}} Karte(n) verwendet. Deren Wert wird beim Speichern gelöscht.",
   "metamodel.fieldEditor.optionSafeToRemove": "Keine Karten verwenden \"{{label}}\". Kann sicher entfernt werden.",
   "metamodel.stakeholderPanel.title": "Stakeholder-Rollen",
+  "metamodel.stakeholderPanel.required": "Erforderlich",
   "metamodel.permissionsPanel.title": "Berechtigungen",
   "metamodel.permissionsPanel.description": "Erlauben oder verweigern Sie, was jede Rolle bei Karten dieses Typs sehen und tun darf. Eine Rolle erbt ihre übliche Berechtigung, sofern Sie sie hier nicht überschreiben.",
   "metamodel.permissionsPanel.viewNote": "Wird „Anzeigen“ verweigert, sind die Karten dieses Typs für die Rolle überall ausgeblendet – in Listen, Suche, Berichten, Beziehungen und verknüpften Karten – und alle anderen Aktionen darauf sind ebenfalls verweigert. Einzelne Karten, bei denen jemand eine Stakeholder-Rolle innehat, bleiben für diese Person sichtbar.",

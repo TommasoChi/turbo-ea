@@ -497,6 +497,7 @@
   "metamodel.fieldEditor.optionUsedByCards": "«{{label}}» مُستخدم بواسطة {{count}} بطاقة. سيتم مسح قيمتها عند الحفظ.",
   "metamodel.fieldEditor.optionSafeToRemove": "لا توجد بطاقات تستخدم «{{label}}». يمكن إزالته بأمان.",
   "metamodel.stakeholderPanel.title": "أدوار أصحاب المصلحة",
+  "metamodel.stakeholderPanel.required": "مطلوب",
   "metamodel.permissionsPanel.title": "الأذونات",
   "metamodel.permissionsPanel.description": "اسمح أو امنع ما يمكن لكل دور رؤيته وفعله ببطاقات هذا النوع. يرث الدور إذنه المعتاد ما لم تتجاوزه هنا.",
   "metamodel.permissionsPanel.viewNote": "منع «العرض» يخفي بطاقات هذا النوع عن الدور في كل مكان — القوائم والبحث والتقارير والعلاقات والبطاقات المرتبطة — ويمنع كل الإجراءات الأخرى عليها. يظل كل شخص يرى البطاقات المحددة التي يشغل فيها دور صاحب مصلحة.",

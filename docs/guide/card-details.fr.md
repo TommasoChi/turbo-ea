@@ -144,7 +144,6 @@ Le champ **Coût annuel total** (`costTotalAnnual`) de la fiche est dérivé des
 
 La section **Licences** enregistre, année par année, combien de licences la fiche a sous contrat et combien sont réellement utilisées. Elle se place à côté des Coûts et possède la même ligne verte **Time Travel** sur six ans : les quatre années précédant l'exercice courant, l'exercice courant et le **Forecast**. Tout ce que contient la section concerne l'exercice sélectionné.
 
-
 Une fiche a les **paires** *Indicateur : Type* (par exemple *Utilisateurs : Admin* ou *Installations : Prod*) qui ont été ajoutées à l'exercice sélectionné. Il n'y a aucun réglage à cocher au niveau de la fiche : une paire existe dans une année dès que vous l'ajoutez.
 
 ![Section Licences](../assets/img/en/104_card_licensing.png)
@@ -248,13 +247,17 @@ Les parties prenantes sont des personnes ayant un **rôle** spécifique sur cett
 
 Les affectations de parties prenantes affectent les **permissions** : les permissions effectives d'un utilisateur sur une fiche sont la combinaison de son rôle au niveau de l'application et de tous les rôles de parties prenantes qu'il détient sur cette fiche.
 
+### Rôles obligatoires et remplacement
+
+Dans **Créer une fiche**, choisissez une personne admissible pour chaque rôle obligatoire du type. Si **IT Project Manager** est obligatoire pour une Initiative, la personne qui crée la fiche est proposée. Vous pouvez en choisir une autre. La première affectation s'applique uniquement à la nouvelle fiche; les modifications ultérieures suivent les permissions habituelles.
+
+Dans **Parties prenantes**, remplacez le titulaire d'un rôle obligatoire par un autre utilisateur actif. Le dernier titulaire admissible peut être remplacé en une opération et ne peut être retiré sans remplaçant. Le détail de qualité nomme les rôles manquants et tient compte des comptes inactifs ou expirés. Les scores d'inventaire et de rapport sont mis à jour au prochain cycle horaire réussi après expiration.
+
 Lorsque les [cônes de visibilité](../admin/metamodel.md#visibility-cones) sont activés, les responsables reçoivent aussi les permissions sur les fiches issues des affectations de parties prenantes des personnes sous leur poste dans la hiérarchie Organization. L’onglet **Parties prenantes** présente les rôles hérités en lecture seule. Si la source est visible, il affiche le chemin du poste et son titulaire. **Mes fiches**, l’activité personnelle et les notifications restent liés aux affectations directes.
 
 Une permission de consultation héritée peut ouvrir une fiche dont le type refuse la consultation. Pour utiliser une permission de modification héritée, le responsable doit aussi pouvoir voir la fiche. Les permissions de coûts, de licences et les permissions distinctes des modules continuent de s’appliquer.
 
-Seul Admin peut modifier les fiches Organization et leurs affectations de parties prenantes. Lors de la création d’un poste Organization, Admin peut choisir un **Responsable** ou laisser le poste vacant pour l’attribuer plus tard. Les autres utilisateurs disposant d’un accès en lecture peuvent consulter la fiche et ses affectations.
-
-
+Seul Admin peut modifier les fiches Organization et leurs affectations. La création demande un **Responsible** lorsque ce rôle est obligatoire. Admin peut laisser un poste vacant par API ou si le rôle est facultatif. Les rôles de poste Organization sont exemptés de la protection du dernier titulaire. Les autres utilisateurs autorisés peuvent consulter la fiche et ses affectations.
 
 Lorsqu'une **couleur** est définie pour un rôle dans le métamodèle, son groupe en est marqué, ce qui permet de distinguer un propriétaire d'un observateur d'un coup d'œil.
 

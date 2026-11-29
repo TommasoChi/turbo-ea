@@ -465,6 +465,7 @@
   "metamodel.fieldEditor.optionUsedByCards": "\"{{label}}\" é usada por {{count}} ficha(s). O valor delas será limpo ao salvar.",
   "metamodel.fieldEditor.optionSafeToRemove": "Nenhuma ficha usa \"{{label}}\". Seguro para remover.",
   "metamodel.stakeholderPanel.title": "Papéis de partes interessadas",
+  "metamodel.stakeholderPanel.required": "Obrigatório",
   "metamodel.permissionsPanel.title": "Permissões",
   "metamodel.permissionsPanel.description": "Permita ou negue o que cada papel pode ver e fazer com os cartões deste tipo. Um papel herda a sua permissão habitual, a menos que a substitua aqui.",
   "metamodel.permissionsPanel.viewNote": "Negar «Ver» oculta os cartões deste tipo ao papel em todo o lado — listas, pesquisa, relatórios, relações e cartões ligados — e nega todas as outras ações sobre eles. Cada pessoa continua a ver os cartões específicos em que tem um papel de parte interessada.",

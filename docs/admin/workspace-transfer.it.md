@@ -21,6 +21,8 @@ L'esportazione cattura il workspace completo come bundle `.zip` contenente una c
 
 La sezione **Diagrammi** include anche il disegno salvato di **Relazioni tra oggetti di business**. L’importazione conserva le posizioni dei nodi quando le card e le relazioni ricevono nuovi ID nell’istanza di destinazione. Le bozze restano nel browser di chi modifica il disegno. Le rimozioni dall’inventario accodate restano nella sessione di modifica originale.
 
+Il foglio **StakeholderRoles** contiene l'impostazione **Obbligatorio** in `is_required`. Un bundle precedente senza la colonna conserva l'impostazione del ruolo corrispondente nella destinazione. Un nuovo ruolo importato da tale bundle è facoltativo. L'importazione può lasciare ruoli obbligatori vuoti, che compariranno nel dettaglio della qualità.
+
 ## Cosa non è mai incluso
 
 Per ragioni di sicurezza, **i segreti non vengono mai esportati**:

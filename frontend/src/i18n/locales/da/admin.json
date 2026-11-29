@@ -465,6 +465,7 @@
   "metamodel.fieldEditor.optionUsedByCards": "«{{label}}» bruges af {{count}} kort. Deres værdi ryddes ved lagring.",
   "metamodel.fieldEditor.optionSafeToRemove": "Ingen kort bruger «{{label}}». Sikker at fjerne.",
   "metamodel.stakeholderPanel.title": "Interessentroller",
+  "metamodel.stakeholderPanel.required": "Påkrævet",
   "metamodel.permissionsPanel.title": "Tilladelser",
   "metamodel.permissionsPanel.description": "Tillad eller nægt, hvad hver rolle må se og gøre med kort af denne type. En rolle arver sin sædvanlige tilladelse, medmindre du tilsidesætter den her.",
   "metamodel.permissionsPanel.viewNote": "Nægtes »Vis«, skjules kort af denne type for rollen overalt — lister, søgning, rapporter, relationer og tilknyttede kort — og alle andre handlinger på dem nægtes også. Den enkelte ser stadig de kort, hvor vedkommende har en interessentrolle.",

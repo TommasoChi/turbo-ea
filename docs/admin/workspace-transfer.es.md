@@ -21,6 +21,8 @@ La exportación captura el workspace completo como un paquete `.zip` que contien
 
 La sección **Diagramas** también incluye el dibujo guardado de **Relaciones entre objetos de negocio**. La importación conserva las posiciones de los nodos cuando las fichas y las relaciones reciben nuevos identificadores en el destino. Los borradores se quedan en el navegador donde se editaron. Las eliminaciones pendientes del inventario se quedan en la sesión de edición original.
 
+La hoja **StakeholderRoles** incluye el ajuste **Obligatorio** en `is_required`. Un paquete antiguo sin la columna conserva el ajuste del rol coincidente en destino. Un rol nuevo importado así es opcional. La importación puede dejar roles obligatorios vacíos, que aparecen en el detalle de calidad.
+
 ## Qué nunca se incluye
 
 Por seguridad, **los secretos nunca se exportan**:

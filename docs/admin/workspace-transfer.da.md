@@ -21,6 +21,8 @@ Eksporten fanger hele arbejdsområdet som et `.zip`-bundt, der indeholder én Ex
 
 Afsnittet **Diagrammer** indeholder også det gemte diagram **Forretningsobjekters relationer**. Importen bevarer knudernes placeringer, når kort og relationer får nye id'er på målinstansen. Kladder bliver i editorens browser, og fjernelser fra lageret, der står i kø, bliver i den oprindelige redigeringssession.
 
+Arket **StakeholderRoles** indeholder indstillingen **Påkrævet** i `is_required`. En ældre pakke uden kolonnen bevarer indstillingen for en tilsvarende rolle på målet. En ny importeret rolle er valgfri. Kortimport kan efterlade påkrævede roller tomme, og kvalitetsoversigten viser manglerne.
+
 ## Hvad er aldrig inkluderet
 
 Af sikkerhedshensyn **eksporteres hemmeligheder aldrig**:

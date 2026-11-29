@@ -6793,7 +6793,107 @@ for _type_key, _role_key, _label, _description in (
     _type_seed = next(t for t in TYPES if t["key"] == _type_key)
     _type_seed["stakeholder_roles"] = [
         *_type_seed.get("stakeholder_roles", _DEFAULT_ROLES),
-        {"key": _role_key, "label": _label, "description": _description},
+        {
+            "key": _role_key,
+            "label": _label,
+            "description": _description,
+            "translations": {
+                "label": {
+                    "de": {
+                        "businessSponsor": "Business-Sponsor",
+                        "technicalComponentOwner": "Technischer Komponentenverantwortlicher",
+                        "processDesign": "Prozessgestaltung",
+                    }[_role_key],
+                    "fr": {
+                        "businessSponsor": "Commanditaire métier",
+                        "technicalComponentOwner": "Responsable technique du composant",
+                        "processDesign": "Conception du processus",
+                    }[_role_key],
+                    "es": {
+                        "businessSponsor": "Patrocinador de negocio",
+                        "technicalComponentOwner": "Responsable técnico del componente",
+                        "processDesign": "Diseño de procesos",
+                    }[_role_key],
+                    "it": {
+                        "businessSponsor": "Sponsor di business",
+                        "technicalComponentOwner": "Responsabile tecnico del componente",
+                        "processDesign": "Progettazione del processo",
+                    }[_role_key],
+                    "pt": {
+                        "businessSponsor": "Patrocinador de negócio",
+                        "technicalComponentOwner": "Responsável técnico do componente",
+                        "processDesign": "Conceção do processo",
+                    }[_role_key],
+                    "zh": {
+                        "businessSponsor": "业务赞助人",
+                        "technicalComponentOwner": "组件技术负责人",
+                        "processDesign": "流程设计",
+                    }[_role_key],
+                    "ru": {
+                        "businessSponsor": "Бизнес-спонсор",
+                        "technicalComponentOwner": "Технический владелец компонента",
+                        "processDesign": "Проектирование процесса",
+                    }[_role_key],
+                    "da": {
+                        "businessSponsor": "Forretningssponsor",
+                        "technicalComponentOwner": "Teknisk komponentansvarlig",
+                        "processDesign": "Procesdesign",
+                    }[_role_key],
+                    "ar": {
+                        "businessSponsor": "راعي الأعمال",
+                        "technicalComponentOwner": "المالك التقني للمكوّن",
+                        "processDesign": "تصميم العملية",
+                    }[_role_key],
+                },
+                "description": {
+                    "de": {
+                        "businessSponsor": "Verantwortet die Geschäftsergebnisse der Initiative und prüft ihren finanziellen Kontext.",
+                        "technicalComponentOwner": "Verantwortet den technischen Entwurf, den Betrieb und Änderungen der Komponente.",
+                        "processDesign": "Pflegt Prozessgestaltung, Dokumentation, Schnittstellen und Verbesserungsvorschläge.",
+                    }[_role_key],
+                    "fr": {
+                        "businessSponsor": "Soutient les résultats métier de l’initiative et examine son contexte financier.",
+                        "technicalComponentOwner": "Assume la responsabilité de la conception technique, de l’exploitation et des modifications du composant.",
+                        "processDesign": "Tient à jour la conception, la documentation, les interfaces et les propositions d’amélioration du processus.",
+                    }[_role_key],
+                    "es": {
+                        "businessSponsor": "Patrocina los resultados de negocio de la iniciativa y revisa su contexto financiero.",
+                        "technicalComponentOwner": "Es responsable del diseño técnico, el funcionamiento y los cambios del componente.",
+                        "processDesign": "Mantiene el diseño, la documentación, las interfaces y las propuestas de mejora del proceso.",
+                    }[_role_key],
+                    "it": {
+                        "businessSponsor": "Sostiene i risultati di business dell’iniziativa e ne esamina il contesto finanziario.",
+                        "technicalComponentOwner": "Risponde della progettazione tecnica, delle operazioni e delle modifiche del componente.",
+                        "processDesign": "Mantiene la progettazione, la documentazione, le interfacce e le proposte di miglioramento del processo.",
+                    }[_role_key],
+                    "pt": {
+                        "businessSponsor": "Patrocina os resultados de negócio da iniciativa e analisa o seu contexto financeiro.",
+                        "technicalComponentOwner": "Responde pela conceção técnica, operação e alterações do componente.",
+                        "processDesign": "Mantém a conceção, documentação, interfaces e propostas de melhoria do processo.",
+                    }[_role_key],
+                    "zh": {
+                        "businessSponsor": "支持该计划的业务成果并审查其财务背景。",
+                        "technicalComponentOwner": "负责组件的技术设计、运行和变更。",
+                        "processDesign": "维护流程设计、文档、接口和改进建议。",
+                    }[_role_key],
+                    "ru": {
+                        "businessSponsor": "Поддерживает бизнес-результаты инициативы и анализирует её финансовый контекст.",
+                        "technicalComponentOwner": "Отвечает за техническое проектирование, эксплуатацию и изменения компонента.",
+                        "processDesign": "Поддерживает проект процесса, документацию, интерфейсы и предложения по улучшению.",
+                    }[_role_key],
+                    "da": {
+                        "businessSponsor": "Støtter initiativets forretningsresultater og gennemgår dets økonomiske rammer.",
+                        "technicalComponentOwner": "Er ansvarlig for komponentens tekniske design, drift og ændringer.",
+                        "processDesign": "Vedligeholder procesdesign, dokumentation, grænseflader og forbedringsforslag.",
+                    }[_role_key],
+                    "ar": {
+                        "businessSponsor": "يرعى نتائج المبادرة للأعمال ويراجع سياقها المالي.",
+                        "technicalComponentOwner": "يتولى مسؤولية التصميم التقني للمكوّن وتشغيله وتعديلاته.",
+                        "processDesign": "يحافظ على تصميم العملية وتوثيقها وواجهاتها ومقترحات تحسينها.",
+                    }[_role_key],
+                },
+            },
+        },
     ]
 
 

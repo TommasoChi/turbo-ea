@@ -21,6 +21,8 @@ L'export capture le workspace complet dans un bundle `.zip` contenant un classeu
 
 La section **Diagrammes** inclut aussi le dessin enregistré des **Relations entre objets métier**. L’import conserve la position des nœuds lorsque les fiches et les relations reçoivent de nouveaux identifiants sur la cible. Les brouillons restent dans le navigateur où ils ont été modifiés. Les suppressions de l’inventaire en attente restent dans la session de modification d’origine.
 
+La feuille **StakeholderRoles** transporte le réglage **Obligatoire** dans `is_required`. Un ancien paquet sans cette colonne conserve le réglage du rôle correspondant à destination. Un nouveau rôle importé reste facultatif. L'import peut laisser des rôles obligatoires vides; le détail de qualité les indique.
+
 ## Ce qui n'est jamais inclus
 
 Pour des raisons de sécurité, **les secrets ne sont jamais exportés** :

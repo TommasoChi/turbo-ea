@@ -141,7 +141,6 @@ Kortets felt **Samlede årlige omkostninger** (`costTotalAnnual`) udledes af det
 
 Sektionen **Licensering** registrerer år for år, hvor mange licenser kortet har under kontrakt, og hvor mange der reelt bruges. Den ligger ved siden af Omkostninger og har samme grønne **Time Travel**-række over seks år: de fire før det nuværende, det nuværende og **Forecast**. Alt i sektionen gælder det valgte år.
 
-
 Et kort har de **par** *Måling: Type* (for eksempel *Brugere: Admin* eller *Installationer: Prod*), der er føjet til det valgte år. Der er ingen indstilling på kortniveau, du skal markere: et par findes i et år, så snart du tilføjer det.
 
 ![Licenssektion](../assets/img/en/104_card_licensing.png)
@@ -245,12 +244,17 @@ Interessenter er personer med en specifik **rolle** på dette kort. De tilgænge
 
 Interessenttildelinger påvirker **tilladelser**: en brugers effektive tilladelser på et kort er kombinationen af deres app-niveau-rolle og enhver interessentrolle, de har på det kort.
 
+### Påkrævede roller og udskiftning
+
+Vælg én berettiget person for hver påkrævet rolle i dialogen **Opret kort**. Hvis **IT Project Manager** er påkrævet for en Initiative, foreslås opretteren. Du kan vælge en anden. Den første udpegning gælder kun det nye kort, og senere ændringer følger de almindelige tilladelser.
+
+Under **Interessenter** erstatter du en indehaver af en påkrævet rolle med en anden aktiv bruger. Den sidste berettigede indehaver kan erstattes i én handling, men ikke fjernes uden en afløser. Kvalitetsoversigten viser manglende roller og tager højde for inaktive og udløbne konti. Lager- og rapportscorer opdateres ved næste vellykkede timelige vedligeholdelse efter udløb.
+
 Når [synlighedskegler](../admin/metamodel.md#visibility-cones) er aktiveret, får ledere også korttilladelser fra interessenttildelingerne for personer under dem i Organization-hierarkiet. Fanen **Interessenter** viser arvede roller skrivebeskyttet. Når kilden er synlig, vises positionens sti og indehaver. **Mine kort**, personlig aktivitet og underretninger er fortsat knyttet til direkte tildelinger.
 
 En arvet visningstilladelse kan åbne et kort, hvis type afviser visning. En leder skal også kunne se kortet for at bruge en arvet redigeringstilladelse. Tilladelser til omkostninger, licenser og særskilte moduler gælder stadig.
 
-Kun Admin kan ændre Organization-kort og deres interessenttilknytninger. Når Admin opretter en Organization-position, kan vedkommende vælge en **Responsible** eller lade positionen stå ubesat til senere tildeling. Andre brugere med læseadgang kan se kortet og dets tilknytninger.
-
+Kun Admin kan ændre Organization-kort og deres tildelinger. Oprettelsesdialogen kræver en **Responsible**, når rollen er påkrævet. Admin kan lade en position stå ledig via API eller når rollen er valgfri. Organization-positionsroller er undtaget fra beskyttelsen af sidste indehaver. Andre med adgang kan se kortet og tildelingerne.
 
 Når en rolle har en **farve** angivet i metamodellen, markeres dens gruppe med den, så du med et enkelt blik kan skelne en ejer fra en observatør.
 
