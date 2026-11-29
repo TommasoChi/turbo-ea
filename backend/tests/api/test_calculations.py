@@ -958,6 +958,15 @@ class TestRecalculateFill:
         assert row.details["context"]["filled"] == 1
 
 
+async def _reload_attrs(db, card):
+    from sqlalchemy import select
+
+    from app.models.card import Card
+
+    await db.refresh(card)
+    return (await db.execute(select(Card.attributes).where(Card.id == card.id))).scalar_one()
+
+
 class TestTestEndpointFillOutcome:
     async def _setup(self, db, *, formula, only_when_empty=True, attributes=None):
         from sqlalchemy import update
@@ -1012,10 +1021,15 @@ class TestTestEndpointFillOutcome:
         assert body["computed_value"] == "low"
         assert body["fill_outcome"]["would_write"] is False
         assert body["fill_outcome"]["reason"] == "field_set"
+        assert body["fill_outcome"]["value"] == "low"
+        assert body["fill_outcome"]["error"] is None
 
     async def test_empty_field_would_write_value(self, client, db, calc_env):
         calc, card = await self._setup(db, formula='"low"')
         body = (await self._test(client, calc_env, calc, card)).json()
+        assert body["success"] is True
+        assert body["error"] is None
+        assert "label" not in (await _reload_attrs(db, card))
         assert body["fill_outcome"]["would_write"] is True
         assert body["fill_outcome"]["reason"] is None
         assert body["fill_outcome"]["value"] == "low"
@@ -1027,12 +1041,36 @@ class TestTestEndpointFillOutcome:
         assert body["fill_outcome"]["would_write"] is False
         assert body["fill_outcome"]["reason"] == "invalid_option"
 
-    async def test_fill_rule_with_broken_formula_on_filled_field(self, client, db, calc_env):
+    async def test_fill_rule_with_broken_formula_on_filled_field(
+        self, client, db, calc_env, caplog
+    ):
         calc, card = await self._setup(db, formula="1 / 0", attributes={"label": "high"})
         body = (await self._test(client, calc_env, calc, card)).json()
         assert body["success"] is False
         assert body["error"]
+        assert body["computed_value"] is None
         assert body["fill_outcome"]["reason"] == "error"
+        assert body["fill_outcome"]["would_write"] is False
+        assert not [r for r in caplog.records if r.levelname == "WARNING"]
+
+    async def test_context_build_failure_is_an_error_outcome(
+        self, client, db, calc_env, monkeypatch
+    ):
+        from app.services import calculation_engine
+
+        async def boom(*_a, **_k):
+            raise ValueError("boom")
+
+        monkeypatch.setattr(calculation_engine, "_build_context", boom)
+        calc, card = await self._setup(db, formula='"low"')
+        body = (await self._test(client, calc_env, calc, card)).json()
+        assert body["success"] is False
+        assert body["fill_outcome"] == {
+            "would_write": False,
+            "reason": "error",
+            "value": None,
+            "error": calculation_engine.describe_error(ValueError("boom"), '"low"', None),
+        }
 
     async def test_ordinary_has_no_fill_outcome(self, client, db, calc_env):
         calc, card = await self._setup(db, formula='"low"', only_when_empty=False)

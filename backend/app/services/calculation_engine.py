@@ -763,15 +763,26 @@ def preview_fill(
     return {"would_write": reason is None, "reason": reason, "value": value, "error": None}
 
 
-async def preview_fill_for_card(
-    db: AsyncSession, calc: Calculation, card: Card, field_def: dict | None
-) -> dict:
+async def _field_defs(db: AsyncSession, type_key: str) -> dict[str, dict]:
+    """The field definitions of a card type, by field key."""
+    card_type = (
+        await db.execute(select(CardType).where(CardType.key == type_key))
+    ).scalar_one_or_none()
+    return {
+        f["key"]: f
+        for section in (card_type.fields_schema if card_type else None) or []
+        for f in section.get("fields", [])
+    }
+
+
+async def preview_fill_for_card(db: AsyncSession, calc: Calculation, card: Card) -> dict:
     """``preview_fill`` for a caller holding only the card, such as the Test endpoint."""
     try:
         context = await _build_context(db, card, needs_ppm_data=needs_ppm(calc.formula))
     except Exception as e:
         error = describe_error(e, calc.formula, None)
         return {"would_write": False, "reason": "error", "value": None, "error": error}
+    field_def = (await _field_defs(db, card.type)).get(calc.target_field_key)
     return preview_fill(calc, card, context, field_def)
 
 
@@ -854,14 +865,7 @@ async def run_calculations_for_card(
 
     field_defs: dict[str, dict] = {}
     if any(calc.only_when_empty for calc in calcs):
-        card_type = (
-            await db.execute(select(CardType).where(CardType.key == card.type))
-        ).scalar_one_or_none()
-        field_defs = {
-            f["key"]: f
-            for section in (card_type.fields_schema if card_type else None) or []
-            for f in section.get("fields", [])
-        }
+        field_defs = await _field_defs(db, card.type)
 
     results = []
     for calc in calcs:

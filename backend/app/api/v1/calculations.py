@@ -169,6 +169,21 @@ class TestRequest(BaseModel):
     card_id: str
 
 
+class FillOutcome(BaseModel):
+    would_write: bool
+    reason: str | None = None
+    value: Any = None
+    error: str | None = None
+
+
+class TestResult(BaseModel):
+    success: bool
+    error: str | None = None
+    computed_value: Any = None
+    card_name: str
+    fill_outcome: FillOutcome | None = None
+
+
 # ── Helpers ───────────────────────────────────────────────────────────
 
 
@@ -474,7 +489,7 @@ async def deactivate_calculation(
     return _to_response(calc)
 
 
-@router.post("/{calc_id}/test")
+@router.post("/{calc_id}/test", response_model=TestResult, response_model_exclude_unset=True)
 async def test_calculation(
     calc_id: str,
     body: TestRequest,
@@ -503,17 +518,7 @@ async def test_calculation(
 
     fill_outcome = None
     if calc.only_when_empty:
-        _, schema = await _type_label_and_schema(db, calc.target_type_key)
-        field_def = next(
-            (
-                f
-                for section in schema or []
-                for f in section.get("fields") or []
-                if f.get("key") == calc.target_field_key
-            ),
-            None,
-        )
-        fill_outcome = await preview_fill_for_card(db, calc, card, field_def)
+        fill_outcome = await preview_fill_for_card(db, calc, card)
         success, error = fill_outcome["reason"] != "error", fill_outcome["error"]
         computed_value = fill_outcome["value"]
     else:
@@ -526,15 +531,12 @@ async def test_calculation(
     # The engine's message is already composed for an admin audience — passing
     # it through is the whole point of the Test dialog. Replacing it with
     # "Calculation failed" here is what made #886 impossible to diagnose.
-    response = {
-        "success": success,
-        "error": error,
-        "computed_value": computed_value,
-        "card_name": card_name,
-    }
+    result = TestResult(
+        success=success, error=error, computed_value=computed_value, card_name=card_name
+    )
     if fill_outcome is not None:
-        response["fill_outcome"] = fill_outcome
-    return response
+        result.fill_outcome = FillOutcome(**fill_outcome)
+    return result
 
 
 @router.post("/validate")

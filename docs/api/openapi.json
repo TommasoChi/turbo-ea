@@ -10406,6 +10406,44 @@
         "title": "FileUploadsEnabledPayload",
         "type": "object"
       },
+      "FillOutcome": {
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "value": {
+            "title": "Value"
+          },
+          "would_write": {
+            "title": "Would Write",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "would_write"
+        ],
+        "title": "FillOutcome",
+        "type": "object"
+      },
       "FiscalYearStartPayload": {
         "properties": {
           "month": {
@@ -23763,6 +23801,48 @@
         "title": "TestRequest",
         "type": "object"
       },
+      "TestResult": {
+        "properties": {
+          "card_name": {
+            "title": "Card Name",
+            "type": "string"
+          },
+          "computed_value": {
+            "title": "Computed Value"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "fill_outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FillOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "title": "Success",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success",
+          "card_name"
+        ],
+        "title": "TestResult",
+        "type": "object"
+      },
       "TodoCreate": {
         "properties": {
           "assigned_to": {
@@ -32432,7 +32512,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/TestResult"
+                }
               }
             },
             "description": "Successful Response"
