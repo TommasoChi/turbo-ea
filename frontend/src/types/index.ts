@@ -2803,7 +2803,6 @@ export interface RadarField {
   key: string;
   label: string;
   source: "initiative" | "provider" | "organization" | "budget" | "cost_item" | "category";
-  kind: "select" | "text";
   options: RadarOption[];
 }
 

@@ -7,7 +7,7 @@ import type {
   RadarOption,
 } from "@/types";
 import { OTHER, UNSPECIFIED } from "./buildCostModel";
-import { minMax, radar1, radar2, seriesFieldsFor, spokesFor } from "./radarModel";
+import { minMax, radar1, radar2, seriesFieldsFor } from "./radarModel";
 
 const opts = (...ids: string[]): RadarOption[] =>
   ids.map((id) => ({ id, label: id.toUpperCase(), active: !id.startsWith("old") }));
@@ -16,7 +16,7 @@ const sel = (
   key: string,
   source: RadarField["source"],
   options: RadarOption[] = [],
-): RadarField => ({ key, label: key, source, kind: "select", options });
+): RadarField => ({ key, label: key, source, options });
 
 const init = (
   id: string,
@@ -68,9 +68,14 @@ const catalogue = (
   spoke_fields: spokes,
   series_fields: series,
 });
+const spokesFor = (
+  field: RadarField,
+  rows: BuildCostRow[],
+  initiatives: BuildCostInitiative[],
+) => radar2(rows, initiatives, catalogue([field]), field.key, "cost", "total").spokes;
 const keys = (xs: { key: string }[]) => xs.map((x) => x.key);
 
-describe("spokesFor", () => {
+describe("the spokes of a radar", () => {
   it("spokes are active options, inactive with data, Unspecified when missing", () => {
     const rows = [row("cost", "1", 1), row("cost", "2", 1), row("cost", "3", 1)];
     const initiatives = [

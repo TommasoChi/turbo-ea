@@ -1,9 +1,11 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
+import { Link } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_CARD_FILTERS } from "@/features/reports/cardFilters";
 import { mockApi } from "@/test/apiMock";
 import { makeCardType, makeField, makeSection } from "@/test/fixtures/metamodel";
 import { hookState, withMetamodel } from "@/test/hooks";
+import { echartState } from "@/test/echartMock";
 import { renderWithProviders } from "@/test/render";
 import BuildCostReport from "./BuildCostReport";
 
@@ -154,14 +156,14 @@ const RADAR = {
       key: "initiative:status",
       label: "Status",
       source: "initiative",
-      kind: "select",
+     
       options: ["a", "b", "c"].map((id) => ({ id, label: id.toUpperCase(), active: true })),
     },
-    { key: "organization", label: "Organization", source: "organization", kind: "select", options: [] },
+    { key: "organization", label: "Organization", source: "organization", options: [] },
   ],
   series_fields: [
-    { key: "category", label: "Category", source: "category", kind: "select", options: [] },
-    { key: "cost_item:kind", label: "Kind", source: "cost_item", kind: "select", options: [] },
+    { key: "category", label: "Category", source: "category", options: [] },
+    { key: "cost_item:kind", label: "Kind", source: "cost_item", options: [] },
   ],
 };
 
@@ -1187,6 +1189,33 @@ describe("BuildCostReport", () => {
 
       expect(await screen.findByTestId("charts")).toBeInTheDocument();
       expect(screen.queryByRole("region", { name: "Where does the money go" })).not.toBeInTheDocument();
+    });
+
+    it("a saved report restored over a Radar view clears the legend selection", async () => {
+      store({ view: "radar" });
+      mockApi.on("get", "/saved-reports/sr1", {
+        id: "sr1",
+        name: "Linked",
+        config: { view: "radar", scopeIds: [], cardFilters: EMPTY_CARD_FILTERS },
+      });
+      const { user } = renderWithProviders(
+        <>
+          <Link to="/?saved_report_id=sr1">Open linked</Link>
+          <BuildCostReport />
+        </>,
+      );
+      await screen.findByRole("region", { name: "Where does the money go" });
+      const legend = () => {
+        const radar = echartState.props.findLast((c) => c.onLegendSelectChanged);
+        if (!radar) throw new Error("no radar chart mounted");
+        return radar;
+      };
+      act(() => legend().onLegendSelectChanged?.({ selected: { capex: false, opex: true } }));
+      expect(legend().option.legend.selected).toEqual({ capex: false, opex: true });
+
+      await user.click(screen.getByRole("link", { name: "Open linked" }));
+
+      await waitFor(() => expect(legend().option.legend.selected).toEqual({}));
     });
 
     it("a chart view with nothing saved for the radar opens the chart", async () => {

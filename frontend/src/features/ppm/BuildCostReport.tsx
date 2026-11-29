@@ -66,6 +66,7 @@ export default function BuildCostReport() {
 
   const [view, setView] = useState<View>("chart");
   const [radar, setRadar] = useState<RadarState>(DEFAULT_RADAR_STATE);
+  const [radarEpoch, setRadarEpoch] = useState(0);
   const [groupBy, setGroupBy] = useState<string | null>(null);
   const [fiscalYear, setFiscalYear] = useState<number | null>(null);
   // A saved year waits here until the first answer names the current year it is judged against.
@@ -128,6 +129,7 @@ export default function BuildCostReport() {
     if (!cfg) return;
     setView(cfg.view === "radar" ? "radar" : "chart");
     setRadar(restoreRadarState(cfg.radar));
+    setRadarEpoch((n) => n + 1);
     if (typeof cfg.groupBy === "string") setGroupBy(cfg.groupBy);
     if (typeof cfg.fiscalYear === "number") setPendingYear(cfg.fiscalYear);
     if (cfg.cardFilters && typeof cfg.cardFilters === "object" && !Array.isArray(cfg.cardFilters))
@@ -256,7 +258,7 @@ export default function BuildCostReport() {
           ))}
         </Box>
         {view === "radar" ? (
-          <BuildCostRadar data={data} scoped={scoped} state={radar} onStateChange={setRadar} />
+          <BuildCostRadar key={radarEpoch} data={data} scoped={scoped} state={radar} onStateChange={setRadar} />
         ) : (
           <BuildCostCharts
             rows={scoped.rows}

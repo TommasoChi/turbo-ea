@@ -167,14 +167,6 @@ function finish(
   };
 }
 
-export function spokesFor(
-  field: RadarField,
-  rows: BuildCostRow[],
-  initiatives: BuildCostInitiative[],
-): RadarSpoke[] {
-  return spokeModel(field, rows, initiatives).spokes;
-}
-
 export function seriesFieldsFor(measure: RadarMeasure, catalogue: RadarCatalogue): RadarField[] {
   return catalogue.series_fields.filter(
     (f) => measure !== "budget" || f.source === "budget" || f.source === "category",

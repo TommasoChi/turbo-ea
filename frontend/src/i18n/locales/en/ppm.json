@@ -471,6 +471,8 @@
       "spread": "Spread: {{value}}×",
       "spreadNone": "Spread: n/a",
       "groupByIgnored": "The radar does not use Group by",
+      "inactive": "{{label}} (inactive)",
+      "noSpokeFields": "No field to draw the radial axes from",
       "allHidden": "Every series is hidden. Click a legend entry to show it.",
       "fewSpokes": "Fewer than 3 spokes, so bars are shown instead of a radar.",
       "allZero": "No spoke is above zero, so there is nothing to compare.",

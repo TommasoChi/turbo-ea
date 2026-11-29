@@ -14,7 +14,7 @@ import type {
   RadarField,
 } from "@/types";
 import BuildCostRadar from "./BuildCostRadar";
-import { inScope } from "./buildCostModel";
+import { inScope, UNSPECIFIED } from "./buildCostModel";
 import { DEFAULT_RADAR_STATE, type RadarState } from "./radarState";
 
 interface ChartProps {
@@ -54,7 +54,6 @@ const select = (key: string, source: RadarField["source"], options = opts()): Ra
   key,
   label: key,
   source,
-  kind: "select",
   options,
 });
 
@@ -196,6 +195,35 @@ describe("BuildCostRadar", () => {
     expect(drawn[0].value).toEqual([140, 60, 20]);
   });
 
+  it("marks an inactive option that still holds data on its spoke", () => {
+    const status = select("initiative:status", "initiative", [
+      { id: "a", label: "ALPHA", active: true },
+      { id: "b", label: "BETA", active: true },
+      { id: "old", label: "Legacy", active: false },
+    ]);
+    const data = response({
+      radar: { ...CATALOGUE, spoke_fields: [status] },
+      initiatives: [init("i1", "a"), init("i2", "b"), init("i3", "old")],
+    });
+    renderWithProviders(<Harness data={data} />);
+
+    expect(chartTitled(TITLE1).option.radar.indicator.map((i: any) => i.name)).toEqual([
+      "ALPHA",
+      "BETA",
+      "Legacy (inactive)",
+    ]);
+  });
+
+  it("draws one caption instead of two blank panels when no field can be a radial axis", () => {
+    renderWithProviders(
+      <Harness data={response({ radar: { ...CATALOGUE, spoke_fields: [] } })} />,
+    );
+
+    expect(screen.getByText("No field to draw the radial axes from")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: TITLE1 })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: TITLE2 })).not.toBeInTheDocument();
+  });
+
   it("changing the series field or measure resets the legend selection, a fiscal-year change keeps it", async () => {
     const { user, rerender } = renderWithProviders(<Harness data={response()} />);
     toggle({ capex: false, opex: true });
@@ -209,7 +237,7 @@ describe("BuildCostRadar", () => {
     await user.click(await screen.findByRole("option", { name: "Tier" }));
     expect(Object.values(chartTitled(TITLE1).option.legend.selected)).not.toContain(false);
 
-    toggle({ unspecified: false });
+    toggle({ [UNSPECIFIED]: false });
     await user.click(one.getByRole("combobox", { name: "Measure" }));
     await user.click(await screen.findByRole("option", { name: "Number of initiatives" }));
     expect(Object.values(chartTitled(TITLE1).option.legend.selected)).not.toContain(false);

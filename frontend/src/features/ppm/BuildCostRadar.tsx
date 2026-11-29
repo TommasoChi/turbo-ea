@@ -326,12 +326,14 @@ export default function BuildCostRadar({ data, scoped, state, onStateChange }: P
   const formatShort1 = counting ? count.format : fmtShort;
 
   const markerLabel = useCallback(
-    (s: { key: string; label: string }) =>
+    (s: { key: string; label: string; inactive?: boolean }) =>
       s.key === UNSPECIFIED
         ? t("buildCost.charts.unspecified")
         : s.key === OTHER
           ? t("buildCost.charts.other")
-          : s.label,
+          : s.inactive
+            ? t("buildCost.radar.inactive", { label: s.label })
+            : s.label,
     [t],
   );
   const measureLabel = useMemo<Record<string, string>>(
@@ -473,6 +475,13 @@ export default function BuildCostRadar({ data, scoped, state, onStateChange }: P
   ]
     .filter(Boolean)
     .join(" ");
+
+  if (catalogue.spoke_fields.length === 0)
+    return (
+      <Typography variant="caption" color="text.secondary" component="div">
+        {t("buildCost.radar.noSpokeFields")}
+      </Typography>
+    );
 
   return (
     <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: "minmax(0, 1fr)" }}>
