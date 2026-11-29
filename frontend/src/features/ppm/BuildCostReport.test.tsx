@@ -1,4 +1,4 @@
-import { screen, waitFor } from "@testing-library/react";
+import { screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_CARD_FILTERS } from "@/features/reports/cardFilters";
 import { mockApi } from "@/test/apiMock";
@@ -10,6 +10,7 @@ import BuildCostReport from "./BuildCostReport";
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
 vi.mock("@/hooks/useMetamodel", () => import("@/test/hooks").then((m) => m.useMetamodelModule()));
 vi.mock("@/hooks/useCurrency", () => import("@/test/hooks").then((m) => m.useCurrencyModule()));
+vi.mock("@/components/charts/EChart", () => import("@/test/echartMock").then((m) => m.echartModule()));
 vi.mock("html-to-image", () => ({ toPng: vi.fn().mockResolvedValue("data:image/png;base64,AA") }));
 vi.mock("./BuildCostTiles", () => ({
   default: ({ totals, initiatives }: { totals: unknown; initiatives: { id: string }[] }) => (
@@ -123,6 +124,9 @@ const initiative = (id: string, undated = 0) => ({
   lifetime_cost: 0,
   undated_cost: undated,
   completion: null,
+  organization_id: null,
+  organization_name: null,
+  fields: {},
 });
 const line = (
   id: string,
@@ -141,7 +145,25 @@ const line = (
   parent_provider_name: null,
   provider_id: null,
   provider_name: null,
+  fields: {},
 });
+
+const RADAR = {
+  spoke_fields: [
+    {
+      key: "initiative:status",
+      label: "Status",
+      source: "initiative",
+      kind: "select",
+      options: ["a", "b", "c"].map((id) => ({ id, label: id.toUpperCase(), active: true })),
+    },
+    { key: "organization", label: "Organization", source: "organization", kind: "select", options: [] },
+  ],
+  series_fields: [
+    { key: "category", label: "Category", source: "category", kind: "select", options: [] },
+    { key: "cost_item:kind", label: "Kind", source: "cost_item", kind: "select", options: [] },
+  ],
+};
 
 interface Overrides {
   initiatives?: ReturnType<typeof initiative>[];
@@ -168,6 +190,7 @@ function reportFor(path: string, o: Overrides = {}) {
     total: rows.length,
     page: 1,
     page_size: 10000,
+    radar: RADAR,
   };
 }
 
@@ -706,13 +729,6 @@ describe("BuildCostReport", () => {
     );
   });
 
-  it("offers no view toggle", async () => {
-    const { container } = renderWithProviders(<BuildCostReport />);
-    await screen.findByTestId("tiles");
-
-    expect(container.querySelector(".MuiToggleButtonGroup-root")).toBeNull();
-  });
-
   describe("survivor hardening", () => {
     const settle = () => new Promise((r) => setTimeout(r, 20));
     const pending = () => new Promise(() => {});
@@ -1047,6 +1063,88 @@ describe("BuildCostReport", () => {
       await user.click(screen.getByTestId("scope"));
 
       await waitFor(() => expect(getComputedStyle(busy).opacity).toBe("0.38"));
+    });
+  });
+
+  describe("Radar view", () => {
+    const radarToggle = () => screen.findByRole("button", { name: "Radar view" });
+
+    it("the Radar view is offered and the toggle has no Table button", async () => {
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("charts");
+
+      expect(screen.queryByRole("button", { name: "Table view" })).not.toBeInTheDocument();
+      await user.click(await radarToggle());
+
+      expect(screen.queryByTestId("charts")).not.toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Where does the money go" })).toBeInTheDocument();
+      expect(screen.getByTestId("tiles")).toBeInTheDocument();
+      await waitFor(() => expect(stored().view).toBe("radar"));
+    });
+
+    it("saves the six raw selectors", async () => {
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("charts");
+      await user.click(await radarToggle());
+
+      const one = within(screen.getByRole("region", { name: "Where does the money go" }));
+      await user.click(one.getByRole("combobox", { name: "Measure" }));
+      await user.click(await screen.findByRole("option", { name: "Cost" }));
+
+      await waitFor(() =>
+        expect(stored().radar).toEqual({
+          spokeField: "initiative:status",
+          measure1: "cost",
+          seriesField: "category",
+          scale1: "total",
+          measure2: "cost",
+          scale2: "total",
+        }),
+      );
+    });
+
+    it("saved report restores the view and selectors", async () => {
+      store({
+        view: "radar",
+        radar: {
+          spokeField: "organization",
+          measure1: "invoiced",
+          seriesField: "cost_item:kind",
+          scale1: "subtotal",
+          measure2: "invoiced",
+          scale2: "subtotal",
+        },
+      });
+      renderWithProviders(<BuildCostReport />);
+
+      const one = within(await screen.findByRole("region", { name: "Where does the money go" }));
+      expect(one.getByRole("combobox", { name: "Radial axes" })).toHaveTextContent("Organization");
+      expect(one.getByRole("combobox", { name: "Measure" })).toHaveTextContent("Invoiced");
+      expect(one.getByRole("combobox", { name: "Series" })).toHaveTextContent("Kind");
+      expect(one.getByRole("combobox", { name: "Scale" })).toHaveTextContent("Subtotal");
+    });
+
+    it("a saved spoke field that no longer exists falls back to the default", async () => {
+      store({ view: "radar", radar: { spokeField: "initiative:gone" } });
+      renderWithProviders(<BuildCostReport />);
+
+      const one = within(await screen.findByRole("region", { name: "Where does the money go" }));
+      expect(one.getByRole("combobox", { name: "Radial axes" })).toHaveTextContent("Status");
+    });
+
+    it("a series field not offered for measure Budget falls back to Category on restore", async () => {
+      store({ view: "radar", radar: { measure1: "budget", seriesField: "cost_item:kind" } });
+      renderWithProviders(<BuildCostReport />);
+
+      const one = within(await screen.findByRole("region", { name: "Where does the money go" }));
+      expect(one.getByRole("combobox", { name: "Series" })).toHaveTextContent("Category");
+    });
+
+    it("a chart view with nothing saved for the radar opens the chart", async () => {
+      store({ view: "chart" });
+      renderWithProviders(<BuildCostReport />);
+
+      expect(await screen.findByTestId("charts")).toBeInTheDocument();
     });
   });
 });
