@@ -20,7 +20,6 @@ import { useTheme } from "@mui/material/styles";
 import { useTranslation } from "react-i18next";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import MetricCard from "@/features/reports/MetricCard";
-import { usePpmFinancialAmount } from "./usePpmFinancials";
 import { useCurrency } from "@/hooks/useCurrency";
 import DerivedValue from "./DerivedValue";
 import type { FinancialTotals } from "./derivedFinancials";
@@ -34,6 +33,7 @@ import {
   type CostSummary,
   type Tone,
 } from "./costSummary";
+import { usePpmFinancialAmount } from "./usePpmFinancials";
 
 interface Props {
   totals: FinancialTotals;

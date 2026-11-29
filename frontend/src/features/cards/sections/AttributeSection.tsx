@@ -300,16 +300,19 @@ function AttributeSection({
     return items;
   };
 
+  /** Position of a group name in the section's `groups` list, trimmed and case-insensitive; -1 when unlisted. */
   const groupRank = (name: string) => (section.groups ?? []).findIndex((g) => g.trim().toLowerCase() === name.trim().toLowerCase());
-  const withWidgets = (items: ColumnItem[]) => {
+  const withWidgets = (items: ColumnItem[]): ColumnItem[] => {
     const placed = [...items];
-    const widgets = (widgetGroups ?? []).map((w, order) => ({ ...w, order, rank: groupRank(w.name) }));
-    widgets.sort((a, b) => (a.rank < 0 ? 1 : 0) - (b.rank < 0 ? 1 : 0) || (a.rank < 0 ? a.order - b.order : a.rank - b.rank));
-    for (const { name, node, rank } of widgets) {
-      const at = rank < 0 ? -1 : placed.findIndex((item) => item.kind !== "field" && groupRank(item.name) > rank);
-      placed.splice(at < 0 ? placed.length : at, 0, { kind: "widget", name, node });
+    const ranked = (widgetGroups ?? []).map(({ name, node }) => ({ item: { kind: "widget", name, node } as const, rank: groupRank(name) }));
+    const listed = ranked.filter((w) => w.rank >= 0).sort((a, b) => a.rank - b.rank);
+    for (const { item, rank } of listed) {
+      // Before the first group the section lists after this widget, else at the end.
+      const at = placed.findIndex((other) => other.kind !== "field" && groupRank(other.name) > rank);
+      placed.splice(at < 0 ? placed.length : at, 0, item);
     }
-    return placed;
+    const unlisted = ranked.filter((w) => w.rank < 0);
+    return [...placed, ...unlisted.map((w) => w.item)];
   };
   // shortcut: in a two-column section the widgets follow both columns, full width; upgrade if a two-column section needs one between groups.
   const col0Items = is2Col ? buildColumnItems(0) : withWidgets(buildColumnItems(0));
