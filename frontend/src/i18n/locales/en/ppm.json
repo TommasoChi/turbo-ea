@@ -424,7 +424,7 @@
       "vac": "Variance at completion (estimate)",
       "cpiHelp": "How much work is done for the money spent: above 1 is under cost, below 1 over cost. CPI = earned value ÷ cost, where earned value = Completion × budget, summed over the initiatives.",
       "eacHelp": "The expected cost at the end if the work keeps the cost performance seen so far. EAC = budget ÷ CPI.",
-      "vacHelp": "Expected overrun at the end: EAC − budget. Positive means over budget.",
+      "vacHelp": "Expected overrun at the end: EAC − budget. Positive means over budget (the reverse of the usual earned value sign).",
       "example": "Example: Budget 100 000, Cost 60 000, Completion 50 % gives earned value 50 000, CPI 0.83, EAC 120 000, Variance 20 000.",
       "excluded_one": "{{count}} initiative left out: it needs a Completion, a budget and a cost above zero.",
       "excluded_other": "{{count}} initiatives left out: each needs a Completion, a budget and a cost above zero.",

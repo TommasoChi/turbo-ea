@@ -11,8 +11,10 @@ vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientMo
 vi.mock("@/hooks/useMetamodel", () => import("@/test/hooks").then((m) => m.useMetamodelModule()));
 vi.mock("@/hooks/useCurrency", () => import("@/test/hooks").then((m) => m.useCurrencyModule()));
 vi.mock("./BuildCostTiles", () => ({
-  default: ({ totals }: { totals: unknown }) => (
-    <div data-testid="tiles">{JSON.stringify(totals)}</div>
+  default: ({ totals, initiatives }: { totals: unknown; initiatives: { id: string }[] }) => (
+    <div data-testid="tiles" data-initiatives={initiatives.map((i) => i.id).join(",")}>
+      {JSON.stringify(totals)}
+    </div>
   ),
 }));
 vi.mock("./BuildCostCharts", () => ({
@@ -223,6 +225,19 @@ describe("BuildCostReport", () => {
     expect(reportCalls()[0].has("group_by")).toBe(false);
     expect(screen.getByTestId("scope")).toHaveAttribute("data-types", "Initiative");
     expect(screen.getByTestId("scope")).toHaveAttribute("data-source", "function");
+  });
+
+  it("hands the tiles every in-scope initiative, also one whose lines lie in another year", async () => {
+    arrange({
+      initiatives: [
+        { ...initiative("i1"), lifetime_budget: 100 },
+        { ...initiative("other-year"), lifetime_budget: 70 },
+      ],
+      rows: [line("b1", "budget", "i1", 100)],
+    });
+    renderWithProviders(<BuildCostReport />);
+    expect(await screen.findByTestId("tiles")).toHaveAttribute("data-initiatives", "i1,other-year");
+    expect(totals()).toMatchObject({ initiatives: 1 });
   });
 
   it("a fiscal-year step refetches with fiscal_year", async () => {

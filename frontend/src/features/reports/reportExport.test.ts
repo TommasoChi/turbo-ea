@@ -1553,6 +1553,9 @@ describe("exportReportToPptx — chart canvases drawn onto the capture", () => {
     icon.className = "material-symbols-outlined";
     expect(captureFilter(icon)).toBe(false);
     expect(captureFilter(document.createElement("div"))).toBe(true);
+    const ignored = document.createElement("button");
+    ignored.setAttribute("data-capture-ignore", "");
+    expect(captureFilter(ignored)).toBe(false);
     expect(captureFilter(document.createElement("img"))).toBe(true);
     expect(captureFilter(document.createTextNode("x"))).toBe(true);
     // The capture hands html-to-image exactly this filter.

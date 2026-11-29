@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { BuildCostInitiative, BuildCostTotals } from "@/types";
 
 vi.mock("@/hooks/useCurrency", () => import("@/test/hooks").then((m) => m.useCurrencyModule()));
@@ -43,7 +44,8 @@ describe("BuildCostTiles", () => {
 
   it("budget used reads n/a without budget", () => {
     render(<BuildCostTiles totals={{ ...TOTALS, budget: 0, budgetUsed: null }} initiatives={[]} />);
-    expect(screen.getAllByText("n/a")).toHaveLength(4);
+    const used = screen.getByText("Budget used").closest(".MuiPaper-root") as HTMLElement;
+    expect(within(used).getByText("n/a")).toBeInTheDocument();
     expect(screen.queryByText("NaN%")).not.toBeInTheDocument();
   });
 
@@ -109,26 +111,67 @@ describe("BuildCostTiles", () => {
       }
     });
 
-    it("initiatives without Completion, cost or budget are excluded and counted in the (i)", () => {
+    it("initiatives without Completion, cost or budget are excluded and counted in the (i)", async () => {
       renderEv([
         init("ok", 50, 100, 100),
         init("no-completion", null, 100, 100),
         init("no-cost", 50, 100, 0),
         init("no-budget", 50, 0, 100),
+        init("credit-only", 50, 0, -50),
       ]);
       expect(within(tile("CPI (estimate)")).getByText("0.50")).toBeInTheDocument();
-      fireEvent.click(within(tile("CPI (estimate)")).getByRole("button"));
-      const dialog = screen.getByRole("dialog", { name: "CPI (estimate)" });
-      expect(within(dialog).getByText(/3 initiatives left out/)).toBeInTheDocument();
+      await userEvent.setup().click(within(tile("CPI (estimate)")).getByRole("button"));
+      const dialog = await screen.findByRole("dialog", { name: "CPI (estimate)" });
+      expect(within(dialog).getByText(/4 initiatives left out/)).toBeInTheDocument();
       expect(within(dialog).getByText(/Budget 100 000, Cost 60 000, Completion 50 %/)).toBeInTheDocument();
       expect(within(dialog).getByText(/own lines only/)).toBeInTheDocument();
     });
 
-    it("an initiative with zero lifetime amounts is neither included nor counted as excluded", () => {
+    it("an initiative with zero lifetime amounts is neither included nor counted as excluded", async () => {
       renderEv([init("ok", 50, 100, 100), init("narrowed-away", 80, 0, 0)]);
-      fireEvent.click(within(tile("CPI (estimate)")).getByRole("button"));
-      const dialog = screen.getByRole("dialog", { name: "CPI (estimate)" });
+      await userEvent.setup().click(within(tile("CPI (estimate)")).getByRole("button"));
+      const dialog = await screen.findByRole("dialog", { name: "CPI (estimate)" });
       expect(within(dialog).queryByText(/left out/)).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ["CPI (estimate)", /CPI = earned value ÷ cost/],
+      ["EAC (estimate)", /EAC = budget ÷ CPI/],
+      ["Variance at completion (estimate)", /EAC − budget\. Positive means over budget \(the reverse/],
+    ])("the (i) of %s explains its own formula and is the only opener expanded", async (label, formula) => {
+      const user = userEvent.setup();
+      renderEv([init("a", 50, 100, 60)]);
+      const opener = within(tile(label)).getByRole("button");
+      const expandedOpeners = () =>
+        screen.getAllByRole("button", { hidden: true }).filter((b) => b.getAttribute("aria-expanded") === "true");
+      expect(expandedOpeners()).toHaveLength(0);
+      await user.click(opener);
+      const dialog = await screen.findByRole("dialog", { name: label });
+      expect(within(dialog).getByText(formula)).toBeInTheDocument();
+      expect(expandedOpeners()).toEqual([opener]);
+      await user.keyboard("{Escape}");
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(opener).toHaveAttribute("aria-expanded", "false");
+    });
+
+    it("colours CPI and Variance by verdict and leaves EAC plain", () => {
+      const amber = "rgb(237, 108, 2)";
+      const green = "rgb(46, 125, 50)";
+      const { unmount } = renderEv([init("a", 50, 100, 100)]);
+      expect(getComputedStyle(tile("CPI (estimate)")).borderLeftColor).toBe(amber);
+      expect(getComputedStyle(tile("Variance at completion (estimate)")).borderLeftColor).toBe(amber);
+      expect(getComputedStyle(tile("EAC (estimate)")).borderLeftColor).not.toBe(amber);
+      unmount();
+      renderEv([init("a", 100, 100, 50)]);
+      expect(getComputedStyle(tile("CPI (estimate)")).borderLeftColor).toBe(green);
+      expect(getComputedStyle(tile("Variance at completion (estimate)")).borderLeftColor).toBe(green);
+    });
+
+    it("keeps the (i) buttons out of print and of a captured picture", () => {
+      renderEv([init("a", 50, 100, 60)]);
+      for (const label of ["CPI (estimate)", "EAC (estimate)", "Variance at completion (estimate)"]) {
+        expect(within(tile(label)).getByRole("button")).toHaveAttribute("data-capture-ignore");
+      }
     });
 
     it("says under the row that earned value does not follow the fiscal year", () => {

@@ -1,4 +1,5 @@
 import * as XLSX from "xlsx";
+import { keepInCapture } from "@/lib/captureIgnore";
 import { toPng } from "html-to-image";
 import PptxGenJS from "pptxgenjs";
 import i18n, { isRtlLocale } from "@/i18n";
@@ -437,7 +438,7 @@ async function renderPng(
 export function captureFilter(n: Node): boolean {
   if (n instanceof HTMLCanvasElement) return false;
   if (!(n instanceof HTMLElement)) return true;
-  return !n.classList.contains("material-symbols-outlined");
+  return keepInCapture(n) && !n.classList.contains("material-symbols-outlined");
 }
 
 /** The canvases under `node` that show on screen, in document order. */

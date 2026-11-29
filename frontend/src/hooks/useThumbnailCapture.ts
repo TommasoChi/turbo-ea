@@ -1,4 +1,5 @@
 import { useRef, useState, useCallback } from "react";
+import { keepInCapture } from "@/lib/captureIgnore";
 import { surface } from "@/theme/tokens";
 
 /**
@@ -23,6 +24,7 @@ export function useThumbnailCapture(openDialog: () => void) {
           pixelRatio: 1,
           quality: 0.8,
           backgroundColor: surface.light.paper,
+          filter: keepInCapture,
         });
         setThumbnail(dataUrl);
       } catch {

@@ -56,6 +56,12 @@ describe("useThumbnailCapture", () => {
     // Web fonts stay embedded (see reportExport.test.ts): skipping them drops
     // the icon glyphs from the thumbnail.
     expect(vi.mocked(toPng).mock.calls[0][1]).not.toHaveProperty("skipFonts");
+    const filter = vi.mocked(toPng).mock.calls[0][1]?.filter as (n: Node) => boolean;
+    const ignored = document.createElement("button");
+    ignored.setAttribute("data-capture-ignore", "");
+    expect(filter(ignored)).toBe(false);
+    expect(filter(document.createElement("div"))).toBe(true);
+    expect(filter(document.createTextNode("x"))).toBe(true);
     expect(result.current.thumbnail).toBe("data:image/png;base64,abc123");
     expect(openDialog).toHaveBeenCalledOnce();
   });
