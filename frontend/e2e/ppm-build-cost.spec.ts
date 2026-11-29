@@ -1,6 +1,7 @@
 /**
  * The Build cost report: the first tab of `/ppm` and the same page at
- * `/reports/build-cost`. Eight KPI tiles, five charts, a fiscal-year Time Travel,
+ * `/reports/build-cost`. Eight KPI tiles plus the earned-value row (CPI, EAC,
+ * Variance at completion, each with an (i)), five charts, a fiscal-year Time Travel,
  * an "All cards" scope, field filters and the empty message.
  *
  * The demo seed holds Initiatives with lines of its own, so a test scopes the
@@ -190,6 +191,41 @@ test("narrows the tiles with a field filter", async ({ page }) => {
   await expect(tile(page, t("ppm:buildCost.tiles.initiatives"))).toContainText("1");
   await expect(tile(page, t("ppm:buildCost.tiles.budget"))).toContainText(/40k/);
   await expect(tile(page, t("ppm:buildCost.tiles.budget"))).not.toContainText(/48k/);
+});
+
+test("shows the earned-value row with its three tiles, the lifetime caption and an opening (i)", async ({
+  page,
+}) => {
+  await openReport(page);
+  await scopeTo(page, [a.name], a.name);
+  await expect(tile(page, t("ppm:buildCost.tiles.budget"))).toContainText(/40k/);
+
+  for (const kind of ["cpi", "eac", "vac"] as const) {
+    await expect(tile(page, t(`ppm:buildCost.ev.${kind}`))).toBeVisible();
+  }
+  await expect(page.getByText(t("ppm:buildCost.ev.lifetime"))).toBeVisible();
+
+  // the row does not follow the fiscal year: stepping back leaves it on screen
+  await page.getByRole("button", { name: t("common:fiscalYearTimeTravel.previous") }).click();
+  await expect(tile(page, t("ppm:buildCost.tiles.budget"))).toContainText(/6k/);
+  await expect(tile(page, t("ppm:buildCost.ev.cpi"))).toBeVisible();
+  await expect(page.getByText(t("ppm:buildCost.ev.lifetime"))).toBeVisible();
+
+  const info = page.getByRole("button", { name: t("ppm:buildCost.ev.cpi") });
+  await info.click();
+  const dialog = page.getByRole("dialog", { name: t("ppm:buildCost.ev.cpi") });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText(t("ppm:buildCost.ev.cpiHelp"))).toBeVisible();
+  await expect(dialog.getByText(t("ppm:buildCost.ev.example"))).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  await page.getByRole("button", { name: t("ppm:buildCost.ev.eac") }).click();
+  await expect(
+    page.getByRole("dialog", { name: t("ppm:buildCost.ev.eac") }).getByText(
+      t("ppm:buildCost.ev.eacHelp"),
+    ),
+  ).toBeVisible();
 });
 
 test("changes the figures when the fiscal year is stepped back and forward", async ({ page }) => {
