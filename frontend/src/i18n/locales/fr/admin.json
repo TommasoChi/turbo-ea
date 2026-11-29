@@ -465,6 +465,7 @@
   "metamodel.fieldEditor.optionUsedByCards": "« {{label}} » est utilisé par {{count}} fiche(s). Leur valeur sera effacée à l’enregistrement.",
   "metamodel.fieldEditor.optionSafeToRemove": "Aucune fiche n’utilise « {{label}} ». Suppression sans risque.",
   "metamodel.stakeholderPanel.title": "Rôles des parties prenantes",
+  "metamodel.stakeholderPanel.required": "Obligatoire",
   "metamodel.permissionsPanel.title": "Autorisations",
   "metamodel.permissionsPanel.description": "Autorisez ou refusez ce que chaque rôle peut voir et faire avec les fiches de ce type. Un rôle hérite de son autorisation habituelle sauf si vous la remplacez ici.",
   "metamodel.permissionsPanel.viewNote": "Refuser « Voir » masque partout les fiches de ce type pour le rôle — listes, recherche, rapports, relations et fiches liées — et refuse toutes les autres actions sur elles. Chacun continue de voir les fiches sur lesquelles il détient un rôle de partie prenante.",

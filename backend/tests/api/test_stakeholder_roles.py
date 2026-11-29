@@ -5,6 +5,8 @@ These tests require a PostgreSQL test database and an HTTP test client.
 
 from __future__ import annotations
 
+import pytest
+
 from tests.conftest import (
     auth_headers,
     create_card,
@@ -23,6 +25,77 @@ async def _assign(db, *, card, user, role):
     db.add(stakeholder)
     await db.flush()
     return stakeholder
+
+
+class TestRequiredStakeholderRole:
+    async def test_legacy_fallback_is_never_required(self, client, db):
+        actor = await create_user(db)
+        await create_card_type(
+            db, stakeholder_roles=[{"key": "legacyOwner", "label": "Owner", "is_required": True}]
+        )
+        response = await client.get(
+            "/api/v1/stakeholder-roles?type_key=Application", headers=auth_headers(actor)
+        )
+        assert response.status_code == 200
+        assert response.json()[0]["is_required"] is False
+
+    async def test_required_flag_create_update_and_live_listing(self, client, db):
+        await create_role(db, key="admin", permissions={"*": True})
+        actor = await create_user(db, role="admin")
+        await create_card_type(db)
+        path = "/api/v1/metamodel/types/Application/stakeholder-roles"
+        created = await client.post(
+            path,
+            json={"key": "requiredOwner", "label": "Owner", "is_required": True},
+            headers=auth_headers(actor),
+        )
+        assert created.status_code == 201
+        assert created.json()["is_required"] is True
+        listed = await client.get(
+            "/api/v1/stakeholder-roles?type_key=Application", headers=auth_headers(actor)
+        )
+        [role] = listed.json()
+        assert role["is_required"] is True
+        assert "permissions" not in role
+        renamed = await client.patch(
+            path + "/requiredOwner",
+            json={"label": "Accountable owner"},
+            headers=auth_headers(actor),
+        )
+        assert renamed.status_code == 200
+        assert renamed.json()["is_required"] is True
+        updated = await client.patch(
+            path + "/requiredOwner", json={"is_required": False}, headers=auth_headers(actor)
+        )
+        assert updated.status_code == 200
+        assert updated.json()["is_required"] is False
+        listed = await client.get(path, headers=auth_headers(actor))
+        assert listed.json()[0]["is_required"] is False
+
+    @pytest.mark.parametrize("value", [None, "invalid"])
+    async def test_rejects_invalid_required_flag(self, client, db, value):
+        await create_role(db, key="admin", permissions={"*": True})
+        actor = await create_user(db, role="admin")
+        await create_card_type(db)
+        await create_stakeholder_role_def(db)
+        response = await client.patch(
+            "/api/v1/metamodel/types/Application/stakeholder-roles/responsible",
+            json={"is_required": value},
+            headers=auth_headers(actor),
+        )
+        assert response.status_code == 422
+
+    async def test_editor_without_metamodel_permission_cannot_change_required(self, client, db):
+        await create_role(db, key="editor", permissions={"inventory.edit": True})
+        actor = await create_user(db, role="editor")
+        await create_card_type(db)
+        await create_stakeholder_role_def(db)
+        response = await client.patch(
+            "/api/v1/metamodel/types/Application/stakeholder-roles/responsible",
+            json={"is_required": True},
+            headers=auth_headers(actor),
+        )
+        assert response.status_code == 403
 
 
 # ---------------------------------------------------------------------------

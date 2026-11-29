@@ -465,6 +465,7 @@
   "metamodel.fieldEditor.optionUsedByCards": "\"{{label}}\" es usada por {{count}} ficha(s). Su valor se borrará al guardar.",
   "metamodel.fieldEditor.optionSafeToRemove": "Ninguna ficha usa \"{{label}}\". Se puede eliminar de forma segura.",
   "metamodel.stakeholderPanel.title": "Roles de partes interesadas",
+  "metamodel.stakeholderPanel.required": "Obligatorio",
   "metamodel.permissionsPanel.title": "Permisos",
   "metamodel.permissionsPanel.description": "Permita o deniegue lo que cada rol puede ver y hacer con las tarjetas de este tipo. Un rol hereda su permiso habitual salvo que lo anule aquí.",
   "metamodel.permissionsPanel.viewNote": "Denegar «Ver» oculta las tarjetas de este tipo al rol en todas partes —listas, búsqueda, informes, relaciones y tarjetas vinculadas— y deniega cualquier otra acción sobre ellas. Cada persona sigue viendo las tarjetas concretas en las que tiene un rol de parte interesada.",

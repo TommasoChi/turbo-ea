@@ -21,6 +21,8 @@ A exportação captura o workspace completo como um pacote `.zip` contendo uma p
 
 A secção **Diagramas** também inclui o desenho guardado de **Relações entre objetos de negócio**. A importação conserva as posições dos nós quando os cards e as relações recebem novos IDs no destino. Os rascunhos ficam no navegador de quem edita o desenho. As remoções do inventário em fila ficam na sessão de edição original.
 
+A folha **StakeholderRoles** inclui a definição **Obrigatório** em `is_required`. Um pacote antigo sem a coluna preserva a definição do papel correspondente no destino. Um papel novo importado desse pacote começa opcional. A importação pode deixar papéis obrigatórios vazios e o detalhe da qualidade indica essas falhas.
+
 ## O que nunca está incluído
 
 Por segurança, **os segredos nunca são exportados**:

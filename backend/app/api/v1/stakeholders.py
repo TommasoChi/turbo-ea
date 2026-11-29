@@ -18,7 +18,10 @@ from app.schemas.common import (
     StakeholderBulkResponse,
     StakeholderBulkResult,
     StakeholderCreate,
+    StakeholderReplaceRequest,
+    StakeholderReplaceResponse,
 )
+from app.services import stakeholder_service
 from app.services.card_read_scope import require_card_readable
 from app.services.data_quality import rescore_cards
 from app.services.event_bus import event_bus
@@ -54,6 +57,7 @@ async def list_roles(
                 # The legacy JSONB list and the defaults carry no description.
                 "description": r.get("description"),
                 "translations": r.get("translations", {}),
+                "is_required": r.get("is_required", False),
             }
             for r in roles
         ]
@@ -127,6 +131,9 @@ async def create_stakeholder(
     user: User = Depends(get_current_user),
 ):
     card_uuid = uuid.UUID(card_id)
+    await stakeholder_service.authorize_stakeholder_card(db, user, card_uuid)
+    await stakeholder_service.lock_stakeholder_users(db, [uuid.UUID(body.user_id)])
+    await stakeholder_service.lock_stakeholder_cards(db, [card_uuid])
     card_type_key = await require_card_readable(db, user, card_uuid, mode="module")
     require_organization_admin(user, card_type_key)
     if not await PermissionService.check_permission(
@@ -206,12 +213,7 @@ async def update_stakeholder(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    result = await db.execute(
-        select(Stakeholder).where(Stakeholder.id == uuid.UUID(stakeholder_id))
-    )
-    stakeholder = result.scalar_one_or_none()
-    if not stakeholder:
-        raise HTTPException(404, "Stakeholder not found")
+    stakeholder = await stakeholder_service.locked_assignment(db, uuid.UUID(stakeholder_id), user)
     card_type_key = await require_card_readable(db, user, stakeholder.card_id, mode="module")
     require_organization_admin(user, card_type_key)
     if not await PermissionService.check_permission(
@@ -229,6 +231,12 @@ async def update_stakeholder(
     labels = _role_labels(roles)
     old_role = stakeholder.role
     if old_role != body.role:
+        await stakeholder_service.require_required_holders(
+            db,
+            stakeholder.card_id,
+            [(old_role, stakeholder.user_id)],
+            added=[(body.role, stakeholder.user_id)],
+        )
         # Pre-load user for the summary line.
         await db.refresh(stakeholder, attribute_names=["user"])
         user_name = stakeholder.user.display_name if stakeholder.user else None
@@ -266,6 +274,42 @@ async def update_stakeholder(
     }
 
 
+@router.post("/stakeholders/{stakeholder_id}/replace", response_model=StakeholderReplaceResponse)
+async def replace_stakeholder(
+    stakeholder_id: uuid.UUID,
+    body: StakeholderReplaceRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    try:
+        stakeholder = await stakeholder_service.locked_assignment(
+            db, stakeholder_id, user, candidate_user_ids=[body.user_id]
+        )
+        type_key = await require_card_readable(db, user, stakeholder.card_id, mode="module")
+    except HTTPException as exc:
+        if exc.status_code == 404:
+            raise HTTPException(404, "Stakeholder not found") from exc
+        raise
+    require_organization_admin(user, type_key)
+    await PermissionService.require_permission(
+        db, user, "stakeholders.manage", stakeholder.card_id, "card.manage_stakeholders"
+    )
+    replacement = await stakeholder_service.replace_assignment(
+        db, stakeholder, body.user_id, actor_id=user.id
+    )
+    labels = _role_labels(await _roles_for_type(db, type_key))
+    await db.refresh(replacement, attribute_names=["user"])
+    result = {
+        "id": str(replacement.id),
+        "user_id": str(replacement.user_id),
+        "user_display_name": replacement.user.display_name if replacement.user else None,
+        "role": replacement.role,
+        "role_label": labels.get(replacement.role, replacement.role),
+    }
+    await db.commit()
+    return result
+
+
 @router.post("/stakeholders/bulk", response_model=StakeholderBulkResponse)
 async def bulk_stakeholders(
     body: StakeholderBulkRequest,
@@ -289,8 +333,17 @@ async def bulk_stakeholders(
     user_ids: set[uuid.UUID] = set()
     emails: set[str] = set()
     parse_errors: dict[int, str] = {}
-    for i, op in enumerate(body.operations):
+    operations = list(body.operations)
+    assignment_ids: dict[int, uuid.UUID] = {}
+    for i, op in enumerate(operations):
+        if op.stakeholder_id is not None:
+            try:
+                assignment_ids[i] = uuid.UUID(op.stakeholder_id)
+            except ValueError:
+                parse_errors[i] = "Invalid stakeholder_id"
+            continue
         try:
+            assert op.card_id is not None
             card_ids.add(uuid.UUID(op.card_id))
         except ValueError:
             parse_errors[i] = f"Invalid card_id: {op.card_id}"
@@ -303,21 +356,99 @@ async def bulk_stakeholders(
         elif op.user_email:
             emails.add(op.user_email.strip().lower())
 
+    if assignment_ids:
+        card_ids.update(
+            await db.scalars(
+                select(Stakeholder.card_id).where(Stakeholder.id.in_(assignment_ids.values()))
+            )
+        )
     card_type_by_id: dict[uuid.UUID, str] = {}
     if card_ids:
         rows = await db.execute(select(Card.id, Card.type).where(Card.id.in_(card_ids)))
         card_type_by_id = {row[0]: row[1] for row in rows.all()}
+    authorized_cards: set[uuid.UUID] = set()
+    authorization_errors: dict[uuid.UUID, HTTPException] = {}
+    for candidate_id in sorted(card_type_by_id):
+        try:
+            await stakeholder_service.authorize_stakeholder_card(db, user, candidate_id)
+        except HTTPException as exc:
+            if card_type_by_id[candidate_id] == "Organization" and exc.status_code == 403:
+                raise
+            authorization_errors[candidate_id] = exc
+        else:
+            authorized_cards.add(candidate_id)
+    membership_user_ids: set[uuid.UUID] = set()
+    membership_emails: set[str] = set()
+    for i, op in enumerate(operations):
+        if i in parse_errors or op.action != "add" or op.card_id is None:
+            continue
+        if uuid.UUID(op.card_id) not in authorized_cards:
+            continue
+        if op.user_id:
+            membership_user_ids.add(uuid.UUID(op.user_id))
+        elif op.user_email:
+            membership_emails.add(op.user_email.strip().lower())
+    membership_email_ids: dict[str, uuid.UUID] = {}
+    if membership_emails:
+        rows = await db.execute(
+            select(func.lower(User.email), User.id).where(
+                func.lower(User.email).in_(membership_emails)
+            )
+        )
+        membership_email_ids = dict(rows.all())
+        membership_user_ids.update(membership_email_ids.values())
+    await stakeholder_service.lock_stakeholder_users(db, membership_user_ids)
+    await stakeholder_service.lock_stakeholder_cards(db, authorized_cards)
+    unavailable_assignments: set[int] = set()
+    if assignment_ids:
+        live = {
+            row.id: row
+            for row in (
+                await db.execute(
+                    select(
+                        Stakeholder.id, Stakeholder.card_id, Stakeholder.user_id, Stakeholder.role
+                    ).where(Stakeholder.id.in_(assignment_ids.values()))
+                )
+            ).all()
+        }
+        for i, assignment_id in assignment_ids.items():
+            row = live.get(assignment_id)
+            if row is None or row.card_id not in card_ids:
+                unavailable_assignments.add(i)
+                continue
+            operations[i] = operations[i].model_copy(
+                update={
+                    "card_id": str(row.card_id),
+                    "user_id": str(row.user_id),
+                    "role": row.role,
+                }
+            )
+            user_ids.add(row.user_id)
+
+    if card_type_by_id:
+        rows = await db.execute(select(Card.id, Card.type).where(Card.id.in_(card_type_by_id)))
+        card_type_by_id = {row[0]: row[1] for row in rows.all()}
 
     for card_uuid, type_key in card_type_by_id.items():
-        if type_key == "Organization":
+        if type_key == "Organization" and card_uuid in authorized_cards:
             await require_card_readable(db, user, card_uuid, mode="module", type_key=type_key)
             require_organization_admin(user, type_key)
 
     users_by_id: dict[uuid.UUID, User] = {}
     users_by_email: dict[str, User] = {}
-    if user_ids:
-        rows = await db.execute(select(User).where(User.id.in_(user_ids)))
+    requested_user_ids = user_ids | membership_user_ids
+    if requested_user_ids:
+        rows = await db.execute(
+            select(User)
+            .where(User.id.in_(requested_user_ids))
+            .execution_options(populate_existing=True)
+        )
         users_by_id = {u.id: u for u in rows.scalars().all()}
+    membership_users_by_email: dict[str, User] = {}
+    for email, candidate_id in membership_email_ids.items():
+        candidate = users_by_id.get(candidate_id)
+        if candidate is not None and candidate.email.lower() == email:
+            membership_users_by_email[email] = candidate
     if emails:
         rows = await db.execute(select(User).where(func.lower(User.email).in_(emails)))
         users_by_email = {u.email.lower(): u for u in rows.scalars().all()}
@@ -346,8 +477,19 @@ async def bulk_stakeholders(
     # the loop, so a batch touching one card 50 times still scores it once.
     affected_cards: set[uuid.UUID] = set()
 
-    for i, op in enumerate(body.operations):
+    for i, op in enumerate(operations):
         row_index = op.row_index if op.row_index is not None else i
+        if i in unavailable_assignments:
+            results.append(
+                StakeholderBulkResult(
+                    row_index=row_index,
+                    status="error",
+                    error="Stakeholder not found",
+                    http_status=404,
+                )
+            )
+            failed += 1
+            continue
         if i in parse_errors:
             results.append(
                 StakeholderBulkResult(row_index=row_index, status="error", error=parse_errors[i])
@@ -355,11 +497,37 @@ async def bulk_stakeholders(
             failed += 1
             continue
 
+        assert op.card_id is not None and op.role is not None
         card_uuid = uuid.UUID(op.card_id)
         type_key = card_type_by_id.get(card_uuid)
         if type_key is None:
             results.append(
-                StakeholderBulkResult(row_index=row_index, status="error", error="Card not found")
+                StakeholderBulkResult(
+                    row_index=row_index,
+                    status="error",
+                    error="Stakeholder not found"
+                    if op.stakeholder_id is not None
+                    else "Card not found",
+                    http_status=404,
+                )
+            )
+            failed += 1
+            continue
+        try:
+            if card_uuid in authorization_errors:
+                raise authorization_errors[card_uuid]
+            await require_card_readable(db, user, card_uuid, mode="module", type_key=type_key)
+        except HTTPException as exc:
+            unavailable = (
+                "Stakeholder not found" if op.stakeholder_id is not None else "Card not found"
+            )
+            results.append(
+                StakeholderBulkResult(
+                    row_index=row_index,
+                    status="error",
+                    error=unavailable if exc.status_code == 404 else "Not enough permissions",
+                    http_status=exc.status_code,
+                )
             )
             failed += 1
             continue
@@ -375,6 +543,8 @@ async def bulk_stakeholders(
         target: User | None
         if op.user_id:
             target = users_by_id.get(uuid.UUID(op.user_id))
+        elif op.action == "add":
+            target = membership_users_by_email.get((op.user_email or "").strip().lower())
         else:
             target = users_by_email.get((op.user_email or "").strip().lower())
         if target is None:
@@ -388,7 +558,7 @@ async def bulk_stakeholders(
             continue
 
         labels = roles_by_type.get(type_key, {})
-        if op.role not in labels:
+        if op.role not in labels and op.stakeholder_id is None:
             results.append(
                 StakeholderBulkResult(
                     row_index=row_index,
@@ -405,7 +575,9 @@ async def bulk_stakeholders(
         user_name = target.display_name or target.email
 
         existing_result = await db.execute(
-            select(Stakeholder).where(
+            select(Stakeholder).where(Stakeholder.id == assignment_ids[i])
+            if op.stakeholder_id is not None
+            else select(Stakeholder).where(
                 Stakeholder.card_id == card_uuid,
                 Stakeholder.user_id == target.id,
                 Stakeholder.role == op.role,
@@ -423,6 +595,9 @@ async def bulk_stakeholders(
                 if existing is None:
                     op_result = StakeholderBulkResult(row_index=row_index, status="noop")
                 else:
+                    await stakeholder_service.require_required_holders(
+                        db, card_uuid, [(existing.role, existing.user_id)]
+                    )
                     op_event = (
                         "stakeholder.removed",
                         {
@@ -440,7 +615,9 @@ async def bulk_stakeholders(
                     op_result = StakeholderBulkResult(row_index=row_index, status="removed")
             else:
                 if existing is not None:
-                    op_result = StakeholderBulkResult(row_index=row_index, status="noop")
+                    op_result = StakeholderBulkResult(
+                        row_index=row_index, status="noop", stakeholder_id=str(existing.id)
+                    )
                 else:
                     stakeholder = Stakeholder(card_id=card_uuid, user_id=target.id, role=op.role)
                     db.add(stakeholder)
@@ -457,8 +634,24 @@ async def bulk_stakeholders(
                         },
                         card_uuid,
                     )
-                    op_result = StakeholderBulkResult(row_index=row_index, status="added")
+                    op_result = StakeholderBulkResult(
+                        row_index=row_index, status="added", stakeholder_id=str(stakeholder.id)
+                    )
             await op_sp.commit()
+        except HTTPException as exc:
+            await op_sp.rollback()
+            detail = exc.detail if isinstance(exc.detail, dict) else {"message": str(exc.detail)}
+            results.append(
+                StakeholderBulkResult(
+                    row_index=row_index,
+                    status="error",
+                    error=detail.get("message"),
+                    error_code=detail.get("code"),
+                    http_status=exc.status_code,
+                )
+            )
+            failed += 1
+            continue
         except Exception:
             await op_sp.rollback()
             results.append(
@@ -467,6 +660,8 @@ async def bulk_stakeholders(
             failed += 1
             continue
 
+        if body.dry_run:
+            op_result.stakeholder_id = None
         results.append(op_result)
         if op_result.status == "added":
             added += 1
@@ -474,6 +669,7 @@ async def bulk_stakeholders(
         elif op_result.status == "removed":
             removed += 1
             affected_cards.add(card_uuid)
+        perm_by_card.pop(card_uuid, None)
         if op_event is not None:
             events_to_emit.append(op_event)
 
@@ -558,6 +754,9 @@ async def add_me_as_observer(
     Idempotent: a second call returns the existing row.
     """
     card_uuid = uuid.UUID(card_id)
+    await stakeholder_service.authorize_stakeholder_card(db, user, card_uuid, manage=False)
+    await stakeholder_service.lock_stakeholder_users(db, [user.id])
+    await stakeholder_service.lock_stakeholder_cards(db, [card_uuid])
     card_type_key = await require_card_readable(db, user, card_uuid, mode="module")
     require_organization_admin(user, card_type_key)
     if not await PermissionService.check_permission(
@@ -649,6 +848,8 @@ async def remove_me_as_observer(
     must always be removable.
     """
     card_uuid = uuid.UUID(card_id)
+    await stakeholder_service.authorize_stakeholder_card(db, user, card_uuid, manage=False)
+    await stakeholder_service.lock_stakeholder_cards(db, [card_uuid])
     card_type_key = await require_card_readable(db, user, card_uuid, mode="module")
     require_organization_admin(user, card_type_key)
     if not await PermissionService.check_permission(
@@ -668,6 +869,10 @@ async def remove_me_as_observer(
     stakeholder = result.scalar_one_or_none()
     if not stakeholder:
         return
+
+    await stakeholder_service.require_required_holders(
+        db, card_uuid, [(stakeholder.role, stakeholder.user_id)]
+    )
 
     roles = await _roles_for_type(db, card_type_key)
     labels = _role_labels(roles)
@@ -701,18 +906,17 @@ async def delete_stakeholder(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    result = await db.execute(
-        select(Stakeholder).where(Stakeholder.id == uuid.UUID(stakeholder_id))
-    )
-    stakeholder = result.scalar_one_or_none()
-    if not stakeholder:
-        raise HTTPException(404, "Stakeholder not found")
+    stakeholder = await stakeholder_service.locked_assignment(db, uuid.UUID(stakeholder_id), user)
     card_type_key = await require_card_readable(db, user, stakeholder.card_id, mode="module")
     require_organization_admin(user, card_type_key)
     if not await PermissionService.check_permission(
         db, user, "stakeholders.manage", stakeholder.card_id, "card.manage_stakeholders"
     ):
         raise HTTPException(403, "Not enough permissions")
+
+    await stakeholder_service.require_required_holders(
+        db, stakeholder.card_id, [(stakeholder.role, stakeholder.user_id)]
+    )
 
     # Capture context for the history event before the row is gone.
     await db.refresh(stakeholder, attribute_names=["user"])

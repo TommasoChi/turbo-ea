@@ -32,14 +32,17 @@ from __future__ import annotations
 import uuid
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from datetime import datetime, timezone
 
-from sqlalchemy import select
+from sqlalchemy import and_, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.user_eligibility import eligible_stakeholder_user
 from app.models.card import Card
 from app.models.card_type import CardType
 from app.models.stakeholder import Stakeholder
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+from app.models.user import User
 from app.services.card_completeness import (
     NO_LINKS,
     LinkFacts,
@@ -72,9 +75,9 @@ def _bucket_weight(dq_cfg: dict, name: str) -> float:
 class ScoringContext:
     """Everything about a card *type* the scorer reads, loaded once per type.
 
-    ``mandatory`` is ``None`` when both the relations and tags buckets are
-    switched off, and ``counting_role_keys`` is empty when the stakeholders
-    bucket is off — in both cases nothing about the card is loaded for them.
+    ``mandatory`` is ``None`` when both relations and tags are switched off.
+    ``counting_role_keys`` is empty when stakeholders are switched off, while
+    required roles remain available to explain missing assignments.
     """
 
     fields_schema: list
@@ -82,6 +85,7 @@ class ScoringContext:
     dq_cfg: dict
     mandatory: MandatoryConfig | None
     counting_role_keys: tuple[str, ...]
+    required_roles: tuple[dict, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -90,54 +94,68 @@ class CardFacts:
 
     links: LinkFacts = NO_LINKS
     holds_counting_stakeholder: bool = False
+    eligible_role_keys: frozenset[str] = frozenset()
 
 
 async def load_scoring_context(db: AsyncSession, type_key: str) -> ScoringContext | None:
     """Load a type's scoring config; ``None`` when the type does not exist."""
-    row = (
+    rows = (
         await db.execute(
-            select(CardType.fields_schema, CardType.subtypes, CardType.section_config).where(
-                CardType.key == type_key
+            select(
+                CardType.fields_schema,
+                CardType.subtypes,
+                CardType.section_config,
+                StakeholderRoleDefinition.key,
+                StakeholderRoleDefinition.label,
+                StakeholderRoleDefinition.translations,
+                StakeholderRoleDefinition.counts_for_quality,
+                StakeholderRoleDefinition.is_required,
             )
+            .outerjoin(
+                StakeholderRoleDefinition,
+                and_(
+                    StakeholderRoleDefinition.card_type_key == CardType.key,
+                    StakeholderRoleDefinition.is_archived.is_(False),
+                ),
+            )
+            .where(CardType.key == type_key)
+            .order_by(StakeholderRoleDefinition.sort_order, StakeholderRoleDefinition.key)
         )
-    ).one_or_none()
-    if not row:
+    ).all()
+    if not rows:
         return None
-    schema, subtypes, section_config = row
+    schema, subtypes, section_config = rows[0][:3]
     dq_cfg = (section_config or {}).get(DATA_QUALITY_CONFIG_KEY) or {}
 
     mandatory = None
     if _bucket_weight(dq_cfg, "relations") > 0 or _bucket_weight(dq_cfg, "tags") > 0:
         mandatory = await load_mandatory_config(db, type_key)
 
-    # `counts_for_quality` is what keeps the stakeholders slot honest: a purely
-    # passive role (the built-in `observer`) is excluded, so watching a card can
-    # never stand in for owning it. Archived roles are excluded too, so an
-    # assignment held under one does not fill the slot.
     role_keys: tuple[str, ...] = ()
     if _bucket_weight(dq_cfg, "stakeholders") > 0:
-        role_keys = tuple(
-            (
-                await db.execute(
-                    select(StakeholderRoleDefinition.key).where(
-                        StakeholderRoleDefinition.card_type_key == type_key,
-                        StakeholderRoleDefinition.is_archived.is_(False),
-                        StakeholderRoleDefinition.counts_for_quality.is_(True),
-                    )
-                )
-            ).scalars()
-        )
+        role_keys = tuple(row[3] for row in rows if row[3] and row[6])
+    # Missing roles remain useful in the breakdown when their numeric weight is zero.
+    required_roles = tuple(
+        {"key": row[3], "label": row[4], "translations": row[5] or {}}
+        for row in rows
+        if row[3] and row[7]
+    )
     return ScoringContext(
         fields_schema=schema,
         subtypes=subtypes,
         dq_cfg=dq_cfg,
         mandatory=mandatory,
         counting_role_keys=role_keys,
+        required_roles=required_roles,
     )
 
 
 async def load_scoring_facts(
-    db: AsyncSession, ctx: ScoringContext, card_ids: Sequence[uuid.UUID]
+    db: AsyncSession,
+    ctx: ScoringContext,
+    card_ids: Sequence[uuid.UUID],
+    *,
+    now: datetime | None = None,
 ) -> dict[uuid.UUID, CardFacts]:
     """The per-card facts for ``card_ids``, in a fixed number of queries.
 
@@ -145,27 +163,37 @@ async def load_scoring_facts(
     loaded for.
     """
     ids = list(card_ids)
+    if not ids:
+        return {}
     links: dict[uuid.UUID, LinkFacts] = {}
     if ctx.mandatory is not None:
         links = await load_link_facts(db, ctx.mandatory, ids)
     holders: set[uuid.UUID] = set()
-    if ctx.counting_role_keys:
-        holders = set(
-            (
-                await db.execute(
-                    select(Stakeholder.card_id)
-                    .where(
-                        Stakeholder.card_id.in_(ids),
-                        Stakeholder.role.in_(ctx.counting_role_keys),
-                    )
-                    .distinct()
+    eligible_roles: dict[uuid.UUID, set[str]] = {}
+    role_keys = {r["key"] for r in ctx.required_roles} | set(ctx.counting_role_keys)
+    if role_keys:
+        rows = (
+            await db.execute(
+                select(
+                    Stakeholder.card_id,
+                    Stakeholder.role,
+                    func.bool_or(eligible_stakeholder_user(now or datetime.now(timezone.utc))),
                 )
-            ).scalars()
-        )
+                .join(User, Stakeholder.user_id == User.id)
+                .where(Stakeholder.card_id.in_(ids), Stakeholder.role.in_(role_keys))
+                .group_by(Stakeholder.card_id, Stakeholder.role)
+            )
+        ).all()
+        for card_id, role_key, eligible in rows:
+            if role_key in ctx.counting_role_keys:
+                holders.add(card_id)
+            if eligible:
+                eligible_roles.setdefault(card_id, set()).add(role_key)
     return {
         cid: CardFacts(
             links=links.get(cid, NO_LINKS),
             holds_counting_stakeholder=cid in holders,
+            eligible_role_keys=frozenset(eligible_roles.get(cid, ())),
         )
         for cid in ids
     }
@@ -192,6 +220,7 @@ class Factor:
     other_type_key: str | None = None
     label: str | None = None
     name: str | None = None
+    missing_stakeholder_roles: list[dict] | None = None
 
 
 @dataclass(slots=True)
@@ -340,34 +369,22 @@ def score_breakdown(card: Card, ctx: ScoringContext, facts: CardFacts) -> ScoreB
                 Factor("tag_group", str(tg.id), tag_w, held, name=tg.name) for tg, held in groups
             )
 
-    # Stakeholders bucket: ONE yes/no slot, exactly like description and
-    # lifecycle — is anybody assigned to this card, in a role that counts?
-    #
-    # It used to award one slot *per role defined on the type*, which the admin
-    # UI never expressed: the Data quality panel shows a single slider and its
-    # Score-composition bar draws it as a single slice, so a type carrying both
-    # `responsible` and `observer` silently cost two slots and a card with an
-    # owner named but nobody watching was capped at half the bucket (#944).
-    # Relations and tags keep their per-item multiplication below — each
-    # mandatory item genuinely has to be satisfied — but stakeholder roles
-    # carry no mandatory flag, so "all of them or a partial score" was never a
-    # rule anyone declared.
-    #
-    # `counts_for_quality` is what keeps this honest: a purely passive role
-    # (the built-in `observer`) is excluded, so watching a card can never stand
-    # in for owning it. Archived and non-counting roles are filtered out of
-    # `counting_role_keys` (see `load_scoring_context`), so an assignment
-    # held under one does not fill the slot.
+    # Required roles share one weighted slot. Legacy types keep their counting-role rule.
     stake_w = _bucket_weight(dq_cfg, "stakeholders")
-    # A type with no counting roles adds no slot at all, rather than one
-    # nobody could ever fill. (`counting_role_keys` is only loaded while the
-    # bucket is on.)
-    if stake_w > 0 and ctx.counting_role_keys:
+    if ctx.required_roles or (stake_w > 0 and ctx.counting_role_keys):
+        missing = [r for r in ctx.required_roles if r["key"] not in facts.eligible_role_keys]
+        filled = not missing if ctx.required_roles else facts.holds_counting_stakeholder
         total_weight += stake_w
-        if facts.holds_counting_stakeholder:
+        if filled:
             filled_weight += stake_w
         factors.append(
-            Factor("stakeholders", "stakeholders", stake_w, facts.holds_counting_stakeholder)
+            Factor(
+                "stakeholders",
+                "stakeholders",
+                stake_w,
+                filled,
+                missing_stakeholder_roles=missing or None,
+            )
         )
 
     ungated = round((filled_weight / total_weight) * 100, 1) if total_weight else 0.0
@@ -389,29 +406,34 @@ def score_card(card: Card, ctx: ScoringContext, facts: CardFacts) -> float:
     return score_breakdown(card, ctx, facts).score
 
 
-async def calc_data_quality_breakdown(db: AsyncSession, card: Card) -> ScoreBreakdown | None:
+async def calc_data_quality_breakdown(
+    db: AsyncSession, card: Card, *, now: datetime | None = None
+) -> ScoreBreakdown | None:
     """One card's score with every factor behind it; None when its type is gone.
 
-    The single way to score one card from the database: the stored score
-    (:func:`calc_data_quality`) and the breakdown a user reads
-    (``GET /cards/{id}/data-quality``) both come through here, so a change to
-    how the facts are loaded cannot make the two disagree.
+    The stored score and the live breakdown use this scorer. Time-based user
+    expiry is reflected in the breakdown immediately; the stored score follows
+    at the next successful hourly account-maintenance tick.
     """
     ctx = await load_scoring_context(db, card.type)
     if ctx is None:
         return None
-    facts = await load_scoring_facts(db, ctx, [card.id])
+    facts = await load_scoring_facts(db, ctx, [card.id], now=now)
     return score_breakdown(card, ctx, facts[card.id])
 
 
-async def calc_data_quality(db: AsyncSession, card: Card) -> float:
+async def calc_data_quality(db: AsyncSession, card: Card, *, now: datetime | None = None) -> float:
     """Calculate a card's data-quality score (0-100) from weighted completeness."""
-    breakdown = await calc_data_quality_breakdown(db, card)
+    breakdown = await calc_data_quality_breakdown(db, card, now=now)
     return breakdown.score if breakdown else 0.0
 
 
 async def rescore_cards(
-    db: AsyncSession, card_ids: Iterable[uuid.UUID], *, chunk_size: int = 500
+    db: AsyncSession,
+    card_ids: Iterable[uuid.UUID],
+    *,
+    chunk_size: int = 500,
+    now: datetime | None = None,
 ) -> int:
     """Rescore the given cards; return how many stored scores changed.
 
@@ -430,6 +452,7 @@ async def rescore_cards(
     discard everything this wrote.
     """
     ids = list(dict.fromkeys(card_ids))
+    now = now or datetime.now(timezone.utc)
     changed = 0
     contexts: dict[str, ScoringContext | None] = {}
     for i in range(0, len(ids), chunk_size):
@@ -446,7 +469,7 @@ async def rescore_cards(
             if ctx is None:
                 scores.extend((card, 0.0) for card in group)
                 continue
-            facts = await load_scoring_facts(db, ctx, [card.id for card in group])
+            facts = await load_scoring_facts(db, ctx, [card.id for card in group], now=now)
             scores.extend((card, score_card(card, ctx, facts[card.id])) for card in group)
         # Assigned only once every query of the chunk has run, so no autoflush
         # interleaves an UPDATE per card between them.
@@ -457,6 +480,67 @@ async def rescore_cards(
     return changed
 
 
+async def lock_stakeholder_user_cards(
+    db: AsyncSession, user_ids: Iterable[uuid.UUID]
+) -> list[uuid.UUID]:
+    """Capture and lock affected cards before an account edit or assignment cascade."""
+    from app.services.stakeholder_service import lock_stakeholder_cards, lock_stakeholder_users
+
+    ids = sorted(set(user_ids))
+    if not ids:
+        return []
+    # User-first locking also covers an assignment not yet visible to this transaction.
+    with db.no_autoflush:
+        await lock_stakeholder_users(db, ids, for_account_change=True)
+        affected: set[uuid.UUID] = set()
+        for start in range(0, len(ids), 500):
+            affected.update(
+                await db.scalars(
+                    select(Stakeholder.card_id)
+                    .where(Stakeholder.user_id.in_(ids[start : start + 500]))
+                    .distinct()
+                )
+            )
+        card_ids = sorted(affected)
+        await lock_stakeholder_cards(db, card_ids)
+    return card_ids
+
+
+async def rescore_stakeholder_users(
+    db: AsyncSession, user_ids: Iterable[uuid.UUID], *, now: datetime | None = None
+) -> int:
+    """Refresh affected cards under their locks; the caller owns the transaction."""
+    card_ids = await lock_stakeholder_user_cards(db, user_ids)
+    if not card_ids:
+        return 0
+    await db.flush()
+    with derived_maintenance(db):
+        return await rescore_cards(db, card_ids, now=now)
+
+
+async def lock_new_card_scoring(db: AsyncSession, type_key: str) -> None:
+    """Keep scoring configuration stable until a new card is committed."""
+    await lock_scoring_configuration(db, [type_key], shared=True)
+
+
+async def lock_scoring_configuration(
+    db: AsyncSession, type_keys: Iterable[str], *, shared: bool = False
+) -> None:
+    """Lock types in key order, shared for card creation and restoration."""
+    keys = sorted(set(type_keys))
+    for start in range(0, len(keys), 500):
+        statement = (
+            select(CardType.key)
+            .where(CardType.key.in_(keys[start : start + 500]))
+            .order_by(CardType.key)
+        )
+        await db.execute(
+            statement.with_for_update(read=True)
+            if shared
+            else statement.with_for_update(key_share=True)
+        )
+
+
 async def rescore_card_type(db: AsyncSession, type_key: str) -> int:
     """Rescore every active card of a type after a scoring-config change.
 
@@ -465,9 +549,16 @@ async def rescore_card_type(db: AsyncSession, type_key: str) -> int:
     has to take effect immediately rather than waiting for each card to be
     edited. Does not commit; the caller owns the transaction.
     """
+    # Wait for in-flight creations before taking the snapshot of existing cards.
+    await lock_scoring_configuration(db, [type_key])
     ids = list(
         (
-            await db.execute(select(Card.id).where(Card.type == type_key, Card.status == "ACTIVE"))
+            await db.execute(
+                select(Card.id)
+                .where(Card.type == type_key, Card.status == "ACTIVE")
+                .order_by(Card.id)
+                .with_for_update(key_share=True)
+            )
         ).scalars()
     )
     # Config-driven housekeeping: the admin who moved a weight did not review

@@ -424,6 +424,7 @@ export default function CardDetailSidePanel({
             >
               <DataQualityPill
                 value={card.data_quality}
+                revision={saveOrigin?.nonce}
                 cardId={boScoped ? undefined : card.id}
                 cardType={card.type}
                 animate={gamification}

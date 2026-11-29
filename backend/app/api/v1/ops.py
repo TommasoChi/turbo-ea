@@ -28,6 +28,7 @@ from app.database import get_db
 from app.models.card import Card
 from app.models.user import User
 from app.services import audit_log, notification_service
+from app.services.data_quality import rescore_stakeholder_users
 from app.services.event_bus import event_bus
 
 logger = logging.getLogger(__name__)
@@ -118,7 +119,14 @@ async def create_rescue_access(body: RescueAccessRequest, db: AsyncSession = Dep
     and the hourly deactivation loop — a control-plane outage cannot extend access.
     """
     email = rescue_email_for(body.request_id)
-    existing = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
+    existing = (
+        await db.execute(
+            select(User)
+            .where(User.email == email)
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
 
     token = generate_setup_token()
     if existing:
@@ -139,6 +147,8 @@ async def create_rescue_access(body: RescueAccessRequest, db: AsyncSession = Dep
             access_expires_at=body.expires_at,
         )
         db.add(user)
+    if existing:
+        await rescore_stakeholder_users(db, [user.id])
     await db.flush()
 
     kind = "EMERGENCY break-glass" if body.break_glass else "customer-approved"
@@ -200,10 +210,18 @@ async def create_rescue_access(body: RescueAccessRequest, db: AsyncSession = Dep
 async def revoke_rescue_access(body: RescueAccessRevoke, db: AsyncSession = Depends(get_db)):
     """Immediately deactivate the rescue account created for a request."""
     email = rescue_email_for(body.request_id)
-    user = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
+    user = (
+        await db.execute(
+            select(User)
+            .where(User.email == email)
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one_or_none()
     if user:
         user.is_active = False
         user.password_setup_token = None
+        await rescore_stakeholder_users(db, [user.id])
         await event_bus.publish(
             event_type="ops.rescue_access_revoked",
             data={"request_id": body.request_id, "rescue_user_id": str(user.id)},

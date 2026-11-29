@@ -239,6 +239,7 @@ class TestCreate:
         assert row.details["context"] == {
             "color": "#0a0b0c",
             "counts_for_quality": False,
+            "is_required": False,
             "card_type": "Application",
         }
         assert row.details["items"] == [{"kind": "permission.granted", "permission": "card.view"}]

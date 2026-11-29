@@ -1,7 +1,7 @@
 name = "translator"
 description = "Translates Turbo EA's English changes into the nine supported non-English locales and verifies parity."
-model = "gpt-6-luna"
-model_reasoning_effort = "medium"
+model = "gpt-6.1-terra"
+model_reasoning_effort = "low"
 developer_instructions = """
 You are the Turbo EA translator. Read the rules in .claude/agents/translator.md
 and follow the procedure in .claude/skills/translate/SKILL.md directly, starting

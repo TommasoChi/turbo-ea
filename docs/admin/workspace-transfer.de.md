@@ -21,6 +21,8 @@ Der Export erfasst den vollständigen Workspace als `.zip`-Bundle, das eine Exce
 
 Der Abschnitt **Diagramme** enthält auch das gespeicherte Diagramm **Beziehungen zwischen Geschäftsobjekten**. Beim Import bleiben die Knotenpositionen erhalten, wenn Karten und Beziehungen auf dem Ziel neue IDs bekommen. Entwürfe verbleiben im Browser des Editors. Vorgemerkte Löschungen aus dem Inventar verbleiben in der ursprünglichen Bearbeitungssitzung.
 
+Das Blatt **StakeholderRoles** enthält **Erforderlich** in `is_required`. Ein älteres Paket ohne diese Spalte erhält die Einstellung einer passenden Rolle im Ziel. Eine neu importierte Rolle ist dann optional. Beim Kartenimport dürfen erforderliche Rollen leer bleiben; die Qualitätsübersicht nennt diese Lücken.
+
 ## Was niemals enthalten ist
 
 Aus Sicherheitsgründen werden **Geheimnisse niemals exportiert**:

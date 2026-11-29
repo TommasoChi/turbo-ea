@@ -16,6 +16,7 @@ from app.models.card import Card
 from app.models.event import Event
 from app.models.mutation_batch import MutationBatch
 from app.models.stakeholder import Stakeholder
+from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.models.tag import CardTag, Tag, TagGroup
 from app.services.extensions import data_service as bridge_mod
 from app.services.extensions.data_service import ExtensionData
@@ -246,6 +247,38 @@ class TestSetCardTags:
 
 
 class TestStakeholders:
+    @pytest.mark.parametrize("remaining", ["none", "active", "inactive", "expired", "position"])
+    async def test_required_last_holder_guard(self, db, env, remaining):
+        load_registry(grants=["core.stakeholders.write"])
+        definition = await db.scalar(
+            select(StakeholderRoleDefinition).where(
+                StakeholderRoleDefinition.card_type_key == "Application",
+                StakeholderRoleDefinition.key == "owner",
+            )
+        )
+        definition.is_required = True
+        definition.is_position_role = remaining == "position"
+        first = Stakeholder(card_id=env["app"].id, user_id=env["user"].id, role="owner")
+        db.add(first)
+        if remaining in {"active", "inactive", "expired"}:
+            other = await create_user(db, email="remaining-owner@example.com")
+            other.is_active = remaining != "inactive"
+            if remaining == "expired":
+                other.access_expires_at = datetime.now(timezone.utc) - timedelta(days=1)
+            db.add(Stakeholder(card_id=env["app"].id, user_id=other.id, role="owner"))
+        await db.flush()
+        first_id = first.id
+        bridge = ExtensionData(KEY)
+        app_id, user_id = str(env["app"].id), str(env["user"].id)
+        if remaining in {"active", "position"}:
+            assert await bridge.remove_stakeholder(app_id, user_id, "owner") is True
+            assert await db.get(Stakeholder, first_id, populate_existing=True) is None
+        else:
+            with pytest.raises(ExtensionDataError, match="last eligible holder"):
+                await bridge.remove_stakeholder(app_id, user_id, "owner")
+            assert await db.get(Stakeholder, first_id, populate_existing=True) is not None
+            assert await _events(db, "stakeholder.removed") == []
+
     async def test_needs_its_own_grant_not_cards_write(self, db, env):
         load_registry(grants=["core.cards.write"])
         bridge = ExtensionData(KEY)

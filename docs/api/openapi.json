@@ -4771,6 +4771,14 @@
             ],
             "title": "Position Responsible User Id"
           },
+          "stakeholders": {
+            "items": {
+              "$ref": "#/components/schemas/CardStakeholderInput"
+            },
+            "maxItems": 2000,
+            "title": "Stakeholders",
+            "type": "array"
+          },
           "strict_attributes": {
             "default": false,
             "title": "Strict Attributes",
@@ -5679,6 +5687,27 @@
           "restored_passenger_ids"
         ],
         "title": "CardRestoreResponse",
+        "type": "object"
+      },
+      "CardStakeholderInput": {
+        "properties": {
+          "role": {
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Role",
+            "type": "string"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "user_id"
+        ],
+        "title": "CardStakeholderInput",
         "type": "object"
       },
       "CardTagBulkRequest": {
@@ -7872,6 +7901,20 @@
               }
             ],
             "title": "Label"
+          },
+          "missing_stakeholder_roles": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/MissingStakeholderRole"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Missing Stakeholder Roles"
           },
           "name": {
             "anyOf": [
@@ -12139,6 +12182,29 @@
           "updated_at"
         ],
         "title": "MigrationOut",
+        "type": "object"
+      },
+      "MissingStakeholderRole": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "translations": {
+            "additionalProperties": true,
+            "title": "Translations",
+            "type": "object"
+          }
+        },
+        "required": [
+          "key",
+          "label"
+        ],
+        "title": "MissingStakeholderRole",
         "type": "object"
       },
       "MitigationTaskCreate": {
@@ -22279,12 +22345,26 @@
             "type": "string"
           },
           "card_id": {
-            "title": "Card Id",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Id"
           },
           "role": {
-            "title": "Role",
-            "type": "string"
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Role"
           },
           "row_index": {
             "anyOf": [
@@ -22296,6 +22376,17 @@
               }
             ],
             "title": "Row Index"
+          },
+          "stakeholder_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stakeholder Id"
           },
           "user_email": {
             "anyOf": [
@@ -22320,10 +22411,6 @@
             "title": "User Id"
           }
         },
-        "required": [
-          "card_id",
-          "role"
-        ],
         "title": "StakeholderBulkOperation",
         "type": "object"
       },
@@ -22399,6 +22486,28 @@
             ],
             "title": "Error"
           },
+          "error_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error Code"
+          },
+          "http_status": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Http Status"
+          },
           "row_index": {
             "anyOf": [
               {
@@ -22409,6 +22518,17 @@
               }
             ],
             "title": "Row Index"
+          },
+          "stakeholder_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stakeholder Id"
           },
           "status": {
             "enum": [
@@ -22490,6 +22610,60 @@
         "title": "StakeholderRef",
         "type": "object"
       },
+      "StakeholderReplaceRequest": {
+        "properties": {
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id"
+        ],
+        "title": "StakeholderReplaceRequest",
+        "type": "object"
+      },
+      "StakeholderReplaceResponse": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "role_label": {
+            "title": "Role Label",
+            "type": "string"
+          },
+          "user_display_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Display Name"
+          },
+          "user_id": {
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "user_id",
+          "user_display_name",
+          "role",
+          "role_label"
+        ],
+        "title": "StakeholderReplaceResponse",
+        "type": "object"
+      },
       "StakeholderRoleCreate": {
         "properties": {
           "color": {
@@ -22516,6 +22690,11 @@
           "is_position_role": {
             "default": false,
             "title": "Is Position Role",
+            "type": "boolean"
+          },
+          "is_required": {
+            "default": false,
+            "title": "Is Required",
             "type": "boolean"
           },
           "key": {
@@ -22597,6 +22776,11 @@
               }
             ],
             "title": "Is Position Role"
+          },
+          "is_required": {
+            "default": false,
+            "title": "Is Required",
+            "type": "boolean"
           },
           "key": {
             "anyOf": [
@@ -55889,6 +56073,59 @@
         ]
       }
     },
+    "/api/v1/stakeholders/{stakeholder_id}/replace": {
+      "post": {
+        "operationId": "replace_stakeholder_api_v1_stakeholders__stakeholder_id__replace_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "stakeholder_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Stakeholder Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StakeholderReplaceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StakeholderReplaceResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Replace Stakeholder",
+        "tags": [
+          "stakeholders"
+        ]
+      }
+    },
     "/api/v1/surveys": {
       "get": {
         "description": "List all surveys (admin only).",
@@ -58001,6 +58238,18 @@
               "default": false,
               "description": "Return active, unexpired Organization position nominees. Admin only.",
               "title": "Eligible For Organization Position",
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Return active, unexpired stakeholder candidates as lite identities.",
+            "in": "query",
+            "name": "eligible_for_stakeholder",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Return active, unexpired stakeholder candidates as lite identities.",
+              "title": "Eligible For Stakeholder",
               "type": "boolean"
             }
           }

@@ -220,16 +220,21 @@ async def _ops_access_maintenance_once(db, *, now=None) -> tuple[int, int]:
 
     from app.models.ops_nonce import OpsRequestNonce
     from app.models.user import User
+    from app.services.data_quality import rescore_stakeholder_users
 
     now = now or datetime.now(timezone.utc)
     expired = (
         (
             await db.execute(
-                select(User).where(
+                select(User)
+                .where(
                     User.access_expires_at.isnot(None),
-                    User.access_expires_at < now,
+                    User.access_expires_at <= now,
                     User.is_active == True,  # noqa: E712
                 )
+                .order_by(User.id)
+                .with_for_update(key_share=True)
+                .execution_options(populate_existing=True)
             )
         )
         .scalars()
@@ -239,6 +244,7 @@ async def _ops_access_maintenance_once(db, *, now=None) -> tuple[int, int]:
         user.is_active = False
         user.password_setup_token = None
         logger.info("Deactivated expired rescue account %s", user.id)
+    await rescore_stakeholder_users(db, [user.id for user in expired], now=now)
     result = await db.execute(
         delete(OpsRequestNonce).where(OpsRequestNonce.created_at < now - timedelta(hours=1))
     )
@@ -583,7 +589,8 @@ async def _promote_recurring_tasks_loop() -> None:
 #                 extension's contributed fields left the schemas (migration 178).
 #   V5 (license metrics) — licensingModel left both card types again (migration 192), so a
 #                 card no longer has that field to fill in. The migration does not touch this.
-_DQ_RESCORE_FLAG = "dataQualityCanonicalRescoreDoneV5"
+# V6 introduces required-role completeness and active, unexpired direct holders.
+_DQ_RESCORE_FLAG = "dataQualityCanonicalRescoreDoneV6"
 
 
 async def _one_shot_upgrade_announcement() -> None:

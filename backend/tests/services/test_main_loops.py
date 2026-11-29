@@ -110,6 +110,101 @@ class TestPurgeAuditLogOnce:
 
 
 class TestOpsAccessMaintenanceOnce:
+    async def test_expiry_selection_rechecks_a_concurrent_renewal(self, test_engine):
+        from uuid import uuid4
+
+        from sqlalchemy import delete, func
+        from sqlalchemy.ext.asyncio import async_sessionmaker
+
+        from app.models.role import Role
+        from app.models.user import User
+
+        sessions = async_sessionmaker(test_engine, expire_on_commit=False)
+        key = "MaintenanceRenewal" + uuid4().hex[:10]
+        async with sessions() as setup:
+            await create_role(setup, key=key, permissions={})
+            user = await create_user(setup, role=key)
+            user.access_expires_at = NOW - timedelta(hours=1)
+            await setup.commit()
+            user_id = user.id
+
+        try:
+            async with (
+                sessions() as renewal,
+                sessions() as maintenance,
+                sessions() as observer,
+            ):
+                renewal_pid = await renewal.scalar(select(func.pg_backend_pid()))
+                maintenance_pid = await maintenance.scalar(select(func.pg_backend_pid()))
+                renewing_user = await renewal.get(User, user_id)
+                renewing_user.access_expires_at = NOW + timedelta(hours=1)
+                await renewal.flush()
+                task = asyncio.create_task(main._ops_access_maintenance_once(maintenance, now=NOW))
+                try:
+
+                    async def wait_for_maintenance_outcome():
+                        while not task.done():
+                            blockers = await observer.scalar(
+                                select(func.pg_blocking_pids(maintenance_pid))
+                            )
+                            if renewal_pid in blockers:
+                                return
+                            await asyncio.sleep(0.01)
+
+                    await asyncio.wait_for(wait_for_maintenance_outcome(), timeout=10)
+                    await renewal.commit()
+                    assert await asyncio.wait_for(task, timeout=10) == (0, 0)
+                finally:
+                    if not task.done():
+                        task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
+            async with sessions() as reader:
+                kept = await reader.get(User, user_id)
+                assert kept.is_active is True
+                assert kept.access_expires_at == NOW + timedelta(hours=1)
+        finally:
+            async with sessions() as cleanup:
+                await cleanup.execute(delete(User).where(User.id == user_id))
+                await cleanup.execute(delete(Role).where(Role.key == key))
+                await cleanup.commit()
+
+    async def test_expiry_at_cutoff_refreshes_stored_required_role_quality(self, db):
+        from app.models.stakeholder import Stakeholder
+        from tests.conftest import create_card, create_card_type, create_stakeholder_role_def
+
+        await create_role(db, key="admin", permissions={"*": True})
+        await create_card_type(
+            db,
+            fields_schema=[
+                {
+                    "section": "Details",
+                    "fields": [{"key": "a", "weight": 4}],
+                }
+            ],
+            section_config={
+                "__dataQuality": {
+                    "description": 0,
+                    "lifecycle": 0,
+                    "relations": 0,
+                    "tags": 0,
+                    "stakeholders": 1,
+                }
+            },
+        )
+        role = await create_stakeholder_role_def(db)
+        role.is_required = True
+        holder = await create_user(db)
+        holder.access_expires_at = NOW
+        card = await create_card(db, attributes={"a": "filled"})
+        card.data_quality = 100.0
+        db.add(Stakeholder(card_id=card.id, user_id=holder.id, role=role.key))
+        await db.flush()
+
+        assert await main._ops_access_maintenance_once(db, now=NOW) == (1, 0)
+        assert holder.is_active is False
+        await db.refresh(card)
+        assert card.data_quality == 80.0
+
     async def test_expires_rescue_accounts_and_old_nonces(self, db):
         await create_role(db, key="admin", label="Admin", permissions={"*": True})
         expired = await create_user(db, email="expired@ops.test")

@@ -12,8 +12,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { ReactNode } from "react";
-import { BrowserRouter, MemoryRouter, Route, Routes, useLocation } from "react-router";
+import { useState, type ReactNode } from "react";
+import { BrowserRouter, Link, MemoryRouter, Route, Routes, useLocation } from "react-router";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
 vi.mock("@/hooks/useMetamodel", () => import("@/test/hooks").then((m) => m.useMetamodelModule()));
@@ -154,6 +154,7 @@ import { makeCardType, makeField, makeSection, makeSubtype } from "@/test/fixtur
 import { makeUser, renderWithProviders } from "@/test/render";
 import { AuthProvider } from "@/hooks/AuthContext";
 import { setViewportWidth } from "@/test/matchMedia";
+import { DATA_QUALITY_PANEL_KEY } from "@/lib/dataQualityPanel";
 import type { Card } from "@/types";
 
 const APP = makeCardType({
@@ -359,6 +360,64 @@ describe("CardDetail — overflow actions", () => {
     expect(within(menu).queryByRole("menuitem", { name: /Observe/ })).not.toBeInTheDocument();
   });
 
+  it("explains why the last required observer cannot stop observing", async () => {
+    mockApi.on("get", "/cards/c1/me/observe", { is_observer: true, observer_role_available: true });
+    mockApi.fail("delete", "/cards/c1/me/observe", 409, {
+      code: "required_stakeholder_last_holder",
+      message: "Replace the last eligible holder of a required stakeholder role.",
+    });
+    const { user } = renderPage();
+    let menu = await openActions(user);
+    await user.click(await within(menu).findByRole("menuitem", { name: /Stop observing/ }));
+
+    expect(await screen.findByText("Replace the last holder of this required role before removing them.")).toBeInTheDocument();
+    expect(screen.queryByText("You have stopped observing this card")).not.toBeInTheDocument();
+    menu = await openActions(user);
+    expect(within(menu).getByRole("menuitem", { name: /Stop observing/ })).toBeEnabled();
+  });
+
+  it("refreshes the open quality breakdown after observing with an unchanged score", async () => {
+    setViewportWidth(1280);
+    window.localStorage.setItem(DATA_QUALITY_PANEL_KEY, "true");
+    let observing = false;
+    routeCard({ data_quality: 0 });
+    mockApi.on("get", "/cards/c1/me/observe", { is_observer: false, observer_role_available: true });
+    mockApi.on("get", "/cards/c1/data-quality", () => ({
+      score: 0,
+      ungated_score: 0,
+      total_weight: 1,
+      filled_weight: 0,
+      blocked_by_required: [],
+      factors: [{
+        kind: "stakeholders",
+        key: "stakeholders",
+        weight: 1,
+        filled: false,
+        gain: 100,
+        score_if_filled: 100,
+        missing_stakeholder_roles: observing
+          ? [{ key: "owner", label: "Accountable owner" }]
+          : [{ key: "observer", label: "Observer" }, { key: "owner", label: "Accountable owner" }],
+      }],
+    }));
+    mockApi.on("post", "/cards/c1/me/observe", () => {
+      observing = true;
+      return {};
+    });
+    try {
+      const { user } = renderPage();
+      expect(await screen.findByText(/Observer, Accountable owner/)).toBeInTheDocument();
+      const menu = await openActions(user);
+      await user.click(await within(menu).findByRole("menuitem", { name: /Observe this card/ }));
+      expect(await screen.findByText("You are now observing this card")).toBeInTheDocument();
+      await waitFor(() => expect(screen.queryByText(/Observer, Accountable owner/)).not.toBeInTheDocument());
+      expect(screen.getByText(/Accountable owner/)).toBeInTheDocument();
+      expect(screen.getByTestId("data-quality-breakdown-header")).toHaveTextContent("0% data quality");
+    } finally {
+      window.localStorage.removeItem(DATA_QUALITY_PANEL_KEY);
+    }
+  });
+
   it("keeps the observe state when the toggle fails", async () => {
     mockApi.on("get", "/cards/c1/me/observe", { is_observer: true, observer_role_available: false });
     mockApi.fail("delete", "/cards/c1/me/observe", 500);
@@ -368,6 +427,86 @@ describe("CardDetail — overflow actions", () => {
     await waitFor(() => expect(mockApi.callsOf("delete", "/cards/c1/me/observe")).toHaveLength(1));
     menu = await openActions(user);
     expect(within(menu).getByRole("menuitem", { name: /Stop observing/ })).toBeInTheDocument();
+  });
+
+  it.each(["card", "account"])("ignores an old observe refresh after switching %s", async (context) => {
+    let release!: (card: Card) => void;
+    const pendingRefresh = new Promise<Card>((resolve) => { release = resolve; });
+    mockApi.on("get", "/cards/c1/me/observe", { is_observer: false, observer_role_available: true });
+    mockApi.on("post", "/cards/c1/me/observe", {});
+    mockApi.on("get", "/cards/c2", { ...CARD, id: "c2", name: "ERP" });
+    mockApi.on("get", "/cards/c2/my-permissions", { effective: PERMS });
+    mockApi.on("get", "/cards/c2/me/observe", { is_observer: false, observer_role_available: true });
+
+    function ContextHarness() {
+      const [account, setAccount] = useState(makeUser());
+      return (
+        <AuthProvider user={account} refreshUser={async () => {}}>
+          <CardDetail />
+          <Link to="/cards/c2">Next card</Link>
+          <button onClick={() => setAccount(makeUser({ impersonated_role: "member" }))}>Switch account role</button>
+        </AuthProvider>
+      );
+    }
+    const { user } = renderWithProviders(<ContextHarness />, {
+      route: "/cards/c1", routes: [{ path: "/cards/:id" }],
+    });
+    const menu = await openActions(user);
+    mockApi.on("get", "/cards/c1", () => pendingRefresh);
+    await user.click(await within(menu).findByRole("menuitem", { name: /Observe this card/ }));
+    await waitFor(() => expect(mockApi.callsOf("get", "/cards/c1")).toHaveLength(2));
+    if (context === "card") {
+      await user.click(screen.getByRole("link", { name: "Next card" }));
+      expect(await screen.findByRole("heading", { name: "ERP" })).toBeInTheDocument();
+    } else {
+      await user.click(screen.getByRole("button", { name: "Switch account role" }));
+      await waitFor(() => expect(mockApi.callsOf("get", "/cards/c1/me/observe")).toHaveLength(2));
+    }
+
+    await act(async () => { release({ ...CARD, name: "Stale CRM" }); });
+    expect(screen.getByRole("heading", { name: context === "card" ? "ERP" : "CRM" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Stale CRM" })).not.toBeInTheDocument();
+    const currentMenu = await openActions(user);
+    const observe = await within(currentMenu).findByRole("menuitem", { name: /Observe this card/ });
+    expect(observe).not.toHaveAttribute("aria-disabled", "true");
+  });
+
+  it.each(["success", "required rejection"])("ignores an old observe %s while the next card is saving", async (outcome) => {
+    let finishOld!: () => void;
+    const oldMutation = new Promise((resolve, reject) => {
+      finishOld = outcome === "success"
+        ? () => resolve({})
+        : () => reject(new ApiError("required", 409, { code: "required_stakeholder_last_holder" }));
+    });
+    let finishCurrent!: (value: unknown) => void;
+    const currentMutation = new Promise((resolve) => { finishCurrent = resolve; });
+    mockApi.on("get", "/cards/c1/me/observe", { is_observer: outcome === "required rejection", observer_role_available: true });
+    mockApi.on("post", "/cards/c1/me/observe", () => oldMutation);
+    mockApi.on("delete", "/cards/c1/me/observe", () => oldMutation);
+    mockApi.on("get", "/cards/c2", { ...CARD, id: "c2", name: "ERP" });
+    mockApi.on("get", "/cards/c2/my-permissions", { effective: PERMS });
+    mockApi.on("get", "/cards/c2/me/observe", { is_observer: false, observer_role_available: true });
+    mockApi.on("post", "/cards/c2/me/observe", () => currentMutation);
+    const { user } = renderWithProviders(<><CardDetail /><Link to="/cards/c2">Next card</Link></>, {
+      route: "/cards/c1", routes: [{ path: "/cards/:id" }],
+    });
+    let menu = await openActions(user);
+    await user.click(await within(menu).findByRole("menuitem", { name: outcome === "success" ? /Observe this card/ : /Stop observing/ }));
+    await user.click(screen.getByRole("link", { name: "Next card" }));
+    expect(await screen.findByRole("heading", { name: "ERP" })).toBeInTheDocument();
+    menu = await openActions(user);
+    const observe = await within(menu).findByRole("menuitem", { name: /Observe this card/ });
+    expect(observe).not.toHaveAttribute("aria-disabled", "true");
+    await user.click(observe);
+    menu = await openActions(user);
+    expect(within(menu).getByRole("menuitem", { name: /Observe this card/ })).toHaveAttribute("aria-disabled", "true");
+
+    await act(async () => { finishOld(); });
+    expect(screen.getByRole("heading", { name: "ERP", hidden: true })).toBeInTheDocument();
+    expect(within(menu).getByRole("menuitem", { name: /Observe this card/ })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.queryByText("You are now observing this card")).not.toBeInTheDocument();
+    expect(screen.queryByText("Replace the last holder of this required role before removing them.")).not.toBeInTheDocument();
+    await act(async () => { finishCurrent({}); });
   });
 
   it("opens the card in a new tab", async () => {

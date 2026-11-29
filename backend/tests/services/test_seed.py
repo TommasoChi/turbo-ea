@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import copy
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from app.models.card_type import CardType
 from app.models.relation_type import RelationType
@@ -24,6 +24,73 @@ from app.services.seed import (
     seed_metamodel,
 )
 from tests.conftest import create_role
+
+REQUIRED_ROLE_PAIRS = {
+    ("Initiative", "responsible"),
+    ("Initiative", "itProjectManager"),
+    ("Initiative", "costController"),
+    ("Initiative", "businessSponsor"),
+    ("Application", "responsible"),
+    ("Application", "technicalApplicationOwner"),
+    ("Application", "businessApplicationOwner"),
+    ("Application", "costController"),
+    ("ITComponent", "responsible"),
+    ("ITComponent", "technicalComponentOwner"),
+    ("ITComponent", "costController"),
+    ("Provider", "responsible"),
+    ("Organization", "responsible"),
+    ("BusinessProcess", "responsible"),
+    ("BusinessProcess", "processDesign"),
+    ("BusinessProcess", "processOwner"),
+}
+
+
+async def test_required_roles_seed_exact_defaults_and_preserves_saved_flags(db):
+    from app.core.permissions import OBSERVER_CARD_PERMISSIONS, TECH_APP_OWNER_CARD_PERMISSIONS
+
+    await seed_metamodel(db)
+    roles = (await db.scalars(select(StakeholderRoleDefinition))).all()
+    assert {(r.card_type_key, r.key) for r in roles if r.is_required} == REQUIRED_ROLE_PAIRS
+    by_pair = {(r.card_type_key, r.key): r for r in roles}
+    assert by_pair[("Initiative", "businessSponsor")].permissions == {
+        **OBSERVER_CARD_PERMISSIONS,
+        "card.view_costs": True,
+    }
+    for pair in [("ITComponent", "technicalComponentOwner"), ("BusinessProcess", "processDesign")]:
+        assert by_pair[pair].permissions == TECH_APP_OWNER_CARD_PERMISSIONS
+    saved = by_pair[("Application", "responsible")]
+    saved.is_required = False
+    saved.is_archived = True
+    saved.label = "Our owner"
+    saved.permissions = {"card.view": True}
+    await db.flush()
+    await db.execute(
+        delete(StakeholderRoleDefinition).where(
+            StakeholderRoleDefinition.key.in_(
+                ["businessSponsor", "technicalComponentOwner", "processDesign"]
+            )
+        )
+    )
+    await seed_metamodel(db)
+    await db.refresh(saved)
+    assert saved.is_required is False
+    assert saved.is_archived is True
+    assert saved.label == "Our owner"
+    assert saved.permissions == {"card.view": True}
+    reinserted = (
+        await db.scalars(
+            select(StakeholderRoleDefinition).where(
+                StakeholderRoleDefinition.key.in_(
+                    ["businessSponsor", "technicalComponentOwner", "processDesign"]
+                )
+            )
+        )
+    ).all()
+    assert {(r.card_type_key, r.key) for r in reinserted if r.is_required} == {
+        ("Initiative", "businessSponsor"),
+        ("ITComponent", "technicalComponentOwner"),
+        ("BusinessProcess", "processDesign"),
+    }
 
 
 async def test_bo_relationship_role_defaults_preserve_explicit_overrides(db):

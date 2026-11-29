@@ -36,6 +36,8 @@ export interface User {
   failed_login_attempts?: number;
 }
 
+export type StakeholderCandidate = Pick<User, "id" | "display_name">;
+
 export interface AppRole {
   id: string;
   key: string;
@@ -63,6 +65,7 @@ export interface StakeholderRoleDefinitionFull {
   color: string;
   permissions: Record<string, boolean>;
   is_archived: boolean;
+  is_required?: boolean;
   /** Whether holding this role fills the card's data-quality stakeholders slot.
    *  Off for passive roles — the built-in Observer ships with it disabled. */
   counts_for_quality: boolean;
@@ -139,6 +142,8 @@ export interface StakeholderRoleDef {
   key: string;
   label: string;
   allowed_types: string[] | null;
+  is_required?: boolean;
+  is_archived?: boolean;
   /** Absent on the JSONB fallback and the hardcoded default roles. */
   color?: string | null;
   /** What the role means; translated under `translations.description`. */
@@ -153,6 +158,7 @@ export interface StakeholderRoleDef {
  */
 export interface StakeholderRoleOption {
   key: string;
+  is_required?: boolean;
   label: string;
   description?: string | null;
   translations?: MetamodelTranslations;
@@ -779,6 +785,12 @@ export interface DataQualityFactor {
   label?: string | null;
   /** Tag group: its name. */
   name?: string | null;
+  missing_stakeholder_roles?: { key: string; label: string; translations?: MetamodelTranslations }[] | null;
+}
+
+export interface CardStakeholderInput {
+  role: string;
+  user_id: string;
 }
 
 /**

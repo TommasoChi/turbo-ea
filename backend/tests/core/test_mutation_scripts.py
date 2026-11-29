@@ -2787,3 +2787,113 @@ class TestPinnedMutmutRunsOnThePinnedPytest:
             pytest.skip("mutmut is a dev dependency and is not installed in this interpreter")
         harness_py = Path(next(iter(spec.submodule_search_locations))) / "runners" / "harness.py"
         assert "._nodeid" not in harness_py.read_text(encoding="utf-8")
+
+
+class TestMutationProgress:
+    def test_counts_current_selected_verdicts_not_cached_values(self, capsys):
+        from mutmut_progress import Progress, Verdicts
+
+        progress = Progress({"selected", "other"})
+        verdicts = Verdicts({"selected": 0, "cached": 0, "other": None}, progress)
+        assert progress.completed == set()
+        verdicts["cached"] = 1
+        verdicts["selected"] = None
+        assert progress.completed == set()
+        verdicts["selected"] = 1
+        verdicts["selected"] = 0
+        assert progress.completed == {"selected"}
+        progress.report()
+        assert "1/2 assessed (50.0%)" in capsys.readouterr().out
+        verdicts["other"] = 33
+        progress.report()
+        assert "2/2 assessed (100.0%)" in capsys.readouterr().out
+
+    def test_launcher_preserves_exit_code_and_restores_collector(self, monkeypatch, capsys):
+        from types import SimpleNamespace
+
+        import mutmut_progress
+
+        monkeypatch.setattr(sys, "argv", ["launcher", "run", "--max-children", "4", "chosen"])
+        data = SimpleNamespace(exit_code_by_key={"chosen": 0, "outside": 0})
+        outside = SimpleNamespace(exit_code_by_key={"outside": 0})
+        chosen = [(data, "chosen", 0)]
+
+        def collect(*, mutant_names):
+            if mutant_names != ["chosen"]:
+                return [], {"app/outside.py": outside}
+            return chosen, {"app/a.py": data, "app/outside.py": outside}
+
+        def cli():
+            fake.collect_source_file_mutation_data(mutant_names=[])
+            assert type(outside.exit_code_by_key) is dict
+            assert capsys.readouterr().out == ""
+            mutants, mapping = fake.collect_source_file_mutation_data(mutant_names=["chosen"])
+            assert mutants is chosen and mapping["app/a.py"] is data
+            data.exit_code_by_key["chosen"] = 1
+            fake.collect_source_file_mutation_data(mutant_names=["chosen"])
+            assert type(outside.exit_code_by_key) is dict
+            raise SystemExit(7)
+
+        fake = SimpleNamespace(collect_source_file_mutation_data=collect, cli=cli)
+        monkeypatch.setitem(sys.modules, "mutmut.__main__", fake)
+        with pytest.raises(SystemExit) as error:
+            mutmut_progress.main()
+        assert error.value.code == 7
+        assert fake.collect_source_file_mutation_data is collect
+        output = capsys.readouterr().out
+        assert "0/1 assessed (0.0%)" in output
+        assert "1/1 assessed (100.0%)" in output
+
+    def test_empty_selection_has_no_percentage(self, capsys):
+        from mutmut_progress import Progress
+
+        Progress(set()).report()
+        assert "0/0 assessed" in capsys.readouterr().out
+
+    def test_progress_throttles_reports_from_fresh_verdicts(self, monkeypatch, capsys):
+        import mutmut_progress
+
+        clock = [0.0]
+        monkeypatch.setattr(mutmut_progress.time, "monotonic", lambda: clock[0])
+        progress = mutmut_progress.Progress({"one", "two", "three"})
+        verdicts = mutmut_progress.Verdicts({}, progress)
+        progress.report()
+        capsys.readouterr()
+        verdicts["one"] = 0
+        assert capsys.readouterr().out == ""
+        clock[0] = 60.0
+        verdicts["two"] = 33
+        assert "2/3 assessed (66.7%)" in capsys.readouterr().out
+        clock[0] = 61.0
+        verdicts["three"] = 1
+        assert capsys.readouterr().out == ""
+
+    @pytest.mark.parametrize(
+        "ci,names,enabled",
+        [
+            ("true", ["app.x.f__mutmut_1"], True),
+            ("false", ["app.x.f__mutmut_1"], False),
+            ("true", ["app.x.f__mutmut_*"], False),
+            ("true", ["app.x.f__mutmut_?"], False),
+            ("true", ["app.x.f__mutmut_[12]"], False),
+        ],
+    )
+    def test_only_ci_explicit_selection_uses_launcher(
+        self, ci, names, enabled, monkeypatch, tmp_path
+    ):
+        from types import SimpleNamespace
+
+        seen = []
+
+        def popen(command, **kwargs):
+            seen.append(command)
+            return SimpleNamespace(stdout=["original output\n"], args=command, wait=lambda: 0)
+
+        monkeypatch.setenv("GITHUB_ACTIONS", ci)
+        monkeypatch.setattr(mutmut_scope.subprocess, "Popen", popen)
+        args = ["run", "--max-children", "4", *names]
+        result = mutmut_scope.mutmut(tmp_path / "backend", *args, stream=True)
+        prefix = [sys.executable, str(SCRIPTS / "mutmut_progress.py")] if enabled else ["mutmut"]
+        assert seen == [[*prefix, *args]]
+        assert result.stdout == "original output\n"
+        assert result.returncode == 0

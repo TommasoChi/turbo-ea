@@ -22,6 +22,7 @@ class TestRolesForType:
             db, card_type_key="Application", key="bRole", label="B", sort_order=1, color="#111111"
         )
         b.translations = {"it": "Bi"}
+        b.is_required = True
         await create_stakeholder_role_def(
             db, card_type_key="Application", key="aRole", label="A", sort_order=2, color="#222222"
         )
@@ -41,6 +42,7 @@ class TestRolesForType:
                 "color": "#111111",
                 "description": None,
                 "translations": {"it": "Bi"},
+                "is_required": True,
             },
             {
                 "key": "aRole",
@@ -48,13 +50,16 @@ class TestRolesForType:
                 "color": "#222222",
                 "description": None,
                 "translations": {},
+                "is_required": False,
             },
         ]
 
     async def test_falls_back_to_legacy_jsonb_when_no_definitions(self, db):
         legacy = [{"key": "custom", "label": "Custom"}]
         await create_card_type(db, key="Application", label="Application", stakeholder_roles=legacy)
-        assert await stakeholder_service.roles_for_type(db, "Application") == legacy
+        assert await stakeholder_service.roles_for_type(db, "Application") == [
+            {"key": "custom", "label": "Custom", "is_required": False}
+        ]
 
     async def test_all_archived_falls_back_to_legacy(self, db):
         legacy = [{"key": "custom", "label": "Custom"}]
@@ -62,13 +67,15 @@ class TestRolesForType:
         await create_stakeholder_role_def(
             db, card_type_key="Application", key="old", label="Old", is_archived=True
         )
-        assert await stakeholder_service.roles_for_type(db, "Application") == legacy
+        assert await stakeholder_service.roles_for_type(db, "Application") == [
+            {"key": "custom", "label": "Custom", "is_required": False}
+        ]
 
     async def test_builtin_defaults_when_nothing_defined(self, db):
         await create_card_type(db, key="Application", label="Application", stakeholder_roles=[])
         expected = [
-            {"key": "responsible", "label": "Responsible"},
-            {"key": "observer", "label": "Observer"},
+            {"key": "responsible", "label": "Responsible", "is_required": False},
+            {"key": "observer", "label": "Observer", "is_required": False},
         ]
         assert await stakeholder_service.roles_for_type(db, "Application") == expected
         assert await stakeholder_service.roles_for_type(db, "NoSuchType") == expected

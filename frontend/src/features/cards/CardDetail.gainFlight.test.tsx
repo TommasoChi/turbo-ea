@@ -69,6 +69,10 @@ vi.mock("@/features/cards/CardDetailContent", () => ({
       >
         Save header
       </button>
+      <button type="button" onClick={() => {
+        onSaveOrigin?.("card-tab-stakeholders");
+        onCardUpdate({ ...card });
+      }}>Save stakeholder</button>
     </div>
   ),
 }));
@@ -136,6 +140,7 @@ vi.mock("@/features/cards/sections/DataQualityBreakdownHost", () => ({
     cardId,
     cardType,
     value,
+    revision,
     docked,
     onJump,
     onClose,
@@ -143,6 +148,7 @@ vi.mock("@/features/cards/sections/DataQualityBreakdownHost", () => ({
     cardId: string;
     cardType?: string;
     value: number;
+    revision?: number;
     docked: boolean;
     onJump?: (target: DataQualityJumpTarget) => void;
     onClose: () => void;
@@ -151,6 +157,7 @@ vi.mock("@/features/cards/sections/DataQualityBreakdownHost", () => ({
       data-testid="breakdown"
       data-card={`${cardId}/${cardType}`}
       data-value={String(value)}
+      data-revision={String(revision)}
       data-docked={String(docked)}
     >
       <button type="button" onClick={() => onJump?.({ tab: "card", anchor: "card-section-tags" })}>
@@ -299,6 +306,17 @@ describe("CardDetail — the gain's flight", () => {
 describe("CardDetail — the data-quality breakdown", () => {
   const frame = () => screen.getByTestId("card-detail-page-frame");
   const fab = () => document.querySelector<HTMLElement>(".MuiFab-root");
+
+  it("invalidates the breakdown after a stakeholder save with the same score", async () => {
+    renderPage();
+    await screen.findByTestId("pill");
+    await userEvent.click(screen.getByRole("button", { name: "Open from pill" }));
+    const panel = screen.getByTestId("breakdown");
+    const before = panel.getAttribute("data-revision");
+    await userEvent.click(screen.getByRole("button", { name: "Save stakeholder" }));
+    expect(panel).toHaveAttribute("data-value", "50");
+    expect(panel.getAttribute("data-revision")).not.toBe(before);
+  });
 
   it("opens docked from the pill, remembers it, and makes room for it", async () => {
     renderPage();

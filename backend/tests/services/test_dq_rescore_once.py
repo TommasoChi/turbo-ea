@@ -129,5 +129,45 @@ async def test_rescore_reruns_when_only_the_v2_marker_is_set(db):
     assert settings_row.general_settings.get("dataQualityCanonicalRescoreDoneV2") is True
 
 
-async def test_the_rescore_marker_was_bumped_for_the_license_metrics_migration():
-    assert _DQ_RESCORE_FLAG.endswith("V5")
+async def test_the_rescore_marker_was_bumped_for_required_stakeholder_roles():
+    assert _DQ_RESCORE_FLAG == "dataQualityCanonicalRescoreDoneV6"
+
+
+async def test_rescore_reruns_after_v5_for_missing_required_stakeholders(db):
+    from app.models.stakeholder import Stakeholder
+    from tests.conftest import create_role, create_stakeholder_role_def
+
+    await create_role(db, key="member", permissions={})
+    user = await create_user(db, email="rescore-v6@test.com", role="member")
+    card_type = await create_card_type(db, key="Application", fields_schema=[])
+    card_type.section_config = {
+        "__dataQuality": {
+            "description": 0,
+            "lifecycle": 0,
+            "relations": 0,
+            "tags": 0,
+            "stakeholders": 1,
+        }
+    }
+    required = await create_stakeholder_role_def(db, key="responsible")
+    required.is_required = True
+    await create_stakeholder_role_def(db, key="observer", counts_for_quality=True)
+    card = await create_card(db, card_type="Application", user_id=user.id)
+    db.add(Stakeholder(card_id=card.id, user_id=user.id, role="observer"))
+    card.data_quality = 100.0
+    settings = AppSettings(
+        id="default", general_settings={"dataQualityCanonicalRescoreDoneV5": True}
+    )
+    db.add(settings)
+    await db.flush()
+
+    assert await calc_data_quality(db, card) == 0.0
+    assert await run_dq_rescore_once(db) == 1
+    await db.refresh(card)
+    assert card.data_quality == 0.0
+    await db.refresh(settings)
+    assert settings.general_settings == {
+        "dataQualityCanonicalRescoreDoneV5": True,
+        "dataQualityCanonicalRescoreDoneV6": True,
+    }
+    assert await run_dq_rescore_once(db) is None

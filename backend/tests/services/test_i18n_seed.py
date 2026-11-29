@@ -558,7 +558,7 @@ def _seeded_stakeholder_roles():
 
 
 class TestStakeholderRoleDescriptionTranslations:
-    def test_the_seven_built_in_roles_are_all_walked(self):
+    def test_all_built_in_roles_are_walked(self):
         keys = {p.values[0]["key"] for p in _seeded_stakeholder_roles()}
         assert keys == {
             "responsible",
@@ -568,6 +568,9 @@ class TestStakeholderRoleDescriptionTranslations:
             "itProjectManager",
             "processOwner",
             "costController",
+            "businessSponsor",
+            "technicalComponentOwner",
+            "processDesign",
         }
 
     @pytest.mark.parametrize("role", _seeded_stakeholder_roles())

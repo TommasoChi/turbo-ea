@@ -150,6 +150,154 @@ async def test_names_no_other_card(client, env):
     assert str(env["org"].id) not in resp.text
 
 
+async def test_required_role_detail_names_missing_roles_without_holder_identity(client, db, env):
+    from app.models.stakeholder import Stakeholder
+    from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+
+    owner = (await db.execute(select(StakeholderRoleDefinition))).scalar_one()
+    owner.is_required = True
+    sponsor = await create_stakeholder_role_def(
+        db,
+        card_type_key="Application",
+        key="sponsor",
+        label="Business Sponsor",
+        counts_for_quality=False,
+        translations={"it": {"label": "Sponsor commerciale"}},
+    )
+    sponsor.is_required = True
+    db.add(Stakeholder(card_id=env["app"].id, user_id=env["member"].id, role="owner"))
+    await db.flush()
+    response = await client.get(_url(env["app"].id), headers=auth_headers(env["admin"]))
+    assert response.status_code == 200
+    factor = next(f for f in response.json()["factors"] if f["kind"] == "stakeholders")
+    assert factor["filled"] is False
+    assert factor["missing_stakeholder_roles"] == [
+        {
+            "key": "sponsor",
+            "label": "Business Sponsor",
+            "translations": {"it": {"label": "Sponsor commerciale"}},
+        }
+    ]
+    assert str(env["member"].id) not in response.text
+    assert env["member"].email not in response.text
+
+
+@pytest.mark.parametrize("bulk", [False, True])
+async def test_user_activation_edits_refresh_stored_required_quality(client, db, env, bulk):
+    from app.models.stakeholder import Stakeholder
+    from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+    from app.services.data_quality import calc_data_quality
+
+    owner = (await db.execute(select(StakeholderRoleDefinition))).scalar_one()
+    owner.is_required = True
+    db.add(Stakeholder(card_id=env["app"].id, user_id=env["member"].id, role="owner"))
+    await db.flush()
+    env["app"].data_quality = await calc_data_quality(db, env["app"])
+    await db.flush()
+    assert env["app"].data_quality == 50.0
+    for active, expected in [(False, 37.5), (True, 50.0)]:
+        if bulk:
+            response = await client.patch(
+                "/api/v1/users/bulk",
+                headers=auth_headers(env["admin"]),
+                json={"ids": [str(env["member"].id)], "updates": {"is_active": active}},
+            )
+        else:
+            response = await client.patch(
+                f"/api/v1/users/{env['member'].id}",
+                headers=auth_headers(env["admin"]),
+                json={"is_active": active},
+            )
+        assert response.status_code == 200, response.text
+        await db.refresh(env["app"])
+        assert env["app"].data_quality == expected
+        detail = await client.get(_url(env["app"].id), headers=auth_headers(env["admin"]))
+        assert detail.json()["score"] == expected
+
+
+async def test_deleting_active_holder_refreshes_score_after_assignment_cascade(client, db, env):
+    from app.models.stakeholder import Stakeholder
+    from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+    from app.services.data_quality import calc_data_quality
+
+    owner = (await db.execute(select(StakeholderRoleDefinition))).scalar_one()
+    owner.is_required = True
+    db.add(Stakeholder(card_id=env["app"].id, user_id=env["member"].id, role="owner"))
+    await db.flush()
+    env["app"].data_quality = await calc_data_quality(db, env["app"])
+    await db.flush()
+    assert env["app"].data_quality == 50.0
+
+    response = await client.delete(
+        f"/api/v1/users/{env['member'].id}",
+        headers=auth_headers(env["admin"]),
+    )
+    assert response.status_code == 204
+    await db.refresh(env["app"])
+    assert env["app"].data_quality == 37.5
+    assert not (await db.execute(select(Stakeholder))).scalars().all()
+
+
+async def test_bulk_user_delete_rescores_legacy_counting_assignment(client, db, env):
+    from app.models.stakeholder import Stakeholder
+    from app.services.data_quality import calc_data_quality
+
+    env["member"].is_active = False
+    db.add(Stakeholder(card_id=env["app"].id, user_id=env["member"].id, role="owner"))
+    await db.flush()
+    env["app"].data_quality = await calc_data_quality(db, env["app"])
+    await db.flush()
+    assert env["app"].data_quality == 50.0
+    response = await client.post(
+        "/api/v1/users/bulk-delete",
+        headers=auth_headers(env["admin"]),
+        json={"ids": [str(env["member"].id)]},
+    )
+    assert response.status_code == 200
+    assert response.json()["deleted"] == 1
+    await db.refresh(env["app"])
+    assert env["app"].data_quality == 37.5
+
+
+@pytest.mark.parametrize("bulk", [False, True])
+async def test_restoring_cards_refreshes_primary_and_passenger_quality(client, db, env, bulk):
+    from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+
+    owner = (await db.execute(select(StakeholderRoleDefinition))).scalar_one()
+    owner.is_required = True
+    primary = env["app"]
+    primary.status = "ARCHIVED"
+    primary.data_quality = 100.0
+    passenger = await create_card(
+        db,
+        card_type="Application",
+        name="Archived passenger",
+        status="ARCHIVED",
+        attributes={"team": "Ops"},
+        description="Maintained",
+    )
+    passenger.data_quality = 100.0
+    await db.flush()
+    if bulk:
+        response = await client.post(
+            "/api/v1/cards/bulk-restore",
+            headers=auth_headers(env["admin"]),
+            json={"card_ids": [str(primary.id), str(passenger.id)]},
+        )
+    else:
+        response = await client.post(
+            f"/api/v1/cards/{primary.id}/restore",
+            headers=auth_headers(env["admin"]),
+            json={"also_restore_card_ids": [str(passenger.id)]},
+        )
+    assert response.status_code == 200, response.text
+    await db.refresh(primary)
+    await db.refresh(passenger)
+    assert primary.status == passenger.status == "ACTIVE"
+    assert primary.data_quality == 37.5
+    assert passenger.data_quality == 25.0
+
+
 async def test_an_empty_required_field_pins_the_score_and_is_named(client, db, env):
     ct = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
     ct.fields_schema = [

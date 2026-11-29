@@ -146,7 +146,6 @@ Das Feld **Jährliche Gesamtkosten** (`costTotalAnnual`) der Karte wird aus den 
 
 Der Abschnitt **Lizenzierung** erfasst Jahr für Jahr, wie viele Lizenzen die Karte vertraglich hat und wie viele tatsächlich genutzt werden. Er steht neben den Kosten und hat dieselbe grüne **Time Travel**-Zeile über sechs Jahre: die vier vor dem aktuellen, das aktuelle und das **Forecast**-Jahr. Alles im Abschnitt bezieht sich auf das gewählte Jahr.
 
-
 Eine Karte hat die **Paare** *Kennzahl: Typ* (zum Beispiel *Benutzer: Admin* oder *Installationen: Prod*), die dem gewählten Jahr hinzugefügt wurden. Es gibt keine Einstellung auf Kartenebene zum Anhaken: Ein Paar existiert in einem Jahr, sobald Sie es hinzufügen.
 
 ![Lizenzabschnitt](../assets/img/en/104_card_licensing.png)
@@ -250,13 +249,17 @@ Stakeholder sind Personen mit einer bestimmten **Rolle** auf dieser Karte. Die v
 
 Stakeholder-Zuweisungen beeinflussen **Berechtigungen**: Die effektiven Berechtigungen eines Benutzers auf einer Karte sind die Kombination aus seiner anwendungsweiten Rolle und allen Stakeholder-Rollen, die er auf dieser Karte innehat.
 
+### Erforderliche Rollen und Ersatz
+
+Wählen Sie im Dialog **Karte erstellen** für jede erforderliche Rolle eine berechtigte Person. Berechtigt ist eine Person mit einem aktiven, nicht abgelaufenen Konto. Ist **IT Project Manager** für eine Initiative erforderlich, wird die erstellende Person vorgeschlagen, sofern sie berechtigt ist. Sie können jemand anderen wählen. Die erste Benennung gilt nur für die neue Karte; spätere Änderungen folgen den üblichen Stakeholder-Berechtigungen.
+
+Ersetzen Sie eine Person einer erforderlichen Rolle unter **Stakeholder** durch eine andere berechtigte Person. Die letzte berechtigte Person kann in einem Vorgang ersetzt werden, aber nicht ohne Ersatz entfernt werden. Die Qualitätsübersicht nennt fehlende Rollen und berücksichtigt inaktive und abgelaufene Konten. Inventar- und Berichtswerte werden bei zeitbedingtem Ablauf beim nächsten erfolgreichen stündlichen Wartungslauf aktualisiert.
+
 Wenn [Sichtbarkeitskegel](../admin/metamodel.md#visibility-cones) aktiviert sind, erhalten Führungskräfte auch Kartenberechtigungen aus Stakeholder-Zuweisungen der Personen unter ihnen in der Organization-Hierarchie. Der Tab **Stakeholder** zeigt geerbte Rollen schreibgeschützt. Wenn die Quelle sichtbar ist, zeigt er den Positionspfad und den Inhaber. **Meine Karten**, persönliche Aktivitäten und Benachrichtigungen bleiben an direkte Zuweisungen gebunden.
 
 Ein geerbtes Anzeigerecht kann eine Karte öffnen, deren Typ die Ansicht verweigert. Für ein geerbtes Bearbeitungsrecht muss die Führungskraft die Karte auch sehen können. Kosten-, Lizenz- und separate Modulberechtigungen gelten weiterhin.
 
-Nur Admin kann Organization-Karten und ihre Stakeholder-Zuweisungen ändern. Beim Erstellen einer Organization-Position kann Admin einen **Verantwortlichen** auswählen oder die Position bis zur späteren Zuweisung unbesetzt lassen. Andere Benutzer mit Leserecht können die Karte und ihre Zuweisungen sehen.
-
-
+Nur Admin darf Organization-Karten und ihre Zuweisungen ändern. Der Erstellungsdialog fragt nach **Responsible**, wenn die Rolle erforderlich ist. Per API oder bei optionaler Rolle darf Admin die Position unbesetzt lassen. Organization-Positionsrollen sind vom Schutz der letzten Person ausgenommen. Andere berechtigte Benutzer können Karte und Zuweisungen ansehen.
 
 Wenn für eine Rolle im Metamodell eine **Farbe** festgelegt ist, wird ihre Gruppe damit gekennzeichnet, sodass Sie einen Eigentümer auf einen Blick von einem Beobachter unterscheiden können.
 

@@ -1186,4 +1186,7 @@ DEFAULT_CARD_PERMISSIONS_BY_ROLE: dict[str, dict[str, bool]] = {
     "businessApplicationOwner": BIZ_APP_OWNER_CARD_PERMISSIONS,
     "itProjectManager": IT_PROJECT_MANAGER_CARD_PERMISSIONS,
     "costController": COST_CONTROLLER_CARD_PERMISSIONS,
+    "businessSponsor": {**OBSERVER_CARD_PERMISSIONS, "card.view_costs": True},
+    "technicalComponentOwner": TECH_APP_OWNER_CARD_PERMISSIONS,
+    "processDesign": TECH_APP_OWNER_CARD_PERMISSIONS,
 }

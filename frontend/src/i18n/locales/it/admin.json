@@ -465,6 +465,7 @@
   "metamodel.fieldEditor.optionUsedByCards": "\"{{label}}\" è utilizzato da {{count}} scheda/e. Il loro valore verrà cancellato al salvataggio.",
   "metamodel.fieldEditor.optionSafeToRemove": "Nessuna scheda utilizza \"{{label}}\". Può essere rimosso in sicurezza.",
   "metamodel.stakeholderPanel.title": "Ruoli stakeholder",
+  "metamodel.stakeholderPanel.required": "Obbligatorio",
   "metamodel.permissionsPanel.title": "Autorizzazioni",
   "metamodel.permissionsPanel.description": "Consenti o nega ciò che ogni ruolo può vedere e fare con le schede di questo tipo. Un ruolo eredita la sua autorizzazione abituale se non la sovrascrivi qui.",
   "metamodel.permissionsPanel.viewNote": "Negare «Visualizza» nasconde ovunque al ruolo le schede di questo tipo — elenchi, ricerca, report, relazioni e schede collegate — e nega ogni altra azione su di esse. Ognuno continua a vedere le singole schede su cui ha un ruolo di stakeholder.",

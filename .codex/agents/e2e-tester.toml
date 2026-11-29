@@ -1,6 +1,6 @@
 name = "e2e-tester"
-description = "Writes and runs the Turbo EA Playwright specs under frontend/e2e/ on the isolated tea-e2e stack, using the shared Claude e2e-tester workflow. Never commits, pushes or touches GitHub."
-model = "gpt-6.1-terra"
+description = "Writes and runs the Turbo EA Playwright specs under frontend/e2e/ on the isolated tea-e2e stack. Never commits, pushes or touches GitHub."
+model = "gpt-6.1-sol"
 model_reasoning_effort = "medium"
 developer_instructions = """
 Read AGENTS.md and .claude/agents/e2e-tester.md before starting. Follow the

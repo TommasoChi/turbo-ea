@@ -222,6 +222,13 @@ async def create_role(
 ):
     await PermissionService.require_permission(db, user, "admin.roles")
 
+    organization = await db.scalar(
+        select(CardType)
+        .where(CardType.key == "Organization")
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
     # Check uniqueness
     existing = await db.execute(select(Role).where(Role.key == body.key))
     if existing.scalar_one_or_none():
@@ -247,12 +254,7 @@ async def create_role(
         is_system=False,
     )
     db.add(role)
-    organization = await db.scalar(
-        select(CardType)
-        .where(CardType.key == "Organization")
-        .with_for_update()
-        .execution_options(populate_existing=True)
-    )
+    await db.flush()
     if organization is not None:
         organization.role_permissions = normalize_organization_role_permissions(
             organization.role_permissions or {}, {body.key}

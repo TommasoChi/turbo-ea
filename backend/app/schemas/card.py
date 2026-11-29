@@ -62,8 +62,14 @@ def normalize_parent_id(value: str | None) -> str | None:
         raise ValueError("parent_id must be a UUID") from None
 
 
+class CardStakeholderInput(BaseModel):
+    role: str = Field(min_length=1, max_length=50)
+    user_id: uuid.UUID
+
+
 class CardCreate(BaseModel):
     position_responsible_user_id: uuid.UUID | None = None
+    stakeholders: list[CardStakeholderInput] = Field(default_factory=list, max_length=2000)
     type: str
     subtype: str | None = None
     name: str
@@ -306,6 +312,12 @@ class DescendantRelationsResponse(BaseModel):
     via_total: int = 0
 
 
+class MissingStakeholderRole(BaseModel):
+    key: str
+    label: str
+    translations: dict = Field(default_factory=dict)
+
+
 class DataQualityFactor(BaseModel):
     """One slot of a card's data-quality score (#1334).
 
@@ -327,6 +339,7 @@ class DataQualityFactor(BaseModel):
     other_type_key: str | None = None
     label: str | None = None
     name: str | None = None
+    missing_stakeholder_roles: list[MissingStakeholderRole] | None = None
 
 
 class DataQualityBreakdown(BaseModel):

@@ -5,15 +5,365 @@ exactly the definitions the app's own picker offers."""
 from __future__ import annotations
 
 import uuid
+from collections import Counter
+from datetime import datetime, timezone
+from typing import Iterable
 
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.user_eligibility import eligible_stakeholder_user
+from app.models.card import Card
 from app.models.card_type import CardType
+from app.models.role import Role
 from app.models.stakeholder import Stakeholder
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+from app.models.user import User
+from app.schemas.card import CardCreate, CardStakeholderInput
 from app.services.data_quality import rescore_cards
-from app.services.event_bus import event_bus
+from app.services.event_bus import event_bus, request_impersonation
+from app.services.permission_service import PermissionService
+
+
+async def lock_stakeholder_users(
+    db: AsyncSession, user_ids: Iterable[uuid.UUID], *, for_account_change: bool = False
+) -> None:
+    ids = sorted(set(user_ids))
+    for start in range(0, len(ids), 500):
+        statement = select(User.id).where(User.id.in_(ids[start : start + 500])).order_by(User.id)
+        statement = (
+            statement.with_for_update(key_share=True)
+            if for_account_change
+            else statement.with_for_update(read=True)
+        )
+        with db.no_autoflush:
+            await db.execute(statement)
+
+
+async def lock_stakeholder_cards(db: AsyncSession, card_ids: Iterable[uuid.UUID]) -> None:
+    ids = sorted(set(card_ids))
+    for start in range(0, len(ids), 500):
+        await db.execute(
+            select(Card.id)
+            .where(Card.id.in_(ids[start : start + 500]))
+            .order_by(Card.id)
+            .with_for_update(key_share=True)
+        )
+
+
+async def authorize_stakeholder_card(
+    db: AsyncSession, actor: User, card_id: uuid.UUID, *, manage: bool = True
+) -> str:
+    from app.services.card_read_scope import require_card_readable
+    from app.services.organization_chart import require_organization_admin
+
+    type_key = await require_card_readable(db, actor, card_id, mode="module")
+    require_organization_admin(actor, type_key)
+    if manage:
+        await PermissionService.require_permission(
+            db, actor, "stakeholders.manage", card_id, "card.manage_stakeholders"
+        )
+    else:
+        await PermissionService.require_permission(
+            db, actor, "inventory.view", card_id, "card.view"
+        )
+    return type_key
+
+
+async def locked_assignment(
+    db: AsyncSession,
+    stakeholder_id: uuid.UUID,
+    actor: User,
+    *,
+    candidate_user_ids: Iterable[uuid.UUID] = (),
+) -> Stakeholder:
+    card_id = await db.scalar(select(Stakeholder.card_id).where(Stakeholder.id == stakeholder_id))
+    if card_id is None:
+        raise HTTPException(404, "Stakeholder not found")
+    await authorize_stakeholder_card(db, actor, card_id)
+    await lock_stakeholder_users(db, candidate_user_ids)
+    await lock_stakeholder_cards(db, [card_id])
+    stakeholder = await db.scalar(
+        select(Stakeholder)
+        .where(Stakeholder.id == stakeholder_id)
+        .execution_options(populate_existing=True)
+    )
+    if stakeholder is None:
+        raise HTTPException(404, "Stakeholder not found")
+    return stakeholder
+
+
+async def require_required_holders(
+    db: AsyncSession,
+    card_id: uuid.UUID,
+    removed: Iterable[tuple[str, uuid.UUID]],
+    *,
+    added: Iterable[tuple[str, uuid.UUID]] = (),
+    now: datetime | None = None,
+) -> None:
+    """Check the final set under the caller's card lock, using live definitions."""
+    removed_set, added_set = set(removed), set(added)
+    if not removed_set:
+        return
+    required = set(
+        await db.scalars(
+            select(StakeholderRoleDefinition.key)
+            .join(Card, Card.type == StakeholderRoleDefinition.card_type_key)
+            .where(
+                Card.id == card_id,
+                StakeholderRoleDefinition.key.in_({role for role, _ in removed_set}),
+                StakeholderRoleDefinition.is_required.is_(True),
+                StakeholderRoleDefinition.is_archived.is_(False),
+                StakeholderRoleDefinition.is_position_role.is_(False),
+            )
+        )
+    )
+    if not required:
+        return
+    instant = now or datetime.now(timezone.utc)
+    current = set(
+        (
+            await db.execute(
+                select(Stakeholder.role, Stakeholder.user_id)
+                .join(User, User.id == Stakeholder.user_id)
+                .where(
+                    Stakeholder.card_id == card_id,
+                    Stakeholder.role.in_(required),
+                    eligible_stakeholder_user(instant),
+                )
+            )
+        ).all()
+    )
+    if added_set:
+        eligible_ids = set(
+            await db.scalars(
+                select(User.id).where(
+                    User.id.in_({user_id for _, user_id in added_set}),
+                    eligible_stakeholder_user(instant),
+                )
+            )
+        )
+        added_set = {(role, uid) for role, uid in added_set if uid in eligible_ids}
+    final = (current - removed_set) | added_set
+    if {role for role, _ in current} - {role for role, _ in final}:
+        raise HTTPException(
+            409,
+            detail={
+                "code": "required_stakeholder_last_holder",
+                "message": "Replace the last eligible holder of a required stakeholder role.",
+            },
+        )
+
+
+async def replace_assignment(
+    db: AsyncSession,
+    stakeholder: Stakeholder,
+    replacement_id: uuid.UUID,
+    *,
+    actor_id: uuid.UUID,
+) -> Stakeholder:
+    if replacement_id == stakeholder.user_id:
+        return stakeholder
+    now = datetime.now(timezone.utc)
+    target = await db.scalar(
+        select(User).where(User.id == replacement_id, eligible_stakeholder_user(now))
+    )
+    if target is None:
+        raise HTTPException(422, "Stakeholder user is not eligible")
+    type_key = await db.scalar(select(Card.type).where(Card.id == stakeholder.card_id))
+    if type_key is None:
+        raise HTTPException(404, "Card not found")
+    definition = await db.scalar(
+        select(StakeholderRoleDefinition)
+        .where(
+            StakeholderRoleDefinition.card_type_key == type_key,
+            StakeholderRoleDefinition.key == stakeholder.role,
+        )
+        .execution_options(populate_existing=True)
+    )
+    if definition is None:
+        role_label = role_labels(await roles_for_type(db, type_key)).get(stakeholder.role)
+    else:
+        role_label = None if definition.is_archived else definition.label
+    if role_label is None:
+        raise HTTPException(422, "Stakeholder role is unavailable for this card type")
+    await require_required_holders(
+        db,
+        stakeholder.card_id,
+        [(stakeholder.role, stakeholder.user_id)],
+        added=[(stakeholder.role, replacement_id)],
+        now=now,
+    )
+    target_assignment = await find_assignment(
+        db, stakeholder.card_id, replacement_id, stakeholder.role
+    )
+    if target_assignment is None:
+        target_assignment = Stakeholder(
+            card_id=stakeholder.card_id, user_id=replacement_id, role=stakeholder.role
+        )
+        db.add(target_assignment)
+        await db.flush()
+        await publish_stakeholder_event(
+            db,
+            "stakeholder.added",
+            target_assignment,
+            role_label=role_label,
+            user_display_name=target.display_name,
+            actor_id=actor_id,
+        )
+    original_person = await db.get(User, stakeholder.user_id)
+    await publish_stakeholder_event(
+        db,
+        "stakeholder.removed",
+        stakeholder,
+        role_label=role_label,
+        user_display_name=original_person.display_name if original_person else None,
+        actor_id=actor_id,
+    )
+    card_id = stakeholder.card_id
+    await db.delete(stakeholder)
+    await db.flush()
+    await rescore_cards(db, [card_id], now=now)
+    return target_assignment
+
+
+async def _require_creation_management(
+    db: AsyncSession, actor: User, body: CardCreate, *, fresh: bool = False
+) -> None:
+    if not await PermissionService.has_app_permission(
+        db,
+        actor,
+        "stakeholders.manage",
+        card_type_key=body.type,
+        subtype=body.subtype,
+        fresh=fresh,
+    ):
+        raise HTTPException(
+            403,
+            detail={
+                "code": "stakeholder_assignment_permission_required",
+                "message": "Managing stakeholders is required for optional or additional holders",
+            },
+        )
+
+
+async def validate_creation_stakeholders(
+    db: AsyncSession, actor: User, body: CardCreate
+) -> list[tuple[StakeholderRoleDefinition, User]]:
+    """Validate the whole proposal before any new card can grant authority."""
+    if body.type != "Organization" and "position_responsible_user_id" in body.model_fields_set:
+        raise HTTPException(422, "Responsible nomination is only valid for Organization")
+    assignments = list(body.stakeholders)
+    pairs = {(entry.role, entry.user_id) for entry in assignments}
+    if len(pairs) != len(assignments):
+        raise HTTPException(422, "Duplicate stakeholder assignment")
+    if body.position_responsible_user_id is not None:
+        nominee_id = body.position_responsible_user_id
+        if any(
+            entry.role == "responsible" and entry.user_id != nominee_id for entry in assignments
+        ):
+            raise HTTPException(422, "Conflicting responsible nominations")
+        if ("responsible", nominee_id) not in pairs:
+            assignments.append(CardStakeholderInput(role="responsible", user_id=nominee_id))
+    if not assignments:
+        return []
+
+    role_keys = {entry.role for entry in assignments}
+    definitions = {
+        definition.key: definition
+        for definition in await db.scalars(
+            select(StakeholderRoleDefinition).where(
+                StakeholderRoleDefinition.card_type_key == body.type,
+                StakeholderRoleDefinition.key.in_(role_keys),
+                StakeholderRoleDefinition.is_archived.is_(False),
+            )
+        )
+    }
+    if definitions.keys() != role_keys:
+        raise HTTPException(422, "Stakeholder role is unavailable for this card type")
+
+    counts = Counter(entry.role for entry in assignments)
+    needs_ordinary_authority = any(
+        not definitions[key].is_required or count > 1 for key, count in counts.items()
+    )
+    if needs_ordinary_authority:
+        await _require_creation_management(db, actor, body)
+    user_ids = {entry.user_id for entry in assignments}
+    await lock_stakeholder_users(db, user_ids | {actor.id})
+    now = datetime.now(timezone.utc)
+    people = {
+        person.id: person
+        for person in await db.scalars(
+            select(User)
+            .where(User.id.in_(user_ids | {actor.id}), eligible_stakeholder_user(now))
+            .execution_options(populate_existing=True)
+        )
+    }
+    live_actor = people.get(actor.id)
+    if live_actor is None:
+        raise HTTPException(403, "Insufficient permissions")
+    from app.services.organization_chart import require_organization_admin
+
+    require_organization_admin(live_actor, body.type)
+    impersonation = request_impersonation.get()
+    if impersonation is not None and impersonation[0] == str(live_actor.id):
+        effective_role = await db.scalar(
+            select(Role.key).where(Role.key == impersonation[1], Role.is_archived.is_(False))
+        )
+        token = request_impersonation.set(None)
+        try:
+            can_impersonate = await PermissionService.has_app_permission(
+                db, live_actor, "admin.impersonate", fresh=True
+            )
+        finally:
+            request_impersonation.reset(token)
+        if (
+            not can_impersonate
+            or effective_role is None
+            or effective_role in ("admin", live_actor.role)
+        ):
+            raise HTTPException(403, "Insufficient permissions")
+    if not await PermissionService.has_app_permission(
+        db,
+        live_actor,
+        "inventory.create",
+        card_type_key=body.type,
+        subtype=body.subtype,
+        fresh=True,
+    ):
+        raise HTTPException(403, "Insufficient permissions")
+    if needs_ordinary_authority:
+        await _require_creation_management(db, live_actor, body, fresh=True)
+    candidates = {user_id: person for user_id, person in people.items() if user_id in user_ids}
+    if candidates.keys() != user_ids:
+        raise HTTPException(422, "Stakeholder user is not eligible")
+
+    return [(definitions[entry.role], candidates[entry.user_id]) for entry in assignments]
+
+
+async def assign_creation_stakeholders(
+    db: AsyncSession,
+    card: Card,
+    assignments: list[tuple[StakeholderRoleDefinition, User]],
+    *,
+    actor_id: uuid.UUID,
+) -> None:
+    """Write validated first assignments and events in the caller's transaction."""
+    for definition, person in assignments:
+        stakeholder = Stakeholder(card_id=card.id, user_id=person.id, role=definition.key)
+        db.add(stakeholder)
+        await db.flush()
+        await publish_stakeholder_event(
+            db,
+            "stakeholder.added",
+            stakeholder,
+            role_label=definition.label,
+            user_display_name=person.display_name,
+            actor_id=actor_id,
+        )
+    if assignments:
+        await rescore_cards(db, [card.id])
 
 
 async def roles_for_type(db: AsyncSession, type_key: str) -> list[dict]:
@@ -37,16 +387,17 @@ async def roles_for_type(db: AsyncSession, type_key: str) -> list[dict]:
                 "color": s.color,
                 "description": s.description,
                 "translations": s.translations or {},
+                "is_required": s.is_required,
             }
             for s in srds
         ]
     legacy = await db.execute(select(CardType.stakeholder_roles).where(CardType.key == type_key))
     roles = legacy.scalar_one_or_none()
     if roles:
-        return list(roles)
+        return [{**role, "is_required": False} for role in roles]
     return [
-        {"key": "responsible", "label": "Responsible"},
-        {"key": "observer", "label": "Observer"},
+        {"key": "responsible", "label": "Responsible", "is_required": False},
+        {"key": "observer", "label": "Observer", "is_required": False},
     ]
 
 

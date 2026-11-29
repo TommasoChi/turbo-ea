@@ -28,6 +28,7 @@ import copy
 import functools
 import uuid
 from collections.abc import Callable
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import timezone
 from typing import Any, cast
@@ -705,6 +706,32 @@ async def _run(
     def _wanted(sheet: str) -> bool:
         return sheets is None or sheet in sheets
 
+    finalize_cards = sheets is None or bool(
+        sheets
+        & {
+            schema.SHEET_CARDS,
+            schema.SHEET_CARD_TAGS,
+            schema.SHEET_RELATIONS,
+            schema.SHEET_CALCULATIONS,
+            "CardCosts",
+        }
+    )
+    lock_imported_users = (
+        finalize_cards and _wanted("Stakeholders") and bool(bundle.rows("Stakeholders"))
+    )
+    locked_user_map: dict[str, uuid.UUID] | None = None
+    stakeholder_role_types = (
+        sorted(
+            {
+                row["card_type_key"]
+                for row in bundle.rows(schema.SHEET_STAKEHOLDER_ROLES)
+                if isinstance(row.get("card_type_key"), str) and row["card_type_key"]
+            }
+        )
+        if _wanted(schema.SHEET_STAKEHOLDER_ROLES)
+        else []
+    )
+
     # Source-instance id → target id for every card, relation and tag the core
     # passes create or match, so the entity sections can translate the ids
     # their blobs hold (#1246).
@@ -762,9 +789,42 @@ async def _run(
     ]
 
     try:
+        configuration_types = set(stakeholder_role_types)
+        if _wanted(schema.SHEET_CARD_TYPES):
+            configuration_types.update(
+                row["key"]
+                for row in bundle.rows(schema.SHEET_CARD_TYPES)
+                if isinstance(row.get("key"), str) and row["key"]
+            )
+        if _wanted(schema.SHEET_ROLES) and bundle.rows(schema.SHEET_ROLES):
+            configuration_types.add("Organization")
+        card_types = (
+            {
+                row["type"]
+                for row in bundle.rows(schema.SHEET_CARDS)
+                if isinstance(row.get("type"), str) and row["type"]
+            }
+            if _wanted(schema.SHEET_CARDS)
+            else set()
+        )
+        if configuration_types or card_types:
+            from app.services.data_quality import lock_scoring_configuration
+
+            # Acquire the strongest needed mode once, before any card or role write.
+            for type_key in sorted(configuration_types | card_types):
+                if type_key in configuration_types:
+                    await lock_scoring_configuration(db, [type_key])
+                else:
+                    await lock_scoring_configuration(db, [type_key], shared=True)
         for sheet, applier in sections:
             if not _wanted(sheet):
                 continue
+            if (
+                lock_imported_users
+                and locked_user_map is None
+                and sheet in {schema.SHEET_CARDS, schema.SHEET_CARD_TAGS, schema.SHEET_RELATIONS}
+            ):
+                locked_user_map = await _lock_stakeholder_import_users(db, bundle)
             sr = SectionResult(sheet=sheet)
             result.sections.append(sr)
             if sheet == schema.SHEET_CARDS:
@@ -789,6 +849,8 @@ async def _run(
             ):
                 sr.conflict += 1
                 sr.errors.append(f"PML Timeline mapping: {timeline_conflict}")
+        if lock_imported_users and locked_user_map is None:
+            locked_user_map = await _lock_stakeholder_import_users(db, bundle)
         # The license catalogue also runs for a CardLicenses-only import: it is what drops the
         # cells whose metric or type exists nowhere.
         dropped_license_cells: list[str] = []
@@ -804,6 +866,22 @@ async def _run(
         # --- Generic entity sections (module + card-context tables) -----
         # Built after the cards pass so every card FK resolves. Cards never
         # preserve UUIDs; module rows do, so intra-module FKs copy verbatim.
+        selective_stakeholders = (
+            sheets is not None and not finalize_cards and "Stakeholders" in sheets
+        )
+        scoring_card_ids: set[uuid.UUID] = set()
+        if not finalize_cards and stakeholder_role_types:
+            for start in range(0, len(stakeholder_role_types), 500):
+                scoring_card_ids.update(
+                    await db.scalars(
+                        select(Card.id).where(
+                            Card.type.in_(stakeholder_role_types[start : start + 500]),
+                            Card.status == "ACTIVE",
+                        )
+                    )
+                )
+        if selective_stakeholders and bundle.rows("Stakeholders"):
+            locked_user_map = await _lock_stakeholder_import_users(db, bundle)
         wanted_entity_sections = [ent for ent in ENTITY_SECTIONS if _wanted(ent.sheet)]
         needs_resolver = (
             bool(wanted_entity_sections)
@@ -834,6 +912,7 @@ async def _run(
         # decisions exist before the entity pass, so only the ones it creates
         # are given their links and dates afterwards.
         adr_ids_before = await _legacy_adr_baseline(db, bundle) if _wanted(SHEET_ADRS) else None
+        scoring_cards_locked = False
         for ent in wanted_entity_sections:
             sr = SectionResult(sheet=ent.sheet)
             result.sections.append(sr)
@@ -847,9 +926,25 @@ async def _run(
                     f"license cell {name}: not a valid license count, skipped"
                     for name in invalid_license_cells
                 )
-            await apply_entity_section(
-                db, ent, bundle, sr, ent_resolver, email_to_id, remap_ctx, actor=user
-            )
+            collect_stakeholders = selective_stakeholders and ent.sheet == "Stakeholders"
+            with db.no_autoflush if collect_stakeholders else nullcontext():
+                await apply_entity_section(
+                    db,
+                    ent,
+                    bundle,
+                    sr,
+                    ent_resolver,
+                    (
+                        locked_user_map
+                        if ent.sheet == "Stakeholders" and locked_user_map is not None
+                        else email_to_id
+                    ),
+                    remap_ctx,
+                    actor=user,
+                    stakeholder_scoring_card_ids=scoring_card_ids if collect_stakeholders else None,
+                )
+            if collect_stakeholders and sr.created:
+                scoring_cards_locked = True
         if adr_ids_before is not None:
             await _apply_legacy_decisions(db, bundle, result, adr_ids_before)
 
@@ -878,16 +973,21 @@ async def _run(
         # importer versions. Runs in dry-run too (the savepoint rolls it back)
         # so a preview exercises the same code path as an apply. Skipped for
         # selective runs that touch no card-affecting sheet.
-        if sheets is None or sheets & {
-            schema.SHEET_CARDS,
-            schema.SHEET_CARD_TAGS,
-            schema.SHEET_RELATIONS,
-            schema.SHEET_CALCULATIONS,
-            "CardCosts",
-        }:
+        if finalize_cards:
             from app.services.permission_service import effective_role_key
 
             await _finalize_cards(db, include_organizations=effective_role_key(user) == "admin")
+        elif scoring_card_ids:
+            from app.services.data_quality import rescore_cards
+            from app.services.derived_writes import derived_maintenance
+            from app.services.stakeholder_service import lock_stakeholder_cards
+
+            if not scoring_cards_locked:
+                ordered_ids = sorted(scoring_card_ids)
+                for start in range(0, len(ordered_ids), 500):
+                    await lock_stakeholder_cards(db, ordered_ids[start : start + 500])
+            with derived_maintenance(db):
+                await rescore_cards(db, scoring_card_ids)
     finally:
         if root is not None:
             await root.rollback()
@@ -984,12 +1084,40 @@ async def _apply_legacy_decisions(
     await db.flush()
 
 
+async def _load_user_email_map(db: AsyncSession) -> dict[str, uuid.UUID]:
+    users = (await db.execute(select(User))).scalars().all()
+    return {u.email.lower(): u.id for u in users}
+
+
+async def _lock_stakeholder_import_users(
+    db: AsyncSession, bundle: WorkspaceBundle
+) -> dict[str, uuid.UUID]:
+    email_to_id = await _load_user_email_map(db)
+    user_ids = sorted(
+        {
+            email_to_id[str(email).lower()]
+            for row in bundle.rows("Stakeholders")
+            if (email := row.get("user_id__email")) and str(email).lower() in email_to_id
+        }
+    )
+    locked_map: dict[str, uuid.UUID] = {}
+    with db.no_autoflush:
+        for start in range(0, len(user_ids), 500):
+            rows = await db.execute(
+                select(User.email, User.id)
+                .where(User.id.in_(user_ids[start : start + 500]))
+                .order_by(User.id)
+                .with_for_update(read=True)
+            )
+            locked_map.update((email.lower(), user_id) for email, user_id in rows)
+    return locked_map
+
+
 async def _load_entity_context(db) -> tuple[CardResolver, dict[str, uuid.UUID]]:
     """The card resolver and email → user id map the entity sections share."""
     all_types = {str(k) for (k,) in (await db.execute(select(CardType.key))).all()}
     resolver = await CardResolver.load(db, all_types)
-    users = (await db.execute(select(User))).scalars().all()
-    return resolver, {u.email.lower(): u.id for u in users}
+    return resolver, await _load_user_email_map(db)
 
 
 def _card_end(
@@ -1616,6 +1744,15 @@ def _make_config_applier(sec: schema.ConfigSection, user: User | None = None):
             if sec.model is StakeholderRoleDefinition:
                 from pydantic import TypeAdapter
 
+                if "is_required" not in row:
+                    data.pop("is_required", None)
+                else:
+                    try:
+                        data["is_required"] = TypeAdapter(bool).validate_python(
+                            data.get("is_required")
+                        )
+                    except ValidationError as exc:
+                        raise HTTPException(422, "Invalid required role flag") from exc
                 value = data.get("is_position_role")
                 try:
                     data["is_position_role"] = (

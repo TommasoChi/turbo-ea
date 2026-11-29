@@ -83,6 +83,34 @@ function renderHost(docked: boolean, value = 74.6) {
 }
 
 describe("DataQualityBreakdownHost", () => {
+  it.each([true, false])("refreshes missing required roles after a same-score save (docked=%s)", async (docked) => {
+    const roles = [
+      { key: "responsible", label: "Responsible" },
+      { key: "costController", label: "Cost Controller" },
+    ];
+    const missing = (missingRoles: typeof roles): DataQualityBreakdown => ({
+      ...BREAKDOWN,
+      score: 80,
+      ungated_score: 80,
+      factors: [{
+        kind: "stakeholders", key: "stakeholders", weight: 1, filled: false,
+        gain: 20, score_if_filled: 100, missing_stakeholder_roles: missingRoles,
+      }],
+    });
+    vi.mocked(api.get).mockResolvedValue(missing(roles));
+    const props = { cardId: "c1", cardType: "Application", value: 80, docked, onClose: vi.fn() };
+    const view = render(<DataQualityBreakdownHost {...props} revision={0} />);
+    await screen.findByText(/Responsible, Cost Controller/);
+
+    vi.mocked(api.get).mockResolvedValue(missing([roles[1]]));
+    view.rerender(<DataQualityBreakdownHost {...props} revision={1} />);
+
+    await screen.findByText(/^Assign required roles: Cost Controller$/);
+    expect(screen.queryByText(/Responsible/)).not.toBeInTheDocument();
+    expect(screen.getByTestId("data-quality-breakdown-header")).toHaveTextContent("80% data quality");
+    expect(api.get).toHaveBeenCalledTimes(2);
+  });
+
   describe("docked", () => {
     it("is the side panel, with no drawer", async () => {
       renderHost(true);

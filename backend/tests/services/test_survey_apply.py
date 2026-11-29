@@ -124,6 +124,98 @@ async def test_relation_response_keeps_an_earlier_change_when_a_later_answer_is_
     assert all(event.user_id == actor.id for event in events)
 
 
+@pytest.mark.parametrize("replacement", [False, True])
+async def test_required_stakeholder_survey_checks_final_holders(db, replacement):
+    await create_role(db, key="admin", permissions={"*": True})
+    admin = await create_user(db)
+    await create_card_type(db, key="Application")
+    definition = await create_stakeholder_role_def(db)
+    definition.is_required = True
+    card = await create_card(db)
+    before = await create_user(db, email="old-required@example.com")
+    after = await create_user(db, email="new-required@example.com")
+    original = Stakeholder(card_id=card.id, user_id=before.id, role="responsible")
+    db.add(original)
+    await db.flush()
+    if replacement:
+        assert (
+            await sa.apply_stakeholder_change(
+                db,
+                card,
+                "responsible",
+                [str(after.id)],
+                admin.id,
+                snapshot=[{"id": str(before.id)}],
+            )
+            is True
+        )
+        rows = (await db.scalars(select(Stakeholder))).all()
+        assert [(row.user_id, row.role) for row in rows] == [(after.id, "responsible")]
+    else:
+        with pytest.raises(HTTPException) as error:
+            await sa.apply_stakeholder_change(
+                db,
+                card,
+                "responsible",
+                [],
+                admin.id,
+                snapshot=[{"id": str(before.id)}],
+            )
+        assert error.value.status_code == 409
+        assert error.value.detail["code"] == "required_stakeholder_last_holder"
+        rows = (await db.scalars(select(Stakeholder))).all()
+        assert [(row.user_id, row.role) for row in rows] == [(before.id, "responsible")]
+
+
+async def test_hidden_stakeholder_answer_returns_404_before_required_conflict(db):
+    await create_role(
+        db,
+        key="blind_survey_editor",
+        permissions={
+            "stakeholders.manage": True,
+            "surveys.manage": True,
+        },
+    )
+    actor = await create_user(db, role="blind_survey_editor")
+    await create_card_type(
+        db,
+        key="Application",
+        role_permissions={
+            "blind_survey_editor": {"inventory.view": False},
+        },
+    )
+    definition = await create_stakeholder_role_def(db)
+    definition.is_required = True
+    card = await create_card(db)
+    holder = await create_user(db, email="hidden-holder@example.com")
+    assignment = Stakeholder(card_id=card.id, user_id=holder.id, role="responsible")
+    db.add(assignment)
+    await db.flush()
+    survey = SimpleNamespace(
+        id=uuid.uuid4(),
+        name="Hidden assignment",
+        fields=[
+            {
+                "key": "owner",
+                "kind": "stakeholder",
+                "role": "responsible",
+            }
+        ],
+    )
+    response = SimpleNamespace(
+        id=uuid.uuid4(),
+        user_id=actor.id,
+        responses={
+            "owner": {"new_value": []},
+        },
+    )
+    with pytest.raises(HTTPException) as error:
+        await sa.apply_response(db, survey, response, card, actor, can_edit_costs=False)
+    assert error.value.status_code == 404
+    assert await db.get(Stakeholder, assignment.id, populate_existing=True) is not None
+    assert list(await db.scalars(select(Event).where(Event.card_id == card.id))) == []
+
+
 class TestFieldKinds:
     def test_relation_needs_kind_type_and_direction(self):
         base = {"kind": "relation", "relation_type_key": "relX", "direction": "outgoing"}

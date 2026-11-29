@@ -81,6 +81,7 @@ async def test_create_records(client, db, env):
         "context": {
             "color": "#757575",
             "counts_for_quality": True,
+            "is_required": False,
             "card_type": "Business App",
         },
         "items": [{"kind": "permission.granted", "permission": "card.view"}],

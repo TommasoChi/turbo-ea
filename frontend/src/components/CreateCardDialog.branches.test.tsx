@@ -181,6 +181,7 @@ beforeEach(() => {
     [REL_ITC_TO_PROVIDER_LATER, REL_ITC_TO_PROVIDER, REL_PROVIDER_TO_APP],
   );
   mockApi.on("get", "/tag-groups", []);
+  mockApi.on("get", "/stakeholder-roles?type_key=*", []);
   mockApi.on("get", /^\/eol\/products\/fuzzy/, []);
 });
 

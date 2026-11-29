@@ -295,6 +295,7 @@ PREVIEW_SUMMARY = {
 # true`` in the body); every other tool builds its preview without one.
 PREVIEW_BACKEND_POSTS = {
     "upsert_relations_bulk": ["/relations/bulk"],
+    "assign_stakeholders": ["/stakeholders/bulk"],
     "set_card_tags": ["/cards/tags/bulk"],
     "create_tag_groups": ["/tag-groups"] * 3,
 }
@@ -332,6 +333,14 @@ class _Backend:
             return resp
         if path == "/archimate/validate":
             return {"valid": True, "issues": []}
+        if path == "/stakeholders/bulk":
+            rows = len(json["operations"])
+            return {
+                "results": [{"status": "added"} for _ in range(rows)],
+                "added": rows,
+                "removed": 0,
+                "failed": 0,
+            }
         return {
             "results": [],
             "upserted": 0,

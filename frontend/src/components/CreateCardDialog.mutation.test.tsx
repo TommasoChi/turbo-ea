@@ -343,6 +343,7 @@ beforeEach(() => {
   ai.status = { enabled: false, configured: false, enabled_types: [], running_models: [] };
   withMetamodel(TYPES, RELATION_TYPES);
   mockApi.on("get", "/tag-groups", []);
+  mockApi.on("get", "/stakeholder-roles?type_key=*", []);
   mockApi.on("get", /^\/eol\/products\/fuzzy/, []);
   mockApi.on("post", "/relations", {});
   mockApi.on("post", /^\/cards\/[^/]+\/tags$/, {});
@@ -448,7 +449,7 @@ describe("CreateCardDialog — type picker and the Create gate", () => {
     });
     renderDialog({ initialType: "Plain" });
     fireEvent.change(nameBox(), { target: { value: "Allowed" } });
-    expect(createButton()).toBeEnabled();
+    await waitFor(() => expect(createButton()).toBeEnabled());
     // No explanation is attached to an enabled button.
     expect(createButton().parentElement?.getAttribute("aria-label") ?? "").toBe("");
   });
@@ -557,6 +558,7 @@ describe("CreateCardDialog — required fields", () => {
     const native = formControl(/^Zones/).querySelector("input.MuiSelect-nativeInput") as HTMLInputElement;
     fireEvent.change(native, { target: { value: "eu" } });
     fireEvent.change(nameBox(), { target: { value: "Autofilled" } });
+    await waitFor(() => expect(createButton()).toBeEnabled());
     await user.click(createButton());
     await waitFor(() => expect(onCreate).toHaveBeenCalled());
     expect(onCreate.mock.calls[0][0].attributes).toEqual({ zones: ["eu"] });
@@ -676,7 +678,7 @@ describe("CreateCardDialog — closing and reopening", () => {
     expect(screen.queryByText("AI Suggestion Failed")).not.toBeInTheDocument();
 
     fireEvent.change(nameBox(), { target: { value: "Again" } });
-    expect(createButton()).toBeEnabled();
+    await waitFor(() => expect(createButton()).toBeEnabled());
     await user.click(createButton());
     await waitFor(() => expect(onCreate).toHaveBeenCalledTimes(2));
     expect(onCreate.mock.calls[1][0]).toEqual({
@@ -703,6 +705,7 @@ describe("CreateCardDialog — closing and reopening", () => {
     fireEvent.change(nameBox(), { target: { value: "Python" } });
     // No search has run for this name yet, so nothing claims it found no match.
     expect(screen.queryByText(/No EOL matches found/)).not.toBeInTheDocument();
+    await waitFor(() => expect(createButton()).toBeEnabled());
     await user.click(createButton());
     await waitFor(() => expect(onCreate).toHaveBeenCalled());
     expect(onCreate.mock.calls[0][0].subtype).toBeUndefined();
@@ -778,6 +781,7 @@ describe("CreateCardDialog — closing and reopening", () => {
 
     mockApi.reset();
     mockApi.fail("get", "/tag-groups", 503);
+    mockApi.on("get", "/stakeholder-roles?type_key=*", []);
     update({ initialType: "Widget", open: false });
     update({ initialType: "Widget", open: true });
     expect(await screen.findByRole("alert")).toHaveTextContent(
@@ -787,6 +791,7 @@ describe("CreateCardDialog — closing and reopening", () => {
 
     // A successful reload clears the warning.
     mockApi.reset();
+    mockApi.on("get", "/stakeholder-roles?type_key=*", []);
     mockApi.on("get", "/tag-groups", [{ id: "g1", name: "Risk", mode: "multi", tags: [] }]);
     update({ initialType: "Widget", open: false });
     update({ initialType: "Widget", open: true });
@@ -822,6 +827,7 @@ describe("CreateCardDialog — submitting", () => {
   it("sends the trimmed name and posts no tags or relation that were not picked", async () => {
     const { user } = renderDialog({ initialType: "ITComponent" });
     fireEvent.change(nameBox(), { target: { value: "  Gadget  " } });
+    await waitFor(() => expect(createButton()).toBeEnabled());
     await user.click(createButton());
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(onCreate.mock.calls[0][0].name).toBe("Gadget");
@@ -875,6 +881,7 @@ describe("CreateCardDialog — submitting", () => {
     fireEvent.change(nameBox(), { target: { value: "Thing" } });
 
     onCreate.mockImplementationOnce(() => Promise.reject(new ApiError("Server exploded", 500, "x")));
+    await waitFor(() => expect(createButton()).toBeEnabled());
     await user.click(createButton());
     expect(await screen.findByRole("alert")).toHaveTextContent("Server exploded");
     expect(nameBox()).toHaveAttribute("aria-invalid", "false");
@@ -916,6 +923,7 @@ describe("CreateCardDialog — name collisions", () => {
     onCreate.mockImplementationOnce(() => Promise.reject(err));
     const r = renderDialog({ initialType: "Plain" });
     fireEvent.change(nameBox(), { target: { value: "Dup" } });
+    await waitFor(() => expect(createButton()).toBeEnabled());
     await r.user.click(createButton());
     return r;
   }

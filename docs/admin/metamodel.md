@@ -113,7 +113,9 @@ Each factor has an importance set with a simple slider across four tiers, which 
 - **Important (2)** — counts twice as much.
 - **Critical (3)** — counts three times as much.
 
-The panel lists the five **built-in factors** — **Description**, **Lifecycle** (whether any lifecycle date is set), **mandatory Relations**, **mandatory Tags**, and **Stakeholder roles** (a single slot, filled as soon as anyone is assigned to the card in a role that counts toward data quality) — followed by every field grouped by its section, each with the same slider. For example, set **Lifecycle** to *Ignore* for a type whose cards legitimately never carry dates, so they are not penalized.
+The panel lists the five **built-in factors** — **Description**, **Lifecycle** (whether any lifecycle date is set), **mandatory Relations**, **mandatory Tags**, and **Stakeholder roles** — followed by every field grouped by its section, each with the same slider. For example, set **Lifecycle** to *Ignore* for a type whose cards legitimately never carry dates, so they are not penalized.
+
+The **Stakeholder roles** factor earns its weight when every required role has a directly assigned holder whose account is active and unexpired. The card's breakdown lists missing roles. A missing role only affects this factor's weight. For types with no required role, one assignment to a role marked **Counts toward data quality** still fills the factor.
 
 A **score composition** bar at the top of the tab shows each factor's share of the maximum possible score, so you can see at a glance which factors dominate. In the **Main** tab's card layout, each field — and the built-in Description, Lifecycle and Relations sections — shows a small badge with its current tier number, so you can see the weighting without leaving that tab.
 
@@ -146,6 +148,8 @@ A relation marked mandatory on the card type applies to every card of that type.
 
 Define custom roles for this type (e.g., "Application Owner", "Technical Owner"). Each role carries **card-level permissions** that are combined with the user's app-level role when accessing a card. See [Users & Roles](users.md) for more on the permission model.
 
+Turn on **Required** in the role's row to ask for a holder in the card creation dialog. The upgrade enables the built-in defaults for Initiative, Application, IT Component, Provider, Organization and Business Process. Existing assignments are preserved. You can change any of the required flags after upgrade.
+
 For **Organization**, only Admin can change the chart or assign its stakeholder roles. On the **Stakeholder roles** tab, Admin can mark eligible roles as position roles. The built-in **Responsible** role starts marked. Admin can turn the flag off, and the choice survives a restart. **Observer** cannot occupy a position.
 
 ##### Visibility cones
@@ -162,7 +166,7 @@ Each role has a **key** (the identifier stored on cards, used by the `stakeholde
 
 Give a role a **description** to say what it means in your organisation — what a *Contract Owner* signs, what a *Technical Owner* answers for. Users see it as an info icon beside the role on a card's **Stakeholders** tab, under the role's name in the role picker, as a tooltip on the role's column header in the Inventory, in **My roles** on the dashboard and in the stakeholder directory. The description is translated per language like the label: each enabled language has its own description field under **Translations** in the role editor, and the type's **Translation Dialog** lists it too. A language left empty falls back to the English description. The built-in roles (**Responsible**, **Observer**, the two application owners, **IT Project Manager** and **Process Owner**) come with a description in every language that you can edit or clear like any other, and the drawer's **Save** button in the header also saves a role you are editing on this tab.
 
-Each role also carries a **Counts toward data quality** switch. The data-quality score has a single stakeholders slot, and it is filled as soon as anyone is assigned to the card in a role where this is on. Turn it off for purely passive roles — the built-in **Observer** ships with it off, so watching a card never stands in for owning it. A type whose roles all have it off contributes no stakeholders slot at all. Flipping the switch re-scores every card of the type straight away.
+For a type without required roles, the **Counts toward data quality** switch controls which assignments can fill its stakeholder factor. Keep it off for purely passive roles such as **Observer**. A type with no required or counting roles contributes no stakeholder factor. Changing either switch recalculates the scores for that card type.
 
 A role's permissions also decide whether its holders see a card's **cost fields**. Users whose app-level role holds `costs.view` see costs on every card. For everyone else, tick **card.view_costs** on a stakeholder role: its holders then see the costs of the cards they hold that role on, and can change them when the role can also edit. The built-in roles ship with it on, except **Observer** — outside Organization, anyone who can view a card can make themselves its Observer with **Observe this card**, so whatever the Observer role allows is open to all of them, and the role editor says so on that role. A role you create starts with it off. Keep in mind who can hand a role out: a user who may manage stakeholders (the `stakeholders.manage` permission, or a stakeholder role with **card.manage_stakeholders**) can assign a role that shows costs to anyone, themselves included. Where costs must stay closed to such users, take that permission away from them or untick **card.view_costs** on the roles they can assign.
 

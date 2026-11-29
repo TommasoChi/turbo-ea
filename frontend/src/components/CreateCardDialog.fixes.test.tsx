@@ -82,6 +82,7 @@ beforeEach(() => {
   onCreate.mockImplementation(async () => "new-id");
   withMetamodel([APP, ITC]);
   mockApi.on("get", "/tag-groups", []);
+  mockApi.on("get", "/stakeholder-roles?type_key=*", []);
   mockApi.on("get", /^\/eol\/products\/fuzzy/, []);
 });
 

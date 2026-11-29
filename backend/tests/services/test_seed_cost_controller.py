@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from sqlalchemy import delete, func, select
 
 from app.core.permissions import (
@@ -35,13 +36,37 @@ async def test_cost_controller_exists_on_exactly_the_cost_bearing_types(db):
         assert r.permissions == COST_CONTROLLER_CARD_PERMISSIONS
 
 
-async def test_cost_controller_sorts_after_every_other_role_of_its_type(db):
+@pytest.mark.parametrize("upgrade", [False, True])
+async def test_cost_controller_keeps_its_position_when_required_roles_are_added(db, upgrade):
     await seed_metamodel(db)
+    if upgrade:
+        await db.execute(
+            delete(StakeholderRoleDefinition).where(
+                StakeholderRoleDefinition.key.in_(["businessSponsor", "technicalComponentOwner"])
+            )
+        )
+        await seed_metamodel(db)
     rows = (await db.execute(select(StakeholderRoleDefinition))).scalars().all()
-    for type_key in COST_TYPES:
+    expected = {
+        "Initiative": [
+            "responsible",
+            "itProjectManager",
+            "observer",
+            "costController",
+            "businessSponsor",
+        ],
+        "Application": [
+            "responsible",
+            "observer",
+            "technicalApplicationOwner",
+            "businessApplicationOwner",
+            "costController",
+        ],
+        "ITComponent": ["responsible", "observer", "costController", "technicalComponentOwner"],
+    }
+    for type_key, role_keys in expected.items():
         orders = {r.key: r.sort_order for r in rows if r.card_type_key == type_key}
-        others = [v for k, v in orders.items() if k != "costController"]
-        assert orders["costController"] > max(others), type_key
+        assert orders == {key: index for index, key in enumerate(role_keys)}, type_key
         assert len(set(orders.values())) == len(orders), type_key
 
 

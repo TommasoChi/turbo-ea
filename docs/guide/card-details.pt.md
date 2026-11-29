@@ -143,7 +143,6 @@ O campo **Custo anual total** (`costTotalAnnual`) do card é derivado dos itens 
 
 A seção **Licenciamento** regista, ano a ano, quantas licenças o card tem contratadas e quantas são realmente usadas. Fica junto aos Custos e tem a mesma linha verde **Time Travel** sobre seis anos: os quatro anteriores ao atual, o atual e o **Forecast**. Tudo o que está na seção diz respeito ao ano selecionado.
 
-
 Um card tem os **pares** *Métrica: Tipo* (por exemplo *Utilizadores: Admin* ou *Instalações: Prod*) que foram adicionados ao ano selecionado. Não há nenhuma definição ao nível do card para assinalar: um par existe num ano a partir do momento em que o adiciona.
 
 ![Seção de Licenciamento](../assets/img/en/104_card_licensing.png)
@@ -247,12 +246,17 @@ Partes interessadas são pessoas com um **papel** específico neste card. Os pap
 
 Atribuições de partes interessadas afetam **permissões**: as permissões efetivas de um usuário em um card são a combinação do seu papel em nível de aplicação e quaisquer papéis de parte interessada que ele possua naquele card.
 
+### Papéis obrigatórios e substituição
+
+Na janela **Criar card**, selecione uma pessoa elegível para cada papel obrigatório do tipo. Uma pessoa elegível tem uma conta ativa e não expirada. Se **IT Project Manager** for obrigatório numa Initiative, é proposta a pessoa que cria o card, se for elegível. Pode escolher outra. A primeira nomeação aplica-se apenas ao novo card; as alterações seguintes seguem as permissões normais.
+
+Em **Partes interessadas**, substitua o titular por outra pessoa elegível. O último titular elegível pode ser substituído numa operação e não pode ser removido sem substituto. O detalhe da qualidade indica os papéis em falta e considera contas inativas ou expiradas. As pontuações de inventário e relatórios são atualizadas no próximo ciclo horário bem-sucedido após a expiração.
+
 Quando os [cones de visibilidade](../admin/metamodel.md#visibility-cones) estão ativos, os responsáveis também recebem permissões sobre cards das atribuições de partes interessadas das pessoas abaixo na hierarquia Organization. O separador **Partes interessadas** mostra os papéis herdados apenas para leitura. Quando a origem é visível, mostra o caminho da posição e o titular. **Os meus cards**, a atividade pessoal e as notificações continuam associados às atribuições diretas.
 
 Uma permissão herdada de visualização pode abrir um card cujo tipo nega a visualização. Para usar uma permissão herdada de edição, o responsável também tem de ver o card. As permissões de custos, licenças e módulos continuam a aplicar-se.
 
-Só Admin pode alterar os cards Organization e as respetivas atribuições de partes interessadas. Ao criar uma posição Organization, Admin pode selecionar um **Responsável** ou deixá-la vaga para atribuição posterior. Os restantes utilizadores com acesso de leitura podem ver o card e as respetivas atribuições.
-
+Só Admin pode alterar cards Organization e as respetivas atribuições. A criação pede um **Responsible** quando o papel é obrigatório. Admin pode deixar a posição vaga pela API ou se o papel for opcional. Os papéis de posição Organization estão isentos da proteção do último titular. Outros utilizadores autorizados podem consultar o card e as atribuições.
 
 Quando um papel tem uma **cor** definida no metamodelo, o seu grupo é marcado com ela, permitindo distinguir um proprietário de um observador num relance.
 

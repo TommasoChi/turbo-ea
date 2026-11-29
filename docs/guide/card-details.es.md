@@ -146,7 +146,6 @@ El campo **Coste anual total** (`costTotalAnnual`) de la ficha se deriva de las 
 
 La sección **Licencias** registra, año a año, cuántas licencias tiene contratadas la ficha y cuántas se usan realmente. Está junto a los Costes y tiene la misma fila verde **Time Travel** sobre seis años: los cuatro anteriores al actual, el actual y el **Forecast**. Todo lo que hay en la sección corresponde al año seleccionado.
 
-
 Una ficha tiene los **pares** *Métrica: Tipo* (por ejemplo *Usuarios: Admin* o *Instalaciones: Prod*) que se han añadido al año seleccionado. No hay ningún ajuste a nivel de ficha que marcar: un par existe en un año una vez que lo añade.
 
 ![Sección de Licencias](../assets/img/en/104_card_licensing.png)
@@ -250,12 +249,17 @@ Las partes interesadas son personas con un **rol** específico en esta ficha. Lo
 
 Las asignaciones de partes interesadas afectan los **permisos**: los permisos efectivos de un usuario en una ficha son la combinación de su rol a nivel de aplicación y cualquier rol de parte interesada que tenga en esa ficha.
 
+### Roles obligatorios y sustitución
+
+En **Crear ficha**, seleccione una persona elegible por cada rol obligatorio del tipo. Una persona elegible tiene una cuenta activa y no caducada. Si **IT Project Manager** es obligatorio para una Initiative, se propone al creador si es elegible. Puede elegir otra persona. El primer nombramiento afecta solo a la nueva ficha; los cambios posteriores siguen los permisos habituales.
+
+En **Partes interesadas**, sustituya al titular por otra persona elegible. Puede reemplazar al último titular elegible en una operación y no eliminarlo sin sustituto. El detalle de calidad indica los roles ausentes y considera las cuentas inactivas o caducadas. Las puntuaciones del inventario y los informes se actualizan en el siguiente ciclo horario correcto tras la caducidad.
+
 Cuando están activados los [conos de visibilidad](../admin/metamodel.md#visibility-cones), los responsables reciben también los permisos sobre fichas de las asignaciones de partes interesadas de las personas situadas debajo en la jerarquía Organization. La pestaña **Partes interesadas** muestra los roles heredados en modo de solo lectura. Si la fuente es visible, muestra la ruta del puesto y su titular. **Mis fichas**, la actividad personal y las notificaciones siguen vinculadas a asignaciones directas.
 
 Un permiso heredado de visualización puede abrir una ficha cuyo tipo deniega la visualización. Para usar un permiso heredado de edición, el responsable también debe poder ver la ficha. Siguen aplicándose los permisos de costes, licencias y módulos.
 
-Solo Admin puede modificar las fichas de Organization y sus asignaciones de partes interesadas. Al crear un puesto de Organization, Admin puede seleccionar un **Responsable** o dejarlo vacante para asignarlo más adelante. Los demás usuarios con acceso de lectura pueden ver la ficha y sus asignaciones.
-
+Solo Admin puede modificar las fichas Organization y sus asignaciones. El diálogo solicita un **Responsible** si el rol es obligatorio. Admin puede dejar el puesto vacante mediante API o si el rol es opcional. Los roles de posición Organization quedan exentos de la protección del último titular. Los demás usuarios autorizados pueden consultar la ficha y sus asignaciones.
 
 Cuando un rol tiene un **color** definido en el metamodelo, su grupo se marca con él, de modo que puede distinguir un propietario de un observador de un vistazo.
 

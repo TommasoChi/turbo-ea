@@ -7,11 +7,12 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import delete, func, or_, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.core.security import hash_password
+from app.core.user_eligibility import eligible_stakeholder_user
 from app.database import get_db
 from app.models.role import Role
 from app.models.sso_invitation import SsoInvitation
@@ -21,7 +22,14 @@ from app.models.user import (
     NOTIFICATION_TYPE_SPECS,
     User,
 )
+from app.schemas.auth import StakeholderCandidateResponse
 from app.services import audit_changes, audit_labels, audit_log
+from app.services.data_quality import (
+    lock_stakeholder_user_cards,
+    rescore_cards,
+    rescore_stakeholder_users,
+)
+from app.services.derived_writes import derived_maintenance
 from app.services.extensions import notification_channels, notification_types
 from app.services.permission_service import PermissionService, effective_role_key
 from app.services.sso_service import get_sso_config
@@ -198,22 +206,25 @@ async def list_users(
     eligible_for_organization_position: bool = Query(
         False, description="Return active, unexpired Organization position nominees. Admin only."
     ),
+    eligible_for_stakeholder: bool = Query(
+        False, description="Return active, unexpired stakeholder candidates as lite identities."
+    ),
 ):
     stmt = select(User).order_by(User.display_name)
-    if eligible_for_organization_position:
-        if effective_role_key(user) != "admin":
-            raise HTTPException(403, "Not enough permissions")
-        stmt = stmt.where(
-            User.is_active.is_(True),
-            or_(
-                User.access_expires_at.is_(None),
-                User.access_expires_at >= datetime.now(timezone.utc),
-            ),
-        )
+    if eligible_for_organization_position and effective_role_key(user) != "admin":
+        raise HTTPException(403, "Not enough permissions")
+    if eligible_for_stakeholder or eligible_for_organization_position:
+        stmt = stmt.where(eligible_stakeholder_user(datetime.now(timezone.utc)))
     elif not include_inactive:
         stmt = stmt.where(User.is_active.is_(True))
     result = await db.execute(stmt)
     users = result.scalars().all()
+
+    if eligible_for_stakeholder:
+        return [
+            StakeholderCandidateResponse(id=str(person.id), display_name=person.display_name)
+            for person in users
+        ]
 
     # Shape the payload to the caller. Admins (Users admin screen) get the full
     # record; everyone else gets the lite payload the pickers need — never the
@@ -479,7 +490,14 @@ async def bulk_update_users(
     except ValueError as exc:
         raise HTTPException(400, f"Invalid user id: {exc}") from exc
 
-    result = await db.execute(select(User).where(User.id.in_(target_uuids)))
+    targets = select(User).where(User.id.in_(target_uuids))
+    if "is_active" in data:
+        targets = (
+            targets.order_by(User.id)
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+    result = await db.execute(targets)
     users = result.scalars().all()
     if not users:
         raise HTTPException(404, "No matching users found")
@@ -541,6 +559,9 @@ async def bulk_update_users(
         user_changes = audit_log.diff(before, data)
         if user_changes:
             changed.append((u.email, user_changes))
+
+    if "is_active" in data:
+        await rescore_stakeholder_users(db, [u.id for u in users])
 
     # Re-applying values every selected user already holds changes nothing,
     # and "nothing changed" is not an audit event.
@@ -605,7 +626,13 @@ async def bulk_delete_users(
     except ValueError as exc:
         raise HTTPException(400, f"Invalid user id: {exc}") from exc
 
-    result = await db.execute(select(User).where(User.id.in_(target_uuids)))
+    result = await db.execute(
+        select(User)
+        .where(User.id.in_(target_uuids))
+        .order_by(User.id)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
+    )
     users = result.scalars().all()
 
     skipped: list[dict[str, str]] = []
@@ -646,12 +673,16 @@ async def bulk_delete_users(
         ],
     )
 
+    affected_cards = await lock_stakeholder_user_cards(db, [u.id for u in deletable])
     deleted_count = 0
     for u in deletable:
         await db.execute(delete(SsoInvitation).where(SsoInvitation.email == u.email))
         await db.delete(u)
         deleted_count += 1
 
+    await db.flush()
+    with derived_maintenance(db):
+        await rescore_cards(db, affected_cards)
     await db.commit()
     return {"deleted": deleted_count, "skipped": skipped}
 
@@ -901,7 +932,10 @@ async def update_user(
     if not is_admin and not is_self:
         raise HTTPException(403, "Admin only or own profile")
 
-    result = await db.execute(select(User).where(User.id == uuid.UUID(user_id)))
+    target = select(User).where(User.id == uuid.UUID(user_id))
+    if "is_active" in body.model_fields_set:
+        target = target.with_for_update(key_share=True).execution_options(populate_existing=True)
+    result = await db.execute(target)
     u = result.scalar_one_or_none()
     if not u:
         raise HTTPException(404, "User not found")
@@ -989,6 +1023,9 @@ async def update_user(
 
     for field, value in data.items():
         setattr(u, field, value)
+
+    if "is_active" in data:
+        await rescore_stakeholder_users(db, [u.id])
 
     if changes_own_password:
         await audit_log.record(
@@ -1083,7 +1120,12 @@ async def delete_user(
     if str(current_user.id) == user_id:
         raise HTTPException(400, "Cannot delete your own account")
 
-    result = await db.execute(select(User).where(User.id == uuid.UUID(user_id)))
+    result = await db.execute(
+        select(User)
+        .where(User.id == uuid.UUID(user_id))
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
+    )
     u = result.scalar_one_or_none()
     if not u:
         raise HTTPException(404, "User not found")
@@ -1118,5 +1160,9 @@ async def delete_user(
         },
     )
     await db.execute(delete(SsoInvitation).where(SsoInvitation.email == u.email))
+    affected_cards = await lock_stakeholder_user_cards(db, [u.id])
     await db.delete(u)
+    await db.flush()
+    with derived_maintenance(db):
+        await rescore_cards(db, affected_cards)
     await db.commit()

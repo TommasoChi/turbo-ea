@@ -21,6 +21,7 @@ export function DataQualityBreakdownHost({
   cardId,
   cardType,
   value,
+  revision,
   onJump,
   onClose,
   docked,
@@ -30,6 +31,7 @@ export function DataQualityBreakdownHost({
   cardType?: string;
   /** The card's stored score; a change refetches the breakdown. */
   value: number;
+  revision?: number;
   /** Makes each unmet slot a link to where it is filled. */
   onJump?: (target: DataQualityJumpTarget) => void;
   onClose: () => void;
@@ -41,6 +43,7 @@ export function DataQualityBreakdownHost({
       cardId={cardId}
       cardType={cardType}
       value={value}
+      revision={revision}
       onJump={onJump}
       onClose={onClose}
     />
@@ -49,6 +52,7 @@ export function DataQualityBreakdownHost({
       cardId={cardId}
       cardType={cardType}
       value={value}
+      revision={revision}
       onJump={onJump}
       onClose={onClose}
     />
@@ -59,17 +63,19 @@ function BreakdownDrawer({
   cardId,
   cardType,
   value,
+  revision,
   onJump,
   onClose,
 }: {
   cardId: string;
   cardType?: string;
   value: number;
+  revision?: number;
   onJump?: (target: DataQualityJumpTarget) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation(["cards", "common"]);
-  const breakdown = useDataQualityBreakdown(cardId, true, value);
+  const breakdown = useDataQualityBreakdown(cardId, true, value, revision);
   const v = Math.max(0, Math.min(100, Math.round(value)));
 
   return (

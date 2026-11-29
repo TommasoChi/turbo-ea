@@ -34,6 +34,11 @@ class TokenResponse(BaseModel):
     token_type: str = "bearer"
 
 
+class StakeholderCandidateResponse(BaseModel):
+    id: str
+    display_name: str
+
+
 class UserResponse(BaseModel):
     id: str
     email: str
