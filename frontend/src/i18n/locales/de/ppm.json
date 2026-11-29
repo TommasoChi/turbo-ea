@@ -454,6 +454,31 @@
       "noNetCost": "Noch keine Nettokosten, daher gibt es nichts, womit die Rechnungen verglichen werden könnten.",
       "timelineTitle": "Kosten und Fakturierung über das Geschäftsjahr",
       "timelineSubtitle": "Gesamte zugewiesene Kosten und gesamt fakturiert, kumulativ je Monat"
+    },
+    "radar": {
+      "viewLabel": "Radar-Ansicht",
+      "titleWhere": "Wohin fließt das Geld",
+      "titleHow": "Wie es verteilt ist",
+      "spokeField": "Radiale Achsen",
+      "measure": "Kennzahl",
+      "series": "Reihen",
+      "scale": "Skala",
+      "measureInitiatives": "Anzahl der Initiativen",
+      "scaleTotal": "Gesamt",
+      "scaleSubtotal": "Zwischensumme",
+      "min": "Min.: {{spoke}} {{value}}",
+      "max": "Max.: {{spoke}} {{value}}",
+      "spread": "Streuung: {{value}}×",
+      "spreadNone": "Streuung: k. A.",
+      "groupByIgnored": "Das Radar verwendet „Gruppieren nach“ nicht",
+      "allHidden": "Alle Reihen sind ausgeblendet. Klicken Sie auf einen Legendeneintrag, um ihn einzublenden.",
+      "fewSpokes": "Weniger als 3 Achsen, daher werden statt eines Radars Balken angezeigt.",
+      "allZero": "Keine Achse liegt über null, daher gibt es nichts zu vergleichen.",
+      "zeroSpokes": "Bei null oder darunter: {{items}}",
+      "infoStacked": "Jede Achse summiert die sichtbaren Reihen. Eine Initiative mit Zeilen in zwei Reihen zählt in beiden.",
+      "infoCostItem": "Budgetzeilen haben für ein Kostenpositionsfeld keinen Wert und fallen unter „Nicht angegeben“, auch bei der Anzahl der Initiativen.",
+      "inactive": "{{label}} (inaktiv)",
+      "noSpokeFields": "Kein Feld für die radialen Achsen vorhanden"
     }
   }
 }

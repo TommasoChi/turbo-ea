@@ -5,6 +5,7 @@ import CircularProgress from "@mui/material/CircularProgress";
 import LinearProgress from "@mui/material/LinearProgress";
 import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
+import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
@@ -36,15 +37,19 @@ import { costFiscalYearName } from "@/lib/fiscalYear";
 import { RAG_COLORS } from "@/theme/tokens";
 import type { PpmGroupOption } from "@/types";
 import BuildCostCharts from "./BuildCostCharts";
+import BuildCostRadar from "./BuildCostRadar";
 import BuildCostTiles from "./BuildCostTiles";
 import { buildCostTotals, inScope, undatedTotal } from "./buildCostModel";
 import type { PpmFilterData } from "./ppmBoardFilters";
+import { DEFAULT_RADAR_STATE, type RadarState, restoreRadarState } from "./radarState";
 import { useBuildCostData } from "./useBuildCostData";
 
 const INITIATIVE = "Initiative";
 const INITIATIVE_TYPES = [INITIATIVE];
 const NO_RELATION_TYPES: NonNullable<PpmFilterData["relation_types"]> = [];
 const NO_GROUPABLE: PpmFilterData["groupable_types"] = {};
+
+type View = "chart" | "radar";
 
 export default function BuildCostReport() {
   const { t } = useTranslation(["ppm", "reports", "common"]);
@@ -59,6 +64,9 @@ export default function BuildCostReport() {
   const scope = useCostReportScope(INITIATIVE_TYPES, INITIATIVE_SCOPE_SOURCE);
   const { scopeIds, effectiveScopeIds, restore: restoreScope } = scope;
 
+  const [view, setView] = useState<View>("chart");
+  const [radar, setRadar] = useState<RadarState>(DEFAULT_RADAR_STATE);
+  const [radarEpoch, setRadarEpoch] = useState(0);
   const [groupBy, setGroupBy] = useState<string | null>(null);
   const [fiscalYear, setFiscalYear] = useState<number | null>(null);
   // A saved year waits here until the first answer names the current year it is judged against.
@@ -119,6 +127,9 @@ export default function BuildCostReport() {
     // A linked report that has not arrived yet answers null too; a failed fetch must not hold forever.
     if (cfg || !hasSavedReportId || saved.loadFailed) setRestored(true);
     if (!cfg) return;
+    setView(cfg.view === "radar" ? "radar" : "chart");
+    setRadar(restoreRadarState(cfg.radar));
+    setRadarEpoch((n) => n + 1);
     if (typeof cfg.groupBy === "string") setGroupBy(cfg.groupBy);
     if (typeof cfg.fiscalYear === "number") setPendingYear(cfg.fiscalYear);
     if (cfg.cardFilters && typeof cfg.cardFilters === "object" && !Array.isArray(cfg.cardFilters))
@@ -129,7 +140,8 @@ export default function BuildCostReport() {
   }, [saved.loadedConfig, saved.loadFailed, restoreScope]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const getConfig = () => ({
-    view: "chart",
+    view,
+    radar,
     scopeIds: scope.loading || scope.error ? scopeIds : effectiveScopeIds,
     groupBy,
     fiscalYear: pendingYear ?? fiscalYear,
@@ -138,10 +150,12 @@ export default function BuildCostReport() {
   });
   useEffect(() => {
     saved.persistConfig(getConfig());
-  }, [scopeIds, effectiveScopeIds, scope.loading, scope.error, groupBy, fiscalYear, pendingYear, cardFilters, filtersCollapsed]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [view, radar, scopeIds, effectiveScopeIds, scope.loading, scope.error, groupBy, fiscalYear, pendingYear, cardFilters, filtersCollapsed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleReset = () => {
     saved.resetAll();
+    setView("chart");
+    setRadar(DEFAULT_RADAR_STATE);
     setGroupBy(null);
     setFiscalYear(null);
     setPendingYear(null);
@@ -186,7 +200,7 @@ export default function BuildCostReport() {
           },
         ]
       : []),
-    ...(servedGroupBy
+    ...(servedGroupBy && view !== "radar"
       ? [
           {
             label: t("buildCost.toolbar.groupBy"),
@@ -243,13 +257,17 @@ export default function BuildCostReport() {
             </Typography>
           ))}
         </Box>
-        <BuildCostCharts
-          rows={scoped.rows}
-          initiatives={scoped.initiatives}
-          totals={totals}
-          grouped={servedGroupBy !== null}
-          startMonth={data.fiscal_year_start}
-        />
+        {view === "radar" ? (
+          <BuildCostRadar key={radarEpoch} data={data} scoped={scoped} state={radar} onStateChange={setRadar} />
+        ) : (
+          <BuildCostCharts
+            rows={scoped.rows}
+            initiatives={scoped.initiatives}
+            totals={totals}
+            grouped={servedGroupBy !== null}
+            startMonth={data.fiscal_year_start}
+          />
+        )}
       </>
     );
   })();
@@ -260,6 +278,9 @@ export default function BuildCostReport() {
       icon="payments"
       iconColor={RAG_COLORS.green}
       hasTableToggle={false}
+      view={view}
+      onViewChange={setView}
+      extraViews={[{ value: "radar", icon: "radar", label: t("buildCost.radar.viewLabel") }]}
       chartRef={chartRef}
       onSaveReport={captureAndSave}
       saveDisabled={scope.loading}
@@ -280,21 +301,26 @@ export default function BuildCostReport() {
             tooltip={t("buildCost.toolbar.scopeTooltip")}
             searchSource={initiativeScopeSource}
           />
-          <TextField
-            select
-            size="small"
-            label={t("buildCost.toolbar.groupBy")}
-            value={effectiveGroupBy ?? ""}
-            onChange={(e) => setGroupBy(e.target.value || null)}
-            sx={{ minWidth: 150 }}
-          >
-            <MenuItem value="">{t("buildCost.toolbar.groupByNone")}</MenuItem>
-            {offeredGroups.map((o) => (
-              <MenuItem key={o.value} value={o.value}>
-                {o.label}
-              </MenuItem>
-            ))}
-          </TextField>
+          <Tooltip title={view === "radar" ? t("buildCost.radar.groupByIgnored") : ""}>
+            <span>
+              <TextField
+                select
+                size="small"
+                label={t("buildCost.toolbar.groupBy")}
+                value={effectiveGroupBy ?? ""}
+                onChange={(e) => setGroupBy(e.target.value || null)}
+                disabled={view === "radar"}
+                sx={{ minWidth: 150 }}
+              >
+                <MenuItem value="">{t("buildCost.toolbar.groupByNone")}</MenuItem>
+                {offeredGroups.map((o) => (
+                  <MenuItem key={o.value} value={o.value}>
+                    {o.label}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </span>
+          </Tooltip>
           <CardFilterSection
             label={
               initiativeLabel

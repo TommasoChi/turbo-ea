@@ -5,6 +5,12 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.221.0] - 2026-11-29
+
+### Added
+
+- A Radar view on the Build cost report: where the money goes, by an initiative field, Provider or Organization, with the budget and cost line fields as stacked series, and how cost and invoiced compare with the budget; each radar shows its lowest and highest spoke and their spread.
+
 ## [2.220.0] - 2026-11-29
 
 ### Added

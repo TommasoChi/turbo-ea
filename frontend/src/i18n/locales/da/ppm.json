@@ -454,6 +454,31 @@
       "noNetCost": "Der er endnu ingen nettoomkostninger, så der er intet at sammenligne fakturaerne med.",
       "timelineTitle": "Omkostninger og fakturering i regnskabsåret",
       "timelineSubtitle": "Samlede tildelte omkostninger og samlet fakturert, kumulativt pr. måned"
+    },
+    "radar": {
+      "viewLabel": "Radarvisning",
+      "titleWhere": "Hvor pengene går hen",
+      "titleHow": "Hvordan de fordeles",
+      "spokeField": "Radiale akser",
+      "measure": "Mål",
+      "series": "Serier",
+      "scale": "Skala",
+      "measureInitiatives": "Antal initiativer",
+      "scaleTotal": "Total",
+      "scaleSubtotal": "Subtotal",
+      "min": "Min: {{spoke}} {{value}}",
+      "max": "Maks: {{spoke}} {{value}}",
+      "spread": "Spredning: {{value}}×",
+      "spreadNone": "Spredning: n/a",
+      "groupByIgnored": "Radaren bruger ikke »Gruppér efter«",
+      "allHidden": "Alle serier er skjult. Klik på et punkt i forklaringen for at vise den.",
+      "fewSpokes": "Færre end 3 akser, så der vises søjler i stedet for en radar.",
+      "allZero": "Ingen akse er over nul, så der er intet at sammenligne.",
+      "zeroSpokes": "Ved nul eller derunder: {{items}}",
+      "infoStacked": "Hver akse lægger de synlige serier sammen. Et initiativ med linjer i to serier tæller i begge.",
+      "infoCostItem": "Budgetlinjer har ingen værdi for et omkostningspostfelt og havner under »Ikke angivet«, også for antallet af initiativer.",
+      "inactive": "{{label}} (inaktiv)",
+      "noSpokeFields": "Intet felt at tegne de radiale akser ud fra"
     }
   }
 }

@@ -862,3 +862,281 @@ class TestRelationSchemasLoadedOnDemand:
             card_filters=_rel_filter("relProviderToInitiative::tier", ["gold"]),
         )
         assert calls == [1]
+
+
+async def _pml_sections(db, **sections) -> None:
+    row = await db.get(AppSettings, "default")
+    settings = dict(row.general_settings)
+    settings.update({f"pml.financial_fields.{name}": cfg for name, cfg in sections.items()})
+    row.general_settings = settings
+    await db.flush()
+
+
+_TIER_FIELD = {
+    "key": "tier",
+    "label": "Tier",
+    "kind": "select",
+    "options": [{"id": "gold", "label": "Gold"}, {"id": "tin", "label": "Tin"}],
+}
+_PHASE_FIELD = {
+    "key": "phase",
+    "label": "Phase",
+    "kind": "select",
+    "options": [{"id": "run", "label": "Run"}],
+}
+
+
+async def _initiative_type(db, *, subtypes=None):
+    ct = (await db.execute(select(CardType).where(CardType.key == "Initiative"))).scalar_one()
+    ct.fields_schema = [
+        {
+            "section": "Info",
+            "fields": [
+                {
+                    "key": "area",
+                    "type": "single_select",
+                    "label": "Area",
+                    "options": [
+                        {"key": "north", "label": "North"},
+                        {"key": "south", "label": "South", "hidden": True},
+                    ],
+                }
+            ],
+        }
+    ]
+    ct.subtypes = subtypes or []
+    await db.flush()
+
+
+class TestBuildCostRadar:
+    async def test_radar_catalogue_on_page_one_only(self, client, db, bc):
+        await _initiative_type(db)
+        await _pml_sections(db, budget={"fields": [_TIER_FIELD]})
+        alpha = await create_card(db, card_type="Initiative", name="Alpha", attributes={})
+        await _budget(db, alpha)
+        await _budget(db, alpha)
+        first = (await _get(client, bc["admin"], page_size=1)).json()
+        radar = first["radar"]
+        assert [f["key"] for f in radar["spoke_fields"]] == ["initiative:area"]
+        assert [f["key"] for f in radar["series_fields"]] == ["category", "budget:tier"]
+        assert [o["id"] for o in radar["spoke_fields"][0]["options"]] == ["north", "south"]
+        assert [o["active"] for o in radar["spoke_fields"][0]["options"]] == [True, False]
+        second = (await _get(client, bc["admin"], page_size=1, page=2)).json()
+        assert second["radar"] is None
+        assert second["initiatives"] is None
+        assert all("fields" in row for row in second["rows"])
+
+    async def test_initiative_fields_and_hidden_subtype_field_is_none(self, client, db, bc):
+        await _initiative_type(
+            db, subtypes=[{"key": "prog", "label": "P", "hidden_fields": ["area"]}]
+        )
+        plain = await create_card(
+            db, card_type="Initiative", name="Plain", attributes={"area": "north"}
+        )
+        hidden = await create_card(
+            db, card_type="Initiative", name="Hid", subtype="prog", attributes={"area": "north"}
+        )
+        stale = await create_card(
+            db, card_type="Initiative", name="Stale", attributes={"area": "gone"}
+        )
+        retired = await create_card(
+            db, card_type="Initiative", name="Retired", attributes={"area": "south"}
+        )
+        for card in (plain, hidden, stale, retired):
+            await _budget(db, card)
+        items = {i["name"]: i for i in (await _get(client, bc["admin"])).json()["initiatives"]}
+        assert items["Retired"]["fields"] == {"initiative:area": "south"}
+        assert items["Plain"]["fields"] == {"initiative:area": "north"}
+        assert items["Hid"]["fields"] == {"initiative:area": None}
+        assert items["Stale"]["fields"] == {"initiative:area": None}
+
+    async def test_organization_first_by_group_map_order_counted_once(self, client, db, bc):
+        for key, order in (("relOrgFirst", 1), ("relOrgSecond", 2)):
+            await create_relation_type(
+                db,
+                key=key,
+                source_type_key="Organization",
+                target_type_key="Initiative",
+                sort_order=order,
+            )
+        low = await create_card(db, card_type="Organization", name="Org Low")
+        high = await create_card(db, card_type="Organization", name="Org High")
+        alpha = await create_card(db, card_type="Initiative", name="Alpha")
+        await _budget(db, alpha)
+        for key, org in (("relOrgSecond", high), ("relOrgFirst", low)):
+            await create_relation(db, type_key=key, source_id=org.id, target_id=alpha.id)
+        data = (await _get(client, bc["admin"])).json()
+        assert [f["key"] for f in data["radar"]["spoke_fields"]] == ["organization"]
+        assert [(i["organization_id"], i["organization_name"]) for i in data["initiatives"]] == [
+            (str(low.id), "Org Low")
+        ]
+
+    async def test_hidden_organization_is_none_no_id_or_name(self, client, db, bc):
+        viewer = bc["viewer"]
+        await _watcher_role(db)
+        await create_relation_type(
+            db, key="relOrgToInit", source_type_key="Organization", target_type_key="Initiative"
+        )
+        secret = await create_card(db, card_type="Organization", name="Org Secret")
+        alpha = await create_card(db, card_type="Initiative", name="Alpha")
+        await _budget(db, alpha)
+        await create_relation(db, type_key="relOrgToInit", source_id=secret.id, target_id=alpha.id)
+        _grant(db, viewer, alpha)
+        ct = (await db.execute(select(CardType).where(CardType.key == "Organization"))).scalar_one()
+        ct.role_permissions = {"viewer": {"inventory.view": False}}
+        await db.flush()
+        PermissionService.invalidate_type_permission_cache()
+        resp = await _get(client, viewer)
+        item = resp.json()["initiatives"][0]
+        assert (item["organization_id"], item["organization_name"]) == (None, None)
+        assert str(secret.id) not in resp.text
+        assert "Org Secret" not in resp.text
+
+    async def test_provider_spoke_is_withheld_from_a_role_denied_the_provider_type(
+        self, client, db, prov
+    ):
+        alpha = await create_card(db, card_type="Initiative", name="Alpha")
+        await _budget(db, alpha, prov["X"])
+        offered = (await _get(client, prov["admin"])).json()["radar"]["spoke_fields"]
+        assert "provider" in [f["key"] for f in offered]
+        ptype = (await db.execute(select(CardType).where(CardType.key == "Provider"))).scalar_one()
+        ptype.role_permissions = {"viewer": {"inventory.view": False}}
+        await db.flush()
+        PermissionService.invalidate_type_permission_cache()
+        hidden = (await _get(client, prov["viewer"])).json()["radar"]["spoke_fields"]
+        assert "provider" not in [f["key"] for f in hidden]
+
+    async def test_organization_group_map_is_built_once_when_grouping_by_organization(
+        self, client, db, bc, monkeypatch
+    ):
+        from app.services import ppm_build_cost
+
+        await create_relation_type(
+            db, key="relOrgToInit", source_type_key="Organization", target_type_key="Initiative"
+        )
+        org = await create_card(db, card_type="Organization", name="Org")
+        alpha = await create_card(db, card_type="Initiative", name="Alpha")
+        await _budget(db, alpha)
+        await create_relation(db, type_key="relOrgToInit", source_id=org.id, target_id=alpha.id)
+        calls: list[str | None] = []
+        real = ppm_build_cost.build_group_map
+
+        async def spy(db_, ids, group_by, **kw):
+            calls.append(group_by)
+            return await real(db_, ids, group_by, **kw)
+
+        monkeypatch.setattr(ppm_build_cost, "build_group_map", spy)
+        item = (await _get(client, bc["admin"], group_by="Organization")).json()["initiatives"][0]
+        assert item["organization_name"] == "Org"
+        assert calls == ["Organization"]
+
+    async def test_row_fields_for_budget_cost_invoice(self, client, db, bc):
+        await _pml_sections(
+            db, budget={"fields": [_TIER_FIELD]}, cost_item={"fields": [_PHASE_FIELD]}
+        )
+        alpha = await create_card(db, card_type="Initiative", name="Alpha")
+        budget = await create_budget_line(
+            db,
+            initiative_id=alpha.id,
+            fiscal_year=CUR,
+            amount=100,
+            field_values={"tier": "gold"},
+        )
+        cost = await _cost(db, alpha, budget, actual=10)
+        cost.field_values = {"phase": "run"}
+        loose = await _cost(db, alpha, None, actual=3)
+        await create_invoice(
+            db, initiative_id=alpha.id, cost_item_id=cost.id, invoice_date=mid(CUR), amount=4
+        )
+        await db.flush()
+        rows = (await _get(client, bc["admin"])).json()["rows"]
+        by_id = {r["id"]: r for r in rows}
+        fields = {r["kind"]: r["fields"] for r in rows if r["id"] != str(loose.id)}
+        assert fields["budget"] == {"budget:tier": "gold"}
+        both = {"budget:tier": "gold", "cost_item:phase": "run"}
+        assert fields["cost"] == both
+        assert fields["invoice"] == both
+        assert by_id[str(loose.id)]["fields"] == {"budget:tier": None, "cost_item:phase": None}
+
+    async def test_invoice_of_the_year_carries_the_values_of_a_cost_line_of_another_year(
+        self, client, db, bc
+    ):
+        await _pml_sections(
+            db, budget={"fields": [_TIER_FIELD]}, cost_item={"fields": [_PHASE_FIELD]}
+        )
+        alpha = await create_card(db, card_type="Initiative", name="Alpha")
+        budget = await create_budget_line(
+            db,
+            initiative_id=alpha.id,
+            fiscal_year=CUR - 1,
+            amount=100,
+            field_values={"tier": "gold"},
+        )
+        cost = await _cost(db, alpha, budget, actual=10, when=mid(CUR - 1))
+        cost.field_values = {"phase": "run"}
+        await create_invoice(
+            db, initiative_id=alpha.id, cost_item_id=cost.id, invoice_date=mid(CUR), amount=4
+        )
+        await db.flush()
+        rows = (await _get(client, bc["admin"])).json()["rows"]
+        assert [r["kind"] for r in rows] == ["invoice"]
+        assert rows[0]["fields"] == {"budget:tier": "gold", "cost_item:phase": "run"}
+
+    async def test_viewer_without_cost_access_gets_no_radar_values(self, client, db, bc):
+        await _initiative_type(db)
+        await _pml_sections(db, budget={"fields": [_TIER_FIELD]})
+        alpha = await create_card(
+            db, card_type="Initiative", name="Alpha", attributes={"area": "north"}
+        )
+        await _budget(db, alpha)
+        data = (await _get(client, bc["viewer"])).json()
+        assert data["rows"] == []
+        assert data["initiatives"] == []
+        assert [f["key"] for f in data["radar"]["spoke_fields"]] == ["initiative:area"]
+        assert [f["key"] for f in data["radar"]["series_fields"]] == ["category", "budget:tier"]
+
+    async def test_role_denied_the_initiative_type_gets_no_radar_catalogue(self, client, db, bc):
+        await _initiative_type(db)
+        await _pml_sections(
+            db,
+            budget={"fields": [_TIER_FIELD]},
+            cost_item={"fields": [_PHASE_FIELD]},
+        )
+        alpha = await create_card(db, card_type="Initiative", name="Alpha")
+        await _budget(db, alpha)
+        ct = (await db.execute(select(CardType).where(CardType.key == "Initiative"))).scalar_one()
+        ct.role_permissions = {"viewer": {"inventory.view": False}}
+        await db.flush()
+        PermissionService.invalidate_type_permission_cache()
+        resp = await _get(client, bc["viewer"])
+        assert resp.status_code == 200
+        assert resp.json()["radar"] is None
+        for label in ("Tier", "Gold", "Phase"):
+            assert label not in resp.text
+
+    async def test_values_are_computed_only_for_lines_of_the_served_year(
+        self, client, db, bc, monkeypatch
+    ):
+        from app.services import ppm_build_cost_radar
+
+        echo = {
+            "key": "echo",
+            "label": "Echo",
+            "kind": "calculated",
+            "calculation": {"result_type": "text", "inputs": {"x": "tier"}, "expression": "x"},
+        }
+        await _pml_sections(db, budget={"fields": [_TIER_FIELD, echo]})
+        alpha = await create_card(db, card_type="Initiative", name="Alpha")
+        shown = await _budget(db, alpha, year=CUR)
+        await _budget(db, alpha, year=CUR - 1)
+        seen: list[int] = []
+        real = ppm_build_cost_radar.ppm_field_values.project_many
+
+        async def spy(db_, user, config, rows, **kw):
+            seen.append(len(rows))
+            return await real(db_, user, config, rows, **kw)
+
+        monkeypatch.setattr(ppm_build_cost_radar.ppm_field_values, "project_many", spy)
+        data = (await _get(client, bc["admin"])).json()
+        assert [r["id"] for r in data["rows"]] == [str(shown.id)]
+        assert seen[0] == 1

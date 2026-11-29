@@ -69,6 +69,37 @@ Click an entry in a chart's legend to hide or show its series; the totals follow
 
 **Credit notes.** A cost line's actual cost may be negative. The tiles and bars use the net amounts. A donut leaves out every slice whose net is zero or below, and a note under it lists those slices with their amounts. When the net cost is zero or below, *Cost vs invoiced* shows a message instead of the donut, because there is nothing to compare the invoices with.
 
+### Radar view {: #build-cost-radar }
+
+Next to **Charts**, the **Radar view** shows the same report as two radars, one above the other. Each spoke is one value of the field you pick, and the outer ring is the scale.
+
+![Build cost Radar view](../assets/img/en/108_ppm_build_cost_radar.png)
+
+**Where does the money go** (the first radar) compares the spokes by the measure you choose:
+
+- **Radial axes** — the spokes. Pick an Initiative field with single values, **Provider** or **Organization**.
+- **Measure** — the number of initiatives, the **Budget**, the **Cost** or the **Invoiced** amount.
+- **Series** — the coloured polygons. Pick **Category** or a select field, or a text calculated field, of the budget and cost lines. Each series is stacked on its spoke. Click an entry in the legend to hide or show it; the spokes follow the visible series.
+- **Scale** — **Total** (the measure summed over all spokes) or **Subtotal** (the largest spoke).
+
+**How it is distributed** (the second radar) compares the measure with its references, as fixed series that the legend does not hide:
+
+- **Measure** — **Cost**, drawn against the **Budget**; or **Invoiced**, drawn against the **Cost** and the **Budget**.
+- The radial axes and the scale are the same as in the first radar.
+
+Under each radar, **Min** and **Max** name the lowest and the highest spoke with their value, and the **spread** is the maximum divided by the minimum. Only spokes above zero are read; spokes at zero or below are listed under the radar. When no spoke is above zero, the spread reads *n/a*.
+
+**Counting rules**
+
+- **Provider** spokes use each line's Provider, as in the Provider narrowing above: a budget line counts on its own Provider, and a cost line and its invoices on their effective Provider. Nothing is counted twice, so the spokes add up to the measure.
+- **Organization** spokes put each initiative under one Organization, the first one it is related to, as **Group by** does.
+- **Number of initiatives** counts an initiative once in each series where it has a line. An initiative with lines in two series counts in both, so the stacked total can be higher than the number of initiatives.
+- A cost line takes the values of its budget line, and an invoice takes the values of its cost line. A cost-item series puts the budget lines in *Unspecified*.
+
+If there are fewer than three spokes, a radar cannot be drawn, so grouped bars replace it, with the same legend and the same Min and Max.
+
+**Group by** is turned off in the Radar view, because the radars ignore it. The view and the selectors of the two radars are saved with the report, so a saved report reopens in the same view. A field that no longer exists falls back to its default. The legend selection is not saved.
+
 ## Portfolio Dashboard
 
 ![PML Portfolio Dashboard](../assets/img/en/40_ppm_portfolio.png)

@@ -454,6 +454,31 @@
       "noNetCost": "Nessun costo netto per ora, quindi non c'è nulla con cui confrontare le fatture.",
       "timelineTitle": "Costi e fatturazione nell'anno fiscale",
       "timelineSubtitle": "Costo totale allocato e totale fatturato, cumulati per mese"
+    },
+    "radar": {
+      "viewLabel": "Vista radar",
+      "titleWhere": "Dove va il denaro",
+      "titleHow": "Come è distribuito",
+      "spokeField": "Assi radiali",
+      "measure": "Misura",
+      "series": "Serie",
+      "scale": "Scala",
+      "measureInitiatives": "Numero di iniziative",
+      "scaleTotal": "Totale",
+      "scaleSubtotal": "Subtotale",
+      "min": "Min: {{spoke}} {{value}}",
+      "max": "Max: {{spoke}} {{value}}",
+      "spread": "Dispersione: {{value}}×",
+      "spreadNone": "Dispersione: n.d.",
+      "groupByIgnored": "Il radar non usa «Raggruppa per»",
+      "allHidden": "Tutte le serie sono nascoste. Fai clic su una voce della legenda per mostrarla.",
+      "fewSpokes": "Meno di 3 assi, quindi vengono mostrate barre al posto del radar.",
+      "allZero": "Nessun asse è sopra zero, quindi non c'è nulla da confrontare.",
+      "zeroSpokes": "A zero o al di sotto: {{items}}",
+      "infoStacked": "Ogni asse somma le serie visibili. Un'iniziativa con righe in due serie conta in entrambe.",
+      "infoCostItem": "Le righe di budget non hanno valore per un campo di voce di costo e rientrano in «Non specificato», anche per il numero di iniziative.",
+      "inactive": "{{label}} (inattivo)",
+      "noSpokeFields": "Nessun campo per disegnare gli assi radiali"
     }
   }
 }

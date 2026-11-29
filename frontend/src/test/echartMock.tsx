@@ -33,6 +33,7 @@ export interface CapturedEChart {
   option: any;
   onClick?: (p: unknown) => void;
   onContextMenu?: (p: unknown) => void;
+  onLegendSelectChanged?: (p: { selected: Record<string, boolean> }) => void;
   ariaLabel?: string;
   labelledBy?: string;
   style?: CSSProperties;

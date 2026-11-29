@@ -69,6 +69,37 @@ Haga clic en una entrada de la leyenda de un gráfico para ocultar o mostrar su 
 
 **Notas de crédito.** El coste real de una línea de coste puede ser negativo. Las tarjetas y las barras usan los importes netos. Un anillo omite cada porción cuyo neto es cero o inferior, y una nota debajo lista esas porciones con sus importes. Cuando el coste neto es cero o inferior, *Coste frente a facturado* muestra un mensaje en lugar del anillo, porque no hay nada con lo que comparar las facturas.
 
+### Vista radar {: #build-cost-radar }
+
+Junto a **Gráficos**, la **Vista radar** muestra el mismo informe en dos radares, uno encima del otro. Cada eje es un valor del campo que elija, y el anillo exterior es la escala.
+
+![Vista radar del coste de ejecución](../assets/img/es/108_ppm_coste_ejecucion_radar.png)
+
+**Adónde va el dinero** (el primer radar) compara los ejes según la medida que elija:
+
+- **Ejes radiales** — los ejes. Elija un campo de iniciativa con valores únicos, **Provider** u **Organization**.
+- **Medida** — el número de iniciativas, el **Presupuesto**, el **Coste** o el importe **Facturado**.
+- **Series** — los polígonos de colores. Elija **Categoría**, un campo de selección o un campo calculado de texto, de las líneas de presupuesto y de coste. Cada serie se apila sobre su eje. Haga clic en una entrada de la leyenda para ocultarla o mostrarla; los ejes siguen a las series visibles.
+- **Escala** — **Total** (la medida sumada en todos los ejes) o **Subtotal** (el eje mayor).
+
+**Cómo se distribuye** (el segundo radar) compara la medida con sus referencias, como series fijas que la leyenda no oculta:
+
+- **Medida** — **Coste**, dibujado frente al **Presupuesto**; o **Facturado**, dibujado frente al **Coste** y al **Presupuesto**.
+- Los ejes radiales y la escala son los mismos que en el primer radar.
+
+Debajo de cada radar, **Mín.** y **Máx.** indican el eje más bajo y el más alto con su valor, y la **dispersión** es el máximo dividido entre el mínimo. Solo se leen los ejes por encima de cero; los ejes en cero o por debajo se enumeran bajo el radar. Cuando ningún eje supera cero, la dispersión muestra *n/d*.
+
+**Reglas de recuento**
+
+- Los ejes **Provider** usan el Provider de cada línea, como en la restricción por Provider de arriba: una línea de presupuesto cuenta en su propio Provider, y una línea de coste y sus facturas en su Provider efectivo. Nada se cuenta dos veces, así que los ejes suman la medida.
+- Los ejes **Organization** colocan cada iniciativa bajo una sola organización, la primera a la que está vinculada, como hace **Agrupar por**.
+- **Número de iniciativas** cuenta una iniciativa una vez en cada serie donde tiene una línea. Una iniciativa con líneas en dos series cuenta en ambas, así que el total apilado puede ser mayor que el número de iniciativas.
+- Una línea de coste toma los valores de su línea de presupuesto, y una factura toma los valores de su línea de coste. Una serie de elemento de coste pone las líneas de presupuesto en *Sin especificar*.
+
+Si hay menos de tres ejes, no se puede dibujar un radar, así que se muestran barras agrupadas con la misma leyenda y los mismos Mín. y Máx.
+
+**Agrupar por** está desactivado en la Vista radar, porque los radares lo ignoran. La vista y los selectores de los dos radares se guardan con el informe, así que un informe guardado se reabre en la misma vista. Un campo que ya no existe vuelve a su valor predeterminado. La selección de la leyenda no se guarda.
+
 ## Panel de Portafolio
 
 ![Panel de Portafolio PML](../assets/img/es/40_ppm_portafolio.png)

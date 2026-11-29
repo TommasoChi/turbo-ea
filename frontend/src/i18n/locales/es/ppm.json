@@ -454,6 +454,31 @@
       "noNetCost": "Todavía no hay coste neto, así que no hay nada con que comparar las facturas.",
       "timelineTitle": "Coste y facturación a lo largo del año fiscal",
       "timelineSubtitle": "Coste total asignado y total facturado, acumulados por mes"
+    },
+    "radar": {
+      "viewLabel": "Vista radar",
+      "titleWhere": "Adónde va el dinero",
+      "titleHow": "Cómo se distribuye",
+      "spokeField": "Ejes radiales",
+      "measure": "Medida",
+      "series": "Series",
+      "scale": "Escala",
+      "measureInitiatives": "Número de iniciativas",
+      "scaleTotal": "Total",
+      "scaleSubtotal": "Subtotal",
+      "min": "Mín.: {{spoke}} {{value}}",
+      "max": "Máx.: {{spoke}} {{value}}",
+      "spread": "Dispersión: {{value}}×",
+      "spreadNone": "Dispersión: n/d",
+      "groupByIgnored": "El radar no usa «Agrupar por»",
+      "allHidden": "Todas las series están ocultas. Haga clic en una entrada de la leyenda para mostrarla.",
+      "fewSpokes": "Hay menos de 3 ejes, así que se muestran barras en lugar de un radar.",
+      "allZero": "Ningún eje supera cero, así que no hay nada que comparar.",
+      "zeroSpokes": "En cero o por debajo: {{items}}",
+      "infoStacked": "Cada eje suma las series visibles. Una iniciativa con líneas en dos series cuenta en ambas.",
+      "infoCostItem": "Las líneas de presupuesto no tienen valor para un campo de elemento de coste y se incluyen en «Sin especificar», también en el número de iniciativas.",
+      "inactive": "{{label}} (inactivo)",
+      "noSpokeFields": "No hay ningún campo para trazar los ejes radiales"
     }
   }
 }

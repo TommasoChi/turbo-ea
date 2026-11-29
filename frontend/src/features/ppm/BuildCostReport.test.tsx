@@ -1,15 +1,18 @@
-import { screen, waitFor } from "@testing-library/react";
+import { act, screen, waitFor, within } from "@testing-library/react";
+import { Link } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EMPTY_CARD_FILTERS } from "@/features/reports/cardFilters";
 import { mockApi } from "@/test/apiMock";
 import { makeCardType, makeField, makeSection } from "@/test/fixtures/metamodel";
 import { hookState, withMetamodel } from "@/test/hooks";
+import { echartState } from "@/test/echartMock";
 import { renderWithProviders } from "@/test/render";
 import BuildCostReport from "./BuildCostReport";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
 vi.mock("@/hooks/useMetamodel", () => import("@/test/hooks").then((m) => m.useMetamodelModule()));
 vi.mock("@/hooks/useCurrency", () => import("@/test/hooks").then((m) => m.useCurrencyModule()));
+vi.mock("@/components/charts/EChart", () => import("@/test/echartMock").then((m) => m.echartModule()));
 vi.mock("html-to-image", () => ({ toPng: vi.fn().mockResolvedValue("data:image/png;base64,AA") }));
 vi.mock("./BuildCostTiles", () => ({
   default: ({ totals, initiatives }: { totals: unknown; initiatives: { id: string }[] }) => (
@@ -123,6 +126,9 @@ const initiative = (id: string, undated = 0) => ({
   lifetime_cost: 0,
   undated_cost: undated,
   completion: null,
+  organization_id: null,
+  organization_name: null,
+  fields: {},
 });
 const line = (
   id: string,
@@ -141,7 +147,24 @@ const line = (
   parent_provider_name: null,
   provider_id: null,
   provider_name: null,
+  fields: {},
 });
+
+const RADAR = {
+  spoke_fields: [
+    {
+      key: "initiative:status",
+      label: "Status",
+      source: "initiative",
+      options: ["a", "b", "c"].map((id) => ({ id, label: id.toUpperCase(), active: true })),
+    },
+    { key: "organization", label: "Organization", source: "organization", options: [] },
+  ],
+  series_fields: [
+    { key: "category", label: "Category", source: "category", options: [] },
+    { key: "cost_item:kind", label: "Kind", source: "cost_item", options: [] },
+  ],
+};
 
 interface Overrides {
   initiatives?: ReturnType<typeof initiative>[];
@@ -168,6 +191,7 @@ function reportFor(path: string, o: Overrides = {}) {
     total: rows.length,
     page: 1,
     page_size: 10000,
+    radar: RADAR,
   };
 }
 
@@ -220,6 +244,7 @@ const totals = () => JSON.parse(screen.getByTestId("tiles").textContent ?? "{}")
 
 describe("BuildCostReport", () => {
   beforeEach(() => {
+    echartState.reset();
     // jsdom has no ResizeObserver; the Time Travel slider measures its track with one.
     vi.stubGlobal(
       "ResizeObserver",
@@ -706,13 +731,6 @@ describe("BuildCostReport", () => {
     );
   });
 
-  it("offers no view toggle", async () => {
-    const { container } = renderWithProviders(<BuildCostReport />);
-    await screen.findByTestId("tiles");
-
-    expect(container.querySelector(".MuiToggleButtonGroup-root")).toBeNull();
-  });
-
   describe("survivor hardening", () => {
     const settle = () => new Promise((r) => setTimeout(r, 20));
     const pending = () => new Promise(() => {});
@@ -1047,6 +1065,164 @@ describe("BuildCostReport", () => {
       await user.click(screen.getByTestId("scope"));
 
       await waitFor(() => expect(getComputedStyle(busy).opacity).toBe("0.38"));
+    });
+  });
+
+  describe("Radar view", () => {
+    const radarToggle = () => screen.findByRole("button", { name: "Radar view" });
+
+    it("the Radar view is offered and the toggle has no Table button", async () => {
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("charts");
+
+      expect(screen.queryByRole("button", { name: "Table view" })).not.toBeInTheDocument();
+      await user.click(await radarToggle());
+
+      expect(screen.queryByTestId("charts")).not.toBeInTheDocument();
+      expect(screen.getByRole("region", { name: "Where does the money go" })).toBeInTheDocument();
+      expect(screen.getByTestId("tiles")).toBeInTheDocument();
+      await waitFor(() => expect(stored().view).toBe("radar"));
+    });
+
+    it("saves the six raw selectors", async () => {
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("charts");
+      await user.click(await radarToggle());
+
+      const one = within(screen.getByRole("region", { name: "Where does the money go" }));
+      await user.click(one.getByRole("combobox", { name: "Measure" }));
+      await user.click(await screen.findByRole("option", { name: "Cost" }));
+
+      await waitFor(() =>
+        expect(stored().radar).toEqual({
+          spokeField: "initiative:status",
+          measure1: "cost",
+          seriesField: "category",
+          scale1: "total",
+          measure2: "cost",
+          scale2: "total",
+        }),
+      );
+    });
+
+    it("saved report restores the view and selectors", async () => {
+      store({
+        view: "radar",
+        radar: {
+          spokeField: "organization",
+          measure1: "invoiced",
+          seriesField: "cost_item:kind",
+          scale1: "subtotal",
+          measure2: "invoiced",
+          scale2: "subtotal",
+        },
+      });
+      renderWithProviders(<BuildCostReport />);
+
+      const one = within(await screen.findByRole("region", { name: "Where does the money go" }));
+      expect(one.getByRole("combobox", { name: "Radial axes" })).toHaveTextContent("Organization");
+      expect(one.getByRole("combobox", { name: "Measure" })).toHaveTextContent("Invoiced");
+      expect(one.getByRole("combobox", { name: "Series" })).toHaveTextContent("Kind");
+      expect(one.getByRole("combobox", { name: "Scale" })).toHaveTextContent("Subtotal");
+    });
+
+    it("a saved spoke field that no longer exists falls back to the default", async () => {
+      store({ view: "radar", radar: { spokeField: "initiative:gone" } });
+      renderWithProviders(<BuildCostReport />);
+
+      const one = within(await screen.findByRole("region", { name: "Where does the money go" }));
+      expect(one.getByRole("combobox", { name: "Radial axes" })).toHaveTextContent("Status");
+    });
+
+    it("a series field not offered for measure Budget falls back to Category on restore", async () => {
+      store({ view: "radar", radar: { measure1: "budget", seriesField: "cost_item:kind" } });
+      renderWithProviders(<BuildCostReport />);
+
+      const one = within(await screen.findByRole("region", { name: "Where does the money go" }));
+      expect(one.getByRole("combobox", { name: "Series" })).toHaveTextContent("Category");
+    });
+
+    it("Group by is disabled and left out of the print header in the Radar view", async () => {
+      store({ groupBy: "Organization" });
+      const { user } = renderWithProviders(<BuildCostReport />);
+      expect(await screen.findByText("Group by:")).toBeInTheDocument();
+      expect(screen.getByRole("combobox", { name: "Group by" })).not.toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+
+      await user.click(await radarToggle());
+
+      expect(screen.getByRole("combobox", { name: "Group by" })).toHaveAttribute(
+        "aria-disabled",
+        "true",
+      );
+      expect(screen.queryByText("Group by:")).not.toBeInTheDocument();
+      expect(screen.getByLabelText("The radar does not use Group by")).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "Chart view" }));
+
+      const select = screen.getByRole("combobox", { name: "Group by" });
+      expect(select).not.toHaveAttribute("aria-disabled", "true");
+      expect(select).toHaveTextContent("Organization");
+      expect(screen.getByText("Group by:")).toBeInTheDocument();
+      expect(screen.queryByLabelText("The radar does not use Group by")).not.toBeInTheDocument();
+    });
+
+    it("a saved report without a radar view brings the chart back over a Radar view already on screen", async () => {
+      let deliver: (v: unknown) => void = () => {};
+      mockApi.on(
+        "get",
+        "/saved-reports/sr1",
+        () => new Promise((resolve) => (deliver = resolve)),
+      );
+      const { user } = renderWithProviders(<BuildCostReport />, {
+        route: "/?saved_report_id=sr1",
+      });
+      await user.click(await radarToggle());
+
+      deliver({
+        id: "sr1",
+        name: "Linked",
+        config: { scopeIds: [], cardFilters: EMPTY_CARD_FILTERS },
+      });
+
+      expect(await screen.findByTestId("charts")).toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Where does the money go" })).not.toBeInTheDocument();
+    });
+
+    it("a saved report restored over a Radar view clears the legend selection", async () => {
+      store({ view: "radar" });
+      mockApi.on("get", "/saved-reports/sr1", {
+        id: "sr1",
+        name: "Linked",
+        config: { view: "radar", scopeIds: [], cardFilters: EMPTY_CARD_FILTERS },
+      });
+      const { user } = renderWithProviders(
+        <>
+          <Link to="/?saved_report_id=sr1">Open linked</Link>
+          <BuildCostReport />
+        </>,
+      );
+      await screen.findByRole("region", { name: "Where does the money go" });
+      const legend = () => {
+        const radar = echartState.props.findLast((c) => c.onLegendSelectChanged);
+        if (!radar) throw new Error("no radar chart mounted");
+        return radar;
+      };
+      act(() => legend().onLegendSelectChanged?.({ selected: { capex: false, opex: true } }));
+      expect(legend().option.legend.selected).toEqual({ capex: false, opex: true });
+
+      await user.click(screen.getByRole("link", { name: "Open linked" }));
+
+      await waitFor(() => expect(legend().option.legend.selected).toEqual({}));
+    });
+
+    it("a chart view with nothing saved for the radar opens the chart", async () => {
+      store({ view: "chart" });
+      renderWithProviders(<BuildCostReport />);
+
+      expect(await screen.findByTestId("charts")).toBeInTheDocument();
     });
   });
 });
