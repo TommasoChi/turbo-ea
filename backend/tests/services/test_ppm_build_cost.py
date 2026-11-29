@@ -115,6 +115,10 @@ async def test_offered_attribute_filters_drops_non_facet_keys(db):
     flag = offered_attribute_filters({"Initiative": {"attrFilters": {"flag": ["true"]}}}, ct)
     assert flag["Initiative"]["attrFilters"] == {"flag": ["true"]}
     assert offered_attribute_filters({"Initiative": {"attrFilters": {"tier": ["a"]}}}, None) == {}
+    other = {"Other": {"attrFilters": {"zzz": ["1"]}}}
+    assert offered_attribute_filters(other, ct) == other
+    assert offered_attribute_filters({}, ct) == {}
+    assert offered_attribute_filters({"Initiative": {}}, ct) == {}
 
 
 async def test_conftest_helpers_store_what_they_are_given(db):

@@ -647,10 +647,12 @@ class PpmGroupOption(BaseModel):
 
 # --- Build cost report ---
 
+BuildCostKind = Literal["budget", "cost", "invoice"]
+
 
 class PpmBuildCostRow(BaseModel):
     id: str
-    kind: Literal["budget", "cost", "invoice"]
+    kind: BuildCostKind
     initiative_id: str
     category: str
     amount: float
