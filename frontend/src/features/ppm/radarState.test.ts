@@ -40,6 +40,10 @@ describe("effectiveRadarState", () => {
     ).toBe("provider");
   });
 
+  it("an empty catalogue leaves the spoke field empty", () => {
+    expect(effectiveRadarState(DEFAULT_RADAR_STATE, catalogue([])).spokeField).toBe("");
+  });
+
   it("keeps a spoke field the catalogue offers and drops one it no longer does", () => {
     const c = catalogue([field("initiative:a", "initiative"), field("initiative:b", "initiative")]);
     expect(
