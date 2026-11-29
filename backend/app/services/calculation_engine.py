@@ -763,6 +763,18 @@ def preview_fill(
     return {"would_write": reason is None, "reason": reason, "value": value, "error": None}
 
 
+async def preview_fill_for_card(
+    db: AsyncSession, calc: Calculation, card: Card, field_def: dict | None
+) -> dict:
+    """``preview_fill`` for a caller holding only the card, such as the Test endpoint."""
+    try:
+        context = await _build_context(db, card, needs_ppm_data=needs_ppm(calc.formula))
+    except Exception as e:
+        error = describe_error(e, calc.formula, None)
+        return {"would_write": False, "reason": "error", "value": None, "error": error}
+    return preview_fill(calc, card, context, field_def)
+
+
 def filled_fields(results: list[dict]) -> set[str]:
     """Target fields that a fill-only-when-empty calculation wrote in these results."""
     return {r["target_field"] for r in results if r["only_when_empty"] and r["wrote"]}

@@ -19,6 +19,7 @@ from app.services.calculation_engine import (
     MAX_FORMULA_LENGTH,
     detect_cycles,
     execute_calculation,
+    preview_fill_for_card,
     run_calculations_for_type,
     unknown_fields_message,
     validate_formula,
@@ -500,9 +501,24 @@ async def test_calculation(
     # Save card name before rollback expires the ORM object
     card_name = card.name
 
-    # Execute without saving
-    success, error = await execute_calculation(db, calc, card)
-    computed_value = (card.attributes or {}).get(calc.target_field_key)
+    fill_outcome = None
+    if calc.only_when_empty:
+        _, schema = await _type_label_and_schema(db, calc.target_type_key)
+        field_def = next(
+            (
+                f
+                for section in schema or []
+                for f in section.get("fields") or []
+                if f.get("key") == calc.target_field_key
+            ),
+            None,
+        )
+        fill_outcome = await preview_fill_for_card(db, calc, card, field_def)
+        success, error = fill_outcome["reason"] != "error", fill_outcome["error"]
+        computed_value = fill_outcome["value"]
+    else:
+        success, error = await execute_calculation(db, calc, card)
+        computed_value = (card.attributes or {}).get(calc.target_field_key)
 
     # Roll back changes (don't persist)
     await db.rollback()
@@ -510,12 +526,15 @@ async def test_calculation(
     # The engine's message is already composed for an admin audience — passing
     # it through is the whole point of the Test dialog. Replacing it with
     # "Calculation failed" here is what made #886 impossible to diagnose.
-    return {
+    response = {
         "success": success,
         "error": error,
         "computed_value": computed_value,
         "card_name": card_name,
     }
+    if fill_outcome is not None:
+        response["fill_outcome"] = fill_outcome
+    return response
 
 
 @router.post("/validate")

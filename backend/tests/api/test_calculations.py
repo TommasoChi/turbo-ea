@@ -956,3 +956,91 @@ class TestRecalculateFill:
         assert events[0].data["source"] == "calculation_fill"
         (row,) = await _audit_rows(db, "admin.calculation.recalculated")
         assert row.details["context"]["filled"] == 1
+
+
+class TestTestEndpointFillOutcome:
+    async def _setup(self, db, *, formula, only_when_empty=True, attributes=None):
+        from sqlalchemy import update
+
+        from app.models.calculation import Calculation
+        from app.models.card_type import CardType
+
+        await db.execute(
+            update(CardType)
+            .where(CardType.key == "Application")
+            .values(
+                fields_schema=[
+                    {
+                        "section": "General",
+                        "fields": [
+                            {
+                                "key": "label",
+                                "label": "Label",
+                                "type": "single_select",
+                                "options": [{"key": "low"}, {"key": "high"}],
+                            }
+                        ],
+                    }
+                ]
+            )
+        )
+        calc = Calculation(
+            name="Default label",
+            formula=formula,
+            target_type_key="Application",
+            target_field_key="label",
+            is_active=True,
+            execution_order=0,
+            only_when_empty=only_when_empty,
+        )
+        db.add(calc)
+        card = await create_card(db, name="C", attributes=attributes or {})
+        await db.commit()
+        return calc, card
+
+    async def _test(self, client, calc_env, calc, card, user="admin"):
+        return await client.post(
+            f"{BASE}/{calc.id}/test",
+            json={"card_id": str(card.id)},
+            headers=auth_headers(calc_env[user]),
+        )
+
+    async def test_filled_field_would_not_write(self, client, db, calc_env):
+        calc, card = await self._setup(db, formula='"low"', attributes={"label": "high"})
+        body = (await self._test(client, calc_env, calc, card)).json()
+        assert body["success"] is True
+        assert body["computed_value"] == "low"
+        assert body["fill_outcome"]["would_write"] is False
+        assert body["fill_outcome"]["reason"] == "field_set"
+
+    async def test_empty_field_would_write_value(self, client, db, calc_env):
+        calc, card = await self._setup(db, formula='"low"')
+        body = (await self._test(client, calc_env, calc, card)).json()
+        assert body["fill_outcome"]["would_write"] is True
+        assert body["fill_outcome"]["reason"] is None
+        assert body["fill_outcome"]["value"] == "low"
+        assert body["computed_value"] == "low"
+
+    async def test_invalid_option(self, client, db, calc_env):
+        calc, card = await self._setup(db, formula='"nope"')
+        body = (await self._test(client, calc_env, calc, card)).json()
+        assert body["fill_outcome"]["would_write"] is False
+        assert body["fill_outcome"]["reason"] == "invalid_option"
+
+    async def test_fill_rule_with_broken_formula_on_filled_field(self, client, db, calc_env):
+        calc, card = await self._setup(db, formula="1 / 0", attributes={"label": "high"})
+        body = (await self._test(client, calc_env, calc, card)).json()
+        assert body["success"] is False
+        assert body["error"]
+        assert body["fill_outcome"]["reason"] == "error"
+
+    async def test_ordinary_has_no_fill_outcome(self, client, db, calc_env):
+        calc, card = await self._setup(db, formula='"low"', only_when_empty=False)
+        body = (await self._test(client, calc_env, calc, card)).json()
+        assert body["success"] is True
+        assert "fill_outcome" not in body
+
+    async def test_member_forbidden(self, client, db, calc_env):
+        calc, card = await self._setup(db, formula='"low"')
+        resp = await self._test(client, calc_env, calc, card, user="member")
+        assert resp.status_code == 403
