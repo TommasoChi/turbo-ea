@@ -15,6 +15,7 @@ from app.models.card_type import CardType
 from app.models.stakeholder import Stakeholder
 from app.services.fiscal_year import current_fiscal_year
 from app.services.permission_service import PermissionService
+from app.services.portal_card_filters import EMPTY_KEY
 from tests.conftest import (
     auth_headers,
     create_budget_line,
@@ -422,12 +423,14 @@ class TestBuildCost:
         assert len(items) == 2
         assert all(i["group_id"] is None for i in items)
 
-    async def test_parent_provider_narrows_the_lines(self, client, db, prov):
+    async def _narrowing_world(self, db, prov):
         alpha = await create_card(db, card_type="Initiative", name="Alpha")
         gamma = await create_card(db, card_type="Initiative", name="Gamma")
+        delta = await create_card(db, card_type="Initiative", name="Delta")
         bx = await _budget(db, alpha, prov["X"], amount=100)
         by = await _budget(db, alpha, prov["Y"], amount=50)
         await _budget(db, gamma, prov["Y"])
+        await _budget(db, delta, prov["Y"])
         c1 = await _cost(db, alpha, bx, actual=10)
         c2 = await _cost(db, alpha, bx, actual=20, child=prov["C"])
         c3 = await _cost(db, alpha, by, actual=30)
@@ -445,15 +448,48 @@ class TestBuildCost:
         for provider in (prov["X"], prov["Y"]):
             await _link(db, provider, alpha)
         await _link(db, prov["Y"], gamma)
-        filters = _filters(Provider=[str(prov["X"].id)])
+        await _link(db, prov["Y"], delta)
+        return {str(bx.id), str(c1.id), str(c2.id), str(i1.id)}
+
+    @pytest.mark.parametrize(
+        "key", ["Provider", "relProviderToInitiative", "relProviderToInitiative__in"]
+    )
+    async def test_parent_provider_narrows_the_lines(self, client, db, prov, key):
+        expected = await self._narrowing_world(db, prov)
+        filters = _filters(**{key: [str(prov["X"].id)]})
         data = (await _get(client, prov["admin"], card_filters=filters)).json()
         assert [i["name"] for i in data["initiatives"]] == ["Alpha"]
-        assert {r["id"] for r in data["rows"]} == {
-            str(bx.id),
-            str(c1.id),
-            str(c2.id),
-            str(i1.id),
-        }
+        assert {r["id"] for r in data["rows"]} == expected
+        assert data["narrowed_by_child_provider"] is False
+
+    async def test_empty_option_and_sub_cards_do_not_change_which_lines_count(
+        self, client, db, prov
+    ):
+        expected = await self._narrowing_world(db, prov)
+        filters = json.dumps(
+            {
+                "Initiative": {
+                    "relationFilters": {"Provider": [EMPTY_KEY, str(prov["X"].id)]},
+                    "includeDescendants": True,
+                }
+            }
+        )
+        data = (await _get(client, prov["admin"], card_filters=filters)).json()
+        assert {r["id"] for r in data["rows"]} == expected
+        assert [i["name"] for i in data["initiatives"]] == ["Alpha"]
+        assert data["narrowed_by_child_provider"] is False
+
+    async def test_empty_option_alone_keeps_every_line_of_the_selected_initiatives(
+        self, client, db, prov
+    ):
+        await self._narrowing_world(db, prov)
+        loner = await create_card(db, card_type="Initiative", name="Loner")
+        lb = await _budget(db, loner, prov["Y"])
+        lc = await _cost(db, loner, lb)
+        data = (
+            await _get(client, prov["admin"], card_filters=_filters(Provider=[EMPTY_KEY]))
+        ).json()
+        assert {r["id"] for r in data["rows"]} == {str(lb.id), str(lc.id)}
         assert data["narrowed_by_child_provider"] is False
 
     async def test_child_provider_keeps_only_its_cost_lines(self, client, db, prov):
