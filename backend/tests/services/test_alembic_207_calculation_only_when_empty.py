@@ -7,7 +7,7 @@ from pathlib import Path
 
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
-from sqlalchemy import inspect, select, text
+from sqlalchemy import inspect, select
 
 from app.models.calculation import Calculation
 
@@ -39,12 +39,12 @@ async def test_upgrade_defaults_existing_rows_to_false_and_downgrade_drops(db):
             migration.op = original
 
     def columns(sync_connection):
-        return {c["name"] for c in inspect(sync_connection).get_columns("calculations")}
+        return {c["name"]: c for c in inspect(sync_connection).get_columns("calculations")}
 
     await connection.run_sync(run, "downgrade")
     assert "only_when_empty" not in await connection.run_sync(columns)
     await connection.run_sync(run, "upgrade")
-    assert "only_when_empty" in await connection.run_sync(columns)
+    upgraded = await connection.run_sync(columns)
+    assert upgraded["only_when_empty"]["nullable"] is False
     db.expire_all()
     assert await db.scalar(select(Calculation.only_when_empty)) is False
-    assert (await db.execute(text("select 1"))).scalar() == 1

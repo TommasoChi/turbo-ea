@@ -2701,6 +2701,7 @@
   "securityLog.fields.target_field": "Target field",
   "securityLog.fields.execution_order": "Execution order",
   "securityLog.fields.blanks_as_zero": "Blanks count as zero",
+  "securityLog.fields.only_when_empty": "Only fill when empty",
   "securityLog.fields.was_active": "Was active",
   "securityLog.fields.succeeded": "Succeeded",
   "securityLog.fields.slug": "Address (slug)",

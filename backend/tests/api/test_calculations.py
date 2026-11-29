@@ -494,6 +494,23 @@ class TestOnlyWhenEmpty:
         )
         assert patched.json()["only_when_empty"] is True
 
+    async def test_update_rejects_non_boolean(self, client, db, calc_env):
+        headers = auth_headers(calc_env["admin"])
+        created = await client.post(BASE, json=_payload(), headers=headers)
+        resp = await client.patch(
+            f"{BASE}/{created.json()['id']}", json={"only_when_empty": "yes"}, headers=headers
+        )
+        assert resp.status_code == 422
+
+    @pytest.mark.parametrize("flag", ["only_when_empty", "blanks_as_zero"])
+    async def test_update_rejects_null_flag(self, client, db, calc_env, flag):
+        headers = auth_headers(calc_env["admin"])
+        created = await client.post(BASE, json=_payload(), headers=headers)
+        resp = await client.patch(
+            f"{BASE}/{created.json()['id']}", json={flag: None}, headers=headers
+        )
+        assert resp.status_code == 422
+
     async def test_requires_admin_metamodel(self, client, db, calc_env):
         resp = await client.post(
             BASE, json=_payload(only_when_empty=True), headers=auth_headers(calc_env["member"])

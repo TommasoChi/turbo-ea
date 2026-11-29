@@ -4,7 +4,7 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field, StrictBool
+from pydantic import BaseModel, Field, StrictBool, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -87,6 +87,14 @@ class CalculationUpdate(BaseModel):
     execution_order: int | None = None
     blanks_as_zero: bool | None = None
     only_when_empty: StrictBool | None = None
+
+    @field_validator("blanks_as_zero", "only_when_empty")
+    @classmethod
+    def _flag_not_null(cls, value: bool | None) -> bool | None:
+        # Omitting a flag leaves it unchanged; an explicit null would hit a NOT NULL column.
+        if value is None:
+            raise ValueError("must be true or false")
+        return value
 
 
 class CalculationResponse(BaseModel):
