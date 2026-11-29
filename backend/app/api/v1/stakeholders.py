@@ -54,6 +54,7 @@ async def list_roles(
                 # The legacy JSONB list and the defaults carry no description.
                 "description": r.get("description"),
                 "translations": r.get("translations", {}),
+                "is_required": r.get("is_required", False),
             }
             for r in roles
         ]

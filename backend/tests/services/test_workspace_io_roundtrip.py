@@ -56,6 +56,126 @@ from tests.services.workspace_io_helpers import reimported_role_permissions
 pytestmark = pytest.mark.asyncio
 
 
+async def test_selected_role_requirement_rescores_only_affected_type(db, card_update_sql):
+    from app.models.stakeholder import Stakeholder
+    from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+    from app.services.data_quality import rescore_card_type
+    from tests.conftest import create_stakeholder_role_def
+
+    actor = await create_user(db, role="admin")
+    await create_card_type(
+        db,
+        section_config={
+            "__dataQuality": {
+                "description": 0,
+                "lifecycle": 0,
+                "relations": 0,
+                "tags": 0,
+                "stakeholders": 1,
+            }
+        },
+    )
+    await create_card_type(db, key="OtherType")
+    await create_stakeholder_role_def(db)
+    await create_stakeholder_role_def(db, key="missingOwner", label="Missing owner")
+    card = await create_card(db)
+    untouched = await create_card(db, card_type="OtherType", data_quality=37)
+    db.add(Stakeholder(card_id=card.id, user_id=actor.id, role="responsible"))
+    await db.flush()
+    await rescore_card_type(db, "Application")
+    await db.flush()
+    card_id, untouched_id = card.id, untouched.id
+    assert card.data_quality == 100
+
+    def role_bundle(required):
+        return bundle_io.WorkspaceBundle(
+            manifest={},
+            sheets={
+                schema.SHEET_STAKEHOLDER_ROLES: [
+                    {
+                        "card_type_key": "Application",
+                        "key": "missingOwner",
+                        "is_required": required,
+                    }
+                ]
+            },
+        )
+
+    preview = await apply_selected(
+        db, role_bundle(True), actor, sheets={schema.SHEET_STAKEHOLDER_ROLES}, dry_run=True
+    )
+    assert preview.total_failed == 0
+    assert await db.scalar(select(Card.data_quality).where(Card.id == card_id)) == 100
+    assert (
+        await db.scalar(
+            select(StakeholderRoleDefinition.is_required).where(
+                StakeholderRoleDefinition.card_type_key == "Application",
+                StakeholderRoleDefinition.key == "missingOwner",
+            )
+        )
+        is False
+    )
+
+    for required, expected_score in [(True, 0), (False, 100)]:
+        card_update_sql.clear()
+        applied = await apply_selected(
+            db, role_bundle(required), actor, sheets={schema.SHEET_STAKEHOLDER_ROLES}, dry_run=False
+        )
+        assert applied.total_failed == 0
+        assert (
+            await db.scalar(select(Card.data_quality).where(Card.id == card_id)) == expected_score
+        )
+        assert await db.scalar(select(Card.data_quality).where(Card.id == untouched_id)) == 37
+        assert card_update_sql.statements
+        assert not card_update_sql.bumped()
+
+
+@pytest.mark.parametrize("flag", [True, False])
+async def test_required_role_flag_roundtrip_and_legacy_preservation(db, flag):
+    from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+    from tests.conftest import create_stakeholder_role_def
+
+    actor = await create_user(db)
+    await create_card_type(db)
+    role = await create_stakeholder_role_def(db)
+    role.is_required = flag
+    await db.flush()
+    with parse_bundle(await build_bundle(db)) as exported:
+        [row] = exported.rows(schema.SHEET_STAKEHOLDER_ROLES)
+        assert row["is_required"] == flag
+        role.is_required = not flag
+        await db.flush()
+        result = await apply_selected(
+            db, exported, actor, sheets={schema.SHEET_STAKEHOLDER_ROLES}, dry_run=False
+        )
+        assert result.total_failed == 0
+        await db.refresh(role)
+        assert role.is_required is flag
+
+    role.is_required = True
+    await db.flush()
+    legacy = bundle_io.WorkspaceBundle(
+        manifest={},
+        sheets={
+            schema.SHEET_STAKEHOLDER_ROLES: [
+                {"card_type_key": "Application", "key": "responsible", "label": "Legacy owner"},
+                {"card_type_key": "Application", "key": "legacyNew", "label": "New legacy role"},
+            ]
+        },
+    )
+    result = await apply_selected(
+        db, legacy, actor, sheets={schema.SHEET_STAKEHOLDER_ROLES}, dry_run=False
+    )
+    assert result.total_failed == 0
+    await db.refresh(role)
+    assert role.is_required is True
+    assert role.label == "Legacy owner"
+    new = await db.scalar(
+        select(StakeholderRoleDefinition).where(StakeholderRoleDefinition.key == "legacyNew")
+    )
+    assert new.is_required is False
+
+
 async def test_apply_bundle_without_commit_keeps_transaction_open(db):
     user = await create_user(db, email="import-transaction@example.com")
     await db.flush()

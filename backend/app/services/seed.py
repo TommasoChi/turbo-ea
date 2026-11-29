@@ -6756,6 +6756,47 @@ _APP_ROLES: list[dict[str, Any]] = _DEFAULT_ROLES + [
 ]
 
 
+REQUIRED_STAKEHOLDER_ROLES = {
+    "Initiative": {"responsible", "itProjectManager", "costController", "businessSponsor"},
+    "Application": {
+        "responsible",
+        "technicalApplicationOwner",
+        "businessApplicationOwner",
+        "costController",
+    },
+    "ITComponent": {"responsible", "technicalComponentOwner", "costController"},
+    "Provider": {"responsible"},
+    "Organization": {"responsible"},
+    "BusinessProcess": {"responsible", "processDesign", "processOwner"},
+}
+
+for _type_key, _role_key, _label, _description in (
+    (
+        "Initiative",
+        "businessSponsor",
+        "Business Sponsor",
+        "Sponsors the initiative's business outcomes and reviews its financial context.",
+    ),
+    (
+        "ITComponent",
+        "technicalComponentOwner",
+        "Technical Component Owner",
+        "Answers for the component's technical design, operations and changes.",
+    ),
+    (
+        "BusinessProcess",
+        "processDesign",
+        "Process Design",
+        "Maintains the process design, documentation, interfaces and improvement proposals.",
+    ),
+):
+    _type_seed = next(t for t in TYPES if t["key"] == _type_key)
+    _type_seed["stakeholder_roles"] = [
+        *_type_seed.get("stakeholder_roles", _DEFAULT_ROLES),
+        {"key": _role_key, "label": _label, "description": _description},
+    ]
+
+
 async def seed_metamodel(db: AsyncSession) -> None:
     """Seed the default metamodel, adding any missing types and relations.
 
@@ -7049,6 +7090,9 @@ async def seed_metamodel(db: AsyncSession) -> None:
 
     for t in types:
         type_key = t["key"]
+        existing_type = existing_types.get(type_key)
+        if existing_type is not None and not existing_type.built_in:
+            continue
         # Use the type's explicit stakeholder_roles if provided,
         # otherwise fall back to the same defaults used when creating
         # the CardType above.
@@ -7086,6 +7130,7 @@ async def seed_metamodel(db: AsyncSession) -> None:
                     permissions=permissions,
                     sort_order=idx,
                     counts_for_quality=sr.get("counts_for_quality", True),
+                    is_required=sr_key in REQUIRED_STAKEHOLDER_ROLES.get(type_key, set()),
                     is_position_role=(type_key == "Organization" and sr_key == "responsible"),
                     translations=_nonblank_translations(sr.get("translations")),
                 )

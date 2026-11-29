@@ -888,6 +888,16 @@ async def _run(
             from app.services.permission_service import effective_role_key
 
             await _finalize_cards(db, include_organizations=effective_role_key(user) == "admin")
+        elif schema.SHEET_STAKEHOLDER_ROLES in sheets:
+            from app.services.data_quality import rescore_card_type
+
+            affected_types = {
+                row["card_type_key"]
+                for row in bundle.rows(schema.SHEET_STAKEHOLDER_ROLES)
+                if row.get("card_type_key")
+            }
+            for type_key in sorted(affected_types):
+                await rescore_card_type(db, type_key)
     finally:
         if root is not None:
             await root.rollback()
@@ -1616,6 +1626,15 @@ def _make_config_applier(sec: schema.ConfigSection, user: User | None = None):
             if sec.model is StakeholderRoleDefinition:
                 from pydantic import TypeAdapter
 
+                if "is_required" not in row:
+                    data.pop("is_required", None)
+                else:
+                    try:
+                        data["is_required"] = TypeAdapter(bool).validate_python(
+                            data.get("is_required")
+                        )
+                    except ValidationError as exc:
+                        raise HTTPException(422, "Invalid required role flag") from exc
                 value = data.get("is_position_role")
                 try:
                     data["is_position_role"] = (

@@ -37,16 +37,17 @@ async def roles_for_type(db: AsyncSession, type_key: str) -> list[dict]:
                 "color": s.color,
                 "description": s.description,
                 "translations": s.translations or {},
+                "is_required": s.is_required,
             }
             for s in srds
         ]
     legacy = await db.execute(select(CardType.stakeholder_roles).where(CardType.key == type_key))
     roles = legacy.scalar_one_or_none()
     if roles:
-        return list(roles)
+        return [{**role, "is_required": False} for role in roles]
     return [
-        {"key": "responsible", "label": "Responsible"},
-        {"key": "observer", "label": "Observer"},
+        {"key": "responsible", "label": "Responsible", "is_required": False},
+        {"key": "observer", "label": "Observer", "is_required": False},
     ]
 
 

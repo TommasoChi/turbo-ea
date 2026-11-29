@@ -38,6 +38,7 @@ SRD_AUDIT_FIELDS = (
     "sort_order",
     "counts_for_quality",
     "is_position_role",
+    "is_required",
 )
 
 
@@ -93,6 +94,7 @@ def _srd_response(srd: StakeholderRoleDefinition, stakeholder_count: int | None 
         "is_archived": srd.is_archived,
         "counts_for_quality": srd.counts_for_quality,
         "is_position_role": srd.is_position_role,
+        "is_required": srd.is_required,
         "sort_order": srd.sort_order,
         "created_at": srd.created_at.isoformat() if srd.created_at else None,
         "updated_at": srd.updated_at.isoformat() if srd.updated_at else None,
@@ -399,6 +401,7 @@ async def create_stakeholder_role(
         sort_order=next_order,
         counts_for_quality=body.counts_for_quality,
         is_position_role=body.is_position_role,
+        is_required=body.is_required,
         translations=body.translations,
     )
     db.add(srd)
@@ -408,12 +411,16 @@ async def create_stakeholder_role(
         "created",
         type_key,
         srd,
-        context={"color": body.color, "counts_for_quality": body.counts_for_quality},
+        context={
+            "color": body.color,
+            "counts_for_quality": body.counts_for_quality,
+            "is_required": body.is_required,
+        },
         items=audit_changes.permission_items({}, body.permissions),
     )
     # A counting role is a data-quality slot for every card of this type, so
     # adding one moves the denominator instance-wide. See `rescore_card_type`.
-    if body.counts_for_quality:
+    if body.counts_for_quality or body.is_required:
         await db.flush()
         await rescore_card_type(db, type_key)
     await db.commit()
@@ -484,6 +491,7 @@ async def update_stakeholder_role(
         new_key = None
 
     quality_before = srd.counts_for_quality
+    required_before = srd.is_required
 
     for field, value in data.items():
         if field == "translations":
@@ -495,7 +503,7 @@ async def update_stakeholder_role(
     # Toggling "counts toward data quality" changes the stakeholders slot for
     # every card of this type — both whether the slot exists at all (when this
     # is the type's only counting role) and which assignments fill it.
-    if srd.counts_for_quality != quality_before:
+    if srd.counts_for_quality != quality_before or srd.is_required != required_before:
         await db.flush()
         await rescore_card_type(db, type_key)
 
@@ -545,7 +553,7 @@ async def delete_stakeholder_role(
     if blocker:
         raise HTTPException(409, blocker)
 
-    counted = srd.counts_for_quality
+    counted = srd.counts_for_quality or srd.is_required
     await _audit_srd(db, user, "deleted", type_key, srd)
     await db.delete(srd)
     await _rewrite_jsonb_role(db, type_key, role_key, None)
@@ -601,7 +609,7 @@ async def archive_stakeholder_role(
     )
     # Archiving a counting role drops it out of the data-quality slot, which
     # can leave cards whose only assignment was under that role incomplete.
-    if srd.counts_for_quality:
+    if srd.counts_for_quality or srd.is_required:
         await db.flush()
         await rescore_card_type(db, type_key)
     await db.commit()
@@ -640,7 +648,7 @@ async def restore_stakeholder_role(
     srd.archived_at = None
     srd.archived_by = None
     await _audit_srd(db, user, "restored", type_key, srd)
-    if srd.counts_for_quality:
+    if srd.counts_for_quality or srd.is_required:
         await db.flush()
         await rescore_card_type(db, type_key)
     await db.commit()

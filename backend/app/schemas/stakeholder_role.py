@@ -37,6 +37,7 @@ class StakeholderRoleCreate(BaseModel):
     counts_for_quality: bool = True
     translations: dict = {}
     is_position_role: bool = False
+    is_required: bool = False
 
     @field_validator("key")
     @classmethod
@@ -69,6 +70,7 @@ class StakeholderRoleUpdate(BaseModel):
     counts_for_quality: bool | None = None
     translations: dict | None = None
     is_position_role: bool | None = None
+    is_required: bool = False
 
     @field_validator("is_position_role")
     @classmethod

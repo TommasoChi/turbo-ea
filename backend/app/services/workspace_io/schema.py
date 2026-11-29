@@ -222,6 +222,7 @@ CONFIG_SECTIONS: tuple[ConfigSection, ...] = (
             "is_archived",
             "counts_for_quality",
             "is_position_role",
+            "is_required",
             "sort_order",
             "translations",
         ),
