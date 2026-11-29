@@ -16,12 +16,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.user_eligibility import eligible_stakeholder_user
 from app.models.card import Card
 from app.models.card_type import CardType
+from app.models.role import Role
 from app.models.stakeholder import Stakeholder
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.models.user import User
 from app.schemas.card import CardCreate, CardStakeholderInput
 from app.services.data_quality import rescore_cards
-from app.services.event_bus import event_bus
+from app.services.event_bus import event_bus, request_impersonation
 from app.services.permission_service import PermissionService
 
 
@@ -227,6 +228,26 @@ async def replace_assignment(
     return target_assignment
 
 
+async def _require_creation_management(
+    db: AsyncSession, actor: User, body: CardCreate, *, fresh: bool = False
+) -> None:
+    if not await PermissionService.has_app_permission(
+        db,
+        actor,
+        "stakeholders.manage",
+        card_type_key=body.type,
+        subtype=body.subtype,
+        fresh=fresh,
+    ):
+        raise HTTPException(
+            403,
+            detail={
+                "code": "stakeholder_assignment_permission_required",
+                "message": "Managing stakeholders is required for optional or additional holders",
+            },
+        )
+
+
 async def validate_creation_stakeholders(
     db: AsyncSession, actor: User, body: CardCreate
 ) -> list[tuple[StakeholderRoleDefinition, User]]:
@@ -266,25 +287,55 @@ async def validate_creation_stakeholders(
     needs_ordinary_authority = any(
         not definitions[key].is_required or count > 1 for key, count in counts.items()
     )
-    if needs_ordinary_authority and not await PermissionService.has_app_permission(
-        db, actor, "stakeholders.manage", card_type_key=body.type, subtype=body.subtype
-    ):
-        raise HTTPException(
-            403,
-            detail={
-                "code": "stakeholder_assignment_permission_required",
-                "message": "Managing stakeholders is required for optional or additional holders",
-            },
-        )
+    if needs_ordinary_authority:
+        await _require_creation_management(db, actor, body)
     user_ids = {entry.user_id for entry in assignments}
-    await lock_stakeholder_users(db, user_ids)
+    await lock_stakeholder_users(db, user_ids | {actor.id})
     now = datetime.now(timezone.utc)
-    candidates = {
+    people = {
         person.id: person
         for person in await db.scalars(
-            select(User).where(User.id.in_(user_ids), eligible_stakeholder_user(now))
+            select(User)
+            .where(User.id.in_(user_ids | {actor.id}), eligible_stakeholder_user(now))
+            .execution_options(populate_existing=True)
         )
     }
+    live_actor = people.get(actor.id)
+    if live_actor is None:
+        raise HTTPException(403, "Insufficient permissions")
+    from app.services.organization_chart import require_organization_admin
+
+    require_organization_admin(live_actor, body.type)
+    impersonation = request_impersonation.get()
+    if impersonation is not None and impersonation[0] == str(live_actor.id):
+        effective_role = await db.scalar(
+            select(Role.key).where(Role.key == impersonation[1], Role.is_archived.is_(False))
+        )
+        token = request_impersonation.set(None)
+        try:
+            can_impersonate = await PermissionService.has_app_permission(
+                db, live_actor, "admin.impersonate", fresh=True
+            )
+        finally:
+            request_impersonation.reset(token)
+        if (
+            not can_impersonate
+            or effective_role is None
+            or effective_role in ("admin", live_actor.role)
+        ):
+            raise HTTPException(403, "Insufficient permissions")
+    if not await PermissionService.has_app_permission(
+        db,
+        live_actor,
+        "inventory.create",
+        card_type_key=body.type,
+        subtype=body.subtype,
+        fresh=True,
+    ):
+        raise HTTPException(403, "Insufficient permissions")
+    if needs_ordinary_authority:
+        await _require_creation_management(db, live_actor, body, fresh=True)
+    candidates = {user_id: person for user_id, person in people.items() if user_id in user_ids}
     if candidates.keys() != user_ids:
         raise HTTPException(422, "Stakeholder user is not eligible")
 

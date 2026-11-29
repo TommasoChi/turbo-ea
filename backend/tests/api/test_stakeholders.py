@@ -1331,6 +1331,68 @@ class TestSelfObserve:
 
 class TestBulkStakeholders:
     @pytest.mark.parametrize("dry_run", [False, True])
+    @pytest.mark.parametrize("initial_binding", [False, True])
+    async def test_bulk_email_add_keeps_the_locked_account_binding(
+        self, client, db, stakeholders_env, monkeypatch, dry_run, initial_binding
+    ):
+        from app.services import stakeholder_service
+
+        env = stakeholders_env
+        card_id = env["card"].id
+        original_id = env["member"].id
+        rebound_id = env["viewer"].id
+        email = env["member"].email if initial_binding else "new-binding@test.com"
+        real_lock = stakeholder_service.lock_stakeholder_users
+
+        async def rebind_before_lock(session, user_ids, **kwargs):
+            assert set(user_ids) == ({original_id} if initial_binding else set())
+            if initial_binding:
+                env["member"].email = "moved-binding@test.com"
+                await session.flush()
+            env["viewer"].email = email
+            await session.flush()
+            await real_lock(session, user_ids, **kwargs)
+
+        monkeypatch.setattr(stakeholder_service, "lock_stakeholder_users", rebind_before_lock)
+        response = await client.post(
+            "/api/v1/stakeholders/bulk",
+            json={
+                "dry_run": dry_run,
+                "operations": [
+                    {"card_id": str(card_id), "user_email": email.upper(), "role": "observer"}
+                ],
+            },
+            headers=auth_headers(env["admin"]),
+        )
+
+        assert response.status_code == 200, response.text
+        assert response.json() == {
+            "results": [
+                {
+                    "row_index": 0,
+                    "status": "error",
+                    "error": f"User not found: {email.upper()}",
+                    "error_code": None,
+                    "http_status": None,
+                    "stakeholder_id": None,
+                }
+            ],
+            "added": 0,
+            "removed": 0,
+            "failed": 1,
+            "dry_run": dry_run,
+        }
+        assert (
+            await db.scalar(
+                select(Stakeholder.id).where(
+                    Stakeholder.card_id == card_id,
+                    Stakeholder.user_id.in_([original_id, rebound_id]),
+                )
+            )
+            is None
+        )
+
+    @pytest.mark.parametrize("dry_run", [False, True])
     async def test_bulk_preloads_missing_cards_without_exposing_hidden_cards(
         self, client, db, stakeholders_env, dry_run
     ):

@@ -170,6 +170,120 @@ async def creation_stakeholders_env(db, cards_env):
 
 
 class TestCreateCardStakeholders:
+    @pytest.mark.parametrize("nomination", ["required", "optional", "additional"])
+    async def test_creation_rechecks_management_after_nominee_lock_wait(
+        self, client, db, creation_stakeholders_env, monkeypatch, nomination
+    ):
+        from app.models.event import Event
+        from app.models.stakeholder import Stakeholder
+        from app.services import stakeholder_service
+
+        env = creation_stakeholders_env
+        role = await create_role(
+            db,
+            key="creation_manager",
+            permissions={
+                "inventory.create": True,
+                "inventory.view": True,
+                "stakeholders.manage": True,
+            },
+        )
+        manager = await create_user(db, role=role.key)
+        assert await PermissionService.has_app_permission(db, manager, "stakeholders.manage")
+        assignments = [
+            {
+                "role": "observer" if nomination == "optional" else "costController",
+                "user_id": str(env["member"].id),
+            }
+        ]
+        if nomination == "additional":
+            assignments.append({"role": "costController", "user_id": str(env["viewer"].id)})
+        real_lock = stakeholder_service.lock_stakeholder_users
+
+        async def wait_for_nominee_lock(session, user_ids):
+            role.permissions = {"inventory.create": True, "inventory.view": True}
+            await session.flush()
+            await real_lock(session, user_ids)
+
+        monkeypatch.setattr(stakeholder_service, "lock_stakeholder_users", wait_for_nominee_lock)
+        response = await client.post(
+            "/api/v1/cards",
+            headers=auth_headers(manager),
+            json={
+                "type": "Initiative",
+                "name": "Creation while management is revoked",
+                "stakeholders": assignments,
+            },
+        )
+        if nomination == "required":
+            assert response.status_code == 201, response.text
+            assert response.json()["name"] == "Creation while management is revoked"
+            card_id = uuid.UUID(response.json()["id"])
+            rows = (
+                await db.scalars(select(Stakeholder).where(Stakeholder.card_id == card_id))
+            ).all()
+            assert [(row.role, row.user_id) for row in rows] == [
+                ("costController", env["member"].id)
+            ]
+        else:
+            assert response.status_code == 403, response.text
+            assert response.json()["detail"]["code"] == "stakeholder_assignment_permission_required"
+            assert (await db.scalars(select(Card))).all() == []
+            assert (await db.scalars(select(Stakeholder))).all() == []
+            assert (await db.scalars(select(Event))).all() == []
+
+    @pytest.mark.parametrize("revoke_impersonation", [False, True])
+    async def test_creation_rechecks_impersonation_and_keeps_type_only_create_allow(
+        self, client, db, creation_stakeholders_env, monkeypatch, revoke_impersonation
+    ):
+        from app.core.security import create_access_token
+        from app.models.event import Event
+        from app.models.stakeholder import Stakeholder
+        from app.services import stakeholder_service
+
+        env = creation_stakeholders_env
+        real_role = await create_role(
+            db, key="impersonating_manager", permissions={"admin.impersonate": True}
+        )
+        await create_role(db, key="typed_creator", permissions={"inventory.view": True})
+        manager = await create_user(db, role=real_role.key)
+        card_type = await db.scalar(select(CardType).where(CardType.key == "Initiative"))
+        card_type.role_permissions = {"typed_creator": {"inventory.create": True}}
+        await db.flush()
+        token = create_access_token(manager.id, manager.role, impersonated_role="typed_creator")
+        real_lock = stakeholder_service.lock_stakeholder_users
+
+        async def lock_nominees(session, user_ids):
+            if revoke_impersonation:
+                real_role.permissions = {}
+                await session.flush()
+            await real_lock(session, user_ids)
+
+        monkeypatch.setattr(stakeholder_service, "lock_stakeholder_users", lock_nominees)
+        response = await client.post(
+            "/api/v1/cards",
+            headers={"Authorization": f"Bearer {token}"},
+            json={
+                "type": "Initiative",
+                "name": "Type-only creation while impersonating",
+                "stakeholders": [{"role": "costController", "user_id": str(env["member"].id)}],
+            },
+        )
+        if revoke_impersonation:
+            assert response.status_code == 403, response.text
+            assert (await db.scalars(select(Card))).all() == []
+            assert (await db.scalars(select(Stakeholder))).all() == []
+            assert (await db.scalars(select(Event))).all() == []
+        else:
+            assert response.status_code == 201, response.text
+            card_id = uuid.UUID(response.json()["id"])
+            rows = (
+                await db.scalars(select(Stakeholder).where(Stakeholder.card_id == card_id))
+            ).all()
+            assert [(row.role, row.user_id) for row in rows] == [
+                ("costController", env["member"].id)
+            ]
+
     async def test_assignment_rechecks_expiry_after_user_lock_wait(
         self, client, db, creation_stakeholders_env, monkeypatch
     ):

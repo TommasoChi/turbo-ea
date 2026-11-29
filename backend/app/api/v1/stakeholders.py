@@ -387,10 +387,15 @@ async def bulk_stakeholders(
             membership_user_ids.add(uuid.UUID(op.user_id))
         elif op.user_email:
             membership_emails.add(op.user_email.strip().lower())
+    membership_email_ids: dict[str, uuid.UUID] = {}
     if membership_emails:
-        membership_user_ids.update(
-            await db.scalars(select(User.id).where(func.lower(User.email).in_(membership_emails)))
+        rows = await db.execute(
+            select(func.lower(User.email), User.id).where(
+                func.lower(User.email).in_(membership_emails)
+            )
         )
+        membership_email_ids = dict(rows.all())
+        membership_user_ids.update(membership_email_ids.values())
     await stakeholder_service.lock_stakeholder_users(db, membership_user_ids)
     await stakeholder_service.lock_stakeholder_cards(db, authorized_cards)
     unavailable_assignments: set[int] = set()
@@ -430,9 +435,19 @@ async def bulk_stakeholders(
 
     users_by_id: dict[uuid.UUID, User] = {}
     users_by_email: dict[str, User] = {}
-    if user_ids:
-        rows = await db.execute(select(User).where(User.id.in_(user_ids)))
+    requested_user_ids = user_ids | membership_user_ids
+    if requested_user_ids:
+        rows = await db.execute(
+            select(User)
+            .where(User.id.in_(requested_user_ids))
+            .execution_options(populate_existing=True)
+        )
         users_by_id = {u.id: u for u in rows.scalars().all()}
+    membership_users_by_email: dict[str, User] = {}
+    for email, candidate_id in membership_email_ids.items():
+        candidate = users_by_id.get(candidate_id)
+        if candidate is not None and candidate.email.lower() == email:
+            membership_users_by_email[email] = candidate
     if emails:
         rows = await db.execute(select(User).where(func.lower(User.email).in_(emails)))
         users_by_email = {u.email.lower(): u for u in rows.scalars().all()}
@@ -527,6 +542,8 @@ async def bulk_stakeholders(
         target: User | None
         if op.user_id:
             target = users_by_id.get(uuid.UUID(op.user_id))
+        elif op.action == "add":
+            target = membership_users_by_email.get((op.user_email or "").strip().lower())
         else:
             target = users_by_email.get((op.user_email or "").strip().lower())
         if target is None:
