@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import uuid
 from datetime import date
 
 from app.core.permissions import VIEWER_PERMISSIONS
 from app.models.card_type import CardType
+from app.models.ppm_cost_line import PpmBudgetLine, PpmCostLine
+from app.models.ppm_invoice import PpmInvoice
 from app.schemas.ppm_fields import PmlSectionConfig
 from app.services.permission_service import PermissionService
-from app.services.ppm_build_cost import aggregate
+from app.services.ppm_build_cost import aggregate, radar_lines
 from app.services.ppm_build_cost_radar import (
     build_catalogue,
     initiative_fields,
@@ -324,3 +327,56 @@ async def test_unavailable_calculation_reads_none(db):
     assert seen_by_admin[budget.id] == {"budget:verdict": "yes"}
     assert seen_by_scoped[budget.id] == {"budget:verdict": None}
     assert str(org.id) not in str(seen_by_scoped)
+
+
+async def test_cost_calculation_sees_budget_initiative_and_effective_provider(db):
+    await create_role(db, key="admin", permissions={"*": True})
+    await create_card_type(db, key="Initiative", label="Initiative")
+    await create_card_type(db, key="Provider", label="Provider")
+    user = await create_user(db, role="admin")
+    provider = await create_card(db, card_type="Provider", name="Vendor")
+    cost_cfg = _cfg(
+        _text_calc("cat", inputs={"x": "budget.category"}),
+        _text_calc("who", inputs={"x": "budget.initiative.name"}),
+        _text_calc("vendor", inputs={"x": "provider.effective"}),
+        provider_source={"budget_field_key": "origin"},
+    )
+    initiative, budget, cost, _ = await _lines(db, budget_values={"origin": str(provider.id)})
+    fields, _, _ = await _fields(db, user, initiative, budget, cost, _cfg(), cost_cfg)
+    assert fields[cost.id] == {
+        "cost_item:cat": "capex",
+        "cost_item:who": "Alpha",
+        "cost_item:vendor": str(provider.id),
+    }
+
+
+def test_radar_lines_keep_only_what_can_feed_a_row_of_the_year():
+    def budget(year):
+        return PpmBudgetLine(id=uuid.uuid4(), fiscal_year=year)
+
+    def cost(when, budget_line=None):
+        return PpmCostLine(id=uuid.uuid4(), date=when, budget_line_id=budget_line)
+
+    parent_other_year, in_year, other_year = budget(2024), budget(2026), budget(2025)
+    c_in = cost(date(2026, 3, 1), parent_other_year.id)
+    c_out = cost(date(2025, 3, 1), other_year.id)
+    c_invoiced = cost(date(2025, 4, 1))
+    invoices = [
+        PpmInvoice(id=uuid.uuid4(), cost_item_id=c_invoiced.id, invoice_date=date(2026, 5, 1)),
+        PpmInvoice(id=uuid.uuid4(), cost_item_id=c_out.id, invoice_date=date(2025, 5, 1)),
+    ]
+    budgets, costs = radar_lines(
+        [parent_other_year, in_year, other_year],
+        [c_in, c_out, c_invoiced],
+        invoices,
+        fiscal_year=2026,
+        current=2026,
+        start_month=1,
+    )
+    assert {c.id for c in costs} == {c_in.id, c_invoiced.id}
+    assert {b.id for b in budgets} == {parent_other_year.id, in_year.id}
+    forecast_budgets, forecast_costs = radar_lines(
+        [in_year, budget(2027)], [c_in], invoices, fiscal_year=2027, current=2026, start_month=1
+    )
+    assert len(forecast_budgets) == 1
+    assert forecast_costs == []

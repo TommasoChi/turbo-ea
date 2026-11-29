@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -15,7 +15,7 @@ from app.schemas.ppm import PpmRadarCatalogue, PpmRadarField, PpmRadarOption
 from app.schemas.ppm_fields import PmlFieldDefinition, PmlSectionConfig
 from app.services import ppm_field_values
 from app.services.ppm_fields import UNAVAILABLE
-from app.services.ppm_financial_context import budget_standard, financial_standard
+from app.services.ppm_financial_context import cost_standard, financial_standard
 from app.services.ppm_timeline import visible_field_values, visible_fields
 
 LineFields = dict[str, str | None]
@@ -42,12 +42,14 @@ def _series_definitions(config: PmlSectionConfig) -> list[PmlFieldDefinition]:
     ]
 
 
-def _series_field(source: str, field: PmlFieldDefinition) -> PpmRadarField:
+def _series_field(
+    source: Literal["budget", "cost_item"], field: PmlFieldDefinition
+) -> PpmRadarField:
     select = field.kind == "select"
     return PpmRadarField(
         key=f"{source}:{field.key}",
         label=field.label,
-        source=source,  # type: ignore[arg-type]
+        source=source,
         kind="select" if select else "text",
         options=(
             [PpmRadarOption(id=o.id, label=o.label, active=o.active) for o in field.options]
@@ -128,7 +130,7 @@ async def _own_values(
     db: AsyncSession,
     user: User,
     config: PmlSectionConfig,
-    source: str,
+    source: Literal["budget", "cost_item"],
     rows: list[tuple[uuid.UUID, dict[str, Any], dict[str, Any]]],
 ) -> dict[uuid.UUID, LineFields]:
     keys = [f.key for f in _series_definitions(config)]
@@ -170,17 +172,12 @@ async def project_line_fields(
     budget_map = {b.id: b for b in budgets}
     cost_rows = []
     for cost in costs:
-        view = cost_view[cost.id]
-        standard = {
-            **financial_standard(cost),
-            **budget_standard(
-                budget_map.get(cost.budget_line_id) if cost.budget_line_id else None,
-                initiatives.get(cost.initiative_id),
-                view["budget_provider_context"],
-            ),
-            "provider.effective": view["effective_provider_context"],
-            "provider.budget": view["budget_provider_context"],
-        }
+        standard = cost_standard(
+            cost,
+            budget_map.get(cost.budget_line_id) if cost.budget_line_id else None,
+            initiatives.get(cost.initiative_id),
+            cost_view[cost.id],
+        )
         cost_rows.append((cost.id, cost.field_values or {}, standard))
     own_cost = await _own_values(db, user, cost_config, "cost_item", cost_rows)
     no_budget = {f"budget:{f.key}": None for f in _series_definitions(budget_config)}

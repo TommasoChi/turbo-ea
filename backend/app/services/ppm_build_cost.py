@@ -277,7 +277,7 @@ def aggregate(
             year,
             shown,
             shown,
-            dict(line_fields.get(budget.id, {})),
+            line_fields.get(budget.id, {}),
         )
 
     kept_costs: dict[uuid.UUID, tuple[PpmCostLine, dict[str, Any] | None]] = {}
@@ -302,7 +302,7 @@ def aggregate(
             year,
             parent,
             effective,
-            dict(line_fields.get(cost.id, {})),
+            line_fields.get(cost.id, {}),
         )
 
     for invoice in invoices:
@@ -322,9 +322,37 @@ def aggregate(
             year,
             parent,
             cost_view[cost.id]["provider"],
-            dict(line_fields.get(cost.id, {})),
+            line_fields.get(cost.id, {}),
         )
     return out
+
+
+def radar_lines(
+    budgets: list[PpmBudgetLine],
+    costs: list[PpmCostLine],
+    invoices: list[PpmInvoice],
+    *,
+    fiscal_year: int,
+    current: int,
+    start_month: int,
+) -> tuple[list[PpmBudgetLine], list[PpmCostLine]]:
+    """The lines whose radar values can reach a row of ``fiscal_year``.
+
+    An invoice row reads its cost line's values whatever year that line is in, and a cost line
+    reads its budget line's. The Provider narrowing is ignored: a superset only costs a little.
+    """
+
+    def year_of(when: date | None) -> int | None:
+        return row_fiscal_year("cost", fiscal_year=None, when=when, start_month=start_month)
+
+    invoiced = {i.cost_item_id for i in invoices if year_of(i.invoice_date) == fiscal_year}
+    forecast = fiscal_year == current + 1
+    kept_costs = (
+        [] if forecast else [c for c in costs if year_of(c.date) == fiscal_year or c.id in invoiced]
+    )
+    parents = {c.budget_line_id for c in kept_costs}
+    kept_budgets = [b for b in budgets if b.fiscal_year == fiscal_year or b.id in parents]
+    return kept_budgets, kept_costs
 
 
 async def build_cost_report(
@@ -334,6 +362,7 @@ async def build_cost_report(
     *,
     config: PmlSectionConfig,
     budget_config: PmlSectionConfig,
+    initiative_type: CardType | None,
     start_month: int,
     current: int,
     fiscal_year: int,
@@ -365,14 +394,22 @@ async def build_cost_report(
         db, user, config, budgets, costs, budget_projection=budget_view
     )
     by_id = {c.id: c for c in cards if c.id in access}
+    radar_budgets, radar_costs = radar_lines(
+        budgets,
+        costs,
+        invoices,
+        fiscal_year=fiscal_year,
+        current=current,
+        start_month=start_month,
+    )
     line_fields = (
         await project_line_fields(
             db,
             user,
             budget_config=budget_config,
             cost_config=config,
-            budgets=budgets,
-            costs=costs,
+            budgets=radar_budgets,
+            costs=radar_costs,
             cost_view=cost_view,
             initiatives=by_id,
         )
@@ -400,7 +437,6 @@ async def build_cost_report(
     initiatives = None
     radar = None
     if page == 1:
-        initiative_type = await db.scalar(select(CardType).where(CardType.key == INITIATIVE_TYPE))
         organization = any(
             o.type_key == ORGANIZATION_TYPE
             for o in await build_group_options(db, read_scope=read_scope)

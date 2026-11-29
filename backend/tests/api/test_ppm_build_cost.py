@@ -939,9 +939,13 @@ class TestBuildCostRadar:
         stale = await create_card(
             db, card_type="Initiative", name="Stale", attributes={"area": "gone"}
         )
-        for card in (plain, hidden, stale):
+        retired = await create_card(
+            db, card_type="Initiative", name="Retired", attributes={"area": "south"}
+        )
+        for card in (plain, hidden, stale, retired):
             await _budget(db, card)
         items = {i["name"]: i for i in (await _get(client, bc["admin"])).json()["initiatives"]}
+        assert items["Retired"]["fields"] == {"initiative:area": "south"}
         assert items["Plain"]["fields"] == {"initiative:area": "north"}
         assert items["Hid"]["fields"] == {"initiative:area": None}
         assert items["Stale"]["fields"] == {"initiative:area": None}
@@ -1023,8 +1027,29 @@ class TestBuildCostRadar:
             db, card_type="Initiative", name="Alpha", attributes={"area": "north"}
         )
         await _budget(db, alpha)
-        resp = await _get(client, bc["viewer"])
-        data = resp.json()
+        data = (await _get(client, bc["viewer"])).json()
         assert data["rows"] == []
         assert data["initiatives"] == []
-        assert "north" not in json.dumps(data["rows"] + data["initiatives"])
+        assert [f["key"] for f in data["radar"]["spoke_fields"]] == ["initiative:area"]
+        assert [f["key"] for f in data["radar"]["series_fields"]] == ["category", "budget:tier"]
+
+    async def test_values_are_computed_only_for_lines_of_the_served_year(
+        self, client, db, bc, monkeypatch
+    ):
+        from app.services import ppm_build_cost_radar
+
+        await _pml_sections(db, budget={"fields": [_TIER_FIELD]})
+        alpha = await create_card(db, card_type="Initiative", name="Alpha")
+        shown = await _budget(db, alpha, year=CUR)
+        await _budget(db, alpha, year=CUR - 1)
+        seen: list[int] = []
+        real = ppm_build_cost_radar.ppm_field_values.project_many
+
+        async def spy(db_, user, config, rows, **kw):
+            seen.append(len(rows))
+            return await real(db_, user, config, rows, **kw)
+
+        monkeypatch.setattr(ppm_build_cost_radar.ppm_field_values, "project_many", spy)
+        data = (await _get(client, bc["admin"])).json()
+        assert [r["id"] for r in data["rows"]] == [str(shown.id)]
+        assert seen == [1]

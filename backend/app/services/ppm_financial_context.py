@@ -18,7 +18,7 @@ _FINANCIAL_KEYS = (
 )
 
 
-def financial_standard(row: Any) -> dict:
+def financial_standard(row: Any) -> dict[str, Any]:
     result = {}
     for key in _FINANCIAL_KEYS:
         value = getattr(row, key, None)
@@ -28,7 +28,7 @@ def financial_standard(row: Any) -> dict:
     return result
 
 
-def budget_standard(budget: Any, initiative: Any, provider: Any) -> dict:
+def budget_standard(budget: Any, initiative: Any, provider: Any) -> dict[str, Any]:
     visible_initiative = (
         initiative if budget and initiative and budget.initiative_id == initiative.id else None
     )
@@ -41,4 +41,14 @@ def budget_standard(budget: Any, initiative: Any, provider: Any) -> dict:
         "budget.initiative.id": str(visible_initiative.id) if visible_initiative else None,
         "budget.initiative.name": visible_initiative.name if visible_initiative else None,
         "budget.initiative.type": visible_initiative.type if visible_initiative else None,
+    }
+
+
+def cost_standard(cost: Any, budget: Any, initiative: Any, view: dict[str, Any]) -> dict[str, Any]:
+    """What a cost line's calculations read; ``view`` is its ``project_providers`` entry."""
+    return {
+        **financial_standard(cost),
+        **budget_standard(budget, initiative, view["budget_provider_context"]),
+        "provider.effective": view["effective_provider_context"],
+        "provider.budget": view["budget_provider_context"],
     }
