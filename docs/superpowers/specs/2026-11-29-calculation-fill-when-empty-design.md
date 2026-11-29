@@ -1,6 +1,6 @@
 # Calculations that fill a field only when it is empty — design
 
-**Status:** draft — builder check done, owner answers folded in; awaiting owner approval.
+**Status:** approved by the owner on 2026-11-29.
 **Owner decisions:** 2026-11-29, in conversation with the repository owner.
 
 ## Intent
