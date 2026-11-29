@@ -454,6 +454,31 @@
       "noNetCost": "Ainda não há custo líquido, por isso não há nada com que comparar as faturas.",
       "timelineTitle": "Custo e faturação ao longo do ano fiscal",
       "timelineSubtitle": "Custo total atribuído e total faturado, acumulados por mês"
+    },
+    "radar": {
+      "viewLabel": "Vista radar",
+      "titleWhere": "Para onde vai o dinheiro",
+      "titleHow": "Como é distribuído",
+      "spokeField": "Eixos radiais",
+      "measure": "Medida",
+      "series": "Séries",
+      "scale": "Escala",
+      "measureInitiatives": "Número de iniciativas",
+      "scaleTotal": "Total",
+      "scaleSubtotal": "Subtotal",
+      "min": "Mín.: {{spoke}} {{value}}",
+      "max": "Máx.: {{spoke}} {{value}}",
+      "spread": "Dispersão: {{value}}×",
+      "spreadNone": "Dispersão: n/d",
+      "groupByIgnored": "O radar não usa «Agrupar por»",
+      "allHidden": "Todas as séries estão ocultas. Clique numa entrada da legenda para a mostrar.",
+      "fewSpokes": "Menos de 3 eixos, por isso são mostradas barras em vez de um radar.",
+      "allZero": "Nenhum eixo está acima de zero, por isso não há nada para comparar.",
+      "zeroSpokes": "Em zero ou abaixo: {{items}}",
+      "infoStacked": "Cada eixo soma as séries visíveis. Uma iniciativa com linhas em duas séries conta em ambas.",
+      "infoCostItem": "As linhas orçamentais não têm valor para um campo de item de custo e ficam em «Não especificado», também no número de iniciativas.",
+      "inactive": "{{label}} (inativo)",
+      "noSpokeFields": "Nenhum campo para desenhar os eixos radiais"
     }
   }
 }

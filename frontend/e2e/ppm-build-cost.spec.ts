@@ -342,6 +342,104 @@ test("changes the parent-Provider donut's centre total when a legend entry is to
   }
 });
 
+/** The Radar view of the report, scoped to the two throwaway Initiatives. */
+async function openRadar(page: Page) {
+  await openReport(page);
+  await scopeTo(page, [a.name, b.name], "E2E Build cost");
+  await page.getByRole("button", { name: t("ppm:buildCost.radar.viewLabel") }).click();
+  for (const title of ["titleWhere", "titleHow"] as const) {
+    await expect(page.getByRole("img", { name: t(`ppm:buildCost.radar.${title}`) })).toBeVisible();
+  }
+}
+
+const radarNote = (page: Page, key: "min" | "max") =>
+  page
+    .getByText(t(`ppm:buildCost.radar.${key}`, { spoke: "", value: "" }).trim(), { exact: false })
+    .first();
+
+test("opens the Radar view from the toggle and both radars draw a canvas", async ({ page }) => {
+  await openRadar(page);
+  for (const title of ["titleWhere", "titleHow"] as const) {
+    const chart = page.getByRole("img", { name: t(`ppm:buildCost.radar.${title}`) });
+    await expect(chart.locator("canvas").first()).toBeVisible();
+  }
+  await expect(radarNote(page, "min")).toBeVisible();
+  await expect(radarNote(page, "max")).toBeVisible();
+  // the chart view's own charts are gone
+  await expect(page.getByText(t("ppm:buildCost.charts.parentTitle"), { exact: true })).toHaveCount(
+    0,
+  );
+});
+
+test("changes the radar and its Min / Max text when the spoke field changes", async ({ page }) => {
+  await openRadar(page);
+  const spoke = page.getByRole("combobox", { name: t("ppm:buildCost.radar.spokeField") }).first();
+  const notes = async () => [
+    await radarNote(page, "min").innerText(),
+    await radarNote(page, "max").innerText(),
+  ];
+  const before = await notes();
+  const current = (await spoke.innerText()).trim();
+
+  await spoke.click();
+  const options = page.getByRole("option");
+  const names = (await options.allInnerTexts()).map((n) => n.trim());
+  const other = names.find((n) => n && n !== current);
+  expect(other, "the spoke field offers a second choice").toBeDefined();
+  await options.filter({ hasText: other! }).first().click();
+
+  await expect(spoke).toHaveText(other!);
+  await expect.poll(notes).not.toEqual(before);
+  // the second radar follows the same spoke field
+  await expect(
+    page.getByRole("combobox", { name: t("ppm:buildCost.radar.spokeField") }).nth(1),
+  ).toHaveText(other!);
+});
+
+test("hides a series of Radar 1 on a legend click and restores it on a second click", async ({
+  page,
+}) => {
+  const own = new Scratch(api);
+  try {
+    const date = dateIn(current, (await json<{ fiscal_year_start: number }>(
+      await api.get("/api/v1/reports/ppm/build-cost?page_size=1"),
+    )).fiscal_year_start);
+    const both = await own.initiative("Build cost radar both", {
+      attributes: { ...SEED_DATES, businessValue: "medium" },
+      budgets: [
+        { fiscal_year: current, category: "capex", description: "Cap", amount: 10000 },
+        { fiscal_year: current, category: "opex", description: "Op", amount: 5000 },
+      ],
+      costs: [
+        { budget: 0, description: "Cap run", category: "capex", actual: 6000, date },
+        { budget: 1, description: "Op run", category: "opex", actual: 2000, date },
+      ],
+    });
+    await installChartTextProbe(page);
+    await openReport(page);
+    await scopeTo(page, [a.name, b.name, both.name], "E2E Build cost");
+    await page.getByRole("button", { name: t("ppm:buildCost.radar.viewLabel") }).click();
+    const title = t("ppm:buildCost.radar.titleWhere");
+    const chart = page.getByRole("img", { name: title });
+    await expect(chart).toBeVisible();
+    await expect(page.getByText(t("ppm:buildCost.radar.fewSpokes"))).toHaveCount(0);
+
+    const notes = async () => [
+      await radarNote(page, "min").innerText(),
+      await radarNote(page, "max").innerText(),
+    ];
+    await expect.poll(async () => (await chartTexts(page, title)).length).toBeGreaterThan(0);
+    const all = await notes();
+
+    await clickChartText(page, chart, title, t("ppm:capex"));
+    await expect.poll(notes).not.toEqual(all);
+    await clickChartText(page, chart, title, t("ppm:capex"));
+    await expect.poll(notes).toEqual(all);
+  } finally {
+    await own.dispose();
+  }
+});
+
 test("shows the empty message for a scope with no line", async ({ page }) => {
   await openReport(page);
   await scopeTo(page, [empty.name], empty.name);

@@ -14145,6 +14145,21 @@
             ],
             "title": "Completion"
           },
+          "fields": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "default": {},
+            "title": "Fields",
+            "type": "object"
+          },
           "group_id": {
             "anyOf": [
               {
@@ -14182,6 +14197,28 @@
           "name": {
             "title": "Name",
             "type": "string"
+          },
+          "organization_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Id"
+          },
+          "organization_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Organization Name"
           },
           "undated_cost": {
             "title": "Undated Cost",
@@ -14238,6 +14275,16 @@
             "title": "Page Size",
             "type": "integer"
           },
+          "radar": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PpmRadarCatalogue"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "rows": {
             "items": {
               "$ref": "#/components/schemas/PpmBuildCostRow"
@@ -14292,6 +14339,21 @@
               }
             ],
             "title": "Date"
+          },
+          "fields": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "default": {},
+            "title": "Fields",
+            "type": "object"
           },
           "fiscal_year": {
             "anyOf": [
@@ -16405,6 +16467,92 @@
           "descendant_count"
         ],
         "title": "PpmPublicRollup",
+        "type": "object"
+      },
+      "PpmRadarCatalogue": {
+        "properties": {
+          "series_fields": {
+            "items": {
+              "$ref": "#/components/schemas/PpmRadarField"
+            },
+            "title": "Series Fields",
+            "type": "array"
+          },
+          "spoke_fields": {
+            "items": {
+              "$ref": "#/components/schemas/PpmRadarField"
+            },
+            "title": "Spoke Fields",
+            "type": "array"
+          }
+        },
+        "required": [
+          "spoke_fields",
+          "series_fields"
+        ],
+        "title": "PpmRadarCatalogue",
+        "type": "object"
+      },
+      "PpmRadarField": {
+        "properties": {
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "options": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PpmRadarOption"
+            },
+            "title": "Options",
+            "type": "array"
+          },
+          "source": {
+            "enum": [
+              "initiative",
+              "provider",
+              "organization",
+              "budget",
+              "cost_item",
+              "category"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "source"
+        ],
+        "title": "PpmRadarField",
+        "type": "object"
+      },
+      "PpmRadarOption": {
+        "properties": {
+          "active": {
+            "default": true,
+            "title": "Active",
+            "type": "boolean"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ],
+        "title": "PpmRadarOption",
         "type": "object"
       },
       "PpmRiskCreate": {

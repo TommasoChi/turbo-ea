@@ -69,6 +69,37 @@ Clique numa entrada da legenda de um gráfico para ocultar ou mostrar a sua sér
 
 **Notas de crédito.** O custo real de uma linha de custo pode ser negativo. Os mosaicos e as barras usam os valores líquidos. Um anel deixa de fora cada fatia cujo líquido seja zero ou inferior, e uma nota por baixo lista essas fatias com os seus valores. Quando o custo líquido é zero ou inferior, *Custo vs faturado* mostra uma mensagem em vez do anel, porque não há nada com que comparar as faturas.
 
+### Vista radar {: #build-cost-radar }
+
+Ao lado de **Gráficos**, a **Vista radar** mostra o mesmo relatório em dois radares, um por cima do outro. Cada eixo é um valor do campo que escolher, e o anel exterior é a escala.
+
+![Vista radar do custo de implementação](../assets/img/pt/108_ppm_custo_implementacao_radar.png)
+
+**Para onde vai o dinheiro** (o primeiro radar) compara os eixos pela medida que escolher:
+
+- **Eixos radiais** — os eixos. Escolha um campo da iniciativa com valores únicos, **Provider** ou **Organization**.
+- **Medida** — o número de iniciativas, o **Orçamento**, o **Custo** ou o montante **Faturado**.
+- **Séries** — os polígonos coloridos. Escolha **Categoria**, um campo de seleção ou um campo calculado de texto, das linhas de orçamento e de custo. Cada série é empilhada no seu eixo. Clique numa entrada da legenda para a ocultar ou mostrar; os eixos seguem as séries visíveis.
+- **Escala** — **Total** (a medida somada em todos os eixos) ou **Subtotal** (o eixo maior).
+
+**Como é distribuído** (o segundo radar) compara a medida com as suas referências, como séries fixas que a legenda não oculta:
+
+- **Medida** — **Custo**, desenhado face ao **Orçamento**; ou **Faturado**, desenhado face ao **Custo** e ao **Orçamento**.
+- Os eixos radiais e a escala são os mesmos do primeiro radar.
+
+Abaixo de cada radar, **Mín.** e **Máx.** indicam o eixo mais baixo e o mais alto com o respetivo valor, e a **dispersão** é o máximo dividido pelo mínimo. Só são lidos os eixos acima de zero; os eixos em zero ou abaixo são listados por baixo do radar. Quando nenhum eixo está acima de zero, a dispersão mostra *n/d*.
+
+**Regras de contagem**
+
+- Os eixos **Provider** usam o Provider de cada linha, como na restrição por Provider acima: uma linha de orçamento conta no seu próprio Provider, e uma linha de custo e as suas faturas no Provider efetivo. Nada é contado duas vezes, por isso os eixos somam a medida.
+- Os eixos **Organization** colocam cada iniciativa numa única organização, a primeira à qual está ligada, tal como faz **Agrupar por**.
+- **Número de iniciativas** conta uma iniciativa uma vez em cada série onde tem uma linha. Uma iniciativa com linhas em duas séries conta em ambas, por isso o total empilhado pode ser superior ao número de iniciativas.
+- Uma linha de custo recebe os valores da sua linha de orçamento, e uma fatura recebe os valores da sua linha de custo. Uma série por item de custo põe as linhas de orçamento em *Não especificado*.
+
+Se houver menos de três eixos, não é possível desenhar um radar, por isso são apresentadas barras agrupadas, com a mesma legenda e os mesmos Mín. e Máx.
+
+**Agrupar por** fica desligado na Vista radar, porque os radares o ignoram. A vista e os seletores dos dois radares são guardados com o relatório, pelo que um relatório guardado reabre na mesma vista. Um campo que já não existe volta ao valor predefinido. A seleção da legenda não é guardada.
+
 ## Painel do Portfólio
 
 ![Painel do Portfólio PML](../assets/img/pt/40_ppm_portfolio.png)

@@ -192,6 +192,8 @@ async def build_cost(
         user,
         read_scope,
         config=await load_section(db, "cost_item"),
+        budget_config=await load_section(db, "budget"),
+        initiative_type=initiative_type,
         start_month=start,
         current=current,
         fiscal_year=year,

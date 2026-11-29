@@ -1469,6 +1469,28 @@ export const DOC_PAGES: PageDef[] = [
     },
   },
   {
+    // The Build cost report, Radar view: the two radars, one above the other.
+    id: "108_ppm_build_cost_radar",
+    route: "/ppm",
+    waitFor: ".echart-container",
+    actions: [
+      { type: "click", selector: 'button[value="radar"]' },
+      { type: "wait", ms: 800 },
+      { type: "scroll", target: "", pixels: 900 },
+      { type: "wait", ms: 800 },
+    ],
+    filenames: {
+      en: "108_ppm_build_cost_radar",
+      de: "108_ppm_umsetzungskosten_radar",
+      fr: "108_ppm_cout_realisation_radar",
+      es: "108_ppm_coste_ejecucion_radar",
+      it: "108_ppm_costi_realizzazione_radar",
+      pt: "108_ppm_custo_implementacao_radar",
+      zh: "108_ppm_shishi_chengben_leida",
+      ru: "108_ppm_zatraty_realizacii_radar",
+    },
+  },
+  {
     id: "40_ppm_portfolio",
     route: "/ppm?tab=portfolio",
     waitFor: "[data-qlabel]",

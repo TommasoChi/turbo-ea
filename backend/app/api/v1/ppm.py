@@ -71,6 +71,7 @@ from app.services.card_write_service import recalculate_and_rescore
 from app.services.event_bus import event_bus
 from app.services.permission_service import PermissionService
 from app.services.ppm_ancestors import active_initiative_ancestors
+from app.services.ppm_financial_context import cost_standard, financial_standard
 from app.services.ppm_gantt_move import (
     apply_gantt_move,
     assert_no_wbs_cycle,
@@ -429,31 +430,10 @@ async def delete_report(
     await _refresh_initiative_derived(db, initiative_id, user.id)
 
 
-def _financial_standard(row) -> dict:
-    keys = (
-        "fiscal_year",
-        "category",
-        "description",
-        "amount",
-        "planned",
-        "actual",
-        "date",
-        "invoice_date",
-        "invoice_id",
-    )
-    result = {}
-    for key in keys:
-        value = getattr(row, key, None)
-        if isinstance(value, date):
-            value = value.isoformat()
-        result[key] = value
-    return result
-
-
 async def _invoice_out(db: AsyncSession, user: User, row: PpmInvoice) -> PpmInvoiceOut:
     config = await load_section(db, "invoice")
     visible, calculated, references = await ppm_field_values.project_values(
-        db, user, config, row.field_values or {}, _financial_standard(row)
+        db, user, config, row.field_values or {}, financial_standard(row)
     )
     return PpmInvoiceOut.model_validate(row).model_copy(
         update={
@@ -477,26 +457,10 @@ async def _provider_projection(db, user, config, costs, budgets=None, initiative
     budget_map = {(budget.initiative_id, budget.id): budget for budget in budgets}
     for cost in costs:
         budget = budget_map.get((cost.initiative_id, cost.budget_line_id))
-        projections[cost.id]["budget_context"] = _budget_standard(
-            budget, initiative, projections[cost.id]["budget_provider_context"]
+        projections[cost.id]["standard"] = cost_standard(
+            cost, budget, initiative, projections[cost.id]
         )
     return projections
-
-
-def _budget_standard(budget, initiative, provider):
-    visible_initiative = (
-        initiative if budget and initiative and budget.initiative_id == initiative.id else None
-    )
-    return {
-        "budget.amount": budget.amount if budget else None,
-        "budget.fiscal_year": budget.fiscal_year if budget else None,
-        "budget.category": budget.category if budget else None,
-        "budget.description": budget.description if budget else None,
-        "budget.provider": provider if budget else None,
-        "budget.initiative.id": str(visible_initiative.id) if visible_initiative else None,
-        "budget.initiative.name": visible_initiative.name if visible_initiative else None,
-        "budget.initiative.type": visible_initiative.type if visible_initiative else None,
-    }
 
 
 def _provider_lock_ids(budget, config, child_id):
@@ -547,14 +511,8 @@ async def _cost_line_out(
     config = await load_section(db, "cost_item")
     providers = await _provider_projection(db, user, config, [cl], initiative=initiative)
     provider = providers[cl.id]
-    standard = {
-        **_financial_standard(cl),
-        **provider["budget_context"],
-        "provider.effective": provider["effective_provider_context"],
-        "provider.budget": provider["budget_provider_context"],
-    }
     visible, calculated, references = await ppm_field_values.project_values(
-        db, user, config, cl.field_values or {}, standard
+        db, user, config, cl.field_values or {}, provider["standard"]
     )
     return _cost_line_out_projected(cl, visible, calculated, references, provider)
 
@@ -617,18 +575,7 @@ async def list_cost_lines(
         db,
         user,
         config,
-        [
-            (
-                row.field_values or {},
-                {
-                    **_financial_standard(row),
-                    **providers[row.id]["budget_context"],
-                    "provider.effective": providers[row.id]["effective_provider_context"],
-                    "provider.budget": providers[row.id]["budget_provider_context"],
-                },
-            )
-            for row in rows
-        ],
+        [(row.field_values or {}, providers[row.id]["standard"]) for row in rows],
         withhold_amounts=withheld,
     )
     return [
@@ -867,7 +814,7 @@ async def delete_cost_line(
 async def _budget_line_out(db: AsyncSession, user: User, bl: PpmBudgetLine) -> PpmBudgetLineOut:
     config = await load_section(db, "budget")
     visible, calculated, references = await ppm_field_values.project_values(
-        db, user, config, bl.field_values or {}, _financial_standard(bl)
+        db, user, config, bl.field_values or {}, financial_standard(bl)
     )
     return _budget_line_out_projected(bl, visible, calculated, references)
 
@@ -923,7 +870,7 @@ async def list_budget_lines(
         db,
         user,
         config,
-        [(row.field_values or {}, _financial_standard(row)) for row in rows],
+        [(row.field_values or {}, financial_standard(row)) for row in rows],
         withhold_amounts=withheld,
     )
     return [
@@ -1190,20 +1137,16 @@ async def get_financials(
         providers = all_providers if section == "cost_item" else {}
         projections = []
         for source in ordered:
-            standard = _financial_standard(source)
-            if section == "cost_item":
-                provider = providers[source.id]
-                standard.update(
-                    {
-                        **_budget_standard(
-                            budget_map.get((source.initiative_id, source.budget_line_id)),
-                            card,
-                            provider["budget_provider_context"],
-                        ),
-                        "provider.effective": provider["effective_provider_context"],
-                        "provider.budget": provider["budget_provider_context"],
-                    }
+            standard = (
+                cost_standard(
+                    source,
+                    budget_map.get((source.initiative_id, source.budget_line_id)),
+                    card,
+                    providers[source.id],
                 )
+                if section == "cost_item"
+                else financial_standard(source)
+            )
             projections.append((source.field_values or {}, standard))
         projected = await ppm_field_values.project_many(
             db,

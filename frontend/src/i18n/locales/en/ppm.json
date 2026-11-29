@@ -454,6 +454,31 @@
       "noNetCost": "No net cost yet, so there is nothing to compare the invoices with.",
       "timelineTitle": "Cost and invoicing over the fiscal year",
       "timelineSubtitle": "Total cost allocated and Total invoiced, cumulative by month"
+    },
+    "radar": {
+      "viewLabel": "Radar view",
+      "titleWhere": "Where does the money go",
+      "titleHow": "How it is distributed",
+      "spokeField": "Radial axes",
+      "measure": "Measure",
+      "series": "Series",
+      "scale": "Scale",
+      "measureInitiatives": "Number of initiatives",
+      "scaleTotal": "Total",
+      "scaleSubtotal": "Subtotal",
+      "min": "Min: {{spoke}} {{value}}",
+      "max": "Max: {{spoke}} {{value}}",
+      "spread": "Spread: {{value}}×",
+      "spreadNone": "Spread: n/a",
+      "groupByIgnored": "The radar does not use Group by",
+      "inactive": "{{label}} (inactive)",
+      "noSpokeFields": "No field to draw the radial axes from",
+      "allHidden": "Every series is hidden. Click a legend entry to show it.",
+      "fewSpokes": "Fewer than 3 spokes, so bars are shown instead of a radar.",
+      "allZero": "No spoke is above zero, so there is nothing to compare.",
+      "zeroSpokes": "At zero or below: {{items}}",
+      "infoStacked": "Each spoke adds up the visible series. An initiative with lines in two series counts in both.",
+      "infoCostItem": "Budget lines carry no value for a cost item field and fall into Unspecified, also for the number of initiatives."
     }
   }
 }

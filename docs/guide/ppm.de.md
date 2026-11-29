@@ -69,6 +69,37 @@ Klicken Sie auf einen Eintrag in der Legende eines Diagramms, um seine Reihe ein
 
 **Gutschriften.** Die Ist-Kosten einer Kostenzeile können negativ sein. Die Kacheln und Balken verwenden die Nettobeträge. Ein Ring lässt jedes Segment weg, dessen Netto null oder darunter liegt, und ein Hinweis darunter führt diese Segmente mit ihren Beträgen auf. Liegen die Netto-Kosten bei null oder darunter, zeigt *Kosten gegen Fakturiert* eine Meldung statt des Rings, weil es nichts gibt, womit die Rechnungen verglichen werden könnten.
 
+### Radar-Ansicht {: #build-cost-radar }
+
+Neben **Diagramme** zeigt die **Radar-Ansicht** denselben Bericht als zwei Radardiagramme untereinander. Jede Achse ist ein Wert des gewählten Feldes, und der äußere Ring ist die Skala.
+
+![Radar-Ansicht der Umsetzungskosten](../assets/img/de/108_ppm_umsetzungskosten_radar.png)
+
+**Wohin fließt das Geld** (das erste Radar) vergleicht die Achsen nach der gewählten Kennzahl:
+
+- **Radiale Achsen** — die Achsen. Wählen Sie ein Initiativfeld mit Einzelwerten, **Provider** oder **Organization**.
+- **Kennzahl** — die Anzahl der Initiativen, das **Budget**, die **Kosten** oder der **Fakturiert**-Betrag.
+- **Reihen** — die farbigen Polygone. Wählen Sie **Kategorie** oder ein Auswahlfeld bzw. ein berechnetes Textfeld der Budget- und Kostenzeilen. Jede Reihe wird auf ihrer Achse gestapelt. Klicken Sie auf einen Legendeneintrag, um die Reihe ein- oder auszublenden; die Achsen folgen den sichtbaren Reihen.
+- **Skala** — **Gesamt** (die Kennzahl über alle Achsen summiert) oder **Zwischensumme** (die größte Achse).
+
+**Wie es verteilt ist** (das zweite Radar) vergleicht die Kennzahl mit ihren Referenzen, als feste Reihen, die die Legende nicht ausblendet:
+
+- **Kennzahl** — **Kosten**, gezeichnet gegen das **Budget**; oder **Fakturiert**, gezeichnet gegen die **Kosten** und das **Budget**.
+- Die radialen Achsen und die Skala sind dieselben wie im ersten Radar.
+
+Unter jedem Radar nennen **Min** und **Max** die niedrigste und die höchste Achse mit ihrem Wert, und die **Streuung** ist das Maximum geteilt durch das Minimum. Nur Achsen über null werden ausgewertet; Achsen bei null oder darunter werden unter dem Radar aufgeführt. Liegt keine Achse über null, zeigt die Streuung *k. A.*.
+
+**Zählregeln**
+
+- **Provider**-Achsen verwenden den Provider jeder Zeile, wie bei der Eingrenzung nach Provider oben: Eine Budgetzeile zählt für ihren eigenen Provider, eine Kostenzeile und ihre Rechnungen für ihren wirksamen Provider. Nichts wird doppelt gezählt, die Achsen ergeben daher zusammen die Kennzahl.
+- **Organization**-Achsen ordnen jede Initiative einer Organisation zu, und zwar der ersten, mit der sie verknüpft ist, so wie es **Gruppieren nach** tut.
+- **Anzahl der Initiativen** zählt eine Initiative einmal in jeder Reihe, in der sie eine Zeile hat. Eine Initiative mit Zeilen in zwei Reihen zählt in beiden, daher kann die gestapelte Summe höher sein als die Anzahl der Initiativen.
+- Eine Kostenzeile übernimmt die Werte ihrer Budgetzeile, und eine Rechnung übernimmt die Werte ihrer Kostenzeile. Eine Reihe nach Kostenposition legt die Budgetzeilen unter *Nicht angegeben* ab.
+
+Gibt es weniger als drei Achsen, kann kein Radar gezeichnet werden. Dann ersetzen gruppierte Balken es, mit derselben Legende sowie denselben Werten Min und Max.
+
+**Gruppieren nach** ist in der Radar-Ansicht ausgeschaltet, weil die Radare es ignorieren. Die Ansicht und die Auswahlfelder der beiden Radare werden mit dem Bericht gespeichert, sodass sich ein gespeicherter Bericht in derselben Ansicht öffnet. Ein Feld, das nicht mehr existiert, fällt auf seinen Standardwert zurück. Die Auswahl in der Legende wird nicht gespeichert.
+
 ## Portfolio-Dashboard
 
 ![PML Portfolio-Dashboard](../assets/img/de/40_ppm_portfolio.png)

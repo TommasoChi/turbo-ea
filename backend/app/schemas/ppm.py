@@ -678,6 +678,25 @@ class PpmBuildCostRow(BaseModel):
     parent_provider_name: str | None = None
     provider_id: str | None = None
     provider_name: str | None = None
+    fields: dict[str, str | None] = {}
+
+
+class PpmRadarOption(BaseModel):
+    id: str
+    label: str
+    active: bool = True
+
+
+class PpmRadarField(BaseModel):
+    key: str
+    label: str
+    source: Literal["initiative", "provider", "organization", "budget", "cost_item", "category"]
+    options: list[PpmRadarOption] = []
+
+
+class PpmRadarCatalogue(BaseModel):
+    spoke_fields: list[PpmRadarField]
+    series_fields: list[PpmRadarField]
 
 
 class PpmBuildCostInitiative(BaseModel):
@@ -689,6 +708,9 @@ class PpmBuildCostInitiative(BaseModel):
     lifetime_cost: float
     undated_cost: float
     completion: float | None = None
+    fields: dict[str, str | None] = {}
+    organization_id: str | None = None
+    organization_name: str | None = None
 
 
 class PpmBuildCostOut(BaseModel):
@@ -698,6 +720,7 @@ class PpmBuildCostOut(BaseModel):
     years: list[int]
     narrowed_by_child_provider: bool
     initiatives: list[PpmBuildCostInitiative] | None = None
+    radar: PpmRadarCatalogue | None = None
     rows: list[PpmBuildCostRow]
     total: int
     page: int
