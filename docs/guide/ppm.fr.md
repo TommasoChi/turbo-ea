@@ -69,6 +69,37 @@ Cliquez sur une entrée de la légende d'un graphique pour masquer ou afficher s
 
 **Avoirs.** Le coût réel d'une ligne de coût peut être négatif. Les vignettes et les barres utilisent les montants nets. Un anneau omet chaque segment dont le net est nul ou négatif, et une note sous le graphique liste ces segments avec leurs montants. Lorsque le coût net est nul ou négatif, *Coût et facturation* affiche un message à la place de l'anneau, car il n'y a rien à comparer aux factures.
 
+### Vue radar {: #build-cost-radar }
+
+À côté de **Graphiques**, la **Vue radar** présente le même rapport sous forme de deux radars, l'un au-dessus de l'autre. Chaque axe correspond à une valeur du champ choisi, et l'anneau extérieur est l'échelle.
+
+![Vue radar du coût de réalisation](../assets/img/fr/108_ppm_build_cost_radar.png)
+
+**Où va l'argent** (le premier radar) compare les axes selon la mesure choisie :
+
+- **Axes radiaux** — les axes. Choisissez un champ d'initiative à valeur unique, **Provider** ou **Organisation**.
+- **Mesure** — le nombre d'initiatives, le **Budget**, le **Coût** ou le montant **Facturé**.
+- **Séries** — les polygones colorés. Choisissez **Catégorie**, un champ de sélection ou un champ calculé de texte, parmi les lignes budgétaires et de coût. Chaque série est empilée sur son axe. Cliquez sur une entrée de la légende pour la masquer ou l'afficher ; les axes suivent les séries visibles.
+- **Échelle** — **Total** (la mesure additionnée sur tous les axes) ou **Sous-total** (le plus grand axe).
+
+**Comment il est réparti** (le second radar) compare la mesure à ses références, sous forme de séries fixes que la légende ne masque pas :
+
+- **Mesure** — **Coût**, tracé par rapport au **Budget** ; ou **Facturé**, tracé par rapport au **Coût** et au **Budget**.
+- Les axes radiaux et l'échelle sont les mêmes que dans le premier radar.
+
+Sous chaque radar, **Min** et **Max** indiquent l'axe le plus bas et le plus haut avec leur valeur, et l'**écart** est le maximum divisé par le minimum. Seuls les axes supérieurs à zéro sont pris en compte ; les axes à zéro ou en dessous sont listés sous le radar. Si aucun axe n'est supérieur à zéro, l'écart affiche *s. o.*.
+
+**Règles de comptage**
+
+- Les axes **Provider** utilisent le Provider de chaque ligne, comme dans la restriction par Provider ci-dessus : une ligne budgétaire compte pour son propre Provider, une ligne de coût et ses factures pour leur Provider effectif. Rien n'est compté deux fois, donc les axes s'additionnent à la mesure.
+- Les axes **Organisation** rangent chaque initiative sous une seule organisation, la première à laquelle elle est liée, comme le fait **Regrouper par**.
+- **Nombre d'initiatives** compte une initiative une fois dans chaque série où elle a une ligne. Une initiative ayant des lignes dans deux séries compte dans les deux, si bien que le total empilé peut être supérieur au nombre d'initiatives.
+- Une ligne de coût reprend les valeurs de sa ligne budgétaire, et une facture reprend les valeurs de sa ligne de coût. Une série par élément de coût place les lignes budgétaires dans *Non précisé*.
+
+S'il y a moins de trois axes, un radar ne peut pas être tracé ; des barres groupées le remplacent, avec la même légende et les mêmes Min et Max.
+
+**Regrouper par** est désactivé dans la Vue radar, car les radars l'ignorent. La vue et les sélecteurs des deux radars sont enregistrés avec le rapport, de sorte qu'un rapport enregistré se rouvre dans la même vue. Un champ qui n'existe plus revient à sa valeur par défaut. La sélection de la légende n'est pas enregistrée.
+
 ## Tableau de Bord du Portefeuille
 
 ![Tableau de bord du portefeuille PML](../assets/img/fr/40_ppm_portefeuille.png)

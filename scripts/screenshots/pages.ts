@@ -1478,6 +1478,13 @@ export const DOC_PAGES: PageDef[] = [
     ],
     filenames: {
       en: "108_ppm_build_cost_radar",
+      de: "108_ppm_umsetzungskosten_radar",
+      fr: "108_ppm_cout_realisation_radar",
+      es: "108_ppm_coste_ejecucion_radar",
+      it: "108_ppm_costi_realizzazione_radar",
+      pt: "108_ppm_custo_implementacao_radar",
+      zh: "108_ppm_shishi_chengben_leida",
+      ru: "108_ppm_zatraty_realizacii_radar",
     },
   },
   {

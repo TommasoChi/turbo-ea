@@ -454,6 +454,29 @@
       "noNetCost": "目前尚无净成本，因此没有可与发票比较的内容。",
       "timelineTitle": "财年内的成本与开票情况",
       "timelineSubtitle": "已分配成本总额与已开票总额，按月累计"
+    },
+    "radar": {
+      "viewLabel": "雷达视图",
+      "titleWhere": "资金流向何处",
+      "titleHow": "资金如何分布",
+      "spokeField": "径向轴",
+      "measure": "度量",
+      "series": "系列",
+      "scale": "刻度",
+      "measureInitiatives": "举措数量",
+      "scaleTotal": "总计",
+      "scaleSubtotal": "小计",
+      "min": "最小值：{{spoke}} {{value}}",
+      "max": "最大值：{{spoke}} {{value}}",
+      "spread": "离散度：{{value}}×",
+      "spreadNone": "离散度：不适用",
+      "groupByIgnored": "雷达图不使用「分组方式」",
+      "allHidden": "所有系列均已隐藏。请点击图例项以显示。",
+      "fewSpokes": "轴少于 3 条，因此显示柱状图而非雷达图。",
+      "allZero": "没有任何轴的值大于零，无法进行比较。",
+      "zeroSpokes": "零或以下：{{items}}",
+      "infoStacked": "每条轴汇总可见系列的值。在两个系列中都有明细行的举措，会在两者中各计入一次。",
+      "infoCostItem": "预算行在成本项字段上没有值，会归入「未指定」，举措数量也是如此。"
     }
   }
 }

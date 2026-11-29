@@ -454,6 +454,29 @@
       "noNetCost": "Pas encore de coût net : il n'y a donc rien à comparer aux factures.",
       "timelineTitle": "Coût et facturation sur l'exercice",
       "timelineSubtitle": "Coût total alloué et total facturé, cumulés par mois"
+    },
+    "radar": {
+      "viewLabel": "Vue radar",
+      "titleWhere": "Où va l'argent",
+      "titleHow": "Comment il est réparti",
+      "spokeField": "Axes radiaux",
+      "measure": "Mesure",
+      "series": "Séries",
+      "scale": "Échelle",
+      "measureInitiatives": "Nombre d'initiatives",
+      "scaleTotal": "Total",
+      "scaleSubtotal": "Sous-total",
+      "min": "Min : {{spoke}} {{value}}",
+      "max": "Max : {{spoke}} {{value}}",
+      "spread": "Écart : {{value}}×",
+      "spreadNone": "Écart : s. o.",
+      "groupByIgnored": "Le radar n'utilise pas « Regrouper par »",
+      "allHidden": "Toutes les séries sont masquées. Cliquez sur une entrée de la légende pour l'afficher.",
+      "fewSpokes": "Moins de 3 axes : des barres sont affichées à la place du radar.",
+      "allZero": "Aucun axe n'est supérieur à zéro, il n'y a donc rien à comparer.",
+      "zeroSpokes": "À zéro ou en dessous : {{items}}",
+      "infoStacked": "Chaque axe additionne les séries visibles. Une initiative ayant des lignes dans deux séries compte dans les deux.",
+      "infoCostItem": "Les lignes budgétaires n'ont pas de valeur pour un champ d'élément de coût et tombent dans « Non précisé », y compris pour le nombre d'initiatives."
     }
   }
 }

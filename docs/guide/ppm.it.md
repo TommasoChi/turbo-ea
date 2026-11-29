@@ -69,6 +69,37 @@ Fate clic su una voce della legenda di un grafico per nascondere o mostrare la s
 
 **Note di credito.** Il costo effettivo di una riga di costo può essere negativo. Tessere e barre usano gli importi netti. Una ciambella esclude ogni fetta il cui netto è zero o inferiore, e una nota sotto di essa elenca quelle fette con i loro importi. Quando il costo netto è zero o inferiore, *Costo rispetto al fatturato* mostra un messaggio al posto della ciambella, perché non c'è nulla con cui confrontare le fatture.
 
+### Vista radar {: #build-cost-radar }
+
+Accanto a **Grafici**, la **Vista radar** mostra lo stesso report in due radar, uno sopra l'altro. Ogni asse è un valore del campo scelto, e l'anello esterno è la scala.
+
+![Vista radar dei costi di realizzazione](../assets/img/it/108_ppm_build_cost_radar.png)
+
+**Dove va il denaro** (il primo radar) confronta gli assi in base alla misura scelta:
+
+- **Assi radiali** — gli assi. Scegli un campo dell'iniziativa con valori singoli, **Provider** o **Organization**.
+- **Misura** — il numero di iniziative, il **Budget**, il **Costo** o l'importo **Fatturato**.
+- **Serie** — i poligoni colorati. Scegli **Categoria**, un campo a selezione o un campo calcolato di testo, delle righe di budget e di costo. Ogni serie è impilata sul proprio asse. Fai clic su una voce della legenda per nasconderla o mostrarla; gli assi seguono le serie visibili.
+- **Scala** — **Totale** (la misura sommata su tutti gli assi) o **Subtotale** (l'asse più grande).
+
+**Come è distribuito** (il secondo radar) confronta la misura con i suoi riferimenti, come serie fisse che la legenda non nasconde:
+
+- **Misura** — **Costo**, disegnato rispetto al **Budget**; oppure **Fatturato**, disegnato rispetto al **Costo** e al **Budget**.
+- Gli assi radiali e la scala sono gli stessi del primo radar.
+
+Sotto ogni radar, **Min** e **Max** indicano l'asse più basso e quello più alto con il loro valore, e la **dispersione** è il massimo diviso per il minimo. Vengono letti solo gli assi sopra zero; quelli a zero o al di sotto sono elencati sotto il radar. Quando nessun asse è sopra zero, la dispersione mostra *n.d.*.
+
+**Regole di conteggio**
+
+- Gli assi **Provider** usano il Provider di ogni riga, come nella restrizione per Provider sopra: una riga di budget conta sul proprio Provider, una riga di costo e le sue fatture sul Provider effettivo. Nulla viene contato due volte, quindi gli assi sommano la misura.
+- Gli assi **Organization** mettono ogni iniziativa sotto un'unica organizzazione, la prima a cui è collegata, come fa **Raggruppa per**.
+- **Numero di iniziative** conta un'iniziativa una volta in ogni serie in cui ha una riga. Un'iniziativa con righe in due serie conta in entrambe, quindi il totale impilato può essere superiore al numero di iniziative.
+- Una riga di costo prende i valori della sua riga di budget, e una fattura prende i valori della sua riga di costo. Una serie per voce di costo mette le righe di budget in *Non specificato*.
+
+Se ci sono meno di tre assi, non è possibile disegnare un radar: al suo posto compaiono barre raggruppate, con la stessa legenda e gli stessi Min e Max.
+
+**Raggruppa per** è disattivato nella Vista radar, perché i radar lo ignorano. La vista e i selettori dei due radar vengono salvati con il report, quindi un report salvato si riapre nella stessa vista. Un campo che non esiste più torna al valore predefinito. La selezione della legenda non viene salvata.
+
 ## Dashboard del Portafoglio
 
 ![Dashboard del Portafoglio PML](../assets/img/it/40_ppm_portafoglio.png)

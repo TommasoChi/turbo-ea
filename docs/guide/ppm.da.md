@@ -69,6 +69,37 @@ Klik på en post i et diagrams forklaring for at skjule eller vise dens serie; t
 
 **Kreditnotaer.** En omkostningslinjes faktiske omkostning kan være negativ. Fliser og søjler bruger nettobeløbene. Et ringdiagram udelader hver skive, hvis netto er nul eller derunder, og en note under det lister disse skiver med deres beløb. Når nettoomkostningen er nul eller derunder, viser *Omkostninger mod fakturert* en besked i stedet for ringdiagrammet, fordi der ikke er noget at sammenligne fakturaerne med.
 
+### Radarvisning {: #build-cost-radar }
+
+Ved siden af **Diagrammer** viser **Radarvisningen** den samme rapport som to radarer, den ene over den anden. Hver akse er én værdi i det felt, du vælger, og den yderste ring er skalaen.
+
+![Radarvisning af udgifter til implementering](../assets/img/da/108_ppm_build_cost_radar.png)
+
+**Hvor pengene går hen** (den første radar) sammenligner akserne efter det mål, du vælger:
+
+- **Radiale akser** — akserne. Vælg et initiativfelt med enkeltværdier, **Provider** eller **Organization**.
+- **Mål** — antallet af initiativer, **Budget**, **Omkostninger** eller beløbet **Fakturert**.
+- **Serier** — de farvede polygoner. Vælg **Kategori**, et valgfelt eller et beregnet tekstfelt på budget- og omkostningslinjerne. Hver serie stables på sin akse. Klik på et punkt i forklaringen for at skjule eller vise serien; akserne følger de synlige serier.
+- **Skala** — **Total** (målet summeret over alle akser) eller **Subtotal** (den største akse).
+
+**Hvordan de fordeles** (den anden radar) sammenligner målet med dets referencer som faste serier, som forklaringen ikke skjuler:
+
+- **Mål** — **Omkostninger**, tegnet mod **Budget**; eller **Fakturert**, tegnet mod **Omkostninger** og **Budget**.
+- De radiale akser og skalaen er de samme som i den første radar.
+
+Under hver radar angiver **Min** og **Maks** den laveste og den højeste akse med deres værdi, og **spredningen** er maksimum divideret med minimum. Kun akser over nul læses; akser på nul eller derunder vises under radaren. Når ingen akse er over nul, viser spredningen *n/a*.
+
+**Tælleregler**
+
+- **Provider**-akser bruger hver linjes Provider, som ved indsnævringen efter Provider ovenfor: en budgetlinje tæller på sin egen Provider, og en omkostningslinje og dens fakturaer på deres effektive Provider. Intet tælles to gange, så akserne summerer til målet.
+- **Organization**-akser placerer hvert initiativ under én organisation, den første det er knyttet til, ligesom **Gruppér efter** gør.
+- **Antal initiativer** tæller et initiativ én gang i hver serie, hvor det har en linje. Et initiativ med linjer i to serier tæller i begge, så den stablede sum kan være højere end antallet af initiativer.
+- En omkostningslinje tager værdierne fra sin budgetlinje, og en faktura tager værdierne fra sin omkostningslinje. En omkostningspost-serie lægger budgetlinjerne under *Ikke angivet*.
+
+Hvis der er færre end tre akser, kan der ikke tegnes en radar; grupperede søjler erstatter den, med samme forklaring og samme Min og Maks.
+
+**Gruppér efter** er slået fra i Radarvisningen, fordi radarerne ignorerer det. Visningen og vælgerne for de to radarer gemmes med rapporten, så en gemt rapport åbnes i samme visning. Et felt, der ikke længere findes, falder tilbage til sin standardværdi. Valget i forklaringen gemmes ikke.
+
 ## Portefølje-dashboard
 
 ![PML Portefølje-dashboard](../assets/img/da/40_ppm_portfolio.png)
