@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import json
+import uuid
 from datetime import date
 
 import pytest
 from sqlalchemy import select
 
 from app.models.card_type import CardType
+from app.models.ppm_cost_line import PpmCostLine
 from app.models.ppm_invoice import PpmInvoice
 from app.models.stakeholder import Stakeholder
 from app.services.permission_service import PermissionService
@@ -115,7 +117,7 @@ async def tree(client, db, ppm_env):
     root = await create_card(db, card_type="Initiative", name="Root")
     kid = await create_card(db, card_type="Initiative", name="Kid", parent_id=root.id)
     await _spend(client, headers, kid, parent, child)
-    return {"admin": headers, "root": root, "kid": kid}
+    return {"admin": headers, "root": root, "kid": kid, "parent": parent, "child": child}
 
 
 async def _hide_type_from(db, type_key, role_key):
@@ -303,3 +305,147 @@ async def test_providers_with_equal_cost_come_back_in_a_fixed_order(client, db, 
 
     entries = (await client.get(_url(tree["root"]), headers=tree["admin"])).json()["by_provider"]
     assert [e["provider"]["id"] for e in entries[:2]] == sorted([str(first.id), str(second.id)])
+
+
+async def _invoice(db, initiative, cost, amount, number):
+    db.add(
+        PpmInvoice(
+            initiative_id=initiative.id,
+            cost_item_id=cost.id,
+            invoice_date=date(2026, 11, 23),
+            invoice_id=number,
+            amount=amount,
+        )
+    )
+    await db.flush()
+
+
+async def test_a_hidden_provider_and_no_provider_are_two_entries(client, db, tree):
+    hidden = await create_card(db, card_type="Provider", name="Hidden Provider")
+    kid = tree["kid"]
+    seen = await create_cost_line(db, initiative_id=kid.id, category="opex", actual=7)
+    seen.provider_child_id = hidden.id
+    await create_cost_line(db, initiative_id=kid.id, category="opex", actual=11)
+    await db.flush()
+    await create_role(
+        db, key="reader", permissions={"ppm.view": True, "inventory.view": True, "costs.view": True}
+    )
+    reader = await create_user(db, email="reader@test.com", role="reader")
+    await _hide_type_from(db, "Provider", "reader")
+
+    entries = (await client.get(_url(tree["root"]), headers=auth_headers(reader))).json()[
+        "by_provider"
+    ]
+    assert [e for e in entries if e["parent"] is None] == [
+        {"parent": None, "provider": None, "actual": 11, "invoiced": 0},
+        {"parent": None, "provider": {"status": "UNAVAILABLE"}, "actual": 7, "invoiced": 0},
+    ]
+
+
+async def test_capex_and_opex_match_any_case_and_other_categories_are_left_out(client, db, tree):
+    kid = tree["kid"]
+    for category, actual, number in (
+        ("CapEx", 3, "INV-C"),
+        ("OPEX", 4, "INV-O"),
+        ("other", 700, "X"),
+    ):
+        line = await create_cost_line(db, initiative_id=kid.id, category=category, actual=actual)
+        await _invoice(db, kid, line, 5 if actual < 10 else 900, number)
+
+    body = (await client.get(_url(tree["root"]), headers=tree["admin"])).json()
+    assert body["total_invoiced"] == 60
+    assert [e for e in body["by_provider"] if e["parent"] is None] == [
+        {"parent": None, "provider": None, "actual": 7, "invoiced": 10}
+    ]
+
+
+async def test_two_child_providers_of_one_parent_are_two_entries(client, db, tree):
+    other = await create_card(
+        db, card_type="Provider", name="Other Child", parent_id=tree["parent"].id
+    )
+    base = f"/api/v1/ppm/initiatives/{tree['kid'].id}"
+    budget = await _line(
+        client,
+        tree["admin"],
+        base,
+        "budgets",
+        {
+            "fiscal_year": 2026,
+            "category": "opex",
+            "amount": 5,
+            "field_values": {"origin": str(tree["parent"].id)},
+        },
+    )
+    cost = await _line(
+        client,
+        tree["admin"],
+        base,
+        "costs",
+        {
+            "budget_line_id": budget["id"],
+            "description": "Other",
+            "category": "opex",
+            "actual": 40,
+            "provider_child_id": str(other.id),
+        },
+    )
+    await _line(
+        client,
+        tree["admin"],
+        base,
+        "invoices",
+        {
+            "cost_item_id": cost["id"],
+            "invoice_date": "2026-11-23",
+            "invoice_id": "INV-3",
+            "amount": "9",
+        },
+    )
+
+    entries = (await client.get(_url(tree["root"]), headers=tree["admin"])).json()["by_provider"]
+    parent_id = str(tree["parent"].id)
+    assert [
+        (e["parent"]["id"], e["provider"]["id"], e["actual"], e["invoiced"]) for e in entries
+    ] == [
+        (parent_id, parent_id, 80, 30),
+        (parent_id, str(tree["child"].id), 50, 20),
+        (parent_id, str(other.id), 40, 9),
+    ]
+
+
+async def test_equal_cost_children_are_ordered_by_child_provider_id(client, db, tree):
+    parent = tree["parent"]
+    kids = [
+        await create_card(db, card_type="Provider", name=f"Tie {n}", parent_id=parent.id)
+        for n in (1, 2)
+    ]
+    ordered = sorted(kids, key=lambda card: str(card.id))
+    base = f"/api/v1/ppm/initiatives/{tree['kid'].id}"
+    budget = await _line(
+        client,
+        tree["admin"],
+        base,
+        "budgets",
+        {
+            "fiscal_year": 2026,
+            "category": "opex",
+            "amount": 5,
+            "field_values": {"origin": str(parent.id)},
+        },
+    )
+    for cost_id, child in zip((1, 2), reversed(ordered), strict=True):
+        db.add(
+            PpmCostLine(
+                id=uuid.UUID(int=cost_id),
+                initiative_id=tree["kid"].id,
+                budget_line_id=uuid.UUID(budget["id"]),
+                provider_child_id=child.id,
+                description="Tie",
+                category="opex",
+                actual=200,
+            )
+        )
+    await db.flush()
+
+    entries = (await client.get(_url(tree["root"]), headers=tree["admin"])).json()["by_provider"]
+    assert [e["provider"]["id"] for e in entries[:2]] == [str(card.id) for card in ordered]
