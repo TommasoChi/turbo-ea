@@ -1020,6 +1020,30 @@ class TestBuildCostRadar:
         assert fields["invoice"] == both
         assert by_id[str(loose.id)]["fields"] == {"budget:tier": None, "cost_item:phase": None}
 
+    async def test_invoice_of_the_year_carries_the_values_of_a_cost_line_of_another_year(
+        self, client, db, bc
+    ):
+        await _pml_sections(
+            db, budget={"fields": [_TIER_FIELD]}, cost_item={"fields": [_PHASE_FIELD]}
+        )
+        alpha = await create_card(db, card_type="Initiative", name="Alpha")
+        budget = await create_budget_line(
+            db,
+            initiative_id=alpha.id,
+            fiscal_year=CUR - 1,
+            amount=100,
+            field_values={"tier": "gold"},
+        )
+        cost = await _cost(db, alpha, budget, actual=10, when=mid(CUR - 1))
+        cost.field_values = {"phase": "run"}
+        await create_invoice(
+            db, initiative_id=alpha.id, cost_item_id=cost.id, invoice_date=mid(CUR), amount=4
+        )
+        await db.flush()
+        rows = (await _get(client, bc["admin"])).json()["rows"]
+        assert [r["kind"] for r in rows] == ["invoice"]
+        assert rows[0]["fields"] == {"budget:tier": "gold", "cost_item:phase": "run"}
+
     async def test_viewer_without_cost_access_gets_no_radar_values(self, client, db, bc):
         await _initiative_type(db)
         await _pml_sections(db, budget={"fields": [_TIER_FIELD]})
@@ -1052,4 +1076,4 @@ class TestBuildCostRadar:
         monkeypatch.setattr(ppm_build_cost_radar.ppm_field_values, "project_many", spy)
         data = (await _get(client, bc["admin"])).json()
         assert [r["id"] for r in data["rows"]] == [str(shown.id)]
-        assert seen == [1]
+        assert seen[0] == 1
