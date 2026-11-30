@@ -412,3 +412,35 @@ class TestAllowlistAndLocks:
         assert any(
             "FROM calculations" in q and q.rstrip().endswith("FOR UPDATE") for q in statements
         )
+
+
+class TestMissingCalculationAndUnrestrictedRun:
+    async def test_a_well_formed_unknown_calculation_id_is_404(self, client, env):
+        resp = await client.get(f"{BASE}/{uuid.uuid4()}", headers=auth_headers(env["admin"]))
+        assert resp.status_code == 404
+        assert resp.json() == {"detail": "Calculation not found"}
+
+    async def test_a_module_mode_run_without_denies_clears_a_stale_error(self, client, db, env):
+        # A role with admin.metamodel and no inventory.view reads every card in module
+        # mode, so its Run is unrestricted and may clear last_error.
+        await create_role(
+            db,
+            key="meta_clear",
+            label="Meta clear",
+            permissions={"admin.metamodel": True},
+            is_system=False,
+        )
+        user = await create_user(db, email="metaclear@test.com", role="meta_clear")
+        await create_card(db, name="One")
+        await db.commit()
+        admin = auth_headers(env["admin"])
+        calc_id = await _active_calc(client, admin, 'IF(data.name == "One", 1 / 0, 1)')
+        await client.post(f"{BASE}/recalculate/Application", headers=admin)
+        url = f"{BASE}/{calc_id}"
+        assert (await client.get(url, headers=admin)).json()["last_error"] == "Division by zero"
+
+        fixed = await client.patch(url, json={"formula": "1"}, headers=admin)
+        assert fixed.status_code == 200, fixed.text
+        await client.post(f"{BASE}/recalculate/Application", headers=auth_headers(user))
+
+        assert (await client.get(url, headers=admin)).json()["last_error"] is None

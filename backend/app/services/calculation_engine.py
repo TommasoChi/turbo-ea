@@ -593,7 +593,7 @@ def _unstorable(value: Any) -> InvalidExpression | None:
             if len(item) > _MAX_RESULT_STR_LEN or "\x00" in item:
                 return cannot
             try:
-                item.encode("utf-8")
+                item.encode("utf-8")  # pragma: no mutate, codec names are case-insensitive
             except UnicodeEncodeError:
                 return cannot
         elif isinstance(item, (list, tuple)):

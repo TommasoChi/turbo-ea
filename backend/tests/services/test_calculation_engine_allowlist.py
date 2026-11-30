@@ -183,3 +183,16 @@ class TestBoundedMultAndShift:
             _evaluate_formula("2 ** 600 * 2 ** 600", {}, **kwargs)
         with pytest.raises(NumberTooHigh):
             _evaluate_formula("1 << 1024", {}, **kwargs)
+
+
+class TestUnstorableWalk:
+    def test_a_blank_before_a_bad_value_does_not_end_the_walk(self):
+        # The walk pops from the end, so None is visited before the huge int.
+        err = _unstorable([2**1024, None])
+        assert isinstance(err, NumberTooHigh)
+        assert str(err) == "Result is too large to store"
+        assert isinstance(_unstorable(["a\x00", True]), InvalidExpression)
+
+    def test_a_signalling_decimal_nan_is_refused_not_raised(self):
+        # float() of an sNaN raises, so the Decimal branch must ask the Decimal itself.
+        assert str(_unstorable(Decimal("sNaN"))) == CANNOT
