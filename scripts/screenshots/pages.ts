@@ -585,6 +585,13 @@ export const DOC_PAGES: PageDef[] = [
     ],
     filenames: {
       en: "109_navigation_architecture",
+      de: "109_navigation_architektur",
+      fr: "109_navigation_architecture",
+      es: "109_navegacion_arquitectura",
+      it: "109_navigazione_architettura",
+      pt: "109_navegacao_arquitetura",
+      zh: "109_jiegou_daohang",
+      ru: "109_navigatsiya_arkhitektura",
     },
   },
   {
