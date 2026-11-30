@@ -349,3 +349,66 @@ class TestRunScopeSettlesAndModes:
         assert run.json()["cards_processed"] == 2
         assert tested.status_code == 200
         assert tested.json()["card_name"] == "One"
+
+
+class TestAllowlistAndLocks:
+    @pytest.mark.parametrize("formula", ["len", r'"a\x00b"'])
+    async def test_a_non_plain_result_is_recorded_as_an_error_not_a_500(self, client, env, formula):
+        headers = auth_headers(env["admin"])
+        calc_id = await _active_calc(client, headers, formula)
+        created = await client.post(
+            "/api/v1/cards", json={"type": "Application", "name": "A"}, headers=headers
+        )
+        assert created.status_code == 201, created.text
+        patched = await client.patch(
+            f"/api/v1/cards/{created.json()['id']}", json={"name": "B"}, headers=headers
+        )
+        assert patched.status_code == 200, patched.text
+        calc = (await client.get(f"{BASE}/{calc_id}", headers=headers)).json()
+        assert calc["last_error"] == "Result cannot be stored"
+
+    async def test_a_hidden_card_of_another_type_is_the_same_404_not_a_type_mismatch(
+        self, client, db, env, restricted
+    ):
+        await create_card_type(db, key="Secretive", label="Secretive")
+        ct = (await db.execute(select(CardType).where(CardType.key == "Secretive"))).scalar_one()
+        ct.role_permissions = {"schema_admin": {"inventory.view": False}}
+        other = await create_card(db, card_type="Secretive", name="Other Hidden")
+        await db.commit()
+        PermissionService.invalidate_type_permission_cache()
+        calc_id = await _make_calc(client, auth_headers(env["admin"]), "1")
+        headers = auth_headers(restricted["user"])
+        url = f"{BASE}/{calc_id}/test"
+
+        hidden = await client.post(url, json={"card_id": str(other.id)}, headers=headers)
+        missing = await client.post(url, json={"card_id": str(uuid.uuid4())}, headers=headers)
+        visible_other = await client.post(
+            url, json={"card_id": str(other.id)}, headers=auth_headers(env["admin"])
+        )
+
+        assert hidden.status_code == 404
+        assert hidden.json() == missing.json() == {"detail": "Card not found"}
+        assert visible_other.status_code == 400
+
+    async def test_the_error_snapshot_locks_the_calculation_rows(self, db, env, restricted):
+        from sqlalchemy import event as sa_event
+
+        from app.services.calculation_engine import RunTally
+        from app.services.card_read_scope import CardReadScope
+
+        scope = await CardReadScope.load(db, restricted["user"])
+        statements: list[str] = []
+        bind = db.sync_session.get_bind()
+
+        @sa_event.listens_for(bind, "before_cursor_execute")
+        def _record(conn, cursor, statement, parameters, context, executemany):
+            statements.append(statement)
+
+        try:
+            await RunTally().keep_errors_unless_seen(db, "Application", scope)
+        finally:
+            sa_event.remove(bind, "before_cursor_execute", _record)
+
+        assert any(
+            "FROM calculations" in q and q.rstrip().endswith("FOR UPDATE") for q in statements
+        )

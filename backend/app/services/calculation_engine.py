@@ -559,28 +559,103 @@ class UnstorableResult(InvalidExpression):
     """A result the card store cannot hold; the message quotes no card data."""
 
 
+_MAX_RESULT_NODES = 10_000
+_MAX_RESULT_STR_LEN = (
+    50_000  # the cap on a stored attribute, `_MAX_DICT_STR_LEN` in schemas/card.py
+)
+_KEY_TYPES = (str, int, float, bool, type(None))
+
+
 def _unstorable(value: Any) -> InvalidExpression | None:
     """Why a result cannot be stored or serialised (JSON, JSONB), or None.
 
-    An int past float range (and the 4300-digit str limit), a non-finite number
-    and a set are refused, at any depth in a list, tuple or dict (keys too).
+    An allowlist: None, bool, int, finite float or Decimal, a str the database
+    accepts, and lists, tuples and dicts of those (str / number / bool / None
+    keys). Anything else (a function, bytes, complex, a set, a view) is refused,
+    and so is a result with more than ``_MAX_RESULT_NODES`` values, counted as
+    the walk queues them so a huge nested list is never walked.
     """
-    if isinstance(value, int):
-        if value.bit_length() > _MAX_RESULT_BITS:
-            return NumberTooHigh("Result is too large to store")
-        return None
-    if isinstance(value, (float, Decimal)):
-        finite = value.is_finite() if isinstance(value, Decimal) else math.isfinite(value)
-        return None if finite else UnstorableResult("Result cannot be stored")
-    if isinstance(value, (set, frozenset)):
-        return UnstorableResult("Result cannot be stored")
-    if isinstance(value, (list, tuple)):
-        items: Any = value
-    elif isinstance(value, dict):
-        items = [*value.keys(), *value.values()]
-    else:
-        return None
-    return next((err for err in map(_unstorable, items) if err), None)
+    cannot = UnstorableResult("Result cannot be stored")
+    pending = [value]
+    queued = 1
+    while pending:
+        item = pending.pop()
+        if item is None or isinstance(item, bool):
+            continue
+        if isinstance(item, int):
+            if item.bit_length() > _MAX_RESULT_BITS:
+                return NumberTooHigh("Result is too large to store")
+        elif isinstance(item, (float, Decimal)):
+            finite = item.is_finite() if isinstance(item, Decimal) else math.isfinite(item)
+            if not finite:
+                return cannot
+        elif isinstance(item, str):
+            if len(item) > _MAX_RESULT_STR_LEN or "\x00" in item:
+                return cannot
+            try:
+                item.encode("utf-8")
+            except UnicodeEncodeError:
+                return cannot
+        elif isinstance(item, (list, tuple)):
+            queued += len(item)
+            pending.extend(item)
+        elif isinstance(item, dict):
+            if not all(isinstance(key, _KEY_TYPES) for key in item):
+                return cannot
+            queued += 2 * len(item)
+            pending.extend(item.keys())
+            pending.extend(item.values())
+        else:
+            return cannot
+        if queued > _MAX_RESULT_NODES:
+            return cannot
+    return None
+
+
+def _too_large() -> NumberTooHigh:
+    return NumberTooHigh("Result is too large to store")
+
+
+def _bounded_mult(mult_op: Any) -> Any:
+    """Refuse an int product, or a repeated list, that cannot fit before computing it."""
+
+    def bounded(left: Any, right: Any) -> Any:
+        if isinstance(left, (list, tuple)) and isinstance(right, int):
+            sequence, count = left, right
+        elif isinstance(right, (list, tuple)) and isinstance(left, int):
+            sequence, count = right, left
+        else:
+            sequence = count = None
+        # A repeated list is walked by simpleeval itself before our check can run.
+        if sequence is not None and len(sequence) * count >= _MAX_RESULT_NODES:
+            raise _too_large()
+        if (
+            isinstance(left, int)
+            and isinstance(right, int)
+            and left
+            and right
+            and left.bit_length() + right.bit_length() - 1 > _MAX_RESULT_BITS
+        ):
+            raise _too_large()
+        return mult_op(left, right)
+
+    return bounded
+
+
+def _bounded_lshift(shift_op: Any) -> Any:
+    """Refuse an int shift that cannot fit before computing it."""
+
+    def bounded(value: Any, count: Any) -> Any:
+        if (
+            isinstance(value, int)
+            and isinstance(count, int)
+            and value
+            and value.bit_length() + count > _MAX_RESULT_BITS
+        ):
+            raise _too_large()
+        return shift_op(value, count)
+
+    return bounded
 
 
 def _bounded_pow(pow_op: Any) -> Any:
@@ -592,7 +667,7 @@ def _bounded_pow(pow_op: Any) -> Any:
             and isinstance(exponent, int)
             and max(abs(base).bit_length() - 1, 0) * exponent > _MAX_RESULT_BITS
         ):
-            raise NumberTooHigh("Result is too large to store")
+            raise _too_large()
         return pow_op(base, exponent)
 
     return bounded
@@ -630,7 +705,12 @@ def _evaluate_formula(
         raise ValueError("Empty formula")
 
     operators = NULL_SAFE_OPERATORS if blanks_as_zero else DEFAULT_OPERATORS
-    operators = {**operators, ast.Pow: _bounded_pow(operators[ast.Pow])}
+    operators = {
+        **operators,
+        ast.Pow: _bounded_pow(operators[ast.Pow]),
+        ast.Mult: _bounded_mult(operators[ast.Mult]),
+        ast.LShift: _bounded_lshift(operators[ast.LShift]),
+    }
     functions = SAFE_FUNCTIONS
     if decimal_numbers:
         divide = operators[ast.Div]
@@ -1038,9 +1118,9 @@ class RunTally:
         if scope.is_unrestricted(mode="module"):
             return
         rows = await db.execute(
-            select(Calculation.id, Calculation.last_error).where(
-                Calculation.target_type_key == target_type_key
-            )
+            select(Calculation.id, Calculation.last_error)
+            .where(Calculation.target_type_key == target_type_key)
+            .with_for_update()
         )
         self._prior = {str(row.id): row.last_error for row in rows}
 
