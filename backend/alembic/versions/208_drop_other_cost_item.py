@@ -35,7 +35,7 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     absent = ~sa.exists().where(item_types.c.key == KEY)
-    next_order = sa.select(
+    other_row = sa.select(
         sa.func.gen_random_uuid(),
         sa.literal(KEY),
         sa.literal(LABEL),
@@ -44,6 +44,6 @@ def downgrade() -> None:
     ).where(absent)
     op.execute(
         sa.insert(item_types).from_select(
-            ["id", "key", "label", "sort_order", "archived"], next_order
+            ["id", "key", "label", "sort_order", "archived"], other_row
         )
     )

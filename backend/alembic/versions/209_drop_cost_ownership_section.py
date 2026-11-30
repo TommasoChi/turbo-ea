@@ -86,7 +86,7 @@ def upgrade() -> None:
         sa.text("SELECT fields_schema, section_config FROM card_types WHERE key = 'Application'")
     ).fetchone()
     if row is not None and row[0]:
-        schema, config = list(row[0]), dict(row[1] or {})
+        schema, config = row[0], row[1] or {}
         new_schema = clean_schema(schema)
         if new_schema != schema:
             new_config = clean_config(_names(schema), _names(new_schema), config)
