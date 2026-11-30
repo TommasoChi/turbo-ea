@@ -1009,10 +1009,7 @@ describe("fill-when-empty rules", () => {
     const { user } = await renderPage();
     await user.click(within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }));
     const alert = await screen.findByRole("alert");
-    await user.click(within(alert).getByRole("button", { name: "View details" }));
-    expect(
-      within(screen.getByRole("dialog")).getByText("1 card filled by fill-when-empty rules"),
-    ).toBeInTheDocument();
+    expect(within(alert).getByText("1 card filled by fill-when-empty rules")).toBeInTheDocument();
   });
 
   it("the run report shows the filled count only when it is above zero", async () => {
@@ -1020,10 +1017,22 @@ describe("fill-when-empty rules", () => {
     const { user } = await renderPage();
     await user.click(within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }));
     const alert = await screen.findByRole("alert");
-    await user.click(within(alert).getByRole("button", { name: "View details" }));
-    expect(
-      within(screen.getByRole("dialog")).getByText("2 cards filled by fill-when-empty rules"),
-    ).toBeInTheDocument();
+    expect(within(alert).getByText("2 cards filled by fill-when-empty rules")).toBeInTheDocument();
+  });
+
+  it("shows the filled count in the run result when only fill rules ran", async () => {
+    mockApi.on("post", "/calculations/recalculate/Application", {
+      cards_processed: 4,
+      calculations_succeeded: 0,
+      calculations_failed: 0,
+      cards_filled: 1,
+      calculations: [],
+    });
+    const { user } = await renderPage();
+    await user.click(within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }));
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText("1 card filled by fill-when-empty rules")).toBeInTheDocument();
+    expect(within(alert).queryByRole("button", { name: "View details" })).not.toBeInTheDocument();
   });
 
   it("the run report omits the filled line at zero", async () => {
@@ -1031,8 +1040,7 @@ describe("fill-when-empty rules", () => {
     const { user } = await renderPage();
     await user.click(within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }));
     const alert = await screen.findByRole("alert");
-    await user.click(within(alert).getByRole("button", { name: "View details" }));
-    expect(within(screen.getByRole("dialog")).queryByText(/filled by fill-when-empty/)).not.toBeInTheDocument();
+    expect(within(alert).queryByText(/filled by fill-when-empty/)).not.toBeInTheDocument();
   });
 
   it("TODAY and YEAR are in the reference, the autocomplete and highlighted as functions", async () => {
