@@ -112,6 +112,7 @@ class PpmCostLineCreate(BaseModel):
     category: Literal["capex", "opex"]
     planned: float = 0
     actual: float = 0
+    erp: float = 0
     date: date_type | None = None
 
 
@@ -125,9 +126,10 @@ class PpmCostLineUpdate(BaseModel):
     category: Literal["capex", "opex"] | None = None
     planned: float | None = None
     actual: float | None = None
+    erp: float | None = None
     date: date_type | None = None
 
-    @field_validator("description", "category", "planned", "actual")
+    @field_validator("description", "category", "planned", "actual", "erp")
     @classmethod
     def _required_fields_cannot_be_null(cls, value: Any) -> Any:
         if value is None:
@@ -150,6 +152,7 @@ class PpmCostLineOut(BaseModel):
     # Amounts are omitted (not zeroed) for a reader without cost access.
     planned: float | None = None
     actual: float | None = None
+    erp: float | None = None
     date: date_type | None = None
     created_at: datetime
     updated_at: datetime
@@ -285,6 +288,7 @@ class PpmFinancialCostOut(BaseModel):
     category: str
     planned: str | None = None
     actual: str | None = None
+    erp: str | None = None
     date: date_type | None
     total_invoiced: str | None = None
     remaining_to_invoice: str | None = None
@@ -663,7 +667,7 @@ class PpmGroupOption(BaseModel):
 
 # --- Build cost report ---
 
-BuildCostKind = Literal["budget", "cost", "invoice"]
+BuildCostKind = Literal["budget", "cost", "erp"]
 
 
 class PpmBuildCostRow(BaseModel):

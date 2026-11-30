@@ -163,7 +163,7 @@ async def build_cost(
     page: int = Query(1, ge=1, le=MAX_PAGE),
     page_size: int = Query(2000, ge=1, le=10000),
 ):
-    """One row per budget line, cost line and invoice of a fiscal year, for the initiatives
+    """One row per budget line, cost line and ERP value of a fiscal year, for the initiatives
     whose costs the caller may see; the Provider filter narrows the lines, not only the cards."""
     await PermissionService.require_permission(db, user, "ppm.view")
     read_scope = await CardReadScope.load(db, user, include_subtype_denials=True)

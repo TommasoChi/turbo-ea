@@ -16,7 +16,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.card import Card
 from app.models.card_type import CardType
 from app.models.ppm_cost_line import PpmBudgetLine, PpmCostLine
-from app.models.ppm_invoice import PpmInvoice
 from app.models.relation_type import RelationType
 from app.models.user import User
 from app.schemas.ppm import (
@@ -46,6 +45,7 @@ from app.services.ppm_portfolio_service import (
 )
 from app.services.ppm_providers import project_providers
 
+ERP_ROW_PREFIX = "erp-"
 PROVIDER_TYPE = "Provider"
 ORGANIZATION_TYPE = "Organization"
 
@@ -104,7 +104,7 @@ def offered_attribute_filters(
 def row_fiscal_year(
     kind: BuildCostKind, *, fiscal_year: int | None, when: date | None, start_month: int
 ) -> int | None:
-    """A budget row carries its year; a dated cost or invoice row follows the start month."""
+    """A budget row carries its year; a dated cost or ERP row follows the start month."""
     if kind == "budget":
         return fiscal_year
     return fiscal_year_for(when, start_month)
@@ -130,7 +130,7 @@ def line_kept(
     effective_provider: str | None,
     picks: set[str],
 ) -> bool:
-    """Provider narrowing on visible provider ids; an invoice is judged as its cost line."""
+    """Provider narrowing on visible provider ids; an ERP row is judged as its cost line."""
     if not picks:
         return True
     if kind == "budget":
@@ -207,7 +207,6 @@ class Aggregate:
 def aggregate(
     budgets: list[PpmBudgetLine],
     costs: list[PpmCostLine],
-    invoices: list[PpmInvoice],
     *,
     budget_view: dict[uuid.UUID, dict[str, Any]],
     cost_view: dict[uuid.UUID, dict[str, Any]],
@@ -226,7 +225,7 @@ def aggregate(
 
     def add(
         kind: BuildCostKind,
-        line: PpmBudgetLine | PpmCostLine | PpmInvoice,
+        line: PpmBudgetLine | PpmCostLine,
         category: str,
         amount: float,
         when: date | None,
@@ -234,6 +233,7 @@ def aggregate(
         parent: dict[str, Any] | None,
         effective: dict[str, Any] | None,
         fields: dict[str, str | None],
+        row_id: str | None = None,
     ) -> None:
         if year is not None:
             out.line_years.add(year)
@@ -243,7 +243,7 @@ def aggregate(
         provider_id, provider_name = _visible(effective)
         out.rows.append(
             PpmBuildCostRow(
-                id=str(line.id),
+                id=row_id or str(line.id),
                 kind=kind,
                 initiative_id=str(line.initiative_id),
                 category=category,
@@ -280,7 +280,6 @@ def aggregate(
             line_fields.get(budget.id, {}),
         )
 
-    kept_costs: dict[uuid.UUID, tuple[PpmCostLine, dict[str, Any] | None]] = {}
     for cost in costs:
         out.with_lines.add(cost.initiative_id)
         budget_shown = budget_view.get(cost.budget_line_id) if cost.budget_line_id else None
@@ -288,7 +287,6 @@ def aggregate(
         effective = cost_view[cost.id]["provider"]
         if not line_kept("cost", _visible(parent)[0], _visible(effective)[0], picks):
             continue
-        kept_costs[cost.id] = (cost, parent)
         out.lifetime_cost[cost.initiative_id] += _money(cost.actual)
         if cost.date is None:
             out.undated[cost.initiative_id] += _money(cost.actual)
@@ -304,33 +302,25 @@ def aggregate(
             effective,
             line_fields.get(cost.id, {}),
         )
-
-    for invoice in invoices:
-        found = kept_costs.get(invoice.cost_item_id)
-        if found is None:
-            continue
-        cost, parent = found
-        year = row_fiscal_year(
-            "invoice", fiscal_year=None, when=invoice.invoice_date, start_month=start_month
-        )
-        add(
-            "invoice",
-            invoice,
-            cost.category,
-            float(invoice.amount),
-            invoice.invoice_date,
-            year,
-            parent,
-            cost_view[cost.id]["provider"],
-            line_fields.get(cost.id, {}),
-        )
+        if cost.erp:
+            add(
+                "erp",
+                cost,
+                cost.category,
+                float(cost.erp),
+                cost.date,
+                year,
+                parent,
+                effective,
+                line_fields.get(cost.id, {}),
+                row_id=f"{ERP_ROW_PREFIX}{cost.id}",
+            )
     return out
 
 
 def radar_lines(
     budgets: list[PpmBudgetLine],
     costs: list[PpmCostLine],
-    invoices: list[PpmInvoice],
     *,
     fiscal_year: int,
     current: int,
@@ -338,17 +328,19 @@ def radar_lines(
 ) -> tuple[list[PpmBudgetLine], list[PpmCostLine]]:
     """The lines whose radar values can reach a row of ``fiscal_year``.
 
-    An invoice row reads its cost line's values whatever year that line is in, and a cost line
-    reads its budget line's. The Provider narrowing is ignored: a superset only costs a little.
+    A cost line reads its budget line's values whatever year that line is in. The Provider
+    narrowing is ignored: a superset only costs a little.
     """
-
-    def year_of(when: date | None) -> int | None:
-        return row_fiscal_year("cost", fiscal_year=None, when=when, start_month=start_month)
-
-    invoiced = {i.cost_item_id for i in invoices if year_of(i.invoice_date) == fiscal_year}
     forecast = fiscal_year == current + 1
     kept_costs = (
-        [] if forecast else [c for c in costs if year_of(c.date) == fiscal_year or c.id in invoiced]
+        []
+        if forecast
+        else [
+            c
+            for c in costs
+            if row_fiscal_year("cost", fiscal_year=None, when=c.date, start_month=start_month)
+            == fiscal_year
+        ]
     )
     parents = {c.budget_line_id for c in kept_costs if c.budget_line_id}
     kept_budgets = [b for b in budgets if b.fiscal_year == fiscal_year or b.id in parents]
@@ -378,16 +370,12 @@ async def build_cost_report(
     ids = list(by_id)
     budgets: list[PpmBudgetLine] = []
     costs: list[PpmCostLine] = []
-    invoices: list[PpmInvoice] = []
     if ids:
         budgets = list(
             await db.scalars(select(PpmBudgetLine).where(PpmBudgetLine.initiative_id.in_(ids)))
         )
         costs = list(
             await db.scalars(select(PpmCostLine).where(PpmCostLine.initiative_id.in_(ids)))
-        )
-        invoices = list(
-            await db.scalars(select(PpmInvoice).where(PpmInvoice.initiative_id.in_(ids)))
         )
     budget_view: dict[uuid.UUID, dict[str, Any]] = {}
     cost_view = await project_providers(
@@ -396,7 +384,6 @@ async def build_cost_report(
     radar_budgets, radar_costs = radar_lines(
         budgets,
         costs,
-        invoices,
         fiscal_year=fiscal_year,
         current=current,
         start_month=start_month,
@@ -418,7 +405,6 @@ async def build_cost_report(
     agg = aggregate(
         budgets,
         costs,
-        invoices,
         budget_view=budget_view,
         cost_view=cost_view,
         picks=picks,

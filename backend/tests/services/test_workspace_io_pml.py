@@ -626,3 +626,42 @@ async def test_archived_invoice_reference_round_trips_with_historical_marker(db)
     assert result.created == 1, result.errors
     restored = await db.get(PpmInvoice, uuid.UUID(rows[0]["id"]))
     assert restored.field_values["client"] == str(target_organization.id)
+
+
+async def test_cost_line_erp_exports_and_imports_and_a_legacy_row_reads_zero(db):
+    from app.services.workspace_io.entities import export_entity_section
+    from app.services.workspace_io.remap import rewrite_pml_row
+
+    initiative = await create_card(db, card_type="Initiative", name="Initiative")
+    cost = PpmCostLine(
+        id=uuid.uuid4(),
+        initiative_id=initiative.id,
+        budget_line_id=None,
+        description="Cost",
+        category="opex",
+        actual=1,
+        planned=2,
+        erp=12.5,
+        field_values={},
+    )
+    db.add(cost)
+    await db.flush()
+    section = EntitySection(
+        "PpmCostLines", PpmCostLine, card_fk_columns=("initiative_id",), rewrite=rewrite_pml_row
+    )
+    header, rows = await export_entity_section(db, section, {}, {}, {})
+    assert "erp" in header
+    exported = next(r for r in rows if r["id"] == str(cost.id))
+    assert exported["erp"] == 12.5
+
+    source = uuid.uuid4()
+    row = {**exported, "id": str(uuid.uuid4()), "initiative_id__id": str(source)}
+    result, _ = await _apply(db, section, row, source, initiative)
+    assert result.created == 1, result.errors
+    assert (await db.get(PpmCostLine, uuid.UUID(row["id"]))).erp == 12.5
+
+    legacy = {k: v for k, v in row.items() if k != "erp"}
+    legacy["id"] = str(uuid.uuid4())
+    result, _ = await _apply(db, section, legacy, source, initiative)
+    assert result.created == 1, result.errors
+    assert (await db.get(PpmCostLine, uuid.UUID(legacy["id"]))).erp == 0

@@ -67,7 +67,7 @@ from app.services.hierarchy import HIERARCHY_LEVEL_KEY
 from app.services.relation_orientation import orient_endpoints
 
 # Fields that PPM budget/cost lines manage — calculations must not overwrite these.
-_PPM_MANAGED_FIELDS = {"costBudget", "costActual"}
+_PPM_MANAGED_FIELDS = {"costBudget", "costActual", "costErp"}
 
 _ALLOWED_URL_SCHEMES = ("http://", "https://", "mailto:")
 
@@ -116,6 +116,7 @@ async def _get_ppm_exclusions(db: AsyncSession, card: Card) -> set[str]:
         excluded.add("costBudget")
     if has_costs:
         excluded.add("costActual")
+        excluded.add("costErp")
     return excluded
 
 

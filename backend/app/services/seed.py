@@ -2067,6 +2067,12 @@ TYPES = [
                         },
                     },
                     {
+                        "key": "costErp",
+                        "label": "Cost ERP",
+                        "type": "cost",
+                        "weight": 0,
+                    },
+                    {
                         "key": "startDate",
                         "label": "Start Date",
                         "type": "date",

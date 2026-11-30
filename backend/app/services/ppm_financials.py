@@ -168,6 +168,7 @@ async def card_comparison(db: AsyncSession, card: Card, user: User) -> dict:
     amounts = [Decimal(str(row.amount)) for row in budget_rows]
     amounts.extend(Decimal(str(row.actual)) for row in cost_rows)
     amounts.extend(Decimal(str(row.planned)) for row in cost_rows)
+    amounts.extend(Decimal(str(row.erp)) for row in cost_rows)
     with localcontext() as context:
         context.prec = _sum_precision(amounts)
         comparison = {}
@@ -239,6 +240,7 @@ async def load_financials(db: AsyncSession, card: Card, user: User) -> tuple[dic
     amounts = [Decimal(str(budget.amount)) for budget in budgets]
     amounts.extend(Decimal(str(cost.actual)) for cost in costs)
     amounts.extend(Decimal(str(cost.planned)) for cost in costs)
+    amounts.extend(Decimal(str(cost.erp)) for cost in costs)
     amounts.extend(invoice.amount for invoice in invoices)
     with localcontext() as context:
         context.prec = _sum_precision(amounts)
@@ -276,6 +278,7 @@ async def load_financials(db: AsyncSession, card: Card, user: User) -> tuple[dic
                 row.update(
                     planned=str(cost.planned),
                     actual=str(amount),
+                    erp=str(cost.erp),
                     total_invoiced=str(invoiced[cost.id]),
                     remaining_to_invoice=str(amount - invoiced[cost.id]),
                 )

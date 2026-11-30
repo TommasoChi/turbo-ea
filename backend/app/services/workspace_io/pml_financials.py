@@ -100,6 +100,8 @@ async def validate_financial_row(
             "PpmCostLines": PpmCostLineCreate,
             "PpmInvoices": PpmInvoiceCreate,
         }[sheet]
+        if sheet == "PpmCostLines" and values.get("erp") is None:
+            values["erp"] = 0  # a bundle written before the ERP column
         payload = {key: value for key, value in values.items() if key in model.model_fields}
         if sheet == "PpmCostLines" and payload.get("budget_line_id") is None:
             import uuid

@@ -10,7 +10,6 @@ import pytest
 from app.core.permissions import VIEWER_PERMISSIONS
 from app.models.card_type import CardType
 from app.models.ppm_cost_line import PpmBudgetLine, PpmCostLine
-from app.models.ppm_invoice import PpmInvoice
 from app.schemas.ppm_fields import PmlSectionConfig
 from app.services import ppm_build_cost_radar
 from app.services.permission_service import PermissionService
@@ -27,7 +26,6 @@ from tests.conftest import (
     create_card,
     create_card_type,
     create_cost_line,
-    create_invoice,
     create_role,
     create_user,
 )
@@ -214,18 +212,12 @@ async def _lines(db, *, budget_values=None, cost_values=None, with_budget=True):
         initiative_id=initiative.id,
         budget_line_id=budget.id if with_budget else None,
         actual=10,
+        erp=4,
         date=date(2026, 3, 1),
     )
     cost.field_values = cost_values or {}
-    invoice = await create_invoice(
-        db,
-        initiative_id=initiative.id,
-        cost_item_id=cost.id,
-        invoice_date=date(2026, 3, 2),
-        amount=4,
-    )
     await db.flush()
-    return initiative, budget, cost, invoice
+    return initiative, budget, cost
 
 
 async def _fields(db, user, initiative, budget, cost, budget_cfg, cost_cfg):
@@ -249,13 +241,13 @@ async def _fields(db, user, initiative, budget, cost, budget_cfg, cost_cfg):
     )
 
 
-async def test_cost_inherits_budget_values_and_invoice_inherits_both(db):
+async def test_cost_inherits_budget_values_and_erp_inherits_both(db):
     await create_role(db, key="admin", permissions={"*": True})
     await create_card_type(db, key="Initiative", label="Initiative")
     user = await create_user(db, role="admin")
     budget_cfg = _cfg(TIER, _text_calc("echo"))
     cost_cfg = _cfg({**TIER, "key": "phase", "options": [{"id": "run", "label": "Run"}]})
-    initiative, budget, cost, invoice = await _lines(
+    initiative, budget, cost = await _lines(
         db, budget_values={"tier": "gold"}, cost_values={"phase": "run"}
     )
     fields, budget_view, cost_view = await _fields(
@@ -270,7 +262,6 @@ async def test_cost_inherits_budget_values_and_invoice_inherits_both(db):
     rows = aggregate(
         [budget],
         [cost],
-        [invoice],
         budget_view=budget_view,
         cost_view=cost_view,
         picks=set(),
@@ -282,16 +273,14 @@ async def test_cost_inherits_budget_values_and_invoice_inherits_both(db):
     by_kind = {r.kind: r.fields for r in rows}
     assert by_kind["budget"] == fields[budget.id]
     assert by_kind["cost"] == fields[cost.id]
-    assert by_kind["invoice"] == fields[cost.id]
+    assert by_kind["erp"] == fields[cost.id]
 
 
 async def test_cost_without_budget_line_reads_unspecified_budget_values(db):
     await create_role(db, key="admin", permissions={"*": True})
     await create_card_type(db, key="Initiative", label="Initiative")
     user = await create_user(db, role="admin")
-    initiative, budget, cost, _ = await _lines(
-        db, budget_values={"tier": "gold"}, with_budget=False
-    )
+    initiative, budget, cost = await _lines(db, budget_values={"tier": "gold"}, with_budget=False)
     fields, _, _ = await _fields(db, user, initiative, budget, cost, _cfg(TIER), _cfg())
     assert fields[cost.id] == {"budget:tier": None}
 
@@ -330,7 +319,7 @@ async def test_unavailable_calculation_reads_none(db):
             },
         },
     )
-    initiative, budget, cost, _ = await _lines(db, budget_values={"org": str(org.id)})
+    initiative, budget, cost = await _lines(db, budget_values={"org": str(org.id)})
     seen_by_admin, _, _ = await _fields(db, admin, initiative, budget, cost, cfg, _cfg())
     seen_by_scoped, _, _ = await _fields(db, scoped, initiative, budget, cost, cfg, _cfg())
     assert seen_by_admin[budget.id] == {"budget:verdict": "yes"}
@@ -350,7 +339,7 @@ async def test_cost_calculation_sees_budget_initiative_and_effective_provider(db
         _text_calc("vendor", inputs={"x": "provider.effective"}),
         provider_source={"budget_field_key": "origin"},
     )
-    initiative, budget, cost, _ = await _lines(db, budget_values={"origin": str(provider.id)})
+    initiative, budget, cost = await _lines(db, budget_values={"origin": str(provider.id)})
     fields, _, _ = await _fields(db, user, initiative, budget, cost, _cfg(), cost_cfg)
     assert fields[cost.id] == {
         "cost_item:cat": "capex",
@@ -369,23 +358,17 @@ def test_radar_lines_keep_only_what_can_feed_a_row_of_the_year():
     parent_other_year, in_year, other_year = budget(2024), budget(2026), budget(2025)
     c_in = cost(date(2026, 3, 1), parent_other_year.id)
     c_out = cost(date(2025, 3, 1), other_year.id)
-    c_invoiced = cost(date(2025, 4, 1))
-    invoices = [
-        PpmInvoice(id=uuid.uuid4(), cost_item_id=c_invoiced.id, invoice_date=date(2026, 5, 1)),
-        PpmInvoice(id=uuid.uuid4(), cost_item_id=c_out.id, invoice_date=date(2025, 5, 1)),
-    ]
     budgets, costs = radar_lines(
         [parent_other_year, in_year, other_year],
-        [c_in, c_out, c_invoiced],
-        invoices,
+        [c_in, c_out],
         fiscal_year=2026,
         current=2026,
         start_month=1,
     )
-    assert {c.id for c in costs} == {c_in.id, c_invoiced.id}
+    assert {c.id for c in costs} == {c_in.id}
     assert {b.id for b in budgets} == {parent_other_year.id, in_year.id}
     forecast_budgets, forecast_costs = radar_lines(
-        [in_year, budget(2027)], [c_in], invoices, fiscal_year=2027, current=2026, start_month=1
+        [in_year, budget(2027)], [c_in], fiscal_year=2027, current=2026, start_month=1
     )
     assert len(forecast_budgets) == 1
     assert forecast_costs == []
@@ -396,7 +379,7 @@ async def test_select_only_series_read_stored_values_without_projecting(db, monk
     await create_role(db, key="admin", permissions={"*": True})
     await create_card_type(db, key="Initiative", label="Initiative")
     user = await create_user(db, role="admin")
-    initiative, budget, cost, _ = await _lines(db, budget_values={"tier": "gold"})
+    initiative, budget, cost = await _lines(db, budget_values={"tier": "gold"})
 
     async def boom(*args, **kwargs):
         raise AssertionError("project_many must not run for select-only series")
@@ -481,7 +464,7 @@ async def test_budget_and_cost_calculations_read_their_own_standard_values(db):
     user = await create_user(db, role="admin")
     budget_cfg = _cfg(_text_calc("cat", inputs={"x": "category"}))
     cost_cfg = _cfg(_text_calc("when", inputs={"x": "date"}))
-    initiative, budget, cost, _ = await _lines(db)
+    initiative, budget, cost = await _lines(db)
     fields, _, _ = await _fields(db, user, initiative, budget, cost, budget_cfg, cost_cfg)
     assert fields[budget.id] == {"budget:cat": "capex"}
     assert fields[cost.id] == {"budget:cat": "capex", "cost_item:when": "2026-03-01"}
@@ -491,7 +474,7 @@ async def test_a_section_without_series_fields_adds_no_entry_for_its_lines(db):
     await create_role(db, key="admin", permissions={"*": True})
     await create_card_type(db, key="Initiative", label="Initiative")
     user = await create_user(db, role="admin")
-    initiative, budget, cost, _ = await _lines(db, budget_values={"tier": "gold"})
+    initiative, budget, cost = await _lines(db, budget_values={"tier": "gold"})
     fields, _, _ = await _fields(db, user, initiative, budget, cost, _cfg(), _cfg())
     assert budget.id not in fields
     assert fields[cost.id] == {}
@@ -502,7 +485,7 @@ async def test_calculations_are_projected_for_the_caller_with_the_session(db, mo
     await create_role(db, key="admin", permissions={"*": True})
     await create_card_type(db, key="Initiative", label="Initiative")
     user = await create_user(db, role="admin")
-    initiative, budget, cost, _ = await _lines(db, budget_values={"tier": "gold"})
+    initiative, budget, cost = await _lines(db, budget_values={"tier": "gold"})
     seen: list[tuple] = []
     real = ppm_build_cost_radar.ppm_field_values.project_many
 
@@ -523,7 +506,7 @@ async def test_a_projection_that_loses_a_row_is_an_error(db, monkeypatch):
     await create_role(db, key="admin", permissions={"*": True})
     await create_card_type(db, key="Initiative", label="Initiative")
     user = await create_user(db, role="admin")
-    initiative, budget, cost, _ = await _lines(db, budget_values={"tier": "gold"})
+    initiative, budget, cost = await _lines(db, budget_values={"tier": "gold"})
 
     async def lossy(*args, **kwargs):
         return []
@@ -538,13 +521,7 @@ def test_radar_lines_in_the_forecast_year_keep_no_cost_line():
         return PpmCostLine(id=uuid.uuid4(), date=when, budget_line_id=None)
 
     in_forecast = cost(date(2027, 3, 1))
-    invoiced = cost(date(2026, 3, 1))
-    invoice = PpmInvoice(id=uuid.uuid4(), cost_item_id=invoiced.id, invoice_date=date(2027, 5, 1))
-    _, costs = radar_lines(
-        [], [in_forecast, invoiced], [invoice], fiscal_year=2027, current=2026, start_month=1
-    )
+    _, costs = radar_lines([], [in_forecast], fiscal_year=2027, current=2026, start_month=1)
     assert costs == []
-    _, current_costs = radar_lines(
-        [], [in_forecast, invoiced], [invoice], fiscal_year=2027, current=2027, start_month=1
-    )
-    assert {c.id for c in current_costs} == {in_forecast.id, invoiced.id}
+    _, current_costs = radar_lines([], [in_forecast], fiscal_year=2027, current=2027, start_month=1)
+    assert {c.id for c in current_costs} == {in_forecast.id}
