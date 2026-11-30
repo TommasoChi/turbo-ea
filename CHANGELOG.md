@@ -5,6 +5,12 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.225.0] - 2026-11-30
+
+### Changed
+
+- Group navigation into Reports, Architecture, Project Management and Governance, with nested architecture and cost menus and a Customer Journey page marked as under construction.
+
 ## [2.224.0] - 2026-11-30
 
 ### Added

@@ -34,7 +34,7 @@ Choose the background and text colors of the top navigation bar. The chosen styl
 
 Set the name this instance is known by. It replaces «Turbo EA» in the browser tab, on the sign-in page, and in the notification emails the instance sends.
 
-The browser tab shows the page you are on in front of it — `Inventory | Turbo EA` on the inventory, `SAP S/4HANA | Turbo EA` on a card, `GRC · Risk | Turbo EA` on a page opened at a particular tab — so a row of open tabs stays readable. The home page and the sign-in page show the title on its own.
+The browser tab shows the page you are on in front of it — `Inventory | Turbo EA` on the inventory, `SAP S/4HANA | Turbo EA` on a card, `Governance · Risk | Turbo EA` on a page opened at a particular tab — so a row of open tabs stays readable. The home page and the sign-in page show the title on its own.
 
 ### Favicon
 
@@ -222,7 +222,7 @@ The card, internal Portfolio and Initiative Report respect field visibility. The
 
 Toggle the **Governance, Risk and Compliance** module on or off. When disabled:
 
-- The **GRC** navigation item is hidden from all users
+- The **Governance** navigation item is hidden from all users
 - The `/grc` workspace (Governance principles and ADRs, Risk Register, Compliance findings) is unreachable and shows the standard "module disabled" placeholder for anyone with a direct link
 - The **Risks** and **Compliance** tabs on Card Detail are hidden, so individual cards no longer surface GRC data either
 - Risks and compliance findings remain in the database — the underlying `risks.*` and `compliance.*` permissions are unchanged, so the data is preserved and re-appears unchanged if the module is re-enabled

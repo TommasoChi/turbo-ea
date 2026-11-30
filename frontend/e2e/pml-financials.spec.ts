@@ -312,7 +312,7 @@ test("keeps the module navigation and multi-year timeline labels readable", asyn
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await gotoApp(page, "/ppm/" + demo.migrationId);
-  const moduleLink = page.getByRole("link", { name: /Project Master List/ });
+  const moduleLink = page.getByRole("button", { name: t("nav:ppm"), exact: true });
   await expect(moduleLink).toBeVisible();
   const labelFits = await moduleLink.evaluate((link) => link.scrollWidth <= link.clientWidth);
   expect(labelFits).toBe(true);

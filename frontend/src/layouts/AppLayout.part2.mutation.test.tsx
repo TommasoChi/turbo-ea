@@ -262,8 +262,9 @@ describe("AppLayout — Reports dropdown", () => {
       .map((hr) => hr.nextElementSibling?.querySelector(".MuiListItemText-root")?.textContent);
     expect(dividedFrom).toEqual(["Saved Reports", "TurboLens"]);
 
-    const selected = Array.from(menu.querySelectorAll(".Mui-selected")).map((el) => el.textContent);
-    expect(selected).toEqual(["paymentsRunning costs"]);
+    expect(within(menu).getByRole("menuitem", { name: /Cost & Licensing/ })).toHaveClass("Mui-selected");
+    await user.click(within(menu).getByRole("menuitem", { name: /Cost & Licensing/ }));
+    expect(screen.getByRole("menuitem", { name: /Running Cost/ })).toHaveClass("Mui-selected");
   });
 });
 
@@ -285,12 +286,17 @@ describe("AppLayout — mobile drawer", () => {
     ["/", ["Dashboard"]],
     ["/inventory", ["Inventory"]],
     ["/diagrams/d1", ["Diagrams"]],
-    ["/reports/cost", ["Running costs"]],
+    ["/reports/cost", ["Running Cost"]],
     ["/admin/surveys/new", ["Surveys"]],
   ])("highlights only the current page's entry at %s", async (path, expected) => {
     const user = userEvent.setup();
     renderLayout(adminUser, path);
     const drawer = await openDrawer(user);
+    if (path.startsWith("/diagrams")) await user.click(within(drawer).getByRole("button", { name: "Architecture" }));
+    if (path.startsWith("/reports/cost")) {
+      await user.click(within(drawer).getByRole("button", { name: "Reports" }));
+      await user.click(within(drawer).getByRole("button", { name: "Cost & Licensing" }));
+    }
     expect(selectedLabels(drawer)).toEqual(expected);
   });
 
@@ -322,20 +328,18 @@ describe("AppLayout — mobile drawer", () => {
     const drawer = await openDrawer(user);
 
     const reports = rowOf(within(drawer).getByText("Reports"));
-    const reportsBody = collapseOf(within(drawer).getByText("Saved Reports"));
-    const grcBody = collapseOf(within(drawer).getByText("Gov Register"));
     expect(reports).toHaveTextContent(/expand_more$/);
-    expect(reportsBody).toHaveClass("MuiCollapse-hidden");
+    expect(within(drawer).queryByText("Saved Reports")).not.toBeInTheDocument();
 
     await user.click(reports);
     expect(reports).toHaveTextContent(/expand_less$/);
-    await waitFor(() => expect(reportsBody).not.toHaveClass("MuiCollapse-hidden"));
+    expect(await within(drawer).findByText("Saved Reports")).toBeVisible();
     // Keyed by group: opening Reports leaves GRC shut.
-    expect(grcBody).toHaveClass("MuiCollapse-hidden");
+    expect(within(drawer).queryByText("Gov Register")).not.toBeInTheDocument();
 
     await user.click(reports);
     expect(reports).toHaveTextContent(/expand_more$/);
-    await waitFor(() => expect(reportsBody).toHaveClass("MuiCollapse-hidden"));
+    await waitFor(() => expect(within(drawer).queryByText("Saved Reports")).not.toBeInTheDocument());
   });
 
   it("toggles the admin section open and shut", async () => {

@@ -96,6 +96,7 @@ export const ROUTE_PERMISSIONS: RoutePermission[] = [
   // the render on the module's enabled flag. Outer check first: "you may not
   // see this at all" outranks "this is switched off".
   { path: "/bpm", permission: "bpm.view" },
+  { path: "/business-architecture/customer-journey", permission: "bpm.view" },
   { path: "/bpm/processes/:id/flow", permission: "bpm.view" },
   { path: "/value-chain", permission: "bpm.value_chain" },
   { path: "/value-chain/value-stream", permission: "bpm.value_chain" },

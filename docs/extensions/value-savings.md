@@ -150,7 +150,7 @@ report, so it can go straight into a steering-committee pack.
 ## On the Decisions grids
 
 Four columns are added to the shared decisions grid, on both **EA Delivery →
-Decisions** and **GRC → Governance → Decisions**:
+Decisions** and **Governance → Enterprise Architecture → Decisions**:
 
 | Column | Shows |
 |---|---|

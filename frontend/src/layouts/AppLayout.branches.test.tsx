@@ -10,8 +10,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, useLocation } from "react-router";
-import { createTheme } from "@mui/material/styles";
+import { MemoryRouter, useLocation, useNavigate } from "react-router";
+import { createTheme, ThemeProvider } from "@mui/material/styles";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
 vi.mock("@/hooks/useMetamodel", () => import("@/test/hooks").then((m) => m.useMetamodelModule()));
@@ -19,6 +19,7 @@ vi.mock("@/hooks/useBpmEnabled", () => import("@/test/hooks").then((m) => m.useB
 vi.mock("@/hooks/useValueChainEnabled", () => import("@/test/hooks").then((m) => m.useValueChainEnabledModule()));
 vi.mock("@/hooks/useGrcEnabled", () => import("@/test/hooks").then((m) => m.useGrcEnabledModule()));
 vi.mock("@/hooks/usePpmEnabled", () => import("@/test/hooks").then((m) => m.usePpmEnabledModule()));
+vi.mock("@/hooks/useArchimateEnabled", () => import("@/test/hooks").then((m) => m.useArchimateEnabledModule()));
 vi.mock("@/hooks/useTurboLensReady", () =>
   import("@/test/hooks").then((m) => m.useTurboLensReadyModule()),
 );
@@ -88,7 +89,7 @@ import { AuthProvider } from "@/hooks/AuthContext";
 import { mockApi } from "@/test/apiMock";
 import { emitEvent, hookState } from "@/test/hooks";
 import { setViewportWidth } from "@/test/matchMedia";
-import { registerExtension, resetExtensionHost, UI_SDK_VERSION } from "@/lib/extensionHost";
+import { registerExtension, resetExtensionHost, UI_SDK_VERSION, type ExtensionNavGroup } from "@/lib/extensionHost";
 
 type LayoutUser = Parameters<typeof AppLayout>[0]["user"];
 
@@ -117,24 +118,35 @@ const refreshUser = vi.fn(async () => {});
 
 function LocationProbe() {
   const loc = useLocation();
-  return <div data-testid="location">{loc.pathname}</div>;
+  const navigate = useNavigate();
+  return (
+    <>
+      <div data-testid="location">{loc.pathname}</div>
+      <div data-testid="location-query">{loc.pathname + loc.search}</div>
+      <button onClick={() => navigate(-1)}>History back</button>
+      <button onClick={() => navigate(1)}>History forward</button>
+    </>
+  );
 }
 
 function renderLayout(
   user: LayoutUser = adminUser,
   entry: string | { pathname: string; state?: unknown } = "/",
+  direction: "ltr" | "rtl" = "ltr",
 ) {
   return render(
-    <MemoryRouter initialEntries={[entry]}>
-      <AuthProvider
-        user={user as unknown as Parameters<typeof AuthProvider>[0]["user"]}
-        refreshUser={refreshUser}
-      >
-        <AppLayout user={user} onLogout={onLogout}>
-          <LocationProbe />
-        </AppLayout>
-      </AuthProvider>
-    </MemoryRouter>,
+    <ThemeProvider theme={createTheme({ direction })}>
+      <MemoryRouter initialEntries={[entry]}>
+        <AuthProvider
+          user={user as unknown as Parameters<typeof AuthProvider>[0]["user"]}
+          refreshUser={refreshUser}
+        >
+          <AppLayout user={user} onLogout={onLogout}>
+            <LocationProbe />
+          </AppLayout>
+        </AuthProvider>
+      </MemoryRouter>
+    </ThemeProvider>,
   );
 }
 
@@ -163,6 +175,334 @@ beforeEach(() => {
 
 afterEach(() => {
   resetExtensionHost();
+});
+
+describe("navigation hierarchy", () => {
+  beforeEach(() => {
+    hookState.archimate = { archimateEnabled: true, archimateLoaded: true };
+  });
+
+  function barLabels() {
+    return Array.from(screen.getByRole("banner").querySelectorAll("a, button"))
+      .map((element) => {
+        const copy = element.cloneNode(true) as HTMLElement;
+        copy.querySelectorAll(".material-symbols-outlined").forEach((icon) => icon.remove());
+        return copy.textContent?.trim() ?? "";
+      })
+      .filter((label) => !!label && !["Create", "Create Card"].includes(label));
+  }
+
+  function contribution(id: string, navGroup?: ExtensionNavGroup, navPlacement?: string) {
+    return {
+      id, path: `/ext/hierarchy/${id}`, label: `Extension ${id}`, icon: "star",
+      navGroup, navPlacement, component: () => null,
+    };
+  }
+
+  function install(routes: ReturnType<typeof contribution>[]) {
+    registerExtension("hierarchy", { key: "hierarchy", sdkVersion: UI_SDK_VERSION, routes });
+  }
+
+  async function openBranch(user: ReturnType<typeof userEvent.setup>, top: string, branch?: string) {
+    await user.click(screen.getByRole("button", { name: new RegExp(top) }));
+    if (branch) await user.click(await screen.findByRole("menuitem", { name: new RegExp(branch) }));
+  }
+
+  it("renders the approved top-level order without inventing a What-if extension", () => {
+    renderLayout();
+    expect(barLabels()).toEqual([
+      "Dashboard", "Inventory", "Reports", "Architecture", "Project Management", "Governance", "Todos",
+    ]);
+    expect(screen.queryByText(/What.if Analysis/i)).not.toBeInTheDocument();
+  });
+
+  it("opens Business and reaches the clickable Customer Journey leaf", async () => {
+    const user = userEvent.setup();
+    renderLayout();
+    await openBranch(user, "Architecture", "Business");
+    const journey = await screen.findByRole("menuitem", { name: /Customer Journey/ });
+    expect(journey).toHaveAttribute("href", "/business-architecture/customer-journey");
+    expect(screen.getAllByRole("menuitem").map((node) => node.getAttribute("href")).filter(Boolean)).toEqual([
+      "/value-chain", "/business-architecture/customer-journey", "/bpm", "/business-architecture/diagram",
+    ]);
+    await user.click(journey);
+    expect(pathname()).toBe("/business-architecture/customer-journey");
+    await waitFor(() => expect(screen.queryAllByRole("menuitem")).toHaveLength(0));
+  });
+
+  it("keeps all reports and puts ordered costs in one nested group", async () => {
+    const user = userEvent.setup();
+    renderLayout();
+    await openBranch(user, "Reports");
+    expect(screen.getAllByRole("menuitem").map((node) => node.getAttribute("href")).filter(Boolean)).toEqual([
+      "/reports/portfolio", "/reports/flexible-portfolio", "/reports/capability-map", "/reports/lifecycle",
+      "/reports/dependencies", "/reports/matrix", "/reports/data-quality", "/reports/saved",
+    ]);
+    await user.click(screen.getByRole("menuitem", { name: /Cost & Licensing/ }));
+    expect(screen.getAllByRole("menuitem").map((node) => node.getAttribute("href")).filter(Boolean)).toEqual([
+      "/reports/build-cost", "/reports/cost", "/reports/licensing", "/reports/eol",
+    ]);
+  });
+
+  it("prunes denied Architecture and cost leaves while retaining the authorized End of Life report", async () => {
+    const user = userEvent.setup();
+    renderLayout({ ...viewerUser, permissions: { "reports.ea_dashboard": true, "reports.portfolio": true } });
+    expect(screen.queryByRole("button", { name: /Architecture/ })).not.toBeInTheDocument();
+    await openBranch(user, "Reports");
+    expect(screen.getByRole("menuitem", { name: /Application Portfolio/ })).toHaveAttribute("href", "/reports/portfolio");
+    await user.click(screen.getByRole("menuitem", { name: /Cost & Licensing/ }));
+    expect(screen.getAllByRole("menuitem").map((node) => node.getAttribute("href"))).toEqual(["/reports/eol"]);
+  });
+
+  it("prunes module-disabled Business and Technology while keeping permitted Application leaves", async () => {
+    hookState.bpm = { bpmEnabled: false, bpmLoaded: true };
+    hookState.valueChain = { valueChainEnabled: false, valueChainRawEnabled: true, valueChainLoaded: true };
+    hookState.archimate = { archimateEnabled: false, archimateLoaded: true };
+    const user = userEvent.setup();
+    renderLayout();
+    await openBranch(user, "Architecture");
+    expect(screen.queryByRole("menuitem", { name: /Business/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /Technology/ })).not.toBeInTheDocument();
+    await user.click(screen.getByRole("menuitem", { name: /Application/ }));
+    expect(screen.getByRole("menuitem", { name: /Data Modeller/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /Data Flow/ })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /Application Diagram/ })).not.toBeInTheDocument();
+  });
+
+  it("keeps grouped legacy extension routes in their intended branches exactly once", async () => {
+    install([
+      contribution("Business", "strategy_process"), contribution("Application A", "app_data"),
+      contribution("Application B", "app_data"), contribution("Report", "reports"), contribution("Governance", "grc"),
+    ]);
+    const user = userEvent.setup();
+    renderLayout();
+    await openBranch(user, "Architecture", "Application");
+    expect(screen.getAllByRole("menuitem").map((node) => node.getAttribute("href")).filter(Boolean)).toEqual([
+      "/application-architecture/bo-relationship", "/application-architecture/data-flow",
+      "/ext/hierarchy/Application A", "/ext/hierarchy/Application B", "/application-architecture/diagram",
+    ]);
+    await user.keyboard("{Escape}");
+    await openBranch(user, "Architecture", "Business");
+    expect(screen.getAllByRole("menuitem", { name: /Extension Business/ })).toHaveLength(1);
+    await user.keyboard("{Escape}");
+    await openBranch(user, "Reports");
+    const reportLinks = screen.getAllByRole("menuitem").map((node) => node.getAttribute("href"));
+    expect(reportLinks.filter((href) => href === "/ext/hierarchy/Report")).toHaveLength(1);
+    expect(reportLinks.indexOf("/ext/hierarchy/Report")).toBeLessThan(reportLinks.indexOf("/reports/saved"));
+    await user.keyboard("{Escape}");
+    await openBranch(user, "Governance");
+    expect(screen.getAllByRole("menuitem", { name: /Extension Governance/ })).toHaveLength(1);
+    expect(screen.getByRole("menuitem", { name: /Enterprise Architecture/ })).toHaveAttribute("href", "/grc?tab=governance");
+  });
+
+  it("keeps admin routes out of the bar and custom groups under their own permissions", async () => {
+    registerExtension("hierarchy", {
+      key: "hierarchy", sdkVersion: UI_SDK_VERSION,
+      navGroups: [{ id: "own", label: "Custom tools", icon: "build", permission: "ext.hierarchy.tools" }],
+      routes: [
+        { ...contribution("Admin", "admin"), permission: "ext.hierarchy.admin" },
+        { ...contribution("Custom"), navGroup: "own" as ExtensionNavGroup },
+      ],
+    });
+    const user = userEvent.setup();
+    renderLayout({ ...viewerUser, permissions: { "ext.hierarchy.admin": true, "ext.hierarchy.tools": true } });
+    expect(screen.queryByRole("link", { name: /Extension Admin/ })).not.toBeInTheDocument();
+    await openBranch(user, "Custom tools");
+    expect(screen.getAllByRole("menuitem", { name: /Extension Custom/ })).toHaveLength(1);
+    await user.keyboard("{Escape}");
+    await openUserMenu(user);
+    expect(screen.getByRole("menuitem", { name: /Extension Admin/ })).toHaveAttribute("href", "/ext/hierarchy/Admin");
+  });
+
+  it("hides denied admin and custom extension groups while preserving ungrouped contributions", () => {
+    registerExtension("hierarchy", {
+      key: "hierarchy", sdkVersion: UI_SDK_VERSION,
+      navGroups: [{ id: "own", label: "Custom tools", icon: "build", permission: "ext.hierarchy.tools" }],
+      routes: [
+        { ...contribution("Admin", "admin"), permission: "ext.hierarchy.admin" },
+        { ...contribution("Custom"), navGroup: "own" as ExtensionNavGroup },
+        contribution("Ungrouped"),
+      ],
+    });
+    renderLayout(viewerUser);
+    expect(screen.queryByRole("button", { name: /Custom tools/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Extension Admin|Extension Custom/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Extension Ungrouped/ })).toBeInTheDocument();
+  });
+
+  it("falls back permitted grouped routes when their Reports or Governance host is denied", () => {
+    install([contribution("Report", "reports"), contribution("Governance", "grc")]);
+    renderLayout({ ...viewerUser, permissions: {} });
+    expect(screen.getAllByRole("link", { name: /Extension Report/ })).toHaveLength(1);
+    expect(screen.getAllByRole("link", { name: /Extension Governance/ })).toHaveLength(1);
+    expect(screen.queryByRole("button", { name: /Reports|Governance/ })).not.toBeInTheDocument();
+  });
+
+  it("removes only Build Cost from nested costs when PPM is off", async () => {
+    hookState.ppm = { ppmEnabled: false, ppmLoaded: true };
+    const user = userEvent.setup();
+    renderLayout();
+    expect(screen.queryByRole("button", { name: /Project Management/ })).not.toBeInTheDocument();
+    await openBranch(user, "Reports", "Cost & Licensing");
+    expect(screen.queryByRole("menuitem", { name: /Build Cost/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /Running Cost/ })).toHaveAttribute("href", "/reports/cost");
+    expect(screen.getByRole("menuitem", { name: /Licensing/ })).toHaveAttribute("href", "/reports/licensing");
+    expect(screen.getByRole("menuitem", { name: /End of Life/ })).toHaveAttribute("href", "/reports/eol");
+  });
+
+  it("preserves report contributions and TurboLens with the reorganized report groups", async () => {
+    hookState.turboLens = { ...hookState.turboLens, turboLensReady: true };
+    install([contribution("Report", "reports")]);
+    const user = userEvent.setup();
+    renderLayout();
+    await openBranch(user, "Reports");
+    expect(screen.getByRole("menuitem", { name: /TurboLens/ })).toHaveAttribute("href", "/turbolens");
+    expect(screen.getByRole("menuitem", { name: /Saved Reports/ })).toHaveAttribute("href", "/reports/saved");
+    expect(screen.getByRole("menuitem", { name: /Extension Report/ })).toBeInTheDocument();
+  });
+
+  it("keeps extension-only Business reachable while Governance falls back when its module is off", async () => {
+    hookState.bpm = { bpmEnabled: false, bpmLoaded: true };
+    hookState.valueChain = { valueChainEnabled: false, valueChainRawEnabled: false, valueChainLoaded: true };
+    hookState.archimate = { archimateEnabled: false, archimateLoaded: true };
+    hookState.grc = { grcEnabled: false, grcLoaded: true };
+    install([contribution("Business", "strategy_process"), contribution("Governance", "grc")]);
+    const user = userEvent.setup();
+    renderLayout();
+    expect(screen.getByRole("link", { name: /Extension Governance/ })).toHaveAttribute("href", "/ext/hierarchy/Governance");
+    await openBranch(user, "Architecture", "Business");
+    expect(screen.getByRole("menuitem", { name: /Extension Business/ })).toHaveAttribute("href", "/ext/hierarchy/Business");
+    expect(screen.queryByRole("menuitem", { name: /Customer Journey/ })).not.toBeInTheDocument();
+  });
+
+  it.each(["strategy_process", "app_data", "technologyArchitecture", "diagrams"])(
+    "maps the visible legacy %s anchor to Architecture", (anchor) => {
+      install([contribution("A", undefined, `before:${anchor}`)]);
+      renderLayout();
+      const labels = barLabels();
+      expect(labels.indexOf("Extension A")).toBe(labels.indexOf("Architecture") - 1);
+    },
+  );
+
+  it("preserves A then B after a visible app_data anchor", () => {
+    install([contribution("A", undefined, "after:app_data"), contribution("B", undefined, "after:app_data")]);
+    renderLayout();
+    const labels = barLabels();
+    expect(labels.slice(labels.indexOf("Architecture"), labels.indexOf("Architecture") + 3)).toEqual([
+      "Architecture", "Extension A", "Extension B",
+    ]);
+  });
+
+  it("preserves A then B for two start placements", () => {
+    install([contribution("A", undefined, "start"), contribution("B", undefined, "start")]);
+    renderLayout();
+    expect(barLabels().slice(0, 3)).toEqual(["Extension A", "Extension B", "Dashboard"]);
+  });
+
+  it.each(["strategy_process", "app_data", "technologyArchitecture", "diagrams", "ppm", "grc"])(
+    "falls back to end for absent %s instead of reviving it through an unrelated Architecture child", (anchor) => {
+      install([contribution("A", undefined, `before:${anchor}`)]);
+      renderLayout({ ...viewerUser, permissions: { "boRelationship.view": anchor === "app_data" ? false : true, "bpm.view": anchor === "app_data" } });
+      const labels = barLabels().filter((label) => label !== "Create Card");
+      expect(labels.at(-1)).toBe("Extension A");
+      expect(labels).toContain("Architecture");
+    },
+  );
+
+  it.each([false, true])("keeps EA Delivery in the Project Management slot when PPM is off and GRC enabled=%s is unusable", (grcEnabled) => {
+    hookState.ppm = { ppmEnabled: false, ppmLoaded: true };
+    hookState.grc = { grcEnabled, grcLoaded: true };
+    renderLayout({ ...viewerUser, permissions: { "diagrams.view": true, "adr.view": true } });
+    const labels = barLabels();
+    expect(labels.indexOf("EA Delivery")).toBe(labels.indexOf("Architecture") + 1);
+    expect(labels.indexOf("EA Delivery")).toBeLessThan(labels.indexOf("Todos"));
+    expect(screen.getByRole("link", { name: /EA Delivery/ })).toHaveAttribute("href", "/reports/ea-delivery");
+    expect(screen.queryByRole("button", { name: /Project Management/ })).not.toBeInTheDocument();
+  });
+
+  it("does not promote EA Delivery without either document permission", () => {
+    hookState.ppm = { ppmEnabled: false, ppmLoaded: true };
+    hookState.grc = { grcEnabled: false, grcLoaded: true };
+    renderLayout(viewerUser);
+    expect(screen.queryByRole("link", { name: /EA Delivery/ })).not.toBeInTheDocument();
+  });
+
+  it("selects Governance query leaves and follows back and forward navigation", async () => {
+    localStorage.setItem("turboea.grc.tab", "risk");
+    const user = userEvent.setup();
+    renderLayout(adminUser, "/grc?tab=compliance");
+    await openBranch(user, "Governance");
+    expect(screen.getByRole("menuitem", { name: /Compliance/ })).toHaveClass("Mui-selected");
+    expect(screen.getByRole("menuitem", { name: /Risk/ })).not.toHaveClass("Mui-selected");
+    await user.click(screen.getByRole("menuitem", { name: /Enterprise Architecture/ }));
+    expect(screen.getByTestId("location-query")).toHaveTextContent("/grc?tab=governance");
+    await user.click(screen.getByRole("button", { name: "History back" }));
+    await openBranch(user, "Governance");
+    expect(screen.getByRole("menuitem", { name: /Compliance/ })).toHaveClass("Mui-selected");
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: "History forward" }));
+    await openBranch(user, "Governance");
+    expect(screen.getByRole("menuitem", { name: /Enterprise Architecture/ })).toHaveClass("Mui-selected");
+  });
+
+  it("marks only the Governance parent active for bare grc even with Risk remembered", async () => {
+    localStorage.setItem("turboea.grc.tab", "risk");
+    const user = userEvent.setup();
+    renderLayout(adminUser, "/grc");
+    const parent = screen.getByRole("button", { name: /Governance/ });
+    expect(parent).toHaveAttribute("aria-current", "page");
+    await user.click(parent);
+    for (const leaf of screen.getAllByRole("menuitem")) expect(leaf).not.toHaveClass("Mui-selected");
+  });
+
+  it("keyboard-opens compact Architecture at 900px and Escape restores trigger focus", async () => {
+    setViewportWidth(900);
+    const user = userEvent.setup();
+    renderLayout();
+    const trigger = screen.getByRole("button", { name: "Architecture" });
+    trigger.focus();
+    await user.keyboard("{Enter}");
+    const business = await screen.findByRole("menuitem", { name: /Business/ });
+    business.focus();
+    await user.keyboard("{ArrowRight}");
+    expect(await screen.findByRole("menuitem", { name: /Customer Journey/ })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryAllByRole("menuitem")).toHaveLength(0));
+    expect(trigger).toHaveFocus();
+  });
+
+  it("opens nested Business with ArrowLeft in RTL and preserves modifier-click links", async () => {
+    const user = userEvent.setup();
+    renderLayout(adminUser, "/", "rtl");
+    await openBranch(user, "Architecture");
+    const business = screen.getByRole("menuitem", { name: /Business/ });
+    business.focus();
+    await user.keyboard("{ArrowLeft}");
+    const journey = await screen.findByRole("menuitem", { name: /Customer Journey/ });
+    expect(journey).toHaveAttribute("href", "/business-architecture/customer-journey");
+    const preventBrowserNavigation = (event: Event) => event.preventDefault();
+    document.addEventListener("click", preventBrowserNavigation);
+    try {
+      fireEvent.click(journey, { ctrlKey: true });
+    } finally {
+      document.removeEventListener("click", preventBrowserNavigation);
+    }
+    expect(pathname()).toBe("/");
+  });
+
+  it("expands mobile Architecture and Business independently and closes the drawer on a leaf", async () => {
+    setViewportWidth(500);
+    const user = userEvent.setup();
+    renderLayout();
+    await user.click(screen.getByRole("button", { name: /^menu$/ }));
+    const drawer = await screen.findByRole("presentation");
+    await user.click(within(drawer).getByText("Architecture"));
+    await user.click(within(drawer).getByText("Business"));
+    expect(within(drawer).queryByText("Data Flow")).not.toBeInTheDocument();
+    await user.click(await within(drawer).findByRole("link", { name: /Customer Journey/ }));
+    expect(pathname()).toBe("/business-architecture/customer-journey");
+    await waitFor(() => expect(screen.queryByRole("presentation")).not.toBeInTheDocument());
+  });
 });
 
 describe("AppLayout — banners", () => {
@@ -239,21 +579,23 @@ describe("AppLayout — banners", () => {
 });
 
 describe("AppLayout — module toggles reshape the bar", () => {
-  it("labels the Project Master List entry and keeps its existing destination", () => {
+  it("groups Project List under Project Management and keeps its existing destination", async () => {
     hookState.ppm = { ppmEnabled: true, ppmLoaded: true };
     renderLayout();
-    expect(screen.getByRole("link", { name: /Project Master List/ })).toHaveAttribute("href", "/ppm");
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Project Management" }));
+    expect(await screen.findByRole("menuitem", { name: /Project List/ })).toHaveAttribute("href", "/ppm");
   });
-  it("promotes EA Delivery to a top-level item, before Diagrams, when PPM and GRC are off", () => {
+  it("promotes EA Delivery after Architecture when PPM and GRC are off", () => {
     hookState.ppm = { ppmEnabled: false, ppmLoaded: true };
     hookState.grc = { grcEnabled: false, grcLoaded: true };
     renderLayout();
 
     const delivery = screen.getByRole("link", { name: /EA Delivery/ });
     expect(delivery).toHaveAttribute("href", "/reports/ea-delivery");
-    expect(screen.queryByRole("link", { name: /^view_timeline\s*Project Master List$/ })).not.toBeInTheDocument();
-    const diagrams = screen.getByRole("link", { name: /Diagrams/ });
-    expect(delivery.compareDocumentPosition(diagrams) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Project Management" })).not.toBeInTheDocument();
+    const architecture = screen.getByRole("button", { name: "Architecture" });
+    expect(architecture.compareDocumentPosition(delivery) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   // Issue #1400: EA Delivery lists SoAWs and decisions, so its entry follows
@@ -329,10 +671,11 @@ describe("AppLayout — top-level extension routes honour navPlacement", () => {
     const hrefs = barHrefs();
     const one = hrefs.indexOf("/ext/place-ext/one");
     const two = hrefs.indexOf("/ext/place-ext/two");
-    const diagrams = hrefs.indexOf("/diagrams");
     expect(one).toBeGreaterThan(-1);
     expect(one).toBeLessThan(two);
-    expect(two).toBeLessThan(diagrams);
+    const second = screen.getByRole("link", { name: /Ext Two/ });
+    const architecture = screen.getByRole("button", { name: "Architecture" });
+    expect(second.compareDocumentPosition(architecture) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it("puts a 'start' route first and degrades a missing anchor to the end", () => {

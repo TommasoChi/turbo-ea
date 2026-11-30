@@ -416,7 +416,7 @@ The **Metamodel Graph** tab shows a visual SVG diagram of all card types and the
 
 ## Compliance Regulations
 
-The **Compliance Regulations** tab manages the regulatory frameworks that the [GRC → Compliance scanner](../guide/grc.md#compliance) runs against. Six frameworks ship enabled by default:
+The **Compliance Regulations** tab manages the regulatory frameworks that the [Governance → Compliance scanner](../guide/grc.md#compliance) runs against. Six frameworks ship enabled by default:
 
 | Regulation | Scope |
 |------------|-------|

@@ -1,11 +1,4 @@
-/**
- * ComingSoonPage — generic placeholder for a nav entry whose feature does not
- * exist yet (SWOT Analysis / What-if Analysis / Data Flow under Application &
- * Data Architecture — explicitly scoped out of the ArchiMate Viewpoint
- * Catalog feature, see the spec). No fake functionality: a title (reusing the
- * same `nav` label the menu item itself shows) and a single "not available
- * yet" line.
- */
+/** Placeholder using the navigation label and a translated availability message. */
 import Box from "@mui/material/Box";
 import Chip from "@mui/material/Chip";
 import Typography from "@mui/material/Typography";
@@ -14,9 +7,10 @@ import { useTranslation } from "react-i18next";
 interface Props {
   /** A `nav` namespace key — the same label the menu entry shows. */
   titleKey: string;
+  bodyKey?: string;
 }
 
-export default function ComingSoonPage({ titleKey }: Props) {
+export default function ComingSoonPage({ titleKey, bodyKey = "comingSoon.body" }: Props) {
   const { t } = useTranslation("nav");
 
   return (
@@ -25,7 +19,7 @@ export default function ComingSoonPage({ titleKey }: Props) {
         {t(titleKey)}
       </Typography>
       <Chip label={t("comingSoon.badge")} color="default" size="small" sx={{ mb: 2 }} />
-      <Typography color="text.secondary">{t("comingSoon.body")}</Typography>
+      <Typography color="text.secondary">{t(bodyKey)}</Typography>
     </Box>
   );
 }

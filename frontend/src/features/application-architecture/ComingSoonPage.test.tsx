@@ -8,4 +8,12 @@ describe("ComingSoonPage", () => {
     expect(screen.getByText("Data Flow")).toBeInTheDocument();
     expect(screen.getByText(/isn't available yet/i)).toBeInTheDocument();
   });
+
+  it("navigation hierarchy renders Customer Journey with its own translated construction body", () => {
+    const props = { titleKey: "customerJourney", bodyKey: "comingSoon.underConstruction" };
+    render(<ComingSoonPage {...props} />);
+    expect(screen.getByRole("heading", { name: "Customer Journey" })).toBeInTheDocument();
+    expect(screen.getByText("This page is under construction.")).toBeInTheDocument();
+    expect(screen.queryByText(/isn't available yet/i)).not.toBeInTheDocument();
+  });
 });

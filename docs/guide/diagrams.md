@@ -4,6 +4,8 @@ The **Diagrams** module lets you create **visual architecture diagrams** using a
 
 ![Diagrams Gallery](../assets/img/en/16_diagrams.png)
 
+Open the general gallery from **Architecture → Diagrams**. The layer-specific entries are **Architecture → Business → Business Diagram**, **Architecture → Application → Application Diagram** and **Architecture → Technology → Technology Diagram**.
+
 ## Diagram Gallery
 
 The gallery lists every diagram as a compact card with a thumbnail, name, author, and the number of cards it references. **Create**, **Open**, **Edit details**, organise, or **Delete** any diagram. Deleting a diagram also removes it from every decision it was attached to (see [Linking diagrams to decisions](#linking-diagrams-to-decisions)).
@@ -162,7 +164,7 @@ A diagram can also be attached to an architecture decision, from the **Diagrams*
 
 ## Data Modeller
 
-Open **Data Modeller** from **Application & Data Architecture**. The top row contains **Card colors**, **Show on card** and **Sync**. The canvas toolbar below contains the drawing actions, panel toggles, zoom, filters and SVG export. The diagram starts from the last shared drawing. Use **Sync** to check inventory again and review the results under **Inventory changes**.
+Open **Data Modeller** from **Architecture → Application**. The top row contains **Card colors**, **Show on card** and **Sync**. The canvas toolbar below contains the drawing actions, panel toggles, zoom, filters and SVG export. The diagram starts from the last shared drawing. Use **Sync** to check inventory again and review the results under **Inventory changes**.
 
 ![BO Relationship diagram with Application ownership and the selected business object card](../assets/img/en/105_bo_relationship.png)
 

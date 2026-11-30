@@ -167,48 +167,29 @@ function navEntries(): string[] {
 }
 
 const REPORTS_BUTTON = "[analyticsReportsexpand_more]";
-// Fork-local: BPM is a static child of the "Business Architecture" group
-// rather than a flat entry (see navItems.ts), so the bar shows that dropdown
-// where upstream shows /bpm. The group also now carries a static "Business
-// Diagram" child (archimatediagrams.business.manage + the ArchiMate module), so
-// — unlike before — it is never emptied purely by the bpm/valueChain module
-// flags for a user who still holds that key (every user in this file does, via "*").
-const ORG_PROCESS_BUTTON = "[routeBusiness Architectureexpand_more]";
-// Application & Data Architecture and Technology Architecture: both new
-// dropdowns from the same nav rework, each carrying only static children
-// gated through ROUTE_PERMISSIONS (see navItems.ts) — present for every user here
-// while the ArchiMate module is on (the beforeEach turns it on).
-const APP_DATA_BUTTON = "[appsApplication & Data Architectureexpand_more]";
-const TECH_ARCH_BUTTON = "[memoryTechnology Architectureexpand_more]";
-const CORE_BAR = [
-  "/",
-  "/inventory",
-  REPORTS_BUTTON,
-  ORG_PROCESS_BUTTON,
-  APP_DATA_BUTTON,
-  TECH_ARCH_BUTTON,
-  "/ppm",
-  "/diagrams",
-  "/grc",
-  "/todos",
-];
+const ARCHITECTURE_BUTTON = "[architectureArchitectureexpand_more]";
+const PROJECTS_BUTTON = "[view_timelineProject Managementexpand_more]";
+const GOVERNANCE_BUTTON = "[policyGovernanceexpand_more]";
+const CORE_BAR = ["/", "/inventory", REPORTS_BUTTON, ARCHITECTURE_BUTTON, PROJECTS_BUTTON, GOVERNANCE_BUTTON, "/todos"];
 const CORE_REPORTS = [
   "/reports/portfolio",
   "/reports/flexible-portfolio",
   "/reports/capability-map",
   "/reports/lifecycle",
   "/reports/dependencies",
-  "/reports/cost",
-  "/reports/build-cost",
-  "/reports/licensing",
+  null, // Cost & Licensing is a submenu, not a link.
   "/reports/matrix",
   "/reports/data-quality",
-  "/reports/eol",
 ];
 
 /** The hrefs of the open dropdown's entries, in order. */
 function menuHrefs(): (string | null)[] {
   return screen.getAllByRole("menuitem").map((el) => el.getAttribute("href"));
+}
+
+async function openArchitecture(user: ReturnType<typeof userEvent.setup>, branch: string) {
+  await user.click(screen.getByRole("button", { name: "Architecture" }));
+  await user.click(await screen.findByRole("menuitem", { name: new RegExp(branch) }));
 }
 
 async function openUserMenu(user: ReturnType<typeof userEvent.setup>) {
@@ -350,7 +331,7 @@ describe("AppLayout — extension license banner", () => {
 });
 
 describe("AppLayout — the bar follows the module flags and ROUTE_PERMISSIONS", () => {
-  it("lists every core page for an admin with every module on, GRC as a plain link", async () => {
+  it("lists every core group for an admin with every module on", async () => {
     const user = userEvent.setup();
     render(<Layout />);
     expect(navEntries()).toEqual(CORE_BAR);
@@ -369,42 +350,38 @@ describe("AppLayout — the bar follows the module flags and ROUTE_PERMISSIONS",
     await screen.findAllByRole("menuitem");
     const hrefs = menuHrefs();
     expect(hrefs).toEqual(CORE_REPORTS.filter((h) => h !== "/reports/build-cost").concat("/reports/saved"));
+    await user.click(screen.getByRole("menuitem", { name: /Cost & Licensing/ }));
+    expect(menuHrefs()).toEqual(["/reports/cost", "/reports/licensing", "/reports/eol"]);
   });
 
-  it("IT Governance stays a plain link to /grc when PPM is off -- EA Delivery lives inside the page itself now", async () => {
+  it("Governance retains its section links when PPM is off", async () => {
     hookState.ppm = { ppmEnabled: false, ppmLoaded: true };
     render(<Layout />);
-    // No top-level EA Delivery, and GRC does NOT turn into a dropdown: EA
-    // Delivery shows as GovernanceTab's own "EA Delivery" sub-tab instead
-    // (inside the GRC page's "EA Governance" tab, after Decisions), not as a
-    // nav entry.
+    // EA Delivery remains inside Governance when its host is available.
     expect(navEntries()).toEqual([
       "/",
       "/inventory",
       REPORTS_BUTTON,
-      ORG_PROCESS_BUTTON,
-      APP_DATA_BUTTON,
-      TECH_ARCH_BUTTON,
-      "/diagrams",
-      "/grc",
+      ARCHITECTURE_BUTTON,
+      GOVERNANCE_BUTTON,
       "/todos",
     ]);
     expect(screen.queryByRole("link", { name: /EA Delivery/ })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /IT Governance/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Governance$/ })).toBeInTheDocument();
   });
 
-  it("keeps extension GRC routes under the GRC dropdown, with the GRC page first -- unaffected by PPM", async () => {
+  it("keeps extension GRC routes after its section links regardless of PPM", async () => {
     hookState.ppm = { ppmEnabled: false, ppmLoaded: true };
     registerRoutes(extRoute("register", "Gov Register", { navGroup: "grc" }));
     const user = userEvent.setup();
     render(<Layout />);
 
-    await user.click(screen.getByRole("button", { name: /IT Governance/ }));
+    await user.click(screen.getByRole("button", { name: /^Governance$/ }));
     await screen.findAllByRole("menuitem");
-    expect(menuHrefs()).toEqual(["/grc", "/ext/test-ext/register"]);
+    expect(menuHrefs()).toEqual(["/grc?tab=governance", "/grc?tab=risk", "/grc?tab=compliance", "/ext/test-ext/register"]);
   });
 
-  it("promotes EA Delivery into PPM's slot, between BPM and Diagrams, when PPM and GRC are off", () => {
+  it("promotes EA Delivery after Architecture when PPM and GRC are off", () => {
     hookState.ppm = { ppmEnabled: false, ppmLoaded: true };
     hookState.grc = { grcEnabled: false, grcLoaded: true };
     render(<Layout />);
@@ -412,11 +389,8 @@ describe("AppLayout — the bar follows the module flags and ROUTE_PERMISSIONS",
       "/",
       "/inventory",
       REPORTS_BUTTON,
-      ORG_PROCESS_BUTTON,
-      APP_DATA_BUTTON,
-      TECH_ARCH_BUTTON,
+      ARCHITECTURE_BUTTON,
       "/reports/ea-delivery",
-      "/diagrams",
       "/todos",
     ]);
     const delivery = screen.getByRole("link", { name: /EA Delivery/ });
@@ -430,7 +404,7 @@ describe("AppLayout — the bar follows the module flags and ROUTE_PERMISSIONS",
     render(<Layout user={userWithPerms("inventory.view", "soaw.view", "diagrams.view")} />);
     const entries = navEntries();
     expect(entries).toContain("/reports/ea-delivery");
-    expect(entries).not.toContain("[policyIT Governanceexpand_more]");
+    expect(entries).not.toContain(GOVERNANCE_BUTTON);
     expect(entries).not.toContain("/grc");
     expect(screen.getByRole("link", { name: /EA Delivery/ })).toHaveAttribute(
       "href",
@@ -438,7 +412,7 @@ describe("AppLayout — the bar follows the module flags and ROUTE_PERMISSIONS",
     );
   });
 
-  it("leaves IT Governance a plain link when PPM is on", () => {
+  it("keeps Governance grouped when PPM is on", () => {
     render(<Layout />);
     expect(navEntries()).toEqual(CORE_BAR);
     expect(screen.queryByText(/EA Governance/)).not.toBeInTheDocument();
@@ -451,11 +425,8 @@ describe("AppLayout — the bar follows the module flags and ROUTE_PERMISSIONS",
       "/",
       "/inventory",
       REPORTS_BUTTON,
-      ORG_PROCESS_BUTTON,
-      APP_DATA_BUTTON,
-      TECH_ARCH_BUTTON,
-      "/ppm",
-      "/diagrams",
+      ARCHITECTURE_BUTTON,
+      PROJECTS_BUTTON,
       "/todos",
     ]);
   });
@@ -474,7 +445,7 @@ describe("AppLayout — the bar follows the module flags and ROUTE_PERMISSIONS",
   it("keeps Business Architecture open (for Business Diagram) when a module flag turns BPM/Value Chain off", async () => {
     const user = userEvent.setup();
     const { rerender } = render(<Layout />);
-    expect(navEntries()).toContain(ORG_PROCESS_BUTTON);
+    expect(navEntries()).toContain(ARCHITECTURE_BUTTON);
 
     hookState.bpm = { bpmEnabled: false, bpmLoaded: true };
     rerender(<Layout />);
@@ -482,8 +453,8 @@ describe("AppLayout — the bar follows the module flags and ROUTE_PERMISSIONS",
     // independent of the bpm/valueChain module flags, so the group no longer
     // empties out when BPM (and, via the mock's fold, Value Chain) go off —
     // only BPM's and Value Chain's own menu items do.
-    expect(navEntries()).toContain(ORG_PROCESS_BUTTON);
-    await user.click(screen.getByRole("button", { name: /business architecture/i }));
+    expect(navEntries()).toContain(ARCHITECTURE_BUTTON);
+    await openArchitecture(user, "Business");
     await screen.findAllByRole("menuitem");
     expect(menuHrefs()).toEqual(["/business-architecture/diagram"]);
   });
@@ -493,12 +464,12 @@ describe("AppLayout — the bar follows the module flags and ROUTE_PERMISSIONS",
     const user = userEvent.setup();
     render(<Layout />);
     // Technology Architecture held only its Diagram entry, so the group goes.
-    expect(navEntries()).toEqual(CORE_BAR.filter((e) => e !== TECH_ARCH_BUTTON));
-    await user.click(screen.getByRole("button", { name: /business architecture/i }));
+    expect(navEntries()).toEqual(CORE_BAR);
+    await openArchitecture(user, "Business");
     await screen.findAllByRole("menuitem");
     expect(menuHrefs()).not.toContain("/business-architecture/diagram");
     await user.keyboard("{Escape}");
-    await user.click(screen.getByRole("button", { name: /application & data architecture/i }));
+    await openArchitecture(user, "Application");
     await screen.findAllByRole("menuitem");
     expect(menuHrefs()).not.toContain("/application-architecture/diagram");
   });
@@ -527,9 +498,9 @@ describe("AppLayout — the bar follows the module flags and ROUTE_PERMISSIONS",
       "/reports/capability-map",
       "/reports/lifecycle",
       "/reports/dependencies",
+      null,
       "/reports/matrix",
       "/reports/data-quality",
-      "/reports/eol",
       "/reports/saved",
       "/turbolens",
     ]);
@@ -548,7 +519,7 @@ describe("AppLayout — extension routes in nav groups", () => {
     expect(menuHrefs()).toEqual([...CORE_REPORTS, "/ext/test-ext/quadrant", "/reports/saved"]);
   });
 
-  it("keeps the GRC page as the first entry once GRC becomes a dropdown", async () => {
+  it("keeps all three GRC sections before extension entries", async () => {
     registerRoutes(
       extRoute("register", "Gov Register", { navGroup: "grc" }),
       extRoute("controls", "Gov Controls", { navGroup: "grc" }),
@@ -559,18 +530,15 @@ describe("AppLayout — extension routes in nav groups", () => {
       "/",
       "/inventory",
       REPORTS_BUTTON,
-      ORG_PROCESS_BUTTON,
-      APP_DATA_BUTTON,
-      TECH_ARCH_BUTTON,
-      "/ppm",
-      "/diagrams",
-      "[policyIT Governanceexpand_more]",
+      ARCHITECTURE_BUTTON,
+      PROJECTS_BUTTON,
+      GOVERNANCE_BUTTON,
       "/todos",
     ]);
 
-    await user.click(screen.getByRole("button", { name: /IT Governance/ }));
+    await user.click(screen.getByRole("button", { name: /^Governance$/ }));
     await screen.findAllByRole("menuitem");
-    expect(menuHrefs()).toEqual(["/grc", "/ext/test-ext/register", "/ext/test-ext/controls"]);
+    expect(menuHrefs()).toEqual(["/grc?tab=governance", "/grc?tab=risk", "/grc?tab=compliance", "/ext/test-ext/register", "/ext/test-ext/controls"]);
   });
 
   it("adds nothing to the bar for an extension that contributes no routes", () => {

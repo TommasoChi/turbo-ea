@@ -30,6 +30,14 @@ function appSource(): string {
 const ROUTE_PATH = /<Route\s[^>]*?\bpath="([^"]+)"/g;
 
 describe("titleKeyForPath", () => {
+  it("navigation hierarchy gives Customer Journey an exact canonical route title", () => {
+    expect(ROUTE_TITLES).toContainEqual({
+      path: "/business-architecture/customer-journey",
+      titleKey: "customerJourney",
+    });
+    expect(titleKeyForPath("/business-architecture/customer-journey")).toBe("customerJourney");
+    expect(i18n.t("customerJourney", { lng: "en", ns: "nav" })).toBe("Customer Journey");
+  });
   it("resolves a concrete path", () => {
     expect(titleKeyForPath("/inventory")).toBe("inventory");
     expect(titleKeyForPath("/cards/abc-123")).toBe("pageTitles.card");
@@ -38,7 +46,7 @@ describe("titleKeyForPath", () => {
   it("titles the Build cost report from the nav namespace", () => {
     const key = titleKeyForPath("/reports/build-cost");
     expect(key).toBe("reports.buildCost");
-    expect(i18n.t(key!, { lng: "en", ns: "nav" })).toBe("Build cost");
+    expect(i18n.t(key!, { lng: "en", ns: "nav" })).toBe("Build Cost");
   });
 
   it("titles both ArchiMate sandbox routes from the archimate namespace", () => {

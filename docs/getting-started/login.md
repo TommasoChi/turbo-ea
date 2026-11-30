@@ -37,6 +37,28 @@ If your organization has configured SSO, a **Sign in with [Provider]** button ap
 
 If this is your first time accessing the platform, you can register by clicking "Sign Up". Administrators can also invite users from the administration panel (see [Users & Roles](../admin/users.md)).
 
+## Finding Your Way Around
+
+After signing in, the main navigation follows this order:
+
+| Menu | What you find there |
+|---|---|
+| **Dashboard** | Your dashboard and workspace |
+| **Inventory** | Cards across the metamodel |
+| **Reports** | Existing reports, with **Cost & Licensing** grouping **Build Cost**, **Running Cost**, **Licensing** and **End of Life** |
+| **Architecture → Business** | **Value Chain**, **Customer Journey**, **Business Process Management** and **Business Diagram** |
+| **Architecture → Application** | **Data Modeller**, **Data Flow**, installed Application extensions such as **What-if Analysis**, and **Application Diagram** |
+| **Architecture → Technology** | **Technology Diagram** |
+| **Architecture → Diagrams** | The general diagram gallery |
+| **Project Management → Project List** | The existing Project Master List workspace |
+| **Governance** | **Enterprise Architecture**, **Risk** and **Compliance**, plus installed governance extensions |
+
+![Architecture navigation menu](../assets/img/en/109_navigation_architecture.png)
+
+**Customer Journey** opens an **Under construction** page. **Data Flow** also remains a feature-in-progress page. What-if Analysis appears only when its extension is installed and available to your role. Menus and their contents follow your permissions and the enabled modules; an empty group is hidden.
+
+On desktop, open a menu and its submenus to reach a page. On smaller screens, use the navigation drawer and expand the same groups. **Todos** remains a service entry, and **Admin**, account settings, search and notifications keep their existing locations. Under **Governance**, **Enterprise Architecture** opens the existing Governance section with its principles and decisions; Risk and Compliance open their respective sections directly.
+
 ## Changing Language
 
 The platform supports eight languages. To change the language:
