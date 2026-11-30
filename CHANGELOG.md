@@ -5,6 +5,12 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.224.0] - 2026-11-30
+
+### Added
+
+- Revoke an Organization root confirmation or change it to another top-level Organization from the metamodel administration screen.
+
 ## [2.223.0] - 2026-11-29
 
 ### Added

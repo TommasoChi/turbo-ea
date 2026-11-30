@@ -158,6 +158,10 @@ Pour rattacher une branche, envoyez `PATCH /api/v1/cards/{id}` en tant qu’Admi
 
 Sélectionnez **Activer les cônes de visibilité** et confirmez votre vérification. Chaque responsable reçoit les permissions sur les fiches des titulaires actifs situés sous son poste, y compris à plusieurs niveaux. Un poste vacant relie toujours les branches inférieures. Les racines non confirmées et les branches orphelines restent exclues de l’héritage, tandis que les branches valides restent actives.
 
+La liste comprend les fiches Organization de premier niveau, confirmées ou non. Utilisez **Révoquer la confirmation** sur une racine confirmée pour arrêter les permissions héritées de sa branche, ou **Changer de racine** pour choisir une autre Organization active qui n’a déjà aucun **Parent**. Le changement révoque l’ancienne racine et confirme la nouvelle dans la même opération. Il ne déplace aucune fiche et ne modifie ni les liens Parent ni les autres racines confirmées. Les permissions directes des parties prenantes restent en place. Vous pouvez confirmer à nouveau une racine révoquée plus tard.
+
+![Racines de visibilité Organization](../assets/img/fr/102_admin_racines_visibilite_organization.png)
+
 Désactivez l’option pour retirer les accès hérités tout en conservant l’organigramme et les affectations. L’import d’un espace de travail conserve l’option de destination. Après un import, examinez les nouveaux postes racines dans la destination.
 
 Chaque rôle possède une **clé** (l'identifiant stocké sur les fiches, utilisé par les colonnes d'import/export `stakeholder:<clé_du_rôle>`) et un **libellé** (ce que voient les utilisateurs). La clé suit la même convention que toute autre clé du métamodèle — uniquement des lettres et des chiffres, commençant par une lettre, 3 à 50 caractères, par convention en camelCase comme `businessArchitect`. Elle est renseignée automatiquement à partir du libellé, vous avez donc rarement besoin d'en saisir une.

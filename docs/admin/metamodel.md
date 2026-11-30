@@ -160,6 +160,10 @@ To reattach a branch, send `PATCH /api/v1/cards/{id}` as Admin with the active O
 
 Select **Enable visibility cones** and confirm that you reviewed the chart. Each manager receives the card permissions of active position holders below them, including indirect reports. Vacant positions still connect the branches underneath them. Unconfirmed roots and orphaned branches remain outside the inheritance calculation while the valid branches continue to work.
 
+The root list includes confirmed and unconfirmed top-level Organization cards. Use **Revoke confirmation** on a confirmed root to stop inherited permissions for its branch, or **Change root** to choose another active Organization that already has no **Parent**. The change revokes the old root and confirms the selected root together. It does not move cards, change Parent links or affect other confirmed roots. Direct stakeholder permissions stay in place. You can confirm a revoked root again later.
+
+![Organization visibility roots](../assets/img/en/102_admin_organization_visibility_roots.png)
+
 Turn the switch off to remove inherited access and keep the chart and its role assignments. Workspace import leaves the destination switch as it was. After an import, review any new top-level positions in the destination.
 
 Each role has a **key** (the identifier stored on cards, used by the `stakeholder:<role_key>` import/export columns) and a **label** (what users see). The key follows the same convention as every other metamodel key — letters and digits only, starting with a letter, 3–50 characters, conventionally camelCase such as `businessArchitect`. It is filled in automatically from the label, so you rarely need to type one.
