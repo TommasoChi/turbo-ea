@@ -15,10 +15,12 @@ from app.models.mutation_batch import MutationBatch
 from app.models.notification import Notification
 from app.models.stakeholder import Stakeholder
 from app.services import calculation_fill as fill
+from app.services.calculation_engine import RunTally
 from app.services.event_bus import event_bus, request_batch_id, request_origin
 from app.services.rollback_service import execute_rollback, plan_rollback
 from tests.conftest import create_card, create_card_type, create_user
 
+T = ["Priority"]
 SCHEMA = [
     {
         "section": "Main",
@@ -86,7 +88,7 @@ async def test_fill_card_publishes_whole_attributes_event(db, env):
     card = await create_card(db, card_type="Initiative", name="I", attributes={"Other": "x"})
     await db.commit()
     before = card.updated_at
-    assert await fill.fill_card(db, card.id, actor_id=None) is True
+    assert (await fill.fill_card(db, card.id, actor_id=None, targets=T)).filled is True
     await db.commit()
     (event,) = await _events(db, card.id)
     assert event.user_id is None
@@ -105,7 +107,7 @@ async def test_fill_card_rechecks_under_lock(db, env):
     assert ids == [card.id]
     card.attributes = {"Priority": "high"}
     await db.commit()
-    assert await fill.fill_card(db, card.id, actor_id=None) is False
+    assert (await fill.fill_card(db, card.id, actor_id=None, targets=T)).filled is False
     assert (await db.get(Card, card.id)).attributes["Priority"] == "high"
     assert await _events(db, card.id) == []
 
@@ -119,7 +121,7 @@ async def test_fill_card_without_fill_pins_updated_at(db, env):
     )
     await db.commit()
     before = card.updated_at
-    assert await fill.fill_card(db, card.id, actor_id=None) is False
+    assert (await fill.fill_card(db, card.id, actor_id=None, targets=T)).filled is False
     await db.commit()
     stored = await db.get(Card, card.id)
     assert stored.attributes["Other"] == "o"
@@ -135,7 +137,7 @@ async def test_fill_card_keeps_approval_and_sends_no_notification(db, env):
     card.approval_status = "APPROVED"
     db.add(Stakeholder(card_id=card.id, user_id=watcher.id, role="owner"))
     await db.commit()
-    assert await fill.fill_card(db, card.id, actor_id=user.id) is True
+    assert (await fill.fill_card(db, card.id, actor_id=user.id, targets=T)).filled is True
     await db.commit()
     assert (await db.get(Card, card.id)).approval_status == "APPROVED"
     assert (await db.execute(select(Notification))).scalars().all() == []
@@ -145,7 +147,9 @@ async def test_fill_cards_of_type_returns_the_number_filled(db, env):
     await create_card(db, card_type="Initiative", name="A")
     await create_card(db, card_type="Initiative", name="B", attributes={"Priority": "high"})
     await db.commit()
-    assert await fill.fill_cards_of_type(db, "Initiative", actor_id=None) == 1
+    tally = RunTally()
+    assert await fill.fill_cards_of_type(db, "Initiative", actor_id=None, tally=tally) == 1
+    assert tally.succeeded == 1
 
 
 async def test_run_nightly_fill_counts_and_survives_a_failing_card(
@@ -165,7 +169,7 @@ async def test_run_nightly_fill_counts_and_survives_a_failing_card(
 
     monkeypatch.setattr(event_bus, "publish", publish_then_fail)
     result = await fill.run_nightly_fill()
-    assert result == {"examined": 3, "changed": 2, "failed": 1}
+    assert result == {"examined": 3, "changed": 2, "failed": 1, "rule_errors": 0}
     (batch,) = await _batches(db)
     events = await _events(db)
     assert len(events) == 2
@@ -198,6 +202,7 @@ async def test_run_nightly_fill_with_nothing_to_fill_leaves_no_batch(
         "examined": 0,
         "changed": 0,
         "failed": 0,
+        "rule_errors": 0,
     }
     assert await _batches(db) == []
 
@@ -237,7 +242,7 @@ async def test_fill_card_select_locks_the_row(db, env):
         statements.append(statement)
 
     try:
-        await fill.fill_card(db, card.id, actor_id=None)
+        await fill.fill_card(db, card.id, actor_id=None, targets=T)
     finally:
         sa_event.remove(bind, "before_cursor_execute", _record)
     assert any("FROM cards" in q and q.rstrip().endswith("FOR UPDATE") for q in statements)
@@ -253,7 +258,7 @@ async def test_fill_card_rereads_a_value_changed_behind_the_loaded_card(db, env)
         .execution_options(synchronize_session=False)
     )
     assert (card.attributes or {}).get("Priority") is None  # the loaded copy is stale
-    assert await fill.fill_card(db, card.id, actor_id=None) is False
+    assert (await fill.fill_card(db, card.id, actor_id=None, targets=T)).filled is False
     await db.refresh(card)
     assert card.attributes["Priority"] == "high"
 
@@ -265,7 +270,7 @@ async def test_fill_card_skips_a_card_archived_after_the_candidate_read(db, env)
     assert await fill.candidate_card_ids(db, "Initiative", ["Priority"]) == [card.id]
     card.status = "ARCHIVED"
     await db.commit()
-    assert await fill.fill_card(db, card.id, actor_id=None) is False
+    assert (await fill.fill_card(db, card.id, actor_id=None, targets=T)).filled is False
     assert (await db.get(Card, card.id)).attributes in (None, {})
     assert (await db.get(Card, card.id)).updated_at == before
     assert await _events(db, card.id) == []
@@ -290,7 +295,7 @@ async def test_a_failing_commit_is_not_counted_as_changed(
 
     async def fill_card(*args, **kwargs):
         did = await real_fill(*args, **kwargs)
-        filled.append(did)
+        filled.append(did.filled)
         return did
 
     async def commit():
@@ -300,7 +305,12 @@ async def test_a_failing_commit_is_not_counted_as_changed(
 
     monkeypatch.setattr(fill, "fill_card", fill_card)
     monkeypatch.setattr(db, "commit", commit)
-    assert await fill.run_nightly_fill() == {"examined": 1, "changed": 0, "failed": 1}
+    assert await fill.run_nightly_fill() == {
+        "examined": 1,
+        "changed": 0,
+        "failed": 1,
+        "rule_errors": 0,
+    }
     assert filled == [True]
 
 
@@ -332,5 +342,70 @@ async def test_a_failing_batch_close_is_logged_and_does_not_mask_the_result(db, 
 
     with caplog.at_level(logging.ERROR, logger="app.services.calculation_fill"):
         result = await fill.run_nightly_fill(factory)
-    assert result == {"examined": 0, "changed": 0, "failed": 0}
+    assert result == {"examined": 0, "changed": 0, "failed": 0, "rule_errors": 0}
     assert "Could not close the nightly fill batch" in caplog.text
+
+
+async def test_fill_card_returns_the_fill_rule_results_and_the_card_name(db, env):
+    db.add(_calc("Other", '"o"', only_when_empty=False, order=1))
+    card = await create_card(db, card_type="Initiative", name="Named")
+    await db.commit()
+    out = await fill.fill_card(db, card.id, actor_id=None, targets=T)
+    assert out.filled is True
+    assert out.card_name == "Named"
+    assert [(r["target_field"], r["success"], r["wrote"]) for r in out.results] == [
+        ("Priority", True, True)
+    ]
+
+
+async def test_fill_card_that_does_not_run_returns_no_results(db, env):
+    card = await create_card(db, card_type="Initiative", name="I", attributes={"Priority": "x"})
+    await db.commit()
+    out = await fill.fill_card(db, card.id, actor_id=None, targets=T)
+    assert (out.filled, out.results) == (False, [])
+
+
+async def test_admin_run_fill_sets_updated_by_and_nightly_keeps_it(db, env):
+    admin = await create_user(db, email="adm@test.com")
+    alice = await create_user(db, email="alice@test.com")
+    run_card = await create_card(db, card_type="Initiative", name="run")
+    night_card = await create_card(db, card_type="Initiative", name="night")
+    run_card.updated_by = night_card.updated_by = alice.id
+    await db.commit()
+    await fill.fill_card(db, run_card.id, actor_id=admin.id, targets=T)
+    await fill.fill_card(db, night_card.id, actor_id=None, targets=T)
+    await db.commit()
+    assert (await db.get(Card, run_card.id)).updated_by == admin.id
+    assert (await db.get(Card, night_card.id)).updated_by == alice.id
+
+
+async def test_failing_fill_rule_is_tallied_with_its_error_and_settles_last_error(db, env):
+    calc = (await db.execute(select(Calculation))).scalar_one()
+    calc.formula = "1 / 0"
+    for name in ("A", "B"):
+        await create_card(db, card_type="Initiative", name=name)
+    await db.commit()
+    tally = RunTally()
+    assert await fill.fill_cards_of_type(db, "Initiative", actor_id=None, tally=tally) == 0
+    assert (tally.succeeded, tally.failed) == (0, 2)
+    (report,) = tally.reports.values()
+    assert report["name"] == calc.name
+    (group,) = report["failures"]
+    assert group["count"] == 2
+    await tally.settle_last_error(db)
+    await db.commit()
+    await db.refresh(calc)
+    assert calc.last_error == group["error"]
+
+
+async def test_nightly_counts_cards_whose_fill_rule_raised_a_formula_error(
+    db, env, patched_async_session
+):
+    calc = (await db.execute(select(Calculation))).scalar_one()
+    calc.formula = "1 / 0"
+    for name in ("A", "B"):
+        await create_card(db, card_type="Initiative", name=name)
+    await create_card(db, card_type="Initiative", name="set", attributes={"Priority": "x"})
+    await db.commit()
+    result = await fill.run_nightly_fill()
+    assert result == {"examined": 2, "changed": 0, "failed": 0, "rule_errors": 2}

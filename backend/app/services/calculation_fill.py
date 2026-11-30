@@ -12,7 +12,9 @@ import uuid
 from collections import defaultdict
 from collections.abc import Callable
 from contextlib import AbstractAsyncContextManager
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,6 +26,7 @@ from app.models.mutation_batch import MutationBatch
 from app.models.provenance import current_origin
 from app.services import mutation_batch_service
 from app.services.calculation_engine import (
+    RunTally,
     filled_fields,
     is_empty_value,
     run_calculations_for_card,
@@ -70,16 +73,26 @@ async def candidate_card_ids(
     return [cid for cid, attrs in rows if _any_empty(attrs, field_keys)]
 
 
+@dataclass(frozen=True)
+class FillResult:
+    """What ``fill_card`` did: whether a fill wrote, and how each fill rule that ran fared."""
+
+    filled: bool
+    results: list[dict[str, Any]] = field(default_factory=list)
+    card_name: str = ""
+
+
 async def fill_card(
     db: AsyncSession,
     card_id: uuid.UUID,
     *,
     actor_id: uuid.UUID | None,
-    targets: list[str] | None = None,
-) -> bool:
-    """Fill one card under a row lock; ``True`` when a fill wrote. Never commits.
+    targets: list[str],
+) -> FillResult:
+    """Fill one card under a row lock. Never commits.
 
-    ``targets`` are the type's fill fields when the caller already knows them.
+    ``targets`` are the type's fill fields. ``results`` holds only the fill
+    rules that were evaluated, errors included.
     """
     card = (
         await db.execute(
@@ -89,12 +102,8 @@ async def fill_card(
             .execution_options(populate_existing=True)
         )
     ).scalar_one_or_none()
-    if card is None or card.status != "ACTIVE":
-        return False
-    if targets is None:
-        targets = (await fill_types(db)).get(card.type, [])
-    if not _any_empty(card.attributes, targets):
-        return False
+    if card is None or card.status != "ACTIVE" or not _any_empty(card.attributes, targets):
+        return FillResult(False)
 
     before = dict(card.attributes or {})
     with derived_maintenance(db):
@@ -106,10 +115,13 @@ async def fill_card(
             apply_fill_rules=True,
         )
         card.data_quality = await calc_data_quality(db, card)
+        results = [r for r in results if r["only_when_empty"]]
         if not filled_fields(results):
-            return False
+            return FillResult(False, results, card.name)
         card.updated_at = datetime.now(timezone.utc)
         card.updated_via = current_origin()
+        if actor_id is not None:
+            card.updated_by = actor_id
         await event_bus.publish(
             "card.updated",
             {
@@ -121,23 +133,33 @@ async def fill_card(
             card_id=card.id,
             user_id=actor_id,
         )
-    return True
+    return FillResult(True, results, card.name)
 
 
-async def fill_cards_of_type(db: AsyncSession, type_key: str, *, actor_id: uuid.UUID | None) -> int:
-    """Fill every candidate of the type on the caller's session; returns how many changed."""
+async def fill_cards_of_type(
+    db: AsyncSession, type_key: str, *, actor_id: uuid.UUID | None, tally: RunTally
+) -> int:
+    """Fill every candidate of the type on the caller's session; returns how many changed.
+
+    Each fill rule that ran is added to ``tally`` so the Run reports it.
+    """
     targets = (await fill_types(db)).get(type_key)
     if not targets:
         return 0
     filled = 0
     for card_id in await candidate_card_ids(db, type_key, targets):
-        if await fill_card(db, card_id, actor_id=actor_id, targets=targets):
-            filled += 1
+        out = await fill_card(db, card_id, actor_id=actor_id, targets=targets)
+        tally.add(card_id, out.card_name, out.results)
+        filled += out.filled
     return filled
 
 
 async def run_nightly_fill(session_factory: SessionFactory | None = None) -> dict[str, int]:
-    """One pass over every type with a fill rule, one committed session per card."""
+    """One pass over every type with a fill rule, one committed session per card.
+
+    ``failed`` counts cards whose fill raised; ``rule_errors`` counts cards where
+    a fill rule's formula errored without raising.
+    """
     session_factory = session_factory or app.database.async_session
     async with session_factory() as db:
         batch = await mutation_batch_service.create_batch(
@@ -146,7 +168,7 @@ async def run_nightly_fill(session_factory: SessionFactory | None = None) -> dic
         await db.commit()
         batch_id = batch.id
 
-    examined = changed = failed = 0
+    examined = changed = failed = rule_errors = 0
     batch_token = request_batch_id.set(batch_id)
     origin_token = request_origin.set("system")
     try:
@@ -161,9 +183,10 @@ async def run_nightly_fill(session_factory: SessionFactory | None = None) -> dic
         for card_id, keys in todo:
             async with session_factory() as db:
                 try:
-                    did = await fill_card(db, card_id, actor_id=None, targets=keys)
+                    out = await fill_card(db, card_id, actor_id=None, targets=keys)
                     await db.commit()
-                    changed += did
+                    changed += out.filled
+                    rule_errors += any(not r["success"] for r in out.results)
                 except Exception:
                     logger.exception("Calculation fill failed for card %s", card_id)
                     await db.rollback()
@@ -172,15 +195,15 @@ async def run_nightly_fill(session_factory: SessionFactory | None = None) -> dic
         request_batch_id.reset(batch_token)
         request_origin.reset(origin_token)
         await _close_batch(session_factory, batch_id, changed)
-    return {"examined": examined, "changed": changed, "failed": failed}
+    return {"examined": examined, "changed": changed, "failed": failed, "rule_errors": rule_errors}
 
 
 async def _close_batch(session_factory: SessionFactory, batch_id: uuid.UUID, changed: int) -> None:
     try:
         async with session_factory() as db:
-            row = await db.get(MutationBatch, batch_id)
-            if row is None:
-                return
+            row = (
+                await db.execute(select(MutationBatch).where(MutationBatch.id == batch_id))
+            ).scalar_one()
             if changed:
                 await mutation_batch_service.commit_batch(
                     db, row, summary={"label": NIGHTLY_LABEL, "writes": changed}

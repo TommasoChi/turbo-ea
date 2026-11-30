@@ -462,10 +462,11 @@ async def _calculation_fill_loop() -> None:
             await asyncio.sleep((next_run - now).total_seconds())
             result = await calculation_fill.run_nightly_fill()
             logger.info(
-                "Calculation fill: %d examined, %d changed, %d failed",
+                "Calculation fill: %d examined, %d changed, %d failed, %d with rule errors",
                 result["examined"],
                 result["changed"],
                 result["failed"],
+                result["rule_errors"],
             )
         except asyncio.CancelledError:
             raise

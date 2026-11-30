@@ -1035,6 +1035,17 @@ describe("fill-when-empty rules", () => {
     expect(within(alert).queryByRole("button", { name: "View details" })).not.toBeInTheDocument();
   });
 
+  it("shows the filled count in the alert and in the opened details dialog", async () => {
+    mockApi.on("post", "/calculations/recalculate/Application", { ...CLEAN_REPORT, cards_filled: 2 });
+    const { user } = await renderPage();
+    await user.click(within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }));
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText("2 cards filled by fill-when-empty rules")).toBeInTheDocument();
+    await user.click(within(alert).getByRole("button", { name: "View details" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("2 cards filled by fill-when-empty rules")).toBeInTheDocument();
+  });
+
   it("the run report omits the filled line at zero", async () => {
     mockApi.on("post", "/calculations/recalculate/Application", { ...CLEAN_REPORT, cards_filled: 0 });
     const { user } = await renderPage();

@@ -756,6 +756,11 @@ function RecalcResultDialog({ open, report, typeName, onClose }: RecalcResultDia
             failed: report.calculations_failed,
           })}
         </Typography>
+        {!!report.cards_filled && (
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            {t("calculations.runCardsFilled", { count: report.cards_filled })}
+          </Typography>
+        )}
 
         {report.calculations.length === 0 ? (
           <Typography variant="body2" color="text.secondary">

@@ -14,9 +14,11 @@ from app.models.calculation import Calculation
 from app.models.card import Card
 from app.models.card_type import CardType
 from app.models.user import User
+from app.schemas.calculation import FillOutcome, TestResult
 from app.services import audit_labels, audit_log
 from app.services.calculation_engine import (
     MAX_FORMULA_LENGTH,
+    RunTally,
     detect_cycles,
     execute_calculation,
     preview_fill_for_card,
@@ -167,21 +169,6 @@ class ValidateRequest(BaseModel):
 
 class TestRequest(BaseModel):
     card_id: str
-
-
-class FillOutcome(BaseModel):
-    would_write: bool
-    reason: str | None = None
-    value: Any = None
-    error: str | None = None
-
-
-class TestResult(BaseModel):
-    success: bool
-    error: str | None = None
-    computed_value: Any = None
-    card_name: str
-    fill_outcome: FillOutcome | None = None
 
 
 # ── Helpers ───────────────────────────────────────────────────────────
@@ -516,11 +503,11 @@ async def test_calculation(
     # Save card name before rollback expires the ORM object
     card_name = card.name
 
-    fill_outcome = None
+    fill_outcome: FillOutcome | None = None
     if calc.only_when_empty:
         fill_outcome = await preview_fill_for_card(db, calc, card)
-        success, error = fill_outcome["reason"] != "error", fill_outcome["error"]
-        computed_value = fill_outcome["value"]
+        success, error = fill_outcome.reason != "error", fill_outcome.error
+        computed_value = fill_outcome.value
     else:
         success, error = await execute_calculation(db, calc, card)
         computed_value = (card.attributes or {}).get(calc.target_field_key)
@@ -535,7 +522,7 @@ async def test_calculation(
         success=success, error=error, computed_value=computed_value, card_name=card_name
     )
     if fill_outcome is not None:
-        result.fill_outcome = FillOutcome(**fill_outcome)
+        result.fill_outcome = fill_outcome
     return result
 
 
@@ -562,8 +549,9 @@ async def recalculate_type(
     without testing the formula against every card by hand.
     """
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    filled = await fill_cards_of_type(db, type_key, actor_id=user.id)
-    report = await run_calculations_for_type(db, type_key)
+    tally = RunTally()
+    filled = await fill_cards_of_type(db, type_key, actor_id=user.id, tally=tally)
+    report = await run_calculations_for_type(db, type_key, tally=tally)
     report["cards_filled"] = filled
     # The engine commits its own run; the audit row is a second, small commit.
     await audit_log.record(

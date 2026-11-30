@@ -33,7 +33,7 @@ class _Harness:
             if harness.fail_first:
                 harness.fail_first = False
                 raise RuntimeError("boom")
-            return {"examined": 5, "changed": 3, "failed": 1}
+            return {"examined": 5, "changed": 3, "failed": 1, "rule_errors": 2}
 
         async def sleep(seconds):
             harness.sleeps.append(seconds)
@@ -65,7 +65,9 @@ async def test_calculation_fill_loop_sleeps_to_0015_utc_then_runs(
         await h.run()
     assert h.sleeps == [expected, expected]
     assert h.runs == 1
-    assert "Calculation fill: 5 examined, 3 changed, 1 failed" in caplog.messages
+    assert (
+        "Calculation fill: 5 examined, 3 changed, 1 failed, 2 with rule errors" in caplog.messages
+    )
 
 
 async def test_calculation_fill_loop_backs_off_on_error(monkeypatch, caplog):

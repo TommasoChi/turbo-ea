@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 import pytest
 
 from app.models.calculation import Calculation
+from app.schemas.calculation import FillOutcome
 from app.services import calculation_engine
 from app.services.calculation_engine import (
     _TODAY,
@@ -199,12 +200,22 @@ class TestRunWithFillRules:
         assert filled_fields(results) == {"Priority"}
         assert card.attributes["Priority"] == "low"
 
-    async def test_fill_rule_leaving_value_alone_did_not_write(self, db):
-        _, card = await self._setup(db)
-        card.attributes = {"Priority": "low"}
-        results = await run_calculations_for_card(db, card, apply_fill_rules=True)
-        assert results[0]["wrote"] is False
-        assert filled_fields(results) == set()
+    async def test_fill_rule_whose_target_is_set_did_not_run_and_keeps_its_last_error(self, db):
+        calc, card = await self._setup(db)
+        calc.last_error = "Divided by zero"
+        card.attributes = {"Priority": "set"}
+        await db.flush()
+        assert await run_calculations_for_card(db, card, apply_fill_rules=True) == []
+        assert calc.last_error == "Divided by zero"
+        assert calc.last_run_at is None
+
+    async def test_fill_rule_that_ran_settles_its_last_error(self, db):
+        calc, card = await self._setup(db)
+        calc.last_error = "old"
+        await db.flush()
+        await run_calculations_for_card(db, card, apply_fill_rules=True)
+        assert calc.last_error is None
+        assert calc.last_run_at is not None
 
     async def test_ordinary_result_reports_flags(self, db):
         await create_card_type(db, key="Application", fields_schema=FIELDS_SCHEMA)
@@ -264,50 +275,68 @@ class TestPreviewFill:
         card = await create_card(db, attributes={"Priority": "high"})
 
         out = preview_fill(make_calc('"low"'), card, ctx_for(card), None)
-        assert out == {"would_write": False, "reason": "field_set", "value": "low", "error": None}
+        assert out == FillOutcome(would_write=False, reason="field_set", value="low")
 
         card.attributes = {}
         out = preview_fill(make_calc('"low"'), card, ctx_for(card), None)
-        assert out == {"would_write": True, "reason": None, "value": "low", "error": None}
+        assert out == FillOutcome(would_write=True, value="low")
 
         out = preview_fill(make_calc('"fy31"', "fy"), card, ctx_for(card), FY_DEF)
-        assert out["would_write"] is False
-        assert out["reason"] == "invalid_option"
-        assert out["value"] == "fy31"
+        assert out.would_write is False
+        assert out.reason == "invalid_option"
+        assert out.value == "fy31"
 
         out = preview_fill(make_calc('""'), card, ctx_for(card), None)
-        assert out["reason"] == "empty_result"
-        assert out["would_write"] is False
+        assert out.reason == "empty_result"
+        assert out.would_write is False
 
         out = preview_fill(make_calc("1 / 0"), card, ctx_for(card), None)
-        assert out["would_write"] is False
-        assert out["reason"] == "error"
-        assert out["error"]
+        assert out.would_write is False
+        assert out.reason == "error"
+        assert out.error
 
     async def test_preview_list_result_on_single_select_is_invalid_option(self, db):
         card = await create_card(db, attributes={})
         out = preview_fill(make_calc('["fy24"]', "fy"), card, ctx_for(card), FY_DEF)
-        assert out["reason"] == "invalid_option"
-        assert out["would_write"] is False
+        assert out.reason == "invalid_option"
+        assert out.would_write is False
 
     async def test_failing_preview_logs_no_run_warning(self, db, caplog):
         card = await create_card(db, attributes={})
         with caplog.at_level("WARNING"):
             out = preview_fill(make_calc("1 / 0"), card, ctx_for(card), None)
-        assert out["reason"] == "error"
+        assert out.reason == "error"
         assert caplog.records == []
 
     async def test_precedence_empty_result_beats_field_set(self, db):
         card = await create_card(db, attributes={"Priority": "high"})
         out = preview_fill(make_calc('""'), card, ctx_for(card), None)
-        assert out["reason"] == "empty_result"
+        assert out.reason == "empty_result"
 
     async def test_precedence_invalid_option_beats_field_set(self, db):
         card = await create_card(db, attributes={"fy": "fy24"})
         out = preview_fill(make_calc('"fy31"', "fy"), card, ctx_for(card), FY_DEF)
-        assert out["reason"] == "invalid_option"
+        assert out.reason == "invalid_option"
 
     async def test_preview_writes_nothing(self, db):
         card = await create_card(db, attributes={})
         preview_fill(make_calc('"low"'), card, ctx_for(card), None)
         assert card.attributes == {}
+
+
+class TestFillOutcomeSchema:
+    def test_reason_is_restricted_to_the_documented_values(self):
+        from pydantic import ValidationError
+
+        for reason in ("field_set", "invalid_option", "empty_result", "error", None):
+            assert FillOutcome(would_write=False, reason=reason).reason == reason
+        with pytest.raises(ValidationError):
+            FillOutcome(would_write=False, reason="whatever")
+
+    async def test_preview_for_card_returns_the_model(self, db):
+        from app.services.calculation_engine import preview_fill_for_card
+
+        await create_card_type(db, key="Application", fields_schema=FIELDS_SCHEMA)
+        card = await create_card(db, attributes={})
+        out = await preview_fill_for_card(db, make_calc('"low"'), card)
+        assert out == FillOutcome(would_write=True, value="low")

@@ -10422,6 +10422,12 @@
           "reason": {
             "anyOf": [
               {
+                "enum": [
+                  "field_set",
+                  "invalid_option",
+                  "empty_result",
+                  "error"
+                ],
                 "type": "string"
               },
               {

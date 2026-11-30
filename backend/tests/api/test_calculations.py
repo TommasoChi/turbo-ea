@@ -957,6 +957,51 @@ class TestRecalculateFill:
         (row,) = await _audit_rows(db, "admin.calculation.recalculated")
         assert row.details["context"]["filled"] == 1
 
+    async def test_failing_fill_rule_is_reported_and_keeps_its_error_after_a_later_save(
+        self, client, db, calc_env
+    ):
+        from app.models.calculation import Calculation
+
+        calc = Calculation(
+            name="Broken fill",
+            formula="1 / 0",
+            target_type_key="Application",
+            target_field_key="label",
+            is_active=True,
+            execution_order=0,
+            only_when_empty=True,
+        )
+        headers = auth_headers(calc_env["admin"])
+        db.add(calc)
+        await create_card(db, name="One", attributes={})
+        await create_card(db, name="Two", attributes={})
+        settled = await create_card(db, name="Set", attributes={"label": "high"})
+        await db.commit()
+        settled_id = settled.id
+
+        resp = await client.post(f"{BASE}/recalculate/Application", headers=headers)
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        assert body["calculations_failed"] == 2
+        (entry,) = body["calculations"]
+        assert (entry["name"], entry["succeeded"], entry["failed"]) == ("Broken fill", 0, 2)
+        (group,) = entry["failures"]
+        assert group["count"] == 2
+        assert {c["name"] for c in group["cards"]} == {"One", "Two"}
+        await db.refresh(calc)
+        assert calc.last_error == group["error"]
+        (row,) = await _audit_rows(db, "admin.calculation.recalculated")
+        assert row.details["context"]["failed"] == 2
+
+        saved = await client.patch(
+            f"/api/v1/cards/{settled_id}",
+            json={"description": "touched"},
+            headers=headers,
+        )
+        assert saved.status_code == 200, saved.text
+        await db.refresh(calc)
+        assert calc.last_error == group["error"]
+
 
 async def _reload_attrs(db, card):
     from sqlalchemy import select

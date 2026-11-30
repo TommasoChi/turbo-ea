@@ -30,6 +30,7 @@ from app.models.card import Card
 from app.models.card_type import CardType
 from app.models.relation import Relation
 from app.models.relation_type import RelationType
+from app.schemas.calculation import FillOutcome
 from app.services.calculation_lint import (
     data_refs,
     lint_formula,
@@ -743,13 +744,13 @@ def apply_calculation(
 
 def preview_fill(
     calc: Calculation, card: Card, context: dict[str, Any], field_def: dict | None
-) -> dict:
+) -> FillOutcome:
     """What a fill calculation would do to this card, without writing anything."""
     try:
         value = _evaluate_formula(calc.formula, context, blanks_as_zero=bool(calc.blanks_as_zero))
     except Exception as e:
         error = describe_error(e, calc.formula, context)
-        return {"would_write": False, "reason": "error", "value": None, "error": error}
+        return FillOutcome(would_write=False, reason="error", value=None, error=error)
     if is_empty_value(value):
         reason = "empty_result"
     elif not fill_value_allowed(field_def, value):
@@ -758,7 +759,7 @@ def preview_fill(
         reason = "field_set"
     else:
         reason = None
-    return {"would_write": reason is None, "reason": reason, "value": value, "error": None}
+    return FillOutcome(would_write=reason is None, reason=reason, value=value, error=None)
 
 
 async def _field_defs(db: AsyncSession, type_key: str) -> dict[str, dict]:
@@ -773,13 +774,13 @@ async def _field_defs(db: AsyncSession, type_key: str) -> dict[str, dict]:
     }
 
 
-async def preview_fill_for_card(db: AsyncSession, calc: Calculation, card: Card) -> dict:
+async def preview_fill_for_card(db: AsyncSession, calc: Calculation, card: Card) -> FillOutcome:
     """``preview_fill`` for a caller holding only the card, such as the Test endpoint."""
     try:
         context = await _build_context(db, card, needs_ppm_data=needs_ppm(calc.formula))
     except Exception as e:
         error = describe_error(e, calc.formula, None)
-        return {"would_write": False, "reason": "error", "value": None, "error": error}
+        return FillOutcome(would_write=False, reason="error", value=None, error=error)
     field_def = (await _field_defs(db, card.type)).get(calc.target_field_key)
     return preview_fill(calc, card, context, field_def)
 
@@ -828,7 +829,7 @@ async def run_calculations_for_card(
                         otherwise skipped
 
     Returns list of {calculation_id, name, target_field, success, error,
-    only_when_empty, wrote} dicts.
+    only_when_empty, wrote} dicts, one per calculation that ran.
     """
     result = await db.execute(
         select(Calculation)
@@ -868,6 +869,10 @@ async def run_calculations_for_card(
     results = []
     for calc in calcs:
         before = (card.attributes or {}).get(calc.target_field_key)
+        # A fill rule over a set target does not run: it reports nothing and
+        # leaves last_run_at / last_error as the runs that did evaluate it set them.
+        if calc.only_when_empty and not is_empty_value(before):
+            continue
         success, error = apply_calculation(
             calc,
             card,
@@ -915,17 +920,91 @@ def _deepest_first(card: Card) -> int:
     return -int(level)
 
 
+class RunTally:
+    """Per-calculation counts and grouped failures for one bulk run.
+
+    Per calculation: how many cards succeeded and failed, and one entry per
+    *distinct* error message with the cards it hit. Twenty-one cards failing
+    the same way is one thing to fix, not twenty-one.
+    """
+
+    def __init__(self) -> None:
+        self.succeeded = 0
+        self.failed = 0
+        # Insertion-ordered; results arrive in execution_order, so the report
+        # comes out in execution order without a second sort.
+        self.reports: dict[str, dict[str, Any]] = {}
+        # calculation_id -> error message -> group
+        self._groups: dict[str, dict[str, dict[str, Any]]] = {}
+
+    def add(self, card_id: uuid.UUID, card_name: str, results: list[dict]) -> None:
+        for r in results:
+            calc_id = r["calculation_id"]
+            report = self.reports.get(calc_id)
+            if report is None:
+                report = self.reports[calc_id] = {
+                    "calculation_id": calc_id,
+                    "name": r["name"],
+                    "target_field": r["target_field"],
+                    "succeeded": 0,
+                    "failed": 0,
+                    "failures": [],
+                }
+                self._groups[calc_id] = {}
+
+            if r["success"]:
+                self.succeeded += 1
+                report["succeeded"] += 1
+                continue
+
+            self.failed += 1
+            report["failed"] += 1
+            group = self._groups[calc_id].get(r["error"])
+            if group is None:
+                group = self._groups[calc_id][r["error"]] = {
+                    "error": r["error"],
+                    "count": 0,
+                    "cards": [],
+                    "cards_truncated": False,
+                }
+                report["failures"].append(group)
+            group["count"] += 1
+            if len(group["cards"]) < MAX_SAMPLE_CARDS:
+                group["cards"].append({"id": str(card_id), "name": card_name})
+            else:
+                group["cards_truncated"] = True
+
+    async def settle_last_error(self, db: AsyncSession) -> None:
+        """Store the dominant failure on each calculation that ran, once, at the end.
+
+        ``run_calculations_for_card`` rewrites ``last_error`` on every card, so
+        after a bulk run the row carried whichever card came last: a run that
+        failed twenty-one times and then succeeded once showed a green chip.
+        """
+        if not self.reports:
+            return
+        calcs = await db.execute(
+            select(Calculation).where(
+                Calculation.id.in_([uuid.UUID(cid) for cid in self.reports]),
+            )
+        )
+        for calc in calcs.scalars().all():
+            groups = self._groups.get(str(calc.id)) or {}
+            dominant = max(groups.values(), key=lambda g: g["count"])["error"] if groups else None
+            if calc.last_error != dominant:
+                calc.last_error = dominant
+
+
 async def run_calculations_for_type(
     db: AsyncSession,
     target_type_key: str,
+    *,
+    tally: RunTally | None = None,
 ) -> dict:
     """Bulk recalculate all cards of a given type.
 
-    The report is grouped rather than flat: per calculation, how many cards
-    succeeded and failed, and within that, one entry per *distinct* error
-    message with the cards it hit. Twenty-one cards failing the same way is one
-    thing to fix, not twenty-one — and the old flat list said neither, because
-    it was truncated at fifty with no indication that it had been.
+    The report is grouped (see ``RunTally``). Pass the ``tally`` of a fill pass
+    run beforehand to merge its fill-rule results into the same report.
     """
     cards_result = await db.execute(
         select(Card).where(Card.type == target_type_key, Card.status == "ACTIVE")
@@ -937,15 +1016,7 @@ async def run_calculations_for_type(
     cards = sorted(cards_result.scalars().all(), key=_deepest_first)
 
     total = len(cards)
-    success_count = 0
-    error_count = 0
-
-    # calculation_id -> report. Insertion-ordered, and `run_calculations_for_card`
-    # yields results in execution_order, so the report comes out in execution
-    # order without a second sort.
-    reports: dict[str, dict[str, Any]] = {}
-    # calculation_id -> error message -> {count, cards}
-    failures: dict[str, dict[str, dict[str, Any]]] = {}
+    tally = tally or RunTally()
 
     # One settings read for the whole run rather than one per card.
     fiscal_year_start = await get_fiscal_year_start(db)
@@ -956,65 +1027,15 @@ async def run_calculations_for_type(
     with derived_maintenance(db):
         for card in cards:
             results = await run_calculations_for_card(db, card, fiscal_year_start=fiscal_year_start)
-            for r in results:
-                calc_id = r["calculation_id"]
-                report = reports.get(calc_id)
-                if report is None:
-                    report = reports[calc_id] = {
-                        "calculation_id": calc_id,
-                        "name": r["name"],
-                        "target_field": r["target_field"],
-                        "succeeded": 0,
-                        "failed": 0,
-                        "failures": [],
-                    }
-                    failures[calc_id] = {}
+            tally.add(card.id, card.name, results)
 
-                if r["success"]:
-                    success_count += 1
-                    report["succeeded"] += 1
-                    continue
-
-                error_count += 1
-                report["failed"] += 1
-                message = r["error"]
-                group = failures[calc_id].get(message)
-                if group is None:
-                    group = failures[calc_id][message] = {
-                        "error": message,
-                        "count": 0,
-                        "cards": [],
-                        "cards_truncated": False,
-                    }
-                    report["failures"].append(group)
-                group["count"] += 1
-                if len(group["cards"]) < MAX_SAMPLE_CARDS:
-                    group["cards"].append({"id": str(card.id), "name": card.name})
-                else:
-                    group["cards_truncated"] = True
-
-    # `run_calculations_for_card` rewrites `last_error` on every card, so after a
-    # bulk run the row carried whichever card happened to be processed last — a
-    # run that failed twenty-one times and then succeeded once showed a green OK
-    # chip. Settle it on the dominant failure instead, once, at the end.
-    if reports:
-        calcs_result = await db.execute(
-            select(Calculation).where(
-                Calculation.id.in_([uuid.UUID(cid) for cid in reports]),
-            )
-        )
-        for calc in calcs_result.scalars().all():
-            groups = failures.get(str(calc.id)) or {}
-            dominant = max(groups.values(), key=lambda g: g["count"])["error"] if groups else None
-            if calc.last_error != dominant:
-                calc.last_error = dominant
-
+    await tally.settle_last_error(db)
     await db.commit()
     return {
         "cards_processed": total,
-        "calculations_succeeded": success_count,
-        "calculations_failed": error_count,
-        "calculations": list(reports.values()),
+        "calculations_succeeded": tally.succeeded,
+        "calculations_failed": tally.failed,
+        "calculations": list(tally.reports.values()),
     }
 
 

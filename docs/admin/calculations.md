@@ -234,7 +234,7 @@ field per figure.
 | `FILTER(array, key, value)` | Keep items whose key path equals a value | `FILTER(relations.relOrgToApp, "attributes.hostingType", "onPremise")` |
 | `MAP_SCORE(value, mapping)` | Map categorical values to scores | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
 | `TODAY()` | Today's date in UTC, as an ISO string `YYYY-MM-DD`. Compares correctly with date fields | `data.actualStart > TODAY()` |
-| `YEAR(value)` | The year of a date (an ISO date string or a date/datetime) as a number. Returns nothing (`None`) for an empty or invalid value | `YEAR(data.startDate)` |
+| `YEAR(value)` | The year of an ISO date text (for example `"2024-09-10"`, or a date-time text) as a number. Returns nothing (`None`) for an empty or unparseable value, and for a value that is not text | `YEAR(data.startDate)` |
 
 The safe Python builtins `len`, `str`, `int`, `float`, `bool`, `abs`, `round`, `min`, `max`
 and `sum` are available too, as are the usual operators and comparisons.
@@ -405,8 +405,9 @@ Calculations for a card are re-evaluated when:
 * the card is re-parented, which recomputes its whole subtree;
 * you run the calculation manually from the list, which evaluates it for every card of the
   target type and saves the results;
-* every night at 00:15 UTC, for each active [fill rule](#fill-only-when-empty), on the cards of
-  its type whose target field is still empty.
+* every night at 00:15 UTC, on each card that still has an empty target of an active
+  [fill rule](#fill-only-when-empty); see [When Calculations Run](#when-calculations-run) for
+  what that pass does.
 
 * a PML budget line, cost line, work package, task, risk or status report on the card
   changes, for an Initiative.
@@ -423,10 +424,13 @@ the type. The same applies to a card reading a *related* Initiative's `ppm` data
 aggregates over data other people maintain, run the calculation periodically or after a bulk
 import.
 
-A formula that uses `TODAY()` follows the same rule: it refreshes when the card is saved or the
-calculation is run, not every night. The nightly pass touches only the empty targets of fill
-rules, so an ordinary calculation that depends on the date stays as it was until one of those
-events happens.
+A formula that uses `TODAY()` refreshes when the card is saved or the calculation is run. The
+nightly pass is the one exception, and it reaches only some cards. For every card that still has
+at least one empty fill target, the nightly pass runs all of that card's calculations, ordinary
+ones included, and recomputes its derived costs and data-quality score. It is recorded only when
+a fill rule actually writes a value. So an ordinary `TODAY()` formula also refreshes overnight,
+but only on those cards. On every other card it stays as it was until one of those events
+happens.
 
 !!! note
     The same applies to `parent`-derived and `hierarchy_level`-derived values: they refresh
