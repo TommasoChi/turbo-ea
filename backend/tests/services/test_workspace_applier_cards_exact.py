@@ -1008,3 +1008,41 @@ async def test_finalize_default_includes_organization_cards(db, env, monkeypatch
     assert order == [("costs", card.id), ("calculations", card.id), ("quality", card.id)]
     await db.refresh(card)
     assert card.data_quality == 87.0
+
+
+def _calc_row(**flags):
+    return {
+        "name": "Fill label",
+        "target_type_key": "Application",
+        "target_field_key": "label",
+        "formula": '"low"',
+        "is_active": False,
+        "execution_order": 0,
+        **flags,
+    }
+
+
+async def _import_calculation(db, env, row):
+    return await applier.apply_selected(
+        db,
+        bundle({schema.SHEET_CALCULATIONS: [row]}),
+        env.user,
+        sheets={schema.SHEET_CALCULATIONS},
+        dry_run=False,
+    )
+
+
+async def test_a_calculation_import_reads_an_empty_flag_cell_as_false(db, env, finalized):
+    from app.models.calculation import Calculation
+
+    await _import_calculation(db, env, _calc_row(only_when_empty="", blanks_as_zero=None))
+    calc = (await db.execute(select(Calculation))).scalar_one()
+    assert (calc.only_when_empty, calc.blanks_as_zero) == (False, False)
+
+
+@pytest.mark.parametrize("flag", ["only_when_empty", "blanks_as_zero"])
+async def test_a_calculation_import_rejects_a_flag_that_is_not_a_boolean(db, env, finalized, flag):
+    with pytest.raises(HTTPException) as err:
+        await _import_calculation(db, env, _calc_row(**{flag: "banana"}))
+    assert err.value.status_code == 422
+    assert "Fill label" in err.value.detail

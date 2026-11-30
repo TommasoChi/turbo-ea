@@ -672,10 +672,37 @@ class TestRecalculateReport:
         assert (await client.get(f"{BASE}/{calc_id}", headers=headers)).json()["last_error"] is None
 
     async def test_member_cannot_recalculate(self, client, db, calc_env):
+        from sqlalchemy import select
+
+        from app.models.calculation import Calculation
+        from app.models.event import Event
+
+        db.add(
+            Calculation(
+                name="Default label",
+                formula='"low"',
+                target_type_key="Application",
+                target_field_key="label",
+                is_active=True,
+                execution_order=0,
+                only_when_empty=True,
+            )
+        )
+        card = await create_card(db, name="Empty", attributes={})
+        await db.commit()
+
         resp = await client.post(
             f"{BASE}/recalculate/Application", headers=auth_headers(calc_env["member"])
         )
+
         assert resp.status_code == 403
+        assert "label" not in (await _reload_attrs(db, card))
+        events = (
+            await db.execute(
+                select(Event).where(Event.event_type == "card.updated", Event.card_id == card.id)
+            )
+        ).scalars()
+        assert list(events) == []
 
 
 # -------------------------------------------------------------------
@@ -740,6 +767,8 @@ class TestCalculationAudit:
                 "target_type": "Application",
                 "target_field": "Annual Cost",
                 "formula": "42",
+                "only_when_empty": False,
+                "blanks_as_zero": False,
             }
         }
         assert rows[1].details == {"changes": {"formula": {"old": "42", "new": "43"}}}
@@ -823,6 +852,8 @@ class TestCalculationAudit:
                 "target_type": "IT Component",
                 "target_field": "License Cost",
                 "formula": "1",
+                "only_when_empty": False,
+                "blanks_as_zero": False,
             }
         }
         # A field without a label is named by its key.
@@ -868,6 +899,17 @@ class TestCalculationAudit:
 
         rows = await _audit_rows(db, "admin.calculation.")
         assert [r.action for r in rows] == ["admin.calculation.created"]
+
+    async def test_created_records_the_fill_and_blank_flags(self, client, db, calc_env):
+        resp = await client.post(
+            BASE,
+            json=_payload(only_when_empty=True, blanks_as_zero=True),
+            headers=auth_headers(calc_env["admin"]),
+        )
+        assert resp.status_code == 201, resp.text
+        (row,) = await _audit_rows(db, "admin.calculation.created")
+        assert row.details["context"]["only_when_empty"] is True
+        assert row.details["context"]["blanks_as_zero"] is True
 
     async def test_recalculating_an_unknown_type_names_it_by_key(self, client, db, calc_env):
         headers = auth_headers(calc_env["admin"])
@@ -956,6 +998,52 @@ class TestRecalculateFill:
         assert events[0].data["source"] == "calculation_fill"
         (row,) = await _audit_rows(db, "admin.calculation.recalculated")
         assert row.details["context"]["filled"] == 1
+
+    async def test_run_leaves_a_card_the_caller_cannot_read_alone(self, client, db, calc_env):
+        from sqlalchemy import select
+
+        from app.models.calculation import Calculation
+        from app.models.card_type import CardType
+        from app.models.event import Event
+        from app.services.permission_service import PermissionService
+
+        await create_role(
+            db,
+            key="schema_admin",
+            label="Schema admin",
+            permissions={"admin.metamodel": True, "inventory.view": True},
+            is_system=False,
+        )
+        user = await create_user(db, email="schema@test.com", role="schema_admin")
+        db.add(
+            Calculation(
+                name="Default label",
+                formula='"low"',
+                target_type_key="Application",
+                target_field_key="label",
+                is_active=True,
+                execution_order=0,
+                only_when_empty=True,
+            )
+        )
+        card = await create_card(db, name="Hidden Secret App", attributes={})
+        ct = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
+        ct.role_permissions = {"schema_admin": {"inventory.view": False}}
+        await db.commit()
+        PermissionService.invalidate_type_permission_cache()
+
+        resp = await client.post(f"{BASE}/recalculate/Application", headers=auth_headers(user))
+
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["cards_filled"] == 0
+        assert "Hidden Secret App" not in resp.text
+        assert "label" not in (await _reload_attrs(db, card))
+        events = (
+            await db.execute(
+                select(Event).where(Event.event_type == "card.updated", Event.card_id == card.id)
+            )
+        ).scalars()
+        assert list(events) == []
 
     async def test_failing_fill_rule_is_reported_and_keeps_its_error_after_a_later_save(
         self, client, db, calc_env

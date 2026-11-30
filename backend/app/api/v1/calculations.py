@@ -29,6 +29,7 @@ from app.services.calculation_engine import (
 from app.services.calculation_fill import fill_cards_of_type
 from app.services.calculation_lint import lint_formula
 from app.services.card_costs import COST_ITEM_TYPES, DERIVED_KEY
+from app.services.card_read_scope import CardReadScope
 from app.services.permission_service import PermissionService
 from app.services.ppm_timeline import reject_mapped_calculation_target
 
@@ -300,6 +301,8 @@ async def create_calculation(
         context={
             **await target_labels(db, calc.target_type_key, calc.target_field_key),
             "formula": calc.formula,
+            "only_when_empty": calc.only_when_empty,
+            "blanks_as_zero": calc.blanks_as_zero,
         },
     )
     await db.commit()
@@ -550,7 +553,8 @@ async def recalculate_type(
     """
     await PermissionService.require_permission(db, user, "admin.metamodel")
     tally = RunTally()
-    filled = await fill_cards_of_type(db, type_key, actor_id=user.id, tally=tally)
+    scope = await CardReadScope.load(db, user)
+    filled = await fill_cards_of_type(db, type_key, actor_id=user.id, tally=tally, scope=scope)
     report = await run_calculations_for_type(db, type_key, tally=tally)
     report["cards_filled"] = filled
     # The engine commits its own run; the audit row is a second, small commit.

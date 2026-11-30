@@ -16,6 +16,7 @@ from app.models.notification import Notification
 from app.models.stakeholder import Stakeholder
 from app.services import calculation_fill as fill
 from app.services.calculation_engine import RunTally
+from app.services.card_read_scope import CardReadScope
 from app.services.event_bus import event_bus, request_batch_id, request_origin
 from app.services.rollback_service import execute_rollback, plan_rollback
 from tests.conftest import create_card, create_card_type, create_user
@@ -84,6 +85,15 @@ async def test_candidate_card_ids_skips_archived_and_filled_cards(db, env):
     assert set(ids) == {empty.id, blank.id, null.id}
 
 
+async def test_candidate_card_ids_come_back_sorted_by_id(db, env):
+    for i in range(8):
+        await create_card(db, card_type="Initiative", name=f"c{i}")
+    await db.commit()
+    ids = await fill.candidate_card_ids(db, "Initiative", ["Priority"])
+    assert len(ids) == 8
+    assert ids == sorted(ids)
+
+
 async def test_fill_card_publishes_whole_attributes_event(db, env):
     card = await create_card(db, card_type="Initiative", name="I", attributes={"Other": "x"})
     await db.commit()
@@ -148,7 +158,12 @@ async def test_fill_cards_of_type_returns_the_number_filled(db, env):
     await create_card(db, card_type="Initiative", name="B", attributes={"Priority": "high"})
     await db.commit()
     tally = RunTally()
-    assert await fill.fill_cards_of_type(db, "Initiative", actor_id=None, tally=tally) == 1
+    assert (
+        await fill.fill_cards_of_type(
+            db, "Initiative", actor_id=None, tally=tally, scope=CardReadScope.everything()
+        )
+        == 1
+    )
     assert tally.succeeded == 1
 
 
@@ -386,7 +401,12 @@ async def test_failing_fill_rule_is_tallied_with_its_error_and_settles_last_erro
         await create_card(db, card_type="Initiative", name=name)
     await db.commit()
     tally = RunTally()
-    assert await fill.fill_cards_of_type(db, "Initiative", actor_id=None, tally=tally) == 0
+    assert (
+        await fill.fill_cards_of_type(
+            db, "Initiative", actor_id=None, tally=tally, scope=CardReadScope.everything()
+        )
+        == 0
+    )
     assert (tally.succeeded, tally.failed) == (0, 2)
     (report,) = tally.reports.values()
     assert report["name"] == calc.name

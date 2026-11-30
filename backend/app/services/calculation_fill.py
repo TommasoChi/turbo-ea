@@ -32,6 +32,7 @@ from app.services.calculation_engine import (
     run_calculations_for_card,
 )
 from app.services.card_costs import recompute_derived
+from app.services.card_read_scope import CardReadScope
 from app.services.card_write_service import _get_ppm_exclusions
 from app.services.data_quality import calc_data_quality
 from app.services.derived_writes import derived_maintenance
@@ -64,12 +65,21 @@ def _any_empty(attrs: dict | None, field_keys: list[str]) -> bool:
 
 
 async def candidate_card_ids(
-    db: AsyncSession, type_key: str, field_keys: list[str]
+    db: AsyncSession,
+    type_key: str,
+    field_keys: list[str],
+    *,
+    scope: CardReadScope | None = None,
 ) -> list[uuid.UUID]:
-    """Active cards of the type with at least one of the fields empty."""
-    rows = await db.execute(
-        select(Card.id, Card.attributes).where(Card.type == type_key, Card.status == "ACTIVE")
-    )
+    """Active cards of the type with at least one of the fields empty, in id order.
+
+    The fixed order keeps the row locks of two overlapping runs from crossing. A
+    ``scope`` keeps out the cards its holder cannot read; the nightly passes none.
+    """
+    query = select(Card.id, Card.attributes).where(Card.type == type_key, Card.status == "ACTIVE")
+    if scope is not None:
+        query = query.where(*scope.where(Card, mode="module"))
+    rows = await db.execute(query.order_by(Card.id))
     return [cid for cid, attrs in rows if _any_empty(attrs, field_keys)]
 
 
@@ -137,9 +147,17 @@ async def fill_card(
 
 
 async def fill_cards_of_type(
-    db: AsyncSession, type_key: str, *, actor_id: uuid.UUID | None, tally: RunTally
+    db: AsyncSession,
+    type_key: str,
+    *,
+    actor_id: uuid.UUID | None,
+    tally: RunTally,
+    scope: CardReadScope,
 ) -> int:
-    """Fill every candidate of the type on the caller's session; returns how many changed.
+    """Fill every candidate the caller can read on the caller's session; returns how many changed.
+
+    The Run is gated on ``admin.metamodel``, not on a card read, so the scope is in
+    ``module`` mode: only an explicit View deny hides a card.
 
     Each fill rule that ran is added to ``tally`` so the Run reports it.
     """
@@ -147,7 +165,7 @@ async def fill_cards_of_type(
     if not targets:
         return 0
     filled = 0
-    for card_id in await candidate_card_ids(db, type_key, targets):
+    for card_id in await candidate_card_ids(db, type_key, targets, scope=scope):
         out = await fill_card(db, card_id, actor_id=actor_id, targets=targets)
         tally.add(card_id, out.card_name, out.results)
         filled += out.filled
