@@ -308,10 +308,13 @@ For **Business Process**-kort vises en yderligere **Process Flow**-fane med en i
 
 På et **Initiative**-kort er sektionen **Omkostninger og tidslinje** en oversigt over initiativet:
 
-- **Tidslinje** kommer først, med de tilladte planlagte og faktiske datoer og ringen **Fuldførelse** ved siden af datoerne.
+- **Tidslinje** kommer først, med de tilladte planlagte og faktiske datoer og ringen **Fuldførelse** ved siden af datoerne, centreret under sin fede overskrift.
 - **Budget** og **Faktiske omkostninger** står side om side, efterfulgt af én **Samlet budget**-bjælke, der sammenligner dem. Bjælken er en del af omkostningsvisningen og vises kun for læsere, der må se omkostninger.
-- **Sundhedsoversigt** følger efter sektionen. Den viser rapportdatoen, indikatorerne **Til tiden**, **På budget** og **Inden for omfang** samt tre tekster fra den seneste statusrapport. Hver tekst er begrænset til 250 tegn: statusrapport-editoren viser en tæller og afviser mere.
+- **Sundhedsoversigt** viser rapportdatoen, indikatorerne **Til tiden**, **På budget** og **Inden for omfang** samt tre tekster fra den seneste statusrapport. Hver tekst er begrænset til 250 tegn: statusrapport-editoren viser en tæller og afviser mere.
 - **Risikostyring** viser de aktive risici (åbne og under afbødning): felter, en donut efter scoreinterval, hvis forklaring du klikker på for at skjule eller vise et interval, et diagram efter status og et kompakt varmekort.
+- **Kommentarer** viser de to seneste kommentarer, som på fanen **Kommentarer**, med **Vis alle** for at åbne fanen. Den vises kun for læsere, der må se kommentarer.
+
+Sundhedsoversigt, Risikostyring og Kommentarer er grupper i sektionen. En administrator placerer dem ved at tilføje grupper med disse navne til sektionen i korttypens layout; en gruppe, som layoutet ikke nævner, kommer efter felterne, i den rækkefølge. De skjules, mens sektionen redigeres.
 
 Knapperne **Administrer** i Sundhedsoversigt og Risikostyring kræver PML-administrationstilladelsen og redigeringsrettigheder på kortet. **Administrer** i Sundhedsoversigt åbner statusrapport-editoren til en ny rapport; **Administrer** i Risikostyring åbner popup'en **Administrer** på fanen **Risici**.
 

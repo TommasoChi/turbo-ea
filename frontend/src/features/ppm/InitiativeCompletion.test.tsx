@@ -21,6 +21,23 @@ describe("InitiativeCompletion", () => {
     expect(await screen.findByText("10%")).toBeInTheDocument();
   });
 
+  it("centres a bold label above the ring in a column", async () => {
+    mockApi.on("get", PATH, { completion: 41.6, wbs_count: 3 });
+    render(<InitiativeCompletion initiativeId="i1" revision={0} />);
+    const ring = await screen.findByRole("progressbar");
+    const label = screen.getByText("Completion");
+    expect(getComputedStyle(label).fontWeight).toBe("600");
+    expect(label.compareDocumentPosition(ring) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const column = label.parentElement as HTMLElement;
+    expect(getComputedStyle(column)).toMatchObject({ flexDirection: "column", alignItems: "center" });
+  });
+
+  it("centres the no-work-packages text under the label", async () => {
+    mockApi.on("get", PATH, { completion: 0, wbs_count: 0 });
+    render(<InitiativeCompletion initiativeId="i1" revision={0} />);
+    expect(await screen.findByText("No work packages yet")).toHaveStyle({ textAlign: "center" });
+  });
+
   it("shows the ring with the rounded percentage", async () => {
     mockApi.on("get", PATH, { completion: 41.6, wbs_count: 3 });
     render(<InitiativeCompletion initiativeId="i1" revision={0} />);

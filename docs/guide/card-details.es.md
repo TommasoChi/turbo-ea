@@ -313,10 +313,13 @@ Para las fichas de **Proceso de Negocio**, aparece una pestaña adicional de **F
 
 En una ficha de **Iniciativa**, la sección **Costes y cronograma** es un resumen de la iniciativa:
 
-- La **Línea de tiempo** va primero, con las fechas planificadas y reales permitidas y el anillo de **Finalización** junto a las fechas.
+- La **Línea de tiempo** va primero, con las fechas planificadas y reales permitidas y el anillo de **Finalización** junto a las fechas, centrado bajo su etiqueta en negrita.
 - **Presupuesto** y **Coste real** van lado a lado, seguidos de una barra de **Presupuesto total** que los compara. La barra forma parte de la vista de costes, por lo que solo se muestra a los lectores que pueden ver costes.
-- El **Resumen de salud** sigue a la sección. Muestra la fecha del informe, los indicadores **A tiempo**, **En presupuesto** y **En alcance**, y tres textos del último informe de estado. Cada texto está limitado a 250 caracteres: el editor de informes de estado muestra un contador y no admite más.
+- El **Resumen de salud** muestra la fecha del informe, los indicadores **A tiempo**, **En presupuesto** y **En alcance**, y tres textos del último informe de estado. Cada texto está limitado a 250 caracteres: el editor de informes de estado muestra un contador y no admite más.
 - **Gestión de riesgos** muestra los riesgos activos (abiertos y en mitigación): mosaicos, un anillo por franja de puntuación cuya leyenda se pulsa para ocultar o mostrar una franja, un gráfico por estado y un mapa de calor compacto.
+- **Comentarios** muestra los dos comentarios más recientes, como en la pestaña **Comentarios**, con **Ver todos** para abrir esa pestaña. Solo se muestra a los lectores que pueden ver comentarios.
+
+El Resumen de salud, la Gestión de riesgos y los Comentarios son grupos de la sección. Un administrador los coloca añadiendo a la sección, en el diseño del tipo de ficha, grupos con esos nombres; un grupo que el diseño no incluye aparece después de los campos, en ese orden. Se ocultan mientras se edita la sección.
 
 Los botones **Gestionar** del Resumen de salud y de la Gestión de riesgos requieren el permiso de gestión de PML y derechos de edición sobre la ficha. **Gestionar** en el Resumen de salud abre el editor de informes de estado para un informe nuevo; **Gestionar** en la Gestión de riesgos abre la ventana **Gestionar** en su pestaña **Riesgos**.
 

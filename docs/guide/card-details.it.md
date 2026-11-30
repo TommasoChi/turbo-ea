@@ -311,10 +311,13 @@ Per le card **Business Process**, appare una scheda aggiuntiva **Flusso di proce
 
 In una card **Iniziativa** la sezione **Costi e tempistica** è un riepilogo dell'iniziativa:
 
-- La **Cronologia** viene per prima, con le date pianificate ed effettive consentite e l'anello **Completamento** accanto alle date.
+- La **Cronologia** viene per prima, con le date pianificate ed effettive consentite e l'anello **Completamento** accanto alle date, centrato sotto la sua etichetta in grassetto.
 - **Budget** e **Costo effettivo** sono affiancati, seguiti da una barra **Budget totale** che li confronta. La barra fa parte della vista dei costi, quindi è mostrata solo ai lettori che possono vedere i costi.
-- Il **Riepilogo salute** segue la sezione. Mostra la data del report, gli indicatori **In tempo**, **Nel budget** e **Nell'ambito** e tre testi dell'ultimo report di stato. Ogni testo è limitato a 250 caratteri: l'editor del report di stato mostra un contatore e non ne accetta di più.
+- Il **Riepilogo salute** mostra la data del report, gli indicatori **In tempo**, **Nel budget** e **Nell'ambito** e tre testi dell'ultimo report di stato. Ogni testo è limitato a 250 caratteri: l'editor del report di stato mostra un contatore e non ne accetta di più.
 - **Gestione dei rischi** mostra i rischi attivi (aperti e in mitigazione): riquadri, una ciambella per fascia di punteggio la cui legenda si clicca per nascondere o mostrare una fascia, un grafico per stato e una mappa di calore compatta.
+- **Commenti** mostra i due commenti più recenti, come nella scheda **Commenti**, con **Vedi tutti** per aprire quella scheda. È mostrata solo ai lettori che possono vedere i commenti.
+
+Riepilogo salute, Gestione dei rischi e Commenti sono gruppi della sezione. Un amministratore li colloca aggiungendo alla sezione, nel layout del tipo di card, gruppi con questi nomi; un gruppo che il layout non elenca viene dopo i campi, in quest'ordine. Sono nascosti mentre la sezione è in modifica.
 
 I pulsanti **Gestisci** del Riepilogo salute e della Gestione dei rischi richiedono il permesso di gestione PML e i diritti di modifica sulla card. **Gestisci** sul Riepilogo salute apre l'editor del report di stato per un nuovo report; **Gestisci** sulla Gestione dei rischi apre il popup **Gestisci** nella scheda **Rischi**.
 

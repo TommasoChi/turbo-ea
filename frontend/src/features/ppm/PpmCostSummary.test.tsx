@@ -179,7 +179,7 @@ describe("PpmCostSummary", () => {
     const popover = await screen.findByRole("dialog");
     expect(popover).toHaveTextContent(/62\s?%/);
     expect(popover).toHaveTextContent("$744000");
-    expect(popover).toHaveTextContent("0.76");
+    expect(popover).toHaveTextContent("CPI 0.8,");
     expect(popover).toHaveTextContent(/fiscal year/i);
   });
 
@@ -212,7 +212,7 @@ describe("PpmCostSummary", () => {
       expect(screen.getByText("0,76")).toBeInTheDocument();
       expect(screen.queryByText("0.76")).not.toBeInTheDocument();
       await user.click(screen.getAllByRole("button", { name: /CPI/ })[0]);
-      expect(await screen.findByRole("dialog")).toHaveTextContent("0,76");
+      expect(await screen.findByRole("dialog")).toHaveTextContent("CPI 0,8,");
     } finally {
       await act(() => i18n.changeLanguage("en"));
     }
@@ -231,7 +231,7 @@ describe("PpmCostSummary", () => {
     await user.click(screen.getByRole("button", { name: "Variance at completion" }));
     const dialog = await screen.findByRole("dialog");
     // EAC 1,580,645 against a budget of 1,200,000: the example gives the VAC itself.
-    expect(dialog).toHaveTextContent(/VAC = EAC . Total Budget = \$380645/);
+    expect(dialog).toHaveTextContent(/VAC = EAC . Total Budget = \$380645\.2/);
     await user.keyboard("{Escape}");
     await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await user.click(screen.getByRole("button", { name: "Estimate at completion (EAC)" }));
@@ -351,6 +351,24 @@ describe("PpmCostSummary details", () => {
     expect(screen.getByRole("dialog")).not.toHaveTextContent(/fiscal year/i);
   });
 
+  it("every figure of the (i) example is rounded to one decimal", async () => {
+    const user = userEvent.setup();
+    renderStrip(
+      <PpmCostSummary
+        totals={totals({ budget: { total: 1_000_000 } })}
+        invoiced={0}
+        completion={{ completion: 33.3, wbs_count: 4 }}
+        descendantCount={0}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Estimate at completion (EAC)" }));
+    const text = (await screen.findByRole("dialog")).textContent ?? "";
+    expect(text).toContain("earned value $333000 ");
+    expect(text).toContain("CPI 0.3,");
+    expect(text).toMatch(/EAC \$2942942.\d\./);
+    expect(text).not.toMatch(/\d\.\d{2,}/);
+  });
+
   it("an earned value popover holds its explanation and no table", async () => {
     const user = userEvent.setup();
     renderStrip(strip());
@@ -359,7 +377,7 @@ describe("PpmCostSummary details", () => {
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(dialog).toHaveTextContent("EAC = Total Budget ÷ CPI.");
     expect(dialog).toHaveTextContent(/Example with these figures: earned value \$744000/);
-    expect(dialog).toHaveTextContent("EAC $1580645");
+    expect(dialog).toHaveTextContent("EAC $1580645.2.");
   });
 
   it("without work packages the popover says what is needed instead of an example", async () => {
@@ -381,7 +399,7 @@ describe("PpmCostSummary details", () => {
     const user = userEvent.setup();
     renderStrip(strip({ completion: { completion: 0, wbs_count: 2 } }));
     await user.click(screen.getByRole("button", { name: "Cost performance (CPI)" }));
-    expect(await screen.findByRole("dialog")).toHaveTextContent("CPI 0.00, EAC n/a.");
+    expect(await screen.findByRole("dialog")).toHaveTextContent("CPI 0, EAC n/a.");
     await user.keyboard("{Escape}");
     await vi.waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
     await user.click(screen.getByRole("button", { name: "Variance at completion" }));

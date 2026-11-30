@@ -240,6 +240,7 @@
   "comments.placeholder": "Kommentar schreiben...",
   "comments.post": "Senden",
   "comments.empty": "Noch keine Kommentare.",
+  "comments.viewAll": "Alle anzeigen",
   "todos.add": "Aufgabe hinzufügen",
   "todos.empty": "Noch keine Aufgaben.",
   "todos.assignTo": "Zuweisen an",

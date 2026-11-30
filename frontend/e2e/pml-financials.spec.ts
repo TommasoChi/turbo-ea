@@ -328,6 +328,40 @@ test("keeps the module navigation and multi-year timeline labels readable", asyn
   expect(nonOverlapping).toBe(true);
 });
 
+test("the earned-value info tooltips print amounts with at most one decimal", async ({ page, request }) => {
+  requireDisposableStack();
+  const scratch = new Scratch(request);
+  try {
+    // one of three work packages done, budget 100000, cost 30000: earned value 33333.33...
+    const own = await scratch.initiative("EV decimals", {
+      budgets: [{ fiscal_year: 2026, category: "capex", description: "EV", amount: 100000 }],
+      costs: [{ budget: 0, description: "EV spend", category: "capex", actual: 30000 }],
+    });
+    for (const [i, completion] of [100, 0, 0].entries()) {
+      await json(
+        await request.post("/api/v1/ppm/initiatives/" + own.id + "/wbs", {
+          data: { title: "WP " + i, completion, sort_order: i },
+        }),
+      );
+    }
+    await gotoApp(page, "/ppm/" + own.id + "?tab=cost");
+    for (const kind of ["cpi", "eac", "vac"] as const) {
+      await page.getByRole("button", { name: t("ppm:" + kind), exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: t("ppm:" + kind), exact: true });
+      await expect(dialog).toBeVisible();
+      await expect(dialog.getByText(/earned value/i).first()).toBeVisible();
+      const numbers = ((await dialog.innerText()).match(/\d[\d.,]*\d/g) ?? []).filter(
+        (n) => /[.,]\d{2}$/.test(n) || /[.,]\d{4,}$/.test(n),
+      );
+      expect(numbers, kind + " tooltip shows more than one decimal").toEqual([]);
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden();
+    }
+  } finally {
+    await scratch.dispose();
+  }
+});
+
 test.describe("Budget & Costs strip and Provider charts", () => {
   const settings = "/api/v1/settings/pml/financial-fields";
   type Section = { fields: Record<string, unknown>[]; visible_columns: string[] };

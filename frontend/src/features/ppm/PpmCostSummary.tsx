@@ -105,7 +105,6 @@ export default function PpmCostSummary({
   const { t, i18n } = useTranslation("ppm");
   const theme = useTheme();
   const { fmt, currency } = useCurrency();
-  const exact = usePpmFinancialAmount();
   const [popover, setPopover] = useState<{ el: HTMLElement; kind: "budget" | EvKind } | null>(null);
 
   const summary = costSummary(totals, invoiced ?? 0);
@@ -115,6 +114,9 @@ export default function PpmCostSummary({
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   });
+  const oneDecimal = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 });
+  const exact = usePpmFinancialAmount();
+  const rounded = (n: number) => exact(Math.round(n * 10) / 10);
 
   const ev = earnedValue({
     completion: completion && completion.wbs_count > 0 ? completion.completion : null,
@@ -176,15 +178,15 @@ export default function PpmCostSummary({
     ev.ev == null || ev.cpi == null
       ? null
       : {
-          ev: exact(ev.ev),
+          ev: rounded(ev.ev),
           completion: pct(completion?.completion ?? 0),
-          budget: exact(totals.budget.total),
-          cpi: decimal.format(ev.cpi),
-          eac: ev.eac == null ? notAvailable : exact(ev.eac),
+          budget: rounded(totals.budget.total),
+          cpi: oneDecimal.format(ev.cpi),
+          eac: ev.eac == null ? notAvailable : rounded(ev.eac),
         };
   const example = exampleValues ? t("evExample", exampleValues) : t("evNoExample");
   const vacExample = exampleValues
-    ? t("vacExample", { ...exampleValues, vac: ev.vac == null ? notAvailable : exact(ev.vac) })
+    ? t("vacExample", { ...exampleValues, vac: ev.vac == null ? notAvailable : rounded(ev.vac) })
     : t("evNoExample");
   const help: Record<EvKind, string> = {
     cpi: t("cpiHelp", { example }),

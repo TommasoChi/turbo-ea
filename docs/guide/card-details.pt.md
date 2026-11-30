@@ -310,10 +310,13 @@ Para cards de **Processo de Negócio**, uma aba adicional de **Fluxo de Processo
 
 Num card de **Iniciativa**, a secção **Custos e cronograma** é um resumo da iniciativa:
 
-- A **Linha do tempo** vem primeiro, com as datas planeadas e reais permitidas e o anel de **Conclusão** junto às datas.
+- A **Linha do tempo** vem primeiro, com as datas planeadas e reais permitidas e o anel de **Conclusão** junto às datas, centrado sob o seu rótulo em negrito.
 - **Orçamento** e **Custo real** ficam lado a lado, seguidos de uma barra de **Orçamento total** que os compara. A barra faz parte da vista de custos, pelo que só é mostrada aos leitores que podem ver custos.
-- O **Resumo de saúde** segue a secção. Mostra a data do relatório, os indicadores **No prazo**, **No orçamento** e **No escopo** e três textos do último relatório de estado. Cada texto é limitado a 250 caracteres: o editor de relatórios de estado mostra um contador e recusa mais.
+- O **Resumo de saúde** mostra a data do relatório, os indicadores **No prazo**, **No orçamento** e **No escopo** e três textos do último relatório de estado. Cada texto é limitado a 250 caracteres: o editor de relatórios de estado mostra um contador e recusa mais.
 - A **Gestão de riscos** mostra os riscos ativos (abertos e em mitigação): mosaicos, um anel por faixa de pontuação cuja legenda se clica para ocultar ou mostrar uma faixa, um gráfico por estado e um mapa de calor compacto.
+- Os **Comentários** mostram os dois comentários mais recentes, como no separador **Comentários**, com **Ver todos** para abrir esse separador. Só é mostrado aos leitores que podem ver comentários.
+
+O Resumo de saúde, a Gestão de riscos e os Comentários são grupos da secção. Um administrador coloca-os adicionando à secção, no layout do tipo de card, grupos com esses nomes; um grupo que o layout não lista fica depois dos campos, por essa ordem. Ficam ocultos enquanto a secção está a ser editada.
 
 Os botões **Gerir** do Resumo de saúde e da Gestão de riscos exigem a permissão de gestão PML e direitos de edição no card. **Gerir** no Resumo de saúde abre o editor de relatórios de estado para um novo relatório; **Gerir** na Gestão de riscos abre a janela **Gerir** no separador **Riscos**.
 

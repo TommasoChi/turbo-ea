@@ -16,9 +16,11 @@ interface Props {
   report: HealthReport | null | undefined;
   costHealth?: string | null;
   onManage?: () => void;
+  /** Draw the header as a card-section group header. */
+  groupHeader?: boolean;
 }
 
-export default function PpmHealthSummary({ report, costHealth, onManage }: Props) {
+export default function PpmHealthSummary({ report, costHealth, onManage, groupHeader }: Props) {
   const { t } = useTranslation("ppm");
   const { formatDate } = useDateFormat();
   const titleId = useId();
@@ -32,6 +34,7 @@ export default function PpmHealthSummary({ report, costHealth, onManage }: Props
       <PpmSectionHeader
         title={t("healthSummary")}
         titleId={titleId}
+        group={groupHeader}
         action={
           onManage && (
             <Button
