@@ -650,7 +650,7 @@ export default function CardDetailContent({
               <>
                 {perms.can_view_costs && summaryAnchors.financial && keys.includes(summaryAnchors.financial) && (
                   <Box key="financial-summary">
-                    <Suspense fallback={null}><InitiativeFinancialSummary initiativeId={card.id} revision={scheduleRevision} /></Suspense>
+                    <Suspense fallback={null}><InitiativeFinancialSummary initiativeId={card.id} revision={scheduleRevision} erp={Number(card.attributes?.costErp) || 0} /></Suspense>
                   </Box>
                 )}
                 {summaryAnchors.schedule && keys.includes(summaryAnchors.schedule) && (

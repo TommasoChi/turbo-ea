@@ -70,6 +70,7 @@ const data = {
       category: "opex",
       planned: "0",
       actual: "100.13",
+      erp: "88.4",
       date: "2026-10-01",
       total_invoiced: "30.11",
       remaining_to_invoice: "70.02",
@@ -185,6 +186,15 @@ describe("PpmFinanceTree", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: /expand legacy/i }));
     expect(screen.getByText("INV-002")).toBeInTheDocument();
+  });
+
+  it("shows each cost line's ERP value next to Actual", () => {
+    render(<PpmFinanceTree data={data} rollup={null} onChanged={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: /expand software/i }));
+    const costs = screen.getByRole("table", { name: /cost items/i });
+    const headers = within(costs).getAllByRole("columnheader").map((h) => h.textContent);
+    expect(headers.indexOf("ERP")).toBe(headers.indexOf("Actual") + 1);
+    expect(within(costs).getByText(/88[.,]4/)).toBeInTheDocument();
   });
 
   it("passes the selected budget and cost as immutable create contexts", () => {

@@ -2693,6 +2693,7 @@ export interface PpmCostLine {
   category: "capex" | "opex";
   planned?: number;
   actual?: number;
+  erp?: number;
   date: string | null;
   created_at: string;
   updated_at: string;
@@ -2774,6 +2775,7 @@ export interface PpmFinancialCost extends PmlRowFields {
   category: PpmCostLine["category"];
   planned?: string;
   actual?: string;
+  erp?: string;
   date: string | null;
   total_invoiced?: string | null;
   remaining_to_invoice?: string | null;
@@ -2798,7 +2800,7 @@ export interface PpmFinancialSubtotal extends PpmFinancialTotals {
 
 export interface BuildCostRow {
   id: string;
-  kind: "budget" | "cost" | "invoice";
+  kind: "budget" | "cost" | "erp";
   initiative_id: string;
   category: string;
   amount: number;
@@ -2815,8 +2817,6 @@ export interface BuildCostRow {
 export interface BuildCostInitiative {
   id: string;
   name: string;
-  group_id: string | null;
-  group_name: string | null;
   lifetime_budget: number;
   lifetime_cost: number;
   undated_cost: number;
@@ -2862,7 +2862,6 @@ export interface BuildCostResponse {
 
 export interface BuildCostParams {
   fiscalYear: number | null;
-  groupBy: string | null;
   cardFilters: string | undefined;
   /** Wait: a parameter above is still being judged, so a request now could be the wrong one. */
   hold?: boolean;
@@ -2876,21 +2875,19 @@ export interface ProviderShare {
 
 export interface InitiativeBar {
   key: string;
-  name: string | null;
+  name: string;
   budget: number;
   cost: number;
-  invoiced: number;
+  erp: number;
 }
 
 export interface BuildCostTotals {
   initiatives: number;
   budget: number;
   cost: number;
-  invoiced: number;
+  erp: number;
   budgetUsed: number | null;
   remainingBudget: number;
-  remainingToInvoice: number;
-  overInvoiced: number;
   overBudget: number;
 }
 

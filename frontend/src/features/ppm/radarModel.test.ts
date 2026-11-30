@@ -7,7 +7,7 @@ import type {
   RadarOption,
 } from "@/types";
 import { OTHER, UNSPECIFIED } from "./buildCostModel";
-import { minMax, radar1, radar2, seriesFieldsFor } from "./radarModel";
+import { minMax, radar1, radar2, radarMembers, seriesFieldsFor } from "./radarModel";
 
 const opts = (...ids: string[]): RadarOption[] =>
   ids.map((id) => ({ id, label: id.toUpperCase(), active: !id.startsWith("old") }));
@@ -25,8 +25,6 @@ const init = (
 ): BuildCostInitiative => ({
   id,
   name: id,
-  group_id: null,
-  group_name: null,
   lifetime_budget: 0,
   lifetime_cost: 0,
   undated_cost: 0,
@@ -389,7 +387,7 @@ describe("radar2", () => {
     row("budget", "1", 100),
     row("cost", "1", 40),
     row("cost", "2", 20),
-    row("invoice", "1", 10),
+    row("erp", "1", 10),
   ];
 
   it("cost draws Cost and Budget; scale total is the largest polygon total", () => {
@@ -405,17 +403,17 @@ describe("radar2", () => {
     ).toBe(100);
   });
 
-  it("invoiced draws Invoiced, Cost and Budget; subtotal is the highest drawn point", () => {
-    const d = radar2(rows, initiatives, catalogue(), "initiative:status", "invoiced", "total");
-    expect(keys(d.series)).toEqual(["invoiced", "cost", "budget"]);
+  it("erp draws ERP, Cost and Budget; subtotal is the highest drawn point", () => {
+    const d = radar2(rows, initiatives, catalogue(), "initiative:status", "erp", "total");
+    expect(keys(d.series)).toEqual(["erp", "cost", "budget"]);
     expect(d.series[0].values).toEqual([10, 0]);
     expect(d.max).toBe(100);
-    const costOnly = [row("cost", "1", 40), row("cost", "2", 60), row("invoice", "1", 5)];
+    const costOnly = [row("cost", "1", 40), row("cost", "2", 60), row("erp", "1", 5)];
     expect(
-      radar2(costOnly, initiatives, catalogue(), "initiative:status", "invoiced", "total").max,
+      radar2(costOnly, initiatives, catalogue(), "initiative:status", "erp", "total").max,
     ).toBe(100);
     expect(
-      radar2(costOnly, initiatives, catalogue(), "initiative:status", "invoiced", "subtotal").max,
+      radar2(costOnly, initiatives, catalogue(), "initiative:status", "erp", "subtotal").max,
     ).toBe(60);
   });
 });
@@ -614,6 +612,7 @@ describe("radar model survivor hardening", () => {
     minMax: { min: null, max: null, spread: null },
     fallback: true,
     zeroSpokes: [],
+    members: new Map(),
   };
 
   it("minMax keeps the first spoke on a tie, for the smallest and the largest", () => {
@@ -724,5 +723,47 @@ describe("radar model survivor hardening", () => {
       null,
     );
     expect(keys(d.series)).toEqual(["z", UNSPECIFIED]);
+  });
+});
+
+describe("radarMembers", () => {
+  const initiatives = [
+    init("1", { "initiative:status": "a" }),
+    init("2", { "initiative:status": "b" }),
+    init("3", { "initiative:status": "a" }),
+  ];
+  const rows = [
+    row("cost", "1", 5, { category: "capex" }),
+    row("cost", "2", 5, { category: "opex" }),
+    row("cost", "3", 5, { category: "opex" }),
+    row("budget", "1", 9),
+  ];
+  const run = () =>
+    radar1(rows, initiatives, catalogue(), "initiative:status", "cost", "category", "total", null);
+  const ids = (s: Set<string>) => [...s].sort();
+
+  it("radar 1 names the initiatives behind a spoke, a series and a single bar", () => {
+    const d = run();
+    const a = keys(d.spokes).indexOf("a");
+    expect(ids(radarMembers(d, { spoke: a }))).toEqual(["1", "3"]);
+    expect(ids(radarMembers(d, { series: "opex" }))).toEqual(["2", "3"]);
+    expect(ids(radarMembers(d, { spoke: a, series: "opex" }))).toEqual(["3"]);
+  });
+
+  it("only rows of the measure make up the members", () => {
+    const d = radar1(rows, initiatives, catalogue(), "initiative:status", "budget", "category", "total", null);
+    expect(ids(radarMembers(d, { series: "capex" }))).toEqual(["1"]);
+  });
+
+  it("radar 2 names the initiatives of a spoke and of a drawn measure", () => {
+    const d = radar2(rows, initiatives, catalogue(), "initiative:status", "cost", "total");
+    const b = keys(d.spokes).indexOf("b");
+    expect(ids(radarMembers(d, { spoke: b }))).toEqual(["2"]);
+    expect(ids(radarMembers(d, { series: "budget" }))).toEqual(["1"]);
+  });
+
+  it("an unknown spoke or series has no members", () => {
+    expect(radarMembers(run(), { series: "nope" }).size).toBe(0);
+    expect(radarMembers(run(), { spoke: 99 }).size).toBe(0);
   });
 });

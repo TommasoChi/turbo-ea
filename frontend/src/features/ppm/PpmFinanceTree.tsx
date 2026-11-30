@@ -241,6 +241,7 @@ export default function PpmFinanceTree({
             <TableCell>{t("category")}</TableCell>
             <TableCell>{t("financeTree.costDate")}</TableCell>
             <TableCell>{t("actual")}</TableCell>
+            <TableCell>{t("erp")}</TableCell>
             <TableCell>{t("financeTree.invoiced")}</TableCell>
             <TableCell>{t("financeTree.remaining")}</TableCell>
             {!readOnly && <TableCell />}
@@ -261,6 +262,7 @@ export default function PpmFinanceTree({
                 <TableCell>{cost.category.toUpperCase()}</TableCell>
                 <TableCell>{cost.date ? formatDate(cost.date) : "—"}</TableCell>
                 <TableCell>{amount(cost.actual)}</TableCell>
+                <TableCell>{amount(cost.erp)}</TableCell>
                 <TableCell>
                   {data.invoice_access ? amount(cost.total_invoiced) : "—"}
                 </TableCell>

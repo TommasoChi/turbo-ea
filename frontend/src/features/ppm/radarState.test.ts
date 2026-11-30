@@ -75,13 +75,20 @@ describe("restoreRadarState", () => {
   it("reads the six selectors as saved, raw", () => {
     const saved = {
       spokeField: "initiative:gone",
-      measure1: "invoiced",
+      measure1: "erp",
       seriesField: "cost_item:kind",
       scale1: "subtotal",
-      measure2: "invoiced",
+      measure2: "erp",
       scale2: "subtotal",
     };
     expect(restoreRadarState(saved)).toEqual(saved);
+  });
+
+  it("maps a saved invoiced measure to ERP on both radars", () => {
+    expect(restoreRadarState({ measure1: "invoiced", measure2: "invoiced" })).toMatchObject({
+      measure1: "erp",
+      measure2: "erp",
+    });
   });
 
   it("takes the default for anything missing or not one of the choices", () => {

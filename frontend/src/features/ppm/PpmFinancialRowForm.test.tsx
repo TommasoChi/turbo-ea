@@ -76,6 +76,55 @@ describe("PpmFinancialRowForm", () => {
     expect(onSaved).toHaveBeenCalled();
   });
 
+  it("creates a cost line with its ERP value and edits it back", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <PpmFinancialRowForm
+        initiativeId="i1"
+        data={data}
+        kind="cost"
+        mode="create"
+        parentId="b1"
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    );
+    expect(screen.getByLabelText("ERP")).toHaveValue(0);
+    await user.type(screen.getByLabelText(/description/i), "Renewal");
+    await user.clear(screen.getByLabelText("ERP"));
+    await user.type(screen.getByLabelText("ERP"), "42.5");
+    await user.click(screen.getByRole("button", { name: /save/i }));
+    await waitFor(() =>
+      expect(mockApi.callsOf("post", "/ppm/initiatives/i1/costs")[0]?.body).toEqual(
+        expect.objectContaining({ erp: 42.5 }),
+      ),
+    );
+    unmount();
+    const withErp = {
+      ...data,
+      cost_items: [{ ...data.cost_items[0], erp: "7" }],
+    } as unknown as PpmFinancials;
+    render(
+      <PpmFinancialRowForm
+        initiativeId="i1"
+        data={withErp}
+        kind="cost"
+        mode="edit"
+        row={withErp.cost_items[0]}
+        onClose={vi.fn()}
+        onSaved={vi.fn()}
+      />,
+    );
+    expect(screen.getByLabelText("ERP")).toHaveValue(7);
+    await user.click(screen.getByRole("button", { name: /save/i }));
+    await waitFor(() =>
+      expect(mockApi.callsOf("patch", "/ppm/costs/c1")[0]?.body).toEqual(
+        expect.objectContaining({ erp: 7 }),
+      ),
+    );
+  });
+
+
   it("sends invoice amount as decimal text and preserves zeroes in the document id", async () => {
     const user = userEvent.setup();
     render(

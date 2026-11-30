@@ -17,7 +17,7 @@ import type {
   RadarField,
 } from "@/types";
 import BuildCostRadar from "./BuildCostRadar";
-import { inScope, OTHER, UNSPECIFIED } from "./buildCostModel";
+import { type ChartSelection, inScope, OTHER, UNSPECIFIED } from "./buildCostModel";
 import { DEFAULT_RADAR_STATE, type RadarState } from "./radarState";
 
 interface ChartProps {
@@ -25,6 +25,7 @@ interface ChartProps {
   labelledBy?: string;
   style?: unknown;
   onLegendSelectChanged?: (p: { selected: Record<string, boolean> }) => void;
+  onClick?: (p: Record<string, unknown>) => void;
 }
 const mocks = vi.hoisted(() => ({ charts: [] as any[] }));
 
@@ -78,8 +79,6 @@ const CATALOGUE: RadarCatalogue = {
 const init = (id: string, status: string): BuildCostInitiative => ({
   id,
   name: id,
-  group_id: null,
-  group_name: null,
   lifetime_budget: 0,
   lifetime_cost: 0,
   undated_cost: 0,
@@ -143,10 +142,12 @@ function Harness({
   data,
   initial = COST_STATE,
   spy,
+  onSelect = () => {},
 }: {
   data: BuildCostResponse;
   initial?: RadarState;
   spy?: (s: RadarState) => void;
+  onSelect?: (s: ChartSelection) => void;
 }) {
   const [state, setState] = useState(initial);
   return (
@@ -154,6 +155,7 @@ function Harness({
       data={data}
       scoped={inScope(data, null)}
       state={state}
+      onSelect={onSelect}
       onStateChange={(s) => {
         spy?.(s);
         setState(s);
@@ -339,7 +341,7 @@ describe("BuildCostRadar", () => {
     renderWithProviders(<Harness data={response({ rows: zero, fiscal_year: CURRENT + 1 })} />);
 
     const one = within(panel(TITLE1));
-    expect(one.getByText("Forecast year: cost and invoices show zero")).toBeInTheDocument();
+    expect(one.getByText("Forecast year: cost and ERP show zero")).toBeInTheDocument();
     expect(one.queryByText(/nothing to compare/)).not.toBeInTheDocument();
   });
 
@@ -461,9 +463,9 @@ describe("BuildCostRadar", () => {
     const { user } = renderWithProviders(<Harness data={response()} spy={spy} />);
 
     await user.click(within(panel(TITLE2)).getByRole("combobox", { name: "Measure" }));
-    await user.click(await screen.findByRole("option", { name: "Invoiced" }));
+    await user.click(await screen.findByRole("option", { name: "ERP" }));
 
-    expect(spy).toHaveBeenLastCalledWith({ ...COST_STATE, measure2: "invoiced" });
+    expect(spy).toHaveBeenLastCalledWith({ ...COST_STATE, measure2: "erp" });
   });
 
   describe("catalogue labels", () => {
@@ -902,6 +904,94 @@ describe("BuildCostRadar", () => {
       expect(within(panel(TITLE1)).getByRole("button")).toHaveAccessibleName(
         "Each spoke adds up the visible series. An initiative with lines in two series counts in both.",
       );
+    });
+  });
+
+  describe("ERP", () => {
+    it("Radar 2 draws ERP, Cost and Budget with ERP labelled in the legend", () => {
+      renderWithProviders(
+        <Harness
+          data={response({ rows: [...ROWS, row("erp", "i1", 30)] })}
+          initial={{ ...COST_STATE, measure2: "erp" }}
+        />,
+      );
+      expect(two().series[0].data.map((d: any) => d.name)).toEqual(["erp", "cost", "budget"]);
+      expect(two().series[0].data[0].value).toEqual([30, 0, 0]);
+      expect(two().legend.formatter("erp")).toBe("ERP");
+    });
+
+    it("Radar 1 offers ERP as a measure and sums the ERP rows", () => {
+      renderWithProviders(
+        <Harness
+          data={response({ rows: [...ROWS, row("erp", "i1", 30)] })}
+          initial={{ ...COST_STATE, measure1: "erp" }}
+        />,
+      );
+      expect(chartTitled(TITLE1).option.series[0].data[0].value).toEqual([30, 0, 0]);
+    });
+  });
+
+  describe("selection by click", () => {
+    const click = (title: string, params: Record<string, unknown>) =>
+      act(() => chartTitled(title).onClick?.(params));
+    const ids = (s: ChartSelection) => [...s.ids].sort();
+
+    it("the radar draws its axis names as clickable", () => {
+      renderWithProviders(<Harness data={response()} />);
+      expect(one().radar.triggerEvent).toBe(true);
+      expect(two().radar.triggerEvent).toBe(true);
+    });
+
+    it("a spoke name selects the initiatives of that spoke", () => {
+      const onSelect = vi.fn();
+      renderWithProviders(<Harness data={response()} onSelect={onSelect} />);
+      click(TITLE1, { componentType: "radar", name: "BETA" });
+      const picked = onSelect.mock.calls[0][0] as ChartSelection;
+      expect(picked.label).toBe("BETA");
+      expect(ids(picked)).toEqual(["i2"]);
+    });
+
+    it("a stacked series area selects the initiatives of that series", () => {
+      const onSelect = vi.fn();
+      renderWithProviders(<Harness data={response()} onSelect={onSelect} />);
+      click(TITLE1, { componentType: "series", seriesType: "radar", name: "opex" });
+      const picked = onSelect.mock.calls[0][0] as ChartSelection;
+      expect(picked.label).toBe("OpEx");
+      expect(ids(picked)).toEqual(["i1", "i3"]);
+    });
+
+    it("the same spoke on the two radars has two keys, and a series click on Radar 2 selects nothing", () => {
+      const onSelect = vi.fn();
+      renderWithProviders(<Harness data={response()} onSelect={onSelect} />);
+      click(TITLE1, { componentType: "radar", name: "ALPHA" });
+      click(TITLE2, { componentType: "radar", name: "ALPHA" });
+      click(TITLE2, { componentType: "series", seriesType: "radar", name: "cost" });
+      expect(onSelect).toHaveBeenCalledTimes(2);
+      const [a, b] = onSelect.mock.calls.map((c) => (c[0] as ChartSelection).key);
+      expect(a).not.toBe(b);
+      expect(ids(onSelect.mock.calls[1][0])).toEqual(["i1"]);
+    });
+
+    it("a bar of the few-spokes chart selects its series within its spoke", () => {
+      const onSelect = vi.fn();
+      const two2 = select("initiative:status", "initiative", opts("a", "b"));
+      const data = response({
+        radar: { ...CATALOGUE, spoke_fields: [two2] },
+        initiatives: [init("i1", "a"), init("i2", "b"), init("i3", "a")],
+      });
+      renderWithProviders(<Harness data={data} onSelect={onSelect} />);
+      expect(chartTitled(TITLE1).option.series[0].type).toBe("bar");
+      click(TITLE1, { componentType: "series", seriesType: "bar", seriesName: "opex", dataIndex: 0 });
+      const picked = onSelect.mock.calls[0][0] as ChartSelection;
+      expect(picked.label).toBe("OpEx · ALPHA");
+      expect(ids(picked)).toEqual(["i1", "i3"]);
+    });
+
+    it("an axis name nobody drew selects nothing", () => {
+      const onSelect = vi.fn();
+      renderWithProviders(<Harness data={response()} onSelect={onSelect} />);
+      click(TITLE1, { componentType: "radar", name: "NOPE" });
+      expect(onSelect).not.toHaveBeenCalled();
     });
   });
 });

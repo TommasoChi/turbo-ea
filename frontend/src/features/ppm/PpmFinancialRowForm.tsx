@@ -75,6 +75,7 @@ export default function PpmFinancialRowForm({
   const [amount, setAmount] = useState(invoice?.amount ?? budget?.amount ?? "");
   const [planned, setPlanned] = useState(cost?.planned ?? "0");
   const [actual, setActual] = useState(cost?.actual ?? "0");
+  const [erp, setErp] = useState(cost?.erp ?? "0");
   const [date, setDate] = useState(
     invoice?.invoice_date ??
       (cost ? (cost.date ?? "") : kind === "cost" && mode === "create" ? todayIsoDate() : ""),
@@ -168,6 +169,7 @@ export default function PpmFinancialRowForm({
         category,
         planned: Number(planned || 0),
         actual: Number(actual || 0),
+        erp: Number(erp || 0),
         date: date || null,
         field_values: fieldPayload,
       };
@@ -302,6 +304,13 @@ export default function PpmFinancialRowForm({
                 type="number"
                 value={actual}
                 onChange={(event) => setActual(event.target.value)}
+                fullWidth
+              />
+              <TextField
+                label={t("erp")}
+                type="number"
+                value={erp}
+                onChange={(event) => setErp(event.target.value)}
                 fullWidth
               />
               <DateField label={t("date")} value={date} onChange={setDate} fullWidth />

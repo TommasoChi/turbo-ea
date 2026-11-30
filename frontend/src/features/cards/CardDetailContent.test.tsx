@@ -345,7 +345,7 @@ describe("CardDetailContent Initiative summaries", () => {
         : path.endsWith("/reports") ? (reportsReply.value instanceof Error ? Promise.reject(reportsReply.value) : reportsReply.value)
         : path.endsWith("/risks") ? (risksReply.value instanceof Error ? Promise.reject(risksReply.value) : risksReply.value) : []);
     const record = { ...card, type: "Initiative", subtype: hiddenDates.length ? "s" : undefined, attributes: {
-      costBudget: 100, costActual: 70, startDate: "2026-04-01", actualStart: "2026-05-15",
+      costBudget: 100, costActual: 70, costErp: 35, startDate: "2026-04-01", actualStart: "2026-05-15",
       endDate: "2026-09-30", actualEnd: "2026-10-15",
     } };
     vi.mocked(api.patch).mockResolvedValue(record);
@@ -659,7 +659,8 @@ describe("CardDetailContent Initiative summaries", () => {
     const total = await screen.findByText("Total", { exact: true });
     const group = screen.getByText("Cost", { exact: true }).parentElement?.parentElement as HTMLElement;
     expect(group).toContainElement(total);
-    expect(within(group).getAllByRole("progressbar")).toHaveLength(1);
+    expect(within(group).getAllByRole("progressbar")).toHaveLength(2);
+    expect(within(group).getByText("ERP")).toBeInTheDocument();
     expect(screen.queryByText("CapEx")).not.toBeInTheDocument();
     expect(screen.queryByText("OpEx")).not.toBeInTheDocument();
     expect(within(group).getByText("Budget")).toBeInTheDocument();
@@ -675,11 +676,19 @@ describe("CardDetailContent Initiative summaries", () => {
     initiative();
     await screen.findByText("Total", { exact: true });
     const group = screen.getByText("Cost", { exact: true }).parentElement?.parentElement as HTMLElement;
-    const bar = within(group).getByRole("progressbar");
+    const bar = within(group).getAllByRole("progressbar")[0];
     expect(bar).toHaveAttribute("aria-valuenow", "70");
     expect(bar).toHaveAttribute("data-derived-budget", "true");
     expect(bar).not.toHaveAttribute("data-derived-actual");
     expect(screen.getByText(/\(70%\)/)).toBeInTheDocument();
+  });
+
+  it("draws the ERP row from the card's costErp attribute", async () => {
+    pml.enabled = true;
+    initiative();
+    await screen.findByText("Total", { exact: true });
+    const group = screen.getByText("Cost", { exact: true }).parentElement?.parentElement as HTMLElement;
+    expect(within(group).getAllByRole("progressbar")[1]).toHaveAttribute("aria-valuenow", "35");
   });
 
   it("shows no bar and keeps the lock placeholders without cost view", async () => {

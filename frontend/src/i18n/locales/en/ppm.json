@@ -98,6 +98,7 @@
   "category": "Category",
   "planned": "Planned",
   "actual": "Actual",
+  "erp": "ERP",
   "createTask": "Create Task",
   "editTask": "Edit Task",
   "saveFailed": "Failed to save",
@@ -386,9 +387,7 @@
       "scopeCount_other": "{{count}} cards",
       "scopeDialogTitle": "Choose initiatives",
       "scopeHelper": "Pick the initiatives to include. Their child initiatives are included too.",
-      "scopeTooltip": "Narrow the report to some initiatives",
-      "groupBy": "Group by",
-      "groupByNone": "None"
+      "scopeTooltip": "Narrow the report to some initiatives"
     },
     "loadError": "The Build cost report could not be loaded.",
     "scopeLoadError": "The list of initiatives could not be loaded.",
@@ -396,7 +395,7 @@
     "notes": {
       "parentOwnLines": "Parent initiatives count their own lines only",
       "undated": "Undated cost items: {{amount}}, outside every fiscal year",
-      "forecast": "Forecast year: cost and invoices show zero",
+      "forecast": "Forecast year: cost and ERP show zero",
       "childProvider": "A child Provider holds no budget: budget lines belong to its parent Provider, so Budget reads 0 for it and Budget used and Initiatives over budget read with no budget"
     },
     "tiles": {
@@ -406,14 +405,12 @@
       "budgetMeaning": "Budget lines of the year",
       "cost": "Total cost allocated",
       "costMeaning": "Actual cost of the cost lines",
-      "invoiced": "Total invoiced",
-      "invoicedMeaning": "Invoices dated in the year",
+      "erp": "Total ERP",
+      "erpMeaning": "ERP value of the cost lines",
       "budgetUsed": "Budget used",
       "budgetUsedMeaning": "cost ÷ budget",
       "remainingBudget": "Remaining budget",
       "remainingBudgetMeaning": "budget − cost",
-      "remainingToInvoice": "Remaining to invoice",
-      "remainingToInvoiceMeaning": "cost − invoiced, never below 0",
       "overBudget": "Initiatives over budget",
       "overBudgetMeaning": "cost > budget",
       "notAvailable": "n/a"
@@ -436,24 +433,22 @@
       "unspecified": "Unspecified",
       "budget": "Budget",
       "cost": "Cost",
-      "invoiced": "Invoiced",
+      "erp": "ERP",
       "leftOut": "Left out (net of zero or below): {{items}}",
       "parentTitle": "Where does the cost go, by parent Provider",
       "parentSubtitle": "Total cost allocated, split by the Provider of the budget line (parent Provider)",
       "providersTitle": "Which Providers receive the money",
       "providersSubtitle": "Total cost allocated that each Provider receives, net of credit notes",
       "totalShown": "Total shown: {{amount}}",
-      "perInitiativeTitle": "Budget vs Cost vs Invoiced per initiative",
-      "perGroupTitle": "Budget vs Cost vs Invoiced per group",
-      "perInitiativeSubtitle": "Budget allocated, Total cost allocated and Total invoiced, top 10 by cost",
-      "invoicedTitle": "Cost vs invoiced",
-      "invoicedSubtitle": "Total invoiced against Total cost allocated",
-      "stillToInvoice": "Still to invoice",
-      "percentInvoiced": "{{percent}} invoiced",
-      "overInvoiced": "Over-invoiced by {{amount}}",
-      "noNetCost": "No net cost yet, so there is nothing to compare the invoices with.",
-      "timelineTitle": "Cost and invoicing over the fiscal year",
-      "timelineSubtitle": "Total cost allocated and Total invoiced, cumulative by month"
+      "perInitiativeTitle": "Budget vs Cost vs ERP per initiative",
+      "perInitiativeSubtitle": "Budget allocated, Total cost allocated and Total ERP, top 10 by cost, click a bar to filter the list"
+    },
+    "list": {
+      "title": "Initiatives",
+      "name": "Name",
+      "empty": "No initiative matches the selection.",
+      "filteredBy": "Filtered by: {{label}}",
+      "loadError": "The initiative details could not be loaded."
     },
     "radar": {
       "viewLabel": "Radar view",
@@ -470,7 +465,6 @@
       "max": "Max: {{spoke}} {{value}}",
       "spread": "Spread: {{value}}×",
       "spreadNone": "Spread: n/a",
-      "groupByIgnored": "The radar does not use Group by",
       "inactive": "{{label}} (inactive)",
       "noSpokeFields": "No field to draw the radial axes from",
       "allHidden": "Every series is hidden. Click a legend entry to show it.",

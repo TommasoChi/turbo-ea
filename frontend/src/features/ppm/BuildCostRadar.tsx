@@ -18,7 +18,7 @@ import {
   tooltip,
   wrappedAxisLabel,
 } from "@/components/charts/chrome";
-import EChart from "@/components/charts/EChart";
+import EChart, { type EChartClickParams } from "@/components/charts/EChart";
 import { useEChartsTheme } from "@/components/charts/echartsTheme";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { useCurrency } from "@/hooks/useCurrency";
@@ -26,12 +26,13 @@ import { useMetamodel } from "@/hooks/useMetamodel";
 import { useFieldLabel, useOptionLabel, useTypeLabel } from "@/hooks/useResolveLabel";
 import { CHART_OTHER, COST_UNSPECIFIED } from "@/theme/tokens";
 import type { BuildCostResponse, FieldDef, RadarCatalogue, RadarField } from "@/types";
-import { type inScope, OTHER, UNSPECIFIED } from "./buildCostModel";
+import { type ChartSelection, type inScope, OTHER, UNSPECIFIED } from "./buildCostModel";
 import {
   type RadarData,
   type RadarSeries,
   radar1,
   radar2,
+  radarMembers,
   seriesFieldsFor,
 } from "./radarModel";
 import { effectiveRadarState, MEASURES_1, MEASURES_2, type RadarState, SCALES } from "./radarState";
@@ -123,6 +124,7 @@ interface PanelProps {
   info?: string;
   option: Record<string, unknown> | null;
   onLegendSelectChanged?: (p: { selected: Selected }) => void;
+  onClick?: (p: EChartClickParams) => void;
   children: ReactNode;
 }
 
@@ -132,6 +134,7 @@ function RadarPanel({
   info,
   option,
   onLegendSelectChanged,
+  onClick,
   children,
 }: PanelProps) {
   const titleId = useId();
@@ -161,6 +164,7 @@ function RadarPanel({
           labelledBy={titleId}
           style={{ height: CHART_HEIGHT }}
           onLegendSelectChanged={onLegendSelectChanged}
+          onClick={onClick}
         />
       )}
       {children}
@@ -275,6 +279,7 @@ function drawingOption(ctx: ChartChromeContext, d: Drawing): Record<string, unkn
       indicator: spokeNames.map((name) => ({ name, max: data.max > 0 ? data.max : 1 })),
       center: ["50%", "46%"],
       radius: "60%",
+      triggerEvent: true,
       axisName: { color: ctx.theme.textSecondary, fontFamily: ctx.theme.fontFamily },
       axisLine: { lineStyle: { color: ctx.theme.divider } },
       splitLine: { lineStyle: { color: ctx.theme.divider } },
@@ -284,15 +289,66 @@ function drawingOption(ctx: ChartChromeContext, d: Drawing): Record<string, unkn
   };
 }
 
+/**
+ * What a click on a radar or on its bars selects: an axis name is a spoke, a stacked polygon a
+ * series, a bar of the few-spokes chart its series within its spoke. A reference polygon is a
+ * measure, not a group of initiatives, so it selects nothing.
+ */
+function clickSelection(
+  d: Pick<Drawing, "data" | "variant" | "markerLabel">,
+  radarKey: string,
+  p: EChartClickParams,
+): ChartSelection | null {
+  const { data } = d;
+  const stacked = d.variant === "stacked";
+  const spokeLabel = (i: number) => d.markerLabel(data.spokes[i]);
+  const seriesLabel = (key: string) => {
+    const s = data.series.find((x) => x.key === key);
+    return s ? d.markerLabel(s) : key;
+  };
+  if (p.componentType === "radar") {
+    const at = data.spokes.map(d.markerLabel).indexOf(p.name ?? "");
+    if (at < 0) return null;
+    return {
+      key: `${radarKey}:spoke:${data.spokes[at].key}`,
+      label: spokeLabel(at),
+      ids: radarMembers(data, { spoke: at }),
+    };
+  }
+  if (p.seriesType === "radar" && stacked && data.members.has(p.name ?? "")) {
+    const key = p.name as string;
+    return { key: `${radarKey}:series:${key}`, label: seriesLabel(key), ids: radarMembers(data, { series: key }) };
+  }
+  if (p.seriesType === "bar" && data.fallback) {
+    const at = p.dataIndex ?? -1;
+    const key = p.seriesName ?? "";
+    if (!data.spokes[at] || !data.members.has(key)) return null;
+    return stacked
+      ? {
+          key: `${radarKey}:cell:${key}:${data.spokes[at].key}`,
+          label: `${seriesLabel(key)} · ${spokeLabel(at)}`,
+          ids: radarMembers(data, { spoke: at, series: key }),
+        }
+      : {
+          key: `${radarKey}:spoke:${data.spokes[at].key}`,
+          label: spokeLabel(at),
+          ids: radarMembers(data, { spoke: at }),
+        };
+  }
+  return null;
+}
+
 interface Props {
   data: BuildCostResponse;
   scoped: ReturnType<typeof inScope>;
   /** As saved or as last picked: judged against the catalogue here, never trusted. */
   state: RadarState;
   onStateChange: (next: RadarState) => void;
+  /** A click on a spoke, a series or a bar: the initiatives that make it up. */
+  onSelect: (selection: ChartSelection) => void;
 }
 
-export default function BuildCostRadar({ data, scoped, state, onStateChange }: Props) {
+export default function BuildCostRadar({ data, scoped, state, onStateChange, onSelect }: Props) {
   const { t, i18n } = useTranslation("ppm");
   const { fmt, fmtShort } = useCurrency();
   const chartTheme = useEChartsTheme();
@@ -341,7 +397,7 @@ export default function BuildCostRadar({ data, scoped, state, onStateChange }: P
       initiatives: t("buildCost.radar.measureInitiatives"),
       budget: t("buildCost.charts.budget"),
       cost: t("buildCost.charts.cost"),
-      invoiced: t("buildCost.charts.invoiced"),
+      erp: t("buildCost.charts.erp"),
     }),
     [t],
   );
@@ -371,7 +427,7 @@ export default function BuildCostRadar({ data, scoped, state, onStateChange }: P
   const optionTwo = useMemo(() => {
     const colors: Record<string, string> = {
       cost: chartTheme.categorical[0],
-      invoiced: chartTheme.categorical[1],
+      erp: chartTheme.categorical[1],
       budget: CHART_OTHER[mode],
     };
     return drawingOption(
@@ -516,6 +572,14 @@ export default function BuildCostRadar({ data, scoped, state, onStateChange }: P
         }
         option={optionOne}
         onLegendSelectChanged={(p) => setSelected(p.selected)}
+        onClick={(p) => {
+          const picked = clickSelection(
+            { data: radarOne, variant: "stacked", markerLabel },
+            "radar1",
+            p,
+          );
+          if (picked) onSelect(picked);
+        }}
       >
         {notes(radarOne, format1, allHidden)}
       </RadarPanel>
@@ -539,6 +603,14 @@ export default function BuildCostRadar({ data, scoped, state, onStateChange }: P
           </>
         }
         option={optionTwo}
+        onClick={(p) => {
+          const picked = clickSelection(
+            { data: radarTwo, variant: "reference", markerLabel },
+            "radar2",
+            p,
+          );
+          if (picked) onSelect(picked);
+        }}
       >
         {notes(radarTwo, fmt.format)}
       </RadarPanel>

@@ -15,8 +15,8 @@ export interface RadarState {
   scale2: RadarScale;
 }
 
-export const MEASURES_1: RadarMeasure[] = ["initiatives", "budget", "cost", "invoiced"];
-export const MEASURES_2: Radar2Measure[] = ["cost", "invoiced"];
+export const MEASURES_1: RadarMeasure[] = ["initiatives", "budget", "cost", "erp"];
+export const MEASURES_2: Radar2Measure[] = ["cost", "erp"];
 export const SCALES: RadarScale[] = ["total", "subtotal"];
 
 /** An empty spoke field means "the default", which depends on the catalogue (`effectiveRadarState`). */
@@ -32,16 +32,19 @@ export const DEFAULT_RADAR_STATE: RadarState = {
 const oneOf = <T extends string>(allowed: readonly T[], value: unknown, fallback: T): T =>
   allowed.find((a) => a === value) ?? fallback;
 
+/** A report saved before ERP replaced invoices names its measure "invoiced". */
+const renamed = (value: unknown) => (value === "invoiced" ? "erp" : value);
+
 /** A saved config's selectors, kept raw: the catalogue judges them at render. */
 export function restoreRadarState(saved: unknown): RadarState {
   const s = (saved && typeof saved === "object" ? saved : {}) as Record<string, unknown>;
   const d = DEFAULT_RADAR_STATE;
   return {
     spokeField: typeof s.spokeField === "string" ? s.spokeField : d.spokeField,
-    measure1: oneOf(MEASURES_1, s.measure1, d.measure1),
+    measure1: oneOf(MEASURES_1, renamed(s.measure1), d.measure1),
     seriesField: typeof s.seriesField === "string" ? s.seriesField : d.seriesField,
     scale1: oneOf(SCALES, s.scale1, d.scale1),
-    measure2: oneOf(MEASURES_2, s.measure2, d.measure2),
+    measure2: oneOf(MEASURES_2, renamed(s.measure2), d.measure2),
     scale2: oneOf(SCALES, s.scale2, d.scale2),
   };
 }

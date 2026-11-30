@@ -14,17 +14,18 @@ import {
   tooltip,
   wrappedAxisLabel,
 } from "@/components/charts/chrome";
-import EChart from "@/components/charts/EChart";
+import EChart, { type EChartClickParams } from "@/components/charts/EChart";
 import { type EChartsThemeValue, useEChartsTheme } from "@/components/charts/echartsTheme";
 import { useCurrency } from "@/hooks/useCurrency";
 import { CHART_OTHER, COST_UNSPECIFIED } from "@/theme/tokens";
-import type { BuildCostInitiative, BuildCostRow, BuildCostTotals, ProviderShare } from "@/types";
+import type { BuildCostInitiative, BuildCostRow, ProviderShare } from "@/types";
 import {
-  cumulativeByMonth,
+  type ChartSelection,
   donutSlices,
   OTHER,
   perInitiative,
   providerColors,
+  providerShareInitiatives,
   providerShares,
   toCents,
   UNSPECIFIED,
@@ -95,10 +96,11 @@ interface CardProps {
   /** Left out when there is nothing to draw: the card then holds its children alone. */
   option?: Record<string, unknown>;
   onLegendSelectChanged?: (p: { selected: Selected }) => void;
+  onClick?: (p: EChartClickParams) => void;
   children?: ReactNode;
 }
 
-function ChartCard({ title, subtitle, option, onLegendSelectChanged, children }: CardProps) {
+function ChartCard({ title, subtitle, option, onLegendSelectChanged, onClick, children }: CardProps) {
   const titleId = useId();
   return (
     <Paper variant="outlined" sx={{ p: 2, minWidth: 0 }}>
@@ -114,6 +116,7 @@ function ChartCard({ title, subtitle, option, onLegendSelectChanged, children }:
           labelledBy={titleId}
           style={{ height: CHART_HEIGHT }}
           onLegendSelectChanged={onLegendSelectChanged}
+          onClick={onClick}
         />
       )}
       {children}
@@ -166,24 +169,19 @@ function donutOption(
 export default function BuildCostCharts({
   rows,
   initiatives,
-  totals,
-  grouped,
-  startMonth,
+  onSelect,
 }: {
   rows: BuildCostRow[];
   initiatives: BuildCostInitiative[];
-  totals: BuildCostTotals;
-  grouped: boolean;
-  startMonth: number;
+  /** A click on a bar or slice: the initiatives that make it up. */
+  onSelect: (selection: ChartSelection) => void;
 }) {
-  const { t, i18n } = useTranslation("ppm");
+  const { t } = useTranslation("ppm");
   const { fmt, fmtShort } = useCurrency();
   const chartTheme = useEChartsTheme();
   const [parentSel, onParentSel] = useLegendSelection();
   const [providerSel, onProviderSel] = useLegendSelection();
   const [initiativeSel, onInitiativeSel] = useLegendSelection();
-  const [invoicedSel, onInvoicedSel] = useLegendSelection();
-  const [timelineSel, onTimelineSel] = useLegendSelection();
 
   const ctx = useMemo<ChartChromeContext>(
     () => ({ theme: chartTheme, isRtl: chartTheme.isRtl, valueFormatter: fmtShort }),
@@ -226,6 +224,14 @@ export default function BuildCostCharts({
     };
   }, [rows, colors, labelOf]);
 
+  const parentMembers = useMemo(() => providerShareInitiatives(rows, "parent"), [rows]);
+  const providerMembers = useMemo(() => providerShareInitiatives(rows, "effective"), [rows]);
+  const selectProvider = (by: "parent" | "effective", slices: Slice[], key: string | undefined) => {
+    const members = (by === "parent" ? parentMembers : providerMembers).get(key ?? "");
+    const slice = slices.find((s) => s.key === key);
+    if (members && slice) onSelect({ key: `${by}:${key}`, label: slice.label, ids: members });
+  };
+
   const parentOption = useMemo(
     () => donutOption(ctx, chartTheme, parent.slices, parentSel),
     [ctx, chartTheme, parent.slices, parentSel],
@@ -261,16 +267,16 @@ export default function BuildCostCharts({
   }, [ctx, providers, providerSel, fmtShort]);
   const providersShown = visibleTotal(providers, providerSel);
 
+  const bars = useMemo(() => perInitiative(rows, initiatives), [rows, initiatives]);
   const initiativeOption = useMemo(() => {
-    const bars = perInitiative(rows, initiatives, grouped);
-    const names = bars.map((b) => labelOf(b.key, b.name));
+    const names = bars.map((b) => b.name);
     const budget = t("buildCost.charts.budget");
     const cost = t("buildCost.charts.cost");
-    const invoiced = t("buildCost.charts.invoiced");
+    const erp = t("buildCost.charts.erp");
     return {
       ...base(ctx),
       tooltip: tooltip(ctx, { trigger: "axis", axisPointer: { type: "shadow" } }),
-      legend: legend(ctx, [budget, cost, invoiced], { selected: initiativeSel }),
+      legend: legend(ctx, [budget, cost, erp], { selected: initiativeSel }),
       grid: grid(ctx, 16, 56),
       xAxis: {
         type: "category",
@@ -297,67 +303,15 @@ export default function BuildCostCharts({
           data: bars.map((b) => b.cost),
         },
         {
-          name: invoiced,
+          name: erp,
           type: "bar",
           barMaxWidth: 24,
           itemStyle: { color: chartTheme.categorical[1] },
-          data: bars.map((b) => b.invoiced),
+          data: bars.map((b) => b.erp),
         },
       ],
     };
-  }, [ctx, chartTheme, rows, initiatives, grouped, initiativeSel, labelOf, t, fmtShort]);
-
-  const invoicedDonut = useMemo(() => {
-    const slice = (label: string, value: number, color: string): Slice => ({
-      key: label,
-      label,
-      value,
-      color,
-    });
-    const still = t("buildCost.charts.stillToInvoice");
-    const { shown, leftOut } = donutSlices([
-      slice(t("buildCost.charts.invoiced"), totals.invoiced, chartTheme.categorical[0]),
-      slice(still, totals.remainingToInvoice, COST_UNSPECIFIED[mode]),
-    ]);
-    return {
-      // The over-invoiced note already says why nothing is left to invoice.
-      leftOut: totals.overInvoiced > 0 ? leftOut.filter((s) => s.key !== still) : leftOut,
-      option: donutOption(ctx, chartTheme, shown, invoicedSel),
-    };
-  }, [ctx, chartTheme, mode, totals, invoicedSel, t]);
-
-  const timelineOption = useMemo(() => {
-    const { cost, invoiced } = cumulativeByMonth(rows, startMonth);
-    const month = new Intl.DateTimeFormat(i18n.language, { month: "short" });
-    const months = Array.from({ length: 12 }, (_, i) =>
-      month.format(new Date(2000, (startMonth - 1 + i) % 12, 1)),
-    );
-    const costName = t("buildCost.charts.cost");
-    const invoicedName = t("buildCost.charts.invoiced");
-    const line = (name: string, data: number[], color: string) => ({
-      name,
-      type: "line",
-      symbol: "circle",
-      symbolSize: 7,
-      itemStyle: { color },
-      lineStyle: { color },
-      data,
-    });
-    return {
-      ...base(ctx),
-      tooltip: tooltip(ctx, { trigger: "axis" }),
-      legend: legend(ctx, [costName, invoicedName], { selected: timelineSel }),
-      grid: grid(ctx, 16, 56),
-      xAxis: { type: "category", inverse: ctx.isRtl, data: months, axisLabel: axisLabel(ctx) },
-      yAxis: valueAxis(ctx, fmtShort),
-      series: [
-        line(costName, cost, chartTheme.categorical[0]),
-        line(invoicedName, invoiced, chartTheme.categorical[1]),
-      ],
-    };
-  }, [ctx, chartTheme, rows, startMonth, timelineSel, i18n.language, t, fmtShort]);
-
-  const percentInvoiced = Math.round((totals.invoiced / totals.cost) * 100);
+  }, [ctx, chartTheme, bars, initiativeSel, t, fmtShort]);
 
   return (
     <Box
@@ -372,6 +326,7 @@ export default function BuildCostCharts({
         subtitle={t("buildCost.charts.parentSubtitle")}
         option={parentOption}
         onLegendSelectChanged={onParentSel}
+        onClick={(p) => selectProvider("parent", parent.slices, p.name)}
       >
         {parent.leftOut.length > 0 && (
           <ChartNote>
@@ -384,51 +339,22 @@ export default function BuildCostCharts({
         subtitle={t("buildCost.charts.providersSubtitle")}
         option={providersOption}
         onLegendSelectChanged={onProviderSel}
+        onClick={(p) => selectProvider("effective", providers, p.seriesName)}
       >
         <ChartNote>
           {t("buildCost.charts.totalShown", { amount: fmtShort(providersShown) })}
         </ChartNote>
       </ChartCard>
-      <ChartCard
-        title={t(
-          grouped ? "buildCost.charts.perGroupTitle" : "buildCost.charts.perInitiativeTitle",
-        )}
-        subtitle={t("buildCost.charts.perInitiativeSubtitle")}
-        option={initiativeOption}
-        onLegendSelectChanged={onInitiativeSel}
-      />
-      <ChartCard
-        title={t("buildCost.charts.invoicedTitle")}
-        subtitle={t("buildCost.charts.invoicedSubtitle")}
-        option={totals.cost > 0 ? invoicedDonut.option : undefined}
-        onLegendSelectChanged={onInvoicedSel}
-      >
-        {totals.cost > 0 ? (
-          <>
-            <ChartNote>
-              {t("buildCost.charts.percentInvoiced", { percent: `${percentInvoiced}%` })}
-            </ChartNote>
-            {totals.overInvoiced > 0 && (
-              <ChartNote>
-                {t("buildCost.charts.overInvoiced", { amount: fmt.format(totals.overInvoiced) })}
-              </ChartNote>
-            )}
-            {invoicedDonut.leftOut.length > 0 && (
-              <ChartNote>
-                {t("buildCost.charts.leftOut", { items: listLeftOut(invoicedDonut.leftOut) })}
-              </ChartNote>
-            )}
-          </>
-        ) : (
-          <Typography color="text.secondary">{t("buildCost.charts.noNetCost")}</Typography>
-        )}
-      </ChartCard>
       <Box sx={{ gridColumn: { md: "1 / -1" }, minWidth: 0 }}>
         <ChartCard
-          title={t("buildCost.charts.timelineTitle")}
-          subtitle={t("buildCost.charts.timelineSubtitle")}
-          option={timelineOption}
-          onLegendSelectChanged={onTimelineSel}
+          title={t("buildCost.charts.perInitiativeTitle")}
+          subtitle={t("buildCost.charts.perInitiativeSubtitle")}
+          option={initiativeOption}
+          onLegendSelectChanged={onInitiativeSel}
+          onClick={(p) => {
+            const bar = bars[p.dataIndex ?? -1];
+            if (bar) onSelect({ key: `initiative:${bar.key}`, label: bar.name, ids: new Set([bar.key]) });
+          }}
         />
       </Box>
     </Box>
