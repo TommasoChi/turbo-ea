@@ -731,14 +731,12 @@ def apply_calculation(
     except Exception as e:
         return _failed(calc, card, e, context)
 
-    if fill:
-        if not fill_value_allowed(field_def, result):
-            return True, None
-    elif result is None:
-        attrs.pop(calc.target_field_key, None)
-        card.attributes = attrs
+    if fill and not fill_value_allowed(field_def, result):
         return True, None
-    attrs[calc.target_field_key] = result
+    if result is None:
+        attrs.pop(calc.target_field_key, None)
+    else:
+        attrs[calc.target_field_key] = result
     card.attributes = attrs
     return True, None
 
