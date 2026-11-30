@@ -463,13 +463,6 @@ SURVEY_DEFS: list[dict] = [
         "target_roles": ["responsible", "technicalApplicationOwner"],
         "fields": [
             {
-                "key": "productName",
-                "section": "Cost & Ownership",
-                "label": "Product Name",
-                "type": "text",
-                "action": "confirm",
-            },
-            {
                 "key": "businessCriticality",
                 "section": "Application Information",
                 "label": "Business Criticality",
@@ -480,13 +473,6 @@ SURVEY_DEFS: list[dict] = [
                     {"key": "businessOperational", "label": "Business Operational"},
                     {"key": "administrativeService", "label": "Administrative Service"},
                 ],
-                "action": "maintain",
-            },
-            {
-                "key": "numberOfUsers",
-                "section": "Cost & Ownership",
-                "label": "Number of Users",
-                "type": "number",
                 "action": "maintain",
             },
         ],
@@ -530,20 +516,10 @@ SURVEY_RESPONSE_CARDS: list[tuple[str, str, dict | None]] = [
         CARD_SAP_S4,
         "completed",
         {
-            "productName": {
-                "current_value": "SAP S/4HANA Cloud",
-                "new_value": "SAP S/4HANA Cloud",
-                "confirmed": True,
-            },
             "businessCriticality": {
                 "current_value": "missionCritical",
                 "new_value": "missionCritical",
                 "confirmed": True,
-            },
-            "numberOfUsers": {
-                "current_value": 850,
-                "new_value": 920,
-                "confirmed": False,
             },
         },
     ),
@@ -551,19 +527,9 @@ SURVEY_RESPONSE_CARDS: list[tuple[str, str, dict | None]] = [
         CARD_SF_SALES,
         "completed",
         {
-            "productName": {
-                "current_value": "Salesforce Sales Cloud",
-                "new_value": "Salesforce Sales Cloud",
-                "confirmed": True,
-            },
             "businessCriticality": {
                 "current_value": "businessCritical",
                 "new_value": "missionCritical",
-                "confirmed": False,
-            },
-            "numberOfUsers": {
-                "current_value": 350,
-                "new_value": 480,
                 "confirmed": False,
             },
         },
@@ -703,7 +669,6 @@ BOOKMARK_DEFS: list[dict] = [
             "attr_businessCriticality",
             "attr_technicalSuitability",
             "attr_costTotalAnnual",
-            "attr_productName",
         ],
         "sort": {"field": "name", "direction": "asc"},
         "visibility": "public",
@@ -1092,13 +1057,6 @@ def _build_events(
         (
             CARD_SF_SALES,
             {
-                "changes": {"numberOfUsers": [200, 350]},
-            },
-            -40,
-        ),
-        (
-            CARD_SF_SALES,
-            {
                 "changes": {"businessCriticality": ["businessOperational", "businessCritical"]},
             },
             -20,
@@ -1109,20 +1067,6 @@ def _build_events(
                 "changes": {"description": ["...", "(updated with edge computing details)"]},
             },
             -35,
-        ),
-        (
-            CARD_KAFKA,
-            {
-                "changes": {"numberOfUsers": [None, 45]},
-            },
-            -25,
-        ),
-        (
-            CARD_SAP_ARIBA,
-            {
-                "changes": {"numberOfUsers": [100, 120]},
-            },
-            -22,
         ),
         (
             CARD_INIT_DTP,
