@@ -31,7 +31,6 @@ export interface RadarData {
 
 const MAX_SPOKES = 12;
 const MAX_SERIES = 6;
-const KIND = { budget: "budget", cost: "cost", erp: "erp" } as const;
 
 const byLabel = (a: { label: string }, b: { label: string }) => a.label.localeCompare(b.label);
 
@@ -243,7 +242,7 @@ function stacked(
   const labels = new Map<string, string>();
   const cells = new Map<string, Map<string, Cell>>();
   for (const r of rows) {
-    if (measure !== "initiatives" && r.kind !== KIND[measure]) continue;
+    if (measure !== "initiatives" && r.kind !== measure) continue;
     const pKey = keyOf(r);
     if (!index.has(pKey)) continue;
     const { id, name } = read(field, r, initById.get(r.initiative_id));

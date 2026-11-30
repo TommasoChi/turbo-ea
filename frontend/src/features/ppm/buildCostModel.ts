@@ -183,10 +183,7 @@ export function initiativeFigures(
   );
   for (const r of rows) {
     const figures = byId.get(r.initiative_id);
-    if (!figures) continue;
-    if (r.kind === "budget") figures.budget += r.amount;
-    else if (r.kind === "cost") figures.cost += r.amount;
-    else figures.erp += r.amount;
+    if (figures) figures[r.kind] += r.amount;
   }
   for (const f of byId.values()) {
     f.budget = toCents(f.budget);

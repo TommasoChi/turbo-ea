@@ -335,12 +335,7 @@ def radar_lines(
     kept_costs = (
         []
         if forecast
-        else [
-            c
-            for c in costs
-            if row_fiscal_year("cost", fiscal_year=None, when=c.date, start_month=start_month)
-            == fiscal_year
-        ]
+        else [c for c in costs if fiscal_year_for(c.date, start_month) == fiscal_year]
     )
     parents = {c.budget_line_id for c in kept_costs if c.budget_line_id}
     kept_budgets = [b for b in budgets if b.fiscal_year == fiscal_year or b.id in parents]
