@@ -54,7 +54,7 @@ from app.models.relation_type import RelationType
 from app.services import card_approval, card_lifecycle, card_reference, notification_service
 from app.services.bo_inventory_deletions import record_inventory_relation_deletion
 from app.services.bo_relationship_constants import APPLICATION_RELATION, ER_RELATION, OWNERSHIP_KEY
-from app.services.calculation_engine import run_calculations_for_card
+from app.services.calculation_engine import filled_fields, run_calculations_for_card
 from app.services.card_costs import COST_ITEM_TYPES, DERIVED_KEY, recompute_derived
 from app.services.card_uniqueness import check_sibling_name_unique
 from app.services.cost_field_filter import keep_stored_cost_values
@@ -899,7 +899,7 @@ async def create_card(
     # Run calculated fields (skip PPM-managed cost fields if PPM data exists)
     ppm_excl = await _get_ppm_exclusions(db, card)
     await recompute_derived(db, card)  # first: a formula may read costTotalAnnual
-    await run_calculations_for_card(db, card, exclude_fields=ppm_excl)
+    await run_calculations_for_card(db, card, exclude_fields=ppm_excl, apply_fill_rules=True)
     await sync_current_fy_history(db, card)
     await _recalc_changed_descendants(db, changed_levels, card.id)
 
@@ -1107,6 +1107,7 @@ async def update_card(
             exclude_card_id=card.id,
         )
 
+    attrs_before = dict(card.attributes or {})
     changes = {}
     for field, value in updates.items():
         if field == "parent_id" and value is not None:
@@ -1128,6 +1129,8 @@ async def update_card(
     approval_broke = card_approval.break_approval(card, changes.keys())
     if approval_broke:
         changes["approval_status"] = card_approval.approval_change_entry()
+    # The notification lists what the person changed, not what a fill rule added.
+    notified_fields = list(changes)
 
     # Auto-sync hierarchy levels when the parent changes or a level is
     # missing (lazy heal). Covers hierarchyLevel for any hierarchical type
@@ -1146,7 +1149,17 @@ async def update_card(
     if not stage_only:
         ppm_excl = await _get_ppm_exclusions(db, card)
         await recompute_derived(db, card)
-        await run_calculations_for_card(db, card, exclude_fields=ppm_excl)
+        results = await run_calculations_for_card(
+            db, card, exclude_fields=ppm_excl, apply_fill_rules=True
+        )
+        filled = filled_fields(results)
+        if filled:
+            # Only the History event shows the fill: approval and the notification
+            # were decided from the person's own changes above.
+            stored = card.attributes or {}
+            entry = changes.get("attributes") or {"old": attrs_before, "new": dict(attrs_before)}
+            entry["new"] = {**(entry["new"] or {}), **{k: stored[k] for k in filled if k in stored}}
+            changes["attributes"] = entry
         await sync_current_fy_history(db, card)
     # Re-run calcs for descendants whose level moved (after the card's own
     # run, so a child formula reading a parent's computed field sees it fresh)
@@ -1198,13 +1211,13 @@ async def update_card(
         )
 
         # Notify subscribers about the update
-        changed_fields = ", ".join(changes.keys())
+        changed_fields = ", ".join(notified_fields)
         updated_notice: dict[str, Any] = {
             "notif_type": "card_updated",
             "title": f"{card.name} Updated",
             "message": f'{actor.display_name} updated "{card.name}" ({changed_fields})',
             "link": f"/cards/{card.id}",
-            "data": {"changes": list(changes.keys())},
+            "data": {"changes": notified_fields},
         }
         if deferred_notifications is None:
             await notification_service.create_notifications_for_subscribers(

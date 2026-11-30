@@ -21,6 +21,7 @@ from simpleeval import (
     EvalWithCompoundTypes,
     InvalidExpression,
     NameNotDefined,
+    NumberTooHigh,
 )
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -30,6 +31,7 @@ from app.models.card import Card
 from app.models.card_type import CardType
 from app.models.relation import Relation
 from app.models.relation_type import RelationType
+from app.schemas.calculation import FillOutcome
 from app.services.calculation_lint import (
     data_refs,
     lint_formula,
@@ -45,6 +47,7 @@ from app.services.calculation_ppm import (
     needs_ppm,
 )
 from app.services.card_costs import COST_ITEM_TYPES, DERIVED_KEY
+from app.services.card_read_scope import CardReadScope
 from app.services.derived_writes import derived_maintenance
 from app.services.fiscal_year import current_fiscal_year
 from app.services.hierarchy import compute_hierarchy_level
@@ -175,6 +178,21 @@ def _MAP_SCORE(value: str | None, mapping: dict) -> float | None:  # noqa: N802
     return mapping.get(value)
 
 
+def _TODAY() -> str:  # noqa: N802
+    """Today's UTC date as an ISO string, the form date fields are stored in."""
+    return datetime.now(timezone.utc).date().isoformat()
+
+
+def _YEAR(value: Any) -> int | None:  # noqa: N802
+    """The year of an ISO date or datetime string, or None when it is not one."""
+    if not isinstance(value, str):
+        return None
+    try:
+        return datetime.fromisoformat(value).year
+    except ValueError:
+        return None
+
+
 SAFE_FUNCTIONS = {
     "IF": _IF,
     "SUM": _SUM,
@@ -193,6 +211,8 @@ SAFE_FUNCTIONS = {
     "PLUCK": _PLUCK,
     "FILTER": _FILTER,
     "MAP_SCORE": _MAP_SCORE,
+    "TODAY": _TODAY,
+    "YEAR": _YEAR,
     # Python builtins that are safe
     "len": len,
     "str": str,
@@ -532,6 +552,127 @@ class _DecimalIfEval(_LazyIfEval):
         return super()._eval_constant(node)
 
 
+_MAX_RESULT_BITS = 1024
+
+
+class UnstorableResult(InvalidExpression):
+    """A result the card store cannot hold; the message quotes no card data."""
+
+
+_MAX_RESULT_NODES = 10_000
+_MAX_RESULT_STR_LEN = (
+    50_000  # the cap on a stored attribute, `_MAX_DICT_STR_LEN` in schemas/card.py
+)
+_KEY_TYPES = (str, int, float, bool, type(None))
+
+
+def _unstorable(value: Any) -> InvalidExpression | None:
+    """Why a result cannot be stored or serialised (JSON, JSONB), or None.
+
+    An allowlist: None, bool, int, finite float or Decimal, a str the database
+    accepts, and lists, tuples and dicts of those (str / number / bool / None
+    keys). Anything else (a function, bytes, complex, a set, a view) is refused,
+    and so is a result with more than ``_MAX_RESULT_NODES`` values, counted as
+    the walk queues them so a huge nested list is never walked.
+    """
+    cannot = UnstorableResult("Result cannot be stored")
+    pending = [value]
+    queued = 1
+    while pending:
+        item = pending.pop()
+        if item is None or isinstance(item, bool):
+            continue
+        if isinstance(item, int):
+            if item.bit_length() > _MAX_RESULT_BITS:
+                return NumberTooHigh("Result is too large to store")
+        elif isinstance(item, (float, Decimal)):
+            finite = item.is_finite() if isinstance(item, Decimal) else math.isfinite(item)
+            if not finite:
+                return cannot
+        elif isinstance(item, str):
+            if len(item) > _MAX_RESULT_STR_LEN or "\x00" in item:
+                return cannot
+            try:
+                item.encode("utf-8")  # pragma: no mutate, codec names are case-insensitive
+            except UnicodeEncodeError:
+                return cannot
+        elif isinstance(item, (list, tuple)):
+            queued += len(item)
+            pending.extend(item)
+        elif isinstance(item, dict):
+            if not all(isinstance(key, _KEY_TYPES) for key in item):
+                return cannot
+            queued += 2 * len(item)
+            pending.extend(item.keys())
+            pending.extend(item.values())
+        else:
+            return cannot
+        if queued > _MAX_RESULT_NODES:
+            return cannot
+    return None
+
+
+def _too_large() -> NumberTooHigh:
+    return NumberTooHigh("Result is too large to store")
+
+
+def _bounded_mult(mult_op: Any) -> Any:
+    """Refuse an int product, or a repeated list, that cannot fit before computing it."""
+
+    def bounded(left: Any, right: Any) -> Any:
+        if isinstance(left, (list, tuple)) and isinstance(right, int):
+            sequence, count = left, right
+        elif isinstance(right, (list, tuple)) and isinstance(left, int):
+            sequence, count = right, left
+        else:
+            sequence = count = None
+        # A repeated list is walked by simpleeval itself before our check can run.
+        if sequence is not None and len(sequence) * count >= _MAX_RESULT_NODES:
+            raise _too_large()
+        if (
+            isinstance(left, int)
+            and isinstance(right, int)
+            and left
+            and right
+            and left.bit_length() + right.bit_length() - 1 > _MAX_RESULT_BITS
+        ):
+            raise _too_large()
+        return mult_op(left, right)
+
+    return bounded
+
+
+def _bounded_lshift(shift_op: Any) -> Any:
+    """Refuse an int shift that cannot fit before computing it."""
+
+    def bounded(value: Any, count: Any) -> Any:
+        if (
+            isinstance(value, int)
+            and isinstance(count, int)
+            and value
+            and value.bit_length() + count > _MAX_RESULT_BITS
+        ):
+            raise _too_large()
+        return shift_op(value, count)
+
+    return bounded
+
+
+def _bounded_pow(pow_op: Any) -> Any:
+    """Refuse an int power that cannot fit before computing it (``2026 ** 999999`` costs ~1 s)."""
+
+    def bounded(base: Any, exponent: Any) -> Any:
+        if (
+            isinstance(base, int)
+            and isinstance(exponent, int)
+            and max(abs(base).bit_length() - 1, 0) * exponent > _MAX_RESULT_BITS
+        ):
+            raise _too_large()
+        return pow_op(base, exponent)
+
+    return bounded
+
+
 def _evaluate_formula(
     formula: str,
     context: dict[str, Any],
@@ -564,6 +705,12 @@ def _evaluate_formula(
         raise ValueError("Empty formula")
 
     operators = NULL_SAFE_OPERATORS if blanks_as_zero else DEFAULT_OPERATORS
+    operators = {
+        **operators,
+        ast.Pow: _bounded_pow(operators[ast.Pow]),
+        ast.Mult: _bounded_mult(operators[ast.Mult]),
+        ast.LShift: _bounded_lshift(operators[ast.LShift]),
+    }
     functions = SAFE_FUNCTIONS
     if decimal_numbers:
         divide = operators[ast.Div]
@@ -592,6 +739,8 @@ def _evaluate_formula(
         if var_name:
             evaluator.names[var_name] = result
 
+    if (problem := _unstorable(result)) is not None:
+        raise problem
     return result
 
 
@@ -672,26 +821,104 @@ def _failed(
     return False, describe_error(exc, calc.formula, context)
 
 
+def is_empty_value(value: Any) -> bool:
+    """Whether a stored value counts as blank for a fill-only-when-empty calculation."""
+    return value is None or value == "" or value == []
+
+
+def fill_value_allowed(field_def: dict | None, value: Any) -> bool:
+    """Whether a fill calculation may write ``value`` into a field of this definition."""
+    if is_empty_value(value):
+        return False
+    fd = field_def or {}
+    ftype = fd.get("type")
+    if ftype not in ("single_select", "multiple_select"):
+        return True
+    keys = {o.get("key") for o in fd.get("options") or []}
+    if ftype == "single_select":
+        return isinstance(value, str) and value in keys
+    return isinstance(value, list) and all(isinstance(v, str) and v in keys for v in value)
+
+
 def apply_calculation(
-    calc: Calculation, card: Card, context: dict[str, Any]
+    calc: Calculation,
+    card: Card,
+    context: dict[str, Any],
+    *,
+    field_def: dict | None = None,
 ) -> tuple[bool, str | None]:
     """Evaluate one calculation against a built context and write its result.
 
     Returns (success, error_message) and updates the card's attributes in
     place (the caller commits). A ``None`` result removes the target field.
+    A fill-only-when-empty calculation leaves a set field alone and writes
+    only a non-blank result the target field accepts.
     """
+    attrs = dict(card.attributes or {})
+    fill = bool(calc.only_when_empty)
+    if fill and not is_empty_value(attrs.get(calc.target_field_key)):
+        return True, None
     try:
         result = _evaluate_formula(calc.formula, context, blanks_as_zero=bool(calc.blanks_as_zero))
     except Exception as e:
         return _failed(calc, card, e, context)
 
-    attrs = dict(card.attributes or {})
+    if fill and not fill_value_allowed(field_def, result):
+        return True, None
     if result is None:
         attrs.pop(calc.target_field_key, None)
     else:
         attrs[calc.target_field_key] = result
     card.attributes = attrs
     return True, None
+
+
+def preview_fill(
+    calc: Calculation, card: Card, context: dict[str, Any], field_def: dict | None
+) -> FillOutcome:
+    """What a fill calculation would do to this card, without writing anything."""
+    try:
+        value = _evaluate_formula(calc.formula, context, blanks_as_zero=bool(calc.blanks_as_zero))
+    except Exception as e:
+        error = describe_error(e, calc.formula, context)
+        return FillOutcome(would_write=False, reason="error", value=None, error=error)
+    if is_empty_value(value):
+        reason = "empty_result"
+    elif not fill_value_allowed(field_def, value):
+        reason = "invalid_option"
+    elif not is_empty_value((card.attributes or {}).get(calc.target_field_key)):
+        reason = "field_set"
+    else:
+        reason = None
+    return FillOutcome(would_write=reason is None, reason=reason, value=value, error=None)
+
+
+async def _field_defs(db: AsyncSession, type_key: str) -> dict[str, dict]:
+    """The field definitions of a card type, by field key."""
+    card_type = (
+        await db.execute(select(CardType).where(CardType.key == type_key))
+    ).scalar_one_or_none()
+    return {
+        f["key"]: f
+        for section in (card_type.fields_schema if card_type else None) or []
+        for f in section.get("fields", [])
+    }
+
+
+async def preview_fill_for_card(db: AsyncSession, calc: Calculation, card: Card) -> FillOutcome:
+    """``preview_fill`` for a caller holding only the card, such as the Test endpoint."""
+    try:
+        context = await _build_context(db, card, needs_ppm_data=needs_ppm(calc.formula))
+    except Exception as e:
+        error = describe_error(e, calc.formula, None)
+        return FillOutcome(would_write=False, reason="error", value=None, error=error)
+    field_def = (await _field_defs(db, card.type)).get(calc.target_field_key)
+    return preview_fill(calc, card, context, field_def)
+
+
+def filled_fields(results: list[dict]) -> set[str]:
+    """Target fields that a fill-only-when-empty calculation wrote in these results."""
+    return {r["target_field"] for r in results if r["only_when_empty"] and r["wrote"]}
 
 
 async def execute_calculation(
@@ -717,6 +944,7 @@ async def run_calculations_for_card(
     exclude_field: str | None = None,
     exclude_fields: set[str] | None = None,
     fiscal_year_start: int | None = None,
+    apply_fill_rules: bool = False,
 ) -> list[dict]:
     """Run all active calculations for a card's type, in execution_order.
 
@@ -728,8 +956,11 @@ async def run_calculations_for_card(
                         (e.g. PPM-managed cost fields)
         fiscal_year_start: pre-fetched setting, so a bulk caller looping over
                         thousands of cards reads it once rather than per card
+        apply_fill_rules: also run the only-when-empty calculations, which are
+                        otherwise skipped
 
-    Returns list of {calculation_id, name, success, error} dicts.
+    Returns list of {calculation_id, name, target_field, success, error,
+    only_when_empty, wrote} dicts, one per calculation that ran.
     """
     result = await db.execute(
         select(Calculation)
@@ -746,6 +977,7 @@ async def run_calculations_for_card(
         and not (exclude_fields and calc.target_field_key in exclude_fields)
         # The cost total is derived from the cost lines; a legacy calculation must not write it.
         and not (card.type in COST_ITEM_TYPES and calc.target_field_key == DERIVED_KEY)
+        and (apply_fill_rules or not calc.only_when_empty)
     ]
     if not calcs:
         return []
@@ -761,9 +993,24 @@ async def run_calculations_for_card(
         fiscal_year_start=fiscal_year_start,
     )
 
+    field_defs: dict[str, dict] = {}
+    if any(calc.only_when_empty for calc in calcs):
+        field_defs = await _field_defs(db, card.type)
+
     results = []
     for calc in calcs:
-        success, error = apply_calculation(calc, card, compose_context(shared, card))
+        before = (card.attributes or {}).get(calc.target_field_key)
+        # A fill rule over a set target does not run: it reports nothing and
+        # leaves last_run_at / last_error as the runs that did evaluate it set them.
+        if calc.only_when_empty and not is_empty_value(before):
+            continue
+        success, error = apply_calculation(
+            calc,
+            card,
+            compose_context(shared, card),
+            field_def=field_defs.get(calc.target_field_key),
+        )
+        wrote = (card.attributes or {}).get(calc.target_field_key) != before
 
         # Update calculation metadata. `last_error` is only assigned when it
         # actually changes: these rows are shared by every card of the type, and
@@ -780,6 +1027,8 @@ async def run_calculations_for_card(
                 "target_field": calc.target_field_key,
                 "success": success,
                 "error": error,
+                "only_when_empty": bool(calc.only_when_empty),
+                "wrote": wrote,
             }
         )
 
@@ -802,21 +1051,122 @@ def _deepest_first(card: Card) -> int:
     return -int(level)
 
 
+class RunTally:
+    """Per-calculation counts and grouped failures for one bulk run.
+
+    Per calculation: how many cards succeeded and failed, and one entry per
+    *distinct* error message with the cards it hit. Twenty-one cards failing
+    the same way is one thing to fix, not twenty-one.
+    """
+
+    def __init__(self) -> None:
+        self.succeeded = 0
+        self.failed = 0
+        # Insertion-ordered; results arrive in execution_order, so the report
+        # comes out in execution order without a second sort.
+        self.reports: dict[str, dict[str, Any]] = {}
+        # calculation_id -> error message -> group
+        self._groups: dict[str, dict[str, dict[str, Any]]] = {}
+        self._prior: dict[str, str | None] = {}
+
+    def add(self, card_id: uuid.UUID, card_name: str, results: list[dict]) -> None:
+        for r in results:
+            calc_id = r["calculation_id"]
+            report = self.reports.get(calc_id)
+            if report is None:
+                report = self.reports[calc_id] = {
+                    "calculation_id": calc_id,
+                    "name": r["name"],
+                    "target_field": r["target_field"],
+                    "succeeded": 0,
+                    "failed": 0,
+                    "failures": [],
+                }
+                self._groups[calc_id] = {}
+
+            if r["success"]:
+                self.succeeded += 1
+                report["succeeded"] += 1
+                continue
+
+            self.failed += 1
+            report["failed"] += 1
+            group = self._groups[calc_id].get(r["error"])
+            if group is None:
+                group = self._groups[calc_id][r["error"]] = {
+                    "error": r["error"],
+                    "count": 0,
+                    "cards": [],
+                    "cards_truncated": False,
+                }
+                report["failures"].append(group)
+            group["count"] += 1
+            if len(group["cards"]) < MAX_SAMPLE_CARDS:
+                group["cards"].append({"id": str(card_id), "name": card_name})
+            else:
+                group["cards_truncated"] = True
+
+    async def keep_errors_unless_seen(
+        self, db: AsyncSession, target_type_key: str, scope: CardReadScope
+    ) -> None:
+        """Call before the run's first card is touched, with the caller's scope.
+
+        A run that sees only some cards cannot say the others are fine, so a
+        calculation with no failure in it gets its earlier ``last_error`` back at
+        settle time instead of being cleared. No-op for an unrestricted scope.
+        """
+        if scope.is_unrestricted(mode="module"):
+            return
+        rows = await db.execute(
+            select(Calculation.id, Calculation.last_error)
+            .where(Calculation.target_type_key == target_type_key)
+            .with_for_update()
+        )
+        self._prior = {str(row.id): row.last_error for row in rows}
+
+    async def settle_last_error(self, db: AsyncSession) -> None:
+        """Store the dominant failure on each calculation that ran, once, at the end.
+
+        ``run_calculations_for_card`` rewrites ``last_error`` on every card, so
+        after a bulk run the row carried whichever card came last: a run that
+        failed twenty-one times and then succeeded once showed a green chip.
+
+        See ``keep_errors_unless_seen`` for a run that saw only some cards.
+        """
+        if not self.reports:
+            return
+        calcs = await db.execute(
+            select(Calculation).where(
+                Calculation.id.in_([uuid.UUID(cid) for cid in self.reports]),
+            )
+        )
+        for calc in calcs.scalars().all():
+            groups = self._groups.get(str(calc.id)) or {}
+            dominant = max(groups.values(), key=lambda g: g["count"])["error"] if groups else None
+            if dominant is None:
+                dominant = self._prior.get(str(calc.id))
+            if calc.last_error != dominant:
+                calc.last_error = dominant
+
+
 async def run_calculations_for_type(
     db: AsyncSession,
     target_type_key: str,
+    *,
+    tally: RunTally | None = None,
+    scope: CardReadScope | None = None,
 ) -> dict:
     """Bulk recalculate all cards of a given type.
 
-    The report is grouped rather than flat: per calculation, how many cards
-    succeeded and failed, and within that, one entry per *distinct* error
-    message with the cards it hit. Twenty-one cards failing the same way is one
-    thing to fix, not twenty-one — and the old flat list said neither, because
-    it was truncated at fifty with no indication that it had been.
+    With a ``scope`` the run touches, counts and names only cards the caller may read.
+
+    The report is grouped (see ``RunTally``). Pass the ``tally`` of a fill pass
+    run beforehand to merge its fill-rule results into the same report.
     """
-    cards_result = await db.execute(
-        select(Card).where(Card.type == target_type_key, Card.status == "ACTIVE")
-    )
+    query = select(Card).where(Card.type == target_type_key, Card.status == "ACTIVE")
+    if scope is not None:
+        query = query.where(*scope.where(Card, mode="module"))
+    cards_result = await db.execute(query)
     # Deepest first, so a roll-up formula that reads its children's values
     # (`SUM(PLUCK(children, "attributes.x"))` on every level) settles in one
     # run: each parent is computed after every card below it. The sort is
@@ -824,15 +1174,7 @@ async def run_calculations_for_type(
     cards = sorted(cards_result.scalars().all(), key=_deepest_first)
 
     total = len(cards)
-    success_count = 0
-    error_count = 0
-
-    # calculation_id -> report. Insertion-ordered, and `run_calculations_for_card`
-    # yields results in execution_order, so the report comes out in execution
-    # order without a second sort.
-    reports: dict[str, dict[str, Any]] = {}
-    # calculation_id -> error message -> {count, cards}
-    failures: dict[str, dict[str, dict[str, Any]]] = {}
+    tally = tally or RunTally()
 
     # One settings read for the whole run rather than one per card.
     fiscal_year_start = await get_fiscal_year_start(db)
@@ -843,65 +1185,15 @@ async def run_calculations_for_type(
     with derived_maintenance(db):
         for card in cards:
             results = await run_calculations_for_card(db, card, fiscal_year_start=fiscal_year_start)
-            for r in results:
-                calc_id = r["calculation_id"]
-                report = reports.get(calc_id)
-                if report is None:
-                    report = reports[calc_id] = {
-                        "calculation_id": calc_id,
-                        "name": r["name"],
-                        "target_field": r["target_field"],
-                        "succeeded": 0,
-                        "failed": 0,
-                        "failures": [],
-                    }
-                    failures[calc_id] = {}
+            tally.add(card.id, card.name, results)
 
-                if r["success"]:
-                    success_count += 1
-                    report["succeeded"] += 1
-                    continue
-
-                error_count += 1
-                report["failed"] += 1
-                message = r["error"]
-                group = failures[calc_id].get(message)
-                if group is None:
-                    group = failures[calc_id][message] = {
-                        "error": message,
-                        "count": 0,
-                        "cards": [],
-                        "cards_truncated": False,
-                    }
-                    report["failures"].append(group)
-                group["count"] += 1
-                if len(group["cards"]) < MAX_SAMPLE_CARDS:
-                    group["cards"].append({"id": str(card.id), "name": card.name})
-                else:
-                    group["cards_truncated"] = True
-
-    # `run_calculations_for_card` rewrites `last_error` on every card, so after a
-    # bulk run the row carried whichever card happened to be processed last — a
-    # run that failed twenty-one times and then succeeded once showed a green OK
-    # chip. Settle it on the dominant failure instead, once, at the end.
-    if reports:
-        calcs_result = await db.execute(
-            select(Calculation).where(
-                Calculation.id.in_([uuid.UUID(cid) for cid in reports]),
-            )
-        )
-        for calc in calcs_result.scalars().all():
-            groups = failures.get(str(calc.id)) or {}
-            dominant = max(groups.values(), key=lambda g: g["count"])["error"] if groups else None
-            if calc.last_error != dominant:
-                calc.last_error = dominant
-
+    await tally.settle_last_error(db)
     await db.commit()
     return {
         "cards_processed": total,
-        "calculations_succeeded": success_count,
-        "calculations_failed": error_count,
-        "calculations": list(reports.values()),
+        "calculations_succeeded": tally.succeeded,
+        "calculations_failed": tally.failed,
+        "calculations": list(tally.reports.values()),
     }
 
 
@@ -999,6 +1291,8 @@ async def validate_formula(formula: str, target_type_key: str, db: AsyncSession)
                     # Mid-range so a formula that divides by (100 - x) or
                     # compares against a threshold sees a plausible value.
                     dummy_data[key] = 50
+                elif ftype == "date":
+                    dummy_data[key] = "2026-01-01"
                 else:
                     # Everything else — number/cost, text-ish, ext.* custom
                     # types, unknowns — is seeded as a NON-ZERO number. The old

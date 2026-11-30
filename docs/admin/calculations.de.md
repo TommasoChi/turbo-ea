@@ -7,7 +7,7 @@ Die **Berechnungen**-Funktion (**Admin > Metamodell > Berechnungen**-Tab) ermög
 1. Ein Administrator definiert eine Formel, die auf einen bestimmten Kartentyp und ein Feld abzielt
 2. Wenn eine Karte dieses Typs erstellt oder aktualisiert wird, wird die Formel automatisch ausgeführt
 3. Das Ergebnis wird in das Zielfeld geschrieben
-4. Das Zielfeld wird auf der Kartendetailseite als **schreibgeschützt** markiert (Benutzer sehen ein «Berechnet»-Badge)
+4. Das Zielfeld wird auf der Kartendetailseite als **schreibgeschützt** markiert (Benutzer sehen ein «Berechnet»-Badge), es sei denn, die Berechnung ist eine [Regel *Nur füllen, wenn leer*](#fill-only-when-empty)
 
 ## Eine Berechnung erstellen
 
@@ -23,6 +23,7 @@ Klicken Sie auf **+ Neue Berechnung** und konfigurieren Sie:
 | **Formel** | Der auszuwertende Ausdruck (siehe Syntax unten) |
 | **Ausführungsreihenfolge** | Reihenfolge der Ausführung, wenn mehrere Berechnungen für denselben Typ existieren (niedrigere Zahl wird zuerst ausgeführt) |
 | **Aktiv** | Die Berechnung aktivieren oder deaktivieren |
+| **Nur füllen, wenn leer** | Schreibt das Ergebnis nur, solange das Zielfeld keinen Wert hat, und ändert es danach nie. Siehe [Nur füllen, wenn leer](#fill-only-when-empty) |
 
 ## Formelsyntax
 
@@ -196,6 +197,8 @@ Dieselbe Formel dient jeder Ebene: Ein Projekt addiert sein eigenes Budget zu ni
 | `PLUCK(array, schlüsselpfad)` | Einen Schlüsselpfad aus jedem Element extrahieren | `PLUCK(relations.relAppToITC, "attributes.costTotalAnnual")` |
 | `FILTER(array, schlüsselpfad, wert)` | Elemente behalten, deren Schlüsselpfad einem Wert entspricht | `FILTER(relations.relOrgToApp, "attributes.hostingType", "onPremise")` |
 | `MAP_SCORE(wert, zuordnung)` | Kategoriale Werte auf Punktzahlen abbilden | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
+| `TODAY()` | Das heutige Datum in UTC als ISO-Zeichenkette `JJJJ-MM-TT`. Lässt sich korrekt mit Datumsfeldern vergleichen | `data.actualStart > TODAY()` |
+| `YEAR(wert)` | Das Jahr einer ISO-Datumszeichenkette (zum Beispiel "2024-09-10" oder ein Datum-Uhrzeit-Text) als Zahl. Gibt nichts (`None`) für einen leeren oder ungültigen Wert zurück, ebenso für einen Wert, der kein Text ist | `YEAR(data.startDate)` |
 
 Die sicheren Python-Builtins `len`, `str`, `int`, `float`, `bool`, `abs`, `round`, `min`,
 `max` und `sum` stehen ebenfalls zur Verfügung, ebenso die üblichen Operatoren und Vergleiche.
@@ -261,6 +264,35 @@ Dies ist auch das durchgearbeitete Beispiel, das im [EA-Einsteigerleitfaden](../
 IF(data.businessCriticality == "missionCritical", data.riskScore * 2, data.riskScore)
 ```
 
+## Nur füllen, wenn leer { #fill-only-when-empty }
+
+Aktivieren Sie **Nur füllen, wenn leer** neben *Leere Zahlen als Null behandeln*, um eine Berechnung in eine **Füllregel** zu verwandeln. Eine Füllregel schreibt ihr Ergebnis nur, solange das Zielfeld keinen Wert hat: das Feld fehlt, ist leerer Text oder eine leere Liste. Hat das Feld einen Wert, ändert die Regel ihn nie wieder, auch wenn die Formel inzwischen ein anderes Ergebnis liefern würde. Verwenden Sie sie für Werte, die einmal gesetzt und danach den Personen überlassen werden sollen, etwa eine Standardpriorität oder einen Status, der aus einem Datum abgeleitet wird.
+
+Die Liste zeigt bei jeder Füllregel einen kleinen **Füllt leere Felder**-Chip.
+
+* **Das Feld bleibt bearbeitbar.** Ein Feld, auf das nur Füllregeln zielen, ist nicht gesperrt und trägt auf der Kartenseite kein «Berechnet»-Badge, sodass Personen es von Hand setzen oder ändern können. Zielt außerdem eine gewöhnliche Berechnung auf dasselbe Feld, bleibt es gesperrt, weil die gewöhnliche Berechnung es besitzt.
+* **Wann sie läuft.** Eine Füllregel läuft:
+    * wenn eine Karte ihres Typs **erstellt** wird, einzeln oder im Massenimport (zum Beispiel die Zeilen, die ein Excel-Import hinzufügt), und wenn eine Karte **gespeichert** wird, auch bei Speicherungen über Umfragen, Erweiterungen und Katalogimporte;
+    * wenn ein Administrator bei der Berechnung auf **Ausführen** drückt. Der Lauf-Bericht zeigt, wie viele Karten gefüllt wurden;
+    * jede Nacht um **00:15 UTC** für jede aktive Füllregel, auf den Karten, deren Zielfeld noch leer ist.
+* **Wann sie nicht läuft.** Beziehungsänderungen, PPM, TurboLens und Schreibvorgänge der Massenbearbeitung lösen Füllregeln nicht aus, ebenso wenig ein Workspace-Import, damit ein importierter Workspace treu zu seiner Quelle bleibt. Der nächtliche Lauf holt diese Karten nach.
+* **Leere und ungültige Ergebnisse werden übersprungen.** Liefert die Formel ein leeres Ergebnis, wird nichts geschrieben. Bei einem Feld mit Einfach- oder Mehrfachauswahl wird ein Ergebnis, das keine Option dieses Feldes ist, ebenfalls nicht geschrieben. Keiner der beiden Fälle ist ein Fehler, daher wird die Berechnung nicht rot.
+* **Freigaben und Benachrichtigungen sind nicht betroffen.** Eine Füllung verschiebt eine freigegebene Karte nie nach *Broken* und benachrichtigt nie Stakeholder.
+* **Historie.** Jede Füllung erscheint in der Historie der Karte. Die Füllungen eines nächtlichen Laufs bilden einen gemeinsamen Mutations-Batch, der zurückgerollt werden kann.
+* **Testen.** Bei einer gespeicherten Füllregel sagt **Testen**, ob sie schreiben würde: den Wert, den sie schreiben würde, oder den Grund, warum nicht: das Feld hat bereits einen Wert, das Ergebnis ist keine gültige Option, das Ergebnis ist leer oder die Formel enthält einen Fehler. Testen schreibt nichts.
+
+Bei einem Initiative-Typ, dessen Startdatum und Tatsächlicher Start Datumsfelder sind, vergeben beispielsweise diese beiden Füllregeln einmalig einen Status und ein Geschäftsjahr, für Karten, die keines von beiden haben:
+
+```
+# Target: status
+IF(data.actualStart is None, "notYetStarted", IF(data.actualStart > TODAY(), "notYetStarted", "onTrack"))
+
+# Target: fiscalYear
+IF(YEAR(data.startDate) is None, None, CONCAT("fy", YEAR(data.startDate) % 100))
+```
+
+Ein Startdatum, dessen Jahr keine passende Option hat, zum Beispiel 2005, was `fy5` ergibt, wird nicht geschrieben, und das Feld bleibt leer.
+
 ## Validieren und Testen
 
 Der Formeleditor bietet zwei verschiedene Prüfungen, die sich unterschiedlich verhalten:
@@ -308,6 +340,7 @@ Die Berechnungen einer Karte werden neu ausgewertet, wenn:
   berechnet wird;
 * Sie die Berechnung manuell aus der Liste ausführen, wodurch sie für jede Karte des Zieltyps
   ausgewertet und die Ergebnisse gespeichert werden;
+* jede Nacht um **00:15 UTC** auf jeder Karte, die noch ein leeres Ziel einer aktiven [Füllregel](#fill-only-when-empty) hat; siehe [Wann Berechnungen ausgeführt werden](#nightly-pass), was dieser Lauf genau tut;
 * eine PML-Budgetzeile, Kostenzeile, ein Arbeitspaket, eine Aufgabe, ein Risiko oder ein
   Statusbericht auf der Karte geändert wird, bei einer Initiative.
 * die obige Änderung an einer Initiative weiter unten in der Hierarchie erfolgt: Jede
@@ -323,6 +356,9 @@ Formel liest. Wenn Sie Kosten an einer IT-Komponente ändern, bewegt sich eine A
 diese aggregiert, erst dann, wenn die Anwendung gespeichert wird, sich eine ihrer Beziehungen
 ändert oder Sie die Berechnung für den Typ ausführen. Führen Sie Berechnungen über Daten, die
 andere pflegen, regelmässig oder nach einem Massenimport aus.
+
+Eine Formel, die `TODAY()` verwendet, wird aktualisiert, wenn die Karte gespeichert oder die Berechnung ausgeführt wird. Die nächtliche Verarbeitung ist die einzige Ausnahme, und sie erreicht nur einen Teil der Karten. Für jede Karte, die noch mindestens ein leeres Zielfeld einer Füllregel hat, führt der nächtliche Lauf alle Berechnungen dieser Karte aus, auch die gewöhnlichen, und berechnet deren abgeleitete Kosten und den Datenqualitäts-Score neu. Die Historie der Karte zeigt nur dann einen Eintrag, wenn eine Füllregel tatsächlich einen Wert schreibt. Daher wird auch eine gewöhnliche `TODAY()`-Formel über Nacht aktualisiert, aber nur auf diesen Karten. Auf allen anderen Karten bleibt sie unverändert, bis eines dieser Ereignisse eintritt.
+{: #nightly-pass }
 
 !!! note "Hinweis"
     Dasselbe gilt für von `parent` und `hierarchy_level` abgeleitete Werte: Sie werden bei

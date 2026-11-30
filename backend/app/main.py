@@ -447,6 +447,34 @@ async def _cost_rollover_loop() -> None:
             await asyncio.sleep(3600)
 
 
+async def _calculation_fill_loop() -> None:
+    """Fill empty fields from fill-only-when-empty calculations every night at 00:15 UTC."""
+    from datetime import datetime, timedelta, timezone
+
+    from app.services import calculation_fill
+
+    while True:
+        try:
+            now = datetime.now(timezone.utc)
+            next_run = now.replace(hour=0, minute=15, second=0, microsecond=0)
+            if next_run <= now:
+                next_run += timedelta(days=1)
+            await asyncio.sleep((next_run - now).total_seconds())
+            result = await calculation_fill.run_nightly_fill()
+            logger.info(
+                "Calculation fill: %d examined, %d changed, %d failed, %d with rule errors",
+                result["examined"],
+                result["changed"],
+                result["failed"],
+                result["rule_errors"],
+            )
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Error in calculation fill loop")
+            await asyncio.sleep(3600)
+
+
 async def _license_refresh_loop() -> None:
     """Daily loop that auto-renews the extension license from the store.
 
@@ -1191,6 +1219,7 @@ async def lifespan(app: FastAPI):
     await _ensure_initial_dashboard_kpi_snapshot()
     kpi_task = asyncio.create_task(_kpi_snapshot_loop())
     cost_rollover_task = asyncio.create_task(_cost_rollover_loop())
+    calculation_fill_task = asyncio.create_task(_calculation_fill_loop())
 
     # Start the daily mitigation-task promotion loop that lifts
     # scheduled cycles to open once their lead window opens.
@@ -1257,6 +1286,11 @@ async def lifespan(app: FastAPI):
     cost_rollover_task.cancel()
     try:
         await cost_rollover_task
+    except asyncio.CancelledError:
+        pass
+    calculation_fill_task.cancel()
+    try:
+        await calculation_fill_task
     except asyncio.CancelledError:
         pass
     promote_task.cancel()

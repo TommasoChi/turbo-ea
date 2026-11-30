@@ -62,3 +62,18 @@ class TestValidateFormulaDummySeeding:
             db,
         )
         assert result["valid"] is True, result
+
+
+class TestValidateDateSeeding:
+    async def test_validate_accepts_date_compared_with_today(self, db):
+        schema = [
+            {
+                "section": "Dates",
+                "fields": [{"key": "actualStart", "label": "Start", "type": "date"}],
+            }
+        ]
+        await create_card_type(db, key="Initiative", fields_schema=schema)
+        result = await validate_formula(
+            'IF(data.actualStart > TODAY(), "a", "b")', "Initiative", db
+        )
+        assert result["valid"] is True, result

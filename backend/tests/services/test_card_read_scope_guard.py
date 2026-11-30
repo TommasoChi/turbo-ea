@@ -39,7 +39,6 @@ READ_SERVICES = (
 
 # API modules that query cards but whose reads are not a user browsing cards.
 NOT_A_USER_READ: dict[str, str] = {
-    "calculations.py": "admin formula test-run over one named card (admin.metamodel)",
     "metamodel.py": "admin usage counts for fields/options/sections (admin.metamodel)",
     "surveys.py": "a survey is addressed to its respondents by an admin; results are admin",
     "web_portals.py": "public portals are an explicit publication with their own type config",

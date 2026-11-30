@@ -4,27 +4,32 @@ import uuid
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, parse_uuid
 from app.database import get_db
 from app.models.calculation import Calculation
 from app.models.card import Card
 from app.models.card_type import CardType
 from app.models.user import User
+from app.schemas.calculation import FillOutcome, TestResult
 from app.services import audit_labels, audit_log
 from app.services.calculation_engine import (
     MAX_FORMULA_LENGTH,
+    RunTally,
     detect_cycles,
     execute_calculation,
+    preview_fill_for_card,
     run_calculations_for_type,
     unknown_fields_message,
     validate_formula,
 )
+from app.services.calculation_fill import fill_cards_of_type
 from app.services.calculation_lint import lint_formula
 from app.services.card_costs import COST_ITEM_TYPES, DERIVED_KEY
+from app.services.card_read_scope import CardReadScope, require_card_readable
 from app.services.permission_service import PermissionService
 from app.services.ppm_timeline import reject_mapped_calculation_target
 
@@ -67,14 +72,19 @@ async def target_labels(db: AsyncSession, type_key: str, field_key: str | None) 
 # ── Schemas ───────────────────────────────────────────────────────────
 
 
+_INT32_MIN = -(2**31)
+_INT32_MAX = 2**31 - 1
+
+
 class CalculationCreate(BaseModel):
     name: str = Field(..., max_length=300)
     description: str | None = None
     target_type_key: str = Field(..., max_length=100)
     target_field_key: str = Field(..., max_length=200)
     formula: str = Field(..., max_length=MAX_FORMULA_LENGTH)
-    execution_order: int = 0
+    execution_order: int = Field(0, ge=_INT32_MIN, le=_INT32_MAX)
     blanks_as_zero: bool = False
+    only_when_empty: StrictBool = False
 
 
 class CalculationUpdate(BaseModel):
@@ -83,8 +93,17 @@ class CalculationUpdate(BaseModel):
     target_type_key: str | None = Field(None, max_length=100)
     target_field_key: str | None = Field(None, max_length=200)
     formula: str | None = Field(None, max_length=MAX_FORMULA_LENGTH)
-    execution_order: int | None = None
+    execution_order: int | None = Field(None, ge=_INT32_MIN, le=_INT32_MAX)
     blanks_as_zero: bool | None = None
+    only_when_empty: StrictBool | None = None
+
+    @field_validator("blanks_as_zero", "only_when_empty")
+    @classmethod
+    def _flag_not_null(cls, value: bool | None) -> bool | None:
+        # Omitting a flag leaves it unchanged; an explicit null would hit a NOT NULL column.
+        if value is None:
+            raise ValueError("must be true or false")
+        return value
 
 
 class CalculationResponse(BaseModel):
@@ -97,6 +116,7 @@ class CalculationResponse(BaseModel):
     is_active: bool
     execution_order: int
     blanks_as_zero: bool = False
+    only_when_empty: bool = False
     # Advisory only: things the formula will do that are probably not what the
     # author meant, and that produce no error at runtime. Computed from the
     # formula text alone (no DB), so it is cheap enough for the list endpoint.
@@ -142,6 +162,7 @@ class RecalcReport(BaseModel):
     cards_processed: int
     calculations_succeeded: int
     calculations_failed: int
+    cards_filled: int = 0
     # Only calculations that actually ran, in execution order.
     calculations: list[RecalcCalculationReport] = Field(default_factory=list)
 
@@ -152,7 +173,7 @@ class ValidateRequest(BaseModel):
 
 
 class TestRequest(BaseModel):
-    card_id: str
+    card_id: uuid.UUID
 
 
 # ── Helpers ───────────────────────────────────────────────────────────
@@ -169,6 +190,7 @@ def _to_response(calc: Calculation) -> CalculationResponse:
         is_active=calc.is_active,
         execution_order=calc.execution_order,
         blanks_as_zero=bool(calc.blanks_as_zero),
+        only_when_empty=bool(calc.only_when_empty),
         warnings=list(lint_formula(calc.formula)),
         last_error=calc.last_error,
         last_run_at=calc.last_run_at.isoformat() if calc.last_run_at else None,
@@ -176,6 +198,15 @@ def _to_response(calc: Calculation) -> CalculationResponse:
         created_at=calc.created_at.isoformat() if calc.created_at else None,
         updated_at=calc.updated_at.isoformat() if calc.updated_at else None,
     )
+
+
+async def _get_calculation(db: AsyncSession, calc_id: str) -> Calculation:
+    calc_uuid = parse_uuid(calc_id, detail="Calculation not found")
+    result = await db.execute(select(Calculation).where(Calculation.id == calc_uuid))
+    calc = result.scalar_one_or_none()
+    if not calc:
+        raise HTTPException(404, "Calculation not found")
+    return calc
 
 
 # ── CRUD Endpoints ────────────────────────────────────────────────────
@@ -204,10 +235,14 @@ async def get_calculated_fields(
     db: AsyncSession = Depends(get_db),
     _user: User = Depends(get_current_user),
 ):
-    """Return a map of type_key -> list of field keys that are targeted by active calculations."""
+    """Return a map of type_key -> field keys locked by an active calculation.
+
+    A fill-when-empty rule leaves its field editable, so it is not listed.
+    """
     result = await db.execute(
         select(Calculation.target_type_key, Calculation.target_field_key).where(
             Calculation.is_active == True,  # noqa: E712
+            Calculation.only_when_empty == False,  # noqa: E712
         )
     )
     rows = result.all()
@@ -226,10 +261,7 @@ async def get_calculation(
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    result = await db.execute(select(Calculation).where(Calculation.id == uuid.UUID(calc_id)))
-    calc = result.scalar_one_or_none()
-    if not calc:
-        raise HTTPException(404, "Calculation not found")
+    calc = await _get_calculation(db, calc_id)
     return _to_response(calc)
 
 
@@ -264,6 +296,7 @@ async def create_calculation(
         formula=body.formula,
         execution_order=body.execution_order,
         blanks_as_zero=body.blanks_as_zero,
+        only_when_empty=body.only_when_empty,
         is_active=False,
         created_by=user.id,
     )
@@ -278,6 +311,8 @@ async def create_calculation(
         context={
             **await target_labels(db, calc.target_type_key, calc.target_field_key),
             "formula": calc.formula,
+            "only_when_empty": calc.only_when_empty,
+            "blanks_as_zero": calc.blanks_as_zero,
         },
     )
     await db.commit()
@@ -293,10 +328,7 @@ async def update_calculation(
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    result = await db.execute(select(Calculation).where(Calculation.id == uuid.UUID(calc_id)))
-    calc = result.scalar_one_or_none()
-    if not calc:
-        raise HTTPException(404, "Calculation not found")
+    calc = await _get_calculation(db, calc_id)
 
     updates = body.model_dump(exclude_unset=True)
     target_type = updates.get("target_type_key", calc.target_type_key)
@@ -374,10 +406,7 @@ async def delete_calculation(
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    result = await db.execute(select(Calculation).where(Calculation.id == uuid.UUID(calc_id)))
-    calc = result.scalar_one_or_none()
-    if not calc:
-        raise HTTPException(404, "Calculation not found")
+    calc = await _get_calculation(db, calc_id)
     await audit_log.record(
         db,
         action="admin.calculation.deleted",
@@ -403,10 +432,7 @@ async def activate_calculation(
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    result = await db.execute(select(Calculation).where(Calculation.id == uuid.UUID(calc_id)))
-    calc = result.scalar_one_or_none()
-    if not calc:
-        raise HTTPException(404, "Calculation not found")
+    calc = await _get_calculation(db, calc_id)
     _reject_derived_target(calc.target_type_key, calc.target_field_key)
 
     # Check for cycles before activating
@@ -437,10 +463,7 @@ async def deactivate_calculation(
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    result = await db.execute(select(Calculation).where(Calculation.id == uuid.UUID(calc_id)))
-    calc = result.scalar_one_or_none()
-    if not calc:
-        raise HTTPException(404, "Calculation not found")
+    calc = await _get_calculation(db, calc_id)
     calc.is_active = False
     await audit_log.record(
         db,
@@ -454,7 +477,7 @@ async def deactivate_calculation(
     return _to_response(calc)
 
 
-@router.post("/{calc_id}/test")
+@router.post("/{calc_id}/test", response_model=TestResult, response_model_exclude_unset=True)
 async def test_calculation(
     calc_id: str,
     body: TestRequest,
@@ -463,12 +486,10 @@ async def test_calculation(
 ):
     """Test a calculation with a specific card (dry run, no save)."""
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    calc_result = await db.execute(select(Calculation).where(Calculation.id == uuid.UUID(calc_id)))
-    calc = calc_result.scalar_one_or_none()
-    if not calc:
-        raise HTTPException(404, "Calculation not found")
+    calc = await _get_calculation(db, calc_id)
 
-    card_result = await db.execute(select(Card).where(Card.id == uuid.UUID(body.card_id)))
+    await require_card_readable(db, user, body.card_id, mode="module")
+    card_result = await db.execute(select(Card).where(Card.id == body.card_id))
     card = card_result.scalar_one_or_none()
     if not card:
         raise HTTPException(404, "Card not found")
@@ -481,9 +502,14 @@ async def test_calculation(
     # Save card name before rollback expires the ORM object
     card_name = card.name
 
-    # Execute without saving
-    success, error = await execute_calculation(db, calc, card)
-    computed_value = (card.attributes or {}).get(calc.target_field_key)
+    fill_outcome: FillOutcome | None = None
+    if calc.only_when_empty:
+        fill_outcome = await preview_fill_for_card(db, calc, card)
+        success, error = fill_outcome.reason != "error", fill_outcome.error
+        computed_value = fill_outcome.value
+    else:
+        success, error = await execute_calculation(db, calc, card)
+        computed_value = (card.attributes or {}).get(calc.target_field_key)
 
     # Roll back changes (don't persist)
     await db.rollback()
@@ -491,12 +517,12 @@ async def test_calculation(
     # The engine's message is already composed for an admin audience — passing
     # it through is the whole point of the Test dialog. Replacing it with
     # "Calculation failed" here is what made #886 impossible to diagnose.
-    return {
-        "success": success,
-        "error": error,
-        "computed_value": computed_value,
-        "card_name": card_name,
-    }
+    result = TestResult(
+        success=success, error=error, computed_value=computed_value, card_name=card_name
+    )
+    if fill_outcome is not None:
+        result.fill_outcome = fill_outcome
+    return result
 
 
 @router.post("/validate")
@@ -522,7 +548,12 @@ async def recalculate_type(
     without testing the formula against every card by hand.
     """
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    report = await run_calculations_for_type(db, type_key)
+    tally = RunTally()
+    scope = await CardReadScope.load(db, user)
+    await tally.keep_errors_unless_seen(db, type_key, scope)
+    filled = await fill_cards_of_type(db, type_key, actor_id=user.id, tally=tally, scope=scope)
+    report = await run_calculations_for_type(db, type_key, tally=tally, scope=scope)
+    report["cards_filled"] = filled
     # The engine commits its own run; the audit row is a second, small commit.
     await audit_log.record(
         db,
@@ -534,6 +565,7 @@ async def recalculate_type(
             "cards": report["cards_processed"],
             "succeeded": report["calculations_succeeded"],
             "failed": report["calculations_failed"],
+            "filled": filled,
         },
     )
     await db.commit()

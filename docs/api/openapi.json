@@ -3649,6 +3649,8 @@
           },
           "execution_order": {
             "default": 0,
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Execution Order",
             "type": "integer"
           },
@@ -3661,6 +3663,11 @@
             "maxLength": 300,
             "title": "Name",
             "type": "string"
+          },
+          "only_when_empty": {
+            "default": false,
+            "title": "Only When Empty",
+            "type": "boolean"
           },
           "target_field_key": {
             "maxLength": 200,
@@ -3764,6 +3771,11 @@
             "title": "Name",
             "type": "string"
           },
+          "only_when_empty": {
+            "default": false,
+            "title": "Only When Empty",
+            "type": "boolean"
+          },
           "target_field_key": {
             "title": "Target Field Key",
             "type": "string"
@@ -3830,6 +3842,8 @@
           "execution_order": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
+                "minimum": -2147483648.0,
                 "type": "integer"
               },
               {
@@ -3861,6 +3875,17 @@
               }
             ],
             "title": "Name"
+          },
+          "only_when_empty": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Only When Empty"
           },
           "target_field_key": {
             "anyOf": [
@@ -10383,6 +10408,50 @@
           "enabled"
         ],
         "title": "FileUploadsEnabledPayload",
+        "type": "object"
+      },
+      "FillOutcome": {
+        "properties": {
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "field_set",
+                  "invalid_option",
+                  "empty_result",
+                  "error"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "value": {
+            "title": "Value"
+          },
+          "would_write": {
+            "title": "Would Write",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "would_write"
+        ],
+        "title": "FillOutcome",
         "type": "object"
       },
       "FiscalYearStartPayload": {
@@ -19020,6 +19089,11 @@
             "title": "Calculations Succeeded",
             "type": "integer"
           },
+          "cards_filled": {
+            "default": 0,
+            "title": "Cards Filled",
+            "type": "integer"
+          },
           "cards_processed": {
             "title": "Cards Processed",
             "type": "integer"
@@ -23758,6 +23832,7 @@
       "TestRequest": {
         "properties": {
           "card_id": {
+            "format": "uuid",
             "title": "Card Id",
             "type": "string"
           }
@@ -23766,6 +23841,48 @@
           "card_id"
         ],
         "title": "TestRequest",
+        "type": "object"
+      },
+      "TestResult": {
+        "properties": {
+          "card_name": {
+            "title": "Card Name",
+            "type": "string"
+          },
+          "computed_value": {
+            "title": "Computed Value"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "fill_outcome": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FillOutcome"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "success": {
+            "title": "Success",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success",
+          "card_name"
+        ],
+        "title": "TestResult",
         "type": "object"
       },
       "TodoCreate": {
@@ -32099,7 +32216,7 @@
     },
     "/api/v1/calculations/calculated-fields": {
       "get": {
-        "description": "Return a map of type_key -> list of field keys that are targeted by active calculations.",
+        "description": "Return a map of type_key -> field keys locked by an active calculation.\n\nA fill-when-empty rule leaves its field editable, so it is not listed.",
         "operationId": "get_calculated_fields_api_v1_calculations_calculated_fields_get",
         "responses": {
           "200": {
@@ -32437,7 +32554,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/TestResult"
+                }
               }
             },
             "description": "Successful Response"

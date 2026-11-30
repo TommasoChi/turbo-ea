@@ -5,11 +5,34 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [2.225.0] - 2026-11-30
+## [2.226.0] - 2026-11-30
 
 ### Changed
 
 - Group navigation into Reports, Architecture, Project Management and Governance, with nested architecture and cost menus and a Customer Journey page marked as under construction.
+
+## [2.225.1] - 2026-11-30
+
+### Security
+
+- A calculation Run and the Test dialog no longer count, name or read cards the administrator's role cannot view.
+
+### Fixed
+
+- A formula whose result cannot be stored (a number too large or not finite, or a set) now shows as a formula error instead of blocking card saves with a server error.
+- A calculation Run by an administrator who cannot see some cards no longer clears the error those cards still raise.
+- A malformed calculation or card id and an out-of-range execution order are rejected instead of failing with a server error.
+
+## [2.225.0] - 2026-11-30
+
+### Added
+
+- Mark a calculation **Only fill when empty** so it fills a blank field once, on card create or save, on Run and every night at 00:15 UTC, and never changes it afterwards.
+- Use `TODAY()` and `YEAR()` in calculation formulas.
+
+### Fixed
+
+- Workspace transfer now carries a calculation's *Treat blank numbers as zero* setting.
 
 ## [2.224.0] - 2026-11-30
 

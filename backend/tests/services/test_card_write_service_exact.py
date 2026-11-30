@@ -120,8 +120,9 @@ def steps(monkeypatch):
     calls = []
     real_recalc = svc._recalc_changed_descendants
 
-    async def calc(db_, card, exclude_fields=None):
+    async def calc(db_, card, exclude_fields=None, apply_fill_rules=False):
         calls.append(("calc", card.id, exclude_fields))
+        return []
 
     async def score(db_, card):
         calls.append(("score", card.id))

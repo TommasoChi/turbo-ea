@@ -1028,6 +1028,57 @@ async def test_required_role_flag_roundtrip_and_legacy_preservation(db, flag):
     assert new.is_required is False
 
 
+async def test_calculation_flags_round_trip(db):
+    from app.models.calculation import Calculation
+
+    actor = await create_user(db)
+    calc = Calculation(
+        name="Fill",
+        target_type_key="Application",
+        target_field_key="costBudget",
+        formula="1",
+        only_when_empty=True,
+        blanks_as_zero=True,
+    )
+    db.add(calc)
+    await db.flush()
+    with parse_bundle(await build_bundle(db)) as exported:
+        [row] = exported.rows(schema.SHEET_CALCULATIONS)
+        assert row["only_when_empty"] is True
+        assert row["blanks_as_zero"] is True
+        await db.delete(calc)
+        await db.flush()
+        result = await apply_selected(
+            db, exported, actor, sheets={schema.SHEET_CALCULATIONS}, dry_run=False
+        )
+        assert result.total_failed == 0
+    created = await db.scalar(select(Calculation).where(Calculation.name == "Fill"))
+    assert created.only_when_empty is True
+    assert created.blanks_as_zero is True
+
+    legacy = bundle_io.WorkspaceBundle(
+        manifest={},
+        sheets={
+            schema.SHEET_CALCULATIONS: [
+                {
+                    "name": "Fill",
+                    "target_type_key": "Application",
+                    "target_field_key": "costBudget",
+                    "formula": "2",
+                }
+            ]
+        },
+    )
+    result = await apply_selected(
+        db, legacy, actor, sheets={schema.SHEET_CALCULATIONS}, dry_run=False
+    )
+    assert result.total_failed == 0
+    await db.refresh(created)
+    assert created.formula == "2"
+    assert created.only_when_empty is True
+    assert created.blanks_as_zero is True
+
+
 async def test_apply_bundle_without_commit_keeps_transaction_open(db):
     user = await create_user(db, email="import-transaction@example.com")
     await db.flush()
