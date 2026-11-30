@@ -2,7 +2,6 @@ import type { BuildCostInitiative, BuildCostRow, RadarCatalogue, RadarField } fr
 import { OTHER, toCents, UNSPECIFIED } from "./buildCostModel";
 
 export type RadarMeasure = "initiatives" | "budget" | "cost" | "erp";
-export type Radar2Measure = "cost" | "erp";
 export type RadarScale = "total" | "subtotal";
 export interface RadarSpoke {
   key: string;
@@ -204,11 +203,41 @@ export function radar1(
   scale: RadarScale,
   visible: ReadonlySet<string> | null,
 ): RadarData {
-  const setup = spokeSetup(catalogue, spokeField, rows, initiatives);
   const field =
     seriesFieldsFor(measure, catalogue).find((f) => f.key === seriesField) ??
     catalogue.series_fields.find((f) => f.key === "category");
+  return stacked(rows, initiatives, catalogue, spokeField, measure, field, scale, visible);
+}
+
+/** Radar 2: Radar 1's maths with a spoke field (organization, provider, an Initiative select) as series. */
+export function radar2(
+  rows: BuildCostRow[],
+  initiatives: BuildCostInitiative[],
+  catalogue: RadarCatalogue,
+  spokeField: string,
+  measure: RadarMeasure,
+  seriesField: string,
+  scale: RadarScale,
+  visible: ReadonlySet<string> | null,
+): RadarData {
+  const field =
+    catalogue.spoke_fields.find((f) => f.key === seriesField) ?? catalogue.spoke_fields[0];
+  return stacked(rows, initiatives, catalogue, spokeField, measure, field, scale, visible);
+}
+
+function stacked(
+  rows: BuildCostRow[],
+  initiatives: BuildCostInitiative[],
+  catalogue: RadarCatalogue,
+  spokeField: string,
+  measure: RadarMeasure,
+  field: RadarField | undefined,
+  scale: RadarScale,
+  visible: ReadonlySet<string> | null,
+): RadarData {
+  const setup = spokeSetup(catalogue, spokeField, rows, initiatives);
   if (!setup || !field) return finish([], [], [], 0);
+  const initById = new Map(initiatives.map((i) => [i.id, i]));
   const { spokes, keyOf, index } = setup;
 
   const labels = new Map<string, string>();
@@ -217,7 +246,7 @@ export function radar1(
     if (measure !== "initiatives" && r.kind !== KIND[measure]) continue;
     const pKey = keyOf(r);
     if (!index.has(pKey)) continue;
-    const { id, name } = read(field, r, undefined);
+    const { id, name } = read(field, r, initById.get(r.initiative_id));
     const sKey = id ?? UNSPECIFIED;
     if (id) labels.set(id, optionLabel(field, id, name));
     const bySpoke = cells.get(sKey) ?? new Map<string, Cell>();
@@ -277,42 +306,4 @@ export function radar1(
   const totals = stack(series.filter((s) => visible === null || visible.has(s.key)));
   const max = Math.max(0, ...totals, scale === "total" ? sumValues(totals) : 0);
   return finish(spokes, series, totals, max, stack(series), members);
-}
-
-export function radar2(
-  rows: BuildCostRow[],
-  initiatives: BuildCostInitiative[],
-  catalogue: RadarCatalogue,
-  spokeField: string,
-  measure: Radar2Measure,
-  scale: RadarScale,
-): RadarData {
-  const setup = spokeSetup(catalogue, spokeField, rows, initiatives);
-  if (!setup) return finish([], [], [], 0);
-  const { spokes, keyOf, index } = setup;
-  const drawn: (keyof typeof KIND)[] =
-    measure === "cost" ? ["cost", "budget"] : ["erp", "cost", "budget"];
-
-  const members = new Map<string, Set<string>[]>();
-  const series: RadarSeries[] = drawn.map((key) => {
-    const cents = spokes.map(() => 0);
-    const ids = spokes.map(() => new Set<string>());
-    members.set(key, ids);
-    for (const r of rows) {
-      const at = index.get(keyOf(r));
-      if (r.kind !== KIND[key] || at === undefined) continue;
-      cents[at] += Math.round(r.amount * 100);
-      ids[at].add(r.initiative_id);
-    }
-    return { key, label: key, values: cents.map((c) => toCents(c / 100)) };
-  });
-  const totals = series[0].values;
-  const points = series.flatMap((s) => s.values);
-  const max = Math.max(
-    0,
-    ...points,
-    scale === "total" ? Math.max(...series.map((s) => sumValues(s.values))) : 0,
-  );
-  const drawnTotals = spokes.map((_, i) => sumValues(series.map((s) => s.values[i])));
-  return finish(spokes, series, totals, max, drawnTotals, members);
 }

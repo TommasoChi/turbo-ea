@@ -450,6 +450,10 @@
       "filteredBy": "Filtered by: {{label}}",
       "loadError": "The initiative details could not be loaded."
     },
+    "table": {
+      "id": "ID",
+      "empty": "No initiative in this scope and year."
+    },
     "radar": {
       "viewLabel": "Radar view",
       "titleWhere": "Where does the money go",

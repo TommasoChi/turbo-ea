@@ -70,7 +70,9 @@ const spokesFor = (
   field: RadarField,
   rows: BuildCostRow[],
   initiatives: BuildCostInitiative[],
-) => radar2(rows, initiatives, catalogue([field]), field.key, "cost", "total").spokes;
+) =>
+  radar1(rows, initiatives, catalogue([field]), field.key, "cost", "category", "total", null)
+    .spokes;
 const keys = (xs: { key: string }[]) => xs.map((x) => x.key);
 
 describe("the spokes of a radar", () => {
@@ -379,42 +381,72 @@ describe("radar1", () => {
 });
 
 describe("radar2", () => {
+  const ORG = { ...sel("organization", "organization"), options: [] as RadarOption[] };
+  const spokes = [STATUS, ORG];
   const initiatives = [
-    init("1", { "initiative:status": "a" }),
-    init("2", { "initiative:status": "b" }),
+    init("1", { "initiative:status": "a" }, { organization_id: "o1", organization_name: "Org 1" }),
+    init("2", { "initiative:status": "b" }, { organization_id: "o1", organization_name: "Org 1" }),
+    init("3", { "initiative:status": "b" }, { organization_id: "o2", organization_name: "Org 2" }),
   ];
   const rows = [
-    row("budget", "1", 100),
     row("cost", "1", 40),
     row("cost", "2", 20),
-    row("erp", "1", 10),
+    row("cost", "3", 5),
+    row("budget", "1", 100),
   ];
+  const run = (series: string, extra: Partial<{ measure: "cost" | "budget" | "initiatives"; scale: "total" | "subtotal"; visible: Set<string> | null; rs: BuildCostRow[] }> = {}) =>
+    radar2(
+      extra.rs ?? rows,
+      initiatives,
+      catalogue(spokes),
+      "initiative:status",
+      extra.measure ?? "cost",
+      series,
+      extra.scale ?? "total",
+      extra.visible ?? null,
+    );
 
-  it("cost draws Cost and Budget; scale total is the largest polygon total", () => {
-    const d = radar2(rows, initiatives, catalogue(), "initiative:status", "cost", "total");
-    expect(d.series).toEqual([
-      { key: "cost", label: "cost", values: [40, 20] },
-      { key: "budget", label: "budget", values: [100, 0] },
+  it("stacks one series per value of a spoke field, over the same spokes as Radar 1", () => {
+    const d = run("organization");
+    expect(keys(d.spokes)).toEqual(["a", "b"]);
+    expect(keys(d.series)).toEqual(["o1", "o2"]);
+    expect(d.series.map((s) => s.values)).toEqual([
+      [40, 20],
+      [0, 5],
     ]);
-    expect(d.max).toBe(100);
-    expect(d.minMax.max?.value).toBe(40);
-    expect(
-      radar2(rows, initiatives, catalogue(), "initiative:status", "cost", "subtotal").max,
-    ).toBe(100);
+    expect(d.max).toBe(65);
   });
 
-  it("erp draws ERP, Cost and Budget; subtotal is the highest drawn point", () => {
-    const d = radar2(rows, initiatives, catalogue(), "initiative:status", "erp", "total");
-    expect(keys(d.series)).toEqual(["erp", "cost", "budget"]);
-    expect(d.series[0].values).toEqual([10, 0]);
-    expect(d.max).toBe(100);
-    const costOnly = [row("cost", "1", 40), row("cost", "2", 60), row("erp", "1", 5)];
-    expect(
-      radar2(costOnly, initiatives, catalogue(), "initiative:status", "erp", "total").max,
-    ).toBe(100);
-    expect(
-      radar2(costOnly, initiatives, catalogue(), "initiative:status", "erp", "subtotal").max,
-    ).toBe(60);
+  it("is Radar 1's maths: the same spokes, series and members as radar1 for a shared field", () => {
+    const cat = catalogue(spokes, [ORG]);
+    const one = radar1(rows, initiatives, cat, "initiative:status", "cost", "organization", "total", null);
+    expect(run("organization")).toEqual(one);
+  });
+
+  it("a series is a spoke field, never one of the series fields", () => {
+    const d = radar2(rows, initiatives, catalogue(spokes, [CAT]), "initiative:status", "cost", "organization", "total", null);
+    expect(keys(d.series)).toEqual(["o1", "o2"]);
+  });
+
+  it("folds series beyond six into Other and honours the visible set", () => {
+    const many = Array.from({ length: 8 }, (_, i) => init(`m${i}`, { "initiative:status": "a" }, { organization_id: `g${i}`, organization_name: `G${i}` }));
+    const rs = many.map((i, k) => row("cost", i.id, 100 - k));
+    const d = radar2(rs, many, catalogue(spokes), "initiative:status", "cost", "organization", "total", null);
+    expect(d.series).toHaveLength(7);
+    expect(d.series[6].key).toBe(OTHER);
+    const hidden = radar2(rs, many, catalogue(spokes), "initiative:status", "cost", "organization", "total", new Set([OTHER]));
+    expect(hidden.max).toBe(hidden.series[6].values[0]);
+  });
+
+  it("an unknown series field falls back to the first spoke field", () => {
+    expect(keys(run("ghost").series)).toEqual(keys(run("initiative:status").series));
+  });
+
+  it("an initiative-level series names the initiatives behind a spoke and a series", () => {
+    const d = run("organization");
+    const b = keys(d.spokes).indexOf("b");
+    expect([...radarMembers(d, { spoke: b })].sort()).toEqual(["2", "3"]);
+    expect([...radarMembers(d, { series: "o2" })]).toEqual(["3"]);
   });
 });
 
@@ -497,22 +529,11 @@ describe("radar model review fixes", () => {
   it("a row whose spoke is not listed is skipped, not added to the first spoke", () => {
     const rows = [row("cost", "1", 5), row("cost", "ghost", 7)];
     expect(cost(rows).series[0].values).toEqual([5, 0]);
-    const r2 = radar2(rows, two, catalogue(), "initiative:status", "cost", "total");
-    expect(r2.series[0].values).toEqual([5, 0]);
   });
 
   it("a negative spoke never makes the Total smaller than a spoke", () => {
     const rows = [row("cost", "1", 10), row("cost", "2", -4)];
     expect(cost(rows).max).toBe(10);
-    const r2 = radar2(
-      [...rows, row("budget", "1", 1)],
-      two,
-      catalogue(),
-      "initiative:status",
-      "cost",
-      "total",
-    );
-    expect(r2.max).toBe(10);
   });
 
   it("top 12 spokes tie on one initiative each: label order keeps o00 to o11", () => {
@@ -568,16 +589,6 @@ describe("radar model review fixes", () => {
       null,
     );
     expect(keys(d.series)).toEqual(["capex"]);
-  });
-
-  it("radar2 counts Unspecified over every drawn series for fallback", () => {
-    const inits = [...two, init("3", { "initiative:status": null })];
-    const rows = [row("cost", "1", 5), row("cost", "2", 5), row("budget", "3", 4)];
-    const d = radar2(rows, inits, catalogue(), "initiative:status", "cost", "total");
-    expect(keys(d.spokes)).toEqual(["a", "b", UNSPECIFIED]);
-    expect(d.fallback).toBe(false);
-    const none = radar2(rows.slice(0, 2), inits, catalogue(), "initiative:status", "cost", "total");
-    expect(none.fallback).toBe(true);
   });
 
   it("a skipped row does not count in the series ranking or Other", () => {
@@ -645,7 +656,9 @@ describe("radar model survivor hardening", () => {
     const args = ["initiative:status", "cost", "category", "total", null] as const;
     expect(radar1(rows, two, catalogue([]), ...args)).toEqual(EMPTY);
     expect(radar1(rows, two, catalogue([STATUS], []), ...args)).toEqual(EMPTY);
-    expect(radar2(rows, two, catalogue([]), "initiative:status", "cost", "total")).toEqual(EMPTY);
+    expect(
+      radar2(rows, two, catalogue([]), "initiative:status", "cost", "initiative:status", "total", null),
+    ).toEqual(EMPTY);
   });
 
   it("an organization spoke skips a row whose initiative is unknown", () => {
@@ -753,13 +766,6 @@ describe("radarMembers", () => {
   it("only rows of the measure make up the members", () => {
     const d = radar1(rows, initiatives, catalogue(), "initiative:status", "budget", "category", "total", null);
     expect(ids(radarMembers(d, { series: "capex" }))).toEqual(["1"]);
-  });
-
-  it("radar 2 names the initiatives of a spoke and of a drawn measure", () => {
-    const d = radar2(rows, initiatives, catalogue(), "initiative:status", "cost", "total");
-    const b = keys(d.spokes).indexOf("b");
-    expect(ids(radarMembers(d, { spoke: b }))).toEqual(["2"]);
-    expect(ids(radarMembers(d, { series: "budget" }))).toEqual(["1"]);
   });
 
   it("an unknown spoke or series has no members", () => {

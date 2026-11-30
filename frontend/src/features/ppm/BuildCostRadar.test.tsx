@@ -76,7 +76,7 @@ const CATALOGUE: RadarCatalogue = {
   ],
 };
 
-const init = (id: string, status: string): BuildCostInitiative => ({
+const init = (id: string, status: string, pair = "x"): BuildCostInitiative => ({
   id,
   name: id,
   lifetime_budget: 0,
@@ -85,7 +85,7 @@ const init = (id: string, status: string): BuildCostInitiative => ({
   completion: null,
   organization_id: null,
   organization_name: null,
-  fields: { "initiative:status": status, "initiative:pair": "x" },
+  fields: { "initiative:status": status, "initiative:pair": pair },
 });
 let seq = 0;
 const row = (
@@ -130,12 +130,17 @@ const response = (over: Partial<BuildCostResponse> = {}): BuildCostResponse => (
   ...over,
 });
 
+/** i1 and i3 are pair x, i2 is pair y: Radar 2's series (initiative:pair) split the spokes. */
+const mixed = () =>
+  response({ initiatives: [init("i1", "a"), init("i2", "b", "y"), init("i3", "c")] });
+
 const COST_STATE: RadarState = {
   ...DEFAULT_RADAR_STATE,
   spokeField: "initiative:status",
-  measure1: "cost",
+  measure: "cost",
   scale1: "subtotal",
-  scale2: "subtotal",
+  radar2Series: "initiative:pair",
+  radar2Scale: "subtotal",
 };
 
 function Harness({
@@ -185,7 +190,7 @@ describe("BuildCostRadar", () => {
     withMetamodel([makeCardType({ key: "Initiative", label: "Initiative" })]);
   });
 
-  it("renders two radars with their selectors", () => {
+  it("renders two radars with four selectors each", () => {
     renderWithProviders(<Harness data={response()} />);
 
     expect(chartTitled(TITLE1).option.series[0].type).toBe("radar");
@@ -194,22 +199,22 @@ describe("BuildCostRadar", () => {
     for (const name of ["Radial axes", "Measure", "Series", "Scale"])
       expect(one.getByRole("combobox", { name })).toBeInTheDocument();
     const two = within(panel(TITLE2));
-    for (const name of ["Radial axes", "Measure", "Scale"])
+    for (const name of ["Radial axes", "Measure", "Series", "Scale"])
       expect(two.getByRole("combobox", { name })).toBeInTheDocument();
-    expect(two.queryByRole("combobox", { name: "Series" })).not.toBeInTheDocument();
   });
 
-  it("stacks the visible series per spoke on Radar 1 and draws independent polygons on Radar 2", () => {
-    renderWithProviders(<Harness data={response()} />);
+  it("stacks the visible series per spoke on Radar 1 and, by Radar 2's own series, on Radar 2", () => {
+    renderWithProviders(<Harness data={mixed()} />);
 
     const polygons = () => chartTitled(TITLE1).option.series[0].data;
     expect(polygons()[0].value).toEqual([100, 60, 0]);
     expect(polygons()[1].value).toEqual([140, 60, 20]);
     toggle({ capex: false, opex: true });
     expect(polygons()[1].value).toEqual([40, 0, 20]);
-    const drawn = chartTitled(TITLE2).option.series[0].data;
-    expect(drawn.map((s: any) => s.name)).toEqual(["cost", "budget"]);
-    expect(drawn[0].value).toEqual([140, 60, 20]);
+    const drawn = two().series[0].data;
+    expect(drawn.map((s: any) => s.name)).toEqual(["x", "y"]);
+    expect(drawn[0].value).toEqual([140, 0, 20]);
+    expect(drawn[1].value).toEqual([140, 60, 20]);
   });
 
   it("marks an inactive option that still holds data on its spoke", () => {
@@ -345,12 +350,16 @@ describe("BuildCostRadar", () => {
     expect(one.queryByText(/nothing to compare/)).not.toBeInTheDocument();
   });
 
-  it("radar 2 legend is not selectable", () => {
-    renderWithProviders(<Harness data={response()} />);
+  it("Radar 2's legend toggles its own series and leaves Radar 1 as it was", () => {
+    renderWithProviders(<Harness data={mixed()} />);
+    const before = one();
 
-    expect(chartTitled(TITLE2).option.legend.selectedMode).toBe(false);
-    expect(chartTitled(TITLE2).onLegendSelectChanged).toBeUndefined();
-    expect(chartTitled(TITLE1).option.legend.selectedMode).not.toBe(false);
+    act(() => chartTitled(TITLE2).onLegendSelectChanged?.({ selected: { x: false, y: true } }));
+
+    expect(two().legend.selected).toEqual({ x: false, y: true });
+    expect(two().series[0].data[1].value).toEqual([0, 60, 0]);
+    expect(one()).toBe(before);
+    expect(within(panel(TITLE2)).getByText(/Max: BETA \$60/)).toBeInTheDocument();
   });
 
   it("legend entries are named by distinct keys and shown by label", () => {
@@ -359,7 +368,7 @@ describe("BuildCostRadar", () => {
     const { legend } = chartTitled(TITLE1).option;
     expect(legend.data).toEqual(["capex", "opex"]);
     expect(legend.formatter("capex")).toBe("CapEx");
-    expect(chartTitled(TITLE2).option.legend.formatter("budget")).toBe("Budget");
+    expect(chartTitled(TITLE2).option.legend.data).toEqual(["x"]);
   });
 
   it("labels resolve through the metamodel label hooks", () => {
@@ -458,14 +467,14 @@ describe("BuildCostRadar", () => {
     expect(one.getByRole("combobox", { name: "Series" })).toHaveTextContent("Category");
   });
 
-  it("saves a change as the six selectors through onStateChange", async () => {
+  it("saves a change as the selectors of both radars through onStateChange", async () => {
     const spy = vi.fn();
     const { user } = renderWithProviders(<Harness data={response()} spy={spy} />);
 
     await user.click(within(panel(TITLE2)).getByRole("combobox", { name: "Measure" }));
     await user.click(await screen.findByRole("option", { name: "ERP" }));
 
-    expect(spy).toHaveBeenLastCalledWith({ ...COST_STATE, measure2: "erp" });
+    expect(spy).toHaveBeenLastCalledWith({ ...COST_STATE, measure: "erp" });
   });
 
   describe("catalogue labels", () => {
@@ -589,7 +598,7 @@ describe("BuildCostRadar", () => {
 
     it("draws no chart for a measure with no series, and says the spokes are at zero", () => {
       renderWithProviders(
-        <Harness data={response()} initial={{ ...COST_STATE, measure1: "budget" }} />,
+        <Harness data={response()} initial={{ ...COST_STATE, measure: "budget" }} />,
       );
 
       const p = within(panel(TITLE1));
@@ -632,13 +641,12 @@ describe("BuildCostRadar", () => {
       expect(opex.value).toEqual([40, 0, 20]);
     });
 
-    it("draws Radar 2's polygons in the cost and budget colours", () => {
-      renderWithProviders(<Harness data={response()} />);
+    it("draws Radar 2's polygons from the same palette as Radar 1", () => {
+      renderWithProviders(<Harness data={mixed()} />);
 
-      const [cost, budget] = two().series[0].data;
-      expect(cost.itemStyle.color).toBe(CAT[0]);
-      expect(cost.lineStyle).toEqual({ color: CAT[0], width: 2 });
-      expect(budget.areaStyle.color).toBe(CHART_OTHER.light);
+      const [x, y] = two().series[0].data;
+      expect(x.lineStyle).toEqual({ color: CAT[0], width: 2 });
+      expect(y.areaStyle).toEqual({ color: CAT[1], opacity: 0.22 });
     });
 
     it("colours Other with its neutral and the rest from the palette", () => {
@@ -770,7 +778,7 @@ describe("BuildCostRadar", () => {
 
     it("counts initiatives without the currency", () => {
       renderWithProviders(
-        <Harness data={response()} initial={{ ...COST_STATE, measure1: "initiatives" }} />,
+        <Harness data={response()} initial={{ ...COST_STATE, measure: "initiatives" }} />,
       );
 
       expect(one().tooltip.formatter({ name: "capex" })).toBe(
@@ -837,16 +845,93 @@ describe("BuildCostRadar", () => {
       expect(one().radar.indicator[0].max).toBe(220);
     });
 
-    it("moves Radar 2's scale", async () => {
+    it("moves Radar 2's scale and not Radar 1's", async () => {
       const spy = vi.fn();
       const { user } = renderWithProviders(<Harness data={response()} spy={spy} />);
       expect(two().radar.indicator[0].max).toBe(140);
 
       await user.click(within(panel(TITLE2)).getByRole("combobox", { name: "Scale" }));
-      await user.click(await screen.findByRole("option", { name: "Total" }));
+      expect(await screen.findByRole("option", { name: "Subtotal" })).toBeInTheDocument();
+      await user.click(screen.getByRole("option", { name: "Total" }));
 
-      expect(spy).toHaveBeenLastCalledWith({ ...COST_STATE, scale2: "total" });
+      expect(spy).toHaveBeenLastCalledWith({ ...COST_STATE, radar2Scale: "total" });
       expect(two().radar.indicator[0].max).toBe(220);
+      expect(one().radar.indicator[0].max).toBe(140);
+    });
+
+    const pick = async (
+      user: ReturnType<typeof renderWithProviders>["user"],
+      title: string,
+      name: string,
+      option: string,
+    ) => {
+      await user.click(within(panel(title)).getByRole("combobox", { name }));
+      await user.click(await screen.findByRole("option", { name: option }));
+    };
+    const shown = (title: string, name: string) =>
+      within(panel(title)).getByRole("combobox", { name });
+
+    it("the radial axes of one radar move the other, and back", async () => {
+      const { user } = renderWithProviders(<Harness data={response()} />);
+
+      await pick(user, TITLE2, "Radial axes", "organization");
+      expect(shown(TITLE1, "Radial axes")).toHaveTextContent("organization");
+      expect(shown(TITLE2, "Radial axes")).toHaveTextContent("organization");
+
+      await pick(user, TITLE1, "Radial axes", "Status");
+      expect(shown(TITLE1, "Radial axes")).toHaveTextContent("Status");
+      expect(shown(TITLE2, "Radial axes")).toHaveTextContent("Status");
+    });
+
+    it("the measure of one radar moves the other, and back", async () => {
+      const { user } = renderWithProviders(<Harness data={response()} />);
+
+      await pick(user, TITLE1, "Measure", "ERP");
+      expect(shown(TITLE2, "Measure")).toHaveTextContent("ERP");
+
+      await pick(user, TITLE2, "Measure", "Budget");
+      expect(shown(TITLE1, "Measure")).toHaveTextContent("Budget");
+      expect(shown(TITLE2, "Measure")).toHaveTextContent("Budget");
+    });
+
+    it("Radar 2's series is its own: Radar 1 keeps its series field", async () => {
+      const spy = vi.fn();
+      const { user } = renderWithProviders(<Harness data={mixed()} spy={spy} />);
+
+      await pick(user, TITLE2, "Series", "organization");
+
+      expect(spy).toHaveBeenLastCalledWith({ ...COST_STATE, radar2Series: "organization" });
+      expect(shown(TITLE2, "Series")).toHaveTextContent("organization");
+      expect(shown(TITLE1, "Series")).toHaveTextContent("Category");
+      expect(two().legend.data).toEqual([UNSPECIFIED]);
+      expect(one().legend.data).toEqual(["capex", "opex"]);
+    });
+
+    it("Radar 2 offers the spoke fields as series, Radar 1 its series fields", async () => {
+      const { user } = renderWithProviders(<Harness data={response()} />);
+      const optionsOf = async (title: string, name: string) => {
+        await user.click(within(panel(title)).getByRole("combobox", { name }));
+        const names = (await screen.findAllByRole("option")).map((o) => o.textContent);
+        await user.keyboard("{Escape}");
+        return names;
+      };
+
+      const axes = await optionsOf(TITLE1, "Radial axes");
+      expect(axes).toEqual(["Status", "initiative:pair", "organization"]);
+      expect(await optionsOf(TITLE2, "Series")).toEqual(axes);
+      expect(await optionsOf(TITLE1, "Series")).toEqual(["Category", "Tier", "Kind"]);
+    });
+
+    it("a measure change starts both legends again and keeps Radar 2's series", async () => {
+      const { user } = renderWithProviders(<Harness data={mixed()} />);
+      act(() => chartTitled(TITLE2).onLegendSelectChanged?.({ selected: { x: false, y: true } }));
+      toggle({ capex: false, opex: true });
+
+      await pick(user, TITLE1, "Measure", "Number of initiatives");
+
+      expect(shown(TITLE2, "Series")).toHaveTextContent("initiative:pair");
+      expect(Object.values(two().legend.selected)).not.toContain(false);
+      expect(Object.values(one().legend.selected)).not.toContain(false);
     });
 
     it("keeps the legend selection when only a scale or the radial axis changes", async () => {
@@ -880,7 +965,7 @@ describe("BuildCostRadar", () => {
 
     it("formats a count in the interface language", async () => {
       renderWithProviders(
-        <Harness data={response()} initial={{ ...COST_STATE, measure1: "initiatives" }} />,
+        <Harness data={response()} initial={{ ...COST_STATE, measure: "initiatives" }} />,
       );
 
       await act(() => i18n.changeLanguage("en-u-nu-arab"));
@@ -908,26 +993,15 @@ describe("BuildCostRadar", () => {
   });
 
   describe("ERP", () => {
-    it("Radar 2 draws ERP, Cost and Budget with ERP labelled in the legend", () => {
+    it("both radars offer ERP as the shared measure and sum the ERP rows", () => {
       renderWithProviders(
         <Harness
           data={response({ rows: [...ROWS, row("erp", "i1", 30)] })}
-          initial={{ ...COST_STATE, measure2: "erp" }}
-        />,
-      );
-      expect(two().series[0].data.map((d: any) => d.name)).toEqual(["erp", "cost", "budget"]);
-      expect(two().series[0].data[0].value).toEqual([30, 0, 0]);
-      expect(two().legend.formatter("erp")).toBe("ERP");
-    });
-
-    it("Radar 1 offers ERP as a measure and sums the ERP rows", () => {
-      renderWithProviders(
-        <Harness
-          data={response({ rows: [...ROWS, row("erp", "i1", 30)] })}
-          initial={{ ...COST_STATE, measure1: "erp" }}
+          initial={{ ...COST_STATE, measure: "erp" }}
         />,
       );
       expect(chartTitled(TITLE1).option.series[0].data[0].value).toEqual([30, 0, 0]);
+      expect(two().series[0].data[0].value).toEqual([30, 0, 0]);
     });
   });
 
@@ -960,16 +1034,42 @@ describe("BuildCostRadar", () => {
       expect(ids(picked)).toEqual(["i1", "i3"]);
     });
 
-    it("the same spoke on the two radars has two keys, and a series click on Radar 2 selects nothing", () => {
+    it("the same spoke on the two radars has two keys", () => {
       const onSelect = vi.fn();
       renderWithProviders(<Harness data={response()} onSelect={onSelect} />);
       click(TITLE1, { componentType: "radar", name: "ALPHA" });
       click(TITLE2, { componentType: "radar", name: "ALPHA" });
-      click(TITLE2, { componentType: "series", seriesType: "radar", name: "cost" });
-      expect(onSelect).toHaveBeenCalledTimes(2);
       const [a, b] = onSelect.mock.calls.map((c) => (c[0] as ChartSelection).key);
       expect(a).not.toBe(b);
       expect(ids(onSelect.mock.calls[1][0])).toEqual(["i1"]);
+    });
+
+    it("Radar 2: a spoke and a stacked series select their initiatives", () => {
+      const onSelect = vi.fn();
+      renderWithProviders(<Harness data={mixed()} onSelect={onSelect} />);
+      click(TITLE2, { componentType: "series", seriesType: "radar", name: "x" });
+      click(TITLE2, { componentType: "radar", name: "BETA" });
+      const [series, spoke] = onSelect.mock.calls.map((c) => c[0] as ChartSelection);
+      expect(series.key).toBe("radar2:series:x");
+      expect(ids(series)).toEqual(["i1", "i3"]);
+      expect(spoke.key).toBe("radar2:spoke:b");
+      expect(ids(spoke)).toEqual(["i2"]);
+    });
+
+    it("Radar 2: a bar of the few-spokes chart selects its series within its spoke", () => {
+      const onSelect = vi.fn();
+      renderWithProviders(
+        <Harness
+          data={mixed()}
+          initial={{ ...COST_STATE, spokeField: "initiative:pair", radar2Series: "initiative:status" }}
+          onSelect={onSelect}
+        />,
+      );
+      expect(two().series[0].type).toBe("bar");
+      click(TITLE2, { componentType: "series", seriesType: "bar", seriesName: "a", dataIndex: 0 });
+      const picked = onSelect.mock.calls[0][0] as ChartSelection;
+      expect(picked.key).toBe("radar2:cell:a:x");
+      expect(ids(picked)).toEqual(["i1"]);
     });
 
     it("a bar of the few-spokes chart selects its series within its spoke", () => {

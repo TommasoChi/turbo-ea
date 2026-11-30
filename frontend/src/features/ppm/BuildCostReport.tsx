@@ -34,6 +34,7 @@ import { costFiscalYearName } from "@/lib/fiscalYear";
 import { RAG_COLORS } from "@/theme/tokens";
 import BuildCostCharts from "./BuildCostCharts";
 import BuildCostInitiativeList from "./BuildCostInitiativeList";
+import BuildCostInitiativeTable from "./BuildCostInitiativeTable";
 import BuildCostRadar from "./BuildCostRadar";
 import BuildCostTiles from "./BuildCostTiles";
 import { buildCostTotals, type ChartSelection, inScope, undatedTotal } from "./buildCostModel";
@@ -46,7 +47,7 @@ const INITIATIVE_TYPES = [INITIATIVE];
 const NO_RELATION_TYPES: NonNullable<PpmFilterData["relation_types"]> = [];
 const NO_GROUPABLE: PpmFilterData["groupable_types"] = {};
 
-type View = "chart" | "radar";
+type View = "chart" | "radar" | "table";
 
 export default function BuildCostReport() {
   const { t } = useTranslation(["ppm", "reports", "common"]);
@@ -105,7 +106,7 @@ export default function BuildCostReport() {
     // A linked report that has not arrived yet answers null too; a failed fetch must not hold forever.
     if (cfg || !hasSavedReportId || saved.loadFailed) setRestored(true);
     if (!cfg) return;
-    setView(cfg.view === "radar" ? "radar" : "chart");
+    setView(cfg.view === "radar" || cfg.view === "table" ? cfg.view : "chart");
     setRadar(restoreRadarState(cfg.radar));
     setRadarEpoch((n) => n + 1);
     if (typeof cfg.fiscalYear === "number") setPendingYear(cfg.fiscalYear);
@@ -224,24 +225,34 @@ export default function BuildCostReport() {
             </Typography>
           ))}
         </Box>
-        {view === "radar" ? (
-          <BuildCostRadar
-            key={radarEpoch}
-            data={data}
-            scoped={scoped}
-            state={radar}
-            onStateChange={setRadar}
-            onSelect={select}
-          />
+        {view === "table" ? (
+          <BuildCostInitiativeTable initiatives={scoped.initiatives} />
         ) : (
-          <BuildCostCharts rows={scoped.rows} initiatives={scoped.initiatives} onSelect={select} />
+          <>
+            {view === "radar" ? (
+              <BuildCostRadar
+                key={radarEpoch}
+                data={data}
+                scoped={scoped}
+                state={radar}
+                onStateChange={setRadar}
+                onSelect={select}
+              />
+            ) : (
+              <BuildCostCharts
+                rows={scoped.rows}
+                initiatives={scoped.initiatives}
+                onSelect={select}
+              />
+            )}
+            <BuildCostInitiativeList
+              initiatives={scoped.initiatives}
+              rows={scoped.rows}
+              selection={selection}
+              onClear={clearSelection}
+            />
+          </>
         )}
-        <BuildCostInitiativeList
-          initiatives={scoped.initiatives}
-          rows={scoped.rows}
-          selection={selection}
-          onClear={clearSelection}
-        />
       </>
     );
   })();
@@ -251,7 +262,6 @@ export default function BuildCostReport() {
       title={t("buildCost.title")}
       icon="payments"
       iconColor={RAG_COLORS.green}
-      hasTableToggle={false}
       view={view}
       onViewChange={setView}
       extraViews={[{ value: "radar", icon: "radar", label: t("buildCost.radar.viewLabel") }]}

@@ -10,17 +10,16 @@ import TableContainer from "@mui/material/TableContainer";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import Typography from "@mui/material/Typography";
-import { useId, useMemo, useState } from "react";
+import { useId, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router";
-import { fetchCardsByIds } from "@/api/cardsByIds";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useDateFormat } from "@/hooks/useDateFormat";
-import { useAbortableEffect } from "@/hooks/useLatestRequest";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useFieldLabel } from "@/hooks/useResolveLabel";
 import type { BuildCostInitiative, BuildCostRow, FieldDef } from "@/types";
 import { type ChartSelection, initiativeFigures } from "./buildCostModel";
+import { useInitiativeAttributes } from "./useInitiativeAttributes";
 
 const INITIATIVE = "Initiative";
 
@@ -32,8 +31,6 @@ const ATTRIBUTES = [
   { key: "actualStart", date: true },
   { key: "actualEnd", date: true },
 ] as const;
-
-type Attributes = Record<string, unknown>;
 
 interface Props {
   /** The initiatives of the report's scope and fiscal year. */
@@ -51,31 +48,7 @@ export default function BuildCostInitiativeList({ initiatives, rows, selection, 
   const { formatDate } = useDateFormat();
   const { types } = useMetamodel();
   const fieldLabel = useFieldLabel();
-  const [attributes, setAttributes] = useState<Map<string, Attributes>>(new Map());
-  const [loadFailed, setLoadFailed] = useState(false);
-
-  const idsKey = useMemo(
-    () =>
-      initiatives
-        .map((i) => i.id)
-        .sort()
-        .join(","),
-    [initiatives],
-  );
-  useAbortableEffect(
-    async ({ signal, isCurrent }) => {
-      if (idsKey === "") return;
-      try {
-        const cards = await fetchCardsByIds(idsKey.split(","), { signal });
-        if (!isCurrent()) return;
-        setAttributes(new Map(cards.map((c) => [c.id, c.attributes ?? {}])));
-        setLoadFailed(false);
-      } catch {
-        if (isCurrent()) setLoadFailed(true);
-      }
-    },
-    [idsKey],
-  );
+  const { attributes, loadFailed } = useInitiativeAttributes(initiatives);
 
   const defs = useMemo(() => {
     const all = new Map<string, FieldDef>(

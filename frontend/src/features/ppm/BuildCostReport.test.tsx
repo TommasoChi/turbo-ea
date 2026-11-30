@@ -69,6 +69,11 @@ vi.mock("./BuildCostInitiativeList", () => ({
     </div>
   ),
 }));
+vi.mock("./BuildCostInitiativeTable", () => ({
+  default: ({ initiatives }: { initiatives: { id: string }[] }) => (
+    <div data-testid="table" data-initiatives={initiatives.map((i) => i.id).join(",")} />
+  ),
+}));
 vi.mock("@/components/CardScopeFilter", () => ({
   default: ({
     types,
@@ -945,11 +950,11 @@ describe("BuildCostReport", () => {
   describe("Radar view", () => {
     const radarToggle = () => screen.findByRole("button", { name: "Radar view" });
 
-    it("the Radar view is offered and the toggle has no Table button", async () => {
+    it("the Radar view is offered next to Chart and Table", async () => {
       const { user } = renderWithProviders(<BuildCostReport />);
       await screen.findByTestId("charts");
 
-      expect(screen.queryByRole("button", { name: "Table view" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Table view" })).toBeInTheDocument();
       await user.click(await radarToggle());
 
       expect(screen.queryByTestId("charts")).not.toBeInTheDocument();
@@ -958,7 +963,7 @@ describe("BuildCostReport", () => {
       await waitFor(() => expect(stored().view).toBe("radar"));
     });
 
-    it("saves the six raw selectors", async () => {
+    it("saves the selectors of both radars", async () => {
       const { user } = renderWithProviders(<BuildCostReport />);
       await screen.findByTestId("charts");
       await user.click(await radarToggle());
@@ -970,11 +975,11 @@ describe("BuildCostReport", () => {
       await waitFor(() =>
         expect(stored().radar).toEqual({
           spokeField: "initiative:status",
-          measure1: "cost",
+          measure: "cost",
           seriesField: "category",
           scale1: "total",
-          measure2: "cost",
-          scale2: "total",
+          radar2Series: expect.any(String),
+          radar2Scale: "total",
         }),
       );
     });
@@ -984,11 +989,11 @@ describe("BuildCostReport", () => {
         view: "radar",
         radar: {
           spokeField: "organization",
-          measure1: "invoiced",
+          measure: "invoiced",
           seriesField: "cost_item:kind",
           scale1: "subtotal",
-          measure2: "invoiced",
-          scale2: "subtotal",
+          radar2Series: "initiative:status",
+          radar2Scale: "subtotal",
         },
       });
       renderWithProviders(<BuildCostReport />);
@@ -998,6 +1003,19 @@ describe("BuildCostReport", () => {
       expect(one.getByRole("combobox", { name: "Measure" })).toHaveTextContent("ERP");
       expect(one.getByRole("combobox", { name: "Series" })).toHaveTextContent("Kind");
       expect(one.getByRole("combobox", { name: "Scale" })).toHaveTextContent("Subtotal");
+      const two = within(screen.getByRole("region", { name: "How it is distributed" }));
+      expect(two.getByRole("combobox", { name: "Measure" })).toHaveTextContent("ERP");
+      expect(two.getByRole("combobox", { name: "Series" })).toHaveTextContent("Status");
+      expect(two.getByRole("combobox", { name: "Scale" })).toHaveTextContent("Subtotal");
+    });
+
+    it("an old saved Radar 2 (its own measure and scale) is ignored for the defaults", async () => {
+      store({ view: "radar", radar: { measure2: "erp", scale2: "subtotal" } });
+      renderWithProviders(<BuildCostReport />);
+
+      const two = within(await screen.findByRole("region", { name: "How it is distributed" }));
+      expect(two.getByRole("combobox", { name: "Measure" })).toHaveTextContent("Number of initiatives");
+      expect(two.getByRole("combobox", { name: "Scale" })).toHaveTextContent("Total");
     });
 
     it("a saved spoke field that no longer exists falls back to the default", async () => {
@@ -1009,7 +1027,7 @@ describe("BuildCostReport", () => {
     });
 
     it("a series field not offered for measure Budget falls back to Category on restore", async () => {
-      store({ view: "radar", radar: { measure1: "budget", seriesField: "cost_item:kind" } });
+      store({ view: "radar", radar: { measure: "budget", seriesField: "cost_item:kind" } });
       renderWithProviders(<BuildCostReport />);
 
       const one = within(await screen.findByRole("region", { name: "Where does the money go" }));
@@ -1048,7 +1066,7 @@ describe("BuildCostReport", () => {
     });
 
     it("Reset brings the radar selectors back to their defaults", async () => {
-      store({ view: "radar", radar: { spokeField: "organization", measure1: "invoiced" } });
+      store({ view: "radar", radar: { spokeField: "organization", measure: "invoiced" } });
       const { user } = renderWithProviders(<BuildCostReport />);
       const one = () => within(screen.getByRole("region", { name: "Where does the money go" }));
       await screen.findByRole("region", { name: "Where does the money go" });
@@ -1100,6 +1118,66 @@ describe("BuildCostReport", () => {
       renderWithProviders(<BuildCostReport />);
 
       expect(await screen.findByTestId("charts")).toBeInTheDocument();
+    });
+  });
+
+  describe("Table view", () => {
+    const tableToggle = () => screen.findByRole("button", { name: "Table view" });
+
+    it("shows the tiles and the table of the scope's initiatives instead of the charts and the list", async () => {
+      arrange({
+        initiatives: [initiative("i1"), initiative("i2"), initiative("quiet")],
+        rows: [line("b1", "budget", "i1", 100), line("c2", "cost", "i2", 5)],
+      });
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("charts");
+
+      await user.click(await tableToggle());
+
+      expect(await screen.findByTestId("table")).toHaveAttribute("data-initiatives", "i1,i2");
+      expect(screen.getByTestId("tiles")).toBeInTheDocument();
+      expect(screen.queryByTestId("charts")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("list")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Table view" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+    });
+
+    it("follows the scope like the other views", async () => {
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("charts");
+      await user.click(await tableToggle());
+      await screen.findByTestId("table");
+
+      await user.click(screen.getByTestId("scope"));
+
+      await waitFor(() => expect(screen.getByTestId("table")).toHaveAttribute("data-initiatives", "i1"));
+    });
+
+    it("saves the view with the report and restores it", async () => {
+      const { user, unmount } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("charts");
+      await user.click(await tableToggle());
+      await waitFor(() => expect(stored().view).toBe("table"));
+      unmount();
+
+      store({ view: "table" });
+      renderWithProviders(<BuildCostReport />);
+
+      expect(await screen.findByTestId("table")).toBeInTheDocument();
+      expect(screen.queryByTestId("charts")).not.toBeInTheDocument();
+    });
+
+    it("Reset goes back to the chart", async () => {
+      store({ view: "table" });
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("table");
+
+      await user.click(screen.getByRole("button", { name: "Reset to defaults" }));
+
+      expect(await screen.findByTestId("charts")).toBeInTheDocument();
+      expect(screen.queryByTestId("table")).not.toBeInTheDocument();
     });
   });
 
