@@ -334,6 +334,7 @@ class PpmFinancialComparisonSide(BaseModel):
 class PpmFinancialComparison(BaseModel):
     budget: PpmFinancialComparisonSide
     actual: PpmFinancialComparisonSide
+    erp: PpmFinancialComparisonSide
 
 
 class PpmFinancialsOut(BaseModel):
@@ -706,11 +707,10 @@ class PpmRadarCatalogue(BaseModel):
 class PpmBuildCostInitiative(BaseModel):
     id: str
     name: str
-    group_id: str | None = None
-    group_name: str | None = None
     lifetime_budget: float
     lifetime_cost: float
     undated_cost: float
+    undated_erp: float
     completion: float | None = None
     fields: dict[str, str | None] = {}
     organization_id: str | None = None

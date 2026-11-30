@@ -90,6 +90,7 @@ describe("BuildCostTiles", () => {
       lifetime_budget,
       lifetime_cost,
       undated_cost: 0,
+      undated_erp: 0,
       completion,
     });
     const renderEv = (initiatives: BuildCostInitiative[]) =>

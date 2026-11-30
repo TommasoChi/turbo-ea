@@ -14260,28 +14260,6 @@
             "title": "Fields",
             "type": "object"
           },
-          "group_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Group Id"
-          },
-          "group_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Group Name"
-          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -14323,6 +14301,10 @@
           "undated_cost": {
             "title": "Undated Cost",
             "type": "number"
+          },
+          "undated_erp": {
+            "title": "Undated Erp",
+            "type": "number"
           }
         },
         "required": [
@@ -14330,7 +14312,8 @@
           "name",
           "lifetime_budget",
           "lifetime_cost",
-          "undated_cost"
+          "undated_cost",
+          "undated_erp"
         ],
         "title": "PpmBuildCostInitiative",
         "type": "object"
@@ -15107,11 +15090,15 @@
           },
           "budget": {
             "$ref": "#/components/schemas/PpmFinancialComparisonSide"
+          },
+          "erp": {
+            "$ref": "#/components/schemas/PpmFinancialComparisonSide"
           }
         },
         "required": [
           "budget",
-          "actual"
+          "actual",
+          "erp"
         ],
         "title": "PpmFinancialComparison",
         "type": "object"
@@ -49166,24 +49153,6 @@
                 }
               ],
               "title": "Fiscal Year"
-            }
-          },
-          {
-            "in": "query",
-            "name": "group_by",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 200,
-                  "pattern": "^[^\\x00]*$",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Group By"
             }
           },
           {

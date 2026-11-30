@@ -68,6 +68,10 @@ export function buildCostTotals(
   };
 }
 
+export function undatedErpTotal(allInitiatives: BuildCostInitiative[]): number {
+  return toCents(allInitiatives.reduce((sum, i) => sum + i.undated_erp, 0));
+}
+
 export function undatedTotal(allInitiatives: BuildCostInitiative[]): number {
   return toCents(allInitiatives.reduce((sum, i) => sum + i.undated_cost, 0));
 }

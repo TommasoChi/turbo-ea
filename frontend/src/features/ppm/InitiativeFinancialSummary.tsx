@@ -8,12 +8,9 @@ import { usePpmFinancials } from "./usePpmFinancials";
 export default function InitiativeFinancialSummary({
   initiativeId,
   revision,
-  erp,
 }: {
   initiativeId: string;
   revision: number;
-  /** The Initiative's `costErp`: the sum of its cost lines' ERP values. */
-  erp?: number | null;
 }) {
   const { t } = useTranslation("ppm");
   const theme = useTheme();
@@ -37,12 +34,12 @@ export default function InitiativeFinancialSummary({
       <BudgetBar
         label={t("erp")}
         budget={budget}
-        actual={erp ?? 0}
+        actual={Number(comparison.erp.total)}
         currency={currency}
         barColor={theme.palette.primary.main}
         overColor={theme.palette.error.dark}
         derivedBudget={comparison.budget.derived}
-        derivedActual={false}
+        derivedActual={comparison.erp.derived}
       />
     </>
   );

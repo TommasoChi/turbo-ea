@@ -82,6 +82,7 @@ const init = (id: string, status: string, pair = "x"): BuildCostInitiative => ({
   lifetime_budget: 0,
   lifetime_cost: 0,
   undated_cost: 0,
+  undated_erp: 0,
   completion: null,
   organization_id: null,
   organization_name: null,
@@ -1032,6 +1033,17 @@ describe("BuildCostRadar", () => {
       const picked = onSelect.mock.calls[0][0] as ChartSelection;
       expect(picked.label).toBe("OpEx");
       expect(ids(picked)).toEqual(["i1", "i3"]);
+    });
+
+    it("a spoke click leaves out the initiatives of a series hidden in the legend", () => {
+      const onSelect = vi.fn();
+      renderWithProviders(<Harness data={response()} onSelect={onSelect} />);
+      toggle({ capex: true, opex: false });
+      click(TITLE1, { componentType: "radar", name: "GAMMA" });
+      click(TITLE1, { componentType: "radar", name: "ALPHA" });
+      const [gamma, alpha] = onSelect.mock.calls.map((c) => c[0] as ChartSelection);
+      expect(ids(gamma)).toEqual([]);
+      expect(ids(alpha)).toEqual(["i1"]);
     });
 
     it("the same spoke on the two radars has two keys", () => {

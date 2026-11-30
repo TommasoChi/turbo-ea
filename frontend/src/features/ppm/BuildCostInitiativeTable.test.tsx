@@ -41,6 +41,7 @@ const ini = (id: string, name: string): BuildCostInitiative => ({
   lifetime_budget: 0,
   lifetime_cost: 0,
   undated_cost: 0,
+  undated_erp: 0,
   completion: null,
   organization_id: null,
   organization_name: null,
@@ -120,11 +121,27 @@ describe("BuildCostInitiativeTable", () => {
     expect(within(beta).getAllByText("—").length).toBeGreaterThanOrEqual(5);
   });
 
-  it("leaves out the cost field for a reader without cost access", async () => {
+  it("keeps the cost column and shows it empty when the server left the value out", async () => {
+    fetchCards.mockResolvedValue([
+      makeCard({
+        id: "i1",
+        name: "Alpha",
+        type: "Initiative",
+        attributes: { projectID: "PRJ-1", score: 7 },
+      }),
+    ]);
     renderTable(userWith("ppm.view"));
-    expect(await headers()).toEqual(["Name", "ID", "Phase", "Start Date", "Score"]);
-    await waitFor(() => expect(fetchCards).toHaveBeenCalled());
-    expect(screen.queryByText("$1200")).not.toBeInTheDocument();
+    expect(await headers()).toEqual(["Name", "ID", "Phase", "Start Date", "Budget amount", "Score"]);
+    const alpha = (await screen.findByText("PRJ-1")).closest("tr") as HTMLElement;
+    const text = within(alpha)
+      .getAllByRole("cell")
+      .map((c) => c.textContent);
+    expect(text[4]).toBe("—");
+  });
+
+  it("shows a cost value the server sent, whatever the global cost permission", async () => {
+    renderTable(userWith("ppm.view"));
+    expect(await screen.findByText("$1200")).toBeInTheDocument();
   });
 
   it("requests the cards through fetchCardsByIds, once", async () => {

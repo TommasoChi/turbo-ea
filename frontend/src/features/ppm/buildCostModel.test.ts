@@ -12,6 +12,7 @@ import {
   providerShares,
   toCents,
   UNSPECIFIED,
+  undatedErpTotal,
   undatedTotal,
 } from "./buildCostModel";
 
@@ -41,6 +42,7 @@ function ini(id: string, over: Partial<BuildCostInitiative> = {}): BuildCostInit
     lifetime_budget: 0,
     lifetime_cost: 0,
     undated_cost: 0,
+    undated_erp: 0,
     completion: null,
     ...over,
   };
@@ -356,6 +358,11 @@ describe("float drift", () => {
     });
     const undated = [ini("a", { undated_cost: 0.1 }), ini("b", { undated_cost: 0.2 })];
     expect(undatedTotal(undated)).toBe(0.3);
+  });
+
+  it("sums the undated ERP in cents too", () => {
+    const undated = [ini("a", { undated_erp: 0.1 }), ini("b", { undated_erp: 0.2 })];
+    expect(undatedErpTotal(undated)).toBe(0.3);
   });
 });
 

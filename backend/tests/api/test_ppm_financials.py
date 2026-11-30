@@ -455,6 +455,47 @@ async def test_card_comparison_excludes_descendant_without_cost_access(
     comparison = response.json()["card_comparison"]
     assert Decimal(comparison["budget"]["total"]) == 0
     assert Decimal(comparison["actual"]["total"]) == 0
+    assert Decimal(comparison["erp"]["total"]) == 0
+
+
+async def test_card_comparison_erp_is_derived_from_children_without_own_lines(client, db, ppm_env):
+    from tests.conftest import create_card
+
+    root = ppm_env["initiative"]
+    child = await create_card(
+        db,
+        card_type="Initiative",
+        name="Child",
+        user_id=ppm_env["admin"].id,
+        parent_id=root.id,
+    )
+    await create_cost_line(db, initiative_id=child.id, category="opex", erp=40)
+    response = await client.get(
+        f"{BASE}/initiatives/{root.id}/financials", headers=auth_headers(ppm_env["admin"])
+    )
+    assert response.status_code == 200
+    erp = response.json()["card_comparison"]["erp"]
+    assert (Decimal(erp["opex"]), Decimal(erp["total"]), erp["derived"]) == (40, 40, True)
+
+
+async def test_card_comparison_erp_uses_own_lines_over_children(client, db, ppm_env):
+    from tests.conftest import create_card
+
+    root = ppm_env["initiative"]
+    child = await create_card(
+        db,
+        card_type="Initiative",
+        name="Child",
+        user_id=ppm_env["admin"].id,
+        parent_id=root.id,
+    )
+    await create_cost_line(db, initiative_id=child.id, category="opex", erp=40)
+    await create_cost_line(db, initiative_id=root.id, category="capex", erp=5)
+    response = await client.get(
+        f"{BASE}/initiatives/{root.id}/financials", headers=auth_headers(ppm_env["admin"])
+    )
+    erp = response.json()["card_comparison"]["erp"]
+    assert (Decimal(erp["capex"]), Decimal(erp["total"]), erp["derived"]) == (5, 5, False)
 
 
 async def test_invoice_create_waits_for_concurrent_cost_delete(test_engine):

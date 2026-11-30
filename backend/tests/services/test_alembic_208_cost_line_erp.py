@@ -1,17 +1,18 @@
-"""Migration 208 adds ppm_cost_lines.erp and the Initiative ``costErp`` field, backfilled."""
+"""Migration 208 adds ppm_cost_lines.erp and the Initiative ``costErp`` field."""
 
 from __future__ import annotations
 
 import importlib.util
 from pathlib import Path
 
+import pytest
 from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from sqlalchemy import inspect, select
 
+from app.models.app_settings import AppSettings
 from app.models.card_type import CardType
 from app.services.seed import seed_metamodel
-from tests.conftest import create_card, create_cost_line
 
 
 def _load():
@@ -51,24 +52,30 @@ async def test_upgrade_adds_the_column_and_downgrade_drops_it(db):
     assert str(erp["default"]).startswith("'0'")
 
 
-async def test_backfill_adds_the_field_and_the_total_and_is_idempotent(db):
-    migration = _load()
+async def _without_cost_erp(db):
     await seed_metamodel(db)
     initiative_type = await db.scalar(select(CardType).where(CardType.key == "Initiative"))
     initiative_type.fields_schema = [
         {**section, "fields": [f for f in section["fields"] if f["key"] != "costErp"]}
         for section in initiative_type.fields_schema
     ]
-    with_erp = await create_card(db, card_type="Initiative", name="With ERP")
-    without = await create_card(db, card_type="Initiative", name="Without")
-    await create_cost_line(db, initiative_id=with_erp.id, erp=5)
-    await create_cost_line(db, initiative_id=with_erp.id, erp=7.5)
-    await create_cost_line(db, initiative_id=without.id, actual=3)
     await db.flush()
+    return initiative_type
+
+
+async def _set_cost_item_config(db, config):
+    settings = await db.get(AppSettings, "default")
+    settings.general_settings = {"pml.financial_fields.cost_item": config}
+    await db.flush()
+
+
+async def test_the_field_is_added_once_beside_cost_actual(db):
+    migration = _load()
+    await _without_cost_erp(db)
     connection = await db.connection()
 
     for _ in range(2):
-        await connection.run_sync(migration.backfill_cost_erp)
+        await connection.run_sync(migration._add_field)
         db.expire_all()
         initiative_type = await db.scalar(select(CardType).where(CardType.key == "Initiative"))
         added = [f for f in _fields(initiative_type) if f["key"] == "costErp"]
@@ -80,13 +87,56 @@ async def test_backfill_adds_the_field_and_the_total_and_is_idempotent(db):
             if any(f["key"] == "costActual" for f in s["fields"])
         )
         assert added[0] in sibling["fields"]
-        await db.refresh(with_erp)
-        await db.refresh(without)
-        assert with_erp.attributes["costErp"] == 12.5
-        assert "costErp" not in (without.attributes or {})
 
 
-async def test_backfill_without_an_initiative_type_does_nothing(db):
+async def test_the_migration_has_no_backfill():
+    migration = _load()
+    assert not hasattr(migration, "backfill_cost_erp")
+    assert not hasattr(migration, "_backfill_totals")
+
+
+async def test_no_initiative_type_does_nothing(db):
     migration = _load()
     connection = await db.connection()
-    await connection.run_sync(migration.backfill_cost_erp)
+    await connection.run_sync(migration._add_field)
+
+
+async def test_an_existing_non_cost_field_fails_the_migration(db):
+    migration = _load()
+    initiative_type = await _without_cost_erp(db)
+    schema = [dict(s) for s in initiative_type.fields_schema]
+    schema[0] = {
+        **schema[0],
+        "fields": [*schema[0]["fields"], {"key": "costErp", "label": "x", "type": "text"}],
+    }
+    initiative_type.fields_schema = schema
+    await db.flush()
+    connection = await db.connection()
+    with pytest.raises(RuntimeError, match="costErp"):
+        await connection.run_sync(migration._add_field)
+
+
+async def test_a_custom_erp_cost_item_field_fails_the_migration(db):
+    migration = _load()
+    await _without_cost_erp(db)
+    await _set_cost_item_config(db, {"fields": [{"key": "erp", "label": "ERP"}]})
+    await db.flush()
+    connection = await db.connection()
+    with pytest.raises(RuntimeError, match="rename"):
+        await connection.run_sync(migration._add_field)
+
+
+async def test_another_cost_item_field_does_not_block_the_migration(db):
+    migration = _load()
+    await _without_cost_erp(db)
+    await _set_cost_item_config(db, {"fields": [{"key": "vendor", "label": "V"}]})
+    await db.flush()
+    connection = await db.connection()
+    await connection.run_sync(migration._add_field)
+
+
+async def test_the_seeded_field_is_built_in_like_the_migration_adds_it(db):
+    await seed_metamodel(db)
+    initiative_type = await db.scalar(select(CardType).where(CardType.key == "Initiative"))
+    seeded = next(f for f in _fields(initiative_type) if f["key"] == "costErp")
+    assert seeded["built_in"] is True

@@ -16,7 +16,11 @@ describe("InitiativeFinancialSummary", () => {
   it("draws one Total bar from card_comparison with its percentage and derived flags", async () => {
     mockApi.on("get", PATH, {
       initiative_id: "i1",
-      card_comparison: { budget: side("100", false), actual: side("70", true) },
+      card_comparison: {
+        budget: side("100", false),
+        actual: side("70", true),
+        erp: side("0", false),
+      },
     });
     render(<InitiativeFinancialSummary initiativeId="i1" revision={0} />);
     expect(await screen.findByText("Total")).toBeInTheDocument();
@@ -27,27 +31,38 @@ describe("InitiativeFinancialSummary", () => {
     expect(screen.getByText(/\(70%\)/)).toBeInTheDocument();
   });
 
-  it("draws a third ERP row against the budget from the initiative's costErp", async () => {
+  it("draws the ERP bar against the budget from comparison.erp", async () => {
     mockApi.on("get", PATH, {
       initiative_id: "i1",
-      card_comparison: { budget: side("200", false), actual: side("70", false) },
+      card_comparison: {
+        budget: side("200", false),
+        actual: side("70", false),
+        erp: side("50", false),
+      },
     });
-    render(<InitiativeFinancialSummary initiativeId="i1" revision={0} erp={50} />);
+    render(<InitiativeFinancialSummary initiativeId="i1" revision={0} />);
     expect(await screen.findByText("ERP")).toBeInTheDocument();
     const bars = screen.getAllByRole("progressbar");
     expect(bars).toHaveLength(2);
     expect(bars[1]).toHaveAttribute("aria-valuenow", "25");
+    expect(bars[1]).not.toHaveAttribute("data-derived-actual");
     expect(screen.getByText(/\(25%\)/)).toBeInTheDocument();
   });
 
-  it("shows ERP as zero when the initiative carries no costErp", async () => {
+  it("marks the ERP bar derived when the ERP comes from child initiatives", async () => {
     mockApi.on("get", PATH, {
       initiative_id: "i1",
-      card_comparison: { budget: side("200", false), actual: side("70", false) },
+      card_comparison: {
+        budget: side("200", false),
+        actual: side("70", false),
+        erp: side("40", true),
+      },
     });
     render(<InitiativeFinancialSummary initiativeId="i1" revision={0} />);
     expect(await screen.findByText("ERP")).toBeInTheDocument();
-    expect(screen.getAllByRole("progressbar")[1]).toHaveAttribute("aria-valuenow", "0");
+    const bars = screen.getAllByRole("progressbar");
+    expect(bars[1]).toHaveAttribute("aria-valuenow", "20");
+    expect(bars[1]).toHaveAttribute("data-derived-actual", "true");
   });
 
   it("draws nothing when the reader has no comparison", async () => {

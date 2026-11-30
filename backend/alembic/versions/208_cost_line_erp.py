@@ -4,9 +4,9 @@ Revision ID: 208
 Revises: 207
 
 ``costErp`` is the sum of an Initiative's cost-line ERP values, kept by PPM like
-``costActual``. The step is guarded and idempotent: it adds the field to the
-Initiative type only when missing, and writes ``costErp`` only on cards whose
-lines carry an ERP value.
+``costActual``. The column starts at 0 on every row, so there is nothing to backfill. The
+field step is guarded and idempotent: it adds the field to the Initiative type only when
+missing, and refuses a clashing ``costErp`` field or custom cost-item field keyed ``erp``.
 """
 
 import sqlalchemy as sa
@@ -21,26 +21,30 @@ depends_on = None
 
 FIELD_KEY = "costErp"
 SIBLING_KEY = "costActual"
+CUSTOM_FIELDS_KEY = "pml.financial_fields.cost_item"
 
 card_types = sa.table(
     "card_types",
     sa.column("key", sa.String),
     sa.column("fields_schema", JSONB),
 )
-cards = sa.table(
-    "cards",
-    sa.column("id", sa.Uuid),
-    sa.column("type", sa.String),
-    sa.column("attributes", JSONB),
-)
-cost_lines = sa.table(
-    "ppm_cost_lines",
-    sa.column("initiative_id", sa.Uuid),
-    sa.column("erp", sa.Float),
+settings = sa.table(
+    "app_settings",
+    sa.column("id", sa.String),
+    sa.column("general_settings", JSONB),
 )
 
 
 def _add_field(connection) -> None:
+    config = connection.execute(
+        sa.select(settings.c.general_settings[CUSTOM_FIELDS_KEY]).where(settings.c.id == "default")
+    ).scalar_one_or_none()
+    custom = config.get("fields") if isinstance(config, dict) else None
+    if any(isinstance(f, dict) and f.get("key") == "erp" for f in custom or []):
+        raise RuntimeError(
+            "A custom cost-item field keyed 'erp' exists; rename it in Admin > Settings > "
+            "Project Master List before upgrading, because 'erp' is now a built-in cost-line value"
+        )
     schema = connection.execute(
         sa.select(card_types.c.fields_schema).where(card_types.c.key == "Initiative")
     ).scalar_one_or_none()
@@ -48,7 +52,10 @@ def _add_field(connection) -> None:
         return
     sections = [s for s in schema if isinstance(s, dict)]
     fields = [f for s in sections for f in (s.get("fields") or []) if isinstance(f, dict)]
-    if any(f.get("key") == FIELD_KEY for f in fields):
+    existing = next((f for f in fields if f.get("key") == FIELD_KEY), None)
+    if existing is not None:
+        if existing.get("type") != "cost":
+            raise RuntimeError(f"Initiative field {FIELD_KEY} exists and is not a cost field")
         return
     target = next(
         (s for s in sections if any(f.get("key") == SIBLING_KEY for f in s.get("fields") or [])),
@@ -65,38 +72,12 @@ def _add_field(connection) -> None:
     )
 
 
-def _backfill_totals(connection) -> None:
-    totals = connection.execute(
-        sa.select(cost_lines.c.initiative_id, sa.func.sum(cost_lines.c.erp))
-        .group_by(cost_lines.c.initiative_id)
-        .having(sa.func.sum(cost_lines.c.erp) != 0)
-    ).all()
-    for initiative_id, total in totals:
-        attrs = connection.execute(
-            sa.select(cards.c.attributes).where(
-                cards.c.id == initiative_id, cards.c.type == "Initiative"
-            )
-        ).scalar_one_or_none()
-        if attrs is None or attrs.get(FIELD_KEY) == float(total):
-            continue
-        connection.execute(
-            cards.update()
-            .where(cards.c.id == initiative_id)
-            .values(attributes={**attrs, FIELD_KEY: float(total)})
-        )
-
-
-def backfill_cost_erp(connection) -> None:
-    _add_field(connection)
-    _backfill_totals(connection)
-
-
 def upgrade() -> None:
     op.add_column(
         "ppm_cost_lines",
         sa.Column("erp", sa.Float(), nullable=False, server_default="0"),
     )
-    backfill_cost_erp(op.get_bind())
+    _add_field(op.get_bind())
 
 
 def downgrade() -> None:

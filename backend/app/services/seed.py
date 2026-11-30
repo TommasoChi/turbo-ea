@@ -2071,6 +2071,7 @@ TYPES = [
                         "label": "Cost ERP",
                         "type": "cost",
                         "weight": 0,
+                        "built_in": True,
                         "translations": {
                             "de": "ERP-Kosten",
                             "fr": "Coût ERP",

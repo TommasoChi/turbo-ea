@@ -37,7 +37,7 @@ import BuildCostInitiativeList from "./BuildCostInitiativeList";
 import BuildCostInitiativeTable from "./BuildCostInitiativeTable";
 import BuildCostRadar from "./BuildCostRadar";
 import BuildCostTiles from "./BuildCostTiles";
-import { buildCostTotals, type ChartSelection, inScope, undatedTotal } from "./buildCostModel";
+import { buildCostTotals, type ChartSelection, inScope, undatedErpTotal, undatedTotal } from "./buildCostModel";
 import type { PpmFilterData } from "./ppmBoardFilters";
 import { DEFAULT_RADAR_STATE, type RadarState, restoreRadarState } from "./radarState";
 import { useBuildCostData } from "./useBuildCostData";
@@ -82,7 +82,6 @@ export default function BuildCostReport() {
     [],
   );
   const clearSelection = useCallback(() => setSelection(null), []);
-  useEffect(() => setSelection(null), [view]);
 
   const cardFiltersParam = useMemo(
     () => costCardFiltersParam({ [INITIATIVE]: cardFilters }, INITIATIVE_TYPES),
@@ -154,6 +153,9 @@ export default function BuildCostReport() {
 
   const scoped = useMemo(() => (data ? inScope(data, scope.closure) : null), [data, scope.closure]);
 
+  // The chip names an element of the picture it was clicked on: another view or other data drops it.
+  useEffect(() => setSelection(null), [view, scoped]);
+
   const totals = useMemo(
     () => (scoped ? buildCostTotals(scoped.rows, scoped.initiatives) : null),
     [scoped],
@@ -209,9 +211,15 @@ export default function BuildCostReport() {
         </Typography>
       );
     const undated = undatedTotal(scoped.allInitiatives);
+    const undatedErp = undatedErpTotal(scoped.allInitiatives);
     const notes = [
       t("buildCost.notes.parentOwnLines"),
-      undated > 0 && t("buildCost.notes.undated", { amount: fmt.format(undated) }),
+      undatedErp > 0
+        ? t("buildCost.notes.undatedWithErp", {
+            amount: fmt.format(undated),
+            erp: fmt.format(undatedErp),
+          })
+        : undated > 0 && t("buildCost.notes.undated", { amount: fmt.format(undated) }),
       data.fiscal_year === data.current_fiscal_year + 1 && t("buildCost.notes.forecast"),
       data.narrowed_by_child_provider && t("buildCost.notes.childProvider"),
     ].filter((n): n is string => Boolean(n));

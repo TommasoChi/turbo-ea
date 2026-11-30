@@ -1085,7 +1085,8 @@ async def scope_board_cost_attributes(
     from app.services.permission_service import PermissionService
 
     keys = ("costBudget", "costActual")
-    # No scoped rollup exists for the ERP total, so a restricted reader gets it absent.
+    # The stored costErp sums the initiative's own lines; the scoped rollup recomputes only
+    # budget and actual, so a restricted reader gets costErp absent, never an unscoped total.
     withheld = (*keys, "costErp")
     items = payload["items"]
     if not any(any(key in (item["attributes"] or {}) for key in withheld) for item in items):

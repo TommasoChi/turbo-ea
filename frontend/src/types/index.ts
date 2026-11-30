@@ -2820,6 +2820,7 @@ export interface BuildCostInitiative {
   lifetime_budget: number;
   lifetime_cost: number;
   undated_cost: number;
+  undated_erp: number;
   completion: number | null;
   organization_id: string | null;
   organization_name: string | null;
@@ -2912,6 +2913,7 @@ export interface PpmFinancials {
   card_comparison?: {
     budget: PpmFinancialComparisonSide;
     actual: PpmFinancialComparisonSide;
+    erp: PpmFinancialComparisonSide;
   } | null;
 }
 

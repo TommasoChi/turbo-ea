@@ -101,5 +101,5 @@ async def test_erp_is_absent_for_a_reader_without_cost_access(client, env):
     resp = await client.get(
         f"{BASE}/initiatives/{env['card'].id}/costs", headers=auth_headers(env["viewer"])
     )
-    assert resp.status_code in (200, 404)
+    assert resp.status_code == 200
     assert "erp" not in resp.text

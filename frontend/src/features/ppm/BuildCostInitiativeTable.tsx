@@ -11,9 +11,7 @@ import Typography from "@mui/material/Typography";
 import { useId, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router";
-import { hasPermission } from "@/components/RequirePermission";
 import { FieldValue } from "@/features/cards/sections/cardDetailUtils";
-import { useAuthContext } from "@/hooks/AuthContext";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import { useMetamodel } from "@/hooks/useMetamodel";
@@ -34,21 +32,19 @@ interface Props {
 export default function BuildCostInitiativeTable({ initiatives }: Props) {
   const { t } = useTranslation("ppm");
   const titleId = useId();
-  const { user } = useAuthContext();
   const { fmt } = useCurrency();
   const { formatDate } = useDateFormat();
   const { types } = useMetamodel();
   const fieldLabel = useFieldLabel();
   const { attributes, loadFailed } = useInitiativeAttributes(initiatives);
-  const canViewCosts = hasPermission(user?.permissions, "costs.view");
 
   // The ID has its own column, so the field is not repeated among the others.
   const fields = useMemo(
     () =>
       (types.find((tp) => tp.key === INITIATIVE)?.fields_schema ?? [])
         .flatMap((s) => s.fields)
-        .filter((f) => f.key !== PROJECT_ID && (canViewCosts || f.type !== "cost")),
-    [types, canViewCosts],
+        .filter((f) => f.key !== PROJECT_ID),
+    [types],
   );
   const shown = useMemo(
     () => [...initiatives].sort((a, b) => a.name.localeCompare(b.name)),
@@ -59,7 +55,7 @@ export default function BuildCostInitiativeTable({ initiatives }: Props) {
     const value = attributes.get(id)?.[field.key];
     if (field.type === "date" && typeof value === "string" && value !== "")
       return formatDate(value);
-    return <FieldValue field={field} value={value} currencyFmt={fmt} canViewCosts={canViewCosts} />;
+    return <FieldValue field={field} value={value} currencyFmt={fmt} />;
   };
 
   return (

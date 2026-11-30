@@ -28,6 +28,7 @@ const init = (
   lifetime_budget: 0,
   lifetime_cost: 0,
   undated_cost: 0,
+  undated_erp: 0,
   completion: null,
   organization_id: null,
   organization_name: null,

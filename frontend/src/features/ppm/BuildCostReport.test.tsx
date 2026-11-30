@@ -152,12 +152,13 @@ vi.mock("@/features/reports/CardFilterSection", () => ({
 const STORAGE_KEY = "turboea-report:build-cost";
 const CURRENT = 2026;
 
-const initiative = (id: string, undated = 0) => ({
+const initiative = (id: string, undated = 0, undatedErp = 0) => ({
   id,
   name: `Initiative ${id}`,
   lifetime_budget: 0,
   lifetime_cost: 0,
   undated_cost: undated,
+  undated_erp: undatedErp,
   completion: null,
   organization_id: null,
   organization_name: null,
@@ -443,6 +444,26 @@ describe("BuildCostReport", () => {
       screen.getByText(/undated cost items: \$42\.5, outside every fiscal year/i),
     ).toBeInTheDocument();
     expect(screen.getByText(/a child provider holds no budget/i)).toBeInTheDocument();
+  });
+
+  it("adds the undated ERP to the undated note", async () => {
+    arrange({ initiatives: [initiative("i1", 40, 7), initiative("i2", 2.5, 1.5)] });
+    renderWithProviders(<BuildCostReport />);
+
+    expect(
+      await screen.findByText(
+        /undated cost items: \$42\.5 cost and \$8\.5 ERP, outside every fiscal year/i,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the undated note for ERP alone", async () => {
+    arrange({ initiatives: [initiative("i1", 0, 9)] });
+    renderWithProviders(<BuildCostReport />);
+
+    expect(
+      await screen.findByText(/undated cost items: \$0 cost and \$9 ERP, outside every fiscal year/i),
+    ).toBeInTheDocument();
   });
 
   it("restores a saved config and persists a change", async () => {
@@ -1218,6 +1239,29 @@ describe("BuildCostReport", () => {
       await user.click(screen.getByRole("button", { name: "pick i1" }));
       expect(list()).toHaveAttribute("data-selection", "Initiative i1");
       await user.click(screen.getByRole("button", { name: "pick i1" }));
+      expect(list()).toHaveAttribute("data-selection", "");
+    });
+
+    it("a fiscal-year step clears the selection", async () => {
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("charts");
+      await user.click(screen.getByRole("button", { name: "pick i2" }));
+      expect(list()).toHaveAttribute("data-selection", "Initiative i2");
+
+      await user.click(await screen.findByRole("button", { name: "Next fiscal year" }));
+
+      await waitFor(() => expect(reportCalls().at(-1)?.get("fiscal_year")).toBe("2027"));
+      await waitFor(() => expect(list()).toHaveAttribute("data-selection", ""));
+    });
+
+    it("a scope change clears the selection", async () => {
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("charts");
+      await user.click(screen.getByRole("button", { name: "pick i2" }));
+
+      await user.click(screen.getByTestId("scope"));
+
+      await waitFor(() => expect(list()).toHaveAttribute("data-initiatives", "i1"));
       expect(list()).toHaveAttribute("data-selection", "");
     });
 

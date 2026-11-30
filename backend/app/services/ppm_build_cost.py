@@ -200,6 +200,7 @@ class Aggregate:
     lifetime_budget: defaultdict[uuid.UUID, Decimal] = field(default_factory=_decimals)
     lifetime_cost: defaultdict[uuid.UUID, Decimal] = field(default_factory=_decimals)
     undated: defaultdict[uuid.UUID, Decimal] = field(default_factory=_decimals)
+    undated_erp: defaultdict[uuid.UUID, Decimal] = field(default_factory=_decimals)
     with_lines: set[uuid.UUID] = field(default_factory=set)
     line_years: set[int] = field(default_factory=set)
 
@@ -290,6 +291,7 @@ def aggregate(
         out.lifetime_cost[cost.initiative_id] += _money(cost.actual)
         if cost.date is None:
             out.undated[cost.initiative_id] += _money(cost.actual)
+            out.undated_erp[cost.initiative_id] += _money(cost.erp)
         year = row_fiscal_year("cost", fiscal_year=None, when=cost.date, start_month=start_month)
         add(
             "cost",
@@ -353,7 +355,6 @@ async def build_cost_report(
     start_month: int,
     current: int,
     fiscal_year: int,
-    group_by: str | None,
     filters: dict[str, dict],
     conditions: list[ColumnElement[bool]],
     page: int,
@@ -426,9 +427,7 @@ async def build_cost_report(
             organization=organization,
             provider=read_scope.type_readable("Provider", mode="module"),
         )
-        initiatives = await _initiative_list(
-            db, read_scope, by_id, agg, group_by, radar, initiative_type
-        )
+        initiatives = await _initiative_list(db, read_scope, by_id, agg, radar, initiative_type)
     return PpmBuildCostOut(
         fiscal_year=fiscal_year,
         current_fiscal_year=current,
@@ -449,28 +448,23 @@ async def _initiative_list(
     read_scope: CardReadScope,
     cards: dict[uuid.UUID, Card],
     agg: Aggregate,
-    group_by: str | None,
     radar: PpmRadarCatalogue,
     initiative_type: CardType | None,
 ) -> list[PpmBuildCostInitiative]:
     ids = sorted(agg.with_lines, key=lambda i: (cards[i].name, i))
-    groups = await build_group_map(db, ids, group_by, read_scope=read_scope) if group_by else {}
-    if not any(f.key == "organization" for f in radar.spoke_fields):
-        organizations = {}
-    elif group_by == ORGANIZATION_TYPE:
-        organizations = groups
-    else:
+    if any(f.key == "organization" for f in radar.spoke_fields):
         organizations = await build_group_map(db, ids, ORGANIZATION_TYPE, read_scope=read_scope)
+    else:
+        organizations = {}
     completion = await root_wbs_completion_map(db, ids)
     return [
         PpmBuildCostInitiative(
             id=str(i),
             name=cards[i].name,
-            group_id=str(groups[i][0]) if i in groups else None,
-            group_name=groups[i][1] if i in groups else None,
             lifetime_budget=float(agg.lifetime_budget.get(i, 0)),
             lifetime_cost=float(agg.lifetime_cost.get(i, 0)),
             undated_cost=float(agg.undated.get(i, 0)),
+            undated_erp=float(agg.undated_erp.get(i, 0)),
             completion=completion.get(str(i)),
             fields=initiative_fields(cards[i], initiative_type, radar) if initiative_type else {},
             organization_id=str(organizations[i][0]) if i in organizations else None,

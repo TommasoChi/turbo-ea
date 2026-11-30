@@ -296,7 +296,7 @@ function stacked(
         values[at] = valueOf(c);
         ids[at] = c.ids;
       }
-      members.set(key, ids);
+      if (visible === null || visible.has(key)) members.set(key, ids);
       return { key, label: label(key), values };
     });
 

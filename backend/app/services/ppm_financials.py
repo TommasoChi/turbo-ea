@@ -175,6 +175,7 @@ async def card_comparison(db: AsyncSession, card: Card, user: User) -> dict:
         for name, rows, value_key in (
             ("budget", budget_rows, "amount"),
             ("actual", cost_rows, "actual"),
+            ("erp", cost_rows, "erp"),
         ):
             own_rows = [row for row in rows if row.initiative_id == card.id]
             selected = (

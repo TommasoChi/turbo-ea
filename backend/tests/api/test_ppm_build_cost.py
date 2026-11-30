@@ -344,6 +344,7 @@ class TestBuildCost:
         data = (await _get(client, bc["admin"])).json()
         assert data["rows"] == []
         assert data["initiatives"][0]["undated_cost"] == 9
+        assert data["initiatives"][0]["undated_erp"] == 3
 
     async def test_erp_rows_are_not_listed_to_a_caller_without_cost_access(self, client, db, bc):
         alpha = await create_card(db, card_type="Initiative", name="Alpha")
@@ -367,6 +368,7 @@ class TestBuildCost:
         assert data["rows"] == []
         item = data["initiatives"][0]
         assert item["undated_cost"] == 7
+        assert item["undated_erp"] == 0
         assert item["lifetime_cost"] == 7
 
     async def test_years_and_forecast(self, client, db, bc):
@@ -468,16 +470,14 @@ class TestBuildCost:
     async def test_malformed_card_filters_is_400(self, client, bc):
         assert (await _get(client, bc["admin"], card_filters="{nope")).status_code == 400
 
-    async def test_unknown_relation_key_and_group_by_are_ignored(self, client, db, bc):
+    async def test_unknown_relation_key_is_ignored(self, client, db, bc):
         for name in ("Alpha", "Beta"):
             card = await create_card(db, card_type="Initiative", name=name)
             await _budget(db, card)
         filters = _filters(relGone=[str(uuid.uuid4())])
-        resp = await _get(client, bc["admin"], card_filters=filters, group_by="NoSuchType")
+        resp = await _get(client, bc["admin"], card_filters=filters)
         assert resp.status_code == 200
-        items = resp.json()["initiatives"]
-        assert len(items) == 2
-        assert all(i["group_id"] is None for i in items)
+        assert len(resp.json()["initiatives"]) == 2
 
     async def _narrowing_world(self, db, prov):
         alpha = await create_card(db, card_type="Initiative", name="Alpha")
@@ -659,41 +659,6 @@ class TestBuildCost:
         assert rows["cost"]["provider_id"] == str(prov["C"].id)
         assert rows["cost"]["provider_name"] == "Prov C"
 
-    async def test_group_by_and_hidden_group_card(self, client, db, bc):
-        viewer = bc["viewer"]
-        await _watcher_role(db)
-        await create_card_type(db, key="Capability", label="Capability")
-        await create_stakeholder_role_def(
-            db, card_type_key="Capability", key="seer", permissions={"card.view": True}
-        )
-        await create_relation_type(
-            db, key="relCapToInit", source_type_key="Capability", target_type_key="Initiative"
-        )
-        shown = await create_card(db, card_type="Capability", name="Cap Shown")
-        secret = await create_card(db, card_type="Capability", name="Cap Secret")
-        alpha = await create_card(db, card_type="Initiative", name="Alpha")
-        beta = await create_card(db, card_type="Initiative", name="Beta")
-        for init, cap in ((alpha, shown), (beta, secret)):
-            await _budget(db, init)
-            await create_relation(db, type_key="relCapToInit", source_id=cap.id, target_id=init.id)
-            _grant(db, viewer, init)
-        db.add(Stakeholder(card_id=shown.id, user_id=viewer.id, role="seer"))
-        await db.flush()
-        by_admin = (await _get(client, bc["admin"], group_by="Capability")).json()
-        admin_items = {i["name"]: i for i in by_admin["initiatives"]}
-        assert admin_items["Alpha"]["group_id"] == str(shown.id)
-        assert admin_items["Alpha"]["group_name"] == "Cap Shown"
-        assert admin_items["Beta"]["group_id"] == str(secret.id)
-        ct = (await db.execute(select(CardType).where(CardType.key == "Capability"))).scalar_one()
-        ct.role_permissions = {"viewer": {"inventory.view": False}}
-        await db.flush()
-        PermissionService.invalidate_type_permission_cache()
-        resp = await _get(client, viewer, group_by="Capability")
-        items = {i["name"]: i for i in resp.json()["initiatives"]}
-        assert items["Alpha"]["group_name"] == "Cap Shown"
-        assert items["Beta"]["group_id"] is None
-        assert "Cap Secret" not in resp.text
-
     async def test_pages_are_disjoint_and_total_is_stable(self, client, db, bc):
         for name in ("Alpha", "Beta", "Gamma"):
             card = await create_card(db, card_type="Initiative", name=name)
@@ -773,12 +738,6 @@ class TestRelationAttributeFilters:
 
 
 class TestRobustInput:
-    async def test_nul_in_group_by_is_422(self, client, db, bc):
-        card = await create_card(db, card_type="Initiative", name="Alpha")
-        await _budget(db, card)
-        resp = await _get(client, bc["admin"], group_by="Cap" + chr(0))
-        assert resp.status_code == 422
-
     async def test_nul_in_a_relation_filter_key_is_ignored(self, client, db, bc):
         card = await create_card(db, card_type="Initiative", name="Alpha")
         await _budget(db, card)
@@ -991,9 +950,7 @@ class TestBuildCostRadar:
         hidden = (await _get(client, prov["viewer"])).json()["radar"]["spoke_fields"]
         assert "provider" not in [f["key"] for f in hidden]
 
-    async def test_organization_group_map_is_built_once_when_grouping_by_organization(
-        self, client, db, bc, monkeypatch
-    ):
+    async def test_organization_group_map_is_built_once(self, client, db, bc, monkeypatch):
         from app.services import ppm_build_cost
 
         await create_relation_type(
@@ -1011,7 +968,7 @@ class TestBuildCostRadar:
             return await real(db_, ids, group_by, **kw)
 
         monkeypatch.setattr(ppm_build_cost, "build_group_map", spy)
-        item = (await _get(client, bc["admin"], group_by="Organization")).json()["initiatives"][0]
+        item = (await _get(client, bc["admin"])).json()["initiatives"][0]
         assert item["organization_name"] == "Org"
         assert calls == ["Organization"]
 
