@@ -37,6 +37,28 @@ Se sua organização configurou SSO, um botão **Entrar com [Provedor]** aparece
 
 Se esta é a primeira vez que você acessa a plataforma, pode se registrar clicando em "Cadastrar-se". Administradores também podem convidar usuários pelo painel de administração (veja [Usuários e Papéis](../admin/users.md)).
 
+## Navegar na aplicação
+
+Após iniciar sessão, a navegação principal segue esta ordem:
+
+| Menu | Conteúdo |
+|---|---|
+| **Painel** | O seu painel e espaço de trabalho |
+| **Inventário** | Fichas de todo o metamodelo |
+| **Relatórios** | Relatórios, com **Custos e licenças** a agrupar **Custo de desenvolvimento**, **Custo operacional**, **Licenciamento** e **Fim de vida** |
+| **Arquitetura → Negócio** | **Cadeia de valor**, **Percurso do cliente**, **Gestão de processos de negócio** e **Diagrama de negócio** |
+| **Arquitetura → Aplicações** | **Data Modeller**, **Fluxo de dados**, extensões de aplicações instaladas como **What-if Analysis** e **Diagrama de aplicação** |
+| **Arquitetura → Tecnologia** | **Diagrama de tecnologia** |
+| **Arquitetura → Diagramas** | A galeria geral de diagramas |
+| **Gestão de projetos → Lista de projetos** | O espaço existente da Lista principal de projetos |
+| **Governação** | **Arquitetura empresarial**, **Risco** e **Conformidade**, além das extensões de governação instaladas |
+
+![Menu de navegação Arquitetura](../assets/img/pt/109_navegacao_arquitetura.png)
+
+**Percurso do cliente** abre uma página em construção. **Fluxo de dados** também continua em desenvolvimento. What-if Analysis aparece apenas quando a extensão está instalada e disponível para a sua função. Os menus e respetivos conteúdos dependem das suas permissões e dos módulos ativados; um grupo vazio é ocultado.
+
+No computador, abra um menu e os seus submenus para aceder a uma página. Em ecrãs menores, use o painel de navegação e expanda os mesmos grupos. **Tarefas** continua a ser uma entrada de serviço; **Admin**, definições da conta, pesquisa e notificações mantêm as suas posições. Em **Governação**, **Arquitetura empresarial** abre a secção existente de governação com princípios e decisões; Risco e Conformidade abrem diretamente as respetivas secções.
+
 ## Alterando o Idioma
 
 A plataforma suporta oito idiomas. Para alterar o idioma:

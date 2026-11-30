@@ -4,6 +4,8 @@ Turbo EA inclut un puissant module de **rapports visuels** permettant d'analyser
 
 ![Menu des rapports disponibles](../assets/img/fr/09_menu_rapports.png)
 
+Ouvrez **Rapports → Coûts et licences** pour accéder à **Coût de réalisation**, **Coût de fonctionnement**, **Licences** et **Fin de vie**. Les autres rapports restent directement sous **Rapports** ; chaque entrée dépend de vos permissions et des modules activés.
+
 ## Rapport Portefeuille
 
 ![Rapport Portefeuille](../assets/img/fr/10_rapport_portfolio.png)
@@ -288,7 +290,7 @@ Le bouton plein écran du treemap et du Sankey fait occuper tout l'écran au gra
 
 ![Rapport Licences](../assets/img/en/103_report_licensing.png)
 
-Le **Rapport Licences** (**Rapports → Licences**) compare, pour chaque Application ou Composant IT, les licences sous contrat à celles réellement utilisées, et signale un dépassement. Il nécessite la permission `licenses.view`. Les données sont saisies dans la [section Licences](card-details.md#section-licences-application-et-composant-it) de chaque fiche ou importées depuis Excel.
+Le **Rapport Licences** (**Rapports → Coûts et licences → Licences**) compare, pour chaque Application ou Composant IT, les licences sous contrat à celles réellement utilisées, et signale un dépassement. Il nécessite la permission `licenses.view`. Les données sont saisies dans la [section Licences](card-details.md#section-licences-application-et-composant-it) de chaque fiche ou importées depuis Excel.
 
 La barre d'outils choisit le **type de fiche** (Application, Composant IT ou les deux, comme dans Coûts courants), l'**indicateur**, le **type de licence**, le **regroupement** et le périmètre des fiches. Le sélecteur **Indicateur** propose **Tous les indicateurs** et une entrée par indicateur. Le sélecteur **Type de licence** suit l'indicateur : sous un indicateur, il liste les types de cet indicateur ; sous **Tous les indicateurs**, il liste tous les types sous la forme **Indicateur : Type**. Chaque paire est nommée *Indicateur : Type* dans le rapport. L'**exercice** se choisit avec la même ligne verte **Time Travel** que dans Coûts courants, sans l'année Forecast. Quatre vignettes en haut comptent les fiches **Conforme**, **Proche du seuil**, **Surlicencié** ou **Aucune donnée réelle** pour l'exercice sélectionné. Cliquez sur une vignette pour ne garder que les fiches ayant ce statut (les autres vignettes s'atténuent) ; cliquez de nouveau pour annuler.
 

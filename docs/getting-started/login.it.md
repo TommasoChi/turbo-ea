@@ -37,6 +37,28 @@ Se la vostra organizzazione ha configurato SSO, un pulsante **Accedi con [Provid
 
 Se è la prima volta che accedete alla piattaforma, potete registrarvi cliccando su "Registrati". Gli amministratori possono anche invitare utenti dal pannello di amministrazione (vedi [Utenti e ruoli](../admin/users.md)).
 
+## Orientarsi nella navigazione
+
+Dopo l'accesso, la navigazione principale segue questo ordine:
+
+| Menu | Contenuto |
+|---|---|
+| **Dashboard** | La dashboard e lo spazio di lavoro |
+| **Inventario** | Le schede del metamodello |
+| **Report** | I report esistenti, con **Costi e licenze** che raggruppa **Costi di realizzazione**, **Costi correnti**, **Licenze** e **Fine vita** |
+| **Architettura → Business** | **Catena del valore**, **Percorso del cliente**, **Gestione dei processi aziendali** e **Diagramma di Business** |
+| **Architettura → Applicazioni** | **Data Modeller**, **Flusso dati**, le estensioni applicative installate come **What-if Analysis** e **Diagramma applicativo** |
+| **Architettura → Tecnologia** | **Diagramma tecnologico** |
+| **Architettura → Diagrammi** | La galleria generale dei diagrammi |
+| **Gestione progetti → Elenco progetti** | Lo spazio di lavoro Project Master List esistente |
+| **Governance** | **Architettura aziendale**, **Rischio** e **Conformità**, oltre alle estensioni di governance installate |
+
+![Menu di navigazione Architettura](../assets/img/it/109_navigazione_architettura.png)
+
+**Percorso del cliente** apre una pagina **In costruzione**. Anche **Flusso dati** resta una pagina per una funzionalità in corso di sviluppo. What-if Analysis compare solo se la relativa estensione è installata e disponibile per il vostro ruolo. I menu e i loro contenuti dipendono dai permessi e dai moduli abilitati; un gruppo vuoto viene nascosto.
+
+Su desktop, aprite un menu e i suoi sottomenu per raggiungere una pagina. Sugli schermi più piccoli, usate il pannello di navigazione ed espandete gli stessi gruppi. **Attività** resta una voce di servizio; **Amministrazione**, le impostazioni dell'account, la ricerca e le notifiche mantengono la loro posizione. Sotto **Governance**, **Architettura aziendale** apre la sezione Governance esistente con principi e decisioni; Rischio e Conformità aprono direttamente le rispettive sezioni.
+
 ## Cambio della lingua
 
 La piattaforma supporta otto lingue. Per cambiare la lingua:

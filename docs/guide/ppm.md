@@ -1,6 +1,6 @@
 # Project Master List (PML)
 
-Open **Project Master List** from the main navigation to track Initiative cards, budgets, risks, tasks and timelines. The module combines status reports, financial tracking and Gantt views.
+Open **Project Management → Project List** from the main navigation to track Initiative cards, budgets, risks, tasks and timelines. This opens the existing Project Master List workspace, combining status reports, financial tracking and Gantt views.
 
 The home page has two tabs: **Build cost**, the first and the one it opens on, and **Portfolio**, the board of initiatives. A link to `/ppm` with no tab, or with a tab it does not know, opens Build cost; the Portfolio board is at `/ppm?tab=portfolio`.
 

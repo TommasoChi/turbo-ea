@@ -19,9 +19,12 @@ Le registre met en œuvre le processus de gestion des risques d'architecture de 
 
 ## Créer un risque
 
-Trois chemins mènent à la même boîte de dialogue **Créer un risque** — chaque variante pré-remplit des champs différents afin que vous puissiez modifier puis valider :
+Les deux chemins ouvrent la boîte de dialogue de création de risque — chaque variante préremplit des champs différents afin que vous puissiez les modifier puis valider :
 
-Les trois variantes incluent les champs **Propriétaire**, **Catégorie** et **Date cible de résolution** pour attribuer la responsabilité dès la création — sans avoir à rouvrir le risque.
+1. **Manuel** — Gouvernance → Risque → **Créer**. Formulaire vierge.
+2. **Depuis un constat de conformité** — Gouvernance → Conformité → **Créer un risque** sur un constat non conforme. La catégorie `compliance`, la probabilité et l’impact selon la gravité et le statut du règlement, ainsi que la description selon l’exigence et l’écart, sont préremplis.
+
+Les deux variantes incluent les champs **Propriétaire**, **Catégorie** et **Date cible de résolution** pour attribuer la responsabilité dès la création — sans avoir à rouvrir le risque.
 
 La promotion est **idempotente** — une fois qu'un constat a été promu, son bouton bascule en **Ouvrir le risque R-000123** et navigue directement vers la page de détail du risque.
 

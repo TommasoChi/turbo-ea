@@ -148,7 +148,7 @@ kernerapport og kan derfor gå direkte i materialet til styregruppen.
 ## I beslutningstabellerne
 
 Fire kolonner føjes til den fælles beslutningstabel, både under **EA-leverance →
-Beslutninger** og **GRC → Governance → Beslutninger**:
+Beslutninger** og **Governance → Virksomhedsarkitektur → Beslutninger**:
 
 | Kolonne | Viser |
 |---|---|

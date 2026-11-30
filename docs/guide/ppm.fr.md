@@ -1,6 +1,6 @@
 # Liste principale des projets (PML)
 
-Ouvrez la **Liste principale des projets** dans le menu principal pour suivre les fiches Initiative, les budgets, les risques, les tâches et les échéances. Le module réunit les rapports de statut, le suivi financier et les vues Gantt.
+Ouvrez **Gestion de projet → Liste des projets** dans le menu principal pour suivre les fiches Initiative, les budgets, les risques, les tâches et les échéances. Cela ouvre l'espace de travail Project Master List existant, qui réunit rapports de statut, suivi financier et vues Gantt.
 
 La page d'accueil compte deux onglets : **Coût de réalisation**, le premier et celui sur lequel elle s'ouvre, et **Portefeuille**, le tableau des initiatives. Un lien vers `/ppm` sans onglet, ou avec un onglet inconnu, ouvre Coût de réalisation ; le tableau Portefeuille se trouve à `/ppm?tab=portfolio`.
 

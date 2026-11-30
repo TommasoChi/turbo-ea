@@ -1,6 +1,6 @@
 # GRC
 
-O módulo **GRC** reúne Governança, Risco e Conformidade num único espaço de trabalho em `/grc`. Consolida tarefas que antes viviam entre Entrega EA e TurboLens, para que arquitetas, proprietários de risco e revisores de conformidade trabalhem sobre um terreno comum.
+O módulo **GRC** reúne Governança, Risco e Conformidade num único espaço de trabalho em `/grc`. Abra **Governação → Arquitetura empresarial** para a secção de governação, ou **Governação → Risco** e **Governação → Conformidade** para abrir as respetivas secções. Consolida tarefas que antes viviam entre Entrega EA e TurboLens, para que arquitetas, proprietários de risco e revisores de conformidade trabalhem sobre um terreno comum.
 
 !!! note
     O módulo GRC pode ser habilitado ou desabilitado por um administrador em [Configurações](../admin/settings.md). Quando desabilitado, a navegação e os recursos do GRC ficam ocultos.
@@ -108,7 +108,7 @@ A pré-visualização mostra quantas linhas serão criadas, ignoradas e quantas 
 
 Os ADR podem ser criados a partir de três locais — todos abrem o mesmo editor e alimentam o mesmo registro:
 
-1. **GRC → Governança → Decisões**: clique em **+ Novo ADR**, preencha o título e opcionalmente vincule cards (incluindo iniciativas).
+1. **Governação → Arquitetura empresarial → Decisões**: clique em **+ Novo ADR**, preencha o título e opcionalmente vincule cards (incluindo iniciativas).
 2. **Espaço de trabalho de Entregas de EA**: selecione uma iniciativa, clique em **+ Novo artefato ▾** no cabeçalho da página (ou **+ Adicionar** na secção *Decisões de Arquitetura*) e escolha **Nova Decisão de Arquitetura** — a iniciativa fica pré-vinculada.
 3. **Card → aba Recursos**: clique em **Criar ADR** — o card atual fica pré-vinculado.
 

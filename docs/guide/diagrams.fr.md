@@ -4,6 +4,8 @@ Le module **Diagrammes** vous permet de créer des **diagrammes d'architecture v
 
 ![Galerie de diagrammes](../assets/img/fr/16_diagrammes.png)
 
+Ouvrez la galerie générale depuis **Architecture → Diagrammes**. Les entrées par couche sont **Architecture → Métier → Diagramme métier**, **Architecture → Applications → Diagramme applicatif** et **Architecture → Technologie → Diagramme technologique**.
+
 ## Galerie de diagrammes
 
 La galerie présente chaque diagramme sous forme de fiche compacte avec une miniature, un nom, un auteur et le nombre de fiches référencées. **Créez**, **Ouvrez**, **Modifiez les détails**, organisez ou **Supprimez** n'importe quel diagramme. Supprimer un diagramme le retire aussi de toutes les décisions auxquelles il était joint (voir [Lier des diagrammes à des décisions](#linking-diagrams-to-decisions)).
@@ -161,7 +163,7 @@ Un diagramme peut aussi être joint à une décision d'architecture, depuis la s
 
 ## Data Modeller
 
-Dans **Application & Data Architecture**, ouvrez **Data Modeller**. La première ligne contient la couleur, le contenu des fiches et la synchronisation. La barre suivante regroupe les outils de dessin, les panneaux, le zoom, les filtres et l’export SVG. Le diagramme affiche le dernier dessin partagé. Lancez la synchronisation pour consulter les modifications de l’inventaire.
+Dans **Architecture → Applications**, ouvrez **Data Modeller**. La première ligne contient la couleur, le contenu des fiches et la synchronisation. La barre suivante regroupe les outils de dessin, les panneaux, le zoom, les filtres et l’export SVG. Le diagramme affiche le dernier dessin partagé. Lancez la synchronisation pour consulter les modifications de l’inventaire.
 
 ![Diagramme des relations entre objets métier avec l’application de référence et la fiche de l’objet métier sélectionné](../assets/img/fr/105_relations_objets_metier.png)
 

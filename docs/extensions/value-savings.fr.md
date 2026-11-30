@@ -161,7 +161,7 @@ comité de pilotage.
 ## Dans les tableaux de décisions
 
 Quatre colonnes sont ajoutées au tableau de décisions partagé, aussi bien dans
-**EA Delivery → Décisions** que dans **GRC → Gouvernance → Décisions** :
+**EA Delivery → Décisions** que dans **Gouvernance → Architecture d’entreprise → Décisions** :
 
 | Colonne | Contenu |
 |---|---|

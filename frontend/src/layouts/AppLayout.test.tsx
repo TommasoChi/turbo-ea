@@ -149,35 +149,41 @@ function renderLayout(
   );
 }
 
+async function openArchitecture(user: ReturnType<typeof userEvent.setup>, branch: string) {
+  await user.click(screen.getByRole("button", { name: "Architecture" }));
+  await user.click(await screen.findByRole("menuitem", { name: new RegExp(branch) }));
+}
+
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
 
 describe("NAV_ITEM_DEFS — Business/Application/Technology Architecture rework", () => {
-  it("renames strategy_process to Business Architecture with Business Diagram as its third child", () => {
-    const item = NAV_ITEM_DEFS.find((i) => i.labelKey === "strategy_process");
+  it("keeps strategy_process as the nested Business host with Customer Journey", () => {
+    const item = NAV_ITEM_DEFS.find((i) => i.labelKey === "architecture")?.children?.find((i) => i.labelKey === "strategy_process");
     expect(item).toBeDefined();
     expect(item?.children?.map((c) => c.labelKey)).toEqual([
       "valueChain",
+      "customerJourney",
       "bpm",
       "businessDiagram",
     ]);
   });
 
   it("gives app_data its Application & Data Architecture static children", () => {
-    const item = NAV_ITEM_DEFS.find((i) => i.labelKey === "app_data");
+    const item = NAV_ITEM_DEFS.find((i) => i.labelKey === "architecture")?.children?.find((i) => i.labelKey === "app_data");
     expect(item).toBeDefined();
-    expect(item?.children?.map((c) => c.labelKey)).toEqual(["dataFlow", "applicationDiagram", "boRelationship"]);
+    expect(item?.children?.map((c) => c.labelKey)).toEqual(["boRelationship", "dataFlow", "applicationDiagram"]);
   });
 
-  it("adds a new top-level Technology Architecture item with a Technology Diagram child", () => {
-    const item = NAV_ITEM_DEFS.find((i) => i.labelKey === "technologyArchitecture");
+  it("keeps Technology under Architecture with its Diagram child", () => {
+    const item = NAV_ITEM_DEFS.find((i) => i.labelKey === "architecture")?.children?.find((i) => i.labelKey === "technologyArchitecture");
     expect(item).toBeDefined();
     expect(item?.children?.map((c) => c.labelKey)).toEqual(["technologyDiagram"]);
   });
 
-  it("does not touch the existing top-level diagrams item", () => {
-    const item = NAV_ITEM_DEFS.find((i) => i.labelKey === "diagrams");
+  it("keeps the Diagrams destination under Architecture", () => {
+    const item = NAV_ITEM_DEFS.find((i) => i.labelKey === "architecture")?.children?.find((i) => i.labelKey === "diagrams");
     expect(item).toEqual({ labelKey: "diagrams", icon: "schema", path: "/diagrams" });
   });
 });
@@ -203,8 +209,8 @@ describe("AppLayout", () => {
     expect(screen.getByRole("link", { name: /dashboard/i })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /inventory/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /reports/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /business architecture/i })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /diagrams/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Architecture$/i })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /diagrams/i })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /todos/i })).toBeInTheDocument();
   });
 
@@ -212,14 +218,14 @@ describe("AppLayout", () => {
     const user = userEvent.setup();
     renderLayout();
 
-    expect(screen.queryByRole("link", { name: /^bpm$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Business Process Management/i })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /business architecture/i }));
-    const item = await screen.findByRole("menuitem", { name: /bpm/i });
+    await openArchitecture(user, "Business");
+    const item = await screen.findByRole("menuitem", { name: /Business Process Management/i });
     expect(item).toHaveAttribute("href", "/bpm");
   });
 
-  it("keeps Business Architecture open for its Business Diagram entry when BPM and Value Chain are both disabled", () => {
+  it("keeps Business reachable for its Diagram when BPM and Value Chain are both disabled", async () => {
     // Business Diagram (archimatediagrams.business.manage) is a static child independent of the
     // bpm/valueChain module flags, so the admin user (who holds every
     // permission) still sees the group even with both modules off.
@@ -227,13 +233,13 @@ describe("AppLayout", () => {
     bpmOffFoldsIntoValueChain();
     renderLayout();
 
-    expect(screen.getByRole("button", { name: /business architecture/i })).toBeInTheDocument();
+    await openArchitecture(userEvent.setup(), "Business");
+    expect(screen.getByRole("menuitem", { name: /Business Diagram/ })).toHaveAttribute("href", "/business-architecture/diagram");
   });
 
   describe("Value Chain nav entry", () => {
     const withPerms = (permissions: Record<string, boolean>) => ({ ...viewerUser, permissions });
-    const openOrgProcess = async (u: ReturnType<typeof userEvent.setup>) =>
-      u.click(screen.getByRole("button", { name: /business architecture/i }));
+    const openOrgProcess = (u: ReturnType<typeof userEvent.setup>) => openArchitecture(u, "Business");
 
     it("lists Value Chain (with BPM) for a user holding both permissions", async () => {
       const user = userEvent.setup();
@@ -244,7 +250,7 @@ describe("AppLayout", () => {
         "href",
         "/value-chain",
       );
-      expect(screen.getByRole("menuitem", { name: /bpm/i })).toBeInTheDocument();
+      expect(screen.getByRole("menuitem", { name: /Business Process Management/i })).toBeInTheDocument();
     });
 
     it("keeps BPM but drops Value Chain when only the Value Chain module is off", async () => {
@@ -258,7 +264,7 @@ describe("AppLayout", () => {
       renderLayout(withPerms({ "bpm.view": true, "bpm.value_chain": true }));
 
       await openOrgProcess(user);
-      expect(await screen.findByRole("menuitem", { name: /bpm/i })).toBeInTheDocument();
+      expect(await screen.findByRole("menuitem", { name: /Business Process Management/i })).toBeInTheDocument();
       expect(screen.queryByRole("menuitem", { name: /value chain/i })).not.toBeInTheDocument();
     });
 
@@ -267,7 +273,7 @@ describe("AppLayout", () => {
       bpmOffFoldsIntoValueChain();
       renderLayout(withPerms({ "bpm.value_chain": true }));
 
-      expect(screen.queryByRole("button", { name: /business architecture/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^Architecture$/i })).not.toBeInTheDocument();
     });
 
     it("shows BPM only to a user with bpm.view but not bpm.value_chain", async () => {
@@ -275,7 +281,7 @@ describe("AppLayout", () => {
       renderLayout(withPerms({ "bpm.view": true }));
 
       await openOrgProcess(user);
-      expect(await screen.findByRole("menuitem", { name: /bpm/i })).toBeInTheDocument();
+      expect(await screen.findByRole("menuitem", { name: /Business Process Management/i })).toBeInTheDocument();
       expect(screen.queryByRole("menuitem", { name: /value chain/i })).not.toBeInTheDocument();
     });
   });
@@ -429,7 +435,7 @@ describe("AppLayout — extension nav placement", () => {
       screen.queryByRole("link", { name: /Organization Explorer/i }),
     ).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /business architecture/i }));
+    await openArchitecture(user, "Business");
     const item = await screen.findByRole("menuitem", { name: /Organization Explorer/i });
     expect(item).toHaveAttribute("href", "/ext/organization/explorer");
   });
@@ -454,7 +460,7 @@ describe("AppLayout — extension nav placement", () => {
 
     expect(screen.queryByRole("link", { name: /What-If Analysis/i })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /application & data architecture/i }));
+    await openArchitecture(user, "Application");
     const item = await screen.findByRole("menuitem", { name: /What-If Analysis/i });
     expect(item).toHaveAttribute("href", "/ext/product-technology-what-if/analysis");
   });
@@ -462,19 +468,16 @@ describe("AppLayout — extension nav placement", () => {
   it.each([true, false])("shows Data Modeller only with view permission: %s", async (allowed) => {
     const user = userEvent.setup();
     renderLayout({ ...viewerUser, permissions: { ...viewerUser.permissions, "boRelationship.view": allowed } });
-    await user.click(screen.getByRole("button", { name: /application & data architecture/i }));
+    await openArchitecture(user, "Application");
     const item = screen.queryByRole("menuitem", { name: /Data Modeller/i });
     if (allowed) expect(item).toHaveAttribute("href", "/application-architecture/bo-relationship");
     else expect(item).not.toBeInTheDocument();
   });
 
-  it("keeps the static Application & Data Architecture children even when no extension targets the group", () => {
+  it("keeps Application's static children when no extension targets the group", async () => {
     renderLayout();
-    // No longer hidden: dataFlow/applicationDiagram are static children now
-    // (see navItems.ts), independent of extensions.
-    expect(
-      screen.getByRole("button", { name: /application & data architecture/i }),
-    ).toBeInTheDocument();
+    await openArchitecture(userEvent.setup(), "Application");
+    expect(screen.getByRole("menuitem", { name: /Data Flow/ })).toHaveAttribute("href", "/application-architecture/data-flow");
   });
 
 
@@ -550,11 +553,11 @@ describe("AppLayout — extension nav placement", () => {
 
     expect(screen.queryByRole("link", { name: /Gov Register/i })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: /IT Governance/i }));
+    await user.click(screen.getByRole("button", { name: /^Governance$/i }));
     const item = await screen.findByRole("menuitem", { name: /Gov Register/i });
     expect(item).toHaveAttribute("href", "/ext/gov-ext/register");
     // GRC is a page, not just a menu — becoming a dropdown must not lose it.
-    expect(screen.getByRole("menuitem", { name: /IT Governance/i })).toHaveAttribute("href", "/grc");
+    expect(screen.getByRole("menuitem", { name: /Enterprise Architecture/i })).toHaveAttribute("href", "/grc?tab=governance");
   });
 
   it("opens each group's own children — not the first group's", async () => {
@@ -585,7 +588,7 @@ describe("AppLayout — extension nav placement", () => {
     const user = userEvent.setup();
     renderLayout();
 
-    await user.click(screen.getByRole("button", { name: /IT Governance/i }));
+    await user.click(screen.getByRole("button", { name: /^Governance$/i }));
     expect(await screen.findByRole("menuitem", { name: /Grouped Register/i })).toBeInTheDocument();
     expect(screen.queryByRole("menuitem", { name: /Grouped Report/i })).not.toBeInTheDocument();
   });
@@ -641,7 +644,7 @@ describe("AppLayout — extension nav placement", () => {
     // GRC is enabled, but this role cannot open it.
     renderLayout(viewerUser);
 
-    expect(screen.queryByRole("button", { name: /^IT Governance$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Governance$/i })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Gov Register/i })).toHaveAttribute(
       "href",
       "/ext/gov-ext/register",

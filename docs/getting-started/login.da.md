@@ -37,6 +37,28 @@ Hvis din organisation har konfigureret SSO, vises en **Log på med [udbyder]**-k
 
 Hvis det er første gang, du tilgår platformen, kan du registrere dig ved at klikke på "Tilmeld dig". Administratorer kan også invitere brugere fra administrationspanelet (se [Brugere og roller](../admin/users.md)).
 
+## Find rundt
+
+Efter login følger hovednavigationen denne rækkefølge:
+
+| Menu | Indhold |
+|---|---|
+| **Dashboard** | Dit dashboard og arbejdsområde |
+| **Lager** | Kort på tværs af metamodelen |
+| **Rapporter** | Rapporter, hvor **Omkostninger og licenser** samler **Udviklingsomkostninger**, **Driftsomkostninger**, **Licensering** og **Udløb** |
+| **Arkitektur → Forretning** | **Værdikæde**, **Kunderejse**, **Forretningsprocesstyring** og **Forretningsdiagram** |
+| **Arkitektur → Applikationer** | **Data Modeller**, **Dataflow**, installerede applikationsudvidelser som **What-if Analysis** og **Applikationsdiagram** |
+| **Arkitektur → Teknologi** | **Teknologidiagram** |
+| **Arkitektur → Diagrammer** | Det generelle diagramgalleri |
+| **Projektstyring → Projektliste** | Det eksisterende Project Master List-arbejdsområde |
+| **Governance** | **Virksomhedsarkitektur**, **Risiko** og **Compliance** samt installerede governance-udvidelser |
+
+![Navigationsmenuen Arkitektur](../assets/img/da/109_navigation_architecture.png)
+
+**Kunderejse** åbner en side under opbygning. **Dataflow** er også stadig under udvikling. What-if Analysis vises kun, når udvidelsen er installeret og tilgængelig for din rolle. Menuer og indhold følger dine tilladelser og aktiverede moduler; tomme grupper skjules.
+
+På en computer åbner du en menu og dens undermenuer for at nå en side. På mindre skærme bruger du navigationspanelet og udvider de samme grupper. **Opgaver** forbliver et servicepunkt, og **Administration**, kontoindstillinger, søgning og notifikationer beholder deres placering. Under **Governance** åbner **Virksomhedsarkitektur** den eksisterende Governance-sektion med principper og beslutninger; Risiko og Compliance åbner deres respektive sektioner direkte.
+
 ## Skift sprog
 
 Platformen understøtter ni sprog. For at skifte sprog:

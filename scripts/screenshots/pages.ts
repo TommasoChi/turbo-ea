@@ -273,6 +273,11 @@ const TAB_TYPE_PERMISSIONS = tabSelector(
 const NAV_REPORTS = i18nLabels("nav:reports")
   .map((l) => `.MuiToolbar-root button:has-text("${hasTextArg(l)}")`)
   .join(", ");
+const NAV_ARCHITECTURE = i18nLabels("nav:architecture")
+  .map((l) => `.MuiToolbar-root button:has-text("${hasTextArg(l)}")`)
+  .join(", ");
+const MENU_BUSINESS = menuItemSelector(...i18nLabels("nav:strategy_process"));
+const MENU_COST_LICENSING = menuItemSelector(...i18nLabels("nav:reports.costLicensing"));
 
 /** DrawIO has booted inside the editor's iframe and drawn its canvas. */
 const DRAWIO_READY = "iframe >> internal:control=enter-frame >> .geDiagramContainer";
@@ -553,6 +558,8 @@ export const DOC_PAGES: PageDef[] = [
       { type: "wait", ms: 600 },
       // Click the Reports dropdown button in the nav bar to show the menu
       { type: "click", selector: NAV_REPORTS },
+      { type: "waitFor", selector: MENU_COST_LICENSING },
+      { type: "click", selector: MENU_COST_LICENSING },
       { type: "wait", ms: 400 },
     ],
     filenames: {
@@ -564,6 +571,27 @@ export const DOC_PAGES: PageDef[] = [
       pt: "09_menu_relatorios",
       zh: "09_reports_menu",
       ru: "09_menu_otchety",
+    },
+  },
+  {
+    id: "109_navigation_architecture",
+    route: "/",
+    waitFor: ".MuiToolbar-root",
+    actions: [
+      { type: "click", selector: NAV_ARCHITECTURE },
+      { type: "waitFor", selector: MENU_BUSINESS },
+      { type: "click", selector: MENU_BUSINESS },
+      { type: "wait", ms: 400 },
+    ],
+    filenames: {
+      en: "109_navigation_architecture",
+      de: "109_navigation_architektur",
+      fr: "109_navigation_architecture",
+      es: "109_navegacion_arquitectura",
+      it: "109_navigazione_architettura",
+      pt: "109_navegacao_arquitetura",
+      zh: "109_jiegou_daohang",
+      ru: "109_navigatsiya_arkhitektura",
     },
   },
   {

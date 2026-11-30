@@ -1,6 +1,6 @@
 # Lista principal de projetos (PML)
 
-Abra a **Lista principal de projetos** na navegação principal para acompanhar iniciativas, orçamentos, riscos, tarefas e prazos. O módulo reúne relatórios de estado, acompanhamento financeiro e vistas Gantt.
+Abra **Gestão de projetos → Lista de projetos** na navegação principal para acompanhar fichas de iniciativas, orçamentos, riscos, tarefas e prazos. Abre-se o espaço existente da Lista principal de projetos, com relatórios de estado, acompanhamento financeiro e vistas Gantt.
 
 A página inicial tem dois separadores: **Custo de implementação**, o primeiro e aquele em que abre, e **Portfólio**, o painel das iniciativas. Uma ligação para `/ppm` sem separador, ou com um separador desconhecido, abre o Custo de implementação; o painel Portfólio está em `/ppm?tab=portfolio`.
 

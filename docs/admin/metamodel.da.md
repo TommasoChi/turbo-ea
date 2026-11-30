@@ -414,7 +414,7 @@ Fanebladet **Metamodel-graf** viser et visuelt SVG-diagram over alle korttyper o
 
 ## Compliance-reguleringer
 
-Fanebladet **Compliance-reguleringer** administrerer de regulatoriske rammer, som [GRC → Compliance-scanneren](../guide/grc.md#compliance) kører imod. Seks rammer leveres aktiveret som standard:
+Fanebladet **Compliance-reguleringer** administrerer de regulatoriske rammer, som [Governance → Compliance-scanneren](../guide/grc.md#compliance) kører imod. Seks rammer leveres aktiveret som standard:
 
 | Regulering | Omfang |
 |------------|-------|

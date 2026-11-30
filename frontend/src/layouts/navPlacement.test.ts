@@ -6,12 +6,80 @@
  * happens when the named anchor is not there.
  */
 import { describe, expect, it } from "vitest";
-import { NAV_ANCHORS, resolveNavPlacement } from "./navItems";
+import { NAV_ANCHORS, NAV_ITEM_DEFS, resolveNavPlacement } from "./navItems";
+
+type NavigationNode = { labelKey: string; path?: string; children?: NavigationNode[] };
+
+function hierarchy(nodes: readonly NavigationNode[]): unknown[] {
+  return nodes.map(({ labelKey, path, children }) =>
+    children?.length ? [labelKey, hierarchy(children)] : [labelKey, path],
+  );
+}
+
+describe("navigation hierarchy definitions", () => {
+  it("keeps the approved top-level groups and every core leaf in the exact order", () => {
+    expect(hierarchy(NAV_ITEM_DEFS)).toEqual([
+      ["dashboard", "/"],
+      ["inventory", "/inventory"],
+      ["reports", [
+        ["reports.portfolio", "/reports/portfolio"],
+        ["reports.flexiblePortfolio", "/reports/flexible-portfolio"],
+        ["reports.capabilityMap", "/reports/capability-map"],
+        ["reports.lifecycle", "/reports/lifecycle"],
+        ["reports.dependencies", "/reports/dependencies"],
+        ["reports.costLicensing", [
+          ["reports.buildCost", "/reports/build-cost"],
+          ["reports.cost", "/reports/cost"],
+          ["reports.licensing", "/reports/licensing"],
+          ["reports.endOfLife", "/reports/eol"],
+        ]],
+        ["reports.matrix", "/reports/matrix"],
+        ["reports.dataQuality", "/reports/data-quality"],
+        ["reports.saved", "/reports/saved"],
+      ]],
+      ["architecture", [
+        ["strategy_process", [
+          ["valueChain", "/value-chain"],
+          ["customerJourney", "/business-architecture/customer-journey"],
+          ["bpm", "/bpm"],
+          ["businessDiagram", "/business-architecture/diagram"],
+        ]],
+        ["app_data", [
+          ["boRelationship", "/application-architecture/bo-relationship"],
+          ["dataFlow", "/application-architecture/data-flow"],
+          ["applicationDiagram", "/application-architecture/diagram"],
+        ]],
+        ["technologyArchitecture", [["technologyDiagram", "/technology-architecture/diagram"]]],
+        ["diagrams", "/diagrams"],
+      ]],
+      ["ppm", [["projectList", "/ppm"]]],
+      ["grc", [
+        ["enterpriseArchitecture", "/grc?tab=governance"],
+        ["risk", "/grc?tab=risk"],
+        ["compliance", "/grc?tab=compliance"],
+      ]],
+      ["todos", "/todos"],
+    ]);
+  });
+
+  it("retains every legacy extension placement anchor alongside the new Architecture host", () => {
+    expect(NAV_ANCHORS).toEqual(expect.arrayContaining([
+      "architecture", "strategy_process", "app_data", "technologyArchitecture", "diagrams", "ppm", "grc",
+    ]));
+  });
+});
 
 // The bar as it stands with every module on.
 const FULL = ["dashboard", "inventory", "reports", "bpm", "ppm", "diagrams", "grc", "todos"];
 
 describe("resolveNavPlacement", () => {
+  it("does not accept private navigation IDs as public placement anchors", () => {
+    const order = ["core:dashboard", "core:architecture", "core:todos"];
+    const visibleHosts = { diagrams: "core:architecture" };
+    expect(resolveNavPlacement(order, "before:diagrams", visibleHosts)).toBe(1);
+    expect(resolveNavPlacement(order, "before:core:architecture", visibleHosts)).toBe(order.length);
+  });
+
   it("defaults to the end, which is what every extension had before this existed", () => {
     expect(resolveNavPlacement(FULL, undefined)).toBe(FULL.length);
     expect(resolveNavPlacement(FULL, null)).toBe(FULL.length);

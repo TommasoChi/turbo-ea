@@ -21,6 +21,15 @@ import {
  */
 const ROUTE_PATH = /<Route\s[^>]*?\bpath="([^"]+)"/g;
 
+type NavigationNode = { path?: string; children?: readonly NavigationNode[] };
+
+function navigationPaths(nodes: readonly NavigationNode[]): string[] {
+  return nodes.flatMap((node) => [
+    ...(node.path ? [new URL(node.path, "https://turboea.local").pathname] : []),
+    ...navigationPaths(node.children ?? []),
+  ]);
+}
+
 /**
  * Mirrors the app-level keys in `backend/app/core/permissions.py`. Hand-kept,
  * exactly like the pinned locale list in `i18n.test.ts` — a typo in the table
@@ -116,6 +125,13 @@ const KNOWN_PERMISSIONS = new Set([
 ]);
 
 describe("permissionForPath", () => {
+  it("navigation hierarchy gates Customer Journey with bpm.view", () => {
+    const route = "/business-architecture/customer-journey";
+    expect(permissionForPath(route)).toBe("bpm.view");
+    expect(canAccessPath({}, route)).toBe(false);
+    expect(canAccessPath({ "diagrams.view": true }, route)).toBe(false);
+    expect(canAccessPath({ "bpm.view": true }, route)).toBe(true);
+  });
   it("is undefined for a path the table does not gate", () => {
     expect(permissionForPath("/todos")).toBeUndefined();
     expect(permissionForPath("/no/such/page")).toBeUndefined();
@@ -325,10 +341,7 @@ describe("parity", () => {
   });
 
   it("resolves a permission for every nav item that points at a route", () => {
-    const withPath = [...NAV_ITEM_DEFS, ...ADMIN_ITEM_DEFS].flatMap((def) => [
-      ...(def.path ? [def.path] : []),
-      ...(def.children ?? []).map((c) => c.path),
-    ]);
+    const withPath = navigationPaths([...NAV_ITEM_DEFS, ...ADMIN_ITEM_DEFS]);
     const ungated = new Set(INTENTIONALLY_UNGATED);
     for (const p of withPath) {
       if (ungated.has(p)) continue;
@@ -337,6 +350,21 @@ describe("parity", () => {
         `nav item ${p} has no entry in ROUTE_PERMISSIONS`,
       ).toBeDefined();
     }
+  });
+
+  it("navigation hierarchy includes every nested core leaf in the recursive permission scan", () => {
+    const scanned = navigationPaths(NAV_ITEM_DEFS);
+    for (const route of [
+      "/reports/build-cost", "/reports/cost", "/reports/licensing", "/reports/eol",
+      "/value-chain", "/business-architecture/customer-journey", "/bpm",
+      "/business-architecture/diagram", "/application-architecture/bo-relationship",
+      "/application-architecture/data-flow", "/application-architecture/diagram",
+      "/technology-architecture/diagram", "/diagrams", "/ppm", "/grc",
+    ]) {
+      expect(scanned, `recursive scan omitted ${route}`).toContain(route);
+      expect(permissionForPath(route), `missing permission for ${route}`).toBeDefined();
+    }
+    expect(scanned.filter((route) => route === "/grc")).toHaveLength(3);
   });
 
   it("only names permissions the backend actually defines", () => {

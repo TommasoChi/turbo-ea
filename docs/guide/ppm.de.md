@@ -1,6 +1,6 @@
 # Projektstammliste (PML)
 
-Öffnen Sie die **Projektstammliste** in der Hauptnavigation, um Initiativen, Budgets, Risiken, Aufgaben und Termine zu verfolgen. Das Modul bündelt Statusberichte, Finanzdaten und Gantt-Ansichten.
+Öffnen Sie **Projektmanagement → Projektliste** in der Hauptnavigation, um Initiativkarten, Budgets, Risiken, Aufgaben und Termine zu verfolgen. Dies öffnet den bestehenden Arbeitsbereich Projektstammliste mit Statusberichten, Finanzverfolgung und Gantt-Ansichten.
 
 Die Startseite hat zwei Reiter: **Umsetzungskosten**, der erste und der Reiter, auf dem sie sich öffnet, sowie **Portfolio**, das Board der Initiativen. Ein Link auf `/ppm` ohne Reiter oder mit einem unbekannten Reiter öffnet Umsetzungskosten; das Portfolio-Board finden Sie unter `/ppm?tab=portfolio`.
 

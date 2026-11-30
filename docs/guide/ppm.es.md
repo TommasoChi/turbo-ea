@@ -1,6 +1,6 @@
 # Lista maestra de proyectos (PML)
 
-Abra **Lista maestra de proyectos** en la navegación principal para seguir las iniciativas, los presupuestos, los riesgos, las tareas y los plazos. El módulo reúne informes de estado, datos financieros y vistas de Gantt.
+Abra **Gestión de proyectos → Lista de proyectos** en la navegación principal para seguir las fichas de Iniciativa, los presupuestos, los riesgos, las tareas y los plazos. Esto abre el espacio de trabajo Project Master List existente, que reúne informes de estado, seguimiento financiero y vistas de Gantt.
 
 La página de inicio tiene dos pestañas: **Coste de ejecución**, la primera y la que se abre por defecto, y **Portafolio**, el tablero de iniciativas. Un enlace a `/ppm` sin pestaña, o con una pestaña que no reconoce, abre Coste de ejecución; el tablero Portafolio está en `/ppm?tab=portfolio`.
 

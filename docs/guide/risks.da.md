@@ -19,10 +19,10 @@ Registret implementerer Architecture Risk Management-processen fra **TOGAF ADM F
 
 ## Oprettelse af en risiko
 
-To veje lander begge i samme dialog **Create risk** — hver variant udfylder forskellige felter på forhånd, så du kan redigere og indsende:
+Begge veje åbner dialogen til oprettelse af risiko — hver variant udfylder forskellige felter på forhånd, så du kan redigere og indsende:
 
-1. **Manuel** — Risk-fanen → **+ New risk**. Tomt formular.
-2. **Fra et compliance-fund** — GRC → Compliance → **Create risk** på et ikke-overholdt fund. Udfylder kategori `compliance`, sandsynlighed/virkning fra regulering-sværhedsgrad + status, beskrivelse fra requirement + gap.
+1. **Manuel** — Governance → Risiko → **Opret**. Tom formular.
+2. **Fra et compliance-fund** — Governance → Compliance → **Opret risiko** på et ikke-overholdt fund. Udfylder kategori `compliance`, sandsynlighed/virkning fra regulering-sværhedsgrad + status, beskrivelse fra requirement + gap.
 
 Begge varianter inkluderer felterne **Owner**, **Category** og **Target resolution date**, så du kan tildele ansvarlighed ved oprettelsestidspunktet — ingen grund til at åbne risikoen igen for at tilføje dem.
 

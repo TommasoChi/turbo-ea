@@ -2,7 +2,7 @@
 
 The **EA Delivery** module manages **architecture initiatives and their artifacts** — diagrams, Statements of Architecture Work (SoAW), and Architecture Decision Records (ADR). It provides a single view of all ongoing architecture projects and their deliverables.
 
-EA Delivery is reached in the **IT Governance** menu as the **EA Governance** sub-tab, and directly at `/reports/ea-delivery`. When Project Master List is disabled and IT Governance is not open to your role (or GRC is off), **EA Delivery** appears as a top-level item in the navigation instead. The legacy `/ea-delivery` URL keeps working as a redirect either way, so existing bookmarks still resolve.
+EA Delivery is available directly at `/reports/ea-delivery`. When Project Management is disabled and Governance is available, it also appears under **Governance → Enterprise Architecture**. When Project Management is disabled and Governance is not open to your role (or GRC is off), **EA Delivery** appears as a top-level item in the navigation instead. The legacy `/ea-delivery` URL keeps working as a redirect either way, so existing bookmarks still resolve.
 
 ![EA Delivery Management](../assets/img/en/17_ea_delivery.png)
 
@@ -127,7 +127,7 @@ Initiatives also expose a dedicated **SoAW** tab directly on their card detail p
 
 An **Architecture Decision Record (ADR)** captures an important architecture decision along with its context, consequences, and alternatives considered. The EA Delivery workspace surfaces ADRs that are **linked to the selected initiative** inline, under the *Architecture Decisions* deliverable section, so you can read and open them without leaving the initiative view. Use the **+ New artefact ▾** split-button (or the **+ Add** button on the section) to create a new ADR pre-linked to the selected initiative.
 
-The **master ADR registry** — where every ADR across the landscape is filtered, searched, signed off, revised and previewed — lives in the GRC module at **GRC → Governance → [Decisions](grc.md#governance)**. See the GRC guide for the full ADR lifecycle (grid columns, filter sidebar, sign-off workflow, revisions, preview).
+The **master ADR registry** — where every ADR across the landscape is filtered, searched, signed off, revised and previewed — lives in the GRC module at **Governance → Enterprise Architecture → [Decisions](grc.md#governance)**. See the GRC guide for the full ADR lifecycle (grid columns, filter sidebar, sign-off workflow, revisions, preview).
 
 ## Resources Tab
 

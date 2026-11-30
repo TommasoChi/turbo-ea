@@ -19,9 +19,12 @@ Il registro implementa il processo di gestione dei rischi di architettura della 
 
 ## Creare un rischio
 
-Tre percorsi confluiscono nello stesso dialogo **Crea rischio** — ciascuna variante precompila campi diversi in modo che possiate modificare e inviare:
+Entrambi i percorsi aprono la finestra di creazione del rischio — ciascuna variante precompila campi diversi che si possono modificare e inviare:
 
-Tutte e tre le varianti includono i campi **Proprietario**, **Categoria** e **Data obiettivo di risoluzione**, così da assegnare responsabilità già in fase di creazione — senza riaprire il rischio.
+1. **Manuale** — Governance → Rischio → **Crea**. Modulo vuoto.
+2. **Da un risultato di conformità** — Governance → Conformità → **Crea rischio** su un risultato non conforme. Precompila la categoria `compliance`, probabilità e impatto in base a gravità e stato del regolamento, e descrizione in base a requisito e divario.
+
+Entrambe le varianti includono i campi **Proprietario**, **Categoria** e **Data obiettivo di risoluzione**, così da assegnare responsabilità già in fase di creazione — senza riaprire il rischio.
 
 La promozione è **idempotente** — una volta promossa un'evidenza, il suo pulsante diventa **Apri rischio R-000123** e porta direttamente alla pagina di dettaglio del rischio.
 

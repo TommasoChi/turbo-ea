@@ -4229,3 +4229,17 @@ export interface CostImportResult {
   clears_renewal_count: number;
   skipped: { row: number; reason: string }[];
 }
+
+export interface NavItemDef {
+  labelKey: string;
+  icon: string;
+  path?: string;
+  children?: NavItemDef[];
+  permission?: string | string[];
+}
+
+export interface NavItem extends Omit<NavItemDef, "children"> {
+  id: string;
+  label: string;
+  children?: NavItem[];
+}

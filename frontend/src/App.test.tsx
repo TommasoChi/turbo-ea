@@ -59,6 +59,9 @@ vi.mock("@/hooks/useValueChainEnabled", () =>
 vi.mock("@/hooks/useArchimateEnabled", () =>
   import("@/test/hooks").then((m) => m.useArchimateEnabledModule()),
 );
+vi.mock("@/hooks/useBpmEnabled", () =>
+  import("@/test/hooks").then((m) => m.useBpmEnabledModule()),
+);
 
 // Stub the lazy pages these tests reach, so AG Grid / ECharts stay out of
 // the suite. The value-chain stubs record mounting: a gated page must never
@@ -123,6 +126,39 @@ beforeEach(() => {
   hookState.reset();
   sessionStorage.clear();
   window.history.pushState({}, "", "/ppm");
+});
+
+describe("navigation hierarchy Customer Journey route", () => {
+  const route = "/business-architecture/customer-journey";
+
+  beforeEach(() => {
+    gate.real = true;
+    window.history.pushState({}, "", route);
+  });
+
+  it("renders the construction page at the authenticated deep link", async () => {
+    vi.mocked(auth.me).mockResolvedValue({ ...MEMBER, permissions: { "bpm.view": true } });
+    render(<App />);
+    expect(await screen.findByRole("heading", { name: "Customer Journey" })).toBeInTheDocument();
+    expect(screen.getByText("This page is under construction.")).toBeInTheDocument();
+    expect(window.location.pathname).toBe(route);
+  });
+
+  it("denies the deep link without bpm.view", async () => {
+    vi.mocked(auth.me).mockResolvedValue(NO_PPM);
+    render(<App />);
+    expect(await screen.findByText("Access denied")).toBeInTheDocument();
+    expect(screen.queryByText("This page is under construction.")).not.toBeInTheDocument();
+    expect(window.location.pathname).toBe(route);
+  });
+
+  it("uses the BPM module gate before rendering the construction page", async () => {
+    hookState.bpm = { bpmEnabled: false, bpmLoaded: true };
+    vi.mocked(auth.me).mockResolvedValue({ ...MEMBER, permissions: { "bpm.view": true } });
+    render(<App />);
+    expect(await screen.findByText("BPM is disabled")).toBeInTheDocument();
+    expect(screen.queryByText("This page is under construction.")).not.toBeInTheDocument();
+  });
 });
 
 describe("deep link through sign-in", () => {

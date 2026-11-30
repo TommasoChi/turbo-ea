@@ -414,7 +414,7 @@ L'onglet **Graphe du métamodèle** affiche un diagramme SVG visuel de tous les 
 
 ## Réglementations de conformité
 
-L'onglet **Réglementations de conformité** gère les cadres réglementaires utilisés par le [scanner Conformité de GRC](../guide/grc.md#compliance). Six cadres sont activés par défaut :
+L'onglet **Réglementations de conformité** gère les cadres réglementaires utilisés par le [scanner Conformité de Gouvernance](../guide/grc.md#compliance). Six cadres sont activés par défaut :
 
 | Réglementation | Périmètre |
 |----------------|-----------|

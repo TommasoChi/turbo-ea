@@ -4,6 +4,8 @@ Turbo EA includes a powerful **visual reporting** module that allows analyzing t
 
 ![Available Reports Menu](../assets/img/en/09_reports_menu.png)
 
+Open **Reports → Cost & Licensing** for **Build Cost**, **Running Cost**, **Licensing** and **End of Life**. Other reports remain directly under **Reports**; each entry follows your permissions and the enabled modules.
+
 ## Portfolio Report
 
 ![Portfolio Report](../assets/img/en/10_report_portfolio.png)
@@ -288,7 +290,7 @@ The full-screen button on the treemap and the Sankey makes the chart fill the wh
 
 ![Licensing Report](../assets/img/en/103_report_licensing.png)
 
-The **Licensing Report** (**Reports → Licensing**) compares, for every Application or IT Component, the licenses under contract with the ones really used, and flags an overrun. It needs the `licenses.view` permission. The data is entered in the [Licensing section](card-details.md#licensing-section-application-and-it-component) of each card or imported from Excel.
+The **Licensing Report** (**Reports → Cost & Licensing → Licensing**) compares, for every Application or IT Component, the licenses under contract with the ones really used, and flags an overrun. It needs the `licenses.view` permission. The data is entered in the [Licensing section](card-details.md#licensing-section-application-and-it-component) of each card or imported from Excel.
 
 The toolbar picks the **card type** (Application, IT Component or both, as in Running costs), the **metric**, the **license type**, the **group by** and the card scope. The **Metric** select offers **All metrics** and one entry per metric. The **License type** select follows the metric: under a metric it lists that metric's types, and under **All metrics** it lists every type as **Metric: Type**. Every pair is named *Metric: Type* in the report. The **fiscal year** is chosen with the same green **Time Travel** row as in the Cost Report, without the Forecast year. Four tiles on top count the cards that are **Compliant**, **Approaching**, **Over-licensed** or have **No actual data** in the selected year. Click a tile to keep only the cards with that status (the other tiles dim); click it again to clear.
 

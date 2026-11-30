@@ -1,6 +1,6 @@
 # GRC
 
-**GRC**-modulet samler Governance, Risk og Compliance i ét arbejdsområde på `/grc`. Det konsoliderer arbejde, der tidligere var spredt på tværs af EA Delivery og TurboLens, så en arkitekt, en risikoejer og en compliance-reviewer kan stå på fælles grund.
+**GRC**-modulet samler Governance, Risk og Compliance i ét arbejdsområde på `/grc`. Åbn **Governance → Virksomhedsarkitektur** for Governance-sektionen eller **Governance → Risiko** og **Governance → Compliance** for at åbne de respektive sektioner. Det konsoliderer arbejde, der tidligere var spredt på tværs af EA Delivery og TurboLens, så en arkitekt, en risikoejer og en compliance-reviewer kan stå på fælles grund.
 
 !!! note
     GRC-modulet kan slås til eller fra af en administrator i [Indstillinger](../admin/settings.md). Når det er slået fra, skjules GRC-navigation og -funktioner.
@@ -112,7 +112,7 @@ Forhåndsvisningen viser, hvor mange rækker der bliver oprettet, sprunget over 
 
 ADR'er kan oprettes fra tre steder — alle åbner den samme editor og fodrer det samme register:
 
-1. **GRC → Governance → Decisions**: klik på **+ New ADR**, udfyld titlen og link eventuelt kort (inklusive initiativer).
+1. **Governance → Virksomhedsarkitektur → Beslutninger**: klik på **+ New ADR**, udfyld titlen og link eventuelt kort (inklusive initiativer).
 2. **EA Delivery-arbejdsområde**: vælg et initiativ, klik derefter på **+ New artefact ▾** i sidehovedet (eller **+ Add** i leverancesektionen *Architecture Decisions*), og vælg **New Architecture Decision** — initiativet er på forhånd linket.
 3. **Card → Resources-fane**: klik på **Create ADR** — det aktuelle kort er på forhånd linket.
 

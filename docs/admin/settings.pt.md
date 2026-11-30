@@ -34,7 +34,7 @@ Escolha as cores de fundo e do texto da barra de navegação superior. O estilo 
 
 Defina o nome pelo qual esta instância é conhecida. Substitui «Turbo EA» na aba do navegador, na página de login e nos e-mails enviados pela instância.
 
-A aba do navegador mostra à frente a página em que você está — `Inventário | Turbo EA` no inventário, `SAP S/4HANA | Turbo EA` numa ficha, `GRC · Risco | Turbo EA` numa página aberta numa aba específica — para que uma fila de abas abertas continue legível. A página inicial e a de login mostram apenas o título.
+A aba do navegador mostra à frente a página em que você está — `Inventário | Turbo EA` no inventário, `SAP S/4HANA | Turbo EA` numa ficha, `Governação · Risco | Turbo EA` numa página aberta numa aba específica — para que uma fila de abas abertas continue legível. A página inicial e a de login mostram apenas o título.
 
 ### Favicon
 
@@ -222,7 +222,7 @@ O cartão, o portefólio interno e o relatório respeitam a visibilidade dos cam
 
 Alterne o módulo de **Governança, Risco e Conformidade** (GRC) ligado ou desligado. Quando desabilitado:
 
-- O item de navegação **GRC** é oculto para todos os usuários
+- O item de navegação **Governação** é oculto para todos os usuários
 - O workspace `/grc` (princípios de Governança e ADRs, Registro de Riscos, achados de Conformidade) deixa de estar acessível e exibe o placeholder padrão «módulo desabilitado» para quem chega por um link direto
 - As abas **Riscos** e **Conformidade** no detalhe do card ficam ocultas, de modo que os cards individuais também não exibem mais dados de GRC
 - Os riscos e os achados de conformidade permanecem no banco de dados — as permissões subjacentes `risks.*` e `compliance.*` continuam inalteradas, de modo que os dados são preservados e reaparecem sem alterações se o módulo for reativado

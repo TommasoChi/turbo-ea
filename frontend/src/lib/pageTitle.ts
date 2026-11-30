@@ -56,6 +56,7 @@ export const ROUTE_TITLES: RouteTitle[] = [
 
   // --- Modules ------------------------------------------------------------
   { path: "/bpm", titleKey: "bpm" },
+  { path: "/business-architecture/customer-journey", titleKey: "customerJourney" },
   // `ProcessFlowEditorPage` is a shim that forwards the id to `BpmnModeler`;
   // neither loads the process card, so this route keeps the static label rather
   // than paying a `GET /cards/{id}` for a tab title.

@@ -1,6 +1,6 @@
 # GRC
 
-The **GRC** module brings Governance, Risk and Compliance into a single workspace at `/grc`. It consolidates work that previously lived across EA Delivery and TurboLens so an architect, a risk owner and a compliance reviewer can stand on common ground.
+The **GRC** module brings Governance, Risk and Compliance into a single workspace at `/grc`. Open **Governance → Enterprise Architecture** for its Governance section, or **Governance → Risk** and **Governance → Compliance** to open those sections directly. It consolidates work that previously lived across EA Delivery and TurboLens so an architect, a risk owner and a compliance reviewer can stand on common ground.
 
 !!! note
     The GRC module can be enabled or disabled by an administrator in [Settings](../admin/settings.md). When disabled, GRC navigation and features are hidden.
@@ -112,7 +112,7 @@ The preview shows how many rows will be created, skipped and failed, with each e
 
 ADRs can be created from three places — all open the same editor and feed the same registry:
 
-1. **GRC → Governance → Decisions**: click **+ New ADR**, fill in the title and optionally link cards (including initiatives).
+1. **Governance → Enterprise Architecture → Decisions**: click **+ New ADR**, fill in the title and optionally link cards (including initiatives).
 2. **EA Delivery workspace**: select an initiative, then click **+ New artefact ▾** in the page header (or **+ Add** in the *Architecture Decisions* deliverable section) and choose **New Architecture Decision** — the initiative is pre-linked.
 3. **Card → Resources tab**: click **Create ADR** — the current card is pre-linked.
 

@@ -1,6 +1,6 @@
 # Project Master List (PML)
 
-Åbn **Project Master List** fra hovednavigationen for at følge initiativer, budgetter, risici, opgaver og tidslinjer. Modulet samler statusrapporter, økonomi og Gantt-visninger.
+Åbn **Projektstyring → Projektliste** fra hovednavigationen for at følge initiativkort, budgetter, risici, opgaver og tidslinjer. Det åbner det eksisterende Project Master List-arbejdsområde med statusrapporter, økonomiopfølgning og Gantt-visninger.
 
 Startsiden har to faner: **Realiseringsomkostninger**, den første og den, den åbner på, og **Portefølje**, tavlen over initiativer. Et link til `/ppm` uden fane, eller med en fane den ikke kender, åbner Realiseringsomkostninger; porteføljetavlen ligger på `/ppm?tab=portfolio`.
 

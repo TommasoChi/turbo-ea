@@ -34,7 +34,7 @@ Elija los colores de fondo y de texto de la barra de navegación superior. El es
 
 Defina el nombre con el que se conoce esta instancia. Sustituye a «Turbo EA» en la pestaña del navegador, en la página de inicio de sesión y en los correos que envía la instancia.
 
-La pestaña del navegador muestra delante la página en la que se encuentra — `Inventario | Turbo EA` en el inventario, `SAP S/4HANA | Turbo EA` en una ficha, `GRC · Riesgo | Turbo EA` en una página abierta en una pestaña concreta — de modo que una fila de pestañas abiertas sigue siendo legible. La página de inicio y la de acceso muestran solo el título.
+La pestaña del navegador muestra delante la página en la que se encuentra — `Inventario | Turbo EA` en el inventario, `SAP S/4HANA | Turbo EA` en una ficha, `Gobernanza · Riesgo | Turbo EA` en una página abierta en una pestaña concreta — de modo que una fila de pestañas abiertas sigue siendo legible. La página de inicio y la de acceso muestran solo el título.
 
 ### Favicon
 
@@ -222,7 +222,7 @@ La tarjeta, la cartera interna y el informe respetan la visibilidad de los campo
 
 Active o desactive el módulo de **Gobernanza, Riesgo y Cumplimiento** (GRC). Cuando está desactivado:
 
-- El elemento de navegación **GRC** se oculta para todos los usuarios
+- El elemento de navegación **Gobernanza** se oculta para todos los usuarios
 - El espacio `/grc` (principios de Gobernanza y ADRs, Registro de Riesgos, hallazgos de Cumplimiento) deja de ser accesible y muestra el marcador estándar de «módulo deshabilitado» para quien llegue por un enlace directo
 - Las pestañas **Riesgos** y **Cumplimiento** en el detalle de la ficha se ocultan, de modo que las fichas individuales tampoco siguen mostrando datos de GRC
 - Los riesgos y los hallazgos de cumplimiento permanecen en la base de datos — los permisos subyacentes `risks.*` y `compliance.*` no cambian, de modo que los datos se preservan y vuelven a aparecer sin cambios si el módulo se reactiva

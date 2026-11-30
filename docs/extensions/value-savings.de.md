@@ -158,7 +158,7 @@ XLSX und PPTX exportieren — direkt verwendbar für die Lenkungsausschuss-Unter
 ## In den Entscheidungs-Tabellen
 
 Der gemeinsamen Entscheidungstabelle werden vier Spalten hinzugefügt, sowohl
-unter **EA-Delivery → Entscheidungen** als auch unter **GRC → Governance →
+unter **EA-Delivery → Entscheidungen** als auch unter **Governance → Unternehmensarchitektur →
 Entscheidungen**:
 
 | Spalte | Inhalt |

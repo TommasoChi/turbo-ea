@@ -414,7 +414,7 @@ Der **Metamodell-Graph**-Tab zeigt ein visuelles SVG-Diagramm aller Kartentypen 
 
 ## Compliance-Regulierungen
 
-Der **Compliance-Regulierungen**-Tab verwaltet die regulatorischen Frameworks, gegen die der [GRC-Compliance-Scanner](../guide/grc.md#compliance) prüft. Sechs Frameworks sind standardmäßig aktiviert:
+Der **Compliance-Regulierungen**-Tab verwaltet die regulatorischen Frameworks, gegen die der [Governance → Compliance-Scanner](../guide/grc.md#compliance) prüft. Sechs Frameworks sind standardmäßig aktiviert:
 
 | Regulierung | Geltungsbereich |
 |-------------|-----------------|

@@ -141,7 +141,7 @@ test("opens on Build cost at /ppm and /ppm?tab=ea-delivery, and Portfolio writes
   await expect(heading(page)).toBeVisible();
 });
 
-test("lists Running costs then Build cost in the Reports menu, and Build cost opens its report", async ({
+test("lists Build Cost then Running Cost under Reports Cost & Licensing, and Build Cost opens its report", async ({
   page,
 }) => {
   await gotoApp(page, "/");
@@ -149,11 +149,12 @@ test("lists Running costs then Build cost in the Reports menu, and Build cost op
     .getByRole("button", { name: t("nav:reports") })
     .first()
     .click();
+  await page.getByRole("menuitem", { name: t("nav:reports.costLicensing") }).click();
   const running = page.getByRole("menuitem", { name: t("nav:reports.cost") });
   const build = page.getByRole("menuitem", { name: t("nav:reports.buildCost") });
   await expect(running).toBeVisible();
   await expect(build).toBeVisible();
-  expect(await precedes(running, build)).toBe(true);
+  expect(await precedes(build, running)).toBe(true);
   await build.click();
   await expect(page).toHaveURL(/\/reports\/build-cost$/);
   await expect(heading(page)).toBeVisible();

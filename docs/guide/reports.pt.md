@@ -4,6 +4,8 @@ O Turbo EA inclui um poderoso módulo de **relatórios visuais** que permite ana
 
 ![Menu de Relatórios Disponíveis](../assets/img/pt/09_menu_relatorios.png)
 
+Abra **Relatórios → Custos e licenças** para **Custo de desenvolvimento**, **Custo operacional**, **Licenciamento** e **Fim de vida**. Os restantes relatórios continuam diretamente em **Relatórios**; cada entrada depende das suas permissões e dos módulos ativados.
+
 ## Relatório de Portfólio
 
 ![Relatório de Portfólio](../assets/img/pt/10_relatorio_portfolio.png)
@@ -288,7 +290,7 @@ O botão de ecrã inteiro no treemap e no Sankey faz o gráfico ocupar todo o ec
 
 ![Relatório de Licenciamento](../assets/img/en/103_report_licensing.png)
 
-O **Relatório de Licenciamento** (**Relatórios → Licenciamento**) compara, para cada Aplicação ou Componente de TI, as licenças contratadas com as realmente usadas e assinala um excesso. Requer a permissão `licenses.view`. Os dados são introduzidos na [seção Licenciamento](card-details.md#seção-de-licenças-aplicação-e-componente-de-ti) de cada card ou importados do Excel.
+O **Relatório de Licenciamento** (**Relatórios → Custos e licenças → Licenciamento**) compara, para cada Aplicação ou Componente de TI, as licenças contratadas com as realmente usadas e assinala um excesso. Requer a permissão `licenses.view`. Os dados são introduzidos na [seção Licenciamento](card-details.md#seção-de-licenças-aplicação-e-componente-de-ti) de cada card ou importados do Excel.
 
 A barra de ferramentas escolhe o **tipo de card** (Aplicação, Componente de TI ou ambos, como em Custos correntes), a **métrica**, o **tipo de licença**, o **agrupamento** e o âmbito dos cards. O seletor **Métrica** oferece **Todas as métricas** e uma entrada por métrica. O seletor **Tipo de licença** acompanha a métrica: sob uma métrica lista os tipos dessa métrica, e sob **Todas as métricas** lista todos os tipos como **Métrica: Tipo**. Cada par é designado *Métrica: Tipo* no relatório. O **ano fiscal** escolhe-se com a mesma linha verde **Time Travel** de Custos correntes, sem o ano Forecast. Quatro mosaicos no topo contam os cards **Conforme**, **Perto do limite**, **Sobrelicenciado** ou **Sem dados reais** no ano selecionado. Clique num mosaico para manter apenas os cards com esse estado (os outros mosaicos ficam atenuados); clique de novo para limpar.
 

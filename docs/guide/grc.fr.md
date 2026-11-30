@@ -1,6 +1,6 @@
 # GRC
 
-Le module **GRC** réunit la Gouvernance, le Risque et la Conformité dans un espace de travail unique à `/grc`. Il regroupe des activités auparavant éparpillées entre Livraison EA et TurboLens, afin que l'architecte, le propriétaire de risque et l'examinateur de conformité partagent un terrain commun.
+Le module **GRC** réunit la Gouvernance, le Risque et la Conformité dans un espace de travail unique à `/grc`. Ouvrez **Gouvernance → Architecture d’entreprise** pour accéder à sa section Gouvernance, ou **Gouvernance → Risque** et **Gouvernance → Conformité** pour ouvrir directement ces sections. Il regroupe des activités auparavant éparpillées entre Livraison EA et TurboLens, afin que l'architecte, le propriétaire de risque et l'examinateur de conformité partagent un terrain commun.
 
 !!! note
     Le module GRC peut être activé ou désactivé par un administrateur dans les [Paramètres](../admin/settings.md). Lorsqu'il est désactivé, la navigation et les fonctionnalités GRC sont masquées.
@@ -108,7 +108,7 @@ L'aperçu indique combien de lignes seront créées, ignorées et en échec, ave
 
 Les ADR peuvent être créés depuis trois endroits — tous ouvrent le même éditeur et alimentent le même registre :
 
-1. **GRC → Gouvernance → Décisions** : cliquez sur **+ Nouvel ADR**, remplissez le titre et liez optionnellement des fiches (y compris des initiatives).
+1. **Gouvernance → Architecture d’entreprise → Décisions** : cliquez sur **+ Nouvel ADR**, remplissez le titre et liez optionnellement des fiches (y compris des initiatives).
 2. **Espace de travail EA Delivery** : sélectionnez une initiative, puis cliquez sur **+ Nouvel artefact ▾** en haut de la page (ou **+ Ajouter** dans la section *Décisions d'architecture*) et choisissez **Nouvelle décision d'architecture** — l'initiative est pré-liée.
 3. **Fiche → onglet Ressources** : cliquez sur **Créer ADR** — la fiche courante est pré-liée.
 

@@ -152,7 +152,7 @@ de acompanhamento.
 ## Nas tabelas de decisões
 
 São acrescentadas quatro colunas à tabela de decisões partilhada, tanto em
-**EA Delivery → Decisões** como em **GRC → Governação → Decisões**:
+**EA Delivery → Decisões** como em **Governação → Arquitetura empresarial → Decisões**:
 
 | Coluna | Mostra |
 |---|---|

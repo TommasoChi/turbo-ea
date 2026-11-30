@@ -227,6 +227,7 @@ function AppRoutes() {
                     duplicated by an installed extension); no functionality
                     behind Data Flow yet. */}
                 <Route path="/application-architecture/data-flow" element={<ComingSoonPage titleKey="dataFlow" />} />
+                <Route path="/business-architecture/customer-journey" element={<ModuleGate module="bpm"><ComingSoonPage titleKey="customerJourney" bodyKey="comingSoon.underConstruction" /></ModuleGate>} />
                 <Route path="/application-architecture/bo-relationship" element={<BoRelationshipPage />} />
                 {/* EA Delivery: page dissolved in 1.10.0. Initiatives workspace
                     moved to /reports/ea-delivery; risks moved to /grc?tab=risk.

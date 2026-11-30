@@ -408,19 +408,25 @@ describe("SUPPORTED_LOCALES matches locale data", () => {
   });
 
 
-  it("keeps the compact shared navigation labels identical in every locale", () => {
+  it("uses the approved compact navigation labels in each locale", () => {
+    const expected: Record<(typeof LOCALES)[number], readonly string[]> = {
+      en: ["Business", "Application", "Technology"],
+      de: ["Geschäft", "Anwendungen", "Technologie"],
+      fr: ["Métier", "Applications", "Technologie"],
+      es: ["Negocio", "Aplicaciones", "Tecnología"],
+      it: ["Business", "Applicazioni", "Tecnologia"],
+      pt: ["Negócio", "Aplicações", "Tecnologia"],
+      zh: ["业务", "应用", "技术"],
+      ru: ["Бизнес", "Приложения", "Технологии"],
+      da: ["Forretning", "Applikationer", "Teknologi"],
+      ar: ["الأعمال", "التطبيقات", "التكنولوجيا"],
+    };
     for (const locale of SUPPORTED_LOCALES) {
       const nav = getResource(locale, "nav");
-      expect(nav.strategy_process, `strategy_process differs for "${locale}"`).toBe(
-        "Business Architecture",
-      );
-      expect(nav.app_data, `app_data differs for "${locale}"`).toBe(
-        "Application & Data Architecture",
-      );
       expect(
-        nav.technologyArchitecture,
-        `technologyArchitecture differs for "${locale}"`,
-      ).toBe("Technology Architecture");
+        [nav.strategy_process, nav.app_data, nav.technologyArchitecture],
+        `compact navigation labels differ for "${locale}"`,
+      ).toEqual(expected[locale]);
     }
   });
   it("SUPPORTED_LOCALES contains exactly the expected locales", () => {

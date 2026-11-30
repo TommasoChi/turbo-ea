@@ -2,7 +2,7 @@
 
 **EA Delivery**-modulet håndterer **arkitekturinitiativer og deres artefakter** — diagrammer, Statements of Architecture Work (SoAW) og Architecture Decision Records (ADR). Det giver et samlet overblik over alle igangværende arkitekturprojekter og deres leverancer.
 
-EA Delivery findes i menuen **IT Governance** som fanen **EA Governance**, og direkte på `/reports/ea-delivery`. Når PML er deaktiveret, og IT Governance ikke er åben for din rolle (eller GRC er slået fra), vises **EA Delivery** i stedet som et punkt på øverste niveau i navigationen. Den gamle URL `/ea-delivery` videresender i begge tilfælde, så eksisterende bogmærker virker stadig.
+EA Delivery er tilgængelig direkte på `/reports/ea-delivery`. Når Projektstyring er deaktiveret og Governance er tilgængelig, findes det også under **Governance → Virksomhedsarkitektur**. Når Projektstyring er deaktiveret, og Governance ikke er åben for din rolle (eller GRC er slået fra), vises **EA Delivery** som et punkt på øverste niveau. Den gamle URL `/ea-delivery` videresender stadig, så eksisterende bogmærker virker.
 
 ![EA Delivery-styring](../assets/img/da/17_ea_delivery.png)
 
@@ -127,7 +127,7 @@ Initiativer eksponerer også en dedikeret **SoAW**-fane direkte på deres kortde
 
 En **Architecture Decision Record (ADR)** fanger en vigtig arkitekturbeslutning sammen med dens kontekst, konsekvenser og overvejede alternativer. EA Delivery-arbejdsområdet viser ADR'er, der er **linket til det valgte initiativ** inline, under leverancesektionen *Architecture Decisions*, så du kan læse og åbne dem uden at forlade initiativvisningen. Brug split-knappen **+ New artefact ▾** (eller knappen **+ Add** på sektionen) til at oprette en ny ADR på forhånd linket til det valgte initiativ.
 
-Det **centrale ADR-register** — hvor hver ADR på tværs af landskabet filtreres, søges, underskrives, revideres og forhåndsvises — bor i GRC-modulet under **GRC → Governance → [Decisions](grc.md#governance)**. Se GRC-guiden for hele ADR-livscyklussen (gitterkolonner, filtersidepanel, underskrifts­arbejdsproces, revisioner, forhåndsvisning).
+Det **centrale ADR-register** — hvor hver ADR på tværs af landskabet filtreres, søges, underskrives, revideres og forhåndsvises — bor i GRC-modulet under **Governance → Virksomhedsarkitektur → [Beslutninger](grc.md#governance)**. Se GRC-guiden for hele ADR-livscyklussen (gitterkolonner, filtersidepanel, underskrifts­arbejdsproces, revisioner, forhåndsvisning).
 
 ## Resources-fane
 

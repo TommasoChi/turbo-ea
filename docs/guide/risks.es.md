@@ -19,9 +19,12 @@ El registro implementa el proceso de Gestión de Riesgos de Arquitectura de **TO
 
 ## Crear un riesgo
 
-Tres caminos convergen en el mismo diálogo **Crear riesgo** — cada variante precarga campos distintos para que edite y envíe:
+Ambos caminos abren el diálogo de creación de riesgo — cada variante precarga campos distintos para que pueda editarlos y enviarlos:
 
-Las tres variantes incluyen los campos **Propietario**, **Categoría** y **Fecha objetivo de resolución** para asignar responsabilidad ya en la creación — sin necesidad de reabrir el riesgo.
+1. **Manual** — Gobernanza → Riesgo → **Crear**. Formulario vacío.
+2. **Desde un hallazgo de cumplimiento** — Gobernanza → Cumplimiento → **Crear riesgo** en un hallazgo no conforme. Precarga la categoría `compliance`, la probabilidad y el impacto según la gravedad y el estado del reglamento, y la descripción según el requisito y la brecha.
+
+Ambas variantes incluyen los campos **Propietario**, **Categoría** y **Fecha objetivo de resolución** para asignar responsabilidad ya en la creación — sin necesidad de reabrir el riesgo.
 
 La promoción es **idempotente** — una vez que un hallazgo ha sido promovido, su botón cambia a **Abrir riesgo R-000123** y navega directamente a la página de detalle del riesgo.
 

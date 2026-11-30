@@ -19,9 +19,12 @@ O registo implementa o processo de Gestão de Riscos de Arquitetura da **TOGAF A
 
 ## Criar um risco
 
-Três caminhos convergem no mesmo diálogo **Criar risco** — cada variante pré-preenche campos diferentes para que possa editar e submeter:
+Ambos os caminhos abrem o diálogo de criação de risco — cada variante pré-preenche campos diferentes para que os possa editar e submeter:
 
-As três variantes incluem os campos **Proprietário**, **Categoria** e **Data-alvo de resolução** para atribuir responsabilidade logo na criação — sem necessidade de reabrir o risco.
+1. **Manual** — Governação → Risco → **Criar**. Formulário vazio.
+2. **A partir de um achado de conformidade** — Governação → Conformidade → **Criar risco** num achado não conforme. Preenche a categoria `compliance`, a probabilidade e o impacto a partir da gravidade e do estado da regulação, e a descrição a partir do requisito e da lacuna.
+
+Ambas as variantes incluem os campos **Proprietário**, **Categoria** e **Data-alvo de resolução** para atribuir responsabilidade logo na criação — sem necessidade de reabrir o risco.
 
 A promoção é **idempotente** — depois que um achado é promovido, o seu botão passa a **Abrir risco R-000123** e navega diretamente para a página de detalhe do risco.
 

@@ -4,6 +4,8 @@ Turbo EA incluye un potente módulo de **informes visuales** que permite analiza
 
 ![Menú de Informes Disponibles](../assets/img/es/09_menu_informes.png)
 
+Abra **Informes → Costes y licencias** para acceder a **Coste de desarrollo**, **Coste operativo**, **Licencias** y **Fin de vida**. Los demás informes permanecen directamente bajo **Informes**; cada entrada depende de sus permisos y de los módulos habilitados.
+
 ## Informe de Portafolio
 
 ![Informe de Portafolio](../assets/img/es/10_informe_portafolio.png)
@@ -288,7 +290,7 @@ El botón de pantalla completa del mapa de árbol y del Sankey hace que el gráf
 
 ![Informe de Licencias](../assets/img/en/103_report_licensing.png)
 
-El **Informe de Licencias** (**Informes → Licencias**) compara, para cada Aplicación o Componente de TI, las licencias contratadas con las realmente usadas, y señala un exceso. Requiere el permiso `licenses.view`. Los datos se introducen en la [sección de Licencias](card-details.md#sección-de-licencias-aplicación-y-componente-de-ti) de cada ficha o se importan desde Excel.
+El **Informe de Licencias** (**Informes → Costes y licencias → Licencias**) compara, para cada Aplicación o Componente de TI, las licencias contratadas con las realmente usadas, y señala un exceso. Requiere el permiso `licenses.view`. Los datos se introducen en la [sección de Licencias](card-details.md#sección-de-licencias-aplicación-y-componente-de-ti) de cada ficha o se importan desde Excel.
 
 La barra de herramientas elige el **tipo de ficha** (Aplicación, Componente de TI o ambos, como en Costos recurrentes), la **métrica**, el **tipo de licencia**, la **agrupación** y el alcance de las fichas. El selector **Métrica** ofrece **Todas las métricas** y una entrada por métrica. El selector **Tipo de licencia** sigue a la métrica: bajo una métrica lista los tipos de esa métrica, y bajo **Todas las métricas** lista todos los tipos como **Métrica: Tipo**. Cada par se denomina *Métrica: Tipo* en el informe. El **año fiscal** se elige con la misma fila verde **Time Travel** que en Costos recurrentes, sin el año Forecast. Cuatro mosaicos arriba cuentan las fichas **Conforme**, **Cerca del límite**, **Sobrelicenciado** o **Sin datos reales** en el año seleccionado. Haga clic en un mosaico para conservar solo las fichas con ese estado (los demás mosaicos se atenúan); haga clic de nuevo para quitarlo.
 
