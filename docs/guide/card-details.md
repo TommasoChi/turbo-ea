@@ -312,7 +312,7 @@ For **Business Process** cards, an additional **Process Flow** tab appears with 
 On an **Initiative** card the **Cost & Timeline** section is a summary of the initiative:
 
 - **Timeline** comes first, with the permitted Plan and Actual dates and the **Completion** ring next to the dates, centred under its bold label.
-- **Budget** and **Actual Cost** sit side by side, followed by one **Total budget** bar that compares them. The bar is part of the cost view, so it is shown only to readers who may see costs.
+- **Budget** and **Actual Cost** sit side by side, followed by a **Total budget** bar that compares them and an **ERP** bar that compares the ERP amount with the same budget. The bars are part of the cost view, so it is shown only to readers who may see costs.
 - **Health Summary** shows the report date, the **On Time**, **On Cost** and **On Scope** indicators and three texts from the latest status report. Each text is limited to 250 characters: the status report editor shows a counter and refuses more.
 - **Risk Management** shows the active risks (open and mitigating): tiles, a donut by score band whose legend you click to hide or show a band, a chart by status and a compact heat map.
 - **Comments** shows the two latest comments, as on the **Comments** tab, with **View all** to open that tab. It is shown only to readers who may see comments.
