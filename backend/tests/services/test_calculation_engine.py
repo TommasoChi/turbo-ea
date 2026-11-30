@@ -539,8 +539,9 @@ class TestResultTooLarge:
         with pytest.raises(NumberTooHigh, match="Result is too large to store"):
             _evaluate_formula(formula, {})
 
-    def test_a_huge_intermediate_variable_is_fine_when_the_result_is_small(self):
-        assert _evaluate_formula("big = 10 ** 5000\n1", {}) == 1
+    def test_a_huge_power_is_refused_even_when_only_an_intermediate_value(self):
+        with pytest.raises(NumberTooHigh, match="Result is too large to store"):
+            _evaluate_formula("big = 10 ** 5000\n1", {})
 
     def test_a_large_but_storable_int_is_accepted(self):
         assert _evaluate_formula("10 ** 300", {}) == 10**300

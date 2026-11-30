@@ -550,6 +550,7 @@ async def recalculate_type(
     await PermissionService.require_permission(db, user, "admin.metamodel")
     tally = RunTally()
     scope = await CardReadScope.load(db, user)
+    await tally.keep_errors_unless_seen(db, type_key, scope)
     filled = await fill_cards_of_type(db, type_key, actor_id=user.id, tally=tally, scope=scope)
     report = await run_calculations_for_type(db, type_key, tally=tally, scope=scope)
     report["cards_filled"] = filled

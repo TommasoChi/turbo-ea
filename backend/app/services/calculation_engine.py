@@ -555,15 +555,47 @@ class _DecimalIfEval(_LazyIfEval):
 _MAX_RESULT_BITS = 1024
 
 
-def _holds_oversized_int(value: Any) -> bool:
-    """An int past float range cannot be stored or serialised (4300-digit str limit)."""
+class UnstorableResult(InvalidExpression):
+    """A result the card store cannot hold; the message quotes no card data."""
+
+
+def _unstorable(value: Any) -> InvalidExpression | None:
+    """Why a result cannot be stored or serialised (JSON, JSONB), or None.
+
+    An int past float range (and the 4300-digit str limit), a non-finite number
+    and a set are refused, at any depth in a list, tuple or dict (keys too).
+    """
     if isinstance(value, int):
-        return value.bit_length() > _MAX_RESULT_BITS
+        if value.bit_length() > _MAX_RESULT_BITS:
+            return NumberTooHigh("Result is too large to store")
+        return None
+    if isinstance(value, (float, Decimal)):
+        finite = value.is_finite() if isinstance(value, Decimal) else math.isfinite(value)
+        return None if finite else UnstorableResult("Result cannot be stored")
+    if isinstance(value, (set, frozenset)):
+        return UnstorableResult("Result cannot be stored")
     if isinstance(value, (list, tuple)):
-        return any(_holds_oversized_int(item) for item in value)
-    if isinstance(value, dict):
-        return any(_holds_oversized_int(item) for item in value.values())
-    return False
+        items: Any = value
+    elif isinstance(value, dict):
+        items = [*value.keys(), *value.values()]
+    else:
+        return None
+    return next((err for err in map(_unstorable, items) if err), None)
+
+
+def _bounded_pow(pow_op: Any) -> Any:
+    """Refuse an int power that cannot fit before computing it (``2026 ** 999999`` costs ~1 s)."""
+
+    def bounded(base: Any, exponent: Any) -> Any:
+        if (
+            isinstance(base, int)
+            and isinstance(exponent, int)
+            and max(abs(base).bit_length() - 1, 0) * exponent > _MAX_RESULT_BITS
+        ):
+            raise NumberTooHigh("Result is too large to store")
+        return pow_op(base, exponent)
+
+    return bounded
 
 
 def _evaluate_formula(
@@ -598,6 +630,7 @@ def _evaluate_formula(
         raise ValueError("Empty formula")
 
     operators = NULL_SAFE_OPERATORS if blanks_as_zero else DEFAULT_OPERATORS
+    operators = {**operators, ast.Pow: _bounded_pow(operators[ast.Pow])}
     functions = SAFE_FUNCTIONS
     if decimal_numbers:
         divide = operators[ast.Div]
@@ -626,8 +659,8 @@ def _evaluate_formula(
         if var_name:
             evaluator.names[var_name] = result
 
-    if _holds_oversized_int(result):
-        raise NumberTooHigh("Result is too large to store")
+    if (problem := _unstorable(result)) is not None:
+        raise problem
     return result
 
 
@@ -954,6 +987,7 @@ class RunTally:
         self.reports: dict[str, dict[str, Any]] = {}
         # calculation_id -> error message -> group
         self._groups: dict[str, dict[str, dict[str, Any]]] = {}
+        self._prior: dict[str, str | None] = {}
 
     def add(self, card_id: uuid.UUID, card_name: str, results: list[dict]) -> None:
         for r in results:
@@ -992,12 +1026,32 @@ class RunTally:
             else:
                 group["cards_truncated"] = True
 
+    async def keep_errors_unless_seen(
+        self, db: AsyncSession, target_type_key: str, scope: CardReadScope
+    ) -> None:
+        """Call before the run's first card is touched, with the caller's scope.
+
+        A run that sees only some cards cannot say the others are fine, so a
+        calculation with no failure in it gets its earlier ``last_error`` back at
+        settle time instead of being cleared. No-op for an unrestricted scope.
+        """
+        if scope.is_unrestricted(mode="module"):
+            return
+        rows = await db.execute(
+            select(Calculation.id, Calculation.last_error).where(
+                Calculation.target_type_key == target_type_key
+            )
+        )
+        self._prior = {str(row.id): row.last_error for row in rows}
+
     async def settle_last_error(self, db: AsyncSession) -> None:
         """Store the dominant failure on each calculation that ran, once, at the end.
 
         ``run_calculations_for_card`` rewrites ``last_error`` on every card, so
         after a bulk run the row carried whichever card came last: a run that
         failed twenty-one times and then succeeded once showed a green chip.
+
+        See ``keep_errors_unless_seen`` for a run that saw only some cards.
         """
         if not self.reports:
             return
@@ -1009,6 +1063,8 @@ class RunTally:
         for calc in calcs.scalars().all():
             groups = self._groups.get(str(calc.id)) or {}
             dominant = max(groups.values(), key=lambda g: g["count"])["error"] if groups else None
+            if dominant is None:
+                dominant = self._prior.get(str(calc.id))
             if calc.last_error != dominant:
                 calc.last_error = dominant
 

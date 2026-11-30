@@ -13,7 +13,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
-- A formula whose result is too large to store now shows as a formula error instead of blocking card saves with a server error.
+- A formula whose result cannot be stored (a number too large or not finite, or a set) now shows as a formula error instead of blocking card saves with a server error.
+- A calculation Run by an administrator who cannot see some cards no longer clears the error those cards still raise.
 - A malformed calculation or card id and an out-of-range execution order are rejected instead of failing with a server error.
 
 ## [2.225.0] - 2026-11-30

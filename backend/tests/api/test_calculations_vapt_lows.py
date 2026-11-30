@@ -235,3 +235,117 @@ class TestMalformedInput:
             resp = await client.patch(url, json={"execution_order": order}, headers=headers)
             codes[order] = resp.status_code
         assert codes == {2**31: 422, -(2**31) - 1: 422, 2**31 - 1: 200, -(2**31): 200}
+
+
+class TestUnstorableResultApi:
+    @pytest.mark.parametrize("formula", ["{1, 2}", "1e308 * 10"])
+    async def test_card_save_survives_and_records_the_error(self, client, env, formula):
+        headers = auth_headers(env["admin"])
+        calc_id = await _active_calc(client, headers, formula)
+        created = await client.post(
+            "/api/v1/cards", json={"type": "Application", "name": "A"}, headers=headers
+        )
+        assert created.status_code == 201, created.text
+        patched = await client.patch(
+            f"/api/v1/cards/{created.json()['id']}", json={"name": "B"}, headers=headers
+        )
+        assert patched.status_code == 200, patched.text
+        calc = (await client.get(f"{BASE}/{calc_id}", headers=headers)).json()
+        assert calc["last_error"] == "Result cannot be stored"
+
+    async def test_validate_reports_a_non_finite_result(self, client, env):
+        resp = await client.post(
+            f"{BASE}/validate",
+            json={"formula": "1e308 * 10", "target_type_key": "Application"},
+            headers=auth_headers(env["admin"]),
+        )
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["valid"] is False
+        assert resp.json()["error"] == "Result cannot be stored"
+
+
+class TestRunScopeSettlesAndModes:
+    async def test_a_restricted_run_never_clears_an_error_it_could_not_see(
+        self, client, db, env, restricted
+    ):
+        admin = auth_headers(env["admin"])
+        calc_id = await _active_calc(client, admin, 'IF(data.subtype == "Secret", 1 / 0, 1)')
+        await client.post(f"{BASE}/recalculate/Application", headers=admin)
+        url = f"{BASE}/{calc_id}"
+        assert (await client.get(url, headers=admin)).json()["last_error"] == "Division by zero"
+
+        await client.post(
+            f"{BASE}/recalculate/Application", headers=auth_headers(restricted["user"])
+        )
+        assert (await client.get(url, headers=admin)).json()["last_error"] == "Division by zero"
+
+        restricted["hidden"].subtype = "Open"
+        await db.commit()
+        await client.post(f"{BASE}/recalculate/Application", headers=admin)
+        assert (await client.get(url, headers=admin)).json()["last_error"] is None
+
+    async def test_the_fill_pass_of_a_restricted_run_does_not_clear_it_either(
+        self, client, db, env, restricted
+    ):
+        admin = auth_headers(env["admin"])
+        calc_id = await _active_calc(client, admin, 'IF(data.subtype == "Secret", 1 / 0, 1)')
+        fill = await client.post(
+            BASE,
+            json={
+                "name": "Fill",
+                "target_type_key": "Application",
+                "target_field_key": "label",
+                "formula": '"x"',
+                "only_when_empty": True,
+            },
+            headers=admin,
+        )
+        assert (
+            await client.post(f"{BASE}/{fill.json()['id']}/activate", headers=admin)
+        ).status_code == 200
+        await client.post(f"{BASE}/recalculate/Application", headers=admin)
+        url = f"{BASE}/{calc_id}"
+        assert (await client.get(url, headers=admin)).json()["last_error"] == "Division by zero"
+
+        restricted["open"].attributes = {}
+        await db.commit()
+        run = await client.post(
+            f"{BASE}/recalculate/Application", headers=auth_headers(restricted["user"])
+        )
+
+        assert run.json()["cards_filled"] == 1
+        assert (await client.get(url, headers=admin)).json()["last_error"] == "Division by zero"
+
+    async def test_a_restricted_run_still_sets_an_error_it_saw(self, client, env, restricted):
+        admin = auth_headers(env["admin"])
+        calc_id = await _active_calc(client, admin, "1 / 0")
+        await client.post(
+            f"{BASE}/recalculate/Application", headers=auth_headers(restricted["user"])
+        )
+        got = (await client.get(f"{BASE}/{calc_id}", headers=admin)).json()
+        assert got["last_error"] == "Division by zero"
+
+    async def test_module_mode_needs_no_inventory_view(self, client, db, env):
+        await create_role(
+            db,
+            key="meta_only",
+            label="Meta only",
+            permissions={"admin.metamodel": True},
+            is_system=False,
+        )
+        user = await create_user(db, email="meta@test.com", role="meta_only")
+        one = await create_card(db, name="One")
+        await create_card(db, name="Two")
+        await db.commit()
+        await _active_calc(client, auth_headers(env["admin"]), "1 / 0")
+        calc_id = await _make_calc(client, auth_headers(env["admin"]), "1")
+        headers = auth_headers(user)
+
+        run = await client.post(f"{BASE}/recalculate/Application", headers=headers)
+        tested = await client.post(
+            f"{BASE}/{calc_id}/test", json={"card_id": str(one.id)}, headers=headers
+        )
+
+        assert run.json()["cards_processed"] == 2
+        assert tested.status_code == 200
+        assert tested.json()["card_name"] == "One"
