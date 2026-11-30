@@ -196,7 +196,7 @@ Den samme formel gælder for alle niveauer: et projekt lægger sit eget budget t
 | `FILTER(array, nøglesti, value)` | Behold de elementer, hvis nøglesti er lig en værdi | `FILTER(relations.relOrgToApp, "attributes.hostingType", "onPremise")` |
 | `MAP_SCORE(value, mapping)` | Map kategoriske værdier til scores | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
 | `TODAY()` | Dagens dato i UTC som ISO-streng `ÅÅÅÅ-MM-DD`. Sammenlignes korrekt med datofelter | `data.actualStart > TODAY()` |
-| `YEAR(value)` | Årstallet for en dato (en ISO-datostreng eller en dato/datotid) som tal. Returnerer intet (`None`) for en tom eller ugyldig værdi | `YEAR(data.startDate)` |
+| `YEAR(value)` | Årstallet for en ISO-datostreng (for eksempel "2024-09-10", eller en dato-tidstreng) som tal. Returnerer intet (`None`) for en tom eller ugyldig værdi, og for en værdi, der ikke er tekst | `YEAR(data.startDate)` |
 
 De sikre Python-indbyggede funktioner `len`, `str`, `int`, `float`, `bool`, `abs`, `round`,
 `min`, `max` og `sum` er også tilgængelige sammen med de sædvanlige operatorer og
@@ -334,7 +334,7 @@ Et korts beregninger evalueres igen, når:
 * kortet får en ny forælder, hvilket genberegner hele dets undertræ;
 * du kører beregningen manuelt fra listen, hvilket evaluerer den for hvert kort af måltypen og
   gemmer resultaterne;
-* hver nat kl. 00:15 UTC, for hver aktiv [udfyldningsregel](#fill-only-when-empty), på kort af dens type hvor målfeltet stadig er tomt;
+* hver nat kl. **00:15 UTC** på hvert kort, der stadig har et tomt mål i en aktiv [udfyldningsregel](#fill-only-when-empty); se [Hvornår beregninger kører](#when-calculations-run) for, hvad den nattlige kørsel gør;
 
 * en PML-budgetlinje, omkostningslinje, arbejdspakke, opgave, risiko eller statusrapport på
   kortet ændres, for et Initiative.
@@ -352,7 +352,7 @@ applikation gemmes, en af dens relationer ændres, eller du kører beregningen f
 aggregeringer over data, som andre vedligeholder, bør du køre beregningen med jævne mellemrum
 eller efter en masseimport.
 
-En formel, der bruger `TODAY()`, følger samme regel: den opdateres, når kortet gemmes, eller beregningen køres, ikke hver nat. Den nattlige kørsel rører kun de tomme mål for udfyldningsregler, så en almindelig beregning, der afhænger af datoen, forbliver uændret, indtil en af disse hændelser sker.
+En formel, der bruger `TODAY()`, opdateres, når kortet gemmes, eller beregningen køres. Den nattlige kørsel er den eneste undtagelse, og den rammer kun nogle kort. For hvert kort, der stadig har mindst ét tomt udfyldningsmål, kører den nattlige kørsel alle kortets beregninger, også de almindelige, og genberegner dets afledte omkostninger og datakvalitetsscore. Kortets historik viser kun en post, når en udfyldningsregel faktisk skriver en værdi. En almindelig formel, der bruger `TODAY()`, opdateres derfor også om natten, men kun på disse kort. På alle andre kort forbliver den, som den var, indtil en af disse hændelser sker.
 
 !!! note "Bemærk"
     Det samme gælder værdier afledt af `parent` og `hierarchy_level`: De opdateres, når kortet

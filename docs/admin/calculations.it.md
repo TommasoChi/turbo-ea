@@ -197,7 +197,7 @@ La stessa formula vale per ogni livello: un progetto somma il proprio budget a n
 | `FILTER(array, percorso, valore)` | Mantiene gli elementi il cui percorso di chiave è uguale a un valore | `FILTER(relations.relOrgToApp, "attributes.hostingType", "onPremise")` |
 | `MAP_SCORE(valore, mappatura)` | Mappa valori categorici a punteggi | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
 | `TODAY()` | La data odierna in UTC, come stringa ISO `AAAA-MM-GG`. Si confronta correttamente con i campi data | `data.actualStart > TODAY()` |
-| `YEAR(valore)` | L'anno di una data (una stringa di data ISO oppure una data/data e ora) come numero. Non restituisce nulla (`None`) per un valore vuoto o non valido | `YEAR(data.startDate)` |
+| `YEAR(valore)` | L'anno di una stringa di data ISO (per esempio "2024-09-10", oppure una stringa di data e ora) come numero. Non restituisce nulla (`None`) per un valore vuoto o non valido, né per un valore che non è testo | `YEAR(data.startDate)` |
 
 Sono disponibili anche le funzioni Python sicure `len`, `str`, `int`, `float`, `bool`, `abs`,
 `round`, `min`, `max` e `sum`, oltre ai consueti operatori e confronti.
@@ -336,7 +336,7 @@ I calcoli di una card vengono rivalutati quando:
 * la card viene riassegnata a un nuovo padre, il che ricalcola l'intero sottoalbero;
 * eseguite il calcolo manualmente dall'elenco, il che lo valuta per ogni card del tipo target
   e ne salva i risultati;
-* ogni notte alle 00:15 UTC, per ogni [regola di compilazione](#fill-only-when-empty) attiva, sulle card del suo tipo il cui campo target è ancora vuoto;
+* ogni notte alle **00:15 UTC**, su ogni card che ha ancora un target vuoto di una [regola di compilazione](#fill-only-when-empty) attiva; vedi [Quando vengono eseguiti i calcoli](#when-calculations-run) per cosa fa questo passaggio;
 * cambia una riga di budget, una riga di costo, un pacchetto di lavoro, un'attività, un rischio
   o un report di stato PML sulla card, per un'Iniziativa.
 * la modifica precedente avviene su un'Iniziativa più in basso nella gerarchia: anche tutte
@@ -353,7 +353,7 @@ quell'applicazione non viene salvata, non cambia una sua relazione o non eseguit
 per il tipo. Per le aggregazioni su dati mantenuti da altri, eseguite il calcolo
 periodicamente o dopo un'importazione massiva.
 
-Una formula che usa `TODAY()` segue la stessa regola: viene aggiornata quando la card viene salvata o il calcolo viene eseguito, non ogni notte. Il passaggio notturno tocca solo i target vuoti delle regole di compilazione, quindi un calcolo ordinario che dipende dalla data resta com'è finché non si verifica uno di quegli eventi.
+Una formula che usa `TODAY()` viene aggiornata quando la card viene salvata o il calcolo viene eseguito. Il passaggio notturno è l'unica eccezione e raggiunge solo alcune card. Per ogni card che ha ancora almeno un target di compilazione vuoto, il passaggio notturno esegue tutti i calcoli di quella card, compresi quelli ordinari, e ricalcola i suoi costi derivati e il punteggio di qualità dei dati. La cronologia della card mostra una voce solo quando una regola di compilazione scrive effettivamente un valore. Quindi anche una formula ordinaria che usa `TODAY()` si aggiorna durante la notte, ma solo su quelle card. Su tutte le altre card resta com'è finché non si verifica uno di questi eventi.
 
 !!! note "Nota"
     Lo stesso vale per i valori derivati da `parent` e `hierarchy_level`: si aggiornano alla

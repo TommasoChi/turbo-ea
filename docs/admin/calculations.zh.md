@@ -190,7 +190,7 @@ PML 投资组合看板会为没有自己预算行或成本行的上级显示其�
 | `FILTER(array, 键路径, value)` | 保留键路径等于指定值的项目 | `FILTER(relations.relOrgToApp, "attributes.hostingType", "onPremise")` |
 | `MAP_SCORE(value, mapping)` | 将分类值映射为分数 | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
 | `TODAY()` | 当前的 UTC 日期，以 ISO 字符串 `YYYY-MM-DD` 表示。可与日期字段正确比较 | `data.actualStart > TODAY()` |
-| `YEAR(value)` | 日期（ISO 日期字符串或日期/日期时间）的年份，以数字表示。对空值或无效值返回空（`None`） | `YEAR(data.startDate)` |
+| `YEAR(value)` | ISO 日期文本（例如 「2024-09-10」，或日期时间文本）的年份，以数字表示。对空值或无效值，以及非文本的值，返回空（`None`） | `YEAR(data.startDate)` |
 
 安全的 Python 内置函数 `len`、`str`、`int`、`float`、`bool`、`abs`、`round`、`min`、`max`
 和 `sum` 同样可用，常规运算符和比较运算符也可以使用。
@@ -319,7 +319,7 @@ IF(YEAR(data.startDate) is None, None, CONCAT("fy", YEAR(data.startDate) % 100))
 * 涉及该卡片的关系被创建、修改或删除（关系两端都会重新计算）；
 * 卡片被重新指定父级，此时其整个子树都会重新计算；
 * 您从列表中手动运行该计算，此时它会对目标类型的每张卡片求值并保存结果；
-* 每晚 00:15 UTC，对每条启用的[填充规则](#fill-only-when-empty)，作用于其类型中目标字段仍为空的卡片。
+* 每晚 **00:15 UTC**，对每张仍有某条启用的[填充规则](#fill-only-when-empty)空目标的卡片运行；该过程的具体行为见[计算何时运行](#when-calculations-run)。
 
 * 对于举措，卡片上的 PML 预算行、成本行、工作包、任务、风险或状态报告发生变化。
 * 上述变更发生在层级中位置更低的举措上：其上方的每个举措也会从直接上级开始依次重新计算，因此[汇总值](#rolling-ppm-figures-up-the-initiative-hierarchy)会随变更更新。
@@ -330,7 +330,7 @@ IF(YEAR(data.startDate) is None, None, CONCAT("fy", YEAR(data.startDate) % 100))
 本，聚合该成本的应用不会随之变化，直到该应用被保存、它的某个关系发生变化，或您为该类型运行
 了这项计算。对于聚合他人维护数据的场景，请定期运行计算，或在批量导入之后运行。
 
-使用 `TODAY()` 的公式遵循同一规则：在卡片保存或计算运行时刷新，而不是每晚刷新。夜间运行只触及填充规则的空目标，因此依赖日期的普通计算在这些事件发生之前保持不变。
+使用 `TODAY()` 的公式在卡片保存或计算运行时刷新。夜间运行是唯一的例外，且只会触及部分卡片。对于每张仍至少有一个空填充目标的卡片，夜间运行会执行该卡片的所有计算（包括普通计算），并重新计算其派生成本和数据质量得分。只有当填充规则实际写入了值时，卡片的历史记录中才会出现一条记录。因此，使用 `TODAY()` 的普通公式也会在夜间刷新，但仅限于这些卡片。对于其他卡片，它会保持原样，直到发生上述某一事件。
 
 !!! note "注意"
     `parent` 和 `hierarchy_level` 派生的值同理：它们在重新指定父级时以及手动运行时刷新，而

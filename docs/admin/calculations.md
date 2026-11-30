@@ -427,8 +427,8 @@ import.
 A formula that uses `TODAY()` refreshes when the card is saved or the calculation is run. The
 nightly pass is the one exception, and it reaches only some cards. For every card that still has
 at least one empty fill target, the nightly pass runs all of that card's calculations, ordinary
-ones included, and recomputes its derived costs and data-quality score. It is recorded only when
-a fill rule actually writes a value. So an ordinary `TODAY()` formula also refreshes overnight,
+ones included, and recomputes its derived costs and data-quality score. The card's History shows an
+entry only when a fill rule actually writes a value. So an ordinary `TODAY()` formula also refreshes overnight,
 but only on those cards. On every other card it stays as it was until one of those events
 happens.
 

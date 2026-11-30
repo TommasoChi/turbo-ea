@@ -198,7 +198,7 @@ La misma fórmula sirve para todos los niveles: un proyecto suma su propio presu
 | `FILTER(matriz, ruta, valor)` | Conservar los elementos cuya ruta de clave sea igual a un valor | `FILTER(relations.relOrgToApp, "attributes.hostingType", "onPremise")` |
 | `MAP_SCORE(valor, mapeo)` | Mapear valores categóricos a puntuaciones | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
 | `TODAY()` | La fecha de hoy en UTC, como cadena ISO `AAAA-MM-DD`. Se compara correctamente con los campos de fecha | `data.actualStart > TODAY()` |
-| `YEAR(valor)` | El año de una fecha (una cadena de fecha ISO o una fecha y hora) como número. No devuelve nada (`None`) para un valor vacío o no válido | `YEAR(data.startDate)` |
+| `YEAR(valor)` | El año de una cadena de fecha ISO (por ejemplo "2024-09-10", o una cadena de fecha y hora) como número. No devuelve nada (`None`) para un valor vacío o no válido, ni para un valor que no sea texto | `YEAR(data.startDate)` |
 
 También están disponibles las funciones integradas seguras de Python `len`, `str`, `int`,
 `float`, `bool`, `abs`, `round`, `min`, `max` y `sum`, junto con los operadores y
@@ -338,7 +338,7 @@ Los cálculos de una ficha se reevalúan cuando:
 * la ficha se reasigna a otro padre, lo que recalcula todo su subárbol;
 * usted ejecuta el cálculo manualmente desde la lista, lo que lo evalúa para todas las fichas
   del tipo objetivo y guarda los resultados;
-* cada noche a las 00:15 UTC, para cada [regla de relleno](#fill-only-when-empty) activa, en las fichas de su tipo cuyo campo objetivo siga vacío;
+* cada noche a las **00:15 UTC**, en cada ficha que aún tenga un objetivo vacío de una [regla de relleno](#fill-only-when-empty) activa; consulte [Cuándo se ejecutan los cálculos](#when-calculations-run) para saber qué hace esa pasada;
 * cambia una línea de presupuesto, una línea de costo, un paquete de trabajo, una tarea, un
   riesgo o un informe de estado de PML en la ficha, para una Iniciativa.
 * el cambio anterior se produce en una Iniciativa situada más abajo en la jerarquía: todas
@@ -355,7 +355,7 @@ aplicación se guarde, cambie alguna de sus relaciones o ejecute el cálculo par
 agregaciones sobre datos que mantienen otras personas, ejecute el cálculo periódicamente o
 después de una importación masiva.
 
-Una fórmula que usa `TODAY()` sigue la misma regla: se actualiza cuando se guarda la ficha o se ejecuta el cálculo, no cada noche. La pasada nocturna solo toca los objetivos vacíos de las reglas de relleno, así que un cálculo ordinario que depende de la fecha se mantiene como estaba hasta que ocurra uno de esos eventos.
+Una fórmula que usa `TODAY()` se actualiza cuando se guarda la ficha o se ejecuta el cálculo. La pasada nocturna es la única excepción, y solo llega a algunas fichas. Para cada ficha que aún tenga al menos un objetivo de relleno vacío, la pasada nocturna ejecuta todos los cálculos de esa ficha, incluidos los ordinarios, y recalcula sus costos derivados y su puntuación de calidad de datos. El historial de la ficha solo muestra una entrada cuando una regla de relleno escribe realmente un valor. Así, una fórmula ordinaria que usa `TODAY()` también se actualiza de noche, pero solo en esas fichas. En las demás fichas se mantiene como estaba hasta que ocurre uno de esos eventos.
 
 !!! note "Nota"
     Lo mismo se aplica a los valores derivados de `parent` y `hierarchy_level`: se actualizan

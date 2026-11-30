@@ -197,7 +197,7 @@ A mesma fórmula serve para todos os níveis: um projeto soma o próprio orçame
 | `FILTER(array, caminho, value)` | Manter os itens cujo caminho de chave é igual a um valor | `FILTER(relations.relOrgToApp, "attributes.hostingType", "onPremise")` |
 | `MAP_SCORE(value, mapping)` | Mapear valores categóricos para pontuações | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
 | `TODAY()` | A data de hoje em UTC, como texto ISO `AAAA-MM-DD`. Compara-se corretamente com campos de data | `data.actualStart > TODAY()` |
-| `YEAR(valor)` | O ano de uma data (um texto de data ISO ou uma data/data e hora) como número. Não devolve nada (`None`) para um valor vazio ou inválido | `YEAR(data.startDate)` |
+| `YEAR(valor)` | O ano de um texto de data ISO (por exemplo "2024-09-10", ou um texto de data e hora) como número. Não devolve nada (`None`) para um valor vazio ou inválido, nem para um valor que não seja texto | `YEAR(data.startDate)` |
 
 As funções embutidas seguras do Python `len`, `str`, `int`, `float`, `bool`, `abs`, `round`,
 `min`, `max` e `sum` também estão disponíveis, assim como os operadores e comparações usuais.
@@ -337,7 +337,7 @@ Os cálculos de um card são reavaliados quando:
 * o card é reatribuído a outro pai, o que recalcula toda a sua subárvore;
 * você executa o cálculo manualmente a partir da lista, o que o avalia para cada card do tipo
   alvo e salva os resultados;
-* todas as noites às 00:15 UTC, para cada [regra de preenchimento](#fill-only-when-empty) ativa, nos cards do seu tipo cujo campo alvo continua vazio;
+* todas as noites às **00:15 UTC**, em cada card que ainda tenha um alvo vazio de uma [regra de preenchimento](#fill-only-when-empty) ativa; veja [Quando os cálculos são executados](#when-calculations-run) para saber o que essa passagem faz;
 * uma linha de orçamento, uma linha de custo, um pacote de trabalho, uma tarefa, um risco ou um
   relatório de status do PML no card muda, para uma Iniciativa.
 * a alteração acima acontece em uma Iniciativa mais abaixo na hierarquia: todas as
@@ -354,7 +354,7 @@ aplicação seja salva, uma relação dela mude, ou você execute o cálculo par
 agregações sobre dados mantidos por outras pessoas, execute o cálculo periodicamente ou após
 uma importação em massa.
 
-Uma fórmula que usa `TODAY()` segue a mesma regra: é reavaliada quando o card é salvo ou o cálculo é executado, e não todas as noites. A passagem noturna só atinge os alvos vazios das regras de preenchimento, por isso um cálculo comum que depende da data permanece como estava até que ocorra um desses eventos.
+Uma fórmula que usa `TODAY()` é reavaliada quando o card é salvo ou o cálculo é executado. A passagem noturna é a única exceção e atinge apenas alguns cards. Para cada card que ainda tenha pelo menos um alvo de preenchimento vazio, a passagem noturna executa todos os cálculos desse card, incluindo os comuns, e recalcula os seus custos derivados e a pontuação de qualidade dos dados. O histórico do card só mostra uma entrada quando uma regra de preenchimento escreve de facto um valor. Assim, uma fórmula comum que usa `TODAY()` também é reavaliada durante a noite, mas apenas nesses cards. Nos restantes cards mantém-se como estava até que ocorra um desses eventos.
 
 !!! note "Nota"
     O mesmo vale para os valores derivados de `parent` e `hierarchy_level`: eles são

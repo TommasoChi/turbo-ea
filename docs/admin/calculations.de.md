@@ -198,7 +198,7 @@ Dieselbe Formel dient jeder Ebene: Ein Projekt addiert sein eigenes Budget zu ni
 | `FILTER(array, schlüsselpfad, wert)` | Elemente behalten, deren Schlüsselpfad einem Wert entspricht | `FILTER(relations.relOrgToApp, "attributes.hostingType", "onPremise")` |
 | `MAP_SCORE(wert, zuordnung)` | Kategoriale Werte auf Punktzahlen abbilden | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
 | `TODAY()` | Das heutige Datum in UTC als ISO-Zeichenkette `JJJJ-MM-TT`. Lässt sich korrekt mit Datumsfeldern vergleichen | `data.actualStart > TODAY()` |
-| `YEAR(wert)` | Das Jahr eines Datums (eine ISO-Datumszeichenkette oder ein Datum/Datum-Uhrzeit) als Zahl. Gibt nichts (`None`) für einen leeren oder ungültigen Wert zurück | `YEAR(data.startDate)` |
+| `YEAR(wert)` | Das Jahr einer ISO-Datumszeichenkette (zum Beispiel "2024-09-10" oder ein Datum-Uhrzeit-Text) als Zahl. Gibt nichts (`None`) für einen leeren oder ungültigen Wert zurück, ebenso für einen Wert, der kein Text ist | `YEAR(data.startDate)` |
 
 Die sicheren Python-Builtins `len`, `str`, `int`, `float`, `bool`, `abs`, `round`, `min`,
 `max` und `sum` stehen ebenfalls zur Verfügung, ebenso die üblichen Operatoren und Vergleiche.
@@ -340,7 +340,7 @@ Die Berechnungen einer Karte werden neu ausgewertet, wenn:
   berechnet wird;
 * Sie die Berechnung manuell aus der Liste ausführen, wodurch sie für jede Karte des Zieltyps
   ausgewertet und die Ergebnisse gespeichert werden;
-* jede Nacht um 00:15 UTC für jede aktive [Füllregel](#fill-only-when-empty) auf den Karten ihres Typs, deren Zielfeld noch leer ist;
+* jede Nacht um **00:15 UTC** auf jeder Karte, die noch ein leeres Ziel einer aktiven [Füllregel](#fill-only-when-empty) hat; siehe [Wann Berechnungen ausgeführt werden](#when-calculations-run), was dieser Lauf genau tut;
 * eine PML-Budgetzeile, Kostenzeile, ein Arbeitspaket, eine Aufgabe, ein Risiko oder ein
   Statusbericht auf der Karte geändert wird, bei einer Initiative.
 * die obige Änderung an einer Initiative weiter unten in der Hierarchie erfolgt: Jede
@@ -357,7 +357,7 @@ diese aggregiert, erst dann, wenn die Anwendung gespeichert wird, sich eine ihre
 ändert oder Sie die Berechnung für den Typ ausführen. Führen Sie Berechnungen über Daten, die
 andere pflegen, regelmässig oder nach einem Massenimport aus.
 
-Eine Formel, die `TODAY()` verwendet, folgt derselben Regel: Sie wird aktualisiert, wenn die Karte gespeichert oder die Berechnung ausgeführt wird, nicht jede Nacht. Der nächtliche Lauf berührt nur die leeren Ziele von Füllregeln, sodass eine gewöhnliche Berechnung, die vom Datum abhängt, unverändert bleibt, bis eines dieser Ereignisse eintritt.
+Eine Formel, die `TODAY()` verwendet, wird aktualisiert, wenn die Karte gespeichert oder die Berechnung ausgeführt wird. Die nächtliche Verarbeitung ist die einzige Ausnahme, und sie erreicht nur einen Teil der Karten. Für jede Karte, die noch mindestens ein leeres Zielfeld einer Füllregel hat, führt der nächtliche Lauf alle Berechnungen dieser Karte aus, auch die gewöhnlichen, und berechnet deren abgeleitete Kosten und den Datenqualitäts-Score neu. Die Historie der Karte zeigt nur dann einen Eintrag, wenn eine Füllregel tatsächlich einen Wert schreibt. Daher wird auch eine gewöhnliche `TODAY()`-Formel über Nacht aktualisiert, aber nur auf diesen Karten. Auf allen anderen Karten bleibt sie unverändert, bis eines dieser Ereignisse eintritt.
 
 !!! note "Hinweis"
     Dasselbe gilt für von `parent` und `hierarchy_level` abgeleitete Werte: Sie werden bei
