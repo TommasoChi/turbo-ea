@@ -169,6 +169,7 @@ async def run_nightly_fill(session_factory: SessionFactory | None = None) -> dic
         batch_id = batch.id
 
     examined = changed = failed = rule_errors = 0
+    tally = RunTally()
     batch_token = request_batch_id.set(batch_id)
     origin_token = request_origin.set("system")
     try:
@@ -187,15 +188,27 @@ async def run_nightly_fill(session_factory: SessionFactory | None = None) -> dic
                     await db.commit()
                     changed += out.filled
                     rule_errors += any(not r["success"] for r in out.results)
+                    tally.add(card_id, out.card_name, out.results)
                 except Exception:
                     logger.exception("Calculation fill failed for card %s", card_id)
                     await db.rollback()
                     failed += 1
+        if tally.reports:
+            await _settle_last_error(session_factory, tally)
     finally:
         request_batch_id.reset(batch_token)
         request_origin.reset(origin_token)
         await _close_batch(session_factory, batch_id, changed)
     return {"examined": examined, "changed": changed, "failed": failed, "rule_errors": rule_errors}
+
+
+async def _settle_last_error(session_factory: SessionFactory, tally: RunTally) -> None:
+    try:
+        async with session_factory() as db:
+            await tally.settle_last_error(db)
+            await db.commit()
+    except Exception:
+        logger.exception("Could not settle the nightly fill's last_error")
 
 
 async def _close_batch(session_factory: SessionFactory, batch_id: uuid.UUID, changed: int) -> None:

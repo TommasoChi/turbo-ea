@@ -409,3 +409,35 @@ async def test_nightly_counts_cards_whose_fill_rule_raised_a_formula_error(
     await db.commit()
     result = await fill.run_nightly_fill()
     assert result == {"examined": 2, "changed": 0, "failed": 0, "rule_errors": 2}
+
+
+async def test_nightly_settles_last_error_on_the_dominant_failure_not_the_last_card(
+    db, env, patched_async_session
+):
+    calc = (await db.execute(select(Calculation))).scalar_one()
+    calc.formula = "1 / data.div"
+    for name, div in (("A", 0), ("B", 0), ("C", 0), ("D", 1)):
+        await create_card(db, card_type="Initiative", name=name, attributes={"div": div})
+    await db.commit()
+    result = await fill.run_nightly_fill()
+    assert (result["changed"], result["rule_errors"]) == (1, 3)
+    await db.refresh(calc)
+    assert calc.last_error
+
+
+async def test_a_failing_settle_is_logged_and_does_not_raise_out_of_the_nightly(
+    db, env, caplog, monkeypatch
+):
+    from tests.seams import session_factory_for
+
+    await create_card(db, card_type="Initiative", name="A")
+    await db.commit()
+
+    async def boom(self, session):
+        raise RuntimeError("settle failed")
+
+    monkeypatch.setattr(RunTally, "settle_last_error", boom)
+    with caplog.at_level(logging.ERROR, logger="app.services.calculation_fill"):
+        result = await fill.run_nightly_fill(session_factory_for(db))
+    assert result["changed"] == 1
+    assert "Could not settle the nightly fill's last_error" in caplog.text
