@@ -92,14 +92,14 @@ async def test_serialize_has_the_row_id_and_every_field(db):
 async def test_seed_default_items_inserts_the_starter_lines_once(db):
     from app.services import cost_items_migration as cim
 
-    assert await svc.seed_default_items(db) == 4
+    assert await svc.seed_default_items(db) == 3
     rows = await svc.list_items(db)
     assert [(r.key, r.label, r.sort_order, r.archived, r.translations) for r in rows] == [
-        (key, label, order, False, {})
-        for order, (key, label) in enumerate([*cim.LEGACY_ITEMS, (cim.OTHER_KEY, cim.OTHER_LABEL)])
+        (key, label, order, False, {}) for order, (key, label) in enumerate(cim.LEGACY_ITEMS)
     ]
+    assert "other" not in {r.key for r in rows}
     assert await svc.seed_default_items(db) == 0
-    assert len(await svc.list_items(db)) == 4
+    assert len(await svc.list_items(db)) == 3
 
 
 async def test_seed_default_items_probe_reads_a_single_row(db, monkeypatch):

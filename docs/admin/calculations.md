@@ -9,6 +9,8 @@ The **Calculations** feature (**Admin > Metamodel > Calculations** tab) lets you
 3. The result is written to the target field
 4. The target field is marked as **read-only** on the card detail page (users see a "calculated" badge), unless the calculation is an [*Only fill when empty*](#fill-only-when-empty) rule
 
+Application Owner is created inactive: activate it only if every role that reads Applications may also read Organizations, because the value shows the owning Organization's name.
+
 ## Creating a Calculation
 
 ![The calculation editor](../assets/img/en/83_admin_calculation_editor.png)

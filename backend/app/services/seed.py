@@ -3573,6 +3573,24 @@ TYPES = [
                             "ar": "يحتوي على ميزات ذكاء اصطناعي",
                         },
                     },
+                    # Last in the section, where migration 210 appends it on existing installs.
+                    {
+                        "key": "applicationOwner",
+                        "label": "Application Owner",
+                        "type": "text",
+                        "weight": 0,
+                        "translations": {
+                            "de": "Anwendungsverantwortlicher",
+                            "fr": "Propriétaire de l'application",
+                            "es": "Propietario de la aplicación",
+                            "it": "Owner dell'applicazione",
+                            "pt": "Proprietário da aplicação",
+                            "zh": "应用负责人",
+                            "ru": "Владелец приложения",
+                            "da": "Applikationsejer",
+                            "ar": "مالك التطبيق",
+                        },
+                    },
                 ],
             },
             {
@@ -3666,17 +3684,17 @@ TYPES = [
                 ],
             },
             {
-                "section": "Cost & Ownership",
+                "section": "Cost",
                 "translations": {
-                    "de": "Kosten & Eigentümerschaft",
-                    "fr": "Coûts et propriété",
-                    "es": "Costes y propiedad",
-                    "it": "Costi e proprietà",
-                    "pt": "Custos e propriedade",
-                    "zh": "成本与所有权",
-                    "ru": "Стоимость и владение",
-                    "da": "Omkostninger & ejerskab",
-                    "ar": "التكلفة والملكية",
+                    "de": "Kosten",
+                    "fr": "Coûts",
+                    "es": "Costes",
+                    "it": "Costi",
+                    "pt": "Custos",
+                    "zh": "成本",
+                    "ru": "Стоимость",
+                    "da": "Omkostninger",
+                    "ar": "التكلفة",
                 },
                 "fields": [
                     {
@@ -3694,40 +3712,6 @@ TYPES = [
                             "ru": "Общая годовая стоимость",
                             "da": "Samlet årlig omkostning",
                             "ar": "إجمالي التكلفة السنوية",
-                        },
-                    },
-                    {
-                        "key": "numberOfUsers",
-                        "label": "Number of Users",
-                        "type": "number",
-                        "weight": 0,
-                        "translations": {
-                            "de": "Anzahl Benutzer",
-                            "fr": "Nombre d'utilisateurs",
-                            "es": "Número de usuarios",
-                            "it": "Numero di utenti",
-                            "pt": "Número de usuários",
-                            "zh": "用户数量",
-                            "ru": "Количество пользователей",
-                            "da": "Antal brugere",
-                            "ar": "عدد المستخدمين",
-                        },
-                    },
-                    {
-                        "key": "productName",
-                        "label": "Product Name",
-                        "type": "text",
-                        "weight": 0,
-                        "translations": {
-                            "de": "Produktname",
-                            "fr": "Nom du produit",
-                            "es": "Nombre del producto",
-                            "it": "Nome del prodotto",
-                            "pt": "Nome do produto",
-                            "zh": "产品名称",
-                            "ru": "Название продукта",
-                            "da": "Produktnavn",
-                            "ar": "اسم المنتج",
                         },
                     },
                 ],
@@ -7655,6 +7639,10 @@ async def seed_metamodel(db: AsyncSession) -> None:
     from app.services.license_types import seed_default_metrics
 
     await seed_default_metrics(db)
+
+    from app.services.default_calculations import seed_default_calculations
+
+    await seed_default_calculations(db)
 
     # ── Built-in homepage dashboards (Overview, My Workspace, Admin; insert-only) ──
     from app.services.dashboard_service import seed_dashboards

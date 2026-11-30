@@ -5,6 +5,17 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.226.1] - 2026-11-30
+
+### Added
+
+- Show the owning Organization of an Application in a calculated "Application Owner" field, taken from the Organization linked with Usage Type Owner.
+
+### Removed
+
+- Remove the unused "Other costs" cost item type; it is no longer created on new installs.
+- Remove the Application "Cost & Ownership" section with its Number of Users and Product Name fields; Total Annual Cost stays in the Cost section and the section no longer comes back on restart.
+
 ## [2.226.0] - 2026-11-30
 
 ### Changed

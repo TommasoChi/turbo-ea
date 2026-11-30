@@ -68,8 +68,6 @@ PORTAL_DEFS: list[dict] = [
         "display_fields": [
             "hostingType",
             "businessCriticality",
-            "numberOfUsers",
-            "productName",
         ],
         "card_config": {
             # The reason this portal is in the demo at all: it is where an

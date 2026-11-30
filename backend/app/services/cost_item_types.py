@@ -19,18 +19,17 @@ serialize = item_catalogue.serialize
 
 
 async def seed_default_items(db: AsyncSession) -> int:
-    """Insert the four starter lines on a catalogue that has none (fresh install, where
+    """Insert the three starter lines on a catalogue that has none (fresh install, where
     migration 175 never ran). Insert-only on an empty table: a catalogue an admin or an import
     has shaped is never topped up. Flushes, never commits; returns the rows inserted."""
     if (await db.execute(select(CostItemType.id).limit(1))).first() is not None:
         return 0
-    lines = [*cim.LEGACY_ITEMS, (cim.OTHER_KEY, cim.OTHER_LABEL)]
-    for order, (key, label) in enumerate(lines):
+    for order, (key, label) in enumerate(cim.LEGACY_ITEMS):
         db.add(
             CostItemType(key=key, label=label, sort_order=order, archived=False, translations={})
         )
     await db.flush()
-    return len(lines)
+    return len(cim.LEGACY_ITEMS)
 
 
 async def _cost_reserved(db: AsyncSession) -> set[str]:
