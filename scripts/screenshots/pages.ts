@@ -213,6 +213,9 @@ const TAB_STAKEHOLDERS = tabSelector(...i18nLabels("cards:tabs.stakeholders"));
 const TAB_HISTORY = tabSelector(...i18nLabels("cards:tabs.history"));
 const TAB_BPM_DASHBOARD = tabSelector(...i18nLabels("bpm:tabs.dashboard"));
 const TAB_METAMODEL_GRAPH = tabSelector(...i18nLabels("admin:metamodel.tabs.graph"));
+const TAB_ORGANIZATION_STAKEHOLDERS = tabSelector(...i18nLabels("admin:metamodel.stakeholderPanel.title"));
+const ORGANIZATION_ROOTS_HEADING = i18nLabels("admin:metamodel.visibilityCones.roots")
+  .map((label) => `h6:has-text("${hasTextArg(label)}")`).join(", ");
 const MANAGE_CATEGORIES_BUTTON = buttonSelector(...i18nLabels("admin:metamodel.categories.manage"));
 const TAB_ROLES = tabSelector(...i18nLabels("admin:users.tabs.roles"));
 const TAB_EOL_CUSTOM = tabSelector(...i18nLabels("admin:eol.tabs.customProducts"));
@@ -1426,6 +1429,31 @@ export const DOC_PAGES: PageDef[] = [
   },
 
   // ── Roles Admin ─────────────────────────────────────────────────────────
+  {
+    id: "102_admin_organization_visibility_roots",
+    route: "/admin/metamodel",
+    waitFor: "[role='tablist']",
+    actions: [
+      { type: "click", selector: TAB_METAMODEL_GRAPH },
+      { type: "waitFor", selector: '[data-testid="metamodel-type-Organization"]', timeout: 15000 },
+      { type: "click", selector: '[data-testid="metamodel-type-Organization"]' },
+      { type: "waitFor", selector: TAB_ORGANIZATION_STAKEHOLDERS, timeout: 15000 },
+      { type: "click", selector: TAB_ORGANIZATION_STAKEHOLDERS },
+      { type: "waitFor", selector: ORGANIZATION_ROOTS_HEADING, timeout: 15000 },
+      { type: "scroll", target: ORGANIZATION_ROOTS_HEADING, align: "start" },
+    ],
+    filenames: {
+      en: "102_admin_organization_visibility_roots",
+      de: "102_admin_organization_sichtbarkeitswurzeln",
+      fr: "102_admin_racines_visibilite_organization",
+      es: "102_admin_raices_visibilidad_organization",
+      it: "102_admin_radici_visibilita_organization",
+      pt: "102_admin_raizes_visibilidade_organization",
+      zh: "102_admin_organization_visibility_roots",
+      ru: "102_admin_korni_vidimosti_organization",
+    },
+  },
+
   {
     id: "39_admin_roles",
     route: "/admin/users",

@@ -240,6 +240,7 @@
   "comments.placeholder": "Escriba un comentario...",
   "comments.post": "Publicar",
   "comments.empty": "Aún no hay comentarios.",
+  "comments.viewAll": "Ver todos",
   "todos.add": "Agregar tarea",
   "todos.empty": "Aún no hay tareas.",
   "todos.assignTo": "Asignar a",

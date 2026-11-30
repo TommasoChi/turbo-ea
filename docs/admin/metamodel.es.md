@@ -158,6 +158,10 @@ Para volver a conectar una rama, envíe `PATCH /api/v1/cards/{id}` como Admin co
 
 Seleccione **Activar conos de visibilidad** y confirme la revisión. Cada responsable recibe los permisos sobre fichas de los titulares activos situados debajo, incluidos los niveles indirectos. Los puestos vacantes siguen conectando las ramas inferiores. Las raíces no confirmadas y las ramas huérfanas quedan fuera de la herencia, mientras las ramas válidas continúan funcionando.
 
+La lista incluye fichas Organization de nivel superior confirmadas y sin confirmar. Use **Revocar confirmación** en una raíz confirmada para detener los permisos heredados de su rama, o **Cambiar raíz** para elegir otra Organization activa que ya no tenga **Parent**. El cambio revoca la raíz anterior y confirma la seleccionada en una sola operación. No mueve fichas, modifica enlaces Parent ni afecta a otras raíces confirmadas. Los permisos directos de partes interesadas se mantienen. Puede volver a confirmar una raíz revocada más adelante.
+
+![Raíces de visibilidad de Organization](../assets/img/es/102_admin_raices_visibilidad_organization.png)
+
 Desactive el interruptor para retirar el acceso heredado conservando el organigrama y las asignaciones. La importación conserva el ajuste del espacio de destino. Tras importar, revise los nuevos puestos superiores del destino.
 
 Cada rol tiene una **clave** (el identificador almacenado en las tarjetas, utilizado por las columnas de importación/exportación `stakeholder:<clave_del_rol>`) y una **etiqueta** (lo que ven los usuarios). La clave sigue la misma convención que cualquier otra clave del metamodelo: solo letras y dígitos, empezando por una letra, de 3 a 50 caracteres, por convención en camelCase como `businessArchitect`. Se rellena automáticamente a partir de la etiqueta, por lo que rara vez tendrá que escribirla.

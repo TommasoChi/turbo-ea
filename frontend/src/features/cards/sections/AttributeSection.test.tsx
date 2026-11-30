@@ -559,6 +559,101 @@ describe("AttributeSection — group layout and aside", () => {
     expect(getComputedStyle(screen.getByText("Start Date").parentElement?.parentElement as HTMLElement).gridTemplateColumns).not.toBe("1fr 1fr");
   });
 
+  describe("widgetGroups", () => {
+    const widgets = [
+      { name: "Health Summary", node: <span data-testid="w-health">health</span> },
+      { name: "Risk Management", node: <span data-testid="w-risk">risk</span> },
+    ];
+    const before = (a: HTMLElement, b: HTMLElement) =>
+      !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+
+    it("draws a widget at the position of the section group with its name, ignoring case and spaces", () => {
+      render(
+        <AttributeSection
+          section={{ ...groupedFields, groups: ["Cost", "  HEALTH summary ", "Timeline"] }}
+          card={groupedCard}
+          onSave={async () => {}}
+          canEdit={false}
+          widgetGroups={[widgets[0]]}
+        />,
+      );
+      const widget = screen.getByTestId("w-health");
+      expect(before(screen.getByText("Actual Cost"), widget)).toBe(true);
+      expect(before(widget, screen.getByText("Start Date"))).toBe(true);
+    });
+
+    it("places widgets by their position in the groups list, not the order they are passed", () => {
+      render(
+        <AttributeSection
+          section={{ ...groupedFields, groups: ["Cost", "Timeline", "Risk Management", "Health Summary"] }}
+          card={groupedCard}
+          onSave={async () => {}}
+          canEdit={false}
+          widgetGroups={widgets}
+        />,
+      );
+      expect(before(screen.getByTestId("w-risk"), screen.getByTestId("w-health"))).toBe(true);
+    });
+
+    it("appends the widgets the section does not list after its field groups, in the order given", () => {
+      render(
+        <AttributeSection section={groupedFields} card={groupedCard} onSave={async () => {}} canEdit={false} widgetGroups={widgets} />,
+      );
+      expect(before(screen.getByText("Start Date"), screen.getByTestId("w-health"))).toBe(true);
+      expect(before(screen.getByText("Actual Cost"), screen.getByTestId("w-health"))).toBe(true);
+      expect(before(screen.getByTestId("w-health"), screen.getByTestId("w-risk"))).toBe(true);
+      expect(screen.getAllByTestId("w-health")).toHaveLength(1);
+    });
+
+    it("places a widget by group rank even when the field order renders a later group first", () => {
+      const timelineFirst = { ...groupedFields, fields: [groupedFields.fields[2], ...groupedFields.fields.slice(0, 2)] };
+      render(
+        <AttributeSection
+          section={{ ...timelineFirst, groups: ["Cost", "Health Summary", "Timeline"] }}
+          card={groupedCard}
+          onSave={async () => {}}
+          canEdit={false}
+          widgetGroups={[widgets[0]]}
+        />,
+      );
+      expect(before(screen.getByText("Actual Cost"), screen.getByTestId("w-health"))).toBe(true);
+    });
+
+    describe("in a two-column section", () => {
+      const twoCol = {
+        ...groupedFields,
+        columns: 2 as const,
+        fields: [
+          { ...groupedFields.fields[0], column: 0 as const },
+          { ...groupedFields.fields[2], column: 1 as const },
+        ],
+      };
+
+      it("draws the widgets after both columns in read mode", () => {
+        render(<AttributeSection section={twoCol} card={groupedCard} onSave={async () => {}} canEdit={false} widgetGroups={widgets} />);
+        expect(before(screen.getByText("Start Date"), screen.getByTestId("w-health"))).toBe(true);
+        expect(before(screen.getByText("Budget"), screen.getByTestId("w-health"))).toBe(true);
+        expect(before(screen.getByTestId("w-health"), screen.getByTestId("w-risk"))).toBe(true);
+      });
+
+      it("draws nothing in edit mode", () => {
+        render(<AttributeSection section={twoCol} card={groupedCard} onSave={async () => {}} canEdit widgetGroups={widgets} />);
+        expect(screen.getByTestId("w-health")).toBeInTheDocument();
+        fireEvent.click(screen.getByText("edit"));
+        expect(screen.queryByTestId("w-health")).not.toBeInTheDocument();
+      });
+    });
+
+    it("draws nothing in edit mode", () => {
+      render(
+        <AttributeSection section={groupedFields} card={groupedCard} onSave={async () => {}} canEdit widgetGroups={widgets} />,
+      );
+      expect(screen.getByTestId("w-health")).toBeInTheDocument();
+      fireEvent.click(screen.getByText("edit"));
+      expect(screen.queryByTestId("w-health")).not.toBeInTheDocument();
+    });
+  });
+
   it("a group aside renders on the right of the dates, in that group only", () => {
     const renderGroupAside = vi.fn((keys: string[]) => (keys.includes("startDate") ? <span data-testid="aside">ring</span> : null));
     render(

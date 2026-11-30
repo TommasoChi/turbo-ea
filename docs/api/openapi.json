@@ -13281,6 +13281,10 @@
       },
       "OrganizationConeRootResponse": {
         "properties": {
+          "confirmed": {
+            "title": "Confirmed",
+            "type": "boolean"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -13293,9 +13297,36 @@
         },
         "required": [
           "id",
-          "name"
+          "name",
+          "confirmed"
         ],
         "title": "OrganizationConeRootResponse",
+        "type": "object"
+      },
+      "OrganizationConeRootUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmed": {
+            "title": "Confirmed",
+            "type": "boolean"
+          },
+          "replacement_root_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replacement Root Id"
+          }
+        },
+        "required": [
+          "confirmed"
+        ],
+        "title": "OrganizationConeRootUpdate",
         "type": "object"
       },
       "OrganizationConeSettingsResponse": {
@@ -54181,6 +54212,33 @@
               "title": "Limit",
               "type": "integer"
             }
+          },
+          {
+            "in": "query",
+            "name": "include_confirmed",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Confirmed",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 200,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Search"
+            }
           }
         ],
         "responses": {
@@ -54245,6 +54303,52 @@
           }
         },
         "summary": "Update Organization Visibility Cones",
+        "tags": [
+          "settings"
+        ]
+      }
+    },
+    "/api/v1/settings/organization-visibility-cones/roots/{root_id}": {
+      "patch": {
+        "operationId": "update_organization_visibility_root_api_v1_settings_organization_visibility_cones_roots__root_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "root_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Root Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OrganizationConeRootUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Update Organization Visibility Root",
         "tags": [
           "settings"
         ]

@@ -22,7 +22,9 @@ vi.mock("@/hooks/useCalculatedFields", () => ({
 vi.mock("@/hooks/useCurrency", () => ({
   useCurrency: () => ({ fmt: { format: (v: number) => "$" + v }, fmtShort: (v: number) => `$${v}`, symbol: "$", currency: "USD" }),
 }));
-const pml = vi.hoisted(() => ({ enabled: false, canView: true, canManage: true }));
+const pml = vi.hoisted(() => ({ enabled: false, canView: true, canManage: true, canComments: true }));
+const sectionGroups = vi.hoisted(() => ({ value: undefined as string[] | undefined }));
+const commentsReply = vi.hoisted(() => ({ value: [] as unknown }));
 const completionReply = vi.hoisted(() => ({ value: { completion: 40, wbs_count: 3 } as unknown }));
 const reportsReply = vi.hoisted(() => ({ value: [] as unknown }));
 const risksReply = vi.hoisted(() => ({ value: [] as unknown }));
@@ -36,7 +38,7 @@ vi.mock("@/hooks/AuthContext", () => ({
   useOptionalAuthUser: () => null,
   useAuthContext: () => ({ user: { id: "u1", permissions: { "*": true } } }),
 }));
-vi.mock("@/hooks/usePermissions", () => ({ usePermissions: () => ({ can: (permission: string) => permission === "ppm.view" ? pml.canView : permission === "ppm.manage" ? pml.canManage : true }) }));
+vi.mock("@/hooks/usePermissions", () => ({ usePermissions: () => ({ can: (permission: string) => permission === "ppm.view" ? pml.canView : permission === "ppm.manage" ? pml.canManage : permission === "comments.view" ? pml.canComments : true }) }));
 
 vi.mock("@/features/ppm/PpmInitiativeTimeline", () => ({ default: ({ schedule }: { schedule?: { start_date?: string; actual_start_date?: string } }) => <span data-testid="initiative-timeline">{schedule?.start_date} {schedule?.actual_start_date}</span> }));
 vi.mock("@/features/ppm/PpmCostTab", () => ({ default: () => <div>Cost tab content</div> }));
@@ -158,6 +160,8 @@ beforeEach(() => {
   reportsReply.value = [];
   risksReply.value = [];
   comparisonReply.value = undefined;
+  commentsReply.value = [];
+  pml.canComments = true;
   vi.mocked(api.get).mockReset().mockResolvedValue([]);
   vi.mocked(useMetamodel).mockReturnValue({
     types: [APP_TYPE],
@@ -310,7 +314,7 @@ describe("CardDetailContent Initiative summaries", () => {
     const type = {
       ...APP_TYPE, key: "Initiative",
       fields_schema: [{
-        section: "Cost & Timeline", fields: [
+        section: "Cost & Timeline", groups: sectionGroups.value, fields: [
           { key: "costBudget", label: "Budget", type: "cost" },
           { key: "costActual", label: "Actual Cost", type: "cost" },
           { key: "startDate", label: "Start Date", type: "date" },
@@ -333,6 +337,7 @@ describe("CardDetailContent Initiative summaries", () => {
           actual: { capex: "30", opex: "40", total: "70", derived: false },
         },
       }
+      : path.endsWith("/comments") ? commentsReply.value
       : path.endsWith("/completion")
         ? (completionReply.value instanceof Error ? Promise.reject(completionReply.value) : completionReply.value)
         : path.endsWith("/schedule")
@@ -367,7 +372,10 @@ describe("CardDetailContent Initiative summaries", () => {
     initiative();
     const summary = screen.getByRole("button", { name: /cost & timeline/i }).closest(".MuiAccordion-root")!;
     await waitFor(() => expect(screen.getAllByRole("button", { name: /manage/i })).toHaveLength(4));
-    expect(summary).not.toContainElement(screen.getByText("Health Summary"));
+    expect(summary).toContainElement(screen.getByText("Health Summary"));
+    expect(summary).toContainElement(screen.getByText("Risk Management"));
+    const manageHealth = screen.getByRole("button", { name: /manage health summary/i });
+    expect(manageHealth.parentElement).toBe(screen.getByText("Health Summary").parentElement);
     const costHeading = screen.getByText("Cost", { exact: true });
     const timelineHeading = screen.getByText("Timeline", { exact: true });
     expect(screen.getByRole("button", { name: /manage budget & costs/i }).parentElement).toBe(costHeading.parentElement);
@@ -390,8 +398,56 @@ describe("CardDetailContent Initiative summaries", () => {
     expect(screen.getByText("Risk Management")).toBeInTheDocument();
     const accordion = screen.getByRole("button", { name: /cost & timeline/i }).closest(".MuiAccordion-root")!;
     const health = screen.getByText("Health Summary");
-    expect(accordion.compareDocumentPosition(health) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(accordion).toContainElement(health);
+    const lastGroup = screen.getByText("Cost", { exact: true }).parentElement!.parentElement!;
+    expect(lastGroup.compareDocumentPosition(health) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(health.compareDocumentPosition(screen.getByText("Risk Management")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(api.get).toHaveBeenCalledWith(`/ppm/initiatives/${card.id}/risks`, expect.anything());
+  });
+
+  it("draws Health Summary, Risk Management and Comments at the position of the section group of that name", async () => {
+    pml.enabled = true;
+    sectionGroups.value = ["Cost", "Timeline", " comments ", "Risk Management", "Health Summary"];
+    commentsReply.value = [];
+    try {
+      initiative();
+      const comments = await screen.findByText("No comments yet.");
+      const risk = screen.getByText("Risk Management");
+      const health = screen.getByText("Health Summary");
+      const after = (a: Element, b: Element) => !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(after(screen.getByTestId("initiative-timeline"), comments)).toBe(true);
+      expect(after(comments, risk)).toBe(true);
+      expect(after(risk, health)).toBe(true);
+      expect(screen.getAllByText("Health Summary")).toHaveLength(1);
+    } finally {
+      sectionGroups.value = undefined;
+    }
+  });
+
+  it("shows the two latest comments in the section and View all opens the Comments tab", async () => {
+    pml.enabled = true;
+    commentsReply.value = [1, 2, 3].map((n) => ({ id: `c${n}`, card_id: card.id, user_id: "u", user_display_name: "Ada", content: `Remark ${n}`, replies: [] }));
+    initiative();
+    const accordion = screen.getByRole("button", { name: /cost & timeline/i }).closest(".MuiAccordion-root")!;
+    const first = await screen.findByText("Remark 1");
+    expect(accordion).toContainElement(first);
+    expect(screen.getByText("Remark 2")).toBeInTheDocument();
+    expect(screen.queryByText("Remark 3")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "View all" }));
+    await waitFor(() => expect(screen.getByRole("tab", { name: /^comments/i })).toHaveAttribute("aria-selected", "true"));
+  });
+
+  it("shows no Comments group, and reads no comments, without comments.view", async () => {
+    pml.enabled = true;
+    pml.canComments = false;
+    try {
+      initiative();
+      expect(await screen.findByText("Risk Management")).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: "View all" })).not.toBeInTheDocument();
+      expect(api.get).not.toHaveBeenCalledWith(expect.stringMatching(/\/comments$/), expect.anything());
+    } finally {
+      pml.canComments = true;
+    }
   });
 
   it("the side panel does not", async () => {

@@ -36,6 +36,7 @@ import {
   type SectionEditRequest,
 } from "@/features/cards/dataQualityJump";
 import { ApiError } from "@/api/client";
+import { GROUP_HEADER_SX, GROUP_TITLE_SX } from "./groupHeaderStyle";
 import type { Card, FieldDef, SectionDef } from "@/types";
 
 // ── Section: Type-specific attributes ───────────────────────────
@@ -87,6 +88,7 @@ function AttributeSection({
   renderGroupAction,
   groupLayout,
   renderGroupAside,
+  widgetGroups,
 }: {
   section: SectionDef & { defaultExpanded?: boolean; columns?: 1 | 2 };
   card: Card;
@@ -109,6 +111,12 @@ function AttributeSection({
   groupLayout?: (fieldKeys: string[]) => "sideBySide" | undefined;
   /** Read mode: a non-null node sits to the right of the group's fields. */
   renderGroupAside?: (fieldKeys: string[]) => ReactNode;
+  /**
+   * Read mode: widgets drawn as groups. Each sits where the section's `groups`
+   * list names it (case and surrounding spaces ignored), else after the field
+   * groups, in the order given.
+   */
+  widgetGroups?: { name: string; node: ReactNode }[];
 }) {
   const { t } = useTranslation(["cards", "common", "validation"]);
   const { fmt, symbol } = useCurrency();
@@ -269,7 +277,10 @@ function AttributeSection({
   const is2Col = section.columns === 2;
 
   // Build ordered column items: each item is either a group or a standalone field
-  type ColumnItem = { kind: "field"; field: FieldDef } | { kind: "group"; name: string; fields: FieldDef[] };
+  type ColumnItem =
+    | { kind: "field"; field: FieldDef }
+    | { kind: "group"; name: string; fields: FieldDef[] }
+    | { kind: "widget"; name: string; node: ReactNode };
 
   const buildColumnItems = (colNum: 0 | 1): ColumnItem[] => {
     const items: ColumnItem[] = [];
@@ -290,7 +301,25 @@ function AttributeSection({
     return items;
   };
 
-  const col0Items = buildColumnItems(0);
+  /** Position of a group name in the section's `groups` list, trimmed and case-insensitive; -1 when unlisted. */
+  const groupRank = (name: string) => (section.groups ?? []).findIndex((g) => g.trim().toLowerCase() === name.trim().toLowerCase());
+  const withWidgets = (items: ColumnItem[]): ColumnItem[] => {
+    const placed = [...items];
+    const ranked = (widgetGroups ?? []).map(({ name, node }) => ({ item: { kind: "widget", name, node } as const, rank: groupRank(name) }));
+    const listed = ranked.filter((w) => w.rank >= 0).sort((a, b) => a.rank - b.rank);
+    for (const { item, rank } of listed) {
+      // DOM order follows field order, not `groups`: go after the last group listed before this widget, else before the first listed after it.
+      const ranks = placed.map((other) => (other.kind === "field" ? -1 : groupRank(other.name)));
+      const last = ranks.reduce((found, r, index) => (r >= 0 && r < rank ? index : found), -1);
+      const next = ranks.findIndex((r) => r > rank);
+      const at = last >= 0 ? last + 1 : next < 0 ? placed.length : next;
+      placed.splice(at, 0, item);
+    }
+    const unlisted = ranked.filter((w) => w.rank < 0);
+    return [...placed, ...unlisted.map((w) => w.item)];
+  };
+  // shortcut: in a two-column section the widgets follow both columns, full width; upgrade if a two-column section needs one between groups.
+  const col0Items = is2Col ? buildColumnItems(0) : withWidgets(buildColumnItems(0));
   const col1Items = is2Col ? buildColumnItems(1) : [];
 
   const [expanded, setExpanded] = useSyncedExpanded(
@@ -416,14 +445,17 @@ function AttributeSection({
   const renderColumnItems = (items: ColumnItem[], isEdit: boolean) => (
     <>
       {items.map((item, i) => {
+        if (item.kind === "widget") {
+          return isEdit ? null : <Box key={`widget-${item.name}`}>{item.node}</Box>;
+        }
         if (item.kind === "group") {
           const keys = item.fields.map((field) => field.key);
           const sideBySide = !isEdit && groupLayout?.(keys) === "sideBySide";
           const aside = !isEdit && expanded ? renderGroupAside?.(keys) : null;
           return (
             <Box key={`group-${item.name}`} sx={{ mb: 1.5 }}>
-              <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", borderBottom: 1, borderColor: "divider", pb: 0.5, mb: 1, mt: i > 0 ? 1 : 0 }}>
-                <Typography variant="subtitle2" sx={{ fontWeight: 600, color: "text.secondary" }}>
+              <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", ...GROUP_HEADER_SX, mt: i > 0 ? 1 : 0 }}>
+                <Typography variant="subtitle2" sx={GROUP_TITLE_SX}>
                   {rl(item.name, section.groupTranslations?.[item.name])}
                 </Typography>
                 {!isEdit && expanded && renderGroupAction?.(keys)}
@@ -561,6 +593,7 @@ function AttributeSection({
         ) : (
           <Box sx={{ containerType: "inline-size" }}>
             {renderSectionBody(false)}
+            {is2Col && widgetGroups?.map((w) => <Box key={`widget-${w.name}`}>{w.node}</Box>)}
           </Box>
         )}
       </AccordionDetails>
