@@ -240,6 +240,7 @@
   "comments.placeholder": "Skriv en kommentar...",
   "comments.post": "Send",
   "comments.empty": "Ingen kommentarer endnu.",
+  "comments.viewAll": "Vis alle",
   "todos.add": "Tilføj opgave",
   "todos.empty": "Ingen opgaver endnu.",
   "todos.assignTo": "Tildel til",

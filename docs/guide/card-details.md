@@ -311,10 +311,13 @@ For **Business Process** cards, an additional **Process Flow** tab appears with 
 
 On an **Initiative** card the **Cost & Timeline** section is a summary of the initiative:
 
-- **Timeline** comes first, with the permitted Plan and Actual dates and the **Completion** ring next to the dates.
+- **Timeline** comes first, with the permitted Plan and Actual dates and the **Completion** ring next to the dates, centred under its bold label.
 - **Budget** and **Actual Cost** sit side by side, followed by one **Total budget** bar that compares them. The bar is part of the cost view, so it is shown only to readers who may see costs.
-- **Health Summary** follows the section. It shows the report date, the **On Time**, **On Cost** and **On Scope** indicators and three texts from the latest status report. Each text is limited to 250 characters: the status report editor shows a counter and refuses more.
+- **Health Summary** shows the report date, the **On Time**, **On Cost** and **On Scope** indicators and three texts from the latest status report. Each text is limited to 250 characters: the status report editor shows a counter and refuses more.
 - **Risk Management** shows the active risks (open and mitigating): tiles, a donut by score band whose legend you click to hide or show a band, a chart by status and a compact heat map.
+- **Comments** shows the two latest comments, as on the **Comments** tab, with **View all** to open that tab. It is shown only to readers who may see comments.
+
+Health Summary, Risk Management and Comments are groups of the section. An administrator places them by adding groups with those names to the section in the card type's layout; a group the layout does not list comes after the fields, in that order. They are hidden while the section is being edited.
 
 The **Manage** buttons of Health Summary and Risk Management need the PML manage permission and edit rights on the card. **Manage** on Health Summary opens the status report editor for a new report; **Manage** on Risk Management opens the **Manage** popup on its **Risks** tab.
 

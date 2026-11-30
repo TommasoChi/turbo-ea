@@ -240,6 +240,7 @@
   "comments.placeholder": "Write a comment...",
   "comments.post": "Post",
   "comments.empty": "No comments yet.",
+  "comments.viewAll": "View all",
   "todos.add": "Add Todo",
   "todos.empty": "No todos yet.",
   "todos.assignTo": "Assign to",

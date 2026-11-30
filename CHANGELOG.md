@@ -5,11 +5,26 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [2.223.0] - 2026-11-29
+## [2.224.0] - 2026-11-30
 
 ### Added
 
 - Revoke an Organization root confirmation or change it to another top-level Organization from the metamodel administration screen.
+
+## [2.223.0] - 2026-11-29
+
+### Added
+
+- Show the two latest comments in the Initiative card's Cost & Timeline section, with a link to all comments.
+
+### Changed
+
+- Show Health Summary and Risk Management as groups inside the Initiative card's Cost & Timeline section, placed where the section's layout names them.
+- Centre the Initiative's Completion ring under a bold label.
+
+### Fixed
+
+- Round the amounts and the CPI in the PML earned-value info tooltips to one decimal, in the same currency format as the tiles.
 
 ## [2.222.0] - 2026-11-29
 

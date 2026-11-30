@@ -270,6 +270,7 @@
   "comments.placeholder": "Написать комментарий...",
   "comments.post": "Отправить",
   "comments.empty": "Комментариев пока нет.",
+  "comments.viewAll": "Показать все",
   "todos.add": "Добавить задачу",
   "todos.empty": "Задач пока нет.",
   "todos.assignTo": "Назначить",

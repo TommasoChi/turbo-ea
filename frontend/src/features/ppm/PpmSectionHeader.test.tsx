@@ -14,6 +14,15 @@ describe("PpmSectionHeader", () => {
     expect(hasSectionDivider(title)).toBe(false);
   });
 
+  it("renders as a group header (subtitle2, secondary, underlined) when asked", () => {
+    render(<PpmSectionHeader group title="Risks" action={<button type="button">Go</button>} />);
+    const title = screen.getByText("Risks");
+    expect(title).toHaveClass("MuiTypography-subtitle2");
+    expect(getComputedStyle(title).fontWeight).toBe("600");
+    expect(hasSectionDivider(title)).toBe(true);
+    expect(screen.getByRole("button", { name: "Go" }).parentElement).toBe(title.parentElement);
+  });
+
   it("the divider check can fail: it sees a bottom border and a Divider sibling", () => {
     const { unmount } = render(
       <Box sx={{ borderBottom: 1 }}>

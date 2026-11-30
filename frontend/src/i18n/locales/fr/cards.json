@@ -240,6 +240,7 @@
   "comments.placeholder": "Écrire un commentaire…",
   "comments.post": "Publier",
   "comments.empty": "Aucun commentaire pour le moment.",
+  "comments.viewAll": "Tout afficher",
   "todos.add": "Ajouter une tâche",
   "todos.empty": "Aucune tâche pour le moment.",
   "todos.assignTo": "Assigner à",
