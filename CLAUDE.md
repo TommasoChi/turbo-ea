@@ -57,7 +57,7 @@ Read the rule file of the area before you change it; each loads on its own when 
 - Specs and plans under `docs/superpowers/` → `.claude/rules/spec-and-plan-review.md`
 - Helm, Docker images, signing → `.claude/rules/deploy.md` · Dashboards → `.claude/rules/dashboards.md`
 - **At every release tag run `security-audit` and a full-repo `ponytail-audit`** (never per-PR) → `.claude/rules/release-audit.md`
-- Costs → `.claude/rules/cost-items.md` · Licenses → `.claude/rules/licensing-items.md`
+- Costs → `.claude/rules/cost-items.md` · Licenses → `.claude/rules/licensing-items.md` · Calculations → `.claude/rules/calculations.md`
 
 ### Backend Conventions
 - **A Security & admin log entry is written for a person to read**: `audit_log.record` takes exactly `reason` / `changes` / `items` / `context`, values are labels not keys, and a new item kind is a three-place change. → `.claude/rules/db-sessions-events-audit.md`
