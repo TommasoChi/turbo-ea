@@ -11,94 +11,103 @@ La home page ha due schede: **Costi di realizzazione**, la prima e quella su cui
 
 ![Report PML Costi di realizzazione](../assets/img/it/107_ppm_costi_realizzazione.png)
 
-**Costi di realizzazione** mostra quanto costa il portafoglio di iniziative, suddiviso per Provider, e quanta parte è stata fatturata. È lo stesso report della voce **Costi di realizzazione** nel menu **Report**, che lo apre in `/reports/build-cost` (la voce è nascosta quando PML è disattivato). Il report **Costi correnti** dello stesso menu copre solo Applicazioni e Componenti IT; i due non coincidono di proposito, perché Costi di realizzazione raggruppa per iniziativa.
+**Costi di realizzazione** mostra quanto costa il portafoglio di iniziative, suddiviso per Provider, con l'importo ERP registrato a fronte. È lo stesso report della voce **Costi di realizzazione** del menu **Report**, che lo apre in `/reports/build-cost` (la voce è nascosta quando PML è disattivato). Il report **Costi di esercizio** dello stesso menu copre solo applicazioni e componenti IT; i due non coincidono di proposito, perché Costi di realizzazione raggruppa per iniziativa.
 
-Il report elenca **solo le iniziative di cui potete vedere i costi**, e solo quelle attive: un'iniziativa archiviata non viene conteggiata. Ogni iniziativa conta **solo le proprie** righe. Un'iniziativa padre non somma le iniziative sottostanti, e la pagina lo indica sotto le tessere. Ogni totale è la somma delle iniziative elencate nel report. Se non potete vedere i costi di nessuna iniziativa, il report mostra *Nessuna iniziativa da includere nel report.* e non dice nulla sugli accessi.
+Il report elenca **solo le iniziative i cui costi puoi vedere**, e solo quelle attive: un'iniziativa archiviata non viene conteggiata. Ogni iniziativa conta solo le **proprie** righe. Un'iniziativa padre non somma le iniziative sottostanti, e la pagina lo segnala sotto le tessere. Ogni totale è la somma delle iniziative elencate nel report. Se non vedi i costi di nessuna iniziativa, il report mostra *Nessuna iniziativa da riportare.* e non dice nulla sugli accessi.
 
 ### Barra degli strumenti
 
-- **Tutte le schede** — restringe il report alle iniziative scelte. Vengono incluse anche le relative iniziative figlie.
-- **Raggruppa per** — raggruppa le iniziative come il menu Raggruppa per della bacheca Portafoglio. Ogni iniziativa sta in un solo gruppo, quindi nessun importo viene contato due volte. Con un gruppo impostato, il grafico *Budget, costo e fatturato per iniziativa* mostra un gruppo di barre per gruppo; gli altri grafici e le tessere non cambiano.
-- **Time Travel** — l'anno fiscale, con quello corrente selezionato all'inizio. Propone gli anni che hanno righe (vedi [Anni fiscali](#build-cost-fiscal-years)).
-- **Filtri** — i campi dell'Iniziativa e le schede correlate, come nella bacheca Portafoglio, con **Includi sotto-schede**. I tag non sono proposti. I filtri sono applicati dal server, quindi una cifra e l'elenco da cui deriva concordano sempre.
+- **Tutte le card** — restringe il report alle iniziative che scegli. Sono incluse anche le loro iniziative figlie.
+- **Time Travel** — l'anno fiscale, con quello corrente selezionato all'inizio. Offre gli anni che hanno righe (vedi [Anni fiscali](#build-cost-fiscal-years)).
+- **Filtri** — i campi dell'Iniziativa e le card collegate, come nella dashboard del Portafoglio, con **Includi card figlie**. I tag non sono offerti. I filtri sono applicati dal server, quindi una cifra e l'elenco che somma sono sempre coerenti.
 
-Usate la barra del titolo per stampare il report o salvarlo come report salvato.
+Usa la barra del titolo per stampare il report o salvarlo come report salvato.
 
 ### Anni fiscali {: #build-cost-fiscal-years }
 
-Ogni riga appartiene all'anno in cui è datata: una riga di budget al proprio anno fiscale, una riga di costo alla propria data e una fattura alla propria data di fatturazione. Un'iniziativa conta nell'anno scelto quando ha almeno una riga in quell'anno. Budget e costo non vengono mai mescolati tra anni in una stessa cifra. Gli anni fiscali iniziano nel mese impostato in [Impostazioni](../admin/settings.md#fiscal-year-start).
+Ogni riga appartiene all'anno in cui è datata: una riga di budget al suo anno fiscale, una riga di costo e il relativo importo ERP alla loro data. Un'iniziativa rientra nell'anno scelto quando ha almeno una riga in quell'anno. Budget e costo non vengono mai mescolati tra anni in un'unica cifra. Gli anni fiscali iniziano nel mese impostato in [Impostazioni](../admin/settings.md#fiscal-year-start).
 
-- Le **voci di costo senza data** non appartengono ad alcun anno. Il loro totale è indicato in una nota: *Voci di costo senza data: …, fuori da ogni anno fiscale*.
-- **L'anno di previsione** (l'anno fiscale corrente + 1) è proposto anch'esso. Costi e fatture vi mostrano zero, e una nota lo dichiara.
+- **Voci di costo senza data** non appartengono ad alcun anno. Il loro totale è mostrato in una nota: *Voci di costo senza data: …, fuori da ogni anno fiscale*.
+- **L'anno di previsione** (l'anno fiscale corrente + 1) è offerto anch'esso. Costo ed ERP mostrano zero, e una nota lo dice.
 
 ### Restrizione per Provider
 
-Il filtro **Provider** restringe le righe, non solo le iniziative. Con un Provider scelto, il report mantiene le iniziative collegate a esso e conta solo le righe di quel Provider, quindi il totale indica *quanto va a questo Provider*. Ogni voce di costo ha un **Provider effettivo**: il proprio Provider, altrimenti il Provider della propria riga di budget, cioè il Provider padre.
+Il filtro **Provider** restringe le righe, non solo le iniziative. Con un Provider scelto, il report mantiene le iniziative collegate a esso e conta solo le righe di quel Provider, così il totale si legge come *quanto va a questo Provider*. Ogni voce di costo ha un **Provider effettivo**: il proprio, o altrimenti quello della riga di budget, cioè il Provider padre.
 
 - Una riga di budget conta quando il suo Provider è uno dei Provider scelti.
-- Una riga di costo e le sue fatture contano quando il Provider della loro riga di budget, o il loro Provider effettivo, è uno dei Provider scelti.
+- Una riga di costo e il relativo importo ERP contano quando il Provider della loro riga di budget, o il loro Provider effettivo, è uno dei Provider scelti.
 
-Quindi con un Provider **padre** scelto contano le sue righe di budget, e così le righe di costo e le fatture di quel Provider e dei suoi figli. Con un Provider **figlio** scelto contano le righe di costo e le fatture di quel Provider, ma nessuna riga di budget, perché il budget è detenuto dal Provider padre. In quel caso una nota nella pagina lo segnala: il Provider figlio risulta senza budget, e Budget utilizzato e Iniziative oltre budget risultano allora senza budget. Un Provider che non potete leggere è mostrato come *Non specificato* e non corrisponde a nulla. Ogni altro filtro seleziona iniziative e mantiene tutte le loro righe.
+Quindi, con un Provider **padre** scelto, contano le sue righe di budget, e anche le righe di costo di quel Provider e dei suoi figli. Con un Provider **figlio** scelto, contano le righe di costo di quel Provider, ma nessuna riga di budget, perché il budget è detenuto dal Provider padre. In quel caso una nota nella pagina lo segnala: il Provider figlio risulta senza budget, e Budget utilizzato e Iniziative oltre budget risultano quindi senza budget. Un Provider che non puoi leggere è mostrato come *Non specificato* e non corrisponde a nulla. Ogni altro filtro seleziona iniziative e mantiene tutte le loro righe.
 
-### Tessere KPI
+### Tessere di indicatori
 
 | Tessera | Significato |
 |------|---------|
 | **Iniziative** | Il numero di iniziative nel report |
 | **Budget allocato** | Righe di budget dell'anno |
 | **Costo totale allocato** | Costo effettivo delle righe di costo |
-| **Totale fatturato** | Fatture datate nell'anno |
+| **ERP totale** | Importi ERP delle righe di costo datate nell'anno |
 | **Budget utilizzato** | Costo ÷ budget, in percentuale. Con un budget di 0 mostra *n/d* |
 | **Budget residuo** | Budget − costo |
-| **Da fatturare** | Costo − fatturato, mai sotto 0 |
-| **Iniziative oltre budget** | Iniziative il cui costo è superiore al loro budget. Con un budget di 0, un'iniziativa con un costo qualsiasi conta come oltre budget |
+| **Iniziative oltre budget** | Iniziative il cui costo è superiore al budget. Con un budget di 0, un'iniziativa con qualunque costo conta come oltre budget |
 
-Una seconda riga fornisce una **stima dell'earned value** per l'intero portafoglio: **CPI**, **EAC** e **Scostamento a finire**, con le stesse formule della scheda **Budget e costi** di un'iniziativa. Ogni tessera ha una **(i)** con la formula, un esempio svolto e il numero di iniziative escluse. Il CPI del portafoglio è la somma dell'earned value diviso la somma dei costi, sulle iniziative che hanno un Completamento (0% incluso), un costo e un budget; EAC e scostamento a finire usano il budget di quelle stesse iniziative. La riga copre le iniziative del report che hanno almeno una riga conteggiata in un qualsiasi anno e usa totali dell'intera durata, quindi non segue l'anno fiscale. Ogni iniziativa conta solo le proprie righe, quindi il CPI di un programma qui può differire da quello della sua pagina. Senza nulla da calcolare, o con un CPI di 0, una tessera mostra *n/d*.
+Una seconda riga fornisce una **stima dell'earned value** per l'intero portafoglio: **CPI**, **EAC** e **Scostamento a completamento**, con le stesse formule della scheda **Budget e costi** di un'iniziativa. Ogni tessera ha una **(i)** con la formula, un esempio svolto e il numero di iniziative escluse. Il CPI del portafoglio è la somma dell'earned value divisa per la somma dei costi, sulle iniziative che hanno un Completamento (0% incluso), un costo e un budget; EAC e scostamento a completamento usano il budget di quelle stesse iniziative. La riga copre le iniziative del report che hanno almeno una riga conteggiata in un qualsiasi anno, e usa i totali cumulativi, quindi non segue l'anno fiscale. Ogni iniziativa conta solo le proprie righe, quindi il CPI di un programma qui può differire da quello nella sua pagina. Se non c'è nulla da calcolare, o con un CPI di 0, una tessera mostra *n/d*.
 
 ### Grafici
 
-La vista **Grafici** contiene cinque grafici. Il sottotitolo di ogni grafico indica la domanda a cui risponde.
+La vista **Grafici** ha tre grafici. Il sottotitolo di ogni grafico indica la domanda a cui risponde.
 
-- **Dove va il costo, per Provider padre** (ciambella) — il costo totale, suddiviso per Provider della riga di budget. Un costo senza Provider e un Provider che non potete leggere confluiscono in *Non specificato*, così le fette sommano il costo totale.
-- **Quali Provider ricevono il denaro** (barre, ordinate) — il costo totale che ogni Provider effettivo riceve. Sono mostrati i sei Provider più grandi, e gli altri sono raggruppati come *Altri*.
-- **Budget, costo e fatturato per iniziativa** (barre) — le dieci iniziative con il costo più alto, con gli importi di budget, costo e fatturato affiancati.
-- **Costo rispetto al fatturato** (ciambella) — la parte fatturata e la parte ancora da fatturare. La parte da fatturare non scende mai sotto 0. Quando le fatture superano il costo, una nota indica *Fatturato in eccesso di …* con l'importo.
-- **Costi e fatturazione nell'anno fiscale** (linee) — costo e fatture dell'anno, cumulati per mese.
+- **Dove va il costo, per Provider padre** (ciambella) — il costo totale, suddiviso per Provider della riga di budget. Un costo senza Provider, e un Provider che non puoi leggere, vanno in *Non specificato*, così le fette sommano il costo totale.
+- **Quali Provider ricevono i soldi** (barre, ordinate) — il costo totale che riceve ciascun Provider effettivo. Sono mostrati i sei Provider più grandi, il resto è raggruppato come *Altri*.
+- **Budget, costo ed ERP per iniziativa** (barre, larghezza piena) — le dieci iniziative con il costo più alto, con i rispettivi importi di budget, costo ed ERP affiancati.
 
-Fate clic su una voce della legenda di un grafico per nascondere o mostrare la sua serie; i totali seguono le serie mostrate.
+Fai clic su una voce della legenda di un grafico per nascondere o mostrare la sua serie; i totali seguono le serie visibili.
 
-**Note di credito.** Il costo effettivo di una riga di costo può essere negativo. Tessere e barre usano gli importi netti. Una ciambella esclude ogni fetta il cui netto è zero o inferiore, e una nota sotto di essa elenca quelle fette con i loro importi. Quando il costo netto è zero o inferiore, *Costo rispetto al fatturato* mostra un messaggio al posto della ciambella, perché non c'è nulla con cui confrontare le fatture.
+Fai clic su una fetta di una ciambella, su una barra del grafico dei Provider o su una barra del grafico delle iniziative per restringere l'[elenco delle iniziative](#build-cost-list) sottostante a quelle che stanno dietro.
+
+**Note di credito.** Il costo effettivo di una riga di costo può essere negativo. Le tessere e le barre usano gli importi netti. Una ciambella omette ogni fetta il cui netto è zero o inferiore, e una nota sotto elenca quelle fette con i loro importi.
 
 ### Vista radar {: #build-cost-radar }
 
-Accanto a **Grafici**, la **Vista radar** mostra lo stesso report in due radar, uno sopra l'altro. Ogni asse è un valore del campo scelto, e l'anello esterno è la scala.
+Accanto a **Grafici**, la **Vista radar** mostra lo stesso report come due radar, uno sopra l'altro. **Tabella** apre la [vista Tabella](#build-cost-table). Ogni raggio è un valore del campo scelto, e l'anello esterno è la scala.
 
 ![Vista radar dei costi di realizzazione](../assets/img/it/108_ppm_costi_realizzazione_radar.png)
 
-**Dove va il denaro** (il primo radar) confronta gli assi in base alla misura scelta:
+**Dove va il denaro** (il primo radar) confronta i raggi in base alla misura scelta:
 
-- **Assi radiali** — gli assi. Scegli un campo dell'iniziativa con valori singoli, **Provider** o **Organization**.
-- **Misura** — il numero di iniziative, il **Budget**, il **Costo** o l'importo **Fatturato**.
-- **Serie** — i poligoni colorati. Scegli **Categoria**, un campo a selezione o un campo calcolato di testo, delle righe di budget e di costo. Ogni serie è impilata sul proprio asse. Fai clic su una voce della legenda per nasconderla o mostrarla; gli assi seguono le serie visibili.
-- **Scala** — **Totale** (la misura sommata su tutti gli assi) o **Subtotale** (l'asse più grande).
+- **Assi radiali** — i raggi. Scegli un campo dell'Iniziativa con valori singoli, **Provider** o **Organization**.
+- **Misura** — il numero di iniziative, l'importo **Budget**, **Costo** o **ERP**.
+- **Serie** — i poligoni colorati. Scegli **Categoria** o un campo a selezione, o un campo calcolato di testo, delle righe di budget e di costo. Ogni serie è impilata sul proprio raggio. Fai clic su una voce della legenda per nasconderla o mostrarla; i raggi seguono le serie visibili.
+- **Scala** — **Totale** (la misura sommata su tutti i raggi) o **Subtotale** (il raggio più grande).
 
-**Come è distribuito** (il secondo radar) confronta la misura con i suoi riferimenti, come serie fisse che la legenda non nasconde:
+**Come è distribuito** (il secondo radar) usa la stessa misura e gli stessi poligoni impilati, con le proprie serie:
 
-- **Misura** — **Costo**, disegnato rispetto al **Budget**; oppure **Fatturato**, disegnato rispetto al **Costo** e al **Budget**.
-- Gli assi radiali e la scala sono gli stessi del primo radar.
+- **Assi radiali** e **Misura** — condivisi con il primo radar: cambiarne uno in uno dei due radar cambia entrambi.
+- **Serie** — i poligoni colorati. Scegli uno dei campi offerti per i raggi (stessa lista di Assi radiali).
+- **Scala** — la propria, **Totale** o **Subtotale**.
 
-Sotto ogni radar, **Min** e **Max** indicano l'asse più basso e quello più alto con il loro valore, e la **dispersione** è il massimo diviso per il minimo. Vengono letti solo gli assi sopra zero; quelli a zero o al di sotto sono elencati sotto il radar. Quando nessun asse è sopra zero, la dispersione mostra *n.d.*.
+Fai clic su un nome di asse, su un poligono o su una barra di un radar per restringere l'[elenco delle iniziative](#build-cost-list) sottostante a quelle che stanno dietro.
+
+Sotto ogni radar, **Min** e **Max** indicano il raggio più basso e quello più alto con il loro valore, e lo **spread** è il massimo diviso per il minimo. Vengono letti solo i raggi sopra zero; i raggi a zero o al di sotto sono elencati sotto il radar. Quando nessun raggio è sopra zero, lo spread mostra *n/d*.
 
 **Regole di conteggio**
 
-- Gli assi **Provider** usano il Provider di ogni riga, come nella restrizione per Provider sopra: una riga di budget conta sul proprio Provider, una riga di costo e le sue fatture sul Provider effettivo. Nulla viene contato due volte, quindi gli assi sommano la misura.
-- Gli assi **Organization** mettono ogni iniziativa sotto un'unica organizzazione, la prima a cui è collegata, come fa **Raggruppa per**.
-- **Numero di iniziative** conta un'iniziativa una volta in ogni serie in cui ha una riga. Un'iniziativa con righe in due serie conta in entrambe, quindi il totale impilato può essere superiore al numero di iniziative.
-- Una riga di costo prende i valori della sua riga di budget, e una fattura prende i valori della sua riga di costo. Una serie per voce di costo mette le righe di budget in *Non specificato*.
+- I raggi **Provider** usano il Provider di ogni riga, come nella restrizione per Provider sopra: una riga di budget conta per il proprio Provider, una riga di costo e il relativo importo ERP per il loro Provider effettivo. Nulla viene contato due volte, quindi i raggi sommano la misura.
+- I raggi **Organization** collocano ogni iniziativa sotto una sola Organization, la prima a cui è collegata.
+- **Numero di iniziative** conta un'iniziativa una volta in ogni serie in cui ha una riga. Un'iniziativa con righe in due serie conta in entrambe, quindi il totale impilato può superare il numero di iniziative.
+- Una riga di costo prende i valori della sua riga di budget, e il suo importo ERP prende i valori della sua riga di costo. Una serie per voce di costo mette le righe di budget in *Non specificato*.
 
-Se ci sono meno di tre assi, non è possibile disegnare un radar: al suo posto compaiono barre raggruppate, con la stessa legenda e gli stessi Min e Max.
+Se ci sono meno di tre raggi, un radar non può essere disegnato, quindi al suo posto compaiono barre raggruppate, con la stessa legenda e gli stessi Min e Max.
 
-**Raggruppa per** è disattivato nella Vista radar, perché i radar lo ignorano. La vista e i selettori dei due radar vengono salvati con il report, quindi un report salvato si riapre nella stessa vista. Un campo che non esiste più torna al valore predefinito. La selezione della legenda non viene salvata.
+La vista e i selettori dei due radar sono salvati con il report, così un report salvato si riapre nella stessa vista. Un campo che non esiste più torna al valore predefinito. La selezione della legenda non viene salvata.
+
+### Elenco delle iniziative {: #build-cost-list }
+
+Sotto i grafici e i radar, un elenco mostra le iniziative del report con il loro **Budget**, il **Costo** e l'**ERP** per l'anno, e le loro date. Il nome rimanda alla card. Fai clic su un elemento di un grafico o di un radar per filtrare l'elenco: un chip indica la selezione, e la sua **×** la cancella. Fai di nuovo clic sullo stesso elemento, o cambia vista, per cancellarla anche. La selezione non viene salvata con il report.
+
+### Vista Tabella {: #build-cost-table }
+
+**Tabella** elenca le iniziative del report, una per riga, con **Nome**, **ID** e ogni campo del tipo di card Iniziativa, nell'ordine della pagina della card. I campi di costo compaiono solo se puoi vedere i costi. La tabella scorre in orizzontale. La vista è salvata con il report, e **Reimposta** riporta a Grafici.
 
 ## Dashboard del Portafoglio
 
@@ -211,7 +220,7 @@ Ciascuno dei tre testi è limitato a 250 caratteri. L'editor mostra un contatore
 
 **Budget pianificato** mostra ogni riga con le colonne **Anno fiscale**, **Categoria** (CapEx o OpEx) e **Provider**. Le tabelle scorrono lateralmente quando sono più larghe della pagina. Espandi una riga di budget per vedere le **Voci di costo**, poi espandi una voce per vedere il **Fatturato effettivo**. L'inizio dell'esercizio dipende dalle [impostazioni](../admin/settings.md#inizio-dellanno-fiscale).
 
-Inserisci gli importi di budget, costi e fatture al netto dell'IVA. Il fatturato effettivo registra fatture già emesse.
+Inserisci gli importi di budget, costi, ERP e fatture al netto dell'IVA. Una voce di costo ha un importo Pianificato, uno Effettivo e uno ERP, ciascuno nella propria colonna. Il fatturato effettivo registra fatture già emesse.
 
 - Le tabelle di budget, voci di costo e fatture offrono solo creazione, modifica ed eliminazione.
 - Aggiungi una voce di costo dalla riga di budget. Le righe precedenti senza budget sono elencate in **Costi senza budget**.
@@ -221,7 +230,7 @@ Inserisci gli importi di budget, costi e fatture al netto dell'IVA. Il fatturato
 
 Se configurato, il Provider della riga di budget compare nella colonna **Provider** e viene ereditato dalle voci di costo, che possono scegliere un Provider figlio diretto consentito. Il campo non è ripetuto tra i campi aggiuntivi. Vedi [Configurare Budget e costi](../admin/settings.md#pml-budget-costs) per i campi aggiuntivi e calcolati.
 
-Quando l'iniziativa non ha budget o costi propri, il dato corrispondente può provenire dalle iniziative discendenti visibili. I due lati sono indipendenti; le righe derivate mostrano un trattino per costi collegati e fatturazione. I totali del budget e dei costi aggiornano automaticamente `costBudget` e `costActual` sulla scheda. Quando esistono voci di costo PML, questi campi diventano di sola lettura.
+Quando l'iniziativa non ha budget o costi propri, il dato corrispondente può provenire dalle iniziative discendenti visibili. I due lati sono indipendenti; le righe derivate mostrano un trattino per costi collegati e fatturazione. I totali del budget e dei costi aggiornano automaticamente `costBudget`, `costActual` e `costErp` (**Costo ERP**) sulla scheda. Quando esistono voci di costo PML, questi campi diventano di sola lettura.
 
 #### Totali
 

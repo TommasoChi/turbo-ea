@@ -98,6 +98,7 @@
   "category": "Kategorie",
   "planned": "Geplant",
   "actual": "Ist",
+  "erp": "ERP",
   "createTask": "Aufgabe erstellen",
   "editTask": "Aufgabe bearbeiten",
   "saveFailed": "Speichern fehlgeschlagen",
@@ -386,9 +387,7 @@
       "scopeCount_other": "{{count}} Karten",
       "scopeDialogTitle": "Initiativen auswählen",
       "scopeHelper": "Wählen Sie die einzubeziehenden Initiativen. Deren untergeordnete Initiativen werden ebenfalls einbezogen.",
-      "scopeTooltip": "Bericht auf einige Initiativen eingrenzen",
-      "groupBy": "Gruppieren nach",
-      "groupByNone": "Keine"
+      "scopeTooltip": "Bericht auf einige Initiativen eingrenzen"
     },
     "loadError": "Der Bericht Umsetzungskosten konnte nicht geladen werden.",
     "scopeLoadError": "Die Liste der Initiativen konnte nicht geladen werden.",
@@ -396,7 +395,7 @@
     "notes": {
       "parentOwnLines": "Übergeordnete Initiativen zählen nur ihre eigenen Zeilen",
       "undated": "Undatierte Kostenpositionen: {{amount}}, außerhalb jedes Geschäftsjahres",
-      "forecast": "Planjahr: Kosten und Rechnungen zeigen null",
+      "forecast": "Planjahr: Kosten und ERP zeigen null",
       "childProvider": "Ein untergeordneter Provider hat kein Budget: Budgetzeilen gehören zu seinem übergeordneten Provider. Deshalb zeigt Zugewiesenes Budget für ihn 0, und Budgetauslastung sowie Initiativen über Budget zeigen ohne Budget an"
     },
     "tiles": {
@@ -406,14 +405,12 @@
       "budgetMeaning": "Budgetzeilen des Jahres",
       "cost": "Gesamte zugewiesene Kosten",
       "costMeaning": "Ist-Kosten der Kostenzeilen",
-      "invoiced": "Gesamt fakturiert",
-      "invoicedMeaning": "Rechnungen mit Datum im Jahr",
+      "erp": "Gesamt-ERP",
+      "erpMeaning": "ERP-Wert der Kostenzeilen",
       "budgetUsed": "Budgetauslastung",
       "budgetUsedMeaning": "Kosten ÷ Budget",
       "remainingBudget": "Restbudget",
       "remainingBudgetMeaning": "Budget − Kosten",
-      "remainingToInvoice": "Noch zu fakturieren",
-      "remainingToInvoiceMeaning": "Kosten − fakturiert, nie unter 0",
       "overBudget": "Initiativen über Budget",
       "overBudgetMeaning": "Kosten > Budget",
       "notAvailable": "k. A."
@@ -436,24 +433,26 @@
       "unspecified": "Nicht angegeben",
       "budget": "Budget",
       "cost": "Kosten",
-      "invoiced": "Fakturiert",
+      "erp": "ERP",
       "leftOut": "Ausgeschlossen (netto null oder darunter): {{items}}",
       "parentTitle": "Wohin fließen die Kosten, nach übergeordnetem Provider",
       "parentSubtitle": "Gesamte zugewiesene Kosten, aufgeteilt nach dem Provider der Budgetzeile (übergeordneter Provider)",
       "providersTitle": "Welche Provider erhalten das Geld",
       "providersSubtitle": "Gesamte zugewiesene Kosten je Provider, nach Gutschriften",
       "totalShown": "Angezeigte Summe: {{amount}}",
-      "perInitiativeTitle": "Budget, Kosten und Fakturiert je Initiative",
-      "perGroupTitle": "Budget, Kosten und Fakturiert je Gruppe",
-      "perInitiativeSubtitle": "Zugewiesenes Budget, gesamte zugewiesene Kosten und gesamt fakturiert, die 10 höchsten nach Kosten",
-      "invoicedTitle": "Kosten gegen Fakturiert",
-      "invoicedSubtitle": "Gesamt fakturiert gegenüber gesamten zugewiesenen Kosten",
-      "stillToInvoice": "Noch zu fakturieren",
-      "percentInvoiced": "{{percent}} fakturiert",
-      "overInvoiced": "Überfakturiert um {{amount}}",
-      "noNetCost": "Noch keine Nettokosten, daher gibt es nichts, womit die Rechnungen verglichen werden könnten.",
-      "timelineTitle": "Kosten und Fakturierung über das Geschäftsjahr",
-      "timelineSubtitle": "Gesamte zugewiesene Kosten und gesamt fakturiert, kumulativ je Monat"
+      "perInitiativeTitle": "Budget, Kosten und ERP je Initiative",
+      "perInitiativeSubtitle": "Zugewiesenes Budget, gesamte zugewiesene Kosten und Gesamt-ERP, die 10 höchsten nach Kosten, Klick auf einen Balken filtert die Liste"
+    },
+    "list": {
+      "title": "Initiativen",
+      "name": "Name",
+      "empty": "Keine Initiative entspricht der Auswahl.",
+      "filteredBy": "Gefiltert nach: {{label}}",
+      "loadError": "Die Details der Initiative konnten nicht geladen werden."
+    },
+    "table": {
+      "id": "ID",
+      "empty": "Keine Initiative in diesem Umfang und Jahr."
     },
     "radar": {
       "viewLabel": "Radar-Ansicht",
@@ -470,7 +469,6 @@
       "max": "Max.: {{spoke}} {{value}}",
       "spread": "Streuung: {{value}}×",
       "spreadNone": "Streuung: k. A.",
-      "groupByIgnored": "Das Radar verwendet „Gruppieren nach“ nicht",
       "allHidden": "Alle Reihen sind ausgeblendet. Klicken Sie auf einen Legendeneintrag, um ihn einzublenden.",
       "fewSpokes": "Weniger als 3 Achsen, daher werden statt eines Radars Balken angezeigt.",
       "allZero": "Keine Achse liegt über null, daher gibt es nichts zu vergleichen.",

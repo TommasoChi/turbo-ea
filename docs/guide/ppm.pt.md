@@ -11,94 +11,103 @@ A página inicial tem dois separadores: **Custo de implementação**, o primeiro
 
 ![Relatório PML de custo de implementação](../assets/img/pt/107_ppm_custo_implementacao.png)
 
-**Custo de implementação** mostra quanto custa o portfólio de iniciativas, repartido por Provider, e quanto já foi faturado. É o mesmo relatório que a entrada **Custo de implementação** do menu **Relatórios**, que o abre em `/reports/build-cost` (a entrada fica oculta quando o PML está desativado). O relatório **Custos correntes** do mesmo menu abrange apenas Aplicações e Componentes de TI; os dois não coincidem de propósito, porque o Custo de implementação agrupa por iniciativa.
+**Custo de implementação** mostra quanto custa o portfólio de iniciativas, repartido por Fornecedor, com o montante ERP registado. É o mesmo relatório da entrada **Custo de implementação** do menu **Relatórios**, que o abre em `/reports/build-cost` (a entrada fica oculta quando o PML está desativado). O relatório **Custos de operação** do mesmo menu abrange apenas Aplicações e Componentes de TI; os dois não coincidem de propósito, porque o Custo de implementação agrupa por iniciativa.
 
-O relatório lista **apenas as iniciativas cujos custos pode ver**, e só as ativas: uma iniciativa arquivada não é contada. Cada iniciativa conta apenas as **suas próprias** linhas. Uma iniciativa principal não soma as iniciativas abaixo dela, e a página indica-o sob os mosaicos. Cada total é a soma das iniciativas listadas no relatório. Se não puder ver os custos de nenhuma iniciativa, o relatório mostra *Não há iniciativas para incluir no relatório.* e não diz nada sobre acessos.
+O relatório lista **apenas as iniciativas cujos custos pode ver**, e só as ativas: uma iniciativa arquivada não é contada. Cada iniciativa conta apenas as **suas próprias** linhas. Uma iniciativa pai não soma as iniciativas abaixo dela, e a página indica-o sob os cartões de totais. Cada total é a soma das iniciativas que o relatório lista. Se não vir os custos de nenhuma iniciativa, o relatório mostra *Não há iniciativas para reportar.* e nada diz sobre o acesso.
 
 ### Barra de ferramentas
 
-- **Todos os cartões** — restringe o relatório às iniciativas que escolher. As iniciativas subordinadas também são incluídas.
-- **Agrupar por** — agrupa as iniciativas da mesma forma que o menu Agrupar por do painel Portfólio. Cada iniciativa fica num só grupo, pelo que nenhum valor é contado duas vezes. Com um grupo definido, o gráfico *Orçamento vs Custo vs Faturado por iniciativa* mostra um grupo de barras por grupo; os outros gráficos e os mosaicos não mudam.
-- **Time Travel** — o ano fiscal, começando com o atual selecionado. Oferece os anos que têm linhas (ver [Anos fiscais](#build-cost-fiscal-years)).
-- **Filtros** — os campos da Iniciativa e os cartões relacionados, como no painel Portfólio, com **Incluir subcartões**. Os tags não são oferecidos. Os filtros são aplicados pelo servidor, pelo que um valor e a lista que ele soma estão sempre de acordo.
+- **Todos os cards** — restringe o relatório às iniciativas que escolher. As suas iniciativas filhas também são incluídas.
+- **Time Travel** — o ano fiscal, com o atual selecionado inicialmente. Oferece os anos que têm linhas (ver [Anos fiscais](#build-cost-fiscal-years)).
+- **Filtros** — os campos da Iniciativa e os cards relacionados, como no painel do Portfólio, com **Incluir sub-cards**. As etiquetas não são oferecidas. Os filtros são aplicados pelo servidor, pelo que um valor e a lista que o soma estão sempre em concordância.
 
 Use a barra de título para imprimir o relatório ou guardá-lo como relatório guardado.
 
 ### Anos fiscais {: #build-cost-fiscal-years }
 
-Cada linha pertence ao ano em que tem data: uma linha de orçamento ao seu ano fiscal, uma linha de custo à sua data e uma fatura à sua data de faturação. Uma iniciativa conta no ano escolhido quando tem alguma linha nesse ano. Orçamento e custo nunca se misturam entre anos num mesmo valor. Os anos fiscais começam no mês definido em [Definições](../admin/settings.md#fiscal-year-start).
+Cada linha pertence ao ano em que tem data: uma linha de orçamento ao seu ano fiscal, uma linha de custo e o seu montante ERP à sua data. Uma iniciativa conta no ano escolhido quando tem alguma linha nesse ano. Orçamento e custo nunca se misturam entre anos num mesmo valor. Os anos fiscais começam no mês definido nas [Definições](../admin/settings.md#fiscal-year-start).
 
-- Os **itens de custo sem data** não pertencem a nenhum ano. O seu total é apresentado numa nota: *Itens de custo sem data: …, fora de qualquer ano fiscal*.
-- **O ano de previsão** (o ano fiscal atual + 1) também é oferecido. Custos e faturas mostram zero nesse ano, e uma nota o indica.
+- **Itens de custo sem data** não pertencem a nenhum ano. O seu total aparece numa nota: *Itens de custo sem data: …, fora de qualquer ano fiscal*.
+- **O ano de previsão** (o ano fiscal atual + 1) também é oferecido. Custo e ERP mostram zero aí, e uma nota o indica.
 
-### Restrição por Provider
+### Restrição por Fornecedor
 
-O filtro **Provider** restringe as linhas, não só as iniciativas. Com um Provider escolhido, o relatório mantém as iniciativas ligadas a ele e conta apenas as linhas desse Provider, pelo que o total mostra *quanto vai para este Provider*. Cada item de custo tem um **Provider efetivo**: o seu próprio Provider ou, na falta dele, o Provider da sua linha de orçamento, que é o Provider principal.
+O filtro **Fornecedor** restringe as linhas, não apenas as iniciativas. Com um Fornecedor escolhido, o relatório mantém as iniciativas ligadas a ele e conta apenas as linhas desse Fornecedor, de modo que o total se lê como *quanto vai para este Fornecedor*. Cada item de custo tem um **Fornecedor efetivo**: o próprio ou, na sua falta, o da linha de orçamento, que é o Fornecedor pai.
 
-- Uma linha de orçamento conta quando o seu Provider é um dos Providers escolhidos.
-- Uma linha de custo e as suas faturas contam quando o Provider da sua linha de orçamento, ou o seu Provider efetivo, é um dos Providers escolhidos.
+- Uma linha de orçamento conta quando o seu Fornecedor é um dos Fornecedores escolhidos.
+- Uma linha de custo e o seu montante ERP contam quando o Fornecedor da sua linha de orçamento, ou o seu Fornecedor efetivo, é um dos Fornecedores escolhidos.
 
-Assim, com um Provider **principal** escolhido, contam as suas linhas de orçamento, e também as linhas de custo e faturas desse Provider e dos seus subordinados. Com um Provider **subordinado** escolhido, contam as linhas de custo e faturas desse Provider, mas nenhuma linha de orçamento, porque o orçamento pertence ao Provider principal. Nesse caso, uma nota na página indica-o: o Provider subordinado aparece sem orçamento, e Orçamento utilizado e Iniciativas acima do orçamento aparecem então sem orçamento. Um Provider que não pode ler é apresentado como *Não especificado* e não corresponde a nada. Todos os outros filtros selecionam iniciativas e mantêm todas as suas linhas.
+Assim, com um Fornecedor **pai** escolhido, contam as suas linhas de orçamento, e também as linhas de custo desse Fornecedor e dos seus filhos. Com um Fornecedor **filho** escolhido, contam as linhas de custo desse Fornecedor, mas nenhuma linha de orçamento, porque o orçamento pertence ao Fornecedor pai. Nesse caso, uma nota na página assinala-o: o Fornecedor filho aparece sem orçamento, e Orçamento utilizado e Iniciativas acima do orçamento aparecem então sem orçamento. Um Fornecedor que não pode ler é apresentado como *Não especificado* e não corresponde a nada. Todos os outros filtros selecionam iniciativas e mantêm todas as suas linhas.
 
-### Mosaicos de KPI
+### Cartões de indicadores
 
-| Mosaico | Significado |
+| Cartão | Significado |
 |------|---------|
 | **Iniciativas** | O número de iniciativas no relatório |
 | **Orçamento atribuído** | Linhas de orçamento do ano |
 | **Custo total atribuído** | Custo real das linhas de custo |
-| **Total faturado** | Faturas datadas do ano |
+| **ERP total** | Montantes ERP das linhas de custo datadas do ano |
 | **Orçamento utilizado** | Custo ÷ orçamento, em percentagem. Com um orçamento de 0 mostra *n/d* |
 | **Orçamento restante** | Orçamento − custo |
-| **Por faturar** | Custo − faturado, nunca abaixo de 0 |
 | **Iniciativas acima do orçamento** | Iniciativas cujo custo é superior ao seu orçamento. Com um orçamento de 0, uma iniciativa com qualquer custo conta como acima do orçamento |
 
-Uma segunda linha apresenta uma **estimativa de valor adquirido** para todo o portfólio: **CPI**, **EAC** e **Variância até à conclusão**, com as mesmas fórmulas da aba **Orçamento e custos** de uma iniciativa. Cada mosaico tem um **(i)** com a fórmula, um exemplo resolvido e o número de iniciativas deixadas de fora. O CPI do portfólio é a soma do valor adquirido dividida pela soma do custo, nas iniciativas que têm uma Conclusão (0 % incluído), um custo e um orçamento; o EAC e a variância até à conclusão usam o orçamento dessas mesmas iniciativas. A linha abrange as iniciativas do relatório que têm pelo menos uma linha contada em qualquer ano e usa totais de toda a vida, por isso não segue o ano fiscal. Cada iniciativa conta apenas as suas próprias linhas, por isso o CPI de um programa aqui pode diferir do da sua página. Sem nada para calcular, ou com um CPI de 0, um mosaico mostra *n/d*.
+Uma segunda linha fornece uma **estimativa de valor adquirido** para todo o portfólio: **CPI**, **EAC** e **Variância à conclusão**, com as mesmas fórmulas do separador **Orçamento e custos** de uma iniciativa. Cada cartão tem um **(i)** com a fórmula, um exemplo resolvido e o número de iniciativas excluídas. O CPI do portfólio é a soma do valor adquirido dividida pela soma dos custos, sobre as iniciativas que têm uma Conclusão (0 % incluído), um custo e um orçamento; o EAC e a variância à conclusão usam o orçamento dessas mesmas iniciativas. A linha abrange as iniciativas do relatório que têm pelo menos uma linha contada em qualquer ano, e usa totais acumulados, pelo que não segue o ano fiscal. Cada iniciativa conta apenas as suas próprias linhas, pelo que o CPI de um programa aqui pode diferir do que aparece na sua página. Sem nada para calcular, ou com um CPI de 0, um cartão mostra *n/d*.
 
 ### Gráficos
 
-A vista **Gráficos** tem cinco gráficos. O subtítulo de cada gráfico indica a pergunta a que responde.
+A vista **Gráficos** tem três gráficos. O subtítulo de cada gráfico indica a pergunta a que responde.
 
-- **Para onde vai o custo, por Provider principal** (anel) — o custo total, repartido pelo Provider da linha de orçamento. Um custo sem Provider e um Provider que não pode ler vão para *Não especificado*, pelo que as fatias somam o custo total.
-- **Que Providers recebem o dinheiro** (barras, ordenadas) — o custo total que cada Provider efetivo recebe. São mostrados os seis maiores Providers, e os restantes são agrupados como *Outros*.
-- **Orçamento vs Custo vs Faturado por iniciativa** (barras) — as dez iniciativas com maior custo, com os seus valores de orçamento, custo e faturado lado a lado.
-- **Custo vs faturado** (anel) — a parte faturada e a parte ainda por faturar. A parte por faturar nunca fica abaixo de 0. Quando as faturas excedem o custo, uma nota indica *Faturado em excesso em …* com o valor.
-- **Custo e faturação ao longo do ano fiscal** (linhas) — o custo e as faturas do ano, acumulados por mês.
+- **Para onde vai o custo, por Fornecedor pai** (anel) — o custo total, repartido pelo Fornecedor da linha de orçamento. Um custo sem Fornecedor, e um Fornecedor que não pode ler, vão para *Não especificado*, de modo que as fatias somam o custo total.
+- **Que Fornecedores recebem o dinheiro** (barras, ordenadas) — o custo total que cada Fornecedor efetivo recebe. São mostrados os seis maiores Fornecedores, e os restantes são agrupados como *Outros*.
+- **Orçamento, custo e ERP por iniciativa** (barras, largura total) — as dez iniciativas com maior custo, com os seus montantes de orçamento, custo e ERP lado a lado.
 
-Clique numa entrada da legenda de um gráfico para ocultar ou mostrar a sua série; os totais seguem as séries apresentadas.
+Clique numa entrada da legenda de um gráfico para ocultar ou mostrar a sua série; os totais seguem as séries visíveis.
 
-**Notas de crédito.** O custo real de uma linha de custo pode ser negativo. Os mosaicos e as barras usam os valores líquidos. Um anel deixa de fora cada fatia cujo líquido seja zero ou inferior, e uma nota por baixo lista essas fatias com os seus valores. Quando o custo líquido é zero ou inferior, *Custo vs faturado* mostra uma mensagem em vez do anel, porque não há nada com que comparar as faturas.
+Clique numa fatia de um anel, numa barra do gráfico de Fornecedores ou numa barra do gráfico de iniciativas para restringir a [lista de iniciativas](#build-cost-list) abaixo às iniciativas por detrás.
+
+**Notas de crédito.** O custo real de uma linha de custo pode ser negativo. Os cartões e as barras usam os montantes líquidos. Um anel omite cada fatia cujo líquido é zero ou inferior, e uma nota por baixo lista essas fatias com os seus montantes.
 
 ### Vista radar {: #build-cost-radar }
 
-Ao lado de **Gráficos**, a **Vista radar** mostra o mesmo relatório em dois radares, um por cima do outro. Cada eixo é um valor do campo que escolher, e o anel exterior é a escala.
+Ao lado de **Gráficos**, a **Vista radar** mostra o mesmo relatório como dois radares, um por cima do outro. **Tabela** abre a [vista Tabela](#build-cost-table). Cada eixo é um valor do campo que escolher, e o anel exterior é a escala.
 
 ![Vista radar do custo de implementação](../assets/img/pt/108_ppm_custo_implementacao_radar.png)
 
 **Para onde vai o dinheiro** (o primeiro radar) compara os eixos pela medida que escolher:
 
-- **Eixos radiais** — os eixos. Escolha um campo da iniciativa com valores únicos, **Provider** ou **Organization**.
-- **Medida** — o número de iniciativas, o **Orçamento**, o **Custo** ou o montante **Faturado**.
-- **Séries** — os polígonos coloridos. Escolha **Categoria**, um campo de seleção ou um campo calculado de texto, das linhas de orçamento e de custo. Cada série é empilhada no seu eixo. Clique numa entrada da legenda para a ocultar ou mostrar; os eixos seguem as séries visíveis.
+- **Eixos radiais** — os eixos. Escolha um campo da Iniciativa com valores únicos, **Fornecedor** ou **Organização**.
+- **Medida** — o número de iniciativas, o montante de **Orçamento**, de **Custo** ou de **ERP**.
+- **Séries** — os polígonos coloridos. Escolha **Categoria** ou um campo de seleção, ou um campo calculado de texto, das linhas de orçamento e de custo. Cada série é empilhada no seu eixo. Clique numa entrada da legenda para a ocultar ou mostrar; os eixos seguem as séries visíveis.
 - **Escala** — **Total** (a medida somada em todos os eixos) ou **Subtotal** (o eixo maior).
 
-**Como é distribuído** (o segundo radar) compara a medida com as suas referências, como séries fixas que a legenda não oculta:
+**Como está distribuído** (o segundo radar) usa a mesma medida e os mesmos polígonos empilhados, com as suas próprias séries:
 
-- **Medida** — **Custo**, desenhado face ao **Orçamento**; ou **Faturado**, desenhado face ao **Custo** e ao **Orçamento**.
-- Os eixos radiais e a escala são os mesmos do primeiro radar.
+- **Eixos radiais** e **Medida** — partilhados com o primeiro radar: alterar um dos dois em qualquer dos radares altera-os nos dois.
+- **Séries** — os polígonos coloridos. Escolha um dos campos oferecidos para os eixos (a mesma lista de Eixos radiais).
+- **Escala** — a sua própria, **Total** ou **Subtotal**.
 
-Abaixo de cada radar, **Mín.** e **Máx.** indicam o eixo mais baixo e o mais alto com o respetivo valor, e a **dispersão** é o máximo dividido pelo mínimo. Só são lidos os eixos acima de zero; os eixos em zero ou abaixo são listados por baixo do radar. Quando nenhum eixo está acima de zero, a dispersão mostra *n/d*.
+Clique num nome de eixo, num polígono ou numa barra de um radar para restringir a [lista de iniciativas](#build-cost-list) abaixo às iniciativas por detrás.
+
+Sob cada radar, **Mín.** e **Máx.** indicam o eixo mais baixo e o mais alto com o seu valor, e a **dispersão** é o máximo dividido pelo mínimo. Só são lidos os eixos acima de zero; os eixos em zero ou abaixo são listados sob o radar. Quando nenhum eixo está acima de zero, a dispersão mostra *n/d*.
 
 **Regras de contagem**
 
-- Os eixos **Provider** usam o Provider de cada linha, como na restrição por Provider acima: uma linha de orçamento conta no seu próprio Provider, e uma linha de custo e as suas faturas no Provider efetivo. Nada é contado duas vezes, por isso os eixos somam a medida.
-- Os eixos **Organization** colocam cada iniciativa numa única organização, a primeira à qual está ligada, tal como faz **Agrupar por**.
-- **Número de iniciativas** conta uma iniciativa uma vez em cada série onde tem uma linha. Uma iniciativa com linhas em duas séries conta em ambas, por isso o total empilhado pode ser superior ao número de iniciativas.
-- Uma linha de custo recebe os valores da sua linha de orçamento, e uma fatura recebe os valores da sua linha de custo. Uma série por item de custo põe as linhas de orçamento em *Não especificado*.
+- Os eixos **Fornecedor** usam o Fornecedor de cada linha, como na restrição por Fornecedor acima: uma linha de orçamento conta no seu próprio Fornecedor, e uma linha de custo e o seu montante ERP no seu Fornecedor efetivo. Nada é contado duas vezes, pelo que os eixos somam a medida.
+- Os eixos **Organização** colocam cada iniciativa sob uma só Organização, a primeira a que está ligada.
+- **Número de iniciativas** conta uma iniciativa uma vez em cada série em que tem uma linha. Uma iniciativa com linhas em duas séries conta em ambas, pelo que o total empilhado pode ser superior ao número de iniciativas.
+- Uma linha de custo toma os valores da sua linha de orçamento, e o seu montante ERP toma os valores da sua linha de custo. Uma série por item de custo coloca as linhas de orçamento em *Não especificado*.
 
-Se houver menos de três eixos, não é possível desenhar um radar, por isso são apresentadas barras agrupadas, com a mesma legenda e os mesmos Mín. e Máx.
+Se houver menos de três eixos, não é possível desenhar um radar, pelo que barras agrupadas o substituem, com a mesma legenda e os mesmos Mín. e Máx.
 
-**Agrupar por** fica desligado na Vista radar, porque os radares o ignoram. A vista e os seletores dos dois radares são guardados com o relatório, pelo que um relatório guardado reabre na mesma vista. Um campo que já não existe volta ao valor predefinido. A seleção da legenda não é guardada.
+A vista e os seletores dos dois radares são guardados com o relatório, pelo que um relatório guardado reabre na mesma vista. Um campo que já não existe volta ao valor predefinido. A seleção da legenda não é guardada.
+
+### Lista de iniciativas {: #build-cost-list }
+
+Sob os gráficos e os radares, uma lista mostra as iniciativas do relatório com o seu **Orçamento**, o seu **Custo** e o seu **ERP** do ano, e as suas datas. O nome liga ao card. Clique num elemento de um gráfico ou de um radar para filtrar a lista: um chip indica a seleção, e o seu **×** a limpa. Clique novamente no mesmo elemento, ou mude de vista, para também a limpar. A seleção não é guardada com o relatório.
+
+### Vista Tabela {: #build-cost-table }
+
+**Tabela** lista as iniciativas do relatório, uma por linha, com **Nome**, **ID** e todos os campos do tipo de card Iniciativa, pela ordem da página do card. Os campos de custo só aparecem se puder ver os custos. A tabela desloca-se lateralmente. A vista é guardada com o relatório, e **Repor** volta aos Gráficos.
 
 ## Painel do Portfólio
 
@@ -211,7 +220,7 @@ Cada um dos três textos é limitado a 250 caracteres. O editor mostra um contad
 
 O **Orçamento planeado** apresenta cada linha com as colunas **Ano fiscal**, **Categoria** (CapEx ou OpEx) e **Fornecedor**. As tabelas deslocam-se lateralmente quando são mais largas do que a página. Expanda uma linha para ver os **Itens de custo** e um item para ver a **Faturação efetiva**. O início do exercício segue as [definições](../admin/settings.md#início-do-ano-fiscal).
 
-Introduza os montantes de orçamento, custos e faturas sem IVA. A faturação efetiva regista faturas já emitidas.
+Introduza os montantes de orçamento, custos, ERP e faturas sem IVA. Um item de custo tem um montante Planeado, um Real e um ERP, cada um na sua coluna. A faturação efetiva regista faturas já emitidas.
 
 - As tabelas de orçamento, itens de custo e faturas oferecem apenas criar, editar e eliminar.
 - Adicione um item de custo a partir da respetiva linha do orçamento. As linhas antigas sem orçamento estão listadas em **Custos sem orçamento**.
@@ -221,7 +230,7 @@ Introduza os montantes de orçamento, custos e faturas sem IVA. A faturação ef
 
 Se configurado, o fornecedor da linha do orçamento aparece na coluna **Fornecedor** e é herdado pelo item de custo, que pode escolher um fornecedor filho direto autorizado. O campo não é repetido entre os campos adicionais. Consulte [Configurar orçamento e custos](../admin/settings.md#pml-budget-costs) sobre os campos adicionais e calculados.
 
-Quando a iniciativa não tem orçamento ou custos próprios, o valor correspondente pode vir de iniciativas descendentes visíveis. Os dois lados são independentes, e as linhas derivadas mostram um traço para custos relacionados e faturação. Os totais atualizam `costBudget` e `costActual` no cartão. Se existirem itens de custo PML, os campos são de leitura apenas.
+Quando a iniciativa não tem orçamento ou custos próprios, o valor correspondente pode vir de iniciativas descendentes visíveis. Os dois lados são independentes, e as linhas derivadas mostram um traço para custos relacionados e faturação. Os totais atualizam `costBudget`, `costActual` e `costErp` (**Custo ERP**) no cartão. Se existirem itens de custo PML, os campos são de leitura apenas.
 
 #### Totais
 

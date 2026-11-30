@@ -309,7 +309,7 @@ For **Business Process**-kort vises en yderligere **Process Flow**-fane med en i
 På et **Initiative**-kort er sektionen **Omkostninger og tidslinje** en oversigt over initiativet:
 
 - **Tidslinje** kommer først, med de tilladte planlagte og faktiske datoer og ringen **Fuldførelse** ved siden af datoerne, centreret under sin fede overskrift.
-- **Budget** og **Faktiske omkostninger** står side om side, efterfulgt af én **Samlet budget**-bjælke, der sammenligner dem. Bjælken er en del af omkostningsvisningen og vises kun for læsere, der må se omkostninger.
+- **Budget** og **Faktiske omkostninger** står side om side, efterfulgt af én **Samlet budget**-bjælke, der sammenligner dem, og én **ERP**-bjælke, der sammenligner ERP-beløbet med det samme budget. Bjælkerne er en del af omkostningsvisningen og vises kun for læsere, der må se omkostninger.
 - **Sundhedsoversigt** viser rapportdatoen, indikatorerne **Til tiden**, **På budget** og **Inden for omfang** samt tre tekster fra den seneste statusrapport. Hver tekst er begrænset til 250 tegn: statusrapport-editoren viser en tæller og afviser mere.
 - **Risikostyring** viser de aktive risici (åbne og under afbødning): felter, en donut efter scoreinterval, hvis forklaring du klikker på for at skjule eller vise et interval, et diagram efter status og et kompakt varmekort.
 - **Kommentarer** viser de to seneste kommentarer, som på fanen **Kommentarer**, med **Vis alle** for at åbne fanen. Den vises kun for læsere, der må se kommentarer.

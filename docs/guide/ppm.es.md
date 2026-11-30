@@ -11,94 +11,103 @@ La página de inicio tiene dos pestañas: **Coste de ejecución**, la primera y 
 
 ![Informe PML de coste de ejecución](../assets/img/es/107_ppm_coste_ejecucion.png)
 
-**Coste de ejecución** muestra cuánto cuesta la cartera de iniciativas, desglosado por Provider, y cuánto se ha facturado. Es el mismo informe que la entrada **Coste de ejecución** del menú **Informes**, que lo abre en `/reports/build-cost` (la entrada se oculta cuando PML está desactivado). El informe **Costos recurrentes** del mismo menú cubre solo aplicaciones y componentes de TI; ambos no coinciden a propósito, porque Coste de ejecución agrupa por iniciativa.
+**Coste de ejecución** muestra lo que cuesta la cartera de iniciativas, desglosado por Proveedor, con el importe ERP imputado. Es el mismo informe que la entrada **Coste de ejecución** del menú **Informes**, que lo abre en `/reports/build-cost` (la entrada se oculta cuando PML está desactivado). El informe **Costes de operación** del mismo menú cubre solo aplicaciones y componentes de TI; los dos no coinciden a propósito, porque Coste de ejecución informa por iniciativa.
 
-El informe solo lista **las iniciativas cuyos costes puede ver**, y solo las activas: una iniciativa archivada no se cuenta. Cada iniciativa cuenta solo **sus propias** líneas. Una iniciativa padre no suma las iniciativas que tiene debajo, y la página lo indica bajo las tarjetas de resumen. Cada total es la suma de las iniciativas que lista el informe. Si no puede ver los costes de ninguna iniciativa, el informe muestra *No hay iniciativas que incluir en el informe.* y no dice nada sobre los accesos.
+El informe enumera **solo las iniciativas cuyos costes puede ver**, y solo las activas: una iniciativa archivada no se cuenta. Cada iniciativa cuenta solo **sus propias** líneas. Una iniciativa padre no suma las iniciativas que tiene debajo, y la página lo indica bajo las tarjetas de totales. Cada total es la suma de las iniciativas que el informe enumera. Si no ve los costes de ninguna iniciativa, el informe muestra *No hay iniciativas que informar.* y no dice nada sobre el acceso.
 
 ### Barra de herramientas
 
 - **Todas las fichas** — limita el informe a las iniciativas que elija. Sus iniciativas hijas también se incluyen.
-- **Agrupar por** — agrupa las iniciativas de la misma forma que el menú Agrupar por del tablero Portafolio. Cada iniciativa está en un solo grupo, así que ningún importe se cuenta dos veces. Con un grupo definido, el gráfico *Presupuesto frente a coste frente a facturado por iniciativa* muestra un grupo de barras por grupo; los demás gráficos y las tarjetas no cambian.
-- **Time Travel** — el año fiscal, con el actual seleccionado al principio. Ofrece los años que tienen líneas (véase [Años fiscales](#build-cost-fiscal-years)).
-- **Filtros** — los campos de la Iniciativa y las fichas relacionadas, como en el tablero Portafolio, con **Incluir subfichas**. No se ofrecen etiquetas. El servidor aplica los filtros, así que una cifra y la lista que suma siempre coinciden.
+- **Time Travel** — el ejercicio fiscal, con el actual seleccionado al principio. Ofrece los años que tienen líneas (véase [Años fiscales](#build-cost-fiscal-years)).
+- **Filtros** — los campos de la Iniciativa y las fichas relacionadas, como en el panel del Portafolio, con **Incluir subfichas**. No se ofrecen etiquetas. Los filtros los aplica el servidor, así que una cifra y la lista que suma siempre coinciden.
 
 Use la barra de título para imprimir el informe o guardarlo como informe guardado.
 
 ### Años fiscales {: #build-cost-fiscal-years }
 
-Cada línea pertenece al año en que está fechada: una línea de presupuesto a su año fiscal, una línea de coste a su fecha y una factura a su fecha de factura. Una iniciativa cuenta en el año elegido cuando tiene alguna línea en ese año. Presupuesto y coste nunca se mezclan entre años en una misma cifra. Los años fiscales empiezan en el mes configurado en [Ajustes](../admin/settings.md#fiscal-year-start).
+Cada línea pertenece al año en que tiene fecha: una línea de presupuesto a su ejercicio, una línea de coste y su importe ERP a su fecha. Una iniciativa cuenta en el año elegido cuando tiene alguna línea en ese año. Presupuesto y coste nunca se mezclan entre ejercicios en una misma cifra. Los ejercicios empiezan en el mes que se define en [Configuración](../admin/settings.md#fiscal-year-start).
 
-- Las **partidas de coste sin fecha** no pertenecen a ningún año. Su total se muestra en una nota: *Partidas de coste sin fecha: …, fuera de cualquier año fiscal*.
-- **El año de previsión** (el año fiscal actual + 1) también se ofrece. Los costes y las facturas muestran cero ahí, y una nota lo indica.
+- **Partidas de coste sin fecha** no pertenecen a ningún año. Su total aparece en una nota: *Partidas de coste sin fecha: …, fuera de todos los ejercicios*.
+- **El año previsto** (el ejercicio actual + 1) también se ofrece. Coste y ERP muestran cero allí, y una nota lo indica.
 
-### Restricción por Provider
+### Filtro por Proveedor
 
-El filtro **Provider** restringe las líneas, no solo las iniciativas. Con un Provider elegido, el informe conserva las iniciativas vinculadas a él y cuenta solo las líneas de ese Provider, así que el total indica *cuánto va a este Provider*. Cada partida de coste tiene un **Provider efectivo**: el suyo propio o, si no lo tiene, el Provider de su línea de presupuesto, que es el Provider padre.
+El filtro **Proveedor** restringe las líneas, no solo las iniciativas. Con un Proveedor elegido, el informe conserva las iniciativas vinculadas a él y cuenta solo las líneas de ese Proveedor, de modo que el total se lee como *cuánto va a este Proveedor*. Cada partida de coste tiene un **Proveedor efectivo**: el suyo propio o, si no tiene, el del presupuesto al que pertenece, que es el Proveedor padre.
 
-- Una línea de presupuesto cuenta cuando su Provider es uno de los Providers elegidos.
-- Una línea de coste y sus facturas cuentan cuando el Provider de su línea de presupuesto, o su Provider efectivo, es uno de los Providers elegidos.
+- Una línea de presupuesto cuenta cuando su Proveedor es uno de los Proveedores elegidos.
+- Una línea de coste y su importe ERP cuentan cuando el Proveedor de su línea de presupuesto, o su Proveedor efectivo, es uno de los Proveedores elegidos.
 
-Así, con un Provider **padre** elegido, cuentan sus líneas de presupuesto, y también las líneas de coste y facturas de ese Provider y de sus hijos. Con un Provider **hijo** elegido, cuentan las líneas de coste y facturas de ese Provider, pero ninguna línea de presupuesto, porque el presupuesto lo tiene el Provider padre. En ese caso, una nota de la página lo indica: el Provider hijo aparece sin presupuesto, y Presupuesto usado e Iniciativas por encima del presupuesto aparecen entonces sin presupuesto. Un Provider que no puede leer se muestra como *Sin especificar* y no coincide con nada. Todos los demás filtros seleccionan iniciativas y conservan todas sus líneas.
+Así, con un Proveedor **padre** elegido, cuentan sus líneas de presupuesto, y también las líneas de coste de ese Proveedor y de sus hijos. Con un Proveedor **hijo** elegido, cuentan las líneas de coste de ese Proveedor, pero ninguna línea de presupuesto, porque el presupuesto lo tiene el Proveedor padre. En ese caso, una nota de la página lo indica: el Proveedor hijo aparece sin presupuesto, y Presupuesto utilizado e Iniciativas por encima del presupuesto aparecen entonces sin presupuesto. Un Proveedor que no puede leer se muestra como *Sin especificar* y no coincide con nada. Cada otro filtro selecciona iniciativas y conserva todas sus líneas.
 
 ### Tarjetas de indicadores
 
 | Tarjeta | Significado |
 |------|---------|
-| **Iniciativas** | El número de iniciativas en el informe |
+| **Iniciativas** | El número de iniciativas del informe |
 | **Presupuesto asignado** | Líneas de presupuesto del año |
 | **Coste total asignado** | Coste real de las líneas de coste |
-| **Total facturado** | Facturas fechadas en el año |
-| **Presupuesto usado** | Coste ÷ presupuesto, en porcentaje. Con un presupuesto de 0 muestra *n/d* |
+| **ERP total** | Importes ERP de las líneas de coste con fecha en el año |
+| **Presupuesto utilizado** | Coste ÷ presupuesto, en porcentaje. Con un presupuesto de 0 muestra *n/d* |
 | **Presupuesto restante** | Presupuesto − coste |
-| **Pendiente de facturar** | Coste − facturado, nunca por debajo de 0 |
 | **Iniciativas por encima del presupuesto** | Iniciativas cuyo coste es mayor que su presupuesto. Con un presupuesto de 0, una iniciativa con cualquier coste cuenta como por encima del presupuesto |
 
-Una segunda fila ofrece una **estimación de valor ganado** para todo el portafolio: **CPI**, **EAC** y **Desviación a la finalización**, con las mismas fórmulas que la pestaña **Presupuesto y costes** de una iniciativa. Cada tarjeta tiene una **(i)** con la fórmula, un ejemplo resuelto y el número de iniciativas excluidas. El CPI del portafolio es la suma del valor ganado dividida entre la suma del coste, sobre las iniciativas que tienen una Finalización (incluido el 0 %), un coste y un presupuesto; el EAC y la desviación a la finalización usan el presupuesto de esas mismas iniciativas. La fila abarca las iniciativas del informe que tienen al menos una línea contada en algún año y usa totales de toda la vida, así que no sigue el año fiscal. Cada iniciativa cuenta solo sus propias líneas, por lo que el CPI de un programa aquí puede diferir del de su página. Si no hay nada que calcular, o si el CPI es 0, una tarjeta muestra *n/d*.
+Una segunda fila ofrece una **estimación del valor ganado** para toda la cartera: **CPI**, **EAC** y **Variación al finalizar**, con las mismas fórmulas que la pestaña **Presupuesto y costes** de una iniciativa. Cada tarjeta tiene una **(i)** con la fórmula, un ejemplo resuelto y el número de iniciativas excluidas. El CPI de la cartera es la suma del valor ganado dividida entre la suma de los costes, sobre las iniciativas que tienen un Porcentaje de finalización (incluido 0 %), un coste y un presupuesto; el EAC y la variación al finalizar usan el presupuesto de esas mismas iniciativas. La fila cubre las iniciativas del informe que tienen al menos una línea contada en cualquier año, y usa totales acumulados, así que no sigue el ejercicio fiscal. Cada iniciativa cuenta solo sus propias líneas, por lo que el CPI de un programa aquí puede diferir del de su página. Si no hay nada que calcular, o si el CPI es 0, una tarjeta muestra *n/d*.
 
 ### Gráficos
 
-La vista **Gráficos** tiene cinco gráficos. El subtítulo de cada gráfico indica la pregunta que responde.
+La vista **Gráficos** tiene tres gráficos. El subtítulo de cada gráfico indica la pregunta que responde.
 
-- **¿A dónde va el coste, por Provider padre?** (anillo) — el coste total, repartido por el Provider de la línea de presupuesto. Un coste sin Provider, y un Provider que no puede leer, van a *Sin especificar*, así que las porciones suman el coste total.
-- **Qué Providers reciben el dinero** (barras, ordenadas) — el coste total que recibe cada Provider efectivo. Se muestran los seis Providers más grandes, y el resto se agrupa como *Otros*.
-- **Presupuesto frente a coste frente a facturado por iniciativa** (barras) — las diez iniciativas con mayor coste, con sus importes de presupuesto, coste y facturado en paralelo.
-- **Coste frente a facturado** (anillo) — la parte facturada y la parte pendiente de facturar. La parte pendiente nunca es inferior a 0. Cuando las facturas superan el coste, una nota indica *Sobrefacturado en …* con el importe.
-- **Coste y facturación a lo largo del año fiscal** (líneas) — el coste y las facturas del año, acumulados por mes.
+- **Adónde va el coste, por Proveedor padre** (anillo) — el coste total, dividido por el Proveedor de la línea de presupuesto. Un coste sin Proveedor, y un Proveedor que no puede leer, van a *Sin especificar*, de modo que las porciones suman el coste total.
+- **Qué Proveedores reciben el dinero** (barras, ordenadas) — el coste total que recibe cada Proveedor efectivo. Se muestran los seis Proveedores más grandes, y el resto se agrupa como *Otros*.
+- **Presupuesto, coste y ERP por iniciativa** (barras, ancho completo) — las diez iniciativas con mayor coste, con sus importes de presupuesto, coste y ERP uno al lado del otro.
 
-Haga clic en una entrada de la leyenda de un gráfico para ocultar o mostrar su serie; los totales siguen a las series que se muestran.
+Haga clic en una entrada de la leyenda de un gráfico para ocultar o mostrar su serie; los totales siguen a las series visibles.
 
-**Notas de crédito.** El coste real de una línea de coste puede ser negativo. Las tarjetas y las barras usan los importes netos. Un anillo omite cada porción cuyo neto es cero o inferior, y una nota debajo lista esas porciones con sus importes. Cuando el coste neto es cero o inferior, *Coste frente a facturado* muestra un mensaje en lugar del anillo, porque no hay nada con lo que comparar las facturas.
+Haga clic en una porción de un anillo, en una barra del gráfico de Proveedores o en una barra del gráfico de iniciativas para limitar la [lista de iniciativas](#build-cost-list) de abajo a las iniciativas que hay detrás.
+
+**Notas de crédito.** El coste real de una línea de coste puede ser negativo. Las tarjetas y las barras usan importes netos. Un anillo omite cada porción cuyo neto es cero o inferior, y una nota debajo enumera esas porciones con sus importes.
 
 ### Vista radar {: #build-cost-radar }
 
-Junto a **Gráficos**, la **Vista radar** muestra el mismo informe en dos radares, uno encima del otro. Cada eje es un valor del campo que elija, y el anillo exterior es la escala.
+Junto a **Gráficos**, la **Vista radar** muestra el mismo informe como dos radares, uno encima del otro. **Tabla** abre la [vista de tabla](#build-cost-table). Cada eje es un valor del campo que elija, y el anillo exterior es la escala.
 
 ![Vista radar del coste de ejecución](../assets/img/es/108_ppm_coste_ejecucion_radar.png)
 
 **Adónde va el dinero** (el primer radar) compara los ejes según la medida que elija:
 
-- **Ejes radiales** — los ejes. Elija un campo de iniciativa con valores únicos, **Provider** u **Organization**.
-- **Medida** — el número de iniciativas, el **Presupuesto**, el **Coste** o el importe **Facturado**.
-- **Series** — los polígonos de colores. Elija **Categoría**, un campo de selección o un campo calculado de texto, de las líneas de presupuesto y de coste. Cada serie se apila sobre su eje. Haga clic en una entrada de la leyenda para ocultarla o mostrarla; los ejes siguen a las series visibles.
+- **Ejes radiales** — los ejes. Elija un campo de Iniciativa con valores únicos, **Proveedor** u **Organización**.
+- **Medida** — el número de iniciativas, el importe de **Presupuesto**, de **Coste** o de **ERP**.
+- **Series** — los polígonos de colores. Elija **Categoría** o un campo de selección, o un campo calculado de texto, de las líneas de presupuesto y de coste. Cada serie se apila sobre su eje. Haga clic en una entrada de la leyenda para ocultarla o mostrarla; los ejes siguen a las series visibles.
 - **Escala** — **Total** (la medida sumada en todos los ejes) o **Subtotal** (el eje mayor).
 
-**Cómo se distribuye** (el segundo radar) compara la medida con sus referencias, como series fijas que la leyenda no oculta:
+**Cómo se distribuye** (el segundo radar) usa la misma medida y los mismos polígonos apilados, con sus propias series:
 
-- **Medida** — **Coste**, dibujado frente al **Presupuesto**; o **Facturado**, dibujado frente al **Coste** y al **Presupuesto**.
-- Los ejes radiales y la escala son los mismos que en el primer radar.
+- **Ejes radiales** y **Medida** — compartidos con el primer radar: cambiar uno en cualquiera de los dos cambia ambos.
+- **Series** — los polígonos de colores. Elija uno de los campos ofrecidos para los ejes (la misma lista que Ejes radiales).
+- **Escala** — la suya propia, **Total** o **Subtotal**.
 
-Debajo de cada radar, **Mín.** y **Máx.** indican el eje más bajo y el más alto con su valor, y la **dispersión** es el máximo dividido entre el mínimo. Solo se leen los ejes por encima de cero; los ejes en cero o por debajo se enumeran bajo el radar. Cuando ningún eje supera cero, la dispersión muestra *n/d*.
+Haga clic en un nombre de eje, en un polígono o en una barra de un radar para limitar la [lista de iniciativas](#build-cost-list) de abajo a las iniciativas que hay detrás.
+
+Debajo de cada radar, **Mín** y **Máx** indican el eje más bajo y el más alto con su valor, y la **dispersión** es el máximo dividido entre el mínimo. Solo se leen los ejes por encima de cero; los ejes en cero o por debajo se enumeran bajo el radar. Cuando ningún eje está por encima de cero, la dispersión muestra *n/d*.
 
 **Reglas de recuento**
 
-- Los ejes **Provider** usan el Provider de cada línea, como en la restricción por Provider de arriba: una línea de presupuesto cuenta en su propio Provider, y una línea de coste y sus facturas en su Provider efectivo. Nada se cuenta dos veces, así que los ejes suman la medida.
-- Los ejes **Organization** colocan cada iniciativa bajo una sola organización, la primera a la que está vinculada, como hace **Agrupar por**.
-- **Número de iniciativas** cuenta una iniciativa una vez en cada serie donde tiene una línea. Una iniciativa con líneas en dos series cuenta en ambas, así que el total apilado puede ser mayor que el número de iniciativas.
-- Una línea de coste toma los valores de su línea de presupuesto, y una factura toma los valores de su línea de coste. Una serie de elemento de coste pone las líneas de presupuesto en *Sin especificar*.
+- Los ejes de **Proveedor** usan el Proveedor de cada línea, como en el filtro por Proveedor de arriba: una línea de presupuesto cuenta en su propio Proveedor, y una línea de coste y su importe ERP en su Proveedor efectivo. Nada se cuenta dos veces, así que los ejes suman la medida.
+- Los ejes de **Organización** sitúan cada iniciativa bajo una sola Organización, la primera a la que está vinculada.
+- **Número de iniciativas** cuenta una iniciativa una vez en cada serie en la que tiene una línea. Una iniciativa con líneas en dos series cuenta en ambas, así que el total apilado puede ser mayor que el número de iniciativas.
+- Una línea de coste toma los valores de su línea de presupuesto, y su importe ERP toma los valores de su línea de coste. Una serie de partida de coste sitúa las líneas de presupuesto en *Sin especificar*.
 
-Si hay menos de tres ejes, no se puede dibujar un radar, así que se muestran barras agrupadas con la misma leyenda y los mismos Mín. y Máx.
+Si hay menos de tres ejes, no se puede dibujar un radar, así que lo sustituyen barras agrupadas, con la misma leyenda y los mismos Mín y Máx.
 
-**Agrupar por** está desactivado en la Vista radar, porque los radares lo ignoran. La vista y los selectores de los dos radares se guardan con el informe, así que un informe guardado se reabre en la misma vista. Un campo que ya no existe vuelve a su valor predeterminado. La selección de la leyenda no se guarda.
+La vista y los selectores de los dos radares se guardan con el informe, de modo que un informe guardado se reabre en la misma vista. Un campo que ya no existe vuelve a su valor predeterminado. La selección de la leyenda no se guarda.
+
+### Lista de iniciativas {: #build-cost-list }
+
+Debajo de los gráficos y los radares, una lista muestra las iniciativas del informe con su **Presupuesto**, su **Coste** y su **ERP** del año, y sus fechas. El nombre enlaza con la ficha. Haga clic en un elemento de un gráfico o de un radar para filtrar la lista: una etiqueta indica la selección, y su **×** la borra. Haga clic de nuevo en el mismo elemento, o cambie de vista, para borrarla también. La selección no se guarda con el informe.
+
+### Vista de tabla {: #build-cost-table }
+
+**Tabla** enumera las iniciativas del informe, una por fila, con **Nombre**, **ID** y todos los campos del tipo de ficha Iniciativa, en el orden de la página de la ficha. Los campos de coste solo aparecen si puede ver los costes. La tabla se desplaza horizontalmente. La vista se guarda con el informe, y **Restablecer** vuelve a Gráficos.
 
 ## Panel de Portafolio
 
@@ -211,7 +220,7 @@ Cada uno de los tres textos está limitado a 250 caracteres. El editor muestra u
 
 **Presupuesto planificado** muestra cada línea con las columnas **Año fiscal**, **Categoría** (CapEx u OpEx) y **Proveedor**. Las tablas se desplazan lateralmente cuando son más anchas que la página. Despliegue una línea para ver sus **Partidas de coste** y una partida para ver la **Facturación real**. El ejercicio empieza en el mes indicado en [Configuración](../admin/settings.md#inicio-del-año-fiscal).
 
-Introduzca los importes de presupuesto, costes y facturas sin IVA. La facturación real sirve para registrar facturas ya emitidas.
+Introduzca los importes de presupuesto, costes, ERP y facturas sin IVA. Una partida de coste tiene un importe Planificado, un Real y un ERP, cada uno en su propia columna. La facturación real sirve para registrar facturas ya emitidas.
 
 - Las tablas de presupuesto, partidas de coste y facturas solo ofrecen crear, editar y eliminar.
 - Añada una partida desde su línea presupuestaria. Las filas antiguas sin presupuesto aparecen en **Costes sin presupuesto**.
@@ -221,7 +230,7 @@ Introduzca los importes de presupuesto, costes y facturas sin IVA. La facturaci�
 
 Si hay un proveedor configurado en el presupuesto, aparece en la columna **Proveedor** y las partidas lo heredan y pueden seleccionar un proveedor hijo directo permitido. El campo no se repite entre los campos adicionales. Consulte [Configurar presupuesto y costes](../admin/settings.md#pml-budget-costs) para añadir campos y cálculos.
 
-Si una iniciativa no tiene líneas de presupuesto o partidas propias, la cifra correspondiente puede proceder de iniciativas descendientes visibles. Presupuesto y costes se determinan por separado. Las filas derivadas muestran un guion para costes vinculados y facturación. Los totales actualizan `costBudget` y `costActual` en la tarjeta de iniciativa. Si hay partidas PML, esos campos son de solo lectura.
+Si una iniciativa no tiene líneas de presupuesto o partidas propias, la cifra correspondiente puede proceder de iniciativas descendientes visibles. Presupuesto y costes se determinan por separado. Las filas derivadas muestran un guion para costes vinculados y facturación. Los totales actualizan `costBudget`, `costActual` y `costErp` (**Coste ERP**) en la tarjeta de iniciativa. Si hay partidas PML, esos campos son de solo lectura.
 
 #### Totales
 

@@ -2071,6 +2071,17 @@ TYPES = [
                         "label": "Cost ERP",
                         "type": "cost",
                         "weight": 0,
+                        "translations": {
+                            "de": "ERP-Kosten",
+                            "fr": "Coût ERP",
+                            "es": "Coste ERP",
+                            "it": "Costo ERP",
+                            "pt": "Custo ERP",
+                            "zh": "ERP 成本",
+                            "ru": "Стоимость ERP",
+                            "da": "Omkostninger ERP",
+                            "ar": "تكلفة ERP",
+                        },
                     },
                     {
                         "key": "startDate",

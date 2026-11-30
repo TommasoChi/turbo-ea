@@ -11,14 +11,13 @@ Die Startseite hat zwei Reiter: **Umsetzungskosten**, der erste und der Reiter, 
 
 ![PML-Bericht Umsetzungskosten](../assets/img/de/107_ppm_umsetzungskosten.png)
 
-**Umsetzungskosten** zeigt, was das Initiativenportfolio kostet, aufgeschlüsselt nach Provider, und wie viel davon fakturiert wurde. Es ist derselbe Bericht wie der Eintrag **Umsetzungskosten** im Menü **Berichte**, der ihn unter `/reports/build-cost` öffnet (der Eintrag ist ausgeblendet, wenn PML ausgeschaltet ist). Der Bericht **Laufende Kosten** im selben Menü umfasst nur Anwendungen und IT-Komponenten; beide stimmen absichtlich nicht überein, weil Umsetzungskosten nach Initiative gruppiert.
+**Umsetzungskosten** zeigt, was das Initiativenportfolio kostet, aufgeschlüsselt nach Provider, mit dem ERP-Betrag, der dafür verbucht ist. Es ist derselbe Bericht wie der Eintrag **Umsetzungskosten** im Menü **Berichte**, der ihn unter `/reports/build-cost` öffnet (der Eintrag ist ausgeblendet, wenn PML ausgeschaltet ist). Der Bericht **Laufende Kosten** im selben Menü umfasst nur Anwendungen und IT-Komponenten; beide stimmen absichtlich nicht überein, weil Umsetzungskosten nach Initiative berichten.
 
 Der Bericht listet **nur die Initiativen, deren Kosten Sie sehen können**, und nur aktive: Eine archivierte Initiative wird nicht gezählt. Jede Initiative zählt nur ihre **eigenen** Zeilen. Eine übergeordnete Initiative addiert die darunter liegenden Initiativen nicht, und die Seite weist unter den Kacheln darauf hin. Jede Summe ist die Summe der Initiativen, die der Bericht listet. Wenn Sie keine Kosten einer Initiative sehen, zeigt der Bericht *Keine Initiativen für diesen Bericht.* und sagt nichts über Zugriffsrechte.
 
 ### Werkzeugleiste
 
 - **Alle Karten** — grenzt den Bericht auf die von Ihnen gewählten Initiativen ein. Deren untergeordnete Initiativen sind ebenfalls enthalten.
-- **Gruppieren nach** — gruppiert die Initiativen wie das Menü Gruppieren nach im Portfolio-Dashboard. Jede Initiative liegt in genau einer Gruppe, sodass kein Betrag doppelt gezählt wird. Ist eine Gruppe gesetzt, zeigt das Diagramm *Budget, Kosten und Fakturiert je Initiative* eine Balkengruppe je Gruppe; die übrigen Diagramme und die Kacheln ändern sich nicht.
 - **Time Travel** — das Geschäftsjahr, zunächst mit dem aktuellen ausgewählt. Es bietet die Jahre an, für die Zeilen existieren (siehe [Geschäftsjahre](#build-cost-fiscal-years)).
 - **Filter** — die Felder der Initiative und verknüpfte Karten wie im Portfolio-Dashboard, mit **Unterkarten einbeziehen**. Tags werden nicht angeboten. Die Filter werden vom Server angewendet, sodass eine Zahl und die Liste, aus der sie sich ergibt, immer übereinstimmen.
 
@@ -26,19 +25,19 @@ Verwenden Sie die Titelleiste, um den Bericht zu drucken oder als gespeicherten 
 
 ### Geschäftsjahre {: #build-cost-fiscal-years }
 
-Jede Zeile gehört zu dem Jahr, in das sie datiert ist: eine Budgetzeile zu ihrem Geschäftsjahr, eine Kostenzeile zu ihrem Datum und eine Rechnung zu ihrem Rechnungsdatum. Eine Initiative zählt im gewählten Jahr, wenn sie dort eine Zeile hat. Budget und Kosten werden in einer Zahl nie über Jahre hinweg vermischt. Geschäftsjahre beginnen in dem Monat, der unter [Einstellungen](../admin/settings.md#fiscal-year-start) festgelegt ist.
+Jede Zeile gehört zu dem Jahr, in das sie datiert ist: eine Budgetzeile zu ihrem Geschäftsjahr, eine Kostenzeile und ihr ERP-Betrag zu ihrem Datum. Eine Initiative zählt im gewählten Jahr, wenn sie dort eine Zeile hat. Budget und Kosten werden in einer Zahl nie über Jahre hinweg vermischt. Geschäftsjahre beginnen in dem Monat, der unter [Einstellungen](../admin/settings.md#fiscal-year-start) festgelegt ist.
 
 - **Kostenpositionen ohne Datum** gehören zu keinem Jahr. Ihre Summe wird in einem Hinweis angezeigt: *Kostenpositionen ohne Datum: …, außerhalb jedes Geschäftsjahres*.
-- **Das Planjahr** (das aktuelle Geschäftsjahr + 1) wird ebenfalls angeboten. Kosten und Rechnungen zeigen dort null, und ein Hinweis sagt das.
+- **Das Planjahr** (das aktuelle Geschäftsjahr + 1) wird ebenfalls angeboten. Kosten und ERP zeigen dort null, und ein Hinweis sagt das.
 
 ### Eingrenzung nach Provider
 
 Der Filter **Provider** grenzt die Zeilen ein, nicht nur die Initiativen. Mit einem gewählten Provider behält der Bericht die damit verknüpften Initiativen und zählt nur die Zeilen dieses Providers, sodass die Summe *wie viel an diesen Provider geht* ausweist. Jede Kostenposition hat einen **wirksamen Provider**: ihren eigenen Provider, sonst den Provider ihrer Budgetzeile, also den übergeordneten Provider.
 
 - Eine Budgetzeile zählt, wenn ihr Provider einer der gewählten Provider ist.
-- Eine Kostenzeile und ihre Rechnungen zählen, wenn der Provider ihrer Budgetzeile oder ihr wirksamer Provider einer der gewählten Provider ist.
+- Eine Kostenzeile und ihr ERP-Betrag zählen, wenn der Provider ihrer Budgetzeile oder ihr wirksamer Provider einer der gewählten Provider ist.
 
-Bei einem gewählten **übergeordneten** Provider zählen also seine Budgetzeilen, ebenso die Kostenzeilen und Rechnungen dieses Providers und seiner untergeordneten Provider. Bei einem gewählten **untergeordneten** Provider zählen die Kostenzeilen und Rechnungen dieses Providers, aber keine Budgetzeile, weil das Budget beim übergeordneten Provider liegt. In diesem Fall weist ein Hinweis auf der Seite darauf hin: Der untergeordnete Provider zeigt kein Budget, und Budgetauslastung sowie Initiativen über Budget zeigen dann ohne Budget an. Ein Provider, den Sie nicht lesen können, wird als *Nicht angegeben* angezeigt und passt zu nichts. Jeder andere Filter wählt Initiativen aus und behält alle ihre Zeilen.
+Bei einem gewählten **übergeordneten** Provider zählen also seine Budgetzeilen, ebenso die Kostenzeilen dieses Providers und seiner untergeordneten Provider. Bei einem gewählten **untergeordneten** Provider zählen die Kostenzeilen dieses Providers, aber keine Budgetzeile, weil das Budget beim übergeordneten Provider liegt. In diesem Fall weist ein Hinweis auf der Seite darauf hin: Der untergeordnete Provider zeigt kein Budget, und Budgetauslastung sowie Initiativen über Budget zeigen dann ohne Budget an. Ein Provider, den Sie nicht lesen können, wird als *Nicht angegeben* angezeigt und passt zu nichts. Jeder andere Filter wählt Initiativen aus und behält alle ihre Zeilen.
 
 ### Kennzahlenkacheln
 
@@ -47,58 +46,68 @@ Bei einem gewählten **übergeordneten** Provider zählen also seine Budgetzeile
 | **Initiativen** | Die Anzahl der Initiativen im Bericht |
 | **Zugewiesenes Budget** | Budgetzeilen des Jahres |
 | **Gesamte zugewiesene Kosten** | Ist-Kosten der Kostenzeilen |
-| **Gesamt fakturiert** | Im Jahr datierte Rechnungen |
+| **Gesamt-ERP** | ERP-Beträge der im Jahr datierten Kostenzeilen |
 | **Budgetauslastung** | Kosten ÷ Budget, als Prozentwert. Bei einem Budget von 0 zeigt sie *k. A.* |
 | **Restbudget** | Budget − Kosten |
-| **Noch zu fakturieren** | Kosten − fakturiert, nie unter 0 |
 | **Initiativen über Budget** | Initiativen, deren Kosten höher sind als ihr Budget. Bei einem Budget von 0 zählt eine Initiative mit beliebigen Kosten als über Budget |
 
 Eine zweite Zeile liefert eine **Schätzung des Earned Value** für das gesamte Portfolio: **CPI**, **EAC** und **Abweichung bei Fertigstellung**, mit denselben Formeln wie der Tab **Budget & Kosten** einer Initiative. Jede Kachel hat ein **(i)** mit der Formel, einem Rechenbeispiel und der Anzahl der ausgelassenen Initiativen. Der CPI des Portfolios ist die Summe des Earned Value geteilt durch die Summe der Kosten, über die Initiativen mit einer Fertigstellung (0 % eingeschlossen), Kosten und Budget; EAC und Abweichung bei Fertigstellung verwenden das Budget genau dieser Initiativen. Die Zeile umfasst die Initiativen des Berichts mit mindestens einer gezählten Zeile in irgendeinem Jahr und verwendet Gesamtwerte über die Laufzeit, folgt also nicht dem Geschäftsjahr. Jede Initiative zählt nur ihre eigenen Zeilen, daher kann der CPI eines Programms hier vom CPI auf seiner Seite abweichen. Gibt es nichts zu berechnen oder beträgt der CPI 0, zeigt eine Kachel *k. A.*.
 
 ### Diagramme
 
-Die Ansicht **Diagramme** hat fünf Diagramme. Der Untertitel jedes Diagramms nennt die Frage, die es beantwortet.
+Die Ansicht **Diagramme** hat drei Diagramme. Der Untertitel jedes Diagramms nennt die Frage, die es beantwortet.
 
 - **Wohin fließen die Kosten, nach übergeordnetem Provider** (Ring) — die gesamten Kosten, aufgeteilt nach dem Provider der Budgetzeile. Eine Kostenposition ohne Provider und ein Provider, den Sie nicht lesen können, landen bei *Nicht angegeben*, sodass die Segmente zusammen die gesamten Kosten ergeben.
 - **Welche Provider erhalten das Geld** (Balken, sortiert) — die gesamten Kosten, die jeder wirksame Provider erhält. Die sechs größten Provider werden angezeigt, der Rest ist als *Sonstige* zusammengefasst.
-- **Budget, Kosten und Fakturiert je Initiative** (Balken) — die zehn Initiativen mit den höchsten Kosten, mit Budget, Kosten und fakturierten Beträgen nebeneinander.
-- **Kosten gegen Fakturiert** (Ring) — der fakturierte Teil und der noch zu fakturierende Teil. Der noch zu fakturierende Teil liegt nie unter 0. Übersteigen die Rechnungen die Kosten, weist ein Hinweis *Überfakturiert um …* mit dem Betrag aus.
-- **Kosten und Fakturierung über das Geschäftsjahr** (Linien) — die Kosten und Rechnungen des Jahres, kumuliert je Monat.
+- **Budget, Kosten und ERP je Initiative** (Balken, volle Breite) — die zehn Initiativen mit den höchsten Kosten, mit Budget, Kosten und ERP-Beträgen nebeneinander.
 
 Klicken Sie auf einen Eintrag in der Legende eines Diagramms, um seine Reihe ein- oder auszublenden; die Summen folgen den angezeigten Reihen.
 
-**Gutschriften.** Die Ist-Kosten einer Kostenzeile können negativ sein. Die Kacheln und Balken verwenden die Nettobeträge. Ein Ring lässt jedes Segment weg, dessen Netto null oder darunter liegt, und ein Hinweis darunter führt diese Segmente mit ihren Beträgen auf. Liegen die Netto-Kosten bei null oder darunter, zeigt *Kosten gegen Fakturiert* eine Meldung statt des Rings, weil es nichts gibt, womit die Rechnungen verglichen werden könnten.
+Klicken Sie auf ein Segment eines Rings, einen Balken des Provider-Diagramms oder einen Balken des Initiativendiagramms, um die [Initiativenliste](#build-cost-list) darunter auf die dahinterstehenden Initiativen einzugrenzen.
+
+**Gutschriften.** Die Ist-Kosten einer Kostenzeile können negativ sein. Die Kacheln und Balken verwenden die Nettobeträge. Ein Ring lässt jedes Segment weg, dessen Netto null oder darunter liegt, und ein Hinweis darunter führt diese Segmente mit ihren Beträgen auf.
 
 ### Radar-Ansicht {: #build-cost-radar }
 
-Neben **Diagramme** zeigt die **Radar-Ansicht** denselben Bericht als zwei Radardiagramme untereinander. Jede Achse ist ein Wert des gewählten Feldes, und der äußere Ring ist die Skala.
+Neben **Diagramme** zeigt die **Radar-Ansicht** denselben Bericht als zwei Radardiagramme untereinander. **Tabelle** öffnet die [Tabellenansicht](#build-cost-table). Jede Achse ist ein Wert des gewählten Feldes, und der äußere Ring ist die Skala.
 
 ![Radar-Ansicht der Umsetzungskosten](../assets/img/de/108_ppm_umsetzungskosten_radar.png)
 
 **Wohin fließt das Geld** (das erste Radar) vergleicht die Achsen nach der gewählten Kennzahl:
 
 - **Radiale Achsen** — die Achsen. Wählen Sie ein Initiativfeld mit Einzelwerten, **Provider** oder **Organization**.
-- **Kennzahl** — die Anzahl der Initiativen, das **Budget**, die **Kosten** oder der **Fakturiert**-Betrag.
+- **Kennzahl** — die Anzahl der Initiativen, das **Budget**, die **Kosten** oder der **ERP**-Betrag.
 - **Reihen** — die farbigen Polygone. Wählen Sie **Kategorie** oder ein Auswahlfeld bzw. ein berechnetes Textfeld der Budget- und Kostenzeilen. Jede Reihe wird auf ihrer Achse gestapelt. Klicken Sie auf einen Legendeneintrag, um die Reihe ein- oder auszublenden; die Achsen folgen den sichtbaren Reihen.
 - **Skala** — **Gesamt** (die Kennzahl über alle Achsen summiert) oder **Zwischensumme** (die größte Achse).
 
-**Wie es verteilt ist** (das zweite Radar) vergleicht die Kennzahl mit ihren Referenzen, als feste Reihen, die die Legende nicht ausblendet:
+**Wie es verteilt ist** (das zweite Radar) verwendet dieselbe Kennzahl und dieselben gestapelten Polygone mit eigenen Reihen:
 
-- **Kennzahl** — **Kosten**, gezeichnet gegen das **Budget**; oder **Fakturiert**, gezeichnet gegen die **Kosten** und das **Budget**.
-- Die radialen Achsen und die Skala sind dieselben wie im ersten Radar.
+- **Radiale Achsen** und **Kennzahl** — gemeinsam mit dem ersten Radar: Eine Änderung in einem der beiden wirkt in beiden.
+- **Reihen** — die farbigen Polygone. Wählen Sie eines der Felder, das auch für die Achsen angeboten wird (dieselbe Liste wie bei Radiale Achsen).
+- **Skala** — eigene Skala, **Gesamt** oder **Zwischensumme**.
+
+Klicken Sie auf einen Achsennamen, ein Polygon oder einen Balken eines Radars, um die [Initiativenliste](#build-cost-list) darunter auf die dahinterstehenden Initiativen einzugrenzen.
 
 Unter jedem Radar nennen **Min** und **Max** die niedrigste und die höchste Achse mit ihrem Wert, und die **Streuung** ist das Maximum geteilt durch das Minimum. Nur Achsen über null werden ausgewertet; Achsen bei null oder darunter werden unter dem Radar aufgeführt. Liegt keine Achse über null, zeigt die Streuung *k. A.*.
 
 **Zählregeln**
 
-- **Provider**-Achsen verwenden den Provider jeder Zeile, wie bei der Eingrenzung nach Provider oben: Eine Budgetzeile zählt für ihren eigenen Provider, eine Kostenzeile und ihre Rechnungen für ihren wirksamen Provider. Nichts wird doppelt gezählt, die Achsen ergeben daher zusammen die Kennzahl.
-- **Organization**-Achsen ordnen jede Initiative einer Organisation zu, und zwar der ersten, mit der sie verknüpft ist, so wie es **Gruppieren nach** tut.
+- **Provider**-Achsen verwenden den Provider jeder Zeile, wie bei der Eingrenzung nach Provider oben: Eine Budgetzeile zählt für ihren eigenen Provider, eine Kostenzeile und ihr ERP-Betrag für ihren wirksamen Provider. Nichts wird doppelt gezählt, die Achsen ergeben daher zusammen die Kennzahl.
+- **Organization**-Achsen ordnen jede Initiative einer Organisation zu, und zwar der ersten, mit der sie verknüpft ist.
 - **Anzahl der Initiativen** zählt eine Initiative einmal in jeder Reihe, in der sie eine Zeile hat. Eine Initiative mit Zeilen in zwei Reihen zählt in beiden, daher kann die gestapelte Summe höher sein als die Anzahl der Initiativen.
-- Eine Kostenzeile übernimmt die Werte ihrer Budgetzeile, und eine Rechnung übernimmt die Werte ihrer Kostenzeile. Eine Reihe nach Kostenposition legt die Budgetzeilen unter *Nicht angegeben* ab.
+- Eine Kostenzeile übernimmt die Werte ihrer Budgetzeile, und ihr ERP-Betrag übernimmt die Werte ihrer Kostenzeile. Eine Reihe nach Kostenposition legt die Budgetzeilen unter *Nicht angegeben* ab.
 
 Gibt es weniger als drei Achsen, kann kein Radar gezeichnet werden. Dann ersetzen gruppierte Balken es, mit derselben Legende sowie denselben Werten Min und Max.
 
-**Gruppieren nach** ist in der Radar-Ansicht ausgeschaltet, weil die Radare es ignorieren. Die Ansicht und die Auswahlfelder der beiden Radare werden mit dem Bericht gespeichert, sodass sich ein gespeicherter Bericht in derselben Ansicht öffnet. Ein Feld, das nicht mehr existiert, fällt auf seinen Standardwert zurück. Die Auswahl in der Legende wird nicht gespeichert.
+Die Ansicht und die Auswahlfelder der beiden Radare werden mit dem Bericht gespeichert, sodass sich ein gespeicherter Bericht in derselben Ansicht öffnet. Ein Feld, das nicht mehr existiert, fällt auf seinen Standardwert zurück. Die Auswahl in der Legende wird nicht gespeichert.
+
+### Initiativenliste {: #build-cost-list }
+
+Unterhalb der Diagramme und Radare zeigt eine Liste die Initiativen des Berichts mit ihrem **Budget**, ihren **Kosten** und ihrem **ERP** für das Jahr sowie ihren Terminen. Der Name verlinkt auf die Karte. Klicken Sie auf ein Element eines Diagramms oder Radars, um die Liste zu filtern: Ein Chip nennt die Auswahl, und dessen **×** hebt sie auf. Klicken Sie dasselbe Element erneut oder wechseln Sie die Ansicht, um sie ebenfalls aufzuheben. Die Auswahl wird nicht mit dem Bericht gespeichert.
+
+### Tabellenansicht {: #build-cost-table }
+
+**Tabelle** listet die Initiativen des Berichts zeilenweise mit **Name**, **ID** und allen Feldern des Kartentyps Initiative in der Reihenfolge der Kartenseite. Kostenfelder erscheinen nur, wenn Sie Kosten sehen dürfen. Die Tabelle scrollt seitlich. Die Ansicht wird mit dem Bericht gespeichert, und **Zurücksetzen** kehrt zu den Diagrammen zurück.
 
 ## Portfolio-Dashboard
 
@@ -211,7 +220,7 @@ Jeder der drei Texte ist auf 250 Zeichen begrenzt. Der Editor zeigt einen Zähle
 
 Das **Geplante Budget** zeigt jede Budgetzeile mit den Spalten **Geschäftsjahr**, **Kategorie** (CapEx oder OpEx) und **Provider**. Die Tabellen scrollen seitlich, wenn sie breiter als die Seite sind. Klappen Sie eine Budgetzeile für ihre **Kostenpositionen** aus und eine Position für ihre Rechnungen unter **Fakturierter Ist-Betrag**. Das Geschäftsjahr beginnt nach den [Einstellungen](../admin/settings.md#beginn-des-geschäftsjahres).
 
-Erfassen Sie Budget-, Kosten- und Rechnungsbeträge ohne Umsatzsteuer. Die Rechnungsübersicht erfasst bereits ausgestellte Rechnungen.
+Erfassen Sie Budget-, Kosten-, ERP- und Rechnungsbeträge ohne Umsatzsteuer. Eine Kostenposition enthält je einen Betrag für Geplant, Ist und ERP, jeweils in einer eigenen Spalte. Die Rechnungsübersicht erfasst bereits ausgestellte Rechnungen.
 
 - Die Tabellen für Budget, Kostenpositionen und Rechnungen bieten nur Anlegen, Bearbeiten und Löschen.
 - Legen Sie Kostenpositionen aus ihrer Budgetzeile an. Ältere Positionen ohne Budget stehen unter **Kosten ohne Budget**.
@@ -221,7 +230,7 @@ Erfassen Sie Budget-, Kosten- und Rechnungsbeträge ohne Umsatzsteuer. Die Rechn
 
 Ist für das Budget ein Anbieter konfiguriert, erscheint er in der Spalte **Provider**; Kostenpositionen übernehmen ihn und können, soweit erlaubt, einen direkt untergeordneten Anbieter wählen. Das Feld wird unter den weiteren Feldern nicht wiederholt. Weitere Felder und Berechnungen finden Sie in [Budget und Kosten konfigurieren](../admin/settings.md#pml-budget-costs).
 
-Wenn eine Initiative keine eigenen Budget- oder Kostenpositionen hat, kann der jeweilige Betrag aus sichtbaren untergeordneten Initiativen kommen. Budget und Kosten werden unabhängig voneinander bestimmt. Abgeleitete Zeilen zeigen einen Strich für zugeordnete Kosten und Rechnungen. Die Summen aktualisieren `costBudget` und `costActual` auf der Karte. Wenn PML-Kostenpositionen vorliegen, sind diese Felder dort schreibgeschützt.
+Wenn eine Initiative keine eigenen Budget- oder Kostenpositionen hat, kann der jeweilige Betrag aus sichtbaren untergeordneten Initiativen kommen. Budget und Kosten werden unabhängig voneinander bestimmt. Abgeleitete Zeilen zeigen einen Strich für zugeordnete Kosten und Rechnungen. Die Summen aktualisieren `costBudget`, `costActual` und `costErp` (**ERP-Kosten**) auf der Karte. Wenn PML-Kostenpositionen vorliegen, sind diese Felder dort schreibgeschützt.
 
 #### Summen
 

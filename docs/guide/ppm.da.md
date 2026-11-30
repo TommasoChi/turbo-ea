@@ -11,94 +11,103 @@ Startsiden har to faner: **Realiseringsomkostninger**, den første og den, den �
 
 ![PML-rapport Realiseringsomkostninger](../assets/img/da/107_ppm_build_cost.png)
 
-**Realiseringsomkostninger** viser, hvad initiativporteføljen koster, opdelt efter Provider, og hvor meget der er fakturert. Det er den samme rapport som posten **Realiseringsomkostninger** i menuen **Rapporter**, som åbner den på `/reports/build-cost` (posten er skjult, når PML er slået fra). Rapporten **Løbende omkostninger** i samme menu dækker kun applikationer og IT-komponenter; de to stemmer bevidst ikke overens, fordi realiseringsomkostninger grupperes efter initiativ.
+**Realiseringsomkostninger** viser, hvad initiativporteføljen koster, fordelt på Leverandør, med det ERP-beløb der er bogført på den. Det er den samme rapport som posten **Realiseringsomkostninger** i menuen **Rapporter**, som åbner den på `/reports/build-cost` (posten er skjult, når PML er slået fra). Rapporten **Driftsomkostninger** i samme menu dækker kun applikationer og IT-komponenter; de to stemmer bevidst ikke overens, fordi Realiseringsomkostninger rapporterer pr. initiativ.
 
-Rapporten lister **kun de initiativer, hvis omkostninger du kan se**, og kun aktive: et arkiveret initiativ tælles ikke med. Hvert initiativ tæller kun sine **egne** linjer. Et overordnet initiativ lægger ikke de underordnede initiativer sammen, og siden siger det under flisene. Alle totaler er summen af de initiativer, rapporten lister. Hvis du ikke kan se nogen initiativers omkostninger, viser rapporten *Ingen initiativer at rapportere om.* og siger intet om adgang.
+Rapporten viser **kun de initiativer, hvis omkostninger du kan se**, og kun aktive: et arkiveret initiativ tælles ikke med. Hvert initiativ tæller kun **sine egne** linjer. Et overordnet initiativ lægger ikke de underordnede initiativer sammen, og siden siger det under kortene. Hver total er summen af de initiativer, rapporten viser. Hvis du ikke kan se omkostninger for noget initiativ, viser rapporten *Ingen initiativer at rapportere om.* og siger intet om adgang.
 
 ### Værktøjslinje
 
-- **Alle kort** — begrænser rapporten til de initiativer, du vælger. Deres underordnede initiativer medtages også.
-- **Gruppér efter** — grupperer initiativerne på samme måde som menuen Gruppér efter på porteføljetavlen. Hvert initiativ står i én gruppe, så intet beløb tælles to gange. Når en gruppe er valgt, viser diagrammet *Budget, omkostninger og fakturert pr. initiativ* én søjlegruppe pr. gruppe; de øvrige diagrammer og flisene ændres ikke.
-- **Time Travel** — regnskabsåret, med det aktuelle valgt først. Den tilbyder de år, der har linjer (se [Regnskabsår](#build-cost-fiscal-years)).
-- **Filtre** — initiativets felter og relaterede kort, som på porteføljetavlen, med **Medtag underkort**. Tags tilbydes ikke. Filtrene anvendes af serveren, så et tal og den liste, det summerer, altid stemmer overens.
+- **Alle kort** — indsnævrer rapporten til de initiativer, du vælger. Deres underordnede initiativer medtages også.
+- **Time Travel** — regnskabsåret, med det aktuelle valgt fra start. Det tilbyder de år, der har linjer (se [Regnskabsår](#build-cost-fiscal-years)).
+- **Filtre** — initiativets felter og relaterede kort, som på porteføljetavlen, med **Medtag underkort**. Tags tilbydes ikke. Filtrene anvendes af serveren, så et tal og den liste det summerer altid stemmer overens.
 
 Brug titellinjen til at udskrive rapporten eller gemme den som en gemt rapport.
 
 ### Regnskabsår {: #build-cost-fiscal-years }
 
-Hver linje hører til det år, den er dateret i: en budgetlinje til sit regnskabsår, en omkostningslinje til sin dato og en faktura til sin fakturadato. Et initiativ tæller i det valgte år, når det har mindst én linje i det år. Budget og omkostninger blandes aldrig på tværs af år i ét tal. Regnskabsår starter i den måned, der er sat i [Indstillinger](../admin/settings.md#fiscal-year-start).
+Hver linje hører til det år, den er dateret i: en budgetlinje til sit regnskabsår, en omkostningslinje og dens ERP-beløb til sin dato. Et initiativ tæller i det valgte år, når det har en linje i det år. Budget og omkostninger blandes aldrig på tværs af år i ét tal. Regnskabsår starter i den måned, der er sat under [Indstillinger](../admin/settings.md#fiscal-year-start).
 
-- **Omkostningsposter uden dato** hører til intet år. Deres total vises i en note: *Omkostningsposter uden dato: …, uden for alle regnskabsår*.
-- **Prognoseåret** (det aktuelle regnskabsår + 1) tilbydes også. Omkostninger og fakturaer viser nul der, og en note siger det.
+- **Omkostningsposter uden dato** hører til intet år. Deres sum vises i en note: *Omkostningsposter uden dato: …, uden for alle regnskabsår*.
+- **Prognoseåret** (det aktuelle regnskabsår + 1) tilbydes også. Omkostninger og ERP viser nul dér, og en note siger det.
 
-### Indsnævring efter Provider
+### Indsnævring efter Leverandør
 
-Filteret **Provider** indsnævrer linjerne, ikke kun initiativerne. Med en valgt Provider beholder rapporten de initiativer, der er knyttet til den, og tæller kun den Providers linjer, så totalen viser *hvor meget der går til denne Provider*. Hver omkostningspost har en **effektiv Provider**: sin egen Provider, ellers Provideren på dens budgetlinje, som er den overordnede Provider.
+Filteret **Leverandør** indsnævrer linjerne, ikke kun initiativerne. Med en leverandør valgt beholder rapporten de initiativer, der er knyttet til den, og tæller kun den leverandørs linjer, så totalen læses som *hvor meget der går til denne leverandør*. Hver omkostningspost har en **effektiv leverandør**: sin egen eller ellers budgetlinjens leverandør, som er den overordnede leverandør.
 
-- En budgetlinje tæller, når dens Provider er en af de valgte Providers.
-- En omkostningslinje og dens fakturaer tæller, når Provideren på deres budgetlinje, eller deres effektive Provider, er en af de valgte Providers.
+- En budgetlinje tæller, når dens leverandør er en af de valgte leverandører.
+- En omkostningslinje og dens ERP-beløb tæller, når leverandøren på dens budgetlinje, eller dens effektive leverandør, er en af de valgte leverandører.
 
-Med en **overordnet** Provider valgt tæller dens budgetlinjer, og det samme gælder omkostningslinjer og fakturaer for den Provider og dens underordnede. Med en **underordnet** Provider valgt tæller omkostningslinjer og fakturaer for den Provider, men ingen budgetlinje, fordi budgettet ligger hos den overordnede Provider. I det tilfælde siger en note på siden det: den underordnede Provider vises uden budget, og Budget brugt og Initiativer over budget vises så uden budget. En Provider, du ikke kan læse, vises som *Ikke angivet* og matcher intet. Alle andre filtre udvælger initiativer og beholder alle deres linjer.
+Så med en **overordnet** leverandør valgt tæller dens budgetlinjer, og det samme gør omkostningslinjerne for den leverandør og dens underleverandører. Med en **underordnet** leverandør valgt tæller den leverandørs omkostningslinjer, men ingen budgetlinje, fordi budgettet holdes af den overordnede leverandør. I det tilfælde siger en note på siden det: den underordnede leverandør vises uden budget, og Budget brugt og Initiativer over budget vises så uden budget. En leverandør, du ikke kan læse, vises som *Ikke angivet* og matcher intet. Alle andre filtre vælger initiativer og beholder alle deres linjer.
 
-### Nøgletal-fliser
+### KPI-felter
 
-| Flise | Betydning |
+| Felt | Betydning |
 |------|---------|
 | **Initiativer** | Antallet af initiativer i rapporten |
-| **Budget tildelt** | Budgetlinjer for året |
-| **Samlede tildelte omkostninger** | Faktiske omkostninger for omkostningslinjerne |
-| **Samlet fakturert** | Fakturaer dateret i året |
-| **Budget brugt** | Omkostninger ÷ budget, som procent. Med et budget på 0 vises *n/a* |
+| **Tildelt budget** | Budgetlinjer for året |
+| **Samlede tildelte omkostninger** | Faktiske omkostninger på omkostningslinjerne |
+| **ERP i alt** | ERP-beløb på omkostningslinjer dateret i året |
+| **Budget brugt** | Omkostninger ÷ budget, i procent. Med et budget på 0 vises *n/a* |
 | **Resterende budget** | Budget − omkostninger |
-| **Resterende at fakturere** | Omkostninger − fakturert, aldrig under 0 |
 | **Initiativer over budget** | Initiativer, hvis omkostninger er større end deres budget. Med et budget på 0 tæller et initiativ med en vilkårlig omkostning som over budget |
 
-En anden række giver et **earned value-skøn** for hele porteføljen: **CPI**, **EAC** og **Afvigelse ved færdiggørelse**, med de samme formler som initiativets fane **Budget og omkostninger**. Hver flise har et **(i)** med formlen, et regneeksempel og antallet af udeladte initiativer. Porteføljens CPI er summen af earned value divideret med summen af omkostninger, over de initiativer, der har en Fuldførelse (0 % medregnet), en omkostning og et budget; EAC og afvigelse ved færdiggørelse bruger budgettet for de samme initiativer. Rækken dækker de initiativer i rapporten, der har mindst én talt linje i et vilkårligt år, og bruger totaler for hele levetiden, så den ikke følger regnskabsåret. Hvert initiativ tæller kun sine egne linjer, så et programs CPI her kan afvige fra CPI på dets side. Uden noget at beregne, eller med en CPI på 0, viser en flise *n/a*.
+En anden række giver et **earned value-estimat** for hele porteføljen: **CPI**, **EAC** og **Afvigelse ved afslutning**, med de samme formler som et initiativs fane **Budget & omkostninger**. Hvert felt har et **(i)** med formlen, et eksempel og antallet af udeladte initiativer. Porteføljens CPI er summen af earned value divideret med summen af omkostninger, over de initiativer der har en færdiggørelse (0 % medregnet), en omkostning og et budget; EAC og afvigelse ved afslutning bruger budgettet for præcis de samme initiativer. Rækken dækker rapportens initiativer med mindst én talt linje i et hvilket som helst år, og bruger samlede livstidstal, så den følger ikke regnskabsåret. Hvert initiativ tæller kun sine egne linjer, så et programs CPI her kan afvige fra det på dets side. Uden noget at beregne, eller med en CPI på 0, viser et felt *n/a*.
 
 ### Diagrammer
 
-Visningen **Diagrammer** har fem diagrammer. Hvert diagrams undertitel angiver det spørgsmål, det besvarer.
+Visningen **Diagrammer** har tre diagrammer. Hvert diagrams undertitel nævner det spørgsmål, det besvarer.
 
-- **Hvor går omkostningerne hen, efter overordnet Provider** (ringdiagram) — de samlede omkostninger, opdelt efter Provideren på budgetlinjen. Omkostninger uden Provider og en Provider, du ikke kan læse, går til *Ikke angivet*, så skiverne summerer til de samlede omkostninger.
-- **Hvilke Providers modtager pengene** (søjler, sorteret) — de samlede omkostninger, hver effektiv Provider modtager. De seks største Providers vises, og resten er grupperet som *Andre*.
-- **Budget, omkostninger og fakturert pr. initiativ** (søjler) — de ti initiativer med de højeste omkostninger, med budget, omkostninger og fakturerede beløb side om side.
-- **Omkostninger mod fakturert** (ringdiagram) — den fakturerede del og den del, der stadig skal faktureres. Den del, der skal faktureres, er aldrig under 0. Når fakturaerne overstiger omkostningerne, siger en note *Overfakturert med …* med beløbet.
-- **Omkostninger og fakturering i regnskabsåret** (linjer) — årets omkostninger og fakturaer, kumulativt pr. måned.
+- **Hvor omkostningerne går hen, efter overordnet Leverandør** (donut) — de samlede omkostninger, opdelt efter leverandøren på budgetlinjen. En omkostning uden leverandør og en leverandør, du ikke kan læse, havner under *Ikke angivet*, så udsnittene summerer til de samlede omkostninger.
+- **Hvilke leverandører der får pengene** (søjler, sorteret) — de samlede omkostninger hver effektiv leverandør modtager. De seks største leverandører vises, resten samles som *Andre*.
+- **Budget, omkostninger og ERP pr. initiativ** (søjler, fuld bredde) — de ti initiativer med de højeste omkostninger, med deres budget, omkostninger og ERP-beløb side om side.
 
-Klik på en post i et diagrams forklaring for at skjule eller vise dens serie; totalerne følger de viste serier.
+Klik på et punkt i et diagrams forklaring for at skjule eller vise dets serie; totalerne følger de viste serier.
 
-**Kreditnotaer.** En omkostningslinjes faktiske omkostning kan være negativ. Fliser og søjler bruger nettobeløbene. Et ringdiagram udelader hver skive, hvis netto er nul eller derunder, og en note under det lister disse skiver med deres beløb. Når nettoomkostningen er nul eller derunder, viser *Omkostninger mod fakturert* en besked i stedet for ringdiagrammet, fordi der ikke er noget at sammenligne fakturaerne med.
+Klik på et udsnit af en donut, en søjle i leverandørdiagrammet eller en søjle i initiativdiagrammet for at indsnævre [initiativlisten](#build-cost-list) nedenfor til de initiativer, der ligger bag.
+
+**Kreditnotaer.** En omkostningslinjes faktiske omkostning kan være negativ. Felterne og søjlerne bruger nettobeløbene. En donut udelader alle udsnit, hvis netto er nul eller derunder, og en note under den lister disse udsnit med deres beløb.
 
 ### Radarvisning {: #build-cost-radar }
 
-Ved siden af **Diagrammer** viser **Radarvisningen** den samme rapport som to radarer, den ene over den anden. Hver akse er én værdi i det felt, du vælger, og den yderste ring er skalaen.
+Ved siden af **Diagrammer** viser **Radarvisning** den samme rapport som to radarer, den ene over den anden. **Tabel** åbner [tabelvisningen](#build-cost-table). Hver akse er én værdi af det felt, du vælger, og den ydre ring er skalaen.
 
-![Radarvisning af udgifter til implementering](../assets/img/da/108_ppm_build_cost_radar.png)
+![Radarvisning af realiseringsomkostninger](../assets/img/da/108_ppm_build_cost_radar.png)
 
 **Hvor pengene går hen** (den første radar) sammenligner akserne efter det mål, du vælger:
 
-- **Radiale akser** — akserne. Vælg et initiativfelt med enkeltværdier, **Provider** eller **Organization**.
-- **Mål** — antallet af initiativer, **Budget**, **Omkostninger** eller beløbet **Fakturert**.
-- **Serier** — de farvede polygoner. Vælg **Kategori**, et valgfelt eller et beregnet tekstfelt på budget- og omkostningslinjerne. Hver serie stables på sin akse. Klik på et punkt i forklaringen for at skjule eller vise serien; akserne følger de synlige serier.
-- **Skala** — **Total** (målet summeret over alle akser) eller **Subtotal** (den største akse).
+- **Radiale akser** — akserne. Vælg et initiativfelt med enkeltværdier, **Leverandør** eller **Organisation**.
+- **Mål** — antallet af initiativer, **Budget**, **Omkostninger** eller **ERP**-beløbet.
+- **Serier** — de farvede polygoner. Vælg **Kategori** eller et valgfelt, eller et beregnet tekstfelt, på budget- og omkostningslinjerne. Hver serie stables på sin akse. Klik på et punkt i forklaringen for at skjule eller vise det; akserne følger de synlige serier.
+- **Skala** — **Total** (målet summeret over alle akser) eller **Delsum** (den største akse).
 
-**Hvordan de fordeles** (den anden radar) sammenligner målet med dets referencer som faste serier, som forklaringen ikke skjuler:
+**Hvordan det er fordelt** (den anden radar) bruger det samme mål og de samme stablede polygoner med sine egne serier:
 
-- **Mål** — **Omkostninger**, tegnet mod **Budget**; eller **Fakturert**, tegnet mod **Omkostninger** og **Budget**.
-- De radiale akser og skalaen er de samme som i den første radar.
+- **Radiale akser** og **Mål** — delt med den første radar: ændrer du en af dem i en af radarerne, ændres den i begge.
+- **Serier** — de farvede polygoner. Vælg et af de felter, der tilbydes til akserne (samme liste som Radiale akser).
+- **Skala** — sin egen, **Total** eller **Delsum**.
 
-Under hver radar angiver **Min** og **Maks** den laveste og den højeste akse med deres værdi, og **spredningen** er maksimum divideret med minimum. Kun akser over nul læses; akser på nul eller derunder vises under radaren. Når ingen akse er over nul, viser spredningen *n/a*.
+Klik på et akselnavn, et polygon eller en søjle i en radar for at indsnævre [initiativlisten](#build-cost-list) nedenfor til de initiativer, der ligger bag.
 
-**Tælleregler**
+Under hver radar nævner **Min** og **Max** den laveste og den højeste akse med dens værdi, og **spredningen** er maksimum divideret med minimum. Kun akser over nul læses; akser ved nul eller derunder listes under radaren. Når ingen akse er over nul, viser spredningen *n/a*.
 
-- **Provider**-akser bruger hver linjes Provider, som ved indsnævringen efter Provider ovenfor: en budgetlinje tæller på sin egen Provider, og en omkostningslinje og dens fakturaer på deres effektive Provider. Intet tælles to gange, så akserne summerer til målet.
-- **Organization**-akser placerer hvert initiativ under én organisation, den første det er knyttet til, ligesom **Gruppér efter** gør.
-- **Antal initiativer** tæller et initiativ én gang i hver serie, hvor det har en linje. Et initiativ med linjer i to serier tæller i begge, så den stablede sum kan være højere end antallet af initiativer.
-- En omkostningslinje tager værdierne fra sin budgetlinje, og en faktura tager værdierne fra sin omkostningslinje. En omkostningspost-serie lægger budgetlinjerne under *Ikke angivet*.
+**Tællereglerne**
 
-Hvis der er færre end tre akser, kan der ikke tegnes en radar; grupperede søjler erstatter den, med samme forklaring og samme Min og Maks.
+- **Leverandør**-akser bruger hver linjes leverandør, som ved indsnævringen efter Leverandør ovenfor: en budgetlinje tæller på sin egen leverandør, og en omkostningslinje og dens ERP-beløb på deres effektive leverandør. Intet tælles to gange, så akserne summerer til målet.
+- **Organisation**-akser placerer hvert initiativ under én organisation, den første den er knyttet til.
+- **Antal initiativer** tæller et initiativ én gang i hver serie, hvor det har en linje. Et initiativ med linjer i to serier tæller i begge, så den stablede total kan være højere end antallet af initiativer.
+- En omkostningslinje tager værdierne fra sin budgetlinje, og dens ERP-beløb tager værdierne fra sin omkostningslinje. En serie efter omkostningspost lægger budgetlinjerne under *Ikke angivet*.
 
-**Gruppér efter** er slået fra i Radarvisningen, fordi radarerne ignorerer det. Visningen og vælgerne for de to radarer gemmes med rapporten, så en gemt rapport åbnes i samme visning. Et felt, der ikke længere findes, falder tilbage til sin standardværdi. Valget i forklaringen gemmes ikke.
+Med færre end tre akser kan en radar ikke tegnes, så grupperede søjler erstatter den, med samme forklaring og samme Min og Max.
+
+Visningen og vælgerne for de to radarer gemmes sammen med rapporten, så en gemt rapport åbnes i samme visning. Et felt, der ikke længere findes, falder tilbage til sin standardværdi. Valget i forklaringen gemmes ikke.
+
+### Initiativliste {: #build-cost-list }
+
+Under diagrammerne og radarerne viser en liste rapportens initiativer med deres **Budget**, **Omkostninger** og **ERP** for året samt deres datoer. Navnet linker til kortet. Klik på et element i et diagram eller en radar for at filtrere listen: en chip angiver valget, og dens **×** fjerner det. Klik igen på det samme element, eller skift visning, for også at fjerne det. Valget gemmes ikke med rapporten.
+
+### Tabelvisning {: #build-cost-table }
+
+**Tabel** viser rapportens initiativer, ét pr. række, med **Navn**, **ID** og alle felterne på korttypen Initiativ, i samme rækkefølge som kortsiden. Omkostningsfelter vises kun, hvis du må se omkostninger. Tabellen kan rulles sidelæns. Visningen gemmes med rapporten, og **Nulstil** vender tilbage til Diagrammer.
 
 ## Portefølje-dashboard
 
@@ -211,7 +220,7 @@ Hver af de tre tekster er begrænset til 250 tegn. Editoren viser en tæller og 
 
 **Planlagt budget** viser hver budgetlinje med kolonnerne **Regnskabsår**, **Kategori** (CapEx eller OpEx) og **Leverandør**. Tabellerne ruller sidelæns, når de er bredere end siden. Fold en budgetlinje ud for at se dens **Omkostningsposter**. Fold en omkostningspost ud for at se **Faktisk faktureret**. Regnskabsårets start følger [Indstillinger](../admin/settings.md#fiscal-year-start).
 
-Indtast budget-, omkostnings- og fakturabeløb uden moms. Brug Faktisk faktureret til at registrere allerede udstedte fakturaer.
+Indtast budget-, omkostnings-, ERP- og fakturabeløb uden moms. En omkostningspost har et Planlagt, et Faktisk og et ERP-beløb, hver i sin egen kolonne. Brug Faktisk faktureret til at registrere allerede udstedte fakturaer.
 
 - Tabellerne for budget, omkostningsposter og fakturaer tilbyder kun oprettelse, redigering og sletning.
 - Opret en omkostningspost fra budgetlinjen. Ældre rækker uden budget står under **Omkostninger uden budget**.
@@ -221,7 +230,7 @@ Indtast budget-, omkostnings- og fakturabeløb uden moms. Brug Faktisk fakturere
 
 Hvis administratoren har konfigureret en leverandør på budgettet, vises den i kolonnen **Leverandør**, og omkostningsposten arver den og kan vælge en tilladt direkte underleverandør. Feltet gentages ikke blandt de supplerende felter. Se [Konfigurér budget og omkostninger](../admin/settings.md#pml-budget-costs) for supplerende og beregnede felter.
 
-Hvis initiativet ikke har egne budget- eller omkostningsposter, kan det pågældende tal komme fra synlige underordnede initiativer. Budget og omkostning vurderes uafhængigt, og afledte rækker viser en streg for tilknyttede omkostninger og fakturering. Budget- og omkostningstotalerne opdaterer `costBudget` og `costActual` på initiativkortet automatisk. Når initiativet har egne omkostningsposter, beregnes felterne automatisk og er skrivebeskyttede på kortet.
+Hvis initiativet ikke har egne budget- eller omkostningsposter, kan det pågældende tal komme fra synlige underordnede initiativer. Budget og omkostning vurderes uafhængigt, og afledte rækker viser en streg for tilknyttede omkostninger og fakturering. Budget- og omkostningstotalerne opdaterer `costBudget`, `costActual` og `costErp` (**Omkostninger ERP**) på initiativkortet automatisk. Når initiativet har egne omkostningsposter, beregnes felterne automatisk og er skrivebeskyttede på kortet.
 
 #### Totaler
 

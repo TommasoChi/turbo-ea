@@ -98,6 +98,7 @@
   "category": "Kategori",
   "planned": "Planlagt",
   "actual": "Realiseret",
+  "erp": "ERP",
   "createTask": "Opret opgave",
   "editTask": "Redigér opgave",
   "saveFailed": "Kunne ikke gemme",
@@ -386,9 +387,7 @@
       "scopeCount_other": "{{count}} kort",
       "scopeDialogTitle": "Vælg initiativer",
       "scopeHelper": "Vælg de initiativer, der skal medtages. Deres underordnede initiativer medtages også.",
-      "scopeTooltip": "Begræns rapporten til nogle initiativer",
-      "groupBy": "Gruppér efter",
-      "groupByNone": "Ingen"
+      "scopeTooltip": "Begræns rapporten til nogle initiativer"
     },
     "loadError": "Rapporten Realiseringsomkostninger kunne ikke indlæses.",
     "scopeLoadError": "Listen over initiativer kunne ikke indlæses.",
@@ -396,7 +395,7 @@
     "notes": {
       "parentOwnLines": "Overordnede initiativer tæller kun deres egne linjer",
       "undated": "Omkostningsposter uden dato: {{amount}}, uden for alle regnskabsår",
-      "forecast": "Prognoseår: omkostninger og fakturaer viser nul",
+      "forecast": "Prognoseår: omkostninger og ERP viser nul",
       "childProvider": "En underordnet Provider har intet budget: budgetlinjer hører til dens overordnede Provider, så Budget tildelt viser 0 for den, og Budget brugt og Initiativer over budget vises uden budget"
     },
     "tiles": {
@@ -406,14 +405,12 @@
       "budgetMeaning": "Budgetlinjer for året",
       "cost": "Samlede tildelte omkostninger",
       "costMeaning": "Faktiske omkostninger for omkostningslinjerne",
-      "invoiced": "Samlet fakturert",
-      "invoicedMeaning": "Fakturaer dateret i året",
+      "erp": "ERP i alt",
+      "erpMeaning": "ERP-værdi af omkostningslinjerne",
       "budgetUsed": "Budget brugt",
       "budgetUsedMeaning": "omkostninger ÷ budget",
       "remainingBudget": "Resterende budget",
       "remainingBudgetMeaning": "budget − omkostninger",
-      "remainingToInvoice": "Resterende at fakturere",
-      "remainingToInvoiceMeaning": "omkostninger − fakturert, aldrig under 0",
       "overBudget": "Initiativer over budget",
       "overBudgetMeaning": "omkostninger > budget",
       "notAvailable": "n/a"
@@ -436,24 +433,26 @@
       "unspecified": "Ikke angivet",
       "budget": "Budget",
       "cost": "Omkostninger",
-      "invoiced": "Fakturert",
+      "erp": "ERP",
       "leftOut": "Udeladt (netto nul eller under): {{items}}",
       "parentTitle": "Hvor går omkostningerne hen, efter overordnet Provider",
       "parentSubtitle": "Samlede tildelte omkostninger, fordelt efter Provider på budgetlinjen (overordnet Provider)",
       "providersTitle": "Hvilke Providers modtager pengene",
       "providersSubtitle": "Samlede tildelte omkostninger, som hver Provider modtager, efter kreditnotaer",
       "totalShown": "Samlet vist: {{amount}}",
-      "perInitiativeTitle": "Budget, omkostninger og fakturert pr. initiativ",
-      "perGroupTitle": "Budget, omkostninger og fakturert pr. gruppe",
-      "perInitiativeSubtitle": "Budget tildelt, samlede tildelte omkostninger og samlet fakturert, top 10 efter omkostninger",
-      "invoicedTitle": "Omkostninger mod fakturert",
-      "invoicedSubtitle": "Samlet fakturert mod samlede tildelte omkostninger",
-      "stillToInvoice": "Resterende at fakturere",
-      "percentInvoiced": "{{percent}} fakturert",
-      "overInvoiced": "Overfakturert med {{amount}}",
-      "noNetCost": "Der er endnu ingen nettoomkostninger, så der er intet at sammenligne fakturaerne med.",
-      "timelineTitle": "Omkostninger og fakturering i regnskabsåret",
-      "timelineSubtitle": "Samlede tildelte omkostninger og samlet fakturert, kumulativt pr. måned"
+      "perInitiativeTitle": "Budget, omkostninger og ERP pr. initiativ",
+      "perInitiativeSubtitle": "Budget tildelt, samlede tildelte omkostninger og ERP i alt, top 10 efter omkostninger; klik på en søjle for at filtrere listen"
+    },
+    "list": {
+      "title": "Initiativer",
+      "name": "Navn",
+      "empty": "Ingen initiativer matcher valget.",
+      "filteredBy": "Filtreret efter: {{label}}",
+      "loadError": "Initiativets detaljer kunne ikke indlæses."
+    },
+    "table": {
+      "id": "ID",
+      "empty": "Ingen initiativer i dette omfang og år."
     },
     "radar": {
       "viewLabel": "Radarvisning",
@@ -470,7 +469,6 @@
       "max": "Maks: {{spoke}} {{value}}",
       "spread": "Spredning: {{value}}×",
       "spreadNone": "Spredning: n/a",
-      "groupByIgnored": "Radaren bruger ikke »Gruppér efter«",
       "allHidden": "Alle serier er skjult. Klik på et punkt i forklaringen for at vise den.",
       "fewSpokes": "Færre end 3 akser, så der vises søjler i stedet for en radar.",
       "allZero": "Ingen akse er over nul, så der er intet at sammenligne.",

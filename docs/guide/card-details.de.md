@@ -314,7 +314,7 @@ Für **Geschäftsprozess**-Karten erscheint ein zusätzlicher **Prozessfluss**-T
 Auf einer **Initiativ**-Karte ist der Abschnitt **Kosten und Zeitplan** eine Zusammenfassung der Initiative:
 
 - **Zeitachse** steht an erster Stelle, mit den sichtbaren Plan- und Ist-Terminen und dem Ring **Fertigstellung** neben den Terminen, zentriert unter seiner fett gedruckten Bezeichnung.
-- **Budget** und **Ist-Kosten** stehen nebeneinander, gefolgt von einem **Gesamtbudget**-Balken, der beide vergleicht. Der Balken gehört zur Kostenansicht und wird nur Lesern angezeigt, die Kosten sehen dürfen.
+- **Budget** und **Ist-Kosten** stehen nebeneinander, gefolgt von einem **Gesamtbudget**-Balken, der beide vergleicht, und einem **ERP**-Balken, der den ERP-Betrag mit demselben Budget vergleicht. Die Balken gehören zur Kostenansicht und werden nur Lesern angezeigt, die Kosten sehen dürfen.
 - Die **Gesundheitsübersicht** zeigt das Berichtsdatum, die Indikatoren **Pünktlich**, **Im Budget** und **Im Umfang** sowie drei Texte aus dem letzten Statusbericht. Jeder Text ist auf 250 Zeichen begrenzt: Der Editor für Statusberichte zeigt einen Zähler und lässt nicht mehr zu.
 - **Risikomanagement** zeigt die aktiven Risiken (offen und in Minderung): Kacheln, einen Donut nach Bewertungsstufe, dessen Legende Sie anklicken, um eine Stufe aus- oder einzublenden, ein Diagramm nach Status und eine kompakte Heatmap.
 - **Kommentare** zeigt die beiden neuesten Kommentare wie auf dem Tab **Kommentare**, mit **Alle anzeigen**, um diesen Tab zu öffnen. Der Bereich wird nur Lesern angezeigt, die Kommentare sehen dürfen.

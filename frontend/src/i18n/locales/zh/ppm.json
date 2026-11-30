@@ -98,6 +98,7 @@
   "category": "类别",
   "planned": "计划",
   "actual": "实际",
+  "erp": "ERP",
   "createTask": "创建任务",
   "editTask": "编辑任务",
   "saveFailed": "保存失败",
@@ -386,9 +387,7 @@
       "scopeCount_other": "{{count}} 张卡片",
       "scopeDialogTitle": "选择举措",
       "scopeHelper": "选择要纳入的举措。其下级举措也会一并纳入。",
-      "scopeTooltip": "将报告范围限定为部分举措",
-      "groupBy": "分组方式",
-      "groupByNone": "无"
+      "scopeTooltip": "将报告范围限定为部分举措"
     },
     "loadError": "无法加载实施成本报告。",
     "scopeLoadError": "无法加载举措列表。",
@@ -396,7 +395,7 @@
     "notes": {
       "parentOwnLines": "父级举措仅统计其自身的明细行",
       "undated": "未标注日期的成本项：{{amount}}，不在任何财年之内",
-      "forecast": "预测年度：成本和发票显示为零",
+      "forecast": "预测年度：成本和 ERP 显示为零",
       "childProvider": "子级 Provider 没有预算：预算行归属其父级 Provider，因此其「已分配预算」显示为 0，「已用预算」和「超出预算的举措」在无预算的情况下显示"
     },
     "tiles": {
@@ -406,14 +405,12 @@
       "budgetMeaning": "本年度的预算行",
       "cost": "已分配成本总额",
       "costMeaning": "成本行的实际成本",
-      "invoiced": "已开票总额",
-      "invoicedMeaning": "本年度开具的发票",
+      "erp": "ERP 总额",
+      "erpMeaning": "成本条目的 ERP 值",
       "budgetUsed": "已用预算",
       "budgetUsedMeaning": "成本 ÷ 预算",
       "remainingBudget": "剩余预算",
       "remainingBudgetMeaning": "预算 − 成本",
-      "remainingToInvoice": "待开票金额",
-      "remainingToInvoiceMeaning": "成本 − 已开票，不低于 0",
       "overBudget": "超出预算的举措",
       "overBudgetMeaning": "成本 > 预算",
       "notAvailable": "不适用"
@@ -436,24 +433,26 @@
       "unspecified": "未指定",
       "budget": "预算",
       "cost": "成本",
-      "invoiced": "已开票",
+      "erp": "ERP",
       "leftOut": "已排除（净额为零或为负）：{{items}}",
       "parentTitle": "成本流向哪里（按父级 Provider）",
       "parentSubtitle": "已分配成本总额，按预算行的 Provider（父级 Provider）划分",
       "providersTitle": "哪些 Provider 收到了款项",
       "providersSubtitle": "每个 Provider 收到的已分配成本总额，扣除贷记单后",
       "totalShown": "显示总计：{{amount}}",
-      "perInitiativeTitle": "各举措的预算、成本与已开票金额对比",
-      "perGroupTitle": "各分组的预算、成本与已开票金额对比",
-      "perInitiativeSubtitle": "已分配预算、已分配成本总额和已开票总额，按成本取前 10 名",
-      "invoicedTitle": "成本与已开票金额对比",
-      "invoicedSubtitle": "已开票总额与已分配成本总额的对比",
-      "stillToInvoice": "待开票金额",
-      "percentInvoiced": "已开票 {{percent}}",
-      "overInvoiced": "超额开票 {{amount}}",
-      "noNetCost": "目前尚无净成本，因此没有可与发票比较的内容。",
-      "timelineTitle": "财年内的成本与开票情况",
-      "timelineSubtitle": "已分配成本总额与已开票总额，按月累计"
+      "perInitiativeTitle": "各举措的预算、成本与 ERP 对比",
+      "perInitiativeSubtitle": "已分配预算、已分配成本总额和 ERP 总额，按成本取前 10 名，点击柱状图可筛选列表"
+    },
+    "list": {
+      "title": "举措",
+      "name": "名称",
+      "empty": "没有符合所选条件的举措。",
+      "filteredBy": "筛选条件：{{label}}",
+      "loadError": "无法加载举措详情。"
+    },
+    "table": {
+      "id": "ID",
+      "empty": "该范围和年度内没有举措。"
     },
     "radar": {
       "viewLabel": "雷达视图",
@@ -470,7 +469,6 @@
       "max": "最大值：{{spoke}} {{value}}",
       "spread": "离散度：{{value}}×",
       "spreadNone": "离散度：不适用",
-      "groupByIgnored": "雷达图不使用「分组方式」",
       "allHidden": "所有系列均已隐藏。请点击图例项以显示。",
       "fewSpokes": "轴少于 3 条，因此显示柱状图而非雷达图。",
       "allZero": "没有任何轴的值大于零，无法进行比较。",

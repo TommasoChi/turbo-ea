@@ -11,94 +11,103 @@ La page d'accueil compte deux onglets : **Coût de réalisation**, le premier et
 
 ![Rapport PML Coût de réalisation](../assets/img/fr/107_ppm_cout_realisation.png)
 
-**Coût de réalisation** indique ce que coûte le portefeuille d'initiatives, réparti par Provider, et la part déjà facturée. C'est le même rapport que l'entrée **Coût de réalisation** du menu **Rapports**, qui l'ouvre à `/reports/build-cost` (l'entrée est masquée lorsque PML est désactivé). Le rapport **Coûts courants** du même menu ne couvre que les Applications et les Composants IT ; les deux ne concordent pas volontairement, car le Coût de réalisation regroupe par initiative.
+**Coût de réalisation** présente ce que coûte le portefeuille d'initiatives, réparti par Fournisseur, avec le montant ERP imputé. Il s'agit du même rapport que l'entrée **Coût de réalisation** du menu **Rapports**, qui l'ouvre à `/reports/build-cost` (l'entrée est masquée lorsque PML est désactivé). Le rapport **Coûts d'exploitation** du même menu ne couvre que les applications et les composants IT ; les deux ne concordent pas volontairement, car Coût de réalisation établit ses rapports par initiative.
 
-Le rapport ne liste **que les initiatives dont vous pouvez voir les coûts**, et seulement les actives : une initiative archivée n'est pas comptée. Chaque initiative ne compte que **ses propres** lignes. Une initiative parente n'additionne pas les initiatives qui se trouvent en dessous, et la page le précise sous les vignettes. Chaque total est la somme des initiatives listées dans le rapport. Si vous ne voyez les coûts d'aucune initiative, le rapport affiche *Aucune initiative à inclure dans le rapport.* et ne dit rien sur les droits d'accès.
+Le rapport ne liste **que les initiatives dont vous pouvez voir les coûts**, et seulement les actives : une initiative archivée n'est pas comptée. Chaque initiative ne compte que **ses propres** lignes. Une initiative parente n'additionne pas les initiatives qui se trouvent en dessous, et la page le précise sous les tuiles. Chaque total est la somme des initiatives listées par le rapport. Si vous ne voyez les coûts d'aucune initiative, le rapport affiche *Aucune initiative à présenter.* et ne dit rien sur les droits d'accès.
 
 ### Barre d'outils
 
-- **Toutes les fiches** — restreint le rapport aux initiatives que vous choisissez. Leurs initiatives enfants sont également incluses.
-- **Regrouper par** — regroupe les initiatives comme le menu Regrouper par du tableau de bord Portefeuille. Chaque initiative se trouve dans un seul groupe, de sorte qu'aucun montant n'est compté deux fois. Lorsqu'un groupe est défini, le graphique *Budget, coût et facturé par initiative* affiche un groupe de barres par groupe ; les autres graphiques et les vignettes ne changent pas.
-- **Time Travel** — l'exercice, avec l'exercice en cours sélectionné au départ. Il propose les exercices qui comportent des lignes (voir [Exercices](#build-cost-fiscal-years)).
-- **Filtres** — les champs de l'Initiative et les fiches liées, comme sur le tableau de bord Portefeuille, avec **Inclure les sous-fiches**. Les tags ne sont pas proposés. Les filtres sont appliqués par le serveur, de sorte qu'un chiffre et la liste qui le compose concordent toujours.
+- **Toutes les fiches** — restreint le rapport aux initiatives que vous choisissez. Leurs initiatives enfants sont incluses également.
+- **Time Travel** — l'exercice, avec l'exercice en cours sélectionné au départ. Il propose les années qui comportent des lignes (voir [Exercices](#build-cost-fiscal-years)).
+- **Filtres** — les champs de l'Initiative et les fiches liées, comme sur le tableau de bord du Portefeuille, avec **Inclure les sous-fiches**. Les tags ne sont pas proposés. Les filtres sont appliqués par le serveur, de sorte qu'un chiffre et la liste qu'il additionne concordent toujours.
 
 Utilisez la barre de titre pour imprimer le rapport ou l'enregistrer comme rapport sauvegardé.
 
 ### Exercices {: #build-cost-fiscal-years }
 
-Chaque ligne appartient à l'exercice de sa date : une ligne budgétaire à son exercice, une ligne de coût à sa date et une facture à sa date de facturation. Une initiative compte dans l'exercice choisi lorsqu'elle y possède au moins une ligne. Budget et coût ne sont jamais mélangés entre exercices dans un même chiffre. Les exercices commencent le mois défini dans [Paramètres](../admin/settings.md#fiscal-year-start).
+Chaque ligne appartient à l'année à laquelle elle est datée : une ligne budgétaire à son exercice, une ligne de coût ainsi que son montant ERP à sa date. Une initiative compte dans l'année choisie lorsqu'elle y possède une ligne. Budget et coût ne sont jamais mélangés entre exercices dans un même chiffre. Les exercices commencent au mois défini dans les [Paramètres](../admin/settings.md#fiscal-year-start).
 
-- **Postes de coût sans date** n'appartiennent à aucun exercice. Leur total est indiqué dans une note : *Postes de coût sans date : …, hors de tout exercice*.
-- **L'exercice prévisionnel** (l'exercice en cours + 1) est également proposé. Les coûts et les factures y affichent zéro, et une note le précise.
+- **Postes de coût sans date** n'appartiennent à aucun exercice. Leur total figure dans une note : *Postes de coût sans date : …, hors de tout exercice*.
+- **L'exercice prévisionnel** (l'exercice en cours + 1) est également proposé. Coûts et ERP y affichent zéro, et une note le signale.
 
-### Restriction par Provider
+### Restriction par Fournisseur
 
-Le filtre **Provider** restreint les lignes, pas seulement les initiatives. Lorsqu'un Provider est choisi, le rapport conserve les initiatives qui lui sont liées et ne compte que les lignes de ce Provider, de sorte que le total indique *combien va à ce Provider*. Chaque poste de coût a un **Provider effectif** : son propre Provider, sinon le Provider de sa ligne budgétaire, c'est-à-dire le Provider parent.
+Le filtre **Fournisseur** restreint les lignes, et pas seulement les initiatives. Avec un Fournisseur choisi, le rapport conserve les initiatives qui lui sont liées et ne compte que les lignes de ce Fournisseur, si bien que le total se lit *combien va à ce Fournisseur*. Chaque poste de coût a un **Fournisseur effectif** : son propre Fournisseur, ou sinon le Fournisseur de sa ligne budgétaire, c'est-à-dire le Fournisseur parent.
 
-- Une ligne budgétaire compte lorsque son Provider fait partie des Providers choisis.
-- Une ligne de coût et ses factures comptent lorsque le Provider de leur ligne budgétaire, ou leur Provider effectif, fait partie des Providers choisis.
+- Une ligne budgétaire compte lorsque son Fournisseur fait partie des Fournisseurs choisis.
+- Une ligne de coût et son montant ERP comptent lorsque le Fournisseur de leur ligne budgétaire, ou leur Fournisseur effectif, fait partie des Fournisseurs choisis.
 
-Ainsi, avec un Provider **parent** choisi, ses lignes budgétaires comptent, de même que les lignes de coût et les factures de ce Provider et de ses enfants. Avec un Provider **enfant** choisi, les lignes de coût et les factures de ce Provider comptent, mais aucune ligne budgétaire, car le budget est porté par le Provider parent. Dans ce cas, une note sur la page le signale : le Provider enfant s'affiche sans budget, et Budget consommé ainsi que Initiatives au-delà du budget s'affichent alors sans budget. Un Provider que vous ne pouvez pas lire est affiché comme *Non précisé* et ne correspond à rien. Tous les autres filtres sélectionnent des initiatives et conservent toutes leurs lignes.
+Ainsi, avec un Fournisseur **parent** choisi, ses lignes budgétaires comptent, de même que les lignes de coût de ce Fournisseur et de ses enfants. Avec un Fournisseur **enfant** choisi, les lignes de coût de ce Fournisseur comptent, mais aucune ligne budgétaire, car le budget est porté par le Fournisseur parent. Dans ce cas, une note sur la page le signale : le Fournisseur enfant s'affiche sans budget, et Budget consommé ainsi qu'Initiatives au-delà du budget s'affichent alors sans budget. Un Fournisseur que vous ne pouvez pas lire est affiché comme *Non renseigné* et ne correspond à rien. Chaque autre filtre sélectionne des initiatives et conserve toutes leurs lignes.
 
-### Vignettes d'indicateurs
+### Tuiles d'indicateurs
 
-| Vignette | Signification |
+| Tuile | Signification |
 |------|---------|
-| **Initiatives** | Le nombre d'initiatives dans le rapport |
-| **Budget alloué** | Lignes budgétaires de l'exercice |
+| **Initiatives** | Le nombre d'initiatives du rapport |
+| **Budget alloué** | Lignes budgétaires de l'année |
 | **Coût total alloué** | Coût réel des lignes de coût |
-| **Total facturé** | Factures datées de l'exercice |
-| **Budget consommé** | Coût ÷ budget, en pourcentage. Avec un budget de 0, affiche *n/d* |
+| **ERP total** | Montants ERP des lignes de coût datées de l'année |
+| **Budget consommé** | Coût ÷ budget, en pourcentage. Avec un budget de 0, la tuile affiche *n/d* |
 | **Budget restant** | Budget − coût |
-| **Reste à facturer** | Coût − facturé, jamais en dessous de 0 |
 | **Initiatives au-delà du budget** | Initiatives dont le coût est supérieur au budget. Avec un budget de 0, une initiative avec un coût quelconque compte comme au-delà du budget |
 
-Une seconde ligne donne une **estimation de la valeur acquise** pour l'ensemble du portefeuille : **CPI**, **EAC** et **Écart à terminaison**, avec les mêmes formules que l'onglet **Budget et coûts** d'une initiative. Chaque vignette porte un **(i)** affichant la formule, un exemple chiffré et le nombre d'initiatives exclues. Le CPI du portefeuille est la somme de la valeur acquise divisée par la somme des coûts, pour les initiatives qui ont un Achèvement (0 % compris), un coût et un budget ; l'EAC et l'écart à terminaison utilisent le budget de ces mêmes initiatives. La ligne couvre les initiatives du rapport qui ont au moins une ligne comptée sur n'importe quelle année, et utilise les totaux sur toute la durée : elle ne suit donc pas l'exercice. Chaque initiative ne compte que ses propres lignes, si bien que le CPI d'un programme peut différer ici de celui de sa page. Sans rien à calculer, ou avec un CPI de 0, une vignette affiche *n/d*.
+Une seconde ligne donne une **estimation de la valeur acquise** pour l'ensemble du portefeuille : **CPI**, **EAC** et **Écart à l'achèvement**, avec les mêmes formules que l'onglet **Budget et coûts** d'une initiative. Chaque tuile porte un **(i)** qui affiche la formule, un exemple chiffré et le nombre d'initiatives exclues. Le CPI du portefeuille est la somme de la valeur acquise divisée par la somme des coûts, sur les initiatives qui ont un Achèvement (0 % inclus), un coût et un budget ; l'EAC et l'écart à l'achèvement utilisent le budget de ces mêmes initiatives. La ligne couvre les initiatives du rapport qui ont au moins une ligne comptée sur n'importe quel exercice, et utilise les totaux cumulés, elle ne suit donc pas l'exercice. Chaque initiative ne compte que ses propres lignes, si bien que le CPI d'un programme peut différer ici de celui de sa page. Sans rien à calculer, ou avec un CPI de 0, une tuile affiche *n/d*.
 
 ### Graphiques
 
-La vue **Graphiques** comporte cinq graphiques. Le sous-titre de chaque graphique indique la question à laquelle il répond.
+La vue **Graphiques** comporte trois graphiques. Le sous-titre de chaque graphique indique la question à laquelle il répond.
 
-- **Où va le coût, par Provider parent** (anneau) — le coût total, réparti par Provider de la ligne budgétaire. Un coût sans Provider, et un Provider que vous ne pouvez pas lire, vont dans *Non précisé*, de sorte que les segments totalisent le coût total.
-- **Quels Providers reçoivent l'argent** (barres, triées) — le coût total que reçoit chaque Provider effectif. Les six plus grands Providers sont affichés, et les autres sont regroupés sous *Autres*.
-- **Budget, coût et facturé par initiative** (barres) — les dix initiatives au coût le plus élevé, avec leurs montants de budget, de coût et facturés côte à côte.
-- **Coût et facturation** (anneau) — la part facturée et la part restant à facturer. La part restant à facturer n'est jamais inférieure à 0. Lorsque les factures dépassent le coût, une note indique *Sur-facturé de …* avec le montant.
-- **Coût et facturation sur l'exercice** (courbes) — le coût et les factures de l'exercice, cumulés par mois.
+- **Où va le coût, par Fournisseur parent** (anneau) — le coût total, réparti selon le Fournisseur de la ligne budgétaire. Un coût sans Fournisseur, et un Fournisseur que vous ne pouvez pas lire, sont classés dans *Non renseigné*, de sorte que les segments totalisent le coût total.
+- **Quels Fournisseurs reçoivent l'argent** (barres, triées) — le coût total que reçoit chaque Fournisseur effectif. Les six plus grands Fournisseurs sont affichés, le reste est regroupé sous *Autres*.
+- **Budget, coût et ERP par initiative** (barres, pleine largeur) — les dix initiatives au coût le plus élevé, avec leurs montants de budget, de coût et d'ERP côte à côte.
 
 Cliquez sur une entrée de la légende d'un graphique pour masquer ou afficher sa série ; les totaux suivent les séries affichées.
 
-**Avoirs.** Le coût réel d'une ligne de coût peut être négatif. Les vignettes et les barres utilisent les montants nets. Un anneau omet chaque segment dont le net est nul ou négatif, et une note sous le graphique liste ces segments avec leurs montants. Lorsque le coût net est nul ou négatif, *Coût et facturation* affiche un message à la place de l'anneau, car il n'y a rien à comparer aux factures.
+Cliquez sur un segment d'anneau, une barre du graphique des Fournisseurs ou une barre du graphique des initiatives pour restreindre la [liste des initiatives](#build-cost-list) ci-dessous aux initiatives sous-jacentes.
+
+**Avoirs.** Le coût réel d'une ligne de coût peut être négatif. Les tuiles et les barres utilisent les montants nets. Un anneau omet chaque segment dont le net est nul ou négatif, et une note sous l'anneau énumère ces segments avec leurs montants.
 
 ### Vue radar {: #build-cost-radar }
 
-À côté de **Graphiques**, la **Vue radar** présente le même rapport sous forme de deux radars, l'un au-dessus de l'autre. Chaque axe correspond à une valeur du champ choisi, et l'anneau extérieur est l'échelle.
+À côté de **Graphiques**, la **Vue radar** présente le même rapport sous forme de deux radars, l'un au-dessus de l'autre. **Tableau** ouvre la [vue Tableau](#build-cost-table). Chaque axe correspond à une valeur du champ choisi, et l'anneau extérieur constitue l'échelle.
 
 ![Vue radar du coût de réalisation](../assets/img/fr/108_ppm_cout_realisation_radar.png)
 
-**Où va l'argent** (le premier radar) compare les axes selon la mesure choisie :
+**Où va l'argent** (le premier radar) compare les axes selon l'indicateur choisi :
 
-- **Axes radiaux** — les axes. Choisissez un champ d'initiative à valeur unique, **Provider** ou **Organisation**.
-- **Mesure** — le nombre d'initiatives, le **Budget**, le **Coût** ou le montant **Facturé**.
-- **Séries** — les polygones colorés. Choisissez **Catégorie**, un champ de sélection ou un champ calculé de texte, parmi les lignes budgétaires et de coût. Chaque série est empilée sur son axe. Cliquez sur une entrée de la légende pour la masquer ou l'afficher ; les axes suivent les séries visibles.
-- **Échelle** — **Total** (la mesure additionnée sur tous les axes) ou **Sous-total** (le plus grand axe).
+- **Axes radiaux** — les axes. Choisissez un champ d'Initiative à valeurs uniques, **Fournisseur** ou **Organisation**.
+- **Indicateur** — le nombre d'initiatives, le montant **Budget**, **Coût** ou **ERP**.
+- **Séries** — les polygones colorés. Choisissez **Catégorie** ou un champ de sélection, ou un champ calculé de texte, des lignes budgétaires et de coût. Chaque série est empilée sur son axe. Cliquez sur une entrée de la légende pour la masquer ou l'afficher ; les axes suivent les séries visibles.
+- **Échelle** — **Total** (l'indicateur additionné sur tous les axes) ou **Sous-total** (le plus grand axe).
 
-**Comment il est réparti** (le second radar) compare la mesure à ses références, sous forme de séries fixes que la légende ne masque pas :
+**Comment c'est réparti** (le second radar) utilise le même indicateur et les mêmes polygones empilés, avec ses propres séries :
 
-- **Mesure** — **Coût**, tracé par rapport au **Budget** ; ou **Facturé**, tracé par rapport au **Coût** et au **Budget**.
-- Les axes radiaux et l'échelle sont les mêmes que dans le premier radar.
+- **Axes radiaux** et **Indicateur** — partagés avec le premier radar : modifier l'un des deux dans l'un ou l'autre radar les modifie dans les deux.
+- **Séries** — les polygones colorés. Choisissez l'un des champs proposés pour les axes (la même liste que Axes radiaux).
+- **Échelle** — la sienne, **Total** ou **Sous-total**.
 
-Sous chaque radar, **Min** et **Max** indiquent l'axe le plus bas et le plus haut avec leur valeur, et l'**écart** est le maximum divisé par le minimum. Seuls les axes supérieurs à zéro sont pris en compte ; les axes à zéro ou en dessous sont listés sous le radar. Si aucun axe n'est supérieur à zéro, l'écart affiche *s. o.*.
+Cliquez sur un nom d'axe, un polygone ou une barre d'un radar pour restreindre la [liste des initiatives](#build-cost-list) ci-dessous aux initiatives sous-jacentes.
+
+Sous chaque radar, **Min** et **Max** indiquent l'axe le plus bas et le plus haut avec leur valeur, et l'**écart** est le maximum divisé par le minimum. Seuls les axes supérieurs à zéro sont lus ; les axes à zéro ou en dessous sont listés sous le radar. Lorsqu'aucun axe n'est supérieur à zéro, l'écart affiche *n/d*.
 
 **Règles de comptage**
 
-- Les axes **Provider** utilisent le Provider de chaque ligne, comme dans la restriction par Provider ci-dessus : une ligne budgétaire compte pour son propre Provider, une ligne de coût et ses factures pour leur Provider effectif. Rien n'est compté deux fois, donc les axes s'additionnent à la mesure.
-- Les axes **Organisation** rangent chaque initiative sous une seule organisation, la première à laquelle elle est liée, comme le fait **Regrouper par**.
-- **Nombre d'initiatives** compte une initiative une fois dans chaque série où elle a une ligne. Une initiative ayant des lignes dans deux séries compte dans les deux, si bien que le total empilé peut être supérieur au nombre d'initiatives.
-- Une ligne de coût reprend les valeurs de sa ligne budgétaire, et une facture reprend les valeurs de sa ligne de coût. Une série par élément de coût place les lignes budgétaires dans *Non précisé*.
+- Les axes **Fournisseur** utilisent le Fournisseur de chaque ligne, comme dans la restriction par Fournisseur ci-dessus : une ligne budgétaire compte pour son propre Fournisseur, une ligne de coût et son montant ERP pour leur Fournisseur effectif. Rien n'est compté deux fois, de sorte que les axes totalisent l'indicateur.
+- Les axes **Organisation** placent chaque initiative sous une seule Organisation, la première à laquelle elle est liée.
+- **Nombre d'initiatives** compte une initiative une fois dans chaque série où elle possède une ligne. Une initiative dont les lignes figurent dans deux séries compte dans les deux, si bien que le total empilé peut dépasser le nombre d'initiatives.
+- Une ligne de coût reprend les valeurs de sa ligne budgétaire, et son montant ERP reprend les valeurs de sa ligne de coût. Une série par poste de coût range les lignes budgétaires dans *Non renseigné*.
 
-S'il y a moins de trois axes, un radar ne peut pas être tracé ; des barres groupées le remplacent, avec la même légende et les mêmes Min et Max.
+S'il y a moins de trois axes, un radar ne peut pas être tracé : des barres groupées le remplacent, avec la même légende et les mêmes Min et Max.
 
-**Regrouper par** est désactivé dans la Vue radar, car les radars l'ignorent. La vue et les sélecteurs des deux radars sont enregistrés avec le rapport, de sorte qu'un rapport enregistré se rouvre dans la même vue. Un champ qui n'existe plus revient à sa valeur par défaut. La sélection de la légende n'est pas enregistrée.
+Les réglages de la vue et des sélecteurs des deux radars sont enregistrés avec le rapport, de sorte qu'un rapport sauvegardé se rouvre dans la même vue. Un champ qui n'existe plus revient à sa valeur par défaut. La sélection de la légende n'est pas enregistrée.
+
+### Liste des initiatives {: #build-cost-list }
+
+Sous les graphiques et les radars, une liste présente les initiatives du rapport avec leur **Budget**, leur **Coût** et leur **ERP** pour l'année, ainsi que leurs dates. Le nom renvoie à la fiche. Cliquez sur un élément d'un graphique ou d'un radar pour filtrer la liste : une pastille indique la sélection, et son **×** l'efface. Cliquez à nouveau sur le même élément, ou changez de vue, pour l'effacer également. La sélection n'est pas enregistrée avec le rapport.
+
+### Vue Tableau {: #build-cost-table }
+
+**Tableau** liste les initiatives du rapport, une par ligne, avec **Nom**, **ID** et chaque champ du type de fiche Initiative, dans l'ordre de la page de la fiche. Les champs de coût n'apparaissent que si vous êtes autorisé à voir les coûts. Le tableau défile latéralement. La vue est enregistrée avec le rapport, et **Réinitialiser** revient aux Graphiques.
 
 ## Tableau de Bord du Portefeuille
 
@@ -211,7 +220,7 @@ Chacun des trois textes est limité à 250 caractères. L'éditeur affiche un co
 
 Le **Budget prévisionnel** présente chaque ligne avec les colonnes **Exercice**, **Catégorie** (CapEx ou OpEx) et **Fournisseur**. Les tableaux défilent latéralement lorsqu'ils sont plus larges que la page. Développez une ligne pour voir ses **Postes de coût**, puis un poste pour consulter le **Facturé réel**. Le début de l'exercice est défini dans les [paramètres](../admin/settings.md#début-de-lexercice-fiscal).
 
-Saisissez les montants du budget, des coûts et des factures hors TVA. Le facturé réel sert à enregistrer les factures déjà émises.
+Saisissez les montants du budget, des coûts, de l'ERP et des factures hors TVA. Un poste de coût comporte un montant Prévu, un montant Réel et un montant ERP, chacun dans sa propre colonne. Le facturé réel sert à enregistrer les factures déjà émises.
 
 - Les tableaux de budget, de postes de coût et de factures n'offrent que la création, la modification et la suppression.
 - Ajoutez un poste depuis sa ligne budgétaire. Les anciennes lignes sans budget sont listées sous **Coûts sans budget**.
@@ -221,7 +230,7 @@ Saisissez les montants du budget, des coûts et des factures hors TVA. Le factur
 
 Si un fournisseur est configuré sur la ligne budgétaire, il apparaît dans la colonne **Fournisseur** et les postes en héritent et peuvent choisir un fournisseur enfant direct autorisé. Le champ n'est pas répété parmi les champs supplémentaires. Consultez la [configuration des budgets et coûts](../admin/settings.md#pml-budget-costs) pour les champs supplémentaires et calculés.
 
-Si l'initiative n'a pas de budget ou de coûts propres, la valeur correspondante peut venir d'initiatives descendantes visibles. Les deux côtés sont indépendants. Les lignes dérivées affichent un tiret pour les coûts liés et la facturation. Les totaux actualisent automatiquement `costBudget` et `costActual` sur la fiche. En présence de postes de coût PML, ces champs sont en lecture seule.
+Si l'initiative n'a pas de budget ou de coûts propres, la valeur correspondante peut venir d'initiatives descendantes visibles. Les deux côtés sont indépendants. Les lignes dérivées affichent un tiret pour les coûts liés et la facturation. Les totaux actualisent automatiquement `costBudget`, `costActual` et `costErp` (**Coût ERP**) sur la fiche. En présence de postes de coût PML, ces champs sont en lecture seule.
 
 #### Totaux
 
