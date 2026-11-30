@@ -414,7 +414,7 @@ A aba **Grafo do Metamodelo** mostra um diagrama visual SVG de todos os tipos de
 
 ## Regulações de Conformidade
 
-A aba **Regulações de Conformidade** gerencia os frameworks regulatórios contra os quais o [scanner de Conformidade do GRC](../guide/grc.md#compliance) executa. Seis frameworks vêm habilitados por padrão:
+A aba **Regulações de Conformidade** gerencia os frameworks regulatórios contra os quais o [scanner de Governação → Conformidade](../guide/grc.md#compliance) executa. Seis frameworks vêm habilitados por padrão:
 
 | Regulação | Escopo |
 |-----------|--------|

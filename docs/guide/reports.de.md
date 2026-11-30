@@ -4,6 +4,8 @@ Turbo EA enthält ein leistungsstarkes **visuelles Berichtsmodul**, das die Anal
 
 ![Verfügbare Berichte - Menü](../assets/img/de/09_berichte_menu.png)
 
+Öffnen Sie **Berichte → Kosten & Lizenzen** für **Entwicklungskosten**, **Betriebskosten**, **Lizenzierung** und **End of Life**. Weitere Berichte bleiben direkt unter **Berichte**; die Einträge richten sich nach Ihren Berechtigungen und den aktivierten Modulen.
+
 ## Portfoliobericht
 
 ![Portfoliobericht](../assets/img/de/10_bericht_portfolio.png)
@@ -288,7 +290,7 @@ Die Vollbild-Schaltfläche an der Treemap und am Sankey lässt das Diagramm in B
 
 ![Lizenzbericht](../assets/img/en/103_report_licensing.png)
 
-Der **Lizenzbericht** (**Berichte → Lizenzierung**) vergleicht für jede Anwendung oder IT-Komponente die vertraglich vorhandenen mit den tatsächlich genutzten Lizenzen und meldet eine Überschreitung. Er erfordert die Berechtigung `licenses.view`. Die Daten werden im [Lizenzabschnitt](card-details.md#lizenzabschnitt-anwendung-und-it-komponente) jeder Karte erfasst oder aus Excel importiert.
+Der **Lizenzbericht** (**Berichte → Kosten & Lizenzen → Lizenzierung**) vergleicht für jede Anwendung oder IT-Komponente die vertraglich vorhandenen mit den tatsächlich genutzten Lizenzen und meldet eine Überschreitung. Er erfordert die Berechtigung `licenses.view`. Die Daten werden im [Lizenzabschnitt](card-details.md#lizenzabschnitt-anwendung-und-it-komponente) jeder Karte erfasst oder aus Excel importiert.
 
 Die Symbolleiste wählt den **Kartentyp** (Anwendung, IT-Komponente oder beide, wie bei Laufende Kosten), die **Kennzahl**, den **Lizenztyp**, die **Gruppierung** und den Kartenbereich. Die Auswahl **Kennzahl** bietet **Alle Kennzahlen** und je Kennzahl einen Eintrag. Die Auswahl **Lizenztyp** folgt der Kennzahl: Unter einer Kennzahl listet sie deren Typen, unter **Alle Kennzahlen** alle Typen als **Kennzahl: Typ**. Jedes Paar heißt im Bericht *Kennzahl: Typ*. Das **Geschäftsjahr** wird mit derselben grünen **Time Travel**-Zeile gewählt wie bei Laufende Kosten, ohne das Forecast-Jahr. Vier Kacheln oben zählen die Karten, die im gewählten Jahr **Konform**, **Nahe am Limit**, **Überlizenziert** sind oder **Keine Ist-Daten** haben. Klicken Sie auf eine Kachel, um nur die Karten mit diesem Status zu behalten (die anderen Kacheln werden abgeblendet); klicken Sie erneut, um den Filter aufzuheben.
 

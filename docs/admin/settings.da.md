@@ -34,7 +34,7 @@ Vælg baggrunds- og tekstfarve for den øverste navigationslinje. Den valgte sti
 
 Angiv det navn, denne instans er kendt under. Det erstatter «Turbo EA» i browserfanen, på login-siden og i de e-mails, instansen sender.
 
-Browserfanen viser den side, du er på, foran — `Inventar | Turbo EA` i inventaret, `SAP S/4HANA | Turbo EA` på et kort, `GRC · Risiko | Turbo EA` på en side åbnet på en bestemt fane — så en række åbne faner forbliver læsbar. Forsiden og login-siden viser kun titlen.
+Browserfanen viser den side, du er på, foran — `Inventar | Turbo EA` i inventaret, `SAP S/4HANA | Turbo EA` på et kort, `Governance · Risiko | Turbo EA` på en side åbnet på en bestemt fane — så en række åbne faner forbliver læsbar. Forsiden og login-siden viser kun titlen.
 
 ### Favicon
 
@@ -222,7 +222,7 @@ Kortet, den interne portefølje og initiativrapporten følger felternes synlighe
 
 Slå **Governance, Risk and Compliance**-modulet til eller fra. Når det er deaktiveret:
 
-- **GRC**-navigationselementet skjules for alle brugere
+- **Governance**-navigationselementet skjules for alle brugere
 - Arbejdsområdet `/grc` (Governance-principper og ADR'er, Risikoregister, Compliance-fund) er utilgængeligt og viser standardpladsholderen "modul deaktiveret" for alle med et direkte link
 - Fanebladene **Risici** og **Compliance** på Kortdetalje skjules, så individuelle kort heller ikke længere viser GRC-data
 - Risici og compliance-fund forbliver i databasen — de underliggende `risks.*`- og `compliance.*`-tilladelser er uændrede, så dataene bevares og dukker uændret op igen, hvis modulet aktiveres på ny

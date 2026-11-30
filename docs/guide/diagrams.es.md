@@ -4,6 +4,8 @@ El módulo **Diagramas** permite crear **diagramas visuales de arquitectura** us
 
 ![Galería de diagramas](../assets/img/es/16_diagramas.png)
 
+Abra la galería general desde **Arquitectura → Diagramas**. Las entradas por capa son **Arquitectura → Negocio → Diagrama de negocio**, **Arquitectura → Aplicaciones → Diagrama de aplicación** y **Arquitectura → Tecnología → Diagrama de tecnología**.
+
 ## Galería de diagramas
 
 La galería muestra cada diagrama como una tarjeta compacta con una miniatura, un nombre, un autor y el número de tarjetas que referencia. **Cree**, **Abra**, **Edite detalles**, organice o **Elimine** cualquier diagrama. Eliminar un diagrama también lo quita de todas las decisiones a las que estaba adjunto (consulte [Vincular diagramas a decisiones](#linking-diagrams-to-decisions)).
@@ -161,7 +163,7 @@ Un diagrama también puede adjuntarse a una decisión de arquitectura, desde la 
 
 ## Data Modeller
 
-En **Application & Data Architecture**, abre **Data Modeller**. La primera fila contiene el color, el contenido de las fichas y la sincronización. La barra inferior contiene las herramientas de edición, los paneles, el zoom, los filtros y la exportación SVG. El diagrama muestra el último dibujo compartido. Usa la sincronización para volver a consultar los cambios del inventario.
+En **Arquitectura → Aplicaciones**, abre **Data Modeller**. La primera fila contiene el color, el contenido de las fichas y la sincronización. La barra inferior contiene las herramientas de edición, los paneles, el zoom, los filtros y la exportación SVG. El diagrama muestra el último dibujo compartido. Usa la sincronización para volver a consultar los cambios del inventario.
 
 ![Diagrama de relaciones entre objetos de negocio con la aplicación maestra y la ficha del objeto de negocio seleccionado](../assets/img/es/105_relaciones_objetos_negocio.png)
 

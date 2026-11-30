@@ -4,6 +4,8 @@ Das Modul **Diagramme** ermöglicht es Ihnen, **visuelle Architekturdiagramme** 
 
 ![Diagramm-Galerie](../assets/img/de/16_diagramme.png)
 
+Öffnen Sie die allgemeine Galerie über **Architektur → Diagramme**. Die ebenenspezifischen Einträge sind **Architektur → Geschäft → Business-Diagramm**, **Architektur → Anwendungen → Anwendungsdiagramm** und **Architektur → Technologie → Technologie-Diagramm**.
+
 ## Diagramm-Galerie
 
 Die Galerie listet jedes Diagramm als kompakte Karte mit Vorschaubild, Name, Autor und der Anzahl der referenzierten Karten auf. **Erstellen**, **Öffnen**, **Details bearbeiten**, organisieren oder **Löschen** Sie jedes Diagramm. Wird ein Diagramm gelöscht, wird es auch aus jeder Entscheidung entfernt, an die es angehängt war (siehe [Diagramme mit Entscheidungen verknüpfen](#linking-diagrams-to-decisions)).
@@ -161,7 +163,7 @@ Ein Diagramm kann auch an eine Architekturentscheidung angehängt werden, über 
 
 ## Data Modeller
 
-Öffnen Sie unter **Application & Data Architecture** den **Data Modeller**. Die erste Zeile enthält Kartenfarben, Karteninhalte und Synchronisierung. Die zweite enthält Zeichenwerkzeuge, Seitenleisten, Zoom, Filter und SVG-Export. Das Diagramm zeigt die zuletzt freigegebene Zeichnung. Starten Sie die Synchronisierung, um Änderungen im Inventar erneut zu prüfen.
+Öffnen Sie **Data Modeller** über **Architektur → Anwendungen**. Die obere Zeile enthält **Kartenfarben**, **Auf Karte anzeigen** und **Synchronisieren**. Die Werkzeugleiste darunter enthält Zeichenaktionen, Seitenleisten, Zoom, Filter und SVG-Export. Das Diagramm beginnt mit der zuletzt freigegebenen Zeichnung. Prüfen Sie das Inventar mit **Synchronisieren** erneut und sehen Sie die Ergebnisse unter **Inventaränderungen** ein.
 
 ![Diagramm der Beziehungen zwischen Geschäftsobjekten mit dem führenden System und der Karte des ausgewählten Geschäftsobjekts](../assets/img/de/105_beziehungen_geschaeftsobjekte.png)
 

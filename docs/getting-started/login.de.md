@@ -37,6 +37,28 @@ Wenn Ihre Organisation SSO konfiguriert hat, erscheint unterhalb des Passwortfor
 
 Wenn Sie die Plattform zum ersten Mal nutzen, können Sie sich registrieren, indem Sie auf «Registrieren» klicken. Administratoren können Benutzer auch über die Administrationsoberfläche einladen (siehe [Benutzer & Rollen](../admin/users.md)).
 
+## Orientierung in der Navigation
+
+Nach der Anmeldung folgt die Hauptnavigation dieser Reihenfolge:
+
+| Menü | Inhalt |
+|---|---|
+| **Dashboard** | Ihr Dashboard und Arbeitsbereich |
+| **Inventar** | Karten des Metamodells |
+| **Berichte** | Berichte; **Kosten & Lizenzen** gruppiert **Entwicklungskosten**, **Betriebskosten**, **Lizenzierung** und **End of Life** |
+| **Architektur → Geschäft** | **Wertschöpfungskette**, **Kundenreise**, **Geschäftsprozessmanagement** und **Business-Diagramm** |
+| **Architektur → Anwendungen** | **Data Modeller**, **Datenfluss**, installierte Anwendungserweiterungen wie **What-if Analysis** und **Anwendungsdiagramm** |
+| **Architektur → Technologie** | **Technologie-Diagramm** |
+| **Architektur → Diagramme** | Allgemeine Diagrammgalerie |
+| **Projektmanagement → Projektliste** | Der bestehende Arbeitsbereich Projektstammliste |
+| **Governance** | **Unternehmensarchitektur**, **Risiko** und **Compliance** sowie installierte Governance-Erweiterungen |
+
+![Architektur-Navigationsmenü](../assets/img/de/109_navigation_architektur.png)
+
+**Kundenreise** öffnet eine Seite im Aufbau. Auch **Datenfluss** ist noch in Arbeit. What-if Analysis erscheint nur, wenn die Erweiterung installiert und für Ihre Rolle verfügbar ist. Menüs und Inhalte richten sich nach Ihren Berechtigungen und den aktivierten Modulen; leere Gruppen werden ausgeblendet.
+
+Öffnen Sie am Desktop ein Menü und dessen Untermenüs, um eine Seite zu erreichen. Auf kleineren Bildschirmen öffnen Sie dieselben Gruppen in der Navigationsleiste. **Aufgaben** bleibt ein Serviceeintrag; **Admin**, Kontoeinstellungen, Suche und Benachrichtigungen bleiben an ihrem bisherigen Platz. Unter **Governance** öffnet **Unternehmensarchitektur** den bestehenden Governance-Bereich mit Prinzipien und Entscheidungen; Risiko und Compliance öffnen ihre jeweiligen Bereiche direkt.
+
 ## Sprache ändern
 
 Die Plattform unterstützt acht Sprachen. Um die Sprache zu ändern:

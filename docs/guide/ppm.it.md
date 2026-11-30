@@ -1,6 +1,6 @@
 # Elenco principale dei progetti (PML)
 
-Apri **Elenco principale dei progetti** dalla navigazione principale per seguire schede Iniziativa, budget, rischi, attività e date. Il modulo riunisce report di stato, dati finanziari e viste Gantt.
+Apri **Gestione progetti → Elenco progetti** dalla navigazione principale per seguire schede Iniziativa, budget, rischi, attività e date. Si apre lo spazio di lavoro esistente Project Master List, che riunisce report di stato, dati finanziari e viste Gantt.
 
 La home page ha due schede: **Costi di realizzazione**, la prima e quella su cui si apre, e **Portafoglio**, la bacheca delle iniziative. Un collegamento a `/ppm` senza scheda, o con una scheda sconosciuta, apre Costi di realizzazione; la bacheca Portafoglio si trova in `/ppm?tab=portfolio`.
 

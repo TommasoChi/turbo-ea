@@ -19,9 +19,9 @@ The register implements the Architecture Risk Management process from **TOGAF AD
 
 ## Creating a risk
 
-Two paths both land in the same **Create risk** dialog — each variant prefills different fields so you can edit and submit:
+Both paths open the risk creation dialog — each variant prefills different fields so you can edit and submit:
 
-1. **Manual** — Risks tab → **+ New risk**. Blank form.
+1. **Manual** — Governance → Risk → **Create**. Blank form.
 2. **From a compliance finding** — Governance → Compliance → **Create risk** on a non-compliant finding. Pre-fills category `compliance`, probability/impact from regulation severity + status, description from requirement + gap.
 
 Both variants include **Owner**, **Category**, and **Target resolution date** fields so you can assign accountability at creation time — no need to re-open the risk to add them.

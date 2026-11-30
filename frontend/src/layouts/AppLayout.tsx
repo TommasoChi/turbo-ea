@@ -7,7 +7,7 @@ import {
   Fragment,
   type ReactNode,
 } from "react";
-import { useNavigate, useLocation, Link as RouterLink } from "react-router";
+import { useNavigate, useLocation, useNavigationType, Link as RouterLink } from "react-router";
 import Box from "@mui/material/Box";
 import AppBar from "@mui/material/AppBar";
 import Toolbar from "@mui/material/Toolbar";
@@ -85,6 +85,7 @@ interface Props {
 export default function AppLayout({ children, user, onLogout }: Props) {
   const navigate = useNavigate();
   const location = useLocation();
+  const navigationType = useNavigationType();
   const { direction } = useTheme();
   const { t, i18n } = useTranslation("nav");
   const isMobile = useMediaQuery("(max-width:767px)");
@@ -348,10 +349,15 @@ export default function AppLayout({ children, user, onLogout }: Props) {
   // from any route without navigating to /inventory first.
   const [createOpen, setCreateOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const previousPathname = useRef(location.pathname);
   useEffect(() => {
+    const pathnameChanged = previousPathname.current !== location.pathname;
+    previousPathname.current = location.pathname;
+    // Pages normalize their local query state with REPLACE after loading.
+    if (!pathnameChanged && navigationType === "REPLACE") return;
     setNavMenus([]);
     setDrawerOpen(false);
-  }, [location.key]);
+  }, [location.key, location.pathname, navigationType]);
   // Keyed by group label — a single boolean expanded every group together.
   const [drawerGroupOpen, setDrawerGroupOpen] = useState<Record<string, boolean>>({});
   const [drawerAdminOpen, setDrawerAdminOpen] = useState(false);

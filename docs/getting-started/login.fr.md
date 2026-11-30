@@ -37,6 +37,28 @@ Si votre organisation a configuré le SSO, un bouton **Se connecter avec [Fourni
 
 Si c'est votre première visite sur la plateforme, vous pouvez vous inscrire en cliquant sur « S'inscrire ». Les administrateurs peuvent également inviter des utilisateurs depuis le panneau d'administration (voir [Utilisateurs et rôles](../admin/users.md)).
 
+## S’orienter dans la navigation
+
+Après la connexion, la navigation principale suit cet ordre :
+
+| Menu | Contenu |
+|---|---|
+| **Tableau de bord** | Votre tableau de bord et votre espace de travail |
+| **Inventaire** | Les fiches du métamodèle |
+| **Rapports** | Les rapports existants, avec **Coûts et licences** regroupant **Coût de réalisation**, **Coût de fonctionnement**, **Licences** et **Fin de vie** |
+| **Architecture → Métier** | **Chaîne de valeur**, **Parcours client**, **Gestion des processus métier** et **Diagramme métier** |
+| **Architecture → Applications** | **Data Modeller**, **Flux de données**, les extensions applicatives installées comme **What-if Analysis** et **Diagramme applicatif** |
+| **Architecture → Technologie** | **Diagramme technologique** |
+| **Architecture → Diagrammes** | La galerie générale de diagrammes |
+| **Gestion de projet → Liste des projets** | L’espace de travail Project Master List existant |
+| **Gouvernance** | **Architecture d’entreprise**, **Risque** et **Conformité**, ainsi que les extensions de gouvernance installées |
+
+![Menu de navigation Architecture](../assets/img/fr/109_navigation_architecture.png)
+
+**Parcours client** ouvre une page **En construction**. **Flux de données** reste également une page pour une fonctionnalité en cours de développement. What-if Analysis apparaît uniquement si son extension est installée et accessible à votre rôle. Les menus et leur contenu dépendent de vos permissions et des modules activés ; un groupe vide est masqué.
+
+Sur ordinateur, ouvrez un menu et ses sous-menus pour accéder à une page. Sur un écran plus petit, utilisez le volet de navigation et développez les mêmes groupes. **Tâches** reste une entrée de service ; **Admin**, les paramètres du compte, la recherche et les notifications conservent leur emplacement. Sous **Gouvernance**, **Architecture d’entreprise** ouvre la section Gouvernance existante avec ses principes et décisions ; Risque et Conformité ouvrent directement leurs sections respectives.
+
 ## Changement de langue
 
 La plateforme prend en charge huit langues. Pour changer la langue :

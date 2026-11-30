@@ -2,7 +2,7 @@
 
 Das **EA Delivery**-Modul verwaltet **Architekturinitiativen und deren Artefakte** — Diagramme, Statements of Architecture Work (SoAW) und Architecture Decision Records (ADR). Es bietet eine einheitliche Ansicht aller laufenden Architekturprojekte und ihrer Ergebnisse.
 
-EA Delivery erreichen Sie im Menü **IT Governance** als Unterreiter **EA Governance** und direkt unter `/reports/ea-delivery`. Ist PML deaktiviert und IT Governance für Ihre Rolle nicht geöffnet (oder GRC ausgeschaltet), erscheint **EA Delivery** stattdessen als oberster Eintrag in der Navigation. Die alte URL `/ea-delivery` leitet in beiden Fällen weiter, sodass bestehende Lesezeichen weiterhin funktionieren.
+EA Delivery ist direkt unter `/reports/ea-delivery` verfügbar. Ist Projektmanagement deaktiviert und Governance verfügbar, erscheint es auch unter **Governance → Unternehmensarchitektur**. Ist Projektmanagement deaktiviert und Governance für Ihre Rolle nicht verfügbar (oder GRC ausgeschaltet), erscheint **EA Delivery** als Eintrag der obersten Ebene. Die alte URL `/ea-delivery` leitet weiterhin um, sodass bestehende Lesezeichen funktionieren.
 
 ![EA Delivery-Verwaltung](../assets/img/de/17_ea_lieferung.png)
 
@@ -127,7 +127,7 @@ Initiativen zeigen außerdem direkt auf ihrer Karten-Detailseite einen eigenen *
 
 Ein **Architecture Decision Record (ADR)** hält eine wichtige Architekturentscheidung samt Kontext, Konsequenzen und erwogenen Alternativen fest. Der EA-Delivery-Arbeitsbereich zeigt ADRs, die **mit der gewählten Initiative verknüpft** sind, inline unter dem Deliverable-Abschnitt *Architekturentscheidungen* — so können Sie sie lesen und öffnen, ohne die Initiative-Ansicht zu verlassen. Mit der Split-Schaltfläche **+ Neues Artefakt ▾** (oder **+ Hinzufügen** im Abschnitt) legen Sie ein neues ADR an, das automatisch mit der gewählten Initiative verknüpft wird.
 
-Das **zentrale ADR-Register** — wo alle ADRs landschaftsweit gefiltert, durchsucht, abgezeichnet, revidiert und in der Vorschau betrachtet werden — liegt im GRC-Modul unter **GRC → Governance → [Entscheidungen](grc.md#governance)**. Den vollständigen ADR-Lebenszyklus (Spalten, Filtersidebar, Abzeichnungs-Workflow, Revisionen, Vorschau) finden Sie im GRC-Leitfaden.
+Das **zentrale ADR-Register** — wo alle ADRs landschaftsweit gefiltert, durchsucht, abgezeichnet, revidiert und in der Vorschau betrachtet werden — liegt im GRC-Modul unter **Governance → Unternehmensarchitektur → [Entscheidungen](grc.md#governance)**. Den vollständigen ADR-Lebenszyklus (Spalten, Filtersidebar, Abzeichnungs-Workflow, Revisionen, Vorschau) finden Sie im GRC-Leitfaden.
 
 ## Registerkarte Ressourcen
 

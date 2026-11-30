@@ -4,6 +4,8 @@ Il modulo **Diagrammi** consente di creare **diagrammi di architettura visivi** 
 
 ![Galleria diagrammi](../assets/img/it/16_diagrammi.png)
 
+Apri la galleria generale da **Architettura → Diagrammi**. Le voci per livello sono **Architettura → Business → Diagramma di Business**, **Architettura → Applicazioni → Diagramma applicativo** e **Architettura → Tecnologia → Diagramma tecnologico**.
+
 ## Galleria diagrammi
 
 La galleria elenca ogni diagramma come una scheda compatta con miniatura, nome, autore e il numero di schede a cui fa riferimento. **Crea**, **Apri**, **Modifica dettagli**, organizza o **Elimina** qualsiasi diagramma. Eliminare un diagramma lo rimuove anche da ogni decisione a cui era allegato (vedi [Collegare i diagrammi alle decisioni](#linking-diagrams-to-decisions)).
@@ -161,7 +163,7 @@ Un diagramma può anche essere allegato a una decisione architetturale, dalla se
 
 ## Data Modeller
 
-Dal menu **Application & Data Architecture**, aprite **Data Modeller**. Nella prima riga trovate i colori delle card, i dettagli da mostrare e **Sincronizza**. La barra sotto contiene i comandi del diagramma, i pannelli laterali, lo zoom, i filtri e l’esportazione SVG. Il diagramma si apre sull’ultimo disegno condiviso. Usate **Sincronizza** per ripetere il confronto e consultare le modifiche all’inventario.
+Dal menu **Architettura → Applicazioni**, aprite **Data Modeller**. Nella prima riga trovate i colori delle card, i dettagli da mostrare e **Sincronizza**. La barra sotto contiene i comandi del diagramma, i pannelli laterali, lo zoom, i filtri e l’esportazione SVG. Il diagramma si apre sull’ultimo disegno condiviso. Usate **Sincronizza** per ripetere il confronto e consultare le modifiche all’inventario.
 
 ![Diagramma delle relazioni tra oggetti di business con i ruoli delle applicazioni e la scheda dell’oggetto selezionato](../assets/img/it/105_relazioni_oggetti_business.png)
 

@@ -1,4 +1,3 @@
-/** Placeholder using the navigation label and a translated availability message. */
 import Box from "@mui/material/Box";
 import Chip from "@mui/material/Chip";
 import Typography from "@mui/material/Typography";

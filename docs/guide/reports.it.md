@@ -4,6 +4,8 @@ Turbo EA include un potente modulo di **reportistica visiva** che consente di an
 
 ![Menu dei report disponibili](../assets/img/it/09_menu_report.png)
 
+Apri **Report → Costi e licenze** per **Costi di realizzazione**, **Costi correnti**, **Licenze** e **Fine vita**. Gli altri report restano direttamente sotto **Report**; ogni voce rispetta i tuoi permessi e i moduli abilitati.
+
 ## Report Portfolio
 
 ![Report Portfolio](../assets/img/it/10_report_portfolio.png)
@@ -288,7 +290,7 @@ Il pulsante schermo intero sulla treemap e sul Sankey fa occupare al grafico tut
 
 ![Report Licenze](../assets/img/en/103_report_licensing.png)
 
-Il **Report Licenze** (**Report → Licenze**) confronta, per ogni Applicazione o Componente IT, le licenze a contratto con quelle realmente utilizzate e segnala un superamento. Richiede il permesso `licenses.view`. I dati si inseriscono nella [sezione Licenze](card-details.md#sezione-licenze-applicazione-e-componente-it) di ogni scheda o si importano da Excel.
+Il **Report Licenze** (**Report → Costi e licenze → Licenze**) confronta, per ogni Applicazione o Componente IT, le licenze a contratto con quelle realmente utilizzate e segnala un superamento. Richiede il permesso `licenses.view`. I dati si inseriscono nella [sezione Licenze](card-details.md#sezione-licenze-applicazione-e-componente-it) di ogni scheda o si importano da Excel.
 
 La barra degli strumenti sceglie il **tipo di card** (Applicazione, Componente IT o entrambi, come in Costi correnti), la **metrica**, il **tipo di licenza**, il **raggruppamento** e l'ambito delle card. Il selettore **Metrica** offre **Tutte le metriche** e una voce per metrica. Il selettore **Tipo di licenza** segue la metrica: sotto una metrica elenca i tipi di quella metrica, sotto **Tutte le metriche** elenca tutti i tipi come **Metrica: Tipo**. Ogni coppia è denominata *Metrica: Tipo* nel report. L'**anno fiscale** si sceglie con la stessa riga verde **Time Travel** di Costi correnti, senza l'anno Forecast. Quattro riquadri in alto contano le card **Conforme**, **Vicino al limite**, **Sovralicenziato** o **Senza dati effettivi** nell'anno selezionato. Fai clic su un riquadro per mantenere solo le card con quello stato (gli altri riquadri si attenuano); fai di nuovo clic per annullare.
 

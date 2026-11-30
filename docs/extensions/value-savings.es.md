@@ -154,7 +154,7 @@ dirección.
 ## En las tablas de decisiones
 
 Se añaden cuatro columnas a la tabla de decisiones compartida, tanto en
-**EA Delivery → Decisiones** como en **GRC → Gobernanza → Decisiones**:
+**EA Delivery → Decisiones** como en **Gobernanza → Arquitectura empresarial → Decisiones**:
 
 | Columna | Muestra |
 |---|---|

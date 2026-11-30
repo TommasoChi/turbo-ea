@@ -4,6 +4,8 @@
 
 ![Diagramgalleri](../assets/img/da/16_diagrams.png)
 
+Åbn det generelle galleri via **Arkitektur → Diagrammer**. De lagspecifikke punkter er **Arkitektur → Forretning → Forretningsdiagram**, **Arkitektur → Applikationer → Applikationsdiagram** og **Arkitektur → Teknologi → Teknologidiagram**.
+
 ## Diagramgalleri
 
 Galleriet viser hvert diagram som et kompakt kort med et miniaturebillede, navn, forfatter og antallet af kort, det refererer til. **Opret**, **Åbn**, **Rediger detaljer**, organisér eller **Slet** ethvert diagram. Sletning af et diagram fjerner det også fra alle beslutninger, det var vedhæftet (se [Tilknytning af diagrammer til beslutninger](#linking-diagrams-to-decisions)).
@@ -161,7 +163,7 @@ Et diagram kan også vedhæftes en arkitekturbeslutning fra sektionen **Diagramm
 
 ## Data Modeller
 
-Åbn **Data Modeller** under **Application & Data Architecture**. Den øverste række viser kortfarver, kortindhold og synkronisering. Rækken nedenunder indeholder tegneværktøjer, sidepaneler, zoom, filtre og SVG-eksport. Diagrammet viser den senest delte tegning. Brug synkroniseringen til at kontrollere ændringer i lageret igen.
+Åbn **Data Modeller** fra **Arkitektur → Applikationer**. Øverste række indeholder **Kortfarver**, **Vis på kort** og **Synkroniser**. Værktøjslinjen nedenunder indeholder tegnehandlinger, paneler, zoom, filtre og SVG-eksport. Diagrammet starter med den senest delte tegning. Brug **Synkroniser** til at kontrollere lageret igen og gennemgå resultaterne under **Lagerændringer**.
 
 ![Diagram over forretningsobjekters relationer med applikationsroller og kortet for det valgte objekt](../assets/img/da/105_bo_relationship.png)
 

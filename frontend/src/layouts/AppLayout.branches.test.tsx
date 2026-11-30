@@ -8,9 +8,10 @@
  * sibling file's bespoke mocks, so every request the layout makes is scripted.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { useEffect } from "react";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { MemoryRouter, useLocation, useNavigate } from "react-router";
+import { MemoryRouter, useLocation, useNavigate, useSearchParams } from "react-router";
 import { createTheme, ThemeProvider } from "@mui/material/styles";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
@@ -228,6 +229,72 @@ describe("navigation hierarchy", () => {
     await user.click(journey);
     expect(pathname()).toBe("/business-architecture/customer-journey");
     await waitFor(() => expect(screen.queryAllByRole("menuitem")).toHaveLength(0));
+  });
+
+  it("keeps Architecture Business open during same-path query REPLACE normalization", async () => {
+    function NormalizingPage({ normalize }: { normalize: boolean }) {
+      const [searchParams, setSearchParams] = useSearchParams();
+      useEffect(() => {
+        if (normalize && !searchParams.has("tab")) {
+          const next = new URLSearchParams(searchParams);
+          next.set("tab", "overview");
+          setSearchParams(next, { replace: true });
+        }
+      }, [normalize, searchParams, setSearchParams]);
+      return <LocationProbe />;
+    }
+    const layout = (normalize: boolean) => (
+      <MemoryRouter initialEntries={["/"]}>
+        <AuthProvider user={adminUser as Parameters<typeof AuthProvider>[0]["user"]} refreshUser={refreshUser}>
+          <AppLayout user={adminUser} onLogout={onLogout}>
+            <NormalizingPage normalize={normalize} />
+          </AppLayout>
+        </AuthProvider>
+      </MemoryRouter>
+    );
+    const user = userEvent.setup();
+    const { rerender } = render(layout(false));
+    await openBranch(user, "Architecture", "Business");
+    expect(await screen.findByRole("menuitem", { name: /Customer Journey/ })).toBeVisible();
+
+    rerender(layout(true));
+
+    await waitFor(() => expect(screen.getByTestId("location-query")).toHaveTextContent("/?tab=overview"));
+    expect(screen.getByRole("menuitem", { name: /Customer Journey/ })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: /Customer Journey/ })).toHaveAttribute("href", "/business-architecture/customer-journey");
+  });
+
+  it.each([
+    ["PUSH", "/grc?tab=risk", "/grc?tab=risk"],
+    ["POP", -1, "/grc?tab=compliance"],
+    ["PUSH", "/inventory", "/inventory"],
+    ["REPLACE", "/inventory", "/inventory"],
+  ] as const)("closes open navigation for %s to %s", async (action, destination, expectedPath) => {
+    let navigate!: ReturnType<typeof useNavigate>;
+    function NavigationDriver() {
+      navigate = useNavigate();
+      return <LocationProbe />;
+    }
+    const user = userEvent.setup();
+    render(
+      <MemoryRouter initialEntries={["/grc?tab=compliance", "/grc?tab=governance"]}>
+        <AuthProvider user={adminUser as Parameters<typeof AuthProvider>[0]["user"]} refreshUser={refreshUser}>
+          <AppLayout user={adminUser} onLogout={onLogout}>
+            <NavigationDriver />
+          </AppLayout>
+        </AuthProvider>
+      </MemoryRouter>,
+    );
+    await openBranch(user, "Governance");
+    expect(screen.getByRole("menuitem", { name: /Risk/ })).toBeVisible();
+
+    act(() => {
+      if (typeof destination === "number") navigate(destination);
+      else navigate(destination, { replace: action === "REPLACE" });
+    });
+
+    await waitFor(() => expect(screen.queryAllByRole("menuitem")).toHaveLength(0));
+    expect(screen.getByTestId("location-query")).toHaveTextContent(expectedPath);
   });
 
   it("keeps all reports and puts ordered costs in one nested group", async () => {

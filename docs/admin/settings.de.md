@@ -34,7 +34,7 @@ Wählen Sie Hintergrund- und Textfarbe der oberen Navigationsleiste. Der gewähl
 
 Legen Sie den Namen fest, unter dem diese Instanz bekannt ist. Er ersetzt «Turbo EA» im Browser-Tab, auf der Anmeldeseite und in den E-Mails, die die Instanz versendet.
 
-Der Browser-Tab stellt die aktuelle Seite davor — `Inventar | Turbo EA` im Inventar, `SAP S/4HANA | Turbo EA` auf einer Karte, `GRC · Risiko | Turbo EA` auf einer Seite, die mit einem bestimmten Tab geöffnet wurde — sodass eine Reihe offener Tabs lesbar bleibt. Die Startseite und die Anmeldeseite zeigen nur den Titel.
+Der Browser-Tab stellt die aktuelle Seite davor — `Inventar | Turbo EA` im Inventar, `SAP S/4HANA | Turbo EA` auf einer Karte, `Governance · Risiko | Turbo EA` auf einer Seite, die mit einem bestimmten Tab geöffnet wurde — sodass eine Reihe offener Tabs lesbar bleibt. Die Startseite und die Anmeldeseite zeigen nur den Titel.
 
 ### Favicon
 
@@ -222,7 +222,7 @@ Karte, internes Portfolio und Berichte berücksichtigen die Sichtbarkeit der Fel
 
 Schalten Sie das **Governance, Risk and Compliance**-Modul (GRC) ein oder aus. Wenn deaktiviert:
 
-- Der **GRC**-Navigationspunkt wird für alle Benutzer ausgeblendet
+- Der **Governance**-Navigationspunkt wird für alle Benutzer ausgeblendet
 - Der Arbeitsbereich `/grc` (Governance-Prinzipien und ADRs, Risikoregister, Compliance-Findings) ist nicht erreichbar und zeigt für jeden direkten Link den Standard-Platzhalter „Modul deaktiviert"
 - Die **Risiken**- und **Compliance**-Reiter in der Kartendetailansicht werden ausgeblendet, sodass auch einzelne Karten keine GRC-Daten mehr anzeigen
 - Risiken und Compliance-Findings verbleiben in der Datenbank — die zugrunde liegenden Berechtigungen `risks.*` und `compliance.*` bleiben unverändert, sodass die Daten erhalten bleiben und unverändert wieder erscheinen, wenn das Modul erneut aktiviert wird

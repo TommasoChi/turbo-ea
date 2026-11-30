@@ -4,6 +4,8 @@ Turbo EA indeholder et kraftfuldt **visuelt rapporteringsmodul**, der gør det m
 
 ![Menu over tilgængelige rapporter](../assets/img/da/09_reports_menu.png)
 
+Åbn **Rapporter → Omkostninger og licenser** for **Udviklingsomkostninger**, **Driftsomkostninger**, **Licensering** og **Udløb**. Andre rapporter forbliver direkte under **Rapporter**; punkterne følger dine tilladelser og de aktiverede moduler.
+
 ## Porteføljerapport
 
 ![Porteføljerapport](../assets/img/da/10_report_portfolio.png)
@@ -288,7 +290,7 @@ Fuldskærmsknappen på treemap'et og Sankey får diagrammet til at fylde hele sk
 
 ![Licensrapport](../assets/img/en/103_report_licensing.png)
 
-**Licensrapporten** (**Rapporter → Licensering**) sammenligner for hver applikation eller IT-komponent de licenser, der er under kontrakt, med dem, der reelt bruges, og markerer en overskridelse. Den kræver tilladelsen `licenses.view`. Dataene indtastes i [licenssektionen](card-details.md#licenssektion-applikation-og-it-komponent) på hvert kort eller importeres fra Excel.
+**Licensrapporten** (**Rapporter → Omkostninger og licenser → Licensering**) sammenligner for hver applikation eller IT-komponent de licenser, der er under kontrakt, med dem, der reelt bruges, og markerer en overskridelse. Den kræver tilladelsen `licenses.view`. Dataene indtastes i [licenssektionen](card-details.md#licenssektion-applikation-og-it-komponent) på hvert kort eller importeres fra Excel.
 
 Værktøjslinjen vælger **korttype** (Applikation, IT-komponent eller begge, som i Løbende omkostninger), **måling**, **licenstype**, **gruppering** og kortomfang. Vælgeren **Måling** tilbyder **Alle målinger** og én post pr. måling. Vælgeren **Licenstype** følger målingen: under en måling viser den målingens typer, og under **Alle målinger** viser den alle typer som **Måling: Type**. Hvert par hedder *Måling: Type* i rapporten. **Regnskabsåret** vælges med den samme grønne **Time Travel**-række som i Løbende omkostninger, uden Forecast-året. Fire felter øverst tæller de kort, der er **Kompatibel**, **Tæt på grænsen**, **Overlicenseret** eller har **Ingen faktiske data** i det valgte år. Klik på et felt for kun at beholde kortene med den status (de andre felter nedtones); klik igen for at fjerne filteret.
 

@@ -414,7 +414,7 @@ La pestaña **Grafo del Metamodelo** muestra un diagrama SVG visual de todos los
 
 ## Regulaciones de Cumplimiento
 
-La pestaña **Regulaciones de Cumplimiento** gestiona los marcos regulatorios contra los que el [escáner de Cumplimiento de GRC](../guide/grc.md#compliance) ejecuta el análisis. Seis marcos vienen habilitados por defecto:
+La pestaña **Regulaciones de Cumplimiento** gestiona los marcos regulatorios contra los que el [escáner de Cumplimiento de Gobernanza](../guide/grc.md#compliance) ejecuta el análisis. Seis marcos vienen habilitados por defecto:
 
 | Regulación | Alcance |
 |------------|---------|

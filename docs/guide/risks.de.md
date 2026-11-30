@@ -19,9 +19,12 @@ Das Register setzt den Architektur-Risikomanagement-Prozess aus **TOGAF ADM Phas
 
 ## Ein Risiko anlegen
 
-Drei Pfade münden in denselben Dialog **Risiko anlegen** — jede Variante füllt unterschiedliche Felder vor, sodass Sie bearbeiten und absenden können:
+Beide Wege öffnen den Dialog zur Risikoerstellung — jede Variante füllt unterschiedliche Felder vor, sodass Sie sie bearbeiten und absenden können:
 
-Alle drei Varianten enthalten die Felder **Eigentümer**, **Kategorie** und **Ziel-Erledigungsdatum**, sodass Verantwortlichkeit bereits beim Anlegen zugewiesen werden kann — ohne das Risiko erneut zu öffnen.
+1. **Manuell** — Governance → Risiko → **Erstellen**. Leeres Formular.
+2. **Aus einem Compliance-Befund** — Governance → Compliance → **Risiko erstellen** bei einem nicht konformen Befund. Kategorie `compliance`, Wahrscheinlichkeit und Auswirkung aus Schweregrad und Status der Regulierung sowie Beschreibung aus Anforderung und Lücke werden vorausgefüllt.
+
+Beide Varianten enthalten die Felder **Eigentümer**, **Kategorie** und **Ziel-Erledigungsdatum**, sodass Verantwortlichkeit bereits beim Anlegen zugewiesen werden kann — ohne das Risiko erneut zu öffnen.
 
 Die Überführung ist **idempotent** — sobald ein Befund überführt wurde, ändert sich seine Schaltfläche zu **Risiko R-000123 öffnen** und navigiert direkt zur Risikodetailseite.
 

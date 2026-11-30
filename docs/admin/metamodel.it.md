@@ -414,7 +414,7 @@ La scheda **Grafo del metamodello** mostra un diagramma SVG visivo di tutti i ti
 
 ## Regolamenti di conformità
 
-La scheda **Regolamenti di conformità** gestisce i framework normativi su cui esegue lo [scanner Conformità di GRC](../guide/grc.md#compliance). Sei framework sono abilitati per default:
+La scheda **Regolamenti di conformità** gestisce i framework normativi su cui esegue lo [scanner Conformità di Governance](../guide/grc.md#compliance). Sei framework sono abilitati per default:
 
 | Regolamento | Ambito |
 |-------------|--------|

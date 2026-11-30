@@ -34,7 +34,7 @@ Choisissez les couleurs d'arrière-plan et de texte de la barre de navigation su
 
 Définissez le nom sous lequel cette instance est connue. Il remplace « Turbo EA » dans l'onglet du navigateur, sur la page de connexion et dans les e-mails envoyés par l'instance.
 
-L'onglet du navigateur affiche la page en cours devant ce nom — `Inventaire | Turbo EA` dans l'inventaire, `SAP S/4HANA | Turbo EA` sur une fiche, `GRC · Risque | Turbo EA` sur une page ouverte sur un onglet particulier — afin qu'une série d'onglets ouverts reste lisible. La page d'accueil et la page de connexion affichent le titre seul.
+L'onglet du navigateur affiche la page en cours devant ce nom — `Inventaire | Turbo EA` dans l'inventaire, `SAP S/4HANA | Turbo EA` sur une fiche, `Gouvernance · Risque | Turbo EA` sur une page ouverte sur un onglet particulier — afin qu'une série d'onglets ouverts reste lisible. La page d'accueil et la page de connexion affichent le titre seul.
 
 ### Favicon
 
@@ -222,7 +222,7 @@ La fiche, le portefeuille interne et le rapport respectent la visibilité des ch
 
 Activez ou désactivez le module **Gouvernance, Risque et Conformité** (GRC). Lorsqu'il est désactivé :
 
-- L'élément de navigation **GRC** est masqué pour tous les utilisateurs
+- L'élément de navigation **Gouvernance** est masqué pour tous les utilisateurs
 - L'espace `/grc` (principes de Gouvernance et ADRs, registre des risques, constats de conformité) devient inaccessible et affiche le placeholder standard « module désactivé » pour toute personne arrivant par un lien direct
 - Les onglets **Risques** et **Conformité** dans le détail des fiches sont masqués, afin que les fiches individuelles ne fassent plus apparaître de données GRC non plus
 - Les risques et les constats de conformité restent dans la base de données — les permissions sous-jacentes `risks.*` et `compliance.*` sont inchangées, de sorte que les données sont préservées et réapparaissent telles quelles si le module est réactivé

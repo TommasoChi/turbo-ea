@@ -157,7 +157,7 @@ comitato di indirizzo.
 ## Nelle tabelle delle decisioni
 
 Alla tabella condivisa delle decisioni vengono aggiunte quattro colonne, sia in
-**EA Delivery → Decisioni** sia in **GRC → Governance → Decisioni**:
+**EA Delivery → Decisioni** sia in **Governance → Architettura aziendale → Decisioni**:
 
 | Colonna | Mostra |
 |---|---|

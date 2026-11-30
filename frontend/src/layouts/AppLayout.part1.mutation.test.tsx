@@ -831,7 +831,9 @@ describe("AppLayout — badge counts", () => {
     expect(pathname()).toBe("/inventory");
     await waitFor(() => expect(badgeCalls()).toBe(before + 1));
 
-    await user.click(screen.getByRole("link", { name: /Diagrams/ }));
+    await user.click(screen.getByRole("button", { name: "Architecture" }));
+    await user.click(await screen.findByRole("menuitem", { name: /Diagrams/ }));
+    expect(pathname()).toBe("/diagrams");
     await waitFor(() => expect(badgeCalls()).toBe(before + 2));
   });
 });

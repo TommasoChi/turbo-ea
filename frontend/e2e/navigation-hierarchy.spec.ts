@@ -1,6 +1,35 @@
-import type { Page } from "@playwright/test";
-import { expect, gotoApp, test } from "./fixtures";
+import type { APIRequestContext, Page } from "@playwright/test";
+import { BASE_URL, expect, gotoApp, STORAGE_STATE, test } from "./fixtures";
 import { t } from "./i18n";
+import { json, requireDisposableStack } from "./ppm-support";
+
+let settings: APIRequestContext;
+let archimateWasEnabled: boolean | undefined;
+
+test.beforeAll(async ({ playwright }) => {
+  requireDisposableStack();
+  settings = await playwright.request.newContext({ baseURL: BASE_URL, storageState: STORAGE_STATE });
+  const original = await json<{ enabled: boolean }>(await settings.get("/api/v1/settings/archimate-enabled"));
+  archimateWasEnabled = original.enabled;
+  if (!archimateWasEnabled) {
+    await json(await settings.patch("/api/v1/settings/archimate-enabled", { data: { enabled: true } }));
+  }
+  for (const module of ["bpm", "ppm", "value-chain", "grc"]) {
+    const flag = await json<{ enabled: boolean }>(await settings.get(`/api/v1/settings/${module}-enabled`));
+    expect(flag.enabled, `${module} is enabled in the disposable demo`).toBe(true);
+  }
+});
+
+test.afterAll(async () => {
+  if (!settings) return;
+  try {
+    if (archimateWasEnabled === false) {
+      await json(await settings.patch("/api/v1/settings/archimate-enabled", { data: { enabled: false } }));
+    }
+  } finally {
+    await settings.dispose();
+  }
+});
 
 const label = (key: string) => t(`nav:${key}`);
 const group = (page: Page, key: string) =>
@@ -38,7 +67,7 @@ test("navigation hierarchy: desktop Architecture branches reach Customer Journey
   await expect(
     page.getByRole("heading", { name: t("nav:customerJourney"), exact: true }),
   ).toBeVisible();
-  await expect(page.getByText(t("nav:comingSoon.body"), { exact: true })).toBeVisible();
+  await expect(page.getByText(t("nav:comingSoon.underConstruction"), { exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem")).toHaveCount(0);
 
   await openBranch(page, "architecture", "app_data");
@@ -93,6 +122,7 @@ test("navigation hierarchy: Reports costs, Governance tabs, Project List and Tod
   ).toEqual(costPaths);
   await entry(page, "reports.cost").click();
   await expect(page).toHaveURL(/\/reports\/cost$/);
+  await expect(page.getByRole("heading", { name: t("reports:cost.title"), exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem")).toHaveCount(0);
 
   for (const [key, tab] of [

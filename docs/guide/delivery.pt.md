@@ -2,7 +2,7 @@
 
 O módulo de **Entregas de EA** gerencia **iniciativas de arquitetura e seus artefatos** — diagramas, Statements of Architecture Work (SoAW) e Architecture Decision Records (ADR). Ele fornece uma visão única de todos os projetos de arquitetura em andamento e seus entregáveis.
 
-O EA Delivery está no menu **IT Governance**, como o subseparador **EA Governance**, e diretamente em `/reports/ea-delivery`. Quando o PML está desabilitado e o IT Governance não está aberto ao seu papel (ou o GRC está desligado), o **EA Delivery** aparece como item de topo na navegação. O URL antigo `/ea-delivery` continua a redirecionar nos dois casos, por isso os favoritos existentes continuam a funcionar.
+O EA Delivery está disponível diretamente em `/reports/ea-delivery`. Quando Gestão de projetos está desativada e Governação está disponível, também aparece em **Governação → Arquitetura empresarial**. Quando Gestão de projetos está desativada e Governação não está disponível para a sua função (ou o GRC está desligado), **EA Delivery** aparece como entrada de nível superior. O URL antigo `/ea-delivery` continua a redirecionar, pelo que os favoritos existentes funcionam.
 
 ![Gestão de Entregas de EA](../assets/img/pt/17_entrega_ea.png)
 
@@ -127,7 +127,7 @@ As iniciativas também expõem uma aba **SoAW** dedicada diretamente na sua pág
 
 Um **Registro de Decisão de Arquitetura (ADR)** captura uma decisão de arquitetura importante junto com seu contexto, consequências e alternativas consideradas. O espaço de trabalho de Entregas de EA mostra os ADR **vinculados à iniciativa selecionada** em linha, sob a secção de entregáveis *Decisões de Arquitetura* — assim você pode lê-los e abri-los sem sair da visualização da iniciativa. Use o split-button **+ Novo artefato ▾** (ou **+ Adicionar** na secção) para criar um novo ADR pré-vinculado à iniciativa selecionada.
 
-O **registo principal de ADR** — onde cada ADR a nível do panorama é filtrado, pesquisado, assinado, revisado e visualizado — vive no módulo GRC em **GRC → Governação → [Decisões](grc.md#governance)**. Consulte o guia GRC para o ciclo de vida completo do ADR (colunas da grelha, barra lateral de filtros, fluxo de assinatura, revisões, pré-visualização).
+O **registo principal de ADR** — onde cada ADR a nível do panorama é filtrado, pesquisado, assinado, revisado e visualizado — vive no módulo GRC em **Governação → Arquitetura empresarial → [Decisões](grc.md#governance)**. Consulte o guia GRC para o ciclo de vida completo do ADR (colunas da grelha, barra lateral de filtros, fluxo de assinatura, revisões, pré-visualização).
 
 ## Aba de Recursos
 

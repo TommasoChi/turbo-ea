@@ -37,6 +37,28 @@ Si su organización ha configurado SSO, aparecerá un botón **Iniciar sesión c
 
 Si es la primera vez que accede a la plataforma, puede registrarse haciendo clic en «Registrarse». Los administradores también pueden invitar usuarios desde el panel de administración (consulte [Usuarios y Roles](../admin/users.es.md)).
 
+## Orientarse en la navegación
+
+Después de iniciar sesión, la navegación principal sigue este orden:
+
+| Menú | Contenido |
+|---|---|
+| **Panel de control** | Su panel y espacio de trabajo |
+| **Inventario** | Las fichas del metamodelo |
+| **Informes** | Los informes existentes, con **Costes y licencias** que agrupa **Coste de desarrollo**, **Coste operativo**, **Licencias** y **Fin de vida** |
+| **Arquitectura → Negocio** | **Cadena de valor**, **Recorrido del cliente**, **Gestión de procesos de negocio** y **Diagrama de negocio** |
+| **Arquitectura → Aplicaciones** | **Data Modeller**, **Flujo de datos**, las extensiones de aplicaciones instaladas como **What-if Analysis** y **Diagrama de aplicación** |
+| **Arquitectura → Tecnología** | **Diagrama de tecnología** |
+| **Arquitectura → Diagramas** | La galería general de diagramas |
+| **Gestión de proyectos → Lista de proyectos** | El espacio de trabajo Project Master List existente |
+| **Gobernanza** | **Arquitectura empresarial**, **Riesgo** y **Cumplimiento**, además de las extensiones de gobernanza instaladas |
+
+![Menú de navegación Arquitectura](../assets/img/es/109_navegacion_arquitectura.png)
+
+**Recorrido del cliente** abre una página **En construcción**. **Flujo de datos** también sigue siendo una página de una funcionalidad en desarrollo. What-if Analysis aparece solo si su extensión está instalada y disponible para su rol. Los menús y su contenido dependen de sus permisos y de los módulos habilitados; los grupos vacíos se ocultan.
+
+En un ordenador, abra un menú y sus submenús para acceder a una página. En pantallas más pequeñas, use el panel de navegación y despliegue los mismos grupos. **Tareas** sigue siendo una entrada de servicio; **Administración**, la configuración de la cuenta, la búsqueda y las notificaciones mantienen su ubicación. En **Gobernanza**, **Arquitectura empresarial** abre la sección Gobernanza existente con sus principios y decisiones; Riesgo y Cumplimiento abren directamente sus respectivas secciones.
+
 ## Cambio de Idioma
 
 La plataforma soporta ocho idiomas. Para cambiar el idioma:

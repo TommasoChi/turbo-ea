@@ -2,7 +2,7 @@
 
 Le module **EA Delivery** gère les **initiatives d'architecture et leurs artefacts** — diagrammes, Statements of Architecture Work (SoAW) et Architecture Decision Records (ADR). Il fournit une vue unique de tous les projets d'architecture en cours et de leurs livrables.
 
-On accède à EA Delivery dans le menu **IT Governance**, sous l'onglet **EA Governance**, et directement à `/reports/ea-delivery`. Lorsque PML est désactivé et que IT Governance n'est pas ouvert à votre rôle (ou que GRC est désactivé), **EA Delivery** apparaît à la place comme entrée de premier niveau dans la navigation. L'ancienne URL `/ea-delivery` redirige dans tous les cas, de sorte que les favoris existants fonctionnent toujours.
+EA Delivery est accessible directement à `/reports/ea-delivery`. Lorsque Gestion de projet est désactivé et que Gouvernance est disponible, il apparaît aussi sous **Gouvernance → Architecture d’entreprise**. Lorsque Gestion de projet est désactivé et que Gouvernance n'est pas accessible à votre rôle (ou que GRC est désactivé), **EA Delivery** apparaît comme entrée de premier niveau. L'ancienne URL `/ea-delivery` redirige dans les deux cas, de sorte que les favoris existants fonctionnent toujours.
 
 ![Gestion EA Delivery](../assets/img/fr/17_livraison_ea.png)
 
@@ -127,7 +127,7 @@ Les initiatives exposent également un onglet **SoAW** dédié directement sur l
 
 Un **Architecture Decision Record (ADR)** consigne une décision d'architecture importante, accompagnée de son contexte, de ses conséquences et des alternatives envisagées. L'espace de travail EA Delivery affiche les ADR **liés à l'initiative sélectionnée** en ligne, sous la section de livrables *Décisions d'Architecture* — vous pouvez ainsi les lire et les ouvrir sans quitter la vue de l'initiative. Utilisez la split-button **+ Nouvel artefact ▾** (ou **+ Ajouter** dans la section) pour créer un nouvel ADR pré-lié à l'initiative sélectionnée.
 
-Le **registre principal des ADR** — où chaque ADR à l'échelle du paysage est filtré, recherché, signé, révisé et prévisualisé — vit dans le module GRC sous **GRC → Gouvernance → [Décisions](grc.md#governance)**. Consultez le guide GRC pour le cycle de vie complet des ADR (colonnes de la grille, barre latérale de filtres, workflow de signature, révisions, aperçu).
+Le **registre principal des ADR** — où chaque ADR à l'échelle du paysage est filtré, recherché, signé, révisé et prévisualisé — vit dans le module GRC sous **Gouvernance → Architecture d’entreprise → [Décisions](grc.md#governance)**. Consultez le guide GRC pour le cycle de vie complet des ADR (colonnes de la grille, barre latérale de filtres, workflow de signature, révisions, aperçu).
 
 ## Onglet Ressources
 
