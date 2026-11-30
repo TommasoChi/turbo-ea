@@ -336,7 +336,7 @@ I calcoli di una card vengono rivalutati quando:
 * la card viene riassegnata a un nuovo padre, il che ricalcola l'intero sottoalbero;
 * eseguite il calcolo manualmente dall'elenco, il che lo valuta per ogni card del tipo target
   e ne salva i risultati;
-* ogni notte alle **00:15 UTC**, su ogni card che ha ancora un target vuoto di una [regola di compilazione](#fill-only-when-empty) attiva; vedi [Quando vengono eseguiti i calcoli](#when-calculations-run) per cosa fa questo passaggio;
+* ogni notte alle **00:15 UTC**, su ogni card che ha ancora un target vuoto di una [regola di compilazione](#fill-only-when-empty) attiva; vedi [Quando vengono eseguiti i calcoli](#nightly-pass) per cosa fa questo passaggio;
 * cambia una riga di budget, una riga di costo, un pacchetto di lavoro, un'attività, un rischio
   o un report di stato PML sulla card, per un'Iniziativa.
 * la modifica precedente avviene su un'Iniziativa più in basso nella gerarchia: anche tutte
@@ -354,6 +354,7 @@ per il tipo. Per le aggregazioni su dati mantenuti da altri, eseguite il calcolo
 periodicamente o dopo un'importazione massiva.
 
 Una formula che usa `TODAY()` viene aggiornata quando la card viene salvata o il calcolo viene eseguito. Il passaggio notturno è l'unica eccezione e raggiunge solo alcune card. Per ogni card che ha ancora almeno un target di compilazione vuoto, il passaggio notturno esegue tutti i calcoli di quella card, compresi quelli ordinari, e ricalcola i suoi costi derivati e il punteggio di qualità dei dati. La cronologia della card mostra una voce solo quando una regola di compilazione scrive effettivamente un valore. Quindi anche una formula ordinaria che usa `TODAY()` si aggiorna durante la notte, ma solo su quelle card. Su tutte le altre card resta com'è finché non si verifica uno di questi eventi.
+{: #nightly-pass }
 
 !!! note "Nota"
     Lo stesso vale per i valori derivati da `parent` e `hierarchy_level`: si aggiornano alla

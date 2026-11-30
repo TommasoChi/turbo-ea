@@ -338,7 +338,7 @@ Los cálculos de una ficha se reevalúan cuando:
 * la ficha se reasigna a otro padre, lo que recalcula todo su subárbol;
 * usted ejecuta el cálculo manualmente desde la lista, lo que lo evalúa para todas las fichas
   del tipo objetivo y guarda los resultados;
-* cada noche a las **00:15 UTC**, en cada ficha que aún tenga un objetivo vacío de una [regla de relleno](#fill-only-when-empty) activa; consulte [Cuándo se ejecutan los cálculos](#when-calculations-run) para saber qué hace esa pasada;
+* cada noche a las **00:15 UTC**, en cada ficha que aún tenga un objetivo vacío de una [regla de relleno](#fill-only-when-empty) activa; consulte [Cuándo se ejecutan los cálculos](#nightly-pass) para saber qué hace esa pasada;
 * cambia una línea de presupuesto, una línea de costo, un paquete de trabajo, una tarea, un
   riesgo o un informe de estado de PML en la ficha, para una Iniciativa.
 * el cambio anterior se produce en una Iniciativa situada más abajo en la jerarquía: todas
@@ -356,6 +356,7 @@ agregaciones sobre datos que mantienen otras personas, ejecute el cálculo peri�
 después de una importación masiva.
 
 Una fórmula que usa `TODAY()` se actualiza cuando se guarda la ficha o se ejecuta el cálculo. La pasada nocturna es la única excepción, y solo llega a algunas fichas. Para cada ficha que aún tenga al menos un objetivo de relleno vacío, la pasada nocturna ejecuta todos los cálculos de esa ficha, incluidos los ordinarios, y recalcula sus costos derivados y su puntuación de calidad de datos. El historial de la ficha solo muestra una entrada cuando una regla de relleno escribe realmente un valor. Así, una fórmula ordinaria que usa `TODAY()` también se actualiza de noche, pero solo en esas fichas. En las demás fichas se mantiene como estaba hasta que ocurre uno de esos eventos.
+{: #nightly-pass }
 
 !!! note "Nota"
     Lo mismo se aplica a los valores derivados de `parent` y `hierarchy_level`: se actualizan

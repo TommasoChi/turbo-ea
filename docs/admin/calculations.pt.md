@@ -337,7 +337,7 @@ Os cálculos de um card são reavaliados quando:
 * o card é reatribuído a outro pai, o que recalcula toda a sua subárvore;
 * você executa o cálculo manualmente a partir da lista, o que o avalia para cada card do tipo
   alvo e salva os resultados;
-* todas as noites às **00:15 UTC**, em cada card que ainda tenha um alvo vazio de uma [regra de preenchimento](#fill-only-when-empty) ativa; veja [Quando os cálculos são executados](#when-calculations-run) para saber o que essa passagem faz;
+* todas as noites às **00:15 UTC**, em cada card que ainda tenha um alvo vazio de uma [regra de preenchimento](#fill-only-when-empty) ativa; veja [Quando os cálculos são executados](#nightly-pass) para saber o que essa passagem faz;
 * uma linha de orçamento, uma linha de custo, um pacote de trabalho, uma tarefa, um risco ou um
   relatório de status do PML no card muda, para uma Iniciativa.
 * a alteração acima acontece em uma Iniciativa mais abaixo na hierarquia: todas as
@@ -355,6 +355,7 @@ agregações sobre dados mantidos por outras pessoas, execute o cálculo periodi
 uma importação em massa.
 
 Uma fórmula que usa `TODAY()` é reavaliada quando o card é salvo ou o cálculo é executado. A passagem noturna é a única exceção e atinge apenas alguns cards. Para cada card que ainda tenha pelo menos um alvo de preenchimento vazio, a passagem noturna executa todos os cálculos desse card, incluindo os comuns, e recalcula os seus custos derivados e a pontuação de qualidade dos dados. O histórico do card só mostra uma entrada quando uma regra de preenchimento escreve de facto um valor. Assim, uma fórmula comum que usa `TODAY()` também é reavaliada durante a noite, mas apenas nesses cards. Nos restantes cards mantém-se como estava até que ocorra um desses eventos.
+{: #nightly-pass }
 
 !!! note "Nota"
     O mesmo vale para os valores derivados de `parent` e `hierarchy_level`: eles são

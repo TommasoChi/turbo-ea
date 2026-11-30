@@ -334,7 +334,7 @@ Et korts beregninger evalueres igen, når:
 * kortet får en ny forælder, hvilket genberegner hele dets undertræ;
 * du kører beregningen manuelt fra listen, hvilket evaluerer den for hvert kort af måltypen og
   gemmer resultaterne;
-* hver nat kl. **00:15 UTC** på hvert kort, der stadig har et tomt mål i en aktiv [udfyldningsregel](#fill-only-when-empty); se [Hvornår beregninger kører](#when-calculations-run) for, hvad den nattlige kørsel gør;
+* hver nat kl. **00:15 UTC** på hvert kort, der stadig har et tomt mål i en aktiv [udfyldningsregel](#fill-only-when-empty); se [Hvornår beregninger kører](#nightly-pass) for, hvad den nattlige kørsel gør;
 
 * en PML-budgetlinje, omkostningslinje, arbejdspakke, opgave, risiko eller statusrapport på
   kortet ændres, for et Initiative.
@@ -353,6 +353,7 @@ aggregeringer over data, som andre vedligeholder, bør du køre beregningen med 
 eller efter en masseimport.
 
 En formel, der bruger `TODAY()`, opdateres, når kortet gemmes, eller beregningen køres. Den nattlige kørsel er den eneste undtagelse, og den rammer kun nogle kort. For hvert kort, der stadig har mindst ét tomt udfyldningsmål, kører den nattlige kørsel alle kortets beregninger, også de almindelige, og genberegner dets afledte omkostninger og datakvalitetsscore. Kortets historik viser kun en post, når en udfyldningsregel faktisk skriver en værdi. En almindelig formel, der bruger `TODAY()`, opdateres derfor også om natten, men kun på disse kort. På alle andre kort forbliver den, som den var, indtil en af disse hændelser sker.
+{: #nightly-pass }
 
 !!! note "Bemærk"
     Det samme gælder værdier afledt af `parent` og `hierarchy_level`: De opdateres, når kortet

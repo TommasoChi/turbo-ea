@@ -340,7 +340,7 @@ Die Berechnungen einer Karte werden neu ausgewertet, wenn:
   berechnet wird;
 * Sie die Berechnung manuell aus der Liste ausführen, wodurch sie für jede Karte des Zieltyps
   ausgewertet und die Ergebnisse gespeichert werden;
-* jede Nacht um **00:15 UTC** auf jeder Karte, die noch ein leeres Ziel einer aktiven [Füllregel](#fill-only-when-empty) hat; siehe [Wann Berechnungen ausgeführt werden](#when-calculations-run), was dieser Lauf genau tut;
+* jede Nacht um **00:15 UTC** auf jeder Karte, die noch ein leeres Ziel einer aktiven [Füllregel](#fill-only-when-empty) hat; siehe [Wann Berechnungen ausgeführt werden](#nightly-pass), was dieser Lauf genau tut;
 * eine PML-Budgetzeile, Kostenzeile, ein Arbeitspaket, eine Aufgabe, ein Risiko oder ein
   Statusbericht auf der Karte geändert wird, bei einer Initiative.
 * die obige Änderung an einer Initiative weiter unten in der Hierarchie erfolgt: Jede
@@ -358,6 +358,7 @@ diese aggregiert, erst dann, wenn die Anwendung gespeichert wird, sich eine ihre
 andere pflegen, regelmässig oder nach einem Massenimport aus.
 
 Eine Formel, die `TODAY()` verwendet, wird aktualisiert, wenn die Karte gespeichert oder die Berechnung ausgeführt wird. Die nächtliche Verarbeitung ist die einzige Ausnahme, und sie erreicht nur einen Teil der Karten. Für jede Karte, die noch mindestens ein leeres Zielfeld einer Füllregel hat, führt der nächtliche Lauf alle Berechnungen dieser Karte aus, auch die gewöhnlichen, und berechnet deren abgeleitete Kosten und den Datenqualitäts-Score neu. Die Historie der Karte zeigt nur dann einen Eintrag, wenn eine Füllregel tatsächlich einen Wert schreibt. Daher wird auch eine gewöhnliche `TODAY()`-Formel über Nacht aktualisiert, aber nur auf diesen Karten. Auf allen anderen Karten bleibt sie unverändert, bis eines dieser Ereignisse eintritt.
+{: #nightly-pass }
 
 !!! note "Hinweis"
     Dasselbe gilt für von `parent` und `hierarchy_level` abgeleitete Werte: Sie werden bei

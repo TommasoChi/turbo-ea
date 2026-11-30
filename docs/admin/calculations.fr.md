@@ -375,7 +375,7 @@ Les calculs d'une fiche sont réévalués lorsque :
 * la fiche change de parent, ce qui recalcule tout son sous-arbre ;
 * vous exécutez le calcul manuellement depuis la liste, ce qui l'évalue pour toutes les
   fiches du type cible et sauvegarde les résultats ;
-* chaque nuit à **00:15 UTC**, sur chaque fiche qui a encore une cible vide d'une [règle de remplissage](#fill-only-when-empty) active ; voir [Quand les calculs s'exécutent](#when-calculations-run) pour ce que fait cette passe ;
+* chaque nuit à **00:15 UTC**, sur chaque fiche qui a encore une cible vide d'une [règle de remplissage](#fill-only-when-empty) active ; voir [Quand les calculs s'exécutent](#nightly-pass) pour ce que fait cette passe ;
 * une ligne de budget, une ligne de coût, un lot de travaux, une tâche, un risque ou un
   rapport de statut PML de la fiche change, pour une Initiative.
 * la modification ci-dessus porte sur une Initiative située plus bas dans la hiérarchie :
@@ -393,6 +393,7 @@ calcul n'est pas exécuté pour le type. Pour les agrégats portant sur des donn
 par d'autres, exécutez le calcul périodiquement ou après un import en masse.
 
 Une formule qui utilise `TODAY()` se rafraîchit à l'enregistrement de la fiche ou à l'exécution du calcul. La passe nocturne fait exception, et elle n'atteint que certaines fiches. Pour chaque fiche qui a encore au moins une cible de remplissage vide, la passe nocturne exécute tous les calculs de cette fiche, y compris les calculs ordinaires, et recalcule ses coûts dérivés et son score de qualité des données. L'historique de la fiche n'affiche une entrée que lorsqu'une règle de remplissage écrit réellement une valeur. Une formule ordinaire qui utilise `TODAY()` se rafraîchit donc aussi pendant la nuit, mais seulement sur ces fiches. Sur toutes les autres fiches, elle reste telle quelle jusqu'à l'un de ces événements.
+{: #nightly-pass }
 
 !!! note "Remarque"
     Il en va de même pour les valeurs dérivées de `parent` et de `hierarchy_level` : elles

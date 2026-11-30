@@ -406,7 +406,7 @@ Calculations for a card are re-evaluated when:
 * you run the calculation manually from the list, which evaluates it for every card of the
   target type and saves the results;
 * every night at 00:15 UTC, on each card that still has an empty target of an active
-  [fill rule](#fill-only-when-empty); see [When Calculations Run](#when-calculations-run) for
+  [fill rule](#fill-only-when-empty); see [When Calculations Run](#nightly-pass) for
   what that pass does.
 
 * a PML budget line, cost line, work package, task, risk or status report on the card
@@ -431,6 +431,7 @@ ones included, and recomputes its derived costs and data-quality score. The card
 entry only when a fill rule actually writes a value. So an ordinary `TODAY()` formula also refreshes overnight,
 but only on those cards. On every other card it stays as it was until one of those events
 happens.
+{: #nightly-pass }
 
 !!! note
     The same applies to `parent`-derived and `hierarchy_level`-derived values: they refresh
