@@ -1,4 +1,4 @@
-"""Migration 208 adds ppm_cost_lines.erp and the Initiative ``costErp`` field."""
+"""Migration 211 adds ppm_cost_lines.erp and the Initiative ``costErp`` field."""
 
 from __future__ import annotations
 
@@ -16,9 +16,9 @@ from app.services.seed import seed_metamodel
 
 
 def _load():
-    path = Path(__file__).resolve().parents[2] / "alembic/versions/208_cost_line_erp.py"
-    assert path.exists(), "migration 208 is missing"
-    spec = importlib.util.spec_from_file_location("cost_line_erp_208", path)
+    path = Path(__file__).resolve().parents[2] / "alembic/versions/211_cost_line_erp.py"
+    assert path.exists(), "migration 211 is missing"
+    spec = importlib.util.spec_from_file_location("cost_line_erp_211", path)
     migration = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(migration)
     return migration
@@ -30,7 +30,7 @@ def _fields(card_type):
 
 async def test_upgrade_adds_the_column_and_downgrade_drops_it(db):
     migration = _load()
-    assert (migration.revision, migration.down_revision) == ("208", "207")
+    assert (migration.revision, migration.down_revision) == ("211", "210")
     connection = await db.connection()
 
     def run(sync_connection, step):
