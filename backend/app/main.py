@@ -618,7 +618,8 @@ async def _promote_recurring_tasks_loop() -> None:
 #   V5 (license metrics) — licensingModel left both card types again (migration 192), so a
 #                 card no longer has that field to fill in. The migration does not touch this.
 # V6 introduces required-role completeness and active, unexpired direct holders.
-_DQ_RESCORE_FLAG = "dataQualityCanonicalRescoreDoneV6"
+# V7 — numberOfUsers/productName left Application (migration 209)
+_DQ_RESCORE_FLAG = "dataQualityCanonicalRescoreDoneV7"
 
 
 async def _one_shot_upgrade_announcement() -> None:

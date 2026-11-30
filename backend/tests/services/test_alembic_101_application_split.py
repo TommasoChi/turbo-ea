@@ -236,7 +236,20 @@ def test_split_matches_seed_layout():
         if s["section"] != "Licensing"
     }
 
+    # Migrations 209 (Cost & Ownership becomes Cost, two fields retired) and 210
+    # (applicationOwner) reshaped the built-in layout later, so apply them on top.
     migrated = mig.split_schema(_legacy_app_schema())[0]
+    migrated = _load("209_drop_cost_ownership_section.py").clean_schema(migrated)
+    migrated = _load("210_application_owner_default.py").with_owner_field(migrated)
     migrated_layout = {s["section"]: [f["key"] for f in s["fields"]] for s in migrated}
 
     assert migrated_layout == seed_layout
+
+
+def _load(filename: str):
+    path = _MIG_PATH.parent / filename
+    spec = importlib.util.spec_from_file_location(filename.removesuffix(".py"), path)
+    module = importlib.util.module_from_spec(spec)
+    assert spec and spec.loader
+    spec.loader.exec_module(module)
+    return module

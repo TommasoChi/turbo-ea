@@ -129,8 +129,8 @@ async def test_rescore_reruns_when_only_the_v2_marker_is_set(db):
     assert settings_row.general_settings.get("dataQualityCanonicalRescoreDoneV2") is True
 
 
-async def test_the_rescore_marker_was_bumped_for_required_stakeholder_roles():
-    assert _DQ_RESCORE_FLAG == "dataQualityCanonicalRescoreDoneV6"
+async def test_the_rescore_marker_was_bumped_for_retired_application_fields():
+    assert _DQ_RESCORE_FLAG == "dataQualityCanonicalRescoreDoneV7"
 
 
 async def test_rescore_reruns_after_v5_for_missing_required_stakeholders(db):
@@ -168,6 +168,6 @@ async def test_rescore_reruns_after_v5_for_missing_required_stakeholders(db):
     await db.refresh(settings)
     assert settings.general_settings == {
         "dataQualityCanonicalRescoreDoneV5": True,
-        "dataQualityCanonicalRescoreDoneV6": True,
+        "dataQualityCanonicalRescoreDoneV7": True,
     }
     assert await run_dq_rescore_once(db) is None

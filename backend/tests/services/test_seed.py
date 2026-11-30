@@ -639,3 +639,27 @@ class TestSeedPreservesAdminTranslations:
         assert all(o["translations"]["de"] for o in usage["options"][:5])
         assert usage["options"][3]["hidden"] is True
         assert usage["options"][5] == {"key": "approves", "label": "Approves", "built_in": False}
+
+
+def test_application_seed_has_one_cost_section_with_the_derived_total_only():
+    app = next(t for t in TYPES if t["key"] == "Application")
+    cost = {s["section"]: [f["key"] for f in s["fields"]] for s in app["fields_schema"]}
+    assert cost["Cost"] == ["costTotalAnnual"]
+    assert "Cost & Ownership" not in cost
+    assert not {"numberOfUsers", "productName"} & {k for ks in cost.values() for k in ks}
+
+
+async def test_seed_does_not_re_add_cost_and_ownership_to_an_existing_application(db):
+    await seed_metamodel(db)
+    application = (
+        await db.execute(select(CardType).where(CardType.key == "Application"))
+    ).scalar_one()
+    before = copy.deepcopy(application.fields_schema)
+
+    await seed_metamodel(db)
+
+    await db.refresh(application)
+    sections = [s["section"] for s in application.fields_schema]
+    assert "Cost & Ownership" not in sections
+    assert sections.count("Cost") == 1
+    assert application.fields_schema == before

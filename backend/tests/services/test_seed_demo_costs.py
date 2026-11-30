@@ -45,12 +45,11 @@ async def test_demo_costs_become_items_and_derived_total(db):
         "softwareLicensingCost",
         "applicationManagementServicesCost",
         "infrastruttureCost",
-        "other",
     }
 
 
 async def test_default_catalogue_is_insert_only_on_an_empty_table(db):
-    assert await seed_default_items(db) == 4
+    assert await seed_default_items(db) == 3
     assert await seed_default_items(db) == 0
 
 
