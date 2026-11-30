@@ -395,6 +395,7 @@
     "notes": {
       "parentOwnLines": "As iniciativas principais contam apenas as suas próprias linhas",
       "undated": "Itens de custo sem data: {{amount}}, fora de qualquer ano fiscal",
+      "undatedWithErp": "Itens de custo sem data: {{amount}} de custo e {{erp}} de ERP, fora de qualquer ano fiscal",
       "forecast": "Ano de previsão: o custo e o ERP mostram zero",
       "childProvider": "Um Provider subordinado não tem orçamento: as linhas de orçamento pertencem ao seu Provider principal, pelo que Orçamento atribuído mostra 0 para ele, e Orçamento utilizado e Iniciativas acima do orçamento aparecem sem orçamento"
     },

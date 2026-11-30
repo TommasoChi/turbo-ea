@@ -395,6 +395,7 @@
     "notes": {
       "parentOwnLines": "Le iniziative padre contano solo le proprie righe",
       "undated": "Voci di costo senza data: {{amount}}, fuori da ogni anno fiscale",
+      "undatedWithErp": "Voci di costo senza data: {{amount}} di costo e {{erp}} di ERP, fuori da ogni anno fiscale",
       "forecast": "Anno di previsione: costi ed ERP mostrano zero",
       "childProvider": "Un Provider figlio non ha budget: le righe di budget appartengono al suo Provider padre, quindi Budget allocato mostra 0 per lui, e Budget utilizzato e Iniziative oltre budget risultano senza budget"
     },

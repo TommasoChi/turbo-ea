@@ -395,6 +395,7 @@
     "notes": {
       "parentOwnLines": "Las iniciativas padre cuentan solo sus propias líneas",
       "undated": "Partidas de coste sin fecha: {{amount}}, fuera de cualquier año fiscal",
+      "undatedWithErp": "Partidas de coste sin fecha: {{amount}} de coste y {{erp}} de ERP, fuera de cualquier año fiscal",
       "forecast": "Año previsto: el coste y el ERP muestran cero",
       "childProvider": "Un Provider hijo no tiene presupuesto: las líneas de presupuesto pertenecen a su Provider padre, por lo que Presupuesto asignado muestra 0 para él, y Presupuesto usado e Iniciativas por encima del presupuesto se muestran sin presupuesto"
     },

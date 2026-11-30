@@ -395,6 +395,7 @@
     "notes": {
       "parentOwnLines": "Overordnede initiativer tæller kun deres egne linjer",
       "undated": "Omkostningsposter uden dato: {{amount}}, uden for alle regnskabsår",
+      "undatedWithErp": "Omkostningsposter uden dato: {{amount}} omkostninger og {{erp}} ERP, uden for alle regnskabsår",
       "forecast": "Prognoseår: omkostninger og ERP viser nul",
       "childProvider": "En underordnet Provider har intet budget: budgetlinjer hører til dens overordnede Provider, så Budget tildelt viser 0 for den, og Budget brugt og Initiativer over budget vises uden budget"
     },

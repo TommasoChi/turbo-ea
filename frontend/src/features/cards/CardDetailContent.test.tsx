@@ -335,6 +335,7 @@ describe("CardDetailContent Initiative summaries", () => {
         card_comparison: comparisonReply.value ?? {
           budget: { capex: "60", opex: "40", total: "100", derived: false },
           actual: { capex: "30", opex: "40", total: "70", derived: false },
+          erp: { capex: "10", opex: "25", total: "35", derived: false },
         },
       }
       : path.endsWith("/comments") ? commentsReply.value
@@ -672,6 +673,7 @@ describe("CardDetailContent Initiative summaries", () => {
     comparisonReply.value = {
       budget: { capex: "0", opex: "0", total: "100", derived: true },
       actual: { capex: "0", opex: "0", total: "70", derived: false },
+      erp: { capex: "0", opex: "0", total: "0", derived: false },
     };
     initiative();
     await screen.findByText("Total", { exact: true });
@@ -683,12 +685,19 @@ describe("CardDetailContent Initiative summaries", () => {
     expect(screen.getByText(/\(70%\)/)).toBeInTheDocument();
   });
 
-  it("draws the ERP row from the card's costErp attribute", async () => {
+  it("draws the ERP row from card_comparison.erp: the total and its derived flag", async () => {
     pml.enabled = true;
+    comparisonReply.value = {
+      budget: { capex: "0", opex: "0", total: "100", derived: false },
+      actual: { capex: "0", opex: "0", total: "70", derived: false },
+      erp: { capex: "0", opex: "0", total: "52", derived: true },
+    };
     initiative();
     await screen.findByText("Total", { exact: true });
     const group = screen.getByText("Cost", { exact: true }).parentElement?.parentElement as HTMLElement;
-    expect(within(group).getAllByRole("progressbar")[1]).toHaveAttribute("aria-valuenow", "35");
+    const erp = within(group).getAllByRole("progressbar")[1];
+    expect(erp).toHaveAttribute("aria-valuenow", "52");
+    expect(erp).toHaveAttribute("data-derived-actual", "true");
   });
 
   it("shows no bar and keeps the lock placeholders without cost view", async () => {

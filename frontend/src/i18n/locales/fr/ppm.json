@@ -395,6 +395,7 @@
     "notes": {
       "parentOwnLines": "Les initiatives parentes ne comptent que leurs propres lignes",
       "undated": "Postes de coût sans date : {{amount}}, hors de tout exercice",
+      "undatedWithErp": "Postes de coût sans date : {{amount}} de coût et {{erp}} d'ERP, hors de tout exercice",
       "forecast": "Exercice prévisionnel : les coûts et l’ERP affichent zéro",
       "childProvider": "Un Provider enfant ne porte aucun budget : les lignes budgétaires appartiennent à son Provider parent. Budget alloué affiche donc 0 pour lui, et Budget consommé ainsi que Initiatives au-delà du budget s'affichent sans budget"
     },

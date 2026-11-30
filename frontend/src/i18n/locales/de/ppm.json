@@ -395,6 +395,7 @@
     "notes": {
       "parentOwnLines": "Übergeordnete Initiativen zählen nur ihre eigenen Zeilen",
       "undated": "Undatierte Kostenpositionen: {{amount}}, außerhalb jedes Geschäftsjahres",
+      "undatedWithErp": "Undatierte Kostenpositionen: {{amount}} Kosten und {{erp}} ERP, außerhalb jedes Geschäftsjahres",
       "forecast": "Planjahr: Kosten und ERP zeigen null",
       "childProvider": "Ein untergeordneter Provider hat kein Budget: Budgetzeilen gehören zu seinem übergeordneten Provider. Deshalb zeigt Zugewiesenes Budget für ihn 0, und Budgetauslastung sowie Initiativen über Budget zeigen ohne Budget an"
     },

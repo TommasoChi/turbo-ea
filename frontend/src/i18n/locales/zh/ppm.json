@@ -395,6 +395,7 @@
     "notes": {
       "parentOwnLines": "父级举措仅统计其自身的明细行",
       "undated": "未标注日期的成本项：{{amount}}，不在任何财年之内",
+      "undatedWithErp": "未标注日期的成本项：成本 {{amount}}、ERP {{erp}}，不在任何财年之内",
       "forecast": "预测年度：成本和 ERP 显示为零",
       "childProvider": "子级 Provider 没有预算：预算行归属其父级 Provider，因此其「已分配预算」显示为 0，「已用预算」和「超出预算的举措」在无预算的情况下显示"
     },
