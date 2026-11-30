@@ -1,15 +1,16 @@
 /**
  * The Build cost report: the first tab of `/ppm` and the same page at
- * `/reports/build-cost`. Eight KPI tiles plus the earned-value row (CPI, EAC,
- * Variance at completion, each with an (i)), five charts, a fiscal-year Time Travel,
- * an "All cards" scope, field filters and the empty message.
+ * `/reports/build-cost`. KPI tiles (Total ERP among them) plus the earned-value row
+ * (CPI, EAC, Variance at completion, each with an (i)), the Provider and per-initiative
+ * charts, an initiative list that a chart click filters, the Radar and Table views, a
+ * fiscal-year Time Travel, an "All cards" scope, field filters and the empty message.
  *
  * The demo seed holds Initiatives with lines of its own, so a test scopes the
  * report to its throwaway Initiatives (through "All cards") before it reads a
  * tile. Needs an isolated demo stack (`scripts/e2e/docker-e2e.sh`): it creates
  * cards and edits the PML financial fields for the Provider donut test.
  */
-import type { APIRequestContext, Page } from "@playwright/test";
+import type { APIRequestContext, Locator, Page } from "@playwright/test";
 import { canCreateViewer } from "../scripts/disposable-target";
 import { BASE_URL, expect, gotoApp, STORAGE_STATE, test, VIEWER_STORAGE_STATE } from "./fixtures";
 import { t } from "./i18n";
@@ -56,22 +57,17 @@ test.beforeAll(async ({ playwright, browser }) => {
   const before = dateIn(previous, served.fiscal_year_start);
 
   a = await scratch.initiative("Build cost A", {
-    attributes: { ...SEED_DATES, businessValue: "high" },
+    attributes: { ...SEED_DATES, businessValue: "high", projectID: "E2E-BC-A" },
     budgets: [
       { fiscal_year: current, category: "capex", description: "Platform", amount: 40000 },
       { fiscal_year: previous, category: "capex", description: "Old build", amount: 6000 },
     ],
     costs: [
-      { budget: 0, description: "Run", category: "capex", actual: 6000, date: now },
-      { budget: 0, description: "Run two", category: "capex", actual: 4000, date: now },
-      { budget: 1, description: "Old", category: "capex", actual: 2000, date: before },
+      { budget: 0, description: "Run", category: "capex", actual: 6000, erp: 5000, date: now },
+      { budget: 0, description: "Run two", category: "capex", actual: 4000, erp: 1000, date: now },
+      { budget: 1, description: "Old", category: "capex", actual: 2000, erp: 500, date: before },
     ],
   });
-  await json(
-    await api.post(`${apiBase(a.id)}/invoices`, {
-      data: { cost_item_id: a.costIds[0], invoice_date: now, invoice_id: "E2E-BC-1", amount: 3000 },
-    }),
-  );
   b = await scratch.initiative("Build cost B", {
     attributes: { ...SEED_DATES, businessValue: "low" },
     budgets: [{ fiscal_year: current, category: "capex", description: "Side", amount: 8000 }],
@@ -169,13 +165,13 @@ test("shows the tiles of a scoped Initiative as its lines add up", async ({ page
   await expect(tile(page, t("ppm:buildCost.tiles.initiatives"))).toContainText("1");
   await expect(tile(page, t("ppm:buildCost.tiles.budget"))).toContainText(/40k/);
   await expect(tile(page, t("ppm:buildCost.tiles.cost"))).toContainText(/10k/);
-  await expect(tile(page, t("ppm:buildCost.tiles.invoiced"))).toContainText(/3k/);
+  await expect(tile(page, t("ppm:buildCost.tiles.erp"))).toContainText(/6k/);
   await expect(tile(page, t("ppm:buildCost.tiles.budgetUsed"))).toContainText("25%");
   await expect(tile(page, t("ppm:buildCost.tiles.remainingBudget"))).toContainText(/30k/);
-  await expect(tile(page, t("ppm:buildCost.tiles.remainingToInvoice"))).toContainText(/7k/);
   await expect(tile(page, t("ppm:buildCost.tiles.overBudget"))).toContainText("0");
   // The Initiative's line of the previous year is not in this year's figures.
   await expect(tile(page, t("ppm:buildCost.tiles.budget"))).not.toContainText(/46k/);
+  await expect(tile(page, t("ppm:buildCost.tiles.erp"))).not.toContainText(/6[.,]5k/);
 });
 
 test("narrows the tiles with a field filter", async ({ page }) => {
@@ -237,11 +233,13 @@ test("changes the figures when the fiscal year is stepped back and forward", asy
   await page.getByRole("button", { name: t("common:fiscalYearTimeTravel.previous") }).click();
   await expect(tile(page, t("ppm:buildCost.tiles.budget"))).toContainText(/6k/);
   await expect(tile(page, t("ppm:buildCost.tiles.cost"))).toContainText(/2k/);
+  await expect(tile(page, t("ppm:buildCost.tiles.erp"))).toContainText(/500/);
   await expect(tile(page, t("ppm:buildCost.tiles.budgetUsed"))).toContainText("33%");
 
   await page.getByRole("button", { name: t("common:fiscalYearTimeTravel.next") }).click();
   await expect(tile(page, t("ppm:buildCost.tiles.budget"))).toContainText(/40k/);
   await expect(tile(page, t("ppm:buildCost.tiles.cost"))).toContainText(/10k/);
+  await expect(tile(page, t("ppm:buildCost.tiles.erp"))).toContainText(/6k/);
 });
 
 test("changes the parent-Provider donut's centre total when a legend entry is toggled", async ({
@@ -439,6 +437,183 @@ test("hides a series of Radar 1 on a legend click and restores it on a second cl
   } finally {
     await own.dispose();
   }
+});
+
+const budgetLegend = () => [
+  t("ppm:buildCost.charts.budget"),
+  t("ppm:buildCost.charts.cost"),
+  t("ppm:buildCost.charts.erp"),
+];
+
+test("draws Budget vs Cost vs ERP per initiative, and has no Group by or invoice chart", async ({
+  page,
+}) => {
+  await installChartTextProbe(page);
+  await openReport(page);
+  await scopeTo(page, [a.name, b.name], "E2E Build cost");
+  const title = t("ppm:buildCost.charts.perInitiativeTitle");
+  const chart = page.getByRole("img", { name: title });
+  await expect(chart).toBeVisible();
+  await expect(chart.locator("canvas").first()).toBeVisible();
+  await expect
+    .poll(async () => (await chartTexts(page, title)).map((hit) => hit.text))
+    .toEqual(expect.arrayContaining(budgetLegend()));
+  // full width: wider than a chart that shares its row
+  const wide = (await chart.boundingBox())!;
+  const parent = (await page
+    .getByRole("img", { name: t("ppm:buildCost.charts.parentTitle") })
+    .boundingBox())!;
+  expect(wide.width).toBeGreaterThan(parent.width * 1.5);
+
+  // retired: the Group by control and the invoice charts (their keys are gone, so the words)
+  await expect(page.getByRole("combobox", { name: /group by/i })).toHaveCount(0);
+  await expect(page.getByText(/invoiced/i)).toHaveCount(0);
+  await expect(page.getByText(/over the fiscal year/i)).toHaveCount(0);
+});
+
+test("filters the initiative list on a bar click and clears it with the chip", async ({ page }) => {
+  await installChartTextProbe(page);
+  await openReport(page);
+  await scopeTo(page, [a.name, b.name], "E2E Build cost");
+  const list = page.getByRole("region", { name: t("ppm:buildCost.list.title"), exact: true });
+  await expect(list.getByRole("link", { name: a.name })).toBeVisible();
+  await expect(list.getByRole("link", { name: b.name })).toBeVisible();
+  await expect(list.getByRole("columnheader", { name: t("ppm:buildCost.charts.erp") })).toBeVisible();
+
+  // A holds the cost, so its bars come first. The chart is a canvas: read where it drew
+  // A's name (the bars are centred on it) and its $0 tick (the bars stand on that line).
+  const title = t("ppm:buildCost.charts.perInitiativeTitle");
+  const chart = page.getByRole("img", { name: title });
+  const suffix = a.name.split(" ").pop()!;
+  const layout = async () => {
+    const hits = [...(await chartTexts(page, title))].reverse();
+    const label = hits.find((hit) => hit.text.includes(suffix));
+    const zero = hits.find((hit) => /^\D{0,2}0$/.test(hit.text));
+    return label && zero ? { x: label.x, y: zero.y } : undefined;
+  };
+  await expect.poll(layout).toBeDefined();
+  const chip = list.getByRole("button", {
+    name: t("ppm:buildCost.list.filteredBy", { label: a.name }),
+  });
+  // The Cost bar stands left of its category's centre. A click that misses selects
+  // nothing, so read the layout afresh and try a few heights until the list is filtered.
+  await expect(async () => {
+    const at = (await layout())!;
+    for (const [dx, dy] of [
+      [-14, 15],
+      [-14, 25],
+      [-12, 10],
+    ]) {
+      const position = { x: at.x + dx, y: at.y - dy };
+      await chart.hover({ position });
+      await chart.click({ position });
+      // a second click on the same bar would clear the selection, so wait for the chip
+      if (await chip.waitFor({ timeout: 1500 }).then(() => true, () => false)) return;
+    }
+    await expect(chip).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
+
+  await expect(chip).toBeVisible();
+  await expect(list.getByRole("link", { name: a.name })).toBeVisible();
+  await expect(list.getByRole("link", { name: b.name })).toHaveCount(0);
+
+  await chip.getByTestId("CancelIcon").click();
+  await expect(chip).toHaveCount(0);
+  await expect(list.getByRole("link", { name: b.name })).toBeVisible();
+});
+
+test("keeps Radial axes and Measure in step on both radars, with Series and Scale of their own", async ({
+  page,
+}) => {
+  await openRadar(page);
+  const field = (name: string, n: number) =>
+    page.getByRole("combobox", { name: new RegExp(`^${name}`) }).nth(n);
+  const spoke = (n: number) => field(t("ppm:buildCost.radar.spokeField"), n);
+  const measure = (n: number) => field(t("ppm:buildCost.radar.measure"), n);
+  const series = (n: number) => field(t("ppm:buildCost.radar.series"), n);
+  const scale = (n: number) => field(t("ppm:buildCost.radar.scale"), n);
+
+  // Measure, changed on Radar 2, reaches Radar 1 ...
+  await measure(1).click();
+  await page.getByRole("option", { name: t("ppm:buildCost.charts.budget"), exact: true }).click();
+  await expect(measure(1)).toHaveText(t("ppm:buildCost.charts.budget"));
+  await expect(measure(0)).toHaveText(t("ppm:buildCost.charts.budget"));
+  // ... and changed on Radar 1, reaches Radar 2
+  await measure(0).click();
+  await page.getByRole("option", { name: t("ppm:buildCost.charts.erp"), exact: true }).click();
+  await expect(measure(0)).toHaveText(t("ppm:buildCost.charts.erp"));
+  await expect(measure(1)).toHaveText(t("ppm:buildCost.charts.erp"));
+
+  const pick = async (box: Locator) => {
+    const current = (await box.innerText()).trim();
+    await box.click();
+    const options = page.getByRole("option");
+    const other = (await options.allInnerTexts())
+      .map((n) => n.trim())
+      .find((n) => n && n !== current);
+    expect(other, "a second choice").toBeDefined();
+    await options.filter({ hasText: other! }).first().click();
+    return other!;
+  };
+  // Radial axes, both ways
+  const viaTwo = await pick(spoke(1));
+  await expect(spoke(1)).toHaveText(viaTwo);
+  await expect(spoke(0)).toHaveText(viaTwo);
+  const viaOne = await pick(spoke(0));
+  await expect(spoke(0)).toHaveText(viaOne);
+  await expect(spoke(1)).toHaveText(viaOne);
+
+  // Series and Scale belong to one radar each
+  const seriesOne = (await series(0).innerText()).trim();
+  const seriesTwo = await pick(series(1));
+  await expect(series(1)).toHaveText(seriesTwo);
+  await expect(series(0)).toHaveText(seriesOne);
+  await scale(1).click();
+  await page
+    .getByRole("option", { name: t("ppm:buildCost.radar.scaleSubtotal"), exact: true })
+    .click();
+  await expect(scale(1)).toHaveText(t("ppm:buildCost.radar.scaleSubtotal"));
+  await expect(scale(0)).toHaveText(t("ppm:buildCost.radar.scaleTotal"));
+  // the shared selectors did not move
+  await expect(measure(0)).toHaveText(t("ppm:buildCost.charts.erp"));
+  await expect(spoke(1)).toHaveText(viaOne);
+});
+
+test("lists the initiatives with Name, ID and every Initiative field in the Table view", async ({
+  page,
+}) => {
+  await openReport(page);
+  await scopeTo(page, [a.name, b.name], "E2E Build cost");
+  await page.getByRole("button", { name: t("reports:shell.tableView") }).click();
+
+  const table = page.getByRole("region", { name: t("ppm:buildCost.list.title"), exact: true });
+  await expect(table).toBeVisible();
+  for (const name of [
+    t("ppm:buildCost.list.name"),
+    t("ppm:buildCost.table.id"),
+    BUSINESS_VALUE,
+    new RegExp(t("ppm:erp")),
+  ]) {
+    await expect(table.getByRole("columnheader", { name }).first()).toBeVisible();
+  }
+  // more than Name, ID and one field: the whole Initiative type
+  expect(await table.getByRole("columnheader").count()).toBeGreaterThan(6);
+
+  const rowA = table.getByRole("row").filter({ has: page.getByRole("link", { name: a.name }) });
+  await expect(rowA).toHaveCount(1);
+  await expect(rowA).toContainText("E2E-BC-A");
+  await expect(rowA).toContainText(HIGH);
+  await expect(rowA).toContainText(/6[,.\s]?500/);
+  await expect(
+    table.getByRole("row").filter({ has: page.getByRole("link", { name: b.name }) }),
+  ).toHaveCount(1);
+  // the charts give way to the table
+  await expect(
+    page.getByText(t("ppm:buildCost.charts.perInitiativeTitle"), { exact: true }),
+  ).toHaveCount(0);
+
+  await rowA.getByRole("link", { name: a.name }).click();
+  await expect(page).toHaveURL(/\/cards\//);
 });
 
 test("shows the empty message for a scope with no line", async ({ page }) => {
