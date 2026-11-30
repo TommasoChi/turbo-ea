@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [2.226.1] - 2026-11-30
 
+### Added
+
+- Show the owning Organization of an Application in a calculated "Application Owner" field, taken from the Organization linked with Usage Type Owner.
+
 ### Removed
 
 - Remove the unused "Other costs" cost item type; it is no longer created on new installs.

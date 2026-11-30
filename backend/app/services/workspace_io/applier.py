@@ -87,6 +87,10 @@ from app.services.licensing_migration import LICENSING_TYPES, MODEL_KEY, without
 from app.services.organization_cones import ORGANIZATION_CONES_SETTING
 from app.services.principle_service import ensure_principle_references
 from app.services.relation_orientation import oriented
+from app.services.retired_application_fields import (
+    without_retired_attributes,
+    without_retired_fields,
+)
 from app.services.workspace_io import exporter as exp
 from app.services.workspace_io import license_compat, schema
 from app.services.workspace_io import remap as rm
@@ -1518,6 +1522,9 @@ async def _apply_card_types(
             data["fields_schema"] = without_model_field(
                 cast(str, data.get("key")), data["fields_schema"]
             )
+            data["fields_schema"] = without_retired_fields(
+                cast(str, data.get("key")), data["fields_schema"]
+            )
         # NOT NULL JSONB columns: a hand-authored content pack may declare the
         # column and leave the cell blank, which `from_cell` reads as None and
         # the insert would reject. An absent column is still left alone (see
@@ -2399,6 +2406,8 @@ def _make_cards_applier(
             # An older bundle's value of the retired field, dropped as migration 192 does.
             if type_key in LICENSING_TYPES and isinstance(data.get("attributes"), dict):
                 data["attributes"] = {k: v for k, v in data["attributes"].items() if k != MODEL_KEY}
+            if isinstance(data.get("attributes"), dict):
+                data["attributes"] = without_retired_attributes(str(type_key), data["attributes"])
             if not type_key or not name:
                 sr.failed += 1
                 continue

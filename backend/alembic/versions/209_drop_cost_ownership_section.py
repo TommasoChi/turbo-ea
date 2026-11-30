@@ -28,11 +28,25 @@ OLD_SECTION = "Cost & Ownership"
 NEW_SECTION = "Cost"
 
 
-def _names(schema: list) -> list:
+COST_SECTION_TRANSLATIONS = {
+    "en": "Cost",
+    "de": "Kosten",
+    "fr": "Coûts",
+    "es": "Costes",
+    "it": "Costi",
+    "pt": "Custos",
+    "zh": "成本",
+    "ru": "Стоимость",
+    "da": "Omkostninger",
+    "ar": "التكلفة",
+}
+
+
+def _names(schema: list[dict]) -> list[str]:
     return [s.get("section") for s in schema if s.get("section") != "__description"]
 
 
-def clean_schema(schema: list) -> list:
+def clean_schema(schema: list[dict]) -> list[dict]:
     out = copy.deepcopy(schema)
     for section in out:
         if "fields" in section:
@@ -46,6 +60,7 @@ def clean_schema(schema: list) -> list:
             continue
         elif cost is None:
             section["section"] = NEW_SECTION
+            section["translations"] = dict(COST_SECTION_TRANSLATIONS)
             cost = section
             kept.append(section)
         else:
@@ -56,12 +71,14 @@ def clean_schema(schema: list) -> list:
     return kept
 
 
-def clean_config(old_names: list, new_names: list, config: dict) -> dict:
+def clean_config(
+    old_names: list[str], new_names: list[str], config: dict[str, object]
+) -> dict[str, object]:
     """Re-key ``custom:N`` flags by section name after sections were dropped or renamed."""
     new_key = {n: f"custom:{i}" for i, n in enumerate(new_names)}
     rename = {} if NEW_SECTION in old_names else {OLD_SECTION: NEW_SECTION}
 
-    def moved(key):
+    def moved(key: object) -> object | None:
         if not (isinstance(key, str) and key.startswith("custom:")):
             return key
         try:
@@ -101,6 +118,30 @@ def upgrade() -> None:
         sa.text(
             "UPDATE cards SET attributes = attributes - CAST(:keys AS text[]) "
             "WHERE type = 'Application' AND jsonb_exists_any(attributes, CAST(:keys AS text[]))"
+        ),
+        {"keys": list(REMOVED_FIELDS)},
+    )
+    _clean_surveys(conn)
+
+
+def _clean_surveys(conn: sa.Connection) -> None:
+    surveys = conn.execute(
+        sa.text("SELECT id, fields FROM surveys WHERE target_type_key = 'Application'")
+    ).fetchall()
+    for survey_id, fields in surveys:
+        if not isinstance(fields, list):
+            continue
+        kept = [f for f in fields if not (isinstance(f, dict) and f.get("key") in REMOVED_FIELDS)]
+        if kept != fields:
+            conn.execute(
+                sa.text("UPDATE surveys SET fields = CAST(:f AS jsonb) WHERE id = :id"),
+                {"f": json.dumps(kept), "id": survey_id},
+            )
+    conn.execute(
+        sa.text(
+            "UPDATE survey_responses SET responses = responses - CAST(:keys AS text[]) "
+            "WHERE survey_id IN (SELECT id FROM surveys WHERE target_type_key = 'Application') "
+            "AND jsonb_exists_any(responses, CAST(:keys AS text[]))"
         ),
         {"keys": list(REMOVED_FIELDS)},
     )

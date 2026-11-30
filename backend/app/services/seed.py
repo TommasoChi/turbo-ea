@@ -3540,6 +3540,23 @@ TYPES = [
                         },
                     },
                     {
+                        "key": "applicationOwner",
+                        "label": "Application Owner",
+                        "type": "text",
+                        "weight": 0,
+                        "translations": {
+                            "de": "Anwendungsverantwortlicher",
+                            "fr": "Propriétaire de l'application",
+                            "es": "Propietario de la aplicación",
+                            "it": "Owner dell'applicazione",
+                            "pt": "Proprietário da aplicação",
+                            "zh": "应用负责人",
+                            "ru": "Владелец приложения",
+                            "da": "Applikationsejer",
+                            "ar": "مالك التطبيق",
+                        },
+                    },
+                    {
                         "key": "commercialApplication",
                         "label": "Commercial Application",
                         "type": "boolean",
@@ -7621,6 +7638,10 @@ async def seed_metamodel(db: AsyncSession) -> None:
     from app.services.license_types import seed_default_metrics
 
     await seed_default_metrics(db)
+
+    from app.services.default_calculations import seed_default_calculations
+
+    await seed_default_calculations(db)
 
     # ── Built-in homepage dashboards (Overview, My Workspace, Admin; insert-only) ──
     from app.services.dashboard_service import seed_dashboards

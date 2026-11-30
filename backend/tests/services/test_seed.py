@@ -641,7 +641,7 @@ class TestSeedPreservesAdminTranslations:
         assert usage["options"][5] == {"key": "approves", "label": "Approves", "built_in": False}
 
 
-async def test_application_seed_has_one_cost_section_with_the_derived_total_only(db):
+def test_application_seed_has_one_cost_section_with_the_derived_total_only():
     app = next(t for t in TYPES if t["key"] == "Application")
     cost = {s["section"]: [f["key"] for f in s["fields"]] for s in app["fields_schema"]}
     assert cost["Cost"] == ["costTotalAnnual"]
