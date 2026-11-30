@@ -28,6 +28,11 @@ card_types = sa.table(
     sa.column("key", sa.String),
     sa.column("fields_schema", JSONB),
 )
+cards = sa.table(
+    "cards",
+    sa.column("type", sa.String),
+    sa.column("attributes", JSONB),
+)
 settings = sa.table(
     "app_settings",
     sa.column("id", sa.String),
@@ -72,6 +77,32 @@ def _add_field(connection) -> None:
     )
 
 
+def _remove_field(connection) -> None:
+    schema = connection.execute(
+        sa.select(card_types.c.fields_schema).where(card_types.c.key == "Initiative")
+    ).scalar_one_or_none()
+    if schema is None:
+        return
+    sections = [s for s in schema if isinstance(s, dict)]
+    fields = [f for s in sections for f in (s.get("fields") or []) if isinstance(f, dict)]
+    if not any(f.get("key") == FIELD_KEY and f.get("type") == "cost" for f in fields):
+        return
+    for section in sections:
+        section["fields"] = [
+            f
+            for f in section.get("fields") or []
+            if not (isinstance(f, dict) and f.get("key") == FIELD_KEY)
+        ]
+    connection.execute(
+        card_types.update().where(card_types.c.key == "Initiative").values(fields_schema=schema)
+    )
+    connection.execute(
+        cards.update()
+        .where(cards.c.type == "Initiative", cards.c.attributes.has_key(FIELD_KEY))
+        .values(attributes=cards.c.attributes.op("-")(FIELD_KEY))
+    )
+
+
 def upgrade() -> None:
     op.add_column(
         "ppm_cost_lines",
@@ -81,4 +112,5 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    _remove_field(op.get_bind())
     op.drop_column("ppm_cost_lines", "erp")

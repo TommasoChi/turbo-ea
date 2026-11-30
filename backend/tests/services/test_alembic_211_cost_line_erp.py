@@ -140,3 +140,69 @@ async def test_the_seeded_field_is_built_in_like_the_migration_adds_it(db):
     initiative_type = await db.scalar(select(CardType).where(CardType.key == "Initiative"))
     seeded = next(f for f in _fields(initiative_type) if f["key"] == "costErp")
     assert seeded["built_in"] is True
+
+
+async def _run_step(db, migration, step):
+    connection = await db.connection()
+
+    def run(sync_connection):
+        original = migration.op
+        migration.op = Operations(MigrationContext.configure(sync_connection))
+        try:
+            getattr(migration, step)()
+        finally:
+            migration.op = original
+
+    await connection.run_sync(run)
+    db.expire_all()
+
+
+async def test_downgrade_removes_the_field_and_the_stored_values(db):
+    from tests.conftest import create_card, create_card_type, create_user
+
+    migration = _load()
+    await seed_metamodel(db)
+    user = await create_user(db, email="m@211.com")
+    initiative = await create_card(
+        db,
+        card_type="Initiative",
+        name="P",
+        user_id=user.id,
+        attributes={"costErp": 5, "costActual": 3},
+    )
+    await create_card_type(db, key="Other", label="Other")
+    other = await create_card(
+        db, card_type="Other", name="O", user_id=user.id, attributes={"costErp": 9}
+    )
+    await _run_step(db, migration, "downgrade")
+    initiative_type = await db.scalar(select(CardType).where(CardType.key == "Initiative"))
+    assert "costErp" not in {f["key"] for f in _fields(initiative_type)}
+    assert "costActual" in {f["key"] for f in _fields(initiative_type)}
+    await db.refresh(initiative)
+    await db.refresh(other)
+    assert initiative.attributes == {"costActual": 3}
+    assert other.attributes == {"costErp": 9}
+
+
+async def test_downgrade_keeps_a_costerp_field_that_is_not_a_cost_field(db):
+    migration = _load()
+    initiative_type = await _without_cost_erp(db)
+    schema = [dict(s) for s in initiative_type.fields_schema]
+    schema[0] = {
+        **schema[0],
+        "fields": [*schema[0]["fields"], {"key": "costErp", "label": "x", "type": "text"}],
+    }
+    initiative_type.fields_schema = schema
+    await db.flush()
+    await _run_step(db, migration, "downgrade")
+    initiative_type = await db.scalar(select(CardType).where(CardType.key == "Initiative"))
+    assert any(f["key"] == "costErp" for f in _fields(initiative_type))
+
+
+async def test_downgrade_then_upgrade_restores_the_field(db):
+    migration = _load()
+    await seed_metamodel(db)
+    await _run_step(db, migration, "downgrade")
+    await _run_step(db, migration, "upgrade")
+    initiative_type = await db.scalar(select(CardType).where(CardType.key == "Initiative"))
+    assert [f["key"] for f in _fields(initiative_type)].count("costErp") == 1
