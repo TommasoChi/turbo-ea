@@ -73,6 +73,13 @@ describe("navigation hierarchy definitions", () => {
 const FULL = ["dashboard", "inventory", "reports", "bpm", "ppm", "diagrams", "grc", "todos"];
 
 describe("resolveNavPlacement", () => {
+  it("does not accept private navigation IDs as public placement anchors", () => {
+    const order = ["core:dashboard", "core:architecture", "core:todos"];
+    const visibleHosts = { diagrams: "core:architecture" };
+    expect(resolveNavPlacement(order, "before:diagrams", visibleHosts)).toBe(1);
+    expect(resolveNavPlacement(order, "before:core:architecture", visibleHosts)).toBe(order.length);
+  });
+
   it("defaults to the end, which is what every extension had before this existed", () => {
     expect(resolveNavPlacement(FULL, undefined)).toBe(FULL.length);
     expect(resolveNavPlacement(FULL, null)).toBe(FULL.length);

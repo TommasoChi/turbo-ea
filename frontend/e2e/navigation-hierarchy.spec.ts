@@ -184,6 +184,13 @@ test("navigation hierarchy: compact 900px keyboard reaches nested leaves and Esc
   await entry(page, "strategy_process").focus();
   await page.keyboard.press("ArrowRight");
   await expect(entry(page, "customerJourney")).toBeVisible();
+  await page.keyboard.press("ArrowLeft");
+  await expect(entry(page, "strategy_process")).toBeFocused();
+  await expect(entry(page, "customerJourney")).toHaveCount(0);
+  await page.keyboard.press("ArrowDown");
+  await expect(entry(page, "app_data")).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(entry(page, "dataFlow")).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("menuitem")).toHaveCount(0);
   await expect(architecture).toBeFocused();

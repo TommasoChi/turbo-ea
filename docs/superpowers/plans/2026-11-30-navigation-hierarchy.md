@@ -47,6 +47,15 @@
 - [x] Run the translator for new/changed/retired UI keys, manual siblings and localized screenshot filenames; confirm parity against origin/main. Do not rewrite whole locale JSON files.
 - [x] Have docs-keeper run strict manual and image-contract checks, with targeted screenshot capture on its isolated demo stack, before final tests.
 - [x] Run the Task 1 affected frontend test files and i18n guards, followed by touched-file lint/accessibility and TypeScript if source changed since their last passing run. No backend tests for an untouched backend.
-- [ ] Have e2e-tester cover the approved nested menus on desktop and mobile, Customer Journey click → Under construction, cost report links, Governance query links, accessible submenus and preserved service entries. Run `scripts/e2e/docker-e2e.sh all e2e/navigation-hierarchy.spec.ts` only, against tea-e2e on port18930; capture a real expanded-menu screenshot. Clean its temporary stack afterward.
-- [ ] Independent code-simplifier → retest its changes → code-reviewer → fixes/tests → security-reviewer → fixes/tests, respecting actual tool/permission constraints and recording incomplete reviews truthfully. Fix every finding, Minor included. A fresh agent checks matched rules; edit none without user approval.
-- [ ] Parent runs backend Ruff format/check and Trail check before any commit. Commit the verified feature on this branch; keep CI-only mutation scores pending until a PR is explicitly requested. No new PR, merge or deployment is authorized by this implementation request.
+- [x] Have e2e-tester cover the approved nested menus on desktop and mobile, Customer Journey click → Under construction, cost report links, Governance query links, accessible submenus and preserved service entries. Run `scripts/e2e/docker-e2e.sh all e2e/navigation-hierarchy.spec.ts` only, against tea-e2e on port18930; capture a real expanded-menu screenshot. Clean its temporary stack afterward.
+- [x] Independent code-simplifier → retest its changes → code-reviewer → fixes/tests → security-reviewer → fixes/tests, respecting actual tool/permission constraints and recording incomplete reviews truthfully. Fix every finding, Minor included. A fresh agent checks matched rules; edit none without user approval.
+- [x] Parent runs backend Ruff format/check and Trail check before any commit. Commit the verified feature on this branch; keep CI-only mutation scores pending until a PR is explicitly requested. No new PR, merge or deployment is authorized by this implementation request.
+
+## Execution evidence
+
+- Main integrated at 127dbe08f; final feature version 2.226.0.
+- Targeted frontend checks verified 1,198 distinct cases across the affected selections, including nine review regressions; current-source TypeScript and Vite build passed.
+- Six distinct browser cases passed on the isolated stack. The final compact keyboard regression passed in a targeted run with authentication (3 passed, 20.5 seconds); temporary stacks were removed.
+- Simplification and the independent whole-branch code review completed with no open findings. Security review was explicitly waived by the user on 2026-11-30; VAPT remained excluded.
+- Fresh comparison covered ten matching rule files. Factual updates were drafted for three protected rules, which remain unchanged pending explicit per-file approval.
+- CI mutation scores remain pending a PR. Push is authorized; no PR, merge into main or deployment was requested for this feature.

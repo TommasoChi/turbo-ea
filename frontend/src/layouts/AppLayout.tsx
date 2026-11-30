@@ -1,6 +1,7 @@
 import {
   useState,
   useEffect,
+  useLayoutEffect,
   useCallback,
   useRef,
   useMemo,
@@ -64,6 +65,7 @@ import CreateCardDialog from "@/components/CreateCardDialog";
 import {
   ADMIN_ITEM_DEFS,
   NAV_ITEM_DEFS,
+  NAV_ANCHORS,
   resolveNavPlacement,
   type NavItemDef,
 } from "@/layouts/navItems";
@@ -172,12 +174,17 @@ export default function AppLayout({ children, user, onLogout }: Props) {
   );
 
   const navItems = useMemo(() => {
+    const coreNodes = new Set<NavItemDef>();
+    const groupIds = new Map<NavItemDef, string>();
+    const idFor = (def: NavItemDef) => coreNodes.has(def)
+      ? `core:${def.labelKey}`
+      : groupIds.get(def) ?? `extension-route:${def.path}`;
     const routePerms = routePermissionsFor(user);
     const hasPerm = (perm?: string | string[]) => !perm || hasPermission(routePerms, perm);
     const hasNavPerm = (def: NavItemDef) => {
       if (def.permission) return hasPerm(def.permission);
       // Governance keeps the former GRC host's gate without adding a fourth menu leaf.
-      const path = def.path ?? (def.labelKey === "grc" ? "/grc" : undefined);
+      const path = def.path ?? (coreNodes.has(def) && def.labelKey === "grc" ? "/grc" : undefined);
       return !path || hasPerm(permissionForPath(path.split("?")[0]));
     };
     const moduleVisible = (def: NavItemDef) => {
@@ -190,36 +197,32 @@ export default function AppLayout({ children, user, onLogout }: Props) {
     };
     const filterModules = (defs: NavItemDef[]): NavItemDef[] => defs
       .filter(moduleVisible)
-      .map((def) => ({ ...def, children: def.children ? filterModules(def.children) : undefined }));
+      .map((def) => {
+        const node = { ...def, children: def.children ? filterModules(def.children) : undefined };
+        coreNodes.add(node);
+        return node;
+      });
     let items = filterModules(NAV_ITEM_DEFS);
-    const findHost = (defs: NavItemDef[], key: string): NavItemDef | undefined => {
+    const coreHosts = new Map<string, NavItemDef>();
+    const collectCoreHosts = (defs: NavItemDef[]) => {
       for (const def of defs) {
-        if (!hasNavPerm(def)) continue;
-        if (def.labelKey === key) return def;
-        const nested = findHost(def.children ?? [], key);
-        if (nested) return nested;
+        if (!coreNodes.has(def) || !hasNavPerm(def)) continue;
+        coreHosts.set(def.labelKey, def);
+        collectCoreHosts(def.children ?? []);
       }
     };
-    const appendToGroup = (defs: NavItemDef[], key: string, additions: NavItemDef[]): NavItemDef[] =>
-      defs.map((def) => {
-        if (def.labelKey === key) {
-          const children = [...(def.children ?? [])];
-          const before = key === "reports" ? "/reports/saved" : key === "app_data" ? "/application-architecture/diagram" : undefined;
-          const index = before ? children.findIndex((child) => child.path === before) : -1;
-          children.splice(index < 0 ? children.length : index, 0, ...additions);
-          return { ...def, children };
-        }
-        return def.children ? { ...def, children: appendToGroup(def.children, key, additions) } : def;
-      });
 
     if (turboLensReady && can("turbolens.view")) {
-      items = items.map((item) => item.labelKey === "reports"
-        ? { ...item, children: [...(item.children ?? []), { labelKey: "turbolens", icon: "psychology", path: "/turbolens" }] }
-        : item);
+      const turboLens = { labelKey: "turbolens", icon: "psychology", path: "/turbolens" };
+      coreNodes.add(turboLens);
+      items.find((item) => item.labelKey === "reports")?.children?.push(turboLens);
     }
-    if (!ppmEnabled && !findHost(items, "grc")) {
+    collectCoreHosts(items);
+    if (!ppmEnabled && !coreHosts.has("grc")) {
       const at = items.findIndex((item) => item.labelKey === "architecture") + 1;
-      items.splice(at, 0, { labelKey: "delivery", icon: "architecture", path: "/reports/ea-delivery" });
+      const delivery = { labelKey: "delivery", icon: "architecture", path: "/reports/ea-delivery" };
+      coreNodes.add(delivery);
+      items.splice(at, 0, delivery);
     }
 
     for (const group of EXTENSION_NAV_GROUPS) {
@@ -228,19 +231,31 @@ export default function AppLayout({ children, user, onLogout }: Props) {
         labelKey: route.label, icon: route.icon, path: route.path, permission: route.permission,
       }));
       if (!routes.length) continue;
-      items = findHost(items, group) ? appendToGroup(items, group, routes) : [...items, ...routes];
+      const host = coreHosts.get(group);
+      if (!host) {
+        items.push(...routes);
+        continue;
+      }
+      const children = host.children ?? [];
+      const before = group === "reports" ? "/reports/saved" : group === "app_data" ? "/application-architecture/diagram" : undefined;
+      const index = before ? children.findIndex((child) => child.path === before) : -1;
+      children.splice(index < 0 ? children.length : index, 0, ...routes);
+      host.children = children;
     }
-    for (const { group, routes } of getExtensionNavGroups()) {
-      items.push({
+    for (const { extKey, group, routes } of getExtensionNavGroups()) {
+      const node = {
         labelKey: group.label, icon: group.icon, permission: group.permission,
         children: routes.map((route) => ({ labelKey: route.label, icon: route.icon, path: route.path, permission: route.permission })),
-      });
+      };
+      groupIds.set(node, `extension-group:${extKey}:${group.id}`);
+      items.push(node);
     }
 
     const prune = (defs: NavItemDef[]): NavItemDef[] => defs.filter(hasNavPerm)
       .map((def) => {
         const children = def.children ? prune(def.children) : undefined;
-        return { ...def, children: children?.length ? children : undefined };
+        def.children = children?.length ? children : undefined;
+        return def;
       })
       .filter((def) => def.path || def.children);
     items = prune(items);
@@ -249,11 +264,12 @@ export default function AppLayout({ children, user, onLogout }: Props) {
     const visibleHosts: Record<string, string> = {};
     const collectHosts = (defs: NavItemDef[], host: string) => {
       for (const def of defs) {
-        visibleHosts[def.labelKey] = host;
+        if (!coreNodes.has(def)) continue;
+        if (NAV_ANCHORS.includes(def.labelKey)) visibleHosts[def.labelKey] = host;
         collectHosts(def.children ?? [], host);
       }
     };
-    for (const item of items) collectHosts([item], item.labelKey);
+    for (const item of items) collectHosts([item], idFor(item));
     const placementTails = new Map<string, NavItemDef>();
     for (const { plugin } of uiExtensions) {
       for (const route of plugin.routes ?? []) {
@@ -261,7 +277,7 @@ export default function AppLayout({ children, user, onLogout }: Props) {
         const entry: NavItemDef = { labelKey: route.label, icon: route.icon, path: route.path, permission: route.permission };
         if (!hasNavPerm(entry)) continue;
         const placement = route.navPlacement?.trim() || "end";
-        let at = resolveNavPlacement(items.map((item) => item.labelKey), placement, visibleHosts);
+        let at = resolveNavPlacement(items.map(idFor), placement, visibleHosts);
         const previous = placementTails.get(placement);
         if (previous && (placement === "start" || placement.startsWith("after:"))) at = items.indexOf(previous) + 1;
         items.splice(at, 0, entry);
@@ -269,7 +285,7 @@ export default function AppLayout({ children, user, onLogout }: Props) {
       }
     }
     const resolve = (def: NavItemDef): NavItem => ({
-      ...def, label: t(def.labelKey), children: def.children?.map(resolve),
+      ...def, id: idFor(def), label: coreNodes.has(def) ? t(def.labelKey) : def.labelKey, children: def.children?.map(resolve),
     });
     return items.map(resolve);
   }, [bpmEnabled, archimateEnabled, valueChainEnabled, ppmEnabled, grcEnabled, turboLensReady, uiExtensions, can, user, t]);
@@ -278,22 +294,23 @@ export default function AppLayout({ children, user, onLogout }: Props) {
   // Extension routes that requested the "admin" nav group follow the core
   // entries, gated by the permission the extension declared on the route
   // (an `/ext/*` path is ungated in ROUTE_PERMISSIONS, so that is the only
-  // gate); a user without it simply does not see the entry. Labels are plain
-  // strings from the bundle, so t() falls through to them.
+  // gate); a user without it simply does not see the entry. Bundle labels
+  // are rendered unchanged.
   const adminItems = useMemo(() => {
     const routePerms = routePermissionsFor(user);
     const core = ADMIN_ITEM_DEFS.filter((item) => canAccessPath(routePerms, item.path ?? "/")).map(
-      (def) => ({ ...def, label: t(def.labelKey) }),
+      (def) => ({ ...def, id: `core:${def.labelKey}`, label: t(def.labelKey) }),
     );
     const contributed = uiExtensions
       .flatMap(({ plugin }) => (plugin.routes ?? []).filter((r) => r.navGroup === "admin"))
       .filter((route) => !route.permission || hasPermission(user.permissions, route.permission))
       .map((route) => ({
+        id: `extension-route:${route.path}`,
         labelKey: route.label,
         icon: route.icon,
         path: route.path,
         permission: route.permission,
-        label: t(route.label),
+        label: route.label,
       }));
     return [...core, ...contributed];
   }, [user, t, uiExtensions]);
@@ -326,8 +343,14 @@ export default function AppLayout({ children, user, onLogout }: Props) {
 
   const [userMenu, setUserMenu] = useState<HTMLElement | null>(null);
   const [navMenus, setNavMenus] = useState<{ el: HTMLElement; key: string }[]>([]);
+  const pendingMenuFocus = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const anchor = pendingMenuFocus.current;
+    pendingMenuFocus.current = null;
+    if (anchor?.isConnected) anchor.focus();
+  }, [navMenus]);
   const closeNavMenus = () => setNavMenus([]);
-  const openNavMenu = (el: HTMLElement, item: NavItem) => setNavMenus([{ el, key: item.labelKey }]);
+  const openNavMenu = (el: HTMLElement, item: NavItem) => setNavMenus([{ el, key: item.id }]);
   const [searchDialogOpen, setSearchDialogOpen] = useState(false);
   const [impersonateDialogOpen, setImpersonateDialogOpen] = useState(false);
   const [stopImpersonatingBusy, setStopImpersonatingBusy] = useState(false);
@@ -474,7 +497,7 @@ export default function AppLayout({ children, user, onLogout }: Props) {
       new URLSearchParams(location.search).get(key) === value);
   };
   const isItemActive = (item: NavItem): boolean =>
-    isActive(item.path) || (item.labelKey === "grc" && isActive("/grc")) ||
+    isActive(item.path) || (item.id === "core:grc" && isActive("/grc")) ||
     !!item.children?.some(isItemActive);
 
   // A nav label may carry a literal "\n" (e.g. "Organization &\nProcess" —
@@ -523,7 +546,7 @@ export default function AppLayout({ children, user, onLogout }: Props) {
   // ── Mobile drawer ───────────────────────────────────────────────────────
 
   const renderDrawerItem = (item: NavItem, parent = ""): ReactNode => {
-    const key = `${parent}/${item.labelKey}`;
+    const key = `${parent}/${item.id}`;
     const active = isItemActive(item);
     if (item.children) return <Box key={key}>
       <ListItemButton
@@ -635,7 +658,7 @@ export default function AppLayout({ children, user, onLogout }: Props) {
               <List disablePadding sx={{ pl: 2 }}>
                 {adminItems.map((item) => (
                   <ListItemButton
-                    key={item.path}
+                    key={item.id}
                     selected={isActive(item.path)}
                     onClick={() => item.path && drawerNav(item.path)}
                     sx={{ borderRadius: 1, color: nav.fgMuted, "&.Mui-selected": { color: nav.fg, bgcolor: nav.activeBg } }}
@@ -750,13 +773,13 @@ export default function AppLayout({ children, user, onLogout }: Props) {
               {navItems.map((item) =>
                 item.children ? (
                   isCompact ? (
-                    <Tooltip key={item.label} title={item.label}>
+                    <Tooltip key={item.id} title={item.label}>
                       <IconButton
                         size="small"
                         sx={{ color: isItemActive(item) ? nav.fg : nav.fgMuted }}
                         aria-label={item.label}
                         aria-haspopup="menu"
-                        aria-expanded={navMenus[0]?.key === item.labelKey}
+                        aria-expanded={navMenus[0]?.key === item.id}
                         aria-current={isItemActive(item) ? "page" : undefined}
                         onClick={(e) => openNavMenu(e.currentTarget, item)}
                       >
@@ -765,14 +788,14 @@ export default function AppLayout({ children, user, onLogout }: Props) {
                     </Tooltip>
                   ) : (
                     <Button
-                      key={item.label}
+                      key={item.id}
                       size="small"
                       startIcon={<MaterialSymbol icon={item.icon} size={18} />}
                       endIcon={<MaterialSymbol icon="expand_more" size={16} />}
                       sx={navBtnSx(isItemActive(item))}
                       aria-label={item.label}
                         aria-haspopup="menu"
-                        aria-expanded={navMenus[0]?.key === item.labelKey}
+                        aria-expanded={navMenus[0]?.key === item.id}
                         aria-current={isItemActive(item) ? "page" : undefined}
                         onClick={(e) => openNavMenu(e.currentTarget, item)}
                     >
@@ -780,7 +803,7 @@ export default function AppLayout({ children, user, onLogout }: Props) {
                     </Button>
                   )
                 ) : isCompact ? (
-                  <Tooltip key={item.label} title={item.label}>
+                  <Tooltip key={item.id} title={item.label}>
                     <IconButton
                       size="small"
                       sx={{
@@ -798,7 +821,7 @@ export default function AppLayout({ children, user, onLogout }: Props) {
                   </Tooltip>
                 ) : (
                   <Button
-                    key={item.label}
+                    key={item.id}
                     size="small"
                     startIcon={
                       <Badge color="error" variant="dot" invisible={!hasBadge(item.path)}>
@@ -818,12 +841,12 @@ export default function AppLayout({ children, user, onLogout }: Props) {
 
           {navMenus.map((menu, level) => {
             const item = navMenus.slice(0, level + 1).reduce<NavItem | undefined>(
-              (parent, entry, index) => (index === 0 ? navItems : parent?.children)?.find((node) => node.labelKey === entry.key),
+              (parent, entry, index) => (index === 0 ? navItems : parent?.children)?.find((node) => node.id === entry.key),
               undefined,
             );
             if (!item?.children) return null;
             const openChild = (el: HTMLElement, child: NavItem) =>
-              setNavMenus((current) => [...current.slice(0, level + 1), { el, key: child.labelKey }]);
+              setNavMenus((current) => [...current.slice(0, level + 1), { el, key: child.id }]);
             return <Menu
               key={navMenus.slice(0, level + 1).map((entry) => entry.key).join("/")}
               anchorEl={menu.el}
@@ -838,8 +861,8 @@ export default function AppLayout({ children, user, onLogout }: Props) {
                   if (level && event.key === (direction === "rtl" ? "ArrowRight" : "ArrowLeft")) {
                     event.preventDefault();
                     event.stopPropagation();
+                    pendingMenuFocus.current = menu.el;
                     setNavMenus((current) => current.slice(0, level));
-                    menu.el.focus();
                   }
                 },
               }}
@@ -849,8 +872,8 @@ export default function AppLayout({ children, user, onLogout }: Props) {
                   ? <Divider key={`divider-${child.path}`} sx={{ my: 0.5 }} />
                   : null,
                 <MenuItem
-                key={child.path ?? child.labelKey}
-                {...(child.children ? { "aria-haspopup": "menu" as const, "aria-expanded": navMenus[level + 1]?.key === child.labelKey } : { component: RouterLink, to: child.path! })}
+                key={child.id}
+                {...(child.children ? { "aria-haspopup": "menu" as const, "aria-expanded": navMenus[level + 1]?.key === child.id } : { component: RouterLink, to: child.path! })}
                 selected={isItemActive(child)}
                 onClick={(event) => {
                   if (child.children) openChild(event.currentTarget, child);
@@ -1102,7 +1125,7 @@ export default function AppLayout({ children, user, onLogout }: Props) {
             )}
             {showAdmin && adminItems.map((item) => (
               <MenuItem
-                key={item.path}
+                key={item.id}
                 selected={isActive(item.path)}
                 {...(item.path ? { component: RouterLink, to: item.path } : {})}
                 onClick={() => setUserMenu(null)}

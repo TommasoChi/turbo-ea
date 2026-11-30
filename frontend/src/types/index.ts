@@ -4239,6 +4239,7 @@ export interface NavItemDef {
 }
 
 export interface NavItem extends Omit<NavItemDef, "children"> {
+  id: string;
   label: string;
   children?: NavItem[];
 }

@@ -466,6 +466,93 @@ describe("navigation hierarchy", () => {
     expect(barLabels().slice(0, 3)).toEqual(["Extension A", "Extension B", "Dashboard"]);
   });
 
+  it("keeps unknown nested cost placement anchors at the end", () => {
+    install([contribution("Placed", undefined, "before:reports.cost")]);
+    renderLayout();
+    expect(barLabels().at(-1)).toBe("Extension Placed");
+    expect(screen.getByRole("link", { name: /Extension Placed/ })).toHaveAttribute("href", "/ext/hierarchy/Placed");
+  });
+
+  it("keeps core Architecture identity when a standalone SDK route uses the same label", async () => {
+    registerExtension("collision", {
+      key: "collision", sdkVersion: UI_SDK_VERSION,
+      routes: [{
+        id: "root", path: "/ext/collision/root", label: "architecture", icon: "star",
+        navPlacement: "start", component: () => null,
+      }],
+    });
+    install([contribution("Placed", undefined, "before:diagrams")]);
+    const user = userEvent.setup();
+    renderLayout();
+    const core = screen.getByRole("button", { name: "Architecture" });
+    const sdk = screen.getAllByRole("link").find((link) => link.getAttribute("href") === "/ext/collision/root");
+    expect(sdk).toBeDefined();
+    expect.soft(sdk).toHaveTextContent("architecture");
+    const placed = screen.getByRole("link", { name: /Extension Placed/ });
+    expect.soft(core.previousElementSibling).toBe(placed);
+
+    await user.click(core);
+
+    expect(await screen.findByRole("menuitem", { name: /Business/ })).toBeVisible();
+  });
+
+  it.each([true, false])(
+    "uses only the surviving core Diagrams anchor despite an SDK label collision: core visible=%s",
+    (coreVisible) => {
+      registerExtension("hierarchy", {
+        key: "hierarchy", sdkVersion: UI_SDK_VERSION,
+        navGroups: [{ id: "tools", label: "Compliance tools", icon: "shield" }],
+        routes: [
+          { ...contribution("SDK diagram"), label: "diagrams", navGroup: "tools" as ExtensionNavGroup },
+          contribution("Placed", undefined, "before:diagrams"),
+        ],
+      });
+      renderLayout(coreVisible ? adminUser : { ...viewerUser, permissions: { "boRelationship.view": true } });
+      const labels = barLabels();
+      expect(labels).toContain("Architecture");
+      expect(labels).toContain("Compliance tools");
+      if (coreVisible) {
+        expect(labels.slice(labels.indexOf("Architecture") - 1, labels.indexOf("Architecture") + 1)).toEqual([
+          "Extension Placed", "Architecture",
+        ]);
+      } else {
+        expect(labels.at(-1)).toBe("Extension Placed");
+      }
+    },
+  );
+
+  it("does not inject a GRC contribution into an SDK route labelled grc", async () => {
+    hookState.grc = { grcEnabled: false, grcLoaded: true };
+    install([
+      { ...contribution("Report route", "reports"), label: "grc" },
+      contribution("Governance route", "grc"),
+    ]);
+    const user = userEvent.setup();
+    renderLayout();
+    expect(screen.getByRole("link", { name: /Extension Governance route/ })).toHaveAttribute("href", "/ext/hierarchy/Governance route");
+    await openBranch(user, "Reports");
+    const report = screen.getByRole("menuitem", { name: /grc/ });
+    expect(report).toHaveAttribute("href", "/ext/hierarchy/Report route");
+    expect(report).not.toHaveAttribute("aria-haspopup");
+    expect(screen.queryByRole("menuitem", { name: /Extension Governance route/ })).not.toBeInTheDocument();
+  });
+
+  it("marks only core Governance active when a Reports SDK leaf is labelled grc", async () => {
+    install([{ ...contribution("GRC labelled report", "reports"), label: "grc" }]);
+    const user = userEvent.setup();
+    renderLayout(adminUser, "/grc");
+    const reports = screen.getByRole("button", { name: "Reports" });
+    expect.soft(reports).not.toHaveAttribute("aria-current");
+    expect(screen.getByRole("button", { name: "Governance" })).toHaveAttribute("aria-current", "page");
+
+    await user.click(reports);
+
+    const leaf = screen.getAllByRole("menuitem").find((item) => item.getAttribute("href") === "/ext/hierarchy/GRC labelled report");
+    expect(leaf).toBeDefined();
+    expect.soft(leaf).toHaveTextContent("grc");
+    expect(leaf).toHaveAttribute("href", "/ext/hierarchy/GRC labelled report");
+  });
+
   it.each(["strategy_process", "app_data", "technologyArchitecture", "diagrams", "ppm", "grc"])(
     "falls back to end for absent %s instead of reviving it through an unrelated Architecture child", (anchor) => {
       install([contribution("A", undefined, `before:${anchor}`)]);
@@ -536,6 +623,33 @@ describe("navigation hierarchy", () => {
     await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryAllByRole("menuitem")).toHaveLength(0));
     expect(trigger).toHaveFocus();
+  });
+
+  it.each([
+    ["ltr", "{ArrowRight}", "{ArrowLeft}"],
+    ["rtl", "{ArrowLeft}", "{ArrowRight}"],
+  ] as const)("returns focus to Business before moving to Application with ArrowDown in %s", async (direction, openArrow, returnArrow) => {
+    // jsdom must model a foreground document for MUI's real focus containment.
+    const foreground = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    try {
+      const user = userEvent.setup();
+      renderLayout(adminUser, "/", direction);
+      await user.click(screen.getByRole("button", { name: "Architecture" }));
+      const business = await screen.findByRole("menuitem", { name: /Business/ });
+      await waitFor(() => expect(business).toHaveFocus());
+
+      await user.keyboard(openArrow);
+      const firstLeaf = await screen.findByRole("menuitem", { name: /Value Chain/ });
+      await waitFor(() => expect(firstLeaf).toHaveFocus());
+      await user.keyboard(returnArrow);
+
+      await waitFor(() => expect(screen.queryByRole("menuitem", { name: /Customer Journey/ })).not.toBeInTheDocument());
+      expect(business).toHaveFocus();
+      await user.keyboard("{ArrowDown}");
+      expect(screen.getByRole("menuitem", { name: /Application/ })).toHaveFocus();
+    } finally {
+      foreground.mockRestore();
+    }
   });
 
   it("opens nested Business with ArrowLeft in RTL and preserves modifier-click links", async () => {

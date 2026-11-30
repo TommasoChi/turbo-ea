@@ -94,13 +94,13 @@ export const DEFAULT_NAV_PLACEMENT = "end";
  * the default rather than being dropped — the entry still appears, just where
  * it would have appeared without the hint.
  *
- * `order` is the list of labelKeys as it stands at this moment, which is what
- * makes the module-flag case fall out for free.
+ * `order` contains current entry identities. AppLayout maps public core anchors
+ * to those identities, so an extension's display label cannot impersonate one.
  */
 export function resolveNavPlacement(
   order: string[],
   placement?: string | null,
-  visibleHosts: Record<string, string> = {},
+  visibleHosts?: Record<string, string>,
 ): number {
   const spec = (placement || DEFAULT_NAV_PLACEMENT).trim();
   for (const candidate of [spec, DEFAULT_NAV_PLACEMENT]) {
@@ -109,7 +109,8 @@ export function resolveNavPlacement(
     const at = candidate.indexOf(":");
     const prefix = at < 0 ? candidate : candidate.slice(0, at);
     const anchorKey = at < 0 ? "" : candidate.slice(at + 1);
-    const index = order.indexOf(visibleHosts[anchorKey] ?? anchorKey);
+    const host = visibleHosts ? visibleHosts[anchorKey] : anchorKey;
+    const index = host ? order.indexOf(host) : -1;
     if (index >= 0) return index + (prefix === "after" ? 1 : 0);
   }
   return order.length;
