@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field, StrictBool, field_validator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, parse_uuid
 from app.database import get_db
 from app.models.calculation import Calculation
 from app.models.card import Card
@@ -29,7 +29,7 @@ from app.services.calculation_engine import (
 from app.services.calculation_fill import fill_cards_of_type
 from app.services.calculation_lint import lint_formula
 from app.services.card_costs import COST_ITEM_TYPES, DERIVED_KEY
-from app.services.card_read_scope import CardReadScope
+from app.services.card_read_scope import CardReadScope, require_card_readable
 from app.services.permission_service import PermissionService
 from app.services.ppm_timeline import reject_mapped_calculation_target
 
@@ -72,13 +72,17 @@ async def target_labels(db: AsyncSession, type_key: str, field_key: str | None) 
 # ── Schemas ───────────────────────────────────────────────────────────
 
 
+_INT32_MIN = -(2**31)
+_INT32_MAX = 2**31 - 1
+
+
 class CalculationCreate(BaseModel):
     name: str = Field(..., max_length=300)
     description: str | None = None
     target_type_key: str = Field(..., max_length=100)
     target_field_key: str = Field(..., max_length=200)
     formula: str = Field(..., max_length=MAX_FORMULA_LENGTH)
-    execution_order: int = 0
+    execution_order: int = Field(0, ge=_INT32_MIN, le=_INT32_MAX)
     blanks_as_zero: bool = False
     only_when_empty: StrictBool = False
 
@@ -89,7 +93,7 @@ class CalculationUpdate(BaseModel):
     target_type_key: str | None = Field(None, max_length=100)
     target_field_key: str | None = Field(None, max_length=200)
     formula: str | None = Field(None, max_length=MAX_FORMULA_LENGTH)
-    execution_order: int | None = None
+    execution_order: int | None = Field(None, ge=_INT32_MIN, le=_INT32_MAX)
     blanks_as_zero: bool | None = None
     only_when_empty: StrictBool | None = None
 
@@ -169,7 +173,7 @@ class ValidateRequest(BaseModel):
 
 
 class TestRequest(BaseModel):
-    card_id: str
+    card_id: uuid.UUID
 
 
 # ── Helpers ───────────────────────────────────────────────────────────
@@ -194,6 +198,15 @@ def _to_response(calc: Calculation) -> CalculationResponse:
         created_at=calc.created_at.isoformat() if calc.created_at else None,
         updated_at=calc.updated_at.isoformat() if calc.updated_at else None,
     )
+
+
+async def _get_calculation(db: AsyncSession, calc_id: str) -> Calculation:
+    calc_uuid = parse_uuid(calc_id, detail="Calculation not found")
+    result = await db.execute(select(Calculation).where(Calculation.id == calc_uuid))
+    calc = result.scalar_one_or_none()
+    if not calc:
+        raise HTTPException(404, "Calculation not found")
+    return calc
 
 
 # ── CRUD Endpoints ────────────────────────────────────────────────────
@@ -248,10 +261,7 @@ async def get_calculation(
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    result = await db.execute(select(Calculation).where(Calculation.id == uuid.UUID(calc_id)))
-    calc = result.scalar_one_or_none()
-    if not calc:
-        raise HTTPException(404, "Calculation not found")
+    calc = await _get_calculation(db, calc_id)
     return _to_response(calc)
 
 
@@ -318,10 +328,7 @@ async def update_calculation(
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    result = await db.execute(select(Calculation).where(Calculation.id == uuid.UUID(calc_id)))
-    calc = result.scalar_one_or_none()
-    if not calc:
-        raise HTTPException(404, "Calculation not found")
+    calc = await _get_calculation(db, calc_id)
 
     updates = body.model_dump(exclude_unset=True)
     target_type = updates.get("target_type_key", calc.target_type_key)
@@ -399,10 +406,7 @@ async def delete_calculation(
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    result = await db.execute(select(Calculation).where(Calculation.id == uuid.UUID(calc_id)))
-    calc = result.scalar_one_or_none()
-    if not calc:
-        raise HTTPException(404, "Calculation not found")
+    calc = await _get_calculation(db, calc_id)
     await audit_log.record(
         db,
         action="admin.calculation.deleted",
@@ -428,10 +432,7 @@ async def activate_calculation(
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    result = await db.execute(select(Calculation).where(Calculation.id == uuid.UUID(calc_id)))
-    calc = result.scalar_one_or_none()
-    if not calc:
-        raise HTTPException(404, "Calculation not found")
+    calc = await _get_calculation(db, calc_id)
     _reject_derived_target(calc.target_type_key, calc.target_field_key)
 
     # Check for cycles before activating
@@ -462,10 +463,7 @@ async def deactivate_calculation(
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    result = await db.execute(select(Calculation).where(Calculation.id == uuid.UUID(calc_id)))
-    calc = result.scalar_one_or_none()
-    if not calc:
-        raise HTTPException(404, "Calculation not found")
+    calc = await _get_calculation(db, calc_id)
     calc.is_active = False
     await audit_log.record(
         db,
@@ -488,12 +486,10 @@ async def test_calculation(
 ):
     """Test a calculation with a specific card (dry run, no save)."""
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    calc_result = await db.execute(select(Calculation).where(Calculation.id == uuid.UUID(calc_id)))
-    calc = calc_result.scalar_one_or_none()
-    if not calc:
-        raise HTTPException(404, "Calculation not found")
+    calc = await _get_calculation(db, calc_id)
 
-    card_result = await db.execute(select(Card).where(Card.id == uuid.UUID(body.card_id)))
+    await require_card_readable(db, user, body.card_id, mode="module")
+    card_result = await db.execute(select(Card).where(Card.id == body.card_id))
     card = card_result.scalar_one_or_none()
     if not card:
         raise HTTPException(404, "Card not found")
@@ -554,8 +550,9 @@ async def recalculate_type(
     await PermissionService.require_permission(db, user, "admin.metamodel")
     tally = RunTally()
     scope = await CardReadScope.load(db, user)
+    await tally.keep_errors_unless_seen(db, type_key, scope)
     filled = await fill_cards_of_type(db, type_key, actor_id=user.id, tally=tally, scope=scope)
-    report = await run_calculations_for_type(db, type_key, tally=tally)
+    report = await run_calculations_for_type(db, type_key, tally=tally, scope=scope)
     report["cards_filled"] = filled
     # The engine commits its own run; the audit row is a second, small commit.
     await audit_log.record(
