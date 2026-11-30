@@ -21,6 +21,7 @@ from simpleeval import (
     EvalWithCompoundTypes,
     InvalidExpression,
     NameNotDefined,
+    NumberTooHigh,
 )
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -46,6 +47,7 @@ from app.services.calculation_ppm import (
     needs_ppm,
 )
 from app.services.card_costs import COST_ITEM_TYPES, DERIVED_KEY
+from app.services.card_read_scope import CardReadScope
 from app.services.derived_writes import derived_maintenance
 from app.services.fiscal_year import current_fiscal_year
 from app.services.hierarchy import compute_hierarchy_level
@@ -550,6 +552,20 @@ class _DecimalIfEval(_LazyIfEval):
         return super()._eval_constant(node)
 
 
+_MAX_RESULT_BITS = 1024
+
+
+def _holds_oversized_int(value: Any) -> bool:
+    """An int past float range cannot be stored or serialised (4300-digit str limit)."""
+    if isinstance(value, int) and not isinstance(value, bool):
+        return value.bit_length() > _MAX_RESULT_BITS
+    if isinstance(value, (list, tuple)):
+        return any(_holds_oversized_int(item) for item in value)
+    if isinstance(value, dict):
+        return any(_holds_oversized_int(item) for item in value.values())
+    return False
+
+
 def _evaluate_formula(
     formula: str,
     context: dict[str, Any],
@@ -610,6 +626,8 @@ def _evaluate_formula(
         if var_name:
             evaluator.names[var_name] = result
 
+    if _holds_oversized_int(result):
+        raise NumberTooHigh("Result is too large to store")
     return result
 
 
@@ -1000,15 +1018,19 @@ async def run_calculations_for_type(
     target_type_key: str,
     *,
     tally: RunTally | None = None,
+    scope: CardReadScope | None = None,
 ) -> dict:
     """Bulk recalculate all cards of a given type.
+
+    With a ``scope`` the run touches, counts and names only cards the caller may read.
 
     The report is grouped (see ``RunTally``). Pass the ``tally`` of a fill pass
     run beforehand to merge its fill-rule results into the same report.
     """
-    cards_result = await db.execute(
-        select(Card).where(Card.type == target_type_key, Card.status == "ACTIVE")
-    )
+    query = select(Card).where(Card.type == target_type_key, Card.status == "ACTIVE")
+    if scope is not None:
+        query = query.where(*scope.where(Card, mode="module"))
+    cards_result = await db.execute(query)
     # Deepest first, so a roll-up formula that reads its children's values
     # (`SUM(PLUCK(children, "attributes.x"))` on every level) settles in one
     # run: each parent is computed after every card below it. The sort is

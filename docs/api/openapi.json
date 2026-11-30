@@ -3649,6 +3649,8 @@
           },
           "execution_order": {
             "default": 0,
+            "maximum": 2147483647.0,
+            "minimum": -2147483648.0,
             "title": "Execution Order",
             "type": "integer"
           },
@@ -3840,6 +3842,8 @@
           "execution_order": {
             "anyOf": [
               {
+                "maximum": 2147483647.0,
+                "minimum": -2147483648.0,
                 "type": "integer"
               },
               {
@@ -23828,6 +23832,7 @@
       "TestRequest": {
         "properties": {
           "card_id": {
+            "format": "uuid",
             "title": "Card Id",
             "type": "string"
           }

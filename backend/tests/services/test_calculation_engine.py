@@ -10,6 +10,7 @@ import math
 from decimal import Decimal
 
 import pytest
+from simpleeval import NumberTooHigh
 
 from app.services.calculation_engine import (
     _ABS,
@@ -514,3 +515,44 @@ class TestLN:
         assert _evaluate_formula("ROUND(LN(data.x), 2)", ctx) == pytest.approx(3.0)
         # A zero field propagates None instead of crashing the formula.
         assert _evaluate_formula("ROUND(LN(data.zero), 2)", ctx) is None
+
+
+# ---------------------------------------------------------------------------
+# Results beyond float range
+# ---------------------------------------------------------------------------
+
+
+class TestResultTooLarge:
+    """A huge int cannot be stored or serialised (Python's 4300-digit int-to-str limit)."""
+
+    @pytest.mark.parametrize(
+        "formula",
+        [
+            "10 ** 5000",
+            "[1, 10 ** 5000]",
+            "(1, 10 ** 5000)",
+            '{"a": 10 ** 5000}',
+            "[[1, [10 ** 5000]]]",
+        ],
+    )
+    def test_a_huge_int_result_is_refused(self, formula):
+        with pytest.raises(NumberTooHigh, match="Result is too large to store"):
+            _evaluate_formula(formula, {})
+
+    def test_a_huge_intermediate_variable_is_fine_when_the_result_is_small(self):
+        assert _evaluate_formula("big = 10 ** 5000\n1", {}) == 1
+
+    def test_a_large_but_storable_int_is_accepted(self):
+        assert _evaluate_formula("10 ** 300", {}) == 10**300
+
+    def test_bool_is_accepted(self):
+        assert _evaluate_formula("1 == 1", {}) is True
+
+    def test_the_boundary_is_float_range(self):
+        # 2**1024 - 1 is the largest int that still converts to float (1024 bits).
+        assert _evaluate_formula("2 ** 1024 - 1", {}) == 2**1024 - 1
+        assert _evaluate_formula("-(2 ** 1024 - 1)", {}) == -(2**1024 - 1)
+        with pytest.raises(NumberTooHigh):
+            _evaluate_formula("2 ** 1024", {})
+        with pytest.raises(NumberTooHigh):
+            _evaluate_formula("-(2 ** 1024)", {})
