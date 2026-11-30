@@ -412,17 +412,25 @@ async def test_nightly_counts_cards_whose_fill_rule_raised_a_formula_error(
 
 
 async def test_nightly_settles_last_error_on_the_dominant_failure_not_the_last_card(
-    db, env, patched_async_session
+    db, env, patched_async_session, monkeypatch
 ):
     calc = (await db.execute(select(Calculation))).scalar_one()
     calc.formula = "1 / data.div"
-    for name, div in (("A", 0), ("B", 0), ("C", 0), ("D", 1)):
+    cards = [
         await create_card(db, card_type="Initiative", name=name, attributes={"div": div})
+        for name, div in (("A", 0), ("B", 0), ("C", "x"), ("D", 1))
+    ]
     await db.commit()
+    ids = [c.id for c in cards]
+
+    async def ordered(_db, _type_key, _keys):
+        return ids
+
+    monkeypatch.setattr(fill, "candidate_card_ids", ordered)
     result = await fill.run_nightly_fill()
     assert (result["changed"], result["rule_errors"]) == (1, 3)
     await db.refresh(calc)
-    assert calc.last_error
+    assert calc.last_error == "Division by zero"
 
 
 async def test_a_failing_settle_is_logged_and_does_not_raise_out_of_the_nightly(
