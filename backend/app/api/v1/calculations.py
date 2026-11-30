@@ -200,6 +200,15 @@ def _to_response(calc: Calculation) -> CalculationResponse:
     )
 
 
+async def _get_calculation(db: AsyncSession, calc_id: str) -> Calculation:
+    calc_uuid = parse_uuid(calc_id, detail="Calculation not found")
+    result = await db.execute(select(Calculation).where(Calculation.id == calc_uuid))
+    calc = result.scalar_one_or_none()
+    if not calc:
+        raise HTTPException(404, "Calculation not found")
+    return calc
+
+
 # ── CRUD Endpoints ────────────────────────────────────────────────────
 
 
@@ -252,14 +261,7 @@ async def get_calculation(
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    result = await db.execute(
-        select(Calculation).where(
-            Calculation.id == parse_uuid(calc_id, detail="Calculation not found")
-        )
-    )
-    calc = result.scalar_one_or_none()
-    if not calc:
-        raise HTTPException(404, "Calculation not found")
+    calc = await _get_calculation(db, calc_id)
     return _to_response(calc)
 
 
@@ -326,14 +328,7 @@ async def update_calculation(
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    result = await db.execute(
-        select(Calculation).where(
-            Calculation.id == parse_uuid(calc_id, detail="Calculation not found")
-        )
-    )
-    calc = result.scalar_one_or_none()
-    if not calc:
-        raise HTTPException(404, "Calculation not found")
+    calc = await _get_calculation(db, calc_id)
 
     updates = body.model_dump(exclude_unset=True)
     target_type = updates.get("target_type_key", calc.target_type_key)
@@ -411,14 +406,7 @@ async def delete_calculation(
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    result = await db.execute(
-        select(Calculation).where(
-            Calculation.id == parse_uuid(calc_id, detail="Calculation not found")
-        )
-    )
-    calc = result.scalar_one_or_none()
-    if not calc:
-        raise HTTPException(404, "Calculation not found")
+    calc = await _get_calculation(db, calc_id)
     await audit_log.record(
         db,
         action="admin.calculation.deleted",
@@ -444,14 +432,7 @@ async def activate_calculation(
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    result = await db.execute(
-        select(Calculation).where(
-            Calculation.id == parse_uuid(calc_id, detail="Calculation not found")
-        )
-    )
-    calc = result.scalar_one_or_none()
-    if not calc:
-        raise HTTPException(404, "Calculation not found")
+    calc = await _get_calculation(db, calc_id)
     _reject_derived_target(calc.target_type_key, calc.target_field_key)
 
     # Check for cycles before activating
@@ -482,14 +463,7 @@ async def deactivate_calculation(
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    result = await db.execute(
-        select(Calculation).where(
-            Calculation.id == parse_uuid(calc_id, detail="Calculation not found")
-        )
-    )
-    calc = result.scalar_one_or_none()
-    if not calc:
-        raise HTTPException(404, "Calculation not found")
+    calc = await _get_calculation(db, calc_id)
     calc.is_active = False
     await audit_log.record(
         db,
@@ -512,14 +486,7 @@ async def test_calculation(
 ):
     """Test a calculation with a specific card (dry run, no save)."""
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    calc_result = await db.execute(
-        select(Calculation).where(
-            Calculation.id == parse_uuid(calc_id, detail="Calculation not found")
-        )
-    )
-    calc = calc_result.scalar_one_or_none()
-    if not calc:
-        raise HTTPException(404, "Calculation not found")
+    calc = await _get_calculation(db, calc_id)
 
     await require_card_readable(db, user, body.card_id, mode="module")
     card_result = await db.execute(select(Card).where(Card.id == body.card_id))

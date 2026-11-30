@@ -557,7 +557,7 @@ _MAX_RESULT_BITS = 1024
 
 def _holds_oversized_int(value: Any) -> bool:
     """An int past float range cannot be stored or serialised (4300-digit str limit)."""
-    if isinstance(value, int) and not isinstance(value, bool):
+    if isinstance(value, int):
         return value.bit_length() > _MAX_RESULT_BITS
     if isinstance(value, (list, tuple)):
         return any(_holds_oversized_int(item) for item in value)
