@@ -62,11 +62,11 @@ async def _owner_calculations(db) -> list[Calculation]:
     )
 
 
-async def test_seed_creates_the_active_calculation_once(db):
+async def test_seed_creates_the_inactive_calculation_once(db):
     await seed_metamodel(db)
     await seed_metamodel(db)
     (calc,) = await _owner_calculations(db)
-    assert calc.is_active is True
+    assert calc.is_active is False
     assert calc.formula == APPLICATION_OWNER_FORMULA
 
 

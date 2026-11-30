@@ -23,7 +23,9 @@ def application_owner_calculation() -> Calculation:
         target_type_key="Application",
         target_field_key="applicationOwner",
         formula=APPLICATION_OWNER_FORMULA,
-        is_active=True,
+        # The engine reads relations without CardReadScope: active, it would copy a hidden
+        # Organization's name onto a readable Application. An admin turns it on on purpose.
+        is_active=False,
     )
 
 

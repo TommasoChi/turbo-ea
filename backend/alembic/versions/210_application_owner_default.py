@@ -3,8 +3,9 @@
 Fresh installs get both from the seed. This adds them to an install that already has an
 Application type: the ``applicationOwner`` text field in "Application Information" (kept
 untouched where it already exists anywhere in the schema) and the calculation that derives it
-from the owning Organization, unless some calculation already targets that field. The seed's
-one-shot marker is set so that an admin who deletes the calculation does not get it back.
+from the owning Organization, created inactive, only when the field was added here and no
+calculation already targets it. The seed's one-shot marker is set so that an admin who deletes
+the calculation does not get it back.
 
 Revision ID: 210
 Revises: 209
@@ -81,13 +82,14 @@ def upgrade() -> None:
         ),
         {"f": FIELD_KEY},
     ).fetchone()
-    if exists is None:
+    # A field that was already there may hold typed values a calculation would overwrite.
+    if new_schema is not None and exists is None:
         conn.execute(
             sa.text(
                 "INSERT INTO calculations (id, name, description, target_type_key, "
                 "target_field_key, formula, is_active, blanks_as_zero, only_when_empty, "
                 "execution_order) VALUES (:id, 'Application Owner', :d, 'Application', :f, "
-                ":formula, true, false, false, 0)"
+                ":formula, false, false, false, 0)"
             ),
             {
                 "id": uuid.uuid4(),

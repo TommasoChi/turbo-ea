@@ -86,6 +86,7 @@ async def test_an_existing_field_is_kept_as_it_is(db):
     await _upgrade(db)
     await db.refresh(app)
     assert app.fields_schema == [section]
+    assert await _calcs(db) == []
 
 
 async def test_a_field_in_another_section_is_not_duplicated(db):
@@ -111,7 +112,7 @@ async def test_a_missing_section_gets_the_field_in_a_new_one(db):
     assert app.fields_schema[1]["fields"][0]["key"] == "applicationOwner"
 
 
-async def test_the_calculation_is_created_active_and_the_marker_set(db):
+async def test_the_calculation_is_created_inactive_and_the_marker_set(db):
     await create_card_type(db, key="Application", fields_schema=[])
     db.add(AppSettings(id="default", general_settings={"x": 1}))
     await db.flush()
@@ -120,7 +121,7 @@ async def test_the_calculation_is_created_active_and_the_marker_set(db):
     (calc,) = await _calcs(db)
     assert (calc.target_type_key, calc.is_active, calc.formula) == (
         "Application",
-        True,
+        False,
         APPLICATION_OWNER_FORMULA,
     )
     assert await demo_seed_completed(db, APPLICATION_OWNER_MARKER)
