@@ -7,7 +7,7 @@ La fonctionnalité **Calculs** (**Admin > Métamodèle > onglet Calculs**) vous 
 1. Un administrateur définit une formule ciblant un type de fiche et un champ spécifiques
 2. Lorsqu'une fiche de ce type est créée ou mise à jour, la formule s'exécute automatiquement
 3. Le résultat est écrit dans le champ cible
-4. Le champ cible est marqué en **lecture seule** sur la page de détail de la fiche (les utilisateurs voient un badge « calculé »)
+4. Le champ cible est marqué en **lecture seule** sur la page de détail de la fiche (les utilisateurs voient un badge « calculé »), sauf si le calcul est une règle [*Remplir uniquement si vide*](#fill-only-when-empty)
 
 ## Création d'un calcul
 
@@ -23,6 +23,7 @@ Cliquez sur **+ Nouveau calcul** et configurez :
 | **Formule** | L'expression à évaluer (voir la syntaxe ci-dessous) |
 | **Ordre d'exécution** | Ordre d'exécution lorsque plusieurs calculs existent pour le même type (le plus petit s'exécute en premier) |
 | **Actif** | Activer ou désactiver le calcul |
+| **Remplir uniquement si vide** | N'écrire le résultat que tant que le champ cible est vide, et ne jamais le modifier ensuite. Voir [Remplir uniquement si vide](#fill-only-when-empty) |
 
 ## Syntaxe des formules
 
@@ -234,6 +235,8 @@ un autre montant — un champ par montant.
 | `PLUCK(tableau, chemin)` | Extraire un chemin de clé de chaque élément | `PLUCK(relations.relAppToITC, "attributes.costTotalAnnual")` |
 | `FILTER(tableau, chemin, valeur)` | Conserver les éléments dont le chemin de clé vaut une valeur donnée | `FILTER(relations.relOrgToApp, "attributes.hostingType", "onPremise")` |
 | `MAP_SCORE(valeur, correspondance)` | Associer des valeurs catégorielles à des scores | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
+| `TODAY()` | La date du jour en UTC, sous forme de chaîne ISO `AAAA-MM-JJ`. Se compare correctement aux champs de date | `data.actualStart > TODAY()` |
+| `YEAR(valeur)` | L'année d'une date (une chaîne de date ISO ou une date/date-heure) sous forme de nombre. Ne renvoie rien (`None`) pour une valeur vide ou invalide | `YEAR(data.startDate)` |
 
 Les fonctions Python sûres `len`, `str`, `int`, `float`, `bool`, `abs`, `round`, `min`,
 `max` et `sum` sont également disponibles, tout comme les opérateurs et comparaisons usuels.
@@ -299,6 +302,35 @@ C'est aussi l'exemple opérationnel référencé par le [Guide du débutant EA](
 IF(data.businessCriticality == "missionCritical", data.riskScore * 2, data.riskScore)
 ```
 
+## Remplir uniquement si vide { #fill-only-when-empty }
+
+Cochez **Remplir uniquement si vide**, à côté de *Traiter les nombres vides comme zéro*, pour transformer un calcul en **règle de remplissage**. Une règle de remplissage n'écrit son résultat que tant que le champ cible n'a pas de valeur : le champ est absent, c'est un texte vide ou une liste vide. Une fois que le champ contient une valeur, la règle ne la modifie plus jamais, même si la formule donnerait désormais une autre réponse. Utilisez-la pour les valeurs qui doivent être fixées une fois puis laissées aux personnes, comme une priorité par défaut, ou un statut dérivé d'une date.
+
+La liste affiche un petit chip **Remplit les vides** sur chaque règle de remplissage.
+
+* **Le champ reste modifiable.** Un champ visé uniquement par des règles de remplissage n'est pas verrouillé et ne porte pas de badge « calculé » sur la page de la fiche : on peut le renseigner ou le modifier à la main. Si un calcul ordinaire vise aussi le même champ, le champ reste verrouillé, car ce calcul en est le propriétaire.
+* **Quand elle s'exécute.** Une règle de remplissage s'exécute :
+    * lorsqu'une fiche de son type est **créée**, une à une ou en masse (par exemple les lignes ajoutées par un import Excel), et lorsqu'une fiche est **sauvegardée**, y compris les sauvegardes faites par les enquêtes, les extensions et les imports de catalogue ;
+    * lorsqu'un administrateur appuie sur **Exécuter** pour le calcul. Le rapport d'exécution indique combien de fiches ont été remplies ;
+    * chaque nuit à **00:15 UTC**, pour chaque règle de remplissage active, sur les fiches dont le champ cible est encore vide.
+* **Quand elle ne s'exécute pas.** Les modifications de relations, le PPM, TurboLens et les écritures de modification en masse n'exécutent pas les règles de remplissage, pas plus qu'un import d'espace de travail, afin qu'un espace importé reste fidèle à sa source. La passe nocturne rattrape ces fiches.
+* **Les résultats vides ou invalides sont ignorés.** Si la formule donne un résultat vide, rien n'est écrit. Pour un champ à choix unique ou multiple, un résultat qui n'est pas une option de ce champ n'est pas écrit non plus. Aucun de ces cas n'est une erreur, donc le calcul ne passe pas au rouge.
+* **Les approbations et les notifications ne sont pas touchées.** Un remplissage ne fait jamais passer une fiche approuvée à *Broken* et ne notifie jamais les parties prenantes.
+* **Historique.** Chaque remplissage apparaît dans l'onglet **Historique** de la fiche. Les remplissages d'une même passe nocturne forment un seul lot de mutations, qui peut être annulé.
+* **Tester.** Sur une règle de remplissage enregistrée, **Tester** indique si elle écrirait : la valeur qu'elle écrirait, ou la raison pour laquelle elle n'écrirait pas : le champ est déjà renseigné, le résultat n'est pas une option valide, le résultat est vide ou la formule comporte une erreur. Tester n'écrit rien.
+
+Par exemple, sur un type Initiative dont la date de début et le début réel sont des champs de date, ces deux règles de remplissage donnent un statut et un exercice une seule fois, pour les fiches qui n'ont ni l'un ni l'autre :
+
+```
+# Target: status
+IF(data.actualStart is None, "notYetStarted", IF(data.actualStart > TODAY(), "notYetStarted", "onTrack"))
+
+# Target: fiscalYear
+IF(YEAR(data.startDate) is None, None, CONCAT("fy", YEAR(data.startDate) % 100))
+```
+
+Une date de début dont l'année n'a pas d'option correspondante, par exemple 2005 qui donne `fy5`, n'est pas écrite, et le champ reste vide.
+
 ## Valider et tester
 
 L'éditeur de formules propose deux vérifications distinctes, au comportement différent :
@@ -343,6 +375,7 @@ Les calculs d'une fiche sont réévalués lorsque :
 * la fiche change de parent, ce qui recalcule tout son sous-arbre ;
 * vous exécutez le calcul manuellement depuis la liste, ce qui l'évalue pour toutes les
   fiches du type cible et sauvegarde les résultats ;
+* chaque nuit à 00:15 UTC, pour chaque [règle de remplissage](#fill-only-when-empty) active, sur les fiches de son type dont le champ cible est encore vide ;
 * une ligne de budget, une ligne de coût, un lot de travaux, une tâche, un risque ou un
   rapport de statut PML de la fiche change, pour une Initiative.
 * la modification ci-dessus porte sur une Initiative située plus bas dans la hiérarchie :
@@ -358,6 +391,8 @@ changez un coût sur un composant IT, une application qui l'agrège ne bougera p
 cette application n'est pas sauvegardée, qu'une de ses relations ne change pas, ou que le
 calcul n'est pas exécuté pour le type. Pour les agrégats portant sur des données maintenues
 par d'autres, exécutez le calcul périodiquement ou après un import en masse.
+
+Une formule qui utilise `TODAY()` suit la même règle : elle se rafraîchit à l'enregistrement de la fiche ou à l'exécution du calcul, et non chaque nuit. La passe nocturne ne touche que les cibles vides des règles de remplissage, de sorte qu'un calcul ordinaire qui dépend de la date reste tel quel jusqu'à l'un de ces événements.
 
 !!! note "Remarque"
     Il en va de même pour les valeurs dérivées de `parent` et de `hierarchy_level` : elles

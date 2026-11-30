@@ -7,7 +7,7 @@ La función de **Cálculos** (**Administrador > Metamodelo > pestaña Cálculos*
 1. Un administrador define una fórmula dirigida a un tipo de ficha y campo específicos
 2. Cuando se crea o actualiza cualquier ficha de ese tipo, la fórmula se ejecuta automáticamente
 3. El resultado se escribe en el campo objetivo
-4. El campo objetivo se marca como **solo lectura** en la página de detalle de la ficha (los usuarios ven una insignia «calculado»)
+4. El campo objetivo se marca como **solo lectura** en la página de detalle de la ficha (los usuarios ven una insignia «calculado»), salvo que el cálculo sea una regla [*Rellenar solo si está vacío*](#fill-only-when-empty)
 
 ## Creación de un Cálculo
 
@@ -23,6 +23,7 @@ Haga clic en **+ Nuevo Cálculo** y configure:
 | **Fórmula** | La expresión a evaluar (consulte la sintaxis a continuación) |
 | **Orden de Ejecución** | Orden de ejecución cuando existen múltiples cálculos para el mismo tipo (el menor se ejecuta primero) |
 | **Activo** | Habilitar o deshabilitar el cálculo |
+| **Rellenar solo si está vacío** | Escribe el resultado solo mientras el campo objetivo esté vacío, y nunca lo modifica después. Véase [Rellenar solo si está vacío](#fill-only-when-empty) |
 
 ## Sintaxis de Fórmulas
 
@@ -196,6 +197,8 @@ La misma fórmula sirve para todos los niveles: un proyecto suma su propio presu
 | `PLUCK(matriz, ruta)` | Extraer una ruta de clave de cada elemento | `PLUCK(relations.relAppToITC, "attributes.costTotalAnnual")` |
 | `FILTER(matriz, ruta, valor)` | Conservar los elementos cuya ruta de clave sea igual a un valor | `FILTER(relations.relOrgToApp, "attributes.hostingType", "onPremise")` |
 | `MAP_SCORE(valor, mapeo)` | Mapear valores categóricos a puntuaciones | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
+| `TODAY()` | La fecha de hoy en UTC, como cadena ISO `AAAA-MM-DD`. Se compara correctamente con los campos de fecha | `data.actualStart > TODAY()` |
+| `YEAR(valor)` | El año de una fecha (una cadena de fecha ISO o una fecha y hora) como número. No devuelve nada (`None`) para un valor vacío o no válido | `YEAR(data.startDate)` |
 
 También están disponibles las funciones integradas seguras de Python `len`, `str`, `int`,
 `float`, `bool`, `abs`, `round`, `min`, `max` y `sum`, junto con los operadores y
@@ -262,6 +265,35 @@ Este es también el ejemplo de trabajo referenciado por la [Guía para principia
 IF(data.businessCriticality == "missionCritical", data.riskScore * 2, data.riskScore)
 ```
 
+## Rellenar solo si está vacío { #fill-only-when-empty }
+
+Marque **Rellenar solo si está vacío**, junto a *Tratar los números vacíos como cero*, para convertir un cálculo en una **regla de relleno**. Una regla de relleno escribe su resultado solo mientras el campo objetivo no tenga valor: el campo no existe, es texto vacío o es una lista vacía. Una vez que el campo tiene un valor, la regla nunca lo vuelve a cambiar, aunque la fórmula diera ahora otro resultado. Úsela para valores que deben fijarse una vez y dejarse después a las personas, como una prioridad por defecto, o un estado derivado de una fecha.
+
+La lista muestra una pequeña insignia **Rellena vacíos** en cada regla de relleno.
+
+* **El campo sigue siendo editable.** Un campo al que apuntan solo reglas de relleno no queda bloqueado y no lleva la insignia «calculado» en la página de la ficha, de modo que las personas pueden establecerlo o cambiarlo a mano. Si un cálculo ordinario también apunta al mismo campo, el campo sigue bloqueado, porque ese cálculo lo gestiona.
+* **Cuándo se ejecuta.** Una regla de relleno se ejecuta:
+    * cuando se **crea** una ficha de su tipo, una a una o en masa (por ejemplo, las filas que añade una importación de Excel), y cuando una ficha se **guarda**, incluidos los guardados hechos mediante encuestas, extensiones e importaciones de catálogo;
+    * cuando usted pulsa **Ejecutar** en el cálculo. El informe de ejecución indica cuántas fichas se rellenaron;
+    * cada noche a las **00:15 UTC**, para cada regla de relleno activa, en las fichas cuyo campo objetivo siga vacío.
+* **Cuándo no se ejecuta.** Los cambios de relaciones, PPM, TurboLens y las escrituras de edición masiva no ejecutan las reglas de relleno, y tampoco una importación de espacio de trabajo, para que un espacio importado siga siendo fiel a su origen. La pasada nocturna pone al día esas fichas.
+* **Los resultados vacíos o no válidos se omiten.** Si la fórmula da un resultado vacío, no se escribe nada. En un campo de selección única o múltiple, un resultado que no es una opción de ese campo tampoco se escribe. Ninguno de los dos casos es un error, así que el cálculo no se pone en rojo.
+* **Las aprobaciones y las notificaciones no se ven afectadas.** Un relleno nunca pasa una ficha aprobada a *Roto* ni notifica a las partes interesadas.
+* **Historial.** Cada relleno aparece en el historial de la ficha. Los rellenos de una misma pasada nocturna forman un único lote de mutación, que puede revertirse.
+* **Probar.** En una regla de relleno guardada, **Probar** indica si escribiría: el valor que escribiría, o el motivo por el que no lo haría: el campo ya tiene valor, el resultado no es una opción válida, el resultado está vacío o la fórmula tiene un error. Probar no escribe nada.
+
+Por ejemplo, en un tipo Iniciativa cuyos campos Fecha de inicio e Inicio real son campos de fecha, estas dos reglas de relleno asignan un estado y un ejercicio una sola vez, a las fichas que no tienen ninguno de los dos:
+
+```
+# Target: status
+IF(data.actualStart is None, "notYetStarted", IF(data.actualStart > TODAY(), "notYetStarted", "onTrack"))
+
+# Target: fiscalYear
+IF(YEAR(data.startDate) is None, None, CONCAT("fy", YEAR(data.startDate) % 100))
+```
+
+Una fecha de inicio cuyo año no tiene una opción correspondiente, por ejemplo 2005 que da `fy5`, no se escribe, y el campo queda vacío.
+
 ## Validar y probar
 
 El editor de fórmulas ofrece dos comprobaciones distintas, y se comportan de forma diferente:
@@ -306,6 +338,7 @@ Los cálculos de una ficha se reevalúan cuando:
 * la ficha se reasigna a otro padre, lo que recalcula todo su subárbol;
 * usted ejecuta el cálculo manualmente desde la lista, lo que lo evalúa para todas las fichas
   del tipo objetivo y guarda los resultados;
+* cada noche a las 00:15 UTC, para cada [regla de relleno](#fill-only-when-empty) activa, en las fichas de su tipo cuyo campo objetivo siga vacío;
 * cambia una línea de presupuesto, una línea de costo, un paquete de trabajo, una tarea, un
   riesgo o un informe de estado de PML en la ficha, para una Iniciativa.
 * el cambio anterior se produce en una Iniciativa situada más abajo en la jerarquía: todas
@@ -321,6 +354,8 @@ costo en un componente de TI, la aplicación que lo agrega no se moverá hasta q
 aplicación se guarde, cambie alguna de sus relaciones o ejecute el cálculo para el tipo. Para
 agregaciones sobre datos que mantienen otras personas, ejecute el cálculo periódicamente o
 después de una importación masiva.
+
+Una fórmula que usa `TODAY()` sigue la misma regla: se actualiza cuando se guarda la ficha o se ejecuta el cálculo, no cada noche. La pasada nocturna solo toca los objetivos vacíos de las reglas de relleno, así que un cálculo ordinario que depende de la fecha se mantiene como estaba hasta que ocurra uno de esos eventos.
 
 !!! note "Nota"
     Lo mismo se aplica a los valores derivados de `parent` y `hierarchy_level`: se actualizan

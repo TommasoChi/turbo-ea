@@ -7,7 +7,7 @@ O recurso de **Cálculos** (**Admin > Metamodelo > aba Cálculos**) permite defi
 1. Um administrador define uma fórmula direcionada a um tipo de card e campo específicos
 2. Quando qualquer card desse tipo é criado ou atualizado, a fórmula é executada automaticamente
 3. O resultado é gravado no campo alvo
-4. O campo alvo é marcado como **somente leitura** na página de detalhe do card (usuários veem um badge "calculado")
+4. O campo alvo é marcado como **somente leitura** na página de detalhe do card (usuários veem um badge "calculado"), a menos que o cálculo seja uma regra [*Preencher apenas se vazio*](#fill-only-when-empty)
 
 ## Criando um Cálculo
 
@@ -23,6 +23,7 @@ Clique em **+ Novo Cálculo** e configure:
 | **Fórmula** | A expressão a ser avaliada (veja a sintaxe abaixo) |
 | **Ordem de Execução** | Ordem de execução quando múltiplos cálculos existem para o mesmo tipo (menor executa primeiro) |
 | **Ativo** | Habilitar ou desabilitar o cálculo |
+| **Preencher apenas se vazio** | Grava o resultado apenas enquanto o campo alvo estiver vazio, e nunca o altera depois. Veja [Preencher apenas se vazio](#fill-only-when-empty) |
 
 ## Sintaxe de Fórmulas
 
@@ -195,6 +196,8 @@ A mesma fórmula serve para todos os níveis: um projeto soma o próprio orçame
 | `PLUCK(array, caminho)` | Extrair um caminho de chave de cada item | `PLUCK(relations.relAppToITC, "attributes.costTotalAnnual")` |
 | `FILTER(array, caminho, value)` | Manter os itens cujo caminho de chave é igual a um valor | `FILTER(relations.relOrgToApp, "attributes.hostingType", "onPremise")` |
 | `MAP_SCORE(value, mapping)` | Mapear valores categóricos para pontuações | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
+| `TODAY()` | A data de hoje em UTC, como texto ISO `AAAA-MM-DD`. Compara-se corretamente com campos de data | `data.actualStart > TODAY()` |
+| `YEAR(valor)` | O ano de uma data (um texto de data ISO ou uma data/data e hora) como número. Não devolve nada (`None`) para um valor vazio ou inválido | `YEAR(data.startDate)` |
 
 As funções embutidas seguras do Python `len`, `str`, `int`, `float`, `bool`, `abs`, `round`,
 `min`, `max` e `sum` também estão disponíveis, assim como os operadores e comparações usuais.
@@ -260,6 +263,35 @@ Este é também o exemplo prático referenciado pelo [Guia do Iniciante em EA](.
 IF(data.businessCriticality == "missionCritical", data.riskScore * 2, data.riskScore)
 ```
 
+## Preencher apenas se vazio { #fill-only-when-empty }
+
+Marque **Preencher apenas se vazio**, ao lado de *Tratar números vazios como zero*, para transformar um cálculo numa **regra de preenchimento**. Uma regra de preenchimento grava o seu resultado apenas enquanto o campo alvo não tiver valor: o campo está ausente, é texto vazio ou é uma lista vazia. Depois de o campo ter um valor, a regra nunca mais o altera, mesmo que a fórmula desse agora outro resultado. Use-a para valores que devem ser definidos uma vez e depois deixados às pessoas, como uma prioridade predefinida, ou um estado derivado de uma data.
+
+A lista mostra um pequeno chip **Preenche vazios** em cada regra de preenchimento.
+
+* **O campo continua editável.** Um campo visado apenas por regras de preenchimento não fica bloqueado e não tem o badge "calculado" na página do card, por isso as pessoas podem defini-lo ou alterá-lo manualmente. Se um cálculo comum também visar o mesmo campo, o campo continua bloqueado, porque esse cálculo é o seu responsável.
+* **Quando é executada.** Uma regra de preenchimento é executada:
+    * quando um card do seu tipo é **criado**, um a um ou em massa (por exemplo, as linhas que uma importação de Excel acrescenta), e quando um card é **salvo**, incluindo gravações feitas por pesquisas, extensões e importações de catálogo;
+    * quando um administrador clica em **Executar** no cálculo. O relatório de execução mostra quantos cards foram preenchidos;
+    * todas as noites às **00:15 UTC**, para cada regra de preenchimento ativa, nos cards cujo campo alvo continua vazio.
+* **Quando não é executada.** Alterações de relações, PPM, TurboLens e gravações de edição em massa não executam as regras de preenchimento, nem o faz uma importação de workspace, para que um workspace importado continue fiel à sua origem. A passagem noturna atualiza esses cards.
+* **Resultados vazios ou inválidos são ignorados.** Se a fórmula der um resultado vazio, nada é gravado. Num campo de seleção única ou múltipla, um resultado que não seja uma opção desse campo também não é gravado. Nenhum dos casos é um erro, por isso o cálculo não fica a vermelho.
+* **Aprovações e notificações não são afetadas.** Um preenchimento nunca passa um card aprovado para *Broken* nem notifica as partes interessadas.
+* **Histórico.** Cada preenchimento aparece no Histórico do card. Os preenchimentos de uma mesma passagem noturna formam um único lote de mutação, que pode ser revertido.
+* **Testar.** Numa regra de preenchimento salva, **Testar** indica se gravaria: o valor que gravaria, ou o motivo por que não gravaria: o campo já tem valor, o resultado não é uma opção válida, o resultado está vazio ou a fórmula tem um erro. Testar não grava nada.
+
+Por exemplo, num tipo Iniciativa cujos campos Data de início e Início real são campos de data, estas duas regras de preenchimento atribuem um estado e um exercício uma única vez, aos cards que não têm nenhum dos dois:
+
+```
+# Target: status
+IF(data.actualStart is None, "notYetStarted", IF(data.actualStart > TODAY(), "notYetStarted", "onTrack"))
+
+# Target: fiscalYear
+IF(YEAR(data.startDate) is None, None, CONCAT("fy", YEAR(data.startDate) % 100))
+```
+
+Uma data de início cujo ano não tenha uma opção correspondente, por exemplo 2005, que dá `fy5`, não é gravada, e o campo fica vazio.
+
 ## Validar e testar
 
 O editor de fórmulas oferece duas verificações distintas, e elas se comportam de forma
@@ -305,6 +337,7 @@ Os cálculos de um card são reavaliados quando:
 * o card é reatribuído a outro pai, o que recalcula toda a sua subárvore;
 * você executa o cálculo manualmente a partir da lista, o que o avalia para cada card do tipo
   alvo e salva os resultados;
+* todas as noites às 00:15 UTC, para cada [regra de preenchimento](#fill-only-when-empty) ativa, nos cards do seu tipo cujo campo alvo continua vazio;
 * uma linha de orçamento, uma linha de custo, um pacote de trabalho, uma tarefa, um risco ou um
   relatório de status do PML no card muda, para uma Iniciativa.
 * a alteração acima acontece em uma Iniciativa mais abaixo na hierarquia: todas as
@@ -320,6 +353,8 @@ um custo em um componente de TI, a aplicação que o agrega não vai se mover at
 aplicação seja salva, uma relação dela mude, ou você execute o cálculo para o tipo. Para
 agregações sobre dados mantidos por outras pessoas, execute o cálculo periodicamente ou após
 uma importação em massa.
+
+Uma fórmula que usa `TODAY()` segue a mesma regra: é reavaliada quando o card é salvo ou o cálculo é executado, e não todas as noites. A passagem noturna só atinge os alvos vazios das regras de preenchimento, por isso um cálculo comum que depende da data permanece como estava até que ocorra um desses eventos.
 
 !!! note "Nota"
     O mesmo vale para os valores derivados de `parent` e `hierarchy_level`: eles são

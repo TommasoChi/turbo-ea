@@ -7,7 +7,7 @@ La funzionalità **Calcoli** (**Admin > Metamodello > scheda Calcoli**) consente
 1. Un amministratore definisce una formula che mira a un tipo di card e un campo specifico
 2. Quando qualsiasi card di quel tipo viene creata o aggiornata, la formula viene eseguita automaticamente
 3. Il risultato viene scritto nel campo target
-4. Il campo target è contrassegnato come **sola lettura** nella pagina di dettaglio della card (gli utenti vedono un badge "calcolato")
+4. Il campo target è contrassegnato come **sola lettura** nella pagina di dettaglio della card (gli utenti vedono un badge "calcolato"), a meno che il calcolo non sia una regola [*Compila solo se vuoto*](#fill-only-when-empty)
 
 ## Creazione di un calcolo
 
@@ -23,6 +23,7 @@ Cliccate su **+ Nuovo calcolo** e configurate:
 | **Formula** | L'espressione da valutare (vedi la sintassi di seguito) |
 | **Ordine di esecuzione** | Ordine di esecuzione quando esistono più calcoli per lo stesso tipo (il numero più basso viene eseguito per primo) |
 | **Attivo** | Abilitare o disabilitare il calcolo |
+| **Compila solo se vuoto** | Scrive il risultato solo finché il campo target è vuoto, e non lo modifica mai in seguito. Vedi [Compila solo se vuoto](#fill-only-when-empty) |
 
 ## Sintassi delle formule
 
@@ -195,6 +196,8 @@ La stessa formula vale per ogni livello: un progetto somma il proprio budget a n
 | `PLUCK(array, percorso)` | Estrae un percorso di chiave da ogni elemento | `PLUCK(relations.relAppToITC, "attributes.costTotalAnnual")` |
 | `FILTER(array, percorso, valore)` | Mantiene gli elementi il cui percorso di chiave è uguale a un valore | `FILTER(relations.relOrgToApp, "attributes.hostingType", "onPremise")` |
 | `MAP_SCORE(valore, mappatura)` | Mappa valori categorici a punteggi | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
+| `TODAY()` | La data odierna in UTC, come stringa ISO `AAAA-MM-GG`. Si confronta correttamente con i campi data | `data.actualStart > TODAY()` |
+| `YEAR(valore)` | L'anno di una data (una stringa di data ISO oppure una data/data e ora) come numero. Non restituisce nulla (`None`) per un valore vuoto o non valido | `YEAR(data.startDate)` |
 
 Sono disponibili anche le funzioni Python sicure `len`, `str`, `int`, `float`, `bool`, `abs`,
 `round`, `min`, `max` e `sum`, oltre ai consueti operatori e confronti.
@@ -260,6 +263,35 @@ Questo è anche l'esempio funzionante referenziato dalla [Guida per principianti
 IF(data.businessCriticality == "missionCritical", data.riskScore * 2, data.riskScore)
 ```
 
+## Compila solo se vuoto { #fill-only-when-empty }
+
+Selezionate **Compila solo se vuoto**, accanto a *Trattare i numeri vuoti come zero*, per trasformare un calcolo in una **regola di compilazione**. Una regola di compilazione scrive il suo risultato solo finché il campo target non ha un valore: il campo è assente, è testo vuoto o è una lista vuota. Quando il campo contiene un valore, la regola non lo modifica mai più, anche se la formula darebbe ora un risultato diverso. Usatela per valori che devono essere impostati una volta sola e poi lasciati alle persone, come una priorità predefinita, o uno stato derivato da una data.
+
+La lista mostra un piccolo chip **Compila i vuoti** su ogni regola di compilazione.
+
+* **Il campo resta modificabile.** Un campo su cui agiscono solo regole di compilazione non è bloccato e non mostra il badge "calcolato" nella pagina della card, quindi le persone possono impostarlo o modificarlo a mano. Se anche un calcolo ordinario agisce sullo stesso campo, il campo resta bloccato, perché è quel calcolo a gestirlo.
+* **Quando viene eseguita.** Una regola di compilazione viene eseguita:
+    * quando una card del suo tipo viene **creata**, singolarmente o in blocco (per esempio le righe aggiunte da un import Excel), e quando una card viene **salvata**, incluse le modifiche fatte tramite sondaggi, estensioni e import da catalogo;
+    * quando un amministratore preme **Esegui** sul calcolo. Il report di esecuzione mostra quante card sono state compilate;
+    * ogni notte alle **00:15 UTC**, per ogni regola di compilazione attiva, sulle card il cui campo target è ancora vuoto.
+* **Quando non viene eseguita.** Le modifiche alle relazioni, PPM, TurboLens e le scritture di modifica in blocco non eseguono le regole di compilazione, e nemmeno un import di workspace, così che un workspace importato resti fedele alla sua origine. Il passaggio notturno recupera queste card.
+* **I risultati vuoti o non validi vengono saltati.** Se la formula dà un risultato vuoto, non viene scritto nulla. Per un campo a selezione singola o multipla, anche un risultato che non è un'opzione di quel campo non viene scritto. Nessuno dei due casi è un errore, quindi il calcolo non diventa rosso.
+* **Approvazioni e notifiche non sono influenzate.** Una compilazione non porta mai una card approvata in *Broken* e non notifica mai gli stakeholder.
+* **Cronologia.** Ogni compilazione compare nella cronologia della card. Le compilazioni di uno stesso passaggio notturno formano un unico batch di modifiche, che può essere annullato.
+* **Testa.** Su una regola di compilazione salvata, **Testa** indica se scriverebbe: il valore che scriverebbe, oppure il motivo per cui non lo farebbe: il campo è già impostato, il risultato non è un'opzione valida, il risultato è vuoto o la formula contiene un errore. Testa non scrive nulla.
+
+Per esempio, su un tipo Iniziativa in cui la data di inizio e l'inizio effettivo sono campi data, queste due regole di compilazione assegnano uno stato e un esercizio una sola volta, alle card che non hanno né l'uno né l'altro:
+
+```
+# Target: status
+IF(data.actualStart is None, "notYetStarted", IF(data.actualStart > TODAY(), "notYetStarted", "onTrack"))
+
+# Target: fiscalYear
+IF(YEAR(data.startDate) is None, None, CONCAT("fy", YEAR(data.startDate) % 100))
+```
+
+Una data di inizio il cui anno non ha un'opzione corrispondente, per esempio 2005 che dà `fy5`, non viene scritta e il campo resta vuoto.
+
 ## Validare e testare
 
 L'editor delle formule offre due controlli distinti, che si comportano in modo diverso:
@@ -304,6 +336,7 @@ I calcoli di una card vengono rivalutati quando:
 * la card viene riassegnata a un nuovo padre, il che ricalcola l'intero sottoalbero;
 * eseguite il calcolo manualmente dall'elenco, il che lo valuta per ogni card del tipo target
   e ne salva i risultati;
+* ogni notte alle 00:15 UTC, per ogni [regola di compilazione](#fill-only-when-empty) attiva, sulle card del suo tipo il cui campo target è ancora vuoto;
 * cambia una riga di budget, una riga di costo, un pacchetto di lavoro, un'attività, un rischio
   o un report di stato PML sulla card, per un'Iniziativa.
 * la modifica precedente avviene su un'Iniziativa più in basso nella gerarchia: anche tutte
@@ -319,6 +352,8 @@ cambiate un costo su un componente IT, l'applicazione che lo aggrega non si muov
 quell'applicazione non viene salvata, non cambia una sua relazione o non eseguite il calcolo
 per il tipo. Per le aggregazioni su dati mantenuti da altri, eseguite il calcolo
 periodicamente o dopo un'importazione massiva.
+
+Una formula che usa `TODAY()` segue la stessa regola: viene aggiornata quando la card viene salvata o il calcolo viene eseguito, non ogni notte. Il passaggio notturno tocca solo i target vuoti delle regole di compilazione, quindi un calcolo ordinario che dipende dalla data resta com'è finché non si verifica uno di quegli eventi.
 
 !!! note "Nota"
     Lo stesso vale per i valori derivati da `parent` e `hierarchy_level`: si aggiornano alla

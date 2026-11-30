@@ -7,7 +7,7 @@ Funktionen **Beregninger** (**Admin > Metamodel > Beregninger**-fanebladet) lade
 1. En admin definerer en formel rettet mod en specifik korttype og felt
 2. Når et hvilket som helst kort af den type oprettes eller opdateres, kører formlen automatisk
 3. Resultatet skrives til målfeltet
-4. Målfeltet markeres som **skrivebeskyttet** på kortdetaljesiden (brugere ser et "calculated"-badge)
+4. Målfeltet markeres som **skrivebeskyttet** på kortdetaljesiden (brugere ser et "calculated"-badge), medmindre beregningen er en [*Udfyld kun, når tom*](#fill-only-when-empty)-regel
 
 ## Oprettelse af en beregning
 
@@ -23,6 +23,7 @@ Klik på **+ Ny beregning** og konfigurer:
 | **Formel** | Udtrykket, der skal evalueres (se syntaks nedenfor) |
 | **Udførelsesrækkefølge** | Udførelsesrækkefølge, når flere beregninger eksisterer for samme type (lavere kører først) |
 | **Aktiv** | Aktivér eller deaktivér beregningen |
+| **Udfyld kun, når tom** | Skriv kun resultatet, mens målfeltet er tomt, og ændr det aldrig bagefter. Se [Udfyld kun, når tom](#fill-only-when-empty) |
 
 ## Formel-syntaks
 
@@ -194,6 +195,8 @@ Den samme formel gælder for alle niveauer: et projekt lægger sit eget budget t
 | `PLUCK(array, nøglesti)` | Udtræk en nøglesti fra hvert element | `PLUCK(relations.relAppToITC, "attributes.costTotalAnnual")` |
 | `FILTER(array, nøglesti, value)` | Behold de elementer, hvis nøglesti er lig en værdi | `FILTER(relations.relOrgToApp, "attributes.hostingType", "onPremise")` |
 | `MAP_SCORE(value, mapping)` | Map kategoriske værdier til scores | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
+| `TODAY()` | Dagens dato i UTC som ISO-streng `ÅÅÅÅ-MM-DD`. Sammenlignes korrekt med datofelter | `data.actualStart > TODAY()` |
+| `YEAR(value)` | Årstallet for en dato (en ISO-datostreng eller en dato/datotid) som tal. Returnerer intet (`None`) for en tom eller ugyldig værdi | `YEAR(data.startDate)` |
 
 De sikre Python-indbyggede funktioner `len`, `str`, `int`, `float`, `bool`, `abs`, `round`,
 `min`, `max` og `sum` er også tilgængelige sammen med de sædvanlige operatorer og
@@ -260,6 +263,35 @@ Dette er også det gennemarbejdede eksempel, der henvises til af [EA Beginner's 
 IF(data.businessCriticality == "missionCritical", data.riskScore * 2, data.riskScore)
 ```
 
+## Udfyld kun, når tom { #fill-only-when-empty }
+
+Markér **Udfyld kun, når tom**, ved siden af *Behandl tomme tal som nul*, for at gøre en beregning til en **udfyldningsregel**. En udfyldningsregel skriver sit resultat kun, mens målfeltet ingen værdi har: feltet mangler, er tom tekst eller en tom liste. Når feltet har en værdi, ændrer reglen det aldrig igen, også selvom formlen nu ville give et andet resultat. Brug den til værdier, der skal sættes én gang og derefter overlades til folk, f.eks. en standardprioritet eller en status, der udledes af en dato.
+
+Listen viser en lille **Udfylder tomme**-chip på hver udfyldningsregel.
+
+* **Feltet kan stadig redigeres.** Et felt, som kun udfyldningsregler peger på, er ikke låst og har ingen "calculated"-badge på kortsiden, så folk kan sætte eller ændre det manuelt. Hvis en almindelig beregning også peger på det samme felt, forbliver feltet låst, fordi den almindelige beregning ejer det.
+* **Hvornår den kører.** En udfyldningsregel kører:
+    * når et kort af dens type **oprettes**, enkeltvis eller i bulk (f.eks. de rækker en Excel-import tilføjer), og når et kort **gemmes**, inklusive gemninger via spørgeskemaer, udvidelser og katalogimport;
+    * når en administrator trykker **Kør** på beregningen. Kørselsrapporten viser, hvor mange kort der blev udfyldt;
+    * hver nat kl. **00:15 UTC**, for hver aktiv udfyldningsregel, på de kort, hvor målfeltet stadig er tomt.
+* **Hvornår den ikke kører.** Relationsændringer, PPM, TurboLens og bulk-redigeringer kører ikke udfyldningsregler, og det gør en workspace-import heller ikke, så en importeret workspace forbliver tro mod sin kilde. Den nattlige kørsel indhenter disse kort.
+* **Tomme og ugyldige resultater springes over.** Hvis formlen giver et tomt resultat, skrives intet. For et felt med enkelt- eller flervalg skrives et resultat, der ikke er en mulighed i feltet, heller ikke. Ingen af tilfældene er en fejl, så beregningen bliver ikke rød.
+* **Godkendelser og notifikationer påvirkes ikke.** En udfyldning flytter aldrig et godkendt kort til *Broken* og notificerer aldrig interessenter.
+* **Historik.** Hver udfyldning vises i kortets **Historik**. Udfyldningerne fra én natlig kørsel danner ét mutationsbatch, som kan rulles tilbage.
+* **Test.** På en gemt udfyldningsregel siger **Test**, om den ville skrive: den værdi den ville skrive, eller grunden til at den ikke ville: feltet har allerede en værdi, resultatet er ikke en gyldig mulighed, resultatet er tomt, eller formlen har en fejl. Test skriver intet.
+
+For eksempel får en Initiative-type, hvis Startdato og Faktisk start er datofelter, disse to udfyldningsregler en status og et regnskabsår én gang, for kort der ikke har nogen af dem:
+
+```
+# Target: status
+IF(data.actualStart is None, "notYetStarted", IF(data.actualStart > TODAY(), "notYetStarted", "onTrack"))
+
+# Target: fiscalYear
+IF(YEAR(data.startDate) is None, None, CONCAT("fy", YEAR(data.startDate) % 100))
+```
+
+En startdato, hvis år ikke har en matchende mulighed, for eksempel 2005, der giver `fy5`, skrives ikke, og feltet forbliver tomt.
+
 ## Validering og test
 
 Formeleditoren tilbyder to forskellige kontroller, og de opfører sig ikke ens:
@@ -301,7 +333,8 @@ Et korts beregninger evalueres igen, når:
   relationen genberegnes);
 * kortet får en ny forælder, hvilket genberegner hele dets undertræ;
 * du kører beregningen manuelt fra listen, hvilket evaluerer den for hvert kort af måltypen og
-  gemmer resultaterne.
+  gemmer resultaterne;
+* hver nat kl. 00:15 UTC, for hver aktiv [udfyldningsregel](#fill-only-when-empty), på kort af dens type hvor målfeltet stadig er tomt;
 
 * en PML-budgetlinje, omkostningslinje, arbejdspakke, opgave, risiko eller statusrapport på
   kortet ændres, for et Initiative.
@@ -318,6 +351,8 @@ omkostning på en IT-komponent, flytter en applikation, der aggregerer den, sig 
 applikation gemmes, en af dens relationer ændres, eller du kører beregningen for typen. For
 aggregeringer over data, som andre vedligeholder, bør du køre beregningen med jævne mellemrum
 eller efter en masseimport.
+
+En formel, der bruger `TODAY()`, følger samme regel: den opdateres, når kortet gemmes, eller beregningen køres, ikke hver nat. Den nattlige kørsel rører kun de tomme mål for udfyldningsregler, så en almindelig beregning, der afhænger af datoen, forbliver uændret, indtil en af disse hændelser sker.
 
 !!! note "Bemærk"
     Det samme gælder værdier afledt af `parent` og `hierarchy_level`: De opdateres, når kortet
