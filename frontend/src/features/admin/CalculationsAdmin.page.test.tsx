@@ -500,6 +500,12 @@ describe("CalculationsAdmin edit dialog", () => {
     await user.click(blanks);
     expect(blanks).toBeChecked();
 
+    const fill = within(dialog).getByRole("checkbox", { name: "Only fill when empty" });
+    expect(fill).not.toBeChecked();
+    expect(within(dialog).getByText(/never changes it afterwards/)).toBeInTheDocument();
+    await user.click(fill);
+    expect(fill).toBeChecked();
+
     await user.type(editorTextarea(), "data.costTotalAnnual * 2");
     expect(editorTextarea()).toHaveValue("data.costTotalAnnual * 2");
 
@@ -522,6 +528,7 @@ describe("CalculationsAdmin edit dialog", () => {
       formula: "data.costTotalAnnual * 2",
       execution_order: 5,
       blanks_as_zero: true,
+      only_when_empty: true,
     });
     expect(invalidateCalculatedFields).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(mockApi.callsOf("get", "/calculations")).toHaveLength(2));
@@ -560,6 +567,7 @@ describe("CalculationsAdmin edit dialog", () => {
       formula: "data.costTotalAnnual * 2",
       execution_order: 1,
       blanks_as_zero: true,
+      only_when_empty: false,
     });
     expect(invalidateCalculatedFields).toHaveBeenCalledTimes(1);
     await expectNoDialog();
@@ -929,6 +937,143 @@ describe("FormulaReference", () => {
 // ---------------------------------------------------------------------------
 // Test dialog
 // ---------------------------------------------------------------------------
+
+describe("fill-when-empty rules", () => {
+  it("shows the Fills empty chip on fill rules only and loads the option into the edit form", async () => {
+    mockApi.on("get", "/calculations", [{ ...COST_CALC, only_when_empty: true }, LICENSE_CALC, GHOST_CALC]);
+    const { user } = await renderPage();
+
+    expect(within(rowOf("Doubled cost")).getByText("Fills empty")).toBeInTheDocument();
+    expect(within(rowOf("License total")).queryByText("Fills empty")).not.toBeInTheDocument();
+
+    const dialog = await openEditDialog(user, "Doubled cost");
+    expect(within(dialog).getByRole("checkbox", { name: "Only fill when empty" })).toBeChecked();
+  });
+
+  it.each([
+    [{ would_write: true, reason: null, value: 7, error: null }, "Would write: 7"],
+    [{ would_write: true, reason: null, value: "High", error: null }, "Would write: High"],
+    [
+      { would_write: false, reason: "field_set", value: 7, error: null },
+      "Would not write: the field already has a value",
+    ],
+    [
+      { would_write: false, reason: "invalid_option", value: "High", error: null },
+      "Would not write: High is not an option of this field",
+    ],
+    [
+      { would_write: false, reason: "empty_result", value: null, error: null },
+      "Would not write: the result is empty",
+    ],
+    [
+      { would_write: false, reason: "error", value: null, error: "boom" },
+      "Would not write: the formula failed — boom",
+    ],
+  ])("Test renders the fill outcome %#", async (fill_outcome, message) => {
+    mockApi.on("get", /^\/cards\?/, cardPage([CARDS[4]]));
+    mockApi.on("post", "/calculations/calc-1/test", {
+      success: fill_outcome.reason !== "error",
+      ...(fill_outcome.reason === "error" ? { error: "boom" } : {}),
+      computed_value: 7,
+      card_name: "ERP Core",
+      fill_outcome,
+    });
+    const { user } = await renderPage();
+    await user.click(within(rowOf("Doubled cost")).getByRole("button", { name: "Test with card" }));
+    const dialog = screen.getByRole("dialog");
+    await user.type(within(dialog).getByRole("combobox"), "ERP");
+    await user.click(await screen.findByText("ERP Core"));
+    await user.click(within(dialog).getByRole("button", { name: "Test" }));
+    expect(await within(dialog).findByText(message)).toBeInTheDocument();
+  });
+
+  it("Test shows no fill line for an ordinary rule", async () => {
+    mockApi.on("get", /^\/cards\?/, cardPage([CARDS[4]]));
+    mockApi.on("post", "/calculations/calc-1/test", {
+      success: true,
+      computed_value: 7,
+      card_name: "ERP Core",
+    });
+    const { user } = await renderPage();
+    await user.click(within(rowOf("Doubled cost")).getByRole("button", { name: "Test with card" }));
+    const dialog = screen.getByRole("dialog");
+    await user.type(within(dialog).getByRole("combobox"), "ERP");
+    await user.click(await screen.findByText("ERP Core"));
+    await user.click(within(dialog).getByRole("button", { name: "Test" }));
+    await within(dialog).findByText(/Computed value for "ERP Core":/);
+    expect(within(dialog).queryByText(/Would (not )?write/)).not.toBeInTheDocument();
+  });
+
+  it("the run report uses the singular form for one filled card", async () => {
+    mockApi.on("post", "/calculations/recalculate/Application", { ...CLEAN_REPORT, cards_filled: 1 });
+    const { user } = await renderPage();
+    await user.click(within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }));
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText("1 card filled by fill-when-empty rules")).toBeInTheDocument();
+  });
+
+  it("the run report shows the filled count only when it is above zero", async () => {
+    mockApi.on("post", "/calculations/recalculate/Application", { ...CLEAN_REPORT, cards_filled: 2 });
+    const { user } = await renderPage();
+    await user.click(within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }));
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText("2 cards filled by fill-when-empty rules")).toBeInTheDocument();
+  });
+
+  it("shows the filled count in the run result when only fill rules ran", async () => {
+    mockApi.on("post", "/calculations/recalculate/Application", {
+      cards_processed: 4,
+      calculations_succeeded: 0,
+      calculations_failed: 0,
+      cards_filled: 1,
+      calculations: [],
+    });
+    const { user } = await renderPage();
+    await user.click(within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }));
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText("1 card filled by fill-when-empty rules")).toBeInTheDocument();
+    expect(within(alert).queryByRole("button", { name: "View details" })).not.toBeInTheDocument();
+  });
+
+  it("shows the filled count in the alert and in the opened details dialog", async () => {
+    mockApi.on("post", "/calculations/recalculate/Application", { ...CLEAN_REPORT, cards_filled: 2 });
+    const { user } = await renderPage();
+    await user.click(within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }));
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText("2 cards filled by fill-when-empty rules")).toBeInTheDocument();
+    await user.click(within(alert).getByRole("button", { name: "View details" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText("2 cards filled by fill-when-empty rules")).toBeInTheDocument();
+  });
+
+  it("the run report omits the filled line at zero", async () => {
+    mockApi.on("post", "/calculations/recalculate/Application", { ...CLEAN_REPORT, cards_filled: 0 });
+    const { user } = await renderPage();
+    await user.click(within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }));
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).queryByText(/filled by fill-when-empty/)).not.toBeInTheDocument();
+  });
+
+  it("TODAY and YEAR are in the reference, the autocomplete and highlighted as functions", async () => {
+    const { user } = await renderPage();
+    const dialog = await openEditorFor(user);
+    await user.click(within(dialog).getByRole("button", { name: /^Formula Reference/ }));
+    expect(within(dialog).getByText("TODAY()")).toBeInTheDocument();
+    expect(within(dialog).getByText("YEAR(date)")).toBeInTheDocument();
+
+    const textarea = editorTextarea();
+    await user.type(textarea, "TOD");
+    expect(await screen.findByText(/^TODAY\(\) — /)).toBeInTheDocument();
+    await user.clear(textarea);
+    await user.type(textarea, "YEA");
+    expect(await screen.findByText(/^YEAR\(date\) — /)).toBeInTheDocument();
+
+    fireEvent.change(textarea, { target: { value: "YEAR(TODAY())" } });
+    const html = editorHighlight();
+    expect(html).toContain('<span class="hl-function">YEAR</span>');
+    expect(html).toContain('<span class="hl-function">TODAY</span>');
+  });
+});
 
 describe("TestDialog", () => {
   it("searches after two characters with a debounce, runs the test on the picked card and clears", async () => {

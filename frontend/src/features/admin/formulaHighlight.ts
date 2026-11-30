@@ -18,6 +18,8 @@ const FORMULA_FUNCTIONS = new Set([
   "PLUCK",
   "FILTER",
   "MAP_SCORE",
+  "TODAY",
+  "YEAR",
 ]);
 const FORMULA_BUILTINS = new Set([
   "len",

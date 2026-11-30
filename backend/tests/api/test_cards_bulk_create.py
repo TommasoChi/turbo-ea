@@ -384,3 +384,49 @@ async def test_bulk_create_rejects_unclassified_dataobject(client, db, bulk_env)
     assert response.status_code == 200
     assert response.json()["failed"] == 1
     assert response.json()["created"] == 1
+
+
+async def test_bulk_create_applies_fill_rule(client, db, bulk_env):
+    from sqlalchemy import select
+
+    from app.models.calculation import Calculation
+    from app.models.card import Card
+
+    await create_card_type(
+        db,
+        key="Initiative",
+        label="Initiative",
+        fields_schema=[
+            {"section": "Main", "fields": [{"key": "Priority", "label": "P", "type": "text"}]}
+        ],
+    )
+    db.add(
+        Calculation(
+            name="Default priority",
+            formula='"low"',
+            target_type_key="Initiative",
+            target_field_key="Priority",
+            is_active=True,
+            execution_order=0,
+            only_when_empty=True,
+        )
+    )
+    await db.flush()
+    payload = {
+        "cards": [
+            {"row_index": 1, "type": "Initiative", "name": "Init A"},
+            {
+                "row_index": 2,
+                "type": "Initiative",
+                "name": "Init B",
+                "attributes": {"Priority": "high"},
+            },
+        ]
+    }
+    resp = await client.post(
+        "/api/v1/cards/bulk-create", json=payload, headers=auth_headers(bulk_env["admin"])
+    )
+    assert resp.status_code == 200
+    assert resp.json()["created"] == 2
+    rows = (await db.execute(select(Card).where(Card.type == "Initiative"))).scalars().all()
+    assert {c.name: c.attributes["Priority"] for c in rows} == {"Init A": "low", "Init B": "high"}

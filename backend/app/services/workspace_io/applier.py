@@ -50,6 +50,7 @@ from app.models.app_settings import AppSettings
 from app.models.architecture_decision import ArchitectureDecision
 from app.models.architecture_decision_link import ArchitectureDecisionLink
 from app.models.bookmark import Bookmark, bookmark_shares
+from app.models.calculation import Calculation
 from app.models.card import Card
 from app.models.card_type import CardType
 from app.models.card_type_category import CardTypeCategory
@@ -1764,6 +1765,22 @@ def _make_config_applier(sec: schema.ConfigSection, user: User | None = None):
                     data.get("card_type_key") != "Organization" or data.get("key") == "observer"
                 ):
                     raise HTTPException(422, "Invalid position role")
+            if sec.model is Calculation:
+                from pydantic import TypeAdapter
+
+                for flag in ("blanks_as_zero", "only_when_empty"):
+                    if flag not in data:
+                        continue
+                    try:
+                        data[flag] = (
+                            False
+                            if data[flag] in (None, "")
+                            else TypeAdapter(bool).validate_python(data[flag])
+                        )
+                    except ValidationError as exc:
+                        raise HTTPException(
+                            422, f"Invalid {flag} flag on calculation '{data.get('name')}'"
+                        ) from exc
             # A bundle exported from an install that predates the permission
             # renames carries keys the validators would reject. This path writes
             # straight onto the model, bypassing Pydantic entirely, so without

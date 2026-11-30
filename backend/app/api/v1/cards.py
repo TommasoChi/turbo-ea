@@ -1104,7 +1104,9 @@ async def bulk_create_cards(
                 await _check_hierarchy_depth(db, card, card.parent_id)
             changed_levels = await _sync_hierarchy_levels(db, card)
             ppm_excl = await _get_ppm_exclusions(db, card)
-            await run_calculations_for_card(db, card, exclude_fields=ppm_excl)
+            await run_calculations_for_card(
+                db, card, exclude_fields=ppm_excl, apply_fill_rules=True
+            )
             await _recalc_changed_descendants(db, changed_levels, card.id)
             # After the calculations — see the note in `create_card`.
             card.data_quality = await calc_data_quality(db, card)

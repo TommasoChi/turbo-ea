@@ -851,6 +851,8 @@ class TestRunCalculationsForCard:
                 "target_field": "first",
                 "success": True,
                 "error": None,
+                "only_when_empty": False,
+                "wrote": True,
             },
             {
                 "calculation_id": str(second.id),
@@ -858,6 +860,8 @@ class TestRunCalculationsForCard:
                 "target_field": "second",
                 "success": True,
                 "error": None,
+                "only_when_empty": False,
+                "wrote": True,
             },
         ]
         assert card.attributes == {"first": 10, "second": 11}

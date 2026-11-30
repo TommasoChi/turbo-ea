@@ -583,6 +583,8 @@ export interface Calculation {
   execution_order: number;
   /** Treat an empty numeric field as 0 instead of failing. Opt-in per calculation. */
   blanks_as_zero?: boolean;
+  /** Fill rule: write only into an empty field, never overwrite afterwards. */
+  only_when_empty?: boolean;
   /** Advisory: things the formula will do that are probably not intended, and
    *  that raise no error at runtime (e.g. a PLUCK key missing `attributes.`). */
   warnings?: string[];
@@ -618,11 +620,31 @@ export interface CalculationRunCalculation {
   failures: CalculationRunFailureGroup[];
 }
 
+/** Whether a fill rule would write on the tested card, and why not. */
+export interface CalculationFillOutcome {
+  would_write: boolean;
+  reason: "field_set" | "invalid_option" | "empty_result" | "error" | null;
+  value: unknown;
+  error: string | null;
+}
+
+/** Result of POST /calculations/{id}/test. */
+export interface CalculationTestResult {
+  success: boolean;
+  error?: string;
+  computed_value?: unknown;
+  card_name?: string;
+  /** Present only for fill rules. */
+  fill_outcome?: CalculationFillOutcome;
+}
+
 /** Result of POST /calculations/recalculate/{type_key}. */
 export interface CalculationRunReport {
   cards_processed: number;
   calculations_succeeded: number;
   calculations_failed: number;
+  /** Cards a fill-when-empty rule wrote into during the run. */
+  cards_filled?: number;
   /** Only calculations that actually ran, in execution order. */
   calculations: CalculationRunCalculation[];
 }

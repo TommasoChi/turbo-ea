@@ -7,7 +7,7 @@ The **Calculations** feature (**Admin > Metamodel > Calculations** tab) lets you
 1. An admin defines a formula targeting a specific card type and field
 2. When any card of that type is created or updated, the formula runs automatically
 3. The result is written to the target field
-4. The target field is marked as **read-only** on the card detail page (users see a "calculated" badge)
+4. The target field is marked as **read-only** on the card detail page (users see a "calculated" badge), unless the calculation is an [*Only fill when empty*](#fill-only-when-empty) rule
 
 ## Creating a Calculation
 
@@ -23,6 +23,7 @@ Click **+ New Calculation** and configure:
 | **Formula** | The expression to evaluate (see syntax below) |
 | **Execution Order** | Order of execution when multiple calculations exist for the same type (lower runs first) |
 | **Active** | Enable or disable the calculation |
+| **Only fill when empty** | Write the result only while the target field has no value, and never change it afterwards. See [Fill Only When Empty](#fill-only-when-empty) |
 
 ## Formula Syntax
 
@@ -232,6 +233,8 @@ field per figure.
 | `PLUCK(array, key)` | Extract a key path from each item | `PLUCK(relations.relAppToITC, "attributes.costTotalAnnual")` |
 | `FILTER(array, key, value)` | Keep items whose key path equals a value | `FILTER(relations.relOrgToApp, "attributes.hostingType", "onPremise")` |
 | `MAP_SCORE(value, mapping)` | Map categorical values to scores | `MAP_SCORE(data.businessCriticality, {"missionCritical": 3, "businessCritical": 2})` |
+| `TODAY()` | Today's date in UTC, as an ISO string `YYYY-MM-DD`. Compares correctly with date fields | `data.actualStart > TODAY()` |
+| `YEAR(value)` | The year of an ISO date text (for example `"2024-09-10"`, or a date-time text) as a number. Returns nothing (`None`) for an empty or unparseable value, and for a value that is not text | `YEAR(data.startDate)` |
 
 The safe Python builtins `len`, `str`, `int`, `float`, `bool`, `abs`, `round`, `min`, `max`
 and `sum` are available too, as are the usual operators and comparisons.
@@ -297,6 +300,56 @@ This is also the worked example referenced by the [EA Beginner's Guide](../begin
 IF(data.businessCriticality == "missionCritical", data.riskScore * 2, data.riskScore)
 ```
 
+## Fill Only When Empty { #fill-only-when-empty }
+
+Tick **Only fill when empty**, beside *Treat blank numbers as zero*, to turn a calculation into a
+**fill rule**. A fill rule writes its result only while the target field has no value: the field
+is absent, empty text or an empty list. Once the field holds a value, the rule never changes it
+again, even if the formula would now give a different answer. Use it for values that should be
+set once and then left to people, such as a default priority, or a status derived from a date.
+
+The list shows a small **Fills empty** chip on each fill rule.
+
+* **The field stays editable.** A field targeted only by fill rules is not locked and carries
+  no "calculated" badge on the card page, so people can set or change it by hand. If an ordinary
+  calculation also targets the same field, the field stays locked, because the ordinary
+  calculation owns it.
+* **When it runs.** A fill rule runs:
+    * when a card of its type is **created**, one by one or in bulk (for example the rows that an
+      Excel import adds), and when a card is **saved**, including saves made through surveys,
+      extensions and catalogue imports;
+    * when an admin presses **Run** on the calculation. The run report shows how many cards were
+      filled;
+    * every night at **00:15 UTC**, for every active fill rule, on the cards whose target field
+      is still empty.
+* **When it does not run.** Relation changes, PPM, TurboLens and bulk-edit writes do not run fill
+  rules, and neither does a workspace import, so an imported workspace stays faithful to its
+  source. The nightly pass catches those cards up.
+* **Empty and invalid results are skipped.** If the formula gives an empty result, nothing is
+  written. For a single-select or multiple-select field, a result that is not an option of that
+  field is not written either. Neither case is an error, so the calculation does not turn red.
+* **Approvals and notifications are not affected.** A fill never moves an approved card to
+  *broken* and never notifies stakeholders.
+* **History.** Every fill appears in the card's History. The fills of one nightly run form one
+  audit batch, which can be rolled back.
+* **Test.** On a saved fill rule, **Test** says whether it would write: the value it would write,
+  or the reason it would not: the field is already set, the result is not a valid option, the
+  result is empty, or the formula has an error. Nothing is written by Test.
+
+For example, on an Initiative type whose Start Date and Actual Start are date fields, these two
+fill rules give a status and a fiscal year once, for cards that have neither:
+
+```
+# Target: status
+IF(data.actualStart is None, "notYetStarted", IF(data.actualStart > TODAY(), "notYetStarted", "onTrack"))
+
+# Target: fiscalYear
+IF(YEAR(data.startDate) is None, None, CONCAT("fy", YEAR(data.startDate) % 100))
+```
+
+A Start Date whose year has no matching option, for example 2005 giving `fy5`, is not written,
+and the field stays empty.
+
 ## Validating and Testing
 
 The formula editor offers two different checks, and they behave differently:
@@ -351,7 +404,10 @@ Calculations for a card are re-evaluated when:
   recomputed);
 * the card is re-parented, which recomputes its whole subtree;
 * you run the calculation manually from the list, which evaluates it for every card of the
-  target type and saves the results.
+  target type and saves the results;
+* every night at 00:15 UTC, on each card that still has an empty target of an active
+  [fill rule](#fill-only-when-empty); see [When Calculations Run](#nightly-pass) for
+  what that pass does.
 
 * a PML budget line, cost line, work package, task, risk or status report on the card
   changes, for an Initiative.
@@ -367,6 +423,15 @@ until that application is saved, a relation on it changes, or you run the calcul
 the type. The same applies to a card reading a *related* Initiative's `ppm` data. For
 aggregates over data other people maintain, run the calculation periodically or after a bulk
 import.
+
+A formula that uses `TODAY()` refreshes when the card is saved or the calculation is run. The
+nightly pass is the one exception, and it reaches only some cards. For every card that still has
+at least one empty fill target, the nightly pass runs all of that card's calculations, ordinary
+ones included, and recomputes its derived costs and data-quality score. The card's History shows an
+entry only when a fill rule actually writes a value. So an ordinary `TODAY()` formula also refreshes overnight,
+but only on those cards. On every other card it stays as it was until one of those events
+happens.
+{: #nightly-pass }
 
 !!! note
     The same applies to `parent`-derived and `hierarchy_level`-derived values: they refresh

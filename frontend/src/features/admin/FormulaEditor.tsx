@@ -131,6 +131,8 @@ export function FormulaEditor({
       ["PLUCK", "PLUCK(list, key)", "Extract field"],
       ["FILTER", "FILTER(list, key, val)", "Filter list"],
       ["MAP_SCORE", 'MAP_SCORE(val, {"a":1,...})', "Map to score"],
+      ["TODAY", "TODAY()", "Today's date"],
+      ["YEAR", "YEAR(date)", "Year of a date"],
     ];
     for (const [name, sig, desc] of fns) {
       items.push({

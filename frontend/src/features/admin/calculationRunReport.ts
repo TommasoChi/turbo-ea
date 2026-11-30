@@ -15,6 +15,10 @@ export function formatRunReport(report: CalculationRunReport, typeName: string):
     `${report.cards_processed} cards processed, ` +
       `${report.calculations_succeeded} succeeded, ${report.calculations_failed} failed`,
   ];
+  if (report.cards_filled) {
+    const noun = report.cards_filled === 1 ? "card" : "cards";
+    lines.push(`${report.cards_filled} ${noun} filled by fill-when-empty rules`);
+  }
   for (const calc of report.calculations) {
     lines.push(
       "",

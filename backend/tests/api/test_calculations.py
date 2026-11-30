@@ -474,6 +474,69 @@ class TestBlanksAsZero:
         assert patched.json()["blanks_as_zero"] is False
 
 
+class TestOnlyWhenEmpty:
+    async def test_defaults_to_false(self, client, db, calc_env):
+        resp = await client.post(BASE, json=_payload(), headers=auth_headers(calc_env["admin"]))
+        assert resp.json()["only_when_empty"] is False
+
+    async def test_create_calculation_with_only_when_empty(self, client, db, calc_env):
+        resp = await client.post(
+            BASE, json=_payload(only_when_empty=True), headers=auth_headers(calc_env["admin"])
+        )
+        assert resp.status_code == 201
+        assert resp.json()["only_when_empty"] is True
+
+    async def test_update_only_when_empty(self, client, db, calc_env):
+        headers = auth_headers(calc_env["admin"])
+        created = await client.post(BASE, json=_payload(), headers=headers)
+        patched = await client.patch(
+            f"{BASE}/{created.json()['id']}", json={"only_when_empty": True}, headers=headers
+        )
+        assert patched.json()["only_when_empty"] is True
+
+    async def test_update_rejects_non_boolean(self, client, db, calc_env):
+        headers = auth_headers(calc_env["admin"])
+        created = await client.post(BASE, json=_payload(), headers=headers)
+        resp = await client.patch(
+            f"{BASE}/{created.json()['id']}", json={"only_when_empty": "yes"}, headers=headers
+        )
+        assert resp.status_code == 422
+
+    @pytest.mark.parametrize("flag", ["only_when_empty", "blanks_as_zero"])
+    async def test_update_rejects_null_flag(self, client, db, calc_env, flag):
+        headers = auth_headers(calc_env["admin"])
+        created = await client.post(BASE, json=_payload(), headers=headers)
+        resp = await client.patch(
+            f"{BASE}/{created.json()['id']}", json={flag: None}, headers=headers
+        )
+        assert resp.status_code == 422
+
+    async def test_requires_admin_metamodel(self, client, db, calc_env):
+        resp = await client.post(
+            BASE, json=_payload(only_when_empty=True), headers=auth_headers(calc_env["member"])
+        )
+        assert resp.status_code == 403
+
+    async def test_rejects_non_boolean(self, client, db, calc_env):
+        resp = await client.post(
+            BASE, json=_payload(only_when_empty="yes"), headers=auth_headers(calc_env["admin"])
+        )
+        assert resp.status_code == 422
+
+    async def test_calculated_fields_omits_fill_rules(self, client, db, calc_env):
+        headers = auth_headers(calc_env["admin"])
+        await _activate(client, headers, only_when_empty=True)
+        resp = await client.get(f"{BASE}/calculated-fields", headers=headers)
+        assert "doubledCost" not in resp.json().get("Application", [])
+
+    async def test_calculated_fields_keeps_field_targeted_by_both(self, client, db, calc_env):
+        headers = auth_headers(calc_env["admin"])
+        await _activate(client, headers, only_when_empty=True)
+        await _activate(client, headers, name="Ordinary")
+        resp = await client.get(f"{BASE}/calculated-fields", headers=headers)
+        assert "doubledCost" in resp.json()["Application"]
+
+
 class TestCalculationReadPermissions:
     async def test_viewer_cannot_list_calculations(self, client, db, calc_env):
         # Formulas and their error text are admin-only configuration.
@@ -609,10 +672,37 @@ class TestRecalculateReport:
         assert (await client.get(f"{BASE}/{calc_id}", headers=headers)).json()["last_error"] is None
 
     async def test_member_cannot_recalculate(self, client, db, calc_env):
+        from sqlalchemy import select
+
+        from app.models.calculation import Calculation
+        from app.models.event import Event
+
+        db.add(
+            Calculation(
+                name="Default label",
+                formula='"low"',
+                target_type_key="Application",
+                target_field_key="label",
+                is_active=True,
+                execution_order=0,
+                only_when_empty=True,
+            )
+        )
+        card = await create_card(db, name="Empty", attributes={})
+        await db.commit()
+
         resp = await client.post(
             f"{BASE}/recalculate/Application", headers=auth_headers(calc_env["member"])
         )
+
         assert resp.status_code == 403
+        assert "label" not in (await _reload_attrs(db, card))
+        events = (
+            await db.execute(
+                select(Event).where(Event.event_type == "card.updated", Event.card_id == card.id)
+            )
+        ).scalars()
+        assert list(events) == []
 
 
 # -------------------------------------------------------------------
@@ -677,6 +767,8 @@ class TestCalculationAudit:
                 "target_type": "Application",
                 "target_field": "Annual Cost",
                 "formula": "42",
+                "only_when_empty": False,
+                "blanks_as_zero": False,
             }
         }
         assert rows[1].details == {"changes": {"formula": {"old": "42", "new": "43"}}}
@@ -689,6 +781,7 @@ class TestCalculationAudit:
             "context": {
                 "cards": 1,
                 "succeeded": recalc.json()["calculations_succeeded"],
+                "filled": 0,
                 "failed": recalc.json()["calculations_failed"],
             }
         }
@@ -759,6 +852,8 @@ class TestCalculationAudit:
                 "target_type": "IT Component",
                 "target_field": "License Cost",
                 "formula": "1",
+                "only_when_empty": False,
+                "blanks_as_zero": False,
             }
         }
         # A field without a label is named by its key.
@@ -805,6 +900,17 @@ class TestCalculationAudit:
         rows = await _audit_rows(db, "admin.calculation.")
         assert [r.action for r in rows] == ["admin.calculation.created"]
 
+    async def test_created_records_the_fill_and_blank_flags(self, client, db, calc_env):
+        resp = await client.post(
+            BASE,
+            json=_payload(only_when_empty=True, blanks_as_zero=True),
+            headers=auth_headers(calc_env["admin"]),
+        )
+        assert resp.status_code == 201, resp.text
+        (row,) = await _audit_rows(db, "admin.calculation.created")
+        assert row.details["context"]["only_when_empty"] is True
+        assert row.details["context"]["blanks_as_zero"] is True
+
     async def test_recalculating_an_unknown_type_names_it_by_key(self, client, db, calc_env):
         headers = auth_headers(calc_env["admin"])
         resp = await client.post("/api/v1/calculations/recalculate/Nowhere", headers=headers)
@@ -845,3 +951,270 @@ class TestFieldLabel:
         assert field_label(self.SCHEMA, "missing") == "missing"
         assert field_label(None, "one") == "one"
         assert field_label([], None) is None
+
+
+class TestRecalculateFill:
+    async def test_recalculate_reports_cards_filled_and_publishes_events(
+        self, client, db, calc_env
+    ):
+        from sqlalchemy import select
+
+        from app.models.calculation import Calculation
+        from app.models.event import Event
+
+        db.add(
+            Calculation(
+                name="Default label",
+                formula='"low"',
+                target_type_key="Application",
+                target_field_key="label",
+                is_active=True,
+                execution_order=0,
+                only_when_empty=True,
+            )
+        )
+        card = await create_card(db, name="Empty", attributes={})
+        await create_card(db, name="Set", attributes={"label": "high"})
+        await db.commit()
+
+        resp = await client.post(
+            f"{BASE}/recalculate/Application", headers=auth_headers(calc_env["admin"])
+        )
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["cards_filled"] == 1
+        events = (
+            (
+                await db.execute(
+                    select(Event).where(
+                        Event.event_type == "card.updated", Event.card_id == card.id
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        assert len(events) == 1
+        assert events[0].user_id == calc_env["admin"].id
+        assert events[0].data["source"] == "calculation_fill"
+        (row,) = await _audit_rows(db, "admin.calculation.recalculated")
+        assert row.details["context"]["filled"] == 1
+
+    async def test_run_leaves_a_card_the_caller_cannot_read_alone(self, client, db, calc_env):
+        from sqlalchemy import select
+
+        from app.models.calculation import Calculation
+        from app.models.card_type import CardType
+        from app.models.event import Event
+        from app.services.permission_service import PermissionService
+
+        await create_role(
+            db,
+            key="schema_admin",
+            label="Schema admin",
+            permissions={"admin.metamodel": True, "inventory.view": True},
+            is_system=False,
+        )
+        user = await create_user(db, email="schema@test.com", role="schema_admin")
+        db.add(
+            Calculation(
+                name="Default label",
+                formula='"low"',
+                target_type_key="Application",
+                target_field_key="label",
+                is_active=True,
+                execution_order=0,
+                only_when_empty=True,
+            )
+        )
+        card = await create_card(db, name="Hidden Secret App", attributes={})
+        ct = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
+        ct.role_permissions = {"schema_admin": {"inventory.view": False}}
+        await db.commit()
+        PermissionService.invalidate_type_permission_cache()
+
+        resp = await client.post(f"{BASE}/recalculate/Application", headers=auth_headers(user))
+
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["cards_filled"] == 0
+        assert "Hidden Secret App" not in resp.text
+        assert "label" not in (await _reload_attrs(db, card))
+        events = (
+            await db.execute(
+                select(Event).where(Event.event_type == "card.updated", Event.card_id == card.id)
+            )
+        ).scalars()
+        assert list(events) == []
+
+    async def test_failing_fill_rule_is_reported_and_keeps_its_error_after_a_later_save(
+        self, client, db, calc_env
+    ):
+        from app.models.calculation import Calculation
+
+        calc = Calculation(
+            name="Broken fill",
+            formula="1 / 0",
+            target_type_key="Application",
+            target_field_key="label",
+            is_active=True,
+            execution_order=0,
+            only_when_empty=True,
+        )
+        headers = auth_headers(calc_env["admin"])
+        db.add(calc)
+        await create_card(db, name="One", attributes={})
+        await create_card(db, name="Two", attributes={})
+        settled = await create_card(db, name="Set", attributes={"label": "high"})
+        await db.commit()
+        settled_id = settled.id
+
+        resp = await client.post(f"{BASE}/recalculate/Application", headers=headers)
+        assert resp.status_code == 200, resp.text
+        body = resp.json()
+        assert body["calculations_failed"] == 2
+        (entry,) = body["calculations"]
+        assert (entry["name"], entry["succeeded"], entry["failed"]) == ("Broken fill", 0, 2)
+        (group,) = entry["failures"]
+        assert group["count"] == 2
+        assert {c["name"] for c in group["cards"]} == {"One", "Two"}
+        await db.refresh(calc)
+        assert calc.last_error == group["error"]
+        (row,) = await _audit_rows(db, "admin.calculation.recalculated")
+        assert row.details["context"]["failed"] == 2
+
+        saved = await client.patch(
+            f"/api/v1/cards/{settled_id}",
+            json={"description": "touched"},
+            headers=headers,
+        )
+        assert saved.status_code == 200, saved.text
+        await db.refresh(calc)
+        assert calc.last_error == group["error"]
+
+
+async def _reload_attrs(db, card):
+    from sqlalchemy import select
+
+    from app.models.card import Card
+
+    await db.refresh(card)
+    return (await db.execute(select(Card.attributes).where(Card.id == card.id))).scalar_one()
+
+
+class TestTestEndpointFillOutcome:
+    async def _setup(self, db, *, formula, only_when_empty=True, attributes=None):
+        from sqlalchemy import update
+
+        from app.models.calculation import Calculation
+        from app.models.card_type import CardType
+
+        await db.execute(
+            update(CardType)
+            .where(CardType.key == "Application")
+            .values(
+                fields_schema=[
+                    {
+                        "section": "General",
+                        "fields": [
+                            {
+                                "key": "label",
+                                "label": "Label",
+                                "type": "single_select",
+                                "options": [{"key": "low"}, {"key": "high"}],
+                            }
+                        ],
+                    }
+                ]
+            )
+        )
+        calc = Calculation(
+            name="Default label",
+            formula=formula,
+            target_type_key="Application",
+            target_field_key="label",
+            is_active=True,
+            execution_order=0,
+            only_when_empty=only_when_empty,
+        )
+        db.add(calc)
+        card = await create_card(db, name="C", attributes=attributes or {})
+        await db.commit()
+        return calc, card
+
+    async def _test(self, client, calc_env, calc, card, user="admin"):
+        return await client.post(
+            f"{BASE}/{calc.id}/test",
+            json={"card_id": str(card.id)},
+            headers=auth_headers(calc_env[user]),
+        )
+
+    async def test_filled_field_would_not_write(self, client, db, calc_env):
+        calc, card = await self._setup(db, formula='"low"', attributes={"label": "high"})
+        body = (await self._test(client, calc_env, calc, card)).json()
+        assert body["success"] is True
+        assert body["computed_value"] == "low"
+        assert body["fill_outcome"]["would_write"] is False
+        assert body["fill_outcome"]["reason"] == "field_set"
+        assert body["fill_outcome"]["value"] == "low"
+        assert body["fill_outcome"]["error"] is None
+
+    async def test_empty_field_would_write_value(self, client, db, calc_env):
+        calc, card = await self._setup(db, formula='"low"')
+        body = (await self._test(client, calc_env, calc, card)).json()
+        assert body["success"] is True
+        assert body["error"] is None
+        assert "label" not in (await _reload_attrs(db, card))
+        assert body["fill_outcome"]["would_write"] is True
+        assert body["fill_outcome"]["reason"] is None
+        assert body["fill_outcome"]["value"] == "low"
+        assert body["computed_value"] == "low"
+
+    async def test_invalid_option(self, client, db, calc_env):
+        calc, card = await self._setup(db, formula='"nope"')
+        body = (await self._test(client, calc_env, calc, card)).json()
+        assert body["fill_outcome"]["would_write"] is False
+        assert body["fill_outcome"]["reason"] == "invalid_option"
+
+    async def test_fill_rule_with_broken_formula_on_filled_field(
+        self, client, db, calc_env, caplog
+    ):
+        calc, card = await self._setup(db, formula="1 / 0", attributes={"label": "high"})
+        body = (await self._test(client, calc_env, calc, card)).json()
+        assert body["success"] is False
+        assert body["error"]
+        assert body["computed_value"] is None
+        assert body["fill_outcome"]["reason"] == "error"
+        assert body["fill_outcome"]["would_write"] is False
+        assert not [r for r in caplog.records if r.levelname == "WARNING"]
+
+    async def test_context_build_failure_is_an_error_outcome(
+        self, client, db, calc_env, monkeypatch
+    ):
+        from app.services import calculation_engine
+
+        async def boom(*_a, **_k):
+            raise ValueError("boom")
+
+        monkeypatch.setattr(calculation_engine, "_build_context", boom)
+        calc, card = await self._setup(db, formula='"low"')
+        body = (await self._test(client, calc_env, calc, card)).json()
+        assert body["success"] is False
+        assert body["fill_outcome"] == {
+            "would_write": False,
+            "reason": "error",
+            "value": None,
+            "error": calculation_engine.describe_error(ValueError("boom"), '"low"', None),
+        }
+
+    async def test_ordinary_has_no_fill_outcome(self, client, db, calc_env):
+        calc, card = await self._setup(db, formula='"low"', only_when_empty=False)
+        body = (await self._test(client, calc_env, calc, card)).json()
+        assert body["success"] is True
+        assert body["error"] is None
+        assert "computed_value" in body
+        assert "card_name" in body
+        assert "fill_outcome" not in body
+
+    async def test_member_forbidden(self, client, db, calc_env):
+        calc, card = await self._setup(db, formula='"low"')
+        resp = await self._test(client, calc_env, calc, card, user="member")
+        assert resp.status_code == 403
