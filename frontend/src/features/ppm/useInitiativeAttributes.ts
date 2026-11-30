@@ -5,9 +5,10 @@ import type { BuildCostInitiative } from "@/types";
 
 export type InitiativeAttributes = Record<string, unknown>;
 
-/** The card attributes of the listed initiatives: the report payload carries none of them. */
+/** The card attributes and subtypes of the listed initiatives: the report payload carries none of them. */
 export function useInitiativeAttributes(initiatives: BuildCostInitiative[]) {
   const [attributes, setAttributes] = useState<Map<string, InitiativeAttributes>>(new Map());
+  const [subtypes, setSubtypes] = useState<Map<string, string | null>>(new Map());
   const [loadFailed, setLoadFailed] = useState(false);
 
   const idsKey = useMemo(
@@ -25,6 +26,7 @@ export function useInitiativeAttributes(initiatives: BuildCostInitiative[]) {
         const cards = await fetchCardsByIds(idsKey.split(","), { signal });
         if (!isCurrent()) return;
         setAttributes(new Map(cards.map((c) => [c.id, c.attributes ?? {}])));
+        setSubtypes(new Map(cards.map((c) => [c.id, c.subtype ?? null])));
         setLoadFailed(false);
       } catch {
         if (isCurrent()) setLoadFailed(true);
@@ -33,5 +35,5 @@ export function useInitiativeAttributes(initiatives: BuildCostInitiative[]) {
     [idsKey],
   );
 
-  return { attributes, loadFailed };
+  return { attributes, subtypes, loadFailed };
 }

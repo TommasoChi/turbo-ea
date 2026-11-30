@@ -11,6 +11,11 @@ import Typography from "@mui/material/Typography";
 import { useId, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router";
+import {
+  customSectionsOf,
+  hiddenFieldKeys,
+  makeSectionConfigReader,
+} from "@/features/cards/sectionConfig";
 import { FieldValue } from "@/features/cards/sections/cardDetailUtils";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useDateFormat } from "@/hooks/useDateFormat";
@@ -36,22 +41,36 @@ export default function BuildCostInitiativeTable({ initiatives }: Props) {
   const { formatDate } = useDateFormat();
   const { types } = useMetamodel();
   const fieldLabel = useFieldLabel();
-  const { attributes, loadFailed } = useInitiativeAttributes(initiatives);
+  const { attributes, subtypes, loadFailed } = useInitiativeAttributes(initiatives);
 
-  // The ID has its own column, so the field is not repeated among the others.
-  const fields = useMemo(
-    () =>
-      (types.find((tp) => tp.key === INITIATIVE)?.fields_schema ?? [])
-        .flatMap((s) => s.fields)
-        .filter((f) => f.key !== PROJECT_ID),
-    [types],
-  );
+  // Only what the card page would show: sections the layout hides and fields the subtype hides stay out.
+  const initiativeType = types.find((tp) => tp.key === INITIATIVE);
+  const fields = useMemo(() => {
+    const customSections = customSectionsOf(initiativeType?.fields_schema);
+    const sectionConfig = makeSectionConfigReader(initiativeType?.section_config, customSections);
+    const shownSections = customSections.filter((_, index) => !sectionConfig.hidden(`custom:${index}`));
+    const description = sectionConfig.hidden("description")
+      ? []
+      : (initiativeType?.fields_schema ?? []).filter((s) => s.section === "__description");
+    return [...description, ...shownSections]
+      .flatMap((s) => s.fields)
+      .filter((f) => f.key !== PROJECT_ID)
+      .filter((f) =>
+        initiatives.some((i) => {
+          const hidden = hiddenFieldKeys(initiativeType?.subtypes, subtypes.get(i.id), {}, []);
+          return !hidden.has(f.key);
+        }),
+      );
+  }, [initiativeType, initiatives, subtypes]);
+  const isHidden = (id: string, field: FieldDef) =>
+    hiddenFieldKeys(initiativeType?.subtypes, subtypes.get(id), {}, []).has(field.key);
   const shown = useMemo(
     () => [...initiatives].sort((a, b) => a.name.localeCompare(b.name)),
     [initiatives],
   );
 
   const cell = (id: string, field: FieldDef) => {
+    if (isHidden(id, field)) return EMPTY;
     const value = attributes.get(id)?.[field.key];
     if (field.type === "date" && typeof value === "string" && value !== "")
       return formatDate(value);

@@ -144,6 +144,65 @@ describe("BuildCostInitiativeTable", () => {
     expect(await screen.findByText("$1200")).toBeInTheDocument();
   });
 
+  it("leaves out a field whose section the card layout hides", async () => {
+    withMetamodel([
+      makeCardType({
+        key: "Initiative",
+        label: "Initiative",
+        fields_schema: [
+          makeSection({ section: "Main", fields: FIRST }),
+          makeSection({ section: "Money", fields: SECOND }),
+        ],
+        section_config: { "custom:1": { hidden: true } },
+      }),
+    ]);
+    renderTable();
+    expect(await headers()).toEqual(["Name", "ID", "Phase"]);
+  });
+
+  it("empties a field its subtype hides on that row only, and keeps the column", async () => {
+    withMetamodel([
+      makeCardType({
+        key: "Initiative",
+        label: "Initiative",
+        fields_schema: [makeSection({ fields: FIRST }), makeSection({ fields: SECOND })],
+        subtypes: [
+          { key: "small", label: "Small", hidden_fields: ["score"] },
+          { key: "big", label: "Big" },
+        ],
+      }),
+    ]);
+    fetchCards.mockResolvedValue([
+      makeCard({ id: "i1", name: "Alpha", type: "Initiative", subtype: "small", attributes: { score: 7 } }),
+      makeCard({ id: "i2", name: "Beta", type: "Initiative", subtype: "big", attributes: { score: 9 } }),
+    ]);
+    renderTable();
+    expect(await headers()).toContain("Score");
+    const beta = (await screen.findByText("9")).closest("tr") as HTMLElement;
+    expect(screen.queryByText("7")).not.toBeInTheDocument();
+    expect(within(beta).getAllByRole("cell").at(-1)?.textContent).toBe("9");
+    const alpha = screen.getByRole("link", { name: "Alpha" }).closest("tr") as HTMLElement;
+    expect(within(alpha).getAllByRole("cell").at(-1)?.textContent).toBe("—");
+  });
+
+  it("drops the column when every listed initiative's subtype hides the field", async () => {
+    withMetamodel([
+      makeCardType({
+        key: "Initiative",
+        label: "Initiative",
+        fields_schema: [makeSection({ fields: FIRST }), makeSection({ fields: SECOND })],
+        subtypes: [{ key: "small", label: "Small", hidden_fields: ["score"] }],
+      }),
+    ]);
+    fetchCards.mockResolvedValue([
+      makeCard({ id: "i1", name: "Alpha", type: "Initiative", subtype: "small", attributes: {} }),
+      makeCard({ id: "i2", name: "Beta", type: "Initiative", subtype: "small", attributes: {} }),
+    ]);
+    renderTable();
+    await waitFor(() => expect(fetchCards).toHaveBeenCalled());
+    await waitFor(async () => expect(await headers()).not.toContain("Score"));
+  });
+
   it("requests the cards through fetchCardsByIds, once", async () => {
     renderTable();
     await screen.findByRole("table");
