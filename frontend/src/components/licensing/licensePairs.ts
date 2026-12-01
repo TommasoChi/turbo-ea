@@ -20,13 +20,19 @@ export function pairHues(
   const out = new Map<string, string>();
   for (const m of catalogue) {
     const keys = [...m.types].sort((a, b) => a.sort_order - b.sort_order).map((x) => x.key);
-    for (const [k, color] of catalogueHues(keys, categorical, other)) out.set(pairKey(m.key, k), color);
+    for (const [k, color] of catalogueHues(keys, categorical, other))
+      out.set(pairKey(m.key, k), color);
   }
   return out;
 }
 
 /** The metric's label; an archived one carries `suffix`. The key stands in for a metric the catalogue lacks. */
-export function metricName(catalogue: LicenseMetricItem[], key: string, locale: string, suffix: string): string {
+export function metricName(
+  catalogue: LicenseMetricItem[],
+  key: string,
+  locale: string,
+  suffix: string,
+): string {
   const m = catalogue.find((x) => x.key === key);
   if (!m) return key;
   return m.archived ? `${fieldLabel(m, locale)}${suffix}` : fieldLabel(m, locale);
@@ -97,13 +103,17 @@ export function buildPairGroups(
 }
 
 /** One pair over the years of a card's licenses; a year without the pair is `null`, not zero. */
-export function pairHistoryRows(years: YearLicenses[], metric: string, key: string): PairHistoryRow[] {
+export function pairHistoryRows(
+  years: YearLicenses[],
+  metric: string,
+  key: string,
+): PairHistoryRow[] {
   return years.map((y) => {
     const r = y.metrics.find((m) => m.metric === metric)?.types.find((tp) => tp.key === key);
     return {
       year: shortFiscalYear(y.fiscal_year),
       licensed: r?.licensed ?? null,
-      actual: r?.actual ?? null,
+      actual: y.is_forecast ? null : (r?.actual ?? null),
       forecast: y.is_forecast,
     };
   });

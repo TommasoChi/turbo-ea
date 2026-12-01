@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import update
+from sqlalchemy import select, update
 
 from app.models.card_license import CardLicense
 from app.models.card_logo import CardLogo
@@ -220,6 +220,83 @@ async def test_current_year_carry_forward_reads_licensed_only(db, env):
     cell = row["by_metric"][0]["types"][0]
     assert (cell["licensed"], cell["actual"]) == (10, None)
     assert row["status"] == "no_actual_data"
+
+
+async def test_forecast_projects_licensed_only_without_changing_the_stored_row(db, env):
+    c = await _card(db, "Forecast", alias="Plan", attributes={"tier": "gold"})
+    await _row(db, c, FORECAST, users={"admin": (10, 15)})
+    report = await _report(db, env, fy=FORECAST)
+    assert report["metrics_in_year"] == ["users"]
+    assert report["types_in_year"] == ["users:admin"]
+    assert report["rows"] == [
+        {
+            "id": str(c.id),
+            "name": "Forecast",
+            "type": "Application",
+            "alias": "Plan",
+            "attributes": {"tier": "gold"},
+            "status": None,
+            "worst_pct": None,
+            "worst_no_licence": False,
+            "confirmed": True,
+            "by_metric": [
+                {
+                    "metric": "users",
+                    "status": "no_actual_data",
+                    "worst_pct": None,
+                    "licensed_total": 10,
+                    "actual_total": None,
+                    "types": [
+                        {
+                            "key": "admin",
+                            "licensed": 10,
+                            "actual": None,
+                            "pct": None,
+                            "no_licence": False,
+                            "status": "no_data",
+                        }
+                    ],
+                }
+            ],
+        }
+    ]
+    await db.flush()
+    db.expire_all()
+    stored = (
+        await db.execute(select(CardLicense).where(CardLicense.fiscal_year == FORECAST))
+    ).scalar_one()
+    assert stored.items == {"users": {"admin": {"licensed": 10, "actual": 15}}}
+
+
+async def test_saved_actual_reappears_after_current_forecast_current_reclassification(
+    db, env, monkeypatch
+):
+    c = await _card(db, "Reclassified")
+    await _row(db, c, CUR, users={"admin": (10, 15)})
+    current = (await _report(db, env))["rows"][0]
+    assert current["by_metric"][0]["types"][0]["actual"] == 15
+    assert (current["status"], current["worst_pct"]) == ("over", 150.0)
+    with monkeypatch.context() as calendar:
+        calendar.setattr("app.services.license_report.current_fiscal_year", lambda _: CUR - 1)
+        calendar.setattr("app.services.card_licenses.current_fiscal_year", lambda _: CUR - 1)
+        forecast = (await _report(db, env))["rows"][0]
+        assert forecast["by_metric"][0]["types"][0]["actual"] is None
+        assert (forecast["status"], forecast["worst_pct"]) == (None, None)
+    assert (await _report(db, env))["rows"][0] == current
+
+
+async def test_forecast_includes_stored_empty_rows_without_carrying_current_rows(db, env):
+    current = await _card(db, "CurrentOnly")
+    empty = await _card(db, "EmptyForecast")
+    await _card(db, "NoRows")
+    await _row(db, current, CUR, users={"admin": (10, 15)})
+    await _row(db, empty, FORECAST)
+    report = await _report(db, env, fy=FORECAST)
+    assert _names(report) == ["EmptyForecast"]
+    row = report["rows"][0]
+    assert (row["confirmed"], row["by_metric"]) == (True, [])
+    assert (row["status"], row["worst_pct"], row["worst_no_licence"]) == (None, None, False)
+    assert (await _report(db, env, fy=FORECAST, metric="users"))["rows"] == []
 
 
 async def test_a_row_says_whether_its_year_is_confirmed_or_carried_forward(db, env):

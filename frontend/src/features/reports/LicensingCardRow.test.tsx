@@ -69,6 +69,7 @@ const ROW: LicenseReportRow = {
 
 const baseProps = (): React.ComponentProps<typeof LicensingCardRow> => ({
   row: ROW,
+  forecast: false,
   expanded: false,
   onToggle: vi.fn(),
   selectedPairKey: null,
@@ -80,6 +81,7 @@ const baseProps = (): React.ComponentProps<typeof LicensingCardRow> => ({
 function setup(over: Partial<React.ComponentProps<typeof LicensingCardRow>> = {}) {
   const props: React.ComponentProps<typeof LicensingCardRow> = {
     row: ROW,
+    forecast: false,
     expanded: false,
     onToggle: vi.fn(),
     selectedPairKey: null,
@@ -99,6 +101,15 @@ beforeEach(async () => {
 });
 
 describe("LicensingCardRow", () => {
+  it.each(["Application", "ITComponent"])("Forecast %s uses planned-only shared stacks and no status", (type) => {
+    setup({ forecast: true, expanded: true, row: { ...ROW, type } });
+    expect(screen.queryByText("Over-licensed")).toBeNull();
+    expect(screen.queryByText("Compliant")).toBeNull();
+    expect(screen.getByRole("button", { name: "Admin: 10" })).toBeInTheDocument();
+    const option = echartState.byName("Licensed and actual counts per license type: Users").option;
+    expect(option.series.find((s: { name: string }) => s.name === "Actual").data.map((d: { value: number | null }) => d.value)).toEqual([null, null]);
+    expect(option.series.find((s: { name: string }) => s.name === "Licensed").data.map((d: { value: number | null }) => d.value)).toEqual([10, 10]);
+  });
   it("collapsed: name, alias and status, and no chart", () => {
     setup();
     const header = screen.getByRole("button", { name: /^Alpha/ });
@@ -171,14 +182,16 @@ describe("LicensingCardRow", () => {
 
   it("a year carried forward (not confirmed) is drawn faded", () => {
     setup({ row: { ...ROW, confirmed: false }, expanded: true });
-    const licensed = echartState.byName("Licensed and actual counts per license type: Users").option.series[0];
-    expect(licensed.data[0].itemStyle.opacity).toBe(0.2);
+    const actual = echartState.byName("Licensed and actual counts per license type: Users").option.series[0];
+    expect(actual.name).toBe("Actual");
+    expect(actual.data[0].itemStyle.opacity).toBe(0.55);
   });
 
   it("a confirmed year is drawn at full strength", () => {
     setup({ expanded: true });
-    const licensed = echartState.byName("Licensed and actual counts per license type: Users").option.series[0];
-    expect(licensed.data[0].itemStyle.opacity).toBe(0.35);
+    const actual = echartState.byName("Licensed and actual counts per license type: Users").option.series[0];
+    expect(actual.name).toBe("Actual");
+    expect(actual.data[0].itemStyle.opacity).toBe(1);
   });
 
   it("a failed catalogue shows the error, never a raw key", () => {

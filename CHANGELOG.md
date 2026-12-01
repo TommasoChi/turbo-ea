@@ -5,6 +5,18 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.229.0] - 2026-12-01
+
+### Added
+
+- Select Forecast in the Licensing report to review planned licensed counts without consumption or compliance status.
+
+### Fixed
+
+- Align the highlighted cost year with the selected year on Application and IT Component cards, and clarify warnings when no earlier costs exist.
+- Stack used and available licenses in card and report charts, preserving unknown usage and showing overuse in full.
+- Preserve valid Forecast filters and licensed-column sorting when restoring saved reports.
+
 ## [2.228.0] - 2026-12-01
 
 ### Changed

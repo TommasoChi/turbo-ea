@@ -1,21 +1,16 @@
-/**
- * The Licensing section's pair bars, as an ECharts option. Pure: one grid per metric
- * group (a metric is only compared with itself), one row per pair. Licensed is the wide
- * pale bar behind, Actual the narrow solid one in front; the consumption is printed at
- * the end of the longer of the two. A missing actual is `null`, never a zero bar.
- */
+/** Horizontal used + available stacks, with a neutral allocation when use is unknown. */
 import type { EChartsCoreOption } from "echarts/core";
-import type { EChartsChrome } from "@/components/charts/echartsTheme";
 import {
   axisLabel,
   base,
+  type ChartChromeContext,
   escapeHtml,
   GRID_TRAILING_INSET,
   LABEL_CHAR_WIDTH,
   tooltip,
   VALUE_LABEL_FONT_SIZE,
-  type ChartChromeContext,
 } from "@/components/charts/chrome";
+import type { EChartsChrome } from "@/components/charts/echartsTheme";
 
 export interface PairBar {
   key: string;
@@ -54,19 +49,16 @@ export interface PairBarsOptions {
   isRtl: boolean;
   licensedLabel: string;
   actualLabel: string;
+  availableLabel: string;
   /** Printed for a cell with neither a licensed nor an actual count. */
   noDataLabel: string;
 }
 
 const ROW_HEIGHT = 32;
 const GROUP_GAP = 8;
-const LICENSED_WIDTH = 22;
-const ACTUAL_WIDTH = 10;
-const LICENSED_OPACITY = 0.35;
-const LICENSED_OPACITY_UNCONFIRMED = 0.2;
-const LICENSED_OPACITY_DIMMED = 0.12;
-const ACTUAL_OPACITY_UNCONFIRMED = 0.55;
-const ACTUAL_OPACITY_DIMMED = 0.35;
+const BAR_WIDTH = 22;
+const USED_OPACITY = { dimmed: 0.35, unconfirmed: 0.55, confirmed: 1 };
+const ALLOCATION_OPACITY = { dimmed: 0.12, unconfirmed: 0.2, confirmed: 0.35 };
 
 /** The height of the chart drawing these groups, in px. */
 export function pairBarsHeight(groups: PairGroup[]): number {
@@ -113,40 +105,54 @@ export function pairBarsOption(groups: PairGroup[], o: PairBarsOptions): ECharts
       [end]: inset,
     });
     top += height + GROUP_GAP;
-    const dimmed = (p: PairBar) => o.selectedKey != null && p.key !== o.selectedKey;
-    // The text rides the longer bar, so the narrow one never covers it.
-    const onActual = (p: PairBar) => p.actual != null && p.actual > p.licensed;
-    const common = { type: "bar", xAxisIndex: i, yAxisIndex: i, barGap: "-100%" };
-    series.push({
-      ...common,
-      name: o.licensedLabel,
-      barWidth: LICENSED_WIDTH,
-      z: 2,
-      data: g.pairs.map((p) => ({
-        value: p.licensed,
-        itemStyle: {
-          color: p.color,
-          opacity: dimmed(p)
-            ? LICENSED_OPACITY_DIMMED
-            : o.confirmed
-              ? LICENSED_OPACITY
-              : LICENSED_OPACITY_UNCONFIRMED,
-        },
-        label: onActual(p) ? { show: false } : label(p),
-      })),
+    const known = (p: PairBar) => !o.forecast && p.actual != null;
+    const hasAvailable = (p: PairBar) => known(p) && p.licensed > p.actual!;
+    const common = {
+      type: "bar",
+      xAxisIndex: i,
+      yAxisIndex: i,
+      stack: g.metric,
+      barWidth: BAR_WIDTH,
+    };
+    const pairStyles = g.pairs.map((p) => {
+      const fade =
+        o.selectedKey != null && p.key !== o.selectedKey
+          ? "dimmed"
+          : !o.confirmed
+            ? "unconfirmed"
+            : "confirmed";
+      const available = { color: p.color, opacity: ALLOCATION_OPACITY[fade] };
+      return {
+        used: { color: p.color, opacity: USED_OPACITY[fade] },
+        available,
+        allocation: { ...available, color: o.chrome.textSecondary },
+      };
     });
     series.push({
       ...common,
       name: o.actualLabel,
-      barWidth: ACTUAL_WIDTH,
-      z: 3,
-      data: g.pairs.map((p) => ({
-        value: p.actual,
-        itemStyle: {
-          color: p.color,
-          opacity: dimmed(p) ? ACTUAL_OPACITY_DIMMED : o.confirmed ? 1 : ACTUAL_OPACITY_UNCONFIRMED,
-        },
-        label: onActual(p) ? label(p) : { show: false },
+      data: g.pairs.map((p, index) => ({
+        value: known(p) ? p.actual : null,
+        itemStyle: pairStyles[index].used,
+        label: known(p) && !hasAvailable(p) ? label(p) : { show: false },
+      })),
+    });
+    series.push({
+      ...common,
+      name: o.availableLabel,
+      data: g.pairs.map((p, index) => ({
+        value: known(p) ? Math.max(p.licensed - p.actual!, 0) : null,
+        itemStyle: pairStyles[index].available,
+        label: hasAvailable(p) ? label(p) : { show: false },
+      })),
+    });
+    series.push({
+      ...common,
+      name: o.licensedLabel,
+      data: g.pairs.map((p, index) => ({
+        value: known(p) ? null : p.licensed,
+        itemStyle: pairStyles[index].allocation,
+        label: known(p) ? { show: false } : label(p),
       })),
     });
   });
@@ -162,14 +168,19 @@ export function pairBarsOption(groups: PairGroup[], o: PairBarsOptions): ECharts
       // Out of the chart's wrapper so it is never clipped; ECharts 6 fixes the z-index itself.
       appendTo: "body",
       formatter: (p: { seriesIndex: number; dataIndex: number }) => {
-        const g = groups[Math.floor(p.seriesIndex / 2)];
+        const g = groups[Math.floor(p.seriesIndex / 3)];
         const pair = g?.pairs[p.dataIndex];
         if (!pair) return "";
         return [
           `<b>${escapeHtml(g.label)}: ${escapeHtml(pair.label)}</b>`,
           `${escapeHtml(o.licensedLabel)}: ${escapeHtml(pair.licensedDisplay ?? String(pair.licensed))}`,
-          `${escapeHtml(o.actualLabel)}: ${escapeHtml(pair.actualDisplay ?? String(pair.actual ?? "—"))}`,
-          escapeHtml(pair.status),
+          ...(!o.forecast
+            ? [
+                `${escapeHtml(o.actualLabel)}: ${escapeHtml(pair.actualDisplay ?? String(pair.actual ?? "—"))}`,
+                `${escapeHtml(o.availableLabel)}: ${pair.actual == null ? "—" : Math.max(pair.licensed - pair.actual, 0)}`,
+                escapeHtml(pair.status),
+              ]
+            : []),
         ].join("<br/>");
       },
     }),

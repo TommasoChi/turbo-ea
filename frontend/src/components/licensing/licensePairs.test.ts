@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
 import type { TFunction } from "i18next";
+import { describe, expect, it } from "vitest";
 import type { LicenseMetricItem, YearLicenses } from "@/types";
 import { buildPairGroups, pairHistoryRows, pairHues, pairName } from "./licensePairs";
 
@@ -12,7 +12,12 @@ const type = (metric: string, key: string, label: string, sort: number, archived
   archived,
   translations: {},
 });
-const metric = (key: string, label: string, types: LicenseMetricItem["types"], archived = false): LicenseMetricItem => ({
+const metric = (
+  key: string,
+  label: string,
+  types: LicenseMetricItem["types"],
+  archived = false,
+): LicenseMetricItem => ({
   id: key,
   key,
   label,
@@ -22,7 +27,10 @@ const metric = (key: string, label: string, types: LicenseMetricItem["types"], a
   types,
 });
 const CATALOGUE = [
-  metric("users", "Users", [type("users", "admin", "Admin", 1), type("users", "dev", "Dev", 2, true)]),
+  metric("users", "Users", [
+    type("users", "admin", "Admin", 1),
+    type("users", "dev", "Dev", 2, true),
+  ]),
   metric("cores", "Cores", [type("cores", "xeon", "Xeon", 1)], true),
 ];
 const t = ((k: string) => k) as unknown as TFunction;
@@ -51,14 +59,29 @@ describe("buildPairGroups", () => {
   const result = {
     metric: "users",
     status: "over" as const,
-    types: [{ key: "admin", licensed: 10, actual: 12, pct: 120, no_licence: false, status: "over" as const }],
+    types: [
+      {
+        key: "admin",
+        licensed: 10,
+        actual: 12,
+        pct: 120,
+        no_licence: false,
+        status: "over" as const,
+      },
+    ],
   };
   const opts = { catalogue: CATALOGUE, locale: "en", t, suffix: SUFFIX, colorOf: () => "hue" };
   it("builds a group per metric with the pair's percentage and status", () => {
     const [g] = buildPairGroups([result], { ...opts, forecast: false });
     expect(g.label).toBe("Users");
     expect(g.status).toBe("licensing.status.over");
-    expect(g.pairs[0]).toMatchObject({ key: "users:admin", label: "Admin", licensed: 10, actual: 12, pct: "120 %" });
+    expect(g.pairs[0]).toMatchObject({
+      key: "users:admin",
+      label: "Admin",
+      licensed: 10,
+      actual: 12,
+      pct: "120 %",
+    });
   });
   it("the Forecast has no status and no actual", () => {
     const [g] = buildPairGroups([result], { ...opts, forecast: true });
@@ -78,13 +101,44 @@ describe("pairHistoryRows", () => {
     fallback_from: null,
     status: null,
     metrics: cell
-      ? [{ metric: "users", has_actual: true, status: "compliant", worst_pct: null, worst_no_licence: false, licensed_total: 5, actual_total: 3, types: [{ key: "admin", licensed: 5, actual: 3, pct: 60, no_licence: false, status: "compliant" }] }]
+      ? [
+          {
+            metric: "users",
+            has_actual: true,
+            status: "compliant",
+            worst_pct: null,
+            worst_no_licence: false,
+            licensed_total: 5,
+            actual_total: 3,
+            types: [
+              {
+                key: "admin",
+                licensed: 5,
+                actual: 3,
+                pct: 60,
+                no_licence: false,
+                status: "compliant",
+              },
+            ],
+          },
+        ]
       : [],
   });
   it("a year without the pair is null, not zero", () => {
     expect(pairHistoryRows([year(2025, true), year(2026, false, true)], "users", "admin")).toEqual([
       { year: "FY25", licensed: 5, actual: 3, forecast: false },
       { year: "FY26", licensed: null, actual: null, forecast: true },
+    ]);
+  });
+  it("keeps stored zeros present and discards a Forecast actual only", () => {
+    const stored = year(2025, true);
+    stored.metrics[0].types[0] = { ...stored.metrics[0].types[0], licensed: 0, actual: 0 };
+    expect(
+      pairHistoryRows([stored, year(2026, false), year(2027, true, true)], "users", "admin"),
+    ).toEqual([
+      { year: "FY25", licensed: 0, actual: 0, forecast: false },
+      { year: "FY26", licensed: null, actual: null, forecast: false },
+      { year: "FY27", licensed: 5, actual: null, forecast: true },
     ]);
   });
 });

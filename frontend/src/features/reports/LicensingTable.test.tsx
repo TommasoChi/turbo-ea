@@ -76,6 +76,7 @@ const ROWS: LicensingTableRow[] = [
 function setup(over: Partial<React.ComponentProps<typeof LicensingTable>> = {}) {
   const props: React.ComponentProps<typeof LicensingTable> = {
     rows: ROWS,
+    forecast: false,
     pairs: PAIRS,
     metrics: METRICS,
     extraColumns: [],
@@ -97,6 +98,21 @@ const names = () => screen.getAllByTestId("licensing-row-name").map((n) => n.tex
 const texts = (tr: Element) => [...tr.querySelectorAll("td")].map((c) => c.textContent);
 
 describe("LicensingTable", () => {
+  it("Forecast keeps licensed pair and metric totals, with no actual, percentage or status cells", () => {
+    setup({ forecast: true, groups: [{ key: "g1", label: "First" }, { key: "g2", label: "Second" }] });
+    expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
+      "Name", "Users: Admin lic.", "Users: Dev lic.", "Installations: Prod lic.", "Users total lic.", "Installations total lic.",
+    ]);
+    expect(texts(screen.getByTestId("licensing-total-row"))).toEqual(["Total", "30", "0", "4", "30", "4"]);
+    expect(screen.queryByText("Compliant")).toBeNull();
+    expect(screen.queryByText("Over-licensed")).toBeNull();
+  });
+
+  it("a nullable status is empty, never labelled compliant", () => {
+    setup({ rows: [{ ...ROWS[0], status: null, raw: { ...ROWS[0].raw, status: null } }] });
+    expect(screen.queryByText("Compliant")).toBeNull();
+    expect(texts(screen.getAllByRole("row")[1]).at(-1)).toBe("");
+  });
   it("one header row: lic./act./% per pair, then the totals of each metric, no cross-metric total", async () => {
     await i18n.changeLanguage("en");
     setup();

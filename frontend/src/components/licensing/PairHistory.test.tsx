@@ -1,7 +1,9 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("@/components/charts/EChart", () => import("@/test/echartMock").then((m) => m.echartModule()));
+vi.mock("@/components/charts/EChart", () =>
+  import("@/test/echartMock").then((m) => m.echartModule()),
+);
 
 import { echartState } from "@/test/echartMock";
 import PairHistory from "./PairHistory";
@@ -24,7 +26,8 @@ describe("PairHistory", () => {
     const chart = echartState.last();
     expect(chart.ariaLabel).toBe("Licensed and actual counts per fiscal year: Users: Prod");
     expect(chart.option.xAxis.data).toEqual(["FY25", "FY26", "FY27 (Forecast)"]);
-    expect(chart.option.legend.data).toEqual(["Licensed", "Actual"]);
-    expect(chart.option.series[1].data).toEqual([70, 60, null]);
+    expect(chart.option.legend.data).toEqual(["Actual", "Available", "Licensed"]);
+    expect(chart.option.series[0].data).toEqual([70, 60, null]);
+    expect(chart.option.series[1].data).toEqual([20, 40, null]);
   });
 });

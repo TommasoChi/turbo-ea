@@ -97,9 +97,10 @@ async def _get(client, env, user="admin", **params):
     )
 
 
-async def test_requires_licenses_view(client, db, env):
-    assert (await _get(client, env, "viewer")).status_code == 403
-    assert (await _get(client, env, "member")).status_code == 200
+@pytest.mark.parametrize("fy", [CUR, FORECAST])
+async def test_requires_licenses_view(client, db, env, fy):
+    assert (await _get(client, env, "viewer", fiscal_year=fy)).status_code == 403
+    assert (await _get(client, env, "member", fiscal_year=fy)).status_code == 200
 
 
 async def test_report_hides_cost_attributes_per_card(client, db, env):
@@ -220,15 +221,69 @@ async def test_card_types_are_not_checked_for_a_picked_card(client, db, env):
     assert (await _get(client, env, card_types="Platform")).status_code == 400
 
 
-async def test_the_year_is_checked_before_the_card_types(client, db, env):
-    resp = await _get(client, env, card_types="Bogus", fiscal_year=FORECAST)
-    assert resp.status_code == 400 and resp.json()["detail"] == "forecast_not_selectable"
+@pytest.mark.parametrize(
+    ("fy", "detail"),
+    [(CUR + 2, "forecast_not_selectable"), (CUR - 5, "fiscal_year_out_of_range")],
+)
+async def test_the_year_is_checked_before_the_card_types(client, db, env, fy, detail):
+    resp = await _get(client, env, card_types="Bogus", fiscal_year=fy)
+    assert resp.status_code == 400 and resp.json()["detail"] == detail
 
 
-async def test_forecast_year_refused(client, db, env):
+async def test_forecast_returns_stored_rows_with_licensed_counts_only(client, db, env):
+    own = await _card(db, "Own")
+    empty = await _card(db, "Empty")
+    current = await _card(db, "CurrentOnly")
+    await _card(db, "NoRows")
+    await _row(db, own, FORECAST, users={"admin": (10, 15)})
+    await _row(db, empty, FORECAST)
+    await _row(db, current, CUR, users={"admin": (10, 15)})
     resp = await _get(client, env, fiscal_year=FORECAST)
-    assert resp.status_code == 400 and resp.json()["detail"] == "forecast_not_selectable"
-    assert (await _get(client, env, fiscal_year=CUR - 5)).status_code == 400
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    assert (body["fiscal_year"], body["current_fiscal_year"]) == (FORECAST, CUR)
+    rows = {r["name"]: r for r in body["rows"]}
+    assert set(rows) == {"Empty", "Own"}
+    for row in rows.values():
+        assert row["confirmed"] is True
+        assert (row["status"], row["worst_pct"], row["worst_no_licence"]) == (None, None, False)
+    assert rows["Empty"]["by_metric"] == []
+    metric = rows["Own"]["by_metric"][0]
+    assert (metric["licensed_total"], metric["actual_total"]) == (10, None)
+    assert (metric["status"], metric["worst_pct"]) == ("no_actual_data", None)
+    assert metric["types"] == [
+        {
+            "key": "admin",
+            "licensed": 10,
+            "actual": None,
+            "pct": None,
+            "no_licence": False,
+            "status": "no_data",
+        }
+    ]
+    assert (body["metrics_in_year"], body["types_in_year"]) == (["users"], ["users:admin"])
+
+
+@pytest.mark.parametrize(
+    ("fy", "detail"),
+    [(CUR + 2, "forecast_not_selectable"), (CUR - 5, "fiscal_year_out_of_range")],
+)
+async def test_year_outside_report_window_refused(client, db, env, fy, detail):
+    resp = await _get(client, env, fiscal_year=fy)
+    assert resp.status_code == 400 and resp.json()["detail"] == detail
+
+
+@pytest.mark.parametrize("fy", ["invalid", 1899, 2201])
+async def test_invalid_year_is_422_before_card_type_validation(client, db, env, fy):
+    resp = await _get(client, env, fiscal_year=fy, card_types="Bogus")
+    assert resp.status_code == 422
+    assert resp.json()["detail"][0]["loc"] == ["query", "fiscal_year"]
+
+
+async def test_forecast_validates_the_card_types(client, db, env):
+    resp = await _get(client, env, fiscal_year=FORECAST, card_types="Bogus")
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == "Unknown license card type: 'Bogus'"
 
 
 @pytest.mark.parametrize(
@@ -247,22 +302,26 @@ async def test_bad_parameters_refused(client, db, env, params):
     assert (await _get(client, env, **params)).status_code == 400
 
 
-async def test_hidden_card_omitted_from_rows(client, db, env):
+@pytest.mark.parametrize("fy", [CUR, FORECAST])
+async def test_hidden_card_omitted_from_rows(client, db, env, fy):
     hidden = await _card(db, "Secret", card_type="ITComponent")
-    await _row(db, hidden, CUR, users={"admin": (1, 1)})
+    await _row(db, hidden, fy, users={"admin": (1, 1)})
     await _hide_itc(db)
-    admin_body = (await _get(client, env, card_types="ITComponent")).json()
+    admin_body = (await _get(client, env, card_types="ITComponent", fiscal_year=fy)).json()
     assert [r["name"] for r in admin_body["rows"]] == ["Secret"]  # non-vacuity
-    body = (await _get(client, env, "member", card_types="ITComponent")).json()
+    body = (await _get(client, env, "member", card_types="ITComponent", fiscal_year=fy)).json()
     assert body["rows"] == [] and body["metrics_in_year"] == [] and body["types_in_year"] == []
     assert "Secret" not in str(body) and str(hidden.id) not in str(body)
 
 
-async def test_card_id_hidden_is_404(client, db, env):
+@pytest.mark.parametrize("fy", [CUR, FORECAST])
+async def test_card_id_hidden_is_404(client, db, env, fy):
     hidden = await _card(db, "Secret", card_type="ITComponent")
     await _hide_itc(db)
-    assert (await _get(client, env, "member", card_id=str(hidden.id))).status_code == 404
-    assert (await _get(client, env, card_id=str(hidden.id))).status_code == 200
+    assert (
+        await _get(client, env, "member", card_id=str(hidden.id), fiscal_year=fy)
+    ).status_code == 404
+    assert (await _get(client, env, card_id=str(hidden.id), fiscal_year=fy)).status_code == 200
 
 
 async def test_card_id_of_another_type_refused(client, db, env):
@@ -309,15 +368,24 @@ async def test_platform_aggregate_hides_unreadable_linked_cards(client, db, env)
     assert body["rows"] == [] and "Secret" not in str(body)
 
 
-async def test_platform_aggregate_past_year_needs_a_stored_row(client, db, env):
+@pytest.mark.parametrize("fy", [CUR - 2, FORECAST])
+async def test_platform_aggregate_non_current_year_needs_a_stored_row(client, db, env, fy):
     plat = await create_card(db, card_type="Platform", name="Plat")
     a = await _card(db, "Row")
     b = await _card(db, "NoRow")
     for c in (a, b):
         await create_relation(db, type_key="relPlatformToApp", source_id=plat.id, target_id=c.id)
-    await _row(db, a, CUR - 2, users={"admin": (3, 3)})
-    body = (await _get(client, env, card_id=str(plat.id), fiscal_year=CUR - 2)).json()
+    await _row(db, a, fy, users={"admin": (3, 3)})
+    await _row(db, b, CUR, users={"admin": (5, 5)})
+    resp = await _get(client, env, card_id=str(plat.id), fiscal_year=fy)
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
     assert [r["name"] for r in body["rows"]] == ["Row"]
+    row = body["rows"][0]
+    assert row["status"] is None and row["confirmed"] is True
+    cell = row["by_metric"][0]["types"][0]
+    assert cell["licensed"] == 3
+    assert (cell["actual"], cell["pct"]) == ((None, None) if fy == FORECAST else (3, 100.0))
 
 
 async def test_platform_aggregate_rows_have_no_status(client, db, env):
@@ -341,7 +409,23 @@ async def test_fiscal_year_start_april_names_the_current_year(client, db, env):
     assert body["fiscal_year_start"] == 4
     assert body["years"] == list(range(cur4 - 4, cur4 + 2))
     assert [r["name"] for r in body["rows"]] == ["A"]
-    assert (await _get(client, env, fiscal_year=cur4 + 1)).status_code == 400
+    await _row(db, a, cur4 + 1, users={"admin": (20, 15)})
+    resp = await _get(client, env, fiscal_year=cur4 + 1)
+    assert resp.status_code == 200, resp.text
+    forecast = resp.json()
+    assert (
+        forecast["fiscal_year"],
+        forecast["current_fiscal_year"],
+        forecast["fiscal_year_start"],
+    ) == (
+        cur4 + 1,
+        cur4,
+        4,
+    )
+    row = forecast["rows"][0]
+    assert (row["status"], row["worst_pct"]) == (None, None)
+    cell = row["by_metric"][0]["types"][0]
+    assert (cell["licensed"], cell["actual"], cell["pct"]) == (20, None, None)
 
 
 async def test_cost_attributes_are_stripped_without_costs_view(client, db, env):

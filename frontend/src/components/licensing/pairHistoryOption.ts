@@ -1,19 +1,16 @@
-/**
- * One pair's history over the fiscal years, as an ECharts option. Pure: Licensed is the
- * wide pale column behind, Actual the narrow solid one in front. A year with no actual
- * (the Forecast, or an empty cell) leaves the actual out rather than drawing a zero.
- */
+/** One pair over fiscal years: used + available, or neutral licensed allocation. */
 import type { EChartsCoreOption } from "echarts/core";
-import type { EChartsChrome } from "@/components/charts/echartsTheme";
 import {
   axisLabel,
   base,
+  type ChartChromeContext,
+  escapeHtml,
   grid,
   legend,
   splitLine,
   tooltip,
-  type ChartChromeContext,
 } from "@/components/charts/chrome";
+import type { EChartsChrome } from "@/components/charts/echartsTheme";
 
 export interface PairHistoryRow {
   year: string;
@@ -29,6 +26,7 @@ export interface PairHistoryOptions {
   color: string;
   licensedLabel: string;
   actualLabel: string;
+  availableLabel: string;
   /** Marks the Forecast year's column. */
   forecastLabel: string;
 }
@@ -38,11 +36,15 @@ export function pairHistoryOption(
   o: PairHistoryOptions,
 ): EChartsCoreOption {
   const ctx: ChartChromeContext = { theme: o.chrome, isRtl: o.isRtl };
-  const common = { type: "bar", barGap: "-100%" };
+  const common = { type: "bar", stack: "licenses", barWidth: 28 };
+  const known = (r: PairHistoryRow) => !r.forecast && r.actual != null;
+  const yearLabel = (r: PairHistoryRow) => (r.forecast ? `${r.year} (${o.forecastLabel})` : r.year);
   return {
     ...base(ctx),
     animation: false,
-    legend: legend(ctx, [o.licensedLabel, o.actualLabel], { selectedMode: false }),
+    legend: legend(ctx, [o.actualLabel, o.availableLabel, o.licensedLabel], {
+      selectedMode: false,
+    }),
     // the bottom inset holds the legend band
     grid: grid(ctx, 8, 36),
     tooltip: tooltip(ctx, {
@@ -50,11 +52,25 @@ export function pairHistoryOption(
       confine: false,
       // Out of the chart's wrapper so it is never clipped; ECharts 6 fixes the z-index itself.
       appendTo: "body",
+      formatter: (params: { dataIndex: number }[]) => {
+        const r = rows[params[0]?.dataIndex];
+        if (!r || r.licensed == null) return "";
+        return [
+          `<b>${escapeHtml(yearLabel(r))}</b>`,
+          `${escapeHtml(o.licensedLabel)}: ${r.licensed}`,
+          ...(!r.forecast
+            ? [
+                `${escapeHtml(o.actualLabel)}: ${r.actual ?? "—"}`,
+                `${escapeHtml(o.availableLabel)}: ${r.actual == null ? "—" : Math.max(r.licensed - r.actual, 0)}`,
+              ]
+            : []),
+        ].join("<br/>");
+      },
     }),
     xAxis: {
       type: "category",
       inverse: o.isRtl,
-      data: rows.map((r) => (r.forecast ? `${r.year} (${o.forecastLabel})` : r.year)),
+      data: rows.map(yearLabel),
       axisLabel: axisLabel(ctx, { interval: 0 }),
       axisTick: { show: false },
     },
@@ -67,19 +83,23 @@ export function pairHistoryOption(
     series: [
       {
         ...common,
-        name: o.licensedLabel,
-        barWidth: 28,
-        z: 2,
-        itemStyle: { color: o.color, opacity: 0.35 },
-        data: rows.map((r) => r.licensed),
+        name: o.actualLabel,
+        itemStyle: { color: o.color },
+        data: rows.map((r) => (known(r) ? r.actual : null)),
       },
       {
         ...common,
-        name: o.actualLabel,
-        barWidth: 12,
-        z: 3,
-        itemStyle: { color: o.color },
-        data: rows.map((r) => (r.forecast ? null : r.actual)),
+        name: o.availableLabel,
+        itemStyle: { color: o.color, opacity: 0.35 },
+        data: rows.map((r) =>
+          known(r) && r.licensed != null ? Math.max(r.licensed - r.actual!, 0) : null,
+        ),
+      },
+      {
+        ...common,
+        name: o.licensedLabel,
+        itemStyle: { color: o.chrome.textSecondary, opacity: 0.35 },
+        data: rows.map((r) => (known(r) ? null : r.licensed)),
       },
     ],
   };

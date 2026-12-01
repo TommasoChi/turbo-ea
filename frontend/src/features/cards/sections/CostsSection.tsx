@@ -171,10 +171,12 @@ export default function CostsSection({
               ) : undefined
             }
           >
-            {t("costs.fallbackBanner", {
-              year: shortFiscalYear(year.fiscal_year),
-              from: year.fallback_from != null ? shortFiscalYear(year.fallback_from) : "",
-            })}
+            {year.fallback_from != null
+              ? t("costs.fallbackBanner", {
+                  year: shortFiscalYear(year.fiscal_year),
+                  from: shortFiscalYear(year.fallback_from),
+                })
+              : t("costs.unconfirmedBanner", { year: shortFiscalYear(year.fiscal_year) })}
           </Alert>
         )}
         {actionError && (

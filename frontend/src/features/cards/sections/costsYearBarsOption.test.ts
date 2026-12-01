@@ -1,4 +1,6 @@
 import { describe, it, expect } from "vitest";
+import { init } from "echarts";
+import { installCanvas } from "@/test/dom";
 import { valueLabelInset } from "@/components/charts/chrome";
 import { buildCostsYearBarsOption, type CostYearBar } from "./costsYearBarsOption";
 import type { EChartsChrome } from "@/components/charts/echartsTheme";
@@ -61,15 +63,60 @@ const build = (selectedFy: number, isRtl = false, list = bars) =>
 const totalSeries = (o: Out) => o.series[o.series.length - 1];
 
 describe("buildCostsYearBarsOption", () => {
-  it("one category per bar in the given order, short label", () => {
-    expect(build(2026).yAxis.data).toEqual(["FY27", "FY26", "FY25"]);
+  describe.each([false, true])("rendered selection (RTL=%s)", (isRtl) => {
+    it.each([
+      [2027, false], [2026, false], [2022, false],
+      [2027, true], [2026, true], [2022, true],
+    ])("tints only FY%s (zero totals=%s), keeping descending visual order and input", (selectedFy, zero) => {
+      const input: CostYearBar[] = Array.from({ length: 6 }, (_, i) => ({
+        fiscalYear: 2027 - i,
+        label: `FY${27 - i}`,
+        confirmed: true,
+        segments: zero ? [] : [{ key: "lic", label: "Licences", amount: 60 - i * 10, color: "steelblue" }],
+        total: zero ? 0 : 60 - i * 10,
+      }));
+      const before = structuredClone(input);
+      const option = buildCostsYearBarsOption(input, selectedFy, {
+        chrome, isRtl, format: String, tintColor: "lime",
+      });
+      expect(input).toEqual(before);
+      const restoreCanvas = installCanvas();
+      const chart = init(null, null, { renderer: "svg", ssr: true, width: 640, height: 180 });
+      try {
+        chart.setOption(option);
+        const svg = new DOMParser().parseFromString(chart.renderToSVGString(), "image/svg+xml");
+        const band = svg.querySelector('polygon[fill="lime"]');
+        expect(band).not.toBeNull();
+        const points = band!.getAttribute("points")!.trim().split(/\s+/).map(Number);
+        const ys = points.filter((_, i) => i % 2 === 1);
+        const top = Math.min(...ys);
+        const bottom = Math.max(...ys);
+        expect(bottom).toBeGreaterThan(top);
+        const centers = before.map(({ label }) => {
+          const text = [...svg.querySelectorAll("text")].find((el) => el.textContent === label);
+          expect(text).toBeDefined();
+          const translate = text!.getAttribute("transform")!.match(/translate\(([^)]+)\)/)![1];
+          return Number(translate.split(/[ ,]+/)[1]);
+        });
+        for (let i = 1; i < centers.length; i++) expect(centers[i]).toBeGreaterThan(centers[i - 1]);
+        const covered = before.filter((_, i) => centers[i] > top && centers[i] < bottom);
+        expect(covered.map((b) => b.fiscalYear)).toEqual([selectedFy]);
+      } finally {
+        chart.dispose();
+        restoreCanvas();
+      }
+    });
+  });
+
+  it("reverses category storage so the given first row renders on top", () => {
+    expect(build(2026).yAxis.data).toEqual(["FY25", "FY26", "FY27"]);
   });
 
   it("segments carry each year's items and colours", () => {
     const o = build(2026);
     expect(o.series.slice(0, -1).map((s) => s.name)).toEqual(["Licences", "Support"]);
     expect(o.series.slice(0, -1).map((s) => s.data.map((d) => d.value))).toEqual([
-      [10, 30, 0],
+      [0, 30, 10],
       [0, 20, 0],
     ]);
     expect(o.series[0].itemStyle?.color).toBe("hue-a");
@@ -78,14 +125,14 @@ describe("buildCostsYearBarsOption", () => {
 
   it("a year with no items is an empty row with its label and a 0 total", () => {
     const o = build(2025);
-    expect(o.yAxis.data[2]).toBe("FY25");
-    expect(o.series.slice(0, -1).every((s) => s.data[2].value === 0)).toBe(true);
-    expect(totalSeries(o).data[2].label?.formatter()).toBe("0 €");
+    expect(o.yAxis.data[0]).toBe("FY25");
+    expect(o.series.slice(0, -1).every((s) => s.data[0].value === 0)).toBe(true);
+    expect(totalSeries(o).data[0].label?.formatter()).toBe("0 €");
   });
 
   it("the selected year is full opacity and the others 0.45", () => {
     const o = build(2027);
-    expect(o.series[0].data.map((d) => d.itemStyle?.opacity)).toEqual([1, 0.45, 0.45]);
+    expect(o.series[0].data.map((d) => d.itemStyle?.opacity)).toEqual([0.45, 0.45, 1]);
   });
 
   it("an unconfirmed selected year is 0.55 and an unconfirmed other year stays 0.45", () => {
@@ -98,28 +145,28 @@ describe("buildCostsYearBarsOption", () => {
     expect(area(2026)?.silent).toBe(true);
     expect(area(2026)?.itemStyle.color).toBe("tint");
     expect(area(2026)?.data).toEqual([[{ yAxis: 1 }, { yAxis: 1 }]]);
-    expect(area(2027)?.data).toEqual([[{ yAxis: 0 }, { yAxis: 0 }]]);
+    expect(area(2027)?.data).toEqual([[{ yAxis: 2 }, { yAxis: 2 }]]);
     expect(area(1999)?.data).toEqual([]);
   });
 
-  it("the first bar is on top (yAxis.inverse) and an empty year's total label reads the formatted 0", () => {
+  it("uses a non-inverted category axis and formats every total including zero", () => {
     const o = build(2026);
-    expect(o.yAxis.inverse).toBe(true);
+    expect(o.yAxis.inverse).toBe(false);
     const labels = totalSeries(o).data.map((d) => d.label?.formatter());
-    expect(labels).toEqual(["10 €", "50 €", "0 €"]);
+    expect(labels).toEqual(["0 €", "50 €", "10 €"]);
     expect(totalSeries(o).data[0].label?.position).toBe("right");
   });
 
   it("the selected label is bold through the axis label rich style", () => {
     const f = build(2026).yAxis.axisLabel.formatter;
     expect(f("FY26", 1)).toBe("{sel|FY26}");
-    expect(f("FY27", 0)).toBe("FY27");
+    expect(f("FY27", 2)).toBe("FY27");
   });
 
   it("rounds only the outer ends of the non-zero segments, mirrored in RTL", () => {
     const radius = (o: Out, s: number, d: number) => o.series[s].data[d].itemStyle?.borderRadius;
     const ltr = build(2026);
-    expect(radius(ltr, 0, 0)).toEqual([4, 4, 4, 4]);
+    expect(radius(ltr, 0, 2)).toEqual([4, 4, 4, 4]);
     expect(radius(ltr, 0, 1)).toEqual([4, 0, 0, 4]);
     expect(radius(ltr, 1, 1)).toEqual([0, 4, 4, 0]);
     const rtl = build(2026, true);
