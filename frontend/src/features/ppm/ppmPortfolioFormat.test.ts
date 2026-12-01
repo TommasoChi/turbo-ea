@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   fmtQuarter,
+  planSpan,
   fmtMonthYear,
   fmtK,
   magnitude,
@@ -151,5 +152,21 @@ describe("getQuarters", () => {
     expect(q1.start.getDate()).toBe(1);
     expect(q1.end.getMonth()).toBe(2);
     expect(q1.end.getDate()).toBe(31);
+  });
+});
+
+describe("planSpan", () => {
+  it("joins the two quarters with an en dash", () => {
+    expect(planSpan("2026-01-15", "2026-12-31")).toBe("Q1'26 – Q4'26");
+  });
+
+  it("keeps the dash for the missing half when only one date is set", () => {
+    expect(planSpan("2026-01-15", null)).toBe("Q1'26 – —");
+    expect(planSpan(undefined, "2026-12-31")).toBe("— – Q4'26");
+  });
+
+  it("is a single dash when both dates are missing", () => {
+    expect(planSpan(null, undefined)).toBe("—");
+    expect(planSpan("", "")).toBe("—");
   });
 });

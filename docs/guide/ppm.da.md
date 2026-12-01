@@ -117,6 +117,7 @@ Fanen **Portefølje** (`/ppm?tab=portfolio`) er PML's hovedtavle. Den tilbyder:
 
 - **KPI-linje** — Antallet af initiativer, deres samlede budget (hvor omkostninger vises for dig) og hvor mange der er På sporet, I fare og Ude af spor i tidsplanen. Tallene følger porteføljen: søgningen, den valgte undertype og sektionen **Filtre** indsnævrer dem til de initiativer, du ser på
 - **Gantt-oversigt** — Tidslinjebjælker, der viser hvert initiativs start- og slutdatoer, med RAG-sundhedsindikatorer
+- **Datoer-kolonnen** — Ved siden af hvert initiativ en linje **Plan** med dens kvartaler og en linje **Faktisk** med dens faktiske start- og slutdato, hver indledt af en prik i farven på dens Gantt-bjælke. Linjen **Faktisk** vises kun, når initiativet har faktiske datoer, og de vises for dig. Kolonnen **PM** står til højre, før **Rapport**.
 
 ### Gruppering og filtrering
 

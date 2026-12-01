@@ -9,6 +9,7 @@
 import { describe, expect, it } from "vitest";
 
 import { WARNING_STRONG_COLOR } from "@/theme/tokens";
+import { COST_BAR_COLOR, RAG } from "./ppmPortfolioFormat";
 import type { PpmPortfolioDashboard, PpmPortfolioItem, PpmPortfolioReport } from "@/types";
 import {
   ALL_LEVELS,
@@ -41,6 +42,7 @@ import {
   projectManager,
   ragColor,
   rowFigures,
+  scheduleColor,
   shownDashboard,
   subtypeGroupBy,
   subtypeGroupKey,
@@ -1922,5 +1924,20 @@ describe("rows whose cost keys are withheld (absent from the response)", () => {
 
   it("gives a group of only withheld rows no totals at all", () => {
     expect(groupTotals([withheld(), withheld()])).toBeNull();
+  });
+});
+
+describe("scheduleColor", () => {
+  const withHealth = (health?: string) =>
+    ({ latest_report: health ? { schedule_health: health } : null }) as unknown as PpmPortfolioItem;
+
+  it("takes the colour of the schedule health when at risk or off track", () => {
+    expect(scheduleColor(withHealth("offTrack"))).toBe(RAG.offTrack);
+    expect(scheduleColor(withHealth("atRisk"))).toBe(RAG.atRisk);
+  });
+
+  it("is the plain bar colour otherwise", () => {
+    expect(scheduleColor(withHealth("onTrack"))).toBe(COST_BAR_COLOR);
+    expect(scheduleColor(withHealth())).toBe(COST_BAR_COLOR);
   });
 });

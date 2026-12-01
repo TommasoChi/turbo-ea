@@ -171,7 +171,7 @@
   "riskFilterClearSearch": "Suche zurücksetzen",
   "riskFilterNoOwner": "Kein Verantwortlicher",
   "initiativeStatus": "Initiativstatus",
-  "planColumn": "Plan",
+  "datesColumn": "Termine",
   "lastReport": "Bericht",
   "budgetAndCosts": "Budget & Kosten",
   "plannedBudget": "Geplantes Budget",

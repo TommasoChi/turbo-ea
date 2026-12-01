@@ -11,6 +11,7 @@ import { MemoryRouter, useLocation } from "react-router";
 import { setViewportWidth } from "@/test/matchMedia";
 import PpmPortfolioView from "./PpmPortfolioView";
 import type { PpmPortfolioItem, PpmPortfolioDashboard } from "@/types";
+import { RAG } from "./ppmPortfolioFormat";
 import { alpha, createTheme } from "@mui/material/styles";
 
 vi.mock("@/hooks/useCurrency", () => ({
@@ -898,9 +899,9 @@ describe("PpmPortfolioView derived costs and dates", () => {
     expect(getComputedStyle(derived).width).toMatch(/%$/);
 
     const plan = screen.getByLabelText(DATES_TIP);
-    expect(plan).toHaveTextContent("Q2'26 / Q1'27");
+    expect(plan).toHaveTextContent("Q2'26 – Q1'27");
     expect(plan).toHaveStyle({ fontStyle: "italic" });
-    const ownPlans = screen.getAllByText("Q2'26 / Q1'27").filter((el) => el !== plan);
+    const ownPlans = screen.getAllByText("Q2'26 – Q1'27").filter((el) => el !== plan);
     expect(ownPlans).toHaveLength(1);
     expect(ownPlans[0]).not.toHaveStyle({ fontStyle: "italic" });
     expect(ownPlans[0]).not.toHaveAttribute("aria-label");
@@ -918,7 +919,7 @@ describe("PpmPortfolioView derived costs and dates", () => {
     expect(document.querySelector('[data-derived="dates"]')).toBeNull();
     expect(screen.queryByLabelText(DATES_TIP)).toBeNull();
     expect(screen.getByLabelText("2026-07-01 → 2026-08-31")).toBeTruthy();
-    expect(screen.getByText("Q3'26 / Q3'26")).not.toHaveStyle({ fontStyle: "italic" });
+    expect(screen.getByText("Q3'26 – Q3'26")).not.toHaveStyle({ fontStyle: "italic" });
   });
 
   it("words a half-derived bar after the half that is derived", () => {
@@ -1104,16 +1105,16 @@ describe("PpmPortfolioView grouped by a subtype", () => {
     expect(within(bar).getByText("120/300 CHF")).toHaveStyle({ fontStyle: "italic" });
     const dates = within(x).getByLabelText(`2026-06-01 → 2027-02-28 · ${DATES_TIP}`);
     expect(dates).toHaveAttribute("data-derived", "dates");
-    expect(within(x).getByText("Q2'26 / Q1'27")).toHaveStyle({ fontStyle: "italic" });
+    expect(within(x).getByText("Q2'26 – Q1'27")).toHaveStyle({ fontStyle: "italic" });
 
     // Program Y: its own lines and dates, filled and upright.
     expect(y.querySelector("[data-derived]")).toBeNull();
     expect(within(y).getByText("200/500 CHF")).not.toHaveStyle({ fontStyle: "italic" });
-    expect(within(y).getByText("Q1'26 / Q4'26")).toBeTruthy();
+    expect(within(y).getByText("Q1'26 – Q4'26")).toBeTruthy();
     const ownBar = within(y).getByLabelText("2026-03-01 → 2026-10-31");
 
     // A header, not a row: no health dots, no report link, and nothing to open.
-    for (const cell of [4, 5, 6, 9]) expect(y.children[cell].childElementCount).toBe(0);
+    for (const cell of [3, 4, 5, 8, 9]) expect(y.children[cell].childElementCount).toBe(0);
     fireEvent.click(ownBar);
     fireEvent.click(dates);
     expect(onOpen).not.toHaveBeenCalled();
@@ -1441,5 +1442,133 @@ describe("private actual dates", () => {
     setViewportWidth(600);
     renderBoard({ items: [dated], showActualDates: true });
     expect(screen.getByText(/2026-05-15.*2026-11-10/)).toBeInTheDocument();
+  });
+});
+describe("desktop Plan / Actual dates column", () => {
+  const dated = { ...ITEM, actual_start_date: "2026-05-15", actual_end_date: "2026-11-10" };
+  const cell = () => document.querySelector("[data-dates-cell]") as HTMLElement;
+  const line = (name: string) => cell().querySelector(`[data-${name}-line]`) as HTMLElement | null;
+
+  it("orders the header Initiative, Dates, Gantt, health, CapEx, OpEx, PM, Report", () => {
+    renderBoard();
+    const head = document.querySelector(".ppm-portfolio-head") as HTMLElement;
+    const kids = Array.from(head.children).map((c) => c.textContent);
+    expect(kids[0]).toBe("Initiative");
+    expect(kids[1]).toBe("Dates");
+    expect(kids.slice(-4)).toEqual(["CapEx", "OpEx", "PM", "Report"]);
+  });
+
+  it("puts the PM name after OpEx and before the report date in a row", () => {
+    renderBoard();
+    const row = screen.getByText("ERP Replacement").closest("[data-export-row]") as HTMLElement;
+    const kids = Array.from(row.children).map((c) => c.textContent);
+    expect(kids.slice(-2)).toEqual(["Dana Fischer", "Feb-26"]);
+    expect(kids[1]).toBe("PlanQ1'26 – Q4'26");
+  });
+
+  it("shows a Plan line and an Actual line, each on one line", () => {
+    renderBoard({ items: [dated], showActualDates: true });
+    expect(line("plan")).toHaveTextContent(/^PlanQ1'26 – Q4'26$/);
+    expect(line("actual")).toHaveTextContent(/^Actual2026-05-15 – 2026-11-10$/);
+    for (const el of [line("plan"), line("actual")]) {
+      expect(el).toHaveStyle({ whiteSpace: "nowrap" });
+    }
+  });
+
+  it("colours each dot like its Gantt bar", () => {
+    renderBoard({ items: [dated], showActualDates: true });
+    const bar = document.querySelector("[data-actual-track]") as HTMLElement;
+    const dot = (n: string) => line(n)?.querySelector("[data-dot]") as HTMLElement;
+    expect(getComputedStyle(dot("actual")).backgroundColor).toBe(getComputedStyle(bar).backgroundColor);
+    // The schedule is at risk, so the plan bar and its dot take the at-risk colour.
+    const planBar = screen.getByLabelText("2026-01-01 → 2026-12-31");
+    expect(getComputedStyle(dot("plan")).backgroundColor).toBe(getComputedStyle(planBar).backgroundColor);
+  });
+
+  it("marks a missing actual date with a dash", () => {
+    renderBoard({ items: [{ ...ITEM, actual_start_date: "2026-05-15" }], showActualDates: true });
+    expect(line("actual")).toHaveTextContent(/^Actual2026-05-15 – —$/);
+  });
+
+  it("shows a single dash on the Plan line when the plan has no dates", () => {
+    renderBoard({ items: [{ ...ITEM, start_date: null, end_date: null }] });
+    expect(line("plan")).toHaveTextContent(/^Plan—$/);
+  });
+
+  it("keeps the dash pair when only one plan date is missing", () => {
+    renderBoard({ items: [{ ...ITEM, end_date: null }] });
+    expect(line("plan")).toHaveTextContent(/^PlanQ1'26 – —$/);
+  });
+
+  const COLS_TAIL = "1fr 32px 32px 32px 120px 120px 120px 64px";
+  const gridOf = () => ({
+    head: document.querySelector(".ppm-portfolio-head") as HTMLElement,
+    grid: document.querySelector(".ppm-portfolio-grid") as HTMLElement,
+  });
+
+  it("gives the dates column 240px, enough for a full Actual line", () => {
+    renderBoard({ items: [dated], showActualDates: true });
+    const { head, grid } = gridOf();
+    expect(head).toHaveStyle({ gridTemplateColumns: `minmax(180px,1.2fr) 240px ${COLS_TAIL}` });
+    expect(grid).toHaveStyle({ minWidth: "1250px" });
+  });
+
+  it("narrows the dates column to 160px when the board shows no actual dates", () => {
+    renderBoard({ items: [dated] });
+    const { head, grid } = gridOf();
+    expect(head).toHaveStyle({ gridTemplateColumns: `minmax(180px,1.2fr) 160px ${COLS_TAIL}` });
+    expect(grid).toHaveStyle({ minWidth: "1170px" });
+  });
+
+  it("colours the Plan dot by schedule health even when only the start date is set", () => {
+    const offTrack = {
+      ...ITEM,
+      end_date: null,
+      latest_report: { ...ITEM.latest_report!, schedule_health: "offTrack" },
+    };
+    renderBoard({ items: [offTrack] });
+    expect(line("plan")!.querySelector("[data-dot]")).toHaveStyle({ backgroundColor: RAG.offTrack });
+  });
+
+  it("draws no Plan dot when the plan has no dates", () => {
+    renderBoard({ items: [{ ...ITEM, start_date: null, end_date: null }] });
+    expect(line("plan")!.querySelector("[data-dot]")).toBeNull();
+  });
+
+  it("shows an Actual line with only an end date", () => {
+    renderBoard({ items: [{ ...ITEM, actual_end_date: "2026-11-10" }], showActualDates: true });
+    expect(line("actual")).toHaveTextContent(/^Actual— – 2026-11-10$/);
+  });
+
+  it("keeps the label from shrinking and the cell able to shrink", () => {
+    renderBoard({ items: [dated], showActualDates: true });
+    expect(within(line("plan")!).getByText("Plan")).toHaveStyle({
+      flexShrink: "0",
+      minWidth: "40px",
+    });
+    expect(cell()).toHaveStyle({ minWidth: "0" });
+  });
+
+  it("shows a single dash for a plan without dates on the compact card too", () => {
+    setViewportWidth(600);
+    renderBoard({ items: [{ ...ITEM, start_date: null, end_date: null }] });
+    expect(screen.queryByText("— – —")).not.toBeInTheDocument();
+  });
+
+  it("has no Actual line without actual dates", () => {
+    renderBoard({ items: [ITEM], showActualDates: true });
+    expect(line("plan")).not.toBeNull();
+    expect(line("actual")).toBeNull();
+  });
+
+  it("has no Actual line when the actual dates are not shown", () => {
+    renderBoard({ items: [dated] });
+    expect(line("plan")).not.toBeNull();
+    expect(line("actual")).toBeNull();
+  });
+
+  it("keeps the actual bar's accessible label", () => {
+    renderBoard({ items: [dated], showActualDates: true });
+    expect(screen.getByRole("img", { name: "Actual: 2026-05-15 – 2026-11-10" })).toBeInTheDocument();
   });
 });
