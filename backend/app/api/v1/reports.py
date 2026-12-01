@@ -85,6 +85,7 @@ from app.services.eol_service import (
     manual_eol_status,
 )
 from app.services.fiscal_year import (
+    FISCAL_YEAR_LOOKAHEAD,
     MAX_FISCAL_YEAR,
     MIN_FISCAL_YEAR,
     current_fiscal_year,
@@ -1792,7 +1793,7 @@ async def licensing_report(
     fy_start = await get_fiscal_year_start(db)
     cur = current_fiscal_year(fy_start)
     fy = cur if fiscal_year is None else fiscal_year
-    if fy > cur + 1:
+    if fy > cur + FISCAL_YEAR_LOOKAHEAD:
         raise HTTPException(400, "forecast_not_selectable")
     if fy < cur - WINDOW_PAST:
         raise HTTPException(400, "fiscal_year_out_of_range")

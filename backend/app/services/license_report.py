@@ -23,7 +23,11 @@ from app.services.card_licenses import LICENSE_TYPES, items_by_card, licensed_on
 from app.services.card_logo_service import logo_updated_map
 from app.services.card_read_scope import CardReadScope
 from app.services.cost_grouping import OTHER_GROUP, GroupBy, assign_groups
-from app.services.fiscal_year import current_fiscal_year, get_fiscal_year_start
+from app.services.fiscal_year import (
+    FISCAL_YEAR_LOOKAHEAD,
+    current_fiscal_year,
+    get_fiscal_year_start,
+)
 from app.services.license_catalogue import LicenseCatalogue, load_catalogue
 from app.services.license_status import MetricResult, card_status, card_worst
 from app.services.lifecycle import is_live_in_fiscal_year
@@ -146,7 +150,7 @@ async def build_report(
     selection is refused."""
     sm = await get_fiscal_year_start(db)
     cur = current_fiscal_year(sm)
-    forecast = fy == cur + 1
+    forecast = fy == cur + FISCAL_YEAR_LOOKAHEAD
     catalogue = await load_catalogue(db)
     sel_metric, pair = _validate_selection(catalogue, metric, license_type)
 
