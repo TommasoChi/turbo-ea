@@ -174,11 +174,13 @@ describe("pairBarsOption", () => {
     const none = build([users]);
     expect(opacity(none, 1).slice(0, 4)).toEqual([0.35, 0.35, 0.35, 0.35]);
     expect(opacity(none, 0)[0]).toBe(1);
+    expect(none.series[2].data[1].itemStyle).toEqual({ color: "gray", opacity: 0.35 });
     const sel = build([users], { selectedKey: "users:prod" });
     expect(opacity(sel, 0)[0]).toBe(1);
     expect(opacity(sel, 0)[2]).toBe(0.35);
     expect(opacity(sel, 1)[0]).toBe(0.35);
     expect(opacity(sel, 1)[1]).toBeLessThan(0.35);
+    expect(sel.series[2].data[1].itemStyle).toEqual({ color: "gray", opacity: 0.12 });
   });
 
   it("fades an unconfirmed year, and the dimming of a pair still wins", () => {
@@ -186,9 +188,15 @@ describe("pairBarsOption", () => {
     const unconfirmed = build([users], { confirmed: false });
     expect(opacity(unconfirmed, 1)[0]).toBeLessThan(0.35);
     expect(opacity(unconfirmed, 0)[0]).toBeLessThan(1);
+    expect(unconfirmed.series[0].data[0].itemStyle).toEqual({ color: "hue-a", opacity: 0.55 });
+    expect(unconfirmed.series[1].data[0].itemStyle).toEqual({ color: "hue-a", opacity: 0.2 });
+    expect(unconfirmed.series[2].data[1].itemStyle).toEqual({ color: "gray", opacity: 0.2 });
     const both = build([users], { confirmed: false, selectedKey: "users:prod" });
     expect(opacity(both, 0)[1]).toBeLessThanOrEqual(opacity(both, 0)[0]);
     expect(opacity(both, 1)[1]).toBeLessThanOrEqual(opacity(unconfirmed, 1)[1]);
+    expect(both.series[0].data[2].itemStyle).toEqual({ color: "hue-c", opacity: 0.35 });
+    expect(both.series[1].data[2].itemStyle).toEqual({ color: "hue-c", opacity: 0.12 });
+    expect(both.series[2].data[1].itemStyle).toEqual({ color: "gray", opacity: 0.12 });
   });
 
   it("prints the consumption, its percentage and the status colour at the end of the longer bar", () => {

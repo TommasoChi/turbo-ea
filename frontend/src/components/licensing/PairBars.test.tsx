@@ -74,25 +74,33 @@ describe("PairBars", () => {
     ).toHaveLength(3);
   });
 
-  it("reports the same pair under either stacked segment", () => {
+  it("reports the same pair under either positive stacked segment and its keyboard button", async () => {
     const onPick = vi.fn();
+    const user = userEvent.setup();
     render(
       <PairBars groups={groups} selectedKey={null} forecast={false} confirmed onPick={onPick} />,
     );
+    const chart = echartState.byName("Licensed and actual counts per license type: Users");
+    expect(chart.option.series[0].data[0].value).toBe(80);
+    expect(chart.option.series[1].data[0].value).toBe(20);
     act(() =>
       echartState.click("Licensed and actual counts per license type: Users", {
         seriesIndex: 0,
-        dataIndex: 1,
+        dataIndex: 0,
       }),
     );
-    expect(onPick).toHaveBeenCalledWith("users:dev");
+    expect(onPick).toHaveBeenCalledWith("users:prod");
     act(() =>
       echartState.click("Licensed and actual counts per license type: Users", {
         seriesIndex: 1,
-        dataIndex: 1,
+        dataIndex: 0,
       }),
     );
-    expect(onPick).toHaveBeenNthCalledWith(2, "users:dev");
+    expect(onPick).toHaveBeenNthCalledWith(2, "users:prod");
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Prod: 80 / 100 (80 %)" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(onPick).toHaveBeenNthCalledWith(3, "users:prod");
     act(() =>
       echartState.click("Licensed and actual counts per license type: Installations", {
         dataIndex: 0,

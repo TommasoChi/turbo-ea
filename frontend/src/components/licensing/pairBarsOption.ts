@@ -57,11 +57,8 @@ export interface PairBarsOptions {
 const ROW_HEIGHT = 32;
 const GROUP_GAP = 8;
 const BAR_WIDTH = 22;
-const LICENSED_OPACITY = 0.35;
-const LICENSED_OPACITY_UNCONFIRMED = 0.2;
-const LICENSED_OPACITY_DIMMED = 0.12;
-const ACTUAL_OPACITY_UNCONFIRMED = 0.55;
-const ACTUAL_OPACITY_DIMMED = 0.35;
+const USED_OPACITY = { dimmed: 0.35, unconfirmed: 0.55, confirmed: 1 };
+const ALLOCATION_OPACITY = { dimmed: 0.12, unconfirmed: 0.2, confirmed: 0.35 };
 
 /** The height of the chart drawing these groups, in px. */
 export function pairBarsHeight(groups: PairGroup[]): number {
@@ -108,7 +105,6 @@ export function pairBarsOption(groups: PairGroup[], o: PairBarsOptions): ECharts
       [end]: inset,
     });
     top += height + GROUP_GAP;
-    const dimmed = (p: PairBar) => o.selectedKey != null && p.key !== o.selectedKey;
     const known = (p: PairBar) => !o.forecast && p.actual != null;
     const hasAvailable = (p: PairBar) => known(p) && p.licensed > p.actual!;
     const common = {
@@ -118,38 +114,44 @@ export function pairBarsOption(groups: PairGroup[], o: PairBarsOptions): ECharts
       stack: g.metric,
       barWidth: BAR_WIDTH,
     };
-    const itemStyle = (p: PairBar, pale: boolean, neutral = false) => {
-      let opacity = pale ? LICENSED_OPACITY : 1;
-      if (!o.confirmed) {
-        opacity = pale ? LICENSED_OPACITY_UNCONFIRMED : ACTUAL_OPACITY_UNCONFIRMED;
-      }
-      if (dimmed(p)) opacity = pale ? LICENSED_OPACITY_DIMMED : ACTUAL_OPACITY_DIMMED;
-      return { color: neutral ? o.chrome.textSecondary : p.color, opacity };
-    };
+    const pairStyles = g.pairs.map((p) => {
+      const fade =
+        o.selectedKey != null && p.key !== o.selectedKey
+          ? "dimmed"
+          : !o.confirmed
+            ? "unconfirmed"
+            : "confirmed";
+      const available = { color: p.color, opacity: ALLOCATION_OPACITY[fade] };
+      return {
+        used: { color: p.color, opacity: USED_OPACITY[fade] },
+        available,
+        allocation: { ...available, color: o.chrome.textSecondary },
+      };
+    });
     series.push({
       ...common,
       name: o.actualLabel,
-      data: g.pairs.map((p) => ({
+      data: g.pairs.map((p, index) => ({
         value: known(p) ? p.actual : null,
-        itemStyle: itemStyle(p, false),
+        itemStyle: pairStyles[index].used,
         label: known(p) && !hasAvailable(p) ? label(p) : { show: false },
       })),
     });
     series.push({
       ...common,
       name: o.availableLabel,
-      data: g.pairs.map((p) => ({
+      data: g.pairs.map((p, index) => ({
         value: known(p) ? Math.max(p.licensed - p.actual!, 0) : null,
-        itemStyle: itemStyle(p, true),
+        itemStyle: pairStyles[index].available,
         label: hasAvailable(p) ? label(p) : { show: false },
       })),
     });
     series.push({
       ...common,
       name: o.licensedLabel,
-      data: g.pairs.map((p) => ({
+      data: g.pairs.map((p, index) => ({
         value: known(p) ? null : p.licensed,
-        itemStyle: itemStyle(p, true, true),
+        itemStyle: pairStyles[index].allocation,
         label: known(p) ? { show: false } : label(p),
       })),
     });
