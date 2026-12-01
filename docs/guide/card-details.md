@@ -126,8 +126,6 @@ Fields marked as **calculated** show a badge and cannot be edited manually — t
 
 Applications and IT Components record their cost as a list of **cost items** (for example licences, hosting, support), not as a single typed number. A green **Time Travel** row at the top of the **Costs** section moves across six fiscal years: the four before the current one, the current one and the **Forecast**. Below it, one stacked bar per fiscal year shows how each year splits across items, the Forecast on top and the oldest year at the bottom, with the year's total at the end of the bar. The selected year's bold label and highlighted band identify the same year as the TCO and item tiles; the other years are dimmed.
 
-![Costs section](../assets/img/en/110_card_costs.png)
-
 - **TCO** — The total cost of ownership of the year is the sum of its items. It is never typed by hand.
 - **Chart and tiles** — The tiles show the selected year only. Each item has a tile with its **annual amount** and **renewal date**; a renewal within 90 days is shown in orange. Costs are always annual.
 - **Adding and editing** — Add, edit or delete an item in a dialog. Items come from the catalogue an administrator manages under [Metamodel → Cost items](../admin/metamodel.md#cost-items).

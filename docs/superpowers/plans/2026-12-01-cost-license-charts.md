@@ -12,6 +12,8 @@
 
 **Status:** Independently reviewed and approved by the user on 2026-12-01 ("Confermo, procedi con il piano"). The recovery test gap was corrected before approval. Execution progress is tracked in the plan's ignored SDD ledger.
 
+**Delivery scope, 2026-12-01:** The user stopped nightly work and further fix cycles and requested the PR at the current verified state. Tasks 1–4 are implemented and task-reviewed; Task 5 is excluded from this PR and preserved on local branch `codex/wip-nightly-recovery-20261201`. UI translations are complete; manual translations, refreshed screenshots, browser verification and the final branch review chain remain pending and must be stated in the PR.
+
 ## Global Constraints
 
 - Primary checkout `C:/Users/tommaso.chiarella/chatgpt-work/software/turbo-ea`, branch `codex/fix-cost-license-charts`; no worktrees. `origin/main` rechecked at `f80c642bf3a975f31fe3b39a8854ead6ec214463` before planning.

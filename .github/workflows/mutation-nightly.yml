@@ -62,8 +62,7 @@ env:
   # state artifacts are uploaded by every run, since `nightly_state.py restore`
   # reads only main's runs back.
   SAVE_CACHE: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
-  # 3 GiB address-space cap (KiB): backend pytest sessions opt in via the plugin;
-  # MCP retains its shell cap. Generation stays outside the backend session limit.
+  # Address-space cap (`ulimit -v`, KiB) for each process mutmut forks: 3 GiB.
   # The whole backend suite in one process peaks at ~0.65 GiB (VmPeak, measured
   # 2026-10-06), and four children at the cap still fit a 16 GB runner.
   MUTMUT_VMEM_KB: "3145728"
@@ -143,8 +142,8 @@ jobs:
       # job, so an intermittent one costs half a night, not all of it. The
       # tests it failed on are named as annotations and in
       # mutation-harness-backend-N.json, which the report job renders.
-      # The mutation plugin temporarily caps pytest sessions, leaving generation
-      # and orchestration outside them free to regenerate interrupted modules.
+      # `ulimit -v` caps every forked pytest child, so a runaway mutant hits
+      # MemoryError (and is killed) instead of exhausting the runner.
       # A dispatched run hands the budget input over as "280.0", which bash's
       # integer arithmetic rejects (run 14 failed every shard on it in its
       # first second), so the halving is done once, in Python, for both halves.
@@ -158,6 +157,7 @@ jobs:
       - name: Mutate shard ${{ matrix.shard }}, first half of the budget
         id: first-half
         run: |
+          ulimit -v "$MUTMUT_VMEM_KB"
           python scripts/mutation/mutmut_scope.py run --suite backend --shard "$SHARD" \
             --budget "$HALF_BUDGET" --max-children 4 \
             --harness "mutation-harness-backend-${{ matrix.shard }}.json"
@@ -188,6 +188,7 @@ jobs:
       - name: Mutate shard ${{ matrix.shard }}, second half of the budget
         if: ${{ !cancelled() && steps.first-half.outcome != 'skipped' }}
         run: |
+          ulimit -v "$MUTMUT_VMEM_KB"
           python scripts/mutation/mutmut_scope.py run --suite backend --shard "$SHARD" \
             --budget "$HALF_BUDGET" --max-children 4 \
             --harness "mutation-harness-backend-${{ matrix.shard }}.json"
