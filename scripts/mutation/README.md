@@ -375,11 +375,33 @@ Each of these was found the hard way while wiring it up; keep them.
   shard jobs' `timeout-minutes` is GitHub's maximum, 360, so the budget
   input is the only limit: a dispatched run can take it to about 320 (two
   halves plus setup).
-- **mutmut's children are memory-capped.** The nightly runs mutmut under
-  `ulimit -v` (`MUTMUT_VMEM_KB`). A mutant that allocates without bound then
-  dies of `MemoryError`, which counts as killed, instead of starving the runner
-  until GitHub shuts it down. Stryker gets no such cap, because V8 reserves
-  more address space than any sensible limit.
+- **Backend nightly pytest sessions are memory-capped.** With both
+  `MUTMUT_VMEM_KB=3145728` and `MUTANT_UNDER_TEST` present, the backend plugin
+  temporarily caps soft `RLIMIT_AS` at 3 GiB during collection, stats, clean
+  tests (including the empty mutant value) and active mutants. Stricter
+  inherited limits remain; the hard limit never changes. Pytest cleanup restores
+  the original soft limit after success or failure, including repeated sessions
+  in mutmut's orchestrator. Generation remains uncapped. Ordinary pytest and
+  mutation runs without the nightly opt-in retain their limits; invalid or
+  non-positive opted-in values fail explicitly. MCP retains its shell `ulimit -v`.
+  Stryker gets no such cap, because V8 reserves more address space than any
+  sensible limit.
+- **Interrupted backend generation resumes without losing healthy verdicts.**
+  Before preparation and after errors, the wrapper removes zero-byte generated
+  modules whose originals are nonempty across the entire generated `app/`, even
+  outside the current shard. Removing the output defeats mutmut's mtime fast
+  skip: its source copy restores the original mtime and forces regeneration.
+  Valid `.py.meta` and `.py.spans` survive; mutmut merges unchanged-function
+  verdicts by hash and rebuilds spans. Only damaged metadata is discarded.
+  Legitimately empty originals and unrelated modules remain untouched.
+  A cached `.py.incomplete` marker keeps a damaged module pending in collected
+  records until preparation successfully regenerates it, so it cannot disappear
+  from scope or count as newly measured. Genuine failures remain nonzero and
+  harness entries name `generation`, `collection`, `stats`, `clean` or `unknown`
+  from captured output. The expected no-matching-sentinel assertion alone is
+  successful preparation; other errors alongside it still fail. Preparation
+  failures are not reported as flaky-test races, and older harness artifacts
+  without a phase remain readable.
 - **The frontend coverage tooling is in Stryker's scope too.** `stryker.config.json`
   names `scripts/app-asset.mjs`, `scripts/e2e-coverage.mjs`,
   `scripts/merge-lcov.mjs` and `scripts/pr-test-scope.mjs` beside `src/**` — the

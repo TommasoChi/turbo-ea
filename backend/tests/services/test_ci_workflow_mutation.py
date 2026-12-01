@@ -281,7 +281,17 @@ def test_the_budget_is_the_only_limit_on_a_shard():
 def test_mutmut_children_are_memory_capped(job):
     body = jobs(NIGHTLY)[job]
     runs = body.count("mutmut_scope.py run")
-    assert runs >= 1 and body.count('ulimit -v "$MUTMUT_VMEM_KB"') == runs
+    assert runs >= 1
+    if job == "backend":
+        assert runs == 2
+        assert "ulimit" not in body
+        plugin = (ROOT / "backend/tests/mutation_plugin.py").read_text()
+        assert 'os.environ.get("MUTMUT_VMEM_KB")' in plugin
+        assert "not under_mutmut()" in plugin
+        assert "config.add_cleanup" in plugin
+        assert "resource.RLIMIT_AS, (min(bounds), original[1])" in plugin
+    else:
+        assert body.count('ulimit -v "$MUTMUT_VMEM_KB"') == runs
     top = NIGHTLY.read_text().split("\njobs:\n", 1)[0]
     assert re.search(r'MUTMUT_VMEM_KB: "\d+"', top)
 
@@ -459,6 +469,8 @@ def test_the_budget_is_halved_without_integer_arithmetic(job, tmp_path):
     """A dispatch hands the number input over as "280.0", and bash's $(( ))
     rejects it: run 14 failed every shard in its first second. The halving is
     one Python step, ahead of both halves, that also refuses a non-number."""
+    bash = shutil.which("bash")
+    assert bash is not None, "the workflow guard requires Bash"
     body = jobs(NIGHTLY)[job]
     assert "$((" not in body
     split = body.index("Split the budget in two")
@@ -469,10 +481,10 @@ def test_the_budget_is_halved_without_integer_arithmetic(job, tmp_path):
     for budget, half in (("280", "140"), ("280.0", "140"), ("15", "7.5")):
         env_file = tmp_path / f"env-{budget}"
         env = {"PATH": os.environ["PATH"], "BUDGET": budget, "GITHUB_ENV": str(env_file)}
-        subprocess.run(["bash", "-c", command], env=env, check=True)
+        subprocess.run([bash, "-c", command], env=env, check=True)
         assert env_file.read_text() == f"HALF_BUDGET={half}\n"
     bad = subprocess.run(
-        ["bash", "-c", command],
+        [bash, "-c", command],
         env={"PATH": os.environ["PATH"], "BUDGET": "abc", "GITHUB_ENV": str(tmp_path / "bad")},
         capture_output=True,
     )

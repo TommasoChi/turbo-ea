@@ -37,6 +37,26 @@ def under_mutmut() -> bool:
     return "MUTANT_UNDER_TEST" in os.environ
 
 
+def pytest_configure(config: pytest.Config) -> None:
+    value = os.environ.get("MUTMUT_VMEM_KB")
+    if value is None or not under_mutmut():
+        return
+    try:
+        limit = int(value) * 1024
+        if limit <= 0:
+            raise ValueError
+    except ValueError as exc:
+        raise pytest.UsageError("MUTMUT_VMEM_KB must be a positive integer in KiB") from exc
+
+    import resource
+
+    original = resource.getrlimit(resource.RLIMIT_AS)
+    bounds = [limit, *(bound for bound in original if bound != resource.RLIM_INFINITY)]
+    # ForkRunner also calls pytest in the orchestrator; leave its hard limit untouched.
+    config.add_cleanup(lambda: resource.setrlimit(resource.RLIMIT_AS, original))
+    resource.setrlimit(resource.RLIMIT_AS, (min(bounds), original[1]))
+
+
 @pytest.hookimpl(tryfirst=True)
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     if not under_mutmut():

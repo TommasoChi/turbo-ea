@@ -56,10 +56,10 @@ existing tests already run — is linked only to tests that are new as well.
 Its callers' tests and its module's are made to look new so mutmut collects
 them again; once per version of the function's code.
 
-A ``run`` that mutmut ends non-zero outside the budget is its clean test (the
-whole suite, no mutant applied) failing: the tests pytest's short summary
-names are printed as ``::error::`` annotations and, with ``--harness FILE``,
-appended to that file for the nightly's report (``harness.py``).
+A ``run`` that mutmut ends non-zero outside the budget reports the failing
+generation, collection, stats or clean-test phase. Pytest's short summary names
+failing tests; annotations and ``--harness FILE`` keep them in the nightly's
+report (``harness.py``).
 
 ``collect`` reads ``mutmut results`` and writes the records ``gate.py``
 scores; with ``--changed`` it keeps only mutants on a changed line, with
@@ -109,6 +109,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import harness  # noqa: E402
 import shadow_root  # noqa: E402
 from changed_lines import touches  # noqa: E402
+from gate import UNMEASURED_FILE  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 SUITE_DIRS = {"backend": "backend", "mcp": "mcp-server"}
@@ -600,6 +601,74 @@ def generate_only(directory: Path, max_children: int) -> subprocess.CompletedPro
     return mutmut(directory, "run", "--max-children", str(max_children), _GENERATE_ONLY)
 
 
+def repair_empty_generated_modules(directory: Path) -> list[str]:
+    """Remove interrupted output, preserving metadata that mutmut can merge by hash."""
+    repaired = []
+    root = directory / "mutants"
+    for generated in sorted((root / "app").rglob("*.py")):
+        rel = generated.relative_to(root)
+        original = directory / rel
+        if (
+            generated.is_symlink()
+            or generated.stat().st_size
+            or not original.is_file()
+            or not original.stat().st_size
+        ):
+            continue
+        meta = generated.with_suffix(".py.meta")
+        if meta.exists():
+            try:
+                data = json.loads(meta.read_text("utf-8"))
+                required = {"exit_code_by_key", "durations_by_key", "estimated_durations_by_key"}
+                allowed = required | {"hash_by_function_name", "type_check_error_by_key"}
+                valid = (
+                    isinstance(data, dict)
+                    and required <= data.keys() <= allowed
+                    and all(isinstance(value, dict) for value in data.values())
+                    and all(
+                        value is None or type(value) is int
+                        for value in data["exit_code_by_key"].values()
+                    )
+                    and all(
+                        isinstance(value, str)
+                        for value in data.get("hash_by_function_name", {}).values()
+                    )
+                )
+            except (ValueError, UnicodeError):
+                valid = False
+            if not valid:
+                meta.unlink()
+        # copy2 restores the source mtime; mutmut then regenerates instead of fast-skipping.
+        generated.with_suffix(".py.incomplete").touch()
+        generated.unlink()
+        repaired.append(rel.as_posix())
+    return repaired
+
+
+def failure_phase(output: str, fallback: str = "unknown") -> str:
+    """Preparation also collects tests and stats: use its log, not the wrapper's name."""
+    output = harness.strip_ansi(output)
+    if "create_mutants" in output or "InvalidGeneratedSyntax" in output:
+        return "generation"
+    if "ERROR collecting" in output or "Failed to collect list of tests" in output:
+        return "collection"
+    if "Running stats" in output or "run_stats_collection" in output:
+        return "stats"
+    if "Running clean tests" in output or "Failed to run clean test" in output:
+        return "clean"
+    if "MemoryError" in output:
+        return "generation"
+    return fallback
+
+
+def expected_sentinel(result: subprocess.CompletedProcess) -> bool:
+    output = harness.strip_ansi(result.stdout + "\n" + result.stderr)
+    if _NOTHING_MATCHES not in output:
+        return False
+    remaining = "\n".join(line for line in output.splitlines() if _NOTHING_MATCHES not in line)
+    return not re.search(r"\b(?:\w*(?:Error|Exception)|FAILED|ERROR)(?::|\s|$)", remaining)
+
+
 def unchecked_patterns(directory: Path, files: list[str]) -> list[str]:
     """The mutants of ``files`` that still have no verdict, read from the
     ``.meta`` file mutmut keeps beside each mutated file: one pattern for a
@@ -1006,14 +1075,24 @@ def run(
         return 0
     shadow_root.build(SUITE_DIRS[suite], repo)
     drop_stale_tests(directory)
+    if suite == "backend":
+        repair_empty_generated_modules(directory)
     if changed is not None or not files:
         started = time.monotonic()
         generated = generate_only(directory, max_children)
+        repaired = repair_empty_generated_modules(directory) if suite == "backend" else []
         # mutmut's assertion lands on stderr when its output is captured
-        stopped = _NOTHING_MATCHES in generated.stdout + generated.stderr
-        if generated.returncode != 0 and not stopped:
+        stopped = expected_sentinel(generated)
+        if repaired or (generated.returncode != 0 and not stopped):
             print(generated.stdout, generated.stderr, sep="\n")
-            return generated.returncode
+            phase = "generation" if repaired else failure_phase(generated.stdout + generated.stderr)
+            report_harness_failure(suite, shard, generated, harness_path, phase=phase)
+            return generated.returncode or 1
+        if suite == "backend":
+            for marker in (directory / "mutants/app").rglob("*.py.incomplete"):
+                module = marker.with_suffix("")
+                if module.is_file() and module.stat().st_size:
+                    marker.unlink()
         if changed is not None:
             names = changed_line_mutants(suite, changed, repo)
             if names == []:
@@ -1052,11 +1131,13 @@ def run(
             budget = max(budget - (time.monotonic() - started) / 60, 1.0)
     args = ["run", "--max-children", str(max_children), *patterns]
     result = mutmut(directory, *args, stream=True, budget=budget)
-    if result.returncode != 0 and _NOTHING_MATCHES in result.stdout:
+    if result.returncode != 0 and expected_sentinel(result):
         print("The functions in scope hold nothing mutmut can mutate.")
         return 0
     if result.returncode != 0:
-        report_harness_failure(suite, shard, result, harness_path)
+        repaired = repair_empty_generated_modules(directory) if suite == "backend" else []
+        phase = "generation" if repaired else failure_phase(result.stdout + result.stderr, "clean")
+        report_harness_failure(suite, shard, result, harness_path, phase=phase)
     return result.returncode
 
 
@@ -1065,14 +1146,11 @@ def report_harness_failure(
     shard: str | None,
     result: subprocess.CompletedProcess,
     harness_path: Path | None,
+    *,
+    phase: str = "clean",
 ) -> list[dict]:
-    """Name the tests mutmut's clean test failed on, when its run exited non-zero.
-
-    The budget stop already reads as 0 (``mutmut``), so a non-zero exit here is
-    mutmut giving up before any verdict: the clean test (the whole suite, no
-    mutant applied) failed, and pytest's short summary names the tests.
-    """
-    found = harness.pytest_failures(result.stdout)
+    """Record preparation or unmutated-test failures, retaining legacy clean-test callers."""
+    found = harness.pytest_failures(result.stdout + "\n" + result.stderr)
     if not found:
         found = [
             {
@@ -1083,12 +1161,14 @@ def report_harness_failure(
             }
         ]
     where = f"{suite} shard {shard}" if shard else suite
-    print(
-        f"::error::{where}: mutmut's clean test failed on unmutated code; this run measured nothing"
-    )
-    entries = [harness.entry(suite, shard, None, f["kind"], f["test"], f["message"]) for f in found]
+    phrase = "mutmut's clean test" if phase == "clean" else f"mutmut's {phase} phase"
+    print(f"::error::{where}: {phrase} failed on unmutated code; this run measured nothing")
+    entries = [
+        harness.entry(suite, shard, None, f["kind"], f["test"], f["message"], phase=phase)
+        for f in found
+    ]
     for e in entries:
-        harness.annotate(e, "mutmut's clean test")
+        harness.annotate(e, phrase)
     if harness_path is not None:
         harness.append(harness_path, entries)
     return entries
@@ -1128,9 +1208,17 @@ def collect(
 
     sources: dict[str, str] = {}
     records = []
+    incomplete = set()
+    if suite == "backend":
+        incomplete = {
+            marker.with_suffix("").relative_to(directory / "mutants").as_posix()
+            for marker in (directory / "mutants/app").rglob("*.py.incomplete")
+        }
     for name, raw in sorted(results(directory).items()):
         module, func, cls = split_name(name)
         rel = file_for(module, directory)
+        if rel in incomplete:
+            continue
         if scope is not None and rel not in scope:
             continue
         if only is not None and rel not in only:
@@ -1153,17 +1241,35 @@ def collect(
                 "id": name,
             }
         )
+    for rel in sorted(incomplete):
+        if (scope is None or rel in scope) and (only is None or rel in only):
+            records.append(
+                {
+                    "suite": suite,
+                    "file": f"{prefix}/{rel}",
+                    "function": None,
+                    "line": None,
+                    "status": "pending",
+                    "raw_status": UNMEASURED_FILE,
+                    "id": rel,
+                }
+            )
     if scope is None:
         return records
 
     diffs: dict[str, str] = {}
     by_file: dict[str, list[str]] = {}
     for record in records:
+        if record["raw_status"] == UNMEASURED_FILE:
+            continue
         by_file.setdefault(record["file"][len(prefix) + 1 :], []).append(record["id"])
     for rel, names in by_file.items():
         diffs.update(mutant_diffs(directory, rel, names, workers))
     kept = []
     for record in records:
+        if record["raw_status"] == UNMEASURED_FILE:
+            kept.append(record)
+            continue
         rel = record["file"][len(prefix) + 1 :]
         diff = diffs[record["id"]]
         on_change, line = placement(sources[rel], record["id"], diff, scope[rel])

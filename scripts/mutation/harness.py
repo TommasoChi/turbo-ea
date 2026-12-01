@@ -130,10 +130,14 @@ def entry(
     test: str,
     message: str,
     files: Iterable[str] = (),
+    *,
+    phase: str | None = None,
 ) -> dict:
     if kind not in KINDS:
         raise ValueError(f"unknown harness failure kind {kind!r}")
-    return {
+    if phase not in (None, "generation", "collection", "stats", "clean", "unknown"):
+        raise ValueError(f"unknown harness phase {phase!r}")
+    result = {
         "suite": suite,
         "shard": shard,
         "chunk": chunk,
@@ -143,6 +147,9 @@ def entry(
         "files": list(files),
         "at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
+    if phase is not None:
+        result["phase"] = phase
+    return result
 
 
 def _where(e: dict) -> str:
@@ -155,6 +162,8 @@ def _where(e: dict) -> str:
 
 
 def _label(e: dict) -> str:
+    if e.get("phase") not in (None, "clean"):
+        return e["test"] or f"({e['phase']} error; see the step log)"
     if e["kind"] == "test":
         return e["test"]
     if e["kind"] == "timeout":
@@ -203,16 +212,20 @@ def render(entries: list[dict]) -> list[str]:
     if not entries:
         return []
     seen = Counter(
-        (e["suite"], e.get("shard"), e.get("chunk"), e["kind"], e["test"]) for e in entries
+        (e["suite"], e.get("shard"), e.get("chunk"), e["kind"], e["test"], e.get("phase"))
+        for e in entries
     )
     rows = []
     for key in sorted(seen, key=lambda k: (k[0], str(k[1]), -1 if k[2] is None else k[2], k[4])):
         e = next(
             x
             for x in entries
-            if (x["suite"], x.get("shard"), x.get("chunk"), x["kind"], x["test"]) == key
+            if (x["suite"], x.get("shard"), x.get("chunk"), x["kind"], x["test"], x.get("phase"))
+            == key
         )
         message = _cell(e["message"])
+        if e.get("phase") not in (None, "clean"):
+            message = f"{e['phase']}: {message}"
         if e.get("files"):
             message = f"{message} (reproduce: `make mutation-frontend FILE={e['files'][0]}`)"
         rows.append(
@@ -220,10 +233,20 @@ def render(entries: list[dict]) -> list[str]:
             f"{'–' if e.get('chunk') is None else e['chunk']} | `{_cell(_label(e))}` | "
             f"{message} | {seen[key]}× |"
         )
+    preparation = any(e.get("phase") not in (None, "clean") for e in entries)
+    description = (
+        f"{len(seen)} failure(s) during mutation preparation or unmutated tests; "
+        "these failures measured no mutants. Diagnose the reported phase in the step log."
+        if preparation
+        else f"{len(seen)} test(s) failed in Stryker's initial test run or "
+        f"mutmut's clean test. {RULE}"
+    )
     return [
-        "## Tests that failed on unmutated code under the harness",
+        "## Mutation harness failures"
+        if preparation
+        else "## Tests that failed on unmutated code under the harness",
         "",
-        f"{len(seen)} test(s) failed in Stryker's initial test run or mutmut's clean test. {RULE}",
+        description,
         "",
         "| Suite | Shard | Chunk | Test | Message | Seen |",
         "|---|---|---|---|---|---|",
