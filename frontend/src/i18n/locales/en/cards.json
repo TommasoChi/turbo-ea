@@ -783,6 +783,7 @@
   "costs.tcoFrom": "TCO (from {{year}})",
   "costs.addItem": "Add item",
   "costs.fallbackBanner": "No amounts entered for {{year}} yet. Showing the items of {{from}}, not confirmed.",
+  "costs.unconfirmedBanner": "No amounts entered for {{year}} yet. This year is not confirmed.",
   "costs.confirm": "Confirm {{year}}",
   "costs.renewal": "renewal {{date}}",
   "costs.archived": "archived",

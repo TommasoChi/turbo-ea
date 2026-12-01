@@ -53,7 +53,9 @@ export function buildCostsYearBarsOption(
   o: CostsYearBarsOptions,
 ): EChartsCoreOption {
   const ctx: ChartChromeContext = { theme: o.chrome, isRtl: o.isRtl, valueFormatter: o.format };
-  const selectedIdx = bars.findIndex((b) => b.fiscalYear === selectedFy);
+  // ECharts shifts markArea by one row on an inverted category axis.
+  const rows = [...bars].reverse();
+  const selectedIdx = rows.findIndex((b) => b.fiscalYear === selectedFy);
   // The lowest of the rules that apply wins; they are never multiplied.
   const opacity = (b: CostYearBar) =>
     b.fiscalYear === selectedFy
@@ -67,7 +69,7 @@ export function buildCostsYearBarsOption(
 
   const amountOf = (b: CostYearBar, key: string) =>
     b.segments.find((s) => s.key === key)?.amount ?? 0;
-  const edges = bars.map((b) => {
+  const edges = rows.map((b) => {
     const present = [...items.keys()].filter((k) => amountOf(b, k) > 0);
     return { first: present[0], last: present[present.length - 1] };
   });
@@ -78,7 +80,7 @@ export function buildCostsYearBarsOption(
     stack: STACK,
     barWidth: "60%",
     itemStyle: { color: item.color },
-    data: bars.map((b, i) => {
+    data: rows.map((b, i) => {
       const value = amountOf(b, key);
       return {
         value,
@@ -107,7 +109,7 @@ export function buildCostsYearBarsOption(
       itemStyle: { color: o.tintColor },
       data: selectedIdx < 0 ? [] : [[{ yAxis: selectedIdx }, { yAxis: selectedIdx }]],
     },
-    data: bars.map((b) => ({
+    data: rows.map((b) => ({
       value: 0,
       label: {
         show: true,
@@ -141,9 +143,9 @@ export function buildCostsYearBarsOption(
     xAxis: { type: "value", show: false, inverse: o.isRtl },
     yAxis: {
       type: "category",
-      inverse: true,
+      inverse: false,
       position: o.isRtl ? "right" : "left",
-      data: bars.map((b) => b.label),
+      data: rows.map((b) => b.label),
       axisLine: { show: false },
       axisTick: { show: false },
       axisLabel: {

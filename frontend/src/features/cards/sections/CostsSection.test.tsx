@@ -166,9 +166,10 @@ describe("CostsSection", () => {
     renderSection();
     await screen.findByRole("slider");
     const option = chartOption();
-    expect(option.yAxis.data).toEqual(["FY27", "FY26", "FY25", "FY24", "FY23", "FY22"]);
+    expect(option.yAxis.data).toEqual(["FY22", "FY23", "FY24", "FY25", "FY26", "FY27"]);
+    expect(option.yAxis.inverse).toBe(false);
     const lic = option.series.find((s: { name: string }) => s.name === "Licences");
-    expect(lic.data.map((d: { value: number }) => d.value)).toEqual([100, 100, 0, 0, 0, 0]);
+    expect(lic.data.map((d: { value: number }) => d.value)).toEqual([0, 0, 0, 0, 100, 100]);
     expect(echartState.last().style).toEqual({ height: 6 * 22 });
   });
 
@@ -179,7 +180,7 @@ describe("CostsSection", () => {
     const option = chartOption();
     expect(option.yAxis.data).toContain("FY23");
     const total = option.series[option.series.length - 1];
-    expect(total.data[4].label.formatter()).toBe("EUR 0"); // FY23
+    expect(total.data[1].label.formatter()).toBe("EUR 0"); // FY23
   });
 
   it("highlights the chosen year's bar and dims the others", async () => {
@@ -190,14 +191,14 @@ describe("CostsSection", () => {
       chartOption().series[0].data.map(
         (d: { itemStyle: { opacity: number } }) => d.itemStyle.opacity,
       );
-    // the default year is the current one, FY26 (row 1)
-    expect(opacities()[1]).toBe(1);
+    // FY26 is stored at index 4 on the non-inverted category axis.
+    expect(opacities()[4]).toBe(1);
     expect(opacities().filter((o: number) => o === 1)).toHaveLength(1);
     await goTo(2025);
-    expect(opacities()[2]).toBe(1);
-    expect(opacities()[1]).toBeLessThan(1);
+    expect(opacities()[3]).toBe(1);
+    expect(opacities()[4]).toBeLessThan(1);
     const total = chartOption().series.at(-1);
-    expect(total.markArea.data).toEqual([[{ yAxis: 2 }, { yAxis: 2 }]]);
+    expect(total.markArea.data).toEqual([[{ yAxis: 3 }, { yAxis: 3 }]]);
   });
 
   it("shows the TCO and the tiles of the selected year only", async () => {
@@ -237,8 +238,8 @@ describe("CostsSection", () => {
     renderSection();
     await screen.findByRole("slider");
     const total = chartOption().series.at(-1);
-    expect(total.data[0].label.formatter()).toBe("EUR 150"); // FY27: tco 150, items sum 100
-    expect(total.data[1].label.formatter()).toBe("EUR 180"); // FY26
+    expect(total.data[5].label.formatter()).toBe("EUR 150"); // FY27: tco 150, items sum 100
+    expect(total.data[4].label.formatter()).toBe("EUR 180"); // FY26
   });
 
   it("draws an unconfirmed selected year at 0.55 and the other years at 0.45", async () => {
@@ -249,7 +250,7 @@ describe("CostsSection", () => {
     const opacities = chartOption().series[0].data.map(
       (d: { itemStyle: { opacity: number } }) => d.itemStyle.opacity,
     );
-    expect(opacities).toEqual([0.55, 0.45, 0.45, 0.45, 0.45, 0.45]);
+    expect(opacities).toEqual([0.45, 0.45, 0.45, 0.45, 0.45, 0.55]);
   });
 
   it("stacks the items in catalogue order whatever the year holds", async () => {
@@ -303,6 +304,30 @@ describe("CostsSection", () => {
     expect(screen.getByText("TCO (from FY26)")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Confirm FY27" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/cards/c1/costs/2027/confirm"));
+  });
+
+  it("names an unconfirmed year without claiming a missing source year", async () => {
+    const data = response();
+    data.years = data.years.map((y) => y.fiscal_year === FY
+      ? year(FY, { confirmed: false, fallback_from: null }) : y);
+    mockGet(data);
+    renderSection();
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("No amounts entered for FY26 yet. This year is not confirmed.");
+    expect(alert).not.toHaveTextContent("Showing the items of");
+    expect(screen.getByRole("button", { name: "Confirm FY26" })).toBeInTheDocument();
+  });
+
+  it("names the selected and actual earlier source years in the warning", async () => {
+    const data = response();
+    data.years = data.years.map((y) => y.fiscal_year === FY
+      ? year(FY, { confirmed: false, fallback_from: 2024 }) : y);
+    mockGet(data);
+    renderSection();
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "No amounts entered for FY26 yet. Showing the items of FY24, not confirmed.",
+    );
+    expect(screen.getByText("TCO (from FY24)")).toBeInTheDocument();
   });
 
   it("offers in Add only active catalogue items not set for the year", async () => {

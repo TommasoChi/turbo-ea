@@ -10,7 +10,7 @@
 
 **Spec:** [Approved design](../specs/2026-12-01-cost-license-charts-design.md), approved 2026-12-01 including Forecast and nightly scope.
 
-**Status:** Independently reviewed; the recovery test gap was corrected. Awaiting user review before execution. No implementation has started.
+**Status:** Independently reviewed and approved by the user on 2026-12-01 ("Confermo, procedi con il piano"). The recovery test gap was corrected before approval. Execution progress is tracked in the plan's ignored SDD ledger.
 
 ## Global Constraints
 
