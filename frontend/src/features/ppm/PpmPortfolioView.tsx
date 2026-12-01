@@ -325,18 +325,16 @@ const TREE_SUBTYPE_CHIP_SX = {
   "& .MuiChip-label": { px: 0.75, fontSize: "0.68rem" },
 };
 
-/** The desktop row's Plan cell (quarter span). */
-const PLAN_CELL_SX = { px: 0.5, textAlign: "center" };
-
 /** No extra styling (the mobile card's quarter span). */
 const NO_SX = {};
 
 /** No extra print params (the portal board, which has no Filters section). */
 const NO_PRINT_PARAMS: PrintParam[] = [];
 
+// Initiative | Plan/Actual dates | Gantt | On Time, On Cost, On Scope | CapEx | OpEx | PM | Report
 const gridCols =
-  "minmax(180px,1.5fr) 120px 90px 1fr 32px 32px 32px 120px 120px 64px";
-const GRID_MIN_WIDTH = 1100;
+  "minmax(180px,1.2fr) 240px 1fr 32px 32px 32px 120px 120px 120px 64px";
+const GRID_MIN_WIDTH = 1250;
 
 /** What a container needs to wrap the board in its own chrome. */
 export interface PpmPortfolioShellParts {
@@ -663,11 +661,15 @@ export default function PpmPortfolioView({
     return f.derivedDates ? <Tooltip title={derivedDatesTip(f)}>{text}</Tooltip> : text;
   };
 
-  const actualText = (item: PpmPortfolioItem) => {
+  const actualRange = (item: PpmPortfolioItem) => {
     if (!showActualDates) return null;
     const { actual_start_date: start, actual_end_date: end } = item as PpmPrivatePortfolioItem;
     if (!start && !end) return null;
-    return t("actualDates", { start: start ? formatDate(start) : "—", end: end ? formatDate(end) : "—" });
+    return { start: start ? formatDate(start) : "—", end: end ? formatDate(end) : "—" };
+  };
+  const actualText = (item: PpmPortfolioItem) => {
+    const range = actualRange(item);
+    return range && t("actualDates", range);
   };
 
   const renderActual = (item: PpmPortfolioItem) => {
@@ -690,6 +692,46 @@ export default function PpmPortfolioView({
   const renderActualText = (item: PpmPortfolioItem) => {
     const label = actualText(item);
     return label ? <Typography variant="caption" color="text.secondary">{label}</Typography> : null;
+  };
+
+  /** The desktop Dates cell: a Plan line and, when shown, an Actual line, each led by its bar's colour. */
+  const renderDatesCell = (item: PpmPortfolioItem, f: RowFigures) => {
+    const plan =
+      f.startDate || f.endDate
+        ? `${fmtQuarter(f.startDate)} \u2013 ${fmtQuarter(f.endDate)}`
+        : "\u2014";
+    const actual = actualRange(item);
+    const line = (kind: string, color: string, label: string, value: ReactNode) => (
+      <Box
+        {...{ [`data-${kind}-line`]: "" }}
+        sx={{ display: "flex", alignItems: "center", gap: 0.75, minWidth: 0, whiteSpace: "nowrap" }}
+      >
+        <Box data-dot sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: color, flexShrink: 0 }} />
+        <Typography variant="caption" color="text.secondary" noWrap sx={{ flexShrink: 0, minWidth: 40 }}>
+          {label}
+        </Typography>
+        {value}
+      </Box>
+    );
+    return (
+      <Box data-dates-cell sx={{ px: 1, minWidth: 0 }}>
+        {line(
+          "plan",
+          barModel(item, timeline)?.color ?? COST_BAR_COLOR,
+          t("planTrack"),
+          renderPlan(f, plan, NO_SX),
+        )}
+        {actual &&
+          line(
+            "actual",
+            theme.palette.secondary.main,
+            t("actualTrack"),
+            <Typography variant="caption" color="text.secondary" noWrap>
+              {`${actual.start} \u2013 ${actual.end}`}
+            </Typography>,
+          )}
+      </Box>
+    );
   };
 
   // ── Desktop: Gantt timeline bar ──
@@ -763,8 +805,6 @@ export default function PpmPortfolioView({
     const pm = projectManager(item.stakeholders);
     const f = rowFigures(item);
 
-    const plan = `${fmtQuarter(f.startDate)} / ${fmtQuarter(f.endDate)}`;
-
     return (
       <Box
         key={item.id}
@@ -815,13 +855,8 @@ export default function PpmPortfolioView({
           )}
         </Box>
 
-        {/* PM */}
-        <Typography variant="caption" color="text.secondary" sx={{ px: 1 }} noWrap>
-          {pm?.display_name || "\u2014"}
-        </Typography>
-
-        {/* Plan column */}
-        <Box>{renderPlan(f, plan, PLAN_CELL_SX)}{renderActualText(item)}</Box>
+        {/* Plan / Actual dates */}
+        {renderDatesCell(item, f)}
 
         {/* Timeline bar */}
         <Box sx={{ position: "relative", height: "100%", mx: 0.5 }}>
@@ -856,6 +891,11 @@ export default function PpmPortfolioView({
             derivedTip={derivedCostTip(f)}
           />
         </Box>
+
+        {/* PM */}
+        <Typography variant="caption" color="text.secondary" sx={{ px: 1 }} noWrap>
+          {pm?.display_name || "\u2014"}
+        </Typography>
 
         {/* Last Report date — hoverable + clickable */}
         {rep ? (
@@ -1040,7 +1080,6 @@ export default function PpmPortfolioView({
       >
         <Box />
         <Box />
-        <Box />
         <Box sx={{ display: "flex", justifyContent: "flex-end", pr: 1 }}>
           <Typography variant="caption" fontWeight={600} color="text.secondary">
             &Sigma; {t("common:total", "Totals")}
@@ -1055,6 +1094,7 @@ export default function PpmPortfolioView({
         <Box sx={{ px: 0.5, display: "flex", justifyContent: "center" }}>
           <CostBar actual={totals.opexActual} planned={totals.opexPlanned} currency={currency} />
         </Box>
+        <Box />
         <Box />
       </Box>
     );
@@ -1087,7 +1127,6 @@ export default function PpmPortfolioView({
    */
   const renderAnchorLine = (anchor: PpmPortfolioItem) => {
     const f = rowFigures(anchor);
-    const plan = `${fmtQuarter(f.startDate)} / ${fmtQuarter(f.endDate)}`;
     return (
       <Box
         data-export-row
@@ -1104,8 +1143,7 @@ export default function PpmPortfolioView({
         <Typography variant="caption" fontWeight={600} color="text.secondary" sx={{ px: 1.5 }}>
           {groupLabel}
         </Typography>
-        <Box />
-        <Box>{renderPlan(f, plan, PLAN_CELL_SX)}{renderActualText(anchor)}</Box>
+        {renderDatesCell(anchor, f)}
         <Box sx={{ position: "relative", height: "100%", mx: 0.5 }}>
           {nowLine}
           {renderBar(anchor, f, false)}
@@ -1130,6 +1168,7 @@ export default function PpmPortfolioView({
             derivedTip={derivedCostTip(f)}
           />
         </Box>
+        <Box />
         <Box />
       </Box>
     );
@@ -1427,14 +1466,7 @@ export default function PpmPortfolioView({
               {t("initiativeName")}
             </Typography>
             <Typography variant="caption" fontWeight={600} sx={{ px: 1 }}>
-              {t("projectManager")}
-            </Typography>
-            <Typography
-              variant="caption"
-              fontWeight={600}
-              sx={{ px: 0.5, textAlign: "center" }}
-            >
-              {t("planColumn", "Plan")}
+              {t("datesColumn")}
             </Typography>
             {/* Quarter labels spanning timeline column */}
             <Box
@@ -1504,6 +1536,9 @@ export default function PpmPortfolioView({
             </Typography>
             <Typography variant="caption" fontWeight={600} sx={{ textAlign: "center" }}>
               {t("opex")}
+            </Typography>
+            <Typography variant="caption" fontWeight={600} sx={{ px: 1 }}>
+              {t("projectManager")}
             </Typography>
             <Typography variant="caption" fontWeight={600} sx={{ textAlign: "center" }}>
               {t("lastReport", "Report")}
