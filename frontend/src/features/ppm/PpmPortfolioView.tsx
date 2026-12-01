@@ -65,7 +65,7 @@ import type {
 } from "@/types";
 import {
   RAG,
-  fmtQuarter,
+  planSpan,
   fmtMonthYear,
   getQuarters,
   COST_BAR_COLOR,
@@ -76,6 +76,7 @@ import {
 import {
   ALL_LEVELS,
   barModel,
+  scheduleColor,
   dateRangeBar,
   buildPortfolioExport,
   buildPrintParams,
@@ -328,9 +329,14 @@ const TREE_SUBTYPE_CHIP_SX = {
 /** No extra print params (the portal board, which has no Filters section). */
 const NO_PRINT_PARAMS: PrintParam[] = [];
 
-const gridCols =
-  "minmax(180px,1.2fr) 240px 1fr 32px 32px 32px 120px 120px 120px 64px";
-const GRID_MIN_WIDTH = 1250;
+// The dates column fits "Actual  DD MMM YYYY \u2013 DD MMM YYYY" (240px), or only the Plan line (160px).
+const gridLayout = (showActualDates: boolean) => {
+  const dates = showActualDates ? 240 : 160;
+  return {
+    gridCols: `minmax(180px,1.2fr) ${dates}px 1fr 32px 32px 32px 120px 120px 120px 64px`,
+    minWidth: 1010 + dates,
+  };
+};
 
 /** What a container needs to wrap the board in its own chrome. */
 export interface PpmPortfolioShellParts {
@@ -635,6 +641,7 @@ export default function PpmPortfolioView({
   );
 
   // ── Derived figures and dates (a parent without its own) ──
+  const { gridCols, minWidth } = gridLayout(showActualDates);
   const derivedDatesTip = (f: RowFigures) =>
     t("derivedDatesTooltip", { count: f.descendantCount });
   // Which halves are derived picks the wording; either one outlines the bar.
@@ -691,17 +698,19 @@ export default function PpmPortfolioView({
   };
 
   const renderDatesCell = (item: PpmPortfolioItem, f: RowFigures) => {
-    const plan =
-      f.startDate || f.endDate
-        ? `${fmtQuarter(f.startDate)} \u2013 ${fmtQuarter(f.endDate)}`
-        : "\u2014";
+    const plan = planSpan(f.startDate, f.endDate);
+    const hasPlan = Boolean(f.startDate || f.endDate);
     const actual = actualRange(item);
-    const line = (kind: "plan" | "actual", color: string, label: string, value: ReactNode) => (
+    const line = (kind: "plan" | "actual", color: string | null, label: string, value: ReactNode) => (
       <Box
         {...{ [`data-${kind}-line`]: "" }}
         sx={{ display: "flex", alignItems: "center", gap: 0.75, minWidth: 0, whiteSpace: "nowrap" }}
       >
-        <Box data-dot sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: color, flexShrink: 0 }} />
+        {color ? (
+          <Box data-dot sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: color, flexShrink: 0 }} />
+        ) : (
+          <Box sx={{ width: 8, flexShrink: 0 }} />
+        )}
         <Typography variant="caption" color="text.secondary" noWrap sx={{ flexShrink: 0, minWidth: 40 }}>
           {label}
         </Typography>
@@ -712,7 +721,7 @@ export default function PpmPortfolioView({
       <Box data-dates-cell sx={{ px: 1, minWidth: 0 }}>
         {line(
           "plan",
-          barModel(item, timeline)?.color ?? COST_BAR_COLOR,
+          hasPlan ? scheduleColor(item) : null,
           t("planTrack"),
           renderPlan(f, plan),
         )}
@@ -930,7 +939,7 @@ export default function PpmPortfolioView({
     const rep = item.latest_report;
     const pm = projectManager(item.stakeholders);
     const f = rowFigures(item);
-    const plan = `${fmtQuarter(f.startDate)} \u2013 ${fmtQuarter(f.endDate)}`;
+    const plan = planSpan(f.startDate, f.endDate);
 
     return (
       <Box
@@ -1176,7 +1185,7 @@ export default function PpmPortfolioView({
    */
   const renderMobileAnchor = (anchor: PpmPortfolioItem) => {
     const f = rowFigures(anchor);
-    const plan = `${fmtQuarter(f.startDate)} \u2013 ${fmtQuarter(f.endDate)}`;
+    const plan = planSpan(f.startDate, f.endDate);
     return (
       <Box
         data-export-row
@@ -1441,7 +1450,7 @@ export default function PpmPortfolioView({
             className="ppm-portfolio-scroll"
             sx={{ overflowX: "auto", WebkitOverflowScrolling: "touch" }}
           >
-          <Box className="ppm-portfolio-grid" sx={{ minWidth: GRID_MIN_WIDTH }}>
+          <Box className="ppm-portfolio-grid" sx={{ minWidth }}>
           <Box
             className="ppm-portfolio-head"
             sx={{

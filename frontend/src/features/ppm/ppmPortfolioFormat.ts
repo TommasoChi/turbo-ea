@@ -39,6 +39,16 @@ export function fmtQuarter(dateStr: string | null | undefined): string {
   return `Q${q}'${y}`;
 }
 
+/** The plan's quarter span, one dash when neither end is dated. */
+export function planSpan(
+  start: string | null | undefined,
+  end: string | null | undefined,
+): string {
+  const from = fmtQuarter(start);
+  const to = fmtQuarter(end);
+  return from === "\u2014" && to === "\u2014" ? "\u2014" : `${from} \u2013 ${to}`;
+}
+
 /** Format a date as "Feb-26" style */
 export function fmtMonthYear(dateStr: string): string {
   const d = toLocalDate(dateStr);

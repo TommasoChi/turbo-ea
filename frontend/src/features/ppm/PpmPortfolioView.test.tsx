@@ -11,6 +11,7 @@ import { MemoryRouter, useLocation } from "react-router";
 import { setViewportWidth } from "@/test/matchMedia";
 import PpmPortfolioView from "./PpmPortfolioView";
 import type { PpmPortfolioItem, PpmPortfolioDashboard } from "@/types";
+import { RAG } from "./ppmPortfolioFormat";
 import { alpha, createTheme } from "@mui/material/styles";
 
 vi.mock("@/hooks/useCurrency", () => ({
@@ -1499,13 +1500,59 @@ describe("desktop Plan / Actual dates column", () => {
     expect(line("plan")).toHaveTextContent(/^PlanQ1'26 – —$/);
   });
 
+  const COLS_TAIL = "1fr 32px 32px 32px 120px 120px 120px 64px";
+  const gridOf = () => ({
+    head: document.querySelector(".ppm-portfolio-head") as HTMLElement,
+    grid: document.querySelector(".ppm-portfolio-grid") as HTMLElement,
+  });
+
   it("gives the dates column 240px, enough for a full Actual line", () => {
     renderBoard({ items: [dated], showActualDates: true });
-    const head = document.querySelector(".ppm-portfolio-head") as HTMLElement;
-    expect(head).toHaveStyle({
-      gridTemplateColumns: "minmax(180px,1.2fr) 240px 1fr 32px 32px 32px 120px 120px 120px 64px",
+    const { head, grid } = gridOf();
+    expect(head).toHaveStyle({ gridTemplateColumns: `minmax(180px,1.2fr) 240px ${COLS_TAIL}` });
+    expect(grid).toHaveStyle({ minWidth: "1250px" });
+  });
+
+  it("narrows the dates column to 160px when the board shows no actual dates", () => {
+    renderBoard({ items: [dated] });
+    const { head, grid } = gridOf();
+    expect(head).toHaveStyle({ gridTemplateColumns: `minmax(180px,1.2fr) 160px ${COLS_TAIL}` });
+    expect(grid).toHaveStyle({ minWidth: "1170px" });
+  });
+
+  it("colours the Plan dot by schedule health even when only the start date is set", () => {
+    const offTrack = {
+      ...ITEM,
+      end_date: null,
+      latest_report: { ...ITEM.latest_report!, schedule_health: "offTrack" },
+    };
+    renderBoard({ items: [offTrack] });
+    expect(line("plan")!.querySelector("[data-dot]")).toHaveStyle({ backgroundColor: RAG.offTrack });
+  });
+
+  it("draws no Plan dot when the plan has no dates", () => {
+    renderBoard({ items: [{ ...ITEM, start_date: null, end_date: null }] });
+    expect(line("plan")!.querySelector("[data-dot]")).toBeNull();
+  });
+
+  it("shows an Actual line with only an end date", () => {
+    renderBoard({ items: [{ ...ITEM, actual_end_date: "2026-11-10" }], showActualDates: true });
+    expect(line("actual")).toHaveTextContent(/^Actual— – 2026-11-10$/);
+  });
+
+  it("keeps the label from shrinking and the cell able to shrink", () => {
+    renderBoard({ items: [dated], showActualDates: true });
+    expect(within(line("plan")!).getByText("Plan")).toHaveStyle({
+      flexShrink: "0",
+      minWidth: "40px",
     });
-    expect(document.querySelector(".ppm-portfolio-grid")).toHaveStyle({ minWidth: "1250px" });
+    expect(cell()).toHaveStyle({ minWidth: "0" });
+  });
+
+  it("shows a single dash for a plan without dates on the compact card too", () => {
+    setViewportWidth(600);
+    renderBoard({ items: [{ ...ITEM, start_date: null, end_date: null }] });
+    expect(screen.queryByText("— – —")).not.toBeInTheDocument();
   });
 
   it("has no Actual line without actual dates", () => {

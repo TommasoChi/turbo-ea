@@ -155,7 +155,7 @@
     display: none !important;
   }
 
-  /* On screen the grid scrolls horizontally inside a 1100px floor. Printing
+  /* On screen the grid scrolls horizontally inside the GRID_MIN_WIDTH floor. Printing
      that clips every column past the page edge, so release both and let the
      columns compress into the printable width. */
   .ppm-portfolio-scroll {
