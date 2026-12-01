@@ -14260,28 +14260,6 @@
             "title": "Fields",
             "type": "object"
           },
-          "group_id": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Group Id"
-          },
-          "group_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Group Name"
-          },
           "id": {
             "title": "Id",
             "type": "string"
@@ -14323,6 +14301,10 @@
           "undated_cost": {
             "title": "Undated Cost",
             "type": "number"
+          },
+          "undated_erp": {
+            "title": "Undated Erp",
+            "type": "number"
           }
         },
         "required": [
@@ -14330,7 +14312,8 @@
           "name",
           "lifetime_budget",
           "lifetime_cost",
-          "undated_cost"
+          "undated_cost",
+          "undated_erp"
         ],
         "title": "PpmBuildCostInitiative",
         "type": "object"
@@ -14478,7 +14461,7 @@
             "enum": [
               "budget",
               "cost",
-              "invoice"
+              "erp"
             ],
             "title": "Kind",
             "type": "string"
@@ -14575,6 +14558,11 @@
             "title": "Description",
             "type": "string"
           },
+          "erp": {
+            "default": 0,
+            "title": "Erp",
+            "type": "number"
+          },
           "field_values": {
             "additionalProperties": true,
             "title": "Field Values",
@@ -14660,6 +14648,17 @@
           "description": {
             "title": "Description",
             "type": "string"
+          },
+          "erp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erp"
           },
           "field_values": {
             "additionalProperties": true,
@@ -14799,6 +14798,17 @@
               }
             ],
             "title": "Description"
+          },
+          "erp": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erp"
           },
           "field_values": {
             "anyOf": [
@@ -15080,11 +15090,15 @@
           },
           "budget": {
             "$ref": "#/components/schemas/PpmFinancialComparisonSide"
+          },
+          "erp": {
+            "$ref": "#/components/schemas/PpmFinancialComparisonSide"
           }
         },
         "required": [
           "budget",
-          "actual"
+          "actual",
+          "erp"
         ],
         "title": "PpmFinancialComparison",
         "type": "object"
@@ -15165,6 +15179,17 @@
           "description": {
             "title": "Description",
             "type": "string"
+          },
+          "erp": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Erp"
           },
           "field_values": {
             "additionalProperties": true,
@@ -49109,7 +49134,7 @@
     },
     "/api/v1/reports/ppm/build-cost": {
       "get": {
-        "description": "One row per budget line, cost line and invoice of a fiscal year, for the initiatives\nwhose costs the caller may see; the Provider filter narrows the lines, not only the cards.",
+        "description": "One row per budget line, cost line and ERP value of a fiscal year, for the initiatives\nwhose costs the caller may see; the Provider filter narrows the lines, not only the cards.",
         "operationId": "build_cost_api_v1_reports_ppm_build_cost_get",
         "parameters": [
           {
@@ -49128,24 +49153,6 @@
                 }
               ],
               "title": "Fiscal Year"
-            }
-          },
-          {
-            "in": "query",
-            "name": "group_by",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "maxLength": 200,
-                  "pattern": "^[^\\x00]*$",
-                  "type": "string"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "title": "Group By"
             }
           },
           {
@@ -59589,7 +59596,7 @@
     },
     "/api/v1/web-portals/public/{slug}/ppm/portfolio": {
       "get": {
-        "description": "The read-only PPM portfolio board, for a portal published with that view.\n\nShares one builder with the authenticated ``/reports/ppm/*`` routes so the two\nboards cannot drift, then projects the result onto a separate, opt-in public\nshape (``to_public_portfolio``) rather than filtering fields out of the\ninternal one \u2014 a subtractive filter would publish whatever field someone adds\nto ``PpmGanttItem`` next.\n\nOn what may be published: ``show_costs`` governs the capex/opex aggregates and\nthe portfolio budget total, which are sums over ``ppm_cost_lines`` /\n``ppm_budget_lines``. It does **not** reach the Initiative card's own\n``costBudget`` / ``costActual`` attributes \u2014 those are ``type: \"cost\"``\nmetamodel fields, and public portals strip cost-typed fields unconditionally\n(see ``get_public_portal``). This is not an exemption from that invariant; the\nPPM tables simply sit outside it, and the board renders the two card\nattributes nowhere.\n\nA 404 (never a 400) is returned when the portal is not a portfolio portal or\nthe module is off, so a card-portal slug never confirms that this route exists.",
+        "description": "The read-only PPM portfolio board, for a portal published with that view.\n\nShares one builder with the authenticated ``/reports/ppm/*`` routes so the two\nboards cannot drift, then projects the result onto a separate, opt-in public\nshape (``to_public_portfolio``) rather than filtering fields out of the\ninternal one \u2014 a subtractive filter would publish whatever field someone adds\nto ``PpmGanttItem`` next.\n\nOn what may be published: ``show_costs`` governs the capex/opex aggregates and\nthe portfolio budget total, which are sums over ``ppm_cost_lines`` /\n``ppm_budget_lines``. It does **not** reach the Initiative card's own\n``costBudget`` / ``costActual`` / ``costErp`` attributes \u2014 those are ``type: \"cost\"``\nmetamodel fields, and public portals strip cost-typed fields unconditionally\n(see ``get_public_portal``). This is not an exemption from that invariant; the\nPPM tables simply sit outside it, and the board renders the two card\nattributes nowhere.\n\nA 404 (never a 400) is returned when the portal is not a portfolio portal or\nthe module is off, so a card-portal slug never confirms that this route exists.",
         "operationId": "get_public_portal_ppm_portfolio_api_v1_web_portals_public__slug__ppm_portfolio_get",
         "parameters": [
           {

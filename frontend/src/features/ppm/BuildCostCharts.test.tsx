@@ -9,6 +9,7 @@ interface ChartProps {
   option: any;
   labelledBy?: string;
   onLegendSelectChanged?: (p: { name: string; selected: Record<string, boolean> }) => void;
+  onClick?: (p: Record<string, unknown>) => void;
 }
 
 const mocks = vi.hoisted(() => ({ charts: [] as any[] }));
@@ -23,16 +24,14 @@ vi.mock("@/components/charts/EChart", () => ({
 }));
 
 import { hookState } from "@/test/hooks";
-import { buildCostTotals, OTHER, UNSPECIFIED } from "./buildCostModel";
+import { OTHER, UNSPECIFIED } from "./buildCostModel";
 import BuildCostCharts from "./BuildCostCharts";
+import type { ChartSelection } from "./buildCostModel";
 
 const TITLES = {
   parent: "Where does the cost go, by parent Provider",
   providers: "Which Providers receive the money",
-  perInitiative: "Budget vs Cost vs Invoiced per initiative",
-  perGroup: "Budget vs Cost vs Invoiced per group",
-  invoiced: "Cost vs invoiced",
-  timeline: "Cost and invoicing over the fiscal year",
+  perInitiative: "Budget vs Cost vs ERP per initiative",
 };
 
 const chartTitled = (title: string): ChartProps => {
@@ -57,6 +56,7 @@ function row(over: Partial<BuildCostRow> & { kind: BuildCostRow["kind"] }): Buil
     parent_provider_name: null,
     provider_id: null,
     provider_name: null,
+    fields: {},
     ...over,
   };
 }
@@ -77,12 +77,14 @@ const cost = (
 const ini = (id: string, over: Partial<BuildCostInitiative> = {}): BuildCostInitiative => ({
   id,
   name: `Init ${id}`,
-  group_id: null,
-  group_name: null,
   lifetime_budget: 0,
   lifetime_cost: 0,
   undated_cost: 0,
+  undated_erp: 0,
   completion: null,
+  organization_id: null,
+  organization_name: null,
+  fields: {},
   ...over,
 });
 
@@ -96,16 +98,10 @@ const INITIATIVES = [ini("i1")];
 function renderCharts(
   rows: BuildCostRow[] = ROWS,
   initiatives: BuildCostInitiative[] = INITIATIVES,
-  grouped = false,
+  onSelect: (s: ChartSelection) => void = vi.fn(),
 ) {
   const ui = (r: BuildCostRow[]) => (
-    <BuildCostCharts
-      rows={r}
-      initiatives={initiatives}
-      totals={buildCostTotals(r, initiatives)}
-      grouped={grouped}
-      startMonth={1}
-    />
+    <BuildCostCharts rows={r} initiatives={initiatives} onSelect={onSelect} />
   );
   const view = render(ui(rows));
   return { ...view, redraw: (r: BuildCostRow[]) => view.rerender(ui(r)) };
@@ -127,17 +123,13 @@ describe("BuildCostCharts", () => {
       TITLES.parent,
       TITLES.providers,
       TITLES.perInitiative,
-      TITLES.invoiced,
-      TITLES.timeline,
     ]) {
       expect(chartTitled(title)).toBeDefined();
     }
     for (const kpi of [
       /Total cost allocated.*parent Provider/i,
       /Total cost allocated.*each Provider/i,
-      /Budget allocated.*Total cost allocated.*Total invoiced/i,
-      /Total invoiced.*Total cost allocated/i,
-      /cumulative/i,
+      /Budget allocated.*Total cost allocated.*ERP/i,
     ]) {
       expect(screen.getByText(kpi)).toBeInTheDocument();
     }
@@ -232,83 +224,6 @@ describe("BuildCostCharts", () => {
     expect(screen.getByText("Total shown: $50")).toBeInTheDocument();
   });
 
-  it("the per-initiative chart shows groups and Other when grouped", () => {
-    const groups = Array.from({ length: 11 }, (_, i) =>
-      ini(`i${i}`, { group_id: `g${i}`, group_name: `Group ${i}` }),
-    );
-    const rows = groups.map((g, i) => row({ kind: "cost", initiative_id: g.id, amount: 100 - i }));
-    renderCharts(rows, groups, true);
-    const option = chartTitled(TITLES.perGroup).option;
-    expect(option.xAxis.data).toHaveLength(11);
-    expect(option.xAxis.data[0]).toBe("Group 0");
-    expect(option.xAxis.data[10]).toBe("Other");
-    const budget = option.series.find((s: any) => s.name === "Budget");
-    expect(budget.type).toBe("scatter");
-    expect(budget.symbol).toBe("rect");
-  });
-
-  it("the over-invoiced note shows the excess and leaves out a still-to-invoice of 0", () => {
-    renderCharts([cost(100, ALPHA), row({ kind: "invoice", amount: 130 })]);
-    expect(screen.getByText(/over-invoiced/i)).toHaveTextContent("$30");
-    expect(screen.getByText("130% invoiced")).toBeInTheDocument();
-    const data = chartTitled(TITLES.invoiced).option.series[0].data;
-    expect(data.map((d: any) => d.name)).toEqual(["Invoiced"]);
-    expect(screen.queryByText(/Left out/)).not.toBeInTheDocument();
-  });
-
-  it("a fully invoiced cost lists a still-to-invoice of 0 and has no over-invoiced note", () => {
-    renderCharts([cost(100, ALPHA), row({ kind: "invoice", amount: 100 })]);
-    const data = chartTitled(TITLES.invoiced).option.series[0].data;
-    expect(data.map((d: any) => d.name)).toEqual(["Invoiced"]);
-    expect(screen.getByText(/Left out/)).toHaveTextContent("Still to invoice: $0");
-    expect(screen.queryByText(/over-invoiced/i)).not.toBeInTheDocument();
-    expect(screen.getByText("100% invoiced")).toBeInTheDocument();
-  });
-
-  it("an Invoiced of 0 is left out of the donut and listed in the note", () => {
-    renderCharts([cost(100, ALPHA)]);
-    const data = chartTitled(TITLES.invoiced).option.series[0].data;
-    expect(data.map((d: any) => d.name)).toEqual(["Still to invoice"]);
-    expect(screen.getByText(/Left out/)).toHaveTextContent("Invoiced: $0");
-    expect(screen.getByText("0% invoiced")).toBeInTheDocument();
-  });
-
-  it("a net invoiced below zero is left out of the donut and listed in the note", () => {
-    renderCharts([cost(100, ALPHA), row({ kind: "invoice", amount: -20 })]);
-    const data = chartTitled(TITLES.invoiced).option.series[0].data;
-    expect(data.map((d: any) => d.name)).toEqual(["Still to invoice"]);
-    expect(screen.getByText(/Left out/)).toHaveTextContent("Invoiced: $-20");
-  });
-
-  it.each([
-    [100, 300, "33% invoiced"],
-    [200, 300, "67% invoiced"],
-  ])("invoiced %s of a cost of %s reads %s", (invoiced, costAmount, caption) => {
-    renderCharts([cost(costAmount, ALPHA), row({ kind: "invoice", amount: invoiced })]);
-    expect(screen.getByText(caption)).toBeInTheDocument();
-  });
-
-  it("the invoiced caption follows the totals prop, not a recount of the rows", () => {
-    const rows = [cost(10, ALPHA)];
-    render(
-      <BuildCostCharts
-        rows={rows}
-        initiatives={INITIATIVES}
-        totals={{ ...buildCostTotals(rows, INITIATIVES), cost: 300, invoiced: 100 }}
-        grouped={false}
-        startMonth={1}
-      />,
-    );
-    expect(screen.getByText("33% invoiced")).toBeInTheDocument();
-  });
-
-  it.each([-20, 0])("cost vs invoiced shows the message when the net cost is %s", (amount) => {
-    renderCharts([cost(amount, ALPHA), row({ kind: "invoice", amount: 10 })]);
-    expect(screen.getByText(/no net cost/i)).toBeInTheDocument();
-    expect(screen.getByText(/Total invoiced against Total cost allocated/)).toBeInTheDocument();
-    expect(() => chartTitled(TITLES.invoiced)).toThrow();
-  });
-
   it("a Provider has the same colour in the donut and the bars", () => {
     renderCharts();
     const donut = chartTitled(TITLES.parent).option.series[0].data.find(
@@ -319,42 +234,10 @@ describe("BuildCostCharts", () => {
     expect(donut.itemStyle.color).toBeTruthy();
   });
 
-  it("the timeline draws two cumulative circle lines labelled with short month names", () => {
-    renderCharts([cost(10, ALPHA), row({ kind: "invoice", amount: 4 })]);
-    const option = chartTitled(TITLES.timeline).option;
-    expect(option.series.map((s: any) => [s.name, s.symbol, s.data[11]])).toEqual([
-      ["Cost", "circle", 10],
-      ["Invoiced", "circle", 4],
-    ]);
-    expect(option.xAxis.data).toHaveLength(12);
-    expect(option.xAxis.data[0]).toBe("Jan");
-  });
-
-  it("the timeline starts at the fiscal-year start month", () => {
-    const rows = [
-      row({ kind: "cost", amount: 10, date: "2026-07-10" }),
-      row({ kind: "cost", amount: 5, date: "2027-06-05" }),
-    ];
-    render(
-      <BuildCostCharts
-        rows={rows}
-        initiatives={INITIATIVES}
-        totals={buildCostTotals(rows, INITIATIVES)}
-        grouped={false}
-        startMonth={7}
-      />,
-    );
-    const option = chartTitled(TITLES.timeline).option;
-    expect(option.xAxis.data[0]).toBe("Jul");
-    expect(option.xAxis.data[11]).toBe("Jun");
-    const costLine = option.series[0].data;
-    expect([costLine[0], costLine[10], costLine[11]]).toEqual([10, 10, 15]);
-  });
-
-  it("mirrors the three category axes right-to-left", () => {
+  it("mirrors the two category axes right-to-left", () => {
     hookState.isRtl = true;
     renderCharts();
-    for (const title of [TITLES.providers, TITLES.perInitiative, TITLES.timeline]) {
+    for (const title of [TITLES.providers, TITLES.perInitiative]) {
       const { xAxis, yAxis } = chartTitled(title).option;
       expect(xAxis.inverse).toBe(true);
       expect(yAxis.position).toBe("right");
@@ -430,24 +313,24 @@ describe("BuildCostCharts", () => {
       const option = chartTitled(TITLES.perInitiative).option;
       expect(option.tooltip.trigger).toBe("axis");
       expect(option.tooltip.axisPointer).toEqual({ type: "shadow" });
-      expect(option.legend.data).toEqual(["Budget", "Cost", "Invoiced"]);
+      expect(option.legend.data).toEqual(["Budget", "Cost", "ERP"]);
       expect(option.xAxis.type).toBe("category");
       expect(option.yAxis.type).toBe("value");
       expect(option.yAxis.axisLabel.formatter(7)).toBe("$7");
     });
 
-    it("the per-initiative series carry the budget, cost and invoiced figures", () => {
+    it("the per-initiative series carry the budget, cost and ERP figures", () => {
       const rows = [
         row({ kind: "budget", amount: 200, date: null }),
         cost(100, ALPHA),
-        row({ kind: "invoice", amount: 40 }),
+        row({ kind: "erp", amount: 40 }),
       ];
       renderCharts(rows);
       const series = chartTitled(TITLES.perInitiative).option.series;
       expect(series.map((s: any) => [s.name, s.type, s.data])).toEqual([
         ["Budget", "scatter", [200]],
         ["Cost", "bar", [100]],
-        ["Invoiced", "bar", [40]],
+        ["ERP", "bar", [40]],
       ]);
       expect(series[0].symbolSize).toEqual([28, 3]);
       const colors = series.map((s: any) => s.itemStyle.color);
@@ -459,29 +342,8 @@ describe("BuildCostCharts", () => {
       renderCharts();
       select(TITLES.perInitiative, { Cost: false });
       expect(chartTitled(TITLES.perInitiative).option.legend.selected).toEqual({ Cost: false });
-      select(TITLES.timeline, { Invoiced: false });
-      expect(chartTitled(TITLES.timeline).option.legend.selected).toEqual({ Invoiced: false });
       select(TITLES.providers, { a: false });
       expect(chartTitled(TITLES.providers).option.legend.selected).toEqual({ a: false });
-      select(TITLES.invoiced, { "Still to invoice": false });
-      expect(chartTitled(TITLES.invoiced).option.legend.selected).toEqual({
-        "Still to invoice": false,
-      });
-    });
-
-    it("the timeline lines are circle lines with a coloured line and legend", () => {
-      renderCharts([cost(10, ALPHA)]);
-      const option = chartTitled(TITLES.timeline).option;
-      expect(option.tooltip.trigger).toBe("axis");
-      expect(option.legend.data).toEqual(["Cost", "Invoiced"]);
-      expect(option.xAxis.type).toBe("category");
-      expect(option.yAxis.axisLabel.formatter(3)).toBe("$3");
-      for (const s of option.series) {
-        expect(s.type).toBe("line");
-        expect(s.itemStyle.color).toBeTruthy();
-        expect(s.lineStyle.color).toBe(s.itemStyle.color);
-      }
-      expect(option.series[0].itemStyle.color).not.toBe(option.series[1].itemStyle.color);
     });
 
     it("the chart cards hold the chart at a fixed height", () => {
@@ -497,7 +359,6 @@ describe("BuildCostCharts", () => {
       expect(slice.itemStyle.color).toBeTruthy();
       expect(chartTitled(TITLES.providers).option.series.map((s: any) => s.name)).toEqual(["g"]);
       expect(chartTitled(TITLES.perInitiative).option.series[1].data).toEqual([7]);
-      expect(chartTitled(TITLES.timeline).option.series[0].data[11]).toBe(7);
     });
 
     it("a new currency redraws the axes and the donut total", () => {
@@ -505,7 +366,7 @@ describe("BuildCostCharts", () => {
       hookState.currency = { ...hookState.currency, symbol: "€" };
       redraw(ROWS);
       expect(chartTitled(TITLES.parent).option.title.text).toBe("€150");
-      for (const title of [TITLES.providers, TITLES.perInitiative, TITLES.timeline]) {
+      for (const title of [TITLES.providers, TITLES.perInitiative]) {
         expect(chartTitled(title).option.yAxis.axisLabel.formatter(5)).toBe("€5");
       }
     });
@@ -551,7 +412,7 @@ describe("BuildCostCharts", () => {
       expect(screen.getByText(/Delta/)).toHaveTextContent("Delta: $-5, Gamma: $-30");
     });
 
-    it("the cards, notes and the timeline row are laid out in a grid", () => {
+    it("the cards and the full-width per-initiative row are laid out in a grid", () => {
       const { container } = renderCharts();
       expect(getComputedStyle(container.firstElementChild as Element).display).toBe("grid");
       const css = allCss();
@@ -567,6 +428,63 @@ describe("BuildCostCharts", () => {
       const subtitle = screen.getByText(/Total cost allocated.*parent Provider/i);
       expect(getComputedStyle(subtitle).marginBottom).toBe("8px");
       expect(getComputedStyle(screen.getByText("Total shown: $150")).marginTop).toBe("8px");
+    });
+  });
+
+  describe("selection by click", () => {
+    const click = (title: string, params: Record<string, unknown>) =>
+      act(() => chartTitled(title).onClick?.(params));
+
+    it("a Budget vs Cost vs ERP bar selects its initiative", () => {
+      const onSelect = vi.fn();
+      const rows = [
+        row({ kind: "cost", initiative_id: "i1", amount: 5 }),
+        row({ kind: "cost", initiative_id: "i2", amount: 9 }),
+      ];
+      renderCharts(rows, [ini("i1"), ini("i2")], onSelect);
+      // i2 costs more, so it is the first bar
+      click(TITLES.perInitiative, { dataIndex: 0 });
+      expect(onSelect).toHaveBeenCalledWith({
+        key: "initiative:i2",
+        label: "Init i2",
+        ids: new Set(["i2"]),
+      });
+    });
+
+    it("a parent Provider slice selects the initiatives with cost rows of that Provider", () => {
+      const onSelect = vi.fn();
+      const rows = [
+        { ...cost(100, ALPHA), initiative_id: "i1" },
+        { ...cost(50, BETA), initiative_id: "i2" },
+        { ...cost(10, ALPHA), initiative_id: "i3" },
+      ];
+      renderCharts(rows, [ini("i1"), ini("i2"), ini("i3")], onSelect);
+      click(TITLES.parent, { name: "a" });
+      expect(onSelect).toHaveBeenCalledWith({
+        key: "parent:a",
+        label: "Alpha",
+        ids: new Set(["i1", "i3"]),
+      });
+    });
+
+    it("an effective Provider bar selects by its series, and Unspecified is labelled", () => {
+      const onSelect = vi.fn();
+      const rows = [{ ...cost(5, null), initiative_id: "i1" }];
+      renderCharts(rows, [ini("i1")], onSelect);
+      click(TITLES.providers, { seriesName: UNSPECIFIED });
+      expect(onSelect).toHaveBeenCalledWith({
+        key: `effective:${UNSPECIFIED}`,
+        label: "Unspecified",
+        ids: new Set(["i1"]),
+      });
+    });
+
+    it("a click that names nothing selects nothing", () => {
+      const onSelect = vi.fn();
+      renderCharts(ROWS, INITIATIVES, onSelect);
+      click(TITLES.providers, { seriesName: "gone" });
+      click(TITLES.perInitiative, { dataIndex: 9 });
+      expect(onSelect).not.toHaveBeenCalled();
     });
   });
 });

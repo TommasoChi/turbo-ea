@@ -51,6 +51,7 @@ class PpmCostLine(Base, UUIDMixin, TimestampMixin):
     category: Mapped[str] = mapped_column(Text, nullable=False)
     planned: Mapped[float] = mapped_column(Float, default=0)
     actual: Mapped[float] = mapped_column(Float, default=0)
+    erp: Mapped[float] = mapped_column(Float, nullable=False, default=0, server_default="0")
     date: Mapped[date_type | None] = mapped_column(Date, nullable=True)
 
 

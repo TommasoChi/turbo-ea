@@ -78,6 +78,7 @@ export interface EChartClickParams {
   seriesType?: string;
   dataType?: string;
   name?: string;
+  seriesName?: string;
   value?: unknown;
   data?: unknown;
   dataIndex?: number;

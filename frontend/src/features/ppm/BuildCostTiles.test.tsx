@@ -11,11 +11,9 @@ const TOTALS: BuildCostTotals = {
   initiatives: 3,
   budget: 1000,
   cost: 250,
-  invoiced: 100,
+  erp: 100,
   budgetUsed: 0.25,
   remainingBudget: 750,
-  remainingToInvoice: 150,
-  overInvoiced: 0,
   overBudget: 1,
 };
 
@@ -23,15 +21,14 @@ const LABELS = [
   "Initiatives",
   "Budget allocated",
   "Total cost allocated",
-  "Total invoiced",
+  "Total ERP",
   "Budget used",
   "Remaining budget",
-  "Remaining to invoice",
   "Initiatives over budget",
 ];
 
 describe("BuildCostTiles", () => {
-  it("shows the eight tiles with their meaning lines", () => {
+  it("shows the seven tiles with their meaning lines", () => {
     render(<BuildCostTiles totals={TOTALS} initiatives={[]} />);
     const shown = screen.getAllByText(new RegExp(`^(${LABELS.join("|")})$`));
     expect(shown.map((n) => n.textContent)).toEqual(LABELS);
@@ -48,14 +45,18 @@ describe("BuildCostTiles", () => {
       "In the report",
       "Budget lines of the year",
       "Actual cost of the cost lines",
-      "Invoices dated in the year",
+      "ERP value of the cost lines",
       "budget − cost",
-      "cost − invoiced, never below 0",
     ]) {
       expect(screen.getByText(meaning)).toBeInTheDocument();
     }
     const style = getComputedStyle(container.firstElementChild as Element);
     expect([style.display, style.flexWrap, style.gap]).toEqual(["flex", "wrap", "16px"]);
+  });
+
+  it("has no invoice tile", () => {
+    render(<BuildCostTiles totals={TOTALS} initiatives={[]} />);
+    expect(screen.queryByText(/invoice/i)).not.toBeInTheDocument();
   });
 
   it("budget used reads n/a without budget", () => {
@@ -68,7 +69,7 @@ describe("BuildCostTiles", () => {
   it("tiles show net amounts with a credit note", () => {
     render(
       <BuildCostTiles
-        totals={{ ...TOTALS, cost: 70, invoiced: -20, remainingBudget: 930, remainingToInvoice: 90 }}
+        totals={{ ...TOTALS, cost: 70, erp: -20, remainingBudget: 930 }}
         initiatives={[]}
       />,
     );
@@ -86,11 +87,10 @@ describe("BuildCostTiles", () => {
     ): BuildCostInitiative => ({
       id,
       name: id,
-      group_id: null,
-      group_name: null,
       lifetime_budget,
       lifetime_cost,
       undated_cost: 0,
+      undated_erp: 0,
       completion,
     });
     const renderEv = (initiatives: BuildCostInitiative[]) =>

@@ -1319,7 +1319,7 @@ async def get_public_portal_ppm_portfolio(
     On what may be published: ``show_costs`` governs the capex/opex aggregates and
     the portfolio budget total, which are sums over ``ppm_cost_lines`` /
     ``ppm_budget_lines``. It does **not** reach the Initiative card's own
-    ``costBudget`` / ``costActual`` attributes — those are ``type: "cost"``
+    ``costBudget`` / ``costActual`` / ``costErp`` attributes — those are ``type: "cost"``
     metamodel fields, and public portals strip cost-typed fields unconditionally
     (see ``get_public_portal``). This is not an exemption from that invariant; the
     PPM tables simply sit outside it, and the board renders the two card

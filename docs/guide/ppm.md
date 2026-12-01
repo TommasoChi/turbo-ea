@@ -11,14 +11,13 @@ The home page has two tabs: **Build cost**, the first and the one it opens on, a
 
 ![PML Build cost report](../assets/img/en/107_ppm_build_cost.png)
 
-**Build cost** shows what the initiative portfolio costs, split by Provider, and how much of it has been invoiced. It is the same report as the **Build cost** entry in the **Reports** menu, which opens it at `/reports/build-cost` (the entry is hidden when PML is off). The **Running costs** report in the same menu covers Applications and IT Components only; the two do not match on purpose, because Build cost groups by initiative.
+**Build cost** shows what the initiative portfolio costs, split by Provider, with the ERP amount booked against it. It is the same report as the **Build cost** entry in the **Reports** menu, which opens it at `/reports/build-cost` (the entry is hidden when PML is off). The **Running costs** report in the same menu covers Applications and IT Components only; the two do not match on purpose, because Build cost reports by initiative.
 
 The report lists **only the initiatives whose costs you can see**, and only active ones: an archived initiative is not counted. Each initiative counts its **own** lines only. A parent initiative does not add up the initiatives beneath it, and the page says so under the tiles. Every total is the sum of the initiatives the report lists. If you can see no initiative's costs, the report shows *No initiatives to report on.* and says nothing about access.
 
 ### Toolbar
 
 - **All cards** — narrows the report to the initiatives you pick. Their child initiatives are included too.
-- **Group by** — groups the initiatives in the same way as the Group by menu of the Portfolio board. Each initiative sits in one group, so no amount is counted twice. With a group set, the *Budget vs Cost vs Invoiced per initiative* chart shows one bar group per group; the other charts and the tiles do not change.
 - **Time Travel** — the fiscal year, with the current one selected at first. It offers the years that have lines (see [Fiscal years](#build-cost-fiscal-years)).
 - **Filters** — the Initiative's fields and related cards, as on the Portfolio board, with **Include sub-cards**. Tags are not offered. The filters are applied by the server, so a figure and the list it adds up always agree.
 
@@ -26,19 +25,19 @@ Use the title bar to print the report or save it as a saved report.
 
 ### Fiscal years {: #build-cost-fiscal-years }
 
-Each line belongs to the year it is dated in: a budget line to its fiscal year, a cost line to its date and an invoice to its invoice date. An initiative counts in the chosen year when it has any line in that year. Budget and cost are never mixed across years in one figure. Fiscal years start in the month set in [Settings](../admin/settings.md#fiscal-year-start).
+Each line belongs to the year it is dated in: a budget line to its fiscal year, a cost line, and its ERP amount, to its date. An initiative counts in the chosen year when it has any line in that year. Budget and cost are never mixed across years in one figure. Fiscal years start in the month set in [Settings](../admin/settings.md#fiscal-year-start).
 
 - **Undated cost items** belong to no year. Their total is shown in a note, *Undated cost items: …, outside every fiscal year*.
-- **The forecast year** (the current fiscal year + 1) is offered too. Cost and invoices show zero there, and a note says so.
+- **The forecast year** (the current fiscal year + 1) is offered too. Cost and ERP show zero there, and a note says so.
 
 ### Provider narrowing
 
 The **Provider** filter narrows the lines, not only the initiatives. With a Provider picked, the report keeps the initiatives linked to it and counts only that Provider's lines, so the total reads *how much goes to this Provider*. Each cost item has an **effective Provider**: its own Provider, or else the Provider of its budget line, which is the parent Provider.
 
 - A budget line counts when its Provider is one of the picked Providers.
-- A cost line and its invoices count when the Provider of their budget line, or their effective Provider, is one of the picked Providers.
+- A cost line and its ERP amount count when the Provider of their budget line, or their effective Provider, is one of the picked Providers.
 
-So with a **parent** Provider picked, its budget lines count, and so do the cost lines and invoices of that Provider and of its children. With a **child** Provider picked, the cost lines and invoices of that Provider count, but no budget line does, because budget is held by the parent Provider. In that case a note on the page says so: the child Provider reads with no budget, and Budget used and Initiatives over budget then read with no budget. A Provider you cannot read is shown as *Unspecified* and matches nothing. Every other filter selects initiatives and keeps all of their lines.
+So with a **parent** Provider picked, its budget lines count, and so do the cost lines of that Provider and of its children. With a **child** Provider picked, the cost lines of that Provider count, but no budget line does, because budget is held by the parent Provider. In that case a note on the page says so: the child Provider reads with no budget, and Budget used and Initiatives over budget then read with no budget. A Provider you cannot read is shown as *Unspecified* and matches nothing. Every other filter selects initiatives and keeps all of their lines.
 
 ### KPI tiles
 
@@ -47,58 +46,68 @@ So with a **parent** Provider picked, its budget lines count, and so do the cost
 | **Initiatives** | The number of initiatives in the report |
 | **Budget allocated** | Budget lines of the year |
 | **Total cost allocated** | Actual cost of the cost lines |
-| **Total invoiced** | Invoices dated in the year |
+| **Total ERP** | ERP amounts of the cost lines dated in the year |
 | **Budget used** | Cost ÷ budget, as a percentage. With a budget of 0 it reads *n/a* |
 | **Remaining budget** | Budget − cost |
-| **Remaining to invoice** | Cost − invoiced, never below 0 |
 | **Initiatives over budget** | Initiatives whose cost is greater than their budget. With a budget of 0, an initiative with any cost counts as over budget |
 
 A second row gives an **earned value estimate** for the whole portfolio: **CPI**, **EAC** and **Variance at completion**, with the same formulas as an initiative's Budget & Costs tab. Each tile has an **(i)** with the formula, a worked example and the number of initiatives left out. The portfolio CPI is the sum of earned value divided by the sum of cost, over the initiatives that have a Completion (0% included), a cost and a budget; EAC and Variance at completion use the budget of those same initiatives. The row covers the initiatives in the report that have at least one counted line in any year, and uses lifetime totals, so it does not follow the fiscal year. Each initiative counts its own lines only, so a programme's CPI here can differ from the one on its page. With nothing to compute, or a CPI of 0, a tile reads *n/a*.
 
 ### Charts
 
-The **Charts** view has five charts. Each chart's subtitle names the question it answers.
+The **Charts** view has three charts. Each chart's subtitle names the question it answers.
 
 - **Where does the cost go, by parent Provider** (donut) — the total cost, split by the Provider of the budget line. A cost with no Provider, and a Provider you cannot read, go to *Unspecified*, so the slices add up to the total cost.
 - **Which Providers receive the money** (bars, sorted) — the total cost each effective Provider receives. The six largest Providers are shown, and the rest are grouped as *Other*.
-- **Budget vs Cost vs Invoiced per initiative** (bars) — the ten initiatives with the highest cost, with their budget, cost and invoiced amounts side by side.
-- **Cost vs invoiced** (donut) — the invoiced part and the part still to invoice. The part still to invoice is never below 0. When the invoices exceed the cost, a note says *Over-invoiced by …* with the amount.
-- **Cost and invoicing over the fiscal year** (lines) — the cost and the invoices of the year, cumulative by month.
+- **Budget vs Cost vs ERP per initiative** (bars, full width) — the ten initiatives with the highest cost, with their budget, cost and ERP amounts side by side.
 
 Click an entry in a chart's legend to hide or show its series; the totals follow the series that are shown.
 
-**Credit notes.** A cost line's actual cost may be negative. The tiles and bars use the net amounts. A donut leaves out every slice whose net is zero or below, and a note under it lists those slices with their amounts. When the net cost is zero or below, *Cost vs invoiced* shows a message instead of the donut, because there is nothing to compare the invoices with.
+Click a slice of a donut, a bar of the Providers chart or a bar of the initiatives chart to narrow the [initiative list](#build-cost-list) below to the initiatives behind it.
+
+**Credit notes.** A cost line's actual cost may be negative. The tiles and bars use the net amounts. A donut leaves out every slice whose net is zero or below, and a note under it lists those slices with their amounts.
 
 ### Radar view {: #build-cost-radar }
 
-Next to **Charts**, the **Radar view** shows the same report as two radars, one above the other. Each spoke is one value of the field you pick, and the outer ring is the scale.
+Next to **Charts**, the **Radar view** shows the same report as two radars, one above the other. **Table** opens the [Table view](#build-cost-table). Each spoke is one value of the field you pick, and the outer ring is the scale.
 
 ![Build cost Radar view](../assets/img/en/108_ppm_build_cost_radar.png)
 
 **Where does the money go** (the first radar) compares the spokes by the measure you choose:
 
 - **Radial axes** — the spokes. Pick an Initiative field with single values, **Provider** or **Organization**.
-- **Measure** — the number of initiatives, the **Budget**, the **Cost** or the **Invoiced** amount.
+- **Measure** — the number of initiatives, the **Budget**, the **Cost** or the **ERP** amount.
 - **Series** — the coloured polygons. Pick **Category** or a select field, or a text calculated field, of the budget and cost lines. Each series is stacked on its spoke. Click an entry in the legend to hide or show it; the spokes follow the visible series.
 - **Scale** — **Total** (the measure summed over all spokes) or **Subtotal** (the largest spoke).
 
-**How it is distributed** (the second radar) compares the measure with its references, as fixed series that the legend does not hide:
+**How it is distributed** (the second radar) uses the same measure and the same stacked polygons, with its own series:
 
-- **Measure** — **Cost**, drawn against the **Budget**; or **Invoiced**, drawn against the **Cost** and the **Budget**.
-- The radial axes and the scale are the same as in the first radar.
+- **Radial axes** and **Measure** — shared with the first radar: changing one in either radar changes it in both.
+- **Series** — the coloured polygons. Pick one of the fields offered for the spokes (the same list as Radial axes).
+- **Scale** — its own, **Total** or **Subtotal**.
+
+Click an axis name, a polygon or a bar of a radar to narrow the [initiative list](#build-cost-list) below to the initiatives behind it.
 
 Under each radar, **Min** and **Max** name the lowest and the highest spoke with their value, and the **spread** is the maximum divided by the minimum. Only spokes above zero are read; spokes at zero or below are listed under the radar. When no spoke is above zero, the spread reads *n/a*.
 
 **Counting rules**
 
-- **Provider** spokes use each line's Provider, as in the Provider narrowing above: a budget line counts on its own Provider, and a cost line and its invoices on their effective Provider. Nothing is counted twice, so the spokes add up to the measure.
-- **Organization** spokes put each initiative under one Organization, the first one it is related to, as **Group by** does.
+- **Provider** spokes use each line's Provider, as in the Provider narrowing above: a budget line counts on its own Provider, and a cost line and its ERP amount on their effective Provider. Nothing is counted twice, so the spokes add up to the measure.
+- **Organization** spokes put each initiative under one Organization, the first one it is related to.
 - **Number of initiatives** counts an initiative once in each series where it has a line. An initiative with lines in two series counts in both, so the stacked total can be higher than the number of initiatives.
-- A cost line takes the values of its budget line, and an invoice takes the values of its cost line. A cost-item series puts the budget lines in *Unspecified*.
+- A cost line takes the values of its budget line, and its ERP amount takes the values of its cost line. A cost-item series puts the budget lines in *Unspecified*.
 
 If there are fewer than three spokes, a radar cannot be drawn, so grouped bars replace it, with the same legend and the same Min and Max.
 
-**Group by** is turned off in the Radar view, because the radars ignore it. The view and the selectors of the two radars are saved with the report, so a saved report reopens in the same view. A field that no longer exists falls back to its default. The legend selection is not saved.
+The view and the selectors of the two radars are saved with the report, so a saved report reopens in the same view. A field that no longer exists falls back to its default. The legend selection is not saved.
+
+### Initiative list {: #build-cost-list }
+
+Below the charts and the radars, a list shows the initiatives of the report with their **Budget**, **Cost** and **ERP** for the year and their dates. The name links to the card. Click an element of a chart or a radar to filter the list: a chip names the selection, and its **×** clears it. Click the same element again, or change the view, to clear it too. The selection is not saved with the report.
+
+### Table view {: #build-cost-table }
+
+**Table** lists the initiatives of the report, one per row, with **Name**, **ID** and every field of the Initiative card type, in the order of the card page. Cost fields appear only if you may see costs. The table scrolls sideways. The view is saved with the report, and **Reset** returns to Charts.
 
 ## Portfolio Dashboard
 
@@ -211,7 +220,7 @@ Each of the three texts is limited to 250 characters. The editor shows a counter
 
 **Planned Budget** shows each budget line with its **FY**, **Category** (CapEx or OpEx) and **Provider** columns. The tables scroll sideways when they are wider than the page. Expand a budget line to see its **Cost Items**, then expand a Cost Item to see its **Actual Invoiced** entries. Fiscal years follow the start month configured in [Settings](../admin/settings.md#fiscal-year-start).
 
-Enter budget, cost and invoice amounts excluding VAT. Use Actual Invoiced to track invoices already issued.
+Enter budget, cost, ERP and invoice amounts excluding VAT. A cost line holds a **Planned**, an **Actual** and an **ERP** amount, each in its own column. Use Actual Invoiced to track invoices already issued.
 
 - The budget, cost item and invoice tables offer create, edit and delete only.
 - Add a Cost Item from its budget line. Older rows without a budget are listed under **Costs without a budget**.
@@ -223,7 +232,7 @@ If your administrator configured a Provider on the budget, it appears in the **P
 
 When an initiative has no budget lines or no Cost Items of its own, the corresponding figures can come from visible initiatives beneath it. Budget and cost fallbacks are independent. These read-only rows show a dash for linked costs and invoicing.
 
-Budget and cost totals automatically roll up to the Initiative card's `costBudget` and `costActual` attributes. When PML cost lines exist, these card fields are marked as auto-computed and become read-only in the card detail view.
+Budget and cost totals automatically roll up to the Initiative card's `costBudget`, `costActual` and `costErp` (**Cost ERP**) attributes. When PML cost lines exist, these card fields are marked as auto-computed and become read-only in the card detail view.
 
 #### Totals
 

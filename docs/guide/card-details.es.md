@@ -314,7 +314,7 @@ Para las fichas de **Proceso de Negocio**, aparece una pestaña adicional de **F
 En una ficha de **Iniciativa**, la sección **Costes y cronograma** es un resumen de la iniciativa:
 
 - La **Línea de tiempo** va primero, con las fechas planificadas y reales permitidas y el anillo de **Finalización** junto a las fechas, centrado bajo su etiqueta en negrita.
-- **Presupuesto** y **Coste real** van lado a lado, seguidos de una barra de **Presupuesto total** que los compara. La barra forma parte de la vista de costes, por lo que solo se muestra a los lectores que pueden ver costes.
+- **Presupuesto** y **Coste real** van lado a lado, seguidos de una barra de **Presupuesto total** que los compara y de una barra **ERP** que compara el importe ERP con el mismo presupuesto. Las barras forman parte de la vista de costes, por lo que solo se muestran a los lectores que pueden ver costes.
 - El **Resumen de salud** muestra la fecha del informe, los indicadores **A tiempo**, **En presupuesto** y **En alcance**, y tres textos del último informe de estado. Cada texto está limitado a 250 caracteres: el editor de informes de estado muestra un contador y no admite más.
 - **Gestión de riesgos** muestra los riesgos activos (abiertos y en mitigación): mosaicos, un anillo por franja de puntuación cuya leyenda se pulsa para ocultar o mostrar una franja, un gráfico por estado y un mapa de calor compacto.
 - **Comentarios** muestra los dos comentarios más recientes, como en la pestaña **Comentarios**, con **Ver todos** para abrir esa pestaña. Solo se muestra a los lectores que pueden ver comentarios.

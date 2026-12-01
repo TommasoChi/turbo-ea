@@ -24,19 +24,54 @@ vi.mock("./BuildCostTiles", () => ({
 vi.mock("./BuildCostCharts", () => ({
   default: ({
     rows,
-    grouped,
-    totals,
+    onSelect,
   }: {
     rows: unknown[];
-    grouped: boolean;
-    totals: { budget: number };
+    onSelect: (s: { key: string; label: string; ids: Set<string> }) => void;
+  }) => (
+    <div data-testid="charts" data-rows={rows.length}>
+      <button
+        type="button"
+        onClick={() => onSelect({ key: "initiative:i2", label: "Initiative i2", ids: new Set(["i2"]) })}
+      >
+        pick i2
+      </button>
+      <button
+        type="button"
+        onClick={() => onSelect({ key: "initiative:i1", label: "Initiative i1", ids: new Set(["i1"]) })}
+      >
+        pick i1
+      </button>
+    </div>
+  ),
+}));
+vi.mock("./BuildCostInitiativeList", () => ({
+  default: ({
+    initiatives,
+    rows,
+    selection,
+    onClear,
+  }: {
+    initiatives: { id: string }[];
+    rows: unknown[];
+    selection: { label: string } | null;
+    onClear: () => void;
   }) => (
     <div
-      data-testid="charts"
+      data-testid="list"
+      data-initiatives={initiatives.map((i) => i.id).join(",")}
       data-rows={rows.length}
-      data-grouped={String(grouped)}
-      data-budget={totals.budget}
-    />
+      data-selection={selection?.label ?? ""}
+    >
+      <button type="button" onClick={onClear}>
+        clear selection
+      </button>
+    </div>
+  ),
+}));
+vi.mock("./BuildCostInitiativeTable", () => ({
+  default: ({ initiatives }: { initiatives: { id: string }[] }) => (
+    <div data-testid="table" data-initiatives={initiatives.map((i) => i.id).join(",")} />
   ),
 }));
 vi.mock("@/components/CardScopeFilter", () => ({
@@ -117,14 +152,13 @@ vi.mock("@/features/reports/CardFilterSection", () => ({
 const STORAGE_KEY = "turboea-report:build-cost";
 const CURRENT = 2026;
 
-const initiative = (id: string, undated = 0) => ({
+const initiative = (id: string, undated = 0, undatedErp = 0) => ({
   id,
   name: `Initiative ${id}`,
-  group_id: null,
-  group_name: null,
   lifetime_budget: 0,
   lifetime_cost: 0,
   undated_cost: undated,
+  undated_erp: undatedErp,
   completion: null,
   organization_id: null,
   organization_name: null,
@@ -132,7 +166,7 @@ const initiative = (id: string, undated = 0) => ({
 });
 const line = (
   id: string,
-  kind: "budget" | "cost" | "invoice",
+  kind: "budget" | "cost" | "erp",
   initiativeId: string,
   amount: number,
 ) => ({
@@ -207,9 +241,6 @@ const scopePage = {
 
 function arrange(o: Overrides = {}) {
   mockApi.on("get", /^\/reports\/ppm\/build-cost\?/, (path) => reportFor(path, o));
-  mockApi.on("get", "/reports/ppm/group-options", [
-    { type_key: "Organization", type_label: "Organization" },
-  ]);
   mockApi.on("get", "/reports/ppm/filter-data", {
     items: [],
     relation_types: [],
@@ -225,7 +256,6 @@ const store = (config: Record<string, unknown>) =>
     JSON.stringify({
       view: "chart",
       scopeIds: [],
-      groupBy: null,
       fiscalYear: null,
       cardFilters: EMPTY_CARD_FILTERS,
       filtersCollapsed: true,
@@ -267,7 +297,6 @@ describe("BuildCostReport", () => {
     expect(await screen.findByTestId("tiles")).toBeInTheDocument();
     expect(screen.getByTestId("charts")).toHaveAttribute("data-rows", "3");
     expect(totals()).toMatchObject({ initiatives: 2, budget: 150, cost: 60 });
-    expect(screen.getByTestId("charts")).toHaveAttribute("data-budget", "150");
     expect(reportCalls()[0].has("fiscal_year")).toBe(false);
     expect(reportCalls()[0].has("group_by")).toBe(false);
     expect(screen.getByTestId("scope")).toHaveAttribute("data-types", "Initiative");
@@ -294,19 +323,6 @@ describe("BuildCostReport", () => {
     await user.click(await screen.findByRole("button", { name: "Previous fiscal year" }));
 
     await waitFor(() => expect(reportCalls().at(-1)?.get("fiscal_year")).toBe("2025"));
-  });
-
-  it("group by sends group_by", async () => {
-    const { user } = renderWithProviders(<BuildCostReport />);
-    await screen.findByTestId("tiles");
-
-    await user.click(screen.getByRole("combobox", { name: "Group by" }));
-    await user.click(await screen.findByRole("option", { name: "Organization" }));
-
-    await waitFor(() => expect(reportCalls().at(-1)?.get("group_by")).toBe("Organization"));
-    await waitFor(() =>
-      expect(screen.getByTestId("charts")).toHaveAttribute("data-grouped", "true"),
-    );
   });
 
   it("filters send card_filters for Initiative and show no tag section", async () => {
@@ -430,38 +446,36 @@ describe("BuildCostReport", () => {
     expect(screen.getByText(/a child provider holds no budget/i)).toBeInTheDocument();
   });
 
+  it("adds the undated ERP to the undated note", async () => {
+    arrange({ initiatives: [initiative("i1", 40, 7), initiative("i2", 2.5, 1.5)] });
+    renderWithProviders(<BuildCostReport />);
+
+    expect(
+      await screen.findByText(
+        /undated cost items: \$42\.5 cost and \$8\.5 ERP, outside every fiscal year/i,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("shows the undated note for ERP alone", async () => {
+    arrange({ initiatives: [initiative("i1", 0, 9)] });
+    renderWithProviders(<BuildCostReport />);
+
+    expect(
+      await screen.findByText(/undated cost items: \$0 cost and \$9 ERP, outside every fiscal year/i),
+    ).toBeInTheDocument();
+  });
+
   it("restores a saved config and persists a change", async () => {
-    store({ groupBy: "Organization", fiscalYear: 2024, filtersCollapsed: false });
+    store({ fiscalYear: 2024, filtersCollapsed: false });
     const { user } = renderWithProviders(<BuildCostReport />);
 
-    await waitFor(() => {
-      const last = reportCalls().at(-1);
-      expect(last?.get("fiscal_year")).toBe("2024");
-      expect(last?.get("group_by")).toBe("Organization");
-    });
-    expect(stored()).toMatchObject({
-      groupBy: "Organization",
-      fiscalYear: 2024,
-      filtersCollapsed: false,
-    });
+    await waitFor(() => expect(reportCalls().at(-1)?.get("fiscal_year")).toBe("2024"));
+    expect(stored()).toMatchObject({ fiscalYear: 2024, filtersCollapsed: false });
 
     await user.click(await screen.findByRole("button", { name: "Next fiscal year" }));
 
     await waitFor(() => expect(stored().fiscalYear).toBe(2025));
-  });
-
-  it("a saved Group by that is no longer offered falls back to None", async () => {
-    store({ groupBy: "Retired" });
-    renderWithProviders(<BuildCostReport />);
-    await screen.findByTestId("tiles");
-    await waitFor(() =>
-      expect(mockApi.callsOf("get", "/reports/ppm/group-options")).toHaveLength(1),
-    );
-    await new Promise((r) => setTimeout(r, 20));
-
-    expect(reportCalls().every((qs) => !qs.has("group_by"))).toBe(true);
-    expect(screen.getByTestId("charts")).toHaveAttribute("data-grouped", "false");
-    await waitFor(() => expect(stored().groupBy).toBeNull());
   });
 
   it("a saved fiscal year outside the window falls back to the current year", async () => {
@@ -494,8 +508,8 @@ describe("BuildCostReport", () => {
     expect(screen.queryByText(/no initiatives to report on/i)).not.toBeInTheDocument();
   });
 
-  it("names the fiscal year and the grouping in the print header", async () => {
-    store({ groupBy: "Organization", scopeIds: ["i1"] });
+  it("names the fiscal year and the scope in the print header", async () => {
+    store({ scopeIds: ["i1"] });
     renderWithProviders(<BuildCostReport />);
     await screen.findByTestId("tiles");
 
@@ -503,49 +517,23 @@ describe("BuildCostReport", () => {
     expect(scopeLabel.parentElement).toHaveTextContent("Scope: 1 card");
     const year = await screen.findByText("Fiscal year:");
     expect(year.parentElement).toHaveTextContent("Fiscal year: FY26 - Current");
-    const group = await screen.findByText("Group by:");
-    expect(group.parentElement).toHaveTextContent("Group by: Organization");
   });
 
-  it("names the grouping the charts show in the print header, not the one still loading", async () => {
-    const { user } = renderWithProviders(<BuildCostReport />);
-    await screen.findByTestId("tiles");
-    mockApi.on("get", /^\/reports\/ppm\/build-cost\?/, () => new Promise(() => {}));
-
-    await user.click(screen.getByRole("combobox", { name: "Group by" }));
-    await user.click(await screen.findByRole("option", { name: "Organization" }));
-
-    expect(await screen.findByRole("progressbar")).toBeInTheDocument();
-    expect(screen.getByTestId("charts")).toHaveAttribute("data-grouped", "false");
-    expect(screen.queryByText("Group by:")).not.toBeInTheDocument();
-  });
-
-  it("holds the report request until the group options answer, so a saved Group by loads once", async () => {
+  it("has no Group by control, never asks for the group options and ignores a saved group by", async () => {
     store({ groupBy: "Organization" });
-    let release!: (v: unknown) => void;
-    mockApi.on("get", "/reports/ppm/group-options", () => new Promise((r) => (release = r)));
     renderWithProviders(<BuildCostReport />);
-    await waitFor(() => expect(mockApi.callsOf("get", "/reports/ppm/group-options")).toHaveLength(1));
+    await screen.findByTestId("tiles");
     await new Promise((r) => setTimeout(r, 20));
-    expect(reportCalls()).toHaveLength(0);
 
-    release([{ type_key: "Organization", type_label: "Organization" }]);
-
-    await screen.findByTestId("tiles");
+    expect(screen.queryByRole("combobox", { name: "Group by" })).not.toBeInTheDocument();
+    expect(screen.queryByText("Group by:")).not.toBeInTheDocument();
+    expect(mockApi.callsOf("get", "/reports/ppm/group-options")).toHaveLength(0);
     expect(reportCalls()).toHaveLength(1);
-    expect(reportCalls()[0].get("group_by")).toBe("Organization");
+    expect(reportCalls()[0].has("group_by")).toBe(false);
+    await waitFor(() => expect(stored()).not.toHaveProperty("groupBy"));
   });
 
-  it("loads the report without the group when the group options fail", async () => {
-    store({ groupBy: "Organization" });
-    mockApi.fail("get", "/reports/ppm/group-options");
-    renderWithProviders(<BuildCostReport />);
-
-    await screen.findByTestId("tiles");
-    expect(reportCalls().every((qs) => !qs.has("group_by"))).toBe(true);
-  });
-
-  it("a report opened from a link loads once, with its own Group by", async () => {
+  it("a report opened from a link loads once and drops its saved Group by", async () => {
     mockApi.on("get", "/saved-reports/sr1", {
       id: "sr1",
       name: "Linked",
@@ -557,7 +545,7 @@ describe("BuildCostReport", () => {
     await new Promise((r) => setTimeout(r, 20));
 
     expect(reportCalls()).toHaveLength(1);
-    expect(reportCalls()[0].get("group_by")).toBe("Organization");
+    expect(reportCalls()[0].has("group_by")).toBe(false);
   });
 
   it("a report link whose fetch fails still loads the default report", async () => {
@@ -611,23 +599,15 @@ describe("BuildCostReport", () => {
     await waitFor(() => expect(reportCalls().at(-1)?.get("fiscal_year")).toBe(String(year)));
   });
 
-  it("Reset clears the config and the scope, and the next request carries no year or group", async () => {
-    store({ scopeIds: ["i1"], groupBy: "Organization", fiscalYear: 2024 });
+  it("Reset clears the config and the scope, and the next request carries no year", async () => {
+    store({ scopeIds: ["i1"], fiscalYear: 2024 });
     const { user } = renderWithProviders(<BuildCostReport />);
     await waitFor(() => expect(totals().initiatives).toBe(1));
-    await waitFor(() => {
-      const last = reportCalls().at(-1);
-      expect(last?.get("fiscal_year")).toBe("2024");
-      expect(last?.get("group_by")).toBe("Organization");
-    });
+    await waitFor(() => expect(reportCalls().at(-1)?.get("fiscal_year")).toBe("2024"));
 
     await user.click(screen.getByRole("button", { name: "Reset to defaults" }));
 
-    await waitFor(() => {
-      const last = reportCalls().at(-1);
-      expect(last?.has("fiscal_year")).toBe(false);
-      expect(last?.has("group_by")).toBe(false);
-    });
+    await waitFor(() => expect(reportCalls().at(-1)?.has("fiscal_year")).toBe(false));
     await waitFor(() => expect(totals().initiatives).toBe(2));
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
   });
@@ -642,18 +622,6 @@ describe("BuildCostReport", () => {
 
     expect(await screen.findByRole("progressbar")).toBeInTheDocument();
     expect(screen.getByTestId("tiles")).toBeInTheDocument();
-  });
-
-  it("keeps charts ungrouped while the grouped answer is still loading", async () => {
-    const { user } = renderWithProviders(<BuildCostReport />);
-    await screen.findByTestId("tiles");
-    mockApi.on("get", /^\/reports\/ppm\/build-cost\?/, () => new Promise(() => {}));
-
-    await user.click(screen.getByRole("combobox", { name: "Group by" }));
-    await user.click(await screen.findByRole("option", { name: "Organization" }));
-
-    expect(await screen.findByRole("progressbar")).toBeInTheDocument();
-    expect(screen.getByTestId("charts")).toHaveAttribute("data-grouped", "false");
   });
 
   it("offers Clear all while the scope loads, and clearing shows the unscoped totals", async () => {
@@ -734,18 +702,6 @@ describe("BuildCostReport", () => {
   describe("survivor hardening", () => {
     const settle = () => new Promise((r) => setTimeout(r, 20));
     const pending = () => new Promise(() => {});
-    const twoGroups = () =>
-      mockApi.on("get", "/reports/ppm/group-options", [
-        { type_key: "Organization", type_label: "Organization" },
-        { type_key: "Vendor", type_label: "Vendor" },
-      ]);
-    const pickGroup = async (
-      user: ReturnType<typeof renderWithProviders>["user"],
-      name: string,
-    ) => {
-      await user.click(screen.getByRole("combobox", { name: "Group by" }));
-      await user.click(await screen.findByRole("option", { name }));
-    };
 
     it("Save report opens the save dialog and Cancel closes it", async () => {
       const { user } = renderWithProviders(<BuildCostReport />);
@@ -772,63 +728,8 @@ describe("BuildCostReport", () => {
       expect(scope).toHaveAttribute("data-tooltip", "Narrow the report to some initiatives");
     });
 
-    it("Group by reads None until a group is picked, and offers nothing else while options load", async () => {
-      mockApi.on("get", "/reports/ppm/group-options", pending);
-      const { user } = renderWithProviders(<BuildCostReport />);
-      await screen.findByTestId("tiles");
-      const select = screen.getByRole("combobox", { name: "Group by" });
-      expect(select.parentElement?.querySelector("input")).toHaveValue("");
-
-      await user.click(select);
-
-      expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual(["None"]);
-    });
-
-    it("keeps a picked Group by once the options are known", async () => {
-      const { user } = renderWithProviders(<BuildCostReport />);
-      await screen.findByTestId("tiles");
-
-      await pickGroup(user, "Organization");
-      await waitFor(() => expect(reportCalls().at(-1)?.get("group_by")).toBe("Organization"));
-      await settle();
-
-      expect(screen.getByRole("combobox", { name: "Group by" })).toHaveTextContent("Organization");
-      expect(reportCalls().at(-1)?.get("group_by")).toBe("Organization");
-      expect(stored().groupBy).toBe("Organization");
-    });
-
-    it("labels the groups with the metamodel type label, in the menu and in the print header", async () => {
-      withMetamodel([
-        makeCardType({ key: "Initiative", label: "Initiative" }),
-        makeCardType({ key: "Organization", label: "Org (metamodel)" }),
-        makeCardType({ key: "Vendor", label: "Vendor (metamodel)" }),
-      ]);
-      twoGroups();
-      store({ groupBy: "Vendor" });
-      const { user } = renderWithProviders(<BuildCostReport />);
-      await screen.findByTestId("tiles");
-
-      const group = await screen.findByText("Group by:");
-      expect(group.parentElement).toHaveTextContent("Group by: Vendor (metamodel)");
-      await user.click(screen.getByRole("combobox", { name: "Group by" }));
-      expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual([
-        "None",
-        "Org (metamodel)",
-        "Vendor (metamodel)",
-      ]);
-    });
-
-    it("does not hold the report for the group options when no Group by was saved", async () => {
-      mockApi.on("get", "/reports/ppm/group-options", pending);
-      renderWithProviders(<BuildCostReport />);
-
-      expect(await screen.findByTestId("tiles")).toBeInTheDocument();
-      expect(reportCalls()).toHaveLength(1);
-    });
-
     it("a saved config missing its optional keys keeps the defaults", async () => {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({ view: "chart" }));
-      mockApi.on("get", "/reports/ppm/group-options", pending);
       renderWithProviders(<BuildCostReport />);
 
       expect(await screen.findByTestId("tiles")).toBeInTheDocument();
@@ -948,13 +849,12 @@ describe("BuildCostReport", () => {
       expect(screen.getByRole("button", { name: "Filters" })).toBeInTheDocument();
     });
 
-    it("prints the fiscal year only, when there is no scope and no grouping", async () => {
+    it("prints the fiscal year only, when there is no scope", async () => {
       renderWithProviders(<BuildCostReport />);
       await screen.findByTestId("tiles");
 
       expect(await screen.findByText("Fiscal year:")).toBeInTheDocument();
       expect(screen.queryByText("Scope:")).not.toBeInTheDocument();
-      expect(screen.queryByText("Group by:")).not.toBeInTheDocument();
     });
 
     it("lists no empty note line", async () => {
@@ -1071,11 +971,11 @@ describe("BuildCostReport", () => {
   describe("Radar view", () => {
     const radarToggle = () => screen.findByRole("button", { name: "Radar view" });
 
-    it("the Radar view is offered and the toggle has no Table button", async () => {
+    it("the Radar view is offered next to Chart and Table", async () => {
       const { user } = renderWithProviders(<BuildCostReport />);
       await screen.findByTestId("charts");
 
-      expect(screen.queryByRole("button", { name: "Table view" })).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Table view" })).toBeInTheDocument();
       await user.click(await radarToggle());
 
       expect(screen.queryByTestId("charts")).not.toBeInTheDocument();
@@ -1084,7 +984,7 @@ describe("BuildCostReport", () => {
       await waitFor(() => expect(stored().view).toBe("radar"));
     });
 
-    it("saves the six raw selectors", async () => {
+    it("saves the selectors of both radars", async () => {
       const { user } = renderWithProviders(<BuildCostReport />);
       await screen.findByTestId("charts");
       await user.click(await radarToggle());
@@ -1096,34 +996,47 @@ describe("BuildCostReport", () => {
       await waitFor(() =>
         expect(stored().radar).toEqual({
           spokeField: "initiative:status",
-          measure1: "cost",
+          measure: "cost",
           seriesField: "category",
           scale1: "total",
-          measure2: "cost",
-          scale2: "total",
+          radar2Series: expect.any(String),
+          radar2Scale: "total",
         }),
       );
     });
 
-    it("saved report restores the view and selectors", async () => {
+    it("saved report restores the view and selectors, a saved invoiced measure reading as ERP", async () => {
       store({
         view: "radar",
         radar: {
           spokeField: "organization",
-          measure1: "invoiced",
+          measure: "invoiced",
           seriesField: "cost_item:kind",
           scale1: "subtotal",
-          measure2: "invoiced",
-          scale2: "subtotal",
+          radar2Series: "initiative:status",
+          radar2Scale: "subtotal",
         },
       });
       renderWithProviders(<BuildCostReport />);
 
       const one = within(await screen.findByRole("region", { name: "Where does the money go" }));
       expect(one.getByRole("combobox", { name: "Radial axes" })).toHaveTextContent("Organization");
-      expect(one.getByRole("combobox", { name: "Measure" })).toHaveTextContent("Invoiced");
+      expect(one.getByRole("combobox", { name: "Measure" })).toHaveTextContent("ERP");
       expect(one.getByRole("combobox", { name: "Series" })).toHaveTextContent("Kind");
       expect(one.getByRole("combobox", { name: "Scale" })).toHaveTextContent("Subtotal");
+      const two = within(screen.getByRole("region", { name: "How it is distributed" }));
+      expect(two.getByRole("combobox", { name: "Measure" })).toHaveTextContent("ERP");
+      expect(two.getByRole("combobox", { name: "Series" })).toHaveTextContent("Status");
+      expect(two.getByRole("combobox", { name: "Scale" })).toHaveTextContent("Subtotal");
+    });
+
+    it("an old saved Radar 2 (its own measure and scale) is ignored for the defaults", async () => {
+      store({ view: "radar", radar: { measure2: "erp", scale2: "subtotal" } });
+      renderWithProviders(<BuildCostReport />);
+
+      const two = within(await screen.findByRole("region", { name: "How it is distributed" }));
+      expect(two.getByRole("combobox", { name: "Measure" })).toHaveTextContent("Number of initiatives");
+      expect(two.getByRole("combobox", { name: "Scale" })).toHaveTextContent("Total");
     });
 
     it("a saved spoke field that no longer exists falls back to the default", async () => {
@@ -1135,38 +1048,11 @@ describe("BuildCostReport", () => {
     });
 
     it("a series field not offered for measure Budget falls back to Category on restore", async () => {
-      store({ view: "radar", radar: { measure1: "budget", seriesField: "cost_item:kind" } });
+      store({ view: "radar", radar: { measure: "budget", seriesField: "cost_item:kind" } });
       renderWithProviders(<BuildCostReport />);
 
       const one = within(await screen.findByRole("region", { name: "Where does the money go" }));
       expect(one.getByRole("combobox", { name: "Series" })).toHaveTextContent("Category");
-    });
-
-    it("Group by is disabled and left out of the print header in the Radar view", async () => {
-      store({ groupBy: "Organization" });
-      const { user } = renderWithProviders(<BuildCostReport />);
-      expect(await screen.findByText("Group by:")).toBeInTheDocument();
-      expect(screen.getByRole("combobox", { name: "Group by" })).not.toHaveAttribute(
-        "aria-disabled",
-        "true",
-      );
-
-      await user.click(await radarToggle());
-
-      expect(screen.getByRole("combobox", { name: "Group by" })).toHaveAttribute(
-        "aria-disabled",
-        "true",
-      );
-      expect(screen.queryByText("Group by:")).not.toBeInTheDocument();
-      expect(screen.getByLabelText("The radar does not use Group by")).toBeInTheDocument();
-
-      await user.click(screen.getByRole("button", { name: "Chart view" }));
-
-      const select = screen.getByRole("combobox", { name: "Group by" });
-      expect(select).not.toHaveAttribute("aria-disabled", "true");
-      expect(select).toHaveTextContent("Organization");
-      expect(screen.getByText("Group by:")).toBeInTheDocument();
-      expect(screen.queryByLabelText("The radar does not use Group by")).not.toBeInTheDocument();
     });
 
     it("a saved report without a radar view brings the chart back over a Radar view already on screen", async () => {
@@ -1200,26 +1086,8 @@ describe("BuildCostReport", () => {
       expect(await radarToggle()).toHaveTextContent("radar");
     });
 
-    it("Group by keeps a 150px minimum width", async () => {
-      renderWithProviders(<BuildCostReport />);
-      await screen.findByTestId("charts");
-      const root = screen.getByRole("combobox", { name: "Group by" }).closest(".MuiTextField-root");
-      expect(root).toHaveStyle({ minWidth: "150px" });
-    });
-
-    it("Group by carries the ignored hint in the Radar view only", async () => {
-      const { user } = renderWithProviders(<BuildCostReport />);
-      await screen.findByTestId("charts");
-      const hint = () => screen.getByRole("combobox", { name: "Group by" }).closest("span[aria-label]");
-      expect(hint()?.getAttribute("aria-label")).toBe("");
-
-      await user.click(await radarToggle());
-
-      expect(hint()).toHaveAttribute("aria-label", "The radar does not use Group by");
-    });
-
     it("Reset brings the radar selectors back to their defaults", async () => {
-      store({ view: "radar", radar: { spokeField: "organization", measure1: "invoiced" } });
+      store({ view: "radar", radar: { spokeField: "organization", measure: "invoiced" } });
       const { user } = renderWithProviders(<BuildCostReport />);
       const one = () => within(screen.getByRole("region", { name: "Where does the money go" }));
       await screen.findByRole("region", { name: "Where does the money go" });
@@ -1271,6 +1139,181 @@ describe("BuildCostReport", () => {
       renderWithProviders(<BuildCostReport />);
 
       expect(await screen.findByTestId("charts")).toBeInTheDocument();
+    });
+  });
+
+  describe("Table view", () => {
+    const tableToggle = () => screen.findByRole("button", { name: "Table view" });
+
+    it("shows the tiles and the table of the scope's initiatives instead of the charts and the list", async () => {
+      arrange({
+        initiatives: [initiative("i1"), initiative("i2"), initiative("quiet")],
+        rows: [line("b1", "budget", "i1", 100), line("c2", "cost", "i2", 5)],
+      });
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("charts");
+
+      await user.click(await tableToggle());
+
+      expect(await screen.findByTestId("table")).toHaveAttribute("data-initiatives", "i1,i2");
+      expect(screen.getByTestId("tiles")).toBeInTheDocument();
+      expect(screen.queryByTestId("charts")).not.toBeInTheDocument();
+      expect(screen.queryByTestId("list")).not.toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Table view" })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+    });
+
+    it("follows the scope like the other views", async () => {
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("charts");
+      await user.click(await tableToggle());
+      await screen.findByTestId("table");
+
+      await user.click(screen.getByTestId("scope"));
+
+      await waitFor(() => expect(screen.getByTestId("table")).toHaveAttribute("data-initiatives", "i1"));
+    });
+
+    it("saves the view with the report and restores it", async () => {
+      const { user, unmount } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("charts");
+      await user.click(await tableToggle());
+      await waitFor(() => expect(stored().view).toBe("table"));
+      unmount();
+
+      store({ view: "table" });
+      renderWithProviders(<BuildCostReport />);
+
+      expect(await screen.findByTestId("table")).toBeInTheDocument();
+      expect(screen.queryByTestId("charts")).not.toBeInTheDocument();
+    });
+
+    it("Reset goes back to the chart", async () => {
+      store({ view: "table" });
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("table");
+
+      await user.click(screen.getByRole("button", { name: "Reset to defaults" }));
+
+      expect(await screen.findByTestId("charts")).toBeInTheDocument();
+      expect(screen.queryByTestId("table")).not.toBeInTheDocument();
+    });
+  });
+
+  describe("Initiative list and selection", () => {
+    const list = () => screen.getByTestId("list");
+
+    it("lists the initiatives with lines in the year, under the charts", async () => {
+      arrange({
+        initiatives: [initiative("i1"), initiative("i2"), initiative("quiet")],
+        rows: [line("b1", "budget", "i1", 100), line("c2", "cost", "i2", 5)],
+      });
+      renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("charts");
+
+      expect(list()).toHaveAttribute("data-initiatives", "i1,i2");
+      expect(list()).toHaveAttribute("data-rows", "2");
+      expect(list()).toHaveAttribute("data-selection", "");
+      expect(screen.getByTestId("charts").compareDocumentPosition(list())).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+    });
+
+    it("follows the scope: an initiative outside it leaves the list", async () => {
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("charts");
+
+      await user.click(screen.getByTestId("scope"));
+
+      await waitFor(() => expect(list()).toHaveAttribute("data-initiatives", "i1"));
+    });
+
+    it("a chart selection narrows the list, a second click on the same element clears it", async () => {
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("charts");
+
+      await user.click(screen.getByRole("button", { name: "pick i2" }));
+      expect(list()).toHaveAttribute("data-selection", "Initiative i2");
+      await user.click(screen.getByRole("button", { name: "pick i1" }));
+      expect(list()).toHaveAttribute("data-selection", "Initiative i1");
+      await user.click(screen.getByRole("button", { name: "pick i1" }));
+      expect(list()).toHaveAttribute("data-selection", "");
+    });
+
+    it("a fiscal-year step clears the selection", async () => {
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("charts");
+      await user.click(screen.getByRole("button", { name: "pick i2" }));
+      expect(list()).toHaveAttribute("data-selection", "Initiative i2");
+
+      await user.click(await screen.findByRole("button", { name: "Next fiscal year" }));
+
+      await waitFor(() => expect(reportCalls().at(-1)?.get("fiscal_year")).toBe("2027"));
+      await waitFor(() => expect(list()).toHaveAttribute("data-selection", ""));
+    });
+
+    it("a scope change clears the selection", async () => {
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("charts");
+      await user.click(screen.getByRole("button", { name: "pick i2" }));
+
+      await user.click(screen.getByTestId("scope"));
+
+      await waitFor(() => expect(list()).toHaveAttribute("data-initiatives", "i1"));
+      expect(list()).toHaveAttribute("data-selection", "");
+    });
+
+    it("the chip's clear handler drops the selection", async () => {
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("charts");
+      await user.click(screen.getByRole("button", { name: "pick i2" }));
+
+      await user.click(screen.getByRole("button", { name: "clear selection" }));
+
+      expect(list()).toHaveAttribute("data-selection", "");
+    });
+
+    it("the selection is not saved with the report", async () => {
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("charts");
+      await user.click(screen.getByRole("button", { name: "pick i2" }));
+      await user.click(await screen.findByRole("button", { name: "Next fiscal year" }));
+      await waitFor(() => expect(stored().fiscalYear).toBe(2027));
+
+      expect(JSON.stringify(stored())).not.toContain("i2");
+      expect(stored()).not.toHaveProperty("selection");
+    });
+
+    it("switching view clears the selection and the Radar view lists the same initiatives", async () => {
+      const { user } = renderWithProviders(<BuildCostReport />);
+      await screen.findByTestId("charts");
+      await user.click(screen.getByRole("button", { name: "pick i2" }));
+
+      await user.click(await screen.findByRole("button", { name: "Radar view" }));
+
+      await screen.findByRole("region", { name: "Where does the money go" });
+      expect(list()).toHaveAttribute("data-selection", "");
+      expect(list()).toHaveAttribute("data-initiatives", "i1,i2");
+    });
+
+    it("a radar click selects through the same chip", async () => {
+      store({ view: "radar" });
+      arrange({
+        initiatives: [
+          { ...initiative("i1"), fields: { "initiative:status": "a" } },
+          { ...initiative("i2"), fields: { "initiative:status": "b" } },
+        ],
+      });
+      renderWithProviders(<BuildCostReport />);
+      await screen.findByRole("region", { name: "Where does the money go" });
+
+      act(() =>
+        echartState.click("Where does the money go", { componentType: "radar", name: "A" }),
+      );
+
+      await waitFor(() => expect(list()).toHaveAttribute("data-selection", "A"));
     });
   });
 });

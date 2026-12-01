@@ -98,6 +98,7 @@
   "category": "Categoria",
   "planned": "Planeado",
   "actual": "Real",
+  "erp": "ERP",
   "createTask": "Criar tarefa",
   "editTask": "Editar tarefa",
   "saveFailed": "Falha ao salvar",
@@ -386,9 +387,7 @@
       "scopeCount_other": "{{count}} cartões",
       "scopeDialogTitle": "Escolher iniciativas",
       "scopeHelper": "Escolha as iniciativas a incluir. As iniciativas subordinadas também são incluídas.",
-      "scopeTooltip": "Limitar o relatório a algumas iniciativas",
-      "groupBy": "Agrupar por",
-      "groupByNone": "Nenhum"
+      "scopeTooltip": "Limitar o relatório a algumas iniciativas"
     },
     "loadError": "Não foi possível carregar o relatório Custo de implementação.",
     "scopeLoadError": "Não foi possível carregar a lista de iniciativas.",
@@ -396,7 +395,8 @@
     "notes": {
       "parentOwnLines": "As iniciativas principais contam apenas as suas próprias linhas",
       "undated": "Itens de custo sem data: {{amount}}, fora de qualquer ano fiscal",
-      "forecast": "Ano de previsão: o custo e as faturas mostram zero",
+      "undatedWithErp": "Itens de custo sem data: {{amount}} de custo e {{erp}} de ERP, fora de qualquer ano fiscal",
+      "forecast": "Ano de previsão: o custo e o ERP mostram zero",
       "childProvider": "Um Provider subordinado não tem orçamento: as linhas de orçamento pertencem ao seu Provider principal, pelo que Orçamento atribuído mostra 0 para ele, e Orçamento utilizado e Iniciativas acima do orçamento aparecem sem orçamento"
     },
     "tiles": {
@@ -406,14 +406,12 @@
       "budgetMeaning": "Linhas de orçamento do ano",
       "cost": "Custo total atribuído",
       "costMeaning": "Custo real das linhas de custo",
-      "invoiced": "Total faturado",
-      "invoicedMeaning": "Faturas datadas do ano",
+      "erp": "ERP total",
+      "erpMeaning": "Valor ERP das linhas de custo",
       "budgetUsed": "Orçamento utilizado",
       "budgetUsedMeaning": "custo ÷ orçamento",
       "remainingBudget": "Orçamento restante",
       "remainingBudgetMeaning": "orçamento − custo",
-      "remainingToInvoice": "Por faturar",
-      "remainingToInvoiceMeaning": "custo − faturado, nunca abaixo de 0",
       "overBudget": "Iniciativas acima do orçamento",
       "overBudgetMeaning": "custo > orçamento",
       "notAvailable": "n/d"
@@ -436,24 +434,26 @@
       "unspecified": "Não especificado",
       "budget": "Orçamento",
       "cost": "Custo",
-      "invoiced": "Faturado",
+      "erp": "ERP",
       "leftOut": "Excluídos (líquido igual a zero ou inferior): {{items}}",
       "parentTitle": "Para onde vai o custo, por Provider principal",
       "parentSubtitle": "Custo total atribuído, repartido pelo Provider da linha de orçamento (Provider principal)",
       "providersTitle": "Que Providers recebem o dinheiro",
       "providersSubtitle": "Custo total atribuído que cada Provider recebe, líquido de notas de crédito",
       "totalShown": "Total apresentado: {{amount}}",
-      "perInitiativeTitle": "Orçamento, custo e faturado por iniciativa",
-      "perGroupTitle": "Orçamento, custo e faturado por grupo",
-      "perInitiativeSubtitle": "Orçamento atribuído, custo total atribuído e total faturado, os 10 principais por custo",
-      "invoicedTitle": "Custo face ao faturado",
-      "invoicedSubtitle": "Total faturado face ao custo total atribuído",
-      "stillToInvoice": "Por faturar",
-      "percentInvoiced": "{{percent}} faturado",
-      "overInvoiced": "Faturado em excesso em {{amount}}",
-      "noNetCost": "Ainda não há custo líquido, por isso não há nada com que comparar as faturas.",
-      "timelineTitle": "Custo e faturação ao longo do ano fiscal",
-      "timelineSubtitle": "Custo total atribuído e total faturado, acumulados por mês"
+      "perInitiativeTitle": "Orçamento, custo e ERP por iniciativa",
+      "perInitiativeSubtitle": "Orçamento atribuído, custo total atribuído e ERP total, os 10 principais por custo; clique numa barra para filtrar a lista"
+    },
+    "list": {
+      "title": "Iniciativas",
+      "name": "Nome",
+      "empty": "Nenhuma iniciativa corresponde à seleção.",
+      "filteredBy": "Filtrado por: {{label}}",
+      "loadError": "Não foi possível carregar os detalhes da iniciativa."
+    },
+    "table": {
+      "id": "ID",
+      "empty": "Nenhuma iniciativa neste âmbito e ano."
     },
     "radar": {
       "viewLabel": "Vista radar",
@@ -470,7 +470,6 @@
       "max": "Máx.: {{spoke}} {{value}}",
       "spread": "Dispersão: {{value}}×",
       "spreadNone": "Dispersão: n/d",
-      "groupByIgnored": "O radar não usa «Agrupar por»",
       "allHidden": "Todas as séries estão ocultas. Clique numa entrada da legenda para a mostrar.",
       "fewSpokes": "Menos de 3 eixos, por isso são mostradas barras em vez de um radar.",
       "allZero": "Nenhum eixo está acima de zero, por isso não há nada para comparar.",

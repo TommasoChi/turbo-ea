@@ -6,10 +6,8 @@ import type { BuildCostParams, BuildCostResponse } from "@/types";
 
 const PAGE_SIZE = 10000;
 
-export function useBuildCostData({ fiscalYear, groupBy, cardFilters, hold = false }: BuildCostParams) {
+export function useBuildCostData({ fiscalYear, cardFilters, hold = false }: BuildCostParams) {
   const [data, setData] = useState<BuildCostResponse | null>(null);
-  // The grouping `data` was served for: `groupBy` moves before the answer lands.
-  const [servedGroupBy, setServedGroupBy] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -24,7 +22,6 @@ export function useBuildCostData({ fiscalYear, groupBy, cardFilters, hold = fals
           (page) => {
             const qs = new URLSearchParams({ page: String(page), page_size: String(PAGE_SIZE) });
             if (fiscalYear !== null) qs.set("fiscal_year", String(fiscalYear));
-            if (groupBy) qs.set("group_by", groupBy);
             if (cardFilters) qs.set("card_filters", cardFilters);
             return api.get<BuildCostResponse>(`/reports/ppm/build-cost?${qs}`, { signal });
           },
@@ -33,7 +30,6 @@ export function useBuildCostData({ fiscalYear, groupBy, cardFilters, hold = fals
         );
         if (loaded && isCurrent()) {
           setData({ ...loaded.first, rows: loaded.items });
-          setServedGroupBy(groupBy);
           setLoading(false);
         }
       } catch {
@@ -43,8 +39,8 @@ export function useBuildCostData({ fiscalYear, groupBy, cardFilters, hold = fals
         }
       }
     },
-    [fiscalYear, groupBy, cardFilters, hold, attempt],
+    [fiscalYear, cardFilters, hold, attempt],
   );
 
-  return { data, servedGroupBy, loading, error, retry: () => setAttempt((n) => n + 1) };
+  return { data, loading, error, retry: () => setAttempt((n) => n + 1) };
 }

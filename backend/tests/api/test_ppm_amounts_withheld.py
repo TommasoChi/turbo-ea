@@ -42,11 +42,12 @@ from tests.conftest import (
 
 BASE = "/api/v1/ppm"
 
-COST_AMOUNTS = {"planned", "actual", "calculated_values"}
+COST_AMOUNTS = {"planned", "actual", "erp", "calculated_values"}
 BUDGET_AMOUNTS = {"amount", "calculated_values"}
 FIN_COST_AMOUNTS = {
     "planned",
     "actual",
+    "erp",
     "calculated_values",
     "total_invoiced",
     "remaining_to_invoice",
@@ -207,6 +208,7 @@ async def env(db, client):
         category="capex",
         planned=555,
         actual=777,
+        erp=222,
         date=dt.date(2026, 3, 1),
         field_values={"qty": 9, "note": "kept"},
     )
@@ -350,7 +352,7 @@ async def test_cost_access_sees_everything(client, db, env, profile):
     user = await _user(db, env, profile)
     pid = env["card"].id
     (cost,) = await _get(client, user, f"/initiatives/{pid}/costs")
-    assert (cost["planned"], cost["actual"]) == (555, 777)
+    assert (cost["planned"], cost["actual"], cost["erp"]) == (555, 777, 222)
     assert cost["field_values"] == {"qty": 9, "note": "kept"}
     assert cost["calculated_values"] == {"doubled": "1554.0"}
     (budget,) = await _get(client, user, f"/initiatives/{pid}/budgets")
@@ -363,6 +365,7 @@ async def test_cost_access_sees_everything(client, db, env, profile):
     assert Decimal(data["actual_invoiced"]) == 321
     (fcost,) = data["cost_items"]
     assert (Decimal(fcost["planned"]), Decimal(fcost["actual"])) == (555, 777)
+    assert Decimal(fcost["erp"]) == 222
     assert Decimal(fcost["total_invoiced"]) == 321
     (fsub,) = data["budget_subtotals"]
     assert Decimal(fsub["amount"]) == 1234 and Decimal(fsub["remaining_budget"]) == 457

@@ -95,9 +95,9 @@ export default function BuildCostTiles({ totals, initiatives }: Props) {
         icon="payments"
       />
       <MetricCard
-        label={t("buildCost.tiles.invoiced")}
-        subtitle={t("buildCost.tiles.invoicedMeaning")}
-        value={fmtShort(totals.invoiced)}
+        label={t("buildCost.tiles.erp")}
+        subtitle={t("buildCost.tiles.erpMeaning")}
+        value={fmtShort(totals.erp)}
         icon="receipt_long"
       />
       <MetricCard
@@ -111,12 +111,6 @@ export default function BuildCostTiles({ totals, initiatives }: Props) {
         subtitle={t("buildCost.tiles.remainingBudgetMeaning")}
         value={fmtShort(totals.remainingBudget)}
         icon="savings"
-      />
-      <MetricCard
-        label={t("buildCost.tiles.remainingToInvoice")}
-        subtitle={t("buildCost.tiles.remainingToInvoiceMeaning")}
-        value={fmtShort(totals.remainingToInvoice)}
-        icon="pending_actions"
       />
       <MetricCard
         label={t("buildCost.tiles.overBudget")}

@@ -2301,7 +2301,7 @@ async def _finalize_cards(db, *, include_organizations: bool = True) -> None:
     """Re-run calculated fields and rescore data quality for every active card.
 
     Mirrors the live card routes: calculations run with the same PPM-managed
-    field exclusions (``costBudget``/``costActual`` when budget/cost lines
+    field exclusions (``costBudget``/``costActual``/``costErp`` when budget/cost lines
     exist — the PPM entity sections have already been applied at this point),
     then the data-quality score is derived from the final attribute state.
     """

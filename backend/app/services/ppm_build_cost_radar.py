@@ -160,7 +160,7 @@ async def project_line_fields(
 ) -> dict[uuid.UUID, LineFields]:
     """Radar values per budget line and cost line; a cost line carries its budget line's too.
 
-    A protected calculation reads None. Invoices are read off their cost line by the caller.
+    A protected calculation reads None. An ERP row is read off its cost line by the caller.
     """
     own_budget = await _own_values(
         db,

@@ -7,6 +7,13 @@ import type {
   ProviderShare,
 } from "@/types";
 
+/** What a click on a chart element selects: the initiatives that make it up. `key` toggles it off on a second click. */
+export interface ChartSelection {
+  key: string;
+  label: string;
+  ids: Set<string>;
+}
+
 export const PROVIDER_LIMIT = 6;
 export const UNSPECIFIED = "__unspecified__";
 export const OTHER = "__other__";
@@ -40,7 +47,7 @@ export function buildCostTotals(
 ): BuildCostTotals {
   const budget = sumKind(rows, "budget");
   const cost = sumKind(rows, "cost");
-  const invoiced = sumKind(rows, "invoice");
+  const erp = sumKind(rows, "erp");
   const perBudget = new Map<string, number>();
   const perCost = new Map<string, number>();
   for (const r of rows) {
@@ -54,13 +61,15 @@ export function buildCostTotals(
     initiatives: initiatives.length,
     budget,
     cost,
-    invoiced,
+    erp,
     budgetUsed: budget === 0 ? null : cost / budget,
     remainingBudget: toCents(budget - cost),
-    remainingToInvoice: Math.max(0, toCents(cost - invoiced)),
-    overInvoiced: Math.max(0, toCents(invoiced - cost)),
     overBudget,
   };
+}
+
+export function undatedErpTotal(allInitiatives: BuildCostInitiative[]): number {
+  return toCents(allInitiatives.reduce((sum, i) => sum + i.undated_erp, 0));
 }
 
 export function undatedTotal(allInitiatives: BuildCostInitiative[]): number {
@@ -73,32 +82,58 @@ function providerOf(r: BuildCostRow, by: "parent" | "effective") {
     : { id: r.provider_id, name: r.provider_name };
 }
 
-export function providerShares(rows: BuildCostRow[], by: "parent" | "effective"): ProviderShare[] {
-  const named = new Map<string, ProviderShare>();
-  let unspecified: number | null = null;
+interface ProviderBucket {
+  share: ProviderShare;
+  initiatives: Set<string>;
+}
+
+function providerBuckets(rows: BuildCostRow[], by: "parent" | "effective"): ProviderBucket[] {
+  const named = new Map<string, ProviderBucket>();
+  let unspecified: { value: number; initiatives: Set<string> } | null = null;
   for (const r of rows) {
     if (r.kind !== "cost") continue;
     const { id, name } = providerOf(r, by);
     if (id === null) {
-      unspecified = (unspecified ?? 0) + r.amount;
+      unspecified ??= { value: 0, initiatives: new Set() };
+      unspecified.value += r.amount;
+      unspecified.initiatives.add(r.initiative_id);
       continue;
     }
-    const share = named.get(id) ?? { key: id, name, value: 0 };
-    share.value += r.amount;
-    named.set(id, share);
+    const bucket = named.get(id) ?? { share: { key: id, name, value: 0 }, initiatives: new Set() };
+    bucket.share.value += r.amount;
+    bucket.initiatives.add(r.initiative_id);
+    named.set(id, bucket);
   }
   const ranked = [...named.values()]
-    .map((s) => ({ ...s, value: toCents(s.value) }))
-    .sort((a, b) => b.value - a.value || (a.key < b.key ? -1 : 1));
+    .map((b) => ({ ...b, share: { ...b.share, value: toCents(b.share.value) } }))
+    .sort((a, b) => b.share.value - a.share.value || (a.share.key < b.share.key ? -1 : 1));
   const out = ranked.slice(0, PROVIDER_LIMIT);
   const rest = ranked.slice(PROVIDER_LIMIT);
   if (rest.length) {
-    out.push({ key: OTHER, name: null, value: toCents(rest.reduce((s, x) => s + x.value, 0)) });
+    out.push({
+      share: { key: OTHER, name: null, value: toCents(rest.reduce((s, x) => s + x.share.value, 0)) },
+      initiatives: new Set(rest.flatMap((x) => [...x.initiatives])),
+    });
   }
   if (unspecified !== null) {
-    out.push({ key: UNSPECIFIED, name: null, value: toCents(unspecified) });
+    out.push({
+      share: { key: UNSPECIFIED, name: null, value: toCents(unspecified.value) },
+      initiatives: unspecified.initiatives,
+    });
   }
   return out;
+}
+
+export function providerShares(rows: BuildCostRow[], by: "parent" | "effective"): ProviderShare[] {
+  return providerBuckets(rows, by).map((b) => b.share);
+}
+
+/** The initiatives whose cost rows make up each slice (`providerShares` keys, Other and Unspecified included). */
+export function providerShareInitiatives(
+  rows: BuildCostRow[],
+  by: "parent" | "effective",
+): Map<string, Set<string>> {
+  return new Map(providerBuckets(rows, by).map((b) => [b.share.key, b.initiatives]));
 }
 
 export function donutSlices<T extends { value: number }>(slices: T[]) {
@@ -136,69 +171,39 @@ export function providerColors(
   return colors;
 }
 
+export interface InitiativeFigures {
+  budget: number;
+  cost: number;
+  erp: number;
+}
+
+/** Budget, cost and ERP of every listed initiative; a row of an unlisted one is ignored. */
+export function initiativeFigures(
+  rows: BuildCostRow[],
+  initiatives: BuildCostInitiative[],
+): Map<string, InitiativeFigures> {
+  const byId = new Map<string, InitiativeFigures>(
+    initiatives.map((i) => [i.id, { budget: 0, cost: 0, erp: 0 }]),
+  );
+  for (const r of rows) {
+    const figures = byId.get(r.initiative_id);
+    if (figures) figures[r.kind] += r.amount;
+  }
+  for (const f of byId.values()) {
+    f.budget = toCents(f.budget);
+    f.cost = toCents(f.cost);
+    f.erp = toCents(f.erp);
+  }
+  return byId;
+}
+
 export function perInitiative(
   rows: BuildCostRow[],
   initiatives: BuildCostInitiative[],
-  grouped: boolean,
 ): InitiativeBar[] {
-  const keyFor = (i: BuildCostInitiative) => (grouped ? (i.group_id ?? UNSPECIFIED) : i.id);
-  const byKey = new Map<string, InitiativeBar>();
-  for (const i of initiatives) {
-    const key = keyFor(i);
-    if (!byKey.has(key)) {
-      byKey.set(key, {
-        key,
-        name: grouped ? i.group_name : i.name,
-        budget: 0,
-        cost: 0,
-        invoiced: 0,
-      });
-    }
-  }
-  const keyOf = new Map(initiatives.map((i) => [i.id, keyFor(i)]));
-  for (const r of rows) {
-    const bar = byKey.get(keyOf.get(r.initiative_id) ?? "");
-    if (!bar) continue;
-    if (r.kind === "budget") bar.budget += r.amount;
-    else if (r.kind === "cost") bar.cost += r.amount;
-    else bar.invoiced += r.amount;
-  }
-  const ranked = [...byKey.values()]
-    .map((b) => ({
-      ...b,
-      budget: toCents(b.budget),
-      cost: toCents(b.cost),
-      invoiced: toCents(b.invoiced),
-    }))
-    .sort((a, b) => b.cost - a.cost || (a.key < b.key ? -1 : 1));
-  const top = ranked.slice(0, TOP_LIMIT);
-  const rest = ranked.slice(TOP_LIMIT);
-  if (grouped && rest.length) {
-    const sum = (pick: (b: InitiativeBar) => number) =>
-      toCents(rest.reduce((s, b) => s + pick(b), 0));
-    top.push({
-      key: OTHER,
-      name: null,
-      budget: sum((b) => b.budget),
-      cost: sum((b) => b.cost),
-      invoiced: sum((b) => b.invoiced),
-    });
-  }
-  return top;
-}
-
-export function cumulativeByMonth(rows: BuildCostRow[], startMonth: number) {
-  const cost = new Array<number>(12).fill(0);
-  const invoiced = new Array<number>(12).fill(0);
-  for (const r of rows) {
-    if (r.date === null) continue;
-    const month = Number(r.date.slice(5, 7));
-    const index = (month - startMonth + 12) % 12;
-    (r.kind === "cost" ? cost : invoiced)[index] += r.amount;
-  }
-  for (let i = 1; i < 12; i++) {
-    cost[i] += cost[i - 1];
-    invoiced[i] += invoiced[i - 1];
-  }
-  return { cost: cost.map(toCents), invoiced: invoiced.map(toCents) };
+  const figures = initiativeFigures(rows, initiatives);
+  return initiatives
+    .map((i) => ({ key: i.id, name: i.name, ...(figures.get(i.id) as InitiativeFigures) }))
+    .sort((a, b) => b.cost - a.cost || (a.key < b.key ? -1 : 1))
+    .slice(0, TOP_LIMIT);
 }

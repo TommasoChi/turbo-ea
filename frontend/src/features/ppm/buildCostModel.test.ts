@@ -2,15 +2,17 @@ import { describe, expect, it } from "vitest";
 import type { BuildCostInitiative, BuildCostResponse, BuildCostRow } from "@/types";
 import {
   buildCostTotals,
-  cumulativeByMonth,
   donutSlices,
   inScope,
   OTHER,
+  initiativeFigures,
   perInitiative,
   providerColors,
+  providerShareInitiatives,
   providerShares,
   toCents,
   UNSPECIFIED,
+  undatedErpTotal,
   undatedTotal,
 } from "./buildCostModel";
 
@@ -37,11 +39,10 @@ function ini(id: string, over: Partial<BuildCostInitiative> = {}): BuildCostInit
   return {
     id,
     name: `Name ${id}`,
-    group_id: null,
-    group_name: null,
     lifetime_budget: 0,
     lifetime_cost: 0,
     undated_cost: 0,
+    undated_erp: 0,
     completion: null,
     ...over,
   };
@@ -58,11 +59,11 @@ function prov(id: string, amount: number, parent?: string): Partial<BuildCostRow
 }
 
 describe("buildCostTotals", () => {
-  it("totals add budget, cost and invoiced of the in-scope rows", () => {
+  it("totals add budget, cost and ERP of the in-scope rows", () => {
     const rows = [
       row({ kind: "budget", amount: 100, date: null, fiscal_year: 2026 }),
       row({ kind: "cost", amount: 60 }),
-      row({ kind: "invoice", amount: 40 }),
+      row({ kind: "erp", amount: 40 }),
       row({ kind: "cost", amount: 10, initiative_id: "i2" }),
     ];
     const t = buildCostTotals(rows, [ini("i1"), ini("i2")]);
@@ -70,11 +71,9 @@ describe("buildCostTotals", () => {
       initiatives: 2,
       budget: 100,
       cost: 70,
-      invoiced: 40,
+      erp: 40,
       budgetUsed: 0.7,
       remainingBudget: 30,
-      remainingToInvoice: 30,
-      overInvoiced: 0,
       overBudget: 1,
     });
   });
@@ -86,34 +85,25 @@ describe("buildCostTotals", () => {
     expect(t.remainingBudget).toBe(-5);
   });
 
-  it("still to invoice is clamped at 0 and over-invoiced carries the excess", () => {
-    const t = buildCostTotals(
-      [row({ kind: "cost", amount: 10 }), row({ kind: "invoice", amount: 25 })],
-      [ini("i1")],
-    );
-    expect(t.remainingToInvoice).toBe(0);
-    expect(t.overInvoiced).toBe(15);
-  });
-
-  it("an invoice dated in the year counts though its cost line has no row", () => {
-    const t = buildCostTotals([row({ kind: "invoice", amount: 12 })], [ini("i1")]);
-    expect(t.invoiced).toBe(12);
-    expect(t.cost).toBe(0);
-    expect(t.overInvoiced).toBe(12);
-  });
-
   it("a credit note nets the totals", () => {
     const t = buildCostTotals(
       [
         row({ kind: "cost", amount: 100 }),
         row({ kind: "cost", amount: -30 }),
-        row({ kind: "invoice", amount: 50 }),
-        row({ kind: "invoice", amount: -10 }),
+        row({ kind: "erp", amount: 50 }),
+        row({ kind: "erp", amount: -10 }),
       ],
       [ini("i1")],
     );
     expect(t.cost).toBe(70);
-    expect(t.invoiced).toBe(40);
+    expect(t.erp).toBe(40);
+  });
+
+  it("an ERP row counts though its cost line has no cost row and the totals carry no invoice figure", () => {
+    const t = buildCostTotals([row({ kind: "erp", amount: 12 })], [ini("i1")]);
+    expect(t.erp).toBe(12);
+    expect(t.cost).toBe(0);
+    expect(Object.keys(t)).not.toContain("invoiced");
   });
 });
 
@@ -122,7 +112,7 @@ describe("providerShares", () => {
     const rows = [
       ...Array.from({ length: 8 }, (_, i) => row(prov(`p${i}`, 100 - i))),
       row({ amount: 7 }),
-      row({ kind: "invoice", amount: 999, ...prov("p0", 999) }),
+      row({ kind: "erp", amount: 999, ...prov("p0", 999) }),
     ];
     const shares = providerShares(rows, "effective");
     expect(shares.map((s) => s.key)).toEqual([
@@ -194,51 +184,20 @@ describe("providerColors", () => {
 });
 
 describe("perInitiative", () => {
-  const inis = Array.from({ length: 12 }, (_, i) =>
-    ini(`i${i}`, { group_id: i < 11 ? `g${i}` : null, group_name: i < 11 ? `G${i}` : null }),
-  );
+  const inis = Array.from({ length: 12 }, (_, i) => ini(`i${i}`));
   const rows = inis.flatMap((x, i) => [
     row({ initiative_id: x.id, kind: "cost", amount: 100 - i }),
     row({ initiative_id: x.id, kind: "budget", amount: 10, date: null }),
-    row({ initiative_id: x.id, kind: "invoice", amount: 1 }),
+    row({ initiative_id: x.id, kind: "erp", amount: 1 }),
   ]);
 
   it("per initiative keeps the top 10 by cost", () => {
-    const out = perInitiative(rows, inis, false);
+    const out = perInitiative(rows, inis);
     expect(out).toHaveLength(10);
-    expect(out[0]).toEqual({ key: "i0", name: "Name i0", budget: 10, cost: 100, invoiced: 1 });
+    expect(out[0]).toEqual({ key: "i0", name: "Name i0", budget: 10, cost: 100, erp: 1 });
     expect(out[9].key).toBe("i9");
   });
 
-  it("grouped, the top 10 groups and an Other entry sum to the total", () => {
-    const out = perInitiative(rows, inis, true);
-    expect(out).toHaveLength(11);
-    expect(out[0].name).toBe("G0");
-    expect(out[10].key).toBe(OTHER);
-    const total = rows.filter((r) => r.kind === "cost").reduce((s, r) => s + r.amount, 0);
-    expect(out.reduce((s, x) => s + x.cost, 0)).toBe(total);
-    expect(out.reduce((s, x) => s + x.budget, 0)).toBe(120);
-    const ungrouped = perInitiative(rows.slice(-3), [inis[11]], true);
-    expect(ungrouped).toEqual([
-      { key: UNSPECIFIED, name: null, budget: 10, cost: 89, invoiced: 1 },
-    ]);
-  });
-});
-
-describe("cumulativeByMonth", () => {
-  it("cumulative months start at the fiscal start month", () => {
-    const out = cumulativeByMonth(
-      [
-        row({ kind: "cost", amount: 10, date: "2026-10-10" }),
-        row({ kind: "cost", amount: 5, date: "2026-09-15" }),
-        row({ kind: "invoice", amount: 7, date: "2026-11-02" }),
-        row({ kind: "budget", amount: 99, date: null }),
-      ],
-      10,
-    );
-    expect(out.cost).toEqual([10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 15]);
-    expect(out.invoiced).toEqual([0, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7]);
-  });
 });
 
 describe("scope", () => {
@@ -285,24 +244,9 @@ describe("tie-breaks and fiscal start months", () => {
 
   it("equal initiative cost ranks by key", () => {
     const rows = [row({ initiative_id: "y", amount: 5 }), row({ initiative_id: "x", amount: 5 })];
-    expect(perInitiative(rows, [ini("y"), ini("x")], false).map((b) => b.key)).toEqual(["x", "y"]);
+    expect(perInitiative(rows, [ini("y"), ini("x")]).map((b) => b.key)).toEqual(["x", "y"]);
   });
 
-  it("start month 1 puts Jan at 0 and Dec at 11", () => {
-    const out = cumulativeByMonth(
-      [row({ amount: 1, date: "2026-01-05" }), row({ amount: 2, date: "2026-12-05" })],
-      1,
-    );
-    expect(out.cost).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3]);
-  });
-
-  it("start month 12 puts Dec at 0 and Nov at 11", () => {
-    const out = cumulativeByMonth(
-      [row({ amount: 1, date: "2026-12-05" }), row({ amount: 2, date: "2026-11-05" })],
-      12,
-    );
-    expect(out.cost).toEqual([1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3]);
-  });
 });
 
 describe("ordering and edge cases", () => {
@@ -355,7 +299,7 @@ describe("ordering and edge cases", () => {
     const rows = [
       row(prov("a", 10)),
       row(prov("b", 20)),
-      row({ kind: "invoice", ...prov("a", 1000) }),
+      row({ kind: "erp", ...prov("a", 1000) }),
       row({ kind: "budget", ...prov("a", 1000), date: null }),
     ];
     const colors = providerColors(rows, { categorical: ["c0", "c1"], other: "o", unspecified: "u" });
@@ -368,21 +312,11 @@ describe("ordering and edge cases", () => {
       row({ initiative_id: "i1", amount: 5 }),
       row({ initiative_id: "ghost", amount: 99 }),
     ];
-    expect(perInitiative(rows, [ini("i1")], false)).toEqual([
-      { key: "i1", name: "Name i1", budget: 0, cost: 5, invoiced: 0 },
+    expect(perInitiative(rows, [ini("i1")])).toEqual([
+      { key: "i1", name: "Name i1", budget: 0, cost: 5, erp: 0 },
     ]);
   });
 
-  it("the Other group carries the invoiced amount of the groups left out", () => {
-    const inis = Array.from({ length: 12 }, (_, i) => ini(`i${i}`, { group_id: `g${i}` }));
-    const rows = inis.flatMap((x, i) => [
-      row({ initiative_id: x.id, kind: "cost", amount: 100 - i }),
-      row({ initiative_id: x.id, kind: "budget", amount: 10, date: null }),
-      row({ initiative_id: x.id, kind: "invoice", amount: 1 }),
-    ]);
-    const other = perInitiative(rows, inis, true)[10];
-    expect(other).toEqual({ key: OTHER, name: null, budget: 20, cost: 179, invoiced: 2 });
-  });
 });
 
 describe("float drift", () => {
@@ -400,19 +334,6 @@ describe("float drift", () => {
     expect(t.remainingBudget).toBe(0);
   });
 
-  it("still to invoice and over-invoiced carry no float residue", () => {
-    const t = buildCostTotals(
-      [
-        row({ kind: "cost", amount: 0.1 }),
-        row({ kind: "cost", amount: 0.2 }),
-        row({ kind: "invoice", amount: 0.3 }),
-      ],
-      [ini("i1")],
-    );
-    expect(t.remainingToInvoice).toBe(0);
-    expect(t.overInvoiced).toBe(0);
-  });
-
   it("a credit note netting to exactly 0 is left out of the donut", () => {
     const rows = [row(prov("a", 0.1)), row(prov("a", 0.2)), row(prov("a", -0.3))];
     const shares = providerShares(rows, "effective");
@@ -427,15 +348,62 @@ describe("float drift", () => {
       row({ kind: "cost", amount: 0.2 }),
       row({ kind: "budget", amount: 0.1, date: null }),
       row({ kind: "budget", amount: 0.2, date: null }),
-      row({ kind: "invoice", amount: 0.1 }),
-      row({ kind: "invoice", amount: 0.2 }),
+      row({ kind: "erp", amount: 0.1 }),
+      row({ kind: "erp", amount: 0.2 }),
     ];
-    expect(perInitiative(rows, [ini("i1")], false)[0]).toMatchObject({
+    expect(perInitiative(rows, [ini("i1")])[0]).toMatchObject({
       budget: 0.3,
       cost: 0.3,
-      invoiced: 0.3,
+      erp: 0.3,
     });
     const undated = [ini("a", { undated_cost: 0.1 }), ini("b", { undated_cost: 0.2 })];
     expect(undatedTotal(undated)).toBe(0.3);
+  });
+
+  it("sums the undated ERP in cents too", () => {
+    const undated = [ini("a", { undated_erp: 0.1 }), ini("b", { undated_erp: 0.2 })];
+    expect(undatedErpTotal(undated)).toBe(0.3);
+  });
+});
+
+describe("initiativeFigures", () => {
+  it("sums budget, cost and ERP per initiative with no top-10 cut", () => {
+    const inis = Array.from({ length: 12 }, (_, i) => ini(`i${i}`));
+    const rows = inis.flatMap((x) => [
+      row({ initiative_id: x.id, kind: "budget", amount: 10, date: null }),
+      row({ initiative_id: x.id, kind: "cost", amount: 5 }),
+      row({ initiative_id: x.id, kind: "erp", amount: 2 }),
+    ]);
+    const figures = initiativeFigures(rows, inis);
+    expect(figures.size).toBe(12);
+    expect(figures.get("i11")).toEqual({ budget: 10, cost: 5, erp: 2 });
+  });
+
+  it("lists an initiative with no row at zero and ignores a row of an unlisted one", () => {
+    const figures = initiativeFigures([row({ initiative_id: "ghost", amount: 9 })], [ini("a")]);
+    expect(figures.get("a")).toEqual({ budget: 0, cost: 0, erp: 0 });
+    expect(figures.has("ghost")).toBe(false);
+  });
+});
+
+describe("providerShareInitiatives", () => {
+  it("names the initiatives behind each Provider slice, Other and Unspecified included", () => {
+    const rows = [
+      ...Array.from({ length: 7 }, (_, i) =>
+        row({ initiative_id: `i${i}`, ...prov(`p${i}`, 100 - i) }),
+      ),
+      row({ initiative_id: "iu", amount: 3 }),
+      row({ initiative_id: "ib", kind: "budget", ...prov("p0", 50), date: null }),
+    ];
+    const byKey = providerShareInitiatives(rows, "effective");
+    expect([...(byKey.get("p0") ?? [])]).toEqual(["i0"]);
+    expect([...(byKey.get(OTHER) ?? [])]).toEqual(["i6"]);
+    expect([...(byKey.get(UNSPECIFIED) ?? [])]).toEqual(["iu"]);
+    expect(byKey.has("p6")).toBe(false);
+  });
+
+  it("follows the parent Provider when asked by parent", () => {
+    const rows = [row({ initiative_id: "i1", ...prov("child", 5, "parent") })];
+    expect([...(providerShareInitiatives(rows, "parent").get("parent") ?? [])]).toEqual(["i1"]);
   });
 });

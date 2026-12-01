@@ -126,7 +126,7 @@ async def test_mixed_cost_access_keeps_allowed_rows_and_excludes_denied_rollup(c
         db,
         card_type="Initiative",
         name="Parent",
-        attributes={"costBudget": 45441.0, "costActual": 22395.0},
+        attributes={"costBudget": 45441.0, "costActual": 22395.0, "costErp": 33337.0},
     )
     allowed = await create_card(
         db,
@@ -172,7 +172,8 @@ async def test_mixed_cost_access_keeps_allowed_rows_and_excludes_denied_rollup(c
         parent_filters["attributes"]["costActual"],
     ) == (120, 50, 120, 50)
     assert rollup.json()["descendant_count"] == 2
-    for secret in ("98761", "98762", "45321", "22345"):
+    assert "costErp" not in parent_filters["attributes"]
+    for secret in ("98761", "98762", "45321", "22345", "33337"):
         assert secret not in response.text
     dashboard = await client.get("/api/v1/reports/ppm/dashboard", headers=headers)
     assert dashboard.status_code == 200

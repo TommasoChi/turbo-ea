@@ -188,19 +188,23 @@ async def _sync_initiative_costs(
     )
     total_budget = float(budget_result.scalar() or 0)
 
-    # Sum cost line actuals
+    # Sum cost line actuals and ERP values
     cost_result = await db.execute(
-        select(func.coalesce(func.sum(PpmCostLine.actual), 0)).where(
-            PpmCostLine.initiative_id == initiative_id
-        )
+        select(
+            func.coalesce(func.sum(PpmCostLine.actual), 0),
+            func.coalesce(func.sum(PpmCostLine.erp), 0),
+        ).where(PpmCostLine.initiative_id == initiative_id)
     )
-    total_actual = float(cost_result.scalar() or 0)
+    actual_sum, erp_sum = cost_result.one()
+    total_actual = float(actual_sum or 0)
+    total_erp = float(erp_sum or 0)
 
     # Update card attributes
     old_attrs = dict(card.attributes or {})
     attrs = dict(old_attrs)
     attrs["costBudget"] = total_budget if total_budget else None
     attrs["costActual"] = total_actual if total_actual else None
+    attrs["costErp"] = total_erp if total_erp else None
     card.attributes = attrs
 
     # Re-run the initiative's calculations so anything derived from PPM data
@@ -530,7 +534,12 @@ def _cost_line_out_projected(
     amounts: dict[str, Any] = (
         {}
         if withheld
-        else {"calculated_values": calculated, "planned": cl.planned, "actual": cl.actual}
+        else {
+            "calculated_values": calculated,
+            "planned": cl.planned,
+            "actual": cl.actual,
+            "erp": cl.erp,
+        }
     )
     return PpmCostLineOut(
         provider=provider["provider"],
@@ -642,6 +651,7 @@ async def create_cost_line(
         category=body.category,
         planned=body.planned,
         actual=body.actual,
+        erp=body.erp,
         date=body.date,
     )
     db.add(cl)

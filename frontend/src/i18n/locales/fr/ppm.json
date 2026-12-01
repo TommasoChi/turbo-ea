@@ -98,6 +98,7 @@
   "category": "Catégorie",
   "planned": "Prévu",
   "actual": "Réel",
+  "erp": "ERP",
   "createTask": "Créer une tâche",
   "editTask": "Modifier la tâche",
   "saveFailed": "Échec de l'enregistrement",
@@ -386,9 +387,7 @@
       "scopeCount_other": "{{count}} fiches",
       "scopeDialogTitle": "Choisir des initiatives",
       "scopeHelper": "Choisissez les initiatives à inclure. Leurs initiatives enfants sont incluses également.",
-      "scopeTooltip": "Restreindre le rapport à certaines initiatives",
-      "groupBy": "Regrouper par",
-      "groupByNone": "Aucun"
+      "scopeTooltip": "Restreindre le rapport à certaines initiatives"
     },
     "loadError": "Le rapport Coût de réalisation n'a pas pu être chargé.",
     "scopeLoadError": "La liste des initiatives n'a pas pu être chargée.",
@@ -396,7 +395,8 @@
     "notes": {
       "parentOwnLines": "Les initiatives parentes ne comptent que leurs propres lignes",
       "undated": "Postes de coût sans date : {{amount}}, hors de tout exercice",
-      "forecast": "Exercice prévisionnel : les coûts et les factures affichent zéro",
+      "undatedWithErp": "Postes de coût sans date : {{amount}} de coût et {{erp}} d'ERP, hors de tout exercice",
+      "forecast": "Exercice prévisionnel : les coûts et l’ERP affichent zéro",
       "childProvider": "Un Provider enfant ne porte aucun budget : les lignes budgétaires appartiennent à son Provider parent. Budget alloué affiche donc 0 pour lui, et Budget consommé ainsi que Initiatives au-delà du budget s'affichent sans budget"
     },
     "tiles": {
@@ -406,14 +406,12 @@
       "budgetMeaning": "Lignes budgétaires de l'exercice",
       "cost": "Coût total alloué",
       "costMeaning": "Coût réel des lignes de coût",
-      "invoiced": "Total facturé",
-      "invoicedMeaning": "Factures datées de l'exercice",
+      "erp": "ERP total",
+      "erpMeaning": "Valeur ERP des lignes de coût",
       "budgetUsed": "Budget consommé",
       "budgetUsedMeaning": "coût ÷ budget",
       "remainingBudget": "Budget restant",
       "remainingBudgetMeaning": "budget − coût",
-      "remainingToInvoice": "Reste à facturer",
-      "remainingToInvoiceMeaning": "coût − facturé, jamais en dessous de 0",
       "overBudget": "Initiatives au-delà du budget",
       "overBudgetMeaning": "coût > budget",
       "notAvailable": "n/d"
@@ -436,24 +434,26 @@
       "unspecified": "Non précisé",
       "budget": "Budget",
       "cost": "Coût",
-      "invoiced": "Facturé",
+      "erp": "ERP",
       "leftOut": "Exclus (net nul ou négatif) : {{items}}",
       "parentTitle": "Où va le coût, par Provider parent",
       "parentSubtitle": "Coût total alloué, réparti par Provider de la ligne budgétaire (Provider parent)",
       "providersTitle": "Quels Providers reçoivent l'argent",
       "providersSubtitle": "Coût total alloué reçu par chaque Provider, avoirs déduits",
       "totalShown": "Total affiché : {{amount}}",
-      "perInitiativeTitle": "Budget, coût et facturé par initiative",
-      "perGroupTitle": "Budget, coût et facturé par groupe",
-      "perInitiativeSubtitle": "Budget alloué, coût total alloué et total facturé, les 10 premières par coût",
-      "invoicedTitle": "Coût et facturation",
-      "invoicedSubtitle": "Total facturé par rapport au coût total alloué",
-      "stillToInvoice": "Reste à facturer",
-      "percentInvoiced": "{{percent}} facturé",
-      "overInvoiced": "Sur-facturé de {{amount}}",
-      "noNetCost": "Pas encore de coût net : il n'y a donc rien à comparer aux factures.",
-      "timelineTitle": "Coût et facturation sur l'exercice",
-      "timelineSubtitle": "Coût total alloué et total facturé, cumulés par mois"
+      "perInitiativeTitle": "Budget, coût et ERP par initiative",
+      "perInitiativeSubtitle": "Budget alloué, coût total alloué et ERP total, les 10 premières par coût, un clic sur une barre filtre la liste"
+    },
+    "list": {
+      "title": "Initiatives",
+      "name": "Nom",
+      "empty": "Aucune initiative ne correspond à la sélection.",
+      "filteredBy": "Filtré par : {{label}}",
+      "loadError": "Les détails de l’initiative n’ont pas pu être chargés."
+    },
+    "table": {
+      "id": "ID",
+      "empty": "Aucune initiative dans ce périmètre et cette année."
     },
     "radar": {
       "viewLabel": "Vue radar",
@@ -470,7 +470,6 @@
       "max": "Max : {{spoke}} {{value}}",
       "spread": "Écart : {{value}}×",
       "spreadNone": "Écart : s. o.",
-      "groupByIgnored": "Le radar n'utilise pas « Regrouper par »",
       "allHidden": "Toutes les séries sont masquées. Cliquez sur une entrée de la légende pour l'afficher.",
       "fewSpokes": "Moins de 3 axes : des barres sont affichées à la place du radar.",
       "allZero": "Aucun axe n'est supérieur à zéro, il n'y a donc rien à comparer.",

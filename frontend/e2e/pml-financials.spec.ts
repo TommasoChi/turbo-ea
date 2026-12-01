@@ -362,6 +362,108 @@ test("the earned-value info tooltips print amounts with at most one decimal", as
   }
 });
 
+test.describe("ERP value of a cost line", () => {
+  const costRow = (page: Page, description: string) =>
+    page
+      .getByRole("table", { name: t("ppm:costItems") })
+      .getByRole("row")
+      .filter({
+        has: page.getByRole("button", { name: t("ppm:financeTree.editCost", { name: description }) }),
+      });
+
+  async function openCosts(page: Page, id: string) {
+    await gotoApp(page, "/ppm/" + id + "?tab=cost");
+    await page
+      .getByRole("button", { name: t("ppm:financeTree.expand", { name: "Platform" }) })
+      .click();
+  }
+
+  test("shows the ERP column, saves an edited ERP, keeps invoices, and survives a reload", async ({
+    page,
+    request,
+  }) => {
+    requireDisposableStack();
+    const scratch = new Scratch(request);
+    try {
+      const own = await scratch.initiative("ERP edit", {
+        budgets: [{ fiscal_year: 2026, category: "capex", description: "Platform", amount: 9000 }],
+        costs: [{ budget: 0, description: "Renewal", category: "capex", actual: 3000, erp: 800 }],
+      });
+      await openCosts(page, own.id);
+      const costs = page.getByRole("table", { name: t("ppm:costItems") });
+      await expect(costs.getByRole("columnheader", { name: t("ppm:erp"), exact: true })).toBeVisible();
+      await expect(costRow(page, "Renewal")).toContainText(/800/);
+      // invoices still live on this tab
+      await expect(
+        page.getByRole("button", { name: t("ppm:financeTree.recordInvoice", { name: "Renewal" }) }),
+      ).toBeVisible();
+
+      await page
+        .getByRole("button", { name: t("ppm:financeTree.editCost", { name: "Renewal" }) })
+        .click();
+      const dialog = page.getByRole("dialog");
+      const erp = dialog.getByLabel(t("ppm:erp"), { exact: true });
+      await expect(erp).toHaveValue(/^800(\.0+)?$/);
+      await erp.fill("1250");
+      await dialog.getByRole("button", { name: t("common:actions.save") }).click();
+      await expect(dialog).toBeHidden();
+      await expect(costRow(page, "Renewal")).toContainText(/1[,.\s]?250/);
+
+      await page.reload();
+      await page
+        .getByRole("button", { name: t("ppm:financeTree.expand", { name: "Platform" }) })
+        .click();
+      await expect(costRow(page, "Renewal")).toContainText(/1[,.\s]?250/);
+      const saved = await json<{ id: string; erp?: number | string }[]>(
+        await request.get("/api/v1/ppm/initiatives/" + own.id + "/costs"),
+      );
+      expect(Number(saved.find((c) => c.id === own.costIds[0])?.erp)).toBe(1250);
+      // the Initiative's own Cost ERP follows its lines
+      await expect
+        .poll(async () => {
+          const card = await json<{ attributes: Record<string, unknown> }>(
+            await request.get("/api/v1/cards/" + own.id),
+          );
+          return Number(card.attributes.costErp);
+        })
+        .toBe(1250);
+    } finally {
+      await scratch.dispose();
+    }
+  });
+
+  test("keeps the dialog open when the API refuses the ERP value", async ({ page, request }) => {
+    requireDisposableStack();
+    const scratch = new Scratch(request);
+    try {
+      const own = await scratch.initiative("ERP refused", {
+        budgets: [{ fiscal_year: 2026, category: "capex", description: "Platform", amount: 9000 }],
+        costs: [{ budget: 0, description: "Renewal", category: "capex", actual: 3000, erp: 800 }],
+      });
+      await openCosts(page, own.id);
+      await page.route("**/api/v1/ppm/costs/*", (route) =>
+        route.request().method() === "PATCH"
+          ? route.fulfill({ status: 422, json: { detail: "erp must be a number" } })
+          : route.continue(),
+      );
+      await page
+        .getByRole("button", { name: t("ppm:financeTree.editCost", { name: "Renewal" }) })
+        .click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByLabel(t("ppm:erp"), { exact: true }).fill("9999");
+      await dialog.getByRole("button", { name: t("common:actions.save") }).click();
+      await expect(dialog).toBeVisible();
+      await page.unroute("**/api/v1/ppm/costs/*");
+      const saved = await json<{ id: string; erp?: number | string }[]>(
+        await request.get("/api/v1/ppm/initiatives/" + own.id + "/costs"),
+      );
+      expect(Number(saved.find((c) => c.id === own.costIds[0])?.erp)).toBe(800);
+    } finally {
+      await scratch.dispose();
+    }
+  });
+});
+
 test.describe("Budget & Costs strip and Provider charts", () => {
   const settings = "/api/v1/settings/pml/financial-fields";
   type Section = { fields: Record<string, unknown>[]; visible_columns: string[] };

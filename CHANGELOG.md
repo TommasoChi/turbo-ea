@@ -5,6 +5,24 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.227.0] - 2026-11-30
+
+### Added
+
+- Record an ERP amount on each PML cost line, next to Planned and Actual.
+- Show the Initiative's Cost ERP, the total of its cost lines' ERP, with an ERP bar in the Cost & Timeline summary.
+- List the initiatives under the Build cost charts and radars; clicking a chart element shows only the initiatives behind it.
+- Add a Table view to the Build cost report with every Initiative field.
+
+### Changed
+
+- The Build cost report shows ERP instead of invoices, and "Budget vs Cost vs ERP per initiative" spans the full width.
+- Radar 2 shares Radial axes and Measure with Radar 1 and has its own Series and Scale.
+
+### Removed
+
+- Remove Group by and the "Cost and invoicing over the fiscal year" and "Cost vs invoiced" charts from the Build cost report.
+
 ## [2.226.1] - 2026-11-30
 
 ### Added

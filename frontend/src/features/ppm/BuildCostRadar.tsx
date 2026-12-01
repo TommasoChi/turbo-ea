@@ -18,7 +18,7 @@ import {
   tooltip,
   wrappedAxisLabel,
 } from "@/components/charts/chrome";
-import EChart from "@/components/charts/EChart";
+import EChart, { type EChartClickParams } from "@/components/charts/EChart";
 import { useEChartsTheme } from "@/components/charts/echartsTheme";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { useCurrency } from "@/hooks/useCurrency";
@@ -26,15 +26,9 @@ import { useMetamodel } from "@/hooks/useMetamodel";
 import { useFieldLabel, useOptionLabel, useTypeLabel } from "@/hooks/useResolveLabel";
 import { CHART_OTHER, COST_UNSPECIFIED } from "@/theme/tokens";
 import type { BuildCostResponse, FieldDef, RadarCatalogue, RadarField } from "@/types";
-import { type inScope, OTHER, UNSPECIFIED } from "./buildCostModel";
-import {
-  type RadarData,
-  type RadarSeries,
-  radar1,
-  radar2,
-  seriesFieldsFor,
-} from "./radarModel";
-import { effectiveRadarState, MEASURES_1, MEASURES_2, type RadarState, SCALES } from "./radarState";
+import { type ChartSelection, type inScope, OTHER, UNSPECIFIED } from "./buildCostModel";
+import { type RadarData, radar1, radar2, radarMembers, seriesFieldsFor } from "./radarModel";
+import { effectiveRadarState, MEASURES, type RadarState, SCALES } from "./radarState";
 
 const CHART_HEIGHT = 320;
 const NO_CATALOGUE: RadarCatalogue = { spoke_fields: [], series_fields: [] };
@@ -123,6 +117,7 @@ interface PanelProps {
   info?: string;
   option: Record<string, unknown> | null;
   onLegendSelectChanged?: (p: { selected: Selected }) => void;
+  onClick?: (p: EChartClickParams) => void;
   children: ReactNode;
 }
 
@@ -132,6 +127,7 @@ function RadarPanel({
   info,
   option,
   onLegendSelectChanged,
+  onClick,
   children,
 }: PanelProps) {
   const titleId = useId();
@@ -161,6 +157,7 @@ function RadarPanel({
           labelledBy={titleId}
           style={{ height: CHART_HEIGHT }}
           onLegendSelectChanged={onLegendSelectChanged}
+          onClick={onClick}
         />
       )}
       {children}
@@ -171,13 +168,9 @@ function RadarPanel({
 interface Drawing {
   data: RadarData;
   selected: Selected;
-  /** Stacked (Radar 1): series add up per spoke and the legend toggles. Reference (Radar 2): independent polygons, fixed legend. */
-  variant: "stacked" | "reference";
-  /** Spokes and stacked series: the Unspecified / Other markers by key, the rest as labelled. */
+  /** Spokes and series: the Unspecified / Other markers by key, the rest as labelled. */
   markerLabel: (s: { key: string; label: string }) => string;
-  /** A reference series is named by the measure it shows. */
-  referenceLabels?: Record<string, string>;
-  color: (s: RadarSeries, index: number) => string;
+  color: (key: string, index: number) => string;
   /** Exact figures for the tooltip. */
   format: (v: number) => string;
   /** Compact figures for the axis. */
@@ -187,13 +180,8 @@ interface Drawing {
 function drawingOption(ctx: ChartChromeContext, d: Drawing): Record<string, unknown> | null {
   const { data } = d;
   if (data.spokes.length === 0 || data.series.length === 0) return null;
-  const labels = Object.fromEntries(
-    data.series.map((s) => [
-      s.key,
-      d.variant === "reference" ? (d.referenceLabels?.[s.key] ?? s.key) : d.markerLabel(s),
-    ]),
-  );
-  const colors = Object.fromEntries(data.series.map((s, i) => [s.key, d.color(s, i)]));
+  const labels = Object.fromEntries(data.series.map((s) => [s.key, d.markerLabel(s)]));
+  const colors = Object.fromEntries(data.series.map((s, i) => [s.key, d.color(s.key, i)]));
   const labelOf = (key: string) => labels[key] ?? key;
   const spokeNames = data.spokes.map(d.markerLabel);
   const legendOption = legend(
@@ -201,7 +189,6 @@ function drawingOption(ctx: ChartChromeContext, d: Drawing): Record<string, unkn
     data.series.map((s) => s.key),
     {
       selected: d.selected,
-      ...(d.variant === "stacked" ? {} : { selectedMode: false }),
       formatter: labelOf,
       tooltip: { show: true, formatter: (p: { name: string }) => escapeHtml(labelOf(p.name)) },
     },
@@ -245,8 +232,8 @@ function drawingOption(ctx: ChartChromeContext, d: Drawing): Record<string, unkn
   const polygons = data.series.map((s) => {
     const shown = d.selected[s.key] !== false;
     const value = s.values.map((v, i) => {
-      if (d.variant === "stacked" && shown) running[i] += v;
-      return d.variant === "stacked" ? running[i] : v;
+      if (shown) running[i] += v;
+      return running[i];
     });
     const color = colors[s.key];
     return {
@@ -275,6 +262,7 @@ function drawingOption(ctx: ChartChromeContext, d: Drawing): Record<string, unkn
       indicator: spokeNames.map((name) => ({ name, max: data.max > 0 ? data.max : 1 })),
       center: ["50%", "46%"],
       radius: "60%",
+      triggerEvent: true,
       axisName: { color: ctx.theme.textSecondary, fontFamily: ctx.theme.fontFamily },
       axisLine: { lineStyle: { color: ctx.theme.divider } },
       splitLine: { lineStyle: { color: ctx.theme.divider } },
@@ -284,36 +272,92 @@ function drawingOption(ctx: ChartChromeContext, d: Drawing): Record<string, unkn
   };
 }
 
-interface Props {
-  data: BuildCostResponse;
-  scoped: ReturnType<typeof inScope>;
-  /** As saved or as last picked: judged against the catalogue here, never trusted. */
-  state: RadarState;
-  onStateChange: (next: RadarState) => void;
+/**
+ * What a click on a radar or on its bars selects: an axis name is a spoke, a polygon a series, a
+ * bar of the few-spokes chart its series within its spoke.
+ */
+function clickSelection(
+  d: Pick<Drawing, "data" | "markerLabel">,
+  radarKey: string,
+  p: EChartClickParams,
+): ChartSelection | null {
+  const { data } = d;
+  const spokeLabel = (i: number) => d.markerLabel(data.spokes[i]);
+  const seriesLabel = (key: string) => {
+    const s = data.series.find((x) => x.key === key);
+    return s ? d.markerLabel(s) : key;
+  };
+  if (p.componentType === "radar") {
+    const at = data.spokes.map(d.markerLabel).indexOf(p.name ?? "");
+    if (at < 0) return null;
+    return {
+      key: `${radarKey}:spoke:${data.spokes[at].key}`,
+      label: spokeLabel(at),
+      ids: radarMembers(data, { spoke: at }),
+    };
+  }
+  if (p.seriesType === "radar" && data.members.has(p.name ?? "")) {
+    const key = p.name as string;
+    return {
+      key: `${radarKey}:series:${key}`,
+      label: seriesLabel(key),
+      ids: radarMembers(data, { series: key }),
+    };
+  }
+  if (p.seriesType === "bar" && data.fallback) {
+    const at = p.dataIndex ?? -1;
+    const key = p.seriesName ?? "";
+    if (!data.spokes[at] || !data.members.has(key)) return null;
+    return {
+      key: `${radarKey}:cell:${key}:${data.spokes[at].key}`,
+      label: `${seriesLabel(key)} · ${spokeLabel(at)}`,
+      ids: radarMembers(data, { spoke: at, series: key }),
+    };
+  }
+  return null;
 }
 
-export default function BuildCostRadar({ data, scoped, state, onStateChange }: Props) {
+interface StackedProps {
+  title: string;
+  info: string;
+  selectors: ReactNode;
+  /** The radar for the series the legend leaves visible (null: all of them). */
+  compute: (visible: ReadonlySet<string> | null) => RadarData;
+  counting: boolean;
+  forecast: boolean;
+  radarKey: string;
+  /** A new value starts the legend again: the series on offer are not the ones it described. */
+  resetKey: string;
+  onSelect: (selection: ChartSelection) => void;
+}
+
+/** One stacked radar with its own legend selection: Radar 1 and Radar 2 differ only in `compute`. */
+function StackedRadar({
+  title,
+  info,
+  selectors,
+  compute,
+  counting,
+  forecast,
+  radarKey,
+  resetKey,
+  onSelect,
+}: StackedProps) {
   const { t, i18n } = useTranslation("ppm");
   const { fmt, fmtShort } = useCurrency();
   const chartTheme = useEChartsTheme();
-  const catalogue = useLabelledCatalogue(data.radar ?? NO_CATALOGUE);
   const [selected, setSelected] = useState<Selected>({});
+  const [seenResetKey, setSeenResetKey] = useState(resetKey);
+  if (seenResetKey !== resetKey) {
+    setSeenResetKey(resetKey);
+    setSelected({});
+  }
 
-  const eff = effectiveRadarState(state, catalogue);
-  const { spokeField, measure1, seriesField, scale1, measure2, scale2 } = eff;
-  const { rows, initiatives } = scoped;
-
-  const radarOne = useMemo(() => {
-    const run = (visible: ReadonlySet<string> | null) =>
-      radar1(rows, initiatives, catalogue, spokeField, measure1, seriesField, scale1, visible);
-    const all = run(null);
+  const data = useMemo(() => {
+    const all = compute(null);
     const visible = new Set(all.series.filter((s) => selected[s.key] !== false).map((s) => s.key));
-    return visible.size === all.series.length ? all : run(visible);
-  }, [rows, initiatives, catalogue, spokeField, measure1, seriesField, scale1, selected]);
-  const radarTwo = useMemo(
-    () => radar2(rows, initiatives, catalogue, spokeField, measure2, scale2),
-    [rows, initiatives, catalogue, spokeField, measure2, scale2],
-  );
+    return visible.size === all.series.length ? all : compute(visible);
+  }, [compute, selected]);
 
   const mode = chartTheme.mode;
   const count = useMemo(() => new Intl.NumberFormat(i18n.language), [i18n.language]);
@@ -321,9 +365,8 @@ export default function BuildCostRadar({ data, scoped, state, onStateChange }: P
     () => new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 1 }),
     [i18n.language],
   );
-  const counting = measure1 === "initiatives";
-  const format1 = counting ? count.format : fmt.format;
-  const formatShort1 = counting ? count.format : fmtShort;
+  const format = counting ? count.format : fmt.format;
+  const formatShort = counting ? count.format : fmtShort;
 
   const markerLabel = useCallback(
     (s: { key: string; label: string; inactive?: boolean }) =>
@@ -336,91 +379,35 @@ export default function BuildCostRadar({ data, scoped, state, onStateChange }: P
             : s.label,
     [t],
   );
-  const measureLabel = useMemo<Record<string, string>>(
-    () => ({
-      initiatives: t("buildCost.radar.measureInitiatives"),
-      budget: t("buildCost.charts.budget"),
-      cost: t("buildCost.charts.cost"),
-      invoiced: t("buildCost.charts.invoiced"),
-    }),
-    [t],
+  const color = useCallback(
+    (key: string, i: number) =>
+      key === UNSPECIFIED
+        ? COST_UNSPECIFIED[mode]
+        : key === OTHER
+          ? CHART_OTHER[mode]
+          : chartTheme.categorical[i % chartTheme.categorical.length],
+    [mode, chartTheme],
   );
-
-  // One memo each: a legend click on Radar 1 must not redraw Radar 2, nor the reverse.
-  const optionOne = useMemo(
+  const option = useMemo(
     () =>
       drawingOption(
-        { theme: chartTheme, isRtl: chartTheme.isRtl, valueFormatter: formatShort1 },
-        {
-          data: radarOne,
-          selected,
-          variant: "stacked",
-          markerLabel,
-          color: (s, i) =>
-            s.key === UNSPECIFIED
-              ? COST_UNSPECIFIED[mode]
-              : s.key === OTHER
-                ? CHART_OTHER[mode]
-                : chartTheme.categorical[i % chartTheme.categorical.length],
-          format: format1,
-          formatShort: formatShort1,
-        },
+        { theme: chartTheme, isRtl: chartTheme.isRtl, valueFormatter: formatShort },
+        { data, selected, markerLabel, color, format, formatShort },
       ),
-    [radarOne, selected, markerLabel, chartTheme, mode, format1, formatShort1],
+    [data, selected, markerLabel, color, chartTheme, format, formatShort],
   );
-  const optionTwo = useMemo(() => {
-    const colors: Record<string, string> = {
-      cost: chartTheme.categorical[0],
-      invoiced: chartTheme.categorical[1],
-      budget: CHART_OTHER[mode],
-    };
-    return drawingOption(
-      { theme: chartTheme, isRtl: chartTheme.isRtl, valueFormatter: fmtShort },
-      {
-        data: radarTwo,
-        selected: {},
-        variant: "reference",
-        markerLabel,
-        referenceLabels: measureLabel,
-        color: (s) => colors[s.key],
-        format: fmt.format,
-        formatShort: fmtShort,
-      },
+
+  const { spokes, fallback, minMax, zeroSpokes } = data;
+  const allHidden = data.series.length > 0 && data.series.every((s) => selected[s.key] === false);
+  let notes: ReactNode = null;
+  if (spokes.length > 0 && allHidden)
+    notes = (
+      <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>
+        {t("buildCost.radar.allHidden")}
+      </Typography>
     );
-  }, [radarTwo, markerLabel, measureLabel, chartTheme, mode, fmt, fmtShort]);
-
-  if (!data.radar) return null;
-
-  const change = (p: Partial<RadarState>) => {
-    if (p.measure1 !== undefined || p.seriesField !== undefined) setSelected({});
-    onStateChange(effectiveRadarState({ ...eff, ...p }, catalogue));
-  };
-  const scaleOptions = SCALES.map((s) => ({
-    value: s,
-    label: t(s === "total" ? "buildCost.radar.scaleTotal" : "buildCost.radar.scaleSubtotal"),
-  }));
-  const spokeSelect = (
-    <RadarSelect
-      label={t("buildCost.radar.spokeField")}
-      value={spokeField}
-      options={catalogue.spoke_fields.map((f) => ({ value: f.key, label: f.label }))}
-      onChange={(v) => change({ spokeField: v })}
-    />
-  );
-  const forecast = data.fiscal_year === data.current_fiscal_year + 1;
-
-  const allHidden =
-    radarOne.series.length > 0 && radarOne.series.every((s) => selected[s.key] === false);
-  const notes = (d: RadarData, format: (v: number) => string, hidden = false) => {
-    const { spokes, fallback, minMax, zeroSpokes } = d;
-    if (spokes.length === 0) return null;
-    if (hidden)
-      return (
-        <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>
-          {t("buildCost.radar.allHidden")}
-        </Typography>
-      );
-    return (
+  else if (spokes.length > 0)
+    notes = (
       <>
         {fallback && (
           <Typography variant="caption" color="text.secondary" component="div" sx={{ mt: 1 }}>
@@ -467,15 +454,64 @@ export default function BuildCostRadar({ data, scoped, state, onStateChange }: P
         )}
       </>
     );
-  };
 
-  const info = [
-    t("buildCost.radar.infoStacked"),
-    seriesField.startsWith("cost_item:") && t("buildCost.radar.infoCostItem"),
-  ]
-    .filter(Boolean)
-    .join(" ");
+  return (
+    <RadarPanel
+      title={title}
+      info={info}
+      selectors={selectors}
+      option={option}
+      onLegendSelectChanged={(p) => setSelected(p.selected)}
+      onClick={(p) => {
+        const picked = clickSelection({ data, markerLabel }, radarKey, p);
+        if (picked) onSelect(picked);
+      }}
+    >
+      {notes}
+    </RadarPanel>
+  );
+}
 
+interface Props {
+  data: BuildCostResponse;
+  scoped: ReturnType<typeof inScope>;
+  /** As saved or as last picked: judged against the catalogue here, never trusted. */
+  state: RadarState;
+  onStateChange: (next: RadarState) => void;
+  /** A click on a spoke, a series or a bar: the initiatives that make it up. */
+  onSelect: (selection: ChartSelection) => void;
+}
+
+export default function BuildCostRadar({ data, scoped, state, onStateChange, onSelect }: Props) {
+  const { t } = useTranslation("ppm");
+  const catalogue = useLabelledCatalogue(data.radar ?? NO_CATALOGUE);
+
+  const eff = effectiveRadarState(state, catalogue);
+  const { spokeField, measure, seriesField, scale1, radar2Series, radar2Scale } = eff;
+  const { rows, initiatives } = scoped;
+
+  const computeOne = useCallback(
+    (visible: ReadonlySet<string> | null) =>
+      radar1(rows, initiatives, catalogue, spokeField, measure, seriesField, scale1, visible),
+    [rows, initiatives, catalogue, spokeField, measure, seriesField, scale1],
+  );
+  const computeTwo = useCallback(
+    (visible: ReadonlySet<string> | null) =>
+      radar2(rows, initiatives, catalogue, spokeField, measure, radar2Series, radar2Scale, visible),
+    [rows, initiatives, catalogue, spokeField, measure, radar2Series, radar2Scale],
+  );
+
+  const measureLabel = useMemo<Record<string, string>>(
+    () => ({
+      initiatives: t("buildCost.radar.measureInitiatives"),
+      budget: t("buildCost.charts.budget"),
+      cost: t("buildCost.charts.cost"),
+      erp: t("buildCost.charts.erp"),
+    }),
+    [t],
+  );
+
+  if (!data.radar) return null;
   if (catalogue.spoke_fields.length === 0)
     return (
       <Typography variant="caption" color="text.secondary" component="div">
@@ -483,24 +519,53 @@ export default function BuildCostRadar({ data, scoped, state, onStateChange }: P
       </Typography>
     );
 
+  const change = (p: Partial<RadarState>) =>
+    onStateChange(effectiveRadarState({ ...eff, ...p }, catalogue));
+  const scaleOptions = SCALES.map((s) => ({
+    value: s,
+    label: t(s === "total" ? "buildCost.radar.scaleTotal" : "buildCost.radar.scaleSubtotal"),
+  }));
+  const spokeOptions = catalogue.spoke_fields.map((f) => ({ value: f.key, label: f.label }));
+  // Radial axes and Measure: one state, shown on both radars.
+  const shared = (
+    <>
+      <RadarSelect
+        label={t("buildCost.radar.spokeField")}
+        value={spokeField}
+        options={spokeOptions}
+        onChange={(v) => change({ spokeField: v })}
+      />
+      <RadarSelect
+        label={t("buildCost.radar.measure")}
+        value={measure}
+        options={MEASURES.map((m) => ({ value: m, label: measureLabel[m] }))}
+        onChange={(v) => change({ measure: v })}
+      />
+    </>
+  );
+  const forecast = data.fiscal_year === data.current_fiscal_year + 1;
+  const counting = measure === "initiatives";
+  const infoStacked = t("buildCost.radar.infoStacked");
+  const infoOne = [
+    infoStacked,
+    seriesField.startsWith("cost_item:") && t("buildCost.radar.infoCostItem"),
+  ]
+    .filter(Boolean)
+    .join(" ");
+
   return (
     <Box sx={{ display: "grid", gap: 2, gridTemplateColumns: "minmax(0, 1fr)" }}>
-      <RadarPanel
+      <StackedRadar
+        resetKey={`${measure}|${seriesField}`}
         title={t("buildCost.radar.titleWhere")}
-        info={info}
+        info={infoOne}
         selectors={
           <>
-            {spokeSelect}
-            <RadarSelect
-              label={t("buildCost.radar.measure")}
-              value={measure1}
-              options={MEASURES_1.map((m) => ({ value: m, label: measureLabel[m] }))}
-              onChange={(v) => change({ measure1: v })}
-            />
+            {shared}
             <RadarSelect
               label={t("buildCost.radar.series")}
               value={seriesField}
-              options={seriesFieldsFor(measure1, catalogue).map((f) => ({
+              options={seriesFieldsFor(measure, catalogue).map((f) => ({
                 value: f.key,
                 label: f.label,
               }))}
@@ -514,34 +579,39 @@ export default function BuildCostRadar({ data, scoped, state, onStateChange }: P
             />
           </>
         }
-        option={optionOne}
-        onLegendSelectChanged={(p) => setSelected(p.selected)}
-      >
-        {notes(radarOne, format1, allHidden)}
-      </RadarPanel>
-      <RadarPanel
+        compute={computeOne}
+        counting={counting}
+        forecast={forecast}
+        radarKey="radar1"
+        onSelect={onSelect}
+      />
+      <StackedRadar
+        resetKey={`${measure}|${radar2Series}`}
         title={t("buildCost.radar.titleHow")}
+        info={infoStacked}
         selectors={
           <>
-            {spokeSelect}
+            {shared}
             <RadarSelect
-              label={t("buildCost.radar.measure")}
-              value={measure2}
-              options={MEASURES_2.map((m) => ({ value: m, label: measureLabel[m] }))}
-              onChange={(v) => change({ measure2: v })}
+              label={t("buildCost.radar.series")}
+              value={radar2Series}
+              options={spokeOptions}
+              onChange={(v) => change({ radar2Series: v })}
             />
             <RadarSelect
               label={t("buildCost.radar.scale")}
-              value={scale2}
+              value={radar2Scale}
               options={scaleOptions}
-              onChange={(v) => change({ scale2: v })}
+              onChange={(v) => change({ radar2Scale: v })}
             />
           </>
         }
-        option={optionTwo}
-      >
-        {notes(radarTwo, fmt.format)}
-      </RadarPanel>
+        compute={computeTwo}
+        counting={counting}
+        forecast={forecast}
+        radarKey="radar2"
+        onSelect={onSelect}
+      />
     </Box>
   );
 }

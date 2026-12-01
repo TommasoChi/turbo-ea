@@ -3,11 +3,8 @@ import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import LinearProgress from "@mui/material/LinearProgress";
-import MenuItem from "@mui/material/MenuItem";
-import TextField from "@mui/material/TextField";
-import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import CardScopeFilter from "@/components/CardScopeFilter";
@@ -35,11 +32,12 @@ import { useSavedReport } from "@/hooks/useSavedReport";
 import { useThumbnailCapture } from "@/hooks/useThumbnailCapture";
 import { costFiscalYearName } from "@/lib/fiscalYear";
 import { RAG_COLORS } from "@/theme/tokens";
-import type { PpmGroupOption } from "@/types";
 import BuildCostCharts from "./BuildCostCharts";
+import BuildCostInitiativeList from "./BuildCostInitiativeList";
+import BuildCostInitiativeTable from "./BuildCostInitiativeTable";
 import BuildCostRadar from "./BuildCostRadar";
 import BuildCostTiles from "./BuildCostTiles";
-import { buildCostTotals, inScope, undatedTotal } from "./buildCostModel";
+import { buildCostTotals, type ChartSelection, inScope, undatedErpTotal, undatedTotal } from "./buildCostModel";
 import type { PpmFilterData } from "./ppmBoardFilters";
 import { DEFAULT_RADAR_STATE, type RadarState, restoreRadarState } from "./radarState";
 import { useBuildCostData } from "./useBuildCostData";
@@ -49,7 +47,7 @@ const INITIATIVE_TYPES = [INITIATIVE];
 const NO_RELATION_TYPES: NonNullable<PpmFilterData["relation_types"]> = [];
 const NO_GROUPABLE: PpmFilterData["groupable_types"] = {};
 
-type View = "chart" | "radar";
+type View = "chart" | "radar" | "table";
 
 export default function BuildCostReport() {
   const { t } = useTranslation(["ppm", "reports", "common"]);
@@ -67,7 +65,8 @@ export default function BuildCostReport() {
   const [view, setView] = useState<View>("chart");
   const [radar, setRadar] = useState<RadarState>(DEFAULT_RADAR_STATE);
   const [radarEpoch, setRadarEpoch] = useState(0);
-  const [groupBy, setGroupBy] = useState<string | null>(null);
+  // Not saved with the report: it narrows the list for as long as the page is looked at.
+  const [selection, setSelection] = useState<ChartSelection | null>(null);
   const [fiscalYear, setFiscalYear] = useState<number | null>(null);
   // A saved year waits here until the first answer names the current year it is judged against.
   const [pendingYear, setPendingYear] = useState<number | null>(null);
@@ -78,41 +77,20 @@ export default function BuildCostReport() {
   // Latched: a path that returns to null would clear the payload and refetch on every re-open.
   const [filtersRequested, setFiltersRequested] = useState(false);
 
-  const groupOptionsQuery = useApiQuery<PpmGroupOption[]>("/reports/ppm/group-options");
-  const groupOptions = groupOptionsQuery.data;
-  const offeredGroups = useMemo(
-    () =>
-      (groupOptions ?? []).map((o) => ({
-        value: o.type_key,
-        label:
-          typeLabel(
-            types.find((tp) => tp.key === o.type_key) ?? {
-              key: o.type_key,
-              label: o.type_label,
-              translations: o.translations,
-            },
-          ) || o.type_label,
-      })),
-    [groupOptions, types, typeLabel],
+  const select = useCallback(
+    (next: ChartSelection) => setSelection((prev) => (prev?.key === next.key ? null : next)),
+    [],
   );
-  const effectiveGroupBy =
-    groupBy !== null && offeredGroups.some((o) => o.value === groupBy) ? groupBy : null;
-  useEffect(() => {
-    if (groupOptions && groupBy !== null && effectiveGroupBy === null) setGroupBy(null);
-  }, [groupOptions, groupBy, effectiveGroupBy]);
+  const clearSelection = useCallback(() => setSelection(null), []);
 
   const cardFiltersParam = useMemo(
     () => costCardFiltersParam({ [INITIATIVE]: cardFilters }, INITIATIVE_TYPES),
     [cardFilters],
   );
-  const { data, servedGroupBy, loading, error, retry } = useBuildCostData({
+  const { data, loading, error, retry } = useBuildCostData({
     fiscalYear,
-    groupBy: effectiveGroupBy,
     cardFilters: cardFiltersParam,
-    // A saved Group by is judged against the offered groups: asking first would load the report twice.
-    hold:
-      !restored ||
-      (groupBy !== null && groupOptions === undefined && groupOptionsQuery.error === null),
+    hold: !restored,
   });
 
   useEffect(() => {
@@ -127,10 +105,9 @@ export default function BuildCostReport() {
     // A linked report that has not arrived yet answers null too; a failed fetch must not hold forever.
     if (cfg || !hasSavedReportId || saved.loadFailed) setRestored(true);
     if (!cfg) return;
-    setView(cfg.view === "radar" ? "radar" : "chart");
+    setView(cfg.view === "radar" || cfg.view === "table" ? cfg.view : "chart");
     setRadar(restoreRadarState(cfg.radar));
     setRadarEpoch((n) => n + 1);
-    if (typeof cfg.groupBy === "string") setGroupBy(cfg.groupBy);
     if (typeof cfg.fiscalYear === "number") setPendingYear(cfg.fiscalYear);
     if (cfg.cardFilters && typeof cfg.cardFilters === "object" && !Array.isArray(cfg.cardFilters))
       setCardFilters(restoreCardFilters(cfg.cardFilters as Record<string, unknown>));
@@ -143,20 +120,18 @@ export default function BuildCostReport() {
     view,
     radar,
     scopeIds: scope.loading || scope.error ? scopeIds : effectiveScopeIds,
-    groupBy,
     fiscalYear: pendingYear ?? fiscalYear,
     cardFilters,
     filtersCollapsed,
   });
   useEffect(() => {
     saved.persistConfig(getConfig());
-  }, [view, radar, scopeIds, effectiveScopeIds, scope.loading, scope.error, groupBy, fiscalYear, pendingYear, cardFilters, filtersCollapsed]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [view, radar, scopeIds, effectiveScopeIds, scope.loading, scope.error, fiscalYear, pendingYear, cardFilters, filtersCollapsed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleReset = () => {
     saved.resetAll();
     setView("chart");
     setRadar(DEFAULT_RADAR_STATE);
-    setGroupBy(null);
     setFiscalYear(null);
     setPendingYear(null);
     setCardFilters(EMPTY_CARD_FILTERS);
@@ -178,6 +153,9 @@ export default function BuildCostReport() {
 
   const scoped = useMemo(() => (data ? inScope(data, scope.closure) : null), [data, scope.closure]);
 
+  // The chip names an element of the picture it was clicked on: another view or other data drops it.
+  useEffect(() => setSelection(null), [view, scoped]);
+
   const totals = useMemo(
     () => (scoped ? buildCostTotals(scoped.rows, scoped.initiatives) : null),
     [scoped],
@@ -197,14 +175,6 @@ export default function BuildCostReport() {
           {
             label: t("reports:common.scope"),
             value: t("buildCost.toolbar.scopeCount", { count: effectiveScopeIds.length }),
-          },
-        ]
-      : []),
-    ...(servedGroupBy && view !== "radar"
-      ? [
-          {
-            label: t("buildCost.toolbar.groupBy"),
-            value: offeredGroups.find((o) => o.value === servedGroupBy)?.label ?? servedGroupBy,
           },
         ]
       : []),
@@ -241,9 +211,15 @@ export default function BuildCostReport() {
         </Typography>
       );
     const undated = undatedTotal(scoped.allInitiatives);
+    const undatedErp = undatedErpTotal(scoped.allInitiatives);
     const notes = [
       t("buildCost.notes.parentOwnLines"),
-      undated > 0 && t("buildCost.notes.undated", { amount: fmt.format(undated) }),
+      undatedErp > 0
+        ? t("buildCost.notes.undatedWithErp", {
+            amount: fmt.format(undated),
+            erp: fmt.format(undatedErp),
+          })
+        : undated > 0 && t("buildCost.notes.undated", { amount: fmt.format(undated) }),
       data.fiscal_year === data.current_fiscal_year + 1 && t("buildCost.notes.forecast"),
       data.narrowed_by_child_provider && t("buildCost.notes.childProvider"),
     ].filter((n): n is string => Boolean(n));
@@ -257,16 +233,33 @@ export default function BuildCostReport() {
             </Typography>
           ))}
         </Box>
-        {view === "radar" ? (
-          <BuildCostRadar key={radarEpoch} data={data} scoped={scoped} state={radar} onStateChange={setRadar} />
+        {view === "table" ? (
+          <BuildCostInitiativeTable initiatives={scoped.initiatives} />
         ) : (
-          <BuildCostCharts
-            rows={scoped.rows}
-            initiatives={scoped.initiatives}
-            totals={totals}
-            grouped={servedGroupBy !== null}
-            startMonth={data.fiscal_year_start}
-          />
+          <>
+            {view === "radar" ? (
+              <BuildCostRadar
+                key={radarEpoch}
+                data={data}
+                scoped={scoped}
+                state={radar}
+                onStateChange={setRadar}
+                onSelect={select}
+              />
+            ) : (
+              <BuildCostCharts
+                rows={scoped.rows}
+                initiatives={scoped.initiatives}
+                onSelect={select}
+              />
+            )}
+            <BuildCostInitiativeList
+              initiatives={scoped.initiatives}
+              rows={scoped.rows}
+              selection={selection}
+              onClear={clearSelection}
+            />
+          </>
         )}
       </>
     );
@@ -277,7 +270,6 @@ export default function BuildCostReport() {
       title={t("buildCost.title")}
       icon="payments"
       iconColor={RAG_COLORS.green}
-      hasTableToggle={false}
       view={view}
       onViewChange={setView}
       extraViews={[{ value: "radar", icon: "radar", label: t("buildCost.radar.viewLabel") }]}
@@ -301,26 +293,6 @@ export default function BuildCostReport() {
             tooltip={t("buildCost.toolbar.scopeTooltip")}
             searchSource={initiativeScopeSource}
           />
-          <Tooltip title={view === "radar" ? t("buildCost.radar.groupByIgnored") : ""}>
-            <span>
-              <TextField
-                select
-                size="small"
-                label={t("buildCost.toolbar.groupBy")}
-                value={effectiveGroupBy ?? ""}
-                onChange={(e) => setGroupBy(e.target.value || null)}
-                disabled={view === "radar"}
-                sx={{ minWidth: 150 }}
-              >
-                <MenuItem value="">{t("buildCost.toolbar.groupByNone")}</MenuItem>
-                {offeredGroups.map((o) => (
-                  <MenuItem key={o.value} value={o.value}>
-                    {o.label}
-                  </MenuItem>
-                ))}
-              </TextField>
-            </span>
-          </Tooltip>
           <CardFilterSection
             label={
               initiativeLabel

@@ -21,6 +21,7 @@ function row(id: string): BuildCostRow {
     parent_provider_name: null,
     provider_id: null,
     provider_name: null,
+    fields: {},
   };
 }
 
@@ -45,7 +46,7 @@ function page(
   };
 }
 
-const params = { fiscalYear: 2026, groupBy: null, cardFilters: undefined };
+const params = { fiscalYear: 2026, cardFilters: undefined };
 
 beforeEach(() => get.mockReset());
 
@@ -55,7 +56,7 @@ describe("useBuildCostData", () => {
       .mockResolvedValueOnce(page(1, ["a", "b"], 3) as never)
       .mockResolvedValueOnce(page(2, ["c"], 3) as never);
     const { result } = renderHook(() =>
-      useBuildCostData({ fiscalYear: 2026, groupBy: "g", cardFilters: "f=1" }),
+      useBuildCostData({ fiscalYear: 2026, cardFilters: "f=1" }),
     );
     await waitFor(() => expect(result.current.data).not.toBeNull());
     expect(result.current.data?.rows.map((r) => r.id)).toEqual(["a", "b", "c"]);
@@ -67,14 +68,14 @@ describe("useBuildCostData", () => {
     expect(first).toContain("page=1");
     expect(first).toContain("page_size=10000");
     expect(first).toContain("fiscal_year=2026");
-    expect(first).toContain("group_by=g");
+    expect(first).not.toContain("group_by");
     expect(first).toContain("card_filters=f%3D1");
     expect(String(get.mock.calls[1][0])).toContain("page=2");
   });
 
   it("omits the optional parameters it was not given", async () => {
     get.mockResolvedValueOnce(page(1, ["a"], 1) as never);
-    renderHook(() => useBuildCostData({ fiscalYear: null, groupBy: null, cardFilters: undefined }));
+    renderHook(() => useBuildCostData({ fiscalYear: null, cardFilters: undefined }));
     await waitFor(() => expect(get).toHaveBeenCalled());
     const url = String(get.mock.calls[0][0]);
     expect(url).not.toContain("fiscal_year");
@@ -168,23 +169,6 @@ describe("useBuildCostData", () => {
     expect(result.current.data?.rows).toEqual([]);
     expect(result.current.error).toBe(false);
     expect(result.current.loading).toBe(false);
-  });
-
-  it("reports the grouping the data on screen was served for, not the requested one", async () => {
-    let resolveNext!: (v: unknown) => void;
-    get
-      .mockResolvedValueOnce(page(1, ["old"], 1) as never)
-      .mockImplementationOnce(() => new Promise((resolve) => (resolveNext = resolve)) as never);
-    const { result, rerender } = renderHook((p) => useBuildCostData(p), {
-      initialProps: { ...params, groupBy: "A" as string | null },
-    });
-    await waitFor(() => expect(result.current.data).not.toBeNull());
-    expect(result.current.servedGroupBy).toBe("A");
-    rerender({ ...params, groupBy: null });
-    await waitFor(() => expect(result.current.loading).toBe(true));
-    expect(result.current.servedGroupBy).toBe("A");
-    resolveNext(page(1, ["new"], 1));
-    await waitFor(() => expect(result.current.servedGroupBy).toBeNull());
   });
 
   it("retry loads again after a failure", async () => {

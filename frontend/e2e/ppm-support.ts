@@ -69,6 +69,8 @@ export interface InitiativeSeed {
     description: string;
     category: "capex" | "opex";
     actual: number;
+    /** The ERP value of the line; 0 when left out. */
+    erp?: number;
     /** ISO date; a cost with none is outside every fiscal year. */
     date?: string;
   }[];

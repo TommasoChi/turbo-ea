@@ -43,7 +43,7 @@ test.beforeAll(async ({ playwright, browser }) => {
   sharedScratch = new Scratch(api);
   shared = await sharedScratch.initiative("Card page", {
     budgets: [{ fiscal_year: 2026, category: "capex", description: "Platform", amount: 10000 }],
-    costs: [{ budget: 0, description: "Renewal", category: "capex", actual: 4000 }],
+    costs: [{ budget: 0, description: "Renewal", category: "capex", actual: 4000, erp: 2500 }],
     reports: [
       { report_date: "2026-06-01", summary: OLDER_SUMMARY, cost_health: "onTrack" },
       { report_date: "2026-07-01", ...LATEST, schedule_health: "atRisk", cost_health: "offTrack", scope_health: "onTrack" },
@@ -204,16 +204,44 @@ test("shows Budget and Actual Cost side by side", async ({ page }) => {
   expect(b.x).toBeGreaterThan(a.x + 50);
 });
 
-test("draws one Total budget bar for the Cost group", async ({ page }) => {
+const costGroup = (section: Locator) =>
+  section.locator(".MuiTypography-subtitle2", { hasText: new RegExp(`^${t("ppm:summaryCost")}$`) }).locator("xpath=../..");
+
+test("draws a Total bar and an ERP bar against the budget for the Cost group", async ({ page }) => {
   const section = await openCard(page, shared.id);
-  const cost = section.locator(".MuiTypography-subtitle2", { hasText: new RegExp(`^${t("ppm:summaryCost")}$`) }).locator("xpath=../..");
+  const cost = costGroup(section);
   const bars = cost.getByRole("progressbar");
-  await expect(bars).toHaveCount(1);
+  await expect(bars).toHaveCount(2);
   await expect(cost.getByText(t("ppm:budgetBarTotal"), { exact: true })).toBeVisible();
-  await expect(bars).toHaveAttribute("aria-valuenow", "40");
+  await expect(cost.getByText(t("ppm:erp"), { exact: true })).toBeVisible();
+  // 4000 of 10000 and 2500 of 10000
+  await expect(bars.first()).toHaveAttribute("aria-valuenow", "40");
+  await expect(bars.nth(1)).toHaveAttribute("aria-valuenow", "25");
   await expect(cost.getByText("(40%)")).toBeVisible();
+  await expect(cost.getByText("(25%)")).toBeVisible();
   await expect(cost.getByText(t("ppm:capex"), { exact: true })).toHaveCount(0);
   await expect(cost.getByText(t("ppm:opex"), { exact: true })).toHaveCount(0);
+});
+
+test("follows an ERP value edited on a cost line, and draws an empty ERP bar without one", async ({ page, request }) => {
+  const scratch = new Scratch(request);
+  try {
+    const own = await scratch.initiative("ERP bar", {
+      budgets: [{ fiscal_year: 2026, category: "capex", description: "Platform", amount: 10000 }],
+      costs: [{ budget: 0, description: "Renewal", category: "capex", actual: 4000 }],
+    });
+    let cost = costGroup(await openCard(page, own.id));
+    await expect(cost.getByText(t("ppm:erp"), { exact: true })).toBeVisible();
+    await expect(cost.getByRole("progressbar").nth(1)).toHaveAttribute("aria-valuenow", "0");
+
+    const res = await request.patch(`/api/v1/ppm/costs/${own.costIds[0]}`, { data: { erp: 5000 } });
+    expect(res.ok(), await res.text()).toBeTruthy();
+    cost = costGroup(await openCard(page, own.id));
+    await expect(cost.getByRole("progressbar").nth(1)).toHaveAttribute("aria-valuenow", "50");
+    await expect(cost.getByText("(50%)")).toBeVisible();
+  } finally {
+    await scratch.dispose();
+  }
 });
 
 test("offers Manage on Timeline, Budget & Costs, Health Summary and Risk Management to an admin", async ({ page }) => {

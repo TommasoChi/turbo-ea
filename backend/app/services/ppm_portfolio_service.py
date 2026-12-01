@@ -1085,8 +1085,11 @@ async def scope_board_cost_attributes(
     from app.services.permission_service import PermissionService
 
     keys = ("costBudget", "costActual")
+    # The stored costErp sums the initiative's own lines; the scoped rollup recomputes only
+    # budget and actual, so a restricted reader gets costErp absent, never an unscoped total.
+    withheld = (*keys, "costErp")
     items = payload["items"]
-    if not any(any(key in (item["attributes"] or {}) for key in keys) for item in items):
+    if not any(any(key in (item["attributes"] or {}) for key in withheld) for item in items):
         return
     if read_scope.is_unrestricted(mode="module") and await PermissionService.sees_all_costs(
         db, user
@@ -1109,7 +1112,7 @@ async def scope_board_cost_attributes(
         card_id = uuid.UUID(item["id"])
         attrs = item["attributes"] or {}
         values = _board_cost_totals(amounts.get(card_id, {}), rollups.get(card_id))
-        projected = {key: value for key, value in attrs.items() if key not in keys}
+        projected = {key: value for key, value in attrs.items() if key not in withheld}
         if card_id in allowed:
             projected.update(
                 {key: value for key, value in zip(keys, values, strict=True) if key in attrs}

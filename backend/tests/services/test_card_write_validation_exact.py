@@ -166,7 +166,7 @@ async def test_explicit_reattachment_restores_a_valid_position_and_records_it(db
 
 
 def test_the_constants():
-    assert svc._PPM_MANAGED_FIELDS == {"costBudget", "costActual"}
+    assert svc._PPM_MANAGED_FIELDS == {"costBudget", "costActual", "costErp"}
     assert svc._ALLOWED_URL_SCHEMES == ("http://", "https://", "mailto:")
     assert svc.MACRO_CAPABILITY_LEVEL_KEY == "Macro"
 
@@ -213,8 +213,8 @@ async def test_only_an_initiative_has_ppm_managed_fields(db):
     [
         (False, False, set()),
         (True, False, {"costBudget"}),
-        (False, True, {"costActual"}),
-        (True, True, {"costBudget", "costActual"}),
+        (False, True, {"costActual", "costErp"}),
+        (True, True, {"costBudget", "costActual", "costErp"}),
     ],
 )
 async def test_each_kind_of_ppm_line_claims_its_own_field(db, budget, cost, expected):
@@ -1093,4 +1093,4 @@ async def test_descendants_are_recalculated_but_not_the_primary(db, caps, monkey
 
     monkeypatch.setattr(svc, "run_calculations_for_card", calc)
     await svc._recalc_changed_descendants(db, [primary, child, ini], primary.id)
-    assert calls == [(child.id, set()), (ini.id, {"costActual"})]
+    assert calls == [(child.id, set()), (ini.id, {"costActual", "costErp"})]

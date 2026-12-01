@@ -217,13 +217,14 @@ async def _budget(db, initiative, provider=None, *, year=CUR, amount=100, catego
     )
 
 
-async def _cost(db, initiative, budget=None, *, actual=10, when=None, child=None, **kw):
+async def _cost(db, initiative, budget=None, *, actual=10, erp=0, when=None, child=None, **kw):
     return await create_cost_line(
         db,
         initiative_id=initiative.id,
         budget_line_id=budget.id if budget else None,
         provider_child_id=child.id if child else None,
         actual=actual,
+        erp=erp,
         date=mid(CUR) if when is None else when,
         **kw,
     )
@@ -307,60 +308,58 @@ class TestBuildCost:
     async def test_rows_follow_the_fiscal_year(self, client, db, bc):
         alpha = await create_card(db, card_type="Initiative", name="Alpha")
         await _budget(db, alpha, amount=100)
-        first = await _cost(db, alpha, actual=10, when=date(CUR - 1, 10, 1), category="opex")
-        await _cost(db, alpha, actual=5, when=date(CUR - 1, 9, 30))
-        await create_invoice(
-            db,
-            initiative_id=alpha.id,
-            cost_item_id=first.id,
-            invoice_date=date(CUR, 9, 30),
-            amount=4,
-        )
+        first = await _cost(db, alpha, actual=10, erp=4, when=date(CUR, 2, 1), category="opex")
+        await _cost(db, alpha, actual=5, erp=8, when=date(CUR - 1, 9, 30))
         data = (await _get(client, bc["admin"])).json()
         assert data["fiscal_year"] == CUR
         assert data["current_fiscal_year"] == CUR
         assert data["fiscal_year_start"] == START
-        assert _kinds(data) == ["budget", "cost", "invoice"]
+        assert _kinds(data) == ["budget", "cost", "erp"]
         by_kind = {r["kind"]: r for r in data["rows"]}
         assert by_kind["cost"]["amount"] == 10
-        assert by_kind["invoice"]["amount"] == 4
-        assert by_kind["invoice"]["category"] == "opex"
+        assert by_kind["erp"]["amount"] == 4
+        assert by_kind["erp"]["category"] == "opex"
+        assert by_kind["erp"]["id"] != by_kind["cost"]["id"]
+        assert by_kind["erp"]["date"] == by_kind["cost"]["date"] == str(first.date)
         assert {CUR - 1, CUR} <= set(data["years"])
 
-    async def test_invoice_counts_in_its_own_year_whatever_its_cost_line(self, client, db, bc):
+    async def test_erp_row_sits_in_the_year_of_its_cost_line(self, client, db, bc):
         alpha = await create_card(db, card_type="Initiative", name="Alpha")
-        cost = await _cost(db, alpha, when=mid(CUR - 1))
-        await create_invoice(
-            db, initiative_id=alpha.id, cost_item_id=cost.id, invoice_date=mid(CUR), amount=3
-        )
+        await _cost(db, alpha, actual=0, erp=3, when=mid(CUR - 1))
         data = (await _get(client, bc["admin"])).json()
-        assert _kinds(data) == ["invoice"]
-        assert data["rows"][0]["fiscal_year"] == CUR
+        assert data["rows"] == []
+        data = (await _get(client, bc["admin"], fiscal_year=CUR - 1)).json()
+        assert _kinds(data) == ["cost", "erp"]
+        assert {r["fiscal_year"] for r in data["rows"]} == {CUR - 1}
 
-    async def test_invoice_of_the_year_on_an_undated_cost_line(self, client, db, bc):
+    async def test_a_cost_line_without_erp_has_no_erp_row(self, client, db, bc):
         alpha = await create_card(db, card_type="Initiative", name="Alpha")
-        cost = await create_cost_line(db, initiative_id=alpha.id, actual=9, date=None)
-        await create_invoice(
-            db, initiative_id=alpha.id, cost_item_id=cost.id, invoice_date=mid(CUR), amount=3
-        )
+        await _cost(db, alpha, actual=9, erp=0)
         data = (await _get(client, bc["admin"])).json()
-        assert _kinds(data) == ["invoice"]
+        assert _kinds(data) == ["cost"]
+
+    async def test_erp_of_an_undated_cost_line_is_no_row(self, client, db, bc):
+        alpha = await create_card(db, card_type="Initiative", name="Alpha")
+        await create_cost_line(db, initiative_id=alpha.id, actual=9, erp=3, date=None)
+        data = (await _get(client, bc["admin"])).json()
+        assert data["rows"] == []
         assert data["initiatives"][0]["undated_cost"] == 9
+        assert data["initiatives"][0]["undated_erp"] == 3
 
-    async def test_orphan_invoice_is_discarded(self, client, db, bc):
+    async def test_erp_rows_are_not_listed_to_a_caller_without_cost_access(self, client, db, bc):
         alpha = await create_card(db, card_type="Initiative", name="Alpha")
-        await _cost(db, alpha, actual=10)
+        await _cost(db, alpha, actual=9, erp=3)
+        data = (await _get(client, bc["viewer"])).json()
+        assert data["rows"] == []
+
+    async def test_invoices_no_longer_make_rows(self, client, db, bc):
+        alpha = await create_card(db, card_type="Initiative", name="Alpha")
+        cost = await _cost(db, alpha, actual=10)
         await create_invoice(
-            db,
-            initiative_id=alpha.id,
-            cost_item_id=uuid.uuid4(),
-            invoice_date=mid(CUR),
-            amount=50,
+            db, initiative_id=alpha.id, cost_item_id=cost.id, invoice_date=mid(CUR), amount=50
         )
         data = (await _get(client, bc["admin"])).json()
         assert _kinds(data) == ["cost"]
-        assert data["total"] == 1
-        assert data["initiatives"][0]["lifetime_cost"] == 10
 
     async def test_undated_cost_is_a_total_not_a_row(self, client, db, bc):
         alpha = await create_card(db, card_type="Initiative", name="Alpha")
@@ -369,6 +368,7 @@ class TestBuildCost:
         assert data["rows"] == []
         item = data["initiatives"][0]
         assert item["undated_cost"] == 7
+        assert item["undated_erp"] == 0
         assert item["lifetime_cost"] == 7
 
     async def test_years_and_forecast(self, client, db, bc):
@@ -470,16 +470,14 @@ class TestBuildCost:
     async def test_malformed_card_filters_is_400(self, client, bc):
         assert (await _get(client, bc["admin"], card_filters="{nope")).status_code == 400
 
-    async def test_unknown_relation_key_and_group_by_are_ignored(self, client, db, bc):
+    async def test_unknown_relation_key_is_ignored(self, client, db, bc):
         for name in ("Alpha", "Beta"):
             card = await create_card(db, card_type="Initiative", name=name)
             await _budget(db, card)
         filters = _filters(relGone=[str(uuid.uuid4())])
-        resp = await _get(client, bc["admin"], card_filters=filters, group_by="NoSuchType")
+        resp = await _get(client, bc["admin"], card_filters=filters)
         assert resp.status_code == 200
-        items = resp.json()["initiatives"]
-        assert len(items) == 2
-        assert all(i["group_id"] is None for i in items)
+        assert len(resp.json()["initiatives"]) == 2
 
     async def _narrowing_world(self, db, prov):
         alpha = await create_card(db, card_type="Initiative", name="Alpha")
@@ -490,24 +488,13 @@ class TestBuildCost:
         await _budget(db, gamma, prov["Y"])
         await _budget(db, delta, prov["Y"])
         c1 = await _cost(db, alpha, bx, actual=10)
-        c2 = await _cost(db, alpha, bx, actual=20, child=prov["C"])
-        c3 = await _cost(db, alpha, by, actual=30)
-        i1 = await create_invoice(
-            db, initiative_id=alpha.id, cost_item_id=c2.id, invoice_date=mid(CUR), amount=5
-        )
-        await create_invoice(
-            db,
-            initiative_id=alpha.id,
-            cost_item_id=c3.id,
-            invoice_date=mid(CUR),
-            amount=7,
-            invoice_id="INV-2",
-        )
+        c2 = await _cost(db, alpha, bx, actual=20, erp=5, child=prov["C"])
+        await _cost(db, alpha, by, actual=30, erp=7)
         for provider in (prov["X"], prov["Y"]):
             await _link(db, provider, alpha)
         await _link(db, prov["Y"], gamma)
         await _link(db, prov["Y"], delta)
-        return {str(bx.id), str(c1.id), str(c2.id), str(i1.id)}
+        return {str(bx.id), str(c1.id), str(c2.id), f"erp-{c2.id}"}
 
     @pytest.mark.parametrize(
         "key", ["Provider", "relProviderToInitiative", "relProviderToInitiative__in"]
@@ -554,14 +541,11 @@ class TestBuildCost:
         alpha = await create_card(db, card_type="Initiative", name="Alpha")
         bx = await _budget(db, alpha, prov["X"])
         await _cost(db, alpha, bx, actual=10)
-        c2 = await _cost(db, alpha, bx, actual=20, child=prov["C"])
-        i1 = await create_invoice(
-            db, initiative_id=alpha.id, cost_item_id=c2.id, invoice_date=mid(CUR), amount=5
-        )
+        c2 = await _cost(db, alpha, bx, actual=20, erp=5, child=prov["C"])
         await _link(db, prov["C"], alpha)
         filters = _filters(Provider=[str(prov["C"].id)])
         data = (await _get(client, prov["admin"], card_filters=filters)).json()
-        assert {r["id"] for r in data["rows"]} == {str(c2.id), str(i1.id)}
+        assert {r["id"] for r in data["rows"]} == {str(c2.id), f"erp-{c2.id}"}
         assert data["narrowed_by_child_provider"] is True
 
     async def test_provider_with_a_parent_that_holds_budget_keeps_its_budget_lines(
@@ -675,41 +659,6 @@ class TestBuildCost:
         assert rows["cost"]["provider_id"] == str(prov["C"].id)
         assert rows["cost"]["provider_name"] == "Prov C"
 
-    async def test_group_by_and_hidden_group_card(self, client, db, bc):
-        viewer = bc["viewer"]
-        await _watcher_role(db)
-        await create_card_type(db, key="Capability", label="Capability")
-        await create_stakeholder_role_def(
-            db, card_type_key="Capability", key="seer", permissions={"card.view": True}
-        )
-        await create_relation_type(
-            db, key="relCapToInit", source_type_key="Capability", target_type_key="Initiative"
-        )
-        shown = await create_card(db, card_type="Capability", name="Cap Shown")
-        secret = await create_card(db, card_type="Capability", name="Cap Secret")
-        alpha = await create_card(db, card_type="Initiative", name="Alpha")
-        beta = await create_card(db, card_type="Initiative", name="Beta")
-        for init, cap in ((alpha, shown), (beta, secret)):
-            await _budget(db, init)
-            await create_relation(db, type_key="relCapToInit", source_id=cap.id, target_id=init.id)
-            _grant(db, viewer, init)
-        db.add(Stakeholder(card_id=shown.id, user_id=viewer.id, role="seer"))
-        await db.flush()
-        by_admin = (await _get(client, bc["admin"], group_by="Capability")).json()
-        admin_items = {i["name"]: i for i in by_admin["initiatives"]}
-        assert admin_items["Alpha"]["group_id"] == str(shown.id)
-        assert admin_items["Alpha"]["group_name"] == "Cap Shown"
-        assert admin_items["Beta"]["group_id"] == str(secret.id)
-        ct = (await db.execute(select(CardType).where(CardType.key == "Capability"))).scalar_one()
-        ct.role_permissions = {"viewer": {"inventory.view": False}}
-        await db.flush()
-        PermissionService.invalidate_type_permission_cache()
-        resp = await _get(client, viewer, group_by="Capability")
-        items = {i["name"]: i for i in resp.json()["initiatives"]}
-        assert items["Alpha"]["group_name"] == "Cap Shown"
-        assert items["Beta"]["group_id"] is None
-        assert "Cap Secret" not in resp.text
-
     async def test_pages_are_disjoint_and_total_is_stable(self, client, db, bc):
         for name in ("Alpha", "Beta", "Gamma"):
             card = await create_card(db, card_type="Initiative", name=name)
@@ -789,12 +738,6 @@ class TestRelationAttributeFilters:
 
 
 class TestRobustInput:
-    async def test_nul_in_group_by_is_422(self, client, db, bc):
-        card = await create_card(db, card_type="Initiative", name="Alpha")
-        await _budget(db, card)
-        resp = await _get(client, bc["admin"], group_by="Cap" + chr(0))
-        assert resp.status_code == 422
-
     async def test_nul_in_a_relation_filter_key_is_ignored(self, client, db, bc):
         card = await create_card(db, card_type="Initiative", name="Alpha")
         await _budget(db, card)
@@ -1007,9 +950,7 @@ class TestBuildCostRadar:
         hidden = (await _get(client, prov["viewer"])).json()["radar"]["spoke_fields"]
         assert "provider" not in [f["key"] for f in hidden]
 
-    async def test_organization_group_map_is_built_once_when_grouping_by_organization(
-        self, client, db, bc, monkeypatch
-    ):
+    async def test_organization_group_map_is_built_once(self, client, db, bc, monkeypatch):
         from app.services import ppm_build_cost
 
         await create_relation_type(
@@ -1027,11 +968,11 @@ class TestBuildCostRadar:
             return await real(db_, ids, group_by, **kw)
 
         monkeypatch.setattr(ppm_build_cost, "build_group_map", spy)
-        item = (await _get(client, bc["admin"], group_by="Organization")).json()["initiatives"][0]
+        item = (await _get(client, bc["admin"])).json()["initiatives"][0]
         assert item["organization_name"] == "Org"
         assert calls == ["Organization"]
 
-    async def test_row_fields_for_budget_cost_invoice(self, client, db, bc):
+    async def test_row_fields_for_budget_cost_erp(self, client, db, bc):
         await _pml_sections(
             db, budget={"fields": [_TIER_FIELD]}, cost_item={"fields": [_PHASE_FIELD]}
         )
@@ -1043,12 +984,9 @@ class TestBuildCostRadar:
             amount=100,
             field_values={"tier": "gold"},
         )
-        cost = await _cost(db, alpha, budget, actual=10)
+        cost = await _cost(db, alpha, budget, actual=10, erp=4)
         cost.field_values = {"phase": "run"}
         loose = await _cost(db, alpha, None, actual=3)
-        await create_invoice(
-            db, initiative_id=alpha.id, cost_item_id=cost.id, invoice_date=mid(CUR), amount=4
-        )
         await db.flush()
         rows = (await _get(client, bc["admin"])).json()["rows"]
         by_id = {r["id"]: r for r in rows}
@@ -1056,12 +994,10 @@ class TestBuildCostRadar:
         assert fields["budget"] == {"budget:tier": "gold"}
         both = {"budget:tier": "gold", "cost_item:phase": "run"}
         assert fields["cost"] == both
-        assert fields["invoice"] == both
+        assert fields["erp"] == both
         assert by_id[str(loose.id)]["fields"] == {"budget:tier": None, "cost_item:phase": None}
 
-    async def test_invoice_of_the_year_carries_the_values_of_a_cost_line_of_another_year(
-        self, client, db, bc
-    ):
+    async def test_erp_row_carries_the_values_of_its_cost_line(self, client, db, bc):
         await _pml_sections(
             db, budget={"fields": [_TIER_FIELD]}, cost_item={"fields": [_PHASE_FIELD]}
         )
@@ -1073,14 +1009,12 @@ class TestBuildCostRadar:
             amount=100,
             field_values={"tier": "gold"},
         )
-        cost = await _cost(db, alpha, budget, actual=10, when=mid(CUR - 1))
+        cost = await _cost(db, alpha, budget, actual=0, erp=4, when=mid(CUR - 1))
         cost.field_values = {"phase": "run"}
-        await create_invoice(
-            db, initiative_id=alpha.id, cost_item_id=cost.id, invoice_date=mid(CUR), amount=4
-        )
         await db.flush()
-        rows = (await _get(client, bc["admin"])).json()["rows"]
-        assert [r["kind"] for r in rows] == ["invoice"]
+        rows = (await _get(client, bc["admin"], fiscal_year=CUR - 1)).json()["rows"]
+        rows = [r for r in rows if r["kind"] == "erp"]
+        assert [r["kind"] for r in rows] == ["erp"]
         assert rows[0]["fields"] == {"budget:tier": "gold", "cost_item:phase": "run"}
 
     async def test_viewer_without_cost_access_gets_no_radar_values(self, client, db, bc):

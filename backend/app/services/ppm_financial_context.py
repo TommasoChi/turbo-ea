@@ -12,6 +12,7 @@ _FINANCIAL_KEYS = (
     "amount",
     "planned",
     "actual",
+    "erp",
     "date",
     "invoice_date",
     "invoice_id",

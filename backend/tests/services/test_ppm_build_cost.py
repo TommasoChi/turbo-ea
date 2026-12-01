@@ -5,7 +5,6 @@ import pytest
 
 from app.models.card_type import CardType
 from app.models.ppm_cost_line import PpmBudgetLine, PpmCostLine
-from app.models.ppm_invoice import PpmInvoice
 from app.services.fiscal_year import fiscal_year_window_for
 from app.services.ppm_build_cost import (
     aggregate,
@@ -61,7 +60,7 @@ def test_row_fiscal_year_follows_the_start_month():
     assert row_fiscal_year("budget", fiscal_year=2024, when=None, start_month=10) == 2024
     assert row_fiscal_year("budget", fiscal_year=2024, when=date(2030, 1, 1), start_month=1) == 2024
     assert row_fiscal_year("cost", fiscal_year=1999, when=date(2025, 3, 1), start_month=1) == 2025
-    assert row_fiscal_year("invoice", fiscal_year=None, when=date(2025, 10, 1), start_month=10) == (
+    assert row_fiscal_year("erp", fiscal_year=None, when=date(2025, 10, 1), start_month=10) == (
         2026
     )
 
@@ -179,32 +178,22 @@ def _budget(provider_id=X, *, year=CUR, amount=100):
     ), _shown(provider_id)
 
 
-def _cost(*, actual=10, when=date(CUR, 3, 1), budget=None, provider_id=X):
+def _cost(*, actual=10, erp=0, when=date(CUR, 3, 1), budget=None, provider_id=X):
     return PpmCostLine(
         id=uuid.uuid4(),
         initiative_id=INIT,
         budget_line_id=budget.id if budget else None,
         category="opex",
         actual=actual,
+        erp=erp,
         date=when,
     ), _shown(provider_id)
 
 
-def _invoice(cost, *, amount=4, when=date(CUR, 4, 1)):
-    return PpmInvoice(
-        id=uuid.uuid4(),
-        initiative_id=INIT,
-        cost_item_id=cost.id,
-        invoice_date=when,
-        amount=amount,
-    )
-
-
-def _run(budgets=(), costs=(), invoices=(), *, picks=frozenset(), fiscal_year=CUR):
+def _run(budgets=(), costs=(), *, picks=frozenset(), fiscal_year=CUR):
     return aggregate(
         [b for b, _ in budgets],
         [c for c, _ in costs],
-        list(invoices),
         budget_view={b.id: v for b, v in budgets},
         cost_view={c.id: v for c, v in costs},
         picks=set(picks),
@@ -230,11 +219,10 @@ def test_aggregate_year_gate_keeps_the_year_but_remembers_the_others():
 
 
 def test_aggregate_forecast_year_keeps_only_budgets():
-    cost = _cost(when=date(CUR + 1, 5, 1))
+    cost = _cost(erp=6, when=date(CUR + 1, 5, 1))
     result = _run(
         budgets=[_budget(year=CUR + 1)],
         costs=[cost],
-        invoices=[_invoice(cost[0], when=date(CUR + 1, 6, 1))],
         fiscal_year=CUR + 1,
     )
     assert [r.kind for r in result.rows] == ["budget"]
@@ -264,27 +252,26 @@ def test_aggregate_narrowing_counts_only_the_picked_provider_lines():
     assert result.lifetime_budget[INIT] == 100
 
 
-def test_aggregate_invoice_follows_its_kept_cost_line():
-    kept = _cost(provider_id=X)
-    dropped = _cost(provider_id=Y)
-    result = _run(
-        costs=[kept, dropped], invoices=[_invoice(kept[0]), _invoice(dropped[0])], picks={X}
-    )
-    assert sorted(r.kind for r in result.rows) == ["cost", "invoice"]
-    invoice_row = next(r for r in result.rows if r.kind == "invoice")
-    assert invoice_row.category == "opex"
+def test_aggregate_erp_row_follows_its_kept_cost_line():
+    kept = _cost(provider_id=X, erp=4)
+    dropped = _cost(provider_id=Y, erp=9)
+    result = _run(costs=[kept, dropped], picks={X})
+    assert sorted(r.kind for r in result.rows) == ["cost", "erp"]
+    erp_row = next(r for r in result.rows if r.kind == "erp")
+    assert (erp_row.id, erp_row.category, erp_row.amount) == (f"erp-{kept[0].id}", "opex", 4)
 
 
-def test_aggregate_discards_an_orphan_invoice():
-    orphan = _invoice(PpmCostLine(id=uuid.uuid4()))
-    assert _run(costs=[_cost()], invoices=[orphan]).rows[0].kind == "cost"
-    assert len(_run(costs=[_cost()], invoices=[orphan]).rows) == 1
+def test_aggregate_a_cost_line_without_erp_has_no_erp_row():
+    assert [r.kind for r in _run(costs=[_cost(erp=0)]).rows] == ["cost"]
+
+
+def test_aggregate_erp_of_an_undated_cost_line_is_no_row():
+    assert _run(costs=[_cost(erp=3, when=None)]).rows == []
 
 
 def test_aggregate_passes_negative_amounts_through():
-    cost = _cost(actual=-12.5)
-    result = _run(costs=[cost], invoices=[_invoice(cost[0], amount=-3.25)])
-    assert {r.kind: r.amount for r in result.rows} == {"cost": -12.5, "invoice": -3.25}
+    result = _run(costs=[_cost(actual=-12.5, erp=-3.25)])
+    assert {r.kind: r.amount for r in result.rows} == {"cost": -12.5, "erp": -3.25}
     assert result.lifetime_cost[INIT] == -12.5
 
 
@@ -329,30 +316,27 @@ def test_a_relation_facet_key_may_contain_the_separator():
 
 def test_aggregate_rows_carry_date_and_providers():
     budget = _budget(X)
-    cost = _cost(budget=budget[0], provider_id=C)
-    invoice = _invoice(cost[0], when=date(CUR, 5, 6))
-    result = _run(budgets=[budget], costs=[cost], invoices=[invoice])
+    cost = _cost(budget=budget[0], provider_id=C, erp=4)
+    result = _run(budgets=[budget], costs=[cost])
     rows = {r.kind: r for r in result.rows}
     assert rows["budget"].date is None
     assert (rows["budget"].provider_id, rows["budget"].parent_provider_id) == (X, X)
     assert rows["cost"].date == date(CUR, 3, 1)
     assert (rows["cost"].provider_id, rows["cost"].parent_provider_id) == (C, X)
     assert rows["cost"].parent_provider_name == X.upper()
-    assert rows["invoice"].date == date(CUR, 5, 6)
-    assert (rows["invoice"].provider_id, rows["invoice"].parent_provider_id) == (C, X)
+    assert rows["erp"].date == date(CUR, 3, 1)
+    assert (rows["erp"].provider_id, rows["erp"].parent_provider_id) == (C, X)
 
 
 def test_aggregate_a_dropped_line_does_not_stop_the_ones_after_it():
     dropped_budget, kept_budget = _budget(Y, amount=1), _budget(X, amount=2)
     dropped_cost, kept_cost = _cost(provider_id=Y), _cost(provider_id=X)
-    orphan = _invoice(PpmCostLine(id=uuid.uuid4()))
     result = _run(
         budgets=[dropped_budget, kept_budget],
         costs=[dropped_cost, kept_cost],
-        invoices=[orphan, _invoice(kept_cost[0])],
         picks={X},
     )
-    assert sorted(r.kind for r in result.rows) == ["budget", "cost", "invoice"]
+    assert sorted(r.kind for r in result.rows) == ["budget", "cost"]
     assert result.lifetime_budget[INIT] == 2
 
 
