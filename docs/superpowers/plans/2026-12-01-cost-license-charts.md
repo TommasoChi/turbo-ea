@@ -10,7 +10,7 @@
 
 **Spec:** [Approved design](../specs/2026-12-01-cost-license-charts-design.md), approved 2026-12-01 including Forecast and nightly scope.
 
-**Status:** Draft pending independent plan review and user review. No implementation has started.
+**Status:** Independently reviewed; the recovery test gap was corrected. Awaiting user review before execution. No implementation has started.
 
 ## Global Constraints
 
@@ -94,7 +94,7 @@ All backend selections below run from the repo root via `./scripts/test.sh --ser
 
 **Interfaces:** Add `repair_empty_generated_modules(directory: Path) -> list[str]` in the wrapper, returning suite-relative paths repaired across the full backend generated source tree. Call before generation and after an error for backend, never mutate original source or valid `.meta`. Add `pytest_configure(config: pytest.Config) -> None` in the existing mutation plugin to manage the opted-in session limit with `config.add_cleanup`. Extend internal `harness.entry(..., files=(), *, phase: str|None=None) -> dict` compatibly, and `report_harness_failure(..., *, phase: str="clean") -> list[dict]`; old artifact entries without phase remain readable. Phase labels distinguish `generation`, `collection`, `stats`, `clean` and `unknown` based on actual captured output, not merely which wrapper call failed.
 
-- [ ] Add mocked process/temporary-tree regressions: zero-byte generated module outside the shard, nonempty original, valid `.meta`/`.spans`, another valid module with verdicts. Resume regenerates the first, preserves matching-hash verdicts and the other module; legitimately empty originals stay. Check post-error repair too. Treat a damaged module as pending until regeneration, not as newly measured or excluded from scope.
+- [ ] Add mocked process/temporary-tree regressions: zero-byte generated module outside the shard, nonempty original, valid `.meta`/`.spans`, another valid module with verdicts. Resume regenerates the first, preserves matching-hash verdicts and the other module; legitimately empty originals stay. Add the same interrupted-module fixture with truncated/invalid `.py.meta`: invalidate only that damaged metadata, regenerate its results as pending and preserve the healthy module's verdicts byte-for-byte. Check post-error repair too. Treat a damaged module as pending until regeneration, not as newly measured or excluded from scope.
 - [ ] Add diagnostic fixtures for generation `MemoryError`, pytest collection/stats errors from the preparation command, expected sentinel completion and an unknown failure. Real failures remain nonzero and appear in the correct harness phase; sentinel alone succeeds. Rendering must not call a generation failure a flaky-test race; preserve older/frontend/MCP entries.
 - [ ] Run only `tests/core/test_mutation_scripts.py` (mocked tools, never mutmut). Then implement the targeted recovery and generation-error reporting; use the pinned wheel's observed mtime/copy2 mechanism and hash-preserving `.meta` merge. Rerun that file.
 - [ ] Add plugin tests with mocked `resource`: both nightly `MUTMUT_VMEM_KB=3145728` and present `MUTANT_UNDER_TEST` are required; cover collection, stats, `""` clean, active mutant, no opt-in, ordinary pytest, invalid/non-positive value, unlimited and stricter inherited limits. Assert temporary soft limit `3*1024**3`, unchanged hard limit, restoration after success/error and two sessions in the same process. No test may lower the real runner's limits.
