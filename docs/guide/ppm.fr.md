@@ -117,6 +117,7 @@ L'onglet **Portefeuille** (`/ppm?tab=portfolio`) est le tableau de bord principa
 
 - **Barre KPI** — Le nombre d'initiatives, leur budget total (lorsque les coûts vous sont affichés) et combien sont En bonne voie, À risque et Hors piste pour le calendrier. Les chiffres suivent le portefeuille : la recherche, le choix du sous-type et la section **Filtres** les restreignent aux initiatives que vous consultez
 - Le portefeuille interne affiche le **Prévisionnel** et le **Réel** sur la même échelle trimestrielle. Une date unique apparaît comme un repère. Les dates exactes sont affichées selon les droits. Le portefeuille public présente le prévisionnel.
+- **Colonne Dates** — À côté de chaque initiative, une ligne **Plan** avec ses trimestres et une ligne **Réel** avec ses dates réelles de début et de fin, chacune précédée d'un point de la couleur de sa barre de Gantt. La ligne **Réel** n'apparaît que lorsque l'initiative a des dates réelles et que vous êtes autorisé à les voir. La colonne **CP** se trouve à droite, avant **Rapport**.
 
 ### Regroupement et filtrage
 

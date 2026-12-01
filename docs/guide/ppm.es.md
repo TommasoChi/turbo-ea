@@ -117,6 +117,7 @@ La pestaña **Portafolio** (`/ppm?tab=portfolio`) es el tablero principal de PML
 
 - **Barra de KPI** — El número de iniciativas, su presupuesto total (cuando se le muestran los costes) y cuántas están En camino, En riesgo y Fuera de camino en el cronograma. Las cifras siguen a la cartera: la búsqueda, el subtipo elegido y la sección **Filtros** las limitan a las iniciativas que está consultando
 - La cartera interna muestra **Plan** y **Real** en la misma escala trimestral. Si hay una sola fecha, se muestra un marcador. Las fechas exactas se ven según los permisos. La cartera pública muestra el plan.
+- **Columna Fechas** — Junto a cada iniciativa, una línea **Plan** con sus trimestres y una línea **Real** con sus fechas reales de inicio y fin, cada una precedida por un punto del color de su barra de Gantt. La línea **Real** aparece solo cuando la iniciativa tiene fechas reales y usted puede verlas. La columna **PM** va a la derecha, antes de **Informe**.
 
 ### Agrupación y filtrado
 

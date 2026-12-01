@@ -117,6 +117,7 @@ The **Portfolio** tab (`/ppm?tab=portfolio`) is the main board of PML. It provid
 
 - **KPI Bar** — The number of initiatives, their total budget (where costs are shown to you) and how many are On Track, At Risk and Off Track on schedule. The figures follow the board: the search, the subtype pick and the **Filters** section narrow them to the initiatives you are looking at
 - **Gantt Overview** — Quarterly **Plan** and **Actual** tracks with exact dates and health indicators. A single date appears as a marker. The public portfolio shows the **Plan** track.
+- **Dates column** — Next to each initiative, a **Plan** line with its quarters and an **Actual** line with its actual start and end dates, each led by a dot in the colour of its Gantt bar. The **Actual** line appears only when the initiative has actual dates and they are shown to you. The **PM** column sits on the right, before **Report**.
 
 ### Grouping & Filtering
 

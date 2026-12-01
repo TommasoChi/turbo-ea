@@ -5,6 +5,12 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.228.0] - 2026-12-01
+
+### Changed
+
+- Show each initiative's Plan quarters and Actual dates on two lines in a Dates column of the PML Portfolio board, and move the PM column to the right, before Report.
+
 ## [2.227.0] - 2026-11-30
 
 ### Added

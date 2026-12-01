@@ -252,14 +252,18 @@ export interface BarModel {
  * its rounded corners on a side the window cuts off. A parent without dates of
  * its own spans the initiatives beneath it (`rowFigures`).
  */
+/** The colour of a schedule: its health when at risk or off track, else the plain bar colour. */
+export const scheduleColor = (item: PpmPortfolioItem): string => {
+  const health = item.latest_report?.schedule_health;
+  return health === "offTrack" ? RAG.offTrack : health === "atRisk" ? RAG.atRisk : COST_BAR_COLOR;
+};
+
 export function barModel(item: PpmPortfolioItem, window: PortfolioWindow): BarModel | null {
   const figures = rowFigures(item);
   const left = pctOf(window, figures.startDate);
   const end = pctOf(window, figures.endDate);
   if (left === null || end === null) return null;
-  const health = item.latest_report?.schedule_health;
-  const color =
-    health === "offTrack" ? RAG.offTrack : health === "atRisk" ? RAG.atRisk : COST_BAR_COLOR;
+  const color = scheduleColor(item);
   const l = left <= 0 ? 0 : 8;
   const r = end >= 100 ? 0 : 8;
   return {

@@ -117,6 +117,7 @@ Der Reiter **Portfolio** (`/ppm?tab=portfolio`) ist das Haupt-Board der PML. Es 
 
 - **KPI-Leiste** — Die Anzahl der Initiativen, ihr Gesamtbudget (sofern Ihnen Kosten angezeigt werden) und wie viele beim Zeitplan Im Plan, Gefährdet oder Nicht im Plan sind. Die Werte folgen dem Portfolio: Die Suche, die Subtyp-Auswahl und der Abschnitt **Filter** grenzen sie auf die Initiativen ein, die Sie gerade betrachten
 - Im internen Portfolio liegen **Plan** und **Ist** auf derselben Quartalsskala. Ein einzelnes Datum erscheint als Markierung. Berechtigte Personen sehen die genauen Termine. Das öffentliche Portfolio zeigt den Plan.
+- **Termine-Spalte** — Neben jeder Initiative eine Zeile **Plan** mit ihren Quartalen und eine Zeile **Ist** mit ihrem tatsächlichen Start- und Enddatum, jeweils eingeleitet durch einen Punkt in der Farbe ihres Gantt-Balkens. Die Zeile **Ist** erscheint nur, wenn die Initiative tatsächliche Termine hat und Sie diese sehen dürfen. Die Spalte **PM** steht rechts, vor **Bericht**.
 
 ### Gruppierung und Filterung
 
