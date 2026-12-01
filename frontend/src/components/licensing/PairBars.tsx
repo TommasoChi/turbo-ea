@@ -4,12 +4,7 @@ import Typography from "@mui/material/Typography";
 import { useTranslation } from "react-i18next";
 import EChart from "@/components/charts/EChart";
 import { useEChartsTheme } from "@/components/charts/echartsTheme";
-import {
-  pairBarsHeight,
-  pairBarsOption,
-  pairConsumption,
-  type PairGroup,
-} from "./pairBarsOption";
+import { type PairGroup, pairBarsHeight, pairBarsOption, pairConsumption } from "./pairBarsOption";
 
 interface Props {
   groups: PairGroup[];
@@ -23,7 +18,7 @@ interface Props {
 }
 
 /**
- * One horizontal-bar chart per metric group: Licensed wide and pale, Actual narrow and solid.
+ * One horizontal used + available stack per pair, grouped by metric.
  * A chart is not keyboard-reachable, so every pair also has a button under its chart.
  */
 export default function PairBars({ groups, selectedKey, forecast, confirmed, onPick }: Props) {
@@ -54,6 +49,7 @@ export default function PairBars({ groups, selectedKey, forecast, confirmed, onP
               isRtl: chrome.isRtl,
               licensedLabel: t("licensing.licensed"),
               actualLabel: t("licensing.actual"),
+              availableLabel: t("licensing.available"),
               noDataLabel,
             })}
             style={{ height: pairBarsHeight([g]) }}

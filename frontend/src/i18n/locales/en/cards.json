@@ -819,6 +819,7 @@
   "licensing.noLicense": "no license",
   "licensing.licensed": "Licensed",
   "licensing.actual": "Actual",
+  "licensing.available": "Available",
   "licensing.licensedOnly": "licensed only",
   "licensing.archived": "archived",
   "licensing.barLabel": "Licensed and actual counts per license type",

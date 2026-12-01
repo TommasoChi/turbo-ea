@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { EChartsChrome } from "@/components/charts/echartsTheme";
 import { pairHistoryOption } from "./pairHistoryOption";
 
@@ -26,39 +26,82 @@ const build = (rtl = false): any =>
     color: "hue-a",
     licensedLabel: "Licensed",
     actualLabel: "Actual",
+    availableLabel: "Available",
     forecastLabel: "Forecast",
   });
 
 describe("pairHistoryOption", () => {
-  it("one column group per year, licensed wide behind and actual narrow in front", () => {
+  it("stacks used and available columns, leaving unknown and Forecast allocation neutral", () => {
     const o = build();
     expect(o.xAxis.data).toEqual(["FY25", "FY26", "FY27 (Forecast)", "FY28"]);
-    const [lic, act] = o.series;
-    expect([lic.name, act.name]).toEqual(["Licensed", "Actual"]);
-    expect(lic.data).toEqual([90, 100, 100, null]);
-    expect(lic.barGap).toBe("-100%");
-    expect(lic.barWidth).toBeGreaterThan(act.barWidth);
-  });
-
-  it("leaves the Forecast actual and an empty actual out instead of drawing a zero", () => {
-    expect(build().series[1].data).toEqual([70, null, null, null]);
-  });
-
-  it("colours both series with the pair's hue and appends the tooltip to the body", () => {
-    const o = build();
-    expect(o.series[0].itemStyle.color).toBe("hue-a");
-    expect(o.series[1].itemStyle.color).toBe("hue-a");
+    const [used, available, allocation] = o.series;
+    expect([used.name, available.name, allocation.name]).toEqual([
+      "Actual",
+      "Available",
+      "Licensed",
+    ]);
+    expect(used.data).toEqual([70, null, null, null]);
+    expect(available.data).toEqual([20, null, null, null]);
+    expect(allocation.data).toEqual([null, 100, 100, null]);
+    expect(used.stack).toBe(available.stack);
+    expect(allocation.stack).toBe(used.stack);
+    expect(used.barWidth).toBe(available.barWidth);
+    expect(used.barGap).not.toBe("-100%");
+    expect(used.itemStyle.color).toBe("hue-a");
+    expect(available.itemStyle.color).toBe("hue-a");
+    expect(allocation.itemStyle.color).toBe("gray");
     expect(o.tooltip.appendTo).toBe("body");
+    expect(o.tooltip.confine).toBe(false);
   });
 
-  it("leaves a year without a cell empty: no licensed bar either, never a zero", () => {
-    expect(build().series[0].data[3]).toBeNull();
+  it.each([
+    [100, 80, 20],
+    [100, 100, 0],
+    [100, 120, 0],
+    [0, 3, 0],
+    [100, 0, 100],
+  ])("keeps licensed %i and actual %i additive with available %i", (licensed, actual, free) => {
+    const o: any = pairHistoryOption([{ year: "FY25", licensed, actual, forecast: false }], {
+      chrome,
+      isRtl: false,
+      color: "hue-a",
+      licensedLabel: "Licensed",
+      actualLabel: "Actual",
+      availableLabel: "Available",
+      forecastLabel: "Forecast",
+    });
+    expect(o.series[0].data).toEqual([actual]);
+    expect(o.series[1].data).toEqual([free]);
+    expect(o.series[2].data).toEqual([null]);
   });
 
-  it("names the two series in a legend that is a key, not a filter", () => {
+  it("names Used, Available and the neutral allocation in a fixed legend", () => {
     const o = build();
-    expect(o.legend.data).toEqual(["Licensed", "Actual"]);
+    expect(o.legend.data).toEqual(["Actual", "Available", "Licensed"]);
     expect(o.legend.selectedMode).toBe(false);
+  });
+
+  it("tooltips show total licensed and used/available only when known, escaping labels", () => {
+    const o: any = pairHistoryOption(
+      [{ year: "<FY>", licensed: 100, actual: 80, forecast: false }, ...rows.slice(1)],
+      {
+        chrome,
+        isRtl: false,
+        color: "hue-a",
+        licensedLabel: "<Licensed>",
+        actualLabel: "Actual",
+        availableLabel: "Available",
+        forecastLabel: "Forecast",
+      },
+    );
+    const html = o.tooltip.formatter([{ dataIndex: 0 }]);
+    expect(html).toContain("&lt;FY&gt;");
+    expect(html).toContain("&lt;Licensed&gt;: 100");
+    expect(html).toContain("Actual: 80");
+    expect(html).toContain("Available: 20");
+    expect(o.tooltip.formatter([{ dataIndex: 1 }])).toContain("Available: —");
+    expect(o.tooltip.formatter([{ dataIndex: 2 }])).not.toContain("Actual:");
+    expect(o.tooltip.formatter([{ dataIndex: 3 }])).toBe("");
   });
 
   it("mirrors the year axis in RTL", () => {

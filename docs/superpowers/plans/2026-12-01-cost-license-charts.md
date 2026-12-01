@@ -44,11 +44,11 @@ All backend selections below run from the repo root via `./scripts/test.sh --ser
 
 **Interfaces:** Preserve `buildCostsYearBarsOption(bars: CostYearBar[], selectedFy: number, o: CostsYearBarsOptions): EChartsCoreOption` and the section's public props. No changes to fiscal-year selection or cost DTOs.
 
-- [ ] Add a real ECharts SVG/SSR regression using test-local geometry extraction. With rows FY27 … FY22, FY26's band must contain the rendered FY26 label center and exclude FY25/FY27 centers; repeat for first/last rows, zero totals and RTL. Assert visual descending order and deep equality of the input before/after building options. Existing diagnostic scripts in `.cache/` may inform the test but are not dependencies.
-- [ ] Add section assertions for an unconfirmed selected year with `fallback_from=null` (no blank source phrase) and with an actual earlier source year (both selected/source years named).
-- [ ] Run only `src/features/cards/sections/costsYearBarsOption.test.ts src/features/cards/sections/CostsSection.test.tsx`; verify geometry/warning failures on the old code.
-- [ ] Reverse a copy inside the builder and set the category axis non-inverted, preserving external order, catalogue series, opacity, total labels and tooltips. Add a separate English translation key for the no-source warning; retain confirmation permissions/actions.
-- [ ] Rerun the same selection; root reviews the diff and commits the self-contained change after required commit checks.
+- [x] Add a real ECharts SVG/SSR regression using test-local geometry extraction. With rows FY27 … FY22, FY26's band must contain the rendered FY26 label center and exclude FY25/FY27 centers; repeat for first/last rows, zero totals and RTL. Assert visual descending order and deep equality of the input before/after building options. Existing diagnostic scripts in `.cache/` may inform the test but are not dependencies.
+- [x] Add section assertions for an unconfirmed selected year with `fallback_from=null` (no blank source phrase) and with an actual earlier source year (both selected/source years named).
+- [x] Run only `src/features/cards/sections/costsYearBarsOption.test.ts src/features/cards/sections/CostsSection.test.tsx`; verify geometry/warning failures on the old code.
+- [x] Reverse a copy inside the builder and set the category axis non-inverted, preserving external order, catalogue series, opacity, total labels and tooltips. Add a separate English translation key for the no-source warning; retain confirmation permissions/actions.
+- [x] Rerun the same selection; root reviews the diff and commits the self-contained change after required commit checks.
 
 ### Task 2: Stack used and available licenses — frontend-dev
 

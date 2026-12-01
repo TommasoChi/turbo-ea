@@ -3,7 +3,7 @@ import Typography from "@mui/material/Typography";
 import { useTranslation } from "react-i18next";
 import EChart from "@/components/charts/EChart";
 import { useEChartsTheme } from "@/components/charts/echartsTheme";
-import { pairHistoryOption, type PairHistoryRow } from "./pairHistoryOption";
+import { type PairHistoryRow, pairHistoryOption } from "./pairHistoryOption";
 
 interface Props {
   pair: { label: string; color: string };
@@ -26,6 +26,7 @@ export default function PairHistory({ pair, years }: Props) {
           color: pair.color,
           licensedLabel: t("licensing.licensed"),
           actualLabel: t("licensing.actual"),
+          availableLabel: t("licensing.available"),
           forecastLabel: t("licensing.forecast"),
         })}
         style={{ height: HEIGHT }}
