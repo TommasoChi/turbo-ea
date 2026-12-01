@@ -21,6 +21,7 @@ import type { LicenseReportRow } from "@/types";
 
 interface Props {
   row: LicenseReportRow;
+  forecast: boolean;
   expanded: boolean;
   /** Stable callbacks that take the card's id, so a memoised row does not render for another row's change. */
   onToggle: (cardId: string) => void;
@@ -33,7 +34,7 @@ interface Props {
 }
 
 /** What an expanded row shows: the card's Licensing bars for the selected year, once the catalogue is there. */
-function RowBars({ row, selectedPairKey, onPick }: Pick<Props, "row" | "selectedPairKey" | "onPick">) {
+function RowBars({ row, forecast, selectedPairKey, onPick }: Pick<Props, "row" | "forecast" | "selectedPairKey" | "onPick">) {
   const { t, i18n } = useTranslation(["cards", "reports"]);
   const chrome = useEChartsTheme();
   const { metrics: catalogue, loading, failed } = useLicenseCatalogue();
@@ -57,11 +58,11 @@ function RowBars({ row, selectedPairKey, onPick }: Pick<Props, "row" | "selected
         locale: i18n.language,
         t,
         suffix: ` (${t("cards:licensing.archived")})`,
-        forecast: false,
+        forecast,
         colorOf: (metric, key) => hues.get(pairKey(metric, key)) ?? chrome.categorical[0],
       })}
       selectedKey={selectedPairKey}
-      forecast={false}
+      forecast={forecast}
       confirmed={row.confirmed}
       onPick={(key) => onPick(row.id, key)}
     />
@@ -72,7 +73,7 @@ function RowBars({ row, selectedPairKey, onPick }: Pick<Props, "row" | "selected
  * One card of the report's list. The header is a button (keyboard and screen reader);
  * opening the card is a second button beside it, never nested in it.
  */
-export default memo(function LicensingCardRow({ row, expanded, onToggle, selectedPairKey, onPick, onOpen, onDrill }: Props) {
+export default memo(function LicensingCardRow({ row, forecast, expanded, onToggle, selectedPairKey, onPick, onOpen, onDrill }: Props) {
   const { t } = useTranslation(["reports", "common"]);
   const { getType } = useMetamodel();
   const isRtl = useIsRtl();
@@ -112,7 +113,7 @@ export default memo(function LicensingCardRow({ row, expanded, onToggle, selecte
               </Typography>
             )}
           </Box>
-          {row.status && (
+          {!forecast && row.status && (
             <Chip
               size="small"
               variant="outlined"
@@ -132,7 +133,7 @@ export default memo(function LicensingCardRow({ row, expanded, onToggle, selecte
       </Box>
       {expanded && (
         <Box id={bodyId} sx={{ px: 2, pb: 2 }}>
-          <RowBars row={row} selectedPairKey={selectedPairKey} onPick={onPick} />
+          <RowBars row={row} forecast={forecast} selectedPairKey={selectedPairKey} onPick={onPick} />
         </Box>
       )}
     </Paper>

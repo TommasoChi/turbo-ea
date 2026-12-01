@@ -19,12 +19,13 @@ export interface LicensingTableRow {
   name: string;
   type: string;
   group?: string;
-  status: LicenseStatus;
+  status: LicenseStatus | null;
   raw: LicenseReportRow;
 }
 
 export interface LicensingTableProps {
   rows: LicensingTableRow[];
+  forecast: boolean;
   /** The `metric:type` pairs shown as column groups, in catalogue order, labelled `Metric: Type`. */
   pairs: { key: string; metric: string; label: string }[];
   /** The metrics those pairs belong to; each has its own totals, never one across metrics. */
@@ -58,6 +59,7 @@ type Count = number | null | undefined;
 
 export default function LicensingTable({
   rows,
+  forecast,
   pairs,
   metrics,
   groups,
@@ -65,7 +67,7 @@ export default function LicensingTable({
   extraLabel,
   extraValue,
   typeOf,
-  showStatus,
+  showStatus: requestedStatus,
   sortK,
   sortD,
   onSort,
@@ -73,6 +75,7 @@ export default function LicensingTable({
   onDrill,
 }: LicensingTableProps) {
   const { t } = useTranslation(["reports", "common"]);
+  const showStatus = requestedStatus && !forecast;
 
   const cellOf = (r: LicensingTableRow, p: Pair): LicenseTypeResult | undefined =>
     r.raw.by_metric
@@ -88,7 +91,7 @@ export default function LicensingTable({
   // The value a column sorts on; a missing figure sorts as the lowest one.
   const sortValue = (r: LicensingTableRow): string | number => {
     if (sortK === "name") return r.name;
-    if (sortK === "status") return STATUS_ORDER.indexOf(r.status);
+    if (sortK === "status") return r.status == null ? -1 : STATUS_ORDER.indexOf(r.status);
     // `kind:rest`, where rest is a metric key or a `metric:type` pair key.
     const at = sortK.indexOf(":");
     const kind = sortK.slice(0, at);
@@ -154,14 +157,14 @@ export default function LicensingTable({
         {pairs.map((p) => (
           <Fragment key={p.key}>
             <TableCell align="right" sx={sx}>{num(lic(p))}</TableCell>
-            <TableCell align="right" sx={sx}>{num(act(p))}</TableCell>
-            <TableCell align="right" sx={sx}>{pct ? pct(p) : ""}</TableCell>
+            {!forecast && <TableCell align="right" sx={sx}>{num(act(p))}</TableCell>}
+            {!forecast && <TableCell align="right" sx={sx}>{pct ? pct(p) : ""}</TableCell>}
           </Fragment>
         ))}
         {metrics.map((m) => (
           <Fragment key={m.key}>
             <TableCell align="right" sx={sx}>{num(totals(m.key)[0])}</TableCell>
-            <TableCell align="right" sx={sx}>{num(totals(m.key)[1])}</TableCell>
+            {!forecast && <TableCell align="right" sx={sx}>{num(totals(m.key)[1])}</TableCell>}
           </Fragment>
         ))}
       </>
@@ -194,12 +197,12 @@ export default function LicensingTable({
       )}
       {showStatus && (
         <TableCell>
-          <Chip
+          {r.status && <Chip
             size="small"
             variant="outlined"
             label={t(STATUS_LABEL_KEY[r.status])}
             sx={{ borderColor: statusColor(r.status), color: statusColor(r.status) }}
-          />
+          />}
         </TableCell>
       )}
       {extraColumns.map((key) => (
@@ -240,14 +243,14 @@ export default function LicensingTable({
             {pairs.map((p) => (
               <Fragment key={p.key}>
                 {sortHead(`lic:${p.key}`, t("licensing.colLic", { label: p.label }))}
-                {sortHead(`act:${p.key}`, t("licensing.colAct", { label: p.label }))}
-                {sortHead(`pct:${p.key}`, t("licensing.colPct", { label: p.label }))}
+                {!forecast && sortHead(`act:${p.key}`, t("licensing.colAct", { label: p.label }))}
+                {!forecast && sortHead(`pct:${p.key}`, t("licensing.colPct", { label: p.label }))}
               </Fragment>
             ))}
             {metrics.map((m) => (
               <Fragment key={m.key}>
                 {sortHead(`tlic:${m.key}`, t("licensing.metricTotalLic", { label: m.label }))}
-                {sortHead(`tact:${m.key}`, t("licensing.metricTotalAct", { label: m.label }))}
+                {!forecast && sortHead(`tact:${m.key}`, t("licensing.metricTotalAct", { label: m.label }))}
               </Fragment>
             ))}
             {showStatus && sortHead("status", t("licensing.status"), "left")}

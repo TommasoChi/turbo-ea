@@ -110,7 +110,7 @@ export default function LicensingReport() {
   const [licenseType, setLicenseType] = useState(""); // a `metric:type` key, "" = all
   const [groupBy, setGroupBy] = useState("");
   const [view, setView] = useState<LicensingView>("chart");
-  // null = the current year (the param is omitted); the Forecast year is never offered.
+  // null = the current year (the param is omitted).
   const [fiscalYearParam, setFiscalYearParam] = useState<number | null>(null);
   const [picked, setPicked] = useState<CardOption | null>(null);
   const [extraColumns, setExtraColumns] = useState<string[]>([]);
@@ -262,8 +262,9 @@ export default function LicensingReport() {
   }, [cardTypeKey, effectiveMetric, effectiveLicenseType, effectiveGroupBy, fiscalYearParam, picked?.id]);
 
   const currentFiscalYear = data?.current_fiscal_year ?? new Date().getFullYear();
+  const forecast = !!data && data.fiscal_year > data.current_fiscal_year;
   const yearOptions = useMemo(
-    () => costFiscalYearOptions(currentFiscalYear).filter((o) => o.value !== currentFiscalYear + 1),
+    () => costFiscalYearOptions(currentFiscalYear),
     [currentFiscalYear],
   );
 
@@ -275,8 +276,7 @@ export default function LicensingReport() {
         name: raw.name,
         type: raw.type,
         group: effectiveGroupBy && !aggregate ? (raw.group ?? OTHER_GROUP) : undefined,
-        // A Platform's rows carry none: compliant.
-        status: raw.status ?? "compliant",
+        status: raw.status,
         raw,
       })),
     [data, effectiveGroupBy, aggregate],
@@ -287,10 +287,13 @@ export default function LicensingReport() {
 
   const counts = useMemo(() => {
     const c: Record<LicenseStatus, number> = { compliant: 0, approaching: 0, over: 0, no_actual_data: 0 };
-    for (const r of scopedRows) c[r.status] += 1;
+    for (const r of scopedRows) if (r.status) c[r.status] += 1;
     return c;
   }, [scopedRows]);
-  const activeStatus = aggregate ? null : statusFilter;
+  const activeStatus = aggregate || forecast ? null : statusFilter;
+  useEffect(() => {
+    if (forecast) setStatusFilter(null);
+  }, [forecast]);
   const drilledRows = useMemo(
     () =>
       applyDrill(
@@ -365,6 +368,7 @@ export default function LicensingReport() {
     <LicensingCardRow
       key={r.id}
       row={r.raw}
+      forecast={forecast}
       expanded={expanded.has(r.id)}
       onToggle={toggleRow}
       selectedPairKey={activePick?.cardId === r.id ? activePick.key : null}
@@ -410,6 +414,25 @@ export default function LicensingReport() {
     () => (groups ? drilledRows.map((r) => ({ ...r, group: r.group ?? OTHER_GROUP })) : drilledRows),
     [groups, drilledRows],
   );
+  useEffect(() => {
+    if (!data) return;
+    const sortable = new Set([
+      "name",
+      ...(!forecast && !aggregate ? ["status"] : []),
+      ...tablePairs.flatMap((p) => [
+        `lic:${p.key}`,
+        ...(!forecast ? [`act:${p.key}`, `pct:${p.key}`] : []),
+      ]),
+      ...tableMetrics.flatMap((m) => [
+        `tlic:${m.key}`,
+        ...(!forecast ? [`tact:${m.key}`] : []),
+      ]),
+    ]);
+    if (!sortable.has(sortK)) {
+      setSortK("name");
+      setSortD("asc");
+    }
+  }, [data, forecast, aggregate, tablePairs, tableMetrics, sortK]);
   const yesNo = { yes: t("common:labels.yes"), no: t("common:labels.no") };
   const extraValue = (row: LicensingTableRow, key: string) => {
     const f = allFields.find((fd) => fd.key === key);
@@ -464,8 +487,7 @@ export default function LicensingReport() {
   }, [t, typeKeys, cardTypeOptions, effectiveMetric, catalogue, locale, archivedSuffix, effectiveLicenseType, licenseTypeOptions, data, currentFiscalYear, effectiveGroupBy, groupOptions, aggregate, view, effectiveScopeIds]);
 
   // ── saved reports: restore, persist, reset ────────────────────────────────────────────────
-  // A restored year the report no longer offers (the Forecast year, one older than the window)
-  // or the server refuses falls back to the current year.
+  // A restored year outside the window or refused by the server falls back to the current year.
   useEffect(() => {
     if (data && fiscalYearParam != null && !yearOptions.some((o) => o.value === fiscalYearParam))
       setFiscalYearParam(null);
@@ -749,7 +771,7 @@ export default function LicensingReport() {
         // Hidden in print, like the toolbar it used to sit in: the year is in the print header.
         <Box sx={{ "@media print": { display: "none" } }}>
           <FiscalYearTimeTravel
-            // Oldest first; the forecast year is not offered here.
+            // Oldest first.
             years={[...yearOptions].reverse().map((o) => o.value ?? currentFiscalYear)}
             currentFy={currentFiscalYear}
             value={fiscalYearParam ?? currentFiscalYear}
@@ -773,7 +795,7 @@ export default function LicensingReport() {
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
               {t("licensing.platformNote", { name: aggregate.name })}
             </Typography>
-          ) : (
+          ) : !forecast && (
             <Box sx={{ display: "flex", gap: 2, mb: 3, flexWrap: "wrap" }}>
               {statusCards.map((c) => {
                 const pressed = statusFilter === c.status;
@@ -849,6 +871,7 @@ export default function LicensingReport() {
                 {drillBar}
                 <LicensingTable
                   rows={tableRows}
+                  forecast={forecast}
                   pairs={tablePairs}
                   metrics={tableMetrics}
                   groups={groups}

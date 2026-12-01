@@ -182,6 +182,111 @@ const optionsOf = async (name: string) => {
 };
 
 describe("LicensingReport", () => {
+  describe("Forecast", () => {
+    const forecastReport = () => report({ fiscal_year: 2027, rows: ROWS.map((r) => ({ ...r, status: null })) });
+    const served = () => screen.getByRole("slider", { name: "Fiscal year" });
+    const tableNames = () => screen.getAllByTestId("licensing-row-name").map((n) => n.textContent);
+    const saveYear = (year: number, config = {}) => {
+      extra.handlers["/saved-reports/r1"] = () => Promise.resolve({ id: "r1", name: "Mine", config: { fiscalYearParam: year, ...config } });
+    };
+
+    it("restores Forecast and opens unfiltered full history with past actuals", async () => {
+      saveYear(2027);
+      extra.handlers["/reports/licensing"] = (path) => Promise.resolve(path.includes("fiscal_year=2027") ? forecastReport() : report());
+      renderReport("/?saved_report_id=r1");
+      await waitFor(() => expect(served()).toHaveAttribute("aria-valuetext", "FY27 - Forecast"));
+      expect(reportPaths().at(-1)).toContain("fiscal_year=2027");
+      expect(screen.queryByRole("button", { name: /^Compliant: / })).toBeNull();
+      await userEvent.click(rowHeader("Alpha"));
+      await userEvent.click(screen.getByRole("button", { name: "Admin: 10" }));
+      await screen.findByTestId("license-pair-history");
+      expect(vi.mocked(api.get).mock.calls.some(([p]) => p === "/cards/A/licenses")).toBe(true);
+      const option = echartState.byName("Licensed and actual counts per fiscal year: Users: Admin").option;
+      expect(option.series.find((s: { name: string }) => s.name === "Actual").data).toEqual([12, 12, 12, 12, 12, null]);
+      expect(option.series.find((s: { name: string }) => s.name === "Licensed").data).toEqual([null, null, null, null, null, 10]);
+    });
+
+    it.each([false, true])("keeps served Current during a delayed Forecast switch (reject=%s), then clears status only on success", async (reject) => {
+      let resolve!: (value: unknown) => void;
+      let refuse!: (error: Error) => void;
+      const pending = new Promise((yes, no) => { resolve = yes; refuse = no; });
+      extra.handlers["/reports/licensing"] = (path) => path.includes("fiscal_year=2027") ? pending : Promise.resolve(report());
+      renderReport();
+      await loaded();
+      await userEvent.click(tile("Over-licensed"));
+      await userEvent.click(rowHeader("Alpha"));
+      expect(screen.getByRole("button", { name: "Admin: 12 / 10 (120 %)" })).toBeInTheDocument();
+      await userEvent.click(screen.getByRole("button", { name: "Next fiscal year" }));
+      await waitFor(() => expect(reportPaths().at(-1)).toContain("fiscal_year=2027"));
+      expect(served()).toHaveAttribute("aria-valuenow", "2027");
+      expect(served()).toHaveAttribute("aria-valuetext", "FY26 - Current");
+      expect(tile("Over-licensed")).toHaveAttribute("aria-pressed", "true");
+      expect(screen.getByRole("button", { name: "Admin: 12 / 10 (120 %)" })).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^Beta/ })).toBeNull();
+      await act(async () => { if (reject) refuse(new Error("unavailable")); else resolve(forecastReport()); });
+      if (reject) {
+        await screen.findByText("Could not load the licensing report.");
+        expect(served()).toHaveAttribute("aria-valuetext", "FY26 - Current");
+        expect(tile("Over-licensed")).toHaveAttribute("aria-pressed", "true");
+        expect(screen.getByRole("button", { name: "Admin: 12 / 10 (120 %)" })).toBeInTheDocument();
+      } else {
+        expect(served()).toHaveAttribute("aria-valuetext", "FY27 - Forecast");
+        expect(await screen.findByRole("button", { name: /^Beta/ })).toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: /^Over-licensed: / })).toBeNull();
+        expect(screen.getByRole("button", { name: "Admin: 10" })).toBeInTheDocument();
+        await userEvent.click(screen.getByRole("button", { name: "Previous fiscal year" }));
+        await waitFor(() => expect(tile("Over-licensed")).toHaveAttribute("aria-pressed", "false"));
+      }
+    });
+
+    it.each([false, true])("keeps served Forecast during a delayed Current switch (reject=%s)", async (reject) => {
+      let resolve!: (value: unknown) => void;
+      let refuse!: (error: Error) => void;
+      let switching = false;
+      const pending = new Promise((yes, no) => { resolve = yes; refuse = no; });
+      saveYear(2027);
+      extra.handlers["/reports/licensing"] = (path) => path.includes("fiscal_year=2027") ? Promise.resolve(forecastReport()) : switching ? pending : Promise.resolve(report());
+      renderReport("/?saved_report_id=r1");
+      await waitFor(() => expect(served()).toHaveAttribute("aria-valuetext", "FY27 - Forecast"));
+      await userEvent.click(screen.getByRole("button", { name: "Table view" }));
+      switching = true;
+      await userEvent.click(screen.getByRole("button", { name: "Previous fiscal year" }));
+      await waitFor(() => expect(reportPaths().at(-1)).not.toContain("fiscal_year="));
+      expect(served()).toHaveAttribute("aria-valuenow", "2026");
+      expect(served()).toHaveAttribute("aria-valuetext", "FY27 - Forecast");
+      expect(screen.queryByRole("columnheader", { name: /act\./ })).toBeNull();
+      await act(async () => { if (reject) refuse(new Error("unavailable")); else resolve(report()); });
+      if (reject) {
+        await screen.findByText("Could not load the licensing report.");
+        expect(served()).toHaveAttribute("aria-valuetext", "FY27 - Forecast");
+        expect(screen.queryByRole("columnheader", { name: /act\./ })).toBeNull();
+      } else {
+        expect(served()).toHaveAttribute("aria-valuetext", "FY26 - Current");
+        expect(screen.getByRole("columnheader", { name: "Users: Admin act." })).toBeInTheDocument();
+      }
+    });
+
+    it.each(["status", "act:users:admin", "pct:users:admin", "tact:users", "lic:users:missing", "tlic:missing", "owner"])("replaces unavailable restored sort %s with name asc", async (sortK) => {
+      saveYear(2027, { view: "table", sortK, sortD: "desc" });
+      extra.handlers["/reports/licensing"] = (path) => Promise.resolve(path.includes("fiscal_year=2027") ? forecastReport() : report());
+      renderReport("/?saved_report_id=r1");
+      await waitFor(() => expect(served()).toHaveAttribute("aria-valuetext", "FY27 - Forecast"));
+      await waitFor(() => expect(within(screen.getByRole("columnheader", { name: /Name/ })).getByRole("button")).toHaveClass("Mui-active"));
+      expect(tableNames()).toEqual(["Alpha", "Beta", "Delta", "Gamma"]);
+    });
+
+    it.each(["lic:users:dev", "tlic:users"])("keeps visible licensed sort %s and Platform planning totals", async (sortK) => {
+      saveYear(2027, { view: "table", sortK, sortD: "desc" });
+      extra.handlers["/reports/licensing"] = (path) => Promise.resolve(path.includes("fiscal_year=2027") ? { ...forecastReport(), ...(path.includes("card_id=plat") && { aggregate: { id: "plat", name: "Plat", type: "Platform" } }) } : report());
+      renderReport("/?saved_report_id=r1");
+      await waitFor(() => expect(served()).toHaveAttribute("aria-valuetext", "FY27 - Forecast"));
+      expect(tableNames()[0]).toBe("Beta");
+      await userEvent.click(screen.getByText("pick-platform"));
+      await screen.findByText("Totals of the Applications and IT Components linked to Plat");
+      expect(tableNames()[0]).toBe("Beta");
+      expect(within(screen.getByTestId("licensing-total-row")).getAllByRole("cell").map((c) => c.textContent)).toEqual(["Total", "20", "4", "5", "24", "5"]);
+    });
+  });
   it("requests /reports/licensing with card_types only by default and draws no chart", async () => {
     renderReport();
     await loaded();
@@ -392,11 +497,11 @@ describe("LicensingReport", () => {
   describe("fiscal year row", () => {
     const slider = () => screen.findByRole("slider", { name: "Fiscal year" });
 
-    it("the steps stop at the current year", async () => {
+    it("the steps include Forecast", async () => {
       renderReport();
       const s = await slider();
       expect(s).toHaveAttribute("aria-valuemin", "2022");
-      expect(s).toHaveAttribute("aria-valuemax", "2026");
+      expect(s).toHaveAttribute("aria-valuemax", "2027");
       expect(s).toHaveAttribute("aria-valuenow", "2026");
     });
 
@@ -416,9 +521,9 @@ describe("LicensingReport", () => {
 
     it("a restored year outside the steps falls back", async () => {
       extra.handlers["/saved-reports/r1"] = () =>
-        Promise.resolve({ id: "r1", name: "Mine", config: { fiscalYearParam: 2027 } });
+        Promise.resolve({ id: "r1", name: "Mine", config: { fiscalYearParam: 2021 } });
       renderReport("/?saved_report_id=r1");
-      await waitFor(() => expect(reportPaths().some((p) => p.includes("fiscal_year=2027"))).toBe(true));
+      await waitFor(() => expect(reportPaths().some((p) => p.includes("fiscal_year=2021"))).toBe(true));
       await waitFor(() => expect(reportPaths().at(-1)).toBe("/reports/licensing?card_types=Application"));
       expect(await slider()).toHaveAttribute("aria-valuenow", "2026");
     });

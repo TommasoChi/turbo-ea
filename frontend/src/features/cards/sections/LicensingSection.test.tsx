@@ -191,8 +191,9 @@ describe("LicensingSection", () => {
     ]);
     expect(chart("Users").option.yAxis[0].data).toEqual(["Prod", "Dev", "QA"]);
     expect(chart("Installations").option.yAxis[0].data).toEqual(["Prod"]);
-    // Actual is the solid bar in front; QA has no actual, so no zero bar
-    expect(values(chart("Users").option.series[1])).toEqual([50, 12, null]);
+    expect(values(chart("Users").option.series[0])).toEqual([50, 12, null]);
+    expect(values(chart("Users").option.series[1])).toEqual([50, 0, null]);
+    expect(values(chart("Users").option.series[2])).toEqual([null, null, 5]);
     // the card's status for the year sits above the bars, each metric's status in its header
     expect(screen.getAllByText("Over-licensed")).toHaveLength(2);
     expect(within(screen.getByTestId("license-block-users")).getByText("Over-licensed")).toBeInTheDocument();
@@ -235,7 +236,7 @@ describe("LicensingSection", () => {
     await waitFor(() => expect(chart("Users").option.yAxis[0].data).toEqual(["Old (archived)"]));
     await goTo(2023);
     await waitFor(() => expect(chart("Users").option.yAxis[0].data).toEqual(["QA"]));
-    expect(chart("Users").option.series[0].data[0].label.formatter()).toBe("No data");
+    expect(chart("Users").option.series[2].data[0].label.formatter()).toBe("No data");
   });
 
   it("the Forecast year draws licensed only and the carried-forward banner offers Confirm", async () => {
@@ -288,8 +289,9 @@ describe("LicensingSection", () => {
     // the six years, Forecast included; a year without the pair has no cell
     const hist = echartState.byName(`${HISTORY}: Users: Dev`);
     expect(hist.option.xAxis.data).toEqual(["FY22", "FY23", "FY24", "FY25", "FY26", "FY27 (Forecast)"]);
-    expect(hist.option.series[0].data).toEqual([null, null, null, null, 10, null]);
-    expect(hist.option.series[1].data).toEqual([null, null, null, null, 12, null]);
+    expect(hist.option.series[0].data).toEqual([null, null, null, null, 12, null]);
+    expect(hist.option.series[1].data).toEqual([null, null, null, null, 0, null]);
+    expect(hist.option.series[2].data).toEqual([null, null, null, null, null, null]);
     // the other pairs dim
     expect(chart("Users").option.series[1].data[0].itemStyle.opacity).toBeLessThan(1);
     clickBar("Users", 1);
@@ -324,7 +326,7 @@ describe("LicensingSection", () => {
     await mockGet(response());
     render(<LicensingSection cardId="c1" />);
     await goTo(2027);
-    await waitFor(() => expect(chart("Users").option.series[0].data[0].itemStyle.opacity).toBeLessThan(0.35));
+    await waitFor(() => expect(chart("Users").option.series[2].data[0].itemStyle.opacity).toBeLessThan(0.35));
   });
 
   it("a click on another pair switches the history", async () => {
