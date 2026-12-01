@@ -117,6 +117,7 @@ La scheda **Portafoglio** (`/ppm?tab=portfolio`) è la bacheca principale di PML
 
 - **Barra dei KPI** — Il numero di iniziative, il loro budget totale (se i costi vi vengono mostrati) e quante sono In linea, A rischio e Fuori linea sul calendario. I valori seguono il portafoglio: la ricerca, il sottotipo scelto e la sezione **Filtri** li restringono alle iniziative che state guardando
 - La vista interna mostra **Pianificato** ed **Effettivo** sulla stessa scala trimestrale. Una sola data appare come indicatore. Le date esatte sono visibili secondo i permessi. Il portafoglio pubblico mostra il piano.
+- **Colonna Date** — Accanto a ogni iniziativa, una riga **Piano** con i suoi trimestri e una riga **Effettivo** con le date effettive di inizio e di fine, ciascuna preceduta da un punto del colore della propria barra di Gantt. La riga **Effettivo** compare solo quando l'iniziativa ha date effettive e vi sono mostrate. La colonna **PM** si trova a destra, prima di **Report**.
 
 ### Raggruppamento e filtri
 

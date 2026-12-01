@@ -117,6 +117,7 @@ O separador **Portfólio** (`/ppm?tab=portfolio`) é o painel principal do PML. 
 
 - **Barra de KPIs** — O número de iniciativas, o orçamento total delas (quando os custos lhe são mostrados) e quantas estão No caminho, Em risco e Fora do caminho no cronograma. Os valores acompanham o portfólio: a pesquisa, o subtipo escolhido e a secção **Filtros** restringem-nos às iniciativas que você está consultando
 - O portefólio interno mostra **Plano** e **Real** na mesma escala trimestral. Uma única data aparece como marcador. As datas exatas são visíveis de acordo com as permissões. O portefólio público mostra o plano.
+- **Coluna Datas** — Ao lado de cada iniciativa, uma linha **Plano** com os seus trimestres e uma linha **Real** com as datas reais de início e de fim, cada uma precedida por um ponto na cor da sua barra do Gantt. A linha **Real** aparece apenas quando a iniciativa tem datas reais e estas lhe são mostradas. A coluna **GP** fica à direita, antes de **Relatório**.
 
 ### Agrupamento e filtragem
 
