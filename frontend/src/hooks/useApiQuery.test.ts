@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
+import { createElement, Suspense, type ReactNode } from "react";
 import { api } from "@/api/client";
 import { useApiQuery } from "./useApiQuery";
 
@@ -19,6 +20,28 @@ function deferred<T>() {
 beforeEach(() => vi.mocked(api.get).mockReset());
 
 describe("useApiQuery", () => {
+  it("passes the originating request path to the latest selector during an uncommitted path render", async () => {
+    const response = deferred<{ id: string }>();
+    const blocked = deferred<void>();
+    const firstSelect = vi.fn((raw: { id: string }, path?: string) => ({ ...raw, path }));
+    const nextSelect = vi.fn((raw: { id: string }, path?: string) => ({ ...raw, path }));
+    vi.mocked(api.get).mockImplementation(() => response.promise as Promise<never>);
+    const { rerender } = renderHook(({ path, suspend }) => {
+      const query = useApiQuery(path, { select: suspend ? nextSelect : firstSelect });
+      if (suspend) throw blocked.promise;
+      return query;
+    }, {
+      initialProps: { path: "/a", suspend: false },
+      wrapper: ({ children }: { children: ReactNode }) => createElement(Suspense, { fallback: null }, children),
+    });
+    rerender({ path: "/b", suspend: true });
+    expect(api.get).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(api.get).mock.calls[0][1]?.signal?.aborted).toBe(false);
+    await act(async () => response.resolve({ id: "from-a" }));
+    expect(firstSelect).not.toHaveBeenCalled();
+    expect(nextSelect).toHaveBeenCalledExactlyOnceWith({ id: "from-a" }, "/a");
+    expect(api.get).toHaveBeenCalledTimes(1);
+  });
   it("fetches and exposes the payload", async () => {
     vi.mocked(api.get).mockResolvedValue({ items: [1, 2] });
 

@@ -220,7 +220,7 @@ export default function LicensingReport() {
   >(
     // Not before the catalogue can say what a metric or a type is.
     catalogueReady ? path : null,
-    { select: (report) => ({ report, path }) },
+    { select: (report, requestPath) => ({ report, path: requestPath }) },
   );
   const data = served?.report;
   // Retained data may still render, but cannot invalidate newly requested settings.
