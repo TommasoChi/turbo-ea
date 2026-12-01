@@ -1,6 +1,6 @@
 # Cost-year alignment and stacked licensing charts
 
-**Status:** Draft for independent review and user approval. The user selected used + available for licensing. Enabling Forecast in the report remains a proposal, not an approved change.
+**Status:** Independently reviewed; awaiting user approval. The user selected used + available for licensing. Enabling Forecast in the report remains a proposal, not an approved change.
 **Baseline:** `f80c642bf3a975f31fe3b39a8854ead6ec214463`, version 2.227.0. Main and the feature branch are aligned; no product changes have started.
 **Branch:** `codex/fix-cost-license-charts`, primary checkout only.
 
@@ -44,21 +44,23 @@ Apply the same rules to `PairBars` and `PairHistory`, including expanded report 
 Today the frontend excludes `current+1` from the picker and the API refuses it with `forecast_not_selectable`. The shared year window already includes it. If approved:
 
 - Offer the full shared window `current-4 … current+1`, including restored saved Forecast selections. FY27 is the Forecast when the server's current fiscal year is FY26; never hardcode calendar years.
-- Permit `current+1` in the existing report endpoint; reject years outside that window. Preserve missing-permission and hidden-card behavior.
+- Permit `current+1` in the existing report endpoint; reject years outside that window. Retain the existing HTTP 400 error codes: `forecast_not_selectable` above `current+1`, `fiscal_year_out_of_range` below `current-4`, and the existing validation precedence. Preserve missing-permission and hidden-card behavior.
 - Forecast reads only its own stored rows, including a confirmed empty row. It never carries counts or actuals forward from the current/past year. No rows are created merely to populate the report.
-- Set Forecast card-row `status` and `worst_pct` to null, consistent with the card endpoint and the existing nullable report-row contract. Preserve existing technical metric/type status fields and DTO shapes; no new nullable schema fields are required.
-- The report's Forecast chart/table/expanded rows display licensed planning counts and no actual, utilisation or compliance indicators. Do not turn a null card status into a visible compliant state. Hide the status tiles and status column/badges, and clear the status filter when entering Forecast so a previous status choice cannot hide planning rows. Retain applicable metric/type/card/scope/group filters and existing Platform aggregation.
+- Set Forecast card-row `status` and `worst_pct` to null, consistent with the card endpoint and the existing nullable report-row contract. Keep existing technical metric/type status fields and DTO shapes; no new nullable schema fields are required.
+- A fiscal-calendar change can make a year containing recorded actuals become Forecast. The report's read projection then returns `actual=null` and `pct=null`, deriving the existing technical metric/type states from the allocation with no actual; it preserves every response field. Never clear or rewrite those stored actuals. Reading the same year as current/past again returns its recorded actuals. This is a contract for the newly permitted report year, not a change to the existing card endpoint's payload.
+- The report's Forecast chart/table/expanded rows display licensed planning counts and no actual, utilisation or compliance indicators. Do not turn a null card status into a visible compliant state. Hide the status tiles and status column/badges, and clear the status filter when entering Forecast so a previous status choice cannot hide planning rows. Retain applicable metric/type/card/scope/group filters and existing Platform aggregation. If the restored/current sort targets a hidden actual, utilisation or status column, use Name ascending; retain any sort whose column is still visible.
+- Pair history opened from a Forecast row still shows all its years: current/past columns retain recorded usage and availability, while only the Forecast column shows planned allocation alone.
 - Current-year licensed-only carry-forward, past-year reads and the six-year window remain unchanged. Regenerate OpenAPI documentation for the changed route description/behavior.
 
 ## Verification and delivery
 
 - Observe regression failures before product fixes. Test real SVG geometry for the selected cost band, visual order, zero totals, first/last rows and RTL; preserve input immutability. Component tests cover warning text with and without a source year.
 - Test licensing stack lengths/total, overuse, zero allocation, absent actual, absent cells and Forecast in both builders, then card/report rendering and pair selection. Preserve keyboard access and unclipped tooltips.
-- If Forecast is approved, add API/service tests for success, 403, hidden cards, stored empty/missing future rows, no carry-forward, non-January fiscal starts and out-of-window years; retain existing current/past and Platform regressions.
+- If Forecast is approved, add API/service tests for success, 403, hidden cards, stored empty/missing future rows, no carry-forward, non-January fiscal starts and out-of-window years; retain existing current/past and Platform regressions. Test a calendar transition with stored actuals: Forecast output masks them without changing storage, and a subsequent current/past read still returns them. Test full history and saved/restored hidden-column sort fallback.
 - Use targeted tests one selection at a time, project agents and the repository's translation/documentation/browser workflow. No local mutation testing, whole local suites, owner-instance tests or VAPT. Mutation evidence comes from CI when a PR is requested.
 - Update the relevant English manual and UI keys; delegate the nine locale siblings. Capture the affected existing UI states on isolated stacks and check the manual/image contract. Follow the normal version/changelog and pre-PR review sequence when publishing is requested.
 - Protected cost/licensing rule wording will need factual updates to match the accepted design; draft them and obtain explicit approval per file before editing. This spec does not authorize edits to those rules.
 
 ## Agent's calls
 
-Keep current chart orientations, semantic tokens and pair hues. Use existing components and the verified axis workaround. Preserve numeric consumption labels and server status semantics. Treat unknown actual as unknown, clamp only available to zero on overuse, and clear only the inapplicable status filter on entry into Forecast. No PR, merge or deployment is authorized by writing this spec.
+Keep current chart orientations, semantic tokens and pair hues. Use existing components and the verified axis workaround. Preserve numeric consumption labels and server status semantics. Treat unknown actual as unknown, clamp only available to zero on overuse, clear the inapplicable status filter on entry into Forecast, and fall back to Name ascending only when a sort column is hidden. Forecast masking is a read-only projection of existing data; history remains complete. The user-facing decision still pending is whether to enable Forecast in the report. No PR, merge or deployment is authorized by writing this spec.
