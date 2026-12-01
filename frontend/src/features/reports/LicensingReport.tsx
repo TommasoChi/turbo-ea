@@ -214,18 +214,25 @@ export default function LicensingReport() {
     if (cardIdParam) p.set("card_id", cardIdParam);
     return `/reports/licensing?${p.toString()}`;
   }, [cardTypeKey, metric, knownMetric, licenseType, knownType, fiscalYearParam, effectiveGroupBy, cardIdParam]);
-  const { data, loading, error, refetch } = useApiQuery<LicenseReportResponse>(
+  const { data: served, loading, error, refetch } = useApiQuery<
+    LicenseReportResponse,
+    { report: LicenseReportResponse; path: string }
+  >(
     // Not before the catalogue can say what a metric or a type is.
     catalogueReady ? path : null,
+    { select: (report) => ({ report, path }) },
   );
+  const data = served?.report;
+  // Retained data may still render, but cannot invalidate newly requested settings.
+  const matchesRequest = served?.path === path;
   const { user } = useAuthContext();
   const canImport = usePermissions(user).can("licenses.edit");
   const [importOpen, setImportOpen] = useState(false);
   // ── the selects: what the catalogue offers, an archived entry only with data in the year ──
   const archivedSuffix = ` (${t("cards:licensing.archived")})`;
   const metricOptions = useMemo(
-    () => catalogue.filter((m) => !m.archived || data?.metrics_in_year.includes(m.key)),
-    [catalogue, data],
+    () => catalogue.filter((m) => !m.archived || data?.metrics_in_year.includes(m.key) || (!matchesRequest && m.key === metric)),
+    [catalogue, data, matchesRequest, metric],
   );
   const effectiveMetric = metricOptions.some((m) => m.key === metric) ? metric : "";
   const licenseTypeOptions = useMemo(
@@ -234,13 +241,13 @@ export default function LicensingReport() {
         .filter((m) => !effectiveMetric || m.key === effectiveMetric)
         .flatMap((m) =>
           m.types
-            .filter((x) => !x.archived || data?.types_in_year.includes(pairKey(m.key, x.key)))
+            .filter((x) => !x.archived || data?.types_in_year.includes(pairKey(m.key, x.key)) || (!matchesRequest && pairKey(m.key, x.key) === licenseType))
             .map((x) => ({
               value: pairKey(m.key, x.key),
               label: pairName(catalogue, m.key, x.key, locale, archivedSuffix),
             })),
         ),
-    [metricOptions, effectiveMetric, data, catalogue, locale, archivedSuffix],
+    [metricOptions, effectiveMetric, data, catalogue, locale, archivedSuffix, matchesRequest, licenseType],
   );
   const effectiveLicenseType = licenseTypeOptions.some((o) => o.value === licenseType)
     ? licenseType
@@ -252,9 +259,9 @@ export default function LicensingReport() {
   // data for, falls back to all (the server refuses an unknown one, so this cannot wait for data).
   useEffect(() => {
     if (!catalogueReady) return;
-    if (metric && (!knownMetric || (data && !effectiveMetric))) setMetric("");
-    if (licenseType && (!knownType || (data && !effectiveLicenseType))) setLicenseType("");
-  }, [catalogueReady, data, metric, knownMetric, effectiveMetric, licenseType, knownType, effectiveLicenseType]);
+    if (metric && (!knownMetric || (matchesRequest && !effectiveMetric))) setMetric("");
+    if (licenseType && (!knownType || (matchesRequest && !effectiveLicenseType))) setLicenseType("");
+  }, [catalogueReady, matchesRequest, metric, knownMetric, effectiveMetric, licenseType, knownType, effectiveLicenseType]);
 
   // Ids named by a drill exist only under the current selection.
   useEffect(() => {
@@ -415,7 +422,7 @@ export default function LicensingReport() {
     [groups, drilledRows],
   );
   useEffect(() => {
-    if (!data) return;
+    if (!matchesRequest) return;
     const sortable = new Set([
       "name",
       ...(!forecast && !aggregate ? ["status"] : []),
@@ -432,7 +439,7 @@ export default function LicensingReport() {
       setSortK("name");
       setSortD("asc");
     }
-  }, [data, forecast, aggregate, tablePairs, tableMetrics, sortK]);
+  }, [matchesRequest, forecast, aggregate, tablePairs, tableMetrics, sortK]);
   const yesNo = { yes: t("common:labels.yes"), no: t("common:labels.no") };
   const extraValue = (row: LicensingTableRow, key: string) => {
     const f = allFields.find((fd) => fd.key === key);

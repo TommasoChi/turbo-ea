@@ -190,6 +190,61 @@ describe("LicensingReport", () => {
       extra.handlers["/saved-reports/r1"] = () => Promise.resolve({ id: "r1", name: "Mine", config: { fiscalYearParam: year, ...config } });
     };
 
+    it.each([
+      { sortK: "lic:users:dev", metricKey: "users", typeKey: "dev", heading: "Users: Dev lic." },
+      { sortK: "tlic:cores", metricKey: "cores", typeKey: "xeon", heading: "Cores (archived) total lic." },
+    ])("keeps restored $sortK descending until its Forecast-only columns arrive", async ({ sortK, metricKey, typeKey, heading }) => {
+      let restoreSaved!: (value: unknown) => void;
+      let serveForecast!: (value: unknown) => void;
+      const savedResponse = new Promise((resolve) => { restoreSaved = resolve; });
+      const forecastResponse = new Promise((resolve) => { serveForecast = resolve; });
+      extra.handlers["/saved-reports/r1"] = () => savedResponse;
+      extra.handlers["/reports/licensing"] = (path) => path.includes("fiscal_year=2027")
+        ? forecastResponse
+        : Promise.resolve(report({ rows: [ROWS[0]] }));
+      renderReport("/?saved_report_id=r1");
+      await loaded();
+      expect(served()).toHaveAttribute("aria-valuetext", "FY26 - Current");
+      await act(async () => restoreSaved({ id: "r1", name: "Mine", config: { fiscalYearParam: 2027, view: "table", sortK, sortD: "desc" } }));
+      await waitFor(() => expect(reportPaths().at(-1)).toContain("fiscal_year=2027"));
+      expect(served()).toHaveAttribute("aria-valuetext", "FY26 - Current");
+      await act(async () => serveForecast(report({
+        fiscal_year: 2027,
+        rows: [ROW("A", null, [metric(metricKey, "compliant", [cell(typeKey, 4, null, null, "no_data")])]), ROW("B", null, [metric(metricKey, "compliant", [cell(typeKey, 20, null, null, "no_data")])])],
+        metrics_in_year: [metricKey], types_in_year: [`${metricKey}:${typeKey}`],
+      })));
+      await waitFor(() => expect(served()).toHaveAttribute("aria-valuetext", "FY27 - Forecast"));
+      expect(within(screen.getByRole("columnheader", { name: heading })).getByRole("button")).toHaveClass("Mui-active");
+      expect(tableNames()).toEqual(["Beta", "Alpha"]);
+    });
+
+    it.each([
+      { config: { metric: "cores" }, query: "metric=cores", metricKey: "cores", typeKey: "xeon", control: "Metric", label: "Cores (archived)" },
+      { config: { metric: "users", licenseType: "users:old" }, query: "license_type=users%3Aold", metricKey: "users", typeKey: "old", control: "License type", label: "Users: Old (archived)" },
+    ])("keeps restored archived $query while Forecast availability is pending", async ({ config, query, metricKey, typeKey, control, label }) => {
+      let restoreSaved!: (value: unknown) => void;
+      let serveForecast!: (value: unknown) => void;
+      const savedResponse = new Promise((resolve) => { restoreSaved = resolve; });
+      const forecastResponse = new Promise((resolve) => { serveForecast = resolve; });
+      extra.handlers["/saved-reports/r1"] = () => savedResponse;
+      extra.handlers["/reports/licensing"] = (path) => path.includes("fiscal_year=2027") ? forecastResponse : Promise.resolve(report());
+      renderReport("/?saved_report_id=r1");
+      await loaded();
+      await act(async () => restoreSaved({ id: "r1", name: "Mine", config: { fiscalYearParam: 2027, ...config } }));
+      await waitFor(() => expect(reportPaths().at(-1)).toContain("fiscal_year=2027"));
+      expect(reportPaths().at(-1)).toContain(query);
+      expect(screen.getByRole("combobox", { name: control })).toHaveTextContent(label);
+      expect(served()).toHaveAttribute("aria-valuetext", "FY26 - Current");
+      await act(async () => serveForecast(report({
+        fiscal_year: 2027,
+        rows: [ROW("A", null, [metric(metricKey, "compliant", [cell(typeKey, 10, null, null, "no_data")])])],
+        metrics_in_year: [metricKey], types_in_year: [`${metricKey}:${typeKey}`],
+      })));
+      await waitFor(() => expect(served()).toHaveAttribute("aria-valuetext", "FY27 - Forecast"));
+      expect(reportPaths().at(-1)).toContain(query);
+      expect(screen.getByRole("combobox", { name: control })).toHaveTextContent(label);
+    });
+
     it("restores Forecast and opens unfiltered full history with past actuals", async () => {
       saveYear(2027);
       extra.handlers["/reports/licensing"] = (path) => Promise.resolve(path.includes("fiscal_year=2027") ? forecastReport() : report());
