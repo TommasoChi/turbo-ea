@@ -1,4 +1,4 @@
-# Cost-year alignment and stacked licensing charts
+# Cost-year alignment, stacked licensing charts and nightly recovery
 
 **Status:** Independently reviewed; awaiting user approval. The user selected used + available for licensing. Enabling Forecast in the report remains a proposal, not an approved change.
 **Baseline:** `f80c642bf3a975f31fe3b39a8854ead6ec214463`, version 2.227.0. Main and the feature branch are aligned; no product changes have started.
@@ -6,7 +6,7 @@
 
 ## Intent and scope
 
-Correct the selected-year presentation in the Costs section of Application and IT Component cards. Replace overlapping licensing series with an additive used/available representation shared by card sections and the Licensing report. Propose making the report's Forecast year selectable, matching the card's planning window.
+Correct the selected-year presentation in the Costs section of Application and IT Component cards. Replace overlapping licensing series with an additive used/available representation shared by card sections and the Licensing report. Propose making the report's Forecast year selectable, matching the card's planning window. At the user's request, also repair the interrupted backend mutation generation shown by the linked nightly job.
 
 Existing cost/license amounts, catalogues, permissions, card visibility and stored fiscal-year rows remain authoritative. There are no database migrations, schema changes, data repairs or automatic confirmations. Initiative/Build Cost ERP behavior is outside this change.
 
@@ -52,11 +52,24 @@ Today the frontend excludes `current+1` from the picker and the API refuses it w
 - Pair history opened from a Forecast row still shows all its years: current/past columns retain recorded usage and availability, while only the Forecast column shows planned allocation alone.
 - Current-year licensed-only carry-forward, past-year reads and the six-year window remain unchanged. Regenerate OpenAPI documentation for the changed route description/behavior.
 
+## 4. Backend mutation nightly recovery
+
+**Requested evidence:** [run 46600664497, backend shard 3/6](https://github.com/TommasoChi/turbo-ea/actions/runs/46600664497/job/142480778195). Its actual checkout was `db8f7fe68860af2e369dec44d088ec733119b7b8`; the current baseline is newer, but the relevant generation and resource-limit paths remain unchanged.
+
+The first half failed with `MemoryError` in mutmut's `create_mutants`. The workflow applies `ulimit -v 3145728` before starting the wrapper, so the 3 GiB virtual-memory cap also constrains generation. The second half reached test collection but could not import `AnalysisStatus` from the generated `app.api.v1.turbolens`. Inspection of the saved `nightly-state-backend-3` artifact (ID `15464037924`) confirms that `./app/api/v1/turbolens.py` is **zero bytes**. The original source defines the enums. This is a generation/recovery failure; changing the test's import would hide the broken generated module.
+
+The repair must allow the next half/run to regenerate incomplete output instead of accepting it as a valid cached module. Invalidate empty generated modules whose original source is nonempty, together with the generation metadata that would otherwise make mutmut skip them. Perform this check before generation and after a generation error, preserving other modules' valid measured verdicts and the resumable checkpoint behavior. Confirm the pinned mutmut version's cache layout before choosing which sidecars to invalidate.
+
+For backend runs, move the existing 3 GiB virtual-memory cap from the workflow shell to pytest process initialization through the existing mutation plugin. Apply it when `MUTANT_UNDER_TEST` is **present**, including its empty value for clean/stats passes. Leave ordinary pytest runs and the generation/orchestration process uncapped by this test-worker limit, retain any stricter inherited limit, and preserve the plugin's source-scan deselection. The backend workflow must no longer impose this cap on generation. Keep the MCP workflow's existing protection unchanged; this failure does not justify expanding the repair to its harness. Do not raise timeouts or exclude the affected module/tests.
+
+An incomplete generation must fail visibly, be named in the harness diagnostics, and leave recoverable state. Neither a generation failure nor an unmutated test-collection failure may be presented as a killed mutant or a passing shard. Keep shard counts, budgets, mutation scope, score floors and required checks intact. No product/API changes or database changes are part of this nightly repair.
+
 ## Verification and delivery
 
 - Observe regression failures before product fixes. Test real SVG geometry for the selected cost band, visual order, zero totals, first/last rows and RTL; preserve input immutability. Component tests cover warning text with and without a source year.
 - Test licensing stack lengths/total, overuse, zero allocation, absent actual, absent cells and Forecast in both builders, then card/report rendering and pair selection. Preserve keyboard access and unclipped tooltips.
 - If Forecast is approved, add API/service tests for success, 403, hidden cards, stored empty/missing future rows, no carry-forward, non-January fiscal starts and out-of-window years; retain existing current/past and Platform regressions. Test a calendar transition with stored actuals: Forecast output masks them without changing storage, and a subsequent current/past read still returns them. Test full history and saved/restored hidden-column sort fallback.
+- For the nightly repair, reproduce interrupted generation using temporary files and mocked process results: an empty generated module must be regenerated on resume, valid cached verdicts must survive, and failures must remain nonzero and appear in harness diagnostics. Test that generation and test-worker resource limits have their intended separate scope. Run only the affected mutation-script/workflow guard tests locally; use GitHub Actions for the actual mutation run.
 - Use targeted tests one selection at a time, project agents and the repository's translation/documentation/browser workflow. No local mutation testing, whole local suites, owner-instance tests or VAPT. Mutation evidence comes from CI when a PR is requested.
 - Update the relevant English manual and UI keys; delegate the nine locale siblings. Capture the affected existing UI states on isolated stacks and check the manual/image contract. Follow the normal version/changelog and pre-PR review sequence when publishing is requested.
 - Protected cost/licensing rule wording will need factual updates to match the accepted design; draft them and obtain explicit approval per file before editing. This spec does not authorize edits to those rules.
