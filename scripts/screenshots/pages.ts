@@ -1280,6 +1280,18 @@ export const DOC_PAGES: PageDef[] = [
     },
   },
 
+  // ── Card costs ────────────────────────────────────────────────────────
+  {
+    id: "110_card_costs",
+    route: "/cards/{{cardId:sampleApp}}",
+    waitFor: "#card-section-costs",
+    actions: [
+      { type: "scroll", target: "#card-section-costs", align: "start" },
+      { type: "wait", ms: 800 },
+    ],
+    filenames: { en: "110_card_costs" },
+  },
+
   // ── Data Modeller ─────────────────────────────────────────────────────
   {
     id: "105_bo_relationship",
