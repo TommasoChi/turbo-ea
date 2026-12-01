@@ -325,13 +325,9 @@ const TREE_SUBTYPE_CHIP_SX = {
   "& .MuiChip-label": { px: 0.75, fontSize: "0.68rem" },
 };
 
-/** No extra styling (the mobile card's quarter span). */
-const NO_SX = {};
-
 /** No extra print params (the portal board, which has no Filters section). */
 const NO_PRINT_PARAMS: PrintParam[] = [];
 
-// Initiative | Plan/Actual dates | Gantt | On Time, On Cost, On Scope | CapEx | OpEx | PM | Report
 const gridCols =
   "minmax(180px,1.2fr) 240px 1fr 32px 32px 32px 120px 120px 120px 64px";
 const GRID_MIN_WIDTH = 1250;
@@ -647,12 +643,12 @@ export default function PpmPortfolioView({
     return key ? t(key, { count: f.descendantCount }) : undefined;
   };
   /** The quarter span, italic and explained when the dates are derived. */
-  const renderPlan = (f: RowFigures, plan: string, sx: Record<string, unknown>) => {
+  const renderPlan = (f: RowFigures, plan: string) => {
     const text = (
       <Typography
         variant="caption"
         color="text.secondary"
-        sx={f.derivedDates ? { ...sx, ...DERIVED_TEXT_SX } : sx}
+        sx={f.derivedDates ? DERIVED_TEXT_SX : undefined}
         noWrap
       >
         {plan}
@@ -694,14 +690,13 @@ export default function PpmPortfolioView({
     return label ? <Typography variant="caption" color="text.secondary">{label}</Typography> : null;
   };
 
-  /** The desktop Dates cell: a Plan line and, when shown, an Actual line, each led by its bar's colour. */
   const renderDatesCell = (item: PpmPortfolioItem, f: RowFigures) => {
     const plan =
       f.startDate || f.endDate
         ? `${fmtQuarter(f.startDate)} \u2013 ${fmtQuarter(f.endDate)}`
         : "\u2014";
     const actual = actualRange(item);
-    const line = (kind: string, color: string, label: string, value: ReactNode) => (
+    const line = (kind: "plan" | "actual", color: string, label: string, value: ReactNode) => (
       <Box
         {...{ [`data-${kind}-line`]: "" }}
         sx={{ display: "flex", alignItems: "center", gap: 0.75, minWidth: 0, whiteSpace: "nowrap" }}
@@ -719,7 +714,7 @@ export default function PpmPortfolioView({
           "plan",
           barModel(item, timeline)?.color ?? COST_BAR_COLOR,
           t("planTrack"),
-          renderPlan(f, plan, NO_SX),
+          renderPlan(f, plan),
         )}
         {actual &&
           line(
@@ -980,7 +975,7 @@ export default function PpmPortfolioView({
           <Typography variant="caption" color="text.secondary" noWrap>
             {pm?.display_name || "\u2014"}
           </Typography>
-          <Box>{renderPlan(f, plan, NO_SX)}{renderActualText(item)}</Box>
+          <Box>{renderPlan(f, plan)}{renderActualText(item)}</Box>
         </Box>
 
         {showActualDates && (f.startDate || f.endDate || actualText(item)) && (
@@ -1197,7 +1192,7 @@ export default function PpmPortfolioView({
           <Typography variant="caption" fontWeight={600} color="text.secondary">
             {groupLabel}
           </Typography>
-          <Box>{renderPlan(f, plan, NO_SX)}{renderActualText(anchor)}</Box>
+          <Box>{renderPlan(f, plan)}{renderActualText(anchor)}</Box>
         </Box>
         {showActualDates && (f.startDate || f.endDate || actualText(anchor)) && (
           <Box sx={{ position: "relative", height: 32, mt: 1 }}>
