@@ -48811,7 +48811,7 @@
     },
     "/api/v1/reports/licensing": {
       "get": {
-        "description": "One row per card across the license metrics for ``fiscal_year`` (default the current\none; the Forecast year is not selectable). ``metric`` / ``license_type`` (a ``metric:type``\npair) narrow the selection; a picked Platform ``card_id`` aggregates its linked cards (see\n``services/license_report``).",
+        "description": "One row per card across the license metrics for ``fiscal_year`` (default the current\none; the next Forecast year shows licensed counts only). ``metric`` / ``license_type``\n(a ``metric:type`` pair) narrow the selection; a picked Platform ``card_id`` aggregates its\nlinked cards (see ``services/license_report``).",
         "operationId": "licensing_report_api_v1_reports_licensing_get",
         "parameters": [
           {

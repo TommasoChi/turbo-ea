@@ -1784,15 +1784,15 @@ async def licensing_report(
     card_id: str | None = Query(None),
 ):
     """One row per card across the license metrics for ``fiscal_year`` (default the current
-    one; the Forecast year is not selectable). ``metric`` / ``license_type`` (a ``metric:type``
-    pair) narrow the selection; a picked Platform ``card_id`` aggregates its linked cards (see
-    ``services/license_report``).
+    one; the next Forecast year shows licensed counts only). ``metric`` / ``license_type``
+    (a ``metric:type`` pair) narrow the selection; a picked Platform ``card_id`` aggregates its
+    linked cards (see ``services/license_report``).
     """
     await PermissionService.require_permission(db, user, "licenses.view")
     fy_start = await get_fiscal_year_start(db)
     cur = current_fiscal_year(fy_start)
     fy = cur if fiscal_year is None else fiscal_year
-    if fy > cur:
+    if fy > cur + 1:
         raise HTTPException(400, "forecast_not_selectable")
     if fy < cur - WINDOW_PAST:
         raise HTTPException(400, "fiscal_year_out_of_range")

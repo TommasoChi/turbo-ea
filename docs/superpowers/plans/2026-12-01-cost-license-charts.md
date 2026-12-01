@@ -56,12 +56,12 @@ All backend selections below run from the repo root via `./scripts/test.sh --ser
 
 **Interfaces:** Retain `pairBarsOption(groups: PairGroup[], o: PairBarsOptions): EChartsCoreOption`, `pairHistoryOption(rows: PairHistoryRow[], o: PairHistoryOptions): EChartsCoreOption`, `pairHistoryRows(years: YearLicenses[], metric: string, key: string): PairHistoryRow[]` and `buildPairGroups(metrics, o): PairGroup[]`. Add translated `availableLabel` to both option objects and provide it at every caller; keep existing optional formatted-value overrides working. `PairHistoryRow` remains `{year, licensed: number|null, actual: number|null, forecast: boolean}`.
 
-- [ ] Add table-driven builder assertions: `(100,80) → (80,20)`, `(100,100) → (100,0)`, `(100,120) → (120,0)`, `(0,3) → (3,0)`, `(100,0) → (0,100)`. The segments share one stack and sum to `max(licensed,actual)`.
-- [ ] Assert null actual renders allocation as unknown rather than full availability; an absent historical cell remains absent, a stored zero remains present, and a Forecast cell ignores any supplied actual. Assert tooltip/end-label/legend terms and escaped catalogue labels remain coherent.
-- [ ] Add wrapper interaction assertions: clicking either segment and keyboard pair buttons call `onPick` with the same pair key. Keep history orientation, pair hues, independent metric scales, RTL and unconfined tooltips.
-- [ ] Run only `src/components/licensing/pairBarsOption.test.ts src/components/licensing/pairHistoryOption.test.ts src/components/licensing/PairBars.test.tsx src/components/licensing/PairHistory.test.tsx src/components/licensing/licensePairs.test.ts`; confirm meaningful failures before changing builders.
-- [ ] Replace overlay series with the two additive segments and neutral planned/unknown allocation where appropriate; update wrappers with translated labels and remove assumptions that tooltip series indices always mean a licensed/actual overlay.
-- [ ] Rerun that selection; root checks/commits. No additional cost-chart mode is required: runtime consumers of `PairBars` are only the Licensing section and Licensing report rows.
+- [x] Add table-driven builder assertions: `(100,80) → (80,20)`, `(100,100) → (100,0)`, `(100,120) → (120,0)`, `(0,3) → (3,0)`, `(100,0) → (0,100)`. The segments share one stack and sum to `max(licensed,actual)`.
+- [x] Assert null actual renders allocation as unknown rather than full availability; an absent historical cell remains absent, a stored zero remains present, and a Forecast cell ignores any supplied actual. Assert tooltip/end-label/legend terms and escaped catalogue labels remain coherent.
+- [x] Add wrapper interaction assertions: clicking either segment and keyboard pair buttons call `onPick` with the same pair key. Keep history orientation, pair hues, independent metric scales, RTL and unconfined tooltips.
+- [x] Run only `src/components/licensing/pairBarsOption.test.ts src/components/licensing/pairHistoryOption.test.ts src/components/licensing/PairBars.test.tsx src/components/licensing/PairHistory.test.tsx src/components/licensing/licensePairs.test.ts`; confirm meaningful failures before changing builders.
+- [x] Replace overlay series with the two additive segments and neutral planned/unknown allocation where appropriate; update wrappers with translated labels and remove assumptions that tooltip series indices always mean a licensed/actual overlay.
+- [x] Rerun that selection; root checks/commits. No additional cost-chart mode is required: runtime consumers of `PairBars` are only the Licensing section and Licensing report rows.
 
 ### Task 3: Permit read-only Forecast reporting — backend-dev
 
