@@ -71,7 +71,7 @@ describe("PairBars", () => {
     expect(echartState.props).toHaveLength(2);
     expect(
       echartState.byName("Licensed and actual counts per license type: Users").option.series,
-    ).toHaveLength(3);
+    ).toHaveLength(4);
   });
 
   it("reports the same pair under either positive stacked segment and its keyboard button", async () => {

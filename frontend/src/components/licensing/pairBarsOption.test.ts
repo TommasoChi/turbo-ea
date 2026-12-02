@@ -105,7 +105,7 @@ describe("pairBarsOption", () => {
       ],
     };
     const o = build([group]);
-    expect(o.series[1].data[0].label.formatter()).toBe("€30.11 / €100.13");
+    expect(o.series[3].data[0].label.formatter()).toBe("€30.11 / €100.13");
     expect(o.tooltip.formatter({ seriesIndex: 0, dataIndex: 0 })).toContain("€100.13");
     expect(o.tooltip.formatter({ seriesIndex: 0, dataIndex: 0 })).toContain("€30.11");
   });
@@ -122,7 +122,8 @@ describe("pairBarsOption", () => {
       const o = build([
         { ...users, pairs: [bar({ key: "users:prod", label: "Prod", licensed, actual })] },
       ]);
-      const [used, free, allocation] = o.series;
+      const [used, free, allocation, text] = o.series;
+      expect(text.stack).toBe(used.stack);
       expect([used.name, free.name, allocation.name]).toEqual(["Actual", "Available", "Licensed"]);
       expect(used.stack).toBe(free.stack);
       expect(used.stack).toBeTruthy();
@@ -152,13 +153,13 @@ describe("pairBarsOption", () => {
 
   it("gives each metric independent axes and maps every segment tooltip to its pair", () => {
     const o = build([users, installs]);
-    expect(o.series).toHaveLength(6);
+    expect(o.series).toHaveLength(8);
     expect(o.grid).toHaveLength(2);
-    expect(o.series.map((s: any) => s.xAxisIndex)).toEqual([0, 0, 0, 1, 1, 1]);
-    expect(o.series.map((s: any) => s.yAxisIndex)).toEqual([0, 0, 0, 1, 1, 1]);
-    expect(o.series[0].stack).not.toBe(o.series[3].stack);
+    expect(o.series.map((s: any) => s.xAxisIndex)).toEqual([0, 0, 0, 0, 1, 1, 1, 1]);
+    expect(o.series.map((s: any) => s.yAxisIndex)).toEqual([0, 0, 0, 0, 1, 1, 1, 1]);
+    expect(o.series[0].stack).not.toBe(o.series[4].stack);
     expect(o.grid[1].top).toBeGreaterThan(o.grid[0].top + o.grid[0].height);
-    for (const seriesIndex of [3, 4, 5]) {
+    for (const seriesIndex of [4, 5, 6]) {
       expect(o.tooltip.formatter({ seriesIndex, dataIndex: 0 })).toContain("Installations: Prod");
       expect(o.tooltip.formatter({ seriesIndex, dataIndex: 0 })).toContain("Available: 10");
     }
@@ -174,13 +175,13 @@ describe("pairBarsOption", () => {
     const none = build([users]);
     expect(opacity(none, 1).slice(0, 4)).toEqual([0.35, 0.35, 0.35, 0.35]);
     expect(opacity(none, 0)[0]).toBe(1);
-    expect(none.series[2].data[1].itemStyle).toEqual({ color: "gray", opacity: 0.35 });
+    expect(none.series[2].data[1].itemStyle).toMatchObject({ color: "gray", opacity: 0.35 });
     const sel = build([users], { selectedKey: "users:prod" });
     expect(opacity(sel, 0)[0]).toBe(1);
     expect(opacity(sel, 0)[2]).toBe(0.35);
     expect(opacity(sel, 1)[0]).toBe(0.35);
     expect(opacity(sel, 1)[1]).toBeLessThan(0.35);
-    expect(sel.series[2].data[1].itemStyle).toEqual({ color: "gray", opacity: 0.12 });
+    expect(sel.series[2].data[1].itemStyle).toMatchObject({ color: "gray", opacity: 0.12 });
   });
 
   it("fades an unconfirmed year, and the dimming of a pair still wins", () => {
@@ -188,34 +189,77 @@ describe("pairBarsOption", () => {
     const unconfirmed = build([users], { confirmed: false });
     expect(opacity(unconfirmed, 1)[0]).toBeLessThan(0.35);
     expect(opacity(unconfirmed, 0)[0]).toBeLessThan(1);
-    expect(unconfirmed.series[0].data[0].itemStyle).toEqual({ color: "hue-a", opacity: 0.55 });
-    expect(unconfirmed.series[1].data[0].itemStyle).toEqual({ color: "hue-a", opacity: 0.2 });
-    expect(unconfirmed.series[2].data[1].itemStyle).toEqual({ color: "gray", opacity: 0.2 });
+    expect(unconfirmed.series[0].data[0].itemStyle).toMatchObject({ color: "hue-a", opacity: 0.55 });
+    expect(unconfirmed.series[1].data[0].itemStyle).toMatchObject({ color: "hue-a", opacity: 0.2 });
+    expect(unconfirmed.series[2].data[1].itemStyle).toMatchObject({ color: "gray", opacity: 0.2 });
     const both = build([users], { confirmed: false, selectedKey: "users:prod" });
     expect(opacity(both, 0)[1]).toBeLessThanOrEqual(opacity(both, 0)[0]);
     expect(opacity(both, 1)[1]).toBeLessThanOrEqual(opacity(unconfirmed, 1)[1]);
-    expect(both.series[0].data[2].itemStyle).toEqual({ color: "hue-c", opacity: 0.35 });
-    expect(both.series[1].data[2].itemStyle).toEqual({ color: "hue-c", opacity: 0.12 });
-    expect(both.series[2].data[1].itemStyle).toEqual({ color: "gray", opacity: 0.12 });
+    expect(both.series[0].data[2].itemStyle).toMatchObject({ color: "hue-c", opacity: 0.35 });
+    expect(both.series[1].data[2].itemStyle).toMatchObject({ color: "hue-c", opacity: 0.12 });
+    expect(both.series[2].data[1].itemStyle).toMatchObject({ color: "gray", opacity: 0.12 });
   });
 
-  it("prints the consumption, its percentage and the status colour at the end of the longer bar", () => {
+  it("prints one neutral label per pair, only on the transparent last series", () => {
     const o = build([users]);
-    const label = (s: number, i: number) => {
-      const l = o.series[s].data[i].label;
-      return l?.show ? { text: l.formatter(), color: l.color } : null;
+    const shown = (s: number) =>
+      o.series[s].data.filter((d: any) => d.label?.show).length;
+    expect([shown(0), shown(1), shown(2)]).toEqual([0, 0, 0]);
+    const text = o.series[3];
+    expect(text.name).toBe("");
+    expect(text.silent).toBe(true);
+    expect(text.tooltip).toEqual({ show: false });
+    expect(text.itemStyle).toEqual({ color: "transparent" });
+    expect(text.data.map((d: any) => d.value)).toEqual([0, 0, 0, 0, 0]);
+    expect(text.data.map((d: any) => d.label.formatter())).toEqual([
+      "80 / 100 (80 %)",
+      "— / 10",
+      "9 / 5 (180 %)",
+      "No data",
+      "3 / 0 (no license)",
+    ]);
+    for (const d of text.data) {
+      expect(d.label).toMatchObject({ show: true, position: "right", color: "gray", fontSize: 11 });
+      expect(d.itemStyle).toBeUndefined();
+    }
+  });
+
+  it("keeps the label at full strength whatever the fade", () => {
+    for (const over of [{ selectedKey: "users:qa" }, { confirmed: false }]) {
+      const text = build([users], over).series[3];
+      expect(text.itemStyle).toEqual({ color: "transparent" });
+      expect(text.data.every((d: any) => d.itemStyle === undefined && d.label.color === "gray")).toBe(true);
+    }
+  });
+
+  it("rounds only the outer ends of each row's non-zero segments", () => {
+    const rows = [
+      bar({ key: "a", label: "A", licensed: 100, actual: 80 }), // used + available
+      bar({ key: "b", label: "B", licensed: 5, actual: 9 }), // full, no available
+      bar({ key: "c", label: "C", licensed: 10 }), // allocation only
+      bar({ key: "d", label: "D" }), // zero row
+      bar({ key: "e", label: "E", licensed: 100, actual: 0 }), // available only
+    ];
+    const radii = (over = {}) => {
+      const o = build([{ ...users, pairs: rows }], over);
+      return rows.map((_, i) =>
+        [0, 1, 2].map((s) => o.series[s].data[i].itemStyle.borderRadius ?? null),
+      );
     };
-    expect(label(0, 0)).toBeNull();
-    expect(label(1, 0)).toEqual({ text: "80 / 100 (80 %)", color: "green-status" });
-    expect(label(0, 2)).toEqual({ text: "9 / 5 (180 %)", color: "red-status" }); // actual past licensed
-    expect(label(2, 1)).toEqual({ text: "— / 10", color: "grey-status" }); // licensed, no actual yet
-    expect(label(2, 3)?.text).toBe("No data");
-    expect(label(0, 4)?.text).toBe("3 / 0 (no license)");
+    expect(radii()).toEqual([
+      [[4, 0, 0, 4], [0, 4, 4, 0], null],
+      [[4, 4, 4, 4], null, null],
+      [null, null, [4, 4, 4, 4]],
+      [null, null, null],
+      [null, [4, 4, 4, 4], null],
+    ]);
+    expect(radii({ isRtl: true })[0]).toEqual([[0, 4, 4, 0], [4, 0, 0, 4], null]);
+    expect(radii({ forecast: true })[0]).toEqual([null, null, [4, 4, 4, 4]]);
   });
 
   it("the Forecast year prints the licensed count alone, in the neutral colour", () => {
     const o = build([users], { forecast: true });
-    const l = o.series[2].data[1].label;
+    const l = o.series[3].data[1].label;
     expect(l.formatter()).toBe("10");
     expect(l.color).toBe("gray");
     expect(pairConsumption(users.pairs[0], opts({ forecast: true }))).toBe("100");
@@ -224,7 +268,7 @@ describe("pairBarsOption", () => {
   it("mirrors in RTL and appends the tooltip to the body", () => {
     const o = build([users], { isRtl: true });
     expect(o.xAxis[0].inverse).toBe(true);
-    expect(o.series[1].data[0].label.position).toBe("left");
+    expect(o.series[3].data[0].label.position).toBe("left");
     expect(o.tooltip.appendTo).toBe("body");
   });
 

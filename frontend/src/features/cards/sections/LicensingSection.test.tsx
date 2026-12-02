@@ -236,7 +236,7 @@ describe("LicensingSection", () => {
     await waitFor(() => expect(chart("Users").option.yAxis[0].data).toEqual(["Old (archived)"]));
     await goTo(2023);
     await waitFor(() => expect(chart("Users").option.yAxis[0].data).toEqual(["QA"]));
-    expect(chart("Users").option.series[2].data[0].label.formatter()).toBe("No data");
+    expect(chart("Users").option.series[3].data[0].label.formatter()).toBe("No data");
   });
 
   it("the Forecast year draws licensed only and the carried-forward banner offers Confirm", async () => {
