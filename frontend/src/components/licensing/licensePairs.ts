@@ -95,7 +95,6 @@ export function buildPairGroups(
         actual: o.forecast ? null : r.actual,
         color: o.colorOf(m.metric, r.key),
         status: o.forecast ? o.t("licensing.licensedOnly") : o.t(`licensing.status.${r.status}`),
-        statusColor: statusColor(r.status),
         pct: hasPct ? formatPct(r.pct, r.no_licence, o.t) : "",
       };
     }),

@@ -24,7 +24,6 @@ const groups: PairGroup[] = [
         actual: 80,
         color: "hue-a",
         status: "Compliant",
-        statusColor: "green-status",
         pct: "80 %",
       },
       {
@@ -34,7 +33,6 @@ const groups: PairGroup[] = [
         actual: 12,
         color: "hue-b",
         status: "Over",
-        statusColor: "red-status",
         pct: "120 %",
       },
     ],
@@ -52,7 +50,6 @@ const groups: PairGroup[] = [
         actual: null,
         color: "hue-a",
         status: "licensed only",
-        statusColor: "grey-status",
         pct: "",
       },
     ],

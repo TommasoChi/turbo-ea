@@ -9,7 +9,7 @@ import {
   GRID_TRAILING_INSET,
   LABEL_CHAR_WIDTH,
   tooltip,
-  VALUE_LABEL_FONT_SIZE,
+  valueLabel,
 } from "@/components/charts/chrome";
 import type { EChartsChrome } from "@/components/charts/echartsTheme";
 
@@ -21,8 +21,6 @@ export interface PairBar {
   color: string;
   /** The status as the user reads it (already translated). */
   status: string;
-  /** The status's colour, for the chips; the bar text stays neutral. */
-  statusColor: string;
   /** The utilisation as the user reads it (`80 %`, "no license"), empty when there is none to show. */
   pct: string;
   /** Optional exact, consumer-formatted value shown after the bars. */
@@ -82,13 +80,7 @@ export function pairBarsOption(groups: PairGroup[], o: PairBarsOptions): ECharts
   const ctx: ChartChromeContext = { theme: o.chrome, isRtl: o.isRtl };
   const end = o.isRtl ? "left" : "right";
   const consumption = (p: PairBar) => pairConsumption(p, o);
-  const label = (p: PairBar) => ({
-    show: true,
-    position: end,
-    color: o.chrome.textSecondary,
-    fontSize: VALUE_LABEL_FONT_SIZE,
-    formatter: () => consumption(p),
-  });
+  const label = (p: PairBar) => valueLabel(ctx, end, { formatter: () => consumption(p) });
 
   const grids: Record<string, unknown>[] = [];
   const series: Record<string, unknown>[] = [];
@@ -133,38 +125,37 @@ export function pairBarsOption(groups: PairGroup[], o: PairBarsOptions): ECharts
       known(p) ? Math.max(p.licensed - p.actual!, 0) : null,
       known(p) ? null : p.licensed,
     ]);
-    // Only the outer ends of a row's non-zero segments are round.
-    const style = (s: number, index: number, base: Record<string, unknown>) => {
-      const present = values[index].map((v) => (v ?? 0) > 0);
+    const style = (row: (number | null)[], s: number, itemStyle: Record<string, unknown>) => {
+      const present = row.map((v) => (v ?? 0) > 0);
       return present[s]
         ? {
-            ...base,
+            ...itemStyle,
             borderRadius: barRadius(s === present.indexOf(true), s === present.lastIndexOf(true), o.isRtl),
           }
-        : base;
+        : itemStyle;
     };
     series.push({
       ...common,
       name: o.actualLabel,
-      data: g.pairs.map((_p, index) => ({
-        value: values[index][0],
-        itemStyle: style(0, index, pairStyles[index].used),
+      data: values.map((row, index) => ({
+        value: row[0],
+        itemStyle: style(row, 0, pairStyles[index].used),
       })),
     });
     series.push({
       ...common,
       name: o.availableLabel,
-      data: g.pairs.map((_p, index) => ({
-        value: values[index][1],
-        itemStyle: style(1, index, pairStyles[index].available),
+      data: values.map((row, index) => ({
+        value: row[1],
+        itemStyle: style(row, 1, pairStyles[index].available),
       })),
     });
     series.push({
       ...common,
       name: o.licensedLabel,
-      data: g.pairs.map((_p, index) => ({
-        value: values[index][2],
-        itemStyle: style(2, index, pairStyles[index].allocation),
+      data: values.map((row, index) => ({
+        value: row[2],
+        itemStyle: style(row, 2, pairStyles[index].allocation),
       })),
     });
     // Zero-width and transparent: it carries the text, which a coloured segment would fade.
