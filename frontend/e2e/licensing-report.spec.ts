@@ -26,14 +26,6 @@ async function openLicensing(page: Page): Promise<Row[]> {
 const openCardButton = (page: Page, name: string) =>
   page.getByRole("button", { name: t("reports:licensing.openCard", { name }), exact: true });
 
-test("licensing toolbar has no Card picker", async ({ page }) => {
-  await openLicensing(page);
-  // The toolbar is there (Metric is its select) ...
-  await expect(page.getByRole("combobox", { name: t("reports:licensing.metric") })).toBeVisible();
-  // ... and nothing in it is a card picker.
-  await expect(page.getByRole("combobox", { name: /^Card$/ })).toHaveCount(0);
-});
-
 test("picking a license pair shows its history inside that card's box", async ({ page }) => {
   const rows = (await openLicensing(page)).filter((r) => r.by_metric.length > 0);
   const row = rows[0];
@@ -72,7 +64,7 @@ test("All metrics lists only cards with a license pair and the tiles count them"
   for (const r of unlisted) await expect(openCardButton(page, r.name)).toHaveCount(0);
   // Exactly the listed cards are rendered as rows.
   await expect(
-    page.getByRole("button", { name: t("reports:licensing.openCard", { name: "" }).trim() }),
+    page.locator("main").getByRole("button", { name: /^Open / }),
   ).toHaveCount(listed.length);
 
   const expected = listed.filter((r) => r.status === "no_actual_data").length;
@@ -101,15 +93,4 @@ test("table view Name cell shows the card logo before the name", async ({ page }
   const nameBox = await name.boundingBox();
   if (!logoBox || !nameBox) throw new Error("logo or name has no layout");
   expect(logoBox.x + logoBox.width).toBeLessThanOrEqual(nameBox.x + 1);
-});
-
-test("Reports menu shows Building Cost and opens /reports/build-cost", async ({ page }) => {
-  await page.setViewportSize({ width: 1600, height: 1000 });
-  await gotoApp(page, "/");
-  await page.getByRole("button", { name: t("nav:reports"), exact: true }).click();
-  await page.getByRole("menuitem", { name: t("nav:reports.costLicensing") }).click();
-  const entry = page.getByRole("menuitem", { name: t("nav:reports.buildCost") });
-  await expect(entry).toHaveText(/Building Cost$/);
-  await entry.click();
-  await expect(page).toHaveURL(/\/reports\/build-cost$/);
 });

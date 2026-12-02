@@ -641,7 +641,6 @@
   "licensing.metricTotalLic": "{{label}} 已授权总计",
   "licensing.metricTotalAct": "{{label}} 实际总计",
   "licensing.openCard": "打开 {{name}}",
-  "licensing.emptyRow": "请从卡片添加许可，或导入行。",
   "licensing.noRowsForStatus": "没有卡片处于此状态。",
   "licensing.status": "状态",
   "saved.typeLicensing": "许可",

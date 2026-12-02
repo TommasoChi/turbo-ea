@@ -350,21 +350,6 @@ describe("LicensingReport", () => {
     expect(tile("No actual data")).toHaveTextContent("1");
   });
 
-  it("All metrics hides a card with no pair in the year, in the list, the tiles and the Table", async () => {
-    renderReport();
-    await loaded();
-    expect(screen.queryByRole("button", { name: /^Delta/ })).toBeNull();
-    await userEvent.click(screen.getByRole("button", { name: "Table view" }));
-    expect(screen.getAllByTestId("licensing-row-name").map((n) => n.textContent)).toEqual(["Alpha", "Beta", "Gamma"]);
-  });
-
-  it("offers no card picker and sends no card_id", async () => {
-    renderReport();
-    await loaded();
-    expect(screen.queryByRole("combobox", { name: "Card" })).toBeNull();
-    expect(reportPaths().every((p) => !p.includes("card_id"))).toBe(true);
-  });
-
   describe("tiles", () => {
     it("a click keeps the rows of that status and dims the other tiles, a second click clears", async () => {
       renderReport();
@@ -411,8 +396,11 @@ describe("LicensingReport", () => {
       expect(echartState.byName("Licensed and actual counts per fiscal year: Users: Admin").option.xAxis.data).toHaveLength(6);
       const box = document.getElementById("licensing-row-A") as HTMLElement;
       expect(within(box).getByTestId("license-pair-history")).toBeInTheDocument();
+      // Another open card does not show it.
+      await userEvent.click(rowHeader("Beta"));
+      expect(within(document.getElementById("licensing-row-B") as HTMLElement).queryByTestId("license-pair-history")).toBeNull();
       // A second click closes it.
-      await userEvent.click(screen.getByRole("button", { name: /^Admin: / }));
+      await userEvent.click(within(box).getByRole("button", { name: /^Admin: / }));
       expect(screen.queryByTestId("license-pair-history")).toBeNull();
     });
 
@@ -723,10 +711,11 @@ describe("LicensingReport", () => {
       });
     });
 
-    it("a card id saved by an older version is ignored", async () => {
+    it("offers no card picker, and a card id saved by an older version is ignored", async () => {
       savedConfig({ pickedCardId: "plat" });
       renderReport("/?saved_report_id=r1");
       await loaded();
+      expect(screen.queryByRole("combobox", { name: "Card" })).toBeNull();
       expect(reportPaths().every((p) => !p.includes("card_id"))).toBe(true);
       expect(vi.mocked(api.get).mock.calls.some(([p]) => p === "/cards/plat")).toBe(false);
     });

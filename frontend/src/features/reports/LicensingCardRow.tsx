@@ -47,12 +47,6 @@ function RowBars({ row, forecast, selectedPairKey, onPick }: Pick<Props, "row" |
   // Without the catalogue a bar would carry a raw key as its label.
   if (failed) return <Alert severity="error">{t("cards:licensing.loadFailed")}</Alert>;
   if (loading) return null;
-  if (row.by_metric.length === 0)
-    return (
-      <Typography variant="body2" color="text.secondary">
-        {t("reports:licensing.emptyRow")}
-      </Typography>
-    );
   return (
     <PairBars
       groups={buildPairGroups(row.by_metric, {

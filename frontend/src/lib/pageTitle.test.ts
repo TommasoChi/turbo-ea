@@ -43,7 +43,7 @@ describe("titleKeyForPath", () => {
     expect(titleKeyForPath("/cards/abc-123")).toBe("pageTitles.card");
   });
 
-  it("titles the Build cost report from the nav namespace", () => {
+  it("titles the Building cost report from the nav namespace", () => {
     const key = titleKeyForPath("/reports/build-cost");
     expect(key).toBe("reports.buildCost");
     expect(i18n.t(key!, { lng: "en", ns: "nav" })).toBe("Building Cost");

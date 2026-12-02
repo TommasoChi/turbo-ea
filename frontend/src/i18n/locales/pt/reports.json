@@ -641,7 +641,6 @@
   "licensing.metricTotalLic": "{{label}} total lic.",
   "licensing.metricTotalAct": "{{label}} total real",
   "licensing.openCard": "Abrir {{name}}",
-  "licensing.emptyRow": "Adicione licenças a partir do card ou importe linhas.",
   "licensing.noRowsForStatus": "Nenhum card tem este estado.",
   "licensing.status": "Estado",
   "saved.typeLicensing": "Licenciamento",

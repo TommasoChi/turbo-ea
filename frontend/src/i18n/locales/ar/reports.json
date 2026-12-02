@@ -737,7 +737,6 @@
   "licensing.metricTotalLic": "إجمالي {{label}} المرخَّص",
   "licensing.metricTotalAct": "إجمالي {{label}} الفعلي",
   "licensing.openCard": "فتح {{name}}",
-  "licensing.emptyRow": "أضف التراخيص من البطاقة أو استورد الصفوف.",
   "licensing.noRowsForStatus": "لا توجد بطاقة بهذه الحالة.",
   "licensing.status": "الحالة",
   "saved.typeLicensing": "التراخيص",

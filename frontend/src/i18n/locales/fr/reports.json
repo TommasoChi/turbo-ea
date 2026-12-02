@@ -641,7 +641,6 @@
   "licensing.metricTotalLic": "{{label}} total sous licence",
   "licensing.metricTotalAct": "{{label}} total réel",
   "licensing.openCard": "Ouvrir {{name}}",
-  "licensing.emptyRow": "Ajoutez des licences depuis la fiche ou importez des lignes.",
   "licensing.noRowsForStatus": "Aucune fiche n'a ce statut.",
   "licensing.status": "Statut",
   "saved.typeLicensing": "Licences",

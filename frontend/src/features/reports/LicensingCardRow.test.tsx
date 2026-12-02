@@ -187,11 +187,6 @@ describe("LicensingCardRow", () => {
     expect(screen.queryByTestId("history")).toBeNull();
   });
 
-  it("a card with no pair points to the card and the import when expanded", () => {
-    setup({ row: { ...ROW, by_metric: [], status: "no_actual_data" }, expanded: true });
-    expect(screen.getByText("Add licensing from the card, or import rows.")).toBeInTheDocument();
-  });
-
   it("a right click on the header drills to the card", async () => {
     const p = setup();
     await userEvent.pointer({ keys: "[MouseRight]", target: screen.getByRole("button", { name: /^Alpha/ }) });

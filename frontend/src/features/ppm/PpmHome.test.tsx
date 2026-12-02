@@ -1,9 +1,9 @@
 /**
- * PpmHome — the /ppm tab container (Build cost + Portfolio).
+ * PpmHome — the /ppm tab container (Building cost + Portfolio).
  *
  * Both tab bodies are lazy and heavy, so they are stubbed: what is pinned is
  * which one renders for a given `?tab=`, that switching tabs rewrites the URL
- * (Build cost is the default and carries no `tab`), and that the active tab
+ * (Building cost is the default and carries no `tab`), and that the active tab
  * names the page.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -32,7 +32,7 @@ function Probe() {
       <div data-testid="section">{section?.text ?? ""}</div>
       {/* A link elsewhere in the app pointing at a tab while the page is open. */}
       <button onClick={() => navigate("/ppm?tab=portfolio")}>go to Portfolio</button>
-      <button onClick={() => navigate("/ppm")}>go to Build cost</button>
+      <button onClick={() => navigate("/ppm")}>go to Building cost</button>
     </>
   );
 }
@@ -53,7 +53,7 @@ beforeEach(() => {
 
 describe("PpmHome", () => {
   it.each([["/ppm"], ["/ppm?tab=ea-delivery"], ["/ppm?tab=nope"]])(
-    "opens Build cost with no tab, with tab=ea-delivery and with an unknown tab (%s)",
+    "opens Building cost with no tab, with tab=ea-delivery and with an unknown tab (%s)",
     async (route) => {
       renderHome(route);
       expect(await screen.findByTestId("build-cost")).toBeInTheDocument();
@@ -63,7 +63,7 @@ describe("PpmHome", () => {
     },
   );
 
-  it("Build cost is the first tab for every ppm.view user, with no EA Delivery tab", async () => {
+  it("Building cost is the first tab for every ppm.view user, with no EA Delivery tab", async () => {
     renderHome("/ppm", userWith("ppm.view"));
     expect(await screen.findByTestId("build-cost")).toBeInTheDocument();
     const tabs = screen.getAllByRole("tab");
@@ -94,7 +94,7 @@ describe("PpmHome", () => {
     await waitFor(() => expect(screen.getByTestId("section")).toHaveTextContent("Portfolio"));
   });
 
-  it("choosing Build cost deletes tab and drops saved_report_id", async () => {
+  it("choosing Building cost deletes tab and drops saved_report_id", async () => {
     const { user } = renderHome("/ppm?tab=portfolio&groupBy=Organization&saved_report_id=r1");
     await screen.findByTestId("ppm-portfolio");
 
@@ -123,7 +123,7 @@ describe("PpmHome", () => {
     expect(screen.getByRole("tab", { name: /Portfolio/ })).toHaveAttribute("aria-selected", "true");
     expect(screen.queryByTestId("build-cost")).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "go to Build cost" }));
+    await user.click(screen.getByRole("button", { name: "go to Building cost" }));
     expect(await screen.findByTestId("build-cost")).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /Building cost/ })).toHaveAttribute("aria-selected", "true");
   });

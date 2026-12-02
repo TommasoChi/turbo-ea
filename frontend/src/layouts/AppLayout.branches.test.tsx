@@ -405,7 +405,7 @@ describe("navigation hierarchy", () => {
     expect(screen.queryByRole("button", { name: /Reports|Governance/ })).not.toBeInTheDocument();
   });
 
-  it("removes only Build Cost from nested costs when PPM is off", async () => {
+  it("removes only Building Cost from nested costs when PPM is off", async () => {
     hookState.ppm = { ppmEnabled: false, ppmLoaded: true };
     const user = userEvent.setup();
     renderLayout();
