@@ -5,6 +5,12 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.230.0] - 2026-12-02
+
+### Changed
+
+- The Cost report Sankey keeps the 5 largest cards of each group (20 without a Group by) and folds the rest into one "Other cards (n)" node with their summed cost, so the chart stays readable and no cost is lost; right-click a group to see all its cards.
+
 ## [2.229.1] - 2026-12-02
 
 ### Changed
