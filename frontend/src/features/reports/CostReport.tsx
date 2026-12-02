@@ -47,6 +47,7 @@ import {
 } from "./costColors";
 import CostLegend, { type CostLegendEntry } from "./CostLegend";
 import { costRowKey } from "./costRowKey";
+import { OTHER_CARDS_PREFIX, foldSmallCards } from "./costSankeyFold";
 import { CHART_OTHER, COST_UNSPECIFIED, EOL_WARNING_COLOR, RAG_COLORS, STATUS_COLORS } from "@/theme/tokens";
 import MetricCard from "./MetricCard";
 import FullscreenPanel from "./FullscreenPanel";
@@ -1027,7 +1028,8 @@ export default function CostReport() {
   );
 
   // Scope and drill apply to the Sankey here: hide the cards outside them, then every cost-item and
-  // group node left without a card below it; then the folded groups merge into one Others node.
+  // group node left without a card below it; then the folded groups merge into one Others node;
+  // then, outside a drill, each group keeps its largest cards and folds the rest into Other cards.
   const drillActive = drill.group !== undefined || drill.cardId !== undefined;
   const sankeyView = useMemo(() => {
     if (!sankeyData) return null;
@@ -1104,8 +1106,16 @@ export default function CostReport() {
       const prev = merged.get(key);
       merged.set(key, { source, target, value: (prev?.value ?? 0) + values[k] });
     });
-    return { ...sankeyData, nodes, links: [...merged.values()] };
-  }, [sankeyData, sankeyCards, scope.closure, drill, drillActive, foldedKeys, colorPlan, groupLabel, itemLabel, typeLabelOf, t, types, rowKeyOf]);
+    const view = { ...sankeyData, nodes, links: [...merged.values()] };
+    if (drillActive) return view;
+    return {
+      ...view,
+      ...foldSmallCards(view.nodes, view.links, {
+        otherLabel: (count) => t("cost.otherCards", { count }),
+        ungroupedColor: CHART_OTHER[chartTheme.mode],
+      }),
+    };
+  }, [sankeyData, sankeyCards, scope.closure, drill, drillActive, foldedKeys, colorPlan, groupLabel, itemLabel, typeLabelOf, t, types, rowKeyOf, chartTheme.mode]);
 
   const printParams = useMemo(() => {
     const params: { label: string; value: string }[] = [];
@@ -1167,13 +1177,19 @@ export default function CostReport() {
     },
     [items, effectiveGroupBy, foldedKeys, rowKeyOf],
   );
-  // Sankey nodes are named by id: `group:<key>`, `item:<key>`, or a card's id. Items and edges are inert.
+  // Sankey nodes are named by id: `group:<key>`, `others:<key>`, `item:<key>`, or a card's id. Items and
+  // edges are inert; Other cards drills into its group (the ungrouped one is inert).
   const handleNodeDrill = useCallback(
     (p: EChartClickParams) => {
       const name = p.name;
       if (p.dataType === "edge" || !name || name.startsWith("item:")) return;
       if (name.startsWith("group:")) {
         setDrill({ group: drillGroupKey(name.slice("group:".length), foldedKeys) });
+        return;
+      }
+      if (name.startsWith(OTHER_CARDS_PREFIX)) {
+        const key = name.slice(OTHER_CARDS_PREFIX.length);
+        if (key) setDrill({ group: drillGroupKey(key, foldedKeys) });
         return;
       }
       // A card under two providers hangs under both: the drill takes its larger share's group.
@@ -1190,7 +1206,7 @@ export default function CostReport() {
   }, [fullscreenContainer]);
   const handleNodeOpen = useCallback((p: EChartClickParams) => {
     const name = p.name;
-    if (p.dataType === "edge" || !name || name.startsWith("item:") || name.startsWith("group:")) return;
+    if (p.dataType === "edge" || !name || name.startsWith("item:") || name.startsWith("group:") || name.startsWith(OTHER_CARDS_PREFIX)) return;
     openCard(name);
   }, [openCard]);
   // Left click opens the card in the side panel; a group frame does nothing.

@@ -282,6 +282,8 @@ La sélection de Source de coût et les autres filtres sont préservés pendant 
 
 Le Sankey reprend les mêmes filtres que le treemap : type de fiche, périmètre de fiches, champ de coût, exercice fiscal et Regrouper par. Il dessine à gauche les **postes de coût** (les champs de coût qui composent le total), à droite les **fiches** et, lorsqu'un Regrouper par est choisi, au milieu les **groupes** : les postes de coût alimentent les groupes, et les groupes alimentent leurs fiches. Sans Regrouper par, le flux va directement des postes de coût aux fiches. Un coût n'est compté qu'une fois : un composant IT utilisé par plusieurs applications n'est pas répété.
 
+Pour garder le graphique lisible, chaque groupe affiche ses **5 fiches les plus coûteuses** ; les autres sont dessinées sous la forme d'un seul nœud **Autres fiches (n)** sous le même groupe, portant leur coût cumulé. Sans Regrouper par, les **20 fiches les plus coûteuses** sont affichées et le reste se replie de la même manière. Aucun coût n'est perdu : les totaux des postes de coût et des groupes ne changent pas. Faites un clic droit sur un groupe, ou sur son nœud **Autres fiches**, pour voir toutes ses fiches ; une fiche rattachée à deux fournisseurs n'est repliée que sous le fournisseur pour lequel elle est petite. Sans Regrouper par, le nœud **Autres fiches** n'est pas cliquable : la vue Tableau liste toutes les fiches.
+
 ### Plein écran
 
 Le bouton plein écran du treemap et du Sankey fait occuper tout l'écran au graphique, en largeur et en hauteur, sans le déformer.

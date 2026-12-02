@@ -325,6 +325,7 @@
   "cost.back": "Zurück",
   "cost.others": "Sonstige",
   "cost.othersCount": "Sonstige ({{count}} Gruppen)",
+  "cost.otherCards": "Weitere Karten ({{count}})",
   "cost.otherItems": "Sonstige Positionen",
   "cost.breadcrumbRoot": "Alle",
   "cost.groupBy": "Gruppieren nach",

@@ -325,6 +325,7 @@
   "cost.back": "Tilbage",
   "cost.others": "Andre",
   "cost.othersCount": "Andre ({{count}} grupper)",
+  "cost.otherCards": "Andre kort ({{count}})",
   "cost.otherItems": "Andre poster",
   "cost.breadcrumbRoot": "Alle",
   "cost.groupBy": "Gruppér efter",
