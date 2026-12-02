@@ -51,6 +51,15 @@ export const VALUE_LABEL_DISTANCE = 5;
 /** The trailing inset a cartesian grid keeps when nothing is printed past a bar. */
 export const GRID_TRAILING_INSET = 16;
 
+const BAR_RADIUS = 4;
+/** Corner radii [tl, tr, br, bl]: the outer ends of a row's non-zero stacked segments are round. */
+export function barRadius(first: boolean, last: boolean, isRtl: boolean): number[] {
+  const [start, end] = isRtl ? [last, first] : [first, last];
+  const s = start ? BAR_RADIUS : 0;
+  const e = end ? BAR_RADIUS : 0;
+  return [s, e, e, s];
+}
+
 /** An integer as is, anything else to one decimal; a non-finite value as 0. */
 export function defaultValueFormatter(value: number): string {
   if (!Number.isFinite(value)) return "0";

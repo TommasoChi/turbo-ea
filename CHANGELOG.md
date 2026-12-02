@@ -5,6 +5,12 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.229.1] - 2026-12-02
+
+### Changed
+
+- License bars on cards and in the Licensing report now look like the cost bars: rounded ends and the consumption figure in the same neutral colour, always fully readable.
+
 ## [2.229.0] - 2026-12-01
 
 ### Added
