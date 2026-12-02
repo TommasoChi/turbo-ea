@@ -27,9 +27,23 @@ const links: CostSankeyLinkIn[] = [
 ];
 
 describe("Sankey column centring", () => {
-  it("keeps the data order and centres a column shorter than the cards column", () => {
+  const draw = (centerColumns: boolean) => {
     const chart = init(null, null, { renderer: "svg", ssr: true, width: 800, height: 450 });
-    chart.setOption(buildCostSankeyOption(nodes, links, { chrome, isRtl: false, format: String }));
+    const option = buildCostSankeyOption(nodes, links, { chrome, isRtl: false, format: String }) as { series: { centerColumns?: boolean }[] };
+    option.series[0].centerColumns = centerColumns;
+    chart.setOption(option as never);
+    return chart;
+  };
+
+  it("keeps the columns top-aligned when the series does not opt in", () => {
+    const chart = draw(false);
+    const data = (chart.getModel() as unknown as { getSeriesByIndex(i: number): { getData(): { getItemLayout(i: number): { y: number } } } }).getSeriesByIndex(0).getData();
+    expect(data.getItemLayout(0).y).toBe(0);
+    chart.dispose();
+  });
+
+  it("keeps the data order and centres a column shorter than the cards column", () => {
+    const chart = draw(true);
     const data = (chart.getModel() as unknown as { getSeriesByIndex(i: number): { getData(): { getItemLayout(i: number): { y: number; dy: number } } } }).getSeriesByIndex(0).getData();
     const box = (i: number) => {
       const l = data.getItemLayout(i);

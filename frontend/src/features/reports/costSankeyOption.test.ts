@@ -122,7 +122,7 @@ describe("cost report colours and type", () => {
     expect(build(nodes, []).series[0].data.map((d: any) => d.itemStyle.color)).toEqual(["#abcdef", STATUS_COLORS.neutral]);
   });
 
-  it("draws cost-item nodes in neutral grey", () => {
+  it("falls back to neutral grey for a cost item the page gave no colour", () => {
     expect(costSankeyNodeColor("CostItem")).toBe(STATUS_COLORS.neutral);
   });
 

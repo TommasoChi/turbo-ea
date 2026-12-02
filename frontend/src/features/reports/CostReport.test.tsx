@@ -1103,6 +1103,35 @@ describe("CostReport Sankey from per-card costs", () => {
     expect(colour("item:__other__")).toBe(CHART_OTHER.light);
   });
 
+  it("keeps the residual cost item last while the catalogue is still loading", async () => {
+    consumedConfig = { view: "sankey" };
+    vi.mocked(api.get).mockImplementation((path: string) => {
+      if (path.startsWith("/reports/cost-sankey"))
+        return Promise.resolve({
+          nodes: [
+            { id: "item:lic", name: "Licences", type: "CostItem" },
+            { id: "item:__other__", name: "__other__", type: "CostItem" },
+            { id: "crm", name: "CRM", type: "Application", cost: 2, costs: { lic: 1, __other__: 1 } },
+          ],
+          links: [
+            { source: 0, target: 2, value: 1 },
+            { source: 1, target: 2, value: 1 },
+          ],
+          total: 2,
+          fiscal_year: 2026,
+          current_fiscal_year: 2026,
+          fiscal_year_start: 1,
+        }) as never;
+      if (path.startsWith("/metamodel/cost-item-types")) return new Promise(() => {}) as never;
+      return Promise.resolve({ items: HIERARCHY, total: HIERARCHY.length }) as never;
+    });
+    renderCost();
+    await screen.findByTestId("cost-sankey-panel");
+    await waitFor(() => expect(echartState.last().option.series[0].data.length).toBe(3));
+    const names = echartState.last().option.series[0].data.map((d: { name: string }) => d.name);
+    expect(names.slice(0, 2)).toEqual(["item:lic", "item:__other__"]);
+  });
+
   it("re-sums the item -> group flows over the cards the scope keeps", async () => {
     consumedConfig = { view: "sankey", scopeIds: ["crm"] };
     mockSankey();

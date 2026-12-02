@@ -3,8 +3,9 @@
  * in the nodes and links the page keeps (cost items -> groups -> cards) and the
  * chart chrome, and gets back the option `EChart` draws.
  *
- * A node is a bar coloured by its kind (`costSankeyNodeColor`): a cost item in
- * the brand blue, a group, or a card in its card type's colour. ECharts needs a
+ * A node takes the colour the page passes (`color`), otherwise its kind's
+ * colour (`costSankeyNodeColor`). The opt-in `centerColumns` stage centres the
+ * columns shorter than the tallest one. ECharts needs a
  * unique `name` per node, so the node id is the name and the label formatter
  * maps it back to the card's own name, shortened to `MAX_LABEL`. Labels of the
  * last column sit right of its bars, in the room `sankeyInset` keeps for them.
@@ -60,7 +61,8 @@ registerLayout(PRIORITY.VISUAL.LAYOUT + 1, {
   seriesType: "sankey",
   overallReset(ecModel: { eachSeriesByType(type: string, cb: (series: SankeyLayoutSeries) => void): void }) {
     ecModel.eachSeriesByType("sankey", (series) => {
-      if (!series.option.centerColumns) return;
+      // An ECharts change to these internals leaves the columns top-aligned instead of breaking.
+      if (!series.option.centerColumns || typeof series.getGraph !== "function" || !series.layoutInfo) return;
       const nodes = series.getGraph().nodes;
       const ys = centreColumns(nodes.map((n) => n.getLayout()), series.layoutInfo.height);
       nodes.forEach((n, i) => n.setLayout({ y: ys[i] }, true));

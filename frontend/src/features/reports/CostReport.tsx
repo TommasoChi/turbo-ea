@@ -1127,7 +1127,7 @@ export default function CostReport() {
     return {
       ...shown,
       ...orderSankeyNodes(shown.nodes, shown.links, {
-        itemOrder: [...(sortedCatalogue ?? []).map((c) => `item:${c.key}`), OTHER_ITEM_ID],
+        itemOrder: (sortedCatalogue ?? []).map((c) => `item:${c.key}`),
         groupOrder: colorPlan.groups.map((g) => `group:${g.key}`),
       }),
     };
