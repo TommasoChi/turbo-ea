@@ -22,7 +22,11 @@ After the card fold shipped (2.230.0) the owner asked, looking at the Running co
 - **Node order** (`costSankeyOrder.ts`, `orderSankeyNodes`): cost items in catalogue order
   (residual last), groups in the colour plan's order (largest first), then cards by group in that
   order, by value within a group, the group's `others:` node last; ungrouped: cards by value,
-  `others:` last. A card under two providers sits with the group of its first drawn link.
+  `others:` last. A card under several groups (Group by provider) sits with the group of its
+  **largest** share, the same group that gives its colour and its right-click drill (owner's yes
+  after the code review; ties: first in input order).
+- **Same item colours in the Forecast trend chart**: it colours its series with `costItemColorOf`
+  too, so an item has one colour on the whole page (owner's yes after the code review).
 - **Keeping the order needs `layoutIterations: 0`**: with iterations on, ECharts moves nodes towards
   their neighbours' average and re-sorts, so the order is lost.
 - **Columns centred vertically**: with `layoutIterations: 0` ECharts stacks every column from the
