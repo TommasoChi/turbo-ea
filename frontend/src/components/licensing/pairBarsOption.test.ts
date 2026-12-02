@@ -203,7 +203,7 @@ describe("pairBarsOption", () => {
     expect([shown(0), shown(1), shown(2)]).toEqual([0, 0, 0]);
     const text = o.series[3];
     expect(text.name).toBe("");
-    expect(text.silent).toBe(true);
+    expect(text.silent).toBeUndefined(); // clicking the text still picks the pair
     expect(text.tooltip).toEqual({ show: false });
     expect(text.itemStyle).toEqual({ color: "transparent" });
     expect(text.data.map((d: any) => d.value)).toEqual([0, 0, 0, 0, 0]);

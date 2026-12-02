@@ -162,7 +162,6 @@ export function pairBarsOption(groups: PairGroup[], o: PairBarsOptions): ECharts
     series.push({
       ...common,
       name: "",
-      silent: true,
       tooltip: { show: false },
       itemStyle: { color: "transparent" },
       data: g.pairs.map((p) => ({ value: 0, label: label(p) })),

@@ -106,6 +106,20 @@ describe("PairBars", () => {
     expect(onPick).toHaveBeenLastCalledWith("installations:prod");
   });
 
+  it("picks the pair when the click lands on its value text (the label series)", () => {
+    const onPick = vi.fn();
+    render(
+      <PairBars groups={groups} selectedKey={null} forecast={false} confirmed onPick={onPick} />,
+    );
+    act(() =>
+      echartState.click("Licensed and actual counts per license type: Users", {
+        seriesIndex: 3,
+        dataIndex: 0,
+      }),
+    );
+    expect(onPick).toHaveBeenCalledWith("users:prod");
+  });
+
   it("ignores a click that lands on no bar", () => {
     const onPick = vi.fn();
     render(
