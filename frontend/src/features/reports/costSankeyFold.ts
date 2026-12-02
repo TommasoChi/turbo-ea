@@ -28,7 +28,6 @@ export function foldSmallCards<N extends FoldNode>(
   const limit = grouped ? TOP_CARDS_PER_GROUP : TOP_CARDS_UNGROUPED;
   const isCard = (i: number) => nodes[i].type !== "CostItem" && nodes[i].type !== "Group";
   const parentOf = (l: FoldLink): number | undefined => {
-    if (!isCard(l.target)) return undefined;
     if (!grouped) return UNGROUPED;
     return nodes[l.source].type === "Group" ? l.source : undefined;
   };

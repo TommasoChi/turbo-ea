@@ -269,6 +269,24 @@ beforeEach(async () => {
   } as never);
 });
 
+// Application and IT Component with a single-select "tier" field, so the cost report can group by it.
+const TIER_FIELD = {
+  section: "General",
+  fields: [{ key: "tier", label: "Tier", type: "single_select", options: [{ key: "gold", label: "Gold" }] }],
+};
+const withTier = (tp: typeof APP_TYPE) => ({ ...tp, fields_schema: [...tp.fields_schema, TIER_FIELD] });
+const mockTierMetamodel = () => {
+  const app = withTier(APP_TYPE);
+  vi.mocked(useMetamodel).mockReturnValue({
+    types: [app, withTier(ITC_TYPE)],
+    relationTypes: [],
+    loading: false,
+    getType: (key: string) => (key === "Application" ? app : undefined),
+    getRelationsForType: () => [],
+    invalidateCache: vi.fn(),
+  } as never);
+};
+
 function renderCost() {
   return render(
     <MemoryRouter>
@@ -1180,22 +1198,6 @@ describe("CostReport per-card breakdown request", () => {
 });
 
 describe("CostReport treemap colours, type badge and drill", () => {
-  const TIER_FIELD = {
-    section: "General",
-    fields: [{ key: "tier", label: "Tier", type: "single_select", options: [{ key: "gold", label: "Gold" }] }],
-  };
-  const withTier = (tp: typeof APP_TYPE) => ({ ...tp, fields_schema: [...tp.fields_schema, TIER_FIELD] });
-  const mockTierMetamodel = () => {
-    const app = withTier(APP_TYPE);
-    vi.mocked(useMetamodel).mockReturnValue({
-      types: [app, withTier(ITC_TYPE)],
-      relationTypes: [],
-      loading: false,
-      getType: (key: string) => (key === "Application" ? app : undefined),
-      getRelationsForType: () => [],
-      invalidateCache: vi.fn(),
-    } as never);
-  };
   /** 10 one-card groups g1..g10, g1 the costliest. */
   const TEN = Array.from({ length: 10 }, (_, i) => ({
     id: `c${i + 1}`,
@@ -1547,21 +1549,6 @@ describe("CostReport treemap colours, type badge and drill", () => {
 });
 
 describe("CostReport Sankey colours, fold, drill and right click", () => {
-  const TIER_FIELD = {
-    section: "General",
-    fields: [{ key: "tier", label: "Tier", type: "single_select", options: [{ key: "gold", label: "Gold" }] }],
-  };
-  const mockTierMetamodel = () => {
-    const app = { ...APP_TYPE, fields_schema: [...APP_TYPE.fields_schema, TIER_FIELD] };
-    vi.mocked(useMetamodel).mockReturnValue({
-      types: [app, ITC_TYPE],
-      relationTypes: [],
-      loading: false,
-      getType: (key: string) => (key === "Application" ? app : undefined),
-      getRelationsForType: () => [],
-      invalidateCache: vi.fn(),
-    } as never);
-  };
   // g1..g10, one card each, g1 the costliest; c2 pays "host", the others "lic".
   const costOf = (i: number) => 1000 - (i - 1) * 10;
   const itemOf = (i: number) => (i === 2 ? "host" : "lic");
@@ -1782,10 +1769,6 @@ describe("CostReport Sankey colours, fold, drill and right click", () => {
 });
 
 describe("CostReport Sankey card fold", () => {
-  const TIER_FIELD = {
-    section: "General",
-    fields: [{ key: "tier", label: "Tier", type: "single_select", options: [{ key: "gold", label: "Gold" }] }],
-  };
   type Spec = { key: string; values: number[] };
   // One cost item "lic"; each group holds cards `<key>c<n>` valued as given.
   const sankeyOf = (specs: Spec[], grouped: boolean) => {
@@ -1814,15 +1797,7 @@ describe("CostReport Sankey card fold", () => {
   const rightClick = (name: string) => act(() => sankey().onContextMenu!({ dataType: "node", name }));
 
   const open = async (specs: Spec[], grouped = true) => {
-    const app = { ...APP_TYPE, fields_schema: [...APP_TYPE.fields_schema, TIER_FIELD] };
-    vi.mocked(useMetamodel).mockReturnValue({
-      types: [app, ITC_TYPE],
-      relationTypes: [],
-      loading: false,
-      getType: (key: string) => (key === "Application" ? app : undefined),
-      getRelationsForType: () => [],
-      invalidateCache: vi.fn(),
-    } as never);
+    mockTierMetamodel();
     vi.mocked(api.get).mockImplementation((path: string) => {
       if (path.startsWith("/reports/cost-sankey")) return Promise.resolve(sankeyOf(specs, grouped)) as never;
       if (path.startsWith("/metamodel/cost-item-types")) return Promise.resolve(CATALOGUE) as never;

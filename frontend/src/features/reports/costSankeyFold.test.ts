@@ -39,8 +39,8 @@ describe("foldSmallCards", () => {
   it("keeps a group with 5 cards as is", () => {
     const { nodes, links } = oneGroup([50, 40, 30, 20, 10]);
     const out = foldSmallCards(nodes, links, opts);
-    expect(out.nodes).toEqual(nodes);
-    expect(out.links).toEqual(links);
+    expect(out.nodes).toBe(nodes);
+    expect(out.links).toBe(links);
   });
 
   it("folds the 6th card of a group into Other cards (1)", () => {
@@ -109,8 +109,11 @@ describe("foldSmallCards", () => {
       expect.arrayContaining(["c1", "c2", "c3", "c4", "c5", "others:g1"]),
     );
 
+    // same name and value, inserted in descending id order: only the id compare keeps c0..c4
     const byId = oneGroup([10, 10, 10, 10, 10, 10], ["A", "A", "A", "A", "A", "A"]);
-    const outId = foldSmallCards(byId.nodes, byId.links, opts);
+    const nodes = [...byId.nodes.slice(0, 2), ...byId.nodes.slice(2).reverse()];
+    const links = [byId.links[0], ...byId.links.slice(1).map((l, k) => ({ ...l, target: 7 - k })).reverse()];
+    const outId = foldSmallCards(nodes, links, opts);
     expect(ids(outId.nodes)).not.toContain("c5");
     expect(ids(outId.nodes)).toContain("c0");
   });
