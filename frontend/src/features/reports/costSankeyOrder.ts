@@ -1,7 +1,8 @@
 import { OTHER_CARDS_PREFIX, type FoldLink, type FoldNode } from "./costSankeyFold";
 
 const isItem = (n: FoldNode) => n.type === "CostItem";
-const isGroup = (n: FoldNode) => n.type === "Group" && !n.id.startsWith(OTHER_CARDS_PREFIX);
+const isOtherCards = (n: FoldNode) => n.id.startsWith(OTHER_CARDS_PREFIX);
+const isGroup = (n: FoldNode) => n.type === "Group" && !isOtherCards(n);
 
 /**
  * Orders the Sankey's nodes for `layoutIterations: 0`: cost items (`itemOrder`, ids not listed
@@ -20,10 +21,10 @@ export function orderSankeyNodes<N extends FoldNode>(
   };
   const byRank = (rank: (n: FoldNode) => number) => (a: N, b: N) => rank(a) - rank(b);
 
-  const items = nodes.filter(isItem).sort(byRank(listed(o.itemOrder)));
-  const groups = nodes.filter(isGroup).sort(byRank(listed(o.groupOrder)));
-
   const groupRank = listed(o.groupOrder);
+  const items = nodes.filter(isItem).sort(byRank(listed(o.itemOrder)));
+  const groups = nodes.filter(isGroup).sort(byRank(groupRank));
+
   const parent = new Map<string, number>();
   const value = new Map<string, number>();
   for (const l of links) {
@@ -37,7 +38,7 @@ export function orderSankeyNodes<N extends FoldNode>(
     .sort(
       (a, b) =>
         (parent.get(a.id) ?? -1) - (parent.get(b.id) ?? -1) ||
-        Number(a.id.startsWith(OTHER_CARDS_PREFIX)) - Number(b.id.startsWith(OTHER_CARDS_PREFIX)) ||
+        Number(isOtherCards(a)) - Number(isOtherCards(b)) ||
         (value.get(b.id) ?? 0) - (value.get(a.id) ?? 0),
     );
 

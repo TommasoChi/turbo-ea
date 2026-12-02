@@ -128,8 +128,7 @@ interface CostTreemapResponse {
   fiscal_year_start?: number;
 }
 
-/** The Sankey node of the cost the catalogue does not name. */
-const OTHER_ITEM_ID = "item:__other__";
+const OTHER_ITEM_ID = `item:${OTHER_GROUP}`;
 
 /** A catalogue cost item as the report sends it (`translations` is `{locale: label}`). */
 type ReportItemLabels = Record<string, { label: string; translations?: TranslationMap }>;
@@ -479,7 +478,6 @@ export default function CostReport() {
     () => (Array.isArray(catalogue) ? [...catalogue].sort((a, b) => a.sort_order - b.sort_order) : null),
     [catalogue],
   );
-  const itemColorOf = useMemo(() => costItemColorOf(sortedCatalogue ?? undefined), [sortedCatalogue]);
   const allCostItemTypes = typeKeys.every(isCostItemType);
   const costChoices = useMemo(
     () =>
@@ -1074,6 +1072,7 @@ export default function CostReport() {
         });
     }
     const isFolded = (n: SankeyNode) => n.type === "Group" && foldedKeys.has(rawGroup(n));
+    const itemColorOf = costItemColorOf(sortedCatalogue);
     const index = new Map<number, number>();
     const nodes: SankeyNode[] = [];
     let othersAt = -1;
@@ -1132,7 +1131,7 @@ export default function CostReport() {
         groupOrder: colorPlan.groups.map((g) => `group:${g.key}`),
       }),
     };
-  }, [sortedCatalogue, itemColorOf, sankeyData, sankeyCards, scope.closure, drill, drillActive, foldedKeys, colorPlan, groupLabel, itemLabel, typeLabelOf, t, types, rowKeyOf, chartTheme.mode]);
+  }, [sortedCatalogue, sankeyData, sankeyCards, scope.closure, drill, drillActive, foldedKeys, colorPlan, groupLabel, itemLabel, typeLabelOf, t, types, rowKeyOf, chartTheme.mode]);
 
   const printParams = useMemo(() => {
     const params: { label: string; value: string }[] = [];

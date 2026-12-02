@@ -39,7 +39,7 @@ export function withDerivedCostFields(map: Record<string, string[]>): Record<str
  * catalogue items (catalogue order) picks from the palette; archived or unknown items are grey.
  */
 export function costItemColorOf(
-  catalogue: readonly { key: string; archived: boolean }[] | undefined,
+  catalogue: readonly { key: string; archived: boolean }[] | null | undefined,
 ): (key: string) => string {
   const index = new Map((catalogue ?? []).filter((c) => !c.archived).map((c, i) => [c.key, i]));
   return (key) => {
