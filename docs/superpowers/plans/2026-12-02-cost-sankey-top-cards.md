@@ -81,34 +81,35 @@
 **Files:**
 - Modify: `frontend/src/features/reports/CostReport.tsx` (the `sankeyView` memo ~L1029-1108; `handleNodeDrill` ~L1170-1185; `handleNodeOpen` ~L1191-1195)
 - Modify: `frontend/src/i18n/locales/en/reports.json` (add `"cost.otherCards": "Other cards ({{count}})"` next to `cost.othersCount`)
-- Test: a new `frontend/src/features/reports/CostReport.sankeyFold.test.tsx`, following how the existing `CostReport*.test.tsx` mock the API (`vi.mock("@/api/client")`) and capture the props passed to `CostSankeyPanel` / `EChart`.
+- Test: add a `describe("CostReport Sankey card fold", …)` to `frontend/src/features/reports/CostReport.test.tsx`, next to "CostReport Sankey colours, fold, drill and right click" (~L1549). `CostSankeyPanel` is not exported: reuse that block's helpers and mocks (`@/test/echartMock`: `echartState.byName("Sankey chart view")`, `mockTierMetamodel`, `consumedConfig = { view: "sankey", groupBy: "field:tier" }`, `open`, `ids()` = `option.series[0].data[].name`, `series()`, `sankey()`, `backButton()`, the `side-panel` test id of the mocked `CardDetailSidePanel`). A node's displayed name is read with `series().label.formatter({ name: <id> })`.
 
 **Interfaces:**
 - Consumes: `foldSmallCards`, `OTHER_CARDS_PREFIX` from Task 1; existing `drillActive`, `foldedKeys`, `drillGroupKey`, `CHART_OTHER`, `chartTheme`.
 - Produces: `sankeyView.nodes/links` folded when `!drillActive`.
 
-- [ ] **Step 1: Write the failing tests**
-  - `"shows the 5 largest cards per group and an Other cards node"`: API returns a grouped Sankey with one group of 7 cards → the nodes passed to `CostSankeyPanel` contain 5 card ids and one node with id `others:<key>` and name `"Other cards (2)"`.
-  - `"does not fold while a group is drilled"`: after triggering `onNodeDrill` with `{ name: "group:<key>" }`, all 7 cards are passed.
-  - `"right click on Other cards drills into its group"`: `onNodeDrill({ name: "others:<key>" })` → the drilled view shows all 7 cards (same assertion as above).
-  - `"left click on Other cards opens nothing"`: `onNodeOpen({ name: "others:<key>" })` → the side panel (`CardDetailSidePanel`) is not opened.
-  - `"ungrouped Other cards is inert"`: ungrouped payload with 22 cards → `others:` node present; `onNodeDrill({ name: "others:" })` leaves the view folded (no drill).
+- [ ] **Step 1: Write the failing tests** (fixture: group `g1` with 7 cards of distinct values, plus the existing patterns for others)
+  - `"shows the 5 largest cards per group and an Other cards node"`: `ids()` contains the 5 largest card ids and `others:g1`, not the 6th and 7th; `series().label.formatter({ name: "others:g1" })` → `"Other cards (2)"`.
+  - `"does not fold while a group is drilled, folds again after Back"`: right click `group:g1` → `ids()` has all 7 cards and no `others:g1`; click `backButton()` → `others:g1` is back and the 6th/7th cards are gone.
+  - `"right click on Other cards drills into its group"`: right click `others:g1` → `ids()` has all 7 cards.
+  - `"left click on Other cards opens nothing"`: left click `others:g1` → `screen.queryByTestId("side-panel")` is null.
+  - `"the folded-groups Others node folds its cards and drills like Others"`: more than 8 groups whose folded ones hold more than 5 cards together → `ids()` contains `others:__others__`; right click on it shows every member card (same assertion style as the existing Others drill test ~L1668).
+  - `"ungrouped Other cards is inert"`: no Group by, 22 cards → `ids()` contains `others:`; right click on `others:` leaves `others:` in `ids()` (no drill).
 
 - [ ] **Step 2: Run to verify they fail**
-  Run: `npx vitest run src/features/reports/CostReport.sankeyFold.test.tsx` — Expected: FAIL.
+  Run: `npx vitest run src/features/reports/CostReport.test.tsx -t "card fold"` — Expected: FAIL.
 
 - [ ] **Step 3: Implement**
   - At the end of the `sankeyView` memo: `const view = { ...sankeyData, nodes, links: [...merged.values()] }; return drillActive ? view : { ...view, ...foldSmallCards(view.nodes, view.links, { otherLabel: (count) => t("cost.otherCards", { count }), ungroupedColor: CHART_OTHER[chartTheme.mode] }) };` (add `chartTheme.mode` to the deps).
   - `handleNodeOpen`: also return early when `name.startsWith(OTHER_CARDS_PREFIX)`.
   - `handleNodeDrill`: before the card branch, `if (name.startsWith(OTHER_CARDS_PREFIX)) { const key = name.slice(OTHER_CARDS_PREFIX.length); if (key) setDrill({ group: drillGroupKey(key, foldedKeys) }); return; }`.
-  - Update the memo's comment to mention the card fold.
+  - Update the memo's comment to mention the card fold, and the comment above `handleNodeDrill` ("Sankey nodes are named by id: …") to list `others:<key>`.
 
 - [ ] **Step 4: Run to verify they pass**
-  Run: `npx vitest run src/features/reports/costSankeyFold.test.ts src/features/reports/CostReport.sankeyFold.test.tsx src/features/reports/CostReport.test.tsx src/features/reports/CostReport.branches.test.tsx src/features/reports/CostReport.fixes.test.tsx src/features/reports/CostReport.mutation.test.tsx src/features/reports/costSankeyOption.test.ts` and `npx tsc --noEmit -p .` — Expected: PASS / no errors. Also the i18n guards: `npx vitest run src/i18n`.
+  Run: `npx vitest run src/features/reports/costSankeyFold.test.ts src/features/reports/CostReport.test.tsx src/features/reports/CostReport.branches.test.tsx src/features/reports/CostReport.fixes.test.tsx src/features/reports/CostReport.mutation.test.tsx src/features/reports/costSankeyOption.test.ts` and `npx tsc --noEmit -p .` — Expected: PASS / no errors. Also the i18n guards: `npx vitest run src/i18n`.
 
 - [ ] **Step 5: Commit**
   ```bash
-  git add frontend/src/features/reports/CostReport.tsx frontend/src/features/reports/CostReport.sankeyFold.test.tsx frontend/src/i18n/locales/en/reports.json
+  git add frontend/src/features/reports/CostReport.tsx frontend/src/features/reports/CostReport.test.tsx frontend/src/i18n/locales/en/reports.json
   git commit -m "feat(cost-report): fold small cards per group in the Sankey"
   ```
 
@@ -121,5 +122,15 @@
 - [ ] **Step 1:** Add to the Sankey section: with a Group by, each group shows its 5 largest cards and the rest as **Other cards (n)** carrying their summed cost; without a Group by the 20 largest cards are shown and the rest fold the same way; right-click a group's Other cards (or the group) to see all its cards; totals are unchanged.
 - [ ] **Step 2:** `/translate` (nine locales of `reports.json` and the manual page).
 - [ ] **Step 3:** `scripts/docs/docker-docs.sh all` (docs-keeper) — Expected: exit 0, 0 contract problems.
-- [ ] **Step 4:** `VERSION` → `2.230.0`; CHANGELOG `## [2.230.0] - <date>` / `### Changed`: one line from the user's view.
+- [ ] **Step 4:** `VERSION` → next minor after the current `main` (2.230.0 if `main` is still 2.229.x when the PR opens); CHANGELOG heading with that version and the PR's date, `### Changed`: one line from the user's view.
 - [ ] **Step 5:** Commit.
+- [ ] **Step 6 (after the reviews):** propose to the owner a line on the card fold in `.claude/rules/cost-fiscal-year.md` (Sankey and colours bullet); edit only on a yes.
+
+## Agent's calls
+
+- **i18n:** `cost.otherCards` is a single key with `{{count}}` in parentheses, like the existing `cost.othersCount` (no `_one`/`_other` variants).
+- **Order:** ties compare `name` by code point (`a < b`), then `id`; Other nodes are appended at the end of the node array (ECharts lays them out).
+- **Card under two providers, larger share folded:** the card node keeps the colour and the right-click drill of its larger share's group (`cardNodeColors`, `handleNodeDrill`), even if at rest it is drawn under the other provider. Accepted as is.
+- **Ranking on merged values** for the folded-groups Others node is guaranteed by calling the helper after the existing merge; covered by the page test, not by the helper test.
+- **No browser e2e spec:** the Sankey is drawn on canvas, which Playwright DOM assertions cannot read; covered by Vitest (same choice as PR #120).
+- `npx tsc --noEmit -p .` checks production code only (`tsconfig.json` excludes tests); the tests are type-checked by Vitest's transform at run time only for syntax.
