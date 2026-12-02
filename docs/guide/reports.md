@@ -282,7 +282,9 @@ The Cost Source selection and other filters are preserved as you drill, and the 
 
 The Sankey takes the same filters as the treemap: card type, card scope, cost field, fiscal year and Group by. It draws **cost items** on the left (the cost fields that make up the total), the **cards** on the right and, when a Group by is chosen, the **groups** in the middle: cost items flow into groups and groups flow into their cards. Without a Group by the flow goes straight from cost items to cards. A cost is counted once: an IT Component used by several applications is not repeated.
 
-To keep the chart readable, each group shows its **5 largest cards**; the others are drawn as one **Other cards (n)** node under the same group, carrying their summed cost. Without a Group by, the **20 largest cards** are shown and the rest fold the same way. No cost is dropped: the totals of cost items and groups do not change. With a Group by, right-click a group, or its **Other cards** node, to see all its cards; a card under two providers is folded only under the provider where it is small. Without a Group by, the **Other cards** node is not clickable: the Table view lists every card.
+To keep the chart readable, each group shows its **5 largest cards**; the others are drawn as one **Other cards (n)** node under the same group, carrying their summed cost. Without a Group by, the **10 largest cards** are shown and the rest fold the same way. No cost is dropped: the totals of cost items and groups do not change. With a Group by, right-click a group, or its **Other cards** node, to see all its cards; a card under two providers is folded only under the provider where it is small. Without a Group by, the **Other cards** node is not clickable: the Table view lists every card.
+
+Each cost item has the same colour as in the card's [Costs section](card-details.md#costs-section-application-and-it-component), and its flows take that colour; archived items are grey. The cards on the right are listed group by group, in the same order as the groups (largest first), and inside a group from the largest card down, with its **Other cards** node last.
 
 ### Full screen
 
