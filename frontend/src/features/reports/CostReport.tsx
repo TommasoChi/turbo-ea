@@ -478,6 +478,7 @@ export default function CostReport() {
     () => (Array.isArray(catalogue) ? [...catalogue].sort((a, b) => a.sort_order - b.sort_order) : null),
     [catalogue],
   );
+  const itemColorOf = useMemo(() => costItemColorOf(sortedCatalogue ?? undefined), [sortedCatalogue]);
   const allCostItemTypes = typeKeys.every(isCostItemType);
   const costChoices = useMemo(
     () =>
@@ -1012,6 +1013,7 @@ export default function CostReport() {
           costField={costField}
           components={trendComponents}
           labelOf={trendLabelOf}
+          colorOf={allCostItemTypes ? itemColorOf : undefined}
           years={trendYears}
           currentFiscalYear={currentFiscalYear}
           groupBy={effectiveGroupBy}
@@ -1072,7 +1074,6 @@ export default function CostReport() {
         });
     }
     const isFolded = (n: SankeyNode) => n.type === "Group" && foldedKeys.has(rawGroup(n));
-    const itemColorOf = costItemColorOf(sortedCatalogue);
     const index = new Map<number, number>();
     const nodes: SankeyNode[] = [];
     let othersAt = -1;
@@ -1131,7 +1132,7 @@ export default function CostReport() {
         groupOrder: colorPlan.groups.map((g) => `group:${g.key}`),
       }),
     };
-  }, [sortedCatalogue, sankeyData, sankeyCards, scope.closure, drill, drillActive, foldedKeys, colorPlan, groupLabel, itemLabel, typeLabelOf, t, types, rowKeyOf, chartTheme.mode]);
+  }, [sortedCatalogue, itemColorOf, sankeyData, sankeyCards, scope.closure, drill, drillActive, foldedKeys, colorPlan, groupLabel, itemLabel, typeLabelOf, t, types, rowKeyOf, chartTheme.mode]);
 
   const printParams = useMemo(() => {
     const params: { label: string; value: string }[] = [];

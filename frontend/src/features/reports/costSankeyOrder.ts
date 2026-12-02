@@ -7,8 +7,8 @@ const isGroup = (n: FoldNode) => n.type === "Group" && !isOtherCards(n);
 /**
  * Orders the Sankey's nodes for `layoutIterations: 0`: cost items (`itemOrder`, ids not listed
  * keep their place after it), groups (`groupOrder`), then the cards under their group, largest
- * first, each group's Other cards last. A card under several groups sits with its first drawn
- * link's group. Links are re-indexed to the new order.
+ * first, each group's Other cards last. A card under several groups sits with its largest
+ * group link (the first drawn on a tie). Links are re-indexed to the new order.
  */
 export function orderSankeyNodes<N extends FoldNode>(
   nodes: N[],
@@ -26,12 +26,16 @@ export function orderSankeyNodes<N extends FoldNode>(
   const groups = nodes.filter(isGroup).sort(byRank(groupRank));
 
   const parent = new Map<string, number>();
+  const share = new Map<string, number>();
   const value = new Map<string, number>();
   for (const l of links) {
     const from = nodes[l.source];
     const to = nodes[l.target];
     value.set(to.id, (value.get(to.id) ?? 0) + l.value);
-    if (isGroup(from) && !parent.has(to.id)) parent.set(to.id, groupRank(from));
+    if (isGroup(from) && l.value > (share.get(to.id) ?? -Infinity)) {
+      share.set(to.id, l.value);
+      parent.set(to.id, groupRank(from));
+    }
   }
   const cards = nodes
     .filter((n) => !isItem(n) && !isGroup(n))

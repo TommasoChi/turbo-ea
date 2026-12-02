@@ -77,4 +77,15 @@ describe("orderSankeyNodes", () => {
     ];
     expect(ids(orderSankeyNodes(tie, tieLinks, { itemOrder: [], groupOrder: [] }))).toEqual(["item:a", "y", "x"]);
   });
+
+  it("files a card under the group of its largest link, not the first drawn", () => {
+    const n: FoldNode[] = [group("g1"), group("g2"), card("x"), card("y")];
+    const l: FoldLink[] = [
+      { source: 0, target: 2, value: 5 },
+      { source: 1, target: 2, value: 95 },
+      { source: 0, target: 3, value: 50 },
+    ];
+    const r = orderSankeyNodes(n, l, { itemOrder: [], groupOrder: ["group:g1", "group:g2"] });
+    expect(ids(r)).toEqual(["group:g1", "group:g2", "y", "x"]);
+  });
 });
