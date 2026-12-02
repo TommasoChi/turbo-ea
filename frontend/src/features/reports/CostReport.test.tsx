@@ -1781,6 +1781,126 @@ describe("CostReport Sankey colours, fold, drill and right click", () => {
   });
 });
 
+describe("CostReport Sankey card fold", () => {
+  const TIER_FIELD = {
+    section: "General",
+    fields: [{ key: "tier", label: "Tier", type: "single_select", options: [{ key: "gold", label: "Gold" }] }],
+  };
+  type Spec = { key: string; values: number[] };
+  // One cost item "lic"; each group holds cards `<key>c<n>` valued as given.
+  const sankeyOf = (specs: Spec[], grouped: boolean) => {
+    const nodes: object[] = [{ id: "item:lic", name: "Licences", type: "CostItem" }];
+    const links: object[] = [];
+    if (grouped) specs.forEach((s) => nodes.push({ id: `group:${s.key}`, name: s.key, type: "Group" }));
+    specs.forEach((s, g) =>
+      s.values.forEach((v, k) => {
+        const at = nodes.length;
+        nodes.push({ id: `${s.key}c${k + 1}`, name: `Card ${s.key}${k + 1}`, type: "Application", cost: v, costs: { lic: v } });
+        if (grouped) links.push({ source: 1 + g, target: at, value: v });
+        else links.push({ source: 0, target: at, value: v });
+      }),
+    );
+    if (grouped)
+      specs.forEach((s, g) =>
+        links.push({ source: 0, target: 1 + g, value: s.values.reduce((n, v) => n + v, 0) }),
+      );
+    return { nodes, links, total: 1, fiscal_year: 2026, current_fiscal_year: 2026, fiscal_year_start: 1 };
+  };
+  const sankey = () => echartState.byName("Sankey chart view");
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- option trees are plain JSON
+  const series = (): any => sankey().option.series[0];
+  const ids = (): string[] => series().data.map((d: { name: string }) => d.name);
+  const backButton = () => screen.queryByRole("button", { name: /back/i });
+  const rightClick = (name: string) => act(() => sankey().onContextMenu!({ dataType: "node", name }));
+
+  const open = async (specs: Spec[], grouped = true) => {
+    const app = { ...APP_TYPE, fields_schema: [...APP_TYPE.fields_schema, TIER_FIELD] };
+    vi.mocked(useMetamodel).mockReturnValue({
+      types: [app, ITC_TYPE],
+      relationTypes: [],
+      loading: false,
+      getType: (key: string) => (key === "Application" ? app : undefined),
+      getRelationsForType: () => [],
+      invalidateCache: vi.fn(),
+    } as never);
+    vi.mocked(api.get).mockImplementation((path: string) => {
+      if (path.startsWith("/reports/cost-sankey")) return Promise.resolve(sankeyOf(specs, grouped)) as never;
+      if (path.startsWith("/metamodel/cost-item-types")) return Promise.resolve(CATALOGUE) as never;
+      return Promise.resolve({ items: HIERARCHY, total: HIERARCHY.length }) as never;
+    });
+    consumedConfig = grouped ? { view: "sankey", groupBy: "field:tier" } : { view: "sankey" };
+    renderCost();
+    await screen.findByTestId("cost-sankey-panel");
+    await waitFor(() => expect(ids().length).toBeGreaterThan(0));
+  };
+  // g1 holds 7 cards (700..100); g2..g8 one small card each, so g1 is not folded away.
+  const SEVEN: Spec[] = [
+    { key: "g1", values: [700, 600, 500, 400, 300, 200, 100] },
+    ...Array.from({ length: 7 }, (_, k) => ({ key: `g${k + 2}`, values: [10] })),
+  ];
+
+  it("shows the 5 largest cards per group and an Other cards node", async () => {
+    await open(SEVEN);
+    expect(ids()).toEqual(expect.arrayContaining(["g1c1", "g1c2", "g1c3", "g1c4", "g1c5", "others:g1"]));
+    expect(ids()).not.toContain("g1c6");
+    expect(ids()).not.toContain("g1c7");
+    expect(series().label.formatter({ name: "others:g1" })).toBe("Other cards (2)");
+  });
+
+  it("does not fold while a group is drilled, folds again after Back", async () => {
+    await open(SEVEN);
+    rightClick("group:g1");
+    await waitFor(() => expect(backButton()).toBeInTheDocument());
+    expect(ids()).toEqual(expect.arrayContaining(["g1c1", "g1c2", "g1c3", "g1c4", "g1c5", "g1c6", "g1c7"]));
+    expect(ids()).not.toContain("others:g1");
+    await userEvent.click(backButton()!);
+    await waitFor(() => expect(ids()).toContain("others:g1"));
+    expect(ids()).not.toContain("g1c6");
+    expect(ids()).not.toContain("g1c7");
+  });
+
+  it("right click on Other cards drills into its group", async () => {
+    await open(SEVEN);
+    rightClick("others:g1");
+    await waitFor(() => expect(backButton()).toBeInTheDocument());
+    expect(ids()).toEqual(expect.arrayContaining(["g1c6", "g1c7"]));
+  });
+
+  it("left click on Other cards opens nothing", async () => {
+    await open(SEVEN);
+    act(() => sankey().onClick!({ dataType: "node", name: "others:g1" }));
+    expect(screen.queryByTestId("side-panel")).not.toBeInTheDocument();
+    expect(backButton()).not.toBeInTheDocument();
+  });
+
+  it("the folded-groups Others node folds its cards and drills like Others", async () => {
+    // g9 and g10 fold into Others and hold 8 cards together; the merged value ranks them.
+    await open([
+      ...Array.from({ length: 8 }, (_, k) => ({ key: `g${k + 1}`, values: [1000 - k] })),
+      { key: "g9", values: [8, 7, 6, 5] },
+      { key: "g10", values: [4, 3, 2, 1] },
+    ]);
+    expect(ids()).toContain("others:__others__");
+    expect(ids()).toEqual(expect.arrayContaining(["g9c1", "g9c2", "g9c3", "g9c4", "g10c1"]));
+    expect(ids()).not.toContain("g10c2");
+    rightClick("others:__others__");
+    await waitFor(() => expect(backButton()).toBeInTheDocument());
+    expect(ids()).toEqual(
+      expect.arrayContaining(["g9c1", "g9c2", "g9c3", "g9c4", "g10c1", "g10c2", "g10c3", "g10c4"]),
+    );
+  });
+
+  it("ungrouped Other cards is inert", async () => {
+    await open([{ key: "all", values: Array.from({ length: 22 }, (_, k) => 100 - k) }], false);
+    expect(ids()).toContain("others:");
+    rightClick("others:");
+    act(() => sankey().onClick!({ dataType: "node", name: "others:" }));
+    expect(ids()).toContain("others:");
+    expect(backButton()).not.toBeInTheDocument();
+    expect(screen.queryByTestId("side-panel")).not.toBeInTheDocument();
+  });
+});
+
 describe("CostReport table per-item columns, TCO and drill", () => {
   const TREEMAP: Record<string, { id: string; name: string; type: string; cost: number; attributes: object; logo_updated_at?: string }[]> = {
     costTotalAnnual: [
