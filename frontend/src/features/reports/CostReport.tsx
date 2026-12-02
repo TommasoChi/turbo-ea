@@ -1107,15 +1107,14 @@ export default function CostReport() {
       merged.set(key, { source, target, value: (prev?.value ?? 0) + values[k] });
     });
     const view = { ...sankeyData, nodes, links: [...merged.values()] };
-    return drillActive
-      ? view
-      : {
-          ...view,
-          ...foldSmallCards(view.nodes, view.links, {
-            otherLabel: (count) => t("cost.otherCards", { count }),
-            ungroupedColor: CHART_OTHER[chartTheme.mode],
-          }),
-        };
+    if (drillActive) return view;
+    return {
+      ...view,
+      ...foldSmallCards(view.nodes, view.links, {
+        otherLabel: (count) => t("cost.otherCards", { count }),
+        ungroupedColor: CHART_OTHER[chartTheme.mode],
+      }),
+    };
   }, [sankeyData, sankeyCards, scope.closure, drill, drillActive, foldedKeys, colorPlan, groupLabel, itemLabel, typeLabelOf, t, types, rowKeyOf, chartTheme.mode]);
 
   const printParams = useMemo(() => {

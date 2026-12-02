@@ -14,6 +14,9 @@ export interface FoldLink {
   value: number;
 }
 
+const UNGROUPED = -1;
+const compareStrings = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
 // Keeps the largest cards under each group (the largest overall when nothing is grouped) and
 // redirects the links of the others to one "Other cards" node per group, so no value is lost.
 export function foldSmallCards<N extends FoldNode>(
@@ -24,15 +27,11 @@ export function foldSmallCards<N extends FoldNode>(
   const grouped = nodes.some((n) => n.type === "Group");
   const limit = grouped ? TOP_CARDS_PER_GROUP : TOP_CARDS_UNGROUPED;
   const isCard = (i: number) => nodes[i].type !== "CostItem" && nodes[i].type !== "Group";
-  // A link's parent: its group (grouped), -1 (ungrouped), undefined when it is not folded.
-  const parentOf = (l: FoldLink) =>
-    !isCard(l.target)
-      ? undefined
-      : grouped
-        ? nodes[l.source].type === "Group"
-          ? l.source
-          : undefined
-        : -1;
+  const parentOf = (l: FoldLink): number | undefined => {
+    if (!isCard(l.target)) return undefined;
+    if (!grouped) return UNGROUPED;
+    return nodes[l.source].type === "Group" ? l.source : undefined;
+  };
 
   const valueByParent = new Map<number, Map<number, number>>();
   for (const l of links) {
@@ -49,15 +48,15 @@ export function foldSmallCards<N extends FoldNode>(
     const ranked = [...cards].sort(
       ([ia, va], [ib, vb]) =>
         vb - va ||
-        (nodes[ia].name < nodes[ib].name ? -1 : nodes[ia].name > nodes[ib].name ? 1 : 0) ||
-        (nodes[ia].id < nodes[ib].id ? -1 : 1),
+        compareStrings(nodes[ia].name, nodes[ib].name) ||
+        compareStrings(nodes[ia].id, nodes[ib].id),
     );
     folded.set(p, new Set(ranked.slice(limit).map(([card]) => card)));
   }
   if (folded.size === 0) return { nodes, links };
 
   const otherId = (p: number) =>
-    `${OTHER_CARDS_PREFIX}${p < 0 ? "" : nodes[p].id.slice("group:".length)}`;
+    `${OTHER_CARDS_PREFIX}${p === UNGROUPED ? "" : nodes[p].id.slice("group:".length)}`;
   const idOf = (i: number) => nodes[i].id;
   const merged = new Map<string, { source: string; target: string; value: number }>();
   for (const l of links) {
@@ -69,15 +68,14 @@ export function foldSmallCards<N extends FoldNode>(
     merged.set(key, { source, target, value: (prev?.value ?? 0) + l.value });
   }
 
-  const linked = new Set<string>();
-  for (const l of merged.values()) linked.add(l.target);
+  const linked = new Set(Array.from(merged.values(), (l) => l.target));
   const out: (N | FoldNode)[] = nodes.filter((n, i) => !isCard(i) || linked.has(n.id));
   for (const [p, cards] of folded) {
     out.push({
       id: otherId(p),
       name: o.otherLabel(cards.size),
       type: "Group",
-      color: p < 0 ? o.ungroupedColor : nodes[p].color,
+      color: p === UNGROUPED ? o.ungroupedColor : nodes[p].color,
     });
   }
   const at = new Map(out.map((n, i) => [n.id, i]));
