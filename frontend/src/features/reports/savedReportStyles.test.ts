@@ -14,7 +14,7 @@ describe("saved report styles", () => {
 
   it("labels the saved types Build cost and Running costs", () => {
     const labels = getReportTypeLabels(i18n.getFixedT("en"));
-    expect(labels["build-cost"]).toBe("Build cost");
+    expect(labels["build-cost"]).toBe("Building cost");
     expect(labels.cost).toBe("Running costs");
   });
 });

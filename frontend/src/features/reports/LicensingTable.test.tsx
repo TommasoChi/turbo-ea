@@ -82,8 +82,7 @@ function setup(over: Partial<React.ComponentProps<typeof LicensingTable>> = {}) 
     extraColumns: [],
     extraLabel: (k) => k,
     extraValue: () => "",
-    typeOf: () => ({ icon: "apps", label: "Application" }),
-    showStatus: true,
+    typeOf: () => ({ icon: "apps", label: "Application", color: "#0f7eb5" }),
     sortK: "name",
     sortD: "asc",
     onSort: vi.fn(),
@@ -106,6 +105,12 @@ describe("LicensingTable", () => {
     expect(texts(screen.getByTestId("licensing-total-row"))).toEqual(["Total", "30", "0", "4", "30", "4"]);
     expect(screen.queryByText("Compliant")).toBeNull();
     expect(screen.queryByText("Over-licensed")).toBeNull();
+  });
+
+  it("the name cell carries the card's logo, as the running cost table does", () => {
+    setup({ rows: [{ ...ROWS[0], raw: { ...ROWS[0].raw, logo_updated_at: "2026-01-01T00:00:00Z" } }] });
+    const cellOfName = screen.getByTestId("licensing-row-name").closest("td") as HTMLElement;
+    expect(cellOfName.querySelector("img")?.getAttribute("src")).toContain("/api/v1/cards/A/logo");
   });
 
   it("a nullable status is empty, never labelled compliant", () => {
@@ -221,13 +226,6 @@ describe("LicensingTable", () => {
     expect(order[3]).toContain("Group two");
     await userEvent.pointer({ keys: "[MouseRight]", target: head });
     expect(p.onDrill).toHaveBeenCalledWith({ group: "g1" });
-  });
-
-  it("hides the status column and pills when showStatus is off (a Platform)", async () => {
-    await i18n.changeLanguage("en");
-    setup({ showStatus: false });
-    expect(screen.queryByText("Status")).toBeNull();
-    expect(screen.queryByText("Over-licensed")).toBeNull();
   });
 
   it("appends the extra columns", async () => {

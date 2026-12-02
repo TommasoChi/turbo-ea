@@ -4,7 +4,7 @@ Turbo EA includes a powerful **visual reporting** module that allows analyzing t
 
 ![Available Reports Menu](../assets/img/en/09_reports_menu.png)
 
-Open **Reports → Cost & Licensing** for **Build Cost**, **Running Cost**, **Licensing** and **End of Life**. Other reports remain directly under **Reports**; each entry follows your permissions and the enabled modules.
+Open **Reports → Cost & Licensing** for **Building Cost**, **Running Cost**, **Licensing** and **End of Life**. Other reports remain directly under **Reports**; each entry follows your permissions and the enabled modules.
 
 ## Portfolio Report
 
@@ -167,7 +167,7 @@ The **Running costs** report provides financial analysis of your technology land
 - **Treemap view** — Nested rectangles sized by cost, with optional grouping (e.g., by organization or capability)
 - **Table view** — A sortable list of cards with cost items and totals
 - **Sankey view** — The same report drawn as a flow of cost (see [Sankey view](#sankey-view))
-- **Card Type** — Two toggle buttons, **Application** and **IT Component**. Press one to build the report around that type, or keep both pressed for **Application + IT Component** (both types in one chart, each card with its own cost). At least one button always stays on, so to go from one type to the other, press the other button first and then release the first. A type you may not read is not offered. Initiatives are not part of Running costs: for the cost of initiatives across the portfolio, see [Build cost](ppm.md#build-cost), in the Reports menu next to it.
+- **Card Type** — Two toggle buttons, **Application** and **IT Component**. Press one to build the report around that type, or keep both pressed for **Application + IT Component** (both types in one chart, each card with its own cost). At least one button always stays on, so to go from one type to the other, press the other button first and then release the first. A type you may not read is not offered. Initiatives are not part of Running costs: for the cost of initiatives across the portfolio, see [Building cost](ppm.md#build-cost), in the Reports menu next to it.
 - **Cost type** — Pick what is summed: **TCO** (the total of all cost items of each card) or any single cost item of the catalogue. For the combined option only the cost types that exist in both types are offered.
 
 All views share the same toolbar, filters, fiscal year and cost field, so switching view only changes the drawing.
@@ -302,12 +302,12 @@ The toolbar picks the **card type** (Application, IT Component or both, as in Ru
 
 | View | What it shows |
 |---|---|
-| **Utilisation** | A list with one row per card: its logo, name and alias on the left, and its status on the right. The **open** icon at the end of the row opens the card's side panel. Expand a row to see the same stacked Actual + Available bars as the card, grouped by metric. Unknown usage shows neutral Licensed allocation; overuse is not clipped. Forecast shows licensed planning only, without usage or status badges. **Click a pair** to open its full history below the list, including past/current usage even from Forecast; with no card and pair chosen there is no chart on the page. |
-| **Table** | One row per card with a column group per pair (licensed, actual and %), a status column and totals **per metric**, never across metrics. Forecast shows licensed columns and licensed totals only. The **Columns** menu adds card fields. Download to Excel or print it like Running costs. |
+| **Utilisation** | A list with one row per card: its logo, name and alias on the left, and its status on the right. The **open** icon at the end of the row opens the card's side panel. Expand a row to see the same stacked Actual + Available bars as the card, grouped by metric. Unknown usage shows neutral Licensed allocation; overuse is not clipped. Forecast shows licensed planning only, without usage or status badges. **Click a pair** to open its full history inside that card's box, below its bars, including past/current usage even from Forecast; with no card and pair chosen there is no chart on the page. |
+| **Table** | One row per card, named with its logo and card type as in Running costs, with a column group per pair (licensed, actual and %), a status column and totals **per metric**, never across metrics. Forecast shows licensed columns and licensed totals only. The **Columns** menu adds card fields. Download to Excel or print it like Running costs. |
 
 When a selected year or metric removes the sorted column, sorting returns to **Name**, ascending. A sort on a licensed column that remains visible is retained, including in a saved Forecast report.
 
-**Which cards are rows.** With **All metrics**, every card of the selected card type inside the scope is a row, including a card with no pair in the year, which shows **No actual data**. With a metric or a license type selected, only the cards that have a pair of that selection in the year are listed. For a year other than the current one, only cards with licensing stored for that year are listed. Picking a **Platform** in the **Card** picker sums the Applications and IT Components linked to it, each counted once; its rows have no status.
+**Which cards are rows.** Only cards that have at least one pair in the year are listed: with **All metrics**, every such card of the selected card type inside the scope; with a metric or a license type selected, only the cards that have a pair of that selection. A card with no pair in the year is not listed. For a year other than the current one, only cards with licensing stored for that year are listed.
 
 **Forecast.** Only a card's own stored future-year data is included: current-year counts are not carried forward and opening the report creates nothing. A saved empty future year is still confirmed. The report shows planned licensed counts without consumption, percentages or compliance status. Switching years does not change stored counts; if a calendar change makes a stored year Forecast, its actual counts remain saved and reappear when that year is current or past. This change needs no database migration.
 

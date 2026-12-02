@@ -10,7 +10,7 @@
   "reports.lifecycle": "Livscyklus",
   "reports.dependencies": "Afhængigheder",
   "reports.cost": "Driftsomkostninger",
-  "reports.buildCost": "Udviklingsomkostninger",
+  "reports.buildCost": "Realiseringsomkostninger",
   "reports.licensing": "Licensering",
   "reports.matrix": "Matrix",
   "reports.dataQuality": "Datakvalitet",

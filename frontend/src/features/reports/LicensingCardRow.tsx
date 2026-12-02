@@ -1,4 +1,4 @@
-import { memo, useMemo } from "react";
+import { memo, useMemo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
@@ -31,6 +31,8 @@ interface Props {
   onOpen: (cardId: string) => void;
   /** Right click on the header. */
   onDrill: (cardId: string) => void;
+  /** Shown under the bars when the row is open (the history of the picked pair). */
+  children?: ReactNode;
 }
 
 /** What an expanded row shows: the card's Licensing bars for the selected year, once the catalogue is there. */
@@ -73,7 +75,7 @@ function RowBars({ row, forecast, selectedPairKey, onPick }: Pick<Props, "row" |
  * One card of the report's list. The header is a button (keyboard and screen reader);
  * opening the card is a second button beside it, never nested in it.
  */
-export default memo(function LicensingCardRow({ row, forecast, expanded, onToggle, selectedPairKey, onPick, onOpen, onDrill }: Props) {
+export default memo(function LicensingCardRow({ row, forecast, expanded, onToggle, selectedPairKey, onPick, onOpen, onDrill, children }: Props) {
   const { t } = useTranslation(["reports", "common"]);
   const { getType } = useMetamodel();
   const isRtl = useIsRtl();
@@ -134,6 +136,7 @@ export default memo(function LicensingCardRow({ row, forecast, expanded, onToggl
       {expanded && (
         <Box id={bodyId} sx={{ px: 2, pb: 2 }}>
           <RowBars row={row} forecast={forecast} selectedPairKey={selectedPairKey} onPick={onPick} />
+          {children}
         </Box>
       )}
     </Paper>

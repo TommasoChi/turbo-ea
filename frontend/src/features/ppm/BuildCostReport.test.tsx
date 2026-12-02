@@ -719,7 +719,7 @@ describe("BuildCostReport", () => {
       renderWithProviders(<BuildCostReport />);
       await screen.findByTestId("tiles");
 
-      expect(screen.getByText("Build cost")).toBeInTheDocument();
+      expect(screen.getByText("Building cost")).toBeInTheDocument();
       const scope = screen.getByTestId("scope");
       expect(scope).toHaveAttribute("data-label-all", "All cards");
       expect(scope).toHaveAttribute("data-label-count", "2 cards");
@@ -870,7 +870,7 @@ describe("BuildCostReport", () => {
       renderWithProviders(<BuildCostReport />);
 
       expect(await screen.findByRole("alert")).toHaveTextContent(
-        "The Build cost report could not be loaded.",
+        "The Building cost report could not be loaded.",
       );
     });
 

@@ -58,8 +58,8 @@ describe("PpmHome", () => {
       renderHome(route);
       expect(await screen.findByTestId("build-cost")).toBeInTheDocument();
       expect(screen.queryByTestId("ppm-portfolio")).not.toBeInTheDocument();
-      expect(screen.getByRole("tab", { name: /Build cost/ })).toHaveAttribute("aria-selected", "true");
-      expect(screen.getByTestId("section")).toHaveTextContent("Build cost");
+      expect(screen.getByRole("tab", { name: /Building cost/ })).toHaveAttribute("aria-selected", "true");
+      expect(screen.getByTestId("section")).toHaveTextContent("Building cost");
     },
   );
 
@@ -68,7 +68,7 @@ describe("PpmHome", () => {
     expect(await screen.findByTestId("build-cost")).toBeInTheDocument();
     const tabs = screen.getAllByRole("tab");
     expect(tabs).toHaveLength(2);
-    expect(tabs[0]).toHaveAccessibleName(/Build cost/);
+    expect(tabs[0]).toHaveAccessibleName(/Building cost/);
     expect(tabs[1]).toHaveAccessibleName(/Portfolio/);
     expect(screen.queryByRole("tab", { name: /EA Delivery/ })).not.toBeInTheDocument();
   });
@@ -98,7 +98,7 @@ describe("PpmHome", () => {
     const { user } = renderHome("/ppm?tab=portfolio&groupBy=Organization&saved_report_id=r1");
     await screen.findByTestId("ppm-portfolio");
 
-    await user.click(screen.getByRole("tab", { name: /Build cost/ }));
+    await user.click(screen.getByRole("tab", { name: /Building cost/ }));
     expect(await screen.findByTestId("build-cost")).toBeInTheDocument();
     expect(screen.getByTestId("search")).toHaveTextContent("?groupBy=Organization");
     expect(screen.getByTestId("search")).not.toHaveTextContent("tab=");
@@ -125,7 +125,7 @@ describe("PpmHome", () => {
 
     await user.click(screen.getByRole("button", { name: "go to Build cost" }));
     expect(await screen.findByTestId("build-cost")).toBeInTheDocument();
-    expect(screen.getByRole("tab", { name: /Build cost/ })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: /Building cost/ })).toHaveAttribute("aria-selected", "true");
   });
 
   it("relabels the tabs and the page section when the language changes", async () => {
@@ -136,7 +136,7 @@ describe("PpmHome", () => {
         await i18n.changeLanguage("es");
       });
       expect(screen.getByRole("tab", { name: /Portafolio/ })).toHaveAttribute("aria-selected", "true");
-      expect(screen.getByRole("tab", { name: /Coste de ejecución/ })).toHaveAttribute(
+      expect(screen.getByRole("tab", { name: /Coste de construcción/ })).toHaveAttribute(
         "aria-selected",
         "false",
       );

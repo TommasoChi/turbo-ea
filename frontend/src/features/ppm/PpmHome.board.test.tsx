@@ -135,7 +135,7 @@ describe("PpmHome — the tab in the link with the real Portfolio board", () => 
     // it mounts it in the same commit as the tab switch, as in the browser.
     const { user } = renderHome("/ppm?tab=portfolio&search=Beta&groupBy=Organization");
     expect(await screen.findByText("Beta Upgrade")).toBeInTheDocument();
-    await user.click(tab(/Build cost/));
+    await user.click(tab(/Building cost/));
     expect(await screen.findByTestId("build-cost")).toBeInTheDocument();
     expect(link().has("tab")).toBe(false);
 
@@ -169,7 +169,7 @@ describe("PpmHome — the tab in the link with the real Portfolio board", () => 
     expect(screen.queryByText("Alpha Rollout")).not.toBeInTheDocument();
     await waitFor(() => expect(params()).toEqual({ search: "Beta", tab: "portfolio" }));
 
-    await user.click(tab(/Build cost/));
+    await user.click(tab(/Building cost/));
     expect(await screen.findByTestId("build-cost")).toBeInTheDocument();
     expect(params()).toEqual({ search: "Beta" });
 
@@ -196,7 +196,7 @@ describe("PpmHome — the tab in the link with the real Portfolio board", () => 
     renderHome("/ppm");
     expect(await screen.findByTestId("build-cost")).toBeInTheDocument();
     expect(screen.queryByText("Alpha Rollout")).not.toBeInTheDocument();
-    expect(tab(/Build cost/)).toHaveAttribute("aria-selected", "true");
+    expect(tab(/Building cost/)).toHaveAttribute("aria-selected", "true");
     expect(link().has("tab")).toBe(false);
   });
 
@@ -204,6 +204,6 @@ describe("PpmHome — the tab in the link with the real Portfolio board", () => 
     renderHome("/ppm?tab=nope");
     expect(await screen.findByTestId("build-cost")).toBeInTheDocument();
     expect(screen.queryByText("Alpha Rollout")).not.toBeInTheDocument();
-    expect(tab(/Build cost/)).toHaveAttribute("aria-selected", "true");
+    expect(tab(/Building cost/)).toHaveAttribute("aria-selected", "true");
   });
 });

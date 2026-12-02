@@ -2,16 +2,16 @@
 
 Abra **Gestión de proyectos → Lista de proyectos** en la navegación principal para seguir las fichas de Iniciativa, los presupuestos, los riesgos, las tareas y los plazos. Esto abre el espacio de trabajo Project Master List existente, que reúne informes de estado, seguimiento financiero y vistas de Gantt.
 
-La página de inicio tiene dos pestañas: **Coste de ejecución**, la primera y la que se abre por defecto, y **Portafolio**, el tablero de iniciativas. Un enlace a `/ppm` sin pestaña, o con una pestaña que no reconoce, abre Coste de ejecución; el tablero Portafolio está en `/ppm?tab=portfolio`.
+La página de inicio tiene dos pestañas: **Coste de construcción**, la primera y la que se abre por defecto, y **Portafolio**, el tablero de iniciativas. Un enlace a `/ppm` sin pestaña, o con una pestaña que no reconoce, abre Coste de construcción; el tablero Portafolio está en `/ppm?tab=portfolio`.
 
 !!! note
     El módulo PML puede ser habilitado o deshabilitado por un administrador en [Configuración](../admin/settings.md). Cuando está deshabilitado, la navegación y funciones de PML quedan ocultas.
 
-## Coste de ejecución {: #build-cost }
+## Coste de construcción {: #build-cost }
 
 ![Informe PML de coste de ejecución](../assets/img/es/107_ppm_coste_ejecucion.png)
 
-**Coste de ejecución** muestra lo que cuesta la cartera de iniciativas, desglosado por Proveedor, con el importe ERP imputado. Es el mismo informe que la entrada **Coste de ejecución** del menú **Informes**, que lo abre en `/reports/build-cost` (la entrada se oculta cuando PML está desactivado). El informe **Costes de operación** del mismo menú cubre solo aplicaciones y componentes de TI; los dos no coinciden a propósito, porque Coste de ejecución informa por iniciativa.
+**Coste de construcción** muestra lo que cuesta la cartera de iniciativas, desglosado por Proveedor, con el importe ERP imputado. Es el mismo informe que la entrada **Coste de construcción** del menú **Informes**, que lo abre en `/reports/build-cost` (la entrada se oculta cuando PML está desactivado). El informe **Costes de operación** del mismo menú cubre solo aplicaciones y componentes de TI; los dos no coinciden a propósito, porque Coste de construcción informa por iniciativa.
 
 El informe enumera **solo las iniciativas cuyos costes puede ver**, y solo las activas: una iniciativa archivada no se cuenta. Cada iniciativa cuenta solo **sus propias** líneas. Una iniciativa padre no suma las iniciativas que tiene debajo, y la página lo indica bajo las tarjetas de totales. Cada total es la suma de las iniciativas que el informe enumera. Si no ve los costes de ninguna iniciativa, el informe muestra *No hay iniciativas que informar.* y no dice nada sobre el acceso.
 
@@ -446,7 +446,7 @@ Se aplican dos capas. El permiso de aplicación abre una función; el permiso de
 
 - **Gestionar** informes de estado, riesgos, tareas y el Gantt exige `ppm.manage` **y** derechos de edición sobre la ficha (`inventory.edit` o un rol de parte interesada con **card.edit**).
 - Los costes (líneas de presupuesto, partidas de coste, facturas) se escriben con `ppm.manage` **y** derechos de edición de costes sobre la ficha (`costs.edit` o un rol de parte interesada con **card.edit_costs**), y los costes deben poder verse.
-- Un usuario sin acceso a los costes (`costs.view`, o un rol de parte interesada con **card.view_costs**) no ve **ningún importe** en la iniciativa: las filas, descripciones, años, proveedores y fechas permanecen, mientras que los importes, totales, subtotales, acumulados y valores personalizados calculados o numéricos se omiten. La pestaña **Presupuesto y costes** se oculta, sin mensaje, y la cartera no muestra cifras. El informe Coste de ejecución solo lista las iniciativas cuyos costes puede ver.
+- Un usuario sin acceso a los costes (`costs.view`, o un rol de parte interesada con **card.view_costs**) no ve **ningún importe** en la iniciativa: las filas, descripciones, años, proveedores y fechas permanecen, mientras que los importes, totales, subtotales, acumulados y valores personalizados calculados o numéricos se omiten. La pestaña **Presupuesto y costes** se oculta, sin mensaje, y la cartera no muestra cifras. El informe Coste de construcción solo lista las iniciativas cuyos costes puede ver.
 - Las rutas de facturas responden «no encontrado» (404) a un usuario sin acceso a los costes.
 - Moderar (editar o eliminar) los comentarios de otras personas exige derechos de edición sobre la ficha.
 - Los botones Gestionar de la iniciativa siguen estos derechos, y el botón **Gestionar** de costes en la página de la ficha exige `ppm.manage` y derechos de edición de costes: un usuario que solo ve los costes no lo ve.

@@ -411,7 +411,7 @@ describe("navigation hierarchy", () => {
     renderLayout();
     expect(screen.queryByRole("button", { name: /Project Management/ })).not.toBeInTheDocument();
     await openBranch(user, "Reports", "Cost & Licensing");
-    expect(screen.queryByRole("menuitem", { name: /Build Cost/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /Building Cost/ })).not.toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: /Running Cost/ })).toHaveAttribute("href", "/reports/cost");
     expect(screen.getByRole("menuitem", { name: /Licensing/ })).toHaveAttribute("href", "/reports/licensing");
     expect(screen.getByRole("menuitem", { name: /End of Life/ })).toHaveAttribute("href", "/reports/eol");

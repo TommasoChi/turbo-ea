@@ -11,10 +11,8 @@ import TextField from "@mui/material/TextField";
 import ToggleButton from "@mui/material/ToggleButton";
 import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Typography from "@mui/material/Typography";
-import { api } from "@/api/client";
 import { useEChartsTheme } from "@/components/charts/echartsTheme";
 import CardDetailSidePanel from "@/components/CardDetailSidePanel";
-import CardPicker, { type CardOption } from "@/components/CardPicker";
 import CardScopeFilter from "@/components/CardScopeFilter";
 import FiscalYearTimeTravel from "@/components/FiscalYearTimeTravel";
 import PairHistory from "@/components/licensing/PairHistory";
@@ -28,7 +26,6 @@ import MaterialSymbol from "@/components/MaterialSymbol";
 import { useAuthContext } from "@/hooks/AuthContext";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useApiQuery } from "@/hooks/useApiQuery";
-import { useAbortableEffect } from "@/hooks/useLatestRequest";
 import { useLicenseCatalogue } from "@/hooks/useLicenseCatalogue";
 import { useSavedReport } from "@/hooks/useSavedReport";
 import { useThumbnailCapture } from "@/hooks/useThumbnailCapture";
@@ -73,7 +70,6 @@ export type LicensingView = "chart" | "table";
 
 const OTHER_GROUP = "__other__";
 const NO_FOLDED: Set<string> = new Set();
-const PICKABLE_TYPES = ["Application", "ITComponent", "Platform"];
 const TILE_DIMMED = 0.4;
 // The route's two exact 400 details about the year (`reports.py`); `ApiError.message` is the plain detail.
 const YEAR_REFUSAL = /^(fiscal_year_out_of_range|forecast_not_selectable)$/;
@@ -112,12 +108,9 @@ export default function LicensingReport() {
   const [view, setView] = useState<LicensingView>("chart");
   // null = the current year (the param is omitted).
   const [fiscalYearParam, setFiscalYearParam] = useState<number | null>(null);
-  const [picked, setPicked] = useState<CardOption | null>(null);
   const [extraColumns, setExtraColumns] = useState<string[]>([]);
   const [sortK, setSortK] = useState("name");
   const [sortD, setSortD] = useState<"asc" | "desc">("asc");
-  // A card id restored from a saved report, resolved to a CardOption once.
-  const [restorePickId, setRestorePickId] = useState<string | null>(null);
   // True while the year in use came from a restored config rather than from the picker.
   const restoredYear = useRef(false);
   const [drill, setDrill] = useState<Drill>({});
@@ -204,16 +197,14 @@ export default function LicensingReport() {
   const knownType =
     catalogue.some((m) => m.types.some((x) => pairKey(m.key, x.key) === licenseType)) &&
     (!knownMetric || licenseType.startsWith(`${metric}:`));
-  const cardIdParam = picked?.id ?? null;
   const path = useMemo(() => {
     const p = new URLSearchParams({ card_types: typeParam(cardTypeKey) });
     if (knownMetric) p.set("metric", metric);
     if (knownType) p.set("license_type", licenseType);
     if (fiscalYearParam != null) p.set("fiscal_year", String(fiscalYearParam));
-    if (effectiveGroupBy && !cardIdParam) p.set("group_by", effectiveGroupBy);
-    if (cardIdParam) p.set("card_id", cardIdParam);
+    if (effectiveGroupBy) p.set("group_by", effectiveGroupBy);
     return `/reports/licensing?${p.toString()}`;
-  }, [cardTypeKey, metric, knownMetric, licenseType, knownType, fiscalYearParam, effectiveGroupBy, cardIdParam]);
+  }, [cardTypeKey, metric, knownMetric, licenseType, knownType, fiscalYearParam, effectiveGroupBy]);
   const { data: served, loading, error, refetch } = useApiQuery<
     LicenseReportResponse,
     { report: LicenseReportResponse; path: string }
@@ -253,8 +244,6 @@ export default function LicensingReport() {
     ? licenseType
     : "";
 
-  const aggregate = data?.aggregate ?? null;
-
   // A saved metric or license type the catalogue retired, or an archived one the year has no
   // data for, falls back to all (the server refuses an unknown one, so this cannot wait for data).
   useEffect(() => {
@@ -266,7 +255,7 @@ export default function LicensingReport() {
   // Ids named by a drill exist only under the current selection.
   useEffect(() => {
     setDrill((d) => (d.group === undefined && d.cardId === undefined ? d : {}));
-  }, [cardTypeKey, effectiveMetric, effectiveLicenseType, effectiveGroupBy, fiscalYearParam, picked?.id]);
+  }, [cardTypeKey, effectiveMetric, effectiveLicenseType, effectiveGroupBy, fiscalYearParam]);
 
   const currentFiscalYear = data?.current_fiscal_year ?? new Date().getFullYear();
   const forecast = !!data && data.fiscal_year > data.current_fiscal_year;
@@ -276,28 +265,29 @@ export default function LicensingReport() {
   );
 
   // ── rows: the server narrows them (and their status) to the selection ──────────────────────
+  // With no metric selected the server also sends the cards with no pair in the year: not listed here.
   const viewRows = useMemo<LicensingTableRow[]>(
     () =>
-      (data?.rows ?? []).map((raw) => ({
-        id: raw.id,
-        name: raw.name,
-        type: raw.type,
-        group: effectiveGroupBy && !aggregate ? (raw.group ?? OTHER_GROUP) : undefined,
-        status: raw.status,
-        raw,
-      })),
-    [data, effectiveGroupBy, aggregate],
+      (data?.rows ?? [])
+        .filter((raw) => raw.by_metric.length > 0)
+        .map((raw) => ({
+          id: raw.id,
+          name: raw.name,
+          type: raw.type,
+          group: effectiveGroupBy ? (raw.group ?? OTHER_GROUP) : undefined,
+          status: raw.status,
+          raw,
+        })),
+    [data, effectiveGroupBy],
   );
-  // A Platform (or one picked card) is not narrowed by the scope.
-  const closure = cardIdParam ? null : scope.closure;
-  const scopedRows = useMemo(() => applyScope(viewRows, closure), [viewRows, closure]);
+  const scopedRows = useMemo(() => applyScope(viewRows, scope.closure), [viewRows, scope.closure]);
 
   const counts = useMemo(() => {
     const c: Record<LicenseStatus, number> = { compliant: 0, approaching: 0, over: 0, no_actual_data: 0 };
     for (const r of scopedRows) if (r.status) c[r.status] += 1;
     return c;
   }, [scopedRows]);
-  const activeStatus = aggregate || forecast ? null : statusFilter;
+  const activeStatus = forecast ? null : statusFilter;
   useEffect(() => {
     if (forecast) setStatusFilter(null);
   }, [forecast]);
@@ -312,14 +302,14 @@ export default function LicensingReport() {
   );
 
   const groups = useMemo(() => {
-    if (!effectiveGroupBy || aggregate || drill.cardId !== undefined) return undefined;
+    if (!effectiveGroupBy || drill.cardId !== undefined) return undefined;
     const keys = [...new Set(drilledRows.map((r) => r.group ?? OTHER_GROUP))];
     return keys
       .map((key) => ({ key, label: groupLabel(key) }))
       .sort((a, b) =>
         a.key === OTHER_GROUP ? 1 : b.key === OTHER_GROUP ? -1 : a.label.localeCompare(b.label),
       );
-  }, [effectiveGroupBy, aggregate, drill.cardId, drilledRows, groupLabel]);
+  }, [effectiveGroupBy, drill.cardId, drilledRows, groupLabel]);
 
   const drillToCard = useCallback(
     (id: string) => {
@@ -371,6 +361,23 @@ export default function LicensingReport() {
     () => pairHues(catalogue, chrome.categorical, CHART_OTHER[chrome.mode]),
     [catalogue, chrome.categorical, chrome.mode],
   );
+  const pickedHistory = activePick && (
+    <Box sx={{ mt: 2 }}>
+      {history.error ? (
+        <Alert severity="error">{t("cards:licensing.loadFailed")}</Alert>
+      ) : history.data ? (
+        <PairHistory
+          pair={{
+            label: pairName(catalogue, ...parsePairKey(activePick.key), locale, archivedSuffix),
+            color: hues.get(activePick.key) ?? chrome.categorical[0],
+          }}
+          years={pairHistoryRows(history.data.years, ...parsePairKey(activePick.key))}
+        />
+      ) : (
+        <CircularProgress size={20} />
+      )}
+    </Box>
+  );
   const renderRow = (r: LicensingTableRow) => (
     <LicensingCardRow
       key={r.id}
@@ -382,7 +389,9 @@ export default function LicensingReport() {
       onPick={pickPair}
       onOpen={setSidePanelCardId}
       onDrill={drillToCard}
-    />
+    >
+      {activePick?.cardId === r.id && pickedHistory}
+    </LicensingCardRow>
   );
 
   // ── Table: the same rows, a column group per pair present in the scope ────────────────────
@@ -425,7 +434,7 @@ export default function LicensingReport() {
     if (!matchesRequest) return;
     const sortable = new Set([
       "name",
-      ...(!forecast && !aggregate ? ["status"] : []),
+      ...(!forecast ? ["status"] : []),
       ...tablePairs.flatMap((p) => [
         `lic:${p.key}`,
         ...(!forecast ? [`act:${p.key}`, `pct:${p.key}`] : []),
@@ -439,7 +448,7 @@ export default function LicensingReport() {
       setSortK("name");
       setSortD("asc");
     }
-  }, [matchesRequest, forecast, aggregate, tablePairs, tableMetrics, sortK]);
+  }, [matchesRequest, forecast, tablePairs, tableMetrics, sortK]);
   const yesNo = { yes: t("common:labels.yes"), no: t("common:labels.no") };
   const extraValue = (row: LicensingTableRow, key: string) => {
     const f = allFields.find((fd) => fd.key === key);
@@ -483,7 +492,6 @@ export default function LicensingReport() {
         label: t("cost.groupBy"),
         value: groupOptions.find((o) => o.value === effectiveGroupBy)?.label ?? effectiveGroupBy,
       });
-    if (aggregate) params.push({ label: t("licensing.pickCard"), value: aggregate.name });
     if (view === "table") params.push({ label: t("common.view"), value: t("common.table") });
     if (effectiveScopeIds.length > 0)
       params.push({
@@ -491,7 +499,7 @@ export default function LicensingReport() {
         value: t("cost.scopeCount", { count: effectiveScopeIds.length }),
       });
     return params;
-  }, [t, typeKeys, cardTypeOptions, effectiveMetric, catalogue, locale, archivedSuffix, effectiveLicenseType, licenseTypeOptions, data, currentFiscalYear, effectiveGroupBy, groupOptions, aggregate, view, effectiveScopeIds]);
+  }, [t, typeKeys, cardTypeOptions, effectiveMetric, catalogue, locale, archivedSuffix, effectiveLicenseType, licenseTypeOptions, data, currentFiscalYear, effectiveGroupBy, groupOptions, view, effectiveScopeIds]);
 
   // ── saved reports: restore, persist, reset ────────────────────────────────────────────────
   // A restored year outside the window or refused by the server falls back to the current year.
@@ -506,19 +514,6 @@ export default function LicensingReport() {
       setFiscalYearParam(null);
     }
   }, [error, fiscalYearParam]);
-  // The pick is saved as an id and fetched again: the card may be gone or hidden by now.
-  useAbortableEffect(async ({ signal, isCurrent }) => {
-    if (!restorePickId) return;
-    try {
-      const c = await api.get<CardOption>(`/cards/${restorePickId}`, { signal });
-      if (isCurrent() && PICKABLE_TYPES.includes(c.type))
-        setPicked({ id: c.id, name: c.name, type: c.type });
-    } catch {
-      /* deleted, hidden or aborted: no pick */
-    }
-    if (isCurrent()) setRestorePickId(null);
-  }, [restorePickId]);
-
   useEffect(() => {
     const cfg = saved.consumeConfig();
     if (!cfg) return;
@@ -546,7 +541,6 @@ export default function LicensingReport() {
         (cfg.scopeIds as unknown[]).filter((v): v is string => typeof v === "string"),
         restoredType,
       );
-    if (typeof cfg.pickedCardId === "string") setRestorePickId(cfg.pickedCardId);
   }, [saved.loadedConfig]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const getConfig = () => ({
@@ -557,14 +551,13 @@ export default function LicensingReport() {
     view,
     scopeIds,
     fiscalYearParam,
-    pickedCardId: picked?.id ?? null,
     extraColumns,
     sortK,
     sortD,
   });
   useEffect(() => {
     saved.persistConfig(getConfig());
-  }, [cardTypeKey, metric, licenseType, groupBy, view, scopeIds, fiscalYearParam, picked, extraColumns, sortK, sortD]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cardTypeKey, metric, licenseType, groupBy, view, scopeIds, fiscalYearParam, extraColumns, sortK, sortD]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleReset = useCallback(() => {
     saved.resetAll();
@@ -578,7 +571,6 @@ export default function LicensingReport() {
     setGroupBy("");
     setView("chart");
     setFiscalYearParam(null);
-    setPicked(null);
     setScopeIds([]);
     setStatusFilter(null);
     setExpanded(new Set());
@@ -606,24 +598,6 @@ export default function LicensingReport() {
       </Typography>
     </Box>
   );
-  const pickedHistory = activePick && (
-    <Box sx={{ mt: 2 }}>
-      {history.error ? (
-        <Alert severity="error">{t("cards:licensing.loadFailed")}</Alert>
-      ) : history.data ? (
-        <PairHistory
-          pair={{
-            label: pairName(catalogue, ...parsePairKey(activePick.key), locale, archivedSuffix),
-            color: hues.get(activePick.key) ?? chrome.categorical[0],
-          }}
-          years={pairHistoryRows(history.data.years, ...parsePairKey(activePick.key))}
-        />
-      ) : (
-        <CircularProgress size={20} />
-      )}
-    </Box>
-  );
-
   return (
     <ReportShell<LicensingView>
       title={t("licensing.title")}
@@ -759,18 +733,6 @@ export default function LicensingReport() {
               ))}
             </TextField>
           )}
-          <CardPicker
-            types={PICKABLE_TYPES}
-            value={picked}
-            onChange={(v) => {
-              setRestorePickId(null); // a choice made while the saved pick loads wins
-              setPicked(v);
-            }}
-            label={t("licensing.pickCard")}
-            helperText={t("licensing.pickCardHelper")}
-            size="small"
-            sx={{ minWidth: 220 }}
-          />
         </>
       }
     >
@@ -798,11 +760,7 @@ export default function LicensingReport() {
       )}
       {data && catalogueReady && (
         <>
-          {aggregate ? (
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-              {t("licensing.platformNote", { name: aggregate.name })}
-            </Typography>
-          ) : !forecast && (
+          {!forecast && (
             <Box sx={{ display: "flex", gap: 2, mb: 3, flexWrap: "wrap" }}>
               {statusCards.map((c) => {
                 const pressed = statusFilter === c.status;
@@ -866,7 +824,6 @@ export default function LicensingReport() {
                       </Fragment>
                     ))
                   : drilledRows.map(renderRow)}
-                {pickedHistory}
               </>
             ))}
 
@@ -887,9 +844,8 @@ export default function LicensingReport() {
                   extraValue={extraValue}
                   typeOf={(key) => {
                     const tp = types.find((x) => x.key === key);
-                    return tp ? { icon: tp.icon, label: typeLabel(tp) } : null;
+                    return tp ? { icon: tp.icon, label: typeLabel(tp), color: tp.color } : null;
                   }}
-                  showStatus={!aggregate}
                   sortK={sortK}
                   sortD={sortD}
                   onSort={onSort}

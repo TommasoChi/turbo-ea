@@ -4,7 +4,7 @@ O Turbo EA inclui um poderoso módulo de **relatórios visuais** que permite ana
 
 ![Menu de Relatórios Disponíveis](../assets/img/pt/09_menu_relatorios.png)
 
-Abra **Relatórios → Custos e licenças** para **Custo de desenvolvimento**, **Custo operacional**, **Licenciamento** e **Fim de vida**. Os restantes relatórios continuam diretamente em **Relatórios**; cada entrada depende das suas permissões e dos módulos ativados.
+Abra **Relatórios → Custos e licenças** para **Custo de construção**, **Custo operacional**, **Licenciamento** e **Fim de vida**. Os restantes relatórios continuam diretamente em **Relatórios**; cada entrada depende das suas permissões e dos módulos ativados.
 
 ## Relatório de Portfólio
 
@@ -167,7 +167,7 @@ O relatório **Custos correntes** fornece análise financeira do seu cenário te
 - **Visualização treemap** — Retângulos aninhados dimensionados por custo, com agrupamento opcional (ex.: por organização ou capacidade)
 - **Vista de tabela** — Lista ordenável de cartões com itens de custo e totais
 - **Vista Sankey** — O mesmo relatório desenhado como um fluxo de custos (ver [Vista Sankey](#sankey-view))
-- **Tipo de cartão** — Dois botões de alternância, **Aplicação** e **Componente de TI**. Prima um para construir o relatório em torno desse tipo, ou mantenha os dois premidos para **Aplicação + Componente de TI** (os dois tipos num só gráfico, cada card com o seu próprio custo). Pelo menos um botão fica sempre ativo; por isso, para passar de um tipo para o outro, prima primeiro o outro botão e depois solte o primeiro. Um tipo que não pode ler não é apresentado. As iniciativas não fazem parte dos Custos correntes: para o custo das iniciativas de todo o portfólio, veja [Custo de implementação](ppm.md#build-cost), no menu Relatórios ao lado.
+- **Tipo de cartão** — Dois botões de alternância, **Aplicação** e **Componente de TI**. Prima um para construir o relatório em torno desse tipo, ou mantenha os dois premidos para **Aplicação + Componente de TI** (os dois tipos num só gráfico, cada card com o seu próprio custo). Pelo menos um botão fica sempre ativo; por isso, para passar de um tipo para o outro, prima primeiro o outro botão e depois solte o primeiro. Um tipo que não pode ler não é apresentado. As iniciativas não fazem parte dos Custos correntes: para o custo das iniciativas de todo o portfólio, veja [Custo de construção](ppm.md#build-cost), no menu Relatórios ao lado.
 - **Tipo de custo** — Escolha o que é somado: **TCO** (o total de todos os itens de custo de cada cartão) ou qualquer item de custo individual do catálogo. Para a opção combinada só são oferecidos os tipos de custo que existem nos dois tipos.
 
 Todas as vistas partilham a mesma barra de ferramentas, os mesmos filtros, o mesmo ano fiscal e o mesmo tipo de custo, pelo que mudar de vista só altera o desenho.
@@ -302,10 +302,10 @@ A barra de ferramentas escolhe o **tipo de card** (Aplicação, Componente de TI
 
 | Vista | O que mostra |
 |---|---|
-| **Utilização** | Uma lista com uma linha por card: logótipo, nome e alias à esquerda, estado à direita. O ícone **Abrir** no fim da linha abre o painel lateral do card. Expanda uma linha para ver o que a seção de Licenciamento do card mostra para o ano: uma barra por par, com Licenciado e Real sobrepostos, agrupadas por métrica. **Clique num par** para abrir o seu histórico por baixo da lista; sem card e par escolhidos, não há gráfico na página. |
-| **Tabela** | Uma linha por card com um grupo de colunas por par (licenciado, real e %), uma coluna de estado e totais **por métrica**, nunca entre métricas. O menu **Colunas** adiciona campos do card. Transfira para Excel ou imprima como Custos correntes. |
+| **Utilização** | Uma lista com uma linha por card: logótipo, nome e alias à esquerda, estado à direita. O ícone **Abrir** no fim da linha abre o painel lateral do card. Expanda uma linha para ver o que a seção de Licenciamento do card mostra para o ano: uma barra por par, com Licenciado e Real sobrepostos, agrupadas por métrica. **Clique num par** para abrir o seu histórico dentro da caixa desse card, por baixo das suas barras; sem card e par escolhidos, não há gráfico na página. |
+| **Tabela** | Uma linha por card, com nome, logótipo e tipo de card como em Custos correntes, com um grupo de colunas por par (licenciado, real e %), uma coluna de estado e totais **por métrica**, nunca entre métricas. O menu **Colunas** adiciona campos do card. Transfira para Excel ou imprima como Custos correntes. |
 
-**Que cards são linhas.** Com **Todas as métricas**, cada card do tipo de card selecionado dentro do âmbito é uma linha, incluindo um card sem nenhum par no ano, que mostra **Sem dados reais**. Com uma métrica ou um tipo de licença selecionado, só são listados os cards que têm no ano um par dessa seleção. Para um ano diferente do atual, só são listados os cards com licenças guardadas para esse ano. Escolher uma **Plataforma** no seletor **Card** soma as Aplicações e os Componentes de TI ligados a ela, contando cada um uma só vez; as suas linhas não têm estado.
+**Que cards são linhas.** São listados apenas os cards com pelo menos um par no ano: com **Todas as métricas**, cada um desses cards do tipo selecionado dentro do âmbito; com uma métrica ou um tipo de licença selecionado, só os cards que têm um par dessa seleção. Um card sem nenhum par no ano não é listado. Para um ano diferente do atual, só são listados os cards com licenças guardadas para esse ano.
 
 **Estado.** Cada par é avaliado isoladamente, sem compensação entre tipos: está **sobrelicenciado** quando o real excede o licenciado e **perto do limite** a partir de 80 % do licenciado. Um card assume o seu pior estado; com uma métrica ou um tipo de licença selecionado, o pior dessa seleção. Um card sem nenhum par no ano, ou sem quantidade real, está **Sem dados reais**. O ano Forecast não tem estado.
 

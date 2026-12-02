@@ -4,7 +4,7 @@ Turbo EA enthält ein leistungsstarkes **visuelles Berichtsmodul**, das die Anal
 
 ![Verfügbare Berichte - Menü](../assets/img/de/09_berichte_menu.png)
 
-Öffnen Sie **Berichte → Kosten & Lizenzen** für **Entwicklungskosten**, **Betriebskosten**, **Lizenzierung** und **End of Life**. Weitere Berichte bleiben direkt unter **Berichte**; die Einträge richten sich nach Ihren Berechtigungen und den aktivierten Modulen.
+Öffnen Sie **Berichte → Kosten & Lizenzen** für **Umsetzungskosten**, **Betriebskosten**, **Lizenzierung** und **End of Life**. Weitere Berichte bleiben direkt unter **Berichte**; die Einträge richten sich nach Ihren Berechtigungen und den aktivierten Modulen.
 
 ## Portfoliobericht
 
@@ -302,10 +302,10 @@ Die Symbolleiste wählt den **Kartentyp** (Anwendung, IT-Komponente oder beide, 
 
 | Ansicht | Was sie zeigt |
 |---|---|
-| **Auslastung** | Eine Liste mit einer Zeile je Karte: links Logo, Name und Alias, rechts ihr Status. Das Symbol **Öffnen** am Zeilenende öffnet das Seitenpanel der Karte. Klappen Sie eine Zeile auf, um zu sehen, was der Lizenzabschnitt der Karte für das Jahr zeigt: ein Balken je Paar, Lizenziert und Ist überlagert, gruppiert nach Kennzahl. **Klicken Sie auf ein Paar**, um seinen Verlauf unter der Liste zu öffnen; ohne gewählte Karte und gewähltes Paar gibt es kein Diagramm auf der Seite. |
-| **Tabelle** | Eine Zeile je Karte mit einer Spaltengruppe je Paar (Lizenziert, Ist und %), einer Statusspalte und Summen **je Kennzahl**, nie über Kennzahlen hinweg. Das Menü **Spalten** fügt Kartenfelder hinzu. Als Excel herunterladen oder drucken wie bei Laufende Kosten. |
+| **Auslastung** | Eine Liste mit einer Zeile je Karte: links Logo, Name und Alias, rechts ihr Status. Das Symbol **Öffnen** am Zeilenende öffnet das Seitenpanel der Karte. Klappen Sie eine Zeile auf, um zu sehen, was der Lizenzabschnitt der Karte für das Jahr zeigt: ein Balken je Paar, Lizenziert und Ist überlagert, gruppiert nach Kennzahl. **Klicken Sie auf ein Paar**, um seinen Verlauf im Bereich dieser Karte unter deren Balken zu öffnen; ohne gewählte Karte und gewähltes Paar gibt es kein Diagramm auf der Seite. |
+| **Tabelle** | Eine Zeile je Karte, benannt mit Logo und Kartentyp wie bei Laufende Kosten, mit einer Spaltengruppe je Paar (Lizenziert, Ist und %), einer Statusspalte und Summen **je Kennzahl**, nie über Kennzahlen hinweg. Das Menü **Spalten** fügt Kartenfelder hinzu. Als Excel herunterladen oder drucken wie bei Laufende Kosten. |
 
-**Welche Karten Zeilen sind.** Bei **Alle Kennzahlen** ist jede Karte des gewählten Kartentyps im Bereich eine Zeile, auch eine Karte ohne Paar im Jahr, die **Keine Ist-Daten** zeigt. Ist eine Kennzahl oder ein Lizenztyp gewählt, werden nur die Karten gelistet, die im Jahr ein Paar dieser Auswahl haben. Für ein anderes Jahr als das aktuelle werden nur Karten mit für dieses Jahr gespeicherten Lizenzdaten gelistet. Wählen Sie in der Auswahl **Karte** eine **Plattform**, werden die mit ihr verknüpften Anwendungen und IT-Komponenten summiert, jede einmal gezählt; ihre Zeilen haben keinen Status.
+**Welche Karten Zeilen sind.** Gelistet werden nur Karten mit mindestens einem Paar im Jahr: Bei **Alle Kennzahlen** jede solche Karte des gewählten Kartentyps im Bereich; ist eine Kennzahl oder ein Lizenztyp gewählt, nur die Karten mit einem Paar dieser Auswahl. Eine Karte ohne Paar im Jahr wird nicht gelistet. Für ein anderes Jahr als das aktuelle werden nur Karten mit für dieses Jahr gespeicherten Lizenzdaten gelistet.
 
 **Status.** Jedes Paar wird für sich beurteilt, ohne Ausgleich zwischen den Typen: Es ist **überlizenziert**, wenn Ist über Lizenziert liegt, und **nahe am Limit** ab 80 % der lizenzierten Menge. Eine Karte erhält ihren schlechtesten Status; bei gewählter Kennzahl oder gewähltem Lizenztyp den schlechtesten dieser Auswahl. Eine Karte ohne Paar im Jahr oder ohne Ist-Menge hat **Keine Ist-Daten**. Das Forecast-Jahr hat keinen Status.
 

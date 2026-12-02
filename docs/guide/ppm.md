@@ -2,16 +2,16 @@
 
 Open **Project Management → Project List** from the main navigation to track Initiative cards, budgets, risks, tasks and timelines. This opens the existing Project Master List workspace, combining status reports, financial tracking and Gantt views.
 
-The home page has two tabs: **Build cost**, the first and the one it opens on, and **Portfolio**, the board of initiatives. A link to `/ppm` with no tab, or with a tab it does not know, opens Build cost; the Portfolio board is at `/ppm?tab=portfolio`.
+The home page has two tabs: **Building cost**, the first and the one it opens on, and **Portfolio**, the board of initiatives. A link to `/ppm` with no tab, or with a tab it does not know, opens Building cost; the Portfolio board is at `/ppm?tab=portfolio`.
 
 !!! note
     The PML module can be enabled or disabled by an administrator in [Settings](../admin/settings.md). When disabled, PML navigation and features are hidden.
 
-## Build cost
+## Building cost {: #build-cost }
 
-![PML Build cost report](../assets/img/en/107_ppm_build_cost.png)
+![PML Building cost report](../assets/img/en/107_ppm_build_cost.png)
 
-**Build cost** shows what the initiative portfolio costs, split by Provider, with the ERP amount booked against it. It is the same report as the **Build cost** entry in the **Reports** menu, which opens it at `/reports/build-cost` (the entry is hidden when PML is off). The **Running costs** report in the same menu covers Applications and IT Components only; the two do not match on purpose, because Build cost reports by initiative.
+**Building cost** shows what the initiative portfolio costs, split by Provider, with the ERP amount booked against it. It is the same report as the **Building cost** entry in the **Reports** menu, which opens it at `/reports/build-cost` (the entry is hidden when PML is off). The **Running costs** report in the same menu covers Applications and IT Components only; the two do not match on purpose, because Building cost reports by initiative.
 
 The report lists **only the initiatives whose costs you can see**, and only active ones: an archived initiative is not counted. Each initiative counts its **own** lines only. A parent initiative does not add up the initiatives beneath it, and the page says so under the tiles. Every total is the sum of the initiatives the report lists. If you can see no initiative's costs, the report shows *No initiatives to report on.* and says nothing about access.
 
@@ -71,7 +71,7 @@ Click a slice of a donut, a bar of the Providers chart or a bar of the initiativ
 
 Next to **Charts**, the **Radar view** shows the same report as two radars, one above the other. **Table** opens the [Table view](#build-cost-table). Each spoke is one value of the field you pick, and the outer ring is the scale.
 
-![Build cost Radar view](../assets/img/en/108_ppm_build_cost_radar.png)
+![Building cost Radar view](../assets/img/en/108_ppm_build_cost_radar.png)
 
 **Where does the money go** (the first radar) compares the spokes by the measure you choose:
 
@@ -454,7 +454,7 @@ Two layers apply. The application permission opens a function; the card permissi
 
 - **Manage** on status reports, risks, tasks and the Gantt needs `ppm.manage` **and** edit rights on the card (`inventory.edit` or a stakeholder role with **card.edit**).
 - Costs (budget lines, cost items, invoices) are written with `ppm.manage` **and** cost edit rights on the card (`costs.edit` or a stakeholder role with **card.edit_costs**), and the costs must be viewable.
-- A user without cost access (`costs.view`, or a stakeholder role with **card.view_costs**) sees **no amounts** on the initiative: rows, descriptions, years, Providers and dates stay, while amounts, totals, subtotals, roll-ups and calculated or numeric custom values are left out. The **Budget & Costs** tab is hidden, without a message, and the portfolio shows no figures. The Build cost report lists only initiatives whose costs you can see.
+- A user without cost access (`costs.view`, or a stakeholder role with **card.view_costs**) sees **no amounts** on the initiative: rows, descriptions, years, Providers and dates stay, while amounts, totals, subtotals, roll-ups and calculated or numeric custom values are left out. The **Budget & Costs** tab is hidden, without a message, and the portfolio shows no figures. The Building cost report lists only initiatives whose costs you can see.
 - The invoice routes answer "not found" (404) to a user without cost access.
 - Moderating (editing or deleting) other people's comments needs edit rights on the card.
 - The Manage buttons on the initiative follow these rights, and the cost **Manage** button on the card page needs `ppm.manage` and cost edit rights: a user who only views costs does not see it.
@@ -468,7 +468,7 @@ Two layers apply. The application permission opens a function; the card permissi
 | Edit card data | `card.view` + `card.edit` |
 | Edit PML without costs | `card.view` + `card.edit` + `ppm.view` + `ppm.manage` |
 | Edit PML costs | `card.view` + `view_costs` + `edit_costs` + `ppm.view` + `ppm.manage` |
-| Build cost report | `ppm.view`; lists only cards with `card.view` + `view_costs` |
+| Building cost report | `ppm.view`; lists only cards with `card.view` + `view_costs` |
 | Open the PML pages | `ppm.view` |
 
 `view_costs` is `costs.view` or **card.view_costs**; `edit_costs` is `costs.edit` or **card.edit_costs**. For Applications and IT Components the yearly cost items are edited with `card.view` + `view_costs` + `edit_costs`, with no PML permission.

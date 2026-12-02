@@ -10,7 +10,7 @@
   "reports.lifecycle": "Жизненный цикл",
   "reports.dependencies": "Зависимости",
   "reports.cost": "Эксплуатационные расходы",
-  "reports.buildCost": "Стоимость разработки",
+  "reports.buildCost": "Затраты на реализацию",
   "reports.licensing": "Лицензирование",
   "reports.matrix": "Матрица",
   "reports.dataQuality": "Качество данных",

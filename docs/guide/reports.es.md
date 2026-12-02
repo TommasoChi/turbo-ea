@@ -4,7 +4,7 @@ Turbo EA incluye un potente módulo de **informes visuales** que permite analiza
 
 ![Menú de Informes Disponibles](../assets/img/es/09_menu_informes.png)
 
-Abra **Informes → Costes y licencias** para acceder a **Coste de desarrollo**, **Coste operativo**, **Licencias** y **Fin de vida**. Los demás informes permanecen directamente bajo **Informes**; cada entrada depende de sus permisos y de los módulos habilitados.
+Abra **Informes → Costes y licencias** para acceder a **Coste de construcción**, **Coste operativo**, **Licencias** y **Fin de vida**. Los demás informes permanecen directamente bajo **Informes**; cada entrada depende de sus permisos y de los módulos habilitados.
 
 ## Informe de Portafolio
 
@@ -167,7 +167,7 @@ El informe **Costos recurrentes** proporciona un análisis financiero de su pano
 - **Vista de mapa de árbol** — Rectángulos anidados dimensionados por costo, con agrupación opcional (por ejemplo, por organización o capacidad)
 - **Vista de tabla** — Lista ordenable de tarjetas con partidas de coste y totales
 - **Vista Sankey** — El mismo informe dibujado como un flujo de costes (véase [Vista Sankey](#sankey-view))
-- **Tipo de tarjeta** — Dos botones de alternancia, **Aplicación** y **Componente TI**. Pulse uno para construir el informe en torno a ese tipo, o mantenga ambos pulsados para **Aplicación + Componente TI** (ambos tipos en un mismo gráfico, cada ficha con su propio coste). Siempre queda al menos un botón activo, así que para pasar de un tipo al otro, pulse primero el otro botón y después suelte el primero. No se ofrece un tipo que usted no puede leer. Las iniciativas no forman parte de Costos recurrentes: para el coste de las iniciativas de todo el portafolio, consulte [Coste de ejecución](ppm.md#build-cost), en el menú Informes junto a él.
+- **Tipo de tarjeta** — Dos botones de alternancia, **Aplicación** y **Componente TI**. Pulse uno para construir el informe en torno a ese tipo, o mantenga ambos pulsados para **Aplicación + Componente TI** (ambos tipos en un mismo gráfico, cada ficha con su propio coste). Siempre queda al menos un botón activo, así que para pasar de un tipo al otro, pulse primero el otro botón y después suelte el primero. No se ofrece un tipo que usted no puede leer. Las iniciativas no forman parte de Costos recurrentes: para el coste de las iniciativas de todo el portafolio, consulte [Coste de construcción](ppm.md#build-cost), en el menú Informes junto a él.
 - **Tipo de coste** — Elija qué se suma: **TCO** (el total de todas las partidas de coste de cada tarjeta) o cualquier partida de coste individual del catálogo. Para la opción combinada solo se ofrecen los tipos de coste que existen en ambos tipos.
 
 Todas las vistas comparten la misma barra de herramientas, los mismos filtros, el mismo año fiscal y el mismo tipo de coste, de modo que cambiar de vista solo cambia el dibujo.
@@ -302,10 +302,10 @@ La barra de herramientas elige el **tipo de ficha** (Aplicación, Componente de 
 
 | Vista | Qué muestra |
 |---|---|
-| **Utilización** | Una lista con una fila por ficha: su logotipo, nombre y alias a la izquierda, y su estado a la derecha. El icono **Abrir** al final de la fila abre el panel lateral de la ficha. Expanda una fila para ver lo que muestra la sección de Licencias de la ficha para el año: una barra por par, con Licenciado y Real superpuestos, agrupadas por métrica. **Haga clic en un par** para abrir su historial debajo de la lista; sin ficha ni par elegidos no hay gráfico en la página. |
-| **Tabla** | Una fila por ficha con un grupo de columnas por par (licenciado, real y %), una columna de estado y totales **por métrica**, nunca entre métricas. El menú **Columnas** añade campos de la ficha. Se descarga a Excel o se imprime como Costos recurrentes. |
+| **Utilización** | Una lista con una fila por ficha: su logotipo, nombre y alias a la izquierda, y su estado a la derecha. El icono **Abrir** al final de la fila abre el panel lateral de la ficha. Expanda una fila para ver lo que muestra la sección de Licencias de la ficha para el año: una barra por par, con Licenciado y Real superpuestos, agrupadas por métrica. **Haga clic en un par** para abrir su historial dentro del recuadro de esa ficha, debajo de sus barras; sin ficha ni par elegidos no hay gráfico en la página. |
+| **Tabla** | Una fila por ficha, con su logotipo y su tipo como en Costos recurrentes, con un grupo de columnas por par (licenciado, real y %), una columna de estado y totales **por métrica**, nunca entre métricas. El menú **Columnas** añade campos de la ficha. Se descarga a Excel o se imprime como Costos recurrentes. |
 
-**Qué fichas son filas.** Con **Todas las métricas**, cada ficha del tipo de ficha seleccionado dentro del alcance es una fila, incluida una ficha sin ningún par en el año, que muestra **Sin datos reales**. Con una métrica o un tipo de licencia seleccionado, solo se listan las fichas que tienen un par de esa selección en el año. Para un año distinto del actual, solo se listan las fichas con licencias almacenadas para ese año. Elegir una **Plataforma** en el selector **Ficha** suma las Aplicaciones y los Componentes de TI vinculados a ella, contando cada uno una sola vez; sus filas no tienen estado.
+**Qué fichas son filas.** Solo se listan las fichas con al menos un par en el año: con **Todas las métricas**, cada una de esas fichas del tipo seleccionado dentro del alcance; con una métrica o un tipo de licencia seleccionado, solo las fichas que tienen un par de esa selección. Una ficha sin ningún par en el año no se lista. Para un año distinto del actual, solo se listan las fichas con licencias almacenadas para ese año.
 
 **Estado.** Cada par se juzga por separado, sin compensación entre tipos: está **sobrelicenciado** cuando lo real supera lo licenciado, y **cerca del límite** desde el 80 % de lo licenciado. Una ficha toma su peor estado; con una métrica o un tipo de licencia seleccionado, el peor de esa selección. Una ficha sin ningún par en el año, o sin cantidad real, está **Sin datos reales**. El año Forecast no tiene estado.
 
