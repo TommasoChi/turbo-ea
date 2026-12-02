@@ -5,6 +5,18 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.232.0] - 2026-12-02
+
+### Changed
+
+- The Licensing report shows a pair's history inside that card's box, under its bars, and with All metrics lists only cards that have at least one license metric.
+- The Licensing report table shows each card's logo and type next to its name, like the Running costs table.
+- The Build cost report is now called Building cost; its address and saved reports are unchanged.
+
+### Removed
+
+- The Card picker in the Licensing report, and with it the view that summed a Platform's linked Applications and IT Components.
+
 ## [2.231.0] - 2026-12-02
 
 ### Changed
