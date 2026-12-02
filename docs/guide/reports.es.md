@@ -282,6 +282,8 @@ La selección de Origen de los costes y los demás filtros se conservan al profu
 
 El Sankey admite los mismos filtros que el mapa de árbol: tipo de tarjeta, ámbito de tarjetas, campo de coste, año fiscal y Agrupar por. Dibuja a la izquierda las **partidas de coste** (los campos de coste que componen el total), a la derecha las **tarjetas** y, cuando se elige un Agrupar por, en el centro los **grupos**: las partidas de coste fluyen hacia los grupos y los grupos fluyen hacia sus tarjetas. Sin Agrupar por, el flujo va directamente de las partidas de coste a las tarjetas. Un coste se cuenta una sola vez: un componente TI usado por varias aplicaciones no se repite.
 
+Para que el gráfico se lea bien, cada grupo muestra sus **5 tarjetas más costosas**; el resto se dibuja como un único nodo **Otras tarjetas (n)** bajo el mismo grupo, con la suma de sus costes. Sin Agrupar por, se muestran las **20 tarjetas más costosas** y el resto se pliega de la misma forma. No se pierde ningún coste: los totales de las partidas y de los grupos no cambian. Haga clic con el botón derecho en un grupo, o en su nodo **Otras tarjetas**, para ver todas sus tarjetas; una tarjeta bajo dos proveedores solo se pliega bajo el proveedor en el que es pequeña.
+
 ### Pantalla completa
 
 El botón de pantalla completa del mapa de árbol y del Sankey hace que el gráfico ocupe toda la pantalla, a lo ancho y a lo alto, sin deformarlo.

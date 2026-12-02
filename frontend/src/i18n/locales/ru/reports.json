@@ -333,6 +333,7 @@
   "cost.back": "Назад",
   "cost.others": "Прочее",
   "cost.othersCount": "Прочее ({{count}} групп)",
+  "cost.otherCards": "Прочие карточки ({{count}})",
   "cost.otherItems": "Прочие статьи",
   "cost.breadcrumbRoot": "Все",
   "cost.groupBy": "Группировка",

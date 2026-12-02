@@ -282,6 +282,8 @@ Die Kostenquellen-Auswahl und andere Filter bleiben beim Drilldown erhalten, und
 
 Das Sankey übernimmt dieselben Filter wie die Treemap: Kartentyp, Kartenauswahl, Kostenfeld, Geschäftsjahr und Gruppieren nach. Links zeichnet es die **Kostenposten** (die Kostenfelder, aus denen die Summe besteht), rechts die **Karten** und, wenn ein Gruppieren nach gewählt ist, in der Mitte die **Gruppen**: Kostenposten fließen in Gruppen, und Gruppen fließen in ihre Karten. Ohne Gruppieren nach fließt es direkt von den Kostenposten zu den Karten. Jede Kostenposition wird nur einmal gezählt: Eine IT-Komponente, die von mehreren Anwendungen genutzt wird, wird nicht wiederholt.
 
+Damit das Diagramm lesbar bleibt, zeigt jede Gruppe ihre **5 größten Karten**; die übrigen werden als ein Knoten **Weitere Karten (n)** unter derselben Gruppe gezeichnet, der ihre summierten Kosten trägt. Ohne Gruppieren nach werden die **20 größten Karten** angezeigt, und der Rest wird auf dieselbe Weise zusammengefasst. Keine Kosten gehen verloren: Die Summen der Kostenposten und Gruppen ändern sich nicht. Klicken Sie mit der rechten Maustaste auf eine Gruppe oder auf ihren Knoten **Weitere Karten**, um alle ihre Karten zu sehen; eine Karte unter zwei Anbietern wird nur unter dem Anbieter zusammengefasst, bei dem sie klein ist.
+
 ### Vollbild
 
 Die Vollbild-Schaltfläche an der Treemap und am Sankey lässt das Diagramm in Breite und Höhe den ganzen Bildschirm ausfüllen, ohne es zu verzerren.

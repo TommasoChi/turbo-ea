@@ -325,6 +325,7 @@
   "cost.back": "Indietro",
   "cost.others": "Altri",
   "cost.othersCount": "Altri ({{count}} gruppi)",
+  "cost.otherCards": "Altre schede ({{count}})",
   "cost.otherItems": "Altre voci",
   "cost.breadcrumbRoot": "Tutti",
   "cost.groupBy": "Raggruppa per",

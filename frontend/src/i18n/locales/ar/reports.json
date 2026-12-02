@@ -341,6 +341,7 @@
   "cost.back": "رجوع",
   "cost.others": "أخرى",
   "cost.othersCount": "أخرى ({{count}} مجموعات)",
+  "cost.otherCards": "بطاقات أخرى ({{count}})",
   "cost.otherItems": "عناصر أخرى",
   "cost.breadcrumbRoot": "الكل",
   "cost.groupBy": "التجميع حسب",

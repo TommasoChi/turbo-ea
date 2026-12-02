@@ -325,6 +325,7 @@
   "cost.back": "Voltar",
   "cost.others": "Outros",
   "cost.othersCount": "Outros ({{count}} grupos)",
+  "cost.otherCards": "Outros cartões ({{count}})",
   "cost.otherItems": "Outros itens",
   "cost.breadcrumbRoot": "Todos",
   "cost.groupBy": "Agrupar por",

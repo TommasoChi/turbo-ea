@@ -325,6 +325,7 @@
   "cost.back": "Retour",
   "cost.others": "Autres",
   "cost.othersCount": "Autres ({{count}} groupes)",
+  "cost.otherCards": "Autres fiches ({{count}})",
   "cost.otherItems": "Autres postes",
   "cost.breadcrumbRoot": "Tous",
   "cost.groupBy": "Regrouper par",

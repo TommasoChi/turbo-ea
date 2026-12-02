@@ -325,6 +325,7 @@
   "cost.back": "返回",
   "cost.others": "其他",
   "cost.othersCount": "其他({{count}} 个分组)",
+  "cost.otherCards": "其他卡片({{count}})",
   "cost.otherItems": "其他项目",
   "cost.breadcrumbRoot": "全部",
   "cost.groupBy": "分组依据",
