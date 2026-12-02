@@ -24,7 +24,6 @@ const groups: PairGroup[] = [
         actual: 80,
         color: "hue-a",
         status: "Compliant",
-        statusColor: "green-status",
         pct: "80 %",
       },
       {
@@ -34,7 +33,6 @@ const groups: PairGroup[] = [
         actual: 12,
         color: "hue-b",
         status: "Over",
-        statusColor: "red-status",
         pct: "120 %",
       },
     ],
@@ -52,7 +50,6 @@ const groups: PairGroup[] = [
         actual: null,
         color: "hue-a",
         status: "licensed only",
-        statusColor: "grey-status",
         pct: "",
       },
     ],
@@ -71,7 +68,7 @@ describe("PairBars", () => {
     expect(echartState.props).toHaveLength(2);
     expect(
       echartState.byName("Licensed and actual counts per license type: Users").option.series,
-    ).toHaveLength(3);
+    ).toHaveLength(4);
   });
 
   it("reports the same pair under either positive stacked segment and its keyboard button", async () => {
@@ -107,6 +104,20 @@ describe("PairBars", () => {
       }),
     );
     expect(onPick).toHaveBeenLastCalledWith("installations:prod");
+  });
+
+  it("picks the pair when the click lands on its value text (the label series)", () => {
+    const onPick = vi.fn();
+    render(
+      <PairBars groups={groups} selectedKey={null} forecast={false} confirmed onPick={onPick} />,
+    );
+    act(() =>
+      echartState.click("Licensed and actual counts per license type: Users", {
+        seriesIndex: 3,
+        dataIndex: 0,
+      }),
+    );
+    expect(onPick).toHaveBeenCalledWith("users:prod");
   });
 
   it("ignores a click that lands on no bar", () => {

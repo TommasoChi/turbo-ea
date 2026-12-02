@@ -8,6 +8,7 @@
 import type { EChartsCoreOption } from "echarts/core";
 import type { EChartsChrome } from "@/components/charts/echartsTheme";
 import {
+  barRadius,
   base,
   grid,
   tooltip,
@@ -35,17 +36,8 @@ export interface CostsYearBarsOptions {
 }
 
 const STACK = "costs";
-const RADIUS = 4;
 const OPACITY_SELECTED_UNCONFIRMED = 0.55;
 const OPACITY_OTHER = 0.45;
-
-/** Corner radii [tl, tr, br, bl]: the outer ends of a row's non-zero segments are round. */
-function radius(first: boolean, last: boolean, isRtl: boolean): number[] {
-  const [start, end] = isRtl ? [last, first] : [first, last];
-  const s = start ? RADIUS : 0;
-  const e = end ? RADIUS : 0;
-  return [s, e, e, s];
-}
 
 export function buildCostsYearBarsOption(
   bars: CostYearBar[],
@@ -87,7 +79,7 @@ export function buildCostsYearBarsOption(
         itemStyle: {
           opacity: opacity(b),
           ...(value > 0 && {
-            borderRadius: radius(edges[i].first === key, edges[i].last === key, o.isRtl),
+            borderRadius: barRadius(edges[i].first === key, edges[i].last === key, o.isRtl),
           }),
         },
       };

@@ -2,13 +2,14 @@
 import type { EChartsCoreOption } from "echarts/core";
 import {
   axisLabel,
+  barRadius,
   base,
   type ChartChromeContext,
   escapeHtml,
   GRID_TRAILING_INSET,
   LABEL_CHAR_WIDTH,
   tooltip,
-  VALUE_LABEL_FONT_SIZE,
+  valueLabel,
 } from "@/components/charts/chrome";
 import type { EChartsChrome } from "@/components/charts/echartsTheme";
 
@@ -20,8 +21,6 @@ export interface PairBar {
   color: string;
   /** The status as the user reads it (already translated). */
   status: string;
-  /** The status's colour, used for the consumption text. */
-  statusColor: string;
   /** The utilisation as the user reads it (`80 %`, "no license"), empty when there is none to show. */
   pct: string;
   /** Optional exact, consumer-formatted value shown after the bars. */
@@ -81,13 +80,7 @@ export function pairBarsOption(groups: PairGroup[], o: PairBarsOptions): ECharts
   const ctx: ChartChromeContext = { theme: o.chrome, isRtl: o.isRtl };
   const end = o.isRtl ? "left" : "right";
   const consumption = (p: PairBar) => pairConsumption(p, o);
-  const label = (p: PairBar) => ({
-    show: true,
-    position: end,
-    color: o.forecast ? o.chrome.textSecondary : p.statusColor,
-    fontSize: VALUE_LABEL_FONT_SIZE,
-    formatter: () => consumption(p),
-  });
+  const label = (p: PairBar) => valueLabel(ctx, end, { formatter: () => consumption(p) });
 
   const grids: Record<string, unknown>[] = [];
   const series: Record<string, unknown>[] = [];
@@ -106,7 +99,6 @@ export function pairBarsOption(groups: PairGroup[], o: PairBarsOptions): ECharts
     });
     top += height + GROUP_GAP;
     const known = (p: PairBar) => !o.forecast && p.actual != null;
-    const hasAvailable = (p: PairBar) => known(p) && p.licensed > p.actual!;
     const common = {
       type: "bar",
       xAxisIndex: i,
@@ -128,32 +120,51 @@ export function pairBarsOption(groups: PairGroup[], o: PairBarsOptions): ECharts
         allocation: { ...available, color: o.chrome.textSecondary },
       };
     });
+    const values = g.pairs.map((p) => [
+      known(p) ? p.actual : null,
+      known(p) ? Math.max(p.licensed - p.actual!, 0) : null,
+      known(p) ? null : p.licensed,
+    ]);
+    const style = (row: (number | null)[], s: number, itemStyle: Record<string, unknown>) => {
+      const present = row.map((v) => (v ?? 0) > 0);
+      return present[s]
+        ? {
+            ...itemStyle,
+            borderRadius: barRadius(s === present.indexOf(true), s === present.lastIndexOf(true), o.isRtl),
+          }
+        : itemStyle;
+    };
     series.push({
       ...common,
       name: o.actualLabel,
-      data: g.pairs.map((p, index) => ({
-        value: known(p) ? p.actual : null,
-        itemStyle: pairStyles[index].used,
-        label: known(p) && !hasAvailable(p) ? label(p) : { show: false },
+      data: values.map((row, index) => ({
+        value: row[0],
+        itemStyle: style(row, 0, pairStyles[index].used),
       })),
     });
     series.push({
       ...common,
       name: o.availableLabel,
-      data: g.pairs.map((p, index) => ({
-        value: known(p) ? Math.max(p.licensed - p.actual!, 0) : null,
-        itemStyle: pairStyles[index].available,
-        label: hasAvailable(p) ? label(p) : { show: false },
+      data: values.map((row, index) => ({
+        value: row[1],
+        itemStyle: style(row, 1, pairStyles[index].available),
       })),
     });
     series.push({
       ...common,
       name: o.licensedLabel,
-      data: g.pairs.map((p, index) => ({
-        value: known(p) ? null : p.licensed,
-        itemStyle: pairStyles[index].allocation,
-        label: known(p) ? { show: false } : label(p),
+      data: values.map((row, index) => ({
+        value: row[2],
+        itemStyle: style(row, 2, pairStyles[index].allocation),
       })),
+    });
+    // Zero-width and transparent: it carries the text, which a coloured segment would fade.
+    series.push({
+      ...common,
+      name: "",
+      tooltip: { show: false },
+      itemStyle: { color: "transparent" },
+      data: g.pairs.map((p) => ({ value: 0, label: label(p) })),
     });
   });
 
@@ -168,7 +179,7 @@ export function pairBarsOption(groups: PairGroup[], o: PairBarsOptions): ECharts
       // Out of the chart's wrapper so it is never clipped; ECharts 6 fixes the z-index itself.
       appendTo: "body",
       formatter: (p: { seriesIndex: number; dataIndex: number }) => {
-        const g = groups[Math.floor(p.seriesIndex / 3)];
+        const g = groups[Math.floor(p.seriesIndex / 4)];
         const pair = g?.pairs[p.dataIndex];
         if (!pair) return "";
         return [
