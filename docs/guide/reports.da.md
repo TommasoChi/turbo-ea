@@ -282,7 +282,7 @@ Cost Source-valget og andre filtre bevares, mens du driller, og det drillede niv
 
 Sankey tager de samme filtre som treemap'et: korttype, kortudvalg, omkostningsfelt, regnskabsår og Gruppér efter. Det tegner **omkostningsposter** til venstre (de omkostningsfelter, der udgør totalen), **kortene** til højre og, når der er valgt en Gruppér efter, **grupperne** i midten: omkostningsposter flyder ind i grupper, og grupper flyder ind i deres kort. Uden Gruppér efter går flowet direkte fra omkostningsposter til kort. En omkostning tælles kun én gang: En IT Component, der bruges af flere applikationer, gentages ikke.
 
-For at holde diagrammet læsbart viser hver gruppe sine **5 største kort**; de øvrige tegnes som én node **Andre kort (n)** under samme gruppe, med deres samlede omkostning. Uden Gruppér efter vises de **20 største kort**, og resten foldes på samme måde. Ingen omkostning forsvinder: summerne for omkostningsposter og grupper ændrer sig ikke. Højreklik på en gruppe eller på dens **Andre kort**-node for at se alle dens kort; et kort under to udbydere foldes kun under den udbyder, hvor det er lille.
+For at holde diagrammet læsbart viser hver gruppe sine **5 største kort**; de øvrige tegnes som én node **Andre kort (n)** under samme gruppe, med deres samlede omkostning. Uden Gruppér efter vises de **20 største kort**, og resten foldes på samme måde. Ingen omkostning forsvinder: summerne for omkostningsposter og grupper ændrer sig ikke. Højreklik på en gruppe eller på dens **Andre kort**-node for at se alle dens kort; et kort under to udbydere foldes kun under den udbyder, hvor det er lille. Uden Gruppér efter er knuden **Andre kort** ikke klikbar: Tabelvisningen viser alle kort.
 
 ### Fuld skærm
 
