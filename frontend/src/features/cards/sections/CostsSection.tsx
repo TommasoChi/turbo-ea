@@ -20,9 +20,9 @@ import { useDateFormat } from "@/hooks/useDateFormat";
 import { useFieldLabel } from "@/hooks/useResolveLabel";
 import { useSyncedExpanded } from "@/hooks/useSyncedExpanded";
 import { todayIsoDate } from "@/lib/dates";
-import { isRenewalNear, shortFiscalYear } from "@/lib/costItems";
+import { costItemColorOf, isRenewalNear, shortFiscalYear } from "@/lib/costItems";
 import { SECTION_SCROLL_MARGIN, sectionAnchor } from "@/features/cards/dataQualityJump";
-import { CATEGORICAL_COLORS, EOL_WARNING_COLOR, RAG_COLORS, STATUS_COLORS } from "@/theme/tokens";
+import { EOL_WARNING_COLOR, RAG_COLORS } from "@/theme/tokens";
 import type { CardCostsResponse, CostItemType, CostLine } from "@/types";
 import CostItemDialog from "./CostItemDialog";
 import { buildCostsYearBarsOption, type CostYearBar } from "./costsYearBarsOption";
@@ -64,15 +64,7 @@ export default function CostsSection({
 
   const catalogue = data?.catalogue;
   const byKey = useMemo(() => new Map((catalogue ?? []).map((c) => [c.key, c])), [catalogue]);
-  // A colour per active catalogue item, stable across years; archived items are grey.
-  const colorIndex = useMemo(
-    () => new Map((catalogue ?? []).filter((c) => !c.archived).map((c, i) => [c.key, i])),
-    [catalogue],
-  );
-  const colorOf = (key: string): string => {
-    const i = colorIndex.get(key);
-    return i === undefined ? STATUS_COLORS.neutral : CATEGORICAL_COLORS[i % CATEGORICAL_COLORS.length];
-  };
+  const colorOf = useMemo(() => costItemColorOf(catalogue), [catalogue]);
   // Catalogue rows always carry a label; a key with no row is not expected.
   const labelOf = (key: string): string => {
     const item = byKey.get(key);

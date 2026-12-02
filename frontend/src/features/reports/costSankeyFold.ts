@@ -1,5 +1,5 @@
 export const TOP_CARDS_PER_GROUP = 5;
-export const TOP_CARDS_UNGROUPED = 20;
+export const TOP_CARDS_UNGROUPED = 10;
 export const OTHER_CARDS_PREFIX = "others:";
 
 export interface FoldNode {

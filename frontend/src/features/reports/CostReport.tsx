@@ -48,6 +48,7 @@ import {
 import CostLegend, { type CostLegendEntry } from "./CostLegend";
 import { costRowKey } from "./costRowKey";
 import { OTHER_CARDS_PREFIX, foldSmallCards } from "./costSankeyFold";
+import { orderSankeyNodes } from "./costSankeyOrder";
 import { CHART_OTHER, COST_UNSPECIFIED, EOL_WARNING_COLOR, RAG_COLORS, STATUS_COLORS } from "@/theme/tokens";
 import MetricCard from "./MetricCard";
 import FullscreenPanel from "./FullscreenPanel";
@@ -87,7 +88,7 @@ import FiscalYearTimeTravel from "@/components/FiscalYearTimeTravel";
 import { costFiscalYearName, costFiscalYearOptions } from "@/lib/fiscalYear";
 import { formatFieldValue, EMPTY_VALUE, type FieldMeta } from "@/lib/cardDisplayFields";
 import { costValue } from "@/lib/costValue";
-import { isCostItemType } from "@/lib/costItems";
+import { costItemColorOf, isCostItemType } from "@/lib/costItems";
 import { useApiQuery } from "@/hooks/useApiQuery";
 import type { CostItemType, FieldDef, TranslationMap } from "@/types";
 
@@ -126,6 +127,9 @@ interface CostTreemapResponse {
   /** Month (1-12) the workspace's fiscal year starts in. */
   fiscal_year_start?: number;
 }
+
+/** The Sankey node of the cost the catalogue does not name. */
+const OTHER_ITEM_ID = "item:__other__";
 
 /** A catalogue cost item as the report sends it (`translations` is `{locale: label}`). */
 type ReportItemLabels = Record<string, { label: string; translations?: TranslationMap }>;
@@ -475,6 +479,7 @@ export default function CostReport() {
     () => (Array.isArray(catalogue) ? [...catalogue].sort((a, b) => a.sort_order - b.sort_order) : null),
     [catalogue],
   );
+  const itemColorOf = useMemo(() => costItemColorOf(sortedCatalogue ?? undefined), [sortedCatalogue]);
   const allCostItemTypes = typeKeys.every(isCostItemType);
   const costChoices = useMemo(
     () =>
@@ -1092,7 +1097,11 @@ export default function CostReport() {
         n.type === "Group"
           ? { ...n, name: groupLabel(rawGroup(n)), color: colorPlan.groupHues.get(rawGroup(n)) }
           : n.type === "CostItem"
-            ? { ...n, name: itemLabel(n.id.replace(/^item:/, ""), n.name) }
+            ? {
+                ...n,
+                name: itemLabel(n.id.replace(/^item:/, ""), n.name),
+                color: n.id === OTHER_ITEM_ID ? CHART_OTHER[chartTheme.mode] : itemColorOf(n.id.replace(/^item:/, "")),
+              }
             : { ...n, color: colorPlan.cardNodeColors.get(n.id), typeLabel: typeLabelOf(n.type), typeIcon: types.find((tp) => tp.key === n.type)?.icon },
       );
     });
@@ -1107,15 +1116,23 @@ export default function CostReport() {
       merged.set(key, { source, target, value: (prev?.value ?? 0) + values[k] });
     });
     const view = { ...sankeyData, nodes, links: [...merged.values()] };
-    if (drillActive) return view;
+    const shown = drillActive
+      ? view
+      : {
+          ...view,
+          ...foldSmallCards(view.nodes, view.links, {
+            otherLabel: (count) => t("cost.otherCards", { count }),
+            ungroupedColor: CHART_OTHER[chartTheme.mode],
+          }),
+        };
     return {
-      ...view,
-      ...foldSmallCards(view.nodes, view.links, {
-        otherLabel: (count) => t("cost.otherCards", { count }),
-        ungroupedColor: CHART_OTHER[chartTheme.mode],
+      ...shown,
+      ...orderSankeyNodes(shown.nodes, shown.links, {
+        itemOrder: [...(sortedCatalogue ?? []).map((c) => `item:${c.key}`), OTHER_ITEM_ID],
+        groupOrder: colorPlan.groups.map((g) => `group:${g.key}`),
       }),
     };
-  }, [sankeyData, sankeyCards, scope.closure, drill, drillActive, foldedKeys, colorPlan, groupLabel, itemLabel, typeLabelOf, t, types, rowKeyOf, chartTheme.mode]);
+  }, [sortedCatalogue, itemColorOf, sankeyData, sankeyCards, scope.closure, drill, drillActive, foldedKeys, colorPlan, groupLabel, itemLabel, typeLabelOf, t, types, rowKeyOf, chartTheme.mode]);
 
   const printParams = useMemo(() => {
     const params: { label: string; value: string }[] = [];

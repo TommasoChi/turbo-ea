@@ -1,4 +1,5 @@
 import { parseIsoDate, todayIsoDate } from "@/lib/dates";
+import { CATEGORICAL_COLORS, STATUS_COLORS } from "@/theme/tokens";
 
 /** Card types whose cost is a list of cost items (mirrors `COST_ITEM_TYPES` in the backend). */
 export const COST_ITEM_TYPES: readonly string[] = ["Application", "ITComponent"];
@@ -31,4 +32,18 @@ export function withDerivedCostFields(map: Record<string, string[]>): Record<str
     if (!keys.includes(DERIVED_COST_FIELD)) out[type] = [...keys, DERIVED_COST_FIELD];
   }
   return out;
+}
+
+/**
+ * A cost item's colour, the same on the card and in the report: its index among the active
+ * catalogue items (catalogue order) picks from the palette; archived or unknown items are grey.
+ */
+export function costItemColorOf(
+  catalogue: readonly { key: string; archived: boolean }[] | undefined,
+): (key: string) => string {
+  const index = new Map((catalogue ?? []).filter((c) => !c.archived).map((c, i) => [c.key, i]));
+  return (key) => {
+    const i = index.get(key);
+    return i === undefined ? STATUS_COLORS.neutral : CATEGORICAL_COLORS[i % CATEGORICAL_COLORS.length];
+  };
 }
