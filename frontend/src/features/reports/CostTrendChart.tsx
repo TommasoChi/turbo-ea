@@ -32,6 +32,7 @@ export default function CostTrendChart({
   costField,
   components,
   labelOf,
+  colorOf,
   years,
   currentFiscalYear,
   groupBy,
@@ -45,6 +46,8 @@ export default function CostTrendChart({
   components: string[];
   /** A component's display label; the key itself when omitted. */
   labelOf?: (component: string) => string;
+  /** A component's colour; by position when omitted. */
+  colorOf?: (component: string) => string;
   years: number[];
   currentFiscalYear: number;
   /** Sent as `group_by` so group members can be told apart. */
@@ -104,8 +107,9 @@ export default function CostTrendChart({
         format: (v) => fmt.format(v),
         yearLabel: (year) => costFiscalYearName(year, currentFiscalYear),
         componentLabel: labelOf,
+        colorOf,
       }),
-    [rows, components, chrome, fmt, currentFiscalYear, labelOf],
+    [rows, components, chrome, fmt, currentFiscalYear, labelOf, colorOf],
   );
 
   return (

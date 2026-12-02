@@ -3,13 +3,14 @@
  * in the nodes and links the page keeps (cost items -> groups -> cards) and the
  * chart chrome, and gets back the option `EChart` draws.
  *
- * A node is a bar coloured by its kind (`costSankeyNodeColor`): a cost item in
- * the brand blue, a group, or a card in its card type's colour. ECharts needs a
+ * A node takes the colour the page passes (`color`), otherwise its kind's
+ * colour (`costSankeyNodeColor`). The opt-in `centerColumns` stage centres the
+ * columns shorter than the tallest one. ECharts needs a
  * unique `name` per node, so the node id is the name and the label formatter
  * maps it back to the card's own name, shortened to `MAX_LABEL`. Labels of the
  * last column sit right of its bars, in the room `sankeyInset` keeps for them.
  */
-import type { EChartsCoreOption } from "echarts/core";
+import { PRIORITY, registerLayout, type EChartsCoreOption } from "echarts/core";
 import type { EChartsChrome } from "@/components/charts/echartsTheme";
 import { base, escapeHtml, tooltip, type ChartChromeContext } from "@/components/charts/chrome";
 import { sankeyInset } from "@/features/dashboard/charts/buildOption";
@@ -24,6 +25,50 @@ export function costSankeyNodeColor(type: string): string {
   if (type === "Group") return CATEGORICAL_COLORS[7];
   return CARD_TYPE_COLORS[type as keyof typeof CARD_TYPE_COLORS] ?? DEFAULT_LAYER_COLOR;
 }
+
+interface NodeBox {
+  x: number;
+  y: number;
+  dy: number;
+}
+
+/** Each node's `y` once its column is centred in `height`; columns are the nodes sharing an `x`. */
+export function centreColumns(boxes: NodeBox[], height: number): number[] {
+  const span = new Map<number, { top: number; bottom: number }>();
+  for (const b of boxes) {
+    const s = span.get(b.x) ?? { top: Infinity, bottom: -Infinity };
+    span.set(b.x, { top: Math.min(s.top, b.y), bottom: Math.max(s.bottom, b.y + b.dy) });
+  }
+  return boxes.map((b) => {
+    const s = span.get(b.x)!;
+    return b.y + (height - (s.bottom - s.top)) / 2 - s.top;
+  });
+}
+
+interface SankeyLayoutNode {
+  getLayout(): NodeBox;
+  setLayout(layout: Partial<NodeBox>, merge: boolean): void;
+}
+interface SankeyLayoutSeries {
+  option: { centerColumns?: boolean };
+  layoutInfo: { height: number };
+  getGraph(): { nodes: SankeyLayoutNode[] };
+}
+
+// With `layoutIterations: 0` ECharts stacks every column from the top; after its own layout, shift
+// the shorter columns down to the middle. Only series that ask (`centerColumns`) are touched.
+registerLayout(PRIORITY.VISUAL.LAYOUT + 1, {
+  seriesType: "sankey",
+  overallReset(ecModel: { eachSeriesByType(type: string, cb: (series: SankeyLayoutSeries) => void): void }) {
+    ecModel.eachSeriesByType("sankey", (series) => {
+      // An ECharts change to these internals leaves the columns top-aligned instead of breaking.
+      if (!series.option.centerColumns || typeof series.getGraph !== "function" || !series.layoutInfo) return;
+      const nodes = series.getGraph().nodes;
+      const ys = centreColumns(nodes.map((n) => n.getLayout()), series.layoutInfo.height);
+      nodes.forEach((n, i) => n.setLayout({ y: ys[i] }, true));
+    });
+  },
+} as never);
 
 export interface CostSankeyNodeIn extends CostCardIdentity {
   id: string;
@@ -119,6 +164,9 @@ export function buildCostSankeyOption(
         nodeWidth: 14,
         nodeGap: 12,
         draggable: false,
+        // Keep the data order: ECharts would otherwise shuffle nodes to untangle the links.
+        layoutIterations: 0,
+        centerColumns: true,
         emphasis: { focus: "adjacency" },
         label: {
           color: ctx.theme.textPrimary,

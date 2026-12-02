@@ -4,6 +4,7 @@ import { STATUS_COLORS } from "@/theme/tokens";
 import {
   buildCostSankeyOption,
   chartSankeyNodeHeight,
+  centreColumns,
   costSankeyNodeColor,
   shortenSankeyLabel,
   type CostSankeyLinkIn,
@@ -109,7 +110,19 @@ describe("cost report colours and type", () => {
     expect(build(nodes, []).series[0].data.map((d: any) => d.itemStyle.color)).toEqual(["#123456", "#654321"]);
   });
 
-  it("draws cost-item nodes in neutral grey", () => {
+  it("keeps the data order instead of letting ECharts re-layout the nodes", () => {
+    expect(build().series[0].layoutIterations).toBe(0);
+  });
+
+  it("paints a cost-item node with its own colour, grey when it has none", () => {
+    const nodes: CostSankeyNodeIn[] = [
+      { id: "item:lic", name: "Licences", type: "CostItem", color: "#abcdef" },
+      { id: "item:old", name: "Old", type: "CostItem" },
+    ];
+    expect(build(nodes, []).series[0].data.map((d: any) => d.itemStyle.color)).toEqual(["#abcdef", STATUS_COLORS.neutral]);
+  });
+
+  it("falls back to neutral grey for a cost item the page gave no colour", () => {
     expect(costSankeyNodeColor("CostItem")).toBe(STATUS_COLORS.neutral);
   });
 
@@ -159,5 +172,19 @@ describe("Sankey identity style scaling", () => {
     expect(Object.keys(series.label.rich).length).toBeLessThanOrEqual(2);
     expect(Math.max(...series.data.map((d: any) => Object.keys(d.label.rich).length))).toBe(1);
     expect(series.data[0].label.rich.cardIdentity).toBeDefined();
+  });
+});
+
+describe("centreColumns", () => {
+  it("shifts each column so its span sits in the middle of the height", () => {
+    const boxes = [
+      { x: 0, y: 0, dy: 40 },
+      { x: 100, y: 0, dy: 50 },
+      { x: 100, y: 60, dy: 40 },
+    ];
+    expect(centreColumns(boxes, 100)).toEqual([30, 0, 60]);
+  });
+  it("is the option's own opt-in", () => {
+    expect(build().series[0].centerColumns).toBe(true);
   });
 });

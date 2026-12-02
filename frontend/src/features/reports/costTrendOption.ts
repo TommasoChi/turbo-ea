@@ -1,7 +1,7 @@
 /**
  * The Cost report's history chart, as an ECharts option. Pure: one stacked
  * column per fiscal year, one segment per cost field that adds up to the
- * total, coloured from the categorical palette in the order of `components`.
+ * total, coloured from the categorical palette in the order of `components`, or by `colorOf`.
  */
 import type { EChartsCoreOption } from "echarts/core";
 import type { EChartsChrome } from "@/components/charts/echartsTheme";
@@ -29,6 +29,8 @@ export interface CostTrendOptions {
   yearLabel: (year: number) => string;
   /** A component's display label; the key itself when omitted. */
   componentLabel?: (component: string) => string;
+  /** A component's colour (a cost item's, as the card shows it); by position when omitted. */
+  colorOf?: (component: string) => string;
 }
 
 export function buildCostTrendOption(
@@ -68,7 +70,7 @@ export function buildCostTrendOption(
         stack: "cost",
         barMaxWidth: BAR_MAX_THICKNESS,
         emphasis: { focus: "series" },
-        itemStyle: { color: CATEGORICAL_COLORS[i % CATEGORICAL_COLORS.length] },
+        itemStyle: { color: o.colorOf?.(component) ?? CATEGORICAL_COLORS[i % CATEGORICAL_COLORS.length] },
         data: rows.map((r) => r[component] ?? 0),
       })),
     ],

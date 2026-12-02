@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type FoldLink, type FoldNode, foldSmallCards } from "./costSankeyFold";
+import { TOP_CARDS_UNGROUPED, type FoldLink, type FoldNode, foldSmallCards } from "./costSankeyFold";
 
 const opts = {
   otherLabel: (count: number) => `Other cards (${count})`,
@@ -124,21 +124,21 @@ describe("foldSmallCards", () => {
     expect(out.nodes.find((n) => n.id === "others:g1")?.name).toBe("Other cards (3)");
   });
 
-  it("folds ungrouped above 20 cards", () => {
+  it("folds ungrouped above the limit", () => {
     const nodes: FoldNode[] = [item("a"), item("b")];
     const links: FoldLink[] = [];
-    for (let k = 0; k < 22; k++) {
+    for (let k = 0; k < TOP_CARDS_UNGROUPED + 2; k++) {
       nodes.push(card(`c${String(k).padStart(2, "0")}`));
       links.push({ source: 0, target: 2 + k, value: 100 - k });
       links.push({ source: 1, target: 2 + k, value: 1 });
     }
     const out = foldSmallCards(nodes, links, opts);
-    expect(out.nodes.filter((n) => n.type === "Application")).toHaveLength(20);
+    expect(out.nodes.filter((n) => n.type === "Application")).toHaveLength(TOP_CARDS_UNGROUPED);
     const others = out.nodes.filter((n) => n.id.startsWith("others:"));
     expect(others).toEqual([
       { id: "others:", name: "Other cards (2)", type: "Group", color: "ungrouped-grey" },
     ]);
-    expect(linkOf(out.nodes, out.links, "item:a", "others:")?.value).toBe(100 - 20 + (100 - 21));
+    expect(linkOf(out.nodes, out.links, "item:a", "others:")?.value).toBe(100 - TOP_CARDS_UNGROUPED + (100 - TOP_CARDS_UNGROUPED - 1));
     expect(linkOf(out.nodes, out.links, "item:b", "others:")?.value).toBe(2);
     expect(outOf(out.nodes, out.links, "item:a")).toBe(outOf(nodes, links, "item:a"));
   });

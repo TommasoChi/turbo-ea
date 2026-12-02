@@ -5,6 +5,12 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.231.0] - 2026-12-02
+
+### Changed
+
+- The Cost report Sankey shows 10 cards without a Group by, colours each cost item as in the card's Costs section, lists the cards group by group (largest first, Other cards last) and keeps every column vertically centred; the Forecast trend uses the same cost-item colours.
+
 ## [2.230.0] - 2026-12-02
 
 ### Changed

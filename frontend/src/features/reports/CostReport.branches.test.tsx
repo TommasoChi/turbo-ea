@@ -976,7 +976,7 @@ describe("CostReport type, cost field and group by selectors", () => {
     await waitFor(() =>
       expect(
         JSON.parse(screen.getByTestId("sankey").getAttribute("data-names")!),
-      ).toEqual(["Other costs", "Gold", "Unspecified", "{cardIdentity|apps} A · Application"]),
+      ).toEqual(["Other costs", "Unspecified", "Gold", "{cardIdentity|apps} A · Application"]),
     );
   });
 
@@ -1056,7 +1056,7 @@ describe("CostReport type, cost field and group by selectors", () => {
     await waitFor(() =>
       expect(
         JSON.parse(screen.getByTestId("sankey").getAttribute("data-nodes")!),
-      ).toEqual(["item:x", "group:gold", "group:silver", "a", "c"]),
+      ).toEqual(["item:x", "group:silver", "group:gold", "c", "a"]),
     );
     const links = JSON.parse(
       screen.getByTestId("sankey").getAttribute("data-links")!,
@@ -1071,8 +1071,8 @@ describe("CostReport type, cost field and group by selectors", () => {
       expect(Math.abs(into - out)).toBeLessThan(1e-9);
     }
     expect(links.every((l) => Number.isFinite(l.value))).toBe(true);
-    // gold lost b (4 of 10): its item link is 6
-    expect(links.find((l) => l.source === 0 && l.target === 1)!.value).toBeCloseTo(6);
+    // gold (after silver) lost b (4 of 10): its item link is 6
+    expect(links.find((l) => l.source === 0 && l.target === 2)!.value).toBeCloseTo(6);
   });
 
   it("never yields NaN when a scoped group loses every card", async () => {

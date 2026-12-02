@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildEChartsChrome } from "@/components/charts/echartsTheme";
+import { costItemColorOf } from "@/lib/costItems";
 import { CATEGORICAL_COLORS } from "@/theme/tokens";
 import { buildCostTrendOption, type CostTrendRow } from "./costTrendOption";
 
@@ -75,5 +76,36 @@ describe("buildCostTrendOption", () => {
     const o = build();
     expect(o.series).toHaveLength(2);
     expect(o.legend.data).toEqual(COMPONENTS);
+  });
+});
+
+describe("buildCostTrendOption colours", () => {
+  // An archived item sorts first: the active ones keep the colours the Costs section gives them.
+  const catalogue = [
+    { key: "old", archived: true },
+    { key: "licenseCost", archived: false },
+    { key: "serviceCost", archived: false },
+  ];
+  const withColors = (components: string[]) =>
+    buildCostTrendOption(ROWS, components, {
+      chrome,
+      isRtl: false,
+      format: (v) => `$${v}`,
+      yearLabel: (y) => `FY${y}`,
+      colorOf: costItemColorOf(catalogue),
+    }) as any;
+
+  it("colours a selected single item as the Costs section does, not by position", () => {
+    const [s] = withColors(["serviceCost"]).series;
+    expect(s.itemStyle.color).toBe(CATEGORICAL_COLORS[1]);
+  });
+
+  it("keeps the active items' colours when an archived item comes first", () => {
+    const { series } = withColors(["old", "licenseCost", "serviceCost"]);
+    expect(series.map((s: any) => s.itemStyle.color)).toEqual([
+      costItemColorOf(catalogue)("old"),
+      CATEGORICAL_COLORS[0],
+      CATEGORICAL_COLORS[1],
+    ]);
   });
 });

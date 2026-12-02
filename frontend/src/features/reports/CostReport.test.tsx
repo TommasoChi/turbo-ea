@@ -9,6 +9,7 @@
  * must say which year that is and never ask for another.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { TOP_CARDS_UNGROUPED } from "./costSankeyFold";
 import { installResizeObserver } from "@/test/dom";
 import { isHiddenInPrint } from "@/test/hiddenInPrint";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -18,7 +19,7 @@ import { createRef } from "react";
 import i18n from "@/i18n";
 import CostReport from "./CostReport";
 import { cardColor, memberShade } from "./costColors";
-import { CHART_CATEGORICAL, CHART_OTHER, COST_UNSPECIFIED, STATUS_COLORS } from "@/theme/tokens";
+import { CATEGORICAL_COLORS, CHART_CATEGORICAL, CHART_OTHER, COST_UNSPECIFIED, STATUS_COLORS } from "@/theme/tokens";
 
 vi.mock("react-router", async () => {
   const actual = await vi.importActual("react-router");
@@ -1065,6 +1066,72 @@ describe("CostReport Sankey from per-card costs", () => {
   const flow = (d: Seen, from: string, to: string) =>
     d.links.find((l) => d.nodes[l.source].name === from && d.nodes[l.target].name === to)?.value;
 
+  it("paints each cost-item node as the card's Costs section does: catalogue colour, grey when archived", async () => {
+    consumedConfig = { view: "sankey" };
+    vi.mocked(api.get).mockImplementation((path: string) => {
+      if (path.startsWith("/reports/cost-sankey"))
+        return Promise.resolve({
+          nodes: [
+            { id: "item:support", name: "Support", type: "CostItem" },
+            { id: "item:licenses", name: "Licenses", type: "CostItem" },
+            { id: "item:__other__", name: "__other__", type: "CostItem" },
+            { id: "crm", name: "CRM", type: "Application", cost: 3, costs: { licenses: 1, support: 1, __other__: 1 } },
+          ],
+          links: [
+            { source: 0, target: 3, value: 1 },
+            { source: 1, target: 3, value: 1 },
+            { source: 2, target: 3, value: 1 },
+          ],
+          total: 3,
+          fiscal_year: 2026,
+          current_fiscal_year: 2026,
+          fiscal_year_start: 1,
+        }) as never;
+      if (path.startsWith("/metamodel/cost-item-types")) return Promise.resolve(CATALOGUE) as never;
+      return Promise.resolve({ items: HIERARCHY, total: HIERARCHY.length }) as never;
+    });
+    renderCost();
+    await screen.findByTestId("cost-sankey-panel");
+    await waitFor(() => expect(echartState.last().option.series[0].data.length).toBe(4));
+    const s = echartState.last().option.series[0];
+    const data = s.data as { name: string; itemStyle: { color: string } }[];
+    // catalogue order (licenses, support), the residual last
+    expect(data.slice(0, 3).map((d) => d.name)).toEqual(["item:licenses", "item:support", "item:__other__"]);
+    const colour = (id: string) => data.find((d) => d.name === id)!.itemStyle.color;
+    expect(colour("item:licenses")).toBe(CATEGORICAL_COLORS[0]);
+    expect(colour("item:support")).toBe(STATUS_COLORS.neutral);
+    expect(colour("item:__other__")).toBe(CHART_OTHER.light);
+  });
+
+  it("keeps the residual cost item last while the catalogue is still loading", async () => {
+    consumedConfig = { view: "sankey" };
+    vi.mocked(api.get).mockImplementation((path: string) => {
+      if (path.startsWith("/reports/cost-sankey"))
+        return Promise.resolve({
+          nodes: [
+            { id: "item:lic", name: "Licences", type: "CostItem" },
+            { id: "item:__other__", name: "__other__", type: "CostItem" },
+            { id: "crm", name: "CRM", type: "Application", cost: 2, costs: { lic: 1, __other__: 1 } },
+          ],
+          links: [
+            { source: 0, target: 2, value: 1 },
+            { source: 1, target: 2, value: 1 },
+          ],
+          total: 2,
+          fiscal_year: 2026,
+          current_fiscal_year: 2026,
+          fiscal_year_start: 1,
+        }) as never;
+      if (path.startsWith("/metamodel/cost-item-types")) return new Promise(() => {}) as never;
+      return Promise.resolve({ items: HIERARCHY, total: HIERARCHY.length }) as never;
+    });
+    renderCost();
+    await screen.findByTestId("cost-sankey-panel");
+    await waitFor(() => expect(echartState.last().option.series[0].data.length).toBe(3));
+    const names = echartState.last().option.series[0].data.map((d: { name: string }) => d.name);
+    expect(names.slice(0, 2)).toEqual(["item:lic", "item:__other__"]);
+  });
+
   it("re-sums the item -> group flows over the cards the scope keeps", async () => {
     consumedConfig = { view: "sankey", scopeIds: ["crm"] };
     mockSankey();
@@ -1630,6 +1697,21 @@ describe("CostReport Sankey colours, fold, drill and right click", () => {
     expect(colour("c1")).toBe(CHART_CATEGORICAL.light[0]);
   });
 
+  it("lists the nodes items first, then groups largest first, then each group's cards by value", async () => {
+    await open();
+    const all = ids();
+    expect(all.slice(0, 2)).toEqual(["item:lic", "item:host"]);
+    const groups = all.filter((n) => n.startsWith("group:"));
+    expect(all.slice(2, 2 + groups.length)).toEqual(groups);
+    expect(groups.slice(0, 3)).toEqual(["group:g1", "group:g2", "group:g3"]);
+    const cards = all.slice(2 + groups.length);
+    // cards of the first group come before the second's: the card -> group map is the group order
+    const groupOf = (c: string) => series().links.find((l: { target: string }) => l.target === c).source;
+    const rank = cards.map((c) => groups.indexOf(groupOf(c)));
+    expect(rank).toEqual([...rank].sort((a, b) => a - b));
+    expect(series().layoutIterations).toBe(0);
+  });
+
   it("prints the card type on a card node", async () => {
     await open();
     expect(series().label.formatter({ name: "c1" })).toMatch(/^\{cardIdentity\|apps\} Card 1 · Application$/);
@@ -1866,7 +1948,7 @@ describe("CostReport Sankey card fold", () => {
   });
 
   it("ungrouped Other cards is inert", async () => {
-    await open([{ key: "all", values: Array.from({ length: 22 }, (_, k) => 100 - k) }], false);
+    await open([{ key: "all", values: Array.from({ length: TOP_CARDS_UNGROUPED + 2 }, (_, k) => 100 - k) }], false);
     expect(ids()).toContain("others:");
     rightClick("others:");
     act(() => sankey().onClick!({ dataType: "node", name: "others:" }));
