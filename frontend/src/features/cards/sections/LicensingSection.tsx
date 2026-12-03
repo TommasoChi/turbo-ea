@@ -34,6 +34,8 @@ interface Props {
   cardId: string;
   initialExpanded?: boolean;
   expandOn?: number;
+  /** Moves when another user's change re-reads the open card: the section reloads with it. */
+  refreshKey?: number;
   /** After an edit, confirm or delete went through. */
   onChanged?: () => void;
 }
@@ -50,6 +52,7 @@ export default function LicensingSection({
   cardId,
   initialExpanded = true,
   expandOn,
+  refreshKey = 0,
   onChanged,
 }: Props) {
   const { t, i18n } = useTranslation("cards");
@@ -59,7 +62,7 @@ export default function LicensingSection({
   const [expanded, setExpanded] = useSyncedExpanded(initialExpanded, expandOn);
   const [version, setVersion] = useState(0);
   const { data, error } = useApiQuery<CardLicensesResponse>(`/cards/${cardId}/licenses`, {
-    refetchKey: version,
+    refetchKey: version + refreshKey,
   });
   const [picked, setPicked] = useState<number | null>(null);
   const [selected, setSelected] = useState<Pair | null>(null);

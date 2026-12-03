@@ -14,6 +14,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
+import i18n from "@/i18n";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
 vi.mock("@/hooks/useMetamodel", () => import("@/test/hooks").then((m) => m.useMetamodelModule()));
@@ -342,7 +343,8 @@ describe("ProcessFlowTab published elements table", () => {
     await waitFor(() =>
       expect(mockApi.callsOf("put", `${BASE}/elements/el2`)[0].body).toEqual({ organization_ids: ["org-9"] }),
     );
-    expect(input).not.toBeInTheDocument();
+    // The picker closes once the write and its re-read have answered, after the call.
+    await waitFor(() => expect(input).not.toBeInTheDocument());
 
     // Open again and leave without picking.
     await user.click(within(cellOf(rowOf("Check stock"), "Organization")).getByText("Link Organization"));
@@ -381,6 +383,26 @@ describe("ProcessFlowTab published elements table", () => {
     await waitFor(() =>
       expect(mockApi.callsOf("put", `${BASE}/elements/el2`)[0].body).toEqual({ custom_fields: {} }),
     );
+  });
+
+  it("keeps a cell opened while another cell's save is still out", async () => {
+    // Every write to the first step waits until released: Enter, and the blur
+    // the click on the next cell causes.
+    const held: (() => void)[] = [];
+    mockApi.on("put", `${BASE}/elements/el1`, () => new Promise((r) => held.push(() => r({ status: "updated" }))));
+    const user = await renderPublished();
+    await user.click(within(cellOf(rowOf("Create Order"), "TCode")).getByText("VA01"));
+    await user.type(screen.getByPlaceholderText("e.g. SE16"), "{Enter}");
+    await waitFor(() => expect(held.length).toBeGreaterThan(0));
+
+    // The next step's cell is opened before that save has answered...
+    await user.click(within(cellOf(rowOf("Check stock"), "TCode")).getByText("Add"));
+    expect(screen.getByPlaceholderText("e.g. SE16")).toHaveValue("");
+    // ...and stays open once it has: the save closes only the cell it came from.
+    held.forEach((release) => release());
+    expect(await screen.findByText("Element updated")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("e.g. SE16")).toHaveValue("");
+    expect(mockApi.callsOf("put", `${BASE}/elements/el2`)).toHaveLength(0);
   });
 
   it("shows a failed elements load as an error in place of the table", async () => {
@@ -468,6 +490,30 @@ describe("ProcessFlowTab published actions", () => {
       expect(printWindow.close).toHaveBeenCalled();
     });
 
+    it("escapes the translated button and footer text it writes into the page", async () => {
+      const originals = {
+        save: i18n.t("bpm:flowTab.printSaveAsPdf"),
+        printed: i18n.t("bpm:flowTab.printedOn"),
+        close: i18n.t("common:actions.close"),
+      };
+      i18n.addResource("en", "bpm", "flowTab.printSaveAsPdf", "<img src=x onerror=alert(1)>");
+      i18n.addResource("en", "bpm", "flowTab.printedOn", "<b>{{date}}</b>");
+      i18n.addResource("en", "common", "actions.close", 'Close "now"');
+      try {
+        const user = await renderPublished();
+        await user.click(screen.getByRole("button", { name: /Print \/ PDF/ }));
+        await waitFor(() => expect(written).toContain("<svg>generated</svg>"));
+        expect(written).toContain("&lt;img src=x onerror=alert(1)&gt;");
+        expect(written).not.toContain("<img src=x");
+        expect(written).toMatch(/<span>&lt;b&gt;.+&lt;\/b&gt;<\/span>/);
+        expect(written).toContain("Close &quot;now&quot;");
+      } finally {
+        i18n.addResource("en", "bpm", "flowTab.printSaveAsPdf", originals.save);
+        i18n.addResource("en", "bpm", "flowTab.printedOn", originals.printed);
+        i18n.addResource("en", "common", "actions.close", originals.close);
+      }
+    });
+
     it("falls back to the stored thumbnail when the diagram cannot be rendered", async () => {
       viewerState.fail = true;
       script({ published: { ...PUBLISHED, approved_by_name: null } });
@@ -543,7 +589,8 @@ describe("ProcessFlowTab without a published flow", () => {
         svg_thumbnail: "<svg>generated</svg>",
       }),
     );
-    expect(screen.queryByTestId("template-chooser")).toBeNull();
+    // The chooser closes once the create has answered, after the call.
+    await waitFor(() => expect(screen.queryByTestId("template-chooser")).toBeNull());
     expect(await screen.findByText("No draft process flows.")).toBeInTheDocument();
   });
 
@@ -697,6 +744,29 @@ describe("ProcessFlowTab drafts", () => {
     await user.click(screen.getByText("Revision 4"));
     // Re-opening uses what was already loaded.
     expect(mockApi.callsOf("get", `${BASE}/flow/versions/d1`)).toHaveLength(detailLoads);
+  });
+
+  it("keeps a draft cell opened while another draft cell's save is still out", async () => {
+    mockApi.on("get", `${BASE}/flow/versions/d1`, { ...DRAFTS[0], bpmn_xml: "" });
+    mockApi.on("get", `${BASE}/flow/versions/d1/draft-elements`, [ELEMENTS[0], ELEMENTS[1]]);
+    const held: (() => void)[] = [];
+    mockApi.on(
+      "put",
+      `${BASE}/flow/versions/d1/draft-elements/task_1`,
+      () => new Promise((r) => held.push(() => r({ status: "updated" }))),
+    );
+    const user = await openDrafts();
+    await user.click(screen.getByText("Revision 4"));
+    expect(await screen.findByText("Pre-link Elements")).toBeInTheDocument();
+    await user.click(within(cellOf(rowOf("Create Order"), "TCode")).getByText("VA01"));
+    await user.type(screen.getByPlaceholderText("e.g. SE16"), "{Enter}");
+    await waitFor(() => expect(held.length).toBeGreaterThan(0));
+
+    await user.click(within(cellOf(rowOf("Check stock"), "TCode")).getByText("Add"));
+    expect(screen.getByPlaceholderText("e.g. SE16")).toHaveValue("");
+    held.forEach((release) => release());
+    expect(await screen.findByText("Draft element link updated")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("e.g. SE16")).toHaveValue("");
   });
 
   it("reports a failed draft link update", async () => {

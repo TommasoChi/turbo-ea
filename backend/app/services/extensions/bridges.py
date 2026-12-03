@@ -49,6 +49,7 @@ from app.services.extensions.sdk import (
     ResourceFile,
     ResourceItem,
 )
+from app.services.lifecycle import lifecycle_in_effect_sql
 from app.services.notification_service import create_notification
 from app.services.permission_service import PermissionService
 from app.services.resource_service import ResourcePolicyError, validate_file_upload
@@ -412,6 +413,7 @@ class _CoreQueryBridge:
                     select(Relation, RelationType)
                     .join(RelationType, RelationType.key == Relation.type)
                     .where(
+                        lifecycle_in_effect_sql(Relation),
                         Relation.type.in_(relation_types),
                         or_(
                             Relation.source_id == current.id,
@@ -633,6 +635,7 @@ class _CoreQueryBridge:
                     .join(Relation, Relation.source_id == Card.id)
                     .join(RelationType, RelationType.key == Relation.type)
                     .where(
+                        lifecycle_in_effect_sql(Relation),
                         Relation.target_id == product_id,
                         RelationType.source_type_key == "Platform",
                         RelationType.target_type_key == "BusinessContext",
@@ -690,6 +693,7 @@ class _CoreQueryBridge:
                     .join(Relation, Relation.source_id == Card.id)
                     .join(RelationType, RelationType.key == Relation.type)
                     .where(
+                        lifecycle_in_effect_sql(Relation),
                         Relation.target_id == product_id,
                         RelationType.source_type_key == "Application",
                         RelationType.target_type_key == "BusinessContext",
@@ -713,6 +717,7 @@ class _CoreQueryBridge:
                         .join(Relation, Relation.target_id == Card.id)
                         .join(RelationType, RelationType.key == Relation.type)
                         .where(
+                            lifecycle_in_effect_sql(Relation),
                             Relation.source_id.in_(selected_platforms),
                             RelationType.source_type_key == "Platform",
                             RelationType.target_type_key == "Application",
@@ -917,6 +922,7 @@ class _CoreQueryBridge:
             (
                 await self._db.execute(
                     select(Relation).where(
+                        lifecycle_in_effect_sql(Relation),
                         Relation.type.in_(_ORGANIZATION_RELATION_TYPES),
                         or_(
                             Relation.source_id.in_(visible_org_ids),

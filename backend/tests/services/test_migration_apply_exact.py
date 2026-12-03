@@ -1175,6 +1175,96 @@ async def test_relation_updates_skips_conflicts_and_failures(db, env, ends):
     assert gone.error_message == "target relation no longer exists"
 
 
+async def test_a_relation_lands_with_the_lifecycle_the_source_dated_it_with(db, env, ends):
+    data = {"tea_type": "app_to_itc", "from_entity_id": "app", "to_entity_id": "server"}
+    await stage(
+        db,
+        env,
+        "relation",
+        "R1",
+        data={**data, "lifecycle": {"active": "2021-03-01", "endOfLife": "2030-06-30"}},
+    )
+    await stage(
+        db,
+        env,
+        "relation",
+        "R2",
+        data={**data, "to_entity_id": "app", "from_entity_id": "server"},
+    )
+    assert await ap._apply_relation_pass(db, env.m, env.admin) == zero(created=1, updated=1)
+    [rel] = (await db.execute(select(Relation))).scalars().all()
+    # The second row (no dates) reused the first and left its dates alone.
+    assert rel.lifecycle == {"active": "2021-03-01", "endOfLife": "2030-06-30"}
+
+
+async def test_an_update_replaces_the_lifecycle_only_when_the_source_sent_one(db, env, ends):
+    existing = await create_relation(
+        db, source_id=ends.app.id, target_id=ends.server.id, lifecycle={"plan": "2020-01-01"}
+    )
+    data = {"tea_type": "app_to_itc", "from_entity_id": "app", "to_entity_id": "server"}
+    await stage(db, env, "relation", "U0", action="update", target_id=existing.id, data=data)
+    assert await ap._apply_relation_pass(db, env.m, env.admin) == zero(updated=1)
+    assert existing.lifecycle == {"plan": "2020-01-01"}
+    await stage(
+        db,
+        env,
+        "relation",
+        "U1",
+        action="update",
+        target_id=existing.id,
+        data={**data, "lifecycle": {"endOfLife": "2029-12-31"}},
+    )
+    await ap._apply_relation_pass(db, env.m, env.admin)
+    assert existing.lifecycle == {"endOfLife": "2029-12-31"}
+
+
+async def test_a_relation_already_present_takes_the_source_dates(db, env, ends):
+    """A create that lands on a row already there (here: sent the other way
+    round) replaces that row's dates with the ones the source sent."""
+    present = await create_relation(
+        db, source_id=ends.app.id, target_id=ends.server.id, lifecycle={"plan": "2019-01-01"}
+    )
+    staged = await stage(
+        db,
+        env,
+        "relation",
+        "R1",
+        data={
+            "tea_type": "app_to_itc",
+            "from_entity_id": "server",
+            "to_entity_id": "app",
+            "lifecycle": {"active": "2021-03-01"},
+        },
+    )
+    assert await ap._apply_relation_pass(db, env.m, env.admin) == zero(updated=1)
+    assert (staged.status, staged.target_id) == ("applied", present.id)
+    assert present.lifecycle == {"active": "2021-03-01"}
+
+
+async def test_an_invalid_staged_lifecycle_is_dropped_not_fatal(db, env, ends, caplog):
+    await stage(
+        db,
+        env,
+        "relation",
+        "R1",
+        data={
+            "tea_type": "app_to_itc",
+            "from_entity_id": "app",
+            "to_entity_id": "server",
+            "lifecycle": {"sunset": "2030-01-01"},
+        },
+    )
+    with caplog.at_level(logging.WARNING, logger=LOGGER):
+        assert await ap._apply_relation_pass(db, env.m, env.admin) == zero(created=1)
+    [rel] = (await db.execute(select(Relation))).scalars().all()
+    await db.refresh(rel)
+    assert rel.lifecycle == {}
+    # The dropped dates are said in the log: the operator's only trace of them.
+    assert [
+        r.getMessage() for r in caplog.records if r.name == LOGGER and r.levelno == logging.WARNING
+    ] == ["migration apply: dropping an invalid relation lifecycle"]
+
+
 # ── metamodel passes ────────────────────────────────────────────────────────
 
 
@@ -1233,6 +1323,36 @@ async def test_the_imported_category_is_adopted_into_the_registry(db, env):
     )
     assert len(rows) == 1
     assert (rows[0].label, rows[0].built_in) == ("Imported", False)
+
+
+async def test_an_imported_type_defines_the_roles_its_subscriptions_use(db, env):
+    """Imported subscriptions land as ``responsible`` / ``observer``. Without a
+    definition row each such role granted nothing and vanished from the type
+    the moment an admin added a role of their own (#1437)."""
+    from app.core.permissions import OBSERVER_CARD_PERMISSIONS, RESPONSIBLE_CARD_PERMISSIONS
+    from app.models.stakeholder_role_definition import StakeholderRoleDefinition
+
+    await stage(db, env, "metamodel_type", "Server", data={"proposed_tea_key": "Server"})
+    await stage(db, env, "metamodel_type", "App", data={"proposed_tea_key": "Application"})
+    await ap._apply_metamodel_type_pass(db, env.m, env.admin)
+    rows = (
+        (
+            await db.execute(
+                select(StakeholderRoleDefinition).order_by(
+                    StakeholderRoleDefinition.card_type_key, StakeholderRoleDefinition.sort_order
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    # The existing Application type is matched, not created, so it gets none.
+    assert [(r.card_type_key, r.key, r.counts_for_quality) for r in rows] == [
+        ("Server", "responsible", True),
+        ("Server", "observer", False),
+    ]
+    assert rows[0].permissions == RESPONSIBLE_CARD_PERMISSIONS
+    assert rows[1].permissions == OBSERVER_CARD_PERMISSIONS
 
 
 async def test_custom_fields_land_in_an_imported_section(db, env):
@@ -1997,6 +2117,34 @@ def test_no_skipped_field_leaves_the_row_and_the_log_alone(caplog):
     assert [r for r in caplog.records if r.name == LOGGER] == []
 
 
+def test_a_skipped_phase_note_names_every_phase_and_is_logged(caplog):
+    staged = SimpleNamespace(source_id="P7", error_message=None)
+    with caplog.at_level(logging.WARNING, logger=LOGGER):
+        ap._note_skipped_phases(staged, ["active", "endOfLife"])
+    note = "Lifecycle phases maintained by an extension not imported: active, endOfLife"
+    assert staged.error_message == note
+    records = [r for r in caplog.records if r.name == LOGGER]
+    assert [(r.levelno, r.msg, r.args) for r in records] == [
+        (logging.WARNING, "migration apply: card %s — %s", ("P7", note))
+    ]
+
+
+def test_a_skipped_phase_note_after_a_long_field_note_is_cut_to_a_thousand_characters():
+    staged = SimpleNamespace(source_id="P8", error_message="x" * 990)
+    ap._note_skipped_phases(staged, ["active"])
+    full = "x" * 990 + "; Lifecycle phases maintained by an extension not imported: active"
+    assert staged.error_message == full[:1000]
+    assert len(staged.error_message) == 1000
+
+
+def test_no_skipped_phase_leaves_the_row_and_the_log_alone(caplog):
+    staged = SimpleNamespace(source_id="P9", error_message="kept")
+    with caplog.at_level(logging.WARNING, logger=LOGGER):
+        ap._note_skipped_phases(staged, [])
+    assert staged.error_message == "kept"
+    assert [r for r in caplog.records if r.name == LOGGER] == []
+
+
 async def test_a_create_gates_its_attributes_against_an_empty_stored_dict(
     db, env, published, no_extensions, monkeypatch
 ):
@@ -2413,3 +2561,212 @@ async def test_relation_refresh_refuses_targets_changed_after_the_prelock_snapsh
     if change != "delete":
         await db.refresh(relation)
         assert relation.attributes == {"note": "stored"}
+
+
+# ── maintained lifecycle phases ─────────────────────────────────────────────
+
+
+@pytest.fixture
+def maintainer():
+    from app.services.extensions.registry import extension_registry
+    from tests.lifecycle_lock_helpers import load_maintainer
+
+    load_maintainer()
+    yield
+    extension_registry.clear()
+
+
+async def test_an_update_keeps_a_maintained_lifecycle_phase_and_notes_it(
+    db, env, published, maintainer
+):
+    card = await create_card(
+        db,
+        name="M",
+        lifecycle={"active": "2020-01-01", "endOfLife": "2030-01-01"},
+        lifecycle_maintained={"ext": "acme-sync", "phases": ["endOfLife"]},
+    )
+    staged = await stage(
+        db,
+        env,
+        "card",
+        "U1",
+        action="update",
+        target_id=card.id,
+        data={"payload": {"lifecycle": {"plan": "2019-01-01", "endOfLife": "2031-01-01"}}},
+    )
+    await ap._apply_single_card(db, staged, env.admin)
+    assert card.lifecycle == {
+        "plan": "2019-01-01",
+        "active": "2020-01-01",
+        "endOfLife": "2030-01-01",
+    }
+    assert staged.error_message == (
+        "Lifecycle phases maintained by an extension not imported: endOfLife"
+    )
+
+
+async def test_a_maintained_phase_note_follows_a_field_note(db, env, published, no_extensions):
+    from tests.lifecycle_lock_helpers import load_maintainer
+
+    await create_card_type(db, key="Gadget", label="Gadget", fields_schema=_LOCKED_SCHEMA)
+    # The stamped field's extension stays unlicensed; only the maintainer loads.
+    load_maintainer()
+    card = await create_card(
+        db,
+        card_type="Gadget",
+        name="G",
+        attributes={"score": 1},
+        lifecycle={"active": "2020-01-01"},
+        lifecycle_maintained={"ext": "acme-sync", "phases": ["active"]},
+    )
+    staged = await stage(
+        db,
+        env,
+        "card",
+        "U1",
+        action="update",
+        target_id=card.id,
+        data={"payload": {"attributes": {"score": 5}, "lifecycle": {"active": "2021-01-01"}}},
+    )
+    await ap._apply_single_card(db, staged, env.admin)
+    assert card.lifecycle == {"active": "2020-01-01"}
+    assert staged.error_message == (
+        "Read-only extension fields not imported: score; "
+        "Lifecycle phases maintained by an extension not imported: active"
+    )
+
+
+async def test_an_ineffective_claim_lets_the_import_write(db, env, published, no_extensions):
+    card = await create_card(
+        db,
+        name="Free",
+        lifecycle={"active": "2020-01-01"},
+        lifecycle_maintained={"ext": "acme-sync", "phases": ["active"]},
+    )
+    staged = await stage(
+        db,
+        env,
+        "card",
+        "U1",
+        action="update",
+        target_id=card.id,
+        data={"payload": {"lifecycle": {"active": "2021-01-01"}}},
+    )
+    await ap._apply_single_card(db, staged, env.admin)
+    assert card.lifecycle == {"active": "2021-01-01"}
+    assert staged.error_message is None
+
+
+# ── write authorisation of a relation row: only a real change needs it ──────
+
+
+@pytest.fixture
+def write_checks(monkeypatch):
+    calls = []
+
+    async def record(db, actor, card_ids):
+        calls.append(set(card_ids))
+
+    monkeypatch.setattr(ap, "require_relation_organization_admin", record)
+    return calls
+
+
+_REL_KEYS = {"tea_type": "app_to_itc", "from_entity_id": "app", "to_entity_id": "server"}
+
+
+@pytest.mark.parametrize("via", ["update", "present"])
+@pytest.mark.parametrize(
+    ("sent", "changes"),
+    [
+        ({}, False),
+        ({"attributes": {"a": 1}}, False),
+        ({"lifecycle": {"plan": "2020-01-01"}}, False),
+        ({"attributes": {"a": 2}}, True),
+        ({"lifecycle": {"plan": "2021-01-01"}}, True),
+        ({"lifecycle": {"endOfLife": "2030-01-01"}}, True),
+    ],
+)
+async def test_a_relation_row_asks_for_write_access_only_when_it_changes_something(
+    db, env, ends, write_checks, via, sent, changes
+):
+    existing = await create_relation(
+        db,
+        source_id=ends.app.id,
+        target_id=ends.server.id,
+        attributes={"a": 1},
+        lifecycle={"plan": "2020-01-01"},
+    )
+    if via == "update":
+        await stage(
+            db,
+            env,
+            "relation",
+            "R1",
+            action="update",
+            target_id=existing.id,
+            data={**_REL_KEYS, **sent},
+        )
+    else:
+        await stage(db, env, "relation", "R1", data={**_REL_KEYS, **sent})
+    assert await ap._apply_relation_pass(db, env.m, env.admin) == zero(updated=1)
+    assert write_checks == ([{ends.app.id, ends.server.id}] if changes else [])
+
+
+async def test_a_created_relation_without_dates_stores_an_empty_lifecycle(db, env, ends):
+    await stage(db, env, "relation", "R1", data=_REL_KEYS)
+    assert await ap._apply_relation_pass(db, env.m, env.admin) == zero(created=1)
+    [rel] = (await db.execute(select(Relation))).scalars().all()
+    assert rel.lifecycle == {}
+
+
+# ── an Organization update keeps its cone state unless it really moves ──────
+
+
+async def _organization_move(db, env, *, parent_orphaned: bool, same_parent: bool):
+    await create_card_type(db, key="Organization", label="Organization", has_hierarchy=True)
+    parent = await create_card(db, card_type="Organization", name="Parent")
+    parent.organization_cone_state = "orphaned" if parent_orphaned else "connected"
+    other = await create_card(db, card_type="Organization", name="Other")
+    other.organization_cone_state = "orphaned" if parent_orphaned else "connected"
+    child = await create_card(
+        db, card_type="Organization", name="Child", parent_id=parent.id if same_parent else None
+    )
+    child.organization_cone_state = "connected"
+    await stage(db, env, "card", "P", action="skip", target_id=parent.id)
+    await stage(
+        db,
+        env,
+        "card",
+        "C",
+        action="update",
+        target_id=child.id,
+        card_type_key="Organization",
+        data={"payload": {"name": "Child"}},
+        parent_source_id="P",
+    )
+    counts = await ap._apply_card_pass(db, env.m, env.admin)
+    return child, parent, counts
+
+
+async def test_moving_an_organization_under_a_healthy_parent_keeps_it_connected(db, env, published):
+    child, parent, counts = await _organization_move(
+        db, env, parent_orphaned=False, same_parent=False
+    )
+    assert counts["updated"] == 1
+    assert (child.parent_id, child.organization_cone_state) == (parent.id, "connected")
+    assert "organization_cone_state" not in published[0]["data"]["changes"]
+
+
+async def test_an_organization_that_keeps_its_orphaned_parent_is_not_suspended(db, env, published):
+    child, parent, counts = await _organization_move(
+        db, env, parent_orphaned=True, same_parent=True
+    )
+    assert counts["updated"] == 1
+    assert (child.parent_id, child.organization_cone_state) == (parent.id, "connected")
+    assert published == []
+
+
+async def test_an_unknown_staged_action_fails_its_row(db, env, published):
+    staged = await stage(db, env, "card", "X", action="merge", data={"payload": {"name": "x"}})
+    with pytest.raises(ValueError, match="unknown action 'merge'"):
+        await ap._apply_single_card(db, staged, env.admin)

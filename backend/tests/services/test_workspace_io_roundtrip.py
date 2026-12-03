@@ -1596,6 +1596,84 @@ async def test_export_excludes_secrets(db):
     assert "smtp_password" not in email
 
 
+async def test_the_relation_sweep_marker_is_instance_local(db):
+    """The sweep's last swept day is neither exported nor applied: a bundle
+    exported after the source swept must not make the target skip the days it
+    has not swept yet, and the target keeps its own marker."""
+    import json
+
+    from app.services.relation_lifecycle_sweep import MARKER_KEY
+
+    user = await create_user(db, email="marker@test.com", role="admin")
+    db.add(
+        AppSettings(
+            id="default",
+            general_settings={"currency": "EUR", MARKER_KEY: "2026-06-15"},
+            email_settings={},
+        )
+    )
+    await db.flush()
+
+    bundle = parse_bundle(await build_bundle(db))
+    settings_rows = {r["key"]: r for r in bundle.rows(schema.SHEET_SETTINGS)}
+    exported = json.loads(settings_rows["general_settings"]["value"])
+    assert exported["currency"] == "EUR"
+    assert MARKER_KEY not in exported
+
+    # A hand-edited bundle carrying a later marker changes nothing on the
+    # target, whose own marker (an earlier day it still has to sweep from) stays.
+    settings_rows["general_settings"]["value"] = json.dumps(
+        {"currency": "CHF", MARKER_KEY: "2026-12-31"}
+    )
+    row = (await db.execute(select(AppSettings).where(AppSettings.id == "default"))).scalar_one()
+    row.general_settings = {"currency": "EUR", MARKER_KEY: "2026-06-01"}
+    await db.flush()
+    result = await apply_bundle(db, bundle, user)
+    assert result.total_failed == 0, result.as_dict()
+    await db.refresh(row)
+    assert row.general_settings == {"currency": "CHF", MARKER_KEY: "2026-06-01"}
+
+
+async def test_the_sso_role_map_survives_export_and_import(db):
+    """The directory role map travels with the rest of ``sso.*`` (only the client
+    secret is stripped), so a cloned instance signs users in with the same roles."""
+    import json
+
+    user = await create_user(db, email="rolemap@test.com", role="admin")
+    mapping = {
+        "role_claim": "groups",
+        "role_map": [
+            {"value": "EA-Admins", "role": "admin"},
+            {"value": "Readers", "role": "viewer"},
+        ],
+        "extra_scopes": "groups offline_access",
+    }
+    db.add(
+        AppSettings(
+            id="default",
+            general_settings={
+                "sso": {"enabled": True, "provider": "okta", "client_id": "pub", **mapping}
+            },
+            email_settings={},
+        )
+    )
+    await db.flush()
+
+    bundle = parse_bundle(await build_bundle(db))
+    settings_rows = {r["key"]: r for r in bundle.rows(schema.SHEET_SETTINGS)}
+    exported = json.loads(settings_rows["general_settings"]["value"])["sso"]
+    assert {key: exported[key] for key in mapping} == mapping
+
+    row = (await db.execute(select(AppSettings).where(AppSettings.id == "default"))).scalar_one()
+    row.general_settings = {"sso": {"enabled": True, "provider": "okta", "client_id": "pub"}}
+    await db.flush()
+    result = await apply_bundle(db, bundle, user)
+    assert result.total_failed == 0, result.as_dict()
+    await db.refresh(row)
+    imported = row.general_settings["sso"]
+    assert {key: imported.get(key) for key in mapping} == mapping
+
+
 async def test_module_entities_roundtrip_and_recreate(db):
     """Generic entity sections: a comment, a risk, and a risk-card link export
     and re-import with preserved UUIDs, user remap (by email), and card-FK
@@ -1699,6 +1777,73 @@ async def test_process_element_organizations_roundtrip(db):
     # Same instance, so the callee kept its id; the copy following a callee to
     # a new id on another instance is pinned in test_workspace_io_id_remap.py.
     assert restored_elem.called_element == str(callee.id)
+
+
+async def test_a_lane_row_its_organizations_and_lane_element_id_roundtrip(db):
+    """A pool/lane row (element_type ``lane``), its Organization junction row and
+    a step's ``lane_element_id`` — a plain column, transferred by introspection —
+    survive an export and re-import."""
+    from app.models.process_element import ProcessElement, ProcessElementOrganization
+
+    user = await create_user(db, email="lane-owner@test.com", role="admin")
+    await create_card_type(db, key="BusinessProcess", label="Business Process")
+    await create_card_type(db, key="Organization", label="Organization")
+    process = await create_card(db, card_type="BusinessProcess", name="O2C", user_id=user.id)
+    org = await create_card(db, card_type="Organization", name="Sales", user_id=user.id)
+
+    lane = ProcessElement(
+        process_id=process.id,
+        bpmn_element_id="Lane_Sales",
+        element_type="lane",
+        name="Sales",
+        lane_element_id="Pool_1",
+        sequence_order=5,
+    )
+    step = ProcessElement(
+        process_id=process.id,
+        bpmn_element_id="task_1",
+        element_type="task",
+        name="Quote",
+        lane_name="Sales",
+        lane_element_id="Lane_Sales",
+        sequence_order=0,
+    )
+    db.add_all([lane, step])
+    await db.flush()
+    lane_id, step_id = lane.id, step.id
+    db.add(ProcessElementOrganization(element_id=lane_id, organization_id=org.id))
+    await db.flush()
+
+    raw = await build_bundle(db)
+
+    await db.execute(
+        delete(ProcessElementOrganization).where(ProcessElementOrganization.element_id == lane_id)
+    )
+    await db.execute(delete(ProcessElement).where(ProcessElement.id.in_([lane_id, step_id])))
+    await db.flush()
+
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+
+    rows = {
+        row.id: row
+        for row in (
+            await db.execute(
+                select(ProcessElement).where(ProcessElement.id.in_([lane_id, step_id]))
+            )
+        ).scalars()
+    }
+    assert rows[lane_id].element_type == "lane"
+    assert rows[lane_id].lane_element_id == "Pool_1"
+    assert rows[step_id].lane_element_id == "Lane_Sales"
+    junction = (
+        await db.execute(
+            select(ProcessElementOrganization.organization_id).where(
+                ProcessElementOrganization.element_id == lane_id
+            )
+        )
+    ).all()
+    assert [row[0] for row in junction] == [org.id]
 
 
 async def test_large_json_blob_survives_export_import(db):
@@ -4890,3 +5035,737 @@ async def test_an_older_bundle_dates_only_the_signed_decisions_it_created_in_utc
         "ADR-842": (None, None),
         "ADR-843": (None, None),
     }
+
+
+async def test_custom_languages_roundtrip(db):
+    """A custom language and its strings survive export → delete → import:
+    the two blobs travel as JSON assets (they are far over a cell's 32 767
+    characters), the transient AI-job state does not travel, and a second
+    import of the same bundle changes nothing."""
+    import json
+
+    from app.models.custom_locale import CustomLocale, CustomLocaleString
+
+    user = await create_user(db, email="lang-ws@test.com", role="admin")
+    loc = CustomLocale(
+        code="he",
+        name="עברית",
+        english_name="Hebrew",
+        rtl=True,
+        enabled=True,
+        translate_job={"status": "running", "total": 3},
+        source="community",
+        source_sha256="ab" * 32,
+        source_commit="cd" * 20,
+    )
+    db.add(loc)
+    await db.flush()
+    strings = {f"k{i}": "שָׁלוֹם " * 20 for i in range(400)}
+    meta = {k: {"h": "0123456789ab", "o": "ai"} for k in strings}
+    db.add(CustomLocaleString(locale_id=loc.id, namespace="common", strings=strings, meta=meta))
+    await db.flush()
+    assert len(json.dumps(strings, ensure_ascii=False)) > 32767
+
+    raw = await build_bundle(db)
+    _, _, assets = bundle_io.unpack(raw)
+    assert any(k.startswith("CustomLocaleStrings/") for k in assets)
+    rows = parse_bundle(raw).rows("CustomLocales")
+    assert [r["code"] for r in rows] == ["he"]
+    assert "translate_job" not in rows[0]
+
+    await db.execute(delete(CustomLocaleString))
+    await db.execute(delete(CustomLocale))
+    await db.flush()
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+
+    restored = (await db.execute(select(CustomLocale))).scalar_one()
+    await db.refresh(restored)
+    assert (restored.id, restored.code, restored.name, restored.rtl, restored.enabled) == (
+        loc.id,
+        "he",
+        "עברית",
+        True,
+        True,
+    )
+    assert restored.translate_job is None
+    # Where it came from travels: the target can tell an update from it.
+    assert (restored.source, restored.source_sha256, restored.source_commit) == (
+        "community",
+        "ab" * 32,
+        "cd" * 20,
+    )
+    row = (await db.execute(select(CustomLocaleString))).scalar_one()
+    await db.refresh(row)
+    assert (row.namespace, row.locale_id) == ("common", loc.id)
+    assert row.strings == strings
+    assert row.meta == meta
+
+    again = await apply_bundle(db, parse_bundle(raw), user)
+    by_sheet = {s.sheet: s for s in again.sections}
+    assert by_sheet["CustomLocales"].created == 0
+    assert by_sheet["CustomLocaleStrings"].created == 0
+    assert by_sheet["CustomLocaleStrings"].skipped == 1
+
+
+async def test_a_custom_language_the_target_already_has_is_matched_by_code(db):
+    """Two instances that each created ``nl``: the import keeps the target's
+    language, adds the namespaces it lacks, skips the ones it has, and a
+    second import changes nothing — no IntegrityError for the whole bundle."""
+    from app.models.custom_locale import CustomLocale, CustomLocaleString
+
+    user = await create_user(db, email="lang-match@test.com", role="admin")
+    source = CustomLocale(code="nl", name="Nederlands", english_name="Dutch", enabled=True)
+    db.add(source)
+    await db.flush()
+    db.add_all(
+        [
+            CustomLocaleString(
+                locale_id=source.id, namespace="common", strings={"a": "bron"}, meta={}
+            ),
+            CustomLocaleString(locale_id=source.id, namespace="nav", strings={"b": "nav"}, meta={}),
+        ]
+    )
+    await db.flush()
+    raw = await build_bundle(db)
+
+    await db.execute(delete(CustomLocaleString))
+    await db.execute(delete(CustomLocale))
+    await db.flush()
+    target = CustomLocale(code="nl", name="Vlaams", english_name="Flemish")
+    db.add(target)
+    await db.flush()
+    db.add(
+        CustomLocaleString(locale_id=target.id, namespace="common", strings={"a": "doel"}, meta={})
+    )
+    await db.flush()
+
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0 and result.total_conflict == 0, result.as_dict()
+    by_sheet = {s.sheet: s for s in result.sections}
+    assert (by_sheet["CustomLocales"].created, by_sheet["CustomLocales"].skipped) == (0, 1)
+    assert (by_sheet["CustomLocaleStrings"].created, by_sheet["CustomLocaleStrings"].skipped) == (
+        1,
+        1,
+    )
+    locales = (await db.execute(select(CustomLocale))).scalars().all()
+    assert [(loc.id, loc.name) for loc in locales] == [(target.id, "Vlaams")]
+    rows = {
+        r.namespace: r
+        for r in (
+            await db.execute(select(CustomLocaleString).execution_options(populate_existing=True))
+        ).scalars()
+    }
+    assert {ns: (r.locale_id, r.strings) for ns, r in rows.items()} == {
+        "common": (target.id, {"a": "doel"}),
+        "nav": (target.id, {"b": "nav"}),
+    }
+
+    again = await apply_bundle(db, parse_bundle(raw), user)
+    by_sheet = {s.sheet: s for s in again.sections}
+    assert by_sheet["CustomLocaleStrings"].created == 0
+    assert by_sheet["CustomLocaleStrings"].skipped == 2
+
+
+async def test_a_bundle_cannot_create_a_built_in_code(db):
+    """A hand-edited bundle that names a language ``de`` is refused, with its
+    strings — it would otherwise overwrite the German text of every label."""
+    from app.models.custom_locale import CustomLocale, CustomLocaleString
+
+    user = await create_user(db, email="lang-de@test.com", role="admin")
+    loc = CustomLocale(code="nl", name="Nederlands", english_name="Dutch")
+    db.add(loc)
+    await db.flush()
+    db.add(CustomLocaleString(locale_id=loc.id, namespace="common", strings={"a": "x"}, meta={}))
+    await db.flush()
+    raw = await build_bundle(db)
+    await db.execute(delete(CustomLocaleString))
+    await db.execute(delete(CustomLocale))
+    await db.flush()
+
+    bundle = parse_bundle(raw)
+    for row in bundle.rows("CustomLocales"):
+        row["code"] = "de"
+    result = await apply_bundle(db, bundle, user)
+    by_sheet = {s.sheet: s for s in result.sections}
+    assert by_sheet["CustomLocales"].conflict == 1
+    assert "built_in_code" in by_sheet["CustomLocales"].errors[0]
+    assert by_sheet["CustomLocaleStrings"].conflict == 1
+    assert "refused" in by_sheet["CustomLocaleStrings"].errors[0]
+    assert (await db.execute(select(CustomLocale))).first() is None
+    assert (await db.execute(select(CustomLocaleString))).first() is None
+
+
+def test_rewrite_parents_without_a_matched_parent_changes_nothing():
+    from app.services.workspace_io.entities import _rewrite_parents
+    from app.services.workspace_io.sections import ENTITY_SECTIONS
+
+    section = next(s for s in ENTITY_SECTIONS if s.sheet == "CustomLocaleStrings")
+    kwargs = {"locale_id": "a", "namespace": "common"}
+    assert _rewrite_parents(section, kwargs, {}) is None
+    assert kwargs == {"locale_id": "a", "namespace": "common"}
+    assert _rewrite_parents(section, kwargs, {"CustomLocales": {"a": "b"}}) is None
+    assert kwargs["locale_id"] == "b"
+    assert "refused" in _rewrite_parents(section, kwargs, {"CustomLocales": {"b": None}})
+
+
+async def test_refused_and_duplicate_language_rows_are_each_handled(db):
+    """Two refused rows count two conflicts and do not stop a valid one after
+    them; two bundle rows for one (language, namespace) land once; two new
+    namespaces of one language both land."""
+    import uuid as uuid_mod
+
+    from app.models.custom_locale import CustomLocale, CustomLocaleString
+
+    user = await create_user(db, email="lang-many@test.com", role="admin")
+    keep = CustomLocale(code="nl", name="Nederlands", english_name="Dutch")
+    db.add(keep)
+    await db.flush()
+    db.add(CustomLocaleString(locale_id=keep.id, namespace="common", strings={"a": "x"}, meta={}))
+    await db.flush()
+    raw = await build_bundle(db)
+    await db.execute(delete(CustomLocaleString))
+    await db.execute(delete(CustomLocale))
+    await db.flush()
+
+    bundle = parse_bundle(raw)
+    (good,) = bundle.rows("CustomLocales")
+    bad_de = {**good, "id": str(uuid_mod.uuid4()), "code": "de"}
+    bad_fr = {**good, "id": str(uuid_mod.uuid4()), "code": "fr"}
+    bundle.sheets["CustomLocales"] = [bad_de, bad_fr, good]
+    (row,) = bundle.rows("CustomLocaleStrings")
+    twin = {**row, "id": str(uuid_mod.uuid4())}
+    nav = {**row, "id": str(uuid_mod.uuid4()), "namespace": "nav"}
+    grc = {**row, "id": str(uuid_mod.uuid4()), "namespace": "grc"}
+    bundle.sheets["CustomLocaleStrings"] = [row, twin, nav, grc]
+
+    result = await apply_bundle(db, bundle, user)
+    by_sheet = {s.sheet: s for s in result.sections}
+    assert by_sheet["CustomLocales"].conflict == 2
+    assert by_sheet["CustomLocales"].created == 1
+    assert by_sheet["CustomLocaleStrings"].created == 3
+    assert by_sheet["CustomLocaleStrings"].skipped == 1
+    namespaces = sorted(
+        r.namespace for r in (await db.execute(select(CustomLocaleString))).scalars()
+    )
+    assert namespaces == ["common", "grc", "nav"]
+
+
+async def test_relation_lifecycle_and_its_type_switch_round_trip(db):
+    """A relation's own dates and its type's lifecycle switch are exported and
+    land on the rows the import creates."""
+    user = await create_user(db, email="lc@test.com", role="admin")
+    await create_card_type(db, key="Organization", label="Organization")
+    await create_card_type(db, key="Application", label="Application")
+    db.add(
+        RelationType(
+            key="orgRunsApp",
+            label="runs",
+            source_type_key="Organization",
+            target_type_key="Application",
+            built_in=False,
+            lifecycle_enabled=True,
+        )
+    )
+    org = await create_card(db, card_type="Organization", name="Org DE", user_id=user.id)
+    app = await create_card(db, card_type="Application", name="ERP", user_id=user.id)
+    db.add(
+        Relation(
+            type="orgRunsApp",
+            source_id=org.id,
+            target_id=app.id,
+            lifecycle={"active": "2027-01-01", "endOfLife": "2031-12-31"},
+        )
+    )
+    await db.flush()
+
+    raw = await build_bundle(db)
+    exported = parse_bundle(raw)
+    [rel_row] = [r for r in exported.rows(schema.SHEET_RELATIONS) if r["type"] == "orgRunsApp"]
+    assert "lifecycle" in rel_row
+    [rt_row] = [r for r in exported.rows(schema.SHEET_RELATION_TYPES) if r["key"] == "orgRunsApp"]
+    assert rt_row["lifecycle_enabled"] is True
+
+    # Remove both, so the import has to create them.
+    await db.execute(delete(Relation).where(Relation.type == "orgRunsApp"))
+    await db.execute(delete(RelationType).where(RelationType.key == "orgRunsApp"))
+    await db.flush()
+
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    rt = (
+        await db.execute(select(RelationType).where(RelationType.key == "orgRunsApp"))
+    ).scalar_one()
+    assert rt.lifecycle_enabled is True
+    rel = (await db.execute(select(Relation).where(Relation.type == "orgRunsApp"))).scalar_one()
+    assert rel.lifecycle == {"active": "2027-01-01", "endOfLife": "2031-12-31"}
+
+    # A second import changes nothing: the relation is already present.
+    again = await apply_bundle(db, parse_bundle(raw), user)
+    rel_section = next(s for s in again.sections if s.sheet == schema.SHEET_RELATIONS)
+    assert rel_section.created == 0
+
+
+async def test_a_bundle_without_relation_dates_imports_them_empty(db):
+    """A bundle written before relations carried dates (no ``lifecycle``
+    value, an empty ``lifecycle_enabled`` cell) lands always in effect with
+    the switch off — never a NULL in either NOT NULL column."""
+    user = await create_user(db, email="old@test.com", role="admin")
+    await create_card_type(db, key="Widget", label="Widget")
+    await create_card(db, card_type="Widget", name="A", user_id=user.id)
+    await create_card(db, card_type="Widget", name="B", user_id=user.id)
+    # Already here with the switch on: an empty cell must leave it on, not
+    # write NULL over it.
+    db.add(
+        RelationType(
+            key="widget_tracked",
+            label="tracks",
+            source_type_key="Widget",
+            target_type_key="Widget",
+            built_in=False,
+            lifecycle_enabled=True,
+        )
+    )
+    await db.flush()
+    legacy_type = {c: None for c in exp.RELATION_TYPE_COLUMNS} | {
+        "source_type_key": "Widget",
+        "target_type_key": "Widget",
+        "cardinality": "n:m",
+        "attributes_schema": [],
+        "built_in": False,
+        "is_hidden": False,
+        "sort_order": 0,
+        "translations": {},
+        "source_visible": True,
+        "source_mandatory": False,
+        "target_visible": True,
+        "target_mandatory": False,
+    }
+    relation_types = [
+        legacy_type | {"key": "widget_tracked", "label": "tracks"},
+        legacy_type | {"key": "widget_old", "label": "links"},
+    ]
+    legacy_columns = tuple(c for c in exp.RELATION_COLUMNS if c != "lifecycle")
+    relations = [
+        {
+            "type": "widget_old",
+            "source_type": "Widget",
+            "source_ref": "A",
+            "target_type": "Widget",
+            "target_ref": "B",
+            "description": None,
+            "attributes": {},
+        }
+    ]
+    raw = _make_bundle(
+        {
+            schema.SHEET_RELATION_TYPES: (
+                # The switch's column first: an empty cell at the END of a row
+                # is not read back at all (the row is shorter), so only here is
+                # it read as a present, empty value — the case the applier must
+                # not write as NULL.
+                (
+                    "lifecycle_enabled",
+                    *(c for c in exp.RELATION_TYPE_COLUMNS if c != "lifecycle_enabled"),
+                ),
+                exp.RELATION_TYPE_JSON,
+                relation_types,
+            ),
+            schema.SHEET_RELATIONS: (legacy_columns, exp.RELATION_JSON, relations),
+        }
+    )
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    assert result.total_conflict == 0, result.as_dict()
+    rt = (
+        await db.execute(select(RelationType).where(RelationType.key == "widget_old"))
+    ).scalar_one()
+    assert rt.lifecycle_enabled is False
+    tracked = (
+        await db.execute(select(RelationType).where(RelationType.key == "widget_tracked"))
+    ).scalar_one()
+    assert tracked.lifecycle_enabled is True
+    rel = (await db.execute(select(Relation).where(Relation.type == "widget_old"))).scalar_one()
+    await db.refresh(rel)
+    assert rel.lifecycle == {}
+
+
+async def test_bundle_relation_dates_are_validated_like_every_relation_write(db):
+    """A hand-edited bundle or a content pack goes through the same validator
+    as the API: an unpadded date is stored zero-padded (so the Python and SQL
+    "in effect" twins agree), and a value that is not a lifecycle object is
+    dropped — the relation still lands, always in effect, and the row is named
+    in the section's errors."""
+    user = await create_user(db, email="lcv@test.com", role="admin")
+    await create_card_type(db, key="Widget", label="Widget")
+    for name in ("A", "B", "C"):
+        await create_card(db, card_type="Widget", name=name, user_id=user.id)
+    db.add(
+        RelationType(
+            key="widget_dated",
+            label="links",
+            source_type_key="Widget",
+            target_type_key="Widget",
+            built_in=False,
+        )
+    )
+    await db.flush()
+
+    def rel(source, target, lifecycle):
+        return {
+            "type": "widget_dated",
+            "source_type": "Widget",
+            "source_ref": source,
+            "target_type": "Widget",
+            "target_ref": target,
+            "description": None,
+            "attributes": {},
+            "lifecycle": lifecycle,
+        }
+
+    relations = [
+        rel("A", "B", {"active": "2027-1-5", "endOfLife": None}),
+        rel("B", "A", "next year"),
+        rel("A", "C", {"golive": "2027-01-01"}),
+        rel("C", "A", ["2027-01-01"]),
+    ]
+    raw = _make_bundle(
+        {schema.SHEET_RELATIONS: (exp.RELATION_COLUMNS, exp.RELATION_JSON, relations)}
+    )
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    section = next(s for s in result.sections if s.sheet == schema.SHEET_RELATIONS)
+    assert section.created == 4, result.as_dict()
+    assert section.failed == 0
+    assert len(section.errors) == 3, section.errors
+    assert all("lifecycle dropped" in e for e in section.errors)
+    assert any("'B' -> 'A'" in e for e in section.errors)
+    # Each error names the row by its type and both ends, then says why.
+    assert (
+        "relation 'widget_dated' ('B' -> 'A'): lifecycle dropped — "
+        "lifecycle must be an object of phase → date"
+    ) in section.errors
+
+    cards = {c.name: c.id for c in (await db.execute(select(Card))).scalars()}
+    stored = {
+        (r.source_id, r.target_id): r.lifecycle
+        for r in (
+            await db.execute(select(Relation).where(Relation.type == "widget_dated"))
+        ).scalars()
+    }
+    assert stored == {
+        (cards["A"], cards["B"]): {"active": "2027-01-05"},
+        (cards["B"], cards["A"]): {},
+        (cards["A"], cards["C"]): {},
+        (cards["C"], cards["A"]): {},
+    }
+
+
+async def test_empty_text_in_a_not_null_column_survives_export_and_import(db):
+    """#1435: a cost line saved without a description failed the whole import.
+
+    The workbook reads an empty string back as an empty cell, so a NOT NULL
+    text column holding ``""`` reached the insert as NULL. Every entity section
+    now reads that cell back as ``""``, not only the two discussion sections.
+    """
+    from app.models.ppm_cost_line import PpmCostLine
+    from app.models.todo import Todo
+
+    user = await create_user(db, email="ppm@test.com", role="admin")
+    await create_card_type(db, key="Initiative", label="Initiative")
+    initiative = await create_card(db, card_type="Initiative", name="Move", user_id=user.id)
+    line = PpmCostLine(
+        initiative_id=initiative.id, description="", category="capex", planned=0, actual=20000
+    )
+    todo = Todo(card_id=initiative.id, description="", created_by=user.id)
+    db.add_all([line, todo])
+    await db.flush()
+    line_id, todo_id = line.id, todo.id
+
+    raw = await build_bundle(db)
+    await db.execute(delete(PpmCostLine))
+    await db.execute(delete(Todo))
+    await db.flush()
+
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    db.expire_all()
+    restored_line = (
+        await db.execute(select(PpmCostLine).where(PpmCostLine.id == line_id))
+    ).scalar_one()
+    assert restored_line.description == ""
+    assert restored_line.actual == 20000
+    restored_todo = (await db.execute(select(Todo).where(Todo.id == todo_id))).scalar_one()
+    assert restored_todo.description == ""
+
+    # Re-importing the same bundle stays a no-op.
+    await db.refresh(user)  # expire_all() above dropped the role the import reads
+    again = await apply_bundle(db, parse_bundle(raw), user)
+    assert again.total_failed == 0, again.as_dict()
+    for sheet in ("PpmCostLines", "Todos"):
+        section = next(s for s in again.sections if s.sheet == sheet)
+        assert (section.created, section.updated, section.skipped) == (0, 0, 1), sheet
+
+
+async def test_an_entity_sheet_without_a_not_null_column_takes_its_default(db):
+    """A bundle written before a column existed carries no cell for it: the
+    column takes its default, not ``""`` and not NULL."""
+    from app.models.todo import Todo
+
+    user = await create_user(db, email="legacy@test.com", role="admin")
+    todo_id = "7a0c1f7e-2b7e-4d55-9a61-0d3f6f1c2a11"
+    columns = ("id", "description", "is_system")
+    raw = _make_bundle(
+        {
+            "Todos": (
+                columns,
+                frozenset(),
+                [{"id": todo_id, "description": "Call the vendor", "is_system": False}],
+            )
+        }
+    )
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    created = (await db.execute(select(Todo).where(Todo.description == "Call the vendor"))).one()
+    assert created[0].status == "open"
+
+
+async def test_review_outcomes_roundtrip_with_their_user_by_email(db, tmp_path):
+    """A decision's and a SoAW's review outcome survive export → delete →
+    re-import; ``outcome_by`` travels as an e-mail address, never as this
+    instance's user id, and a deleted user's name snapshot stays."""
+    from datetime import datetime, timezone
+
+    from app.models.architecture_decision import ArchitectureDecision
+    from app.models.soaw import SoAW
+
+    admin = await create_user(db, email="outcome-admin@test.com", role="admin")
+    signer = await create_user(db, email="outcome-signer@test.com", role="admin")
+    at = datetime(2026, 11, 20, 9, 30, tzinfo=timezone.utc)
+    rejected = ArchitectureDecision(
+        reference_number="ADR-971",
+        title="Rejected one",
+        status="draft",
+        created_by=admin.id,
+        outcome="rejected",
+        outcome_at=at,
+        outcome_by=signer.id,
+        outcome_by_name="Sig (then)",
+        outcome_note="Too costly",
+    )
+    orphaned = ArchitectureDecision(
+        reference_number="ADR-972",
+        title="Withdrawn by someone gone",
+        status="draft",
+        created_by=admin.id,
+        outcome="withdrawn",
+        outcome_at=at,
+        outcome_by=None,
+        outcome_by_name="Former colleague",
+    )
+    soaw = SoAW(
+        name="Sent back plan",
+        sections={},
+        signatories=[],
+        created_by=admin.id,
+        outcome="changes_requested",
+        outcome_at=at,
+        outcome_by=signer.id,
+        outcome_by_name="Sig (then)",
+        outcome_note="Scope?",
+    )
+    db.add_all([rejected, orphaned, soaw])
+    await db.flush()
+    rejected_id, orphaned_id, soaw_id = rejected.id, orphaned.id, soaw.id
+
+    raw = await build_bundle(db)
+    adrs = {r["reference_number"]: r for r in parse_bundle(raw).rows("Adrs")}
+    assert "outcome_by" not in adrs["ADR-971"]
+    assert adrs["ADR-971"]["outcome_by__email"] == "outcome-signer@test.com"
+    assert adrs["ADR-972"].get("outcome_by__email") is None
+    (soaw_row,) = [r for r in parse_bundle(raw).rows("Soaws") if r["name"] == "Sent back plan"]
+    assert soaw_row["outcome_by__email"] == "outcome-signer@test.com"
+
+    await db.execute(delete(ArchitectureDecision))
+    await db.execute(delete(SoAW))
+    await db.flush()
+    db.expunge_all()
+
+    path = tmp_path / "workspace.zip"
+    path.write_bytes(raw)
+    with parse_bundle(path) as bundle:
+        result = await apply_bundle(db, bundle, admin)
+    assert result.total_failed == 0, result.as_dict()
+
+    got = await db.get(ArchitectureDecision, rejected_id)
+    assert (got.outcome, got.outcome_at, got.outcome_by) == ("rejected", at, signer.id)
+    assert (got.outcome_by_name, got.outcome_note) == ("Sig (then)", "Too costly")
+    gone = await db.get(ArchitectureDecision, orphaned_id)
+    assert (gone.outcome, gone.outcome_by, gone.outcome_by_name, gone.outcome_note) == (
+        "withdrawn",
+        None,
+        "Former colleague",
+        None,
+    )
+    restored = await db.get(SoAW, soaw_id)
+    assert (restored.outcome, restored.outcome_by, restored.outcome_note) == (
+        "changes_requested",
+        signer.id,
+        "Scope?",
+    )
+
+    # Same instance again: all-skip.
+    again = await apply_bundle(db, parse_bundle(raw), admin)
+    assert again.total_failed == 0, again.as_dict()
+    sections = {s.sheet: s for s in again.sections}
+    assert (sections["Adrs"].created, sections["Soaws"].created) == (0, 0)
+
+
+# ── a calculation's switches ─────────────────────────────────────────────────
+
+
+def _calc_section():
+    return next(s for s in schema.CONFIG_SECTIONS if s.sheet == schema.SHEET_CALCULATIONS)
+
+
+def _calc_row(**overrides) -> dict:
+    return {
+        "name": "days left",
+        "description": None,
+        "target_type_key": "Widget",
+        "target_field_key": "daysLeft",
+        "formula": "DAYS_BETWEEN(TODAY(), data.endDate)",
+        "is_active": True,
+        "execution_order": 0,
+    } | overrides
+
+
+async def _calculation(db, name="days left"):
+    from app.models.calculation import Calculation
+
+    return (
+        await db.execute(
+            select(Calculation)
+            .where(Calculation.name == name)
+            .execution_options(populate_existing=True)
+        )
+    ).scalar_one()
+
+
+def _calc_bundle(rows: list[dict], columns: tuple[str, ...] | None = None) -> bytes:
+    section = _calc_section()
+    return _make_bundle(
+        {schema.SHEET_CALCULATIONS: (columns or section.columns, section.json_columns, rows)}
+    )
+
+
+async def test_a_calculations_switches_survive_a_round_trip(db):
+    """ "Treat blank numbers as zero" was never carried (the column list
+    predated it), so an imported roll-up failed on the target; the nightly
+    switch travels the same way."""
+    from app.models.calculation import Calculation
+
+    user = await create_user(db, email="calc-switches@test.com", role="admin")
+    await create_card_type(db, key="Widget", label="Widget")
+    for name, on in (("days left", True), ("plain", False)):
+        db.add(
+            Calculation(
+                name=name,
+                target_type_key="Widget",
+                target_field_key=name.replace(" ", ""),
+                formula="1",
+                is_active=True,
+                blanks_as_zero=on,
+                recalculate_daily=on,
+            )
+        )
+    await db.flush()
+
+    raw = await build_bundle(db)
+    await db.execute(delete(Calculation))
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+
+    switches = {
+        c.name: (c.blanks_as_zero, c.recalculate_daily)
+        for c in (await db.execute(select(Calculation))).scalars()
+    }
+    assert switches == {"days left": (True, True), "plain": (False, False)}
+    # Re-importing the same bundle changes nothing.
+    again = await apply_bundle(db, parse_bundle(raw), user)
+    calcs = next(s for s in again.sections if s.sheet == schema.SHEET_CALCULATIONS)
+    assert (calcs.created, calcs.updated, calcs.skipped) == (0, 0, 2)
+
+
+async def test_an_empty_switch_cell_creates_the_calculation_switched_off(db):
+    """A hand-written content pack lists the column and leaves the cell empty:
+    the calculation is created with the column's default, not refused."""
+    user = await create_user(db, email="calc-blank-create@test.com", role="admin")
+    await create_card_type(db, key="Widget", label="Widget")
+    raw = _calc_bundle([_calc_row(blanks_as_zero=None, recalculate_daily=True)])
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    calc = await _calculation(db)
+    assert (calc.blanks_as_zero, calc.recalculate_daily) == (False, True)
+
+
+async def test_an_empty_switch_cell_keeps_what_the_calculation_has(db):
+    """… and on an existing calculation an empty cell is no statement at all:
+    it cannot clear a NOT NULL column, so the switches stay as they are."""
+    from app.models.calculation import Calculation
+
+    user = await create_user(db, email="calc-blank-update@test.com", role="admin")
+    await create_card_type(db, key="Widget", label="Widget")
+    db.add(
+        Calculation(
+            **_calc_row(description="old"),
+            blanks_as_zero=True,
+            recalculate_daily=True,
+        )
+    )
+    await db.flush()
+
+    # The empty cell must not be the row's last: the workbook reader drops
+    # trailing empty cells, which would make this "a column the sheet does
+    # not carry" — a different rule, tested below.
+    raw = _calc_bundle([_calc_row(blanks_as_zero=None, recalculate_daily=True, description="old")])
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    calcs = next(s for s in result.sections if s.sheet == schema.SHEET_CALCULATIONS)
+    assert (calcs.updated, calcs.skipped) == (0, 1)
+    calc = await _calculation(db)
+    assert (calc.blanks_as_zero, calc.recalculate_daily) == (True, True)
+
+
+async def test_an_empty_cell_still_clears_a_column_that_may_be_empty(db):
+    """The rule is about NOT NULL columns only: an export keeps its ability
+    to blank a description."""
+    from app.models.calculation import Calculation
+
+    user = await create_user(db, email="calc-blank-clear@test.com", role="admin")
+    await create_card_type(db, key="Widget", label="Widget")
+    db.add(Calculation(**_calc_row(description="old"), recalculate_daily=True))
+    await db.flush()
+
+    raw = _calc_bundle([_calc_row(description=None, recalculate_daily=False)])
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    calc = await _calculation(db)
+    assert calc.description is None
+    assert calc.recalculate_daily is False  # a value in the cell is still written
+
+
+async def test_a_bundle_older_than_the_switches_leaves_them_alone(db):
+    from app.models.calculation import Calculation
+
+    user = await create_user(db, email="calc-old-bundle@test.com", role="admin")
+    await create_card_type(db, key="Widget", label="Widget")
+    db.add(Calculation(**_calc_row(), blanks_as_zero=True, recalculate_daily=True))
+    await db.flush()
+
+    old_columns = tuple(
+        c for c in _calc_section().columns if c not in ("blanks_as_zero", "recalculate_daily")
+    )
+    result = await apply_bundle(db, parse_bundle(_calc_bundle([_calc_row()], old_columns)), user)
+    assert result.total_failed == 0, result.as_dict()
+    calc = await _calculation(db)
+    assert (calc.blanks_as_zero, calc.recalculate_daily) == (True, True)

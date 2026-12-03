@@ -1,11 +1,14 @@
 import * as XLSX from "xlsx";
 
 import { api } from "@/api/client";
-import { fetchCardsByIdsLenient } from "@/api/cardsByIds";
+import { fetchCardsByIdsLenient, fetchRelationsByCardIds } from "@/api/cardsByIds";
 import i18n from "@/i18n";
 import { typeLabel } from "@/hooks/useResolveLabel";
-import type { Card, CardType, Relation, RelationType, StakeholderRoleOption } from "@/types";
+import type { Card, CardType, RelationType, StakeholderRoleOption } from "@/types";
+import { assertCellsFitExcel } from "./excelCellLimit";
 import { escapeListItem, LIST_SEPARATOR, WORKBOOK_FORMAT_VERSION } from "./listCell";
+
+export { EXCEL_CELL_MAX_LENGTH, ExportCellTooLongError } from "./excelCellLimit";
 
 /**
  * Excel export — LeanIX-style multi-sheet workbook.
@@ -59,10 +62,6 @@ import { escapeListItem, LIST_SEPARATOR, WORKBOOK_FORMAT_VERSION } from "./listC
 const FORMAT_VERSION = WORKBOOK_FORMAT_VERSION;
 const LIFECYCLE_PHASES = ["plan", "phaseIn", "active", "phaseOut", "endOfLife"] as const;
 const MAX_PATH_DEPTH = 8;
-// Card ids per `GET /relations?card_ids=` request. Keeps URLs reasonable and
-// stays under the endpoint's 500-id cap. (Cards by id go through
-// `fetchCardsByIdsLenient`, which chunks on its own.)
-const RELATION_ID_CHUNK = 200;
 const META_SHEET_NAME = "_Meta";
 const RELATIONS_SHEET_NAME = "Relations";
 
@@ -178,43 +177,6 @@ function sheetNameForType(type: CardType, taken: Set<string>): string {
   const name = `${type.key.slice(0, 28)} ${i}`;
   taken.add(name);
   return name;
-}
-
-/**
- * Fetch every relation touching the exported cards, in both directions.
- *
- * Scoped server-side via `GET /relations?card_ids=`, chunked like
- * `enrichMissingCards` below — this used to pull *every* relation in the
- * instance and filter client-side, which grew linearly with the landscape no
- * matter how small the export. (An earlier version before that did one request
- * per card, which was O(N) HTTP calls and silently swallowed any single
- * failure into an empty list.)
- *
- * `card_ids` matches source **or** target, so a relation whose two endpoints
- * land in different chunks comes back twice — dedup by relation id.
- *
- * BOTH directions are kept. The `Relations` sheet lists a relation once,
- * naming both of its ends, so a relation pointing *at* an exported card
- * belongs there just as much as one leaving it; the old
- * `.filter(r => sourceIds.has(r.source_id))` dropped those outright. The
- * card sheets still take only the outgoing half — see `outgoingBySource`.
- *
- * A failing chunk is deliberately NOT swallowed: half the relations is worse
- * than none, because the workbook would look complete while quietly missing
- * edges. Letting it throw aborts the download, exactly as the single-request
- * version did. (Contrast `enrichMissingCards`, which does skip failed
- * chunks — it degrades a ref to a bare name, it never drops a row.)
- */
-async function fetchRelationsForCards(cardIds: Set<string>): Promise<Relation[]> {
-  if (cardIds.size === 0) return [];
-  const ids = [...cardIds];
-  const byId = new Map<string, Relation>();
-  for (let i = 0; i < ids.length; i += RELATION_ID_CHUNK) {
-    const chunk = ids.slice(i, i + RELATION_ID_CHUNK);
-    const rels = await api.get<Relation[]>(`/relations?card_ids=${chunk.join(",")}`);
-    for (const rel of rels) byId.set(rel.id, rel);
-  }
-  return [...byId.values()];
 }
 
 /**
@@ -380,11 +342,15 @@ export async function buildExportWorkbook(
   const byId = new Map<string, Card>();
   for (const card of cards) byId.set(card.id, card);
 
-  // Single round-trip: every active relation touching the export set, in both
-  // directions. (See fetchRelationsForCards for why this replaced the previous
-  // per-card loop, and why the incoming half is kept.)
+  // Every relation touching the export set, in BOTH directions: the Relations
+  // sheet lists a relation once naming both ends, so one pointing *at* an
+  // exported card belongs there too (the card sheets take only the outgoing
+  // half, see `outgoingBySource`). A failing chunk aborts the download on
+  // purpose: a workbook quietly missing edges looks complete. (Contrast
+  // `enrichMissingCards`, which skips failed chunks and degrades a ref to a
+  // bare name.)
   const exportedIdSet = new Set(cards.map((c) => c.id));
-  const allRelations = await fetchRelationsForCards(exportedIdSet);
+  const allRelations = await fetchRelationsByCardIds(exportedIdSet);
 
   // Top up `byId` with relation endpoints that aren't in the filtered export
   // (e.g. when the grid is filtered to Applications, the ITComponent on
@@ -579,6 +545,9 @@ export async function buildExportWorkbook(
             stakeholderRoleKeys,
           ),
         ];
+    const sheetName = sheetNameForType(type, takenSheetNames);
+    // `rows[i]` is `cardsOfType[i]`; the placeholder row holds no values.
+    assertCellsFitExcel(sheetName, rows, (_row, i) => cardsOfType[i].name);
     const ws = XLSX.utils.json_to_sheet(headerSeed);
     if (rows.length === 0) {
       // Strip the placeholder row but keep the header.
@@ -587,7 +556,7 @@ export async function buildExportWorkbook(
       ws["!ref"] = XLSX.utils.encode_range(range);
     }
     ws["!cols"] = autoSizeColumns(headerSeed);
-    XLSX.utils.book_append_sheet(wb, ws, sheetNameForType(type, takenSheetNames));
+    XLSX.utils.book_append_sheet(wb, ws, sheetName);
   }
 
   // Relations sheet — what a relation HOLDS, never who is linked.
@@ -673,6 +642,11 @@ export async function buildExportWorkbook(
       return 0;
     });
     for (const { row } of sortable) relRows.push(row);
+    assertCellsFitExcel(
+      RELATIONS_SHEET_NAME,
+      relRows,
+      (row) => `${row.source_ref} → ${row.target_ref}`,
+    );
     if (relRows.length > 0) {
       const ws = XLSX.utils.json_to_sheet(relRows);
       ws["!cols"] = autoSizeColumns(relRows);
@@ -788,6 +762,8 @@ export function buildCurrentViewWorkbook(
   );
   const wb = XLSX.utils.book_new();
   const label = (options.sheetLabel || "View").replace(/[\\/?*[\]:]/g, "_").slice(0, 31) || "View";
+  // The data rows start under the header, so row 1 is the first grid row.
+  assertCellsFitExcel(label, sheetRows, (_row, i) => String(i + 1));
   XLSX.utils.book_append_sheet(wb, ws, label);
   return wb;
 }

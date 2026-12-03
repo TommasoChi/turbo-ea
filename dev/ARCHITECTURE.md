@@ -163,6 +163,8 @@ turbo-ea/
 | `POSTGRES_PASSWORD` | `turboea` | Database password |
 | `SECRET_KEY` | `change-me-in-production` | HMAC key for JWT signing. **Must** be changed in production (app refuses to start with default in non-development environments) |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `1440` (24h) | JWT token lifetime |
+| `MCP_SESSION_IDLE_DAYS` | `30` | An AI tool's MCP connection (`mcp_sessions`) renews itself while it is used at least once in this many days; unused that long, it ends. Each renewal (hourly while in use) rotates the refresh token. |
+| `MCP_SESSION_MAX_DAYS` | `180` | An MCP connection ends this many days after the sign-in that created it, however often it is used, so the person signs in through SSO again. `0` = no such end (the idle end still applies). |
 | `HOST_PORT` | `8920` | Public HTTP port exposed on the host for the bundled edge nginx. Set `80` for direct HTTPS deployments with redirect support. |
 | `TLS_HOST_PORT` | `9443` | Public HTTPS port exposed on the host when direct TLS is enabled. Set `443` for standard HTTPS deployments. |
 | `RESET_DB` | `false` | Drop all tables and re-create + re-seed on startup |
@@ -186,6 +188,8 @@ turbo-ea/
 | `SMTP_TLS` | `true` | Use TLS for SMTP |
 | `AI_PROVIDER_URL` | *(empty)* | Ollama-compatible LLM provider URL (e.g., `http://ollama:11434`) |
 | `AI_MODEL` | *(empty)* | LLM model name (e.g., `mistral`, `gemma3:4b`, `llama3:8b`) |
+| `I18N_EN_DIR` | *(empty)* | Directory of the English UI locale files the custom-languages feature diffs, validates and exports against. Empty = `/app/i18n/en` in the backend image, else `frontend/src/i18n/locales/en` in a checkout |
+| `LANGUAGE_CATALOGUE_URL` | `https://raw.githubusercontent.com/vincentmakes/turbo-ea-translations/main/index.json` | The community language library's `index.json` (Custom Languages → Community languages). Read only when an admin opens or refreshes the list; packs are downloaded from beside it, pinned to the commit the index names. Empty = feature off (air-gapped installs) |
 | `AI_SEARCH_PROVIDER` | `duckduckgo` | Web search provider for AI context: `duckduckgo`, `google`, or `searxng` |
 | `AI_SEARCH_URL` | *(empty)* | Search provider URL: SearXNG URL or `API_KEY:CX` for Google |
 | `AI_AUTO_CONFIGURE` | `false` | Auto-enable AI on startup if provider is reachable |
@@ -194,10 +198,12 @@ turbo-ea/
 | `TURBO_EA_PUBLIC_URL` | `http://localhost:8920` | Public-facing Turbo EA URL for OAuth redirects and bundled nginx hostname/proto derivation; the MCP server builds its links on it and, when it is unset, empty or a loopback address (`localhost`, `127.0.0.1`, `[::1]`) while `MCP_PUBLIC_URL` names a real host, on the origin of `MCP_PUBLIC_URL` |
 | `MCP_PUBLIC_URL` | `http://localhost:8001` | (MCP server) Public URL for OAuth metadata |
 | `MCP_PORT` | `8001` | (MCP server) Bind port |
-| `MCP_WRITES_ENABLED` | `true` | (MCP server) Kill switch for all 30 write tools, including the fork's ArchiMate tools — set to `false` to put the MCP server into read-only mode without a code redeploy. Read tools keep working. |
+| `MCP_WRITES_ENABLED` | `true` | (MCP server) Kill switch for all 39 write tools, including the fork's ArchiMate tools — set to `false` to put the MCP server into read-only mode without a code redeploy. Read tools keep working. |
 | `MCP_MAX_CARDS_PER_CALL` | `200` | (MCP server) Per-call size cap for `create_cards_bulk`. The backend `/cards/bulk-create` endpoint still accepts up to 2000 for the legitimate Excel importer; the MCP wrapper enforces this lower cap so a dry-run preview stays reviewable. |
 | `MCP_MAX_RELATIONS_PER_CALL` | `500` | (MCP server) Per-call size cap for `upsert_relations_bulk`. Backend accepts up to 5000 from the UI. |
 | `MCP_MAX_LOGOS_PER_CALL` | `50` | (MCP server) Per-call cap for `set_card_logos`. Lower than the card cap because each logo is its own upload and carries image bytes. |
+| `MCP_MAX_TRANSLATIONS_PER_CALL` | `2000` | (MCP server) Per-call cap on the strings `submit_translations` sends to a custom language. Each string is validated per key by the backend (at most 10 000 per write). |
+| `MCP_MAX_PPM_ROWS_PER_CALL` | `200` | (MCP server) Per-call cap on the items of `save_ppm_work_packages` / `save_ppm_tasks` / `save_ppm_status_reports` / `save_ppm_risks`, and on the links added plus removed by `set_ppm_dependencies`. Each row is its own backend request that re-runs the initiative's roll-ups. |
 | `MCP_ALLOW_RELATION_DELETE` | `false` | (MCP server) When `false` (default), `upsert_relations_bulk` refuses `action: "delete"` ops — relations must be removed via the web UI for an explicit audit trail. Set `true` only when an operator opts in. |
 | `MCP_ALLOW_EXTENSION_DESTRUCTIVE` | `false` | (MCP server) When `false` (default), `call_extension_write` refuses the operations an installed extension marks `destructive` (removing or overwriting its records — an extension's own tables are not reversible by `rollback_batch`). Set `true` only when an operator opts in. |
 | `MCP_LOGO_FETCH_ENABLED` | `true` | (MCP server) Allows `set_card_logos` to take an `image_url`, which the MCP server downloads and uploads through the ordinary route. `false` refuses the URL path; slugs and pasted bytes are unaffected. |
@@ -240,7 +246,7 @@ All tables use UUID primary keys and `created_at`/`updated_at` timestamps (from 
 | Table | Model | Purpose |
 |-------|-------|---------|
 | `process_diagrams` | `ProcessDiagram` | BPMN 2.0 XML storage linked to BusinessProcess cards |
-| `process_elements` | `ProcessElement` | Extracted BPMN elements (tasks, events, gateways, lanes, data objects/stores), incl. `event_definition_type` + `definition_name` |
+| `process_elements` | `ProcessElement` | Extracted BPMN elements (tasks, events, gateways, data objects/stores) plus one row per pool (`element_type` `participant`) and lane (`lane`), which take Organization links only, incl. `event_definition_type` + `definition_name` and `lane_element_id` (BPMN id of the row's direct lane or pool; steps inherit its Organizations) |
 | `process_message_flows` | `ProcessMessageFlow` | Messages exchanged between pools, with an optional `interface_id` link to an Interface card |
 | `process_flow_versions` | `ProcessFlowVersion` | Version history with approval workflow (draft/pending/published/archived) |
 | `process_assessments` | `ProcessAssessment` | Process scores: efficiency, effectiveness, compliance |
@@ -262,7 +268,7 @@ All tables use UUID primary keys and `created_at`/`updated_at` timestamps (from 
 
 | Table | Model | Purpose |
 |-------|-------|---------|
-| `calculations` | `Calculation` | Admin-defined formulas: name, formula, target_type_key, target_field_key, is_active, execution_order |
+| `calculations` | `Calculation` | Admin-defined formulas: name, formula, target_type_key, target_field_key, is_active, execution_order, blanks_as_zero, recalculate_daily (re-run nightly by `calculation_daily_sweep.py`) |
 
 ### Supporting Tables
 
@@ -306,6 +312,7 @@ All tables use UUID primary keys and `created_at`/`updated_at` timestamps (from 
 | `compliance_regulations` | `ComplianceRegulation` | Admin-managed regulation catalogue driving the GRC Compliance scanner |
 | `turbolens_*` | TurboLens models | Vendor analysis, duplicates, modernizations, analysis runs, compliance findings — see TurboLens section |
 | `mutation_batches` | `MutationBatch` | MCP write ledger — every MCP write call opens a batch; each emitted row in the `events` table is stamped with its `batch_id` (see MCP section) |
+| `mcp_sessions` | `McpSession` | One row per AI tool connection to the MCP server: the refresh-token family (`generation` counts rotations; no token or hash is stored, a refresh token is an HMAC over id + generation), idle and absolute end, `revoked_at` / `revoked_reason`. Instance-local, never in a workspace transfer. Lifetimes: `MCP_SESSION_IDLE_DAYS` / `MCP_SESSION_MAX_DAYS` |
 | `workspace_transfers` | `WorkspaceTransfer` | Async preview/apply lifecycle of an uploaded full-workspace export bundle (`uploaded → parsing → previewed → applying → applied`/`failed`). Bundle binary stored on disk under `data/workspace_transfers/{id}.bin` (see Workspace Transfer Conventions) |
 
 ### ArchiMate & Enterprise Object Tables (fork-only)
@@ -454,10 +461,11 @@ Admin-defined formulas that automatically compute field values when cards are sa
 
 ### Engine (`calculation_engine.py`)
 - Safe sandboxed evaluation using `simpleeval`
-- **Built-in functions**: IF, SUM, AVG, MIN, MAX, COUNT, ROUND, ABS, LN, COALESCE, LOWER, UPPER, CONCAT, CONTAINS, PLUCK, FILTER, MAP_SCORE, TODAY, YEAR
-- **Context variables**: Card attributes, relations data, lifecycle info
+- **Built-in functions**: IF, SUM, AVG, MIN, MAX, COUNT, ROUND, ABS, LN, COALESCE, LOWER, UPPER, CONCAT, CONTAINS, PLUCK, FILTER, MAP_SCORE, TODAY, DAYS_BETWEEN, YEAR, MONTH, DAY, EARLIEST, LATEST
+- **Context variables**: Card attributes, relations data, lifecycle info (the card's own under `data.lifecycle`; each related, child and parent entry carries that card's `lifecycle`, a relation entry also the relation's own `rel_lifecycle`)
 - Automatic execution on card save via `run_calculations_for_card()`
 - Dependency ordering via `execution_order` field
+- **Nightly run** (`calculation_daily_sweep.py`, loop in `main.py`, 00:15 UTC): re-runs only the calculations with `recalculate_daily` on every ACTIVE card of their type, one short transaction per card inside `derived_maintenance` (no card event, no `updated_at` move). The day of the last complete run is `general_settings.calculationDailySweptThrough` (instance-local, not carried by workspace transfer). `TODAY()` is the UTC day
 
 ### Example Formulas
 ```

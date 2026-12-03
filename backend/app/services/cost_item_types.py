@@ -3,6 +3,8 @@ time and a row is archived, never deleted. Flushes, never commits."""
 
 from __future__ import annotations
 
+from typing import Any
+
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -36,6 +38,7 @@ async def _cost_reserved(db: AsyncSession) -> set[str]:
     """Keys the redactors drop from every event diff: a card column or a field key would hide
     that diff for everyone."""
     reserved = {*Card.__table__.columns.keys(), "cost_items"}
+    schema: Any
     for schema in (await db.execute(select(CardType.fields_schema))).scalars():
         reserved.update(f.get("key") for sec in schema or [] for f in sec.get("fields", []))
     return reserved

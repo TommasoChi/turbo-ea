@@ -908,7 +908,15 @@ def rewrite_process_element_row(kwargs: dict[str, Any], ctx: RemapContext) -> Re
 # {key: [card ids]} map, or tag ids. Every other key is a type key, a field
 # key, a display option or a date, and is carried over as it is.
 REPORT_CARD_ID_KEYS = ("center", "pickedCardId")
-REPORT_CARD_ID_LIST_KEYS = ("scopeIds", "rowScopeIds", "colScopeIds", "filterOrgs", "filterCtxs")
+REPORT_CARD_ID_LIST_KEYS = (
+    "scopeIds",
+    "rowScopeIds",
+    "colScopeIds",
+    "filterOrgs",
+    "filterCtxs",
+    # The Lifecycle report's cards whose relation rows are toggled open/closed.
+    "relToggledIds",
+)
 REPORT_CARD_ID_MAP_KEYS = ("relationFilters",)
 REPORT_TAG_ID_LIST_KEYS = ("tagFilterIds",)
 REPORT_TAG_ID_MAP_KEYS = ("tagFilters",)
@@ -920,6 +928,11 @@ REPORT_KNOWN_KEYS = frozenset(
         *REPORT_TAG_ID_LIST_KEYS,
         *REPORT_TAG_ID_MAP_KEYS,
         "drillStack",
+        # Field keys the person added through "Add filter": metamodel keys, never ids.
+        "filterFields",
+        # Text / number / date conditions keyed by field key: a typed needle,
+        # a number or a date, never an id — even when the needle spells one.
+        "attrConditions",
     )
 )
 

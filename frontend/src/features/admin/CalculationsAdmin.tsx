@@ -37,6 +37,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { api } from "@/api/client";
+import { PHASES } from "@/lib/lifecyclePhases";
 import LinkifiedText from "@/components/LinkifiedText";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { invalidateCalculatedFields } from "@/hooks/useCalculatedFields";
@@ -85,6 +86,15 @@ IF(parent, parent.attributes.businessCriticality, data.businessCriticality)
 
 # Score by depth in the hierarchy (1 = root)
 hierarchy_level * 10
+
+# Days left until a date field (turn on "Recalculate every night")
+DAYS_BETWEEN(TODAY(), data.endDate)
+
+# Does a date fall in the current year? (also needs the nightly switch)
+YEAR(data.endDate) == YEAR(TODAY())
+
+# First end of life among the related IT components
+EARLIEST(PLUCK(relations.relAppToITC, "lifecycle.endOfLife"))
 
 # Weighted score
 scores = {"perfect": 4, "good": 3, "adequate": 2, "poor": 1}
@@ -183,13 +193,18 @@ function FormulaReference({ cardType, relationTypes }: FormulaReferenceProps) {
     { name: "PLUCK(list, key)", desc: "Extract field from each dict" },
     { name: "FILTER(list, key, val)", desc: "Filter list by field value" },
     { name: 'MAP_SCORE(val, {"a":1,...})', desc: "Map key to score" },
-    { name: "TODAY()", desc: "Today's date" },
-    { name: "YEAR(date)", desc: "Year of a date" },
+    { name: "TODAY()", desc: t("calculations.fnToday") },
+    { name: "DAYS_BETWEEN(start, end)", desc: t("calculations.fnDaysBetween") },
+    { name: "YEAR(date) / MONTH(date) / DAY(date)", desc: t("calculations.fnDateParts") },
+    { name: "EARLIEST(list) / LATEST(list)", desc: t("calculations.fnEarliestLatest") },
   ];
 
   const contextVars = [
     { name: "parent", desc: t("calculations.ctxParent") },
     { name: "parent.attributes.<key>", desc: t("calculations.ctxParentAttributes") },
+    { name: "parent.lifecycle.<phase>", desc: t("calculations.ctxParentLifecycle") },
+    { name: 'PLUCK(relations.<key>, "lifecycle.<phase>")', desc: t("calculations.ctxRelatedLifecycle") },
+    { name: 'PLUCK(relations.<key>, "rel_lifecycle.<phase>")', desc: t("calculations.ctxRelationLifecycle") },
     { name: "hierarchy_level", desc: t("calculations.ctxHierarchyLevel") },
     { name: "children", desc: t("calculations.ctxChildren") },
     { name: "children_count", desc: t("calculations.ctxChildrenCount") },
@@ -218,6 +233,15 @@ function FormulaReference({ cardType, relationTypes }: FormulaReferenceProps) {
                 <Chip size="small" label="data.description" variant="outlined" />
                 <Chip size="small" label="data.status" variant="outlined" />
                 <Chip size="small" label="data.subtype" variant="outlined" />
+                {PHASES.map((phase) => (
+                  <Chip
+                    key={phase}
+                    size="small"
+                    label={`data.lifecycle.${phase}`}
+                    variant="outlined"
+                    title={`${t(`common:lifecycle.${phase}`)} (date)`}
+                  />
+                ))}
                 {cardType.fields_schema?.flatMap((s) =>
                   s.fields.map((f) => (
                     <Chip
@@ -355,7 +379,11 @@ function EditDialog({ open, calculation, cardTypes, relationTypes, onClose, onSa
     try {
       const res = await api.post<{ valid: boolean; error?: string; preview_result?: unknown; warnings?: string[] }>(
         "/calculations/validate",
-        { formula: form.formula, target_type_key: form.target_type_key }
+        {
+          formula: form.formula,
+          target_type_key: form.target_type_key,
+          recalculate_daily: form.recalculate_daily ?? false,
+        }
       );
       setValidationResult(res);
     } catch (e: unknown) {
@@ -473,6 +501,25 @@ function EditDialog({ open, calculation, cardTypes, relationTypes, onClose, onSa
             />
             <Typography variant="caption" color="text.secondary" display="block">
               {t("calculations.onlyWhenEmptyHelp")}
+            </Typography>
+          </Box>
+
+          <Box>
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={form.recalculate_daily ?? false}
+                  onChange={(e) => {
+                    setForm({ ...form, recalculate_daily: e.target.checked });
+                    // The warnings shown depend on this switch.
+                    setValidationResult(null);
+                  }}
+                />
+              }
+              label={t("calculations.recalculateDaily")}
+            />
+            <Typography variant="caption" color="text.secondary" display="block">
+              {t("calculations.recalculateDailyHelp")}
             </Typography>
           </Box>
 
@@ -902,6 +949,7 @@ export default function CalculationsAdmin() {
       execution_order: data.execution_order,
       blanks_as_zero: data.blanks_as_zero ?? false,
       only_when_empty: data.only_when_empty ?? false,
+      recalculate_daily: data.recalculate_daily ?? false,
     };
     if (data.id) {
       await api.patch(`/calculations/${data.id}`, payload);
@@ -1094,9 +1142,21 @@ export default function CalculationsAdmin() {
               {filteredCalcs.map((calc) => (
                 <TableRow key={calc.id} hover>
                   <TableCell>
-                    <Typography variant="body2" fontWeight={500}>
-                      {calc.name}
-                    </Typography>
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+                      <Typography variant="body2" fontWeight={500}>
+                        {calc.name}
+                      </Typography>
+                      {calc.recalculate_daily && (
+                        <Tooltip title={t("calculations.nightlyTooltip")}>
+                          <Chip
+                            size="small"
+                            variant="outlined"
+                            icon={<MaterialSymbol icon="schedule" size={16} />}
+                            label={t("calculations.nightly")}
+                          />
+                        </Tooltip>
+                      )}
+                    </Box>
                     {calc.description && (
                       <Typography variant="caption" color="text.secondary">
                         <LinkifiedText text={calc.description} />

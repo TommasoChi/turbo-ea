@@ -419,3 +419,42 @@ async def test_the_report_endpoint_still_answers_with_the_module_off(client, db,
     assert (await client.get(flag_url)).json() == {"enabled": False}
     resp = await client.get("/api/v1/reports/value-chain", headers=auth_headers(admin))
     assert resp.status_code == 200
+
+
+@pytest.mark.parametrize(
+    "lifecycle", [{"endOfLife": "2000-01-01"}, {"active": "2999-01-01"}], ids=["ended", "planned"]
+)
+async def test_a_successor_relation_not_in_effect_does_not_order_the_chain(
+    client, db, chain_env, lifecycle
+):
+    admin = chain_env["admin"]
+    core = {"hierarchyLevel": 1, "isCore": True}
+    alpha, bravo, charlie = [
+        await create_card(
+            db,
+            card_type="BusinessContext",
+            name=name,
+            user_id=admin.id,
+            subtype="valueStream",
+            attributes=dict(core),
+        )
+        for name in ("Alpha", "Bravo", "Charlie")
+    ]
+    for source, day, lc in ((charlie, 2, lifecycle), (bravo, 1, {})):
+        db.add(
+            Relation(
+                type="relBusinessContextSuccessor",
+                source_id=source.id,
+                target_id=alpha.id,
+                lifecycle=lc,
+                created_at=datetime(2026, 1, day, tzinfo=timezone.utc),
+            )
+        )
+        await db.flush()
+    resp = await client.get(URL, headers=auth_headers(admin))
+    # Charlie's relation is the newest, but it is not in effect: Bravo follows Alpha.
+    assert [s["name"] for s in resp.json()["core_house"]["level_one"]] == [
+        "Alpha",
+        "Bravo",
+        "Charlie",
+    ]

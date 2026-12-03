@@ -7,6 +7,7 @@ and the require_permission dependency factory.
 from __future__ import annotations
 
 import uuid
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
@@ -25,7 +26,7 @@ from tests.conftest import (
 
 class _FakeRequest:
     """Duck-types the bits of `Request` get_optional_user/get_current_user
-    read — `.method`, `.headers.get` and `.cookies.get` — without a real ASGI scope."""
+    read — `.method`, `.headers.get`, `.cookies.get` and `.state` — without a real ASGI scope."""
 
     def __init__(
         self, headers: dict | None = None, cookies: dict | None = None, method: str = "GET"
@@ -33,6 +34,7 @@ class _FakeRequest:
         self.method = method
         self.headers = headers or {}
         self.cookies = cookies or {}
+        self.state = SimpleNamespace()
 
 
 @pytest.fixture

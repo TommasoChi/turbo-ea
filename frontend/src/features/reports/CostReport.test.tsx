@@ -188,6 +188,8 @@ const ACME_PARAM = JSON.stringify({
     subtypeFilters: [],
     tagFilterIds: [],
     includeDescendants: false,
+    filterFields: [],
+    attrConditions: {},
   },
 });
 
@@ -2576,7 +2578,8 @@ describe("CostReport field and relation filters", () => {
     await screen.findByRole("button", { name: /back/i });
     await pickAcme();
     await waitFor(() => expect(screen.queryByRole("button", { name: /back/i })).not.toBeInTheDocument());
-    await waitFor(() => expect(param(treemapPaths().at(-1)!)).toBe(ACME_PARAM));
+    // Key order differs from a restored filter, the content does not.
+    await waitFor(() => expect(JSON.parse(param(treemapPaths().at(-1)!) ?? "null")).toEqual(JSON.parse(ACME_PARAM)));
   });
 
   it("the filter and its collapsed state are saved with the report config and restored", async () => {

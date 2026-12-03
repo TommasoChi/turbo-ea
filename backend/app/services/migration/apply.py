@@ -71,9 +71,11 @@ from app.services.card_write_service import (
     validate_new_relation_endpoints,
 )
 from app.services.event_bus import event_bus
-from app.services.extensions import field_gate
+from app.services.extensions import field_gate, lifecycle_gate
+from app.services.lifecycle import normalize_relation_lifecycle
 from app.services.migration.staging import import_relation_attributes
 from app.services.relation_orientation import orient_endpoints
+from app.services.stakeholder_service import DEFAULT_STAKEHOLDER_ROLES, ensure_role_definitions
 
 logger = logging.getLogger(__name__)
 
@@ -454,6 +456,16 @@ def _note_skipped_fields(staged: StagedRecord, skipped: list[str]) -> None:
     staged.error_message = note[:1000]
 
 
+def _note_skipped_phases(staged: StagedRecord, skipped: list[str]) -> None:
+    """Record the maintained lifecycle phases an import did not write, after
+    any note :func:`_note_skipped_fields` already left."""
+    if not skipped:
+        return
+    note = "Lifecycle phases maintained by an extension not imported: " + ", ".join(skipped)
+    logger.warning("migration apply: card %s — %s", staged.source_id, note)
+    staged.error_message = "; ".join(m for m in (staged.error_message, note) if m)[:1000]
+
+
 async def _locked_fields(
     db: AsyncSession, type_key: str, cache: dict[str, dict[str, str]] | None
 ) -> dict[str, str]:
@@ -593,10 +605,20 @@ async def _apply_single_card(
             card.description = payload["description"]
         if payload.get("subtype"):
             card.subtype = payload["subtype"]
-        if payload.get("lifecycle"):
-            card.lifecycle = {**(card.lifecycle or {}), **payload["lifecycle"]}
         _note_skipped_fields(staged, skipped)
         card.attributes = merged_attrs
+        if payload.get("lifecycle"):
+            merged_lifecycle = {**(card.lifecycle or {}), **payload["lifecycle"]}
+            # A phase an installed, licensed extension maintains keeps its
+            # stored date; the skip is noted on the staged row, after any
+            # read-only field note.
+            lock = lifecycle_gate.effective_lock(card.lifecycle_maintained)
+            if lock is not None:
+                merged_lifecycle, skipped_phases = lifecycle_gate.apply_lifecycle_lock(
+                    card.lifecycle, merged_lifecycle, lock.phases
+                )
+                _note_skipped_phases(staged, skipped_phases)
+            card.lifecycle = merged_lifecycle
         if payload.get("external_id"):
             card.external_id = payload["external_id"]
         if parent_id is not None:
@@ -1050,12 +1072,12 @@ async def _apply_relation_pass(
 
     for staged, type_key, src_uuid, tgt_uuid in resolved_rows:
         try:
+            payload = staged.source_data or {}
             # Older staged rows can still carry a source-supplied ownership marker.
-            attributes = import_relation_attributes(
-                type_key, (staged.source_data or {}).get("attributes") or {}
-            )
+            attributes = import_relation_attributes(type_key, payload.get("attributes") or {})
             if staged.action in ("create", "update"):
                 attributes = relation_attributes_for_write(type_key, attributes) or {}
+                lifecycle = _staged_relation_lifecycle(payload)
             if staged.action == "create":
                 await lock_relation_endpoints(db, (src_uuid, tgt_uuid))
                 present = await find_relation(db, type_key, src_uuid, tgt_uuid)
@@ -1066,9 +1088,13 @@ async def _apply_relation_pass(
                         **(present.attributes or {}),
                         **(orient_er_attributes(type_key, present, src_uuid, attributes) or {}),
                     }
-                    if merged != (present.attributes or {}):
+                    if merged != (present.attributes or {}) or (
+                        lifecycle and lifecycle != (present.lifecycle or {})
+                    ):
                         await require_write(present.source_id, present.target_id)
                         present.attributes = merged
+                        if lifecycle:
+                            present.lifecycle = lifecycle
                     staged.target_id = present.id
                     counts["updated"] += 1
                 else:
@@ -1079,6 +1105,7 @@ async def _apply_relation_pass(
                         source_id=src_uuid,
                         target_id=tgt_uuid,
                         attributes=attributes,
+                        lifecycle=lifecycle,
                     )
                     db.add(rel)
                     await db.flush()
@@ -1098,9 +1125,13 @@ async def _apply_relation_pass(
                     **(existing_rel.attributes or {}),
                     **(orient_er_attributes(type_key, existing_rel, src_uuid, attributes) or {}),
                 }
-                if merged != (existing_rel.attributes or {}):
+                if merged != (existing_rel.attributes or {}) or (
+                    lifecycle and lifecycle != (existing_rel.lifecycle or {})
+                ):
                     await require_write(existing_rel.source_id, existing_rel.target_id)
                     existing_rel.attributes = merged
+                    if lifecycle:
+                        existing_rel.lifecycle = lifecycle
                 counts["updated"] += 1
             else:  # skip
                 counts["skipped"] += 1
@@ -1113,6 +1144,18 @@ async def _apply_relation_pass(
             record_error(staged, exc)
     await db.flush()
     return counts
+
+
+def _staged_relation_lifecycle(payload: dict) -> dict[str, str]:
+    """The relation lifecycle a staged row carries, validated as every other
+    relation write is. A value the validator refuses (a row staged by hand or
+    by an adapter that got it wrong) is dropped rather than failing the
+    relation: the dates are an addition to the link, not the link."""
+    try:
+        return normalize_relation_lifecycle(payload.get("lifecycle"))
+    except ValueError:
+        logger.warning("migration apply: dropping an invalid relation lifecycle")
+        return {}
 
 
 # ---------------------------------------------------------------------------
@@ -1239,6 +1282,9 @@ async def _apply_metamodel_type_pass(
             )
             db.add(new_type)
             await db.flush()
+            # Imported subscriptions land as `responsible` / `observer`: give
+            # the type real definitions of them, as the route does (#1437).
+            await ensure_role_definitions(db, type_key, DEFAULT_STAKEHOLDER_ROLES)
             # The route refuses a category the registry lacks; adopt this one
             # so the imported type stays editable.
             await card_type_categories.ensure_categories(db, [new_type.category])

@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useId, useState, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
@@ -70,6 +70,58 @@ function mergeVerbTranslation(
   };
 }
 
+/**
+ * "Track lifecycle": whether card detail offers the clock that dates each
+ * relation of this type. It governs only the editor — dates a relation
+ * already carries (from an import, the API or an integration) are shown and
+ * counted whatever this says.
+ */
+function TrackLifecycleSwitch({
+  checked,
+  onChange,
+}: {
+  checked: boolean;
+  onChange: (value: boolean) => void;
+}) {
+  const { t } = useTranslation("admin");
+  return (
+    <Box sx={{ mt: 2 }}>
+      <FormControlLabel
+        control={
+          <Switch
+            checked={checked}
+            onChange={(e) => onChange(e.target.checked)}
+            inputProps={{ "aria-describedby": "relation-track-lifecycle-hint" }}
+          />
+        }
+        label={t("metamodel.trackLifecycle")}
+      />
+      <Typography
+        id="relation-track-lifecycle-hint"
+        variant="caption"
+        color="text.secondary"
+        component="div"
+      >
+        {t("metamodel.trackLifecycleHint")}
+      </Typography>
+    </Box>
+  );
+}
+
+/** The create dialog's empty form, with `source` as the source type. */
+function blankRelation(source = "") {
+  return {
+    key: "",
+    label: "",
+    reverse_label: "",
+    source_type_key: source,
+    target_type_key: "",
+    cardinality: "1:n" as "1:1" | "1:n" | "n:m",
+    lifecycle_enabled: false,
+    translations: {} as MetamodelTranslations,
+  };
+}
+
 export interface RelationTypesPanelProps {
   /** ALL card types — the endpoint pickers, colour dots and delete-confirm
    *  labels resolve against this, hidden types included. */
@@ -124,15 +176,7 @@ export default function RelationTypesPanel({
 
   const [showHiddenRels, setShowHiddenRels] = useState(false);
   const [createRelOpen, setCreateRelOpen] = useState(false);
-  const [newRel, setNewRel] = useState({
-    key: "",
-    label: "",
-    reverse_label: "",
-    source_type_key: "",
-    target_type_key: "",
-    cardinality: "1:n" as "1:1" | "1:n" | "n:m",
-    translations: {} as MetamodelTranslations,
-  });
+  const [newRel, setNewRel] = useState(() => blankRelation());
   const [editRelOpen, setEditRelOpen] = useState(false);
   const [editRel, setEditRel] = useState<(RType & { translations?: MetamodelTranslations }) | null>(
     null,
@@ -141,6 +185,7 @@ export default function RelationTypesPanel({
   // Failures from the inline visible/mandatory switches, which fire with no
   // dialog open. Kept apart from `relError` so one message never renders twice.
   const [flagError, setFlagError] = useState<string | null>(null);
+  const lifecycleHintId = useId();
   // True once the admin edits the key by hand. The suggestion tracks the types
   // and verb until then; after that the key is theirs and a later type change
   // must not silently wipe it.
@@ -216,16 +261,8 @@ export default function RelationTypesPanel({
   /* ---- Handlers ---- */
 
   const openCreateRelation = () => {
-    setNewRel({
-      key: "",
-      label: "",
-      reverse_label: "",
-      // In card-type mode the type under view is the obvious source.
-      source_type_key: scopeTypeKey || "",
-      target_type_key: "",
-      cardinality: "1:n",
-      translations: {},
-    });
+    // In card-type mode the type under view is the obvious source.
+    setNewRel(blankRelation(scopeTypeKey || ""));
     setRelError(null);
     setRelKeyTouched(false);
     setCreateRelOpen(true);
@@ -258,17 +295,9 @@ export default function RelationTypesPanel({
       return;
     }
     onRefresh();
+    // The form is reset when the dialog next opens (`openCreateRelation`).
     setCreateRelOpen(false);
     setRelError(null);
-    setNewRel({
-      key: "",
-      label: "",
-      reverse_label: "",
-      source_type_key: "",
-      target_type_key: "",
-      cardinality: "1:n",
-      translations: {},
-    });
   };
 
   const handleUpdateRelation = async () => {
@@ -278,6 +307,7 @@ export default function RelationTypesPanel({
         label: editRel.label,
         reverse_label: editRel.reverse_label,
         cardinality: editRel.cardinality,
+        lifecycle_enabled: !!editRel.lifecycle_enabled,
         // `translations` is NOT NULL in the DB — send an empty map, never null.
         translations: cleanTranslations(editRel.translations) || {},
         archimate_type: editRel.archimate_type || null,
@@ -334,17 +364,10 @@ export default function RelationTypesPanel({
   };
 
   /**
-   * Flip one side's `visible` / `mandatory`. The field name is built from the
-   * side passed in, never from a comparison against the card type, so the two
-   * rows of a self-pair write different columns.
+   * PATCH one flag of a relation type straight from the list. A failure lands
+   * in the list's own alert (no dialog is open); success refetches.
    */
-  const toggleSideFlag = async (
-    rt: RType,
-    isSource: boolean,
-    which: "visible" | "mandatory",
-    value: boolean,
-  ) => {
-    const field = `${isSource ? "source" : "target"}_${which}`;
+  const patchFlag = async (rt: RType, field: string, value: boolean) => {
     try {
       setFlagError(null);
       await api.patch(`/metamodel/relation-types/${rt.key}`, { [field]: value });
@@ -353,6 +376,46 @@ export default function RelationTypesPanel({
       setFlagError(e instanceof Error ? e.message : t("common:errors.generic"));
     }
   };
+
+  /**
+   * Flip one side's `visible` / `mandatory`. The field name is built from the
+   * side passed in, never from a comparison against the card type, so the two
+   * rows of a self-pair write different columns.
+   */
+  const toggleSideFlag = (
+    rt: RType,
+    isSource: boolean,
+    which: "visible" | "mandatory",
+    value: boolean,
+  ) => patchFlag(rt, `${isSource ? "source" : "target"}_${which}`, value);
+
+  /** Track lifecycle is one flag for the whole type, so both rows of a
+   *  self-pair write — and show — the same value. */
+  const toggleLifecycle = (rt: RType, value: boolean) =>
+    patchFlag(rt, "lifecycle_enabled", value);
+
+  /**
+   * The Track lifecycle switch, on the row itself so an admin can date a
+   * relation type's relations without opening its edit dialog. Pushed to the
+   * row's end so the side flags keep their place (and their order).
+   */
+  const renderLifecycleFlag = (rt: RType) => (
+    <Box sx={{ marginInlineStart: "auto" }}>
+      <Tooltip title={t("metamodel.trackLifecycleHint")} describeChild>
+        <FormControlLabel
+          control={
+            <Switch
+              size="small"
+              checked={!!rt.lifecycle_enabled}
+              onChange={(_, v) => toggleLifecycle(rt, v)}
+              inputProps={{ "aria-describedby": lifecycleHintId }}
+            />
+          }
+          label={<Typography variant="caption">{t("metamodel.trackLifecycle")}</Typography>}
+        />
+      </Tooltip>
+    </Box>
+  );
 
   /** The two switches for one side, labelled with the type they apply to. */
   const renderSideFlags = (rt: RType, isSource: boolean, withTypeLabel: boolean) => {
@@ -428,6 +491,13 @@ export default function RelationTypesPanel({
           {t("metamodel.newRelation")}
         </Button>
       </Box>
+
+      {/* The Track lifecycle hint, once for every row's switch: a hidden node
+          still names what `aria-describedby` points at, and sighted users get
+          it from the switch's tooltip. */}
+      <span id={lifecycleHintId} hidden>
+        {t("metamodel.trackLifecycleHint")}
+      </span>
 
       {flagError && (
         <Alert severity="error" sx={{ mb: 2 }} onClose={() => setFlagError(null)}>
@@ -547,7 +617,9 @@ export default function RelationTypesPanel({
               {/* Per-side visibility / mandatory. Scoped shows the side under
                   view; unscoped shows both, each labelled with its endpoint —
                   the general tab could not reach these at all before. */}
-              <Box sx={{ mt: 1 }}>
+              <Box
+                sx={{ mt: 1, display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap" }}
+              >
                 {scoped ? (
                   renderSideFlags(rt, isSource, false)
                 ) : (
@@ -556,6 +628,7 @@ export default function RelationTypesPanel({
                     {renderSideFlags(rt, false, true)}
                   </Box>
                 )}
+                {renderLifecycleFlag(rt)}
               </Box>
             </CardContent>
           </Card>
@@ -704,6 +777,10 @@ export default function RelationTypesPanel({
               ))}
             </Select>
           </FormControl>
+          <TrackLifecycleSwitch
+            checked={newRel.lifecycle_enabled}
+            onChange={(v) => setNewRel({ ...newRel, lifecycle_enabled: v })}
+          />
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setCreateRelOpen(false)}>{t("common:actions.cancel")}</Button>
@@ -885,6 +962,13 @@ export default function RelationTypesPanel({
                   label={t("metamodel.relationsMapping.archimateReversed")}
                 />
               )}
+
+              {/* Offered on built-in types too: dating a relation is about
+                  the data, not the type's origin. */}
+              <TrackLifecycleSwitch
+                checked={!!editRel.lifecycle_enabled}
+                onChange={(v) => setEditRel({ ...editRel, lifecycle_enabled: v })}
+              />
             </DialogContent>
             <DialogActions>
               <Button onClick={() => setEditRelOpen(false)}>{t("common:actions.cancel")}</Button>

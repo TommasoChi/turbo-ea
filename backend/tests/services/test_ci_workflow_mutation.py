@@ -269,6 +269,17 @@ def test_every_shard_names_the_tests_that_failed_on_unmutated_code(job, harness,
     assert "harness.md" in report[report.index("name: mutation-survivors") :]
 
 
+def test_the_harness_report_says_which_commit_a_rerun_would_test():
+    """The report names the run's commit and links it to main, so a red night
+    whose fix has merged since is answered with a new run, not a re-run. Both
+    values come from the runner's own variables, never `${{ }}` in the script."""
+    report = jobs(NIGHTLY)["report"]
+    step = report[report.index("- name: Name the tests that failed on unmutated code") :]
+    step = step[: step.index("- name:", 1)]
+    assert '--sha "$GITHUB_SHA" --repo-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"' in step
+    assert "${{" not in step[step.index("run:") :]
+
+
 def test_the_budget_is_the_only_limit_on_a_shard():
     """More budget on a dispatched run must not run into the job timeout."""
     for job in ("backend", "frontend"):
@@ -277,13 +288,21 @@ def test_the_budget_is_the_only_limit_on_a_shard():
     assert "At most" in top and "360-minute job" in top
 
 
-@pytest.mark.parametrize("job", ["backend", "mcp"])
-def test_mutmut_children_are_memory_capped(job):
-    body = jobs(NIGHTLY)[job]
+def test_the_mcp_job_caps_its_mutmut_process():
+    body = jobs(NIGHTLY)["mcp"]
     runs = body.count("mutmut_scope.py run")
     assert runs >= 1 and body.count('ulimit -v "$MUTMUT_VMEM_KB"') == runs
     top = NIGHTLY.read_text().split("\njobs:\n", 1)[0]
     assert re.search(r'MUTMUT_VMEM_KB: "\d+"', top)
+
+
+def test_the_backend_job_caps_only_the_mutant_test_runs():
+    """`ulimit -v` in the step would also cap mutmut's mutant generation, which
+    died of MemoryError in every shard (runs 46321580793, 46600664497,
+    46902629865); tests/mutation_plugin.py applies the cap in the test children."""
+    body = jobs(NIGHTLY)["backend"]
+    assert "ulimit" not in body.replace("`ulimit -v`", "")
+    assert body.count("mutmut_scope.py run") == 2
 
 
 def test_vitest_does_not_flood_the_step_summary():

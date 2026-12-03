@@ -400,7 +400,7 @@ class PpmTaskCreate(BaseModel):
     assignee_id: str | None = None
     start_date: date_type | None = None
     due_date: date_type | None = None
-    sort_order: int = 0
+    sort_order: int = Field(0, ge=-(2**31), le=2**31 - 1)
     tags: list[str] = []
     wbs_id: str | None = None
 
@@ -413,7 +413,7 @@ class PpmTaskUpdate(BaseModel):
     assignee_id: str | None = None
     start_date: date_type | None = None
     due_date: date_type | None = None
-    sort_order: int | None = None
+    sort_order: int | None = Field(None, ge=-(2**31), le=2**31 - 1)
     tags: list[str] | None = None
     wbs_id: str | None = None
 
@@ -467,7 +467,7 @@ class PpmWbsCreate(BaseModel):
     parent_id: str | None = None
     start_date: date_type | None = None
     end_date: date_type | None = None
-    sort_order: int = 0
+    sort_order: int = Field(0, ge=-(2**31), le=2**31 - 1)
     is_milestone: bool = False
     completion: float = Field(0, ge=0, le=100)
     assignee_id: str | None = None
@@ -479,7 +479,7 @@ class PpmWbsUpdate(BaseModel):
     parent_id: str | None = None
     start_date: date_type | None = None
     end_date: date_type | None = None
-    sort_order: int | None = None
+    sort_order: int | None = Field(None, ge=-(2**31), le=2**31 - 1)
     is_milestone: bool | None = None
     completion: float | None = Field(None, ge=0, le=100)
     assignee_id: str | None = None
@@ -628,6 +628,13 @@ class PpmRollupOut(BaseModel):
     by_provider: list[PpmRollupProvider] | None = None
 
 
+class PpmGroupRef(BaseModel):
+    """A group a board row belongs to: the related card that names it."""
+
+    id: str
+    name: str
+
+
 class PpmGanttItem(BaseModel):
     id: str
     name: str
@@ -642,6 +649,11 @@ class PpmGanttItem(BaseModel):
     capex_actual: float | None = None
     opex_planned: float | None = None
     opex_actual: float | None = None
+    # Every group the row belongs to, in board order: under a related-card-type
+    # grouping one per visible card of that type it is related to now, so an
+    # initiative related to two Applications is listed under both. ``group_id`` /
+    # ``group_name`` repeat the first entry for clients that read one group.
+    groups: list[PpmGroupRef] = []
     group_id: str | None = None
     group_name: str | None = None
     # Under a ``subtype:<key>`` grouping, True on the initiative that names its

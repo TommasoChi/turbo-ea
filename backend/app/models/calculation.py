@@ -28,6 +28,12 @@ class Calculation(Base, UUIDMixin, TimestampMixin):
     only_when_empty: Mapped[bool] = mapped_column(
         Boolean, nullable=False, default=False, server_default=false()
     )
+    # Opt-in: re-run this calculation on every ACTIVE card of its type once a
+    # day, for a formula whose result changes as time passes (TODAY()). See
+    # services/calculation_daily_sweep.py.
+    recalculate_daily: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=false()
+    )
     execution_order: Mapped[int] = mapped_column(Integer, default=0)
     last_error: Mapped[str | None] = mapped_column(Text)
     last_run_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

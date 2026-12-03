@@ -17,9 +17,11 @@ vi.mock("@/hooks/useThemeMode", () => import("@/test/hooks").then((m) => m.useTh
 vi.mock("@/hooks/useDateFormat", () => import("@/test/hooks").then((m) => m.useDateFormatModule()));
 vi.mock("@/hooks/useIsRtl", () => import("@/test/hooks").then((m) => m.useIsRtlModule()));
 
+import i18n from "@/i18n";
 import AdrGrid from "./AdrGrid";
 import { ADR_GRID_LS_KEY, loadAdrGridPrefs } from "./adrGridPrefs";
 import { gridStub } from "@/test/agGridStub";
+import { expectDisplayTextContract } from "@/test/displayTextContract";
 import { hookState } from "@/test/hooks";
 import { renderWithProviders } from "@/test/render";
 import { gridThemeDark, gridThemeLight } from "@/lib/agGridSetup";
@@ -209,6 +211,55 @@ describe("AdrGrid cell renderers", () => {
     expect(gridStub.cellValue("created", DRAFT, { formatted: true })).toBe("15/01/2026");
     expect(gridStub.cellValue("lastModified", DRAFT, { formatted: true })).toBe("01/02/2026");
     expect(gridStub.cellValue("signed", SIGNED, { formatted: true })).toBe("01/03/2026");
+  });
+});
+
+describe("AdrGrid display-text contract", () => {
+  it("sorts text in the UI language, re-collating when the language changes", async () => {
+    renderGrid();
+    // Danish sorts "Å" after "Z"; German files it with "A".
+    try {
+      await act(async () => {
+        await i18n.changeLanguage("da");
+      });
+      expect(gridStub.colDef("decision").comparator("Åse", "Zed")).toBe(1);
+      await act(async () => {
+        await i18n.changeLanguage("de");
+      });
+      expect(gridStub.colDef("decision").comparator("Åse", "Zed")).toBe(-1);
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage("en");
+      });
+    }
+  });
+
+  it("filters every text column on what its cell shows", () => {
+    renderGrid();
+    expectDisplayTextContract(gridStub.colDefs(), gridStub.rows(), {
+      decorated: {
+        // Left out of the filter text on purpose: a stored `equals "<name>"`
+        // filter must keep matching the decisions that person wrote.
+        createdBy: "the creator's name carries an origin chip (MCP, API, extension) beside it",
+      },
+      // Neither fixture decision carries a standing or an origin; these do.
+      extraRows: [
+        { ...SIGNED, standing: "in_force" },
+        { ...DRAFT, created_via: "mcp" },
+      ],
+    });
+  });
+
+  it("sorts the decision on its plain text, not on its markup", () => {
+    renderGrid();
+    const compare = gridStub.colDef("decision").comparator;
+    // By markup "<p>Beta" sorts before "<ul><li>Alpha"; by text Alpha comes first.
+    const alpha = "<ul><li>Alpha</li></ul>";
+    const beta = "<p>Beta</p>";
+    expect(compare(alpha, beta, { data: adr({ decision: alpha }) }, { data: adr({ decision: beta }) })).toBeLessThan(0);
+    expect(compare(beta, alpha, { data: adr({ decision: beta }) }, { data: adr({ decision: alpha }) })).toBeGreaterThan(0);
+    // Its filter still reads the stripped text.
+    expect(gridStub.colDef("decision").filterValueGetter({ data: adr({ decision: alpha }) })).toBe("Alpha");
   });
 });
 
@@ -446,6 +497,36 @@ describe("AdrGrid cell context menu", () => {
     const stage = within(await screen.findByRole("menu"));
     expect(stage.getByText("Mainframe")).toBeInTheDocument();
     expect(stage.getByText("Entire cell")).toBeInTheDocument();
+  });
+
+  const CLOSED: ArchitectureDecision = {
+    ...DRAFT,
+    id: "adr-closed",
+    outcome: { kind: "rejected", at: "2026-11-27T10:00:00Z", by: null, note: null },
+  };
+
+  it("offers Reopen on a closed decision when the page passes onReopen", async () => {
+    const onReopen = vi.fn();
+    const { user } = renderGrid({ onReopen, adrs: [DRAFT, CLOSED] });
+    let menu = await rightClick("title", CLOSED);
+    await user.click(menu.getByText("Reopen"));
+    expect(onReopen).toHaveBeenCalledWith(CLOSED);
+    // Not on a draft that is not closed.
+    menu = await rightClick("title", DRAFT);
+    expect(menu.queryByText("Reopen")).toBeNull();
+  });
+
+  it("offers no Reopen without onReopen, and Delete on a closed row only with adr.delete", async () => {
+    const { unmount } = renderGrid({ adrs: [CLOSED] });
+    let menu = await rightClick("title", CLOSED);
+    expect(menu.queryByText("Reopen")).toBeNull();
+    expect(menu.queryByText("Delete")).toBeNull();
+    unmount();
+
+    const { user, onDelete } = renderGrid({ adrs: [CLOSED], canDeleteClosed: true });
+    menu = await rightClick("title", CLOSED);
+    await user.click(menu.getByText("Delete"));
+    expect(onDelete).toHaveBeenCalledWith(CLOSED);
   });
 
   it("treats a single-valued cell as a direct filter", async () => {

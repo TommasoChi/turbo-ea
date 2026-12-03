@@ -30,7 +30,7 @@ from app.services.fiscal_year import (
 )
 from app.services.license_catalogue import LicenseCatalogue, load_catalogue
 from app.services.license_status import MetricResult, card_status, card_worst
-from app.services.lifecycle import is_live_in_fiscal_year
+from app.services.lifecycle import is_live_in_fiscal_year, live_relations_in_fiscal_year
 from app.services.permission_service import PermissionService
 
 PLATFORM_RELATIONS = ("relPlatformToApp", "relPlatformToITC")
@@ -44,14 +44,17 @@ def counts_in_year(card: Card, has_row: bool, fy: int, cur: int, start_month: in
     return has_row
 
 
-async def _platform_card_ids(db: AsyncSession, platform_id: uuid.UUID) -> set[uuid.UUID]:
+async def _platform_card_ids(
+    db: AsyncSession, platform_id: uuid.UUID, fiscal_year: int, start_month: int
+) -> set[uuid.UUID]:
     rels = await db.execute(
-        select(Relation.source_id, Relation.target_id).where(
+        select(Relation).where(
             Relation.type.in_(PLATFORM_RELATIONS),
             (Relation.source_id == platform_id) | (Relation.target_id == platform_id),
         )
     )
-    return {t if s == platform_id else s for s, t in rels.all()}
+    live = live_relations_in_fiscal_year(rels.scalars().all(), fiscal_year, start_month)
+    return {r.target_id if r.source_id == platform_id else r.source_id for r in live}
 
 
 async def candidate_cards(
@@ -61,9 +64,12 @@ async def candidate_cards(
     type_keys: list[str] | None = None,
     platform_id: uuid.UUID | None = None,
     card_id: uuid.UUID | None = None,
+    fiscal_year: int,
+    start_month: int,
 ) -> list[Card]:
     """ACTIVE, readable Application / IT Component cards: of the types, linked to a Platform
-    (either direction, each card once) or the one card."""
+    (either direction, each card once, by a relation that counts in ``fiscal_year``) or the
+    one card."""
     stmt = select(Card).where(
         Card.status == "ACTIVE",
         Card.type.in_(LICENSE_TYPES),
@@ -72,7 +78,9 @@ async def candidate_cards(
     if card_id is not None:
         stmt = stmt.where(Card.id == card_id)
     elif platform_id is not None:
-        stmt = stmt.where(Card.id.in_(await _platform_card_ids(db, platform_id)))
+        stmt = stmt.where(
+            Card.id.in_(await _platform_card_ids(db, platform_id, fiscal_year, start_month))
+        )
     else:
         stmt = stmt.where(Card.type.in_(type_keys or []))
     return list((await db.execute(stmt.order_by(Card.name, Card.id))).scalars().all())
@@ -159,11 +167,17 @@ async def build_report(
         picked = (await db.execute(select(Card).where(Card.id == card_id))).scalar_one()
         if picked.type == PLATFORM_TYPE:
             aggregate = {"id": str(picked.id), "name": picked.name, "type": PLATFORM_TYPE}
-            cards = await candidate_cards(db, read_scope, platform_id=picked.id)
+            cards = await candidate_cards(
+                db, read_scope, platform_id=picked.id, fiscal_year=fy, start_month=sm
+            )
         else:
-            cards = await candidate_cards(db, read_scope, card_id=picked.id)
+            cards = await candidate_cards(
+                db, read_scope, card_id=picked.id, fiscal_year=fy, start_month=sm
+            )
     else:
-        cards = await candidate_cards(db, read_scope, type_keys=card_types)
+        cards = await candidate_cards(
+            db, read_scope, type_keys=card_types, fiscal_year=fy, start_month=sm
+        )
 
     allowed_ids = await PermissionService.card_ids_with_license_access(
         db, user, (card.id for card in cards)
@@ -176,7 +190,9 @@ async def build_report(
     in_year = [c for c in scoped if selected[c.id] or not narrowed]
 
     groups = (
-        await assign_groups(db, read_scope, in_year, group_by, card_types)
+        await assign_groups(
+            db, read_scope, in_year, group_by, card_types, fiscal_year=fy, start_month=sm
+        )
         if group_by and card_id is None
         else {}
     )

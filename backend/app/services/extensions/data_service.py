@@ -74,6 +74,7 @@ from app.services.card_write_service import WriteActor
 from app.services.eol_custom_service import load_custom_cycles
 from app.services.eol_service import resolve_eol_statuses
 from app.services.event_bus import request_batch_id, request_origin
+from app.services.extensions import lifecycle_gate
 from app.services.extensions.registry import extension_registry
 from app.services.extensions.sdk import (
     ExtBatch,
@@ -84,6 +85,11 @@ from app.services.extensions.sdk import (
     ExtEolStatus,
     ExtRelation,
     ExtStakeholder,
+)
+from app.services.lifecycle import (
+    lifecycle_in_effect_sql,
+    normalize_relation_lifecycle,
+    parse_lifecycle_date,
 )
 
 READ_GRANTS = frozenset({"core.cards.read", "core.cards.write"})
@@ -317,7 +323,69 @@ def _to_ext_card(card: Card) -> ExtCard:
         data_quality=card.data_quality,
         created_at=card.created_at.isoformat() if card.created_at else None,
         updated_at=card.updated_at.isoformat() if card.updated_at else None,
+        lifecycle_maintained=(
+            dict(card.lifecycle_maintained) if card.lifecycle_maintained else None
+        ),
     )
+
+
+def normalise_maintained_values(values: object) -> dict[str, str | None]:
+    """Validate ``maintain_lifecycle``'s ``values`` (SDK 1.22).
+
+    A non-empty dict whose keys are lifecycle phases; each value ``None`` or
+    ``""`` (remove the phase) or a string ``parse_lifecycle_date`` reads,
+    returned as zero-padded ``YYYY-MM-DD`` — the relation-lifecycle date rule.
+    Raises ``ExtensionDataError`` naming the offending key.
+    """
+    if not isinstance(values, dict) or not values:
+        raise ExtensionDataError(
+            "values must be a non-empty object of phase → date (or None to remove it)"
+        )
+    out: dict[str, str | None] = {}
+    for phase, raw in values.items():
+        if phase not in lifecycle_gate.PHASES:
+            raise ExtensionDataError(
+                f"lifecycle: unknown phase {phase!r} "
+                f"(expected one of {', '.join(lifecycle_gate.PHASES)})"
+            )
+        if raw is None or raw == "":
+            out[phase] = None
+            continue
+        parsed = parse_lifecycle_date(raw) if isinstance(raw, str) else None
+        if parsed is None:
+            raise ExtensionDataError(f"lifecycle: {phase!r} is not a date (expected YYYY-MM-DD)")
+        out[phase] = parsed.isoformat()
+    return out
+
+
+def maintain_updates(card: Card, key: str, values: dict[str, str | None]) -> dict[str, Any]:
+    """The ``update_card`` payload ``maintain_lifecycle`` writes: the merged
+    lifecycle and the claim, each only when it changes. Refuses when another
+    extension holds an EFFECTIVE claim; an ineffective one is taken over."""
+    lock = lifecycle_gate.effective_lock(card.lifecycle_maintained)
+    if lock is not None and lock.ext != key:
+        raise ExtensionDataError(
+            f"The lifecycle of card {card.id} is maintained by the extension {lock.name}"
+        )
+    phases = lifecycle_gate.ordered_phases(values)
+    stored = dict(card.lifecycle or {})
+    merged = lifecycle_gate.merge_maintained(stored, values, phases)
+    marker = {"ext": key, "phases": list(phases)}
+    updates: dict[str, Any] = {}
+    if merged != stored:
+        updates["lifecycle"] = merged
+    if card.lifecycle_maintained != marker:
+        updates["lifecycle_maintained"] = marker
+    return updates
+
+
+def release_updates(card: Card, key: str) -> dict[str, Any]:
+    """The ``update_card`` payload ``release_lifecycle`` writes: the claim
+    cleared when it is ``key``'s own, else nothing."""
+    marker = card.lifecycle_maintained
+    if isinstance(marker, dict) and marker.get("ext") == key:
+        return {"lifecycle_maintained": None}
+    return {}
 
 
 def _to_ext_relation(rel: Relation) -> ExtRelation:
@@ -332,6 +400,7 @@ def _to_ext_relation(rel: Relation) -> ExtRelation:
         attributes=attributes,
         description=rel.description,
         created_at=rel.created_at.isoformat() if rel.created_at else None,
+        lifecycle=dict(rel.lifecycle or {}),
     )
 
 
@@ -365,6 +434,7 @@ def _relation_type_to_dict(rt: RelationType) -> dict:
         "attributes_schema": list(rt.attributes_schema or []),
         "built_in": rt.built_in,
         "is_hidden": rt.is_hidden,
+        "lifecycle_enabled": bool(rt.lifecycle_enabled),
     }
 
 
@@ -636,10 +706,16 @@ class ExtensionData:
                 page_size=page_size,
             )
 
-    async def get_relations(self, card_id: str) -> list[ExtRelation]:
+    async def get_relations(
+        self, card_id: str, *, include_inactive: bool = False
+    ) -> list[ExtRelation]:
         """Every relation touching ``card_id`` in either direction, excluding
         relations whose other endpoint is archived (matching ``GET
-        /relations`` — those rows reappear on restore)."""
+        /relations`` — those rows reappear on restore).
+
+        Only relations in effect today unless ``include_inactive`` (SDK 1.20):
+        a relation whose dates say it has not started or has ended is left
+        out, by the one definition in ``services/lifecycle.py``."""
         self._require(write=False)
         try:
             cid = uuid.UUID(card_id)
@@ -655,6 +731,8 @@ class ExtensionData:
             .where(src.status != "ARCHIVED", tgt.status != "ARCHIVED")
             .order_by(Relation.type.asc(), Relation.id.asc())
         )
+        if not include_inactive:
+            q = q.where(lifecycle_in_effect_sql(Relation))
         async with async_session() as db:
             rels = (await db.execute(q)).scalars().all()
             return [_to_ext_relation(r) for r in rels]
@@ -683,8 +761,12 @@ class ExtensionData:
             cards = (await db.execute(q)).scalars().all()
             return [_to_ext_card(c) for c in cards]
 
-    async def get_relations_for(self, card_ids: Sequence[str]) -> list[ExtRelation]:
-        """Every relation touching ANY of ``card_ids`` (SDK 1.8), each once.
+    async def get_relations_for(
+        self, card_ids: Sequence[str], *, include_inactive: bool = False
+    ) -> list[ExtRelation]:
+        """Every relation touching ANY of ``card_ids`` (SDK 1.8), each once —
+        only those in effect today unless ``include_inactive`` (SDK 1.20), as
+        ``get_relations``.
 
         Exactly the shape of ``GET /relations?card_ids=``: both endpoints
         joined, hidden-type and archived endpoints excluded on either side.
@@ -708,6 +790,8 @@ class ExtensionData:
             .where(src.status != "ARCHIVED", tgt.status != "ARCHIVED")
             .order_by(Relation.type.asc(), Relation.id.asc())
         )
+        if not include_inactive:
+            q = q.where(lifecycle_in_effect_sql(Relation))
         async with async_session() as db:
             rels = (await db.execute(q)).scalars().all()
             return [_to_ext_relation(r) for r in rels]
@@ -1145,12 +1229,23 @@ class ExtensionData:
         attributes: dict[str, Any] | None = None,
         description: str | None = None,
         dry_run: bool = False,
+        lifecycle: dict[str, str] | None = None,
     ) -> ExtRelation:
         """Idempotent upsert on ``(type, source, target)`` — POST /relations
         semantics: an existing relation is reused and supplied attributes /
-        description merge onto it. There is no relation delete on the bridge."""
+        description merge onto it. There is no relation delete on the bridge.
+
+        ``lifecycle`` (SDK 1.20) replaces the relation's dates when provided —
+        ``{}`` clears them — and leaves them alone when ``None``. An unknown
+        phase or an unreadable date is refused before anything is written."""
         src = _parse_uuid(source_id, "source_id")
         tgt = _parse_uuid(target_id, "target_id")
+        try:
+            checked_lifecycle = (
+                None if lifecycle is None else normalize_relation_lifecycle(lifecycle)
+            )
+        except ValueError as e:
+            raise ExtensionDataError(str(e)) from e
 
         async def op(db: AsyncSession) -> ExtRelation:
             source = (await db.execute(select(Card).where(Card.id == src))).scalar_one_or_none()
@@ -1166,12 +1261,90 @@ class ExtensionData:
                 target_id=tgt,
                 attributes=attributes,
                 description=description,
+                lifecycle=checked_lifecycle,
                 dry_run=dry_run,
             )
             await db.refresh(rel)
             return _to_ext_relation(rel)
 
         return await self._write(op, dry_run=dry_run)
+
+    # -- maintained lifecycle phases (SDK 1.22) -----------------------------
+
+    async def _lifecycle_claim_write(
+        self,
+        card_id: str,
+        plan: Callable[[Card], dict[str, Any]],
+        *,
+        dry_run: bool,
+    ) -> ExtCard:
+        """Shared body of ``maintain_lifecycle`` / ``release_lifecycle``.
+
+        ``plan(card)`` returns the ``update_card`` payload. A call whose plan is
+        empty is answered from one read session and writes nothing — no
+        audit batch, no event. Otherwise the write runs through ``_write``
+        (batch, caps, kill switch, dry run) and ``update_card`` with
+        ``lifecycle_maintainer`` set — the only write allowed to move the claim.
+        """
+        cid = _parse_uuid(card_id, "card id")
+        self._require(write=True)
+        self._require_grant(lifecycle_gate.MAINTAIN_GRANT)
+        self._require_writes_enabled()
+
+        async with async_session() as db:
+            card = (await db.execute(select(Card).where(Card.id == cid))).scalar_one_or_none()
+            if card is None:
+                raise ExtensionDataError(f"Card {card_id} not found")
+            if not plan(card):
+                return _to_ext_card(card)
+
+        async def op(db: AsyncSession) -> ExtCard:
+            card = (await db.execute(select(Card).where(Card.id == cid))).scalar_one_or_none()
+            if card is None:
+                raise ExtensionDataError(f"Card {card_id} not found")
+            updates = plan(card)
+            if updates:
+                await card_write_service.update_card(
+                    db,
+                    self._actor(),
+                    card,
+                    updates,
+                    dry_run=dry_run,
+                    lifecycle_maintainer=self._key,
+                )
+                await db.flush()
+                await db.refresh(card)
+            return _to_ext_card(card)
+
+        # Both grants were checked above; ``_write`` re-checks the write grant.
+        return await self._write(op, dry_run=dry_run)
+
+    async def maintain_lifecycle(
+        self,
+        card_id: str,
+        values: dict[str, str | None],
+        *,
+        dry_run: bool = False,
+    ) -> ExtCard:
+        """Set and claim lifecycle phases of a card (SDK 1.22).
+
+        Needs ``core.cards.maintain_lifecycle`` and ``core.cards.write``.
+        ``values`` maps phases to a date or ``None`` (remove); those phases
+        become the claim ``{"ext": key, "phases": [...]}`` (chronological
+        order) and are written with ``lifecycle_gate.merge_maintained`` — the
+        other phases stay, a hand-typed one breaking the order is clamped.
+        Refused when another extension's claim on the card is in force."""
+        checked = normalise_maintained_values(values)
+        return await self._lifecycle_claim_write(
+            card_id, lambda card: maintain_updates(card, self._key, checked), dry_run=dry_run
+        )
+
+    async def release_lifecycle(self, card_id: str, *, dry_run: bool = False) -> ExtCard:
+        """Drop this extension's own lifecycle claim on a card (SDK 1.22). The
+        dates stay; a card without a claim of its own is left untouched."""
+        return await self._lifecycle_claim_write(
+            card_id, lambda card: release_updates(card, self._key), dry_run=dry_run
+        )
 
     # -- tags + stakeholders (SDK 1.9) --------------------------------------
 

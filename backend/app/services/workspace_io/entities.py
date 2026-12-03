@@ -39,6 +39,7 @@ from __future__ import annotations
 import copy
 import json
 import uuid as uuid_mod
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Any, cast
@@ -112,11 +113,18 @@ class EntitySection:
     # ``created_at`` is its date. Read back as a datetime; an empty cell
     # leaves the column to its server default.
     carry_timestamps: tuple[str, ...] = ()
-    # Whether an empty cell in a NOT NULL text column is the empty string
-    # rather than ``None``. The workbook reads ``""`` back as an empty cell,
-    # and a deleted comment or a rejection without a reason is stored with
-    # ``body == ""``: without this the row would reach the flush as NULL.
-    keep_empty_text: bool = False
+    # A row matched on the natural key records its source PK → target PK pair for
+    # the sections below it (``parent_columns``). With ``keep_natural_match`` it is then
+    # skipped like any row already there (two instances that each created the same
+    # custom language); without, it replaces the match's other value columns.
+    keep_natural_match: bool = False
+    # ``(column, parent sheet)``: an FK to a section above whose rows may have
+    # been matched by natural key; the column is rewritten through that map,
+    # and a row whose parent was refused is refused too.
+    parent_columns: tuple[tuple[str, str], ...] = ()
+    # Refuses a row (``reason``) that must not land, whatever the bundle says
+    # (a custom language under a built-in code). Runs on the import kwargs.
+    refuse: Callable[[dict[str, Any]], str | None] | None = None
 
     def value_columns(self) -> list[str]:
         managed = (
@@ -131,9 +139,15 @@ class EntitySection:
 
     def empty_text_columns(self) -> frozenset[str]:
         """The value columns whose empty cell reads back as ``""``: the NOT
-        NULL string columns, when the section keeps empty text."""
-        if not self.keep_empty_text:
-            return frozenset()
+        NULL string columns, in every section.
+
+        The workbook reads ``""`` back as an empty cell, and a NOT NULL text
+        column can legitimately hold ``""`` (a cost line or a to-do without a
+        description, a deleted comment, a rejection without a reason). Read
+        as ``None``, one such row reached the flush as NULL and failed the
+        whole import (#1435). A column the sheet does not carry at all is a
+        different thing, a bundle older than the column, and is left to the
+        column's default (:func:`apply_entity_section`)."""
         values = set(self.value_columns())
         return frozenset(
             col.name
@@ -490,6 +504,27 @@ def heal_row(
     return True
 
 
+def _natural(section: EntitySection, row: dict[str, Any]) -> tuple[Any, ...]:
+    """The row's natural-key values (``()`` for a section without one, which
+    has no natural index to look it up in)."""
+    return tuple(row.get(column) for column in section.natural_key)
+
+
+def _rewrite_parents(
+    section: EntitySection, kwargs: dict[str, Any], matched: dict[str, dict[Any, Any]]
+) -> str | None:
+    """Point each ``parent_columns`` FK at the target row its parent was
+    matched to; the reason to refuse the row when its parent was refused."""
+    for col, parent in section.parent_columns:
+        parents = matched.get(parent) or {}
+        value = kwargs.get(col)
+        if value in parents:
+            if parents[value] is None:
+                return f"its {parent} row was refused"
+            kwargs[col] = parents[value]
+    return None
+
+
 async def apply_entity_section(
     db: AsyncSession,
     section: EntitySection,
@@ -498,11 +533,16 @@ async def apply_entity_section(
     resolver: CardResolver,
     email_to_id: dict[str, Any],
     remap: RemapContext | None = None,
+    matched: dict[str, dict[Any, Any]] | None = None,
     *,
     actor: Any = None,
     stakeholder_scoring_card_ids: set[uuid_mod.UUID] | None = None,
 ) -> None:
     """Create rows for a section, preserving PKs and resolving card/user FKs.
+
+    ``matched`` is shared across the sections of one run: ``{sheet: {source
+    PK: target PK, or None when the row was refused}}`` (see
+    ``EntitySection.natural_key`` / ``parent_columns``).
 
     A dry run needs nothing of its own here: ``_run`` wraps the whole preview
     in one savepoint and rolls it back.
@@ -538,6 +578,7 @@ async def apply_entity_section(
             await require_card_readable(db, actor, card_id, mode="module", type_key="Organization")
             require_organization_admin(actor, "Organization")
 
+    matched = matched if matched is not None else {}
     rows = bundle.rows(section.sheet)
     if not rows:
         return
@@ -570,6 +611,7 @@ async def apply_entity_section(
         )
 
     existing_by_pk: dict[tuple, Any] = {}
+    existing_by_natural: dict[tuple, Any] = {}
     existing_objs: list[Any] = list((await db.execute(sa.select(model))).scalars().all())
     private_diagrams: set[Any] = set()
     if section.sheet == "DiagramFavorites":
@@ -582,9 +624,14 @@ async def apply_entity_section(
         )
     for obj in existing_objs:
         existing_by_pk[tuple(getattr(obj, c) for c in pk_cols)] = obj
+        if section.natural_key:
+            existing_by_natural[tuple(getattr(obj, c) for c in section.natural_key)] = obj
+    own_matches = matched.setdefault(section.sheet, {})
 
-    nk = section.natural_key
-    existing_by_nk = {tuple(getattr(o, c) for c in nk): o for o in existing_objs} if nk else {}
+    # An empty-text column no row carries is absent from the sheet (a bundle
+    # older than the column): it takes its default rather than ``""``.
+    carried = set().union(*(r.keys() for r in rows))
+    absent_text = empty_text - carried
 
     for row in _topo_rows(rows, section):
         # Build the full row first — a PK column can itself be a card FK (the
@@ -593,6 +640,8 @@ async def apply_entity_section(
         kwargs: dict[str, Any] = {}
         try:
             for col in value_cols:
+                if col in absent_text:
+                    continue
                 kwargs[col] = import_value(model, col, row.get(col), empty_text)
         except (ValueError, TypeError) as exc:
             if not pml_kind:
@@ -808,14 +857,28 @@ async def apply_entity_section(
             await db.flush()
             continue
 
+        refused = _rewrite_parents(section, kwargs, matched) or (
+            section.refuse(kwargs) if section.refuse is not None else None
+        )
         pk_vals = tuple(kwargs.get(c) for c in pk_cols)
+        if refused is not None:
+            sr.conflict += 1
+            sr.errors.append(f"{section.sheet}: {refused} — row skipped")
+            if len(pk_vals) == 1:
+                own_matches[pk_vals[0]] = None
+            continue
         if any(v is None for v in pk_vals):
             sr.failed += 1
             continue
         current = existing_by_pk.get(pk_vals)
-        if current is None and nk:
-            match = existing_by_nk.get(tuple(kwargs.get(c) for c in nk))
-            if match is not None:
+        if current is None and section.natural_key:
+            # Not there by id: maybe by natural key (``EntitySection.natural_key``).
+            match = existing_by_natural.get(_natural(section, kwargs))
+            if match is not None and len(pk_vals) == 1:
+                own_matches[pk_vals[0]] = getattr(match, pk_cols[0])
+            if match is not None and section.keep_natural_match:
+                current = match
+            elif match is not None:
                 if rewrite is not None and remap is not None:
                     sr.note_references(rewrite(kwargs, remap))
                 if any(
@@ -864,8 +927,8 @@ async def apply_entity_section(
         obj = model(**kwargs)
         db.add(obj)
         existing_by_pk[pk_vals] = obj
-        if nk:
-            existing_by_nk[tuple(kwargs.get(c) for c in nk)] = obj
+        if section.natural_key:
+            existing_by_natural[_natural(section, kwargs)] = obj
         sr.created += 1
         if stakeholder_scoring_card_ids is not None and section.sheet == "Stakeholders":
             stakeholder_scoring_card_ids.add(obj.card_id)

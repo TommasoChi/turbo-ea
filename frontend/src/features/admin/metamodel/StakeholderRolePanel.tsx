@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
@@ -132,6 +132,15 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
   const [roles, setRoles] = useState<StakeholderRoleDefinitionFull[]>([]);
   const [permissionsSchema, setPermissionsSchema] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
+  // The loads report through the onError the parent passed LAST, and never
+  // depend on its identity: TypeDetailDrawer passes an inline arrow, a new
+  // function on each of its renders, and a load keyed on it re-ran (spinner
+  // in place of the form, both lists fetched again) on every parent render —
+  // the drawer showing a failed save's error included.
+  const onErrorRef = useRef(onError);
+  useLayoutEffect(() => {
+    onErrorRef.current = onError;
+  });
   const [showArchived, setShowArchived] = useState(false);
   const [requiredSaving, setRequiredSaving] = useState<string | null>(null);
   const requiredSavingRef = useRef(false);
@@ -191,9 +200,9 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
       );
       setRoles(data);
     } catch (e: unknown) {
-      onError(e instanceof Error ? e.message : t("metamodel.stakeholderPanel.failedToFetchRoles"));
+      onErrorRef.current(e instanceof Error ? e.message : t("metamodel.stakeholderPanel.failedToFetchRoles"));
     }
-  }, [typeKey, onError]);
+  }, [typeKey]);
 
   const fetchUsage = useCallback(
     (roleKey: string) =>
@@ -210,9 +219,9 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
       const data = await api.get<Record<string, string>>("/stakeholder-roles/permissions-schema");
       setPermissionsSchema(data);
     } catch (e: unknown) {
-      onError(e instanceof Error ? e.message : t("metamodel.stakeholderPanel.failedToFetchSchema"));
+      onErrorRef.current(e instanceof Error ? e.message : t("metamodel.stakeholderPanel.failedToFetchSchema"));
     }
-  }, [onError]);
+  }, []);
 
   useEffect(() => {
     setLoading(true);
@@ -243,6 +252,33 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
     } finally {
       requiredSavingRef.current = false;
       setRequiredSaving(null);
+    }
+  };
+
+  /* --- Reorder (#1439) ---
+   * A role swaps places with its visible neighbour; the PUT takes every key of
+   * the type, archived roles included, so hidden ones keep their place. */
+  const [moving, setMoving] = useState(false);
+  const moveRole = async (roleKey: string, delta: -1 | 1) => {
+    if (!canEditRoles) return;
+    const index = displayRoles.findIndex((r) => r.key === roleKey);
+    const neighbour = displayRoles[index + delta];
+    if (index < 0 || !neighbour) return;
+    const keys = roles.map((r) => r.key);
+    const a = keys.indexOf(roleKey);
+    const b = keys.indexOf(neighbour.key);
+    [keys[a], keys[b]] = [keys[b], keys[a]];
+    setMoving(true);
+    try {
+      const list = await api.put<StakeholderRoleDefinitionFull[]>(
+        `/metamodel/types/${typeKey}/stakeholder-roles/order`,
+        { keys },
+      );
+      setRoles(list);
+    } catch (e: unknown) {
+      onError(e instanceof Error ? e.message : t("metamodel.stakeholderPanel.failedToReorder"));
+    } finally {
+      setMoving(false);
     }
   };
 
@@ -580,13 +616,18 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
       </Box>
 
       {/* Role list */}
+      {displayRoles.length > 1 && (
+        <Typography variant="caption" color="text.secondary" component="p" sx={{ mb: 1 }}>
+          {t("metamodel.stakeholderPanel.orderHelp")}
+        </Typography>
+      )}
       {displayRoles.length === 0 && (
         <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
           {showArchived ? t("metamodel.stakeholderPanel.noRoles") : t("metamodel.stakeholderPanel.noActiveRoles")}
         </Typography>
       )}
 
-      {displayRoles.map((role) => {
+      {displayRoles.map((role, roleIndex) => {
         const isEditing = canEditRoles && editRoleKey === role.key;
         const isExpanded = expandedRole === role.key;
 
@@ -645,6 +686,30 @@ const StakeholderRolePanel = forwardRef<StakeholderRolePanelHandle, StakeholderR
                     sx={{ height: 20, fontSize: 11 }}
                   />
                 )}
+                <Tooltip title={t("metamodel.stakeholderPanel.moveUp")}>
+                  <span>
+                    <IconButton
+                      size="small"
+                      aria-label={`${t("metamodel.stakeholderPanel.moveUp")}: ${role.label}`}
+                      disabled={!canEditRoles || moving || roleIndex === 0}
+                      onClick={() => moveRole(role.key, -1)}
+                    >
+                      <MaterialSymbol icon="arrow_upward" size={18} />
+                    </IconButton>
+                  </span>
+                </Tooltip>
+                <Tooltip title={t("metamodel.stakeholderPanel.moveDown")}>
+                  <span>
+                    <IconButton
+                      size="small"
+                      aria-label={`${t("metamodel.stakeholderPanel.moveDown")}: ${role.label}`}
+                      disabled={!canEditRoles || moving || roleIndex === displayRoles.length - 1}
+                      onClick={() => moveRole(role.key, 1)}
+                    >
+                      <MaterialSymbol icon="arrow_downward" size={18} />
+                    </IconButton>
+                  </span>
+                </Tooltip>
                 <IconButton
                   size="small"
                   onClick={() => setExpandedRole(isExpanded ? null : role.key)}

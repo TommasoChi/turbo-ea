@@ -84,7 +84,12 @@ ID_FREE_COLUMNS: dict[tuple[str, str], str] = {
     ("SavedReports", "thumbnail"): PICTURE,
     ("Bookmarks", "columns"): KEYS,
     ("Bookmarks", "column_state"): KEYS,
-    ("Bookmarks", "column_filter_model"): "grid filter values: names and option keys",
+    ("Bookmarks", "column_filter_model"): (
+        "grid filter values: from 2.227.0 the text the grid's cells show (names "
+        "and labels, in the saving user's language); views saved earlier may "
+        "hold option keys and user ids, read as labels when the view is applied "
+        "and not remapped on transfer"
+    ),
     ("Bookmarks", "sort"): KEYS,
     ("WebPortals", "description"): PROSE,
     ("WebPortals", "display_fields"): KEYS,
@@ -96,6 +101,13 @@ ID_FREE_COLUMNS: dict[tuple[str, str], str] = {
     ("Surveys", "fields"): KEYS,
     ("CardCostHistory", "field_key"): "a cost field key of the card type, never an id",
     ("CardLicenses", "items"): "license counts keyed by metric and license type key, no ids",
+    ("CustomLocaleStrings", "strings"): (
+        "translations keyed by i18n key or metamodel label key (type / field / dashboard keys, "
+        "no ids)"
+    ),
+    ("CustomLocaleStrings", "meta"): (
+        "source-text hashes and origins keyed by i18n key or metamodel label key (no ids)"
+    ),
 }
 
 

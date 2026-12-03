@@ -322,9 +322,12 @@ async def plan_import(
     return plan
 
 
-async def apply_import(db: AsyncSession, user_id: uuid.UUID, plan: ImportPlan) -> int:
+async def apply_import(
+    db: AsyncSession, user_id: uuid.UUID, plan: ImportPlan, deferred_messages: list[dict]
+) -> int:
     """Write the plan: ``merge_cell`` per cell, one event per card-year. Returns the cell count.
-    Flushes only; a ``LicenseError`` (the catalogue changed since the plan) propagates."""
+    The events go to ``deferred_messages``: fan them out only after the commit. Flushes only; a
+    ``LicenseError`` (the catalogue changed since the plan) propagates."""
     sm = await get_fiscal_year_start(db)
     catalogue = await load_catalogue(db)
     ids = {card_id for card_id, _ in plan.cells}
@@ -350,5 +353,14 @@ async def apply_import(db: AsyncSession, user_id: uuid.UUID, plan: ImportPlan) -
                 start_month=sm,
             )
             written += 1
-        await publish_change(db, card, user_id, year, old, start_month=sm, catalogue=catalogue)
+        await publish_change(
+            db,
+            card,
+            user_id,
+            year,
+            old,
+            start_month=sm,
+            catalogue=catalogue,
+            deferred_messages=deferred_messages,
+        )
     return written

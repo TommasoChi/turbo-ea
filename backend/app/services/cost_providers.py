@@ -16,6 +16,7 @@ from app.models.card import Card
 from app.models.relation import Relation
 from app.services.card_costs import UNSET, CostError, _Unset, parse_provider_id
 from app.services.card_read_scope import CardReadScope
+from app.services.lifecycle import lifecycle_in_effect_sql
 from app.services.portal_card_filters import descendant_ids
 
 PROVIDER_RELATIONS = {"Application": "relProviderToApp", "ITComponent": "relProviderToITC"}
@@ -50,6 +51,7 @@ async def candidate_providers(
         .join(end, end.id == Relation.target_id)
         .where(
             Relation.type == PROVIDER_RELATIONS[card_type],
+            lifecycle_in_effect_sql(Relation),
             Relation.target_id.in_(targets),
             Card.type == "Provider",
             Card.status == "ACTIVE",

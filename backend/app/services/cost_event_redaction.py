@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,7 +27,7 @@ from app.services.permission_service import PermissionService
 async def all_cost_keys(db: AsyncSession) -> frozenset[str]:
     """``costTotalAnnual``, every cost-typed field key of any card type, and the keys migration
     175 moved out of the schema (legacy + catalogue): old ``card.updated`` diffs still name them."""
-    schemas = (await db.execute(select(CardType.fields_schema))).scalars().all()
+    schemas: list[Any] = list((await db.execute(select(CardType.fields_schema))).scalars())
     catalogue = (await db.execute(select(CostItemType.key))).scalars().all()
     legacy = {k for k, _ in LEGACY_ITEMS}
     return frozenset({DERIVED_KEY, *legacy, *catalogue}).union(

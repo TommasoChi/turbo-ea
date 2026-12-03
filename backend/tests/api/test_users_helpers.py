@@ -43,7 +43,7 @@ def _user(**over):
 
 
 def test_user_response_carries_every_admin_field_exactly():
-    assert _user_response(_user()) == {
+    assert _user_response(_user(), role_managed=False) == {
         "id": "11111111-1111-1111-1111-111111111111",
         "email": "a@x.com",
         "display_name": "Ada",
@@ -58,7 +58,12 @@ def test_user_response_carries_every_admin_field_exactly():
         "last_login": WHEN.isoformat(),
         "locked_until": WHEN.isoformat(),
         "failed_login_attempts": 3,
+        "role_managed_externally": False,
     }
+
+
+def test_user_response_reports_a_role_the_identity_provider_manages():
+    assert _user_response(_user(), role_managed=True)["role_managed_externally"] is True
 
 
 def test_user_response_defaults_for_a_bare_account():
@@ -74,7 +79,8 @@ def test_user_response_defaults_for_a_bare_account():
             locked_until=None,
             failed_login_attempts=None,
             is_active=False,
-        )
+        ),
+        role_managed=False,
     )
     assert out["locale"] == "en"
     assert out["auth_provider"] == "local"
@@ -89,13 +95,13 @@ def test_user_response_defaults_for_a_bare_account():
 
 
 def test_user_response_never_leaks_the_secret_values():
-    out = _user_response(_user())
+    out = _user_response(_user(), role_managed=False)
     assert "h" not in out.values() and "t" not in out.values()
     assert "password_hash" not in out and "password_setup_token" not in out
 
 
 def test_empty_string_secrets_read_as_absent():
-    out = _user_response(_user(password_hash="", password_setup_token=""))
+    out = _user_response(_user(password_hash="", password_setup_token=""), role_managed=False)
     assert out["has_password"] is False and out["pending_setup"] is False
 
 

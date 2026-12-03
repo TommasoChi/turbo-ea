@@ -39,12 +39,14 @@ import { arrayFacetBinding } from "@/components/grid/facetColumnSync";
 import type { GroupAxis, GroupedRow } from "@/components/grid/rowGrouping";
 import { useCellContextMenu } from "@/components/grid/useCellContextMenu";
 import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
+import { displayColumns } from "@/components/grid/displayColumns";
 import { useColumnOrder } from "@/components/grid/useColumnOrder";
 import { useFacetColumnSync } from "@/components/grid/useFacetColumnSync";
 import { GroupByMenuButton, useRowGrouping } from "@/components/grid/useRowGrouping";
 import { useIsRtl } from "@/hooks/useIsRtl";
 import { useThemeMode } from "@/hooks/useThemeMode";
 import { gridThemeDark, gridThemeLight } from "@/lib/agGridSetup";
+import { escapeHtml } from "@/lib/escapeHtml";
 import type { PpmRisk } from "@/types";
 import PpmRiskFilterSidebar from "./PpmRiskFilterSidebar";
 import { RiskScoreChip, RiskStatusChip } from "./ppmRiskChips";
@@ -137,7 +139,7 @@ export default function PpmRiskGrid({
   onDelete,
   onImport,
 }: Props) {
-  const { t } = useTranslation("ppm");
+  const { t, i18n } = useTranslation("ppm");
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("md"));
   const { mode } = useThemeMode();
@@ -218,6 +220,10 @@ export default function PpmRiskGrid({
   );
 
   // ── Cell menu, mirrored into the sidebar's status and owner facets ───
+  // Status is facet-only (`columnFilter: false`): its cell shows the
+  // *translated* label, so an equals filter on that text would be stranded by
+  // a locale switch, while the facet keys on the raw status and filters the
+  // rows on its own. The owner mirrors into both: a name is not translated.
   const facetBindings = useMemo(
     () => ({
       status: arrayFacetBinding<Row>({
@@ -226,6 +232,7 @@ export default function PpmRiskGrid({
         toFacetValue: (ctx) => ctx.data?.status ?? null,
         get: () => filtersRef.current.statuses,
         set: (v) => setFilters((p) => ({ ...p, statuses: v })),
+        columnFilter: false,
       }),
       owner_name: arrayFacetBinding<Row>({
         // Stryker disable next-line OptionalChaining: the cell menu opens only on a row with data (useCellContextMenu returns early otherwise), so ctx.data is always set
@@ -398,12 +405,13 @@ export default function PpmRiskGrid({
     () =>
       columnOrder.applyOrder(
         columnFreeze.applyFrozen(
-          columnDefs
-            .filter((c) => !readOnly || colIdOf(c) !== "actions")
-            .map((c) => ({ ...c, hide: !visibleColumns.has(colIdOf(c)) })),
+          displayColumns(
+            columnDefs.filter((c) => !readOnly || colIdOf(c) !== "actions"),
+            { locale: i18n.language },
+          ).map((c) => ({ ...c, hide: !visibleColumns.has(colIdOf(c)) })),
         ),
       ),
-    [columnDefs, readOnly, visibleColumns, columnFreeze, columnOrder],
+    [columnDefs, readOnly, visibleColumns, columnFreeze, columnOrder, i18n.language],
   );
 
   // The Columns tab's order list: the columns on screen, from the grid's own defs.
@@ -609,7 +617,7 @@ export default function PpmRiskGrid({
             onDragStopped={handleDragStopped}
             onFilterChanged={grouping.handleFilterChanged}
             onModelUpdated={grouping.handleModelUpdated}
-            overlayNoRowsTemplate={`<span>${t("noRisks")}</span>`}
+            overlayNoRowsTemplate={`<span>${escapeHtml(t("noRisks"))}</span>`}
             {...cellMenu.gridProps}
           />
           {grouping.stickyHeader}

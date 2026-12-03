@@ -109,6 +109,9 @@ Sous les graphiques et les radars, une liste présente les initiatives du rappor
 
 **Tableau** liste les initiatives du rapport, une par ligne, avec **Nom**, **ID** et chaque champ du type de fiche Initiative, dans l'ordre de la page de la fiche. Les champs de coût n'apparaissent que si vous êtes autorisé à voir les coûts. Le tableau défile latéralement. La vue est enregistrée avec le rapport, et **Réinitialiser** revient aux Graphiques.
 
+!!! tip
+    Le plan d'un projet (lots de travaux, jalons, tâches et dépendances), les rapports de statut, les risques et les commentaires de tâches peuvent aussi être lus et tenus à jour depuis un assistant IA via le [serveur MCP](../admin/mcp.md#available-capabilities), avec les mêmes permissions `ppm.view` / `ppm.manage`. Chaque modification est d'abord prévisualisée ; les lots de travaux, tâches, rapports et risques ne se suppriment qu'ici.
+
 ## Tableau de Bord du Portefeuille
 
 ![Tableau de bord du portefeuille PML](../assets/img/fr/40_ppm_portefeuille.png)
@@ -123,7 +126,7 @@ L'onglet **Portefeuille** (`/ppm?tab=portfolio`) est le tableau de bord principa
 
 Utilisez la barre d'outils pour :
 
-- **Regrouper par** tout type de fiche lié (p. ex., Organisation, Plateforme)
+- **Regrouper par** tout type de fiche lié (p. ex., Organisation, Plateforme). Une initiative liée à plusieurs fiches de ce type — par exemple deux Applications — est listée dans chacun de leurs groupes et compte dans les totaux de chaque groupe ; la barre KPI ne la compte toujours qu'une seule fois
 - **Regrouper par** un sous-type d'initiative (p. ex., Programme), proposé dans une seconde section du même menu, pour voir chaque programme avec toutes les initiatives situées en dessous (voir ci-dessous)
 - **Filtrer par sous-type** (Idée, Programme, Projet, Épique)
 - **Rechercher** par nom d'initiative
@@ -138,9 +141,9 @@ Sous la barre d'outils se trouve une section **Filtres**, repliée la première 
 
 - **Fiches liées** — conserve les initiatives liées aux fiches que vous choisissez, par exemple une Organisation ou une Application. **Inclure les sous-fiches** conserve aussi les initiatives liées aux fiches situées sous une fiche choisie dans sa hiérarchie
 - **Étiquettes** — conserve les initiatives portant les étiquettes que vous choisissez
-- **Champs** — conserve les initiatives dont les propres champs (les attributs du type Initiative) correspondent aux valeurs que vous choisissez
+- **Champs** — conserve les initiatives dont les propres champs (les attributs du type Initiative) correspondent aux valeurs que vous choisissez Les champs d'une section qu'un administrateur a marquée **Masqué des filtres** ne sont pas affichés, mais la pastille **Ajouter un filtre** au bout de la ligne les liste, avec une recherche par nom de champ ou de section ; un champ ajouté a un bouton **×** qui le retire avec ses valeurs. **Ajouter un filtre** propose aussi les champs texte, nombre et date — un code qui contient un texte, un budget entre deux montants, une plage de dates — et les champs de coût aux personnes autorisées à voir les coûts (voir [Ajouter des champs à filtrer](reports.md#add-filter))
 
-Les filtres actifs sont conservés dans l'URL et mémorisés avec le reste du portefeuille : un lien que vous partagez ouvre donc le même portefeuille, et ils sont listés dans la ligne de paramètres d'une impression ou d'un export. **Tout effacer** vide la section Filtres et laisse le reste de la barre d'outils tel quel.
+Les filtres actifs sont conservés dans l'URL et mémorisés avec le reste du portefeuille : un lien que vous partagez ouvre donc le même portefeuille, et ils sont listés dans la ligne de paramètres d'une impression ou d'un export. Les champs que vous avez ajoutés voyagent dans le lien et sont eux aussi mémorisés. **Tout effacer** vide les valeurs de la section Filtres, conserve les champs ajoutés et laisse le reste de la barre d'outils tel quel ; **Réinitialiser les paramètres par défaut** retire aussi les champs ajoutés.
 
 #### Afficher la hiérarchie des initiatives
 
@@ -366,7 +369,14 @@ Le gestionnaire de tâches prend en charge les vues **tableau Kanban** et **list
 - **Terminé** — Tâches terminées
 - **Bloqué** — Tâches qui ne peuvent pas progresser
 
-Les tâches peuvent être filtrées et regroupées par élément de Structure de Découpage du Travail (WBS). En mode regroupé, chaque lot de travaux apparaît comme un groupe — y compris un lot qui ne contient encore aucune tâche, qui affiche une indication et un bouton **Ajouter une tâche** ouvrant la boîte de dialogue de tâche avec ce lot présélectionné. Les jalons n'apparaissent qu'une fois qu'ils contiennent une tâche. Glissez-déposez les tâches entre les colonnes pour mettre à jour le statut.
+Les tâches peuvent être filtrées et regroupées par élément de Structure de Découpage du Travail (WBS). En mode regroupé, chaque lot de travaux apparaît comme un groupe — y compris un lot qui ne contient encore aucune tâche, qui affiche une indication et un bouton **Ajouter une tâche** ouvrant la boîte de dialogue de tâche avec ce lot présélectionné. Les jalons n'apparaissent qu'une fois qu'ils contiennent une tâche. Glissez-déposez les tâches entre les colonnes pour mettre à jour le statut. Chaque tâche prend en charge :
+
+- Une description, dont le champ dans la boîte de dialogue de la tâche s'agrandit au fil de la saisie — jusqu'à 16 lignes, puis il défile
+- Niveaux de priorité (Critique, Haute, Moyenne, Faible)
+- Responsable (avec notification lors de l'assignation)
+- Dates de début et d'échéance
+- Tags pour la catégorisation
+- Commentaires pour la discussion
 
 Les filtres d'affichage (mode de vue, filtre WBS, bascule de regroupement) sont conservés dans l'URL entre les actualisations de page.
 

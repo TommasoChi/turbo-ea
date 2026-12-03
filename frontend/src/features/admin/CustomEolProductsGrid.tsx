@@ -32,6 +32,7 @@ import { hasPermission } from "@/components/RequirePermission";
 import { colIdOf, isOrderableColumn } from "@/components/grid/columnOrder";
 import type { ColumnOrderItem } from "@/components/grid/ColumnOrderSection";
 import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
+import { displayColumns } from "@/components/grid/displayColumns";
 import { useColumnOrder } from "@/components/grid/useColumnOrder";
 import { useAuthContext } from "@/hooks/AuthContext";
 import { useDateFormat } from "@/hooks/useDateFormat";
@@ -39,6 +40,7 @@ import { useIsRtl } from "@/hooks/useIsRtl";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useThemeMode } from "@/hooks/useThemeMode";
 import { gridThemeDark, gridThemeLight } from "@/lib/agGridSetup";
+import { escapeHtml } from "@/lib/escapeHtml";
 import { EOL_STATUSES, EOL_STATUS_COLORS, EOL_STATUS_LABEL_KEYS } from "@/lib/eol";
 import { isValidEolLink } from "@/lib/eolCustom";
 import type { EolCustomProduct } from "@/types";
@@ -51,6 +53,7 @@ import CustomEolProductPanel from "./CustomEolProductPanel";
 import SwitchToUpstreamDialog, { type SwitchResult } from "./SwitchToUpstreamDialog";
 import {
   buildRows,
+  compareEolStatuses,
   filterRows,
   loadPrefs,
   savePrefs,
@@ -87,7 +90,7 @@ const SX = {
 // Stryker restore all
 
 export default function CustomEolProductsGrid() {
-  const { t } = useTranslation(["admin", "cards", "reports", "common"]);
+  const { t, i18n } = useTranslation(["admin", "cards", "reports", "common"]);
   const { user } = useAuthContext();
   const canManage = hasPermission(user?.permissions, "eol.manage");
   const { mode } = useThemeMode();
@@ -293,6 +296,8 @@ export default function CustomEolProductsGrid() {
         width: 150,
         valueFormatter: (p) => statusLabel(p.value as string),
         filterValueGetter: (p) => (p.data ? statusLabel(p.data.status) : ""),
+        // A status is a severity: sort by how bad it is, not by its name.
+        comparator: compareEolStatuses,
         tooltipValueGetter: (p) => {
           const counts = p.data?.statusCounts ?? {};
           const parts = EOL_STATUSES.filter((s) => counts[s]).map((s) =>
@@ -351,10 +356,13 @@ export default function CustomEolProductsGrid() {
     () =>
       columnOrder.applyOrder(
         columnFreeze.applyFrozen(
-          columnDefs.map((c) => ({ ...c, hide: !visibleColumns.has(colIdOf(c)) })),
+          displayColumns(columnDefs, { locale: i18n.language }).map((c) => ({
+            ...c,
+            hide: !visibleColumns.has(colIdOf(c)),
+          })),
         ),
       ),
-    [columnDefs, visibleColumns, columnFreeze, columnOrder],
+    [columnDefs, visibleColumns, columnFreeze, columnOrder, i18n.language],
   );
 
   const columnOrderItems = useMemo<ColumnOrderItem[]>(() => {
@@ -448,7 +456,7 @@ export default function CustomEolProductsGrid() {
             onRowClicked={handleRowClicked}
             onCellKeyDown={handleCellKeyDown}
             onDragStopped={handleDragStopped}
-            overlayNoRowsTemplate={`<span>${t(canManage ? "eol.custom.empty" : "eol.custom.emptyReadOnly")}</span>`}
+            overlayNoRowsTemplate={`<span>${escapeHtml(t(canManage ? "eol.custom.empty" : "eol.custom.emptyReadOnly"))}</span>`}
           />
         </Box>
       </Box>

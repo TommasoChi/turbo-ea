@@ -1,4 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { api } from "@/api/client";
 import { MemoryRouter } from "react-router";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -76,6 +78,9 @@ const typeOf = (key: string, sectionConfig: Record<string, unknown> = {}) => ({
       fields: [
         { key: "fieldA", label: "Indicator A", type: "text" },
         { key: "costTotalAnnual", label: "Total Annual Cost", type: "cost" },
+        { key: "costBudget", label: "Budget", type: "cost" },
+        { key: "plannedRun", label: "Planned run", type: "cost" },
+        { key: "lockedCost", label: "Locked cost", type: "cost", readonly: true },
       ],
     },
   ],
@@ -101,7 +106,12 @@ const perms = { can_view: true, can_edit: true, can_view_costs: true } as unknow
   typeof CardDetailContent
 >[0]["perms"];
 
-function renderFor(type: string, sectionConfig: Record<string, unknown> = {}) {
+function renderFor(
+  type: string,
+  sectionConfig: Record<string, unknown> = {},
+  p = perms,
+  autoFieldKeys: string[] = [],
+) {
   const def = typeOf(type, sectionConfig);
   vi.mocked(useMetamodel).mockReturnValue({
     types: [def],
@@ -115,7 +125,8 @@ function renderFor(type: string, sectionConfig: Record<string, unknown> = {}) {
     <MemoryRouter>
       <CardDetailContent
         card={cardOf(type)}
-        perms={perms}
+        perms={p}
+        autoFieldKeys={autoFieldKeys}
         onCardUpdate={() => {}}
         showLdvSection={false}
       />
@@ -147,5 +158,51 @@ describe("CardDetailContent costs section", () => {
     renderFor("Application", { costs: { hidden: true } });
     expect(await screen.findByText("Indicator A")).toBeInTheDocument();
     expect(screen.queryByTestId("costs-section")).not.toBeInTheDocument();
+  });
+
+  describe("history by fiscal year", () => {
+    const open = async () => {
+      const user = userEvent.setup();
+      await user.click(await screen.findByRole("button", { name: /history by fiscal year/i }));
+    };
+    const withCosts = { ...perms, can_edit_costs: true } as typeof perms;
+
+    it("lists the hand-typed cost fields only, not auto or read-only ones", async () => {
+      vi.mocked(api.get).mockResolvedValue({ rows: [] } as never);
+      renderFor("Initiative", {}, withCosts, ["costBudget"]);
+      await open();
+      const region = screen.getAllByRole("region").at(-1) as HTMLElement;
+      expect(within(region).getByText("Total Annual Cost")).toBeInTheDocument();
+      expect(within(region).getByText("Planned run")).toBeInTheDocument();
+      expect(within(region).queryByText("Budget")).not.toBeInTheDocument();
+      expect(within(region).queryByText("Locked cost")).not.toBeInTheDocument();
+    });
+
+    it("excludes a calculated field", async () => {
+      vi.mocked(api.get).mockResolvedValue({ rows: [] } as never);
+      renderFor("Provider", {}, withCosts, ["plannedRun", "costBudget", "costTotalAnnual"]);
+      expect(screen.queryByRole("button", { name: /history by fiscal year/i })).not.toBeInTheDocument();
+      await screen.findByText("Indicator A");
+    });
+
+    it("is hidden without cost visibility", async () => {
+      renderFor("Initiative", {}, { ...perms, can_view_costs: false } as typeof perms);
+      await screen.findByText("Indicator A");
+      expect(screen.queryByRole("button", { name: /history by fiscal year/i })).not.toBeInTheDocument();
+    });
+
+    it("is not offered for Application / IT Component (cost items)", async () => {
+      renderFor("Application", {}, withCosts);
+      await screen.findByTestId("costs-section");
+      expect(screen.queryByRole("button", { name: /history by fiscal year/i })).not.toBeInTheDocument();
+    });
+
+    it("is read-only without the cost-edit right", async () => {
+      vi.mocked(api.get).mockResolvedValue({ rows: [{ fiscal_year: 2024, field_key: "plannedRun", value: 5 }] } as never);
+      renderFor("Initiative", {}, { ...perms, can_edit_costs: false } as typeof perms, ["costBudget", "costTotalAnnual"]);
+      await open();
+      await screen.findByText("2024");
+      expect(screen.queryByRole("button", { name: /^add$/i })).not.toBeInTheDocument();
+    });
   });
 });

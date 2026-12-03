@@ -168,6 +168,19 @@ beforeEach(() => {
 afterEach(() => restoreRo());
 
 describe("LicensingSection", () => {
+  it("re-reads the licences when the page's live refresh key moves, and not on a plain re-render", async () => {
+    await mockGet(response());
+    const reads = () =>
+      vi.mocked(api.get).mock.calls.filter(([path]) => path === "/cards/c1/licenses").length;
+    const view = render(<LicensingSection cardId="c1" refreshKey={0} />);
+    await screen.findByText("FY26 - Current");
+    expect(reads()).toBe(1);
+    view.rerender(<LicensingSection cardId="c1" refreshKey={0} />);
+    expect(reads()).toBe(1);
+    view.rerender(<LicensingSection cardId="c1" refreshKey={1} />);
+    await waitFor(() => expect(reads()).toBe(2));
+  });
+
   it("renders nothing on 403 and on 404", async () => {
     for (const status of [403, 404]) {
       await mockGet(new ApiError("nope", status, null));
