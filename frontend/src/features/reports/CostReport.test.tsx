@@ -190,6 +190,7 @@ const ACME_PARAM = JSON.stringify({
     includeDescendants: false,
     filterFields: [],
     attrConditions: {},
+    stakeholderFilters: {},
   },
 });
 
