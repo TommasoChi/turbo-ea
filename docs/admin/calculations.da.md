@@ -342,7 +342,9 @@ IF(data.businessCriticality == "missionCritical", data.riskScore * 2, data.riskS
 
 ## Udfyld kun, når tom { #fill-only-when-empty }
 
-Markér **Udfyld kun, når tom**, ved siden af *Behandl tomme tal som nul*, for at gøre en beregning til en **udfyldningsregel**. En udfyldningsregel skriver sit resultat kun, mens målfeltet ingen værdi har: feltet mangler, er tom tekst eller en tom liste. Når feltet har en værdi, ændrer reglen det aldrig igen, også selvom formlen nu ville give et andet resultat. Brug den til værdier, der skal sættes én gang og derefter overlades til folk, f.eks. en standardprioritet eller en status, der udledes af en dato.
+Slå **Udfyld kun, når tom** til under *Behandl tomme tal som nul*, for at gøre en beregning til en **udfyldningsregel**. En udfyldningsregel skriver sit resultat kun, mens målfeltet ingen værdi har: feltet mangler, er tom tekst eller en tom liste. Når feltet har en værdi, ændrer reglen det aldrig igen, også selvom formlen nu ville give et andet resultat. Brug den til værdier, der skal sættes én gang og derefter overlades til folk, f.eks. en standardprioritet eller en status, der udledes af en dato.
+
+![Udfyld kun, når tom i beregningseditoren](../assets/img/da/113_admin_calculation_fill_when_empty.png)
 
 Listen viser en lille **Udfylder tomme**-chip på hver udfyldningsregel.
 

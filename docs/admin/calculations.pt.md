@@ -342,7 +342,9 @@ IF(data.businessCriticality == "missionCritical", data.riskScore * 2, data.riskS
 
 ## Preencher apenas se vazio { #fill-only-when-empty }
 
-Marque **Preencher apenas se vazio**, ao lado de *Tratar números vazios como zero*, para transformar um cálculo numa **regra de preenchimento**. Uma regra de preenchimento grava o seu resultado apenas enquanto o campo alvo não tiver valor: o campo está ausente, é texto vazio ou é uma lista vazia. Depois de o campo ter um valor, a regra nunca mais o altera, mesmo que a fórmula desse agora outro resultado. Use-a para valores que devem ser definidos uma vez e depois deixados às pessoas, como uma prioridade predefinida, ou um estado derivado de uma data.
+Ative **Preencher apenas se vazio**, abaixo de *Tratar números vazios como zero*, para transformar um cálculo numa **regra de preenchimento**. Uma regra de preenchimento grava o seu resultado apenas enquanto o campo alvo não tiver valor: o campo está ausente, é texto vazio ou é uma lista vazia. Depois de o campo ter um valor, a regra nunca mais o altera, mesmo que a fórmula desse agora outro resultado. Use-a para valores que devem ser definidos uma vez e depois deixados às pessoas, como uma prioridade predefinida, ou um estado derivado de uma data.
+
+![Preencher apenas se vazio no editor de cálculos](../assets/img/pt/113_admin_calculo_preencher_se_vazio.png)
 
 A lista mostra um pequeno chip **Preenche vazios** em cada regra de preenchimento.
 

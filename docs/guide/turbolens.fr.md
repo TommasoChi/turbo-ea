@@ -92,7 +92,7 @@ L'Architecture IA est un assistant guidé en 5 étapes qui génère des recomman
 <iframe width="560" height="315" src="https://www.youtube.com/embed/FDneDl0ULsA" title="Aperçu de l'Architecture IA" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 </div>
 
-Un indicateur de progression en haut suit votre avancement à travers les cinq étapes : Exigences, Adéquation métier, Adéquation technique, Solution et Architecture cible. Vous pouvez cliquer sur n'importe quelle étape précédemment atteinte pour naviguer en arrière et consulter les phases antérieures — toutes les données en aval sont préservées et ne sont effacées que lorsque vous re-soumettez activement une phase. Votre progression est sauvegardée automatiquement dans la session du navigateur, vous pouvez donc naviguer ailleurs et revenir sans perdre votre travail. Vous pouvez également enregistrer les évaluations dans la base de données et les reprendre ultérieurement (voir [Sauvegarder et reprendre](#sauvegarder--reprendre) ci-dessous). Cliquez sur **Nouvelle évaluation** pour démarrer une nouvelle analyse à tout moment.
+Un indicateur de progression en haut suit votre avancement à travers les cinq étapes : Exigences, Adéquation métier, Adéquation technique, Solution et Architecture cible. Vous pouvez cliquer sur n'importe quelle étape précédemment atteinte pour naviguer en arrière et consulter les phases antérieures — toutes les données en aval sont préservées et ne sont effacées que lorsque vous re-soumettez activement une phase. Votre progression est sauvegardée automatiquement dans la session du navigateur, vous pouvez donc naviguer ailleurs et revenir sans perdre votre travail. Vous pouvez également enregistrer les évaluations dans la base de données et les reprendre ultérieurement (voir [Sauvegarder et reprendre](#sauvegarder-reprendre) ci-dessous). Cliquez sur **Nouvelle évaluation** pour démarrer une nouvelle analyse à tout moment.
 
 ### Étape 1 : Exigences
 
@@ -237,3 +237,9 @@ Toutes les exécutions d'analyse sont suivies dans **TurboLens > Historique**, a
 
 ## Permissions
 
+| Permission | Description |
+|------------|-------------|
+| `turbolens.view` | Consulter les résultats d'analyse (accordée à admin, bpm_admin, member) |
+| `turbolens.manage` | Lancer des analyses (accordée à admin) |
+| `compliance.view` | Consulter les constats de conformité (accordée à admin, bpm_admin, member, viewer) |
+| `compliance.manage` | Lancer des contrôles de conformité et mettre à jour le statut des constats (accordée à admin) |

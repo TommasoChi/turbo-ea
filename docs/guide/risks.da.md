@@ -95,7 +95,7 @@ Dette overlever år med ejer-rotation rent — audit-svaret på "hvem underskrev
 
 ### Promovering fra et TurboLens compliance-fund
 
-Når du klikker på **Create risk** på et ikke-overholdt fund (se [TurboLens](turbolens.md#promote-a-finding-to-the-risk-register)), får den nye risiko også en **engangs-afhjælpningsopgave** frø-startet fra fundets remediation-tekst — så mangelanalysen omdannes til handlingsorienteret, ejet arbejde på stedet.
+Når du klikker på **Create risk** på et ikke-overholdt fund (se [TurboLens](compliance.md#promote-a-finding-to-the-risk-register)), får den nye risiko også en **engangs-afhjælpningsopgave** frø-startet fra fundets remediation-tekst — så mangelanalysen omdannes til handlingsorienteret, ejet arbejde på stedet.
 
 ### Eksport
 
@@ -132,7 +132,7 @@ Som alle andre filtre i panelet indsnævrer de hele siden — KPI-felterne, 4×4
 
 ## Risiko ↔ Fund-propagering
 
-Hvis en risiko blev [promoveret fra et TurboLens-fund](turbolens.md#promote-a-finding-to-the-risk-register), flyder tilstandsændringer **begge veje**:
+Hvis en risiko blev [promoveret fra et TurboLens-fund](compliance.md#promote-a-finding-to-the-risk-register), flyder tilstandsændringer **begge veje**:
 
 - Fundet bærer et **Open risk R-000123**-tilbagelink fra det øjeblik, det promoveres (handlingen er idempotent — at klikke igen navigerer til den eksisterende risiko i stedet for at oprette en dublet).
 - Når risikoen når `mitigated` / `monitoring` / `closed` / `accepted` (eller slettes), overgår tilbagepropagerings­motoren automatisk hvert linket compliance-fund, så det matcher (`mitigated` / `verified` / `accepted` / `in_review`). Den accept-begrundelse, du fanger på risikoen, spejles ind i fundets gennemgangs-note, så audit-sporet forbliver konsistent.

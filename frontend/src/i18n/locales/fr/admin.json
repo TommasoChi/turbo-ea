@@ -3428,7 +3428,7 @@
   "securityLog.fields.rtl": "De droite à gauche",
   "securityLog.fields.users_reset": "Utilisateurs repassés en anglais",
   "securityLog.fields.namespaces": "Sections",
-  "securityLog.fields.origin": "Source",
+  "securityLog.fields.origin": "Origine",
   "securityLog.fields.cleared": "Effacées",
   "metamodel.principles.reference": "Référence",
   "metamodel.principles.import.title": "Importer des principes d'architecture d'entreprise",

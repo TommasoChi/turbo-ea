@@ -148,6 +148,19 @@ Définissez des rôles personnalisés pour ce type (par ex. « Responsable Appli
 
 Activez **Obligatoire** sur la ligne du rôle pour demander un titulaire à la création. La mise à niveau active les valeurs par défaut pour Initiative, Application, IT Component, Provider, Organization et Business Process. Les affectations existantes sont conservées et les indicateurs restent modifiables.
 
+##### Rôles obligatoires
+
+Un rôle obligatoire est vérifié à quatre endroits :
+
+- **Création de fiche.** La boîte de dialogue de création affiche un champ de personne pour chaque rôle obligatoire non archivé. « Créer » reste désactivé tant que chacun n’a pas une personne éligible : un compte actif qui n’a pas expiré.
+- **Dernier titulaire.** Une fiche doit conserver un titulaire éligible pour chaque rôle obligatoire. Le retrait ou le remplacement du dernier titulaire est refusé, sauf si la même opération désigne un remplaçant. Les rôles de poste de Organization sont exemptés, de sorte qu’un poste peut rester vacant.
+- **Qualité des données.** Le facteur « Rôles des parties prenantes » n’est compté comme rempli que si chaque rôle obligatoire a un titulaire éligible. La répartition nomme les rôles manquants, sans nommer les personnes.
+- **L’API et les imports.** Le point d’entrée de création et les imports ne refusent pas une fiche sans ses titulaires obligatoires. Une telle fiche est enregistrée, et la répartition de la qualité des données signale l’écart.
+
+Archiver un rôle met fin à son caractère obligatoire. Un type de fiche sans définition de rôle, et donc seulement sa liste de rôles héritée, n’a jamais de rôles obligatoires.
+
+![Un rôle de partie prenante obligatoire](../assets/img/fr/112_admin_parties_prenantes_roles_requis.png)
+
 Pour **Organization**, seul Admin peut modifier l’organigramme ou attribuer ses rôles de partie prenante. Dans l’onglet **Rôles de parties prenantes**, Admin peut marquer les rôles admissibles comme rôles de poste. Le rôle intégré **Responsable** est marqué par défaut. Admin peut désactiver cette option, qui reste enregistrée après un redémarrage. **Observateur** ne peut pas occuper un poste.
 
 ##### Cônes de visibilité { #visibility-cones }
@@ -157,6 +170,15 @@ Les cônes de visibilité sont désactivés dans tout espace de travail. Pour le
 Pour rattacher une branche, envoyez `PATCH /api/v1/cards/{id}` en tant qu’Admin avec l’identifiant de l’Organization active comme `parent_id` et `reattach_organization_branch: true`. Utilisez l’identifiant de la racine de la branche dans le chemin.
 
 Sélectionnez **Activer les cônes de visibilité** et confirmez votre vérification. Chaque responsable reçoit les permissions sur les fiches des titulaires actifs situés sous son poste, y compris à plusieurs niveaux. Un poste vacant relie toujours les branches inférieures. Les racines non confirmées et les branches orphelines restent exclues de l’héritage, tandis que les branches valides restent actives.
+
+![L'interrupteur des cônes de visibilité](../assets/img/fr/111_admin_organisation_cones_visibilite.png)
+
+**Ce qu’accorde un cône.** Seul un Admin peut activer ou désactiver les cônes, et l’opération est refusée tant que la vérification de l’organigramme n’est pas confirmée. Un cône est construit à partir des rôles de poste (voir ci-dessus) détenus par des comptes actifs et non expirés sur les postes Organization reliés à une racine confirmée.
+
+- **Qui voit quoi.** Un responsable voit une fiche lorsqu’un titulaire d’un poste situé sous lui détient sur cette fiche un rôle de partie prenante dont les autorisations incluent **card.view**. L’accès est hérité et en lecture seule, et il s’applique à chaque niveau sous le responsable. Une telle fiche apparaît alors dans les listes, la recherche, les décomptes et les rapports du responsable, comme toute fiche qu’il peut lire.
+- **Hors du cône.** Un utilisateur qui n’est pas au-dessus d’un titulaire ne voit que les fiches autorisées par ses propres rôles, son rôle d’application et les autorisations du type. Une fiche visible uniquement par le cône de quelqu’un d’autre n’existe pas pour lui : elle est absente des listes, des décomptes et des relations, et l’ouvrir directement renvoie « introuvable ».
+- **Écriture.** Un responsable ne peut modifier une fiche héritée que lorsque le rôle accorde aussi la modification, et seulement s’il peut lire cette fiche.
+- **Désactivation.** La désactivation supprime d’un coup tous les accès hérités. Les accès directs restent en place.
 
 La liste comprend les fiches Organization de premier niveau, confirmées ou non. Utilisez **Révoquer la confirmation** sur une racine confirmée pour arrêter les permissions héritées de sa branche, ou **Changer de racine** pour choisir une autre Organization active qui n’a déjà aucun **Parent**. Le changement révoque l’ancienne racine et confirme la nouvelle dans la même opération. Il ne déplace aucune fiche et ne modifie ni les liens Parent ni les autres racines confirmées. Les permissions directes des parties prenantes restent en place. Vous pouvez confirmer à nouveau une racine révoquée plus tard.
 
@@ -310,17 +332,19 @@ Cliquez sur l'icône **Gérer les valeurs de relation** (étiquette) sur une lig
 
 Les valeurs intégrées (Propriétaire, Utilisateur, Partie prenante, les valeurs de sens du flux…) sont **verrouillées** : elles ne peuvent pas être renommées, recolorées ni supprimées. Vous pouvez toutefois **masquer** une valeur intégrée pour qu'elle n'apparaisse plus dans le sélecteur sur les fiches — une valeur déjà définie reste visible. Vos propres valeurs sont entièrement modifiables et supprimables.
 
-## Correspondance ArchiMate
+## Correspondance ArchiMate { #archimate-mapping }
 
-Pour que l'[éditeur ArchiMate](../guide/archimate.md) puisse lier les diagrammes aux fiches, le métamodèle porte une **correspondance** vers les concepts d'ArchiMate 3. Les champs sont visibles par l'API du métamodèle (`/metamodel/types` et `/metamodel/relation-types`) et sont en **lecture seule dans l'interface d'administration** : l'écran pour les modifier (**ARCHI MAP**) arrive dans la prochaine version.
+Pour que l’[éditeur ArchiMate](../guide/archimate.md) puisse lier les diagrammes aux fiches, le métamodèle associe les types de fiche et les types de relation aux concepts ArchiMate 3.
 
-| Sur | Champ | Signification |
+**Les types de fiche et les sous-types** se mappent dans **Architecture Studio → Mappage des fiches**, via les [Objets d’entreprise](../guide/archimate.md#enterprise-objects). Un type de fiche peut être associé à plusieurs éléments. Une correspondance peut porter sur tout le type de fiche ou sur un seul sous-type ; une fiche d’un sous-type peut être liée aux éléments des deux. Une correspondance vers un Objet d’entreprise personnalisé ou masqué ne compte pas lorsqu’une fiche est liée. Le champ historique `archimate_type` apparaît encore sur les types de fiche dans l’API du métamodèle (`/metamodel/types`), mais rien ne le lit et une écriture l’ignore.
+
+**Les types de relation** portent eux-mêmes leur correspondance. Modifiez-la dans **Relations → Types de relations**, dans la boîte de dialogue de modification du type de relation :
+
+| Champ dans la boîte de dialogue | Champ API | Signification |
 |----|-------|---------|
-| **Type de fiche** | `archimate_type` | L'élément ArchiMate sous lequel une fiche de ce type est dessinée (par exemple `ApplicationComponent`). Vide signifie aucune correspondance : ses fiches ne peuvent pas être liées à un élément |
-| **Sous-type** | `archimate_type` | Remplacement facultatif de l'élément du type de fiche pour les fiches de ce sous-type. Vide signifie que le sous-type utilise la correspondance du type de fiche |
-| **Type de relation** | `archimate_type` | La relation ArchiMate (par exemple `Serving`, `Flow`, `Access`) |
-| **Type de relation** | `archimate_reversed` | Indicateur de sens. S'il est activé, la relation ArchiMate va de la fiche cible vers la fiche source ; « Organisation *utilise* Application » devient alors un *Serving* de l'application vers l'organisation |
-| **Type de relation** | `archimate_access` | Uniquement pour `Access` : `Access`, `Read`, `Write`, `ReadWrite` ou `crud` (le type d'accès suit les indicateurs Create/Read/Update/Delete de la relation elle-même) |
+| **Relation ArchiMate** | `archimate_type` | La relation ArchiMate (par exemple `Serving`, `Flow`, `Access`) |
+| **Direction ArchiMate inversée (cible → source)** | `archimate_reversed` | Lorsqu’il est activé, la relation ArchiMate va de la fiche cible à la fiche source ; ainsi « Organisation *utilise* Application » est un *Serving* de l’application vers l’organisation |
+| **Type d'accès** | `archimate_access` | Uniquement pour `Access` : `Access`, `Read`, `Write`, `ReadWrite` ou `crud` (suit les indicateurs Create/Read/Update/Delete de la relation elle-même) |
 
 Les noms d'éléments et de relations sont ceux du format d'échange de l'Open Group. Les valeurs par défaut proviennent du seed ; les tables complètes se trouvent dans [La correspondance](../guide/archimate.md#mapping).
 

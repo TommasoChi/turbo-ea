@@ -92,7 +92,7 @@ Architecture AI er en 5-trins guidet wizard, der genererer arkitekturanbefalinge
 <iframe width="560" height="315" src="https://www.youtube.com/embed/FDneDl0ULsA" title="Architecture AI Overview" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 </div>
 
-En stepper øverst sporer dit fremskridt gennem de fem stadier: Requirements, Business Fit, Technical Fit, Solution og Target Architecture. Du kan klikke på et hvilket som helst tidligere nået trin for at navigere tilbage og gennemgå tidligere faser — alle downstream-data bevares og ryddes kun, når du aktivt gen-indsender en fase. Dit fremskridt gemmes automatisk i browser-sessionen, så du kan navigere væk og vende tilbage uden at miste dit arbejde. Du kan også gemme vurderinger i databasen og genoptage dem senere (se [Save & Resume](#save--resume) nedenfor). Klik på **New Assessment** for at starte en frisk analyse når som helst.
+En stepper øverst sporer dit fremskridt gennem de fem stadier: Requirements, Business Fit, Technical Fit, Solution og Target Architecture. Du kan klikke på et hvilket som helst tidligere nået trin for at navigere tilbage og gennemgå tidligere faser — alle downstream-data bevares og ryddes kun, når du aktivt gen-indsender en fase. Dit fremskridt gemmes automatisk i browser-sessionen, så du kan navigere væk og vende tilbage uden at miste dit arbejde. Du kan også gemme vurderinger i databasen og genoptage dem senere (se [Save & Resume](#gem-og-genoptag) nedenfor). Klik på **New Assessment** for at starte en frisk analyse når som helst.
 
 ### Trin 1: Krav
 

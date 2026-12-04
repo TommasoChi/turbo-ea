@@ -237,3 +237,9 @@ Todas las ejecuciones de análisis se rastrean en **TurboLens > History**, mostr
 
 ## Permisos
 
+| Permiso | Descripción |
+|------------|-------------|
+| `turbolens.view` | Ver los resultados de análisis (concedido a admin, bpm_admin, member) |
+| `turbolens.manage` | Iniciar análisis (concedido a admin) |
+| `compliance.view` | Ver los hallazgos de cumplimiento (concedido a admin, bpm_admin, member, viewer) |
+| `compliance.manage` | Iniciar análisis de cumplimiento y actualizar el estado de los hallazgos (concedido a admin) |

@@ -154,6 +154,19 @@ Usate le frecce **su** e **giù** di un ruolo per cambiarne la posizione nell'el
 
 Ogni ruolo ha una **chiave** (l'identificatore memorizzato sulle schede, usato dalle colonne di importazione/esportazione `stakeholder:<chiave_ruolo>`) e un'**etichetta** (ciò che vedono gli utenti). La chiave segue la stessa convenzione di ogni altra chiave del metamodello: solo lettere e cifre, con iniziale alfabetica, da 3 a 50 caratteri, per convenzione in camelCase come `businessArchitect`. Viene compilata automaticamente dall'etichetta, quindi raramente dovrai digitarla.
 
+##### Ruoli obbligatori
+
+Un ruolo obbligatorio viene verificato in quattro punti:
+
+- **Creazione della card.** La finestra di creazione mostra un campo persona per ogni ruolo obbligatorio non archiviato. **Crea** resta disattivato finché ciascun campo non ha una persona idonea: un account attivo e non scaduto.
+- **Ultimo titolare.** Una card deve mantenere un titolare idoneo per ogni ruolo obbligatorio. La rimozione o la sostituzione dell'ultimo titolare viene rifiutata, a meno che la stessa operazione non indichi un sostituto. I ruoli di posizione di Organization sono esentati, quindi una posizione può restare vacante.
+- **Qualità dei dati.** Il fattore **Ruoli degli stakeholder** risulta compilato solo quando ogni ruolo obbligatorio ha un titolare idoneo. Il dettaglio indica i ruoli mancanti, senza nominare le persone.
+- **API e import.** L'endpoint di creazione e gli import non rifiutano una card senza i suoi titolari obbligatori. Una card del genere viene salvata, e il dettaglio della qualità dei dati segnala la lacuna.
+
+Archiviare un ruolo ne termina l'obbligatorietà. Un tipo di card senza definizione di ruoli, quindi con solo il vecchio elenco di ruoli, non ha mai ruoli obbligatori.
+
+![Un ruolo stakeholder obbligatorio](../assets/img/it/112_admin_stakeholder_ruoli_obbligatori.png)
+
 Per **Organization**, solo Admin può modificare l’organigramma o assegnare i relativi ruoli di stakeholder. Nella scheda **Ruoli stakeholder**, Admin può contrassegnare i ruoli idonei come ruoli di posizione. Il ruolo integrato **Responsabile** è contrassegnato per impostazione predefinita. Admin può disattivare l’opzione e la scelta viene mantenuta dopo il riavvio. **Osservatore** non può ricoprire una posizione.
 
 ##### Coni di visibilità { #visibility-cones }
@@ -163,6 +176,15 @@ I coni di visibilità sono inizialmente disattivati in ogni workspace. Per attiv
 Per ricollegare un ramo, invia `PATCH /api/v1/cards/{id}` come Admin con l’ID della Organization attiva come `parent_id` e `reattach_organization_branch: true`. Usa nel percorso l’ID della radice del ramo.
 
 Seleziona **Abilita i coni di visibilità** e conferma di aver verificato l’organigramma. Ogni responsabile riceve i permessi sulle schede dei titolari attivi delle posizioni sottostanti, anche su più livelli. Le posizioni vacanti continuano a collegare i rami inferiori. Le radici non confermate e i rami orfani restano esclusi dall’ereditarietà, mentre i rami validi continuano a funzionare.
+
+![L'interruttore dei coni di visibilità](../assets/img/it/111_admin_organizzazione_coni_visibilita.png)
+
+**Cosa concede un cono.** Solo un Admin può attivare o disattivare i coni, e l'operazione viene rifiutata finché la revisione dell'organigramma non è confermata. Un cono è costruito a partire dai ruoli di posizione (vedi sopra) ricoperti da account attivi e non scaduti sulle posizioni di Organization collegate a una radice confermata.
+
+- **Chi vede cosa.** Un manager vede una card quando un titolare di una posizione sottostante ha su quella card un ruolo stakeholder i cui permessi includono **card.view**. Il permesso è ereditato e di sola lettura, e vale a ogni livello sotto il manager. Tale card compare allora nelle liste, nella ricerca, nei conteggi e nei report del manager, come qualsiasi card che possa leggere.
+- **Fuori dal cono.** Un utente che non si trova sopra un titolare vede solo le card consentite dai propri ruoli, dal ruolo applicativo e dai permessi del tipo. Una card visibile solo tramite il cono di qualcun altro non esiste per lui: è assente da liste, conteggi e relazioni, e aprirla direttamente restituisce «non trovata».
+- **Scrittura.** Un manager può modificare una card ereditata solo dove il ruolo concede anche la modifica, e solo se può leggere quella card.
+- **Disattivazione.** Disattivare l'interruttore rimuove in una volta sola tutti i permessi ereditati. I permessi diretti restano in vigore.
 
 L’elenco comprende le card Organization principali, confermate e non confermate. Usa **Revoca conferma** su una radice confermata per interrompere i permessi ereditati del suo ramo, oppure **Cambia radice** per scegliere un’altra Organization attiva già priva di **Parent**. Il cambio revoca la vecchia radice e conferma quella selezionata nella stessa operazione. Non sposta le card, non modifica i collegamenti Parent e non influisce sulle altre radici confermate. I permessi stakeholder diretti restano attivi. Puoi confermare di nuovo una radice revocata in seguito.
 
@@ -310,17 +332,19 @@ Cliccate sull'icona **Gestisci valori di relazione** (etichetta) su una riga di 
 
 I valori integrati (Proprietario, Utente, Stakeholder, i valori della direzione del flusso…) sono **bloccati**: non possono essere rinominati, ricolorati o eliminati. Potete però **nascondere** un valore integrato in modo che non compaia più nel selettore sulle card — un valore già impostato resta visibile. I vostri valori sono completamente modificabili ed eliminabili.
 
-## Mappatura ArchiMate
+## Mappatura ArchiMate { #archimate-mapping }
 
-Perché l'[editor ArchiMate](../guide/archimate.md) possa collegare i diagrammi alle card, il metamodello porta una **mappatura** verso i concetti di ArchiMate 3. I campi sono visibili tramite l'API del metamodello (`/metamodel/types` e `/metamodel/relation-types`) e sono in **sola lettura nell'interfaccia di amministrazione**: la schermata per modificarli (**ARCHI MAP**) arriva nella prossima versione.
+Perché l'[editor ArchiMate](../guide/archimate.md) possa collegare i diagrammi alle card, il metamodello associa tipi di card e tipi di relazione ai concetti di ArchiMate 3.
 
-| Su | Campo | Significato |
+**I tipi di card e i sottotipi** si mappano in **Architecture Studio → Mappatura delle schede**, tramite [Oggetti aziendali](../guide/archimate.md#enterprise-objects). Un tipo di card può essere associato a più elementi. Una mappatura può valere per l'intero tipo di card o per un solo sottotipo; una card di un sottotipo può essere collegata agli elementi di entrambi. Una mappatura verso un Oggetto aziendale personalizzato o nascosto non conta quando si collega una card. Il campo precedente `archimate_type` compare ancora sui tipi di card nell'API del metamodello (`/metamodel/types`), ma nulla lo legge e una scrittura lo ignora.
+
+**I tipi di relazione** portano da sé la propria mappatura. Modificatela in **Relazioni → Tipi di relazione**, nella finestra di modifica del tipo di relazione:
+
+| Campo nella finestra | Campo API | Significato |
 |----|-------|---------|
-| **Tipo di card** | `archimate_type` | L'elemento ArchiMate con cui viene disegnata una card di questo tipo (per esempio `ApplicationComponent`). Vuoto significa nessuna mappatura: le sue card non possono essere collegate a un elemento |
-| **Sottotipo** | `archimate_type` | Sostituzione facoltativa dell'elemento del tipo di card per le card di questo sottotipo. Vuoto significa che il sottotipo usa la mappatura del tipo di card |
-| **Tipo di relazione** | `archimate_type` | La relazione ArchiMate (per esempio `Serving`, `Flow`, `Access`) |
-| **Tipo di relazione** | `archimate_reversed` | Indicatore di direzione. Se attivo, la relazione ArchiMate va dalla card di destinazione a quella di origine; «Organizzazione *usa* Applicazione» diventa così un *Serving* dall'applicazione all'organizzazione |
-| **Tipo di relazione** | `archimate_access` | Solo per `Access`: `Access`, `Read`, `Write`, `ReadWrite` oppure `crud` (il tipo di accesso segue gli indicatori Create/Read/Update/Delete della relazione stessa) |
+| **Relazione ArchiMate** | `archimate_type` | La relazione ArchiMate (per esempio `Serving`, `Flow`, `Access`) |
+| **Direzione ArchiMate invertita (destinazione → origine)** | `archimate_reversed` | Se impostato, la relazione ArchiMate va dalla card di destinazione alla card di origine; quindi «Organizzazione *usa* Applicazione» è un *Serving* dall'applicazione all'organizzazione |
+| **Tipo di accesso** | `archimate_access` | Solo per `Access`: `Access`, `Read`, `Write`, `ReadWrite` o `crud` (segue i flag Create/Read/Update/Delete della relazione stessa) |
 
 I nomi di elementi e relazioni sono quelli del formato di scambio dell'Open Group. I valori predefiniti provengono dal seed; le tabelle complete sono in [La mappatura](../guide/archimate.md#mapping).
 

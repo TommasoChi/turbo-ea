@@ -237,3 +237,9 @@ AI 生成多个解决方案选项，每个选项以卡片形式呈现，包含�
 
 ## 权限
 
+| 权限 | 说明 |
+|------------|-------------|
+| `turbolens.view` | 查看分析结果（授予 admin、bpm_admin、member） |
+| `turbolens.manage` | 触发分析（授予 admin） |
+| `compliance.view` | 查看合规发现（授予 admin、bpm_admin、member、viewer） |
+| `compliance.manage` | 触发合规扫描并更新发现状态（授予 admin） |

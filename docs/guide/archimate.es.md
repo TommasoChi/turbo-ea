@@ -20,7 +20,7 @@ Mientras el módulo está activado, los diagramas ArchiMate se crean y se abren 
 
 ## Su primer diagrama
 
-1. En el entorno de pruebas, escriba un **Nombre** en **Nuevo diagrama ArchiMate** y pulse **Crear**. Se abre el editor.
+1. En el entorno de pruebas, escriba un **Nombre** en **Nuevo diagrama ArchiMate**, elija un **Punto de vista** (consulte [Puntos de vista](#viewpoints)) y, a continuación, la plantilla **en blanco** o uno de los ejemplos del punto de vista. Se crea el diagrama y se abre el editor.
 2. **Suelte elementos.** La paleta enumera los tipos de elemento agrupados por capa (Estrategia, Negocio, Aplicación, Tecnología, Física, Motivación, Implementación y migración, Otros). Arrastre una entrada al lienzo o use el teclado: sitúese en una entrada y pulse **Enter** o **Space** para soltar el elemento en el centro del área visible. Un elemento nuevo abre su nombre para editarlo de inmediato.
 3. **Dibuje una relación.** Seleccione un elemento: el panel contextual que lo rodea ofrece entradas **Dibujar** *relación*. Elija una y haga clic en el elemento de destino. Solo pueden conectarse los pares que permite la tabla de relaciones de ArchiMate: una entrada se ofrece únicamente si el lenguaje admite esa relación desde este elemento hacia algún tipo de elemento, y se rechaza un destino que la tabla no permite. Seleccione una conexión para cambiar su **tipo de acceso** (en Access) o su dirección (en Association).
 4. **Vincule un elemento a una ficha.** Seleccione el elemento y use el panel contextual:
@@ -34,14 +34,48 @@ Mientras el módulo está activado, los diagramas ArchiMate se crean y se abren 
 !!! warning "Un guardado fallido sigue visible"
     Si falla un guardado, el error permanece visible con un botón **Reintentar**, el diagrama sigue marcado como sin guardar y no se descarta nada en silencio. Salir de la página (cerrar la pestaña, usar el botón Atrás del navegador o abrir otra página de la aplicación) con cambios sin guardar o fallidos pide confirmación antes.
 
+## Puntos de vista {#viewpoints}
+
+Un **punto de vista** (viewpoint) es una selección predefinida de tipos de elemento y de relación de ArchiMate para una audiencia o una preocupación concreta. Cada diagrama de ArchiMate se crea en un punto de vista, y este decide qué tipos de elemento ofrece la paleta.
+
+- **Elegir uno.** El selector muestra el catálogo. Elija un punto de vista y, después, su plantilla **en blanco** o uno de sus **ejemplos** (un diagrama ya preparado). La plantilla es el contenido del diagrama desde el primer guardado.
+- **Fichas vinculadas.** El campo **Fichas vinculadas** del selector ofrece las fichas cuyo tipo corresponde a un elemento que el punto de vista permite. Cada ficha que seleccione se dibuja como un nodo de ese elemento en la plantilla.
+- **La paleta.** El editor ofrece solo los tipos de elemento que permite el punto de vista, además de la capa **Otros** (Grouping, Location y las uniones), que todos los puntos de vista conservan. Un diagrama creado antes de existir los puntos de vista no tiene ninguno y ofrece la paleta completa.
+
+El catálogo se administra en **Admin → Metamodelo → Architecture Studio → Catálogo de vistas**. Cada fila muestra el icono, el nombre, la capa, los dominios, si es integrado o personalizado, el estado y el número de objetos permitidos. Los puntos de vista ocultos siguen en la lista, atenuados.
+
+- **Los puntos de vista integrados** no se pueden eliminar. **Eliminar** los oculta, y el icono del ojo los restaura.
+- **Los puntos de vista personalizados** se pueden eliminar, salvo que un diagrama los use: en ese caso el servidor lo rechaza e indica cuántos diagramas lo usan.
+- **Los dominios** (negocio, aplicación, tecnología) deciden en cuál de las tres pestañas de ArchiMate se ofrece un punto de vista. Un punto de vista puede aparecer en más de una. La **capa** es una única clasificación que se muestra en el catálogo.
+- **Los objetos permitidos** son los objetos empresariales que dibuja el punto de vista (consulte [Objetos empresariales](#enterprise-objects)).
+- **Los ejemplos** se suben como archivo `.archimate` de Archi o como XML de ArchiMate Exchange. Cada archivo se valida primero: un archivo con problemas se rechaza y el diálogo enumera los problemas.
+
+![El catálogo de puntos de vista de ArchiMate](../assets/img/es/110_admin_archimate_puntos_de_vista.png)
+
+El [servidor MCP](../admin/mcp.md) expone el mismo catálogo a los asistentes mediante `list_viewpoints`.
+
+## Objetos empresariales {#enterprise-objects}
+
+Un **objeto empresarial** (Enterprise Object) es un tipo de elemento que el editor puede dibujar. El registro contiene dos clases:
+
+- Los objetos **estándar** son los tipos de elemento del formato de intercambio de The Open Group. Sus nombres son fijos y puede ocultarlos. **Grouping** está bloqueado: no se puede editar y no tiene asignaciones a fichas.
+- Los objetos **personalizados** los añade un administrador con **Nuevo objeto de arquitectura**. Cada uno necesita una clave que no sea un nombre de elemento de ArchiMate, un nombre y, opcionalmente, una descripción, un icono, un color, una capa y un aspecto (pasivo, de comportamiento o activo). Un objeto personalizado se dibuja como una caja genérica con su nombre.
+
+Los objetos empresariales no se pueden eliminar: ocúltelos. Un objeto oculto sale de la paleta de dibujo y permanece en la lista de administración.
+
+Las **asignaciones de fichas** vinculan tipos de ficha con objetos. En **Admin → Metamodelo → Architecture Studio → Mapeo de fichas**, abra una fila con **Editar asignaciones de fichas**, añada un **Tipo de ficha** y, si lo desea, uno de sus subtipos (**Todos los subtipos** si no elige ninguno), y quite una asignación con su botón de eliminar. El selector de vínculos del editor solo ofrece las fichas cuyo tipo corresponde al elemento. Un objeto bloqueado no tiene control de asignación.
+
+!!! note "Objetos personalizados en un archivo Exchange"
+    Un objeto empresarial personalizado se guarda en el archivo Exchange como una **Nota** (una etiqueta), así que vuelve como una nota simple con su nombre. Su tipo, su icono y su color no se conservan. Consulte [Límites conocidos](#known-limits).
+
 ## La asignación {#mapping}
 
-La **asignación** (mapping) indica a qué concepto de ArchiMate corresponde un tipo de ficha, un subtipo o un tipo de relación de Turbo EA. El editor la lee para decidir qué fichas pueden vincularse a qué elemento. Cada tipo de ficha, subtipo y tipo de relación lleva un tipo de elemento o de relación de ArchiMate; una relación lleva además un **indicador de dirección** (si está activado, la relación de ArchiMate se dibuja desde la ficha de destino hacia la de origen; por ejemplo, «Organización *usa* Aplicación» es una relación *Serving* de ArchiMate de la aplicación a la organización) y, en Access, un **tipo de acceso**.
+La **asignación** (mapping) indica a qué concepto de ArchiMate corresponde un tipo de ficha, un subtipo o un tipo de relación de Turbo EA. El editor la lee para decidir qué fichas pueden vincularse a qué elemento. Los tipos de ficha y los subtipos llegan a un elemento mediante las asignaciones de sus [objetos empresariales](#enterprise-objects). Cada tipo de relación lleva una relación de ArchiMate; una relación lleva además un **indicador de dirección** (si está activado, la relación de ArchiMate se dibuja desde la ficha de destino hacia la de origen; por ejemplo, «Organización *usa* Aplicación» es una relación *Serving* de ArchiMate de la aplicación a la organización) y, en Access, un **tipo de acceso**.
 
 !!! note
-    En esta versión la asignación es **de solo lectura**: contiene los valores predeterminados que se muestran a continuación. La pantalla de administración para modificarla (**ARCHI MAP** en **Admin → Metamodelo**) llegará más adelante. Esta versión no crea ni modifica relaciones entre fichas a partir de una relación dibujada.
+    Las asignaciones de tipos de ficha se editan en **Admin → Metamodelo → Architecture Studio → Mapeo de fichas**; los valores que se muestran a continuación son los predeterminados de la carga inicial. Las asignaciones de tipos de relación se editan en **Admin → Metamodelo → Relaciones**, en el diálogo de edición del tipo de relación (consulte [Asignación de ArchiMate](../admin/metamodel.es.md#archimate-mapping)). Esta versión no crea ni modifica relaciones entre fichas a partir de una relación dibujada.
 
-Los nombres de elementos y relaciones son los del formato de intercambio de The Open Group. Un tipo de ficha cuyo elemento está vacío (`—`) no tiene asignación predeterminada, por lo que sus fichas no pueden vincularse hasta que se defina un tipo de elemento. Un subtipo usa su propia asignación si la tiene y, si no, la del tipo de ficha.
+Los nombres de elementos y relaciones son los del formato de intercambio de The Open Group. Un tipo de ficha cuyo elemento está vacío (`—`) no tiene asignación predeterminada, por lo que sus fichas no pueden vincularse hasta que se asigne. Una ficha de un subtipo puede vincularse a los elementos asignados a su subtipo y a los asignados a su tipo de ficha.
 
 ### Tipos de ficha y subtipos
 
@@ -124,6 +158,7 @@ En una relación Access, `crud` significa que el tipo de acceso sigue los indica
 | Proceso de negocio → Objetivo, *apoya* | `Influence` | — |
 | Proceso de negocio → Contexto de negocio, *realiza* | `Realization` | — |
 | Objetivo → Contexto de negocio, *es objetivo de* | `Association` | — |
+| Objeto de datos → Objeto de datos, *se relaciona con* | `Association` | — |
 | Contexto de negocio → Contexto de negocio, *sucede a* | `Triggering` | dibujada del destino al origen |
 
 Haz clic con el botón derecho en un conector y elige **Recto** u **Ortogonal**. El conector mantiene su trazado al mover un nodo y al guardar y volver a abrir el diagrama.
@@ -195,7 +230,7 @@ En la paleta, `Enter` o `Space` sobre una entrada enfocada suelta ese elemento.
 - **Las colocaciones con teclado se apilan.** Cada elemento soltado con `Enter` o `Space` cae en el centro del área visible, así que las colocaciones sucesivas se superponen hasta que las mueva.
 - **Todavía no se puede publicar.** Los diagramas ArchiMate no pueden publicarse ni incrustarse y no aparecen en el menú **Diagramas**; se accede a ellos desde la lista del entorno de pruebas o desde la pestaña **Recursos** de una ficha a la que hagan referencia.
 - **Los conectores (junctions) no tienen etiqueta.** Un conector And u Or es un simple punto.
-- La asignación es de solo lectura (consulte [La asignación](#mapping)) y las carpetas se descartan al importar (consulte [El archivo Exchange](#exchange-file)).
+- Las asignaciones de tipos de relación son de solo lectura (consulte [La asignación](#mapping)), las carpetas se descartan al importar (consulte [El archivo Exchange](#exchange-file)) y un objeto empresarial personalizado se guarda como nota simple (consulte [Objetos empresariales](#enterprise-objects)).
 
 ---
 

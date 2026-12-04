@@ -92,7 +92,7 @@ L'Architecture AI è una procedura guidata in 5 passaggi che genera raccomandazi
 <iframe width="560" height="315" src="https://www.youtube.com/embed/FDneDl0ULsA" title="Panoramica di Architecture AI" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 </div>
 
-Un indicatore di avanzamento nella parte superiore tiene traccia del tuo progresso attraverso le cinque fasi: Requisiti, Business Fit, Technical Fit, Soluzione e Architettura target. Puoi fare clic su qualsiasi passaggio precedentemente raggiunto per tornare indietro e rivedere le fasi precedenti — tutti i dati a valle vengono preservati e vengono cancellati solo quando invii nuovamente una fase. Il tuo progresso viene salvato automaticamente nella sessione del browser, così puoi navigare altrove e tornare senza perdere il lavoro. Puoi anche salvare le valutazioni nel database e riprenderle in seguito (vedi [Salva e riprendi](#salva--riprendi) più avanti). Fai clic su **Nuova valutazione** per avviare un'analisi completamente nuova in qualsiasi momento.
+Un indicatore di avanzamento nella parte superiore tiene traccia del tuo progresso attraverso le cinque fasi: Requisiti, Business Fit, Technical Fit, Soluzione e Architettura target. Puoi fare clic su qualsiasi passaggio precedentemente raggiunto per tornare indietro e rivedere le fasi precedenti — tutti i dati a valle vengono preservati e vengono cancellati solo quando invii nuovamente una fase. Il tuo progresso viene salvato automaticamente nella sessione del browser, così puoi navigare altrove e tornare senza perdere il lavoro. Puoi anche salvare le valutazioni nel database e riprenderle in seguito (vedi [Salva e riprendi](#salva-riprendi) più avanti). Fai clic su **Nuova valutazione** per avviare un'analisi completamente nuova in qualsiasi momento.
 
 ### Passaggio 1: Requisiti
 
@@ -237,3 +237,9 @@ Tutte le esecuzioni di analisi sono tracciate in **TurboLens > Cronologia**, con
 
 ## Autorizzazioni
 
+| Autorizzazione | Descrizione |
+|------------|-------------|
+| `turbolens.view` | Visualizzare i risultati delle analisi (concessa a admin, bpm_admin, member) |
+| `turbolens.manage` | Avviare le analisi (concessa a admin) |
+| `compliance.view` | Visualizzare i riscontri di conformità (concessa a admin, bpm_admin, member, viewer) |
+| `compliance.manage` | Avviare le scansioni di conformità e aggiornare lo stato dei riscontri (concessa a admin) |

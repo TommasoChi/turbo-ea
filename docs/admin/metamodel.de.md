@@ -148,6 +148,19 @@ Definieren Sie benutzerdefinierte Rollen für diesen Typ (z.B. «Anwendungseigne
 
 Aktivieren Sie **Erforderlich** in der Rollenzeile, damit beim Erstellen eine Person ausgewählt wird. Das Upgrade aktiviert die Vorgaben für Initiative, Application, IT Component, Provider, Organization und Business Process. Bestehende Zuweisungen bleiben erhalten. Sie können die Einstellungen danach ändern.
 
+##### Pflichtrollen
+
+Eine Pflichtrolle wird an vier Stellen geprüft:
+
+- **Kartenerstellung.** Der Dialog zum Erstellen zeigt für jede Pflichtrolle ohne Archivierung ein Personenfeld. **Erstellen** bleibt deaktiviert, bis jedes Feld eine berechtigte Person enthält: ein aktives Konto, das nicht abgelaufen ist.
+- **Letzter Inhaber.** Eine Karte muss für jede Pflichtrolle einen berechtigten Inhaber behalten. Das Entfernen oder Ersetzen des letzten Inhabers wird abgelehnt, sofern dieselbe Operation keinen Ersatz nennt. Positionsrollen der Organization sind ausgenommen, sodass eine Position unbesetzt bleiben kann.
+- **Datenqualität.** Der Faktor **Stakeholder-Rollen** gilt nur dann als erfüllt, wenn jede Pflichtrolle einen berechtigten Inhaber hat. Die Aufschlüsselung nennt die fehlenden Rollen, ohne die Personen zu nennen.
+- **API und Importe.** Der Endpunkt zum Erstellen und Importe weisen eine Karte ohne ihre Pflichtinhaber nicht ab. Eine solche Karte wird gespeichert, und die Aufschlüsselung der Datenqualität führt die Lücke auf.
+
+Das Archivieren einer Rolle beendet ihre Pflicht. Ein Kartentyp ohne Rollendefinition, der also nur seine alte Rollenliste hat, hat nie Pflichtrollen.
+
+![Eine Stakeholder-Pflichtrolle](../assets/img/de/112_admin_stakeholder_pflichtrollen.png)
+
 Für **Organization** kann nur Admin das Organigramm ändern oder Stakeholder-Rollen zuweisen. Im Tab **Stakeholder-Rollen** kann Admin geeignete Rollen als Positionsrollen markieren. Die integrierte Rolle **Verantwortlicher** ist standardmäßig markiert. Admin kann die Markierung entfernen; die Einstellung bleibt nach einem Neustart erhalten. **Beobachter** kann keine Position innehaben.
 
 ##### Sichtbarkeitskegel { #visibility-cones }
@@ -157,6 +170,15 @@ Sichtbarkeitskegel sind in jedem Arbeitsbereich zunächst ausgeschaltet. Öffnen
 Um einen Zweig wieder zu verbinden, senden Sie als Admin `PATCH /api/v1/cards/{id}` mit der ID der aktiven Organization als `parent_id` und `reattach_organization_branch: true`. Verwenden Sie im Pfad die ID der Zweigwurzel.
 
 Wählen Sie **Sichtbarkeitskegel aktivieren** und bestätigen Sie die Prüfung. Jede Führungskraft erhält die Kartenberechtigungen der aktiven Positionsinhaber unter ihr, auch über mehrere Ebenen. Unbesetzte Positionen verbinden die darunterliegenden Zweige weiterhin. Unbestätigte Wurzeln und verwaiste Zweige bleiben von der Vererbung ausgeschlossen; gültige Zweige funktionieren weiterhin.
+
+![Der Schalter für Sichtbarkeitskegel](../assets/img/de/111_admin_organisation_sichtbarkeitskegel.png)
+
+**Was ein Kegel gewährt.** Nur Admin kann Kegel ein- oder ausschalten; der Schalter wird abgelehnt, solange die Prüfung des Organigramms nicht bestätigt ist. Ein Kegel entsteht aus den Positionsrollen (siehe oben), die aktive, nicht abgelaufene Konten auf den Organization-Positionen innehaben, die mit einer bestätigten Wurzel verbunden sind.
+
+- **Wer was sieht.** Eine Führungskraft sieht eine Karte, wenn ein Inhaber einer Position unter ihr auf dieser Karte eine Stakeholder-Rolle hält, deren Berechtigungen **card.view** umfassen. Die Berechtigung wird vererbt und ist nur lesbar; sie gilt auf jeder Ebene unter der Führungskraft. Eine solche Karte erscheint dann in den Listen, der Suche, den Zählungen und Berichten der Führungskraft wie jede Karte, die sie lesen darf.
+- **Außerhalb des Kegels.** Ein Benutzer, der nicht über einem Inhaber steht, sieht nur die Karten, die seine eigenen Rollen, seine Anwendungsrolle und die Berechtigungen des Typs erlauben. Eine Karte, die nur über den Kegel einer anderen Person sichtbar ist, existiert für ihn nicht: Sie fehlt in Listen, Zählungen und Beziehungen, und beim direkten Öffnen liefert sie „nicht gefunden“.
+- **Schreiben.** Eine Führungskraft darf eine geerbte Karte nur dort ändern, wo die Rolle die Änderung ebenfalls erlaubt, und nur, wenn sie diese Karte lesen kann.
+- **Ausschalten.** Das Ausschalten entfernt alle geerbten Berechtigungen auf einmal. Direkte Berechtigungen bleiben bestehen.
 
 Die Liste enthält bestätigte und unbestätigte Organization-Karten der obersten Ebene. Mit **Bestätigung widerrufen** beenden Sie die geerbten Berechtigungen für den Zweig einer bestätigten Wurzel; mit **Wurzel ändern** wählen Sie eine andere aktive Organization, die bereits keinen **Parent** hat. Der Wechsel widerruft die alte Wurzel und bestätigt die ausgewählte in einem Schritt. Karten, Parent-Verknüpfungen und andere bestätigte Wurzeln bleiben unverändert. Direkte Stakeholder-Berechtigungen bleiben bestehen. Eine widerrufene Wurzel kann später erneut bestätigt werden.
 
@@ -310,17 +332,19 @@ Klicken Sie auf das Symbol **Beziehungswerte verwalten** (Etikett) in einer Bezi
 
 Integrierte Werte (Eigentümer, Benutzer, Stakeholder, die Flussrichtungswerte …) sind **gesperrt**: Sie können nicht umbenannt, umgefärbt oder gelöscht werden. Sie können einen integrierten Wert jedoch **ausblenden**, sodass er auf Karten nicht mehr im Auswahlfeld erscheint — ein bereits gesetzter Wert bleibt sichtbar. Ihre eigenen Werte sind vollständig bearbeitbar und entfernbar.
 
-## ArchiMate-Zuordnung
+## ArchiMate-Zuordnung { #archimate-mapping }
 
-Damit der [ArchiMate-Editor](../guide/archimate.md) Diagramme mit Karten verknüpfen kann, enthält das Metamodell eine **Zuordnung** zu ArchiMate-3-Konzepten. Die Felder sind über die Metamodell-API (`/metamodel/types` und `/metamodel/relation-types`) sichtbar und in der Admin-Oberfläche **schreibgeschützt**: Die Maske zu ihrer Bearbeitung (**ARCHI MAP**) erscheint mit der nächsten Version.
+Damit der [ArchiMate-Editor](../guide/archimate.md) Diagramme mit Karten verknüpfen kann, ordnet das Metamodell Kartentypen und Beziehungstypen ArchiMate-3-Konzepten zu.
 
-| Bei | Feld | Bedeutung |
+**Kartentypen und Subtypen** werden unter **Architecture Studio → Kartenzuordnung** zugeordnet, über [Enterprise-Objekte](../guide/archimate.md#enterprise-objects). Ein Kartentyp kann mehreren Elementen zugeordnet werden. Eine Zuordnung kann für den ganzen Kartentyp oder für einen Subtyp gelten; eine Karte eines Subtyps kann mit den Elementen beider verknüpft werden. Eine Zuordnung zu einem benutzerdefinierten oder ausgeblendeten Enterprise-Objekt zählt beim Verknüpfen einer Karte nicht. Das ältere Feld `archimate_type` erscheint an Kartentypen weiterhin in der Metamodell-API (`/metamodel/types`), aber nichts liest es, und ein Schreibzugriff ignoriert es.
+
+**Beziehungstypen** tragen ihre Zuordnung selbst. Bearbeiten Sie sie unter **Beziehungen → Beziehungstypen** im Bearbeitungsdialog des Beziehungstyps:
+
+| Feld im Dialog | API-Feld | Bedeutung |
 |----|-------|---------|
-| **Kartentyp** | `archimate_type` | Das ArchiMate-Element, als das eine Karte dieses Typs gezeichnet wird (zum Beispiel `ApplicationComponent`). Leer bedeutet keine Zuordnung: Ihre Karten lassen sich keinem Element zuordnen |
-| **Subtyp** | `archimate_type` | Optionale Überschreibung des Elements des Kartentyps für Karten dieses Subtyps. Leer bedeutet, dass der Subtyp die Zuordnung des Kartentyps verwendet |
-| **Beziehungstyp** | `archimate_type` | Die ArchiMate-Beziehung (zum Beispiel `Serving`, `Flow`, `Access`) |
-| **Beziehungstyp** | `archimate_reversed` | Richtungsflag. Ist es gesetzt, verläuft die ArchiMate-Beziehung von der Zielkarte zur Quellkarte; „Organisation *nutzt* Anwendung“ ist dann ein *Serving* von der Anwendung zur Organisation |
-| **Beziehungstyp** | `archimate_access` | Nur für `Access`: `Access`, `Read`, `Write`, `ReadWrite` oder `crud` (der Zugriffstyp folgt den Create/Read/Update/Delete-Flags der Beziehung selbst) |
+| **ArchiMate-Beziehung** | `archimate_type` | Die ArchiMate-Beziehung (zum Beispiel `Serving`, `Flow`, `Access`) |
+| **ArchiMate-Richtung ist umgekehrt (Ziel → Quelle)** | `archimate_reversed` | Ist es gesetzt, verläuft die ArchiMate-Beziehung von der Zielkarte zur Quellkarte; „Organisation *nutzt* Anwendung“ ist dann ein *Serving* von der Anwendung zur Organisation |
+| **Zugriffstyp** | `archimate_access` | Nur für `Access`: `Access`, `Read`, `Write`, `ReadWrite` oder `crud` (der Zugriffstyp folgt den Create/Read/Update/Delete-Flags der Beziehung selbst) |
 
 Element- und Beziehungsnamen sind die des Open-Group-Austauschformats. Die Standardwerte stammen aus dem Seed; die vollständigen Standardtabellen stehen unter [Die Zuordnung](../guide/archimate.md#mapping).
 

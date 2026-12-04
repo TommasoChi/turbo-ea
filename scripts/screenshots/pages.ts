@@ -2600,7 +2600,16 @@ export const DOC_PAGES: PageDef[] = [
       { type: "click", selector: FILL_WHEN_EMPTY_SWITCH },
       { type: "wait", ms: 400 },
     ],
-    filenames: { en: "113_admin_calculation_fill_when_empty" },
+    filenames: {
+      en: "113_admin_calculation_fill_when_empty",
+      de: "113_admin_berechnung_fuellen_wenn_leer",
+      fr: "113_admin_calcul_remplir_si_vide",
+      es: "113_admin_calculo_rellenar_si_vacio",
+      it: "113_admin_calcolo_riempi_se_vuoto",
+      pt: "113_admin_calculo_preencher_se_vazio",
+      zh: "113_admin_jisuan_kong_shi_tianchong",
+      ru: "113_admin_raschet_zapolnit_esli_pusto",
+    },
   },
 
   // ── Admin: ArchiMate Viewpoint catalog ──────────────────────────────────
@@ -2615,7 +2624,16 @@ export const DOC_PAGES: PageDef[] = [
       { type: "click", selector: TAB_ARCHITECTURE_VIEWPOINTS },
       { type: "waitFor", selector: "table", timeout: 15000 },
     ],
-    filenames: { en: "110_admin_archimate_viewpoints" },
+    filenames: {
+      en: "110_admin_archimate_viewpoints",
+      de: "110_admin_archimate_ansichtspunkte",
+      fr: "110_admin_archimate_points_de_vue",
+      es: "110_admin_archimate_puntos_de_vista",
+      it: "110_admin_archimate_punti_di_vista",
+      pt: "110_admin_archimate_pontos_de_vista",
+      zh: "110_admin_archimate_shitu",
+      ru: "110_admin_archimate_tochki_zreniya",
+    },
   },
 
   // ── Admin: visibility cones switch (Organization stakeholders) ──────────
@@ -2632,7 +2650,16 @@ export const DOC_PAGES: PageDef[] = [
       { type: "waitFor", selector: CONES_ENABLE_SWITCH, timeout: 15000 },
       { type: "scroll", target: CONES_ENABLE_SWITCH, align: "start" },
     ],
-    filenames: { en: "111_admin_organization_visibility_cones" },
+    filenames: {
+      en: "111_admin_organization_visibility_cones",
+      de: "111_admin_organisation_sichtbarkeitskegel",
+      fr: "111_admin_organisation_cones_visibilite",
+      es: "111_admin_organizacion_conos_visibilidad",
+      it: "111_admin_organizzazione_coni_visibilita",
+      pt: "111_admin_organizacao_cones_visibilidade",
+      zh: "111_admin_zuzhi_kejian_fanwei",
+      ru: "111_admin_organizatsiya_konusy_vidimosti",
+    },
   },
 
   // ── Admin: required stakeholder roles (Initiative stakeholder roles) ────
@@ -2649,7 +2676,16 @@ export const DOC_PAGES: PageDef[] = [
       { type: "waitFor", selector: REQUIRED_ROLE_SWITCH, timeout: 15000 },
       { type: "scroll", target: REQUIRED_ROLE_SWITCH, align: "start" },
     ],
-    filenames: { en: "112_admin_stakeholder_required_roles" },
+    filenames: {
+      en: "112_admin_stakeholder_required_roles",
+      de: "112_admin_stakeholder_pflichtrollen",
+      fr: "112_admin_parties_prenantes_roles_requis",
+      es: "112_admin_partes_interesadas_roles_obligatorios",
+      it: "112_admin_stakeholder_ruoli_obbligatori",
+      pt: "112_admin_stakeholders_papeis_obrigatorios",
+      zh: "112_admin_liyi_xiangguanfang_bixu_juese",
+      ru: "112_admin_zainteresovannye_storony_obyazatelnye_roli",
+    },
   },
 
   // ── Admin: Tags ─────────────────────────────────────────────────────────

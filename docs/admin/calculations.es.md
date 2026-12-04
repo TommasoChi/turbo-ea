@@ -344,7 +344,9 @@ IF(data.businessCriticality == "missionCritical", data.riskScore * 2, data.riskS
 
 ## Rellenar solo si está vacío { #fill-only-when-empty }
 
-Marque **Rellenar solo si está vacío**, junto a *Tratar los números vacíos como cero*, para convertir un cálculo en una **regla de relleno**. Una regla de relleno escribe su resultado solo mientras el campo objetivo no tenga valor: el campo no existe, es texto vacío o es una lista vacía. Una vez que el campo tiene un valor, la regla nunca lo vuelve a cambiar, aunque la fórmula diera ahora otro resultado. Úsela para valores que deben fijarse una vez y dejarse después a las personas, como una prioridad por defecto, o un estado derivado de una fecha.
+Active **Rellenar solo si está vacío**, debajo de *Tratar los números vacíos como cero*, para convertir un cálculo en una **regla de relleno**. Una regla de relleno escribe su resultado solo mientras el campo objetivo no tenga valor: el campo no existe, es texto vacío o es una lista vacía. Una vez que el campo tiene un valor, la regla nunca lo vuelve a cambiar, aunque la fórmula diera ahora otro resultado. Úsela para valores que deben fijarse una vez y dejarse después a las personas, como una prioridad por defecto, o un estado derivado de una fecha.
+
+![Rellenar solo si está vacío en el editor de cálculos](../assets/img/es/113_admin_calculo_rellenar_si_vacio.png)
 
 La lista muestra una pequeña insignia **Rellena vacíos** en cada regla de relleno.
 

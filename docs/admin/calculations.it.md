@@ -342,7 +342,9 @@ IF(data.businessCriticality == "missionCritical", data.riskScore * 2, data.riskS
 
 ## Compila solo se vuoto { #fill-only-when-empty }
 
-Selezionate **Compila solo se vuoto**, accanto a *Trattare i numeri vuoti come zero*, per trasformare un calcolo in una **regola di compilazione**. Una regola di compilazione scrive il suo risultato solo finché il campo target non ha un valore: il campo è assente, è testo vuoto o è una lista vuota. Quando il campo contiene un valore, la regola non lo modifica mai più, anche se la formula darebbe ora un risultato diverso. Usatela per valori che devono essere impostati una volta sola e poi lasciati alle persone, come una priorità predefinita, o uno stato derivato da una data.
+Attivate **Compila solo se vuoto**, sotto *Trattare i numeri vuoti come zero*, per trasformare un calcolo in una **regola di compilazione**. Una regola di compilazione scrive il suo risultato solo finché il campo target non ha un valore: il campo è assente, è testo vuoto o è una lista vuota. Quando il campo contiene un valore, la regola non lo modifica mai più, anche se la formula darebbe ora un risultato diverso. Usatela per valori che devono essere impostati una volta sola e poi lasciati alle persone, come una priorità predefinita, o uno stato derivato da una data.
+
+![Compila solo se vuoto nell'editor dei calcoli](../assets/img/it/113_admin_calcolo_riempi_se_vuoto.png)
 
 La lista mostra un piccolo chip **Compila i vuoti** su ogni regola di compilazione.
 

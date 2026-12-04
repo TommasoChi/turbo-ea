@@ -382,7 +382,9 @@ IF(data.businessCriticality == "missionCritical", data.riskScore * 2, data.riskS
 
 ## Remplir uniquement si vide { #fill-only-when-empty }
 
-Cochez **Remplir uniquement si vide**, à côté de *Traiter les nombres vides comme zéro*, pour transformer un calcul en **règle de remplissage**. Une règle de remplissage n'écrit son résultat que tant que le champ cible n'a pas de valeur : le champ est absent, c'est un texte vide ou une liste vide. Une fois que le champ contient une valeur, la règle ne la modifie plus jamais, même si la formule donnerait désormais une autre réponse. Utilisez-la pour les valeurs qui doivent être fixées une fois puis laissées aux personnes, comme une priorité par défaut, ou un statut dérivé d'une date.
+Activez **Remplir uniquement si vide**, sous *Traiter les nombres vides comme zéro*, pour transformer un calcul en **règle de remplissage**. Une règle de remplissage n'écrit son résultat que tant que le champ cible n'a pas de valeur : le champ est absent, c'est un texte vide ou une liste vide. Une fois que le champ contient une valeur, la règle ne la modifie plus jamais, même si la formule donnerait désormais une autre réponse. Utilisez-la pour les valeurs qui doivent être fixées une fois puis laissées aux personnes, comme une priorité par défaut, ou un statut dérivé d'une date.
+
+![Remplir uniquement si vide dans l’éditeur de calcul](../assets/img/fr/113_admin_calcul_remplir_si_vide.png)
 
 La liste affiche un petit chip **Remplit les vides** sur chaque règle de remplissage.
 

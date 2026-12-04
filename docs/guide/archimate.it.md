@@ -20,7 +20,7 @@ Finché il modulo è attivo, i diagrammi ArchiMate si creano e si aprono dalla p
 
 ## Il primo diagramma
 
-1. Nella sandbox scrivi un **Nome** sotto **Nuovo diagramma ArchiMate** e premi **Crea**. Si apre l'editor.
+1. Nella sandbox scrivi un **Nome** sotto **Nuovo diagramma ArchiMate**, scegli un **Punto di vista** (vedi [Punti di vista](#viewpoints)) e poi il modello **vuoto** o uno degli esempi del punto di vista. Il diagramma viene creato e si apre l'editor.
 2. **Trascina gli elementi.** La tavolozza elenca i tipi di elemento raggruppati per livello (Strategia, Business, Applicazione, Tecnologia, Fisico, Motivazione, Implementazione e migrazione, Altro). Trascina una voce sull'area di disegno, oppure usa la tastiera: spostati su una voce e premi **Enter** o **Space** per inserire l'elemento al centro dell'area visibile. Un nuovo elemento apre subito il proprio nome in modifica.
 3. **Disegna una relazione.** Seleziona un elemento: il riquadro contestuale attorno ad esso offre le voci **Disegna** *relazione*. Scegline una, poi fai clic sull'elemento di destinazione. Si possono collegare solo le coppie che la tabella delle relazioni ArchiMate consente: una voce viene offerta solo se il linguaggio ammette quella relazione da questo elemento verso almeno un tipo di elemento, e una destinazione non ammessa dalla tabella viene rifiutata. Seleziona una connessione per cambiarne il **tipo di accesso** (per Access) o la direzione (per Association).
 4. **Collega un elemento a una scheda.** Seleziona l'elemento e usa il riquadro contestuale:
@@ -34,14 +34,48 @@ Finché il modulo è attivo, i diagrammi ArchiMate si creano e si aprono dalla p
 !!! warning "Un salvataggio fallito resta visibile"
     Se un salvataggio non riesce, l'errore resta visibile con un pulsante **Riprova**, il diagramma resta contrassegnato come non salvato e nulla viene scartato in silenzio. Lasciare la pagina (chiudere la scheda del browser, usare il pulsante Indietro del browser o aprire un'altra pagina dell'applicazione) con modifiche non salvate o non riuscite chiede prima una conferma.
 
+## Punti di vista {#viewpoints}
+
+Un **punto di vista** (viewpoint) è una selezione predefinita di tipi di elemento e di relazione ArchiMate, adatta a un pubblico o a una preoccupazione. Ogni diagramma ArchiMate viene creato in un punto di vista, e questo decide quali tipi di elemento offre la palette.
+
+- **Scegliere un punto di vista.** Il selettore elenca il catalogo. Scegli un punto di vista, poi il suo modello **vuoto** o uno dei suoi **esempi** (un diagramma già pronto). Il modello diventa il contenuto del diagramma dal primo salvataggio.
+- **Schede collegate.** Il campo **Schede collegate** del selettore propone le schede il cui tipo di scheda corrisponde a un elemento consentito dal punto di vista. Ogni scheda selezionata viene disegnata come nodo di quell'elemento nel modello.
+- **La palette.** L'editor offre solo i tipi di elemento consentiti dal punto di vista, più il livello **Altro** (Grouping, Location e le giunzioni), che ogni punto di vista mantiene. Un diagramma creato prima dei punti di vista non ne ha uno e offre la palette completa.
+
+Il catalogo si gestisce in **Admin → Metamodello → Architecture Studio → Catalogo delle viste**. Ogni riga mostra icona, nome, livello, domini, se è integrato o personalizzato, lo stato e il numero di oggetti consentiti. I punti di vista nascosti restano nell'elenco, attenuati.
+
+- **I punti di vista integrati** non si possono eliminare. **Elimina** li nasconde, e l'icona dell'occhio li ripristina.
+- **I punti di vista personalizzati** si possono eliminare, a meno che un diagramma non li usi: in quel caso il server rifiuta e indica quanti diagrammi li usano.
+- **I domini** (business, applicazione, tecnologia) decidono sotto quale delle tre schede ArchiMate viene offerto un punto di vista. Un punto di vista può comparire sotto più di un dominio. Il **livello** è un'unica classificazione mostrata nel catalogo.
+- **Gli oggetti consentiti** sono gli Oggetti aziendali che il punto di vista disegna (vedi [Oggetti aziendali](#enterprise-objects)).
+- **Gli esempi** si caricano come file `.archimate` di Archi o come XML ArchiMate Exchange. Ogni file viene prima controllato: un file con problemi viene rifiutato e la finestra elenca i problemi.
+
+![Il catalogo dei punti di vista ArchiMate](../assets/img/it/110_admin_archimate_punti_di_vista.png)
+
+Il [server MCP](../admin/mcp.md) espone lo stesso catalogo agli assistenti tramite `list_viewpoints`.
+
+## Oggetti aziendali {#enterprise-objects}
+
+Un **Oggetto aziendale** (Enterprise Object) è un tipo di elemento che l'editor può disegnare. Il registro ne contiene due tipi:
+
+- Gli oggetti **standard** sono i tipi di elemento del formato di scambio dell'Open Group. I loro nomi sono fissi e si possono nascondere. **Grouping** è bloccato: non si può modificare e non ha mappature di schede.
+- Gli oggetti **personalizzati** li aggiunge un amministratore con **Nuovo oggetto di architettura**. Ognuno richiede una chiave che non sia il nome di un elemento ArchiMate, un nome e, facoltativamente, una descrizione, un'icona, un colore, un livello e un aspetto (passivo, comportamentale o attivo). Un oggetto personalizzato viene disegnato come un riquadro generico con il suo nome.
+
+Gli oggetti aziendali non si possono eliminare: nascondili. Un oggetto nascosto esce dalla palette di disegno e resta nell'elenco di amministrazione.
+
+Le **mappature delle schede** collegano i tipi di scheda agli oggetti. In **Admin → Metamodello → Architecture Studio → Mappatura delle schede**, apri una riga con **Modifica mappature delle schede**, aggiungi un **Tipo di scheda** e, se vuoi, uno dei suoi sottotipi (**Tutti i sottotipi** se non ne scegli nessuno), e rimuovi una mappatura con il suo pulsante di rimozione. Il selettore di collegamento dell'editor propone solo le schede il cui tipo di scheda corrisponde all'elemento. Un oggetto bloccato non ha il controllo di mappatura.
+
+!!! note "Oggetti personalizzati in un file Exchange"
+    Un oggetto aziendale personalizzato viene salvato nel file Exchange come **Nota** (un Label), quindi torna come semplice nota con il suo nome. Il suo tipo, la sua icona e il suo colore non vengono conservati. Vedi [Limiti noti](#known-limits).
+
 ## La mappatura {#mapping}
 
-La **mappatura** indica a quale concetto ArchiMate corrisponde un tipo di scheda, un sottotipo o un tipo di relazione di Turbo EA. L'editor la legge per decidere quali schede si possono collegare a quale elemento. Ogni tipo di scheda, sottotipo e tipo di relazione porta un tipo di elemento o di relazione ArchiMate; una relazione porta anche un **flag di direzione** (se impostato, la relazione ArchiMate è disegnata dalla scheda di destinazione verso quella di origine: per esempio «Organizzazione *usa* Applicazione» è una relazione ArchiMate *Serving* dall'applicazione all'organizzazione) e, per Access, un **tipo di accesso**.
+La **mappatura** indica a quale concetto ArchiMate corrisponde un tipo di scheda, un sottotipo o un tipo di relazione di Turbo EA. L'editor la legge per decidere quali schede si possono collegare a quale elemento. I tipi di scheda e i sottotipi raggiungono un elemento tramite le mappature dei loro [oggetti aziendali](#enterprise-objects). Ogni tipo di relazione porta una relazione ArchiMate; una relazione porta anche un **flag di direzione** (se impostato, la relazione ArchiMate è disegnata dalla scheda di destinazione verso quella di origine: per esempio «Organizzazione *usa* Applicazione» è una relazione ArchiMate *Serving* dall'applicazione all'organizzazione) e, per Access, un **tipo di accesso**.
 
 !!! note
-    In questa versione la mappatura è **in sola lettura**: contiene i valori predefiniti riportati sotto. La schermata di amministrazione per modificarla (**ARCHI MAP** in **Admin → Metamodello**) arriverà in seguito. Questa versione non crea né modifica relazioni tra schede a partire da una relazione disegnata.
+    Le mappature dei tipi di scheda si modificano in **Admin → Metamodello → Architecture Studio → Mappatura delle schede**; i valori riportati sotto sono quelli predefiniti del seed. Le mappature dei tipi di relazione si modificano in **Admin → Metamodello → Relazioni**, nella finestra di modifica del tipo di relazione (vedi [Mappatura ArchiMate](../admin/metamodel.it.md#archimate-mapping)). Questa versione non crea né modifica relazioni tra schede a partire da una relazione disegnata.
 
-I nomi degli elementi e delle relazioni sono quelli del formato di scambio dell'Open Group. Un tipo di scheda il cui elemento è vuoto (`—`) non ha una mappatura predefinita, quindi le sue schede non possono essere collegate finché non si imposta un tipo di elemento. Un sottotipo usa la propria mappatura se ne ha una, altrimenti quella del tipo di scheda.
+I nomi degli elementi e delle relazioni sono quelli del formato di scambio dell'Open Group. Un tipo di scheda il cui elemento è vuoto (`—`) non ha una mappatura predefinita, quindi le sue schede non possono essere collegate finché non viene mappato. Una scheda di un sottotipo può essere collegata agli elementi mappati per il suo sottotipo e a quelli mappati per il suo tipo di scheda.
 
 ### Tipi di scheda e sottotipi
 
@@ -124,6 +158,7 @@ Per una relazione Access, `crud` significa che il tipo di accesso segue i flag C
 | Processo aziendale → Obiettivo, *supporta* | `Influence` | — |
 | Processo aziendale → Contesto aziendale, *realizza* | `Realization` | — |
 | Obiettivo → Contesto aziendale, *è obiettivo per* | `Association` | — |
+| Oggetto dati → Oggetto dati, *è collegato a* | `Association` | — |
 | Contesto aziendale → Contesto aziendale, *succede a* | `Triggering` | disegnata dalla destinazione verso l'origine |
 
 Fai clic con il tasto destro su una linea e scegli **Retto** o **Ortogonale**. La linea mantiene il percorso scelto quando sposti un nodo e dopo il salvataggio e la riapertura del diagramma.
@@ -195,7 +230,7 @@ Sulla tavolozza, `Enter` o `Space` su una voce con il focus inserisce quell'elem
 - **Gli inserimenti da tastiera si sovrappongono.** Ogni elemento inserito con `Enter` o `Space` finisce al centro dell'area visibile, quindi gli inserimenti successivi si sovrappongono finché non li sposti.
 - **Ancora nessuna pubblicazione.** I diagrammi ArchiMate non possono essere pubblicati né incorporati e non compaiono nel menu **Diagrammi**; si raggiungono dall'elenco della sandbox o dalla scheda **Risorse** di una card che li referenzia.
 - **Le giunzioni non hanno etichetta.** Una giunzione And o Or è un semplice punto.
-- La mappatura è in sola lettura (vedi [La mappatura](#mapping)) e le cartelle vengono scartate all'importazione (vedi [Il file Exchange](#exchange-file)).
+- Le mappature dei tipi di relazione sono in sola lettura (vedi [La mappatura](#mapping)), le cartelle vengono scartate all'importazione (vedi [Il file Exchange](#exchange-file)) e un oggetto aziendale personalizzato viene salvato come semplice nota (vedi [Oggetti aziendali](#enterprise-objects)).
 
 ---
 

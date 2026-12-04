@@ -148,6 +148,19 @@ Defina roles personalizados para este tipo (ej., «Propietario de Aplicación»,
 
 Active **Obligatorio** en la fila del rol para solicitar un titular al crear la ficha. La actualización activa los valores predeterminados para Initiative, Application, IT Component, Provider, Organization y Business Process. Se conservan las asignaciones existentes y puede cambiar los indicadores después.
 
+##### Roles obligatorios
+
+Un rol obligatorio se comprueba en cuatro lugares:
+
+- **Creación de la ficha.** El diálogo de creación muestra un campo de persona por cada rol obligatorio no archivado. **Crear** permanece desactivado hasta que cada uno tenga una persona elegible: una cuenta activa que no haya caducado.
+- **Último titular.** Una ficha debe conservar un titular elegible para cada rol obligatorio. Se rechaza quitar o sustituir al último, salvo que la misma operación indique un reemplazo. Los roles de puesto de Organization están exentos, de modo que un puesto puede quedar vacante.
+- **Calidad de los datos.** El factor **Roles de las partes interesadas** solo cuenta como completo cuando cada rol obligatorio tiene un titular elegible. El desglose indica los roles que faltan, sin nombrar a las personas.
+- **La API y las importaciones.** El endpoint de creación y las importaciones no rechazan una ficha sin sus titulares obligatorios. Dicha ficha se guarda, y el desglose de calidad de datos muestra la carencia.
+
+Archivar un rol pone fin a su obligatoriedad. Un tipo de ficha que no tiene definición de roles, y por tanto solo su lista heredada de roles, nunca tiene roles obligatorios.
+
+![Un rol de parte interesada obligatorio](../assets/img/es/112_admin_partes_interesadas_roles_obligatorios.png)
+
 En **Organization**, solo Admin puede modificar el organigrama o asignar sus roles de partes interesadas. En la pestaña **Roles de partes interesadas**, Admin puede marcar los roles aptos como roles de puesto. El rol integrado **Responsable** aparece marcado de forma predeterminada. Admin puede desactivar la opción y la elección se conserva al reiniciar. **Observador** no puede ocupar un puesto.
 
 ##### Conos de visibilidad { #visibility-cones }
@@ -157,6 +170,15 @@ Los conos de visibilidad están desactivados inicialmente en todos los espacios 
 Para volver a conectar una rama, envíe `PATCH /api/v1/cards/{id}` como Admin con el identificador de la Organization activa como `parent_id` y `reattach_organization_branch: true`. Use el identificador de la raíz de la rama en la ruta.
 
 Seleccione **Activar conos de visibilidad** y confirme la revisión. Cada responsable recibe los permisos sobre fichas de los titulares activos situados debajo, incluidos los niveles indirectos. Los puestos vacantes siguen conectando las ramas inferiores. Las raíces no confirmadas y las ramas huérfanas quedan fuera de la herencia, mientras las ramas válidas continúan funcionando.
+
+![El interruptor de conos de visibilidad](../assets/img/es/111_admin_organizacion_conos_visibilidad.png)
+
+**Lo que concede un cono.** Solo un Admin puede activar o desactivar los conos, y el cambio se rechaza hasta que se confirme la revisión del organigrama. Un cono se construye a partir de los roles de puesto (véase más arriba) que ocupan cuentas activas y no caducadas en los puestos de Organization conectados a una raíz confirmada.
+
+- **Quién ve qué.** Un responsable ve una ficha cuando un titular de un puesto por debajo de él tiene en esa ficha un rol de parte interesada cuyos permisos incluyen **card.view**. El acceso se hereda y es de solo lectura, y se aplica en todos los niveles por debajo del responsable. Esa ficha aparece entonces en las listas, búsquedas, recuentos e informes del responsable, como cualquier ficha que pueda leer.
+- **Fuera del cono.** Un usuario que no está por encima de un titular solo ve las fichas que permiten sus propios roles, su rol de aplicación y los permisos del tipo. Una ficha visible solo a través del cono de otra persona no existe para él: no aparece en listas, recuentos ni relaciones, y abrirla directamente devuelve «no encontrada».
+- **Escritura.** Un responsable solo puede cambiar una ficha heredada cuando el rol también concede el cambio, y únicamente si puede leer esa ficha.
+- **Desactivación.** Desactivar el interruptor elimina de golpe todos los accesos heredados. Los accesos directos se mantienen.
 
 La lista incluye fichas Organization de nivel superior confirmadas y sin confirmar. Use **Revocar confirmación** en una raíz confirmada para detener los permisos heredados de su rama, o **Cambiar raíz** para elegir otra Organization activa que ya no tenga **Parent**. El cambio revoca la raíz anterior y confirma la seleccionada en una sola operación. No mueve fichas, modifica enlaces Parent ni afecta a otras raíces confirmadas. Los permisos directos de partes interesadas se mantienen. Puede volver a confirmar una raíz revocada más adelante.
 
@@ -310,17 +332,19 @@ Haga clic en el icono **Gestionar valores de relación** (etiqueta) en una fila 
 
 Los valores integrados (Propietario, Usuario, Parte interesada, los valores de dirección del flujo…) están **bloqueados**: no se pueden renombrar, recolorear ni eliminar. No obstante, puede **ocultar** un valor integrado para que ya no aparezca en el selector de las fichas; un valor ya establecido permanece visible. Sus propios valores son totalmente editables y se pueden eliminar.
 
-## Asignación de ArchiMate
+## Asignación de ArchiMate { #archimate-mapping }
 
-Para que el [editor ArchiMate](../guide/archimate.md) pueda vincular diagramas con fichas, el metamodelo incluye una **asignación** a conceptos de ArchiMate 3. Los campos son visibles a través de la API del metamodelo (`/metamodel/types` y `/metamodel/relation-types`) y son de **solo lectura en la interfaz de administración**: la pantalla para editarlos (**ARCHI MAP**) llegará en la próxima versión.
+Para que el [editor ArchiMate](../guide/archimate.md) pueda vincular diagramas a fichas, el metamodelo asigna tipos de ficha y tipos de relación a conceptos de ArchiMate 3.
 
-| En | Campo | Significado |
+**Los tipos de ficha y los subtipos** se asignan en **Architecture Studio → Mapeo de fichas**, mediante [Objetos empresariales](../guide/archimate.md#enterprise-objects). Un tipo de ficha puede asignarse a varios elementos. Una asignación puede aplicarse a todo el tipo de ficha o a un subtipo; una ficha de un subtipo puede vincularse a los elementos de ambos. Una asignación a un Objeto empresarial personalizado u oculto no cuenta al vincular una ficha. El campo antiguo `archimate_type` sigue apareciendo en los tipos de ficha de la API del metamodelo (`/metamodel/types`), pero nada lo lee y una escritura lo ignora.
+
+**Los tipos de relación** llevan su propia asignación. Edítela en **Relaciones → Tipos de relación**, en el diálogo de edición del tipo de relación:
+
+| Campo en el diálogo | Campo de la API | Significado |
 |----|-------|---------|
-| **Tipo de ficha** | `archimate_type` | El elemento ArchiMate con el que se dibuja una ficha de este tipo (por ejemplo `ApplicationComponent`). Vacío significa sin asignación: sus fichas no pueden vincularse a un elemento |
-| **Subtipo** | `archimate_type` | Sustitución opcional del elemento del tipo de ficha para las fichas de este subtipo. Vacío significa que el subtipo usa la asignación del tipo de ficha |
-| **Tipo de relación** | `archimate_type` | La relación ArchiMate (por ejemplo `Serving`, `Flow`, `Access`) |
-| **Tipo de relación** | `archimate_reversed` | Indicador de dirección. Si está activo, la relación ArchiMate va de la ficha de destino a la de origen, de modo que «Organización *usa* Aplicación» es un *Serving* de la aplicación a la organización |
-| **Tipo de relación** | `archimate_access` | Solo para `Access`: `Access`, `Read`, `Write`, `ReadWrite` o `crud` (el tipo de acceso sigue los indicadores Create/Read/Update/Delete de la propia relación) |
+| **Relación ArchiMate** | `archimate_type` | La relación ArchiMate (por ejemplo `Serving`, `Flow`, `Access`) |
+| **Dirección ArchiMate invertida (destino → origen)** | `archimate_reversed` | Si está activo, la relación ArchiMate va de la ficha destino a la ficha origen; así, «Organización *usa* Aplicación» es un *Serving* de la aplicación a la organización |
+| **Tipo de acceso** | `archimate_access` | Solo para `Access`: `Access`, `Read`, `Write`, `ReadWrite` o `crud` (sigue los indicadores Create/Read/Update/Delete de la propia relación) |
 
 Los nombres de elementos y relaciones son los del formato de intercambio de Open Group. Los valores predeterminados proceden del seed; las tablas completas están en [La asignación](../guide/archimate.md#mapping).
 

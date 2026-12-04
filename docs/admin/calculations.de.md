@@ -344,7 +344,9 @@ IF(data.businessCriticality == "missionCritical", data.riskScore * 2, data.riskS
 
 ## Nur füllen, wenn leer { #fill-only-when-empty }
 
-Aktivieren Sie **Nur füllen, wenn leer** neben *Leere Zahlen als Null behandeln*, um eine Berechnung in eine **Füllregel** zu verwandeln. Eine Füllregel schreibt ihr Ergebnis nur, solange das Zielfeld keinen Wert hat: das Feld fehlt, ist leerer Text oder eine leere Liste. Hat das Feld einen Wert, ändert die Regel ihn nie wieder, auch wenn die Formel inzwischen ein anderes Ergebnis liefern würde. Verwenden Sie sie für Werte, die einmal gesetzt und danach den Personen überlassen werden sollen, etwa eine Standardpriorität oder einen Status, der aus einem Datum abgeleitet wird.
+Aktivieren Sie **Nur füllen, wenn leer** unter *Leere Zahlen als Null behandeln*, um eine Berechnung in eine **Füllregel** zu verwandeln. Eine Füllregel schreibt ihr Ergebnis nur, solange das Zielfeld keinen Wert hat: das Feld fehlt, ist leerer Text oder eine leere Liste. Hat das Feld einen Wert, ändert die Regel ihn nie wieder, auch wenn die Formel inzwischen ein anderes Ergebnis liefern würde. Verwenden Sie sie für Werte, die einmal gesetzt und danach den Personen überlassen werden sollen, etwa eine Standardpriorität oder einen Status, der aus einem Datum abgeleitet wird.
+
+![Nur füllen, wenn leer im Berechnungseditor](../assets/img/de/113_admin_berechnung_fuellen_wenn_leer.png)
 
 Die Liste zeigt bei jeder Füllregel einen kleinen **Füllt leere Felder**-Chip.
 

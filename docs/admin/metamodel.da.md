@@ -154,6 +154,19 @@ Brug pilene **op** og **ned** på en rolle til at ændre dens plads på listen. 
 
 Hver rolle har en **nøgle** (den identifikator der gemmes på kort, og som bruges af `stakeholder:<rollenøgle>`-import/eksportkolonnerne) og en **etiket** (det brugerne ser). Nøglen følger samme konvention som enhver anden metamodelnøgle — kun bogstaver og cifre, begyndende med et bogstav, 3–50 tegn, efter konvention camelCase som `businessArchitect`. Den udfyldes automatisk ud fra etiketten, så du sjældent selv skal skrive en.
 
+##### Påkrævede roller
+
+En påkrævet rolle kontrolleres de fire steder:
+
+- **Oprettelse af kort.** Oprettelsesdialogen viser et personfelt for hver påkrævet, ikke-arkiveret rolle. **Opret** forbliver deaktiveret, indtil hvert felt har en berettiget person: en aktiv konto, der ikke er udløbet.
+- **Sidste indehaver.** Et kort skal beholde en berettiget indehaver for hver påkrævet rolle. Det afvises at fjerne eller erstatte den sidste, medmindre samme handling angiver en erstatning. Positionsroller i Organization er undtaget, så en position kan stå ledig.
+- **Datakvalitet.** Faktoren **Interessentroller** tæller kun som udfyldt, når hver påkrævet rolle har en berettiget indehaver. Opdelingen navngiver de manglende roller uden at nævne personerne.
+- **API og importer.** Oprettelsesendepunktet og importer afviser ikke et kort uden dets påkrævede indehavere. Et sådant kort gemmes, og opdelingen af datakvalitet viser hullet.
+
+Arkivering af en rolle ophæver dens krav. En korttype uden rolledefinition, og som dermed kun har sin ældre rolleliste, har aldrig påkrævede roller.
+
+![En påkrævet interessentrolle](../assets/img/da/112_admin_stakeholder_required_roles.png)
+
 For **Organization** kan kun Admin ændre organisationsdiagrammet eller tildele dets interessentroller. På fanen **Interessentroller** kan Admin markere egnede roller som positionsroller. Den indbyggede rolle **Responsible** er markeret som standard. Admin kan slå markeringen fra, og indstillingen bevares efter genstart. **Observer** kan ikke bestride en position.
 
 ##### Synlighedskegler { #visibility-cones }
@@ -163,6 +176,15 @@ Synlighedskegler er som udgangspunkt slået fra i alle arbejdsområder. For at s
 For at tilknytte en gren igen skal du som Admin sende `PATCH /api/v1/cards/{id}` med den aktive Organizations ID som `parent_id` og `reattach_organization_branch: true`. Brug grenens rod-ID i stien.
 
 Vælg **Aktivér synlighedskegler**, og bekræft gennemgangen. Hver leder får korttilladelserne fra aktive personer på underliggende positioner, også over flere niveauer. Ubesatte positioner forbinder stadig grenene nedenunder. Ubekræftede rødder og forældreløse grene indgår ikke i arven, mens gyldige grene fortsat virker.
+
+![Kontakten for synlighedskegler](../assets/img/da/111_admin_organization_visibility_cones.png)
+
+**Hvad en kegle giver.** Kun Admin kan slå synlighedskegler til eller fra, og kontakten afvises, indtil gennemgangen af organisationsdiagrammet er bekræftet. En kegle opbygges af positionsroller (se ovenfor), som aktive, ikke-udløbne konti har på de Organization-positioner, der er forbundet til en bekræftet rod.
+
+- **Hvem der ser hvad.** En leder ser et kort, når en indehaver af en position under vedkommende har en interessentrolle på kortet, hvis tilladelser inkluderer **card.view**. Tildelingen nedarves og er skrivebeskyttet, og den gælder på hvert niveau under lederen. Et sådant kort vises derefter i lederens lister, søgning, optællinger og rapporter, ligesom ethvert kort vedkommende må læse.
+- **Uden for keglen.** En bruger, der ikke står over en indehaver, ser kun de kort, som brugerens egne roller, applikationsrolle og typens tilladelser giver adgang til. Et kort, der kun er synligt via en andens kegle, findes ikke for vedkommende: det mangler i lister, optællinger og relationer, og hvis man åbner det direkte, returneres «ikke fundet».
+- **Skrivning.** En leder kan kun ændre et nedarvet kort, hvor rollen også giver ret til ændringen, og kun hvis lederen kan læse kortet.
+- **Slå fra.** Når kontakten slås fra, fjernes alle nedarvede tildelinger med det samme. Direkte tildelinger forbliver.
 
 Listen indeholder bekræftede og ubekræftede Organization-kort på øverste niveau. Brug **Tilbagekald bekræftelse** på en bekræftet rod for at stoppe arvede tilladelser for dens gren, eller **Skift rod** for at vælge en anden aktiv Organization, som allerede er uden **Parent**. Skiftet tilbagekalder den gamle rod og bekræfter den valgte i én handling. Kort flyttes ikke, Parent-forbindelser ændres ikke, og andre bekræftede rødder påvirkes ikke. Direkte interessenttilladelser bevares. Du kan bekræfte en tilbagekaldt rod igen senere.
 
@@ -310,17 +332,19 @@ Klik på ikonet **Administrer relationsværdier** (etiket) på en relationsrækk
 
 Indbyggede værdier (Ejer, Bruger, Interessent, flowretningsværdierne …) er **låst**: de kan ikke omdøbes, omfarves eller slettes. Du kan dog **skjule** en indbygget værdi, så den ikke længere vises i vælgeren på kort — en allerede valgt værdi forbliver synlig. Dine egne værdier kan redigeres og fjernes frit.
 
-## ArchiMate-mapping
+## ArchiMate-mapping { #archimate-mapping }
 
-For at [ArchiMate-editoren](../guide/archimate.md) kan knytte diagrammer til kort, indeholder metamodellen en **mapping** til ArchiMate 3-begreber. Felterne er synlige gennem metamodel-API'et (`/metamodel/types` og `/metamodel/relation-types`) og er **skrivebeskyttede i admin-brugerfladen**: skærmbilledet til at redigere dem (**ARCHI MAP**) kommer i den næste version.
+For at [ArchiMate-editoren](../guide/archimate.md) kan knytte diagrammer til kort, knytter metamodellen korttyper og relationstyper til ArchiMate 3-begreber.
 
-| På | Felt | Betydning |
+**Korttyper og undertyper** mappes under **Architecture Studio → Kortmapping**, via [Enterprise Objects](../guide/archimate.md#enterprise-objects). En korttype kan mappes til flere elementer. En mapping kan gælde for hele korttypen eller for én undertype; et kort af en undertype kan knyttes til elementerne i begge. En mapping til et brugerdefineret eller skjult Enterprise Object tæller ikke, når et kort knyttes. Det ældre felt `archimate_type` vises stadig på korttyper i metamodel-API'et (`/metamodel/types`), men intet læser det, og en skrivning ignorerer det.
+
+**Relationstyper** bærer selv deres mapping. Rediger den under **Relationer → Relationstyper** i relationstypens redigeringsdialog:
+
+| Felt i dialogen | API-felt | Betydning |
 |----|-------|---------|
-| **Korttype** | `archimate_type` | Det ArchiMate-element, et kort af denne type tegnes som (for eksempel `ApplicationComponent`). Tomt betyder ingen mapping: dens kort kan ikke knyttes til et element |
-| **Undertype** | `archimate_type` | Valgfri tilsidesættelse af korttypens element for kort af denne undertype. Tomt betyder, at undertypen bruger korttypens mapping |
-| **Relationstype** | `archimate_type` | ArchiMate-relationen (for eksempel `Serving`, `Flow`, `Access`) |
-| **Relationstype** | `archimate_reversed` | Retningsflag. Når det er sat, går ArchiMate-relationen fra målkortet til kildekortet, så «Organisation *bruger* Applikation» bliver en *Serving* fra applikationen til organisationen |
-| **Relationstype** | `archimate_access` | Kun for `Access`: `Access`, `Read`, `Write`, `ReadWrite` eller `crud` (adgangstypen følger relationens egne Create/Read/Update/Delete-flag) |
+| **ArchiMate-relation** | `archimate_type` | ArchiMate-relationen (for eksempel `Serving`, `Flow`, `Access`) |
+| **ArchiMate-retning er omvendt (mål → kilde)** | `archimate_reversed` | Når det er sat, går ArchiMate-relationen fra målkortet til kildekortet; så «Organisation *bruger* Applikation» er et *Serving* fra applikationen til organisationen |
+| **Adgangstype** | `archimate_access` | Kun for `Access`: `Access`, `Read`, `Write`, `ReadWrite` eller `crud` (følger relationens egne Create/Read/Update/Delete-flag) |
 
 Element- og relationsnavnene er dem fra Open Groups udvekslingsformat. Standardværdierne kommer fra seed; de fulde standardtabeller findes i [Mappingen](../guide/archimate.md#mapping).
 
