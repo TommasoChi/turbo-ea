@@ -150,6 +150,19 @@ Define custom roles for this type (e.g., "Application Owner", "Technical Owner")
 
 Turn on **Required** in the role's row to ask for a holder in the card creation dialog. The upgrade enables the built-in defaults for Initiative, Application, IT Component, Provider, Organization and Business Process. Existing assignments are preserved. You can change any of the required flags after upgrade.
 
+##### Required roles
+
+A required role is checked in four places:
+
+- **Card creation.** The create dialog shows one person field for each required, non-archived role. **Create** stays disabled until each one has an eligible person: an active account that has not expired.
+- **Last holder.** A card must keep an eligible holder for each required role. Removing or replacing the last one is refused, unless the same operation names a replacement. Organization position roles are exempt, so a position can be left vacant.
+- **Data quality.** The **Stakeholder roles** factor counts as filled only when every required role has an eligible holder. The breakdown names the missing roles, without naming the people.
+- **The API and imports.** The create endpoint and imports do not refuse a card without its required holders. Such a card is saved, and the data quality breakdown lists the gap.
+
+Archiving a role ends its requirement. A card type that has no role definition, and so only its legacy list of roles, never has required roles.
+
+![A required stakeholder role](../assets/img/en/112_admin_stakeholder_required_roles.png)
+
 For **Organization**, only Admin can change the chart or assign its stakeholder roles. On the **Stakeholder roles** tab, Admin can mark eligible roles as position roles. The built-in **Responsible** role starts marked. Admin can turn the flag off, and the choice survives a restart. **Observer** cannot occupy a position.
 
 ##### Visibility cones
@@ -159,6 +172,15 @@ Visibility cones start off in every workspace. To turn them on, open **Admin →
 To reattach a branch, send `PATCH /api/v1/cards/{id}` as Admin with the active Organization's ID as `parent_id` and `reattach_organization_branch: true`. Use the branch root's ID in the path.
 
 Select **Enable visibility cones** and confirm that you reviewed the chart. Each manager receives the card permissions of active position holders below them, including indirect reports. Vacant positions still connect the branches underneath them. Unconfirmed roots and orphaned branches remain outside the inheritance calculation while the valid branches continue to work.
+
+![The visibility cones switch](../assets/img/en/111_admin_organization_visibility_cones.png)
+
+**What a cone grants.** Only an Admin can switch cones on or off, and the switch is refused until the chart review is confirmed. A cone is built from the position roles (see above) held by active, unexpired accounts on the Organization positions that connect to a confirmed root.
+
+- **Who sees what.** A manager sees a card when a holder of a position below them holds a stakeholder role on that card whose permissions include **card.view**. The grant is inherited and read-only, and it applies at every level below the manager. Such a card then appears in the manager's lists, search, counts and reports like any card they can read.
+- **Outside the cone.** A user who is not above a holder sees only the cards that their own roles, their application role and the type's permissions allow. A card that is visible only through someone else's cone does not exist for them: it is absent from lists, counts and relations, and opening it directly returns not found.
+- **Writing.** A manager can change an inherited card only where the role also grants the change, and only if the manager can read that card.
+- **Switching off.** Turning the switch off removes every inherited grant at once. Direct grants stay in place.
 
 The root list includes confirmed and unconfirmed top-level Organization cards. Use **Revoke confirmation** on a confirmed root to stop inherited permissions for its branch, or **Change root** to choose another active Organization that already has no **Parent**. The change revokes the old root and confirms the selected root together. It does not move cards, change Parent links or affect other confirmed roots. Direct stakeholder permissions stay in place. You can confirm a revoked root again later.
 
@@ -314,15 +336,17 @@ Built-in values (Owner, User, Stakeholder, the flow-direction values, …) are *
 
 ## ArchiMate Mapping
 
-To let the [ArchiMate editor](../guide/archimate.md) link diagrams to cards, the metamodel carries a **mapping** onto ArchiMate 3 concepts. The fields are visible through the metamodel API (`/metamodel/types` and `/metamodel/relation-types`) and are **read-only in the admin UI**: the screen that edits them (**ARCHI MAP**) ships in the next release.
+To let the [ArchiMate editor](../guide/archimate.md) link diagrams to cards, the metamodel maps card types and relation types onto ArchiMate 3 concepts.
 
-| On | Field | Meaning |
+**Card types and subtypes** are mapped in **Architecture Studio → Card Mapping**, through [Enterprise Objects](../guide/archimate.md#enterprise-objects). A card type can be mapped to several elements. A mapping can apply to the whole card type or to one subtype; a card of a subtype can be linked to the elements of both. A mapping to a custom or hidden Enterprise Object does not count when a card is linked. The older `archimate_type` field still appears on card types in the metamodel API (`/metamodel/types`), but nothing reads it and a write ignores it.
+
+**Relation types** carry their mapping themselves. Edit it in **Relations → Relation types**, in the relation type's edit dialog:
+
+| Field in the dialog | API field | Meaning |
 |----|-------|---------|
-| **Card type** | `archimate_type` | The ArchiMate element a card of this type is drawn as (for example `ApplicationComponent`). Empty means no mapping: its cards cannot be linked to an element |
-| **Subtype** | `archimate_type` | Optional override of the card type's element for cards of this subtype. Empty means the subtype uses the card type's mapping |
-| **Relation type** | `archimate_type` | The ArchiMate relationship (for example `Serving`, `Flow`, `Access`) |
-| **Relation type** | `archimate_reversed` | Direction flag. When set, the ArchiMate relationship runs from the target card to the source card, so "Organization *uses* Application" is a *Serving* from the application to the organization |
-| **Relation type** | `archimate_access` | Only for `Access`: `Access`, `Read`, `Write`, `ReadWrite`, or `crud` (follow the relation's own Create/Read/Update/Delete flags) |
+| **ArchiMate relationship** | `archimate_type` | The ArchiMate relationship (for example `Serving`, `Flow`, `Access`) |
+| **ArchiMate direction is reversed (target → source)** | `archimate_reversed` | When set, the ArchiMate relationship runs from the target card to the source card, so "Organization *uses* Application" is a *Serving* from the application to the organization |
+| **Access type** | `archimate_access` | Only for `Access`: `Access`, `Read`, `Write`, `ReadWrite`, or `crud` (follow the relation's own Create/Read/Update/Delete flags) |
 
 Element and relationship names are those of the Open Group exchange format. The defaults come from the seed (metamodel mapping migration); the full default tables are in [The mapping](../guide/archimate.md#mapping).
 

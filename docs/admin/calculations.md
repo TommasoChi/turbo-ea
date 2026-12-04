@@ -400,11 +400,13 @@ IF(data.businessCriticality == "missionCritical", data.riskScore * 2, data.riskS
 
 ## Fill Only When Empty { #fill-only-when-empty }
 
-Tick **Only fill when empty**, beside *Treat blank numbers as zero*, to turn a calculation into a
+Switch on **Only fill when empty**, below *Treat blank numbers as zero*, to turn a calculation into a
 **fill rule**. A fill rule writes its result only while the target field has no value: the field
 is absent, empty text or an empty list. Once the field holds a value, the rule never changes it
 again, even if the formula would now give a different answer. Use it for values that should be
 set once and then left to people, such as a default priority, or a status derived from a date.
+
+![Only fill when empty in the calculation editor](../assets/img/en/113_admin_calculation_fill_when_empty.png)
 
 The list shows a small **Fills empty** chip on each fill rule.
 

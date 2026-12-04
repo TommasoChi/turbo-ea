@@ -219,6 +219,16 @@ const TAB_METAMODEL_GRAPH = tabSelector(...i18nLabels("admin:metamodel.tabs.grap
 const TAB_ORGANIZATION_STAKEHOLDERS = tabSelector(...i18nLabels("admin:metamodel.stakeholderPanel.title"));
 const ORGANIZATION_ROOTS_HEADING = i18nLabels("admin:metamodel.visibilityCones.roots")
   .map((label) => `h6:has-text("${hasTextArg(label)}")`).join(", ");
+const CONES_ENABLE_SWITCH = i18nLabels("admin:metamodel.visibilityCones.enable")
+  .map((label) => `.MuiFormControlLabel-root:has-text("${hasTextArg(label)}")`).join(", ");
+const REQUIRED_ROLE_SWITCH = i18nLabels("admin:metamodel.stakeholderPanel.required")
+  .map((label) => `.MuiFormControlLabel-root:has-text("${hasTextArg(label)}")`).join(", ");
+const TAB_MM_ARCHITECTURE_STUDIO = tabSelector(...i18nLabels("admin:metamodel.tabs.architectureStudio"));
+const TAB_ARCHITECTURE_VIEWPOINTS = tabSelector(...i18nLabels("admin:metamodel.tabs.architectureStudioSub.viewpointCatalog"));
+// A label may contain a comma (German "Nur füllen, wenn leer"): the selector list splits on it,
+// so match the part before the comma, which is still a substring of the label.
+const FILL_WHEN_EMPTY_SWITCH = i18nLabels("admin:calculations.onlyWhenEmpty")
+  .map((label) => `.MuiFormControlLabel-root:has-text("${hasTextArg(label.split(",")[0])}")`).join(", ");
 const MANAGE_CATEGORIES_BUTTON = buttonSelector(...i18nLabels("admin:metamodel.categories.manage"));
 const TAB_ROLES = tabSelector(...i18nLabels("admin:users.tabs.roles"));
 const TAB_EOL_CUSTOM = tabSelector(...i18nLabels("admin:eol.tabs.customProducts"));
@@ -2571,6 +2581,75 @@ export const DOC_PAGES: PageDef[] = [
       zh: "83_admin_calculation_editor",
       ru: "83_admin_redaktor_vychisleniy",
     },
+  },
+
+  // ── Admin: fill-when-empty calculation ──────────────────────────────────
+  {
+    id: "113_admin_calculation_fill_when_empty",
+    route: "/admin/metamodel",
+    waitFor: "[role='tablist']",
+    actions: [
+      { type: "wait", ms: 1200 },
+      { type: "click", selector: TAB_MM_CALCULATIONS },
+      { type: "wait", ms: 700 },
+      {
+        type: "click",
+        selector: buttonSelector(...i18nLabels("admin:calculations.newCalculation")),
+      },
+      { type: "wait", ms: 900 },
+      { type: "click", selector: FILL_WHEN_EMPTY_SWITCH },
+      { type: "wait", ms: 400 },
+    ],
+    filenames: { en: "113_admin_calculation_fill_when_empty" },
+  },
+
+  // ── Admin: ArchiMate Viewpoint catalog ──────────────────────────────────
+  {
+    id: "110_admin_archimate_viewpoints",
+    route: "/admin/metamodel",
+    waitFor: "[role='tablist']",
+    actions: [
+      { type: "wait", ms: 1200 },
+      { type: "click", selector: TAB_MM_ARCHITECTURE_STUDIO },
+      { type: "wait", ms: 700 },
+      { type: "click", selector: TAB_ARCHITECTURE_VIEWPOINTS },
+      { type: "waitFor", selector: "table", timeout: 15000 },
+    ],
+    filenames: { en: "110_admin_archimate_viewpoints" },
+  },
+
+  // ── Admin: visibility cones switch (Organization stakeholders) ──────────
+  {
+    id: "111_admin_organization_visibility_cones",
+    route: "/admin/metamodel",
+    waitFor: "[role='tablist']",
+    actions: [
+      { type: "click", selector: TAB_METAMODEL_GRAPH },
+      { type: "waitFor", selector: '[data-testid="metamodel-type-Organization"]', timeout: 15000 },
+      { type: "click", selector: '[data-testid="metamodel-type-Organization"]' },
+      { type: "waitFor", selector: TAB_ORGANIZATION_STAKEHOLDERS, timeout: 15000 },
+      { type: "click", selector: TAB_ORGANIZATION_STAKEHOLDERS },
+      { type: "waitFor", selector: CONES_ENABLE_SWITCH, timeout: 15000 },
+      { type: "scroll", target: CONES_ENABLE_SWITCH, align: "start" },
+    ],
+    filenames: { en: "111_admin_organization_visibility_cones" },
+  },
+
+  // ── Admin: required stakeholder roles (Initiative stakeholder roles) ────
+  {
+    id: "112_admin_stakeholder_required_roles",
+    route: "/admin/metamodel",
+    waitFor: "[role='tablist']",
+    actions: [
+      { type: "click", selector: TAB_METAMODEL_GRAPH },
+      { type: "waitFor", selector: '[data-testid="metamodel-type-Initiative"]', timeout: 15000 },
+      { type: "click", selector: '[data-testid="metamodel-type-Initiative"]' },
+      { type: "waitFor", selector: TAB_ORGANIZATION_STAKEHOLDERS, timeout: 15000 },
+      { type: "click", selector: TAB_ORGANIZATION_STAKEHOLDERS },
+      { type: "waitFor", selector: REQUIRED_ROLE_SWITCH, timeout: 15000 },
+      { type: "scroll", target: REQUIRED_ROLE_SWITCH, align: "start" },
+    ],
+    filenames: { en: "112_admin_stakeholder_required_roles" },
   },
 
   // ── Admin: Tags ─────────────────────────────────────────────────────────
