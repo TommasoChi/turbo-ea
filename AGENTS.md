@@ -120,6 +120,7 @@ Author **English only**: `frontend/src/i18n/locales/en/*.json`, the English `lab
 
 ### Spec & Plan Conventions
 - Every design spec from `superpowers:brainstorming` and every implementation plan from `superpowers:writing-plans` lives under `docs/superpowers/` in this repo (`docs/superpowers/specs/YYYY-MM-DD-<topic>-design.md`, `docs/superpowers/plans/YYYY-MM-DD-<topic>.md`) — never outside the repo, even for exploratory work done elsewhere first.
+- **Every spec and plan walks the feature map** (`.claude/rules/feature-map.md`): a `## Feature map coverage` table, one row per relation of each feature touched, says what changes or why nothing; the plan maps each row to a task and reads the feature's rule files. → `.claude/rules/spec-and-plan-review.md`
 - When the work a spec describes ships, add a short line at the top of that spec file linking the PR(s) that implemented it (e.g., `**Shipped:** [owner/repo#123](url)`). Do this once the PR is merged, not at creation.
 
 ### Testing Conventions

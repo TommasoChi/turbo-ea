@@ -43,12 +43,14 @@ Read it as the engineer who must build it and who will not get to ask. Use
    builder could take, and which pile it belongs to: *already answered* by the code or the rules (give the
    answer and where it is), *minor* (propose the call), or *the user's* (only the user can answer and it
    changes what gets built).
+4. **Feature map.** Read `.claude/rules/feature-map.md`. From the code the spec names, decide which features of "Functional capabilities" it really changes (not only the ones it lists). The spec's `## Feature map coverage` table must have a row for every relation in "Capability relationships" that starts or ends at one of those features, saying what changes or why nothing. A missing section, a missing feature or a missing row is **blocking**; a "why nothing" that the code or the map contradicts is **should fix**.
 
 ## If you are given a plan (`docs/superpowers/plans/*.md`)
 
 Read the plan against its spec, using the self-review of `skills/writing-plans/SKILL.md` as the checklist:
 
 - **Spec coverage**: every requirement of the spec points to a task; list the ones that do not.
+- **Feature map coverage**: the plan repeats the spec's `## Feature map coverage` table with a `Task` column, each row names a task that really delivers it, and the tasks follow the rule files "Where to look" lists for each feature changed. A missing table, a missing row or a row with no task is **blocking**.
 - **Executable unaided**: every step lets an implementer write one reasonable thing; name the steps that
   decide nothing ("handle edge cases") and the ones that are a transcript of the code.
 - **Type consistency**: names, signatures and fields used in later tasks match the earlier ones.
