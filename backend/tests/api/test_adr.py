@@ -2304,3 +2304,15 @@ async def test_requesting_signatures_from_too_many_users_is_422(client, db, adr_
         headers=auth_headers(admin),
     )
     assert resp.status_code == 422
+
+
+def test_the_signature_request_accepts_exactly_100_users_and_refuses_101():
+    from pydantic import ValidationError
+
+    from app.schemas.adr import ADRSignatureRequest
+
+    assert (
+        len(ADRSignatureRequest(user_ids=[str(uuid.uuid4()) for _ in range(100)]).user_ids) == 100
+    )
+    with pytest.raises(ValidationError):
+        ADRSignatureRequest(user_ids=[str(uuid.uuid4()) for _ in range(101)])

@@ -192,8 +192,9 @@ async def _recheck_stream(
                             )
                         if not revoked:
                             await _drop_unreadable_watches(db, user, stream_id)
-                            redact_keys.clear()
-                            redact_keys.update(await reader_drop_keys(db, user))
+                            keys = await reader_drop_keys(db, user)
+                            redact_keys.clear()  # swapped with no await between: never empty
+                            redact_keys.update(keys)
         except Exception:
             failures += 1
             logger.exception("Event stream re-check failed (%d in a row)", failures)
@@ -304,7 +305,9 @@ async def event_stream(
                 event_bus.subscribe(inbox=inbox, accepts=accepts)
             ) as messages:
                 async for message in messages:
-                    if await request.is_disconnected() or isinstance(message, _StreamRevoked):
+                    # ``recheck.done()``: it returns only after revoking, so a revocation the
+                    # full inbox could not take still ends the stream at the next message.
+                    if await request.is_disconnected() or recheck.done():
                         break
                     if isinstance(message, card_watch.StreamMessage):
                         # The hello, or a ping already reduced to {event, card_id,

@@ -841,11 +841,16 @@ class TestEventStreamRecheck:
         viewer = events_env["viewer"]
         body = await _open_token(db, monkeypatch, create_access_token(viewer.id, viewer.role))
 
+        attempts = 0
+
         def broken_session():
+            nonlocal attempts
+            attempts += 1
             raise ConnectionError("database down")
 
         monkeypatch.setattr(events, "async_session", broken_session)
         await _ends(body)
+        assert attempts == 3  # the documented threshold, not the constant under test
 
     async def test_failures_separated_by_a_success_do_not_end_the_stream(
         self, db, monkeypatch, events_env
@@ -908,6 +913,90 @@ class TestEventStreamRecheck:
             assert changes == {}
         finally:
             await _close_when_idle(body, monkeypatch)
+
+    async def _events_reader_without_costs(self, db, monkeypatch):
+        await create_role(
+            db,
+            key="auditor",
+            label="Auditor",
+            permissions={
+                **VIEWER_PERMISSIONS,
+                "admin.events": True,
+                "costs.view": False,
+                "licenses.view": False,
+            },
+            is_system=False,
+        )
+        auditor = await create_user(db, email="auditor@test.com", role="auditor")
+        body = await _open_token(db, monkeypatch, create_access_token(auditor.id, auditor.role))
+        return auditor, body
+
+    async def _cost_event_changes(self, body, card) -> dict:
+        await event_bus.publish(
+            "card.updated",
+            {"changes": {"costTotalAnnual": {"old": 1, "new": 2}}},
+            card_id=card.id,
+        )
+        return (await _read(body))["data"]["changes"]
+
+    async def test_redaction_holds_while_a_recheck_is_reading_the_keys(
+        self, db, monkeypatch, events_env
+    ):
+        from app.api.v1 import events
+
+        _, body = await self._events_reader_without_costs(db, monkeypatch)
+        real = events.reader_drop_keys
+        inside, release = asyncio.Event(), asyncio.Event()
+
+        async def blocked(db_, user):
+            inside.set()
+            await release.wait()
+            return await real(db_, user)
+
+        monkeypatch.setattr(events, "reader_drop_keys", blocked)
+        try:
+            await asyncio.wait_for(inside.wait(), timeout=5)
+            assert await self._cost_event_changes(body, events_env["card"]) == {}
+        finally:
+            release.set()
+            await _close_when_idle(body, monkeypatch)
+
+    async def test_redaction_holds_when_a_recheck_of_the_keys_fails(
+        self, db, monkeypatch, events_env
+    ):
+        from app.api.v1 import events
+
+        _, body = await self._events_reader_without_costs(db, monkeypatch)
+        failed = asyncio.Event()
+
+        async def failing(db_, user):
+            monkeypatch.setattr(events, "STREAM_RECHECK_SECONDS", 3600)  # one failure only
+            failed.set()
+            raise ConnectionError("database down")
+
+        monkeypatch.setattr(events, "reader_drop_keys", failing)
+        try:
+            await asyncio.wait_for(failed.wait(), timeout=5)
+            await asyncio.sleep(0.2)
+            assert await self._cost_event_changes(body, events_env["card"]) == {}
+        finally:
+            await _close_when_idle(body, monkeypatch)
+
+    async def test_a_revocation_is_not_lost_when_the_inbox_is_full(
+        self, db, monkeypatch, events_env
+    ):
+        viewer = events_env["viewer"]
+        body = await _open_token(db, monkeypatch, create_access_token(viewer.id, viewer.role))
+        (stream_id,) = list(card_watch._streams)
+        inbox = card_watch._streams[stream_id].inbox
+        while not inbox.full():
+            inbox.put_nowait(card_watch.hello("filler"))
+        viewer.is_active = False
+        await db.flush()
+        await asyncio.sleep(0.3)  # a re-check runs and finds the user inactive
+        with pytest.raises(StopAsyncIteration):
+            for _ in range(inbox.maxsize + 2):
+                await _read(body)
 
     async def test_a_watched_card_the_user_can_no_longer_read_is_dropped(
         self, db, monkeypatch, events_env
