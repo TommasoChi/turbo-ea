@@ -1262,7 +1262,7 @@ describe("BuildCostReport", () => {
       await user.click(screen.getByTestId("scope"));
 
       await waitFor(() => expect(list()).toHaveAttribute("data-initiatives", "i1"));
-      expect(list()).toHaveAttribute("data-selection", "");
+      await waitFor(() => expect(list()).toHaveAttribute("data-selection", ""));
     });
 
     it("the chip's clear handler drops the selection", async () => {

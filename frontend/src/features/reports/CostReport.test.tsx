@@ -2596,6 +2596,7 @@ describe("CostReport field and relation filters", () => {
     consumedConfig = { view: "table", cardTypeKey: "Application+ITComponent", cardFilters: ACME_FILTER };
     renderCost();
     await waitFor(() => expect(param(treemapPaths().at(-1)!)).toBe(ACME_PARAM));
+    await screen.findByRole("group", { name: /card type/i });
     await userEvent.click(typeButton("Application"));
     await waitFor(() => expect(lastTreemapType()).toBe("ITComponent"));
     await waitFor(() => expect(param(treemapPaths().at(-1)!)).toBeNull());
