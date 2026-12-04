@@ -90,7 +90,7 @@ class ADRUpdate(BaseModel):
 
 
 class ADRSignatureRequest(BaseModel):
-    user_ids: list[str] = Field(..., min_length=1)
+    user_ids: list[str] = Field(..., min_length=1, max_length=100)
     message: str | None = None
 
 

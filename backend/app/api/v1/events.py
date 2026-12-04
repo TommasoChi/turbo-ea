@@ -49,6 +49,10 @@ STREAM_SEND_TIMEOUT_SECONDS = 60
 #: How often an open stream re-checks that its caller may still hold it.
 STREAM_RECHECK_SECONDS = 60
 
+#: Consecutive failed re-checks after which the stream ends: a check that cannot run must not
+#: leave a revoked caller connected until the token expires.
+STREAM_RECHECK_MAX_FAILURES = 3
+
 
 class EventStreamResponse(StreamingResponse):
     """``StreamingResponse`` whose body sends are bounded in time.
@@ -158,7 +162,7 @@ class _StreamRevoked(card_watch.StreamMessage):
 
 
 async def _recheck_stream(
-    token: str, full_stream: bool, stream_id: str, inbox: asyncio.Queue
+    token: str, full_stream: bool, stream_id: str, inbox: asyncio.Queue, redact_keys: set[str]
 ) -> None:
     """Re-validate an open stream every ``STREAM_RECHECK_SECONDS``.
 
@@ -166,8 +170,10 @@ async def _recheck_stream(
     ``admin.events`` for the full stream) are repeated in a short fresh
     session, and the cards it watches are narrowed to those the caller may
     still read. Anything that no longer holds queues a ``_StreamRevoked`` that
-    ends the stream.
+    ends the stream, as do ``STREAM_RECHECK_MAX_FAILURES`` failed re-checks in a row.
+    ``redact_keys`` is refreshed in place with the caller's current cost / licence access.
     """
+    failures = 0
     while True:
         await asyncio.sleep(STREAM_RECHECK_SECONDS)
         try:
@@ -186,13 +192,30 @@ async def _recheck_stream(
                             )
                         if not revoked:
                             await _drop_unreadable_watches(db, user, stream_id)
+                            redact_keys.clear()
+                            redact_keys.update(await reader_drop_keys(db, user))
         except Exception:
-            logger.exception("Event stream re-check failed; retrying at the next interval")
-            continue
+            failures += 1
+            logger.exception("Event stream re-check failed (%d in a row)", failures)
+            if failures < STREAM_RECHECK_MAX_FAILURES:
+                continue
+            revoked = True
+        else:
+            failures = 0
         if revoked:
             with contextlib.suppress(asyncio.QueueFull):
                 inbox.put_nowait(_StreamRevoked())
             return
+
+
+async def _watchable_ids(db: AsyncSession, user: User, card_ids: list[uuid.UUID]) -> set[uuid.UUID]:
+    """The cards ``user`` may watch: those ``GET /cards/{id}`` would open, and,
+    since the BO side panel re-reads through the BO detail route whose gate
+    differs, those the BO detail would open."""
+    readable = set(await card_detail_readable_ids(db, user, card_ids))
+    return readable | await bo_detail_readable_ids(
+        db, user, [cid for cid in card_ids if cid not in readable]
+    )
 
 
 async def _drop_unreadable_watches(db: AsyncSession, user: User, stream_id: str) -> None:
@@ -200,8 +223,7 @@ async def _drop_unreadable_watches(db: AsyncSession, user: User, stream_id: str)
     watched = card_watch.watched_ids(stream_id)
     if not watched:
         return
-    readable = set(await card_detail_readable_ids(db, user, watched))
-    readable |= await bo_detail_readable_ids(db, user, [c for c in watched if c not in readable])
+    readable = await _watchable_ids(db, user, watched)
     card_watch.drop_watch(stream_id, [c for c in watched if c not in readable])
 
 
@@ -250,7 +272,7 @@ async def event_stream(
         is_events_admin = await PermissionService.has_app_permission(db, user, "admin.events")
         # A reader without landscape-wide costs.view / licenses.view gets the events minus those
         # values (a stakeholder-only reader is treated as without: no per-card lookup mid-stream).
-        redact_keys = await reader_drop_keys(db, user)
+        redact_keys = set(await reader_drop_keys(db, user))
         user_id = str(user.id)
     # Session closed: its connection is back in the pool before the stream opens.
 
@@ -273,7 +295,7 @@ async def event_stream(
         stream_id = card_watch.open_stream(user_id, inbox)
         inbox.put_nowait(card_watch.hello(stream_id))
         recheck = asyncio.create_task(
-            _recheck_stream(effective_token, full_stream, stream_id, inbox)
+            _recheck_stream(effective_token, full_stream, stream_id, inbox, redact_keys)
         )
         try:
             # ``aclosing``: the bus subscription is detached the moment the
@@ -296,7 +318,7 @@ async def event_stream(
                         if redact_keys and isinstance(message.get("data"), dict):
                             message = {
                                 **message,
-                                "data": strip_change_keys(message["data"], redact_keys),
+                                "data": strip_change_keys(message["data"], frozenset(redact_keys)),
                             }
                         yield f"data: {json.dumps(message, default=str)}\n\n"
         finally:
@@ -344,11 +366,7 @@ async def watch_stream_cards(
     if not card_watch.owns_stream(stream_id, user.id):
         raise HTTPException(404, "Stream not found")
     wanted = list(dict.fromkeys(body.card_ids))
-    readable = set(await card_detail_readable_ids(db, user, wanted))
-    # The BO side panel re-reads through the BO detail route, whose gate differs.
-    readable |= await bo_detail_readable_ids(
-        db, user, [cid for cid in wanted if cid not in readable]
-    )
+    readable = await _watchable_ids(db, user, wanted)
     accepted = card_watch.set_watch(stream_id, user.id, [cid for cid in wanted if cid in readable])
     if accepted is None:
         # The stream closed while the read checks ran.

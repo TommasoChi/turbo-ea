@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { api } from "@/api/client";
 import { MemoryRouter } from "react-router";
@@ -10,6 +10,23 @@ vi.mock("@/api/client", () => ({
   ApiError: class extends Error {},
 }));
 vi.mock("@/hooks/useMetamodel", () => ({ useMetamodel: vi.fn() }));
+const trackSpy = vi.hoisted(() => vi.fn());
+vi.mock("@/features/cards/useLiveCardUpdates", async (importActual) => {
+  const actual = await importActual<typeof import("@/features/cards/useLiveCardUpdates")>();
+  return {
+    ...actual,
+    useLiveCardUpdates: (...args: Parameters<typeof actual.useLiveCardUpdates>) => {
+      const live = actual.useLiveCardUpdates(...args);
+      return {
+        ...live,
+        trackOwnWrite: ((run: () => Promise<unknown>, anchor: string | null) => {
+          trackSpy(anchor);
+          return live.trackOwnWrite(run, anchor);
+        }) as typeof live.trackOwnWrite,
+      };
+    },
+  };
+});
 vi.mock("@/hooks/useCalculatedFields", () => ({
   useCalculatedFields: () => ({ calculatedFields: {}, isCalculated: () => false, loading: false }),
 }));
@@ -195,6 +212,17 @@ describe("CardDetailContent costs section", () => {
       renderFor("Application", {}, withCosts);
       await screen.findByTestId("costs-section");
       expect(screen.queryByRole("button", { name: /history by fiscal year/i })).not.toBeInTheDocument();
+    });
+
+    it("counts a history delete as the viewer's own write", async () => {
+      vi.mocked(api.get).mockResolvedValue({ rows: [{ fiscal_year: 2024, field_key: "plannedRun", value: 5 }] } as never);
+      vi.mocked(api.delete).mockResolvedValue(undefined as never);
+      trackSpy.mockClear();
+      renderFor("Initiative", {}, withCosts, ["costBudget", "costTotalAnnual"]);
+      await open();
+      await userEvent.setup().click(await screen.findByRole("button", { name: /delete/i }));
+      await waitFor(() => expect(api.delete).toHaveBeenCalled());
+      expect(trackSpy).toHaveBeenCalledTimes(1);
     });
 
     it("is read-only without the cost-edit right", async () => {

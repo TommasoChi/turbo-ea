@@ -443,21 +443,18 @@ def placeholders_match(english: str, value: str, *, plural: bool) -> bool:
 
 def validate_value(english: str, value: Any, *, plural: bool = False) -> str | None:
     """Why ``value`` is not an acceptable translation of ``english``, or
-        ``None`` when it is. Every value from outside is untrusted: this is the
-        one gate.
+    ``None`` when it is. Every value from outside is untrusted: this is the
+    one gate.
 
-        The checks, in order: a string; at most ``4 × len(english) + 200`` code
-        points (measured before anything scans it); not blank (whitespace and
-        invisible characters only); no control character other than newline and
-        tab, no lone surrogate and no bidi override; the same number of ``$t(``
-        and the same ``$t(...)`` references; the same ``{{placeholders}}`` with
-        balanced braces (a plural-category key may drop ``{{count}}``); no markup
-        or HTML entity English does not have (:func:`_introduces_markup`); and only URLs
-        and ``javascript:`` / ``vbscript:`` / ``data:`` schemes English also has.
-        ``
-
-    `` is read as ``
-    ``.
+    The checks, in order: a string; at most ``4 × len(english) + 200`` code
+    points (measured before anything scans it); not blank (whitespace and
+    invisible characters only); no control character other than newline and
+    tab, no lone surrogate and no bidi override; the same number of ``$t(``
+    and the same ``$t(...)`` references; the same ``{{placeholders}}`` with
+    balanced braces (a plural-category key may drop ``{{count}}``); no markup
+    or HTML entity English does not have (:func:`_introduces_markup`); and only URLs
+    and ``javascript:`` / ``vbscript:`` / ``data:`` schemes English also has.
+    ``\r\n`` is read as ``\n``.
     """
     if not isinstance(value, str):
         return NOT_A_STRING

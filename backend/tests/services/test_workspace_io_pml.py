@@ -5,12 +5,13 @@ from decimal import Decimal
 
 from app.models.ppm_cost_line import PpmBudgetLine, PpmCostLine
 from app.models.ppm_invoice import PpmInvoice
+from app.models.role import Role
 from app.services.card_resolver import CardResolver
 from app.services.workspace_io.applier import SectionResult
 from app.services.workspace_io.bundle import WorkspaceBundle
 from app.services.workspace_io.entities import EntitySection, apply_entity_section
 from app.services.workspace_io.remap import CARDS, RemapContext
-from tests.conftest import create_card
+from tests.conftest import create_card, create_role
 
 
 async def _apply(db, section, row, source_card, target_card, context=None):
@@ -665,3 +666,27 @@ async def test_cost_line_erp_exports_and_imports_and_a_legacy_row_reads_zero(db)
     result, _ = await _apply(db, section, legacy, source, initiative)
     assert result.created == 1, result.errors
     assert (await db.get(PpmCostLine, uuid.UUID(legacy["id"]))).erp == 0
+
+
+async def test_natural_key_match_ignores_a_text_column_the_bundle_does_not_carry(db):
+    existing = await create_role(db, key="natural-role", label="Kept label")
+    section = EntitySection("Roles", Role, natural_key=("key",))
+    row = {
+        "id": str(uuid.uuid4()),
+        "key": "natural-role",
+        "is_system": False,
+        "is_default": False,
+        "is_archived": False,
+        "color": "#123456",
+        "permissions": {},
+        "sort_order": 0,
+    }
+    result = SectionResult(sheet=section.sheet)
+    bundle = WorkspaceBundle(manifest={}, sheets={section.sheet: [row]})
+    await apply_entity_section(
+        db, section, bundle, result, CardResolver({}, {}, {}), {}, RemapContext()
+    )
+    assert result.updated == 1, result.errors
+    await db.refresh(existing)
+    assert existing.color == "#123456"
+    assert existing.label == "Kept label"

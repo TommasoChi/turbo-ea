@@ -435,3 +435,35 @@ async def test_cost_attributes_are_stripped_without_costs_view(client, db, env):
     await db.flush()
     assert "price" not in (await _get(client, env, "member")).json()["rows"][0]["attributes"]
     assert (await _get(client, env)).json()["rows"][0]["attributes"]["price"] == 99
+
+
+async def test_group_by_relation_counts_only_links_live_in_the_requested_year(client, db, env):
+    await create_card_type(db, key="Provider", label="Provider")
+    await create_relation_type(
+        db,
+        key="relAppToVendor",
+        source_type_key="Application",
+        target_type_key="Provider",
+        cardinality="1:n",
+    )
+    windows = {
+        "OnlyCurrentYear": {"endOfLife": f"{CUR}-12-31"},
+        "OnlyForecastYear": {"active": f"{FORECAST}-01-01"},
+    }
+    for name, lifecycle in windows.items():
+        app = await _card(db, f"app-{name}")
+        await _row(db, app, FORECAST, users={"admin": (10, None)})
+        vendor = await create_card(db, card_type="Provider", name=name)
+        await create_relation(
+            db,
+            type_key="relAppToVendor",
+            source_id=app.id,
+            target_id=vendor.id,
+            lifecycle=lifecycle,
+        )
+    resp = await _get(client, env, fiscal_year=FORECAST, group_by="rel:relAppToVendor")
+    assert resp.status_code == 200, resp.text
+    assert {r["name"]: r["group"] for r in resp.json()["rows"]} == {
+        "app-OnlyCurrentYear": "__other__",
+        "app-OnlyForecastYear": "OnlyForecastYear",
+    }

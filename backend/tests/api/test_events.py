@@ -774,6 +774,16 @@ async def _ends(body) -> None:
         await asyncio.wait_for(body.__anext__(), timeout=5)
 
 
+async def _close_when_idle(body, monkeypatch) -> None:
+    """Close a stream once its in-flight re-check is done: cancelling one mid-query breaks the
+    test's shared connection."""
+    from app.api.v1 import events
+
+    monkeypatch.setattr(events, "STREAM_RECHECK_SECONDS", 3600)
+    await asyncio.sleep(0.2)
+    await body.aclose()
+
+
 @pytest.mark.usefixtures("_registry")
 class TestEventStreamRecheck:
     async def test_a_deactivated_user_loses_the_open_stream(self, db, monkeypatch, events_env):
@@ -823,7 +833,81 @@ class TestEventStreamRecheck:
             await asyncio.sleep(0.3)
             assert (await _first_after(body, extra))["event"] == "notification.created"
         finally:
-            await body.aclose()
+            await _close_when_idle(body, monkeypatch)
+
+    async def test_a_recheck_that_keeps_failing_ends_the_stream(self, db, monkeypatch, events_env):
+        from app.api.v1 import events
+
+        viewer = events_env["viewer"]
+        body = await _open_token(db, monkeypatch, create_access_token(viewer.id, viewer.role))
+
+        def broken_session():
+            raise ConnectionError("database down")
+
+        monkeypatch.setattr(events, "async_session", broken_session)
+        await _ends(body)
+
+    async def test_failures_separated_by_a_success_do_not_end_the_stream(
+        self, db, monkeypatch, events_env
+    ):
+        from app.api.v1 import events
+        from tests.seams import session_factory_for
+
+        viewer = events_env["viewer"]
+        body = await _open_token(db, monkeypatch, create_access_token(viewer.id, viewer.role))
+        real = session_factory_for(db)
+        calls = 0
+
+        def flaky_session():
+            nonlocal calls
+            calls += 1
+            if calls % 3:
+                raise ConnectionError("database down")
+            return real()
+
+        monkeypatch.setattr(events, "async_session", flaky_session)
+        try:
+            for _ in range(200):
+                if calls >= 9:
+                    break
+                await asyncio.sleep(0.05)
+            assert calls >= 9
+            assert (await _first_after(body, viewer))["event"] == "notification.created"
+        finally:
+            await _close_when_idle(body, monkeypatch)
+
+    async def test_a_reader_who_loses_costs_view_gets_cost_values_redacted(
+        self, db, monkeypatch, events_env
+    ):
+        from app.services.permission_service import PermissionService
+
+        role = await create_role(
+            db,
+            key="analyst",
+            label="Analyst",
+            permissions={**VIEWER_PERMISSIONS, "costs.view": True},
+            is_system=False,
+        )
+        analyst = await create_user(db, email="analyst@test.com", role="analyst")
+        body = await _open_token(
+            db, monkeypatch, create_access_token(analyst.id, analyst.role), scope="self"
+        )
+        try:
+            role.permissions = {**VIEWER_PERMISSIONS, "costs.view": False}
+            await db.flush()
+            PermissionService.invalidate_role_cache()
+            changes: dict = {"costTotalAnnual": {"old": 1, "new": 2}}
+            for _ in range(100):  # until a re-check has refreshed the redaction
+                await event_bus.publish(
+                    "notification.created", {"user_id": str(analyst.id), "changes": changes}
+                )
+                changes = (await _read(body))["data"]["changes"]
+                if not changes:
+                    break
+                await asyncio.sleep(0.05)
+            assert changes == {}
+        finally:
+            await _close_when_idle(body, monkeypatch)
 
     async def test_a_watched_card_the_user_can_no_longer_read_is_dropped(
         self, db, monkeypatch, events_env
@@ -847,4 +931,4 @@ class TestEventStreamRecheck:
                 await asyncio.sleep(0.05)
             assert set(card_watch._streams[stream_id].watched) == {kept}
         finally:
-            await body.aclose()
+            await _close_when_idle(body, monkeypatch)

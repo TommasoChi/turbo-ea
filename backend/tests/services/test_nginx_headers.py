@@ -245,3 +245,33 @@ class TestMcpLocationsLeaveFramingToTheMcpServer:
         for opener, body in mcp:
             assert "add_header" in body, f"{opener.strip()} inherits the server-level SAMEORIGIN"
             assert "add_header X-Frame-Options" not in body, opener.strip()
+
+
+class TestHstsOnlyOverTls:
+    """The plain-HTTP block's /mcp locations send no HSTS; the TLS block's keep it."""
+
+    @staticmethod
+    def _split() -> tuple[str, str]:
+        script = _entrypoint()
+        marker = 'export NGINX_HTTP_SERVER_BLOCK="server {'
+        tls, _, http_only = script.rpartition(marker)
+        assert tls and http_only, "plain-HTTP server block moved; update this test"
+        return tls, http_only
+
+    @staticmethod
+    def _mcp(block: str) -> list[str]:
+        mcp = [
+            body
+            for opener, body in _LOCATION_RE.findall(block)
+            if "location = /mcp {" in opener or "location /mcp/ {" in opener
+        ]
+        assert len(mcp) == 2
+        return mcp
+
+    def test_the_plain_http_mcp_locations_send_no_hsts(self):
+        _, http_only = self._split()
+        assert all("Strict-Transport-Security" not in body for body in self._mcp(http_only))
+
+    def test_the_tls_mcp_locations_keep_hsts(self):
+        tls, _ = self._split()
+        assert all("Strict-Transport-Security" in body for body in self._mcp(tls))

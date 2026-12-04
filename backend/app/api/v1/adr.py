@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, parse_uuid, uuid_or_400
 from app.database import get_db
 from app.models.architecture_decision import ArchitectureDecision
 from app.models.architecture_decision_card import ArchitectureDecisionCard
@@ -90,18 +90,8 @@ async def _publish_adr_card_event(
     )
 
 
-def _uuid_or_400(value: str, name: str) -> uuid.UUID:
-    try:
-        return uuid.UUID(value)
-    except ValueError:
-        raise HTTPException(400, f"Invalid {name}") from None
-
-
 async def _get_adr(db: AsyncSession, adr_id: str) -> ArchitectureDecision:
-    try:
-        decision_id = uuid.UUID(adr_id)
-    except ValueError:
-        raise HTTPException(404, "Architecture decision not found") from None
+    decision_id = parse_uuid(adr_id, detail="Architecture decision not found")
     result = await db.execute(
         select(ArchitectureDecision).where(ArchitectureDecision.id == decision_id)
     )
@@ -401,7 +391,7 @@ async def list_adrs(
         stmt = stmt.join(
             ArchitectureDecisionCard,
             ArchitectureDecisionCard.architecture_decision_id == ArchitectureDecision.id,
-        ).where(ArchitectureDecisionCard.card_id == _uuid_or_400(initiative_id, "initiative id"))
+        ).where(ArchitectureDecisionCard.card_id == uuid_or_400(initiative_id, "initiative id"))
         joined_junction = True
     if status:
         stmt = stmt.where(ArchitectureDecision.status == status)
@@ -423,7 +413,7 @@ async def list_adrs(
                 ArchitectureDecisionCard.architecture_decision_id == ArchitectureDecision.id,
             )
             joined_junction = True
-        stmt = stmt.where(ArchitectureDecisionCard.card_id == _uuid_or_400(card_id, "card id"))
+        stmt = stmt.where(ArchitectureDecisionCard.card_id == uuid_or_400(card_id, "card id"))
     if card_type:
         if not joined_junction:
             stmt = stmt.join(
@@ -799,10 +789,7 @@ async def request_signatures(
 
     signatories = []
     for uid_str in body.user_ids:
-        try:
-            uid = uuid.UUID(uid_str)
-        except ValueError:
-            raise HTTPException(404, f"User {uid_str} not found") from None
+        uid = uuid_or_400(uid_str, "user id")
         result = await db.execute(select(User).where(User.id == uid))
         u = result.scalar_one_or_none()
         if not u:
@@ -1508,7 +1495,7 @@ async def link_card(
     adr = await _get_adr(db, adr_id)
 
     # Verify the card exists and is visible to the caller
-    card_uuid = _uuid_or_400(body.card_id, "card id")
+    card_uuid = uuid_or_400(body.card_id, "card id")
     await require_card_readable(db, user, card_uuid, mode="module")
 
     # Check if link already exists
@@ -1544,7 +1531,7 @@ async def unlink_card(
     # event, published before the commit like every decision event.
     adr = await _get_adr(db, adr_id)
     # A link to a card hidden from the caller does not exist for them.
-    card_uuid = _uuid_or_400(card_id, "card id")
+    card_uuid = uuid_or_400(card_id, "card id")
     await require_card_readable(db, user, card_uuid, mode="module")
     result = await db.execute(
         select(ArchitectureDecisionCard).where(

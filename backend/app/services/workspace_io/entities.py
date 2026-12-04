@@ -882,7 +882,9 @@ async def apply_entity_section(
                 if rewrite is not None and remap is not None:
                     sr.note_references(rewrite(kwargs, remap))
                 if any(
-                    col not in pk_cols and getattr(match, col) != kwargs[col] for col in value_cols
+                    col not in pk_cols and getattr(match, col) != kwargs[col]
+                    for col in value_cols
+                    if col in kwargs
                 ):
                     await require_card_writes(
                         {col: getattr(match, col) for col in section.card_fk_columns}
@@ -890,7 +892,7 @@ async def apply_entity_section(
                     await require_card_writes(kwargs)
                 changed = False
                 for col in value_cols:
-                    if col not in pk_cols and getattr(match, col) != kwargs[col]:
+                    if col in kwargs and col not in pk_cols and getattr(match, col) != kwargs[col]:
                         setattr(match, col, kwargs[col])
                         changed = True
                 if changed:

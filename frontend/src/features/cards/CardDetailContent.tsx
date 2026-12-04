@@ -1103,7 +1103,6 @@ export default function CardDetailContent({
             expandOn={expandOn(customSectionAnchor(section.section))}
             editOn={editOn(customSectionAnchor(section.section))}
           />
-          </OwnCardWriteContext.Provider>
           {perms.can_view_costs && !hasCostItems && (
             <Box sx={{ mt: 1 }}>
               <CostHistorySection
@@ -1114,6 +1113,7 @@ export default function CardDetailContent({
               />
             </Box>
           )}
+          </OwnCardWriteContext.Provider>
         </ErrorBoundary>
       );
     }

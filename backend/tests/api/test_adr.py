@@ -2282,7 +2282,7 @@ async def test_linking_and_unlinking_a_malformed_card_id_is_400(client, db, adr_
     assert linked.json()["detail"] == unlinked.json()["detail"] == "Invalid card id"
 
 
-async def test_requesting_signatures_from_a_malformed_user_id_is_404(client, db, adr_env):
+async def test_requesting_signatures_from_a_malformed_user_id_is_400(client, db, adr_env):
     admin = adr_env["admin"]
     adr_id = (await _create_adr(client, admin)).json()["id"]
     resp = await client.post(
@@ -2290,5 +2290,17 @@ async def test_requesting_signatures_from_a_malformed_user_id_is_404(client, db,
         json={"user_ids": ["not-a-uuid"]},
         headers=auth_headers(admin),
     )
-    assert resp.status_code == 404
-    assert resp.json()["detail"] == "User not-a-uuid not found"
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == "Invalid user id"
+    assert "not-a-uuid" not in resp.text
+
+
+async def test_requesting_signatures_from_too_many_users_is_422(client, db, adr_env):
+    admin = adr_env["admin"]
+    adr_id = (await _create_adr(client, admin)).json()["id"]
+    resp = await client.post(
+        f"/api/v1/adr/{adr_id}/request-signatures",
+        json={"user_ids": [str(uuid.uuid4()) for _ in range(101)]},
+        headers=auth_headers(admin),
+    )
+    assert resp.status_code == 422

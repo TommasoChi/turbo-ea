@@ -12,7 +12,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
-from app.api.deps import get_card_read_scope, get_optional_user, parse_uuid
+from app.api.deps import get_card_read_scope, get_optional_user, parse_uuid, uuid_or_400
 from app.core.permissions import MEMBER_PERMISSIONS, VIEWER_PERMISSIONS
 from app.core.security import create_access_token
 from app.services.card_read_scope import CardReadScope
@@ -298,6 +298,18 @@ class TestParseUuid:
         with pytest.raises(HTTPException) as exc:
             parse_uuid(None)  # type: ignore[arg-type]
         assert exc.value.status_code == 404
+
+
+class TestUuidOr400:
+    def test_valid_uuid_round_trips(self):
+        value = uuid.uuid4()
+        assert uuid_or_400(str(value), "card id") == value
+
+    def test_malformed_value_raises_400_naming_the_field(self):
+        with pytest.raises(HTTPException) as exc:
+            uuid_or_400("not-a-uuid", "card id")
+        assert exc.value.status_code == 400
+        assert exc.value.detail == "Invalid card id"
 
 
 # ---------------------------------------------------------------------------

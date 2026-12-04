@@ -634,6 +634,7 @@
             "items": {
               "type": "string"
             },
+            "maxItems": 100,
             "minItems": 1,
             "title": "User Ids",
             "type": "array"
@@ -22572,6 +22573,7 @@
             "items": {
               "type": "string"
             },
+            "maxItems": 100,
             "title": "User Ids",
             "type": "array"
           }

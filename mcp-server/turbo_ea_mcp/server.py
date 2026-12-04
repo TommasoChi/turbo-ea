@@ -8510,8 +8510,8 @@ async def save_ppm_work_packages(
     as the web app does, and an ``end_date`` for a milestone is refused. A
     milestone holds no work packages: a ``parent_id`` / ``parent_ref`` naming
     one, and ``is_milestone: true`` on a package with sub-packages, are
-    refused (a task may sit in a milestone). A ``start_date`` after the ``end_date`` is refused, also when
-    one of them is the stored value.
+    refused (a task may sit in a milestone). A ``start_date`` after the
+    ``end_date`` is refused, also when one of them is the stored value.
 
     To build a hierarchy in one call, give a new item a local ``ref`` and a
     later item ``parent_ref`` naming it: the parent is created first and its

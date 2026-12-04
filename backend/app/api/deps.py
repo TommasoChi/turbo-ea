@@ -28,6 +28,14 @@ def parse_uuid(value: str, *, detail: str = "Not found") -> uuid.UUID:
         raise HTTPException(status_code=404, detail=detail) from None
 
 
+def uuid_or_400(value: str, name: str) -> uuid.UUID:
+    """Parse an id from a body or query parameter, mapping a malformed one to 400."""
+    try:
+        return uuid.UUID(value)
+    except ValueError:
+        raise HTTPException(400, f"Invalid {name}") from None
+
+
 _SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 
 

@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm.attributes import flag_modified
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, parse_uuid, uuid_or_400
 from app.database import get_db
 from app.models.soaw import SoAW
 from app.models.todo import Todo
@@ -53,7 +53,7 @@ class SoAWUpdate(BaseModel):
 
 
 class SignatureRequest(BaseModel):
-    user_ids: list[str]
+    user_ids: list[str] = Field(max_length=100)
     message: str | None = None
 
 
@@ -140,18 +140,8 @@ def _refuse(refusal: tuple[int, object] | None) -> None:
         raise HTTPException(refusal[0], refusal[1])
 
 
-def _uuid_or_400(value: str, name: str) -> uuid.UUID:
-    try:
-        return uuid.UUID(value)
-    except ValueError:
-        raise HTTPException(400, f"Invalid {name}") from None
-
-
 async def _get_soaw(db: AsyncSession, soaw_id: str) -> SoAW:
-    try:
-        document_id = uuid.UUID(soaw_id)
-    except ValueError:
-        raise HTTPException(404, "Statement of Architecture Work not found") from None
+    document_id = parse_uuid(soaw_id, detail="Statement of Architecture Work not found")
     result = await db.execute(select(SoAW).where(SoAW.id == document_id))
     s = result.scalar_one_or_none()
     if not s:
@@ -211,7 +201,7 @@ async def list_soaws(
     await PermissionService.require_permission(db, user, "soaw.view")
     stmt = select(SoAW).order_by(SoAW.updated_at.desc())
     if initiative_id:
-        stmt = stmt.where(SoAW.initiative_id == _uuid_or_400(initiative_id, "initiative id"))
+        stmt = stmt.where(SoAW.initiative_id == uuid_or_400(initiative_id, "initiative id"))
     result = await db.execute(stmt)
     rows = result.scalars().all()
     chains = await soaw_service.load_chains(db)
@@ -247,7 +237,7 @@ async def create_soaw(
     s = SoAW(
         name=body.name,
         initiative_id=(
-            _uuid_or_400(body.initiative_id, "initiative id") if body.initiative_id else None
+            uuid_or_400(body.initiative_id, "initiative id") if body.initiative_id else None
         ),
         status=body.status,
         document_info=body.document_info or {},
@@ -300,7 +290,7 @@ async def update_soaw(
         s.name = body.name
     if body.initiative_id is not None:
         s.initiative_id = (
-            _uuid_or_400(body.initiative_id, "initiative id") if body.initiative_id else None
+            uuid_or_400(body.initiative_id, "initiative id") if body.initiative_id else None
         )
     if body.status is not None:
         s.status = body.status
@@ -362,10 +352,7 @@ async def request_signatures(
     # Resolve user names for the signatories list
     signatories = []
     for uid_str in body.user_ids:
-        try:
-            uid = uuid.UUID(uid_str)
-        except ValueError:
-            raise HTTPException(404, f"User {uid_str} not found") from None
+        uid = uuid_or_400(uid_str, "user id")
         result = await db.execute(select(User).where(User.id == uid))
         u = result.scalar_one_or_none()
         if not u:

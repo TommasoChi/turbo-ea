@@ -62,6 +62,7 @@ def parse_card_filters(raw: str | None, type_keys: list[str]) -> dict[str, dict]
         for name in ("relationFilters", "relSubtypeFilters", "attrFilters"):
             _check_caps(key, name, value[name])
         value["tagFilterIds"] = []  # the cost report offers no tag groups
+        value["stakeholderFilters"] = {}  # nor a Stakeholders row: who holds a role is gated
         if pcf.has_active_card_filters(value):
             out[key] = value
     return out

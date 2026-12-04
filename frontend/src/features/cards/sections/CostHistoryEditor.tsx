@@ -13,6 +13,7 @@ import { useTranslation } from "react-i18next";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { api, apiErrorMessage } from "@/api/client";
 import { useCurrency } from "@/hooks/useCurrency";
+import { useTrackOwnCardWrite } from "@/features/cards/ownCardWrite";
 
 export interface CostHistoryRow {
   fiscal_year: number;
@@ -43,6 +44,7 @@ export default function CostHistoryEditor({
 }: CostHistoryEditorProps) {
   const { t } = useTranslation("cards");
   const { fmt } = useCurrency();
+  const trackOwnWrite = useTrackOwnCardWrite();
   const [newYear, setNewYear] = useState("");
   const [newValue, setNewValue] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +55,7 @@ export default function CostHistoryEditor({
   const write = async (op: () => Promise<unknown>) => {
     setError(null);
     try {
-      await op();
+      await trackOwnWrite(op);
       onChanged();
     } catch (e) {
       setError(apiErrorMessage(e, t("costHistory.saveFailed")));
