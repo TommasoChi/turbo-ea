@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **The Building cost report ignores a condition filter on a field it does not offer**, as it already did for value filters.
 - **Adding or deleting a past year in a card's cost history no longer reloads the whole card.**
 - **A workspace import no longer fails on an item that matches an existing one when the file lacks a text column.**
+- **A freshly built image answers requests again**: a logging library released on 2026-12-04 made every request fail, and it is now held at the last version that works.
 
 ### Security
 
@@ -34,6 +35,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - **"View as role" also applies to the live-update stream**, and an AI tool's connection token can no longer open a new connection.
 - **Custom-language translations may not add script links or HTML entities the English text lacks**, and language settings accept only true or false.
 - **The Building cost report ignores filters on fields the reader cannot see.**
+- **DOMPurify updated to 3.5.1**, which closes two advisories about its `SAFE_FOR_TEMPLATES` option (GHSA-hrxw-jjj6-2g2j, GHSA-qm7q-q8h9-jg8q). Turbo EA does not use that option, so no stored content was exposed.
 - **A malformed id on decisions, Statements of Architecture Work, PPM items and calculations is refused as invalid instead of failing with a server error.**
 - **An open live-update stream also ends when its periodic check cannot be completed three times in a row**, and it stops sending cost and license values to a reader who has lost the right to see them.
 - **The Cost and Building cost reports ignore a Stakeholders filter**, which they do not offer, so the people on a card cannot be inferred through them.
