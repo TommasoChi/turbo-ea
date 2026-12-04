@@ -116,7 +116,8 @@ jobs:
               - '.claude/rules/**'
               - '.claude/skills/translate/SKILL.md'
               - '.codex/agents/**'
-              - 'scripts/docs/docker-docs.sh'
+              # Tested by backend/tests/services/test_docs_hreflang_hook.py.
+              - 'scripts/docs/**'
               # The English UI strings: custom languages diff, validate and
               # export against them, and backend tests read them.
               - 'frontend/src/i18n/locales/en/**'
@@ -165,6 +166,8 @@ jobs:
               - 'docs/**'
               - 'mkdocs.yml'
               - 'requirements-docs.txt'
+              # The MkDocs hooks the build loads.
+              - 'scripts/docs/**'
             devcontainer:
               - '.devcontainer/**'
             helm:

@@ -50,6 +50,8 @@ import {
 } from "@/features/reports/cardFilters";
 import type { CardFilterValue } from "@/features/reports/cardFilters";
 import { useCardFilterOptions } from "@/features/reports/useCardFilterOptions";
+import { useStakeholderFilterFacets } from "@/features/reports/useStakeholderFilterFacets";
+import { hasStakeholderPicks } from "@/lib/stakeholderFilters";
 import PpmPortfolioView from "./PpmPortfolioView";
 import { BOARD_MAX_WIDTH } from "./ppmPortfolioFormat";
 import {
@@ -82,6 +84,7 @@ const PENDING_SX = { display: "flex", justifyContent: "center", py: 8 } as const
 
 /** No print lines from the Filters section (nothing selected, or nothing loaded). */
 const NO_PRINT_PARAMS: PrintParam[] = [];
+const NO_FILTER_ITEMS: PpmFilterData["items"] = [];
 
 /**
  * Mounts the board only once the link shows the board parameters it must open
@@ -227,11 +230,13 @@ function PpmPortfolioBoard({ onReset, userId, role }: {
   // the payload (`useApiQuery`) and refetch on every re-open. A section that
   // opens unfolded needs its payload at once, or it would say "Loading…" for good.
   // A condition counts here before the catalog is known: the link restored
-  // only usable ones, and the payload is what applies them.
+  // only usable ones, and the payload is what applies them. So does a
+  // stakeholder pick: which roles apply is only known from the payload.
   const [requested, setRequested] = useState(
     () =>
       countActiveFilters(filters) > 0 ||
       Object.keys(filters.attrConditions).length > 0 ||
+      hasStakeholderPicks(filters.stakeholderFilters) ||
       !filtersCollapsed,
   );
   const filterQuery = useApiQuery<PpmFilterData>(requested ? "/reports/ppm/filter-data" : null);
@@ -282,6 +287,13 @@ function PpmPortfolioBoard({ onReset, userId, role }: {
     () => otherTypesFirst(payloadOrder, relationTypes, "Initiative"),
     [payloadOrder, relationTypes],
   );
+  // The Stakeholders row: only for roles the payload carried.
+  const { facets: stakeholderFacets, roleKeys: stakeholderRoles } = useStakeholderFilterFacets({
+    roles: filterData?.stakeholder_roles,
+    people: filterData?.stakeholder_people,
+    items: filterData?.items ?? NO_FILTER_ITEMS,
+    picks: filters.stakeholderFilters,
+  });
 
   const matchIds = useMemo(
     () =>
@@ -293,9 +305,10 @@ function PpmPortfolioBoard({ onReset, userId, role }: {
             groupableTypes,
             relSubtypes,
             tagGroups,
+            stakeholderRoles,
           })
         : null,
-    [filterData, filters, facetFields, conditionKinds, relationTypes, groupableTypes, relSubtypes, tagGroups],
+    [filterData, filters, facetFields, conditionKinds, relationTypes, groupableTypes, relSubtypes, tagGroups, stakeholderRoles],
   );
 
   // A selection whose payload has not arrived yet must not show the board
@@ -305,9 +318,14 @@ function PpmPortfolioBoard({ onReset, userId, role }: {
   // the board would show every initiative, then narrow — even with the
   // payload in. Hold it back until the metamodel has loaded.
   const conditionsUnresolved = metamodelLoading && Object.keys(filters.attrConditions).length > 0;
+  // A stakeholder pick counts as zero until the payload says which roles
+  // apply, so it holds the board back on its own.
   const filtersPending =
     filterQuery.error === null &&
-    ((countActiveFilters(filters, conditionKinds) > 0 && !filterData) || conditionsUnresolved);
+    (((countActiveFilters(filters, conditionKinds) > 0 ||
+      hasStakeholderPicks(filters.stakeholderFilters)) &&
+      !filterData) ||
+      conditionsUnresolved);
 
   // Only filters that are applied reach the print header: without the payload
   // the board is unfiltered, and the options to name a pick by are missing.
@@ -333,8 +351,9 @@ function PpmPortfolioBoard({ onReset, userId, role }: {
           kindByKey: conditionKinds,
           labels: conditionLabelsFor(t),
         },
+        stakeholderFacets,
       }),
-    [filterData, filters, relationOptions, tagGroups, facetFields, fieldCatalog, conditionKinds, relSubtypes, t],
+    [filterData, filters, relationOptions, tagGroups, facetFields, fieldCatalog, conditionKinds, relSubtypes, stakeholderFacets, t],
   );
 
   // The section renders every field holding a value as an added row, so a
@@ -367,6 +386,7 @@ function PpmPortfolioBoard({ onReset, userId, role }: {
       subtypeOptions={[]}
       catalog={fieldCatalog}
       relSubtypes={relSubtypes}
+      stakeholderFacets={stakeholderFacets}
       onClearAll={() => setFilters(clearCardFilterValues)}
       disabledReason={
         filterQuery.error

@@ -328,7 +328,9 @@ describe("extensionHost", () => {
     // SDK 1.22 — the shared cell context-menu hook rides it too.
     expect(typeof loaded.useCellContextMenu).toBe("function");
     // SDK 1.30 — the drag-fill hook, so an extension grid with editable
-    // cells offers the Inventory's fill-down instead of a lookalike.
+    // cells offers the Inventory's fill-down instead of a lookalike. SDK 1.44
+    // (behaviour change) — it skips rows whose cell is not editable for that
+    // row; pinned in `components/grid/useDragFill.integration.test.tsx`.
     expect(typeof loaded.useDragFill).toBe("function");
     // SDK 1.43 — the display-text mapper core grids pass their columns through.
     const displayColumns = loaded.displayColumns as (cols: unknown[]) => Record<string, unknown>[];

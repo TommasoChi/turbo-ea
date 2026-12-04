@@ -1441,7 +1441,11 @@ export function initExtensionHost(): void {
       // with editable cells offers the Inventory's Excel-style fill-down
       // under the same five invariants (write-then-reload through the page's
       // own per-cell primitive, one wrapper ref borrowed from
-      // `useColumnFreeze`, never a bulk endpoint). It rides the same chunk —
+      // `useColumnFreeze`, never a bulk endpoint). Since SDK 1.44 the fill
+      // skips a row whose cell is not editable for that row (a callable
+      // `editable` that is false for it) in the preview, the live count, the
+      // confirmation's count and the targets `onFill` receives, as it skips
+      // `suppressForRow` rows. It rides the same chunk —
       // MUI plus `import type` from ag-grid — so nothing joins the eager
       // bundle.
       // Since SDK 1.43 it also resolves `displayColumns`, the one display-text

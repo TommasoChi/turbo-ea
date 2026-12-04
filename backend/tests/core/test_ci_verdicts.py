@@ -49,7 +49,7 @@ def test_the_parser_reads_the_real_block():
         ".claude/rules/**",
         ".claude/skills/translate/SKILL.md",
         ".codex/agents/**",
-        "scripts/docs/docker-docs.sh",
+        "scripts/docs/**",
         "frontend/src/i18n/locales/en/**",
     ]
     assert filters["ci"] == [".github/workflows/**", "scripts/ci/**"]

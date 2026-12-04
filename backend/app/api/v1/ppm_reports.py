@@ -44,6 +44,7 @@ from app.services.ppm_build_cost import (
     relation_attribute_schemas,
     resolve_fiscal_year,
 )
+from app.services.stakeholder_filter_data import with_stakeholder_filter_data
 
 router = APIRouter(prefix="/reports/ppm", tags=["ppm-reports"])
 
@@ -118,7 +119,9 @@ async def ppm_filter_data(
     ACTIVE cards of the type inside the reader's module read scope, as
     ``load_initiatives`` does, and neither consults the type's ``is_hidden``.
     Cost attributes go only to a reader who may see them. An install without an
-    Initiative type gets the empty payload, never a 404.
+    Initiative type gets the empty payload, never a 404. A reader who may see
+    who is assigned to initiatives also gets each one's ``stakeholders`` and the
+    ``stakeholder_roles`` / ``stakeholder_people`` the Stakeholders filter lists.
     """
     await PermissionService.require_permission(db, user, "ppm.view")
     read_scope = await CardReadScope.load(db, user, include_subtype_denials=True)
@@ -150,7 +153,9 @@ async def ppm_filter_data(
         item["attributes"] = {
             key: value for key, value in attrs.items() if key not in date_keys or key in visible
         }
-    return portfolio.card_filter_payload(payload)
+    return await with_stakeholder_filter_data(
+        db, user, portfolio.card_filter_payload(payload), initiative_type.key
+    )
 
 
 @router.get("/build-cost", response_model=PpmBuildCostOut)
