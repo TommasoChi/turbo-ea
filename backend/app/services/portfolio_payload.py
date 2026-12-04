@@ -28,7 +28,6 @@ from app.models.relation import Relation
 from app.models.relation_type import RelationType
 from app.models.tag import CardTag, Tag, TagGroup
 from app.models.user import User
-from app.services import portal_stakeholders
 from app.services.bo_relationship_constants import APPLICATION_RELATION, OWNERSHIP_KEY
 from app.services.card_read_scope import CardReadScope
 from app.services.lifecycle import lifecycle_in_effect
@@ -508,6 +507,9 @@ async def filter_options_payload(
         for key in ("fields_schema", "relation_types", "groupable_types", "tag_groups")
     }
     if stakeholders:
+        # Imported here: portal_stakeholders -> stakeholder_service -> ... -> this module.
+        from app.services import portal_stakeholders
+
         options |= await portal_stakeholders.filter_option_stakeholders(
             db, user, type_key, payload["items"]
         )

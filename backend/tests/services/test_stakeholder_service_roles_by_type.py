@@ -59,8 +59,9 @@ async def test_the_three_sources_and_archived_rows(db):
     assert by_type["WithDefs"][0]["counts_for_quality"] is False
     assert by_type["WithDefs"][0]["translations"] == {"de": {"label": "Architekt"}}
     assert by_type["Legacy"] == [
-        {"key": "owner", "label": "Owner", "counts_for_quality": True},
-        {"key": "observer", "label": "Obs", "counts_for_quality": False},
+        # fork: a legacy entry is never required (is_required is forced to False).
+        {"key": "owner", "label": "Owner", "counts_for_quality": True, "is_required": False},
+        {"key": "observer", "label": "Obs", "counts_for_quality": False, "is_required": False},
     ]
     assert [r["key"] for r in by_type["Bare"]] == ["responsible", "observer"]
     assert [r["key"] for r in by_type["AllArchived"]] == ["responsible", "observer"]
@@ -122,8 +123,8 @@ async def test_a_legacy_entry_keeps_its_own_counts_for_quality_flag(db):
         ],
     )
     expected = [
-        {"key": "owner", "label": "Owner", "counts_for_quality": False},
-        {"key": "observer", "label": "Obs", "counts_for_quality": True},
+        {"key": "owner", "label": "Owner", "counts_for_quality": False, "is_required": False},
+        {"key": "observer", "label": "Obs", "counts_for_quality": True, "is_required": False},
     ]
     assert (await roles_by_type(db))["Flagged"] == expected
     assert await roles_for_type(db, "Flagged") == expected

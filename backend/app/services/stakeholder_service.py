@@ -7,7 +7,7 @@ from __future__ import annotations
 import uuid
 from collections import Counter
 from datetime import datetime, timezone
-from typing import Iterable
+from typing import Iterable, Sequence
 
 from fastapi import HTTPException
 from sqlalchemy import select
@@ -496,7 +496,7 @@ async def roles_for_type(db: AsyncSession, type_key: str) -> list[dict]:
     result = await db.execute(
         _active_definitions().where(StakeholderRoleDefinition.card_type_key == type_key)
     )
-    srds = result.scalars().all()
+    srds: Sequence[StakeholderRoleDefinition] = result.scalars().all()
     if srds:
         return [_definition_role(s) for s in srds]
     legacy = await db.execute(select(CardType.stakeholder_roles).where(CardType.key == type_key))
@@ -517,7 +517,7 @@ async def roles_by_type(db: AsyncSession) -> dict[str, list[dict]]:
     keys = [key for key, _ in types]
     defined: dict[str, list[dict]] = {}
     if keys:
-        srds = (
+        srds: Iterable[StakeholderRoleDefinition] = (
             await db.execute(
                 _active_definitions().where(StakeholderRoleDefinition.card_type_key.in_(keys))
             )
