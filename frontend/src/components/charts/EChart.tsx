@@ -44,7 +44,7 @@ echarts.use([
   SankeyChart,
   // An extension's quadrant plot: discs over shaded reference areas.
   ScatterChart,
-  // The Build cost report's radar views: a `radar` coordinate system with its polygons.
+  // The Building cost report's radar views: a `radar` coordinate system with its polygons.
   RadarChart,
   GridComponent,
   TooltipComponent,

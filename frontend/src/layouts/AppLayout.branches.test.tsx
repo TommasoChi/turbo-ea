@@ -406,13 +406,13 @@ describe("navigation hierarchy", () => {
     expect(screen.queryByRole("button", { name: /Reports|Governance/ })).not.toBeInTheDocument();
   });
 
-  it("removes only Build Cost from nested costs when PPM is off", async () => {
+  it("removes only Building Cost from nested costs when PPM is off", async () => {
     hookState.ppm = { ppmEnabled: false, ppmLoaded: true };
     const user = userEvent.setup();
     renderLayout();
     expect(screen.queryByRole("button", { name: /Project Management/ })).not.toBeInTheDocument();
     await openBranch(user, "Reports", "Cost & Licensing");
-    expect(screen.queryByRole("menuitem", { name: /Build Cost/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /Building Cost/ })).not.toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: /Running Cost/ })).toHaveAttribute("href", "/reports/cost");
     expect(screen.getByRole("menuitem", { name: /Licensing/ })).toHaveAttribute("href", "/reports/licensing");
     expect(screen.getByRole("menuitem", { name: /End of Life/ })).toHaveAttribute("href", "/reports/eol");

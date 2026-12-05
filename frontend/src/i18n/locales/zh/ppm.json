@@ -49,7 +49,7 @@
   "financialForm.unavailable": "不可用",
   "tabs": {
     "portfolio": "组合",
-    "buildCost": "实施成本"
+    "buildCost": "建设成本"
   },
   "title": "项目总表",
   "totalInitiatives": "举措总数",
@@ -380,7 +380,7 @@
   "seriesInvoiced": "已开票",
   "budgetLine": "预算",
   "buildCost": {
-    "title": "实施成本",
+    "title": "建设成本",
     "toolbar": {
       "scopeAll": "全部卡片",
       "scopeCount_one": "{{count}} 张卡片",
@@ -389,7 +389,7 @@
       "scopeHelper": "选择要纳入的举措。其下级举措也会一并纳入。",
       "scopeTooltip": "将报告范围限定为部分举措"
     },
-    "loadError": "无法加载实施成本报告。",
+    "loadError": "无法加载建设成本报告。",
     "scopeLoadError": "无法加载举措列表。",
     "empty": "没有可报告的举措。",
     "notes": {

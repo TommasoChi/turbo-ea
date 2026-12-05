@@ -79,6 +79,8 @@ The project includes a **Playwright-based screenshot capture script** at `script
 matched automatically and a translation change can't silently break a click. A failed click is only
 a `WARNING` — the run still captures a screenshot, just of the wrong tab.
 
+**Scope attribute selectors to the page (`main …`).** The app bar's menus carry the same ARIA attributes as page widgets (the Reports dropdown has `aria-expanded`), so `button[aria-expanded='false']` with `nth: 0` clicks the nav, not the report (`103_report_licensing` uses `main .MuiPaper-outlined button[aria-expanded]`).
+
 #### How It Works
 
 1. Launches headless Chromium via Playwright at 2x device scale (Retina quality).

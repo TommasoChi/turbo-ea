@@ -10,7 +10,7 @@
   "reports.lifecycle": "Ciclo de vida",
   "reports.dependencies": "Dependências",
   "reports.cost": "Custo operacional",
-  "reports.buildCost": "Custo de desenvolvimento",
+  "reports.buildCost": "Custo de construção",
   "reports.licensing": "Licenciamento",
   "reports.matrix": "Matriz",
   "reports.dataQuality": "Qualidade dos dados",

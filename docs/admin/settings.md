@@ -68,7 +68,7 @@ A language that is not in this list can be added as a [custom language](custom-l
 
 ### Fiscal Year Start
 
-Select the month that begins your organization's fiscal year (January through December). This setting affects how **budget lines** in the PML module are grouped by fiscal year. For example, if the fiscal year starts in April, a budget line dated June 2026 belongs to FY 2026–2027. It also decides which fiscal year the [Running costs](../guide/reports.md#cost-report) report shows, and the [Build cost](../guide/ppm.md#build-cost) report.
+Select the month that begins your organization's fiscal year (January through December). This setting affects how **budget lines** in the PML module are grouped by fiscal year. For example, if the fiscal year starts in April, a budget line dated June 2026 belongs to FY 2026–2027. It also decides which fiscal year the [Running costs](../guide/reports.md#cost-report) report shows, and the [Building cost](../guide/ppm.md#build-cost) report.
 
 The default is **January** (calendar year = fiscal year).
 

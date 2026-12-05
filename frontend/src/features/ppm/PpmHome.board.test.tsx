@@ -9,7 +9,7 @@
  * local state, the board mounted before the router had applied the tab switch,
  * so its write started from a link still carrying the old tab and put it
  * back: the page showed Portfolio while the link — and the next reload — said
- * Build cost. `PpmHome.test.tsx` stubs the board, so it could not see this.
+ * Building cost. `PpmHome.test.tsx` stubs the board, so it could not see this.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
@@ -130,12 +130,12 @@ const tab = (name: RegExp) => screen.getByRole("tab", { name });
 const params = () => Object.fromEntries(link());
 
 describe("PpmHome — the tab in the link with the real Portfolio board", () => {
-  it("drops `tab` from the link when going back to Build cost, then returns to Portfolio keeping the board's search", async () => {
+  it("drops `tab` from the link when going back to Building cost, then returns to Portfolio keeping the board's search", async () => {
     // Open on the board first: the lazy board has then loaded, so going back to
     // it mounts it in the same commit as the tab switch, as in the browser.
     const { user } = renderHome("/ppm?tab=portfolio&search=Beta&groupBy=Organization");
     expect(await screen.findByText("Beta Upgrade")).toBeInTheDocument();
-    await user.click(tab(/Build cost/));
+    await user.click(tab(/Building cost/));
     expect(await screen.findByTestId("build-cost")).toBeInTheDocument();
     expect(link().has("tab")).toBe(false);
 
@@ -149,7 +149,7 @@ describe("PpmHome — the tab in the link with the real Portfolio board", () => 
     await waitFor(() => expect(params()).toEqual({ search: "Beta", tab: "portfolio" }));
   });
 
-  it("writes `tab=portfolio` when leaving Build cost for the board, mounting the board only then", async () => {
+  it("writes `tab=portfolio` when leaving Building cost for the board, mounting the board only then", async () => {
     const { user } = renderHome("/ppm?search=Beta");
     expect(await screen.findByTestId("build-cost")).toBeInTheDocument();
     expect(screen.queryByText("Beta Upgrade")).not.toBeInTheDocument();
@@ -169,7 +169,7 @@ describe("PpmHome — the tab in the link with the real Portfolio board", () => 
     expect(screen.queryByText("Alpha Rollout")).not.toBeInTheDocument();
     await waitFor(() => expect(params()).toEqual({ search: "Beta", tab: "portfolio" }));
 
-    await user.click(tab(/Build cost/));
+    await user.click(tab(/Building cost/));
     expect(await screen.findByTestId("build-cost")).toBeInTheDocument();
     expect(params()).toEqual({ search: "Beta" });
 
@@ -192,18 +192,18 @@ describe("PpmHome — the tab in the link with the real Portfolio board", () => 
     expect(tab(/Portfolio/)).toHaveAttribute("aria-selected", "true");
   });
 
-  it("opens Build cost straight from a bare link, without mounting the board", async () => {
+  it("opens Building cost straight from a bare link, without mounting the board", async () => {
     renderHome("/ppm");
     expect(await screen.findByTestId("build-cost")).toBeInTheDocument();
     expect(screen.queryByText("Alpha Rollout")).not.toBeInTheDocument();
-    expect(tab(/Build cost/)).toHaveAttribute("aria-selected", "true");
+    expect(tab(/Building cost/)).toHaveAttribute("aria-selected", "true");
     expect(link().has("tab")).toBe(false);
   });
 
-  it("shows Build cost for an unknown tab value", async () => {
+  it("shows Building cost for an unknown tab value", async () => {
     renderHome("/ppm?tab=nope");
     expect(await screen.findByTestId("build-cost")).toBeInTheDocument();
     expect(screen.queryByText("Alpha Rollout")).not.toBeInTheDocument();
-    expect(tab(/Build cost/)).toHaveAttribute("aria-selected", "true");
+    expect(tab(/Building cost/)).toHaveAttribute("aria-selected", "true");
   });
 });

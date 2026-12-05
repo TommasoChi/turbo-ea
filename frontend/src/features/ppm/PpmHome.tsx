@@ -28,7 +28,7 @@ function TabFallback() {
 }
 
 /**
- * PPM home — tab container: Build cost (the default) and the Portfolio board.
+ * PPM home — tab container: Building cost (the default) and the Portfolio board.
  * Both are offered to every `ppm.view` user, the route's own gate.
  */
 export default function PpmHome() {
@@ -36,7 +36,7 @@ export default function PpmHome() {
   const [searchParams, setSearchParams] = useSearchParams();
   const paramTab = searchParams.get("tab") as TabKey | null;
   // The link is the only record of the tab: no tab, or a tab that is not
-  // offered, opens Build cost. Not local state on purpose — the board writes
+  // offered, opens Building cost. Not local state on purpose — the board writes
   // its own parameters into the link as it mounts, starting from the
   // parameters of the render it mounted in, so it must mount only once the
   // link already shows the tab switch, or its write puts the old tab back.
@@ -50,7 +50,7 @@ export default function PpmHome() {
     } else {
       params.set("tab", next);
     }
-    // A saved Build cost report must not follow the user onto the other tab.
+    // A saved Building cost report must not follow the user onto the other tab.
     params.delete("saved_report_id");
     setSearchParams(params, { replace: true });
   };
