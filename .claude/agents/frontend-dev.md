@@ -70,9 +70,11 @@ colour in code, whatever an example in the skill shows. Their `reference.md` fil
   checks `e.origin`; a chart tooltip that returns a string escapes every label (`escapeHtml`).
 - A new route goes in `ROUTE_PERMISSIONS` (`src/lib/routePermissions.ts`) or `INTENTIONALLY_UNGATED`.
 - The post-edit hook runs read-only Biome lint on existing `.ts` and `.tsx` files. It formats
-  and safely fixes new files. Review those fixes and resolve remaining concise diagnostics.
-- For each modified or new `.ts` or `.tsx` file that the hook did not check, run
-  `make frontend-check FILE=frontend/src/path.tsx` from the repository root.
+  and safely fixes new files. Review those fixes and resolve remaining errors.
+  Examine every Biome warning on code you create or modify, even when CI passes. Fix any issue
+  your change introduces. If a warning is a false positive, explain why it does not apply here.
+- For each new or modified `.ts` or `.tsx` file the hook skipped, follow the
+  [Biome PowerShell example](../../SETUP.md#while-editing-typescript) from the repository root using that file's path.
 - Before reporting, run ESLint once on the touched files from `frontend/` with
   `npx eslint -- <changed files>`, then run the project type check once with
   `npx tsc --noEmit --pretty false -p .`.

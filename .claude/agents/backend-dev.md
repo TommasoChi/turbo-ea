@@ -76,10 +76,12 @@ ORM only, real database and factories in tests, `CardReadScope`, the rules files
 - Never hold a DB session across slow non-DB work; a helper never commits a session it was handed.
 - Sensitive values go through `encrypt_value()`. No plaintext secret, no secret in a response.
 - English only for user-facing text and seed labels; translations are done later by `/translate`.
-- The post-edit hook runs Ruff on each Python file it receives. Resolve the remaining diagnostics
-  it reports in concise format and review the diff after automatic fixes.
-- For each modified or new Python file that the hook did not check, run
-  `make python-check FILE=backend/path.py` from the repository root.
+- Review the diff after the post-edit hook applies Ruff's automatic fixes. Resolve remaining
+  errors and examine every Ruff warning on Python code you create or modify, even when CI passes.
+  Fix any issue your change introduces. If a warning is a false positive, explain why it does not
+  apply to that code.
+- For each new or modified Python file the hook skipped, follow the
+  [Ruff PowerShell example](../../SETUP.md#while-editing-python) from the repository root using that file's path.
 
 ## Tests: every change owes them
 

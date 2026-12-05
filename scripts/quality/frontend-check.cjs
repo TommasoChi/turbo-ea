@@ -32,7 +32,7 @@ function runBiome(frontend, files, mode = 'check') {
     return { status: 2, stderr: 'Biome not found. Install the frontend dev dependencies.\n' };
   }
   const args = [mode === 'lint' ? 'lint' : 'check', '--reporter=concise'];
-  if (mode !== 'check') args.push('--diagnostic-level=error');
+  if (mode !== 'check') args.push('--diagnostic-level=warn');
   if (mode === 'fix') args.push('--write');
   const waiverFiles = new Set();
   for (const file of files) {
@@ -115,10 +115,14 @@ function honorEslintWaivers(frontend, waiverFiles, result) {
 }
 
 function biomeFeedback({ status, stdout, stderr }) {
-  if (!status) return '';
   const lines = [stdout, stderr].filter(Boolean).join('\n').split(/\r?\n/);
-  const findings = lines.filter(line => line.startsWith('× '));
-  if (findings.length) return findings.map(line => line.slice(2)).join('\n');
+  const findings = [];
+  for (const line of lines) {
+    if (line.startsWith('× ')) findings.push(line.slice(2));
+    if (line.startsWith('! ')) findings.push(`Warning: ${line.slice(2)}`);
+  }
+  if (findings.length) return findings.join('\n');
+  if (!status) return '';
   const details = lines.map(line => line.trim()).filter(Boolean);
   const reason = details.find(line => line.startsWith('× '))?.slice(2) ?? details[0];
   return reason ? `Biome: ${reason}` : `Biome exited with code ${status}.`;

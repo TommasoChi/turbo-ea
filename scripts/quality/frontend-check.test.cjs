@@ -112,6 +112,26 @@ test('post-edit Biome stays silent on success and safely fixes a new file', t =>
   assert.equal(fs.readFileSync(file, 'utf8'), 'export const value: any = 1;\n');
 });
 
+test('post-edit Biome reports a warning alone on new and tracked files without failing', t => {
+  const { file, run, git } = hookFixture(t);
+  const component = 'export const content = <div dangerouslySetInnerHTML={{ __html: "example" }} />;\n';
+  fs.writeFileSync(file, component);
+  const created = run('Write', { file_path: file });
+  git('add', '--', 'frontend/src/with space.tsx');
+  git('commit', '-qm', 'Track component');
+  fs.writeFileSync(file, component.replace('example', 'edited'));
+  const edited = run('apply_patch', {
+    command: '*** Begin Patch\n*** Update File: frontend/src/with space.tsx\n*** End Patch\n',
+  });
+
+  for (const result of [created, edited]) {
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.stdout, /Warning: /);
+    const { additionalContext } = JSON.parse(result.stdout).hookSpecificOutput;
+    assert.match(additionalContext, /^Warning: [^\r\n]*with space\.tsx:\d+:\d+: lint\/security\/noDangerouslySetInnerHtml:[^\r\n]*$/);
+  }
+});
+
 test('post-edit Biome lints a one-line edit to a tracked TSX without rewriting the rest', t => {
   const { file, run, git } = hookFixture(t);
   const longLine = `export const details = { first: "${'x'.repeat(150)}", second: 1 };`;

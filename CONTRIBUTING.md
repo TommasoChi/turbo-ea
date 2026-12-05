@@ -126,7 +126,7 @@ Run these examples from the repository root. On Windows, use Git Bash and start 
 ./scripts/test.sh tests/api/test_cards.py
 
 # Frontend
-(cd frontend && npm run lint && npm run build)
+(cd frontend && npm run lint && npm run lint:biome && npm run build)
 (cd frontend && npm run test:run -- src/lib/searchRank.test.ts)
 
 # Pre-PR browser test: build the isolated tea-e2e stack, run the selected spec
@@ -147,7 +147,10 @@ For the backend runner's database-free unit selection, use `./scripts/test.sh --
 
 CI runs the applicable mutation tests on each PR. Agents report the results in chat.
 Contributors can optionally run `make mutation-diff` locally with GNU Make.
-The backend check requires a running test database.
+The backend check in that Make target requires a running test database.
+On Windows, to run the backend and MCP mutation tests locally, start Docker Desktop
+and run `./scripts/mutation/docker-mutate.sh diff` from the repository root in Git Bash.
+The script starts its own temporary PostgreSQL database.
 
 Line coverage tells you a test *ran* a line. Mutation testing tells you a
 test would *notice the line being wrong*: the tool makes small changes to the
@@ -314,24 +317,7 @@ Here is how to integrate it into your workflow.
 
 ### Option A: Review Before Submitting
 
-Before opening your PR, ask Claude Code to review your diff:
-
-```bash
-# From your feature branch
-claude "Review my changes for this PR. Check for:
-- Adherence to the conventions in CLAUDE.md
-- Security issues (missing permission checks, raw SQL, exposed secrets)
-- Missing error handling at system boundaries
-- Any regressions or breaking changes
-
-$(git diff main...HEAD)"
-```
-
-Or interactively inside a Claude Code session:
-
-```
-> /review-pr
-```
+Before opening a PR, ask the project's [code-reviewer](.claude/agents/code-reviewer.md) to review the branch. For a development branch, the review includes commits since the common ancestor with `origin/main`, staged and unstaged changes, and new files that Git does not ignore.
 
 ### Option B: Review an Open PR
 
