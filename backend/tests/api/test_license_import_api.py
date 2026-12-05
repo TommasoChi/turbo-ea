@@ -162,3 +162,43 @@ async def test_hidden_card_reads_as_not_found(client, db, env):
     assert body["matched"] == 0 and body["applied"] == 0
     assert {s["reason"] for s in body["skipped"]} == {"card_not_found"}
     assert await _rows(db) == []
+
+
+async def _two_cards_book(db):
+    await create_card(
+        db, card_type="Application", name="CRM", attributes={"licensingModel": ["users"]}
+    )
+    return book([["ERP", "users", "admin", CUR, 10, 4], ["CRM", "users", "admin", CUR, 3, 1]])
+
+
+async def test_a_failed_apply_fans_out_no_license_event(client, db, env, monkeypatch):
+    from app.services import license_import
+    from app.services.card_licenses import LicenseError
+    from app.services.event_bus import event_bus
+
+    content = await _two_cards_book(db)
+    real, calls = license_import.merge_cell, []
+
+    async def fail_on_the_second_card(*args, **kwargs):
+        calls.append(1)
+        if len(calls) == 2:
+            raise LicenseError("archived_license_type")
+        return await real(*args, **kwargs)
+
+    sent: list[dict] = []
+    monkeypatch.setattr(license_import, "merge_cell", fail_on_the_second_card)
+    monkeypatch.setattr(event_bus, "fanout", sent.append)
+    resp = await _post(client, env, content, dry_run=False)
+    assert resp.status_code == 409
+    assert sent == []
+
+
+async def test_a_successful_apply_fans_out_after_the_commit(client, db, env, monkeypatch):
+    from app.services.event_bus import event_bus
+
+    content = await _two_cards_book(db)
+    sent: list[dict] = []
+    monkeypatch.setattr(event_bus, "fanout", sent.append)
+    resp = await _post(client, env, content, dry_run=False)
+    assert resp.status_code == 200 and resp.json()["applied"] == 2
+    assert sorted(m["event"] for m in sent) == ["card.licenses_updated"] * 2

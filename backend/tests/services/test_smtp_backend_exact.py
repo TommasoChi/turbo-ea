@@ -216,3 +216,164 @@ async def test_xoauth2_token_scope_and_endpoint_defaults(monkeypatch):
         EmailConfig(oauth_provider="google", service_account_json="{sa}", oauth_scope="s2"), "u"
     )
     assert calls["google"]["scope"] == "s2"
+
+
+def _sent_message(server):
+    sent = next(c for c in server.calls if c[0] == "sendmail")
+    return sent, email.message_from_string(sent[3])
+
+
+async def _run_with(backend, cfg, **overrides):
+    kwargs = {
+        "to": "dest@x.com",
+        "subject": "Subj",
+        "body_html": "<p>html body</p>",
+        "body_text": "text body",
+        "from_addr": "sender@x.com",
+        "cfg": cfg,
+    } | overrides
+    await backend.send(**kwargs)
+    return FakeSMTP.instances[-1]
+
+
+def _assert_whole_message_went_out(server):
+    sent, msg = _sent_message(server)
+    assert sent[1] == "sender@x.com" and sent[2] == ["dest@x.com"]
+    assert msg["From"] == "sender@x.com"
+    assert msg["To"] == "dest@x.com"
+    assert msg["Subject"] == "Subj"
+    plain, html = msg.get_payload()
+    assert plain.get_payload(decode=True) == b"text body"
+    assert html.get_payload(decode=True) == b"<p>html body</p>"
+
+
+async def test_basic_backend_sends_the_whole_message_over_the_configured_host(caplog):
+    caplog.set_level(logging.INFO, logger=smtp.logger.name)
+    cfg = EmailConfig(smtp_host="relay.x", smtp_port=2525, smtp_tls=True, smtp_user="u")
+    server = await _run_with(smtp.SmtpBasicBackend(), cfg)
+    assert (server.host, server.port) == ("relay.x", 2525)
+    assert [c[0] for c in server.calls] == ["starttls", "ehlo", "login", "sendmail", "quit"]
+    _assert_whole_message_went_out(server)
+    assert "Email sent to dest@x.com via smtp_basic: Subj" in caplog.text
+
+
+async def test_basic_backend_without_tls_flag_never_upgrades():
+    cfg = EmailConfig(smtp_host="relay.x", smtp_port=25, smtp_tls=False)
+    server = await _run_with(smtp.SmtpBasicBackend(), cfg)
+    assert [c[0] for c in server.calls] == ["ehlo", "sendmail", "quit"]
+
+
+async def test_basic_backend_logs_in_with_the_configured_credentials():
+    cfg = EmailConfig(smtp_host="relay.x", smtp_user="bob", smtp_password="s3cret")
+    server = await _run_with(smtp.SmtpBasicBackend(), cfg)
+    assert [c for c in server.calls if c[0] == "login"] == [("login", "bob", "s3cret")]
+
+
+async def test_xoauth2_backend_sends_the_whole_message_and_names_itself_in_the_log(
+    monkeypatch, caplog
+):
+    caplog.set_level(logging.INFO, logger=smtp.logger.name)
+    seen = {}
+
+    async def fake_token(self, cfg, auth_user):
+        seen["cfg"], seen["user"] = cfg, auth_user
+        return "tok"
+
+    monkeypatch.setattr(smtp.SmtpXOAuth2Backend, "_acquire_token", fake_token)
+    cfg = EmailConfig(smtp_host="relay.x", smtp_port=2525, smtp_tls=False, smtp_user="box@x.com")
+    server = await _run_with(smtp.SmtpXOAuth2Backend(), cfg)
+    assert seen["cfg"] is cfg and seen["user"] == "box@x.com"
+    assert (server.host, server.port) == ("relay.x", 2525)
+    assert [c[0] for c in server.calls] == ["ehlo", "auth", "sendmail", "quit"]
+    _assert_whole_message_went_out(server)
+    assert "Email sent to dest@x.com via smtp_oauth: Subj" in caplog.text
+
+
+async def test_xoauth2_backend_failure_is_logged_under_its_key_and_reraised(monkeypatch, caplog):
+    async def fake_token(self, cfg, auth_user):
+        return "tok"
+
+    def refuse(self, mech, authobject):
+        raise smtp.smtplib.SMTPAuthenticationError(535, b"bad token")
+
+    monkeypatch.setattr(smtp.SmtpXOAuth2Backend, "_acquire_token", fake_token)
+    monkeypatch.setattr(FakeSMTP, "auth", refuse)
+    cfg = EmailConfig(smtp_host="relay.x", smtp_user="box@x.com")
+    with pytest.raises(smtp.smtplib.SMTPAuthenticationError):
+        await _run_with(smtp.SmtpXOAuth2Backend(), cfg)
+    assert "Failed to send email to dest@x.com via smtp_oauth" in caplog.text
+
+
+async def test_xoauth2_backend_does_not_connect_when_no_token_can_be_acquired(monkeypatch):
+    async def no_token(self, cfg, auth_user):
+        raise RuntimeError("token endpoint down")
+
+    monkeypatch.setattr(smtp.SmtpXOAuth2Backend, "_acquire_token", no_token)
+    with pytest.raises(RuntimeError, match="token endpoint down"):
+        await _run_with(smtp.SmtpXOAuth2Backend(), EmailConfig(smtp_host="h", smtp_user="u"))
+    assert FakeSMTP.instances == []
+
+
+async def test_xoauth2_answers_the_server_challenge_with_the_raw_bearer_string(monkeypatch):
+    backend = smtp.SmtpXOAuth2Backend()
+    assert backend.key == "smtp_oauth"
+    answers = []
+    sent = {}
+
+    class Server:
+        def auth(self, mech, authobject):
+            answers.append((mech, authobject(b"challenge"), authobject()))
+
+    async def fake_token(cfg, auth_user):
+        return "tok"
+
+    def fake_send_sync(**kw):
+        kw["authenticate"](Server())
+        sent.update(kw)
+
+    monkeypatch.setattr(backend, "_acquire_token", fake_token)
+    monkeypatch.setattr(smtp, "_send_sync", fake_send_sync)
+    cfg = EmailConfig(smtp_host="h", smtp_user="box@x.com")
+    await backend.send(to="t", subject="s", body_html="h", body_text="x", from_addr="f", cfg=cfg)
+    raw = smtp.oauth.build_xoauth2_raw("box@x.com", "tok")
+    assert answers == [("XOAUTH2", raw, raw)]
+    assert {k: v for k, v in sent.items() if k != "authenticate"} == {
+        "to": "t",
+        "subject": "s",
+        "body_html": "h",
+        "body_text": "x",
+        "from_addr": "f",
+        "cfg": cfg,
+        "key": "smtp_oauth",
+    }
+
+
+def test_google_provider_is_not_configured_by_microsoft_credentials_alone():
+    backend = smtp.SmtpXOAuth2Backend()
+    cfg = EmailConfig(
+        smtp_host="h",
+        smtp_user="u",
+        oauth_provider="google",
+        oauth_tenant_id="t",
+        oauth_client_id="c",
+        oauth_client_secret="s",
+    )
+    assert backend.is_configured(cfg) is False
+    other = EmailConfig(
+        smtp_host="h", smtp_user="u", oauth_provider="microsoft", service_account_json="{}"
+    )
+    assert backend.is_configured(other) is False
+
+
+async def test_acquire_token_returns_what_the_token_helpers_return(monkeypatch):
+    async def ms(**kw):
+        return "ms-token"
+
+    async def goog(**kw):
+        return "google-token"
+
+    monkeypatch.setattr(smtp.oauth, "get_client_credentials_token", ms)
+    monkeypatch.setattr(smtp.oauth, "get_service_account_token", goog)
+    backend = smtp.SmtpXOAuth2Backend()
+    assert await backend._acquire_token(EmailConfig(oauth_provider="microsoft"), "u") == "ms-token"
+    assert await backend._acquire_token(EmailConfig(oauth_provider="google"), "u") == "google-token"

@@ -45,3 +45,36 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     if dropped:
         config.hook.pytest_deselected(items=dropped)
         items[:] = [item for item in items if not item.get_closest_marker(MARKER)]
+
+
+PROC_STATUS = "/proc/self/status"
+
+
+def _vm_size_kb() -> int:
+    """This process's current virtual size in KiB, 0 when /proc cannot be read."""
+    try:
+        with open(PROC_STATUS) as status:
+            for line in status:
+                if line.startswith("VmSize:"):
+                    return int(line.split()[1])
+    except (OSError, ValueError, IndexError):
+        pass
+    return 0
+
+
+def pytest_sessionstart(session: pytest.Session | None) -> None:
+    """Cap the address space of a mutant's own test run (``MUTMUT_VMEM_KB``, KiB).
+
+    A runaway mutant then dies of MemoryError instead of exhausting the runner. The
+    nightly cannot use ``ulimit -v`` for this: it would also cap mutmut's own process
+    and its mutant-generation pool, which run out of address space on a large suite.
+    The budget is added to what the child already holds: it is forked from a parent
+    that may be large, and an absolute cap would fail its first allocation.
+    """
+    limit_kb = os.environ.get("MUTMUT_VMEM_KB")
+    if not limit_kb or "__mutmut_" not in os.environ.get("MUTANT_UNDER_TEST", ""):
+        return
+    import resource  # POSIX only; mutmut itself needs fork
+
+    limit = (int(limit_kb) + _vm_size_kb()) * 1024
+    resource.setrlimit(resource.RLIMIT_AS, (limit, limit))

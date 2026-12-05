@@ -59,6 +59,18 @@ def test_parse_empties_the_tag_filters():
     assert parse_card_filters(raw, ["Application"])["Application"]["tagFilterIds"] == []
 
 
+def test_parse_empties_the_stakeholder_filters():
+    raw = _dump(
+        Application={"subtypeFilters": ["x"], "stakeholderFilters": {"responsible": ["u1"]}}
+    )
+    assert parse_card_filters(raw, ["Application"])["Application"]["stakeholderFilters"] == {}
+
+
+def test_a_stakeholder_only_filter_is_inactive():
+    raw = _dump(Application={"stakeholderFilters": {"responsible": [str(uuid.uuid4())]}})
+    assert parse_card_filters(raw, ["Application"]) == {}
+
+
 def test_a_tag_only_filter_is_inactive():
     raw = _dump(Application={"tagFilterIds": [str(uuid.uuid4())]})
     assert parse_card_filters(raw, ["Application"]) == {}

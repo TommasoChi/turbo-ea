@@ -13,6 +13,7 @@ import pytest
 
 from app.models.app_settings import AppSettings
 from app.models.card_cost_history import CardCostHistory
+from app.services.cost_grouping import OTHER_GROUP
 from app.services.fiscal_year import current_fiscal_year
 from tests.conftest import (
     auth_headers,
@@ -316,3 +317,68 @@ async def test_the_response_names_the_current_year_even_when_another_is_requeste
     assert empty_sankey["nodes"] == []
     assert empty_sankey["current_fiscal_year"] == today
     assert empty_sankey["fiscal_year"] == today - 3
+
+
+class TestGroupingFollowsTheRequestedYear:
+    """``group_by=rel:`` counts a relation only in the year asked for, not the current one."""
+
+    @pytest.fixture
+    async def linked(self, db, env):
+        await create_relation_type(
+            db,
+            key="relAppToVendor",
+            source_type_key="Application",
+            target_type_key="Provider",
+            cardinality="1:n",
+        )
+        last = THIS_YEAR - 1
+        windows = {
+            "OnlyLastYear": {"active": _d(THIS_YEAR - 3), "endOfLife": _d(last, 12, 31)},
+            "OnlyThisYear": {"active": _d(THIS_YEAR, 1, 1)},
+        }
+        for name, lifecycle in windows.items():
+            app = await _app(db, f"app-{name}", 10)
+            await _hist(db, app, last, 10)
+            vendor = await create_card(db, card_type="Provider", name=name)
+            await create_relation(
+                db,
+                type_key="relAppToVendor",
+                source_id=app.id,
+                target_id=vendor.id,
+                lifecycle=lifecycle,
+            )
+
+    @staticmethod
+    def _sankey_groups(data) -> dict[str, str]:
+        nodes = data["nodes"]
+        return {
+            nodes[link["target"]]["name"]: nodes[link["source"]]["name"]
+            for link in data["links"]
+            if nodes[link["source"]]["type"] == "Group"
+        }
+
+    @pytest.mark.parametrize(
+        ("year_offset", "expected"),
+        [
+            (-1, {"app-OnlyLastYear": "OnlyLastYear", "app-OnlyThisYear": OTHER_GROUP}),
+            (0, {"app-OnlyLastYear": OTHER_GROUP, "app-OnlyThisYear": "OnlyThisYear"}),
+        ],
+    )
+    async def test_treemap(self, client, env, linked, year_offset, expected):
+        data = await _treemap(
+            client, env, group_by="rel:relAppToVendor", fiscal_year=THIS_YEAR + year_offset
+        )
+        assert {i["name"]: i["group"] for i in data["items"]} == expected
+
+    @pytest.mark.parametrize(
+        ("year_offset", "expected"),
+        [
+            (-1, {"app-OnlyLastYear": "OnlyLastYear", "app-OnlyThisYear": OTHER_GROUP}),
+            (0, {"app-OnlyLastYear": OTHER_GROUP, "app-OnlyThisYear": "OnlyThisYear"}),
+        ],
+    )
+    async def test_sankey(self, client, env, linked, year_offset, expected):
+        data = await _sankey(
+            client, env, group_by="rel:relAppToVendor", fiscal_year=THIS_YEAR + year_offset
+        )
+        assert self._sankey_groups(data) == expected

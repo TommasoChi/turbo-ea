@@ -44,6 +44,7 @@ from app.services.ppm_portfolio_service import (
     load_initiatives,
 )
 from app.services.ppm_providers import project_providers
+from app.services.ppm_timeline import keys_visible_on_every_subtype
 
 ERP_ROW_PREFIX = "erp-"
 PROVIDER_TYPE = "Provider"
@@ -82,11 +83,14 @@ def offered_attribute_filters(
 
     A relation attribute is honoured only when it is a facet field of its relation type: a cost
     field would otherwise answer an exact-value probe the caller's cost access does not cover.
+    An attribute condition is kept only on an Initiative field of a condition kind (never cost).
+    Both are kept only on fields the caller sees on every subtype (section layout, subtype hiding).
     """
     entry = filters.get(INITIATIVE_TYPE)
     if entry is None:
         return filters
-    facets = _facet_keys(type_schema)
+    seen = keys_visible_on_every_subtype(type_schema)
+    facets = _facet_keys(type_schema) & seen
     kept = {k: v for k, v in (entry.get("attrFilters") or {}).items() if k in facets}
     rel_facets = {
         rel_key: _facet_keys_of(schema) for rel_key, schema in (relation_schemas or {}).items()
@@ -96,7 +100,19 @@ def offered_attribute_filters(
         rel_key, _, field_key = composite.partition("::")
         if field_key in rel_facets.get(rel_key, ()):
             kept_rel[composite] = values
-    pruned = {**entry, "attrFilters": kept, "relSubtypeFilters": kept_rel}
+    types = pcf.field_types(type_schema.fields_schema if type_schema else None)
+    kept_cond = {
+        k: v
+        for k, v in (entry.get("attrConditions") or {}).items()
+        if k in seen
+        and types.get(k) in pcf.CONDITION_FIELD_TYPES.get(pcf.condition_shape(v) or "", ())
+    }
+    pruned = {
+        **entry,
+        "attrFilters": kept,
+        "attrConditions": kept_cond,
+        "relSubtypeFilters": kept_rel,
+    }
     rest = {k: v for k, v in filters.items() if k != INITIATIVE_TYPE}
     return {**rest, INITIATIVE_TYPE: pruned} if pcf.has_active_card_filters(pruned) else rest
 
@@ -467,8 +483,8 @@ async def _initiative_list(
             undated_erp=float(agg.undated_erp.get(i, 0)),
             completion=completion.get(str(i)),
             fields=initiative_fields(cards[i], initiative_type, radar) if initiative_type else {},
-            organization_id=str(organizations[i][0]) if i in organizations else None,
-            organization_name=organizations[i][1] if i in organizations else None,
+            organization_id=str(organizations[i][0][0]) if organizations.get(i) else None,
+            organization_name=organizations[i][0][1] if organizations.get(i) else None,
         )
         for i in ids
     ]

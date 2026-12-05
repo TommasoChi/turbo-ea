@@ -95,7 +95,7 @@ Das übersteht Jahre an Eigentümerrotation sauber — die Audit-Antwort auf «W
 
 ### Übernahme aus einem TurboLens Compliance-Befund
 
-Wenn Sie auf einem nicht konformen Befund auf **Risiko anlegen** klicken (siehe [TurboLens](turbolens.md#promote-a-finding-to-the-risk-register)), erhält das neue Risiko zusätzlich eine **einmalige Minderungsmaßnahme**, vorbefüllt aus dem Sanierungstext des Befunds — die Lücken-Analyse wird so direkt zu verantworteter, umsetzbarer Arbeit.
+Wenn Sie auf einem nicht konformen Befund auf **Risiko anlegen** klicken (siehe [TurboLens](compliance.md#promote-a-finding-to-the-risk-register)), erhält das neue Risiko zusätzlich eine **einmalige Minderungsmaßnahme**, vorbefüllt aus dem Sanierungstext des Befunds — die Lücken-Analyse wird so direkt zu verantworteter, umsetzbarer Arbeit.
 
 ### Export {: #export }
 
@@ -132,7 +132,7 @@ Wie jeder andere Filter der Leiste grenzen sie die gesamte Seite ein — die KPI
 
 ## Risiko ↔ Befund-Propagation
 
-Wenn ein Risiko aus einem TurboLens-Befund [überführt](turbolens.md#promote-a-finding-to-the-risk-register) wurde, fließen Statusänderungen **in beide Richtungen**:
+Wenn ein Risiko aus einem TurboLens-Befund [überführt](compliance.md#promote-a-finding-to-the-risk-register) wurde, fließen Statusänderungen **in beide Richtungen**:
 
 - Der Befund trägt ab dem Moment der Überführung einen Rückverweis **Risiko R-000123 öffnen** (die Aktion ist idempotent — ein erneuter Klick navigiert zum bestehenden Risiko statt ein Duplikat anzulegen).
 - Erreicht das Risiko `mitigated` / `monitoring` / `closed` / `accepted` (oder wird gelöscht), transitioniert die Back-Propagation-Engine automatisch jeden verknüpften Compliance-Befund passend (`mitigated` / `verified` / `accepted` / `in_review`). Die im Risiko erfasste Akzeptanzbegründung wird in die Prüfnotiz des Befunds gespiegelt, damit der Audit-Pfad konsistent bleibt.

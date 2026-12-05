@@ -26,6 +26,8 @@ import { EMPTY_VALUE, type Filters } from "./InventoryFilterSidebar";
 import { mockApi } from "@/test/apiMock";
 import { hookState, withMetamodel } from "@/test/hooks";
 import { gridStub } from "@/test/agGridStub";
+import { expectDisplayTextContract } from "@/test/displayTextContract";
+import { registerExtension, resetExtensionHost, UI_SDK_VERSION } from "@/lib/extensionHost";
 import { setViewportWidth } from "@/test/matchMedia";
 import { installClipboard } from "@/test/dom";
 import { makeUser } from "@/test/render";
@@ -34,6 +36,7 @@ import {
   CARDS,
   CARD_IDS,
   CARD_TYPES,
+  ADMIN_USER,
   HOSTING_GROUP,
   MEMBER_USER,
   RELATION_TYPES,
@@ -51,8 +54,11 @@ import {
   makeSection,
 } from "@/test/fixtures/metamodel";
 import { exportCurrentViewToExcel, exportToExcel } from "./excelExport";
+import { ExportCellTooLongError } from "./excelCellLimit";
 import type { Card } from "@/types";
 import { createTheme } from "@mui/material/styles";
+import i18n from "@/i18n";
+import * as dateFormatModule from "@/hooks/useDateFormat";
 import { APPROVAL_STATUS_COLORS, STATUS_CHIP_COLORS, STATUS_COLORS } from "@/theme/tokens";
 
 // ---------------------------------------------------------------------------
@@ -103,6 +109,7 @@ vi.mock("./InventoryFilterSidebar", async () => {
         data-tag-groups={props.tagGroups.length}
         data-stakeholder-roles={props.stakeholderRoles.length}
         data-rel-types={props.allRelevantRelTypes.map((rt: any) => rt.key).join(",")}
+        data-column-filter-model={JSON.stringify(props.columnFilterModel ?? null)}
       >
         <button
           data-testid="apply-filters"
@@ -475,8 +482,8 @@ beforeEach(() => {
   holder.columns = null;
   holder.tagIds = [];
   holder.cardPick = null;
-  vi.mocked(exportToExcel).mockClear();
-  vi.mocked(exportCurrentViewToExcel).mockClear();
+  vi.mocked(exportToExcel).mockReset();
+  vi.mocked(exportCurrentViewToExcel).mockReset();
 
   withMetamodel(CARD_TYPES, RELATION_TYPES);
   hookState.auth.user = makeUser();
@@ -1404,8 +1411,11 @@ describe("InventoryPage mass edit — relations", () => {
     // A browse page that is deliberately not the whole set, so "more" exists.
     mockApi.on("get", /^\/cards\?page=/, (path) => {
       const q = new URLSearchParams(path.slice(path.indexOf("?") + 1));
-      return q.get("page") === "2"
-        ? cardPage([], { total: 10, page: 2 })
+      if (q.get("page") === "2") return cardPage([], { total: 10, page: 2 });
+      // The search narrows the first page, as the server does, so the test
+      // can tell its answer from the browse page's.
+      return q.get("search") === "Post"
+        ? cardPage([POSTGRES], { total: 10 })
         : cardPage([POSTGRES, LINUX], { total: 10 });
     });
     const { user } = renderInventory("/inventory?type=Application");
@@ -1418,7 +1428,12 @@ describe("InventoryPage mass edit — relations", () => {
       expect(mockApi.callsOf("get", /^\/cards\?page=.*search=Post/).length).toBeGreaterThan(0),
     );
 
-    const listbox = await screen.findByRole("listbox");
+    // Scroll once the search's answer is listed: its request goes out before
+    // the answer lands, and the list ignores a scroll while it is loading.
+    await waitFor(() =>
+      expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([POSTGRES.name]),
+    );
+    const listbox = screen.getByRole("listbox");
     Object.defineProperty(listbox, "scrollHeight", { value: 600, configurable: true });
     Object.defineProperty(listbox, "clientHeight", { value: 300, configurable: true });
     listbox.scrollTop = 300;
@@ -2218,6 +2233,169 @@ describe("InventoryPage column definitions", () => {
     expect(screen.getByText("widget")).toBeInTheDocument();
   });
 
+  describe("an extension-typed column's text", () => {
+    afterEach(() => resetExtensionHost());
+
+    /** Register `ext.acme.gadget`, drawn as "<value> gadgets", with or without `text`. */
+    const registerGadget = (withText: boolean) =>
+      registerExtension("acme", {
+        key: "acme",
+        sdkVersion: UI_SDK_VERSION,
+        fieldTypes: [
+          {
+            type: "ext.acme.gadget",
+            label: "Gadget",
+            display: ({ value }) => (value ? <span>{`${String(value)} gadgets`}</span> : null),
+            ...(withText ? { text: (value: unknown) => `${String(value)} gadgets` } : {}),
+          },
+        ],
+      });
+
+    const fleetGadget = { ...BUS, attributes: { ...BUS.attributes, gadget: "w1" } };
+
+    it("filters on the extension's text in a single-type view", async () => {
+      registerGadget(true);
+      withMetamodel([...CARD_TYPES, VEHICLE_TYPE, VESSEL_TYPE], RELATION_TYPES);
+      scriptCards([...ALL_CARDS, BUS, SHIP]);
+      renderInventory("/inventory?type=Vehicle");
+      await waitForRows(1);
+      const gadget = gridStub.colDef("attr_gadget");
+      expect(gadget.valueFormatter({ value: "w1" })).toBe("w1 gadgets");
+      expect(gadget.filterValueGetter({ data: fleetGadget })).toBe("w1 gadgets");
+      // A blank value stays blank: the extension is not asked to draw nothing.
+      expect(gadget.filterValueGetter({ data: SHIP })).toBe("");
+      // …and what the extension draws is what its column filters on.
+      // The fleet types have no stakeholder roles, so nothing is skipped.
+      expectDisplayTextContract(gridStub.colDefs(), gridStub.rows(), {
+        extraRows: FLEET_CONTRACT_ROWS,
+      });
+    });
+
+    it("shows the extension's text in a cell when the type has text but no display", async () => {
+      registerExtension("acme", {
+        key: "acme",
+        sdkVersion: UI_SDK_VERSION,
+        fieldTypes: [
+          {
+            type: "ext.acme.gadget",
+            label: "Gadget",
+            text: (value: unknown) => `${String(value)} stars`,
+          },
+        ],
+      });
+      withMetamodel([...CARD_TYPES, VEHICLE_TYPE, VESSEL_TYPE], RELATION_TYPES);
+      scriptCards([...ALL_CARDS, BUS, SHIP]);
+      renderInventory("/inventory?type=Vehicle");
+      await waitForRows(1);
+      const gadget = gridStub.colDef("attr_gadget");
+      expect(gadget.filterValueGetter({ data: fleetGadget })).toBe("w1 stars");
+      const { container } = render(gadget.cellRenderer({ value: "w1" }));
+      expect(container.textContent).toBe("w1 stars");
+      // Every cell shows exactly the text its column filters on.
+      expectDisplayTextContract(gridStub.colDefs(), gridStub.rows(), {
+        extraRows: FLEET_CONTRACT_ROWS,
+      });
+    });
+
+    it("filters on the extension's text in a multi-type view too", async () => {
+      registerGadget(true);
+      withMetamodel([...CARD_TYPES, VEHICLE_TYPE, VESSEL_TYPE], RELATION_TYPES);
+      scriptCards([...ALL_CARDS, BUS, SHIP]);
+      const { user } = renderInventory();
+      await waitForRows(ALL_CARDS.filter((c) => c.status !== "ARCHIVED").length + 2);
+      await applyFilters(user, { types: ["Vehicle", "Vessel"] });
+      await waitForRows(2);
+      await waitFor(() => expect(gridStub.colDef("attr_gadget")).toBeDefined());
+      const gadget = gridStub.colDef("attr_gadget");
+      expect(gadget.valueFormatter({ value: "w1" })).toBe("w1 gadgets");
+      expect(gadget.filterValueGetter({ data: fleetGadget })).toBe("w1 gadgets");
+    });
+
+    /** The column untouched by #1470: no formatter, so nothing for displayColumns to point at. */
+    const expectPlainColumn = (gadget: Record<string, unknown>) => {
+      expect(gadget).not.toHaveProperty("valueFormatter");
+      expect(gadget).not.toHaveProperty("filterValueGetter");
+      expect(gadget).not.toHaveProperty("cellDataType");
+      expect(gadget).not.toHaveProperty("comparator");
+      // It still renders through the registry.
+      expect(typeof gadget.cellRenderer).toBe("function");
+    };
+
+    it("leaves the column as it was when the extension supplies no text (single type)", async () => {
+      registerGadget(false);
+      withMetamodel([...CARD_TYPES, VEHICLE_TYPE, VESSEL_TYPE], RELATION_TYPES);
+      scriptCards([...ALL_CARDS, BUS, SHIP]);
+      renderInventory("/inventory?type=Vehicle");
+      await waitForRows(1);
+      expectPlainColumn(gridStub.colDef("attr_gadget"));
+    });
+
+    it("leaves the column as it was when the extension supplies no text (several types)", async () => {
+      registerGadget(false);
+      withMetamodel([...CARD_TYPES, VEHICLE_TYPE, VESSEL_TYPE], RELATION_TYPES);
+      scriptCards([...ALL_CARDS, BUS, SHIP]);
+      const { user } = renderInventory();
+      await waitForRows(ALL_CARDS.filter((c) => c.status !== "ARCHIVED").length + 2);
+      await applyFilters(user, { types: ["Vehicle", "Vessel"] });
+      await waitForRows(2);
+      await waitFor(() => expect(gridStub.colDef("attr_gadget")).toBeDefined());
+      expectPlainColumn(gridStub.colDef("attr_gadget"));
+    });
+
+    it("leaves the column as it was when no extension registers the type", async () => {
+      withMetamodel([...CARD_TYPES, VEHICLE_TYPE, VESSEL_TYPE], RELATION_TYPES);
+      scriptCards([...ALL_CARDS, BUS, SHIP]);
+      renderInventory("/inventory?type=Vehicle");
+      await waitForRows(1);
+      expectPlainColumn(gridStub.colDef("attr_gadget"));
+    });
+
+    it("shows the stored value's text when the extension's text throws or returns no string", async () => {
+      registerExtension("acme", {
+        key: "acme",
+        sdkVersion: UI_SDK_VERSION,
+        fieldTypes: [
+          {
+            type: "ext.acme.gadget",
+            label: "Gadget",
+            display: () => null,
+            text: (value: unknown) => {
+              if (value === "boom") throw new Error("boom");
+              return 42 as never;
+            },
+          },
+        ],
+      });
+      withMetamodel([...CARD_TYPES, VEHICLE_TYPE, VESSEL_TYPE], RELATION_TYPES);
+      scriptCards([...ALL_CARDS, BUS, SHIP]);
+      renderInventory("/inventory?type=Vehicle");
+      await waitForRows(1);
+      const gadget = gridStub.colDef("attr_gadget");
+      expect(gadget.valueFormatter({ value: "boom" })).toBe("boom");
+      expect(gadget.valueFormatter({ value: 7 })).toBe("7");
+      expect(gadget.valueFormatter({ value: null })).toBe("");
+      expect(gadget.valueFormatter({ value: undefined })).toBe("");
+      expect(gadget.filterValueGetter({ data: fleetGadget })).toBe("w1");
+    });
+
+    it("gives the column its formatter when the type registers after the page rendered", async () => {
+      withMetamodel([...CARD_TYPES, VEHICLE_TYPE, VESSEL_TYPE], RELATION_TYPES);
+      scriptCards([...ALL_CARDS, BUS, SHIP]);
+      renderInventory("/inventory?type=Vehicle");
+      await waitForRows(1);
+      expectPlainColumn(gridStub.colDef("attr_gadget"));
+      // The registry change alone re-renders the page and rebuilds the column
+      // defs, inside the same act.
+      act(() => {
+        registerGadget(true);
+      });
+      expect(gridStub.colDef("attr_gadget").valueFormatter?.({ value: "w1" })).toBe("w1 gadgets");
+      expect(gridStub.colDef("attr_gadget").filterValueGetter({ data: fleetGadget })).toBe(
+        "w1 gadgets",
+      );
+    });
+  });
+
   it("hides cost columns from a user without costs.view, across types too", async () => {
     hookState.auth.user = makeUser({ permissions: { "inventory.view": true } });
     withMetamodel([...CARD_TYPES, VEHICLE_TYPE, VESSEL_TYPE], RELATION_TYPES);
@@ -2241,6 +2419,9 @@ describe("InventoryPage column definitions", () => {
     expect(col.valueGetter({ data: ERP })).toEqual([ref]);
     expect(col.valueGetter({ data: undefined })).toEqual([]);
     expect(col.filterValueGetter({ data: ERP })).toBe("Test Member; member@test.local");
+    // A role nobody holds filters as blank (the Blank option finds it), not "; ".
+    expect(col.filterValueGetter({ data: { ...ERP, stakeholders: [] } })).toBe("");
+    expect(col.filterValueGetter({ data: undefined })).toBe("");
     expect(col.valueFormatter({ value: [ref] })).toBe("member@test.local");
     expect(col.valueFormatter({ value: undefined })).toBe("");
     expect(col.comparator([ref], [])).toBeGreaterThan(0);
@@ -2287,6 +2468,417 @@ describe("InventoryPage column definitions", () => {
       "2026-02-03",
     );
     expect(gridStub.colDef("meta_updated_at").valueFormatter({ value: undefined })).toBe("");
+  });
+
+  // #1470: Created by / Modified by hold a user id and show a name. Typing the
+  // name into the header filter matched nothing, and the column sorted by id.
+  it("filters and sorts Created by / Modified by on the name shown, not the user id", async () => {
+    renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    await waitFor(() =>
+      expect(gridStub.colDef("meta_created_by").filterValueGetter({ data: HR })).toBe("Test Member"),
+    );
+    const createdBy = gridStub.colDef("meta_created_by");
+    const updatedBy = gridStub.colDef("meta_updated_by");
+    // A user missing from the directory shows, and filters on, the raw id.
+    expect(updatedBy.filterValueGetter({ data: HR })).toBe(HR.updated_by);
+    expect(createdBy.filterValueGetter({ data: { ...HR, created_by: undefined } })).toBeUndefined();
+    // Still a text filter, whatever the first row holds.
+    expect(createdBy.cellDataType).toBe(false);
+    // "Test Admin" sorts before "Test Member"; the ids agree here, so compare
+    // against a pair whose ids run the other way.
+    expect(createdBy.comparator(MEMBER_USER.id, ADMIN_USER.id)).toBeGreaterThan(0);
+    expect(createdBy.comparator(ADMIN_USER.id, MEMBER_USER.id)).toBeLessThan(0);
+    expect(createdBy.comparator("00000000-0000-4000-8000-000000000000", MEMBER_USER.id)).toBeLessThan(0);
+    expect(createdBy.comparator(undefined, MEMBER_USER.id)).toBe(-1);
+  });
+
+  it("filters every label column on the text its cell shows", async () => {
+    renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    const text = (id: string, row: Card) => gridStub.colDef(id).filterValueGetter({ data: row });
+    expect(text("core_type", ERP)).toBe(gridStub.cellValue("core_type", ERP, { formatted: true }));
+    expect(text("core_subtype", ERP)).toBe(gridStub.cellValue("core_subtype", ERP, { formatted: true }));
+    expect(text("core_approval_status", ERP)).toBe(
+      gridStub.cellValue("core_approval_status", ERP, { formatted: true }),
+    );
+    expect(text("core_lifecycle", ERP)).toBe(
+      gridStub.cellValue("core_lifecycle", ERP, { formatted: true }),
+    );
+    expect(text("attr_businessCriticality", ERP)).toBe(
+      gridStub.cellValue("attr_businessCriticality", ERP, { formatted: true }),
+    );
+    // …which is the option's label, not the key the card stores.
+    expect(text("attr_businessCriticality", ERP)).not.toBe(ERP.attributes!.businessCriticality);
+    expect(text("meta_created_via", { ...ERP, created_via: "ext" })).toBe("Extension");
+    expect(text("meta_updated_via", { ...ERP, updated_via: "web" })).toBe("Web UI");
+    // Columns that already declared their filter text keep it.
+    expect(text("core_parent", HR)).toBe("ERP Core");
+  });
+
+  /** Columns the display-text contract cannot hold, each with its reason. */
+  const CONTRACT_SKIPS = {
+    "stakeholder_*":
+      "the cell shows name chips; the filter reads names AND emails by design (own test above)",
+  };
+
+  /**
+   * The fleet fixture is sparse: one Bus carrying what the core, metadata and
+   * extension columns show, and a child of it for the Parent column.
+   */
+  const FLEET_CONTRACT_ROWS = [
+    {
+      ...BUS,
+      attributes: { ...BUS.attributes, gadget: "w1", fleetOk: true },
+      lifecycle: ERP.lifecycle,
+      tags: ERP.tags,
+      description: "Route 7, see https://fleet.example/7",
+      created_by: MEMBER_USER.id,
+      updated_by: ADMIN_USER.id,
+      created_via: "mcp",
+      updated_via: "ext",
+    },
+    { ...SHIP, parent_id: BUS.id },
+  ];
+
+  it("holds the display-text contract on every column of a single-type view", async () => {
+    // One relation per relation-type side Application shows, so every
+    // relation column has a value to sample.
+    const REL_ERP_FINANCE = {
+      id: "7e1a0000-0000-4000-8000-000000000004",
+      type: "relAppToBC",
+      source_id: CARD_IDS.erp,
+      target_id: CARD_IDS.finance,
+      source: { id: CARD_IDS.erp, type: "Application", name: "ERP Core" },
+      target: { id: CARD_IDS.finance, type: "BusinessCapability", name: "Finance" },
+    };
+    mockApi.on("get", /^\/relations\?card_type=/, [REL_ERP_PG, REL_ERP_TO_CRM, REL_ERP_FINANCE]);
+    renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    await waitFor(() => expect(gridStub.cellValue("rel_relAppToBC__out", ERP)).toBe("Finance"));
+    expectDisplayTextContract(gridStub.colDefs(), gridStub.rows(), {
+      skip: CONTRACT_SKIPS,
+      // The fixture leaves the alias and the origin columns empty.
+      extraRows: [
+        {
+          ...ERP,
+          attributes: { ...ERP.attributes, alias: "General Ledger" },
+          created_via: "mcp",
+          updated_via: "ext",
+        },
+      ],
+    });
+  });
+
+  it("holds the display-text contract on the common-field columns of a multi-type view", async () => {
+    withMetamodel([...CARD_TYPES, VEHICLE_TYPE, VESSEL_TYPE], RELATION_TYPES);
+    scriptCards([...ALL_CARDS, BUS, SHIP]);
+    const { user } = renderInventory();
+    await waitForRows(ALL_CARDS.filter((c) => c.status !== "ARCHIVED").length + 2);
+    await applyFilters(user, { types: ["Vehicle", "Vessel"] });
+    await waitForRows(2);
+    await waitFor(() => expect(gridStub.colDef("attr_grade")).toBeDefined());
+    // The fleet types have no stakeholder roles, so nothing is skipped.
+    expectDisplayTextContract(gridStub.colDefs(), gridStub.rows(), {
+      extraRows: FLEET_CONTRACT_ROWS,
+    });
+  });
+
+  it("sorts a label column in the UI language, re-collating when the language changes", async () => {
+    renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    // A user missing from the directory shows, and sorts by, the raw text.
+    // Danish sorts "Å" after "Z"; German files it with "A".
+    try {
+      await act(async () => {
+        await i18n.changeLanguage("da");
+      });
+      await waitFor(() =>
+        expect(gridStub.colDef("meta_created_by").comparator("Åse", "Zed")).toBeGreaterThan(0),
+      );
+      await act(async () => {
+        await i18n.changeLanguage("de");
+      });
+      await waitFor(() =>
+        expect(gridStub.colDef("meta_created_by").comparator("Åse", "Zed")).toBeLessThan(0),
+      );
+    } finally {
+      await act(async () => {
+        await i18n.changeLanguage("en");
+      });
+    }
+  });
+
+  it("sorts lifecycle in phase order", async () => {
+    renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    const cmp = gridStub.colDef("core_lifecycle").comparator;
+    // Alphabetically "End of Life" precedes "Plan"; a lifecycle runs the other way.
+    expect(cmp("plan", "endOfLife")).toBeLessThan(0);
+    expect(cmp("endOfLife", "active")).toBeGreaterThan(0);
+    expect(cmp("", "plan")).toBeLessThan(0);
+  });
+
+  it("filters data quality and a percentage field as numbers, on the figure shown", async () => {
+    renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    const dq = gridStub.colDef("core_data_quality");
+    expect([dq.filter, dq.cellDataType]).toEqual(["agNumberColumnFilter", false]);
+    expect(dq.filterValueGetter({ data: { ...ERP, data_quality: 84.6 } })).toBe(85);
+    expect(dq.filterValueGetter({ data: { ...ERP, data_quality: undefined } })).toBe(0);
+    expect(dq.filterValueGetter({ data: undefined })).toBe(0);
+    // A number filter keeps its numeric sort: no label comparator is installed.
+    expect(dq.comparator).toBeUndefined();
+
+    const coverage = gridStub.colDef("attr_coverage");
+    expect(coverage.filter).toBe("agNumberColumnFilter");
+    expect(coverage.filterValueGetter({ data: HR })).toBe(20);
+    expect(coverage.filterValueGetter({ data: { ...HR, attributes: { coverage: "33.4" } } })).toBe(33);
+    expect(coverage.filterValueGetter({ data: { ...HR, attributes: { coverage: "" } } })).toBeNull();
+    expect(coverage.filterValueGetter({ data: { ...HR, attributes: { coverage: null } } })).toBeNull();
+    expect(coverage.filterValueGetter({ data: { ...HR, attributes: undefined } })).toBeNull();
+    expect(coverage.filterValueGetter({ data: undefined })).toBeNull();
+  });
+
+  describe("a stored column filter that still holds raw keys", () => {
+    const stored = (model: Record<string, unknown>) =>
+      localStorage.setItem(PREFS_KEY, JSON.stringify({ columnFilterModel: model }));
+    /** The model the page hands the sidebar to save into a view. */
+    const sidebarFilterModel = () =>
+      JSON.parse(screen.getByTestId("filter-sidebar").getAttribute("data-column-filter-model")!);
+    const equals = (filter: string) => ({ filterType: "text", type: "equals", filter });
+
+    it("is translated to the name once the user directory has loaded", async () => {
+      stored({ meta_created_by: equals(MEMBER_USER.id), core_name: equals("ERP Core") });
+      renderInventory("/inventory?type=Application");
+      await waitForRows(3);
+      act(() => {
+        gridStub.fire("gridReady");
+      });
+      await waitFor(() =>
+        expect(gridStub.api().getFilterModel()).toEqual({
+          meta_created_by: equals("Test Member"),
+          core_name: equals("ERP Core"),
+        }),
+      );
+      // …and the translated model is what the browser keeps from now on —
+      // unmarked, as it is still a stored model nobody has edited.
+      await waitFor(() =>
+        expect(prefs().columnFilterModel.meta_created_by).toEqual(equals("Test Member")),
+      );
+      expect(prefs().columnFilterModel).not.toHaveProperty("__displayText");
+      expect(sidebarFilterModel()).toEqual({
+        meta_created_by: equals("Test Member"),
+        core_name: equals("ERP Core"),
+      });
+    });
+
+    it("is translated for a key column and a number column too", async () => {
+      stored({
+        core_approval_status: equals("BROKEN"),
+        attr_businessCriticality: equals("missionCritical"),
+        core_data_quality: equals("84.6"),
+      });
+      renderInventory("/inventory?type=Application");
+      await waitForRows(3);
+      act(() => {
+        gridStub.fire("gridReady");
+      });
+      const label = gridStub.colDef("attr_businessCriticality").valueFormatter({
+        value: "missionCritical",
+      });
+      expect(label).not.toBe("missionCritical");
+      await waitFor(() =>
+        expect(gridStub.api().getFilterModel()).toEqual({
+          // "BROKEN" already reads as its English label "Broken": left alone.
+          core_approval_status: equals("BROKEN"),
+          attr_businessCriticality: equals(label),
+          core_data_quality: { filterType: "number", type: "equals", filter: 85 },
+        }),
+      );
+    });
+
+    it("leaves a filter alone once the user has edited one", async () => {
+      // The directory answers late, after the user has typed a filter.
+      let release: (users: unknown) => void = () => {};
+      mockApi.on("get", "/users", () => new Promise((resolve) => (release = resolve)));
+      stored({ meta_created_by: equals(MEMBER_USER.id) });
+      renderInventory("/inventory?type=Application");
+      await waitForRows(3);
+      act(() => {
+        gridStub.fire("gridReady");
+      });
+      await waitFor(() =>
+        expect(gridStub.api().getFilterModel()).toEqual({ meta_created_by: equals(MEMBER_USER.id) }),
+      );
+      const typed = { meta_created_by: equals(ADMIN_USER.id) };
+      gridStub.api().setFilterModel(typed);
+      act(() => {
+        gridStub.fire("filterChanged");
+      });
+      await act(async () => {
+        release(USERS);
+      });
+      await waitFor(() =>
+        expect(gridStub.colDef("meta_created_by").valueFormatter({ value: ADMIN_USER.id })).toBe(
+          "Test Admin",
+        ),
+      );
+      expect(gridStub.api().getFilterModel()).toEqual(typed);
+      // Stored as display text: marked in the prefs and in what a view saves,
+      // never on the grid.
+      expect(prefs().columnFilterModel).toEqual({ ...typed, __displayText: 1 });
+      expect(sidebarFilterModel()).toEqual({ ...typed, __displayText: 1 });
+    });
+
+    it("is not translated when the stored model is marked as display text", async () => {
+      // The user typed an option KEY as text on this version; it stays typed.
+      const typed = { attr_businessCriticality: equals("missionCritical") };
+      stored({ ...typed, __displayText: 1 });
+      renderInventory("/inventory?type=Application");
+      await waitForRows(3);
+      act(() => {
+        gridStub.fire("gridReady");
+      });
+      await waitFor(() =>
+        expect(
+          gridStub.colDef("attr_businessCriticality").valueFormatter({ value: "missionCritical" }),
+        ).not.toBe("missionCritical"),
+      );
+      await waitFor(() => expect(gridStub.api().getFilterModel()).toEqual(typed));
+      expect(prefs().columnFilterModel).toEqual({ ...typed, __displayText: 1 });
+      expect(sidebarFilterModel()).toEqual({ ...typed, __displayText: 1 });
+    });
+
+    it("is not translated when a view applies a marked model, and the grid never sees the mark", async () => {
+      const { user } = renderInventory("/inventory?type=Application");
+      await waitForRows(3);
+      act(() => {
+        gridStub.fire("gridReady");
+      });
+      await waitFor(() =>
+        expect(gridStub.colDef("meta_created_by").valueFormatter({ value: MEMBER_USER.id })).toBe(
+          "Test Member",
+        ),
+      );
+      const typed = { meta_updated_by: equals(MEMBER_USER.id) };
+      holder.columnFilters = { ...typed, __displayText: 1 };
+      await user.click(screen.getByTestId("apply-column-filters"));
+      await waitFor(() => expect(gridStub.api().getFilterModel()).toEqual(typed));
+      await waitFor(() => expect(prefs().columnFilterModel).toEqual({ ...typed, __displayText: 1 }));
+      expect(gridStub.api().getFilterModel()).toEqual(typed);
+    });
+
+    it("stores a cleared model empty and unmarked", async () => {
+      stored({ core_name: equals("x"), __displayText: 1 });
+      const { user } = renderInventory("/inventory?type=Application");
+      await waitForRows(3);
+      act(() => {
+        gridStub.fire("gridReady");
+      });
+      await waitFor(() => expect(gridStub.api().getFilterModel()).toEqual({ core_name: equals("x") }));
+      holder.columnFilters = null;
+      await user.click(screen.getByTestId("apply-column-filters"));
+      await waitFor(() => expect(prefs().columnFilterModel).toEqual({}));
+      expect(sidebarFilterModel()).toEqual({});
+      // A stored legacy model applied next is translated again.
+      holder.columnFilters = { meta_updated_by: equals(MEMBER_USER.id) };
+      await user.click(screen.getByTestId("apply-column-filters"));
+      await waitFor(() =>
+        expect(gridStub.api().getFilterModel()).toEqual({ meta_updated_by: equals("Test Member") }),
+      );
+    });
+
+    it("keeps translating after the grid echoes the stored model back", async () => {
+      let release: (users: unknown) => void = () => {};
+      mockApi.on("get", "/users", () => new Promise((resolve) => (release = resolve)));
+      stored({ meta_created_by: equals(MEMBER_USER.id), attr_unknown: equals("x") });
+      renderInventory("/inventory?type=Application");
+      await waitForRows(3);
+      act(() => {
+        gridStub.fire("gridReady");
+      });
+      // The grid reports the model without the column it does not hold.
+      gridStub.api().setFilterModel({ meta_created_by: equals(MEMBER_USER.id) });
+      act(() => {
+        gridStub.fire("filterChanged");
+      });
+      await act(async () => {
+        release(USERS);
+      });
+      await waitFor(() =>
+        expect(gridStub.api().getFilterModel()).toEqual({ meta_created_by: equals("Test Member") }),
+      );
+    });
+
+    it("translates a stored subtype key and a stored type key to their labels", async () => {
+      stored({
+        core_subtype: equals("businessApplication"),
+        core_type: equals("BusinessCapability"),
+      });
+      renderInventory("/inventory?type=Application");
+      await waitForRows(3);
+      act(() => {
+        gridStub.fire("gridReady");
+      });
+      await waitFor(() =>
+        expect(gridStub.api().getFilterModel()).toEqual({
+          core_subtype: equals("Business Application"),
+          core_type: equals("Business Capability"),
+        }),
+      );
+    });
+
+    it("applies a second view's filters after a first one, on an unchanged column set", async () => {
+      // The shared date-format stub hands out new formatter functions on every
+      // render, which rebuilds the column defs (and so re-runs the restore)
+      // on any render at all. Pinned here, as the real hook memoises them, so
+      // only the apply itself can push the second model onto the grid.
+      const pinned = dateFormatModule.useDateFormat();
+      const spy = vi.spyOn(dateFormatModule, "useDateFormat").mockReturnValue(pinned);
+      try {
+        const { user } = renderInventory("/inventory?type=Application");
+        await waitForRows(3);
+        act(() => {
+          gridStub.fire("gridReady");
+        });
+        holder.columnFilters = { core_name: equals("first"), __displayText: 1 };
+        await user.click(screen.getByTestId("apply-column-filters"));
+        await waitFor(() =>
+          expect(gridStub.api().getFilterModel()).toEqual({ core_name: equals("first") }),
+        );
+        holder.columnFilters = { core_name: equals("second"), __displayText: 1 };
+        await user.click(screen.getByTestId("apply-column-filters"));
+        await waitFor(() =>
+          expect(gridStub.api().getFilterModel()).toEqual({ core_name: equals("second") }),
+        );
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it("translates a saved view's filters when the view is applied", async () => {
+      const { user } = renderInventory("/inventory?type=Application");
+      await waitForRows(3);
+      act(() => {
+        gridStub.fire("gridReady");
+      });
+      await waitFor(() =>
+        expect(gridStub.colDef("meta_created_by").valueFormatter({ value: MEMBER_USER.id })).toBe(
+          "Test Member",
+        ),
+      );
+      // The user edits a filter first, so only "applying a view" can re-arm it.
+      gridStub.api().setFilterModel({ core_name: equals("x") });
+      act(() => {
+        gridStub.fire("filterChanged");
+      });
+      holder.columnFilters = { meta_updated_by: equals(MEMBER_USER.id) };
+      await user.click(screen.getByTestId("apply-column-filters"));
+      await waitFor(() =>
+        expect(gridStub.api().getFilterModel()).toEqual({ meta_updated_by: equals("Test Member") }),
+      );
+    });
   });
 
   it("renders the EOL cell with its provenance", async () => {
@@ -2597,7 +3189,10 @@ describe("InventoryPage grid handlers", () => {
       gridStub.fire("filterChanged");
     });
     const clear = await screen.findByRole("button", { name: BTN.clearColumnFilters });
-    await waitFor(() => expect(prefs().columnFilterModel).toEqual({ core_name: expect.anything() }));
+    // A filter typed by hand is stored as display text (marked).
+    await waitFor(() =>
+      expect(prefs().columnFilterModel).toEqual({ core_name: expect.anything(), __displayText: 1 }),
+    );
     await user.click(clear);
     await waitFor(() =>
       expect(screen.queryByRole("button", { name: BTN.clearColumnFilters })).toBeNull(),
@@ -2855,6 +3450,74 @@ describe("InventoryPage grid handlers", () => {
     expect(types).toBe(hookState.metamodel.types);
     expect(relTypes.map((rt) => rt.key)).toEqual(RELATION_TYPES.map((rt) => rt.key));
     expect(opts).toEqual({ canViewCosts: true });
+    expect(screen.queryByText(/Could not create the export/)).toBeNull();
+  });
+
+  it("says why an all-fields export failed and closes the menu (#1445)", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const failure = new Error("Bad Request");
+    vi.mocked(exportToExcel).mockRejectedValueOnce(failure);
+    const { user } = renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    await user.click(screen.getByRole("button", { name: BTN.exportMenu }));
+    await user.click(await screen.findByText("Export all fields"));
+    expect(await screen.findByText("Could not create the export: Bad Request")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Export all fields")).toBeNull());
+    expect(consoleError).toHaveBeenCalledWith(failure);
+    consoleError.mockRestore();
+  });
+
+  it("names a generic reason when the all-fields export rejects with a non-Error", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.mocked(exportToExcel).mockRejectedValueOnce("boom");
+    const { user } = renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    await user.click(screen.getByRole("button", { name: BTN.exportMenu }));
+    await user.click(await screen.findByText("Export all fields"));
+    expect(
+      await screen.findByText("Could not create the export: Something went wrong"),
+    ).toBeInTheDocument();
+    expect(consoleError).toHaveBeenCalledWith("boom");
+    consoleError.mockRestore();
+  });
+
+  it("says why a current-view export failed", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const failure = new Error("Text length must not exceed 32767 characters");
+    vi.mocked(exportCurrentViewToExcel).mockImplementationOnce(() => {
+      throw failure;
+    });
+    const { user } = renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    await user.click(screen.getByRole("button", { name: BTN.exportMenu }));
+    await user.click(await screen.findByText("Export current view"));
+    await waitFor(() => expect(exportCurrentViewToExcel).toHaveBeenCalledTimes(1));
+    expect(
+      await screen.findByText(
+        "Could not create the export: Text length must not exceed 32767 characters",
+      ),
+    ).toBeInTheDocument();
+    expect(consoleError).toHaveBeenCalledWith(failure);
+    consoleError.mockRestore();
+  });
+
+  it("names the card, column and length when a value is too long for an Excel cell", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+    const failure = new ExportCellTooLongError("Application", "description", "ERP Core", 40000);
+    vi.mocked(exportToExcel).mockRejectedValueOnce(failure);
+    const { user } = renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    await user.click(screen.getByRole("button", { name: BTN.exportMenu }));
+    await user.click(await screen.findByText("Export all fields"));
+    expect(
+      await screen.findByText(
+        'ERP Core: column "description" holds 40,000 characters, and an Excel cell takes ' +
+          "at most 32,767. Shorten the value or filter that card out, then export again.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Could not create the export/)).toBeNull();
+    expect(consoleError).toHaveBeenCalledWith(failure);
+    consoleError.mockRestore();
   });
 
   it("applies a view's layout and filters, resets the columns, and collapses the sidebar", async () => {
@@ -2867,9 +3530,12 @@ describe("InventoryPage grid handlers", () => {
     ];
     await user.click(screen.getByTestId("apply-column-state"));
     await waitFor(() => expect(gridStub.colDef("core_name").pinned).toBe("left"));
-    const ids = gridStub.colDefs().map((c) => c.colId ?? c.field);
-    expect(ids[0]).toBe("core_name");
-    expect(ids.indexOf("core_name")).toBeLessThan(ids.indexOf("core_type"));
+    // The order can land in a later commit than the pin.
+    await waitFor(() => {
+      const ids = gridStub.colDefs().map((c) => c.colId ?? c.field);
+      expect(ids[0]).toBe("core_name");
+      expect(ids.indexOf("core_name")).toBeLessThan(ids.indexOf("core_type"));
+    });
     expect(prefs().frozenColumns).toEqual(["core_name"]);
     // The stored order is self-healing: every present column is folded in,
     // around the two the view named.
@@ -3017,13 +3683,17 @@ describe("buildInventoryFacetBindings — subtype and lifecycle facets", () => {
     expect(bindings.core_subtype.getValues()).toEqual(["microservice"]);
     bindings.core_subtype.setValues(["saas"]);
     expect(next.subtypes).toEqual(["saas"]);
-    expect(bindings.core_subtype.toFacetValue({ filterValue: "saas" } as any)).toBe("saas");
+    expect(
+      bindings.core_subtype.toFacetValue({ rawValue: "saas", filterValue: "SaaS" } as any),
+    ).toBe("saas");
 
     expect(bindings.core_lifecycle.getValues()).toEqual(["active"]);
     bindings.core_lifecycle.setValues([EMPTY_VALUE]);
     expect(next.lifecyclePhases).toEqual([EMPTY_VALUE]);
     // A blank cell maps to the facet's "(empty)" option.
-    expect(bindings.core_lifecycle.toFacetValue({ filterValue: "" } as any)).toBe(EMPTY_VALUE);
+    expect(bindings.core_lifecycle.toFacetValue({ rawValue: "", filterValue: "x" } as any)).toBe(
+      EMPTY_VALUE,
+    );
   });
 });
 

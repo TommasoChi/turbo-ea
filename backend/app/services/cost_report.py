@@ -381,7 +381,15 @@ async def build_cost_sankey(
             db, read_scope, [c.id for c, _, _ in cards], cost_field, target_fy, fy_start
         )
     elif group_by:
-        groups = await assign_groups(db, read_scope, [c for c, _, _ in cards], group_by, type_keys)
+        groups = await assign_groups(
+            db,
+            read_scope,
+            [c for c, _, _ in cards],
+            group_by,
+            type_keys,
+            fiscal_year=target_fy,
+            start_month=fy_start,
+        )
 
     nodes: list[dict] = []
     index: dict[tuple[str, str], int] = {}

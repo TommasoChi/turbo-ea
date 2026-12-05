@@ -40,3 +40,9 @@ class RelationType(Base, UUIDMixin, TimestampMixin):
     archimate_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
     archimate_access: Mapped[str | None] = mapped_column(String(16), nullable=True)
     archimate_reversed: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # Whether the UI offers the relation lifecycle editor on this type
+    # (migration 180). It governs the editor only: a relation of any type may
+    # carry dates, and they count whatever this says.
+    lifecycle_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )

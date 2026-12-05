@@ -95,7 +95,7 @@ Isto sobrevive limpamente a anos de rotação de proprietários — a resposta d
 
 ### Promoção a partir de uma constatação de conformidade TurboLens
 
-Quando clica em **Criar risco** numa constatação não conforme (ver [TurboLens](turbolens.md#promote-a-finding-to-the-risk-register)), o novo risco recebe também uma **tarefa de mitigação única** inicializada a partir do texto de remediação da constatação — a análise de lacuna passa assim diretamente a trabalho atribuído e acionável.
+Quando clica em **Criar risco** numa constatação não conforme (ver [TurboLens](compliance.md#promote-a-finding-to-the-risk-register)), o novo risco recebe também uma **tarefa de mitigação única** inicializada a partir do texto de remediação da constatação — a análise de lacuna passa assim diretamente a trabalho atribuído e acionável.
 
 ### Exportação {: #export }
 
@@ -132,7 +132,7 @@ Tal como qualquer outro filtro da barra lateral, estes restringem a página inte
 
 ## Propagação Risco ↔ Constatação
 
-Se um Risco foi [promovido a partir de uma constatação TurboLens](turbolens.md#promote-a-finding-to-the-risk-register), as alterações de estado fluem em **ambos os sentidos**:
+Se um Risco foi [promovido a partir de uma constatação TurboLens](compliance.md#promote-a-finding-to-the-risk-register), as alterações de estado fluem em **ambos os sentidos**:
 
 - A constatação passa a exibir um back-link **Abrir risco R-000123** assim que é promovida (a ação é idempotente — clicar novamente navega para o risco existente em vez de criar duplicado).
 - Quando o Risco atinge `mitigated` / `monitoring` / `closed` / `accepted` (ou é excluído), o motor de retro-propagação transiciona automaticamente cada constatação de conformidade vinculada para o valor correspondente (`mitigated` / `verified` / `accepted` / `in_review`). A justificativa de aceitação capturada no Risco é espelhada na nota de revisão da constatação para que a trilha de auditoria permaneça consistente.

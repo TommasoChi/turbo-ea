@@ -69,7 +69,7 @@ Fields define the custom attributes available on cards of this type. Each field 
 | **Data quality** | Each field's contribution to the score is managed in the **Data quality** panel — see [Data quality scoring](#data-quality-scoring) below |
 | **Read-only** | Prevents manual editing (useful for calculated fields) |
 
-**How Required is enforced.** Creating a card never requires these fields — cards can be created quickly and completed later. While any required field is still empty, the card's data-quality score is pinned to **0** and the card detail page shows a warning banner listing what must be filled. When a card section is edited, it cannot be saved until the required fields in it are filled, and the API rejects clearing a required field that already has a value. Boolean and read-only (calculated) fields are exempt.
+**How Required is enforced.** Creating a card never requires these fields — cards can be created quickly and completed later. While any required field is still empty, the card's data-quality score is pinned to **0** and the card detail page shows a warning banner listing what must be filled. When a card section is edited, a required field that is still empty is marked with a note but does not stop the section from being saved, so a card can be completed one field at a time; emptying a required field that already has a value is refused, both in the editor and by the API. Boolean and read-only (calculated) fields are exempt.
 
 Click **+ Add Field** to create a new field, or click an existing field to edit it in the **Field Editor Dialog**.
 
@@ -150,6 +150,19 @@ Define custom roles for this type (e.g., "Application Owner", "Technical Owner")
 
 Turn on **Required** in the role's row to ask for a holder in the card creation dialog. The upgrade enables the built-in defaults for Initiative, Application, IT Component, Provider, Organization and Business Process. Existing assignments are preserved. You can change any of the required flags after upgrade.
 
+##### Required roles
+
+A required role is checked in four places:
+
+- **Card creation.** The create dialog shows one person field for each required, non-archived role. **Create** stays disabled until each one has an eligible person: an active account that has not expired.
+- **Last holder.** A card must keep an eligible holder for each required role. Removing or replacing the last one is refused, unless the same operation names a replacement. Organization position roles are exempt, so a position can be left vacant.
+- **Data quality.** The **Stakeholder roles** factor counts as filled only when every required role has an eligible holder. The breakdown names the missing roles, without naming the people.
+- **The API and imports.** The create endpoint and imports do not refuse a card without its required holders. Such a card is saved, and the data quality breakdown lists the gap.
+
+Archiving a role ends its requirement. A card type that has no role definition, and so only its legacy list of roles, never has required roles.
+
+![A required stakeholder role](../assets/img/en/112_admin_stakeholder_required_roles.png)
+
 For **Organization**, only Admin can change the chart or assign its stakeholder roles. On the **Stakeholder roles** tab, Admin can mark eligible roles as position roles. The built-in **Responsible** role starts marked. Admin can turn the flag off, and the choice survives a restart. **Observer** cannot occupy a position.
 
 ##### Visibility cones
@@ -160,11 +173,24 @@ To reattach a branch, send `PATCH /api/v1/cards/{id}` as Admin with the active O
 
 Select **Enable visibility cones** and confirm that you reviewed the chart. Each manager receives the card permissions of active position holders below them, including indirect reports. Vacant positions still connect the branches underneath them. Unconfirmed roots and orphaned branches remain outside the inheritance calculation while the valid branches continue to work.
 
+![The visibility cones switch](../assets/img/en/111_admin_organization_visibility_cones.png)
+
+**What a cone grants.** Only an Admin can switch cones on or off, and the switch is refused until the chart review is confirmed. A cone is built from the position roles (see above) held by active, unexpired accounts on the Organization positions that connect to a confirmed root.
+
+- **Who sees what.** A manager sees a card when a holder of a position below them holds a stakeholder role on that card whose permissions include **card.view**. The grant is inherited and read-only, and it applies at every level below the manager. Such a card then appears in the manager's lists, search, counts and reports like any card they can read.
+- **Outside the cone.** A user who is not above a holder sees only the cards that their own roles, their application role and the type's permissions allow. A card that is visible only through someone else's cone does not exist for them: it is absent from lists, counts and relations, and opening it directly returns not found.
+- **Writing.** A manager can change an inherited card only where the role also grants the change, and only if the manager can read that card.
+- **Switching off.** Turning the switch off removes every inherited grant at once. Direct grants stay in place.
+
 The root list includes confirmed and unconfirmed top-level Organization cards. Use **Revoke confirmation** on a confirmed root to stop inherited permissions for its branch, or **Change root** to choose another active Organization that already has no **Parent**. The change revokes the old root and confirms the selected root together. It does not move cards, change Parent links or affect other confirmed roots. Direct stakeholder permissions stay in place. You can confirm a revoked root again later.
 
 ![Organization visibility roots](../assets/img/en/102_admin_organization_visibility_roots.png)
 
 Turn the switch off to remove inherited access and keep the chart and its role assignments. Workspace import leaves the destination switch as it was. After an import, review any new top-level positions in the destination.
+
+A type you create starts with two roles, **Responsible** and **Observer**, with the same permissions they have on the built-in types. Edit, archive or delete them like any other role. Adding your own roles keeps them.
+
+Use the **up** and **down** arrows on a role to change its place in the list. A card's **Stakeholders** tab and the role picker show the roles in this order. Roles that don't count toward data quality (see **Counts toward data quality** below) always come last on a card, under **Following this card**, so the people who only follow a card are never mistaken for its owners.
 
 Each role has a **key** (the identifier stored on cards, used by the `stakeholder:<role_key>` import/export columns) and a **label** (what users see). The key follows the same convention as every other metamodel key — letters and digits only, starting with a letter, 3–50 characters, conventionally camelCase such as `businessArchitect`. It is filled in automatically from the label, so you rarely need to type one.
 
@@ -271,6 +297,10 @@ Click **+ New Relation Type** to create a relation, or click an existing one to 
 
 Each relation row also carries **Visible** and **Mandatory** switches for *each* of its two ends, naming the card type they apply to: Visible decides whether the relation shows on that type's card detail page, Mandatory whether it must be filled in. A relation type whose two ends are the same card type gets one pair of switches per direction, so the incoming side can be configured separately from the outgoing one.
 
+Switch on **Track lifecycle** — on the relation type's row in the list, or in its create or edit dialog; built-in types included — to give relations of that type their own lifecycle — the card lifecycle's five phases — so a relation can be planned, active or ended independently of the two cards it connects. On card detail, a clock on each relation of that type sets or clears its dates. This is how you model, for example, the same application used by several organisations from different dates: one relation per organisation, each with its own period. A relation that is planned or has ended no longer counts in reports, flags, calculated fields and the data-quality score, but stays listed on the card (see [When a relation applies](../guide/card-details.md#when-a-relation-applies)). The switch sits on every row of the relation list — the Relations tab and a card type's own Relations tab — after the Visible and Mandatory switches, so you can see which types track it and change it without opening the dialog. It is one setting for the whole relation type: both rows of a type whose two ends are the same card type show and change the same value. The switch only decides whether the lifecycle can be edited on the card: dates a relation already carries — from an import, the API or an extension — are shown and counted whatever it says, and switching it off deletes no dates. A pair of cards has one relation per relation type, so each relation has a single period. Changing the switch is recorded in the Security & admin log.
+
+![Relation list with the Track lifecycle switch on a relation type](../assets/img/en/104_admin_relation_track_lifecycle.png)
+
 The **Label** and **Reverse Label** fields are written in the language you are currently using — the field caption shows which one (for example *Label (English)*). Renaming a relation updates that language everywhere the verb appears: the **Relations** section on a card, the inventory relation columns, reports, portals and diagrams. Other languages keep their own wording until you translate them.
 
 Use **Manage Translations** at the top of the Relations tab, above its sub-tabs, to translate every relation's verbs into each enabled language in one pass. Pick a language tab, fill in the wording next to the English source, and save — the counter on each tab shows how many verbs that language still needs. English is not listed here because it is the wording on the relation itself; a verb left untranslated falls back to it. The same dialog carries a separate **Hierarchy link types** section listing the vocabulary of every hierarchical card type, so the verbs and the link types are translated in one pass.
@@ -306,15 +336,17 @@ Built-in values (Owner, User, Stakeholder, the flow-direction values, …) are *
 
 ## ArchiMate Mapping
 
-To let the [ArchiMate editor](../guide/archimate.md) link diagrams to cards, the metamodel carries a **mapping** onto ArchiMate 3 concepts. The fields are visible through the metamodel API (`/metamodel/types` and `/metamodel/relation-types`) and are **read-only in the admin UI**: the screen that edits them (**ARCHI MAP**) ships in the next release.
+To let the [ArchiMate editor](../guide/archimate.md) link diagrams to cards, the metamodel maps card types and relation types onto ArchiMate 3 concepts.
 
-| On | Field | Meaning |
+**Card types and subtypes** are mapped in **Architecture Studio → Card Mapping**, through [Enterprise Objects](../guide/archimate.md#enterprise-objects). A card type can be mapped to several elements. A mapping can apply to the whole card type or to one subtype; a card of a subtype can be linked to the elements of both. A mapping to a custom or hidden Enterprise Object does not count when a card is linked. The older `archimate_type` field still appears on card types in the metamodel API (`/metamodel/types`), but nothing reads it and a write ignores it.
+
+**Relation types** carry their mapping themselves. Edit it in **Relations → Relation types**, in the relation type's edit dialog:
+
+| Field in the dialog | API field | Meaning |
 |----|-------|---------|
-| **Card type** | `archimate_type` | The ArchiMate element a card of this type is drawn as (for example `ApplicationComponent`). Empty means no mapping: its cards cannot be linked to an element |
-| **Subtype** | `archimate_type` | Optional override of the card type's element for cards of this subtype. Empty means the subtype uses the card type's mapping |
-| **Relation type** | `archimate_type` | The ArchiMate relationship (for example `Serving`, `Flow`, `Access`) |
-| **Relation type** | `archimate_reversed` | Direction flag. When set, the ArchiMate relationship runs from the target card to the source card, so "Organization *uses* Application" is a *Serving* from the application to the organization |
-| **Relation type** | `archimate_access` | Only for `Access`: `Access`, `Read`, `Write`, `ReadWrite`, or `crud` (follow the relation's own Create/Read/Update/Delete flags) |
+| **ArchiMate relationship** | `archimate_type` | The ArchiMate relationship (for example `Serving`, `Flow`, `Access`) |
+| **ArchiMate direction is reversed (target → source)** | `archimate_reversed` | When set, the ArchiMate relationship runs from the target card to the source card, so "Organization *uses* Application" is a *Serving* from the application to the organization |
+| **Access type** | `archimate_access` | Only for `Access`: `Access`, `Read`, `Write`, `ReadWrite`, or `crud` (follow the relation's own Create/Read/Update/Delete flags) |
 
 Element and relationship names are those of the Open Group exchange format. The defaults come from the seed (metamodel mapping migration); the full default tables are in [The mapping](../guide/archimate.md#mapping).
 
@@ -467,5 +499,6 @@ For each card type, the **Layout** section in the type drawer controls how the c
 - **Section order** — Drag sections (Description, EOL, Lifecycle, Hierarchy, Tags, Relations, and custom sections) to reorder them
 - **Visibility** — Hide sections that are not relevant for a type. The **End of Life** section is the exception to "shown unless hidden": it is shown by default on Applications and IT Components only, and hidden on every other type, custom ones included, until you turn it on. Its switch also decides whether the type takes part in End of Life reporting — see [End of Life on other card types](eol.md#end-of-life-on-other-card-types)
 - **Default expansion** — Choose whether each section starts expanded or collapsed
+- **Hidden from filters** — On a custom section, and on the Description section once it holds fields of its own, this switch keeps the section's fields out of the filter blocks of the reports, the PPM board and the web portal filter dialog. They are not shown by default, but anyone can still add them with **Add filter** (see [Filtering a report's cards](../guide/reports.md#add-filter)). Use it for sections with many fields that are rarely filtered on, such as those an extension contributes. It changes which filter rows are shown, nothing else: the fields can still colour and group a report
 - **Column layout** — Set 1 or 2 columns per custom section
 - **Move fields between sections** — Use a field's **move** action (next to its edit and delete buttons) to relocate it to another section, keeping its configuration

@@ -43,6 +43,7 @@ class TestRolesForType:
                 "description": None,
                 "translations": {"it": "Bi"},
                 "is_required": True,
+                "counts_for_quality": True,
             },
             {
                 "key": "aRole",
@@ -51,6 +52,7 @@ class TestRolesForType:
                 "description": None,
                 "translations": {},
                 "is_required": False,
+                "counts_for_quality": True,
             },
         ]
 
@@ -58,7 +60,7 @@ class TestRolesForType:
         legacy = [{"key": "custom", "label": "Custom"}]
         await create_card_type(db, key="Application", label="Application", stakeholder_roles=legacy)
         assert await stakeholder_service.roles_for_type(db, "Application") == [
-            {"key": "custom", "label": "Custom", "is_required": False}
+            {"key": "custom", "label": "Custom", "counts_for_quality": True, "is_required": False}
         ]
 
     async def test_all_archived_falls_back_to_legacy(self, db):
@@ -68,14 +70,24 @@ class TestRolesForType:
             db, card_type_key="Application", key="old", label="Old", is_archived=True
         )
         assert await stakeholder_service.roles_for_type(db, "Application") == [
-            {"key": "custom", "label": "Custom", "is_required": False}
+            {"key": "custom", "label": "Custom", "counts_for_quality": True, "is_required": False}
         ]
 
     async def test_builtin_defaults_when_nothing_defined(self, db):
         await create_card_type(db, key="Application", label="Application", stakeholder_roles=[])
         expected = [
-            {"key": "responsible", "label": "Responsible", "is_required": False},
-            {"key": "observer", "label": "Observer", "is_required": False},
+            {
+                "key": "responsible",
+                "label": "Responsible",
+                "counts_for_quality": True,
+                "is_required": False,
+            },
+            {
+                "key": "observer",
+                "label": "Observer",
+                "counts_for_quality": False,
+                "is_required": False,
+            },
         ]
         assert await stakeholder_service.roles_for_type(db, "Application") == expected
         assert await stakeholder_service.roles_for_type(db, "NoSuchType") == expected
@@ -200,3 +212,17 @@ async def test_rescore_after_change_rescores_that_card(db, monkeypatch):
     cid = uuid.uuid4()
     await stakeholder_service.rescore_after_stakeholder_change(db, cid)
     assert seen == [(db, [cid])]
+
+
+class TestRolesForTypeLegacyFallback:
+    async def test_non_dict_legacy_entries_are_ignored(self, db):
+        await create_card_type(
+            db,
+            key="Application",
+            label="Application",
+            stakeholder_roles=["owner", None, {"key": "lead", "label": "Lead"}],
+        )
+        await db.flush()
+
+        roles = await stakeholder_service.roles_for_type(db, "Application")
+        assert [r["key"] for r in roles] == ["lead"]

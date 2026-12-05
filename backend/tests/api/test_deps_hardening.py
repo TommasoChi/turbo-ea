@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 
 import pytest
 from fastapi import HTTPException
@@ -22,6 +23,7 @@ class _Req:
         self.method = method
         self.headers = headers or {}
         self.cookies = cookies or {}
+        self.state = SimpleNamespace()
 
 
 def _refused(req):
@@ -198,3 +200,27 @@ async def test_require_permission_denies_a_role_without_it(db, member):
     with pytest.raises(HTTPException) as exc:
         await deps.require_permission("admin.metamodel")(member, db)
     assert exc.value.status_code == 403
+
+
+# --- request_actor_id ---------------------------------------------------------
+
+
+async def test_a_dead_mcp_token_never_sets_the_request_actor_and_a_live_one_does(db, member):
+    from app.services import mcp_session_service as sessions
+    from app.services.event_bus import request_actor_id
+
+    session, _ = await sessions.create(db, member.id, client_name="Claude", scope="mcp:read")
+    token = create_access_token(member.id, member.role, mcp_session_id=session.id)
+
+    async def run(headers):
+        return await get_optional_user(_Req(headers), db), request_actor_id.get()
+
+    user, actor = await run({"Authorization": f"Bearer {token}"})
+    assert user.id == member.id
+    assert actor == member.id
+    request_actor_id.set(None)
+
+    sessions.revoke(session, sessions.REASON_BY_ADMIN)
+    user, actor = await run({"Authorization": f"Bearer {token}"})
+    assert user is None
+    assert actor is None

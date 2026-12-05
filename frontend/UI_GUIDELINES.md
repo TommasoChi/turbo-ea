@@ -384,6 +384,83 @@ colDefs reorder from moving it. Pair `syncFromGrid` with
 move a column *and* pin it, and `onDragStopped` also fires for resizes, so both
 syncs no-op when nothing changed.
 
+**Every AG Grid filters and sorts on the text its cells show.** Typing what a
+cell displays into its header filter must find the row, and sorting a column
+must follow what it displays. AG Grid does neither by itself: its text filter,
+its quick filter and its sort all read the column's *raw* value (`field` /
+`valueGetter`) and never the `valueFormatter` or the `cellRenderer`, so a column
+that holds a user id, a type key or an option key and shows a name or a label
+filters on text the user cannot see (#1470: "Created by contains Jane" matched
+nothing, on about 35 columns across six grids). One mapper fixes it for every
+column, `displayColumns` (`src/components/grid/displayColumns.ts`), and it sits
+innermost in the column pipeline:
+
+```tsx
+const cols = useMemo(
+  () => columnOrder.applyOrder(columnFreeze.applyFrozen(displayColumns(withHide))),
+  [...],
+);
+// Resources, whose rows the server pages and orders:
+displayColumns(cols, { serverSorted: true });   // no client comparator
+```
+
+A column's **`valueFormatter` is its display text**; the mapper points the
+header filter (`filterValueGetter`), the quick filter and the sort (a
+locale-aware `comparator`) at it. The **`cellRenderer` is presentation only** —
+chips, icons, bars, links around that same text. A label never lives only in a
+renderer: if the renderer turns a key into words, the formatter must say the
+same words, or the column filters on the key again. A column with a number or
+date filter (Data quality, percentages, dates) keeps its raw value for the
+filter — "equals 85" finds the cell reading 85% — and gets the formatted text
+for the quick filter only.
+
+A column may still declare three things itself, and what it declares always
+wins:
+
+- `filterValueGetter` — when the filter text is *more* than the cell text
+  (stakeholders: names and emails, so either finds the row);
+- `comparator` — when the order is a rank or a separate sort key rather than
+  the text: lifecycle phases, severities, a custom EOL product's status, an
+  extension column's `sortValue` (use the exported `compareSortKeys`);
+- `getQuickFilterText` — when the full-text search should see something other
+  than the cell text.
+
+**Never name an Enterprise filter.** Only the Community modules are registered
+(`lib/agGridSetup.ts`), so `filter: "agSetColumnFilter"` or
+`"agMultiColumnFilter"` does not degrade to a text filter — it errors when the
+filter is opened. Use `true` / `"agTextColumnFilter"`, or a number / date filter.
+
+**A sidebar facet holds keys; a column filter holds labels.** The cell menu's
+`CellMenuContext` carries both: `filterValue` (the text shown — what Show
+matching / Filter out write into the column filter) and `rawValue` (the stored
+key). Every facet binding derives its value from `rawValue`
+(`nonBlankFacetValue` in `facetColumnSync.ts` is the default), never from
+`filterValue`. A binding on a column whose label is translated is
+**facet-only** (`columnFilter: false`): Show matching selects the value in the
+panel and writes no column filter, because a mirrored label filter saved into a
+shared view would match nothing for a colleague using another language. That is
+the one honest limit of this rule: a column filter matches displayed text, so it
+is language-dependent; the sidebar filters hold keys and are not. Column filters
+stored before the rule existed (raw keys in preferences and saved views) are
+translated to labels when loaded, from an explicit key → label vocabulary
+(`features/inventory/filterModelDisplay.ts`) — never by running a formatter
+over stored text, and never over a filter the user has edited: a model the user
+has edited is stored with the reserved key `__displayText`, which is stripped
+when the model is loaded and switches the translation off for it.
+
+Three guards hold it: `displayColumns.sourceScan.test.ts` fails a file that
+renders `<AgGridReact>` without calling `displayColumns`, and any Enterprise
+filter name in the source; `expectDisplayTextContract(gridStub.colDefs(),
+gridStub.rows(), { skip, decorated, extraRows })`
+(`src/test/displayTextContract.tsx`), called once from each grid's page test,
+renders every cell and fails a column whose cell does not show exactly its
+filter text — the check that catches a label living only in a renderer. A cell
+that deliberately shows more (a status chip beside a name) is named in
+`decorated` with the reason, a column that cannot be held to the rule in
+`skip`, and an entry that no longer applies fails the test; and
+`displayColumns.integration.test.tsx` is the #1470 regression test against the
+real AG Grid.
+
 **Grid edit mode gets a drag-fill handle.** Setting the same value on twenty
 rows must not be twenty double-click-type-tab cycles. AG Grid ships the
 gesture as `enableFillHandle`, but that lives in the Enterprise Range Selection
@@ -433,6 +510,14 @@ rules the module exists to hold, each of which has a cheap way to get wrong:
   re-fire `onCellValueChanged` and write every row twice, and it never touches a
   `valueSetter`, which is what keeps it clear of the in-place-mutation stale-value
   trap.
+- **Fill-down skips a row whose cell is not editable for that row** — in the
+  preview, the count and the write alike. A column whose `editable` is a
+  per-row predicate (the Inventory's union stakeholder column: a card whose type
+  lacks the role) leaves the refused rows untinted, uncounted (the live count
+  during the drag and the confirmation's count) and out of `onFill`'s targets,
+  as `suppressForRow` does for group headers; a boolean `editable: true` keeps
+  every row. Extension grids get the same behaviour through the SDK's
+  `useDragFill` (since UI SDK 1.44).
 - **Position is measured and written to `.style`, never React state** —
   repositioning runs on every scroll frame. Use plain `left`/`top` from
   `getBoundingClientRect()` deltas: AG Grid's `enableRtl` already mirrors the
@@ -562,7 +647,11 @@ The view ships with a top-bar toolbar and is directly manipulable:
 - **Export** renders the whole graph (not just the visible viewport) to **PNG** or **SVG** via `html-to-image` + `getViewportForBounds`.
 - **Background** cycles dots → grid → none. Default is **dots**.
 - **Card display** menu: toggle the type label, toggle a lifecycle-status dot (`getCurrentPhase`), toggle **hierarchy markers** (a small chevron on a card that has a parent / children not currently on the diagram — purely informational, computed from `parent_id` + a consumer-supplied `hasChildren` flag, and disappears once the parent/child is revealed), and pick extra attribute fields. The first two chosen fields render on the card body; the full set (plus type and lifecycle) appears in the card's hover tooltip. Settings persist to `localStorage` (`tea.ldv.display.*`). Note the split of concerns: the **top-bar Card display menu controls what's drawn on cards**; the **bottom-left toolbar controls exploration** (Highlight / Expand / Reveal parent / Reveal children).
-- **Card types** menu (the funnel, left of Card display): which card types the view draws at all — scope, as distinct from what a card *says* (Card display) and how things are *drawn* (View options). One row per type ON the canvas, in metamodel order, each with the type's own glyph in its own colour and its card count; untick to hide. The list is built from the graph **before** the filter, so a hidden type stays listed with the count that ticking it would restore, and the button's badge counts only hidden types actually present. The centred card is never hidden, whatever its type (`filterHiddenTypes`), and the empty state carries its own **Show all** — the toolbar is not rendered there, so without it a reader who hid everything would have no way back. Persisted as `hiddenTypeKeys`.
+- **Filter** menu (`LdvScopeFilter`, the `filter_alt` funnel, left of Card display; tooltip and aria-label *Filter the view*): which card types and relation types the view draws at all — scope, as distinct from what a card *says* (Card display) and how things are *drawn* (View options). Hiding a relation type is the same scope question asked of lines, so it is a second section of the same menu, not a second button. One menu on a pointer device, one full-screen sheet on a phone, holding a **Card types** section and, below it, a **Relation types** section, each with its own `MenuSectionHeader` carrying that section's hidden count, its own hint caption and its own **Show all** that resets only that section (a plain `Button`, never a `MenuItem`). A section with no rows is not rendered — a view with no lines has no Relation types section — and a `Divider` separates the two when both are there. The rows are one flat array, never Fragments, because MUI clones a menu's top-level children. Each section's list is built from the graph **before its own filter**, so a hidden entry stays listed with the count ticking it would restore, and the button's badge is the sum of hidden card types actually present and hidden relation types actually present — a key left over from another diagram counts nowhere.
+  - **Card types**: one row per type ON the canvas, in metamodel order, each with the type's own glyph in its own colour and its card count; untick to hide. The centred card is never hidden, whatever its type (`filterHiddenTypes`). Persisted as `hiddenTypeKeys`.
+  - **Relation types**: one row per relation type ON the canvas, in `(sort_order, key)` order, named by its forward verb (§3.13, `useRelationLabel()`) followed by ` · <Source type> → <Target type>` so two types sharing a verb stay distinguishable, with its line count; an end missing from the view's `types` is named from the whole metamodel, then by its raw key; a key the metamodel does not know (an ad-hoc TurboLens edge) falls back to the line's own `label || type` and sorts last. The rows come from `relationFilterRows` (`ldvViewModel.ts`). The synthetic hierarchy line of the Reveal tools (`HIERARCHY_EDGE_TYPE`, exported by `layeredDependencyLayout.ts` and the only spelling of `"hierarchy"` its producers and the menu helpers use) is not a relation type: never listed, never hidden. `filterHiddenRelationTypes` drops the hidden lines, then **only** the cards those lines disconnected: with a centre, a card goes when it was reachable from the centre (over the lines, either direction) before the filter and is not after it — so it reaches past the first hop — and the centred card itself is never removed; without one (TurboLens), a card goes when it had a line before and has none after. A card that already had no path to the centre (the Card types and end-of-life filters upstream strand cards by design) stays exactly as it was, so its presence never hinges on an unrelated toggle. When lines go but no card does, `nodes` keeps its identity for the layout memos. Lines are keyed by relation type, so a card joined through two types stays while either is visible. Persisted as `hiddenRelationTypeKeys`.
+  - Counting order: Card types on the end-of-life output, Relation types on the Card types output, so a count can exceed what is drawn: the relation filter can still remove cards the Card types section counted, and lines of a kept relation type that lost a card in that pass.
+  - The empty state carries its own **Show all** — the toolbar is not rendered there, so without it a reader who hid everything would have no way back. It appears when either section hid something present and resets both. The Dependencies report's tree and table are not filtered by this menu.
 - **Aggregate relations** (View options, first row of the Relations group): a *level*, not a switch — **Off / By layer / By card type / By subtype** ([#1117](https://github.com/vincentmakes/turbo-ea/discussions/1117) asks for "card domain, card type, subtype etc."). Above Off, the cards are clustered into **`ldvCluster`** boxes headed with the group's glyph, label and count, and **two boxes are joined by exactly ONE line**, merged on the unordered pair of endpoints and carrying `data.count`. Six rules are load-bearing:
   - **The four layer lanes are dropped while aggregating** — the one place in the view where they are not drawn. A lane fixes a box's row from its cards' layer, before anything is known about what the box connects to, so boxes that talk to each other land at opposite ends and their connectors run the height of the canvas and back; the same 17 lines then read as a thicket. Freed, one `layoutGroup` pass over the virtual graph puts connected boxes side by side (measured on the demo landscape: total line length down ~21%). Layer identity is not lost — it is what **By layer** groups on, and every box carries its card type's colour and glyph. This is the documented exception to "don't reorder the four layers" below, and it applies to aggregate mode only.
   - **The centred card is never clustered** — it is the subject of the diagram, and boxing it would merge away the very lines the reader came for. TurboLens passes no `centerId`, so everything is clustered there.
@@ -698,6 +787,48 @@ and Capability Map had duplicated it near-verbatim before it was extracted).
   a `role="region"` body and a focus ring for free — the vocabulary of §3.11's
   `FilterSectionHeader` (chevron → glyph → label → primary count chip) in report-toolbar
   typography.
+
+**The Fields row** (the card's own fields) is one catalog and one row component, never a
+hand-rolled list of `FilterSelect`s:
+
+- The catalog is `buildFilterCatalog` (`src/lib/fieldFilters.ts`): every filterable field of
+  the type's `fields_schema`, by section, each with its kind and whether it is shown by
+  default. A field is shown by default when it is a facet field (`isFacetField`) of a section
+  the admin did not switch off with **Hidden from filters** (`SectionDef.hideInFilters`). The
+  module is a leaf (no API client, no metamodel hook, no feature import) so the account-less
+  portal viewer can use it; labels come in through `sectionLabel` / `resolveField`.
+- The row is `FieldFilters` (`src/components/filters/`): leading controls (the subtype
+  select) first, then the fields shown by default in schema order, then the block's
+  `fixed` filters (the portal's relation and tag filters), then the fields the person
+  added in the order they added them (`filterFields`, then any other field holding a
+  value — `rowsToRender`), and **last** the dashed **Add filter** chip (`AddFilterMenu`),
+  rendered **only when something is addable**: what the chip adds appears just before it. An added row has a remove
+  button that also clears its value (`removeFilterField`).
+- `filterFields` is display state: never counted, described or matched. **Clear all** clears
+  values and keeps it (`clearCardFilterValues`); a report Reset and a card-type change empty
+  it. It is persisted with the five-edit convention above, travels last in the PPM link
+  (`encodeCardFilters`) and is stripped from a portal preset before it is sent.
+- The section switch shapes the rows only. Colour, grouping and matching keep reading every
+  facet field (`pickFacetFields` / `useCardFilterOptions().facetFields`), so a value held by
+  a field of a hidden section still applies — and its row is shown.
+- Kinds (`filterKindOf`): `facet` (a `FilterSelect`), `text` (`text`, `multiline_text`,
+  `url`: a "contains" box), `number` (`number`, `percentage`, `cost`: a from and a to box),
+  `date` (two `DateField`s). Only facets are ever shown by default; the others are added.
+  Their values live in `attrConditions` (`{contains}` / `{min, max}` / `{from, to}`),
+  separate from `attrFilters`, and follow the same rules: values, so **Clear all**, Reset and
+  a type change clear them; persisted with the five-edit convention; encoded in the PPM link
+  before `filterFields`; sent canonical in a portal preset.
+- **A condition applies only when its field is in the reader's catalog** with the kind its
+  shape names (`matchesConditions(attrs, conditions, kindByKey)`, `kindByKey` from
+  `catalogKinds(catalog)` or `useCardFilterOptions().kindByKey`). The catalog leaves a `cost`
+  field out unless `canViewCosts` (required — a report passes
+  `usePermissions(user).canViewCostsGlobally`, the portal dialog `false`), so a saved report
+  or link carrying a cost condition never narrows invisibly. Match, count
+  (`countActiveFilters(v, kindByKey)`) and print (`describeActiveFilters({…, conditions})`)
+  take the same `kindByKey`, which is what keeps the header count equal to the print lines.
+- The text and number boxes report every keystroke; the report filters the cards it holds at
+  once (no debounce). A surface that sends the value to a server debounces what it sends, never
+  the control.
 
 ❌ Don't
 - Don't nest the clear-all chip inside the toggle button. It is a **sibling** — a deletable

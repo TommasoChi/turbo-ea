@@ -21,6 +21,7 @@ from app.api.v1 import (
     comments,
     cost_history,
     cost_item_types,
+    custom_locales,
     dashboards,
     diagram_groups,
     diagrams,
@@ -34,6 +35,7 @@ from app.api.v1 import (
     favorites,
     file_attachments,
     license_types,
+    mcp_sessions,
     mentions,
     metamodel,
     migration,
@@ -94,6 +96,7 @@ api_router.include_router(soaw.router)
 api_router.include_router(eol.router)
 api_router.include_router(events.router)
 api_router.include_router(mutation_batches.router)
+api_router.include_router(mcp_sessions.router)
 api_router.include_router(audit_log.router)
 api_router.include_router(users.router)
 api_router.include_router(notifications.router)
@@ -140,3 +143,4 @@ api_router.include_router(process_catalogue.router)
 api_router.include_router(value_stream_catalogue.router)
 api_router.include_router(principles_catalogue.router)
 api_router.include_router(ops.router)
+api_router.include_router(custom_locales.router)

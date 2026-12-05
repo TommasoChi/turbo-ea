@@ -52,7 +52,10 @@ import BpmnViewer from "./BpmnViewer";
 import BpmnTemplateChooser from "./BpmnTemplateChooser";
 import ElementTypeChip from "./ElementTypeChip";
 import MessageFlowsTable from "./MessageFlowsTable";
-import { isArtefactType } from "./elementTypes";
+import { isArtefactType, splitLaneRows } from "./elementTypes";
+import OrgLinkCell, { LINK_CELL_SX } from "./OrgLinkCell";
+import PoolsAndLanesTable from "./PoolsAndLanesTable";
+import { isEditingCell } from "./editingCell";
 import { api } from "@/api/client";
 import { failureMessage, wordFailure } from "@/lib/failureMessage";
 import { useDateFormat } from "@/hooks/useDateFormat";
@@ -232,7 +235,15 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
 
   // ── Card linking for element editing (see CardPicker for browse + search) ──
 
+  // A save closes the cell that was open when it started, once it has
+  // answered, and only if that same cell object is still the open one: a cell
+  // opened since (the next step's, while this write was still out) stays open,
+  // and a reopened cell is a new object, so it is not matched either.
+  const closeCellAfterSave = (saving: typeof editingCell) =>
+    setEditingCell((current) => (current === saving ? null : current));
+
   const handleElementUpdate = async (elementId: string, updates: Record<string, unknown>) => {
+    const saving = editingCell;
     try {
       await api.put(`/bpm/processes/${processId}/elements/${elementId}`, updates);
       try {
@@ -245,7 +256,7 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
     } catch {
       setSnack(t("flowTab.elementUpdateFailed"));
     }
-    setEditingCell(null);
+    closeCellAfterSave(saving);
   };
 
   // ── Actions ──────────────────────────────────────────────────────────
@@ -387,6 +398,7 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
   };
 
   const handleDraftElementUpdate = async (draftId: string, bpmnElementId: string, updates: Record<string, unknown>) => {
+    const saving = editingCell;
     try {
       await api.put(
         `/bpm/processes/${processId}/flow/versions/${draftId}/draft-elements/${encodeURIComponent(bpmnElementId)}`,
@@ -407,7 +419,7 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
     } catch {
       setSnack(t("flowTab.draftElementLinkFailed"));
     }
-    setEditingCell(null);
+    closeCellAfterSave(saving);
   };
 
   const toggleDraftPreview = async (draftId: string) => {
@@ -511,10 +523,10 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
 <body>
   <div class="no-print" style="padding:12px;text-align:center;background:${PRINT_COLORS.panel};border-bottom:1px solid ${PRINT_COLORS.rule}">
     <button id="turbo-print-btn" style="padding:8px 24px;font-size:14px;cursor:pointer;background:${brand.primary};color:${PRINT_COLORS.paper};border:none;border-radius:4px">
-      ${t("flowTab.printSaveAsPdf")}
+      ${escapeHtml(t("flowTab.printSaveAsPdf"))}
     </button>
     <button id="turbo-close-btn" style="padding:8px 24px;font-size:14px;cursor:pointer;background:${PRINT_COLORS.paper};color:${PRINT_COLORS.text};border:1px solid ${PRINT_COLORS.control};border-radius:4px;margin-left:8px">
-      ${t("common:actions.close")}
+      ${escapeHtml(t("common:actions.close"))}
     </button>
   </div>
   <div class="header">
@@ -526,7 +538,7 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
   </div>
   <div class="diagram">${svgContent}</div>
   <div class="footer">
-    <span>${t("flowTab.printedOn", { date: formatDate(new Date()) })}</span>
+    <span>${escapeHtml(t("flowTab.printedOn", { date: formatDate(new Date()) }))}</span>
     <span>${watermarkText}</span>
   </div>
 </body>
@@ -538,18 +550,7 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
 
   // ── Element editable cell renderers ────────────────────────────────
 
-  const linkCellSx = {
-    cursor: "pointer",
-    minHeight: 32,
-    height: 32,
-    display: "flex",
-    alignItems: "center",
-    borderRadius: 1,
-    border: "1px dashed transparent",
-    px: 0.5,
-    transition: "all 0.15s ease",
-    "&:hover": { borderColor: "primary.light", bgcolor: "action.hover" },
-  };
+  const linkCellSx = LINK_CELL_SX;
 
   const renderEditableCell = (
     element: ProcessElement,
@@ -562,7 +563,7 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
     const idField = `${field}_id` as keyof ProcessElement;
     const currentName = element[nameField] as string | undefined;
     const currentId = element[idField] as string | undefined;
-    const isEditing = editingCell?.elementId === elementId && editingCell?.field === field;
+    const isEditing = isEditingCell(editingCell, elementId, field);
     // The display name of the card type, never its key ("Business Process",
     // not "BusinessProcess").
     const typeName = typeLabelOf(getType(cardTypeKey)) || cardTypeKey;
@@ -635,76 +636,13 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
     );
   };
 
-  const renderOrgCell = (
-    element: ProcessElement,
-    onUpdate: (id: string, updates: Record<string, unknown>) => void,
-    elementId: string,
-  ) => {
-    const orgs = element.organizations || [];
-    const isEditing = editingCell?.elementId === elementId && editingCell?.field === "organization";
-    // The card type's display name; the column header until the metamodel loads.
-    const orgTypeName = typeLabelOf(getType("Organization")) || t("flowTab.organization");
-
-    if (isEditing) {
-      // Picking a card adds it to the step's organizations (M:N).
-      return (
-        <CardPicker
-          types="Organization"
-          value={null}
-          excludeIds={orgs.map((o) => o.id)}
-          onChange={(val) => {
-            if (val) {
-              onUpdate(elementId, { organization_ids: [...orgs.map((o) => o.id), val.id] });
-            } else {
-              setEditingCell(null);
-            }
-          }}
-          onBlur={() => setEditingCell(null)}
-          enabled={isEditing}
-          autoFocus
-          sx={{ minWidth: 160 }}
-          placeholder={t("flowTab.searchCardType", { type: orgTypeName })}
-        />
-      );
-    }
-
-    return (
-      <Box
-        onClick={() => setEditingCell({ elementId, field: "organization" })}
-        sx={{ ...linkCellSx, height: "auto", flexWrap: "wrap", gap: 0.5, py: 0.25 }}
-      >
-        {orgs.length > 0 ? (
-          orgs.map((org) => (
-            <Chip
-              key={org.id}
-              label={org.name}
-              size="small"
-              color="info"
-              onDelete={() =>
-                onUpdate(elementId, {
-                  organization_ids: orgs.filter((o) => o.id !== org.id).map((o) => o.id),
-                })
-              }
-              sx={{ maxWidth: 160 }}
-            />
-          ))
-        ) : (
-          <Box sx={{ display: "flex", alignItems: "center", gap: 0.5 }}>
-            <MaterialSymbol icon="add_link" size={14} color={theme.palette.action.disabled} />
-            <Typography variant="caption" color="text.disabled">{t("flowTab.linkCardType", { type: orgTypeName })}</Typography>
-          </Box>
-        )}
-      </Box>
-    );
-  };
-
   const renderTCodeCell = (
     element: ProcessElement,
     onUpdate: (id: string, updates: Record<string, unknown>) => void,
     elementId: string,
   ) => {
     const currentTCode = (element.custom_fields?.tcode as string) || "";
-    const isEditing = editingCell?.elementId === elementId && editingCell?.field === "tcode";
+    const isEditing = isEditingCell(editingCell, elementId, "tcode");
 
     if (isEditing) {
       return (
@@ -754,15 +692,32 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
     title = t("flowTab.processStepsAndElements"),
     subtitle = t("flowTab.elementsTableSubtitle"),
   ) => {
+    // Pools and lanes are rows of the same payload but not steps: they get
+    // their own table (Organizations only) and never a `#` in this one. The
+    // viewer is still handed every row, so it can draw their link dots.
+    const { steps, lanes } = splitLaneRows(elems);
     // The backend already returns elements in process-flow order, but the `#`
     // column below is a position in this array — so sort a copy defensively
     // rather than trusting the caller to have kept that order.
-    const namedElements = [...elems]
+    const namedElements = [...steps]
       .sort((a, b) => (a.sequence_order ?? 0) - (b.sequence_order ?? 0))
       .filter((e) => e.name);
-    if (namedElements.length === 0) return null;
+    const lanesTable = (
+      <PoolsAndLanesTable
+        lanes={lanes}
+        idField={idField}
+        onUpdate={onUpdate}
+        editingCell={editingCell}
+        setEditingCell={setEditingCell}
+      />
+    );
+    // No named step: the lanes table alone, which renders nothing when there
+    // are no pools or lanes either.
+    if (namedElements.length === 0) return lanesTable;
 
     return (
+      <>
+      {lanesTable}
       <Box sx={{ mt: 2 }}>
         <Typography variant="subtitle2" fontWeight={600} gutterBottom>
           {title}
@@ -841,7 +796,20 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
                       )}
                     </TableCell>
                     <TableCell>{artefact ? dash : renderTCodeCell(e, onUpdate, elemKey)}</TableCell>
-                    <TableCell>{artefact ? dash : renderOrgCell(e, onUpdate, elemKey)}</TableCell>
+                    <TableCell>
+                      {artefact ? (
+                        dash
+                      ) : (
+                        <OrgLinkCell
+                          organizations={e.organizations}
+                          inherited={e.inherited_organizations}
+                          editing={isEditingCell(editingCell, elemKey, "organization")}
+                          onStartEdit={() => setEditingCell({ elementId: elemKey, field: "organization" })}
+                          onStopEdit={() => setEditingCell(null)}
+                          onChange={(ids) => onUpdate(elemKey, { organization_ids: ids })}
+                        />
+                      )}
+                    </TableCell>
                     <TableCell>{artefact ? dash : renderEditableCell(e, "application", "Application", onUpdate, elemKey)}</TableCell>
                     <TableCell>{renderEditableCell(e, "data_object", "DataObject", onUpdate, elemKey)}</TableCell>
                     <TableCell>{artefact ? dash : renderEditableCell(e, "it_component", "ITComponent", onUpdate, elemKey)}</TableCell>
@@ -855,6 +823,7 @@ export default function ProcessFlowTab({ processId, processName, initialSubTab }
           </Table>
         </TableContainer>
       </Box>
+      </>
     );
   };
 

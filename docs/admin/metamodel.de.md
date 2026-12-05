@@ -69,7 +69,7 @@ Felder definieren die benutzerdefinierten Attribute, die auf Karten dieses Typs 
 | **Datenqualität** | Der Beitrag jedes Felds zum Wert wird im Bereich **Datenqualität** verwaltet (siehe unten) |
 | **Nur lesen** | Verhindert manuelle Bearbeitung (nützlich für berechnete Felder) |
 
-**So werden Pflichtfelder durchgesetzt.** Beim Erstellen einer Karte sind diese Felder nie erforderlich — Karten können schnell angelegt und später vervollständigt werden. Solange ein Pflichtfeld leer ist, bleibt die Datenqualitätsbewertung der Karte bei **0**, und die Kartendetailseite zeigt ein Warnbanner mit den auszufüllenden Feldern. Beim Bearbeiten eines Kartenbereichs kann dieser erst gespeichert werden, wenn seine Pflichtfelder ausgefüllt sind, und die API lehnt das Leeren eines bereits gefüllten Pflichtfelds ab. Boolesche und schreibgeschützte (berechnete) Felder sind ausgenommen.
+**So werden Pflichtfelder durchgesetzt.** Beim Erstellen einer Karte sind diese Felder nie erforderlich — Karten können schnell angelegt und später vervollständigt werden. Solange ein Pflichtfeld leer ist, bleibt die Datenqualitätsbewertung der Karte bei **0**, und die Kartendetailseite zeigt ein Warnbanner mit den auszufüllenden Feldern. Beim Bearbeiten eines Kartenbereichs wird ein noch leeres Pflichtfeld mit einem Hinweis markiert, verhindert aber nicht das Speichern des Bereichs, sodass eine Karte Feld für Feld vervollständigt werden kann; das Leeren eines Pflichtfelds, das bereits einen Wert hat, wird sowohl im Editor als auch von der API abgelehnt. Boolesche und schreibgeschützte (berechnete) Felder sind ausgenommen.
 
 Klicken Sie auf **+ Feld hinzufügen**, um ein neues Feld zu erstellen, oder klicken Sie auf ein bestehendes Feld, um es im **Feldeditor-Dialog** zu bearbeiten.
 
@@ -148,6 +148,19 @@ Definieren Sie benutzerdefinierte Rollen für diesen Typ (z.B. «Anwendungseigne
 
 Aktivieren Sie **Erforderlich** in der Rollenzeile, damit beim Erstellen eine Person ausgewählt wird. Das Upgrade aktiviert die Vorgaben für Initiative, Application, IT Component, Provider, Organization und Business Process. Bestehende Zuweisungen bleiben erhalten. Sie können die Einstellungen danach ändern.
 
+##### Pflichtrollen
+
+Eine Pflichtrolle wird an vier Stellen geprüft:
+
+- **Kartenerstellung.** Der Dialog zum Erstellen zeigt für jede Pflichtrolle ohne Archivierung ein Personenfeld. **Erstellen** bleibt deaktiviert, bis jedes Feld eine berechtigte Person enthält: ein aktives Konto, das nicht abgelaufen ist.
+- **Letzter Inhaber.** Eine Karte muss für jede Pflichtrolle einen berechtigten Inhaber behalten. Das Entfernen oder Ersetzen des letzten Inhabers wird abgelehnt, sofern dieselbe Operation keinen Ersatz nennt. Positionsrollen der Organization sind ausgenommen, sodass eine Position unbesetzt bleiben kann.
+- **Datenqualität.** Der Faktor **Stakeholder-Rollen** gilt nur dann als erfüllt, wenn jede Pflichtrolle einen berechtigten Inhaber hat. Die Aufschlüsselung nennt die fehlenden Rollen, ohne die Personen zu nennen.
+- **API und Importe.** Der Endpunkt zum Erstellen und Importe weisen eine Karte ohne ihre Pflichtinhaber nicht ab. Eine solche Karte wird gespeichert, und die Aufschlüsselung der Datenqualität führt die Lücke auf.
+
+Das Archivieren einer Rolle beendet ihre Pflicht. Ein Kartentyp ohne Rollendefinition, der also nur seine alte Rollenliste hat, hat nie Pflichtrollen.
+
+![Eine Stakeholder-Pflichtrolle](../assets/img/de/112_admin_stakeholder_pflichtrollen.png)
+
 Für **Organization** kann nur Admin das Organigramm ändern oder Stakeholder-Rollen zuweisen. Im Tab **Stakeholder-Rollen** kann Admin geeignete Rollen als Positionsrollen markieren. Die integrierte Rolle **Verantwortlicher** ist standardmäßig markiert. Admin kann die Markierung entfernen; die Einstellung bleibt nach einem Neustart erhalten. **Beobachter** kann keine Position innehaben.
 
 ##### Sichtbarkeitskegel { #visibility-cones }
@@ -158,11 +171,24 @@ Um einen Zweig wieder zu verbinden, senden Sie als Admin `PATCH /api/v1/cards/{i
 
 Wählen Sie **Sichtbarkeitskegel aktivieren** und bestätigen Sie die Prüfung. Jede Führungskraft erhält die Kartenberechtigungen der aktiven Positionsinhaber unter ihr, auch über mehrere Ebenen. Unbesetzte Positionen verbinden die darunterliegenden Zweige weiterhin. Unbestätigte Wurzeln und verwaiste Zweige bleiben von der Vererbung ausgeschlossen; gültige Zweige funktionieren weiterhin.
 
+![Der Schalter für Sichtbarkeitskegel](../assets/img/de/111_admin_organisation_sichtbarkeitskegel.png)
+
+**Was ein Kegel gewährt.** Nur Admin kann Kegel ein- oder ausschalten; der Schalter wird abgelehnt, solange die Prüfung des Organigramms nicht bestätigt ist. Ein Kegel entsteht aus den Positionsrollen (siehe oben), die aktive, nicht abgelaufene Konten auf den Organization-Positionen innehaben, die mit einer bestätigten Wurzel verbunden sind.
+
+- **Wer was sieht.** Eine Führungskraft sieht eine Karte, wenn ein Inhaber einer Position unter ihr auf dieser Karte eine Stakeholder-Rolle hält, deren Berechtigungen **card.view** umfassen. Die Berechtigung wird vererbt und ist nur lesbar; sie gilt auf jeder Ebene unter der Führungskraft. Eine solche Karte erscheint dann in den Listen, der Suche, den Zählungen und Berichten der Führungskraft wie jede Karte, die sie lesen darf.
+- **Außerhalb des Kegels.** Ein Benutzer, der nicht über einem Inhaber steht, sieht nur die Karten, die seine eigenen Rollen, seine Anwendungsrolle und die Berechtigungen des Typs erlauben. Eine Karte, die nur über den Kegel einer anderen Person sichtbar ist, existiert für ihn nicht: Sie fehlt in Listen, Zählungen und Beziehungen, und beim direkten Öffnen liefert sie „nicht gefunden“.
+- **Schreiben.** Eine Führungskraft darf eine geerbte Karte nur dort ändern, wo die Rolle die Änderung ebenfalls erlaubt, und nur, wenn sie diese Karte lesen kann.
+- **Ausschalten.** Das Ausschalten entfernt alle geerbten Berechtigungen auf einmal. Direkte Berechtigungen bleiben bestehen.
+
 Die Liste enthält bestätigte und unbestätigte Organization-Karten der obersten Ebene. Mit **Bestätigung widerrufen** beenden Sie die geerbten Berechtigungen für den Zweig einer bestätigten Wurzel; mit **Wurzel ändern** wählen Sie eine andere aktive Organization, die bereits keinen **Parent** hat. Der Wechsel widerruft die alte Wurzel und bestätigt die ausgewählte in einem Schritt. Karten, Parent-Verknüpfungen und andere bestätigte Wurzeln bleiben unverändert. Direkte Stakeholder-Berechtigungen bleiben bestehen. Eine widerrufene Wurzel kann später erneut bestätigt werden.
 
 ![Organization-Sichtbarkeitswurzeln](../assets/img/de/102_admin_organization_sichtbarkeitswurzeln.png)
 
 Schalten Sie den Schalter aus, um geerbten Zugriff zu entziehen und das Organigramm sowie seine Rollenzuweisungen zu behalten. Ein Arbeitsbereichsimport behält die Einstellung des Ziels bei. Prüfen Sie danach neue oberste Positionen im Ziel.
+
+Ein von Ihnen erstellter Typ startet mit zwei Rollen, **Verantwortlicher** und **Beobachter**, mit denselben Berechtigungen wie bei den integrierten Typen. Bearbeiten, archivieren oder löschen Sie sie wie jede andere Rolle. Wenn Sie eigene Rollen hinzufügen, bleiben sie erhalten.
+
+Verwenden Sie die Pfeile **nach oben** und **nach unten** an einer Rolle, um ihre Position in der Liste zu ändern. Der Tab **Stakeholder** einer Karte und die Rollenauswahl zeigen die Rollen in dieser Reihenfolge. Rollen, die nicht zur Datenqualität zählen (siehe **Zählt für die Datenqualität** weiter unten), stehen auf einer Karte immer zuletzt unter **Diese Karte verfolgen**, damit Personen, die eine Karte nur verfolgen, nie für ihre Verantwortlichen gehalten werden.
 
 Jede Rolle hat einen **Schlüssel** (die auf Karten gespeicherte Kennung, die auch von den `stakeholder:<Rollenschlüssel>`-Import-/Exportspalten verwendet wird) und eine **Bezeichnung** (was Benutzer sehen). Der Schlüssel folgt derselben Konvention wie jeder andere Metamodell-Schlüssel — nur Buchstaben und Ziffern, beginnend mit einem Buchstaben, 3–50 Zeichen, üblicherweise camelCase wie `businessArchitect`. Er wird automatisch aus der Bezeichnung abgeleitet, sodass Sie ihn selten selbst eingeben müssen.
 
@@ -252,7 +278,7 @@ Nach dem Speichern können Bearbeiter im Abschnitt Lebenszyklus einer Karte unte
 - **Integrierte Typen** werden weich gelöscht (ausgeblendet) und können wiederhergestellt werden. Die Löschen-Schaltfläche im Typ-Editor ist für sie gesperrt — verwenden Sie stattdessen **Typ ausblenden**.
 - **Benutzerdefinierte Typen** — die von Ihnen erstellten — können **dauerhaft gelöscht** werden. Öffnen Sie den Typ, klicken Sie in der Kopfzeile auf **Typ löschen**, und Turbo EA zeigt alles an, was mit der Löschung entfernt wird: die Karten des Typs (mit ihren Beziehungen, Stakeholdern, Kommentaren und Anhängen), die Beziehungstypen, die ihn mit anderen Typen verbinden, die Berechnungen für diesen Typ und seine Stakeholder-Rollen. Geben Sie den Schlüssel des Typs ein, um **Dauerhaft löschen** freizugeben. Die Löschung kann nicht rückgängig gemacht werden; archivierte Karten des Typs werden ebenfalls gelöscht, und jede gelöschte Karte wird im Sicherheits- und Admin-Protokoll sowie im Ereignisverlauf festgehalten.
 
-## Beziehungstypen
+## Beziehungstypen {: #relation-types }
 
 Beziehungstypen definieren die zulässigen Verbindungen zwischen Kartentypen. Jeder Beziehungstyp spezifiziert:
 
@@ -268,6 +294,10 @@ Beziehungstypen definieren die zulässigen Verbindungen zwischen Kartentypen. Je
 Klicken Sie auf **+ Neuer Beziehungstyp**, um eine Beziehung zu erstellen, oder klicken Sie auf einen bestehenden, um dessen Bezeichnungen und Attribute zu bearbeiten.
 
 Jede Beziehungszeile trägt außerdem die Schalter **Sichtbar** und **Pflichtfeld** für *jedes* ihrer beiden Enden, benannt nach dem Kartentyp, für den sie gelten: Sichtbar entscheidet, ob die Beziehung auf der Kartendetailseite dieses Typs erscheint, Pflichtfeld, ob sie ausgefüllt werden muss. Ein Beziehungstyp, dessen beide Enden derselbe Kartentyp sind, erhält je Richtung ein eigenes Schalterpaar, sodass die eingehende Seite getrennt von der ausgehenden konfiguriert werden kann.
+
+Aktivieren Sie **Lebenszyklus verfolgen** in der Zeile des Beziehungstyps in der Liste oder in seinem Erstellen- oder Bearbeiten-Dialog – auch bei eingebauten Typen –, um Beziehungen dieses Typs einen eigenen Lebenszyklus zu geben – die fünf Phasen des Karten-Lebenszyklus –, sodass eine Beziehung unabhängig von den beiden verbundenen Karten geplant, aktiv oder beendet sein kann. Auf der Kartendetailseite setzt oder löscht eine Uhr an jeder Beziehung dieses Typs ihre Daten. So bilden Sie zum Beispiel dieselbe Anwendung ab, die mehrere Organisationen ab unterschiedlichen Zeitpunkten nutzen: eine Beziehung pro Organisation, jede mit eigenem Zeitraum. Eine geplante oder beendete Beziehung zählt in Berichten, Flags, berechneten Feldern und dem Datenqualitäts-Score nicht mehr mit, bleibt aber auf der Karte aufgeführt (siehe [Wann eine Beziehung gilt](../guide/card-details.md#when-a-relation-applies)). Der Schalter steht in jeder Zeile der Beziehungsliste – im Tab **Beziehungen** und im eigenen Beziehungen-Tab eines Kartentyps – nach den Schaltern Sichtbar und Pflichtfeld, sodass Sie sehen, welche Typen ihn verfolgen, und ihn ändern können, ohne den Dialog zu öffnen. Es ist eine einzige Einstellung für den ganzen Beziehungstyp: Beide Zeilen eines Typs, dessen beide Enden derselbe Kartentyp sind, zeigen und ändern denselben Wert. Der Schalter entscheidet nur, ob der Lebenszyklus auf der Karte bearbeitet werden kann: Daten, die eine Beziehung bereits trägt – aus einem Import, der API oder einer Erweiterung –, werden unabhängig davon angezeigt und gezählt, und das Ausschalten löscht keine Daten. Ein Kartenpaar hat pro Beziehungstyp eine Beziehung, daher hat jede Beziehung genau einen Zeitraum. Das Ändern des Schalters wird im Sicherheits- und Admin-Protokoll aufgezeichnet.
+
+![Beziehungsliste mit dem Schalter „Lebenszyklus verfolgen“ an einem Beziehungstyp](../assets/img/de/104_admin_beziehung_lebenszyklus_verfolgen.png)
 
 Die Felder **Bezeichnung** und **Umgekehrte Bezeichnung** werden in der Sprache erfasst, die Sie gerade verwenden — die Feldbeschriftung zeigt an, welche (zum Beispiel *Bezeichnung (Deutsch)*). Beim Umbenennen einer Beziehung wird diese Sprache überall aktualisiert, wo das Verb erscheint: im Abschnitt **Beziehungen** einer Karte, in den Beziehungsspalten des Inventars, in Berichten, Portalen und Diagrammen. Andere Sprachen behalten ihre eigene Formulierung, bis Sie sie übersetzen.
 
@@ -302,17 +332,19 @@ Klicken Sie auf das Symbol **Beziehungswerte verwalten** (Etikett) in einer Bezi
 
 Integrierte Werte (Eigentümer, Benutzer, Stakeholder, die Flussrichtungswerte …) sind **gesperrt**: Sie können nicht umbenannt, umgefärbt oder gelöscht werden. Sie können einen integrierten Wert jedoch **ausblenden**, sodass er auf Karten nicht mehr im Auswahlfeld erscheint — ein bereits gesetzter Wert bleibt sichtbar. Ihre eigenen Werte sind vollständig bearbeitbar und entfernbar.
 
-## ArchiMate-Zuordnung
+## ArchiMate-Zuordnung { #archimate-mapping }
 
-Damit der [ArchiMate-Editor](../guide/archimate.md) Diagramme mit Karten verknüpfen kann, enthält das Metamodell eine **Zuordnung** zu ArchiMate-3-Konzepten. Die Felder sind über die Metamodell-API (`/metamodel/types` und `/metamodel/relation-types`) sichtbar und in der Admin-Oberfläche **schreibgeschützt**: Die Maske zu ihrer Bearbeitung (**ARCHI MAP**) erscheint mit der nächsten Version.
+Damit der [ArchiMate-Editor](../guide/archimate.md) Diagramme mit Karten verknüpfen kann, ordnet das Metamodell Kartentypen und Beziehungstypen ArchiMate-3-Konzepten zu.
 
-| Bei | Feld | Bedeutung |
+**Kartentypen und Subtypen** werden unter **Architecture Studio → Kartenzuordnung** zugeordnet, über [Enterprise-Objekte](../guide/archimate.md#enterprise-objects). Ein Kartentyp kann mehreren Elementen zugeordnet werden. Eine Zuordnung kann für den ganzen Kartentyp oder für einen Subtyp gelten; eine Karte eines Subtyps kann mit den Elementen beider verknüpft werden. Eine Zuordnung zu einem benutzerdefinierten oder ausgeblendeten Enterprise-Objekt zählt beim Verknüpfen einer Karte nicht. Das ältere Feld `archimate_type` erscheint an Kartentypen weiterhin in der Metamodell-API (`/metamodel/types`), aber nichts liest es, und ein Schreibzugriff ignoriert es.
+
+**Beziehungstypen** tragen ihre Zuordnung selbst. Bearbeiten Sie sie unter **Beziehungen → Beziehungstypen** im Bearbeitungsdialog des Beziehungstyps:
+
+| Feld im Dialog | API-Feld | Bedeutung |
 |----|-------|---------|
-| **Kartentyp** | `archimate_type` | Das ArchiMate-Element, als das eine Karte dieses Typs gezeichnet wird (zum Beispiel `ApplicationComponent`). Leer bedeutet keine Zuordnung: Ihre Karten lassen sich keinem Element zuordnen |
-| **Subtyp** | `archimate_type` | Optionale Überschreibung des Elements des Kartentyps für Karten dieses Subtyps. Leer bedeutet, dass der Subtyp die Zuordnung des Kartentyps verwendet |
-| **Beziehungstyp** | `archimate_type` | Die ArchiMate-Beziehung (zum Beispiel `Serving`, `Flow`, `Access`) |
-| **Beziehungstyp** | `archimate_reversed` | Richtungsflag. Ist es gesetzt, verläuft die ArchiMate-Beziehung von der Zielkarte zur Quellkarte; „Organisation *nutzt* Anwendung“ ist dann ein *Serving* von der Anwendung zur Organisation |
-| **Beziehungstyp** | `archimate_access` | Nur für `Access`: `Access`, `Read`, `Write`, `ReadWrite` oder `crud` (der Zugriffstyp folgt den Create/Read/Update/Delete-Flags der Beziehung selbst) |
+| **ArchiMate-Beziehung** | `archimate_type` | Die ArchiMate-Beziehung (zum Beispiel `Serving`, `Flow`, `Access`) |
+| **ArchiMate-Richtung ist umgekehrt (Ziel → Quelle)** | `archimate_reversed` | Ist es gesetzt, verläuft die ArchiMate-Beziehung von der Zielkarte zur Quellkarte; „Organisation *nutzt* Anwendung“ ist dann ein *Serving* von der Anwendung zur Organisation |
+| **Zugriffstyp** | `archimate_access` | Nur für `Access`: `Access`, `Read`, `Write`, `ReadWrite` oder `crud` (der Zugriffstyp folgt den Create/Read/Update/Delete-Flags der Beziehung selbst) |
 
 Element- und Beziehungsnamen sind die des Open-Group-Austauschformats. Die Standardwerte stammen aus dem Seed; die vollständigen Standardtabellen stehen unter [Die Zuordnung](../guide/archimate.md#mapping).
 
@@ -449,6 +481,7 @@ Für jeden Kartentyp steuert der **Layout**-Bereich in der Typ-Schublade, wie di
 - **Abschnittsreihenfolge** — Abschnitte (Beschreibung, EOL, Lebenszyklus, Hierarchie, Tags, Beziehungen und benutzerdefinierte Abschnitte) per Drag & Drop neu anordnen
 - **Sichtbarkeit** — Abschnitte ausblenden, die für einen Typ nicht relevant sind. Der Abschnitt **Lebensende** ist die Ausnahme von „angezeigt, solange nicht ausgeblendet“: Er wird standardmäßig nur bei Anwendungen und IT-Komponenten angezeigt und bei jedem anderen Typ, auch bei benutzerdefinierten, ausgeblendet, bis Sie ihn aktivieren. Sein Schalter entscheidet auch, ob der Typ an der Lebensende-Berichterstattung teilnimmt – siehe [Lebensende bei anderen Kartentypen](eol.md#lebensende-bei-anderen-kartentypen)
 - **Standarderweiterung** — Wählen, ob jeder Abschnitt standardmäßig erweitert oder eingeklappt startet
+- **Aus Filtern ausgeblendet** — Bei einem benutzerdefinierten Abschnitt und beim Abschnitt Beschreibung, sobald er eigene Felder enthält, hält dieser Schalter die Felder des Abschnitts aus den Filterblöcken der Berichte, des PPM-Boards und des Filterdialogs der Web-Portale heraus. Sie werden standardmäßig nicht angezeigt, lassen sich aber jederzeit über **Filter hinzufügen** ergänzen (siehe [Karten eines Berichts filtern](../guide/reports.md#add-filter)). Nutzen Sie ihn für Abschnitte mit vielen Feldern, nach denen selten gefiltert wird, etwa solche, die eine Erweiterung beisteuert. Er ändert nur, welche Filterzeilen angezeigt werden: Die Felder können weiterhin einen Bericht einfärben und gruppieren
 - **Spaltenlayout** — 1 oder 2 Spalten pro benutzerdefiniertem Abschnitt festlegen
 - **Felder zwischen Abschnitten verschieben** – Über die **Verschieben**-Aktion eines Feldes (neben den Schaltflächen Bearbeiten und Löschen) es in einen anderen Abschnitt verschieben, wobei seine Konfiguration erhalten bleibt
 

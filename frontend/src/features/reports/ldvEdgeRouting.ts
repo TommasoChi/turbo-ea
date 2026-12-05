@@ -71,6 +71,9 @@ export interface OrientedEdge {
   isRemoved?: boolean;
   /** A consumer explicitly adds this relation in its TO-BE projection. */
   isAdded?: boolean;
+  /** Not in effect at the viewed date by its own dates (see `GEdge`). Carried
+   *  through to the edge data; routing ignores it. */
+  relationState?: "planned" | "ended";
 }
 
 export interface LdvRoute {

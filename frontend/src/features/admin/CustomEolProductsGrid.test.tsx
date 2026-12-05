@@ -42,6 +42,8 @@ vi.mock("./CustomEolProductPanel", () => ({
 
 import { mockApi } from "@/test/apiMock";
 import { gridStub } from "@/test/agGridStub";
+import { expectDisplayTextContract } from "@/test/displayTextContract";
+import i18n from "@/i18n";
 import { adminUser, renderWithProviders, userWith } from "@/test/render";
 import type { EolCustomCycle, EolCustomProduct } from "@/types";
 import CustomEolProductsGrid from "./CustomEolProductsGrid";
@@ -190,6 +192,33 @@ describe("rows", () => {
     expect(gridStub.colDef("updated").filterValueGetter({ data: row("acme-erp") })).toBe("2024-06-03");
   });
 
+  it("filters every column on the text its cell shows", async () => {
+    await renderGrid();
+    const acme = row("acme-erp");
+    expectDisplayTextContract(gridStub.colDefs(), gridStub.rows(), {
+      decorated: {
+        product:
+          "a product endoflife.date now tracks carries a clickable 'On endoflife.date' hint chip beside its title",
+      },
+      // No fixture product carries a link; one that does shows it.
+      extraRows: [{ ...acme, product: { ...acme.product, link: "https://acme.example/erp" } }],
+    });
+  });
+
+  it("sorts the status column by severity, not by its label", async () => {
+    await renderGrid();
+    const status = gridStub.colDef("status");
+    // Alphabetically "End of Life" < "Supported" < "Unknown"; by severity the reverse.
+    expect(status.comparator("eol", "supported")).toBeGreaterThan(0);
+    expect(status.comparator("supported", "eol")).toBeLessThan(0);
+    expect(status.comparator("supported", "unknown")).toBeLessThan(0);
+    expect(status.comparator("unknown", "approaching")).toBeLessThan(0);
+    expect(status.comparator("approaching", "eol")).toBeLessThan(0);
+    expect(status.comparator("eol", "eol")).toBe(0);
+    expect(status.filterValueGetter({ data: row("acme-erp") })).toBe("End of Life");
+    expect(status.filterValueGetter({ data: row("bare") })).toBe("Unknown");
+  });
+
   it("freezes only the product column by default", async () => {
     await renderGrid();
     expect(gridStub.colDef("product").pinned).toBeTruthy();
@@ -266,6 +295,18 @@ describe("rows", () => {
     mockApi.on("get", "/eol/custom-products", []);
     await renderGrid();
     expect(gridStub.lastProps().overlayNoRowsTemplate).toContain("No custom EOL products yet. Add one here");
+  });
+
+  it("escapes the empty text it hands the grid as HTML", async () => {
+    const original = i18n.t("admin:eol.custom.empty");
+    i18n.addResource("en", "admin", "eol.custom.empty", "<b>none</b>");
+    try {
+      mockApi.on("get", "/eol/custom-products", []);
+      await renderGrid();
+      expect(gridStub.lastProps().overlayNoRowsTemplate).toBe("<span>&lt;b&gt;none&lt;/b&gt;</span>");
+    } finally {
+      i18n.addResource("en", "admin", "eol.custom.empty", original);
+    }
   });
 
   it("tells a reader an EOL manager adds products, and offers no Add", async () => {

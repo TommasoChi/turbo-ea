@@ -120,7 +120,7 @@ async def capture_dashboard_kpis(
     db: AsyncSession, *, snapshot_date: date | None = None
 ) -> dict[str, float]:
     """Capture every generic KPI on every dashboard (the daily task)."""
-    widget_lists = (await db.execute(select(Dashboard.widgets))).scalars().all()
+    widget_lists: Sequence[Any] = (await db.execute(select(Dashboard.widgets))).scalars().all()
     queries = [q for widgets in widget_lists for q in kpi_queries(widgets)]
     return await capture_for_queries(db, queries, snapshot_date=snapshot_date)
 

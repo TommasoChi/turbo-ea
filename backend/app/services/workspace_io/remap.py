@@ -908,10 +908,22 @@ def rewrite_process_element_row(kwargs: dict[str, Any], ctx: RemapContext) -> Re
 # {key: [card ids]} map, or tag ids. Every other key is a type key, a field
 # key, a display option or a date, and is carried over as it is.
 REPORT_CARD_ID_KEYS = ("center", "pickedCardId")
-REPORT_CARD_ID_LIST_KEYS = ("scopeIds", "rowScopeIds", "colScopeIds", "filterOrgs", "filterCtxs")
+REPORT_CARD_ID_LIST_KEYS = (
+    "scopeIds",
+    "rowScopeIds",
+    "colScopeIds",
+    "filterOrgs",
+    "filterCtxs",
+    # The Lifecycle report's cards whose relation rows are toggled open/closed.
+    "relToggledIds",
+)
 REPORT_CARD_ID_MAP_KEYS = ("relationFilters",)
 REPORT_TAG_ID_LIST_KEYS = ("tagFilterIds",)
 REPORT_TAG_ID_MAP_KEYS = ("tagFilters",)
+# {key: [user ids]} maps: the Stakeholders filter (``{role key: [user id |
+# "__empty__"]}``, discussion #1481) of a saved report and a portal preset.
+# Users follow their user (``IdMap.users``); the sentinel is no id and stays.
+REPORT_USER_ID_MAP_KEYS = ("stakeholderFilters",)
 REPORT_KNOWN_KEYS = frozenset(
     (
         *REPORT_CARD_ID_KEYS,
@@ -919,7 +931,13 @@ REPORT_KNOWN_KEYS = frozenset(
         *REPORT_CARD_ID_MAP_KEYS,
         *REPORT_TAG_ID_LIST_KEYS,
         *REPORT_TAG_ID_MAP_KEYS,
+        *REPORT_USER_ID_MAP_KEYS,
         "drillStack",
+        # Field keys the person added through "Add filter": metamodel keys, never ids.
+        "filterFields",
+        # Text / number / date conditions keyed by field key: a typed needle,
+        # a number or a date, never an id — even when the needle spells one.
+        "attrConditions",
     )
 )
 
@@ -950,6 +968,9 @@ def rewrite_saved_report_config(config: Any, ids: IdMap, tally: RewriteTally) ->
     for key in REPORT_TAG_ID_MAP_KEYS:
         if key in out:
             out[key] = map_dict_values(out[key], ids.tags, tally)
+    for key in REPORT_USER_ID_MAP_KEYS:
+        if key in out:
+            out[key] = map_dict_values(out[key], ids.users, tally)
     # The cost report's drill-down path: one card per frame.
     stack = out.get("drillStack")
     if isinstance(stack, list):
@@ -975,7 +996,10 @@ def _rewrite_filter_keys(
     tag_keys: tuple[str, ...],
     ids: IdMap,
     tally: RewriteTally,
+    user_map_keys: tuple[str, ...] = (),
 ) -> Any:
+    """``card_keys`` / ``tag_keys`` name id lists, ``user_map_keys``
+    ``{key: [user ids]}`` maps; every other key is deep-walked."""
     if not isinstance(filters, dict):
         return filters
     out = dict(filters)
@@ -985,7 +1009,10 @@ def _rewrite_filter_keys(
     for key in tag_keys:
         if key in out:
             out[key] = map_id_list(out[key], ids.tags, tally)
-    return _walk_unknown_keys(out, {*card_keys, *tag_keys}, ids, tally)
+    for key in user_map_keys:
+        if key in out:
+            out[key] = map_dict_values(out[key], ids.users, tally)
+    return _walk_unknown_keys(out, {*card_keys, *tag_keys, *user_map_keys}, ids, tally)
 
 
 def rewrite_survey_row(kwargs: dict[str, Any], ctx: RemapContext) -> RewriteTally:
@@ -1116,7 +1143,11 @@ def rewrite_bookmark_row(kwargs: dict[str, Any], ctx: RemapContext) -> RewriteTa
     there at worst shows a column for a neighbouring step."""
     tally = RewriteTally()
     if "filters" in kwargs:
-        kwargs["filters"] = _rewrite_filter_keys(kwargs["filters"], (), ("tagIds",), ctx.ids, tally)
+        # ``stakeholders``: the inventory's Stakeholders facet, ``{role key:
+        # [user id | "__empty__"]}`` (discussion #1481).
+        kwargs["filters"] = _rewrite_filter_keys(
+            kwargs["filters"], (), ("tagIds",), ctx.ids, tally, user_map_keys=("stakeholders",)
+        )
     if "query" in kwargs:
         before = query_hop_count(kwargs["query"])
         kwargs["query"] = rewrite_card_query_ids(kwargs["query"], ctx.ids, tally)

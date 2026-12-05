@@ -349,6 +349,25 @@ async def get_bo_card(
     return card
 
 
+async def bo_detail_readable_ids(
+    db: AsyncSession, user: User, object_ids: list[uuid.UUID]
+) -> set[uuid.UUID]:
+    """The ids ``GET /bo-relationship/objects/{id}/detail`` would open for ``user``:
+    ``boRelationship.view`` plus ``get_bo_card``'s module-mode read."""
+    if not object_ids or not await PermissionService.check_permission(
+        db, user, "boRelationship.view"
+    ):
+        return set()
+    scope = await bo_read_scope(db, user)
+    return set(
+        await db.scalars(
+            select(Card.id).where(
+                Card.id.in_(object_ids), Card.type == BO_TYPE, *scope.where(Card, mode="module")
+            )
+        )
+    )
+
+
 async def search_bo_applications(
     db: AsyncSession, user: User, search: str | None, page: int, page_size: int
 ) -> BoApplicationPage:

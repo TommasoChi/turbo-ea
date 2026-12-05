@@ -6,6 +6,7 @@ import Typography from "@mui/material/Typography";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import CodeEditor from "react-simple-code-editor";
+import { PHASES } from "@/lib/lifecyclePhases";
 import { useFieldLabel, useRelationLabel } from "@/hooks/useResolveLabel";
 import type { CardType, RelationType } from "@/types";
 import { HL_STYLES, highlightFormula } from "./formulaHighlight";
@@ -131,8 +132,13 @@ export function FormulaEditor({
       ["PLUCK", "PLUCK(list, key)", "Extract field"],
       ["FILTER", "FILTER(list, key, val)", "Filter list"],
       ["MAP_SCORE", 'MAP_SCORE(val, {"a":1,...})', "Map to score"],
-      ["TODAY", "TODAY()", "Today's date"],
-      ["YEAR", "YEAR(date)", "Year of a date"],
+      ["TODAY", "TODAY()", t("calculations.fnToday")],
+      ["DAYS_BETWEEN", "DAYS_BETWEEN(start, end)", t("calculations.fnDaysBetween")],
+      ["YEAR", "YEAR(date)", t("calculations.fnYear")],
+      ["MONTH", "MONTH(date)", t("calculations.fnMonth")],
+      ["DAY", "DAY(date)", t("calculations.fnDay")],
+      ["EARLIEST", "EARLIEST(list)", t("calculations.fnEarliest")],
+      ["LATEST", "LATEST(list)", t("calculations.fnLatest")],
     ];
     for (const [name, sig, desc] of fns) {
       items.push({
@@ -353,6 +359,14 @@ export function FormulaEditor({
     let pool: Suggestion[];
     if (prefix === "data" && !legacy) {
       pool = dataFieldSuggestions;
+    } else if (prefix === "data.lifecycle" && !legacy) {
+      // The five lifecycle dates, labelled as a card labels them.
+      pool = PHASES.map((phase) => ({
+        insert: phase,
+        label: phase,
+        detail: `${t(`common:lifecycle.${phase}`)} (date)`,
+        category: "Lifecycle",
+      }));
     } else if (!legacy && nestedFields?.[prefix]) {
       pool = nestedFields[prefix].map((field) => ({
         insert: field.key,

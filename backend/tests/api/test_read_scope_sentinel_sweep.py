@@ -34,6 +34,7 @@ from app.core.permissions import ALL_APP_PERMISSION_KEYS
 from app.models.app_settings import AppSettings
 from app.models.card_cost import CardCost
 from app.models.card_type import CardType
+from app.models.custom_locale import CustomLocale
 from app.models.notification import Notification
 from app.models.stakeholder import Stakeholder
 from app.models.turbolens import TurboLensVendorAnalysis
@@ -277,6 +278,9 @@ async def world(db, client):
         )
     )
 
+    # A custom language, so the ``/custom-locales/{code}/…`` reads are swept.
+    db.add(CustomLocale(code="nl", name="Nederlands", english_name="Dutch", enabled=True))
+
     for key in ("Secret", "Provider"):
         ct = (await db.execute(select(CardType).where(CardType.key == key))).scalar_one()
         ct.role_permissions = {"restricted": {"inventory.view": False}}
@@ -303,6 +307,7 @@ async def world(db, client):
             "type_key": "Application",
             "kind": "adr",
             "image_id": image["id"],
+            "code": "nl",
         },
         "sentinel_id": sentinel["id"],
         "provider_id": provider["id"],

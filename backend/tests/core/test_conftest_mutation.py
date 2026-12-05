@@ -15,6 +15,7 @@ from pathlib import Path
 
 import pytest
 
+from tests import mutation_plugin
 from tests.conftest import _worker_schema
 
 pytest_plugins = ["pytester"]
@@ -109,3 +110,65 @@ def test_source_scans_are_left_out_only_under_mutmut(pytester, monkeypatch, env,
     result = pytester.runpytest("-v", "-p", "no:cacheprovider", "--strict-markers")
     passed = {line.split("::")[1].split(" ")[0] for line in result.outlines if " PASSED" in line}
     assert passed == expected
+
+
+class FakeResource:
+    RLIMIT_AS = 9
+
+    def __init__(self):
+        self.calls = []
+
+    def setrlimit(self, which, limits):
+        self.calls.append((which, limits))
+
+
+@pytest.fixture
+def fake_resource(monkeypatch):
+    fake = FakeResource()
+    monkeypatch.setitem(sys.modules, "resource", fake)
+    return fake
+
+
+class TestAddressSpaceCap:
+    """The nightly caps only the processes that run a mutant's tests: a cap on mutmut's
+    own process starves its mutant generation (MemoryError)."""
+
+    def test_the_budget_is_added_to_the_size_the_forked_child_already_has(
+        self, monkeypatch, fake_resource, tmp_path
+    ):
+        status = tmp_path / "status"
+        status.write_text(
+            "Name:\tpython\nVmPeak:\t  900000 kB\nVmSize:\t  500000 kB\nVmRSS:\t 1 kB\n"
+        )
+        monkeypatch.setattr(mutation_plugin, "PROC_STATUS", str(status))
+        monkeypatch.setenv("MUTANT_UNDER_TEST", "app.x.x_f__mutmut_1")
+        monkeypatch.setenv("MUTMUT_VMEM_KB", "3145728")
+        mutation_plugin.pytest_sessionstart(None)
+        limit = (500000 + 3145728) * 1024
+        assert fake_resource.calls == [(9, (limit, limit))]
+
+    @pytest.mark.parametrize("content", [None, "Name:\tpython\n", "VmSize:\t lots kB\n"])
+    def test_the_budget_alone_when_the_size_cannot_be_read(
+        self, monkeypatch, fake_resource, tmp_path, content
+    ):
+        status = tmp_path / "status"
+        if content is not None:
+            status.write_text(content)
+        monkeypatch.setattr(mutation_plugin, "PROC_STATUS", str(status))
+        monkeypatch.setenv("MUTANT_UNDER_TEST", "app.x.x_f__mutmut_1")
+        monkeypatch.setenv("MUTMUT_VMEM_KB", "3145728")
+        mutation_plugin.pytest_sessionstart(None)
+        assert fake_resource.calls == [(9, (3145728 * 1024, 3145728 * 1024))]
+
+    @pytest.mark.parametrize("name", ["", "stats", "mutant_generation", "fail"])
+    def test_mutmut_own_passes_are_not_capped(self, monkeypatch, fake_resource, name):
+        monkeypatch.setenv("MUTANT_UNDER_TEST", name)
+        monkeypatch.setenv("MUTMUT_VMEM_KB", "3145728")
+        mutation_plugin.pytest_sessionstart(None)
+        assert fake_resource.calls == []
+
+    def test_no_cap_is_set_without_the_variable(self, monkeypatch, fake_resource):
+        monkeypatch.setenv("MUTANT_UNDER_TEST", "app.x.x_f__mutmut_1")
+        monkeypatch.delenv("MUTMUT_VMEM_KB", raising=False)
+        mutation_plugin.pytest_sessionstart(None)
+        assert fake_resource.calls == []

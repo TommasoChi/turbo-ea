@@ -243,6 +243,7 @@ export function calculatedFieldKeys(
   autoFieldKeys: readonly string[],
 ): string[] {
   const keys: string[] = [];
+  // Stryker disable next-line ArrayDeclaration: the inner `section.fields ?? []` makes a placeholder entry yield nothing
   for (const section of fieldsSchema ?? []) {
     for (const field of section.fields ?? []) {
       if (isCalculated(field.key)) keys.push(field.key);

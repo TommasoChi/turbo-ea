@@ -42,6 +42,7 @@ function mockLoad(overrides: Partial<typeof AI_DEFAULTS> = {}) {
     if (path === "/settings/ai") {
       return Promise.resolve({ ...AI_DEFAULTS, ...overrides });
     }
+    if (path === "/auth/mcp/sessions?everyone=true") return Promise.resolve([]);
     return Promise.resolve({ enabled: false, sso_configured: false });
   });
 }
@@ -151,7 +152,9 @@ describe("AiAdmin with Amazon Bedrock selected", () => {
     });
     await user.click(screen.getByRole("button", { name: /test connection/i }));
 
-    await user.click(await screen.findByLabelText("Model"));
+    // The Model field is a text box until the test's answer lists ids; open it
+    // once it has become the picker.
+    await user.click(await screen.findByRole("combobox", { name: "Model" }));
     expect(
       await screen.findByRole("option", {
         name: "eu.anthropic.claude-sonnet-4",
@@ -259,5 +262,29 @@ describe("AiAdmin keeps the other providers working", () => {
     await user.type(screen.getByLabelText("Provider URL"), "/openai/v1/");
 
     expect(screen.getByLabelText("API Version")).toBeDisabled();
+  });
+});
+
+describe("AiAdmin MCP connections", () => {
+  it("shows the Active connections table once the MCP settings could be read", async () => {
+    await renderLoaded();
+    expect(await screen.findByTestId("mcp-connections")).toBeInTheDocument();
+    expect(screen.getByText("Active connections")).toBeInTheDocument();
+    expect(api.get).toHaveBeenCalledWith("/auth/mcp/sessions?everyone=true", expect.anything());
+  });
+
+  it("leaves the table out, and never lists everyone's, without access to the MCP settings", async () => {
+    vi.mocked(api.get).mockImplementation((path: string) => {
+      if (path === "/settings/ai") return Promise.resolve({ ...AI_DEFAULTS });
+      if (path === "/settings/mcp") return Promise.reject(new Error("403"));
+      return Promise.resolve({});
+    });
+    render(<AiAdmin />);
+    await waitFor(() => expect(screen.getByLabelText("AI Provider")).toBeInTheDocument());
+    expect(screen.queryByTestId("mcp-connections")).not.toBeInTheDocument();
+    expect(api.get).not.toHaveBeenCalledWith(
+      "/auth/mcp/sessions?everyone=true",
+      expect.anything(),
+    );
   });
 });

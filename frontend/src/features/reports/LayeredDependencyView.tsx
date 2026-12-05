@@ -48,7 +48,7 @@ import MenuSectionHeader from "@/components/MenuSectionHeader";
 import { cardLogoUrl } from "@/components/CardLogoAvatar";
 import { getCurrentPhase } from "@/components/LifecycleBadge";
 import LdvShowOnCard from "./LdvShowOnCard";
-import LdvTypeFilter from "./LdvTypeFilter";
+import LdvScopeFilter from "./LdvScopeFilter";
 import LdvAggregateSelect from "./LdvAggregateSelect";
 import LdvCluster from "./LdvCluster";
 import LdvGroup from "./LdvGroup";
@@ -84,11 +84,15 @@ import { useCardTypeCategories } from "@/hooks/useCardTypeCategories";
 import { buildLdvDiagramXml } from "@/features/diagrams/drawio-shapes";
 import { collectDiagramInputs } from "./ldvDiagramExport";
 import LdvExportAggregatedDialog from "./LdvExportAggregatedDialog";
+import { withRelationStates } from "./ldvLayoutShared";
+import { useDateFormat } from "@/hooks/useDateFormat";
+import { relationPhaseNote, todayLifecycleMs } from "@/lib/relationLifecycle";
 import {
   buildLdvFlow,
   relationValueSuffix,
   filterEndOfLifeNodes,
   filterHiddenTypes,
+  filterHiddenRelationTypes,
   buildLdvAggregateFlow,
   orientEdgesToRelationTypes,
   stripEdgeLabels,
@@ -137,6 +141,8 @@ import {
   changeAccent,
   changeBadge,
   countByType,
+  countByRelationType,
+  relationFallbackLabels,
   DOT_INSET,
   edgeColors,
   edgeIsActive,
@@ -987,12 +993,13 @@ const LdvEdgeComponent = memo(
     const severed = edgeData?.severed === true;
     const removed = edgeData?.isRemoved === true;
     const added = edgeData?.isAdded === true;
-    const colors = edgeColors(active, severed, isDark);
-    // An added dependency is tinted success-green; a severed/retired edge keeps
-    // the error colour `edgeColors` already returns for `severed`. A removed
-    // edge keeps the normal stroke and carries a strike-through badge instead.
-    const changeColor = added ? STATUS_COLORS.success : undefined;
-    const color = changeColor ?? colors.stroke;
+    // Planned / ended at the viewed date by the relation's own dates: its own
+    // colour and a faded dash, below severed and above hover (ldvLineStyle.ts).
+    const relationState = edgeData?.relationState;
+    const colors = edgeColors(active, severed, isDark, relationState);
+    // An added dependency is tinted success-green; a removed edge keeps the
+    // normal stroke and carries a strike-through badge instead.
+    const color = added ? STATUS_COLORS.success : colors.stroke;
 
     // Channel-routed edges carry an orthogonal waypoint polyline that dodges
     // the rows of cards between their endpoints; `liveWaypointPolyline` honours
@@ -1118,8 +1125,8 @@ const LdvEdgeComponent = memo(
             stroke: color,
             strokeWidth: edgeStrokeWidth(mergedCount, active),
             ...(isConnector
-              ? ldvEdgeStroke("solid", { active, severed })
-              : ldvEdgeStroke(edgeData?.lineStyle, { active, severed })),
+              ? ldvEdgeStroke("solid", { active, severed, relationState })
+              : ldvEdgeStroke(edgeData?.lineStyle, { active, severed, relationState })),
             transition: "stroke 0.15s, stroke-width 0.15s",
           }}
         />
@@ -1436,10 +1443,27 @@ function LayeredDependencyInner({
      other way round must be turned before anything lays it out or draws its
      arrowheads — otherwise a provider is drawn as a consumer (#1140). Done once,
      here, so both layouts, hover and "Create diagram" agree. */
-  const orientedEdges = useMemo(
-    () => orientEdgesToRelationTypes(rawNodes, rawEdges, relTypeByKey),
-    [rawNodes, rawEdges, relTypeByKey],
-  );
+  const { formatDate } = useDateFormat();
+  const orientedEdges = useMemo(() => {
+    const oriented = orientEdgesToRelationTypes(rawNodes, rawEdges, relTypeByKey);
+    /* A relation's own dates, read at the date the view is drawn as of (today
+       without time travel): one not in effect there is drawn in its planned /
+       ended state, and its hover text says so before its description. */
+    const at = asOfMs ?? todayLifecycleMs();
+    return withRelationStates(oriented, at).map((e) => {
+      if (!e.relationState) return e;
+      const note = relationPhaseNote(e.lifecycle, at);
+      const text =
+        e.relationState === "ended"
+          ? t("cards:relations.lifecycle.ended", {
+              date: formatDate(note?.kind === "ended" ? note.date : e.lifecycle?.endOfLife),
+            })
+          : note?.kind === "planned" && note.date
+            ? t("cards:relations.lifecycle.plannedFrom", { date: formatDate(note.date) })
+            : t("cards:relations.lifecycle.planned");
+      return { ...e, description: e.description ? `${text}\n${e.description}` : text };
+    });
+  }, [rawNodes, rawEdges, relTypeByKey, asOfMs, t, formatDate]);
 
   /* ---- Hide end-of-life related cards unless toggled on (centre always kept) ---- */
   const lifecycleFiltered = useMemo(
@@ -1451,8 +1475,9 @@ function LayeredDependencyInner({
   );
 
   /* ---- Card types on the view, counted BEFORE the type filter ----
-     The Card types menu lists these, so a type the reader has switched off is
-     still listed, with the number of cards ticking it would bring back. */
+     The Filter menu's Card types section lists these, so a type the reader
+     has switched off is still listed, with the number of cards ticking it
+     would bring back. */
   const typeCounts = useMemo(
     () => countByType(lifecycleFiltered.nodes),
     [lifecycleFiltered.nodes],
@@ -1467,7 +1492,7 @@ function LayeredDependencyInner({
      Everything downstream — the layout builders, the field catalogue, the
      hierarchy markers, the stats chip — reads `nodes`/`edges`, so the filter
      applies once here and nothing else has to know about it. */
-  const { nodes, edges } = useMemo(
+  const typeFiltered = useMemo(
     () =>
       filterHiddenTypes(
         lifecycleFiltered.nodes,
@@ -1476,6 +1501,38 @@ function LayeredDependencyInner({
         centerId,
       ),
     [lifecycleFiltered, hiddenTypes, centerId],
+  );
+
+  /* ---- Relation types on the view, counted BEFORE the relation filter ----
+     Same reason as `typeCounts`: a relation type the reader switched off stays
+     listed in its section of the Filter menu, with the number of lines
+     ticking it would restore. */
+  const relationCounts = useMemo(
+    () => countByRelationType(typeFiltered.edges),
+    [typeFiltered.edges],
+  );
+  const relationFallbacks = useMemo(
+    () => relationFallbackLabels(typeFiltered.edges),
+    [typeFiltered.edges],
+  );
+
+  const hiddenRelationTypes = useMemo(
+    () => new Set(settings.hiddenRelationTypeKeys),
+    [settings.hiddenRelationTypeKeys],
+  );
+
+  /* ---- Drop the relation types the reader unticked, and the cards that cut
+         off from the centre (centre always kept). The result is the `nodes` /
+         `edges` everything downstream reads. ---- */
+  const { nodes, edges } = useMemo(
+    () =>
+      filterHiddenRelationTypes(
+        typeFiltered.nodes,
+        typeFiltered.edges,
+        hiddenRelationTypes,
+        centerId,
+      ),
+    [typeFiltered, hiddenRelationTypes, centerId],
   );
 
   /* ---- Resolve a relation's attribute values — single-select values and
@@ -2256,10 +2313,13 @@ function LayeredDependencyInner({
   const obstacles = useMemo(() => computeObstacles(flowNodes), [flowNodes]);
 
   if (builtNodes.length === 0) {
-    // This early return renders no toolbar, so a reader who hid every type on
-    // the canvas would have no way back to the button that hid them. Offer the
-    // escape hatch here whenever the filter is what emptied the view.
-    const hidSomething = hidesCardsOnView(hiddenTypes, typeCounts);
+    // This early return renders no toolbar, so a reader who hid every card
+    // type or relation type on the canvas would have no way back to the Filter
+    // menu that hid them. Offer the escape hatch here whenever either filter is what
+    // emptied the view, and have it reset both.
+    const hidSomething =
+      hidesCardsOnView(hiddenTypes, typeCounts) ||
+      hidesCardsOnView(hiddenRelationTypes, relationCounts);
     return (
       <Paper
         variant="outlined"
@@ -2273,7 +2333,7 @@ function LayeredDependencyInner({
             size="small"
             sx={{ mt: 2, textTransform: "none" }}
             startIcon={<MaterialSymbol icon="filter_alt_off" size={18} />}
-            onClick={() => updateSettings({ hiddenTypeKeys: [] })}
+            onClick={() => updateSettings({ hiddenTypeKeys: [], hiddenRelationTypeKeys: [] })}
           >
             {t("dependency.showAllTypes")}
           </Button>
@@ -2369,11 +2429,18 @@ function LayeredDependencyInner({
             >
               {t("dependency.shiftClickHint")}
             </Typography>
-            <LdvTypeFilter
+            <LdvScopeFilter
               types={types}
               typeCounts={typeCounts}
               hiddenTypeKeys={settings.hiddenTypeKeys}
-              onChange={(hiddenTypeKeys) => updateSettings({ hiddenTypeKeys })}
+              onTypesChange={(hiddenTypeKeys) => updateSettings({ hiddenTypeKeys })}
+              relationTypes={relationTypes}
+              relationCounts={relationCounts}
+              relationFallbackLabels={relationFallbacks}
+              hiddenRelationTypeKeys={settings.hiddenRelationTypeKeys}
+              onRelationTypesChange={(hiddenRelationTypeKeys) =>
+                updateSettings({ hiddenRelationTypeKeys })
+              }
               container={isFullscreen ? containerRef.current : undefined}
             />
             <LdvShowOnCard
@@ -2422,7 +2489,7 @@ function LayeredDependencyInner({
               <Tooltip
                 title={
                   managedDiagramId
-                    ? "Open diagram"
+                    ? t("dependency.openDiagram")
                     : t("dependency.createDiagram")
                 }
                 arrow

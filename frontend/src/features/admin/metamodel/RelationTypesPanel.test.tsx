@@ -185,8 +185,13 @@ describe("RelationTypesPanel — scoping", () => {
   it("shows both endpoints and both sides' flags when unscoped", async () => {
     renderPanel();
     expect(await screen.findByText("uses")).toBeInTheDocument();
-    // Four switches on the cross-type row: visible + mandatory, per side.
-    expect(within(rowFor("uses")).getAllByRole("checkbox")).toHaveLength(4);
+    // Five switches on the cross-type row: visible + mandatory per side, then
+    // the one Track lifecycle switch for the whole type.
+    const switches = within(rowFor("uses")).getAllByRole("checkbox");
+    expect(switches).toHaveLength(5);
+    expect(within(rowFor("uses")).getAllByRole("checkbox", { name: "Track lifecycle" })).toEqual([
+      switches[4],
+    ]);
   });
 
   it("pre-fills the scoped type as the source of a new relation", async () => {
@@ -419,5 +424,226 @@ describe("RelationTypesPanel — delete confirmation", () => {
     const alert = await within(dialog).findByRole("alert");
     expect(alert.querySelector("strong")).toHaveTextContent(/^7$/);
     expect(api.get).toHaveBeenCalledWith("/metamodel/relation-types/relOrgToApp/instance-count");
+  });
+});
+
+describe("RelationTypesPanel — Track lifecycle", () => {
+  // The switch decides only whether card detail offers the date editor on
+  // relations of the type. It sits in both dialogs and works on a built-in
+  // type like any other.
+  const TRACKED = {
+    ...(ORG_TO_APP as unknown as Record<string, unknown>),
+    lifecycle_enabled: true,
+  } as never;
+
+  it("is off by default when creating, explained, and sent when turned on", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.post).mockResolvedValue({} as never);
+    const onRefresh = renderPanel({ scopeTypeKey: "Organization" });
+    await user.click(screen.getByRole("button", { name: /new relation/i }));
+
+    const dialog = await screen.findByRole("dialog");
+    const toggle = within(dialog).getByRole("checkbox", { name: "Track lifecycle" });
+    expect(toggle).not.toBeChecked();
+    expect(toggle).toHaveAccessibleDescription(
+      "Gives each relation of this type its own lifecycle — the same phases as a card — so it can be planned, active or ended independently of the cards it connects.",
+    );
+
+    // Pick the target and verb so Create enables.
+    const selects = within(dialog).getAllByRole("combobox");
+    await user.click(selects[1]);
+    await user.click(await screen.findByRole("option", { name: /Application/ }));
+    await user.type(within(dialog).getByRole("textbox", { name: /^Label/ }), "runs");
+    await user.click(toggle);
+    expect(toggle).toBeChecked();
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(1));
+    expect(api.post).toHaveBeenCalledWith(
+      "/metamodel/relation-types",
+      expect.objectContaining({
+        lifecycle_enabled: true,
+        source_type_key: "Organization",
+        target_type_key: "Application",
+        label: "runs",
+        reverse_label: "",
+        cardinality: "1:n",
+      }),
+    );
+    expect(onRefresh).toHaveBeenCalled();
+  });
+
+  it("sends false on create when left off", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.post).mockResolvedValue({} as never);
+    renderPanel({ scopeTypeKey: "Organization" });
+    await user.click(screen.getByRole("button", { name: /new relation/i }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getAllByRole("combobox")[1]);
+    await user.click(await screen.findByRole("option", { name: /Application/ }));
+    await user.type(within(dialog).getByRole("textbox", { name: /^Label/ }), "runs");
+    await user.click(within(dialog).getByRole("button", { name: "Create" }));
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        "/metamodel/relation-types",
+        expect.objectContaining({ lifecycle_enabled: false }),
+      ),
+    );
+  });
+
+  it("reflects the stored value on edit of a built-in type and sends the toggled one", async () => {
+    const user = userEvent.setup();
+    renderPanel({ scopeTypeKey: "Organization", relationTypes: [TRACKED, ORG_TO_ORG] });
+
+    await user.click(within(rowFor("uses")).getByRole("button", { name: /^edit$/i }));
+    const dialog = await screen.findByRole("dialog");
+    const toggle = within(dialog).getByRole("checkbox", { name: "Track lifecycle" });
+    expect(toggle).toBeChecked();
+
+    await user.click(toggle);
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith(
+        "/metamodel/relation-types/relOrgToApp",
+        expect.objectContaining({ lifecycle_enabled: false }),
+      ),
+    );
+  });
+
+  it("sends true on edit when an untracked type is switched on", async () => {
+    const user = userEvent.setup();
+    renderPanel({ scopeTypeKey: "Organization" });
+    await user.click(within(rowFor("has site")).getByRole("button", { name: /^edit$/i }));
+    const dialog = await screen.findByRole("dialog");
+    const toggle = within(dialog).getByRole("checkbox", { name: "Track lifecycle" });
+    // Absent on the stored type reads as off.
+    expect(toggle).not.toBeChecked();
+    await user.click(toggle);
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith(
+        "/metamodel/relation-types/relOrgToOrg",
+        expect.objectContaining({ lifecycle_enabled: true }),
+      ),
+    );
+  });
+});
+
+describe("RelationTypesPanel — Track lifecycle in the list", () => {
+  // The switch sits on every row, so an admin dates a relation type's
+  // relations without opening its edit dialog. It replaced a read-only chip.
+  const HINT =
+    "Gives each relation of this type its own lifecycle — the same phases as a card — so it can be planned, active or ended independently of the cards it connects.";
+  const TRACKED = {
+    ...(ORG_TO_APP as unknown as Record<string, unknown>),
+    lifecycle_enabled: true,
+  } as never;
+  const UNTRACKED = {
+    ...(ORG_TO_ORG as unknown as Record<string, unknown>),
+    lifecycle_enabled: false,
+  } as never;
+
+  const lifecycleSwitch = (verb: string) =>
+    within(rowFor(verb)).getByRole("checkbox", { name: "Track lifecycle" });
+
+  it("reflects the stored flag in the Relations tab, absent reading as off", async () => {
+    renderPanel({ relationTypes: [TRACKED, ORG_TO_ORG] });
+    expect(await screen.findByText("uses")).toBeInTheDocument();
+    expect(lifecycleSwitch("uses")).toBeChecked();
+    expect(lifecycleSwitch("has site")).not.toBeChecked();
+    // The old read-only chip is gone.
+    expect(screen.queryByText("Lifecycle")).not.toBeInTheDocument();
+  });
+
+  it("reflects the stored flag in a card type's list", async () => {
+    renderPanel({ scopeTypeKey: "Application", relationTypes: [TRACKED] });
+    expect(await screen.findByText("is used by")).toBeInTheDocument();
+    expect(lifecycleSwitch("is used by")).toBeChecked();
+  });
+
+  it("switching on PATCHes exactly lifecycle_enabled: true and refreshes", async () => {
+    const user = userEvent.setup();
+    const onRefresh = renderPanel({ relationTypes: [ORG_TO_APP] });
+    await user.click(lifecycleSwitch("uses"));
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+    expect(api.patch).toHaveBeenCalledTimes(1);
+    expect(api.patch).toHaveBeenCalledWith("/metamodel/relation-types/relOrgToApp", {
+      lifecycle_enabled: true,
+    });
+  });
+
+  it("switching off PATCHes exactly lifecycle_enabled: false and refreshes", async () => {
+    const user = userEvent.setup();
+    const onRefresh = renderPanel({ scopeTypeKey: "Organization", relationTypes: [TRACKED] });
+    await user.click(lifecycleSwitch("uses"));
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(1));
+    expect(api.patch).toHaveBeenCalledWith("/metamodel/relation-types/relOrgToApp", {
+      lifecycle_enabled: false,
+    });
+  });
+
+  it("shows a rejected PATCH in the list's alert and does not refresh", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.patch).mockRejectedValueOnce(new Error("Not allowed"));
+    const onRefresh = renderPanel({ relationTypes: [ORG_TO_APP] });
+    await user.click(lifecycleSwitch("uses"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Not allowed");
+    expect(onRefresh).not.toHaveBeenCalled();
+  });
+
+  it("falls back to the generic error for a rejection without a message", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.patch).mockRejectedValueOnce("boom");
+    renderPanel({ relationTypes: [ORG_TO_APP] });
+    await user.click(lifecycleSwitch("uses"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
+  });
+
+  it("is described by the hint and explains itself on hover", async () => {
+    const user = userEvent.setup();
+    renderPanel({ relationTypes: [TRACKED] });
+    expect(await screen.findByText("uses")).toBeInTheDocument();
+    expect(lifecycleSwitch("uses")).toHaveAccessibleDescription(HINT);
+    await user.hover(within(rowFor("uses")).getByText("Track lifecycle"));
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(HINT);
+  });
+
+  it("puts the switch after the side flags, so the first switch stays Visible", async () => {
+    renderPanel({ scopeTypeKey: "Organization", relationTypes: [UNTRACKED] });
+    expect(await screen.findByText("has site")).toBeInTheDocument();
+    const switches = within(rowFor("has site")).getAllByRole("checkbox");
+    expect(switches).toHaveLength(3);
+    expect(switches[2]).toBe(lifecycleSwitch("has site"));
+  });
+
+  it("shows the same type-wide value on both rows of a self-pair, each writing the type", async () => {
+    const user = userEvent.setup();
+    const TRACKED_SELF = {
+      ...(ORG_TO_ORG as unknown as Record<string, unknown>),
+      lifecycle_enabled: true,
+    } as never;
+    renderPanel({ scopeTypeKey: "Organization", relationTypes: [TRACKED_SELF] });
+    expect(await screen.findByText("is site of")).toBeInTheDocument();
+    expect(lifecycleSwitch("has site")).toBeChecked();
+    expect(lifecycleSwitch("is site of")).toBeChecked();
+    await user.click(lifecycleSwitch("is site of"));
+    await waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith("/metamodel/relation-types/relOrgToOrg", {
+        lifecycle_enabled: false,
+      }),
+    );
+  });
+
+  it("is offered on a hidden relation type's row too", async () => {
+    const user = userEvent.setup();
+    renderPanel({ relationTypes: [HIDDEN] });
+    await user.click(screen.getByRole("checkbox", { name: /show hidden/i }));
+    expect(await screen.findByText("retired link")).toBeInTheDocument();
+    await user.click(lifecycleSwitch("retired link"));
+    await waitFor(() =>
+      expect(api.patch).toHaveBeenCalledWith("/metamodel/relation-types/relHidden", {
+        lifecycle_enabled: true,
+      }),
+    );
   });
 });

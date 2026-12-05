@@ -30,6 +30,7 @@ from app.models.catalogue_cache import CatalogueCache
 from app.models.comment import Comment
 from app.models.compliance_regulation import ComplianceRegulation
 from app.models.cost_item_type import CostItemType
+from app.models.custom_locale import CustomLocale, CustomLocaleString
 from app.models.dashboard import Dashboard, DashboardKpiSnapshot
 from app.models.diagram import Diagram
 from app.models.diagram_favorite import DiagramFavorite
@@ -53,6 +54,7 @@ from app.models.file_attachment import FileAttachment
 from app.models.kpi_snapshot import KpiSnapshot
 from app.models.license_metric import LicenseMetric
 from app.models.license_type import LicenseType
+from app.models.mcp_session import McpSession
 from app.models.migration import IdentityMap, Migration, StagedRecord
 from app.models.mutation_batch import MutationBatch
 from app.models.notification import Notification
@@ -172,6 +174,7 @@ __all__ = [
     "Migration",
     "StagedRecord",
     "WorkspaceTransfer",
+    "McpSession",
     "MutationBatch",
     "Notification",
     "PpmBudgetLine",
@@ -220,4 +223,6 @@ __all__ = [
     "AuditLogEntry",
     "EolCustomProduct",
     "EolCustomCycle",
+    "CustomLocale",
+    "CustomLocaleString",
 ]

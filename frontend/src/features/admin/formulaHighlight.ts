@@ -19,7 +19,12 @@ const FORMULA_FUNCTIONS = new Set([
   "FILTER",
   "MAP_SCORE",
   "TODAY",
+  "DAYS_BETWEEN",
   "YEAR",
+  "MONTH",
+  "DAY",
+  "EARLIEST",
+  "LATEST",
 ]);
 const FORMULA_BUILTINS = new Set([
   "len",

@@ -20,7 +20,7 @@ Mens modulet er slået til, oprettes og åbnes ArchiMate-diagrammer fra siden **
 
 ## Dit første diagram
 
-1. Skriv i sandkassen et **Navn** under **Nyt ArchiMate-diagram**, og tryk på **Opret**. Editoren åbnes.
+1. Skriv i sandkassen et **Navn** under **Nyt ArchiMate-diagram**, vælg en **Synsvinkel** (se [Synsvinkler](#viewpoints)), og vælg derefter den **tomme** startskabelon eller et af synsvinklens eksempler. Diagrammet oprettes, og editoren åbnes.
 2. **Placér elementer.** Paletten viser elementtyperne grupperet efter lag (Strategi, Forretning, Applikation, Teknologi, Fysisk, Motivation, Implementering og migrering, Andet). Træk en post hen på lærredet, eller brug tastaturet: gå til en post, og tryk på **Enter** eller **Space** for at placere elementet midt i det synlige område. Et nyt element åbner straks sit navn til redigering.
 3. **Tegn en relation.** Markér et element: kontekstpanelet omkring det tilbyder poster af typen **Tegn** *relation*. Vælg en, og klik derefter på målelementet. Kun de par, som ArchiMate-relationstabellen tillader, kan forbindes: en post tilbydes kun, hvis sproget tillader den relation fra dette element til mindst én elementtype, og et mål, som tabellen ikke tillader, afvises. Markér en forbindelse for at ændre dens **adgangstype** (for Access) eller retning (for Association).
 4. **Knyt et element til et kort.** Markér elementet, og brug kontekstpanelet:
@@ -34,14 +34,48 @@ Mens modulet er slået til, oprettes og åbnes ArchiMate-diagrammer fra siden **
 !!! warning "En mislykket gemning forbliver synlig"
     Hvis en gemning mislykkes, forbliver fejlen synlig med en knap **Prøv igen**, diagrammet forbliver markeret som ugemt, og intet kasseres i det stille. Hvis du forlader siden (lukker fanen, bruger browserens Tilbage-knap eller åbner en anden side i appen), mens der er ugemte eller mislykkede ændringer, bliver du først bedt om bekræftelse.
 
+## Synsvinkler {#viewpoints}
+
+En **synsvinkel** (viewpoint) er et foruddefineret udvalg af ArchiMate-element- og relationstyper til en målgruppe eller et hensyn. Hvert ArchiMate-diagram oprettes i en synsvinkel, og den afgør, hvilke elementtyper paletten tilbyder.
+
+- **Vælg én.** Valget viser kataloget. Vælg en synsvinkel og derefter dens **tomme** startskabelon eller et af dens **eksempler** (et færdigt diagram). Skabelonen bliver diagrammets indhold ved den første lagring.
+- **Tilknyttede kort.** Feltet **Tilknyttede kort** i valget tilbyder de kort, hvis korttype er knyttet til et element, som synsvinklen tillader. Hvert valgt kort tegnes i startskabelonen som en node af det element.
+- **Paletten.** Editoren tilbyder kun de elementtyper, synsvinklen tillader, samt laget **Andet** (Grouping, Location og junctions), som alle synsvinkler beholder. Et diagram oprettet før synsvinklerne har ingen og tilbyder hele paletten.
+
+Kataloget vedligeholdes under **Admin → Metamodel → Architecture Studio → Viewpoint-katalog**. Hver række viser ikonet, navnet, laget, domænerne, om den er indbygget eller brugerdefineret, status og antallet af tilladte objekter. Skjulte synsvinkler bliver stående i listen, nedtonet.
+
+- **Indbyggede synsvinkler** kan ikke slettes. **Slet** skjuler dem, og øjenikonet gendanner dem.
+- **Brugerdefinerede synsvinkler** kan slettes, medmindre et diagram bruger dem: serveren afviser så og oplyser, hvor mange diagrammer der bruger dem.
+- **Domæner** (business, applikation, teknologi) afgør under hvilken af de tre ArchiMate-faner en synsvinkel tilbydes. En synsvinkel kan ligge under flere. **Laget** er en enkelt klassifikation, der vises i kataloget.
+- **Tilladte objekter** er de Enterprise Objects, synsvinklen tegner (se [Enterprise Objects](#enterprise-objects)).
+- **Eksempler** uploades som en Archi-fil `.archimate` eller som ArchiMate Exchange-XML. Hver fil valideres først: en fil med problemer afvises, og dialogen viser problemerne.
+
+![ArchiMate-synsvinkelkataloget](../assets/img/da/110_admin_archimate_viewpoints.png)
+
+[MCP-serveren](../admin/mcp.md) giver assistenter adgang til det samme katalog via `list_viewpoints`.
+
+## Enterprise Objects {#enterprise-objects}
+
+Et **Enterprise Object** er en elementtype, editoren kan tegne. Registret har to slags:
+
+- **Standardobjekter** er elementtyperne i Open Groups udvekslingsformat. Deres navne er faste. Du kan skjule dem. **Grouping** er låst: den kan ikke redigeres og har ingen kortmapninger.
+- **Brugerdefinerede objekter** tilføjes af en administrator med **Nyt arkitekturobjekt**. Hvert kræver en nøgle, der ikke er et ArchiMate-elementnavn, et navn og eventuelt en beskrivelse, et ikon, en farve, et lag og et aspekt (passivt, adfærd eller aktivt). Et brugerdefineret objekt tegnes som en generisk boks med sit navn.
+
+Enterprise Objects kan ikke slettes: skjul dem i stedet. Et skjult objekt forsvinder fra tegnepaletten og bliver stående i administrationslisten.
+
+**Kortmapninger** forbinder korttyper med objekter. Under **Admin → Metamodel → Architecture Studio → Kortmapping** åbnes en række med **Rediger kortkoblinger**, en **Korttype** tilføjes og eventuelt en af dens undertyper (**Alle undertyper**, hvis ingen vælges), og en mapning fjernes med dens fjernknap. Linkvælgeren i editoren tilbyder kun de kort, hvis korttype er mappet til elementet. Et låst objekt har ingen mappingkontrol.
+
+!!! note "Brugerdefinerede objekter i en Exchange-fil"
+    Et brugerdefineret Enterprise Object gemmes i Exchange-filen som en **Note** (en Label), så det kommer tilbage som en almindelig note med sit navn. Dets type, ikon og farve bevares ikke. Se [Kendte begrænsninger](#known-limits).
+
 ## Mappingen {#mapping}
 
-**Mappingen** angiver, hvilket ArchiMate-begreb en korttype, undertype eller relationstype i Turbo EA svarer til. Editoren læser den for at afgøre, hvilke kort der kan knyttes til hvilket element. Hver korttype, undertype og relationstype bærer en ArchiMate-elementtype eller -relationstype; en relation bærer desuden et **retningsflag** (når det er sat, tegnes ArchiMate-relationen fra målkortet til kildekortet; for eksempel er "Organisation *bruger* Applikation" en ArchiMate-relation af typen *Serving* fra applikationen til organisationen) og, for Access, en **adgangstype**.
+**Mappingen** angiver, hvilket ArchiMate-begreb en korttype, undertype eller relationstype i Turbo EA svarer til. Editoren læser den for at afgøre, hvilke kort der kan knyttes til hvilket element. Korttyper og undertyper når et element via deres [Enterprise Objects](#enterprise-objects)-mapninger. Hver relationstype bærer en ArchiMate-relation; en relation bærer desuden et **retningsflag** (når det er sat, tegnes ArchiMate-relationen fra målkortet til kildekortet; for eksempel er "Organisation *bruger* Applikation" en ArchiMate-relation af typen *Serving* fra applikationen til organisationen) og, for Access, en **adgangstype**.
 
 !!! note
-    I denne version er mappingen **skrivebeskyttet**: Den indeholder standardværdierne nedenfor. Administrationsskærmen til at ændre den (**ARCHI MAP** under **Admin → Metamodel**) kommer senere. Denne version opretter eller ændrer ikke kortrelationer ud fra en tegnet relation.
+    Korttypemapninger redigeres under **Admin → Metamodel → Architecture Studio → Kortmapping**; værdierne nedenfor er standardværdierne fra seed-data. Relationstypemapninger redigeres under **Admin → Metamodel → Relationer** i relationstypens redigeringsdialog (se [ArchiMate-mapping](../admin/metamodel.da.md#archimate-mapping)). Denne version opretter eller ændrer ikke kortrelationer ud fra en tegnet relation.
 
-Navnene på elementer og relationer er dem fra The Open Groups udvekslingsformat. En korttype, hvis element er tomt (`—`), har ingen standardmapping, så dens kort kan ikke knyttes, før en elementtype er angivet. En undertype bruger sin egen mapping, hvis den har en, og ellers korttypens.
+Navnene på elementer og relationer er dem fra The Open Groups udvekslingsformat. En korttype, hvis element er tomt (`—`), har ingen standardmapping, så dens kort kan ikke knyttes, før typen er mappet. Et kort af en undertype kan knyttes til de elementer, der er mappet til dens undertype, og til dem, der er mappet til dens korttype.
 
 ### Korttyper og undertyper
 
@@ -124,6 +158,7 @@ For en Access-relation betyder `crud`, at adgangstypen følger relationens egne 
 | Forretningsproces → Mål, *understøtter* | `Influence` | — |
 | Forretningsproces → Forretningskontekst, *realiserer* | `Realization` | — |
 | Mål → Forretningskontekst, *er mål for* | `Association` | — |
+| Dataobjekt → Dataobjekt, *hænger sammen med* | `Association` | — |
 | Forretningskontekst → Forretningskontekst, *efterfølger* | `Triggering` | tegnet fra målet til kilden |
 
 Højreklik på en forbindelseslinje, og vælg **Lige** eller **Retvinklet**. Linjen beholder ruten, når du flytter en node, og når du gemmer og genåbner diagrammet.
@@ -195,7 +230,7 @@ På paletten placerer `Enter` eller `Space` på en post med fokus det pågælden
 - **Placeringer med tastaturet stables.** Hvert element, der placeres med `Enter` eller `Space`, havner midt i det synlige område, så efterfølgende placeringer overlapper, indtil du flytter dem.
 - **Endnu ingen publicering.** ArchiMate-diagrammer kan ikke publiceres eller indlejres og vises ikke i menuen **Diagrammer**; du når dem fra sandkasselisten eller fra fanen **Resources** på et kort, de refererer til.
 - **Samlingspunkter (junctions) har ingen etiket.** Et And- eller Or-samlingspunkt er blot en prik.
-- Mappingen er skrivebeskyttet (se [Mappingen](#mapping)), og mapper kasseres ved import (se [Exchange-filen](#exchange-file)).
+- Relationstypemapninger er skrivebeskyttede (se [Mappingen](#mapping)), mapper kasseres ved import (se [Exchange-filen](#exchange-file)), og et brugerdefineret Enterprise Object gemmes som en simpel note (se [Enterprise Objects](#enterprise-objects)).
 
 ---
 

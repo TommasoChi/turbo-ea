@@ -131,6 +131,97 @@ async def test_offered_attribute_filters_drops_non_facet_keys(db):
     assert offered_attribute_filters({"Initiative": {}}, ct) == {}
 
 
+async def test_offered_attribute_filters_prunes_attr_conditions(db):
+    ct = await create_card_type(
+        db,
+        key="Initiative",
+        fields_schema=[
+            {
+                "section": "S",
+                "fields": [
+                    {"key": "due", "type": "date"},
+                    {"key": "score", "type": "number"},
+                    {"key": "spend", "type": "cost"},
+                ],
+            }
+        ],
+    )
+    entry = {
+        "attrConditions": {
+            "due": {"from": "2026-01-01"},
+            "score": {"min": 1},
+            "spend": {"min": 5},
+            "ghost": {"min": 5},
+            "due_wrong_shape": {"contains": "x"},
+        }
+    }
+    out = offered_attribute_filters({"Initiative": entry}, ct)
+    assert out["Initiative"]["attrConditions"] == {
+        "due": {"from": "2026-01-01"},
+        "score": {"min": 1},
+    }
+    mismatch = {"attrConditions": {"due": {"contains": "x"}}}
+    assert offered_attribute_filters({"Initiative": mismatch}, ct) == {}
+    costly = {"attrConditions": {"spend": {"min": 5}, "ghost": {"min": 1}}}
+    assert offered_attribute_filters({"Initiative": costly}, ct) == {}
+
+
+async def test_offered_attribute_filters_ignores_fields_the_caller_cannot_see(db):
+    ct = await create_card_type(
+        db,
+        key="Initiative",
+        fields_schema=[
+            {
+                "section": "Open",
+                "fields": [
+                    {"key": "tier", "type": "single_select", "options": [{"key": "a"}]},
+                    {"key": "due", "type": "date"},
+                ],
+            },
+            {
+                "section": "Secret",
+                "fields": [
+                    {"key": "risk", "type": "single_select", "options": [{"key": "a"}]},
+                    {"key": "review", "type": "date"},
+                ],
+            },
+            {
+                "section": "Partly",
+                "fields": [
+                    {"key": "flag", "type": "boolean"},
+                    {"key": "shown", "type": "boolean"},
+                    {"key": "sub_hidden", "type": "single_select", "options": [{"key": "a"}]},
+                    {"key": "sub_when", "type": "date"},
+                ],
+            },
+        ],
+        section_config={
+            "custom:1": {"hidden": True},
+            "custom:2": {"hidden_fields": ["flag"]},
+        },
+        subtypes=[{"key": "internal", "hidden_fields": ["sub_hidden", "sub_when"]}],
+    )
+    entry = {
+        "attrFilters": {
+            "tier": ["a"],
+            "risk": ["a"],
+            "flag": ["true"],
+            "shown": ["true"],
+            "sub_hidden": ["a"],
+        },
+        "attrConditions": {
+            "due": {"from": "2026-01-01"},
+            "review": {"from": "2026-01-01"},
+            "sub_when": {"from": "2026-01-01"},
+        },
+    }
+
+    out = offered_attribute_filters({"Initiative": entry}, ct)
+
+    assert out["Initiative"]["attrFilters"] == {"tier": ["a"], "shown": ["true"]}
+    assert out["Initiative"]["attrConditions"] == {"due": {"from": "2026-01-01"}}
+
+
 async def test_conftest_helpers_store_what_they_are_given(db):
     await create_card_type(db, key="Initiative")
     initiative = await create_card(db, card_type="Initiative", name="I")

@@ -80,6 +80,43 @@ def test_strip_secrets_removes_known_credentials():
     assert e["oauth_client_id"] == "client-1"
 
 
+def test_strip_secrets_drops_instance_local_state():
+    """The relation sweep's last swept day is this instance's own state: a
+    bundle exported after the source swept must not make the target skip the
+    days it has not swept yet."""
+    from app.services.relation_lifecycle_sweep import MARKER_KEY
+    from app.services.workspace_io.secrets import INSTANCE_LOCAL_GENERAL_KEYS
+
+    assert MARKER_KEY in INSTANCE_LOCAL_GENERAL_KEYS
+    general = {MARKER_KEY: "2026-06-15", "currency": "EUR"}
+    g, _ = strip_secrets(general, {})
+    assert g == {"currency": "EUR"}
+    assert general[MARKER_KEY] == "2026-06-15"  # the input is not mutated
+
+
+def test_strip_secrets_drops_the_nightly_calculation_runs_day():
+    """Likewise the day of the last nightly calculation run: carried over, it
+    would make the target skip tonight's run."""
+    from app.services.calculation_daily_sweep import MARKER_KEY
+    from app.services.workspace_io.secrets import INSTANCE_LOCAL_GENERAL_KEYS
+
+    assert MARKER_KEY in INSTANCE_LOCAL_GENERAL_KEYS
+    assert len(INSTANCE_LOCAL_GENERAL_KEYS) == 2
+    g, _ = strip_secrets({MARKER_KEY: "2026-12-01", "currency": "EUR"}, {})
+    assert g == {"currency": "EUR"}
+
+
+def test_a_calculations_switches_are_carried():
+    """Both per-calculation switches are configuration and travel with it;
+    the run state stays behind."""
+    from app.services.workspace_io import schema
+
+    section = next(s for s in schema.CONFIG_SECTIONS if s.sheet == schema.SHEET_CALCULATIONS)
+    assert "blanks_as_zero" in section.columns
+    assert "recalculate_daily" in section.columns
+    assert not {"last_run_at", "last_error", "created_by"} & set(section.columns)
+
+
 def test_strip_secrets_scrubs_arbitrary_encrypted_value():
     general = {"nested": {"weird_secret": "enc:LEAK", "ok": "plain"}}
     g, _ = strip_secrets(general, {})
@@ -680,14 +717,29 @@ def test_only_the_discussion_and_the_timeline_carry_a_timestamp():
     assert "created_at" not in _entity_section("Adrs").value_columns()
 
 
-def test_empty_text_is_kept_for_the_not_null_text_columns_of_those_two_sections():
+def test_empty_text_is_kept_for_every_not_null_text_column_of_every_section():
+    """#1435: an empty NOT NULL text cell reads back as ``""`` in every
+    section, so a new section cannot reintroduce the NULL insert."""
+    import sqlalchemy as sa
+
     from app.services.workspace_io.sections import ENTITY_SECTIONS
 
-    kept = {s.sheet: s.empty_text_columns() for s in ENTITY_SECTIONS if s.empty_text_columns()}
-    assert kept == {
-        "DocumentComments": frozenset({"author_name", "body", "kind"}),
-        "DocumentHistory": frozenset({"kind"}),
-    }
+    for section in ENTITY_SECTIONS:
+        values = set(section.value_columns())
+        expected = {
+            c.name
+            for c in section.model.__table__.columns
+            if c.name in values and not c.nullable and isinstance(c.type, sa.String)
+        }
+        assert section.empty_text_columns() == frozenset(expected), section.sheet
+
+    by_sheet = {s.sheet: s.empty_text_columns() for s in ENTITY_SECTIONS}
+    assert "description" in by_sheet["PpmCostLines"]
+    assert "description" in by_sheet["Todos"]
+    assert {"author_name", "body", "kind"} <= by_sheet["DocumentComments"]
+    # Nullable text and non-text columns are never coerced.
+    assert "date" not in by_sheet["PpmCostLines"]
+    assert "link" not in by_sheet["Todos"]
 
 
 def test_import_value_reads_an_empty_cell_as_empty_text_only_where_kept():

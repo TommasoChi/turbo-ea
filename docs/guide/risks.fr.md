@@ -95,7 +95,7 @@ Cela survit proprement à des années de rotation de propriétaires — la répo
 
 ### Promotion depuis un constat de conformité TurboLens
 
-Quand vous cliquez sur **Créer un risque** sur un constat non conforme (voir [TurboLens](turbolens.md#promote-a-finding-to-the-risk-register)), le nouveau risque reçoit aussi une **tâche de mitigation à un coup** initialisée depuis le texte de remédiation du constat — l'analyse d'écart devient ainsi immédiatement un travail attribué et exploitable.
+Quand vous cliquez sur **Créer un risque** sur un constat non conforme (voir [TurboLens](compliance.md#promote-a-finding-to-the-risk-register)), le nouveau risque reçoit aussi une **tâche de mitigation à un coup** initialisée depuis le texte de remédiation du constat — l'analyse d'écart devient ainsi immédiatement un travail attribué et exploitable.
 
 ### Export {: #export }
 
@@ -132,7 +132,7 @@ Comme tous les autres filtres de la barre latérale, ils restreignent la page en
 
 ## Propagation Risque ↔ Constat
 
-Si un risque a été [promu depuis un constat TurboLens](turbolens.md#promote-a-finding-to-the-risk-register), les changements de statut se propagent **dans les deux sens** :
+Si un risque a été [promu depuis un constat TurboLens](compliance.md#promote-a-finding-to-the-risk-register), les changements de statut se propagent **dans les deux sens** :
 
 - Le constat porte un rétro-lien **Ouvrir le risque R-000123** dès la promotion (l'action est idempotente — cliquer à nouveau navigue vers le risque existant au lieu de créer un doublon).
 - Quand le risque atteint `mitigated` / `monitoring` / `closed` / `accepted` (ou est supprimé), le moteur de rétro-propagation transitionne automatiquement chaque constat de conformité lié à la valeur correspondante (`mitigated` / `verified` / `accepted` / `in_review`). La justification d'acceptation capturée sur le risque est répercutée dans la note de revue du constat afin que la piste d'audit reste cohérente.

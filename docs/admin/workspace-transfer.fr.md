@@ -70,7 +70,7 @@ Le premier import d’un dessin enregistré des **Relations entre objets métier
 ## Après l'import
 
 - Ressaisissez tous les identifiants SMTP, SSO et IA dans leurs onglets de paramètres respectifs.
-- Les utilisateurs synthétiques référencés par le bundle sont créés **désactivés** ; activez-les sous **Administration → Utilisateurs** selon vos besoins.
+- Les utilisateurs que la cible ne possède pas encore sont créés **désactivés**, car les mots de passe ne sont jamais transférés. L'aperçu et le résultat de l'import indiquent leur nombre ; activez-les sous **Administration → Utilisateurs** selon vos besoins.
 - **Les données appartenant aux utilisateurs suivent l'utilisateur, apparié par e-mail.** Les tâches, vues enregistrées, fiches favorites et autres données personnelles appartiennent au compte dont l'e-mail correspond à celui du bundle. Si vous vous connectez à la cible avec un e-mail différent de celui utilisé sur la source, vos éléments personnels sembleront manquants — ils sont rattachés au compte correspondant (éventuellement désactivé). Connectez-vous avec le même e-mail, ou activez le compte correspondant sous **Administration → Utilisateurs**.
 - Les vues enregistrées privées ne sont visibles que par leur propriétaire ; les vues partagées et publiques suivent leurs paramètres de visibilité.
 - **Les bundles exportés avant la fonctionnalité des postes de coûts (version 2.188.0)** contiennent le coût total des Applications et des Composants IT mais aucun poste de coûts ; ce total est donc supprimé lors du prochain recalcul du coût. Exportez à nouveau depuis la source mise à niveau avant d'importer.

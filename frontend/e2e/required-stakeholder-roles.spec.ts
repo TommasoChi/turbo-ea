@@ -67,7 +67,8 @@ async function openAdminRole(page: Page, typeLabel: string) {
   // Existing metamodel tiles have no button/link semantics; this is the sole text locator.
   await page.getByText(typeLabel, { exact: true }).click();
   await page.getByRole("tab", { name: t("admin:metamodel.stakeholderPanel.title"), exact: true }).click();
-  return page.getByRole("checkbox", { name: t("admin:metamodel.stakeholderPanel.required"), exact: true });
+  // A custom type now starts with the default Responsible and Observer roles; the role the test adds is listed last.
+  return page.getByRole("checkbox", { name: t("admin:metamodel.stakeholderPanel.required"), exact: true }).last();
 }
 
 test.beforeEach(() => requireDisposableStack());

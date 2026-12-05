@@ -112,6 +112,19 @@ beforeEach(() => {
 afterEach(() => restoreRo());
 
 describe("CostsSection", () => {
+  it("re-reads the costs when the page's live refresh key moves, and not on a plain re-render", async () => {
+    mockGet(response());
+    const costReads = () =>
+      vi.mocked(api.get).mock.calls.filter(([path]) => path === "/cards/c1/costs").length;
+    const view = render(<CostsSection cardId="c1" refreshKey={0} />);
+    await screen.findByText("FY26 - Current");
+    expect(costReads()).toBe(1);
+    view.rerender(<CostsSection cardId="c1" refreshKey={0} />);
+    expect(costReads()).toBe(1);
+    view.rerender(<CostsSection cardId="c1" refreshKey={1} />);
+    await waitFor(() => expect(costReads()).toBe(2));
+  });
+
   it("shows the current year, its TCO and one tile per line", async () => {
     mockGet(response());
     renderSection();

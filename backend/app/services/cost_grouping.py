@@ -18,6 +18,7 @@ from app.models.card_type import CardType
 from app.models.relation import Relation
 from app.models.relation_type import RelationType
 from app.services.card_read_scope import CardReadScope
+from app.services.lifecycle import live_relations_in_fiscal_year
 
 OTHER_GROUP = "__other__"
 
@@ -50,9 +51,13 @@ async def assign_groups(
     cards: list[Card],
     group_by: GroupBy | None,
     type_keys: list[str] | None = None,
+    *,
+    fiscal_year: int,
+    start_month: int,
 ) -> dict[uuid.UUID, str]:
     """``type_keys`` are the requested types: the grouping is validated against them, not
-    against the cards found, so it is refused the same way in a year with no cards."""
+    against the cards found, so it is refused the same way in a year with no cards.
+    A relation that does not count in ``fiscal_year`` is no link."""
     if group_by is None:
         return {c.id: OTHER_GROUP for c in cards}
     if group_by.kind == "provider":
@@ -60,7 +65,7 @@ async def assign_groups(
     keys = set(type_keys) if type_keys is not None else {c.type for c in cards}
     if group_by.kind == "field":
         return await _by_field(db, cards, group_by.key, keys)
-    return await _by_relation(db, read_scope, cards, group_by.key, keys)
+    return await _by_relation(db, read_scope, cards, group_by.key, keys, fiscal_year, start_month)
 
 
 async def _by_field(
@@ -93,6 +98,8 @@ async def _by_relation(
     cards: list[Card],
     key: str,
     type_keys: set[str],
+    fiscal_year: int,
+    start_month: int,
 ) -> dict[uuid.UUID, str]:
     rt = (
         await db.execute(select(RelationType).where(RelationType.key == key))
@@ -132,6 +139,7 @@ async def _by_relation(
         .scalars()
         .all()
     )
+    rels = live_relations_in_fiscal_year(rels, fiscal_year, start_month)
     # (card id, linked card id), first link by relation id wins
     links: dict[uuid.UUID, uuid.UUID] = {}
     for r in sorted(rels, key=lambda r: str(r.id)):

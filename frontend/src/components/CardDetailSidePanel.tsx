@@ -9,7 +9,13 @@ import Chip from "@mui/material/Chip";
 import LinearProgress from "@mui/material/LinearProgress";
 import Alert from "@mui/material/Alert";
 import Tooltip from "@mui/material/Tooltip";
-import { createTheme, ThemeProvider, useTheme } from "@mui/material/styles";
+import {
+  createTheme,
+  ThemeProvider,
+  useTheme,
+  type SxProps,
+  type Theme,
+} from "@mui/material/styles";
 import { useTranslation } from "react-i18next";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import CardLogoAvatar from "@/components/CardLogoAvatar";
@@ -25,9 +31,15 @@ import { useCardSubtypeLabel } from "@/hooks/useCardSubtypeLabel";
 import { useAiStatus, aiSuggestEnabledFor } from "@/hooks/useAiStatus";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import { api } from "@/api/client";
+import { applyAiSuggestion } from "@/features/cards/applyAiSuggestion";
+import { hiddenFieldKeys } from "@/features/cards/sectionConfig";
 import { DataQualityPill } from "@/features/cards/sections";
 import { GainFlight } from "@/features/cards/gamification/GainFlight";
-import { useSaveOrigin, useScoreGain } from "@/features/cards/gamification/useScoreGain";
+import {
+  isLiveCardUpdate,
+  useSaveOrigin,
+  useScoreGain,
+} from "@/features/cards/gamification/useScoreGain";
 import { useGamificationEnabled } from "@/hooks/useGamificationEnabled";
 import CardDetailContent from "@/features/cards/CardDetailContent";
 import { CLOSED_CARD_PERMISSIONS, DEFAULT_CARD_PERMISSIONS } from "@/features/cards/defaultPermissions";
@@ -38,7 +50,14 @@ import type {
   CardEffectivePermissions,
   CardPanelFocus,
   AiSuggestResponse,
+  LiveCardUpdates,
 } from "@/types";
+
+// Stryker disable all: static layout styles, jsdom has no layout
+const SX = {
+  skippedAlert: { mb: 2 },
+} satisfies Record<string, SxProps<Theme>>;
+// Stryker restore all
 
 interface Props {
   cardId: string | null;
@@ -105,12 +124,16 @@ export default function CardDetailSidePanel({
   const navigate = useNavigate();
   const { t } = useTranslation("common");
   const { t: reportT } = useTranslation("reports");
+  const { i18n } = useTranslation();
   const user = useOptionalAuthUser();
   const identity = `${user?.id ?? ""}:${user?.role ?? ""}:${user?.impersonated_role ?? ""}`;
   const organizationAdmin = (user?.impersonated_role ?? user?.role) === "admin";
   const { getType, relationTypes } = useMetamodel();
   const typeLabel = useTypeLabel();
   const resolveSubtypeLabel = useCardSubtypeLabel();
+
+  // The content's live-update handle, for this panel's own write (AI apply).
+  const liveRef = useRef<LiveCardUpdates | null>(null);
 
   // Unsaved edits (#1397). The sections report "any section dirty" through
   // CardDetailContent, exactly as on the full card page (#843), and report
@@ -168,7 +191,14 @@ export default function CardDetailSidePanel({
   // separate score bar is needed.
   const gamification = useGamificationEnabled();
   const [saveOrigin, reportSaveOrigin] = useSaveOrigin();
-  const scoreGain = useScoreGain(card?.id, card?.data_quality, gamification, saveOrigin);
+  // A live re-read (somebody else changed the card) moves the baseline silently.
+  const scoreGain = useScoreGain(
+    card?.id,
+    card?.data_quality,
+    gamification,
+    saveOrigin,
+    isLiveCardUpdate(card),
+  );
   const [pillEl, setPillEl] = useState<HTMLElement | null>(null);
   const [impactNonce, setImpactNonce] = useState<number | null>(null);
 
@@ -176,6 +206,9 @@ export default function CardDetailSidePanel({
   const [aiResponse, setAiResponse] = useState<AiSuggestResponse | null>(null);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState("");
+  // The description of an applied suggestion was saved but the card type
+  // refused the other suggested values: the server's reason, shown once.
+  const [aiSkippedReason, setAiSkippedReason] = useState("");
 
   useEffect(() => {
     const target = open && cardId ? cardId : null;
@@ -225,6 +258,7 @@ export default function CardDetailSidePanel({
     setLoadedPermissions(null);
     setAiResponse(null);
     setAiError("");
+    setAiSkippedReason("");
     setAiLoading(false);
   }, [shownId, boScoped]);
 
@@ -315,35 +349,41 @@ export default function CardDetailSidePanel({
     card && hasTypePermission(user, "inventory.view", card.type)
   );
 
+  // As with the card fetch above, a switch can land before an AI request
+  // settles: its answer belongs to the card it was made for, not the one shown.
   const handleAiSuggest = async () => {
     if (!card) return;
+    const cardId = card.id;
     setAiError("");
     setAiResponse(null);
+    setAiSkippedReason("");
     setAiLoading(true);
     try {
       const res = await api.post<AiSuggestResponse>("/ai/suggest", {
         type_key: card.type,
         subtype: card.subtype || undefined,
         name: card.name,
+        locale: i18n.language,
       });
-      setAiResponse(res);
+      if (shownIdRef.current === cardId) setAiResponse(res);
     } catch (e: unknown) {
-      setAiError(e instanceof Error ? e.message : String(e));
+      if (shownIdRef.current === cardId) setAiError(e instanceof Error ? e.message : String(e));
     } finally {
-      setAiLoading(false);
+      if (shownIdRef.current === cardId) setAiLoading(false);
     }
   };
 
+  // A rejection propagates to the panel, which shows it and stays open.
   const handleAiApply = async (payload: AiApplyPayload) => {
     if (!card) return;
-    const patch: Record<string, unknown> = {};
-    if (payload.description) patch.description = payload.description;
-    if (payload.fields) {
-      patch.attributes = { ...(card.attributes ?? {}), ...payload.fields };
-    }
-    const updated = await api.patch<Card>(`/cards/${card.id}`, patch);
-    setCard(updated);
+    // Through the content's live-update handle, so a live re-read in flight
+    // cannot land after this save with the card as it was before.
+    const apply = () => applyAiSuggestion(card, payload);
+    const result = await (liveRef.current ? liveRef.current.ownWrite(apply) : apply());
+    if (shownIdRef.current !== card.id) return;
+    setCard(result.card);
     setAiResponse(null);
+    setAiSkippedReason(result.skippedFields ? result.reason : "");
   };
 
   const content = (
@@ -473,11 +513,13 @@ export default function CardDetailSidePanel({
             inheritedRoles={loadedPermissions && loadedPermissions.id === shownId && loadedPermissions.identity === identity ? loadedPermissions.inheritedRoles : undefined}
             onCardUpdate={(updated) => {
               if (updated.id === shownIdRef.current) {
-                if (boScoped) setSaveVersion((version) => version + 1);
+                // A live re-read is already the scoped detail, and marked: store it as is.
+                if (boScoped && !isLiveCardUpdate(updated)) setSaveVersion((version) => version + 1);
                 else setCard(updated);
               }
               onSaved?.();
             }}
+            liveUpdatesRef={liveRef}
             onDirtyChange={setDirty}
             boScoped={boScoped}
             onSaveOrigin={reportSaveOrigin}
@@ -495,20 +537,29 @@ export default function CardDetailSidePanel({
                 {card.attributes?.isPersonalData === true && <Chip size="small" label={reportT("boRelationship.personalData")} />}
                 {card.attributes?.isPaymentData === true && <Chip size="small" label={reportT("boRelationship.paymentData")} />}
               </Box>
-            ) : (aiLoading || aiError || aiResponse) && (
-                <AiSuggestPanel
-                  response={aiResponse}
-                  loading={aiLoading}
-                  error={aiError}
-                  onApply={handleAiApply}
-                  onDismiss={() => {
-                    setAiResponse(null);
-                    setAiError("");
-                  }}
-                  fieldsSchema={typeConfig?.fields_schema}
-                />
-              )
-            }
+            ) : (
+              <>
+                {aiSkippedReason && (
+                  <Alert severity="warning" sx={SX.skippedAlert} onClose={() => setAiSkippedReason("")}>
+                    {t("ai.fieldsSkipped", { reason: aiSkippedReason })}
+                  </Alert>
+                )}
+                {(aiLoading || aiError || aiResponse) && (
+                  <AiSuggestPanel
+                    response={aiResponse}
+                    loading={aiLoading}
+                    error={aiError}
+                    onApply={handleAiApply}
+                    onDismiss={() => {
+                      setAiResponse(null);
+                      setAiError("");
+                    }}
+                    fieldsSchema={typeConfig?.fields_schema}
+                    hiddenFields={hiddenFieldKeys(typeConfig?.subtypes, card.subtype, {}, [])}
+                  />
+                )}
+              </>
+            )}
           />
         )}
       </Box>

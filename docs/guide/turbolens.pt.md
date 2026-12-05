@@ -92,7 +92,7 @@ O Architecture AI é um assistente guiado em 5 etapas que gera recomendações d
 <iframe width="560" height="315" src="https://www.youtube.com/embed/FDneDl0ULsA" title="Visão geral do Architecture AI" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 </div>
 
-Um indicador de progresso no topo acompanha o seu avanço pelas cinco etapas: Requisitos, Adequação ao Negócio, Adequação Técnica, Solução e Arquitetura Alvo. Pode clicar em qualquer etapa anteriormente alcançada para navegar para trás e rever fases anteriores — todos os dados subsequentes são preservados e só são eliminados quando volta a submeter ativamente uma fase. O seu progresso é guardado automaticamente na sessão do navegador, pelo que pode navegar para outra página e regressar sem perder o trabalho. Também pode guardar avaliações na base de dados e retomá-las mais tarde (consulte [Guardar e retomar](#guardar--retomar) abaixo). Clique em **Nova Avaliação** para iniciar uma nova análise a qualquer momento.
+Um indicador de progresso no topo acompanha o seu avanço pelas cinco etapas: Requisitos, Adequação ao Negócio, Adequação Técnica, Solução e Arquitetura Alvo. Pode clicar em qualquer etapa anteriormente alcançada para navegar para trás e rever fases anteriores — todos os dados subsequentes são preservados e só são eliminados quando volta a submeter ativamente uma fase. O seu progresso é guardado automaticamente na sessão do navegador, pelo que pode navegar para outra página e regressar sem perder o trabalho. Também pode guardar avaliações na base de dados e retomá-las mais tarde (consulte [Guardar e retomar](#guardar-retomar) abaixo). Clique em **Nova Avaliação** para iniciar uma nova análise a qualquer momento.
 
 ### Etapa 1: Requisitos
 
@@ -237,3 +237,9 @@ Todas as execuções de análise são registadas em **TurboLens > Histórico**, 
 
 ## Permissões
 
+| Permissão | Descrição |
+|------------|-------------|
+| `turbolens.view` | Ver os resultados das análises (concedida a admin, bpm_admin, member) |
+| `turbolens.manage` | Iniciar análises (concedida a admin) |
+| `compliance.view` | Ver as constatações de conformidade (concedida a admin, bpm_admin, member, viewer) |
+| `compliance.manage` | Iniciar verificações de conformidade e atualizar o estado das constatações (concedida a admin) |

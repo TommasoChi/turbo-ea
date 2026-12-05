@@ -120,7 +120,7 @@ vi.mock("@/features/reports/CardFilterSection", () => ({
     disabledReason,
     tagGroups,
     subtypeOptions,
-    fields,
+    catalog,
   }: {
     label: string;
     onToggle: () => void;
@@ -129,13 +129,13 @@ vi.mock("@/features/reports/CardFilterSection", () => ({
     disabledReason?: string;
     tagGroups: unknown[];
     subtypeOptions: unknown[];
-    fields: unknown[];
+    catalog: { fields: unknown[] }[];
   }) => (
     <div
       data-testid="filters"
       data-tag-groups={tagGroups.length}
       data-subtype-options={subtypeOptions.length}
-      data-fields={fields.length}
+      data-fields={catalog.flatMap((s) => s.fields).length}
       data-collapsed={String(collapsed)}
       data-reason={disabledReason}
     >
@@ -1262,7 +1262,7 @@ describe("BuildCostReport", () => {
       await user.click(screen.getByTestId("scope"));
 
       await waitFor(() => expect(list()).toHaveAttribute("data-initiatives", "i1"));
-      expect(list()).toHaveAttribute("data-selection", "");
+      await waitFor(() => expect(list()).toHaveAttribute("data-selection", ""));
     });
 
     it("the chip's clear handler drops the selection", async () => {

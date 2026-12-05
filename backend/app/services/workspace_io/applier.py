@@ -84,6 +84,7 @@ from app.services.card_resolver import CardResolver
 from app.services.card_write_service import lock_bo_relation_writes
 from app.services.email_backends.runtime import apply_email_settings_to_runtime
 from app.services.licensing_migration import LICENSING_TYPES, MODEL_KEY, without_model_field
+from app.services.lifecycle import normalize_relation_lifecycle
 from app.services.organization_cones import ORGANIZATION_CONES_SETTING
 from app.services.principle_service import ensure_principle_references
 from app.services.relation_orientation import oriented
@@ -95,7 +96,7 @@ from app.services.workspace_io import exporter as exp
 from app.services.workspace_io import license_compat, schema
 from app.services.workspace_io import remap as rm
 from app.services.workspace_io.bundle import WorkspaceBundle, from_cell
-from app.services.workspace_io.entities import apply_entity_section
+from app.services.workspace_io.entities import _nullable, apply_entity_section
 from app.services.workspace_io.secrets import (
     EMAIL_SECRET_PATHS,
     GENERAL_SECRET_PATHS,
@@ -133,6 +134,12 @@ class SectionResult:
     # How many of ``errors`` are reference notes (a diagram card the name
     # fallback could not place). Capped so they cannot crowd out a row failure.
     reference_notes: int = field(default=0, repr=False)
+    # Things the admin should act on that are neither a skip nor an error,
+    # keyed like ``skip_reasons`` (e.g. {"users_deactivated": 3}, #1435).
+    notes: dict[str, int] = field(default_factory=dict)
+
+    def note(self, key: str, n: int = 1) -> None:
+        self.notes[key] = self.notes.get(key, 0) + n
 
     def skip(self, reason: str = "already_present") -> None:
         self.skipped += 1
@@ -164,6 +171,7 @@ class SectionResult:
             "errors_total": len(self.errors),
             "skip_reasons": dict(self.skip_reasons),
             "references": dict(self.references),
+            "notes": dict(self.notes),
         }
 
 
@@ -918,6 +926,9 @@ async def _run(
         # are given their links and dates afterwards.
         adr_ids_before = await _legacy_adr_baseline(db, bundle) if _wanted(SHEET_ADRS) else None
         scoring_cards_locked = False
+        # Rows matched by natural key (and refused rows), by sheet, for the
+        # sections below them.
+        matched: dict[str, dict] = {}
         for ent in wanted_entity_sections:
             sr = SectionResult(sheet=ent.sheet)
             result.sections.append(sr)
@@ -945,6 +956,7 @@ async def _run(
                         else email_to_id
                     ),
                     remap_ctx,
+                    matched,
                     actor=user,
                     stakeholder_scoring_card_ids=scoring_card_ids if collect_stakeholders else None,
                 )
@@ -1684,6 +1696,10 @@ async def _apply_relation_types(
     # what the API (metamodel.py) and the platform-migration importer accept.
     for row in bundle.rows(schema.SHEET_RELATION_TYPES):
         data = _coerce(row, exp.RELATION_TYPE_COLUMNS, exp.RELATION_TYPE_JSON)
+        # An empty ``lifecycle_enabled`` cell (a hand-built sheet) says nothing
+        # about the switch: it must not write NULL into a NOT NULL column.
+        if data.get("lifecycle_enabled") is None:
+            data.pop("lifecycle_enabled", None)
         key = data.get("key")
         if not key:
             sr.failed += 1
@@ -1749,6 +1765,12 @@ def _make_config_applier(sec: schema.ConfigSection, user: User | None = None):
         )
         for row in bundle.rows(sec.sheet):
             data = _coerce(row, sec.columns, sec.json_columns)
+            # An empty cell cannot clear a NOT NULL column (a calculation's
+            # ``blanks_as_zero`` / ``recalculate_daily`` switches in a
+            # hand-written content pack): it says nothing, like a column the
+            # sheet does not carry, so the row keeps its value — or takes the
+            # column's default when it is created.
+            data = {k: v for k, v in data.items() if v is not None or _nullable(sec.model, k)}
             if sec.model is StakeholderRoleDefinition:
                 from pydantic import TypeAdapter
 
@@ -1775,7 +1797,7 @@ def _make_config_applier(sec: schema.ConfigSection, user: User | None = None):
             if sec.model is Calculation:
                 from pydantic import TypeAdapter
 
-                for flag in ("blanks_as_zero", "only_when_empty"):
+                for flag in ("blanks_as_zero", "only_when_empty", "recalculate_daily"):
                     if flag not in data:
                         continue
                     try:
@@ -2167,6 +2189,9 @@ async def _apply_users(
         existing[email.lower()] = user.id
         ids.record(rm.USERS, row.get(schema.SOURCE_ID_COLUMN), user.id)
         sr.created += 1
+        # No password travels, so a created user cannot sign in until an admin
+        # activates them: the preview and the result say how many (#1435).
+        sr.note("users_deactivated")
     await db.flush()
 
 
@@ -2744,6 +2769,29 @@ async def _apply_card_tags(
     await db.flush()
 
 
+def _bundle_relation_lifecycle(data: dict[str, Any], sr: SectionResult) -> dict[str, str]:
+    """The lifecycle a bundle's relation row carries, validated as every other
+    relation write is (``normalize_relation_lifecycle``: an object of the five
+    phases, each a zero-padded ``YYYY-MM-DD``, which is what keeps the Python
+    and SQL "in effect" twins agreeing).
+
+    A bundle written before relations carried dates has no lifecycle column:
+    always in effect, as the row was there. A value the validator refuses — a
+    hand-edited bundle or a content pack that got it wrong — is dropped and
+    named in the section's errors, without failing the relation: the dates are
+    an addition to the link, not the link (the platform migration's
+    ``_staged_relation_lifecycle`` makes the same call).
+    """
+    try:
+        return normalize_relation_lifecycle(data.get("lifecycle") or None)
+    except ValueError as exc:
+        sr.errors.append(
+            f"relation {data.get('type')!r} ({data.get('source_ref')!r} -> "
+            f"{data.get('target_ref')!r}): lifecycle dropped — {exc}"
+        )
+        return {}
+
+
 async def _apply_relations(
     db,
     bundle: WorkspaceBundle,
@@ -2818,6 +2866,7 @@ async def _apply_relations(
             target_id=target_id,
             description=data.get("description"),
             attributes=attributes,
+            lifecycle=_bundle_relation_lifecycle(data, sr),
         )
         if rtype == APPLICATION_RELATION and attributes.get(OWNERSHIP_KEY) == MASTER:
             # Keep the target's existing Master and import the incoming CRUD.

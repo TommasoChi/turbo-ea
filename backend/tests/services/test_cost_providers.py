@@ -217,3 +217,25 @@ async def test_a_link_on_an_unreadable_ancestor_is_not_a_candidate(db, env):
     assert [n for _, n in await cp.candidate_providers(db, EVERYTHING, leaf.id, "Application")] == [
         "OnHidden"
     ]
+
+
+async def test_candidates_skip_a_provider_link_that_is_not_in_effect_today(db, env):
+    lifecycles = {
+        "Live": {"active": "2000-01-01"},
+        "Undated": {},
+        "Ended": {"endOfLife": "2000-01-01"},
+        "Planned": {"active": "2999-01-01"},
+    }
+    ids = {}
+    for name, lifecycle in lifecycles.items():
+        card = await provider(db, name)
+        ids[name] = card.id
+        await create_relation(
+            db,
+            type_key="relProviderToApp",
+            source_id=card.id,
+            target_id=env["app"].id,
+            lifecycle=lifecycle,
+        )
+    got = await cp.candidate_providers(db, EVERYTHING, env["app"].id, "Application")
+    assert {i for i, _ in got} == {ids["Live"], ids["Undated"]}

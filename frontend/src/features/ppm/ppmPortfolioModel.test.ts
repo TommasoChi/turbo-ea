@@ -16,6 +16,7 @@ import {
   barModel,
   buildPortfolioExport,
   buildPrintParams,
+  collapsedRowsIn,
   costBarModel,
   derivedCostTipKey,
   depthLabel,
@@ -30,6 +31,7 @@ import {
   hasAnyCost,
   hasHierarchy,
   healthLabelKey,
+  itemGroups,
   matchesBoard,
   maxTreeDepth,
   money,
@@ -41,6 +43,7 @@ import {
   portfolioWindowIncludingDates,
   projectManager,
   ragColor,
+  rowCollapseId,
   rowFigures,
   scheduleColor,
   shownDashboard,
@@ -1902,6 +1905,89 @@ describe("actual timeline ranges", () => {
   });
 });
 
+describe("dateRangeBar edges", () => {
+  const radius = (a: string | null, b: string | null) => dateRangeBar(a, b, eightDays)?.borderRadius;
+
+  it("positions a lone start or a lone end as a zero-width marker", () => {
+    expect(dateRangeBar("2026-01-03", null, eightDays)).toEqual({ left: 25, width: 0, borderRadius: "8px 8px 8px 8px" });
+    expect(dateRangeBar(null, "2026-01-05", eightDays)).toEqual({ left: 50, width: 0, borderRadius: "8px 8px 8px 8px" });
+  });
+
+  it("spans a full range and keeps a minimum width", () => {
+    expect(dateRangeBar("2026-01-03", "2026-01-05", eightDays)).toEqual({
+      left: 25,
+      width: 25,
+      borderRadius: "8px 8px 8px 8px",
+    });
+    expect(dateRangeBar("2026-01-03", "2026-01-03", eightDays)?.width).toBe(0.5);
+  });
+
+  it("squares the side that runs past the window", () => {
+    expect(radius("2025-12-20", "2026-01-05")).toBe("0px 8px 8px 0px");
+    expect(radius("2026-01-05", "2026-02-01")).toBe("8px 0px 0px 8px");
+    expect(radius("2025-12-01", "2026-03-01")).toBe("0px 0px 0px 0px");
+  });
+
+  it("keeps rounded ends for dates exactly on the window bounds", () => {
+    expect(radius("2026-01-01", "2026-01-09")).toBe("8px 8px 8px 8px");
+  });
+
+  it("still draws a range that only touches the window", () => {
+    expect(dateRangeBar("2025-12-01", "2026-01-01", eightDays)).toMatchObject({ left: 0, width: 0.5 });
+    expect(dateRangeBar("2026-01-09", "2026-01-20", eightDays)).toMatchObject({ left: 100 });
+  });
+
+  it("returns null for no dates, a reversed range, or a lone date outside the window", () => {
+    expect(dateRangeBar(null, null, eightDays)).toBeNull();
+    expect(dateRangeBar("2026-01-05", "2026-01-03", eightDays)).toBeNull();
+    expect(dateRangeBar("2025-12-01", null, eightDays)).toBeNull();
+    expect(dateRangeBar(null, "2026-02-01", eightDays)).toBeNull();
+  });
+});
+
+describe("portfolioWindowIncludingDates edges", () => {
+  const ymd = (d: Date) => [d.getFullYear(), d.getMonth(), d.getDate()];
+  const now = new Date(2026, 7, 15);
+
+  it("keeps the base window for no dates, blanks, unparseable dates and dates on its bounds", () => {
+    const base = portfolioWindow(now);
+    const range = portfolioWindowIncludingDates(now, [null, undefined, "not a date", "2026-02-01", "2027-09-30"]);
+    expect(ymd(range.start)).toEqual(ymd(base.start));
+    expect(ymd(range.end)).toEqual(ymd(base.end));
+    expect(range.ms).toBe(range.end.getTime() - range.start.getTime());
+  });
+
+  it("extends only the side a date falls beyond, to its quarter", () => {
+    const early = portfolioWindowIncludingDates(now, ["2026-01-31"]);
+    expect(ymd(early.start)).toEqual([2026, 0, 1]);
+    expect(ymd(early.end)).toEqual(ymd(portfolioWindow(now).end));
+    const late = portfolioWindowIncludingDates(now, ["2027-10-01"]);
+    expect(ymd(late.end)).toEqual([2027, 11, 31]);
+    expect(ymd(late.start)).toEqual(ymd(portfolioWindow(now).start));
+  });
+});
+
+describe("parentsWithin longer chains", () => {
+  it("nulls a three-member cycle and walks a chain to its root", () => {
+    const items = [
+      item({ id: "a", parent_id: "c" }),
+      item({ id: "b", parent_id: "a" }),
+      item({ id: "c", parent_id: "b" }),
+      item({ id: "x", parent_id: "y" }),
+      item({ id: "y", parent_id: "z" }),
+      item({ id: "z" }),
+    ];
+    expect([...parentsWithin(items).entries()]).toEqual([
+      ["a", null],
+      ["b", null],
+      ["c", null],
+      ["x", "y"],
+      ["y", "z"],
+      ["z", null],
+    ]);
+  });
+});
+
 describe("rows whose cost keys are withheld (absent from the response)", () => {
   const withheld = () => {
     const row = item({ id: "w" });
@@ -1939,5 +2025,121 @@ describe("scheduleColor", () => {
   it("is the plain bar colour otherwise", () => {
     expect(scheduleColor(withHealth("onTrack"))).toBe(COST_BAR_COLOR);
     expect(scheduleColor(withHealth())).toBe(COST_BAR_COLOR);
+  });
+});
+
+describe("an initiative in several groups (#1452)", () => {
+  const ref = (id: string, name: string) => ({ id, name });
+
+  describe("itemGroups", () => {
+    it("reads every group the row carries, in its order", () => {
+      const groups = [ref("g-z", "Zeta"), ref("g-a", "Alpha")];
+      expect(
+        itemGroups(item({ groups, group_id: "g-z", group_name: "Zeta" })),
+      ).toEqual(groups);
+    });
+
+    it("falls back to the single group of a payload without groups", () => {
+      expect(itemGroups(item({ group_id: "g", group_name: "G" }))).toEqual([
+        ref("g", "G"),
+      ]);
+      expect(
+        itemGroups(item({ groups: [], group_id: "g", group_name: "G" })),
+      ).toEqual([ref("g", "G")]);
+    });
+
+    it("has no group without both an id and a name", () => {
+      expect(itemGroups(item())).toEqual([]);
+      expect(itemGroups(item({ group_id: "g", group_name: null }))).toEqual([]);
+      expect(itemGroups(item({ group_id: null, group_name: "G" }))).toEqual([]);
+    });
+  });
+
+  describe("groupItems", () => {
+    it("lists the initiative under each of its groups, never under no group", () => {
+      const shared = item({
+        id: "s",
+        groups: [ref("erp", "ERP"), ref("crm", "CRM")],
+        group_id: "erp",
+        group_name: "ERP",
+      });
+      const single = item({
+        id: "1",
+        groups: [ref("erp", "ERP")],
+        group_id: "erp",
+        group_name: "ERP",
+      });
+      const loose = item({ id: "u", groups: [] });
+      const groups = groupItems([shared, single, loose], "No group");
+      expect(
+        groups.map(([id, g]) => [id, g.name, g.items.map((i) => i.id)]),
+      ).toEqual([
+        ["crm", "CRM", ["s"]],
+        ["erp", "ERP", ["s", "1"]],
+        ["__ungrouped", "No group", ["u"]],
+      ]);
+    });
+  });
+
+  describe("buildPortfolioExport", () => {
+    it("writes the initiative once under each of its groups, as the board shows it", () => {
+      const shared = item({
+        id: "s",
+        name: "Shared",
+        groups: [ref("crm", "CRM"), ref("erp", "ERP")],
+      });
+      const data = buildPortfolioExport(
+        {
+          groups: groupItems([shared], "No group"),
+          groupTypeLabel: "Application",
+          printParams: [],
+          chartNode: null,
+          layout: { kind: "flat" },
+          allItems: [shared],
+        },
+        t,
+        subtypeLabel,
+      );
+      expect(data.sheets[0].rows.map((r) => [r.group, r.name])).toEqual([
+        ["CRM", "Shared"],
+        ["ERP", "Shared"],
+      ]);
+    });
+  });
+
+  describe("per-group collapse", () => {
+    it("names a row's subtree apart from its group and from every sub-group", () => {
+      expect(rowCollapseId("g", "i")).toBe("g>i");
+      expect(rowCollapseId("g", "i")).not.toBe(subGroupId("g", "i"));
+      expect(rowCollapseId("g", "i")).not.toBe(rowCollapseId("h", "i"));
+    });
+
+    it("reads back only the rows folded inside the one group", () => {
+      const collapsed = new Set([
+        "g",
+        rowCollapseId("g", "a"),
+        rowCollapseId("h", "b"),
+        rowCollapseId("g", "c"),
+        subGroupId("g", "a"),
+      ]);
+      expect([...collapsedRowsIn(collapsed, "g")].sort()).toEqual(["a", "c"]);
+      expect([...collapsedRowsIn(collapsed, "h")]).toEqual(["b"]);
+      expect([...collapsedRowsIn(collapsed, "x")]).toEqual([]);
+    });
+
+    it("folds a parent in one group while the same parent stays open in another", () => {
+      const members = [
+        item({ id: "p", name: "Parent" }),
+        item({ id: "c", name: "Child", parent_id: "p" }),
+      ];
+      const collapsed = new Set([rowCollapseId("g", "p")]);
+      const rowsIn = (groupId: string) =>
+        treeRows(members, {
+          collapsed: collapsedRowsIn(collapsed, groupId),
+          maxDepth: ALL_LEVELS,
+        }).map((r) => r.item.id);
+      expect(rowsIn("g")).toEqual(["p"]);
+      expect(rowsIn("h")).toEqual(["p", "c"]);
+    });
   });
 });

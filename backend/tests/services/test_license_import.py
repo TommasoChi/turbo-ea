@@ -249,7 +249,7 @@ async def test_the_same_type_key_under_two_metrics_writes_the_right_cell(db, env
         env["user"],
         [row(2, metric="installations", typ="dev", licensed=7, actual=None)],
     )
-    assert await apply_import(db, env["user"].id, plan) == 1
+    assert await apply_import(db, env["user"].id, plan, []) == 1
     stored = (await db.execute(select(CardLicense))).scalar_one()
     assert stored.items == {"installations": {"dev": {"licensed": 7, "actual": None}}}
 
@@ -278,7 +278,7 @@ async def test_an_archived_metric_cannot_create_a_cell_but_updates_an_existing_o
         (2, "archived_license_metric", "legacy", "legacy")
     ]
     assert list(plan.cells) == [(env["erp"].id, CUR - 2)]
-    assert await apply_import(db, env["user"].id, plan) == 1
+    assert await apply_import(db, env["user"].id, plan, []) == 1
 
 
 async def test_both_values_empty_is_nothing_to_write_even_for_an_archived_metric(db, env):
@@ -409,7 +409,7 @@ async def test_an_archived_type_with_an_existing_cell_is_accepted(db, env):
     await db.flush()
     plan = await plan_import(db, env["user"], [row(2, typ="old", year=CUR - 1, actual=2)])
     assert plan.skipped == [] and plan.matched == 1
-    assert await apply_import(db, env["user"].id, plan) == 1
+    assert await apply_import(db, env["user"].id, plan, []) == 1
     stored = (await db.execute(select(CardLicense))).scalar_one()
     await db.refresh(stored)
     assert stored.items == {"users": {"old": {"licensed": 10, "actual": 2}}}
@@ -425,7 +425,7 @@ async def test_empty_cell_leaves_stored_value(db, env):
     )
     await db.flush()
     plan = await plan_import(db, env["user"], [row(2, licensed=10, actual=None)])
-    await apply_import(db, env["user"].id, plan)
+    await apply_import(db, env["user"].id, plan, [])
     stored = (await db.execute(select(CardLicense))).scalar_one()
     await db.refresh(stored)
     assert stored.items == {"users": {"admin": {"licensed": 10, "actual": 5}}}
@@ -460,7 +460,7 @@ async def test_accepted_rows_are_accepted_by_merge_cell(db, env):
         db, env["user"], [row(2), row(3, typ="dev", year=FORECAST, actual=None)]
     )
     assert plan.skipped == []
-    assert await apply_import(db, env["user"].id, plan) == 2
+    assert await apply_import(db, env["user"].id, plan, []) == 2
 
 
 async def test_apply_one_event_per_card_year(db, env):
@@ -469,7 +469,7 @@ async def test_apply_one_event_per_card_year(db, env):
         env["user"],
         [row(2), row(3, typ="dev"), row(4, year=CUR - 1), row(5, typ="dev", year=CUR - 1)],
     )
-    assert await apply_import(db, env["user"].id, plan) == 4
+    assert await apply_import(db, env["user"].id, plan, []) == 4
     events = [
         e
         for e in (await db.execute(select(Event))).scalars()
@@ -538,7 +538,7 @@ async def test_apply_failure_midway_leaves_nothing_after_rollback(db, env):
     )  # the catalogue changes after the plan
     await db.flush()
     with pytest.raises(LicenseError):
-        await apply_import(db, env["user"].id, plan)
+        await apply_import(db, env["user"].id, plan, [])
     await db.rollback()
     assert (await db.execute(select(CardLicense))).scalars().all() == []
     events = (await db.execute(select(Event))).scalars().all()

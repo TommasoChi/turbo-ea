@@ -27,7 +27,7 @@ from app.services.calculation_engine import (
     validate_formula,
 )
 from app.services.calculation_fill import fill_cards_of_type
-from app.services.calculation_lint import lint_formula
+from app.services.calculation_lint import lint_formula, schedule_warnings
 from app.services.card_costs import COST_ITEM_TYPES, DERIVED_KEY
 from app.services.card_read_scope import CardReadScope, require_card_readable
 from app.services.permission_service import PermissionService
@@ -85,6 +85,7 @@ class CalculationCreate(BaseModel):
     execution_order: int = Field(0, ge=_INT32_MIN, le=_INT32_MAX)
     blanks_as_zero: bool = False
     only_when_empty: StrictBool = False
+    recalculate_daily: StrictBool = False
 
 
 class CalculationUpdate(BaseModel):
@@ -94,15 +95,25 @@ class CalculationUpdate(BaseModel):
     target_field_key: str | None = Field(None, max_length=200)
     formula: str | None = Field(None, max_length=MAX_FORMULA_LENGTH)
     execution_order: int | None = Field(None, ge=_INT32_MIN, le=_INT32_MAX)
-    blanks_as_zero: bool | None = None
+    blanks_as_zero: StrictBool | None = None
     only_when_empty: StrictBool | None = None
+    recalculate_daily: StrictBool | None = None
 
-    @field_validator("blanks_as_zero", "only_when_empty")
+    @field_validator(
+        "name",
+        "target_type_key",
+        "target_field_key",
+        "formula",
+        "execution_order",
+        "blanks_as_zero",
+        "only_when_empty",
+        "recalculate_daily",
+    )
     @classmethod
-    def _flag_not_null(cls, value: bool | None) -> bool | None:
-        # Omitting a flag leaves it unchanged; an explicit null would hit a NOT NULL column.
+    def _not_null(cls, value: object) -> object:
+        # Omitting a field leaves it unchanged; an explicit null would hit a NOT NULL column.
         if value is None:
-            raise ValueError("must be true or false")
+            raise ValueError("must not be null")
         return value
 
 
@@ -117,9 +128,13 @@ class CalculationResponse(BaseModel):
     execution_order: int
     blanks_as_zero: bool = False
     only_when_empty: bool = False
+    # Re-run once a day on every active card of the target type, for a formula
+    # that reads the date. Off by default.
+    recalculate_daily: bool = False
     # Advisory only: things the formula will do that are probably not what the
     # author meant, and that produce no error at runtime. Computed from the
-    # formula text alone (no DB), so it is cheap enough for the list endpoint.
+    # formula text and the calculation's own settings (no DB), so it is cheap
+    # enough for the list endpoint.
     warnings: list[str] = Field(default_factory=list)
     last_error: str | None = None
     last_run_at: str | None = None
@@ -170,6 +185,9 @@ class RecalcReport(BaseModel):
 class ValidateRequest(BaseModel):
     formula: str = Field(..., max_length=MAX_FORMULA_LENGTH)
     target_type_key: str
+    # The nightly switch as the editor has it, so the warnings returned are
+    # the ones saving would show.
+    recalculate_daily: bool = False
 
 
 class TestRequest(BaseModel):
@@ -191,7 +209,11 @@ def _to_response(calc: Calculation) -> CalculationResponse:
         execution_order=calc.execution_order,
         blanks_as_zero=bool(calc.blanks_as_zero),
         only_when_empty=bool(calc.only_when_empty),
-        warnings=list(lint_formula(calc.formula)),
+        recalculate_daily=bool(calc.recalculate_daily),
+        warnings=[
+            *lint_formula(calc.formula),
+            *schedule_warnings(calc.formula, bool(calc.recalculate_daily)),
+        ],
         last_error=calc.last_error,
         last_run_at=calc.last_run_at.isoformat() if calc.last_run_at else None,
         created_by=str(calc.created_by) if calc.created_by else None,
@@ -297,6 +319,7 @@ async def create_calculation(
         execution_order=body.execution_order,
         blanks_as_zero=body.blanks_as_zero,
         only_when_empty=body.only_when_empty,
+        recalculate_daily=body.recalculate_daily,
         is_active=False,
         created_by=user.id,
     )
@@ -532,7 +555,9 @@ async def validate_formula_endpoint(
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    return await validate_formula(body.formula, body.target_type_key, db)
+    return await validate_formula(
+        body.formula, body.target_type_key, db, recalculate_daily=body.recalculate_daily
+    )
 
 
 @router.post("/recalculate/{type_key}", response_model=RecalcReport)

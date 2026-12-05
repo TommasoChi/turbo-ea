@@ -601,6 +601,79 @@ async def is_card_readable(
     )
 
 
+CardDetailVerdict = Literal["readable", "missing", "forbidden"]
+
+
+async def _card_detail_verdict_for_type(
+    db: AsyncSession,
+    user: User,
+    card_id: uuid.UUID,
+    type_key: str | None,
+    subtype: str | None = None,
+) -> CardDetailVerdict:
+    if type_key is None:
+        return "missing"
+    if await PermissionService.check_permission(
+        db,
+        user,
+        VIEW_PERMISSION,
+        card_id,
+        "card.view",
+        card_type_key=type_key,
+        subtype=subtype,
+    ):
+        return "readable"
+    if type_key == "Initiative" and await PermissionService.has_app_permission(
+        db, user, "ppm.view", card_type_key=type_key, subtype=subtype
+    ):
+        return "readable"
+    if await PermissionService.is_type_denied(db, user, VIEW_PERMISSION, type_key, subtype=subtype):
+        return "missing"
+    return "forbidden"
+
+
+async def card_detail_verdict(
+    db: AsyncSession, user: User, card_id: uuid.UUID
+) -> tuple[str | None, CardDetailVerdict]:
+    """May this user open this card's detail (``GET /cards/{id}``)?
+
+    The non-raising core of that route's read gate; returns the card's type key
+    beside the verdict. Readable = ``inventory.view`` (per-type aware) OR
+    stakeholder ``card.view`` OR — when the card is an Initiative — the PPM
+    module's ``ppm.view``: the PPM detail page (/ppm/:id, route-gated on
+    ppm.view) fronts the Initiative card itself, so ppm.view must be able to
+    read it (#1043). An explicit View deny on the card's type wins over that
+    fallback (``has_app_permission`` answers False for every permission on a
+    View-denied type).
+
+    ``"missing"`` when the card does not exist *or* is hidden from the caller
+    by a type deny — a hidden card does not exist for them (the route answers
+    404). ``"forbidden"`` otherwise (403). Archived cards are not special: the
+    detail route opens them like any other.
+    """
+    type_key, subtype = await PermissionService._card_type_and_subtype(db, card_id)
+    return type_key, await _card_detail_verdict_for_type(db, user, card_id, type_key, subtype)
+
+
+async def card_detail_readable_ids(
+    db: AsyncSession, user: User, card_ids: Iterable[uuid.UUID]
+) -> list[uuid.UUID]:
+    """The ids, in the order given and without duplicates, for which
+    ``card_detail_verdict`` answers ``"readable"`` — one query for the types,
+    then the same per-card check. An unknown id is left out."""
+    ids = list(dict.fromkeys(card_ids))
+    if not ids:
+        return []
+    rows = await db.execute(select(Card.id, Card.type, Card.subtype).where(Card.id.in_(ids)))
+    kind_by_id = {cid: (t, st) for cid, t, st in rows.tuples().all()}
+    return [
+        cid
+        for cid in ids
+        if await _card_detail_verdict_for_type(db, user, cid, *kind_by_id.get(cid, (None, None)))
+        == "readable"
+    ]
+
+
 async def require_card_readable(
     db: AsyncSession,
     user: User,

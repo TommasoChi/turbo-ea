@@ -20,6 +20,7 @@ import ListItemText from "@mui/material/ListItemText";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import OriginChip from "@/components/OriginChip";
 import { useColumnFreeze } from "@/components/grid/useColumnFreeze";
+import { compareSortKeys, displayColumns } from "@/components/grid/displayColumns";
 import { useColumnOrder } from "@/components/grid/useColumnOrder";
 import { useCellContextMenu } from "@/components/grid/useCellContextMenu";
 import { type GroupAxis, type GroupedRow } from "@/components/grid/rowGrouping";
@@ -53,6 +54,7 @@ import {
   statusGroupKey,
   statusGroupVocab,
 } from "./adrGridModel";
+import { isClosed } from "./reviewOutcome";
 
 /**
  * Extract plain text from HTML using the browser's DOM parser. A restricted
@@ -102,6 +104,17 @@ interface Props {
   onPreview: (adr: ArchitectureDecision) => void;
   onDuplicate: (adr: ArchitectureDecision) => void;
   onDelete: (adr: ArchitectureDecision) => void;
+  /**
+   * Reopen a closed (rejected or withdrawn) decision; when given, the row
+   * menu offers it on a closed row. Pass it to holders of `adr.manage` only.
+   */
+  onReopen?: (adr: ArchitectureDecision) => void;
+  /**
+   * Whether the reader holds `adr.delete`: a closed decision can only be
+   * deleted with it (the author alone no longer suffices), so without it the
+   * row menu offers no Delete on a closed row.
+   */
+  canDeleteClosed?: boolean;
   onExport: (adrs: ArchitectureDecision[]) => void;
   quickFilterText: string;
   onQuickFilterChange: (text: string) => void;
@@ -138,6 +151,8 @@ export default function AdrGrid({
   onPreview,
   onDuplicate,
   onDelete,
+  onReopen,
+  canDeleteClosed = false,
   onExport,
   quickFilterText,
   onQuickFilterChange,
@@ -148,7 +163,7 @@ export default function AdrGrid({
   onFrozenColumnsChange,
   autoHeight = false,
 }: Props) {
-  const { t } = useTranslation("delivery");
+  const { t, i18n } = useTranslation("delivery");
   const navigate = useNavigate();
   const { mode } = useThemeMode();
   const isRtl = useIsRtl();
@@ -566,6 +581,9 @@ export default function AdrGrid({
             extColumnText(col, params.data),
           getQuickFilterText: (params: { data: ArchitectureDecision | undefined }) =>
             extColumnText(col, params.data),
+          // …and sort on that sort value: the extension declared it, so the
+          // column must not fall back to ordering by its text.
+          comparator: compareSortKeys,
         }),
       ),
     ],
@@ -573,8 +591,11 @@ export default function AdrGrid({
   );
 
   const frozenColumnDefs = useMemo(
-    () => gridColumnOrder.applyOrder(columnFreeze.applyFrozen(columnDefs)),
-    [columnDefs, columnFreeze, gridColumnOrder],
+    () =>
+      gridColumnOrder.applyOrder(
+        columnFreeze.applyFrozen(displayColumns(columnDefs, { locale: i18n.language })),
+      ),
+    [columnDefs, columnFreeze, gridColumnOrder, i18n.language],
   );
 
   // Reflect the grid's column-filter model into `hasColumnFilters` (drives
@@ -729,7 +750,18 @@ export default function AdrGrid({
           </ListItemIcon>
           <ListItemText>{t("adr.duplicate")}</ListItemText>
         </MenuItem>,
-        ...(adr.status === "draft"
+        ...(onReopen && isClosed(adr)
+          ? [
+              <MenuItem key="reopen" onClick={act(onReopen)}>
+                <ListItemIcon>
+                  <MaterialSymbol icon="replay" size={20} />
+                </ListItemIcon>
+                <ListItemText>{t("adr.grid.reopen")}</ListItemText>
+              </MenuItem>,
+            ]
+          : []),
+        // A draft can be deleted; a closed one only with `adr.delete`.
+        ...(adr.status === "draft" && (!isClosed(adr) || canDeleteClosed)
           ? [
               <MenuItem key="delete" onClick={act(onDelete)}>
                 <ListItemIcon>

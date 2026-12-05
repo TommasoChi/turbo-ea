@@ -19,8 +19,12 @@ from app.models.stakeholder import Stakeholder
 from app.models.stakeholder_role_definition import StakeholderRoleDefinition
 from app.models.survey import Survey
 from app.models.user import User
-from app.schemas.stakeholder_role import StakeholderRoleCreate, StakeholderRoleUpdate
-from app.services import audit_changes, audit_labels, audit_log
+from app.schemas.stakeholder_role import (
+    StakeholderRoleCreate,
+    StakeholderRoleOrder,
+    StakeholderRoleUpdate,
+)
+from app.services import audit_changes, audit_labels, audit_log, stakeholder_service
 from app.services.card_read_scope import CardReadScope
 from app.services.data_quality import lock_scoring_configuration, rescore_card_type
 from app.services.organization_chart import require_organization_admin
@@ -663,7 +667,92 @@ async def restore_stakeholder_role(
     return _srd_response(srd)
 
 
+@router.put("/metamodel/types/{type_key}/stakeholder-roles/order")
+async def reorder_stakeholder_roles(
+    type_key: str,
+    body: StakeholderRoleOrder,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """Rewrite the order of a type's stakeholder roles (#1439).
+
+    ``keys`` must list every role of the type exactly once, archived roles
+    included, so a reorder can never drop or double one — the rule
+    ``PUT /metamodel/categories/order`` follows. Cards, the role picker and the
+    inventory's stakeholder columns all read this order.
+    """
+    await PermissionService.require_permission(db, user, "admin.metamodel")
+    require_organization_admin(user, type_key)
+    await _ensure_type_exists(db, type_key)
+
+    rows = (
+        (
+            await db.execute(
+                select(StakeholderRoleDefinition)
+                .where(StakeholderRoleDefinition.card_type_key == type_key)
+                .order_by(StakeholderRoleDefinition.sort_order, StakeholderRoleDefinition.key)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    try:
+        order = stakeholder_service.validate_role_order([r.key for r in rows], body.keys)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+    by_key = {r.key: r for r in rows}
+    before = [r.key for r in rows]
+    for index, key in enumerate(order):
+        by_key[key].sort_order = index
+    if order != before:
+        type_label = await audit_labels.card_type_label(db, type_key)
+        await audit_log.record(
+            db,
+            action="admin.stakeholder_role.reordered",
+            category="admin",
+            actor=user,
+            target=("card_type", type_key, type_label),
+            context={
+                "card_type": type_label,
+                "order": [by_key[k].label or k for k in order],
+            },
+        )
+    await db.commit()
+    return await list_stakeholder_roles(type_key, include_archived=True, db=db, user=user)
+
+
 @router.get("/stakeholder-roles/permissions-schema")
 async def card_permissions_schema(user: User = Depends(get_current_user)):
     """Return the full card-level permission key catalog."""
     return CARD_PERMISSIONS
+
+
+def _role_summary(role: dict) -> dict:
+    """One role in a fixed shape: a legacy JSONB entry may lack every field
+    but ``key`` and ``label`` — and ``counts_for_quality``, which
+    ``roles_by_type`` always fills in (``_fallback_roles``)."""
+    return {
+        "key": role.get("key"),
+        "label": role.get("label"),
+        "color": role.get("color"),
+        "description": role.get("description"),
+        "translations": role.get("translations") or {},
+        "counts_for_quality": bool(role["counts_for_quality"]),
+    }
+
+
+@router.get("/metamodel/stakeholder-roles")
+async def stakeholder_roles_by_type(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """The active stakeholder roles of every visible card type,
+    ``{type_key: [role, ...]}`` — what ``GET /stakeholder-roles?type_key=``
+    gives per type, in one call, for the inventory's columns and filter across
+    card types. Metamodel data only: it names no card."""
+    by_type = await stakeholder_service.roles_by_type(db)
+    return {
+        type_key: [_role_summary(r) for r in roles if isinstance(r, dict) and r.get("key")]
+        for type_key, roles in by_type.items()
+    }

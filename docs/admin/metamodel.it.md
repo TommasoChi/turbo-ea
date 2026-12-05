@@ -69,7 +69,7 @@ I campi definiscono gli attributi personalizzati disponibili sulle card di quest
 | **Qualità dei dati** | Il contributo di ciascun campo al punteggio è gestito nel pannello **Qualità dei dati** (vedi sotto) |
 | **Sola lettura** | Impedisce la modifica manuale (utile per i campi calcolati) |
 
-**Come vengono applicati i campi obbligatori.** La creazione di una scheda non richiede mai questi campi: le schede possono essere create rapidamente e completate in seguito. Finché un campo obbligatorio resta vuoto, il punteggio di qualità dei dati della scheda rimane a **0** e la pagina di dettaglio mostra un banner di avviso con i campi da compilare. Quando si modifica una sezione della scheda, non è possibile salvarla finché i suoi campi obbligatori non sono compilati, e l'API rifiuta di svuotare un campo obbligatorio già valorizzato. I campi booleani e in sola lettura (calcolati) sono esenti.
+**Come vengono applicati i campi obbligatori.** La creazione di una scheda non richiede mai questi campi: le schede possono essere create rapidamente e completate in seguito. Finché un campo obbligatorio resta vuoto, il punteggio di qualità dei dati della scheda rimane a **0** e la pagina di dettaglio mostra un banner di avviso con i campi da compilare. Quando si modifica una sezione della scheda, un campo obbligatorio ancora vuoto è contrassegnato da una nota ma non impedisce il salvataggio della sezione, così una scheda può essere completata un campo alla volta; svuotare un campo obbligatorio già valorizzato viene rifiutato, sia nell'editor sia dall'API. I campi booleani e in sola lettura (calcolati) sono esenti.
 
 Cliccate su **+ Aggiungi campo** per creare un nuovo campo, o cliccate su un campo esistente per modificarlo nella **Finestra editor campo**.
 
@@ -148,7 +148,24 @@ Definite ruoli personalizzati per questo tipo (es. "Application Owner", "Technic
 
 Attiva **Obbligatorio** sulla riga del ruolo per richiedere un titolare durante la creazione. L'aggiornamento attiva i valori predefiniti per Initiative, Application, IT Component, Provider, Organization e Business Process. Le assegnazioni esistenti sono conservate. Puoi modificare le impostazioni dopo l'aggiornamento.
 
+Un tipo che create inizia con due ruoli, **Responsabile** e **Osservatore**, con gli stessi permessi che hanno sui tipi integrati. Modificateli, archiviateli o eliminateli come qualsiasi altro ruolo. Aggiungere ruoli propri li mantiene.
+
+Usate le frecce **su** e **giù** di un ruolo per cambiarne la posizione nell'elenco. La scheda **Stakeholder** di una scheda e il selettore dei ruoli mostrano i ruoli in questo ordine. I ruoli che non contano per la qualità dei dati (vedere **Conta per la qualità dei dati** più sotto) vengono sempre per ultimi su una scheda, sotto **Seguono questa scheda**, così chi si limita a seguire una scheda non viene mai scambiato per un suo responsabile.
+
 Ogni ruolo ha una **chiave** (l'identificatore memorizzato sulle schede, usato dalle colonne di importazione/esportazione `stakeholder:<chiave_ruolo>`) e un'**etichetta** (ciò che vedono gli utenti). La chiave segue la stessa convenzione di ogni altra chiave del metamodello: solo lettere e cifre, con iniziale alfabetica, da 3 a 50 caratteri, per convenzione in camelCase come `businessArchitect`. Viene compilata automaticamente dall'etichetta, quindi raramente dovrai digitarla.
+
+##### Ruoli obbligatori
+
+Un ruolo obbligatorio viene verificato in quattro punti:
+
+- **Creazione della card.** La finestra di creazione mostra un campo persona per ogni ruolo obbligatorio non archiviato. **Crea** resta disattivato finché ciascun campo non ha una persona idonea: un account attivo e non scaduto.
+- **Ultimo titolare.** Una card deve mantenere un titolare idoneo per ogni ruolo obbligatorio. La rimozione o la sostituzione dell'ultimo titolare viene rifiutata, a meno che la stessa operazione non indichi un sostituto. I ruoli di posizione di Organization sono esentati, quindi una posizione può restare vacante.
+- **Qualità dei dati.** Il fattore **Ruoli degli stakeholder** risulta compilato solo quando ogni ruolo obbligatorio ha un titolare idoneo. Il dettaglio indica i ruoli mancanti, senza nominare le persone.
+- **API e import.** L'endpoint di creazione e gli import non rifiutano una card senza i suoi titolari obbligatori. Una card del genere viene salvata, e il dettaglio della qualità dei dati segnala la lacuna.
+
+Archiviare un ruolo ne termina l'obbligatorietà. Un tipo di card senza definizione di ruoli, quindi con solo il vecchio elenco di ruoli, non ha mai ruoli obbligatori.
+
+![Un ruolo stakeholder obbligatorio](../assets/img/it/112_admin_stakeholder_ruoli_obbligatori.png)
 
 Per **Organization**, solo Admin può modificare l’organigramma o assegnare i relativi ruoli di stakeholder. Nella scheda **Ruoli stakeholder**, Admin può contrassegnare i ruoli idonei come ruoli di posizione. Il ruolo integrato **Responsabile** è contrassegnato per impostazione predefinita. Admin può disattivare l’opzione e la scelta viene mantenuta dopo il riavvio. **Osservatore** non può ricoprire una posizione.
 
@@ -159,6 +176,15 @@ I coni di visibilità sono inizialmente disattivati in ogni workspace. Per attiv
 Per ricollegare un ramo, invia `PATCH /api/v1/cards/{id}` come Admin con l’ID della Organization attiva come `parent_id` e `reattach_organization_branch: true`. Usa nel percorso l’ID della radice del ramo.
 
 Seleziona **Abilita i coni di visibilità** e conferma di aver verificato l’organigramma. Ogni responsabile riceve i permessi sulle schede dei titolari attivi delle posizioni sottostanti, anche su più livelli. Le posizioni vacanti continuano a collegare i rami inferiori. Le radici non confermate e i rami orfani restano esclusi dall’ereditarietà, mentre i rami validi continuano a funzionare.
+
+![L'interruttore dei coni di visibilità](../assets/img/it/111_admin_organizzazione_coni_visibilita.png)
+
+**Cosa concede un cono.** Solo un Admin può attivare o disattivare i coni, e l'operazione viene rifiutata finché la revisione dell'organigramma non è confermata. Un cono è costruito a partire dai ruoli di posizione (vedi sopra) ricoperti da account attivi e non scaduti sulle posizioni di Organization collegate a una radice confermata.
+
+- **Chi vede cosa.** Un manager vede una card quando un titolare di una posizione sottostante ha su quella card un ruolo stakeholder i cui permessi includono **card.view**. Il permesso è ereditato e di sola lettura, e vale a ogni livello sotto il manager. Tale card compare allora nelle liste, nella ricerca, nei conteggi e nei report del manager, come qualsiasi card che possa leggere.
+- **Fuori dal cono.** Un utente che non si trova sopra un titolare vede solo le card consentite dai propri ruoli, dal ruolo applicativo e dai permessi del tipo. Una card visibile solo tramite il cono di qualcun altro non esiste per lui: è assente da liste, conteggi e relazioni, e aprirla direttamente restituisce «non trovata».
+- **Scrittura.** Un manager può modificare una card ereditata solo dove il ruolo concede anche la modifica, e solo se può leggere quella card.
+- **Disattivazione.** Disattivare l'interruttore rimuove in una volta sola tutti i permessi ereditati. I permessi diretti restano in vigore.
 
 L’elenco comprende le card Organization principali, confermate e non confermate. Usa **Revoca conferma** su una radice confermata per interrompere i permessi ereditati del suo ramo, oppure **Cambia radice** per scegliere un’altra Organization attiva già priva di **Parent**. Il cambio revoca la vecchia radice e conferma quella selezionata nella stessa operazione. Non sposta le card, non modifica i collegamenti Parent e non influisce sulle altre radici confermate. I permessi stakeholder diretti restano attivi. Puoi confermare di nuovo una radice revocata in seguito.
 
@@ -252,7 +278,7 @@ Dopo il salvataggio, chi modifica una card può selezionare la **Fase attuale** 
 - I **tipi predefiniti** vengono eliminati temporaneamente (nascosti) e possono essere ripristinati. Il pulsante di eliminazione nell'editor del tipo è bloccato per loro — usa invece **Nascondi tipo**.
 - I **tipi personalizzati** — quelli creati da te — possono essere **eliminati definitivamente**. Apri il tipo, fai clic su **Elimina tipo** nell'intestazione e Turbo EA mostra tutto ciò che l'eliminazione porterà via: le card del tipo (con relazioni, stakeholder, commenti e allegati), i tipi di relazione che lo collegano ad altri tipi, i calcoli destinati a esso e i suoi ruoli di stakeholder. Digita la chiave del tipo per sbloccare **Elimina definitivamente**. L'eliminazione non può essere annullata; vengono eliminate anche le card archiviate del tipo, e ogni card eliminata è registrata nel log di sicurezza e amministrazione e nella cronologia degli eventi.
 
-## Tipi di relazione
+## Tipi di relazione {: #relation-types }
 
 I tipi di relazione definiscono le connessioni consentite tra i tipi di card. Ogni tipo di relazione specifica:
 
@@ -268,6 +294,10 @@ I tipi di relazione definiscono le connessioni consentite tra i tipi di card. Og
 Cliccate su **+ Nuovo tipo di relazione** per creare una relazione, o cliccate su una esistente per modificare le etichette e gli attributi.
 
 Ogni riga di relazione porta inoltre gli interruttori **Visibile** e **Obbligatorio** per *ciascuna* delle due estremità, con il nome del tipo di card a cui si applicano: Visibile decide se la relazione compare nella pagina di dettaglio di quel tipo, Obbligatorio se deve essere compilata. Un tipo di relazione le cui due estremità sono la stessa card riceve una coppia di interruttori per direzione, così il lato entrante si configura separatamente da quello uscente.
+
+Attivate **Traccia il ciclo di vita** nella riga del tipo di relazione nell'elenco, o nella sua finestra di creazione o modifica — compresi i tipi integrati — per dare alle relazioni di quel tipo un proprio ciclo di vita — le cinque fasi del ciclo di vita di una scheda — così che una relazione possa essere pianificata, attiva o terminata indipendentemente dalle due schede che collega. Nel dettaglio della scheda, un orologio su ogni relazione di quel tipo ne imposta o cancella le date. È così che si modella, ad esempio, la stessa applicazione usata da più organizzazioni a partire da date diverse: una relazione per organizzazione, ciascuna con il proprio periodo. Una relazione pianificata o terminata non conta più nei report, negli indicatori, nei campi calcolati e nel punteggio di qualità dei dati, ma resta elencata sulla scheda (vedi [Quando si applica una relazione](../guide/card-details.md#when-a-relation-applies)). L'interruttore si trova su ogni riga dell'elenco delle relazioni — la scheda **Relazioni** e la scheda Relazioni propria di un tipo di card — dopo gli interruttori Visibile e Obbligatorio, così si vede quali tipi lo tracciano e lo si può cambiare senza aprire la finestra. È un'unica impostazione per l'intero tipo di relazione: le due righe di un tipo i cui due estremi sono lo stesso tipo di card mostrano e cambiano lo stesso valore. L'interruttore decide solo se il ciclo di vita può essere modificato sulla scheda: le date che una relazione già possiede — da un'importazione, dall'API o da un'estensione — sono mostrate e conteggiate in ogni caso, e disattivarlo non cancella alcuna data. Una coppia di schede ha una relazione per tipo di relazione, quindi ogni relazione ha un solo periodo. La modifica dell'interruttore viene registrata nel log di sicurezza e amministrazione.
+
+![Elenco delle relazioni con l'interruttore Traccia il ciclo di vita su un tipo di relazione](../assets/img/it/104_admin_relazione_traccia_ciclo_vita.png)
 
 I campi **Etichetta** ed **Etichetta inversa** vengono scritti nella lingua che state usando in quel momento — la didascalia del campo indica quale (ad esempio *Etichetta (Italiano)*). Rinominare una relazione aggiorna quella lingua ovunque compaia il verbo: la sezione **Relazioni** di una card, le colonne di relazione dell'inventario, i report, i portali e i diagrammi. Le altre lingue mantengono la propria formulazione finché non le traducete.
 
@@ -302,17 +332,19 @@ Cliccate sull'icona **Gestisci valori di relazione** (etichetta) su una riga di 
 
 I valori integrati (Proprietario, Utente, Stakeholder, i valori della direzione del flusso…) sono **bloccati**: non possono essere rinominati, ricolorati o eliminati. Potete però **nascondere** un valore integrato in modo che non compaia più nel selettore sulle card — un valore già impostato resta visibile. I vostri valori sono completamente modificabili ed eliminabili.
 
-## Mappatura ArchiMate
+## Mappatura ArchiMate { #archimate-mapping }
 
-Perché l'[editor ArchiMate](../guide/archimate.md) possa collegare i diagrammi alle card, il metamodello porta una **mappatura** verso i concetti di ArchiMate 3. I campi sono visibili tramite l'API del metamodello (`/metamodel/types` e `/metamodel/relation-types`) e sono in **sola lettura nell'interfaccia di amministrazione**: la schermata per modificarli (**ARCHI MAP**) arriva nella prossima versione.
+Perché l'[editor ArchiMate](../guide/archimate.md) possa collegare i diagrammi alle card, il metamodello associa tipi di card e tipi di relazione ai concetti di ArchiMate 3.
 
-| Su | Campo | Significato |
+**I tipi di card e i sottotipi** si mappano in **Architecture Studio → Mappatura delle schede**, tramite [Oggetti aziendali](../guide/archimate.md#enterprise-objects). Un tipo di card può essere associato a più elementi. Una mappatura può valere per l'intero tipo di card o per un solo sottotipo; una card di un sottotipo può essere collegata agli elementi di entrambi. Una mappatura verso un Oggetto aziendale personalizzato o nascosto non conta quando si collega una card. Il campo precedente `archimate_type` compare ancora sui tipi di card nell'API del metamodello (`/metamodel/types`), ma nulla lo legge e una scrittura lo ignora.
+
+**I tipi di relazione** portano da sé la propria mappatura. Modificatela in **Relazioni → Tipi di relazione**, nella finestra di modifica del tipo di relazione:
+
+| Campo nella finestra | Campo API | Significato |
 |----|-------|---------|
-| **Tipo di card** | `archimate_type` | L'elemento ArchiMate con cui viene disegnata una card di questo tipo (per esempio `ApplicationComponent`). Vuoto significa nessuna mappatura: le sue card non possono essere collegate a un elemento |
-| **Sottotipo** | `archimate_type` | Sostituzione facoltativa dell'elemento del tipo di card per le card di questo sottotipo. Vuoto significa che il sottotipo usa la mappatura del tipo di card |
-| **Tipo di relazione** | `archimate_type` | La relazione ArchiMate (per esempio `Serving`, `Flow`, `Access`) |
-| **Tipo di relazione** | `archimate_reversed` | Indicatore di direzione. Se attivo, la relazione ArchiMate va dalla card di destinazione a quella di origine; «Organizzazione *usa* Applicazione» diventa così un *Serving* dall'applicazione all'organizzazione |
-| **Tipo di relazione** | `archimate_access` | Solo per `Access`: `Access`, `Read`, `Write`, `ReadWrite` oppure `crud` (il tipo di accesso segue gli indicatori Create/Read/Update/Delete della relazione stessa) |
+| **Relazione ArchiMate** | `archimate_type` | La relazione ArchiMate (per esempio `Serving`, `Flow`, `Access`) |
+| **Direzione ArchiMate invertita (destinazione → origine)** | `archimate_reversed` | Se impostato, la relazione ArchiMate va dalla card di destinazione alla card di origine; quindi «Organizzazione *usa* Applicazione» è un *Serving* dall'applicazione all'organizzazione |
+| **Tipo di accesso** | `archimate_access` | Solo per `Access`: `Access`, `Read`, `Write`, `ReadWrite` o `crud` (segue i flag Create/Read/Update/Delete della relazione stessa) |
 
 I nomi di elementi e relazioni sono quelli del formato di scambio dell'Open Group. I valori predefiniti provengono dal seed; le tabelle complete sono in [La mappatura](../guide/archimate.md#mapping).
 
@@ -449,6 +481,7 @@ Per ogni tipo di card, la sezione **Layout** nel cassetto del tipo controlla com
 - **Ordine delle sezioni** — Trascinate le sezioni (Descrizione, EOL, Ciclo di vita, Gerarchia, Tag, Relazioni e sezioni personalizzate) per riordinarle
 - **Visibilità** — Nascondete le sezioni che non sono rilevanti per un tipo. La sezione **Fine vita** fa eccezione a «mostrata se non nascosta»: per impostazione predefinita è mostrata solo su Application e IT Component e nascosta su ogni altro tipo, anche personalizzato, finché non la attivate. Il suo interruttore decide anche se il tipo partecipa ai report sul fine vita — vedere [Fine vita su altri tipi di card](eol.md#fine-vita-su-altri-tipi-di-card)
 - **Espansione predefinita** — Scegliete se ogni sezione inizia espansa o compressa
+- **Nascosto dai filtri** — In una sezione personalizzata, e nella sezione Descrizione quando contiene campi propri, questo interruttore tiene i campi della sezione fuori dai blocchi di filtri dei report, della bacheca PPM e della finestra di filtri dei portali web. Non sono mostrati per impostazione predefinita, ma chiunque può comunque aggiungerli con **Aggiungi filtro** (vedi [Filtrare le card di un report](../guide/reports.md#add-filter)). Usatelo per le sezioni con molti campi su cui si filtra raramente, come quelle fornite da un'estensione. Cambia solo quali righe di filtro sono mostrate: i campi possono comunque colorare e raggruppare un report
 - **Layout colonne** — Impostate 1 o 2 colonne per sezione personalizzata
 - **Spostare campi tra le sezioni** — Usare l'azione **sposta** di un campo (accanto ai pulsanti di modifica ed elimina) per ricollocarlo in un'altra sezione, mantenendone la configurazione
 

@@ -16,6 +16,7 @@ from app.models.event import Event
 from app.models.file_attachment import FileAttachment
 from app.models.notification import Notification
 from app.models.process_element import ProcessElement, ProcessElementOrganization
+from app.models.relation import Relation
 from app.models.stakeholder import Stakeholder
 from app.services.extensions import bridges, sdk
 from app.services.extensions.bridges import build_request_context
@@ -1682,3 +1683,72 @@ async def test_resource_bridge_upload_stores_the_sniffed_mime(db):
         required_permission="ext.swot-analysis.edit",
     )
     assert item.mime_type == "application/pdf"
+
+
+ENDED = {"endOfLife": "2000-01-01"}
+PLANNED = {"active": "2999-01-01"}
+
+
+async def _set_lifecycle(db, type_key, source, target, lifecycle):
+    rel = (
+        await db.execute(
+            select(Relation).where(
+                Relation.type == type_key,
+                Relation.source_id == source.id,
+                Relation.target_id == target.id,
+            )
+        )
+    ).scalar_one()
+    rel.lifecycle = lifecycle
+    await db.flush()
+
+
+async def test_product_platforms_skip_a_link_not_in_effect(db):
+    env = await _product_context(db)
+    context = build_request_context("swot-analysis", db, env["actor"])
+    await _set_lifecycle(db, "relPlatformToBusinessProduct", env["platform"], env["product"], ENDED)
+
+    assert await context.core_query.list_product_platforms(env["product"].id) == []
+
+
+@pytest.mark.parametrize("lifecycle", [ENDED, PLANNED], ids=["ended", "planned"])
+async def test_product_applications_skip_a_link_not_in_effect(db, lifecycle):
+    env = await _product_context(db)
+    context = build_request_context("swot-analysis", db, env["actor"])
+    await _set_lifecycle(db, "relAppToBizCtx", env["direct"], env["product"], lifecycle)
+    await _set_lifecycle(db, "relPlatformToApp", env["platform"], env["via"], lifecycle)
+
+    applications = await context.core_query.list_product_applications(
+        env["product"].id, [env["platform"].id]
+    )
+
+    by_id = {item.id: item for item in applications}
+    assert set(by_id) == {env["both"].id}
+    assert by_id[env["both"].id].provenance == "both"
+
+
+@pytest.mark.parametrize("lifecycle", [ENDED, PLANNED], ids=["ended", "planned"])
+async def test_dependency_subgraph_skips_a_relation_not_in_effect(db, lifecycle):
+    env = await _dependency_context(db)
+    context = build_request_context("technology-what-if", db, env["actor"])
+    await _set_lifecycle(db, "relAppToITC", env["app_2"], env["itc"], lifecycle)
+
+    graph = await _read_dependency_graph(context, env["itc"].id, max_depth=1)
+
+    ids = {node.id for node in graph.nodes}
+    assert env["app_1"].id in ids
+    assert env["app_2"].id not in ids
+    assert all(env["app_2"].id not in (e.source_id, e.target_id) for e in graph.edges)
+
+
+@pytest.mark.parametrize("lifecycle", [ENDED, PLANNED], ids=["ended", "planned"])
+async def test_organization_links_skip_a_relation_not_in_effect(db, lifecycle):
+    env = await _organization_links_context(db)
+    context = build_request_context("organization", db, env["actor"])
+    await _set_lifecycle(db, "relOrgToApp", env["org"], env["app"], lifecycle)
+
+    result = await context.core_query.read_organization_links([env["org"].id])
+
+    cards = {link.card.id for link in result.links}
+    assert env["app"].id not in cards
+    assert {env["process"].id, env["data_obj"].id} <= cards

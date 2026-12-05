@@ -245,7 +245,7 @@ async def test_late_writer_failure_rolls_back_rows_and_events(client, db, env, m
     card = env["card"]
     card_id = card.id
     queue = asyncio.Queue()
-    event_bus._subscribers.append(queue)
+    subscriber = event_bus._attach(queue)
     before = len((await db.execute(select(Event).where(Event.card_id == card_id))).scalars().all())
     response = await upload(
         client,
@@ -262,7 +262,7 @@ async def test_late_writer_failure_rolls_back_rows_and_events(client, db, env, m
         len((await db.execute(select(Event).where(Event.card_id == card_id))).scalars().all())
         == before
     )
-    event_bus._subscribers.remove(queue)
+    event_bus._detach(subscriber)
     assert queue.empty()
 
 
@@ -351,7 +351,7 @@ async def test_invalid_values_and_zero_amount(client, env):
 
 async def test_committed_import_fans_out_and_formula_skips_only_its_row(client, env):
     queue = asyncio.Queue()
-    event_bus._subscribers.append(queue)
+    subscriber = event_bus._attach(queue)
     try:
         card = str(env["card"].id)
         response = await upload(
@@ -369,7 +369,7 @@ async def test_committed_import_fans_out_and_formula_skips_only_its_row(client, 
         assert queue.get_nowait()["event"] == "card.costs_updated"
         assert queue.empty()
     finally:
-        event_bus._subscribers.remove(queue)
+        event_bus._detach(subscriber)
 
 
 async def test_apply_reloads_scope_after_lock(client, env, monkeypatch):

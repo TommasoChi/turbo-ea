@@ -192,3 +192,86 @@ class TestOAuthDiscoveryRouting:
         for body in blocks:
             assert f"rewrite ^ /.well-known/{prefix} break;" in body
             assert "proxy_pass \\$mcp_upstream;" in body
+
+
+_HEADER_BUFFERS_RE = re.compile(r"^    large_client_header_buffers (\d+) (\d+)k;$", re.M)
+
+
+class TestLargeClientHeaderBuffers:
+    """The id-list GETs (``/relations?card_ids=``, ``/cards?ids=``) carry a request
+    line of just under 8 KB, and a sign-in proxy in front adds large token headers
+    and cookies to every request. On nginx's default ``4 8k`` the edge refused the
+    Inventory export with ``400 Request Header Or Cookie Too Large`` behind Azure
+    App Service authentication (#1445). One 16 KB buffer holds the longest request
+    line with 8 KB to spare, so every server block, and the frontend nginx the edge
+    forwards every header to, carries at least that."""
+
+    def test_every_edge_server_block_sets_the_same_buffers(self):
+        script = _entrypoint()
+        server_names = script.count("server_name ${NGINX_SERVER_NAME};")
+        assert server_names >= 3, "expected the redirect, HTTPS and plain-HTTP server blocks"
+        found = _HEADER_BUFFERS_RE.findall(script)
+        assert len(found) == server_names, (
+            "every server block must set `large_client_header_buffers` (#1445)"
+        )
+        assert len(set(found)) == 1, f"server blocks disagree: {found}"
+
+    def test_the_edge_buffers_hold_a_long_request_line_and_proxy_headers(self):
+        number, size = _HEADER_BUFFERS_RE.findall(_entrypoint())[0]
+        assert int(size) >= 16, "one buffer must hold the ~7.8 KB id-list request line and more"
+        assert int(number) >= 4, "fewer buffers than nginx's default would refuse more headers"
+
+    def test_frontend_nginx_matches_the_edge(self):
+        edge = _HEADER_BUFFERS_RE.findall(_entrypoint())[0]
+        frontend = _HEADER_BUFFERS_RE.findall(_FRONTEND_NGINX.read_text(encoding="utf-8"))
+        assert frontend == [edge], (
+            "frontend/nginx.conf receives every header the edge forwards; keep its "
+            "`large_client_header_buffers` equal to the edge value"
+        )
+
+
+class TestMcpLocationsLeaveFramingToTheMcpServer:
+    """The MCP consent page answers ``X-Frame-Options: DENY``; a server-level SAMEORIGIN
+    inherited into the proxied location was sent beside it (two conflicting values)."""
+
+    def test_no_mcp_location_adds_a_frame_option_of_its_own(self):
+        script = _entrypoint()
+        mcp = [
+            (opener, body)
+            for opener, body in _LOCATION_RE.findall(script)
+            if "location = /mcp {" in opener or "location /mcp/ {" in opener
+        ]
+        assert len(mcp) >= 4, "expected /mcp and /mcp/ in the HTTPS and plain-HTTP server blocks"
+        for opener, body in mcp:
+            assert "add_header" in body, f"{opener.strip()} inherits the server-level SAMEORIGIN"
+            assert "add_header X-Frame-Options" not in body, opener.strip()
+
+
+class TestHstsOnlyOverTls:
+    """The plain-HTTP block's /mcp locations send no HSTS; the TLS block's keep it."""
+
+    @staticmethod
+    def _split() -> tuple[str, str]:
+        script = _entrypoint()
+        marker = 'export NGINX_HTTP_SERVER_BLOCK="server {'
+        tls, _, http_only = script.rpartition(marker)
+        assert tls and http_only, "plain-HTTP server block moved; update this test"
+        return tls, http_only
+
+    @staticmethod
+    def _mcp(block: str) -> list[str]:
+        mcp = [
+            body
+            for opener, body in _LOCATION_RE.findall(block)
+            if "location = /mcp {" in opener or "location /mcp/ {" in opener
+        ]
+        assert len(mcp) == 2
+        return mcp
+
+    def test_the_plain_http_mcp_locations_send_no_hsts(self):
+        _, http_only = self._split()
+        assert all("Strict-Transport-Security" not in body for body in self._mcp(http_only))
+
+    def test_the_tls_mcp_locations_keep_hsts(self):
+        tls, _ = self._split()
+        assert all("Strict-Transport-Security" in body for body in self._mcp(tls))

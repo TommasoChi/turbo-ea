@@ -7,9 +7,10 @@ import {
   fetchCardsByIds,
   fetchCardsByIdsDetailed,
   fetchCardsByIdsLenient,
+  fetchRelationsByCardIds,
   CARD_IDS_CHUNK,
 } from "./cardsByIds";
-import type { Card } from "@/types";
+import type { Card, Relation } from "@/types";
 
 const mockGet = vi.mocked(api.get);
 
@@ -164,5 +165,50 @@ describe("fetchCardsByIdsLenient", () => {
   it("makes no request for an empty list", async () => {
     expect(await fetchCardsByIdsLenient(["", ""])).toEqual({ cards: [], failedChunks: [] });
     expect(mockGet).not.toHaveBeenCalled();
+  });
+});
+
+describe("fetchRelationsByCardIds", () => {
+  beforeEach(() => {
+    mockGet.mockReset();
+  });
+
+  const rel = (id: string) => ({ id }) as Relation;
+  const idsOfRelPath = (path: string) => {
+    expect(path.startsWith("/relations?card_ids=")).toBe(true);
+    return decodeURIComponent(path.slice("/relations?card_ids=".length)).split(",");
+  };
+
+  it("makes no request for an empty list", async () => {
+    expect(await fetchRelationsByCardIds([])).toEqual([]);
+    expect(await fetchRelationsByCardIds(["", ""])).toEqual([]);
+    expect(mockGet).not.toHaveBeenCalled();
+  });
+
+  it("chunks, dedupes ids and encodes the list", async () => {
+    mockGet.mockResolvedValue([]);
+    const ids = Array.from({ length: 450 }, (_, i) => `id-${i}`);
+    await fetchRelationsByCardIds([...ids, "id-0"]);
+    expect(mockGet).toHaveBeenCalledTimes(3);
+    const sizes = mockGet.mock.calls.map(([p]) => idsOfRelPath(p as string).length);
+    expect(sizes).toEqual([CARD_IDS_CHUNK, CARD_IDS_CHUNK, 50]);
+    expect(mockGet.mock.calls[0][0]).toContain("%2C");
+  });
+
+  it("merges chunks, deduping a relation returned by two of them", async () => {
+    mockGet
+      .mockResolvedValueOnce([rel("r1"), rel("r2")])
+      .mockResolvedValueOnce([rel("r2"), rel("r3")]);
+    const ids = Array.from({ length: CARD_IDS_CHUNK + 1 }, (_, i) => `id-${i}`);
+    const out = await fetchRelationsByCardIds(ids);
+    expect(out.map((r) => r.id).sort()).toEqual(["r1", "r2", "r3"]);
+  });
+
+  it("forwards the signal to every chunk and rejects when a chunk fails", async () => {
+    const ctrl = new AbortController();
+    mockGet.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error("boom"));
+    const ids = Array.from({ length: CARD_IDS_CHUNK + 1 }, (_, i) => `id-${i}`);
+    await expect(fetchRelationsByCardIds(ids, { signal: ctrl.signal })).rejects.toThrow("boom");
+    for (const call of mockGet.mock.calls) expect(call[1]).toEqual({ signal: ctrl.signal });
   });
 });

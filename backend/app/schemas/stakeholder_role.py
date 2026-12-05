@@ -97,3 +97,8 @@ class StakeholderRoleUpdate(BaseModel):
             if unknown:
                 raise ValueError(f"Unknown permission keys: {', '.join(sorted(unknown))}")
         return v
+
+
+class StakeholderRoleOrder(BaseModel):
+    # Every role key of the type, archived ones included, in the new order.
+    keys: list[str] = Field(..., max_length=500)
