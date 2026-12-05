@@ -288,8 +288,11 @@ async def publish_change(
     *,
     start_month: int,
     catalogue: LicenseCatalogue | None = None,
+    deferred_messages: list[dict] | None = None,
 ) -> YearLicenses:
     """Read the new year and publish the event. Flush only.
+
+    With ``deferred_messages`` the caller fans the messages out after its commit.
 
     The event carries ``metric:type`` keys, never counts: it is readable without licenses.view.
     """
@@ -305,6 +308,7 @@ async def publish_change(
         db=db,
         card_id=card.id,
         user_id=user_id,
+        deferred_messages=deferred_messages,
     )
     return new
 

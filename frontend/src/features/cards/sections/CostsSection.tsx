@@ -31,6 +31,8 @@ interface Props {
   cardId: string;
   initialExpanded?: boolean;
   expandOn?: number;
+  /** Moves when another user's change re-reads the open card: the section reloads with it. */
+  refreshKey?: number;
   /** After an edit, confirm or delete went through (the card's derived total changed). */
   onChanged?: () => void;
 }
@@ -45,6 +47,7 @@ export default function CostsSection({
   cardId,
   initialExpanded = true,
   expandOn,
+  refreshKey = 0,
   onChanged,
 }: Props) {
   const { t } = useTranslation("cards");
@@ -55,7 +58,7 @@ export default function CostsSection({
   const [expanded, setExpanded] = useSyncedExpanded(initialExpanded, expandOn);
   const [version, setVersion] = useState(0);
   const { data, error } = useApiQuery<CardCostsResponse>(`/cards/${cardId}/costs`, {
-    refetchKey: version,
+    refetchKey: version + refreshKey,
   });
   const [picked, setPicked] = useState<number | null>(null);
   const [dialog, setDialog] = useState<DialogState>(null);

@@ -109,6 +109,9 @@ Sotto i grafici e i radar, un elenco mostra le iniziative del report con il loro
 
 **Tabella** elenca le iniziative del report, una per riga, con **Nome**, **ID** e ogni campo del tipo di card Iniziativa, nell'ordine della pagina della card. I campi di costo compaiono solo se puoi vedere i costi. La tabella scorre in orizzontale. La vista è salvata con il report, e **Reimposta** riporta a Grafici.
 
+!!! tip
+    Il piano di un progetto (pacchetti di lavoro, milestone, attività e dipendenze), i report di stato, i rischi e i commenti alle attività possono anche essere letti e mantenuti da un assistente IA tramite il [server MCP](../admin/mcp.md#available-capabilities), con gli stessi permessi `ppm.view` / `ppm.manage`. Ogni modifica viene prima mostrata in anteprima; pacchetti di lavoro, attività, report e rischi si eliminano solo qui.
+
 ## Dashboard del Portafoglio
 
 ![Dashboard del Portafoglio PML](../assets/img/it/40_ppm_portafoglio.png)
@@ -123,7 +126,7 @@ La scheda **Portafoglio** (`/ppm?tab=portfolio`) è la bacheca principale di PML
 
 Utilizzare la barra degli strumenti per:
 
-- **Raggruppare per** qualsiasi tipo di card correlato (es. Organizzazione, Piattaforma)
+- **Raggruppare per** qualsiasi tipo di card correlato (es. Organizzazione, Piattaforma). Un'iniziativa correlata a più card di quel tipo — ad esempio due Applicazioni — viene elencata in ciascuno dei rispettivi gruppi e conta nei totali di ogni gruppo; la barra dei KPI continua a contarla una sola volta
 - **Raggruppare per** un sottotipo di iniziativa (es. Programma), elencato in una seconda sezione dello stesso menu, per vedere ogni programma con tutte le iniziative sottostanti (vedi sotto)
 - **Filtrare per sottotipo** (Idea, Programma, Progetto, Epic)
 - **Cercare** per nome dell'iniziativa
@@ -138,9 +141,10 @@ Sotto la barra degli strumenti si trova una sezione **Filtri**, chiusa la prima 
 
 - **Card correlate** — mantiene le iniziative collegate alle card che scegliete, per esempio un'Organizzazione o un'Applicazione. **Includi sotto-schede** mantiene anche le iniziative collegate alle card che si trovano sotto una card scelta nella sua gerarchia
 - **Tag** — mantiene le iniziative che portano i tag che scegliete
-- **Campi** — mantiene le iniziative i cui campi propri (gli attributi del tipo Iniziativa) corrispondono ai valori che scegliete
+- **Campi** — mantiene le iniziative i cui campi propri (gli attributi del tipo Iniziativa) corrispondono ai valori che scegliete I campi di una sezione che un amministratore ha contrassegnato come **Nascosto dai filtri** non sono mostrati, ma il chip **Aggiungi filtro** in fondo alla riga li elenca, con ricerca per nome del campo o della sezione; un campo aggiunto ha un pulsante **×** che lo rimuove insieme ai suoi valori. **Aggiungi filtro** offre anche campi di testo, numero e data — un codice che contiene del testo, un budget tra due importi, un intervallo di date — e campi di costo per chi può vedere i costi (vedi [Aggiungere campi su cui filtrare](reports.md#add-filter))
+- **Stakeholder** — mantiene le iniziative in cui un ruolo stakeholder è ricoperto da una delle persone che scegliete (una selezione per ruolo; **(vuoto)** mantiene le iniziative in cui nessuno ricopre il ruolo). È mostrato solo a chi può vedere chi è assegnato a una scheda e legge le assegnazioni di oggi (vedi [Filtrare per stakeholder](reports.md#stakeholder-filter)). Un link al portafoglio con un filtro Stakeholder mostra tutte le iniziative a un lettore senza quel permesso: per lui il filtro viene ignorato
 
-I filtri attivi vengono mantenuti nell'URL e ricordati insieme al resto del portafoglio, così un link che condividete apre lo stesso portafoglio, e sono elencati nella riga dei parametri di una stampa o di un'esportazione. **Cancella tutto** svuota la sezione Filtri e lascia invariato il resto della barra degli strumenti.
+I filtri attivi vengono mantenuti nell'URL e ricordati insieme al resto del portafoglio, così un link che condividete apre lo stesso portafoglio, e sono elencati nella riga dei parametri di una stampa o di un'esportazione. I campi che avete aggiunto viaggiano nel link e vengono ricordati anch'essi. **Cancella tutto** svuota i valori della sezione Filtri, mantiene i campi aggiunti e lascia invariato il resto della barra degli strumenti; **Reimposta predefiniti** rimuove anche i campi aggiunti.
 
 #### Mostrare la gerarchia delle iniziative
 
@@ -366,7 +370,14 @@ Il gestore delle attività supporta le viste **board Kanban** e **lista** con qu
 - **Completato** — Attività completate
 - **Bloccato** — Attività che non possono procedere
 
-Le attività possono essere filtrate e raggruppate per elemento della Struttura di Scomposizione del Lavoro (WBS). Quando sono raggruppate, ogni pacchetto di lavoro compare come gruppo — compreso uno che non contiene ancora attività, che mostra un suggerimento e un pulsante **Aggiungi attività** che apre la finestra di dialogo dell'attività con quel pacchetto preselezionato. Le milestone compaiono solo quando contengono un'attività. Trascina le card tra le colonne per aggiornare lo stato.
+Le attività possono essere filtrate e raggruppate per elemento della Struttura di Scomposizione del Lavoro (WBS). Quando sono raggruppate, ogni pacchetto di lavoro compare come gruppo — compreso uno che non contiene ancora attività, che mostra un suggerimento e un pulsante **Aggiungi attività** che apre la finestra di dialogo dell'attività con quel pacchetto preselezionato. Le milestone compaiono solo quando contengono un'attività. Trascina le card tra le colonne per aggiornare lo stato. Ogni attività supporta:
+
+- Una descrizione, il cui campo nella finestra di dialogo dell'attività cresce mentre si digita — fino a 16 righe, poi scorre
+- Livelli di priorità (Critica, Alta, Media, Bassa)
+- Assegnatario (con notifica all'assegnazione)
+- Date di inizio e di scadenza
+- Tag per la categorizzazione
+- Commenti per la discussione
 
 I filtri di visualizzazione (modalità vista, filtro WBS, interruttore raggruppamento) vengono mantenuti nell'URL tra gli aggiornamenti della pagina.
 

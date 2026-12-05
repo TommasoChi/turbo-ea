@@ -37,7 +37,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
 from pydantic import BaseModel
-from sqlalchemy import func, or_, select
+from sqlalchemy import Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
@@ -160,7 +160,7 @@ def build_filters(
     return filters
 
 
-def filtered_query(filters: list[Any]):
+def filtered_query(filters: list[Any]) -> Select[Any]:
     """Rows matching ``filters``, newest first (``id`` breaks a tie)."""
     query = select(AuditLogEntry)
     for clause in filters:

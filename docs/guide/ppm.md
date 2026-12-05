@@ -109,6 +109,9 @@ Below the charts and the radars, a list shows the initiatives of the report with
 
 **Table** lists the initiatives of the report, one per row, with **Name**, **ID** and every field of the Initiative card type, in the order of the card page. Cost fields appear only if you may see costs. The table scrolls sideways. The view is saved with the report, and **Reset** returns to Charts.
 
+!!! tip
+    A project's plan (work packages, milestones, tasks and dependencies), status reports, risks and task comments can also be read and maintained from an AI assistant through the [MCP server](../admin/mcp.md#available-capabilities), with the same `ppm.view` / `ppm.manage` permissions. Every change is previewed first; work packages, tasks, reports and risks are deleted here only.
+
 ## Portfolio Dashboard
 
 ![PML Portfolio Dashboard](../assets/img/en/40_ppm_portfolio.png)
@@ -123,7 +126,7 @@ The **Portfolio** tab (`/ppm?tab=portfolio`) is the main board of PML. It provid
 
 Use the toolbar to:
 
-- **Group by** any related card type (e.g., Organization, Platform) to see initiatives grouped by business unit or technology platform
+- **Group by** any related card type (e.g., Organization, Platform) to see initiatives grouped by business unit or technology platform. An initiative related to several cards of that type — say two Applications — is listed in each of their groups, and counts in each group's totals; the KPI bar still counts it once
 - **Group by** an Initiative subtype (e.g., Program), listed in a second section of the same menu, to see each program with every initiative beneath it (see below)
 - **Filter by subtype** (Idea, Program, Project, Epic)
 - **Search** by initiative name
@@ -138,9 +141,10 @@ Below the toolbar sits a **Filters** section, folded the first time you open the
 
 - **Related cards** — keep the initiatives linked to the cards you pick, for example an Organization or an Application. **Include sub-cards** also keeps the initiatives linked to the cards beneath a picked card in its hierarchy
 - **Tags** — keep the initiatives carrying the tags you pick
-- **Fields** — keep the initiatives whose own fields (the Initiative type's attributes) match the values you pick
+- **Fields** — keep the initiatives whose own fields (the Initiative type's attributes) match the values you pick. Fields of a section an administrator marked **Hidden from filters** are not shown, but the **Add filter** chip at the end of the row lists them, searchable by field or section name; an added field has a **×** button that removes it and its values. **Add filter** also offers text, number and date fields — a code that contains some text, a budget between two amounts, a date range — and cost fields to people who may see costs (see [Adding fields to filter on](reports.md#add-filter))
+- **Stakeholders** — keep the initiatives where a stakeholder role is held by one of the people you pick (one select per role; **(empty)** keeps the initiatives where nobody holds the role). It is shown only to people allowed to see who is assigned to a card and reads today's assignments (see [Filtering by stakeholders](reports.md#stakeholder-filter)). A board link carrying a Stakeholders filter shows every initiative to a reader without that permission: the filter is ignored for them
 
-Active filters are kept in the URL and remembered with the rest of the board, so a link you share opens the same board, and they are listed in the parameter line of a print or export. **Clear all** empties the Filters section and leaves the rest of the toolbar as it is.
+Active filters are kept in the URL and remembered with the rest of the board, so a link you share opens the same board, and they are listed in the parameter line of a print or export. The fields you added travel in the link and are remembered too. **Clear all** empties the values in the Filters section, keeps the fields you added and leaves the rest of the toolbar as it is; **Reset to defaults** also removes the added fields.
 
 #### Showing the Initiative hierarchy
 
@@ -370,6 +374,7 @@ The task manager supports both **Kanban board** and **list** views with four sta
 
 Tasks can be filtered and grouped by Work Breakdown Structure (WBS) item. When grouped, every work package appears as a group — including one that holds no tasks yet, which shows a hint and an **Add Task** button that opens the task dialog with that package preselected. Milestones appear only once they hold a task. Drag and drop cards between columns to update status. Each task supports:
 
+- A description, whose field in the task dialog grows as you type — up to 16 lines, then it scrolls
 - Priority levels (Critical, High, Medium, Low)
 - Assignee (with notification on assignment)
 - Start and due dates

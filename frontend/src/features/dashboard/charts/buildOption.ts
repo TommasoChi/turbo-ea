@@ -11,6 +11,7 @@
  * carries identity across several categories, a hover tooltip on every form.
  */
 import type { EChartsCoreOption } from "echarts/core";
+import { escapeHtml } from "@/lib/escapeHtml";
 import type {
   DashboardCellRow,
   DashboardChartKind,
@@ -22,7 +23,6 @@ import {
   axisLabel,
   BAR_MAX_THICKNESS,
   base,
-  escapeHtml,
   COLUMN_MAX_WIDTH,
   defaultValueFormatter,
   fmt,
@@ -697,6 +697,10 @@ function buildSankey(rows: DashboardQueryRow[], ctx: BuildContext): EChartsCoreO
     }),
   ];
   const arrow = ctx.isRtl ? "←" : "→";
+  // A node's name for the tooltip, escaped: ECharts renders the string as HTML.
+  // Stryker disable next-line StringLiteral: every key in `label` starts "s:" / "t:", so a missing node name misses it whatever string stands in
+  const keyOf = (name: string | undefined) => name ?? "";
+  const nameOf = (name: string | undefined) => escapeHtml(label.get(keyOf(name)) ?? "");
   return {
     ...base(ctx),
     tooltip: tooltip(ctx, {
@@ -704,11 +708,9 @@ function buildSankey(rows: DashboardQueryRow[], ctx: BuildContext): EChartsCoreO
       formatter: (p: { dataType?: string; name?: string; value?: number; data?: { source?: string; target?: string } }) => {
         const v = fmt(ctx)(Number(p.value ?? 0));
         if (p.dataType === "edge" && p.data) {
-          const from = escapeHtml(label.get(p.data.source ?? "") ?? "");
-          const to = escapeHtml(label.get(p.data.target ?? "") ?? "");
-          return `${from} ${arrow} ${to}: ${v}`;
+          return `${nameOf(p.data.source)} ${arrow} ${nameOf(p.data.target)}: ${v}`;
         }
-        return `${escapeHtml(label.get(p.name ?? "") ?? "")}: ${v}`;
+        return `${nameOf(p.name)}: ${v}`;
       },
     }),
     series: [

@@ -197,6 +197,7 @@ def _rel(**overrides):
         target=None,
         attributes=None,
         description=None,
+        lifecycle=None,
         created_at=None,
     )
     return SimpleNamespace(**{**defaults, **overrides})
@@ -226,6 +227,13 @@ class TestRelToResponse:
         rel = _rel(source=None)
         response = _rel_to_response(rel)
         assert response.source is None
+
+    def test_the_lifecycle_is_copied_and_defaults_to_empty(self):
+        stored = {"active": "2025-01-01"}
+        response = _rel_to_response(_rel(lifecycle=stored))
+        assert response.lifecycle == stored
+        assert response.lifecycle is not stored
+        assert _rel_to_response(_rel(lifecycle=None)).lifecycle == {}
 
     def test_cost_keys_are_stripped_from_attributes(self):
         rel = _rel(attributes={"licenseCost": 100, "note": "x"})

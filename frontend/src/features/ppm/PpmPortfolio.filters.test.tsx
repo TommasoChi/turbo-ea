@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { useEffect } from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, useLocation, useNavigate, useNavigationType } from "react-router";
 import { api } from "@/api/client";
 import PpmPortfolio from "./PpmPortfolio";
@@ -52,12 +52,14 @@ const TYPES = [
 
 /** The metamodel's card types for the current test — every test starts from `TYPES`. */
 let metamodelTypes: typeof TYPES = TYPES;
+/** Whether the metamodel is still loading — every test starts loaded. */
+let metamodelLoading = false;
 
 vi.mock("@/hooks/useMetamodel", () => ({
   useMetamodel: () => ({
     types: metamodelTypes,
     relationTypes: [],
-    loading: false,
+    loading: metamodelLoading,
     getType: (key: string) => metamodelTypes.find((tp) => tp.key === key),
     getRelationsForType: () => [],
     invalidateCache: vi.fn(),
@@ -201,6 +203,7 @@ beforeEach(() => {
   groupOptionRows = [];
   navigationTypes = [];
   metamodelTypes = TYPES;
+  metamodelLoading = false;
   vi.stubGlobal(
     "ResizeObserver",
     class {
@@ -240,14 +243,18 @@ function MenuEntry() {
   );
 }
 
-function renderBoard(url = "/") {
-  return render(
+function board(url = "/") {
+  return (
     <MemoryRouter initialEntries={[url]}>
       <PpmPortfolio />
       <LocationProbe />
       <MenuEntry />
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+}
+
+function renderBoard(url = "/") {
+  return render(board(url));
 }
 
 const location = () => new URLSearchParams(screen.getByTestId("location").textContent ?? "");
@@ -382,6 +389,136 @@ describe("PpmPortfolio Filters section", () => {
     );
     expect(total()).toBe("3");
     expect(location().get("filters")).toBe('{"includeDescendants":true}');
+  });
+
+  it("carries the rows added through Add filter in the link, and keeps them through Clear all (#1425)", async () => {
+    // The Initiative's Compliance section is switched off for filters.
+    metamodelTypes = TYPES.map((tp) =>
+      tp.key !== "Initiative"
+        ? tp
+        : {
+            ...tp,
+            fields_schema: [
+              {
+                section: "Compliance",
+                hideInFilters: true,
+                fields: [
+                  { key: "risk", label: "Risk Level", type: "single_select", options: [{ key: "high", label: "Elevated" }] },
+                ],
+              },
+            ],
+          },
+    ) as typeof TYPES;
+    renderBoard(
+      `/?filters=${encodeURIComponent('{"relationFilters":{"Organization":["sales"]},"filterFields":["risk"]}')}`,
+    );
+    await waitFor(() => expect(names()).toEqual(["Alpha Rollout"]));
+    fireEvent.click(header());
+    expect(await screen.findByRole("combobox", { name: "Risk Level" })).toBeInTheDocument();
+
+    const chip = screen.getByText("Clear all").closest(".MuiChip-root") as HTMLElement;
+    fireEvent.click(within(chip).getByTestId("CancelIcon"));
+    await waitFor(() => expect(names()).toEqual(["Alpha Rollout", "Beta Upgrade", "Gamma Study"]));
+    expect(location().get("filters")).toBe('{"filterFields":["risk"]}');
+    expect(screen.getByRole("combobox", { name: "Risk Level" })).toBeInTheDocument();
+  });
+
+  it("applies a text condition from the link, names it in print and clears it (#1425)", async () => {
+    metamodelTypes = TYPES.map((tp) =>
+      tp.key !== "Initiative"
+        ? tp
+        : {
+            ...tp,
+            fields_schema: [
+              {
+                section: "Identity",
+                fields: [
+                  { key: "code", label: "Code", type: "text" },
+                  { key: "budget", label: "Budget", type: "cost" },
+                ],
+              },
+            ],
+          },
+    ) as typeof TYPES;
+    filterAnswer = () =>
+      Promise.resolve({
+        ...FILTER_DATA,
+        items: FILTER_DATA.items.map((it, i) => ({ ...it, attributes: { code: ["PRJ-1", "OPS-2", "PRJ-3"][i] } })),
+      });
+    renderBoard(`/?filters=${encodeURIComponent('{"attrConditions":{"code":{"contains":"prj"}}}')}`);
+    await waitFor(() => expect(names()).toEqual(["Alpha Rollout", "Gamma Study"]));
+    expect(document.querySelector(".report-print-params")?.textContent ?? "").toContain("Code: contains “prj”");
+
+    const chip = screen.getByText("Clear all").closest(".MuiChip-root") as HTMLElement;
+    fireEvent.click(within(chip).getByTestId("CancelIcon"));
+    await waitFor(() => expect(names()).toEqual(["Alpha Rollout", "Beta Upgrade", "Gamma Study"]));
+    expect(location().get("filters")).toBeNull();
+  });
+
+  it("holds the board back while the metamodel that types a linked condition loads (#1425)", async () => {
+    const withCode = TYPES.map((tp) =>
+      tp.key !== "Initiative"
+        ? tp
+        : { ...tp, fields_schema: [{ section: "Identity", fields: [{ key: "code", label: "Code", type: "text" }] }] },
+    ) as typeof TYPES;
+    // Until the metamodel answers, no type is known, so the condition's kind is not either.
+    metamodelTypes = [];
+    metamodelLoading = true;
+    filterAnswer = () =>
+      Promise.resolve({
+        ...FILTER_DATA,
+        items: FILTER_DATA.items.map((it, i) => ({ ...it, attributes: { code: ["PRJ-1", "OPS-2", "PRJ-3"][i] } })),
+      });
+    const url = `/?filters=${encodeURIComponent('{"attrConditions":{"code":{"contains":"prj"}}}')}`;
+    const view = renderBoard(url);
+    await waitFor(() => expect(filterCalls()).toBe(1));
+    await waitFor(() =>
+      expect(vi.mocked(api.get).mock.calls.some(([p]) => p.startsWith("/reports/ppm/gantt"))).toBe(true),
+    );
+    // The board data and the filter payload have both landed; the condition's kind has not.
+    await new Promise((r) => setTimeout(r, 0));
+    expect(screen.queryAllByRole("progressbar").length).toBeGreaterThan(0);
+    expect(names()).toEqual([]);
+
+    metamodelTypes = withCode;
+    metamodelLoading = false;
+    view.rerender(board(url));
+    await waitFor(() => expect(names()).toEqual(["Alpha Rollout", "Gamma Study"]));
+    expect(total()).toBe("2");
+    // Opening the link did not rewrite it.
+    expect(location().get("filters")).toBe('{"attrConditions":{"code":{"contains":"prj"}}}');
+
+    // The condition came without its added row; emptying its box keeps the row.
+    fireEvent.click(header());
+    const box = await screen.findByRole("textbox", { name: "Code" });
+    fireEvent.change(box, { target: { value: "" } });
+    await waitFor(() => expect(names()).toEqual(["Alpha Rollout", "Beta Upgrade", "Gamma Study"]));
+    expect(screen.getByRole("textbox", { name: "Code" })).toBe(box);
+    expect(location().get("filters")).toBe('{"filterFields":["code"]}');
+  });
+
+  it("does not hold the board back while the metamodel loads when the link carries no condition (#1425)", async () => {
+    metamodelLoading = true;
+    renderBoard();
+    await screen.findByText("Alpha Rollout");
+    expect(names()).toEqual(["Alpha Rollout", "Beta Upgrade", "Gamma Study"]);
+    expect(total()).toBe("3");
+  });
+
+  it("ignores a cost condition in a link for a reader without cost access (#1425)", async () => {
+    metamodelTypes = TYPES.map((tp) =>
+      tp.key !== "Initiative"
+        ? tp
+        : { ...tp, fields_schema: [{ section: "Money", fields: [{ key: "budget", label: "Budget", type: "cost" }] }] },
+    ) as typeof TYPES;
+    filterAnswer = () =>
+      Promise.resolve({
+        ...FILTER_DATA,
+        items: FILTER_DATA.items.map((it) => ({ ...it, attributes: { budget: 10 } })),
+      });
+    renderBoard(`/?filters=${encodeURIComponent('{"attrConditions":{"budget":{"min":1000}}}')}`);
+    await waitFor(() => expect(names()).toEqual(["Alpha Rollout", "Beta Upgrade", "Gamma Study"]));
+    expect(screen.queryByText("Clear all")).not.toBeInTheDocument();
   });
 
   it("drops the param once nothing is selected", async () => {
@@ -525,6 +662,67 @@ const ganttCalls = () =>
     .mock.calls.map(([p]) => p)
     .filter((p) => p.startsWith("/reports/ppm/gantt"));
 const resetButton = () => screen.getByRole("button", { name: "Reset to defaults" });
+
+describe("PpmPortfolio stakeholder filter (#1481)", () => {
+  const WITH_STAKEHOLDERS = {
+    ...FILTER_DATA,
+    items: FILTER_DATA.items.map((it) => ({
+      ...it,
+      stakeholders: it.id === "i2" ? { sponsor: ["anna"] } : it.id === "i1" ? { sponsor: ["ben"] } : {},
+    })),
+    stakeholder_roles: [{ key: "sponsor", label: "Executive Sponsor", translations: {} }],
+    stakeholder_people: [
+      { id: "anna", display_name: "Anna" },
+      { id: "ben", display_name: "Ben" },
+    ],
+  };
+  const ANNA = encodeURIComponent('{"stakeholderFilters":{"sponsor":["anna"]}}');
+
+  it("fetches the payload for a link carrying only a stakeholder filter, and narrows the board", async () => {
+    let release: (v: unknown) => void = () => {};
+    filterAnswer = () => new Promise((resolve) => (release = resolve));
+    // A parent row, so the gantt answer renders the hierarchy switch in the
+    // toolbar: outside the area the pending filter holds back.
+    ganttRows = [GANTT[0], { ...GANTT[1], parent_id: "i1" }, GANTT[2]];
+    renderBoard(`/?filters=${ANNA}`);
+    await waitFor(() => expect(filterCalls()).toBe(1));
+    // The board data has rendered, the stakeholder payload is still held
+    // back by hand: the board shows the spinner, never the unfiltered rows.
+    expect(await screen.findByLabelText("Show hierarchy")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    expect(names()).toEqual([]);
+    await act(async () => {
+      release(WITH_STAKEHOLDERS);
+    });
+    await screen.findByText("Beta Upgrade");
+    expect(names()).toEqual(["Beta Upgrade"]);
+    expect(total()).toBe("1");
+    expect(within(header()).getByText("1")).toBeInTheDocument();
+    expect(location().get("filters")).toBe('{"stakeholderFilters":{"sponsor":["anna"]}}');
+  });
+
+  it("picks a person in the Stakeholders row and writes the pick last in ?filters=", async () => {
+    filterAnswer = () => Promise.resolve(WITH_STAKEHOLDERS);
+    renderBoard(`/?filters=${SALES}`);
+    await waitFor(() => expect(names()).toEqual(["Alpha Rollout"]));
+    fireEvent.click(header());
+    fireEvent.mouseDown(await screen.findByRole("combobox", { name: "Executive Sponsor" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Anna" }));
+    // Sales (Alpha) AND Anna (Beta): nothing is left.
+    await waitFor(() => expect(names()).toEqual([]));
+    expect(location().get("filters")).toBe(
+      '{"relationFilters":{"Organization":["sales"]},"stakeholderFilters":{"sponsor":["anna"]}}',
+    );
+  });
+
+  it("narrows nothing when the payload carries no stakeholder roles", async () => {
+    renderBoard(`/?filters=${ANNA}`);
+    await waitFor(() => expect(filterCalls()).toBe(1));
+    await screen.findByText("Gamma Study");
+    expect(names()).toEqual(["Alpha Rollout", "Beta Upgrade", "Gamma Study"]);
+    expect(total()).toBe("3");
+  });
+});
 
 describe("PpmPortfolio remembers its state", () => {
   it("restores the remembered search, grouping, subtype and filters onto a bare link", async () => {

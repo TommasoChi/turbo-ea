@@ -70,7 +70,7 @@ La primera importación de un dibujo guardado de **Relaciones entre objetos de n
 ## Después de importar
 
 - Vuelva a introducir cualquier credencial de SMTP, SSO e IA en sus respectivas pestañas de configuración.
-- Los usuarios sintéticos referenciados por el paquete se crean **desactivados**; actívelos en **Administración → Usuarios** según sea necesario.
+- Los usuarios que el destino aún no tiene se crean **desactivados**, porque las contraseñas nunca se transfieren. La vista previa y el resultado de la importación indican cuántos son; actívelos en **Administración → Usuarios** según sea necesario.
 - **Los datos propiedad del usuario siguen al usuario, emparejado por correo electrónico.** Las tareas pendientes, las vistas guardadas, los favoritos y otros datos personales pertenecen a la cuenta cuyo correo electrónico coincide con el del paquete. Si inicia sesión en el destino con un correo distinto al que usó en el origen, sus elementos personales parecerán haber desaparecido — están vinculados a la cuenta coincidente (posiblemente desactivada). Inicie sesión con el mismo correo, o active la cuenta coincidente en **Administración → Usuarios**.
 - Las vistas guardadas privadas solo son visibles para su propietario; las vistas compartidas y públicas siguen sus ajustes de visibilidad.
 - **Los paquetes exportados antes de la función de partidas de coste (versión 2.188.0)** incluyen el coste total de las Aplicaciones y los Componentes de TI pero ninguna partida de coste, por lo que ese total se descarta la próxima vez que se recalcule el coste. Vuelva a exportar desde el origen actualizado antes de importar.

@@ -109,6 +109,9 @@ Under diagrammerne og radarerne viser en liste rapportens initiativer med deres 
 
 **Tabel** viser rapportens initiativer, ét pr. række, med **Navn**, **ID** og alle felterne på korttypen Initiativ, i samme rækkefølge som kortsiden. Omkostningsfelter vises kun, hvis du må se omkostninger. Tabellen kan rulles sidelæns. Visningen gemmes med rapporten, og **Nulstil** vender tilbage til Diagrammer.
 
+!!! tip
+    Et projekts plan (arbejdspakker, milepæle, opgaver og afhængigheder), statusrapporter, risici og opgavekommentarer kan også læses og vedligeholdes fra en AI-assistent via [MCP-serveren](../admin/mcp.md#available-capabilities) med de samme tilladelser, `ppm.view` / `ppm.manage`. Hver ændring vises først som en forhåndsvisning; arbejdspakker, opgaver, rapporter og risici slettes kun her.
+
 ## Portefølje-dashboard
 
 ![PML Portefølje-dashboard](../assets/img/da/40_ppm_portfolio.png)
@@ -123,7 +126,7 @@ Fanen **Portefølje** (`/ppm?tab=portfolio`) er PML's hovedtavle. Den tilbyder:
 
 Brug værktøjslinjen til at:
 
-- **Gruppere efter** en hvilken som helst relateret korttype (f.eks. Organization, Platform) for at se initiativer grupperet efter forretningsenhed eller teknologiplatform
+- **Gruppere efter** en hvilken som helst relateret korttype (f.eks. Organization, Platform) for at se initiativer grupperet efter forretningsenhed eller teknologiplatform. Et initiativ, der er relateret til flere kort af den type — f.eks. to Applications — vises i hver af deres grupper og tæller med i hver gruppes totaler; KPI-linjen tæller det stadig kun én gang
 - **Gruppere efter** en undertype af Initiativ (f.eks. Program), vist i en anden sektion af samme menu, for at se hvert program med alle initiativer under det (se nedenfor)
 - **Filtrere efter undertype** (Idea, Program, Project, Epic)
 - **Søge** efter initiativnavn
@@ -138,9 +141,10 @@ Under værktøjslinjen ligger sektionen **Filtre**, der er foldet sammen første
 
 - **Relaterede kort** — beholder de initiativer, der er knyttet til de kort, du vælger, for eksempel en Organisation eller en Applikation. **Medtag underkort** beholder også de initiativer, der er knyttet til kortene under et valgt kort i dets hierarki
 - **Tags** — beholder de initiativer, der har de tags, du vælger
-- **Felter** — beholder de initiativer, hvis egne felter (attributterne for korttypen Initiativ) matcher de værdier, du vælger
+- **Felter** — beholder de initiativer, hvis egne felter (attributterne for korttypen Initiativ) matcher de værdier, du vælger Felter i en sektion, som en administrator har markeret **Skjult fra filtre**, vises ikke, men **Tilføj filter**-chippen i enden af rækken lister dem, med søgning på felt- eller sektionsnavn; et tilføjet felt har en **×**-knap, der fjerner det og dets værdier. **Tilføj filter** tilbyder også tekst-, tal- og datofelter — en kode, der indeholder noget tekst, et budget mellem to beløb, et datointerval — og omkostningsfelter til dem, der må se omkostninger (se [Tilføjelse af felter at filtrere på](reports.md#add-filter))
+- **Interessenter** — beholder de initiativer, hvor en interessentrolle varetages af en af de personer, du vælger (ét valgfelt pr. rolle; **(tom)** beholder de initiativer, hvor ingen har rollen). Det vises kun for personer, der må se, hvem der er tildelt et kort, og læser dagens tildelinger (se [Filtrering efter interessenter](reports.md#stakeholder-filter)). Et porteføljelink med et interessentfilter viser alle initiativer for en læser uden den tilladelse: filteret ignoreres for vedkommende
 
-Aktive filtre gemmes i URL'en og huskes sammen med resten af porteføljen, så et link, du deler, åbner den samme portefølje, og de står i parameterlinjen på en udskrift eller eksport. **Ryd alle** tømmer sektionen Filtre og lader resten af værktøjslinjen være, som den er.
+Aktive filtre gemmes i URL'en og huskes sammen med resten af porteføljen, så et link, du deler, åbner den samme portefølje, og de står i parameterlinjen på en udskrift eller eksport. De felter, du har tilføjet, følger med i linket og huskes også. **Ryd alle** tømmer værdierne i sektionen Filtre, beholder de tilføjede felter og lader resten af værktøjslinjen være, som den er; **Nulstil til standarder** fjerner også de tilføjede felter.
 
 #### Vis initiativhierarkiet
 
@@ -368,6 +372,7 @@ Opgavestyringen understøtter både **Kanban-tavle**- og **liste**-visninger med
 
 Opgaver kan filtreres og grupperes efter Work Breakdown Structure (WBS)-element. Ved gruppering vises hver arbejdspakke som en gruppe — også en, der endnu ikke indeholder opgaver; den viser et hint og en **Tilføj opgave**-knap, som åbner opgavedialogen med den pakke forvalgt. Milepæle vises først, når de indeholder en opgave. Træk og slip kort mellem kolonner for at opdatere status. Hver opgave understøtter:
 
+- En beskrivelse, hvis felt i opgavedialogen vokser, mens du skriver — op til 16 linjer, derefter ruller det
 - Prioritetsniveauer (Critical, High, Medium, Low)
 - Tildelt (med notifikation ved tildeling)
 - Start- og forfaldsdatoer

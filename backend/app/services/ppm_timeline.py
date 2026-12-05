@@ -217,9 +217,10 @@ def validate_actual_date_pair(mapping: PmlTimelineMapping, attributes: dict[str,
 
 
 def visible_fields(
-    type_schema: CardType, subtype: str | None, field_type: str
+    type_schema: CardType, subtype: str | None, field_type: str | None
 ) -> list[dict[str, Any]]:
-    """Field specs of ``field_type`` that survive the section layout and the subtype's hiding."""
+    """Field specs of ``field_type`` (any type when ``None``) that survive the section layout
+    and the subtype's hiding."""
     hidden: set[str] = set()
     for entry in type_schema.subtypes or []:
         if isinstance(entry, dict) and entry.get("key") == subtype:
@@ -242,12 +243,27 @@ def visible_fields(
         for field in section.get("fields") or []:
             if (
                 isinstance(field, dict)
-                and field.get("type") == field_type
+                and (field_type is None or field.get("type") == field_type)
                 and field.get("key") not in hidden
                 and field.get("key") not in hidden_in_section
             ):
                 found.append(field)
     return found
+
+
+def keys_visible_on_every_subtype(type_schema: CardType | None) -> set[str]:
+    """Field keys a reader sees whichever subtype the card has: a value that is hidden on
+    some subtype must not be learnable from the cards of that subtype through a filter."""
+    if type_schema is None:
+        return set()
+    subtypes = [None] + [
+        entry.get("key") for entry in type_schema.subtypes or [] if isinstance(entry, dict)
+    ]
+    per_subtype = [
+        {field["key"] for field in visible_fields(type_schema, subtype, None) if "key" in field}
+        for subtype in subtypes
+    ]
+    return set.intersection(*per_subtype)
 
 
 def visible_field_values(

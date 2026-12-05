@@ -1,5 +1,4 @@
-import { api } from "@/api/client";
-import { CARD_IDS_CHUNK, fetchCardsByIdsDetailed } from "@/api/cardsByIds";
+import { fetchCardsByIdsDetailed, fetchRelationsByCardIds } from "@/api/cardsByIds";
 import type { Card, Relation } from "@/types";
 import type {
   RelationFlowDirection,
@@ -89,25 +88,12 @@ export async function fetchInventoryState(
   const relationById = new Map<string, Relation>();
 
   const unique = Array.from(new Set(cardIds.filter(Boolean)));
-  const chunks: string[][] = [];
-  for (let i = 0; i < unique.length; i += CARD_IDS_CHUNK) {
-    chunks.push(unique.slice(i, i + CARD_IDS_CHUNK));
-  }
-  const [{ cards, withheldIds }, relationLists] = await Promise.all([
+  const [{ cards, withheldIds }, relations] = await Promise.all([
     fetchCardsByIdsDetailed(unique, { signal }),
-    Promise.all(
-      chunks.map((chunk) =>
-        api.get<Relation[]>(
-          `/relations?card_ids=${encodeURIComponent(chunk.join(","))}`,
-          { signal },
-        ),
-      ),
-    ),
+    fetchRelationsByCardIds(unique, { signal }),
   ]);
   for (const card of cards) cardById.set(card.id, card);
-  // A relation between two on-canvas cards comes back from the chunk of
-  // each endpoint — the Map dedupes.
-  for (const rel of relationLists.flat()) relationById.set(rel.id, rel);
+  for (const rel of relations) relationById.set(rel.id, rel);
 
   return { cardById, relationById, withheldCardIds: new Set(withheldIds) };
 }

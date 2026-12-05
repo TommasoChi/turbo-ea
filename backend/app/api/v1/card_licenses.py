@@ -25,6 +25,7 @@ from app.services import card_licenses, license_import
 from app.services.attachment_upload import read_validated_upload
 from app.services.card_licenses import LICENSE_TYPES, LicenseError, YearLicenses
 from app.services.card_read_scope import require_card_readable
+from app.services.event_bus import event_bus
 from app.services.fiscal_year import (
     FISCAL_YEAR_LOOKAHEAD,
     MAX_FISCAL_YEAR,
@@ -226,13 +227,16 @@ async def import_licenses(
         raise HTTPException(400, str(e)) from e
     plan = await license_import.plan_import(db, user, rows)
     applied = 0
+    deferred_messages: list[dict] = []
     if not dry_run:
         try:
-            applied = await license_import.apply_import(db, user.id, plan)
+            applied = await license_import.apply_import(db, user.id, plan, deferred_messages)
         except LicenseError as e:  # the catalogue changed between the plan and the write
             await db.rollback()
             raise HTTPException(409, e.code) from e
         await db.commit()
+        for message in deferred_messages:
+            event_bus.fanout(message)
     return ImportResultOut(
         matched=plan.matched,
         applied=applied,

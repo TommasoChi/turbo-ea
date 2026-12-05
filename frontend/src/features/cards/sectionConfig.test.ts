@@ -404,6 +404,7 @@ describe("calculatedFieldKeys", () => {
       { section: "B", fields: [{ key: "score" }] },
     ] as unknown as SectionDef[];
     expect(calculatedFieldKeys(withGap, (k) => k === "score", [])).toEqual(["score"]);
+    expect(calculatedFieldKeys([{ section: "A" }] as unknown as SectionDef[], () => true, [])).toEqual([]);
   });
 });
 
@@ -547,6 +548,88 @@ describe("Initiative summary layout", () => {
       costActual: "Cost",
       startDate: "Plan",
       endDate: "Timeline",
+    });
+  });
+});
+
+describe("section config survivors", () => {
+  const none = { hierarchy: false, successors: false };
+
+  it("a custom section index that matches no section reads as unconfigured", () => {
+    const sec = makeSectionConfigReader({ undefined: { defaultExpanded: true } } as never, customSections);
+    expect(sec.expanded("custom:9", false)).toBe(false);
+    expect(makeSectionConfigReader(undefined, customSections).expanded("custom:0", false)).toBe(false);
+  });
+
+  it("splices eol straight after a description that leads the stored order", () => {
+    expect(buildSectionOrder({ __order: ["description", "relations"] }, 0, none)).toEqual([
+      "description", "eol", "tags", "relations",
+    ]);
+  });
+
+  it("splices costs and licensing after a lifecycle that leads the stored order", () => {
+    const sc = { __order: ["lifecycle", "relations"] };
+    expect(buildSectionOrder(sc, 0, { ...none, costs: true })).toEqual([
+      "eol", "lifecycle", "costs", "tags", "relations",
+    ]);
+    expect(buildSectionOrder(sc, 0, { ...none, licensing: true })).toEqual([
+      "eol", "lifecycle", "licensing", "tags", "relations",
+    ]);
+  });
+
+  it("puts costs and licensing first when the stored order has no lifecycle or costs", () => {
+    const sc = { __order: ["description", "relations"] };
+    expect(buildSectionOrder(sc, 0, { ...none, costs: true }).slice(0, 2)).toEqual(["costs", "description"]);
+    expect(buildSectionOrder(sc, 0, { ...none, licensing: true }).slice(0, 2)).toEqual([
+      "licensing", "description",
+    ]);
+  });
+
+  it("hiddenFieldKeys ignores an empty-string subtype", () => {
+    const subtypes = [{ key: "", hidden_fields: ["h"] }];
+    expect([...hiddenFieldKeys(subtypes, "", {}, [])]).toEqual([]);
+  });
+
+  it("initiativeSummaryGroups leaves every other section untouched", () => {
+    const other: SectionDef = {
+      section: "Other",
+      fields: [
+        { key: "costActual", type: "cost", label: "Cost" },
+        { key: "startDate", type: "date", label: "Start" },
+      ],
+    };
+    expect(initiativeSummaryGroups(other, "Cost", "Timeline")).toBe(other);
+  });
+
+  describe("initiativeSummaryAnchors schedule", () => {
+    const f = (key: string, type = "date") => ({ key, type, label: key }) as SectionDef["fields"][number];
+    const sectionOf = (name: string, ...fields: SectionDef["fields"]): SectionDef => ({ section: name, fields });
+
+    it("prefers the latest standard date and falls back down the list", () => {
+      const all = sectionOf("Cost & Timeline", f("startDate"), f("actualStart"), f("endDate"), f("actualEnd"));
+      expect(initiativeSummaryAnchors([all], new Set()).schedule).toBe("actualEnd");
+      expect(initiativeSummaryAnchors([all], new Set(["actualEnd", "endDate", "actualStart"])).schedule).toBe(
+        "startDate",
+      );
+    });
+
+    it("falls back to a date field of the Cost & Timeline section", () => {
+      const s = sectionOf("Cost & Timeline", f("note", "text"), f("goLive"));
+      expect(initiativeSummaryAnchors([s], new Set()).schedule).toBe("goLive");
+      expect(initiativeSummaryAnchors([s], new Set(["goLive"])).schedule).toBeUndefined();
+    });
+
+    it("ignores a custom date in an unrelated section, but not one beside a standard date field", () => {
+      const unrelated = sectionOf("Other", f("goLive"));
+      expect(initiativeSummaryAnchors([unrelated], new Set()).schedule).toBeUndefined();
+      const beside = sectionOf("Other", f("startDate"), f("goLive"));
+      expect(initiativeSummaryAnchors([beside], new Set(["startDate"])).schedule).toBe("goLive");
+    });
+
+    it("anchors the financial summary on costActual only when both cost fields show", () => {
+      const s = sectionOf("Cost & Timeline", f("costBudget", "cost"), f("costActual", "cost"));
+      expect(initiativeSummaryAnchors([s], new Set()).financial).toBe("costActual");
+      expect(initiativeSummaryAnchors([s], new Set(["costBudget"])).financial).toBeUndefined();
     });
   });
 });

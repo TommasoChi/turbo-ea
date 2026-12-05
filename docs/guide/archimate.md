@@ -20,7 +20,7 @@ While the module is on, ArchiMate diagrams are created and opened from the **Dia
 
 ## Your first diagram
 
-1. In the sandbox, type a **Name** under **New ArchiMate diagram** and press **Create**. The editor opens.
+1. In the sandbox, use **New ArchiMate diagram**, type a **Name**, then pick a **Viewpoint** (see [Viewpoints](#viewpoints)). Choose the **blank** starter or one of the viewpoint's examples: the diagram is created and the editor opens.
 2. **Drop elements.** The palette lists the element types grouped by layer (Strategy, Business, Application, Technology, Physical, Motivation, Implementation & Migration, Other). Drag an entry onto the canvas, or use the keyboard: move to an entry and press **Enter** or **Space** to drop the element at the centre of the visible area. A new element opens its name for editing straight away.
 3. **Draw a relationship.** Select an element: the context pad around it offers **Draw** *relationship* entries. Pick one, then click the target element. Only the pairs the ArchiMate relationship table allows can be connected: an entry is offered only if the language allows that relationship from this element to some element type, and a target the table does not allow is refused. Select a connection to change its **access type** (for Access) or its direction (for Association).
 4. **Link an element to a card.** Select the element and use the context pad:
@@ -34,14 +34,48 @@ While the module is on, ArchiMate diagrams are created and opened from the **Dia
 !!! warning "A failed save stays on screen"
     If a save fails, the error remains visible with a **Try again** button, the diagram stays marked as unsaved and nothing is silently dropped. Leaving the page (closing the tab, using the browser's Back button or opening another page of the app) while there are unsaved or failed changes asks for confirmation first.
 
+## Viewpoints {#viewpoints}
+
+A **viewpoint** is a predefined selection of ArchiMate element and relationship types for one audience or concern. Every ArchiMate diagram is created in one viewpoint, and the viewpoint decides which element types the palette offers.
+
+- **Choosing one.** The picker lists the catalog. Pick a viewpoint, then its **blank** starter or one of its **examples** (a ready-made diagram). The starter is the diagram's content from the first save.
+- **Linked cards.** The picker's **Linked cards** field offers the cards whose card type maps to an element the viewpoint allows. Each card you select is drawn as a node of that element on the starter.
+- **The palette.** The editor offers only the element types the viewpoint allows, plus the **Other** layer (Grouping, Location and the junctions), which every viewpoint keeps. A diagram created before viewpoints existed has no viewpoint and offers the full palette.
+
+Administrators maintain the catalog in **Admin → Metamodel → Architecture Studio → Viewpoint Catalog**. Each row shows the viewpoint's icon, name, layer, domains, whether it is built in or custom, its status and the number of allowed objects. Hidden viewpoints stay in the list, dimmed.
+
+- **Built-in viewpoints** cannot be deleted. **Delete** hides them, and the eye icon restores them.
+- **Custom viewpoints** can be deleted, unless a diagram uses them: the server refuses and says how many diagrams do.
+- **Domains** (business, application, technology) decide under which of the three ArchiMate tabs a viewpoint is offered. A viewpoint can sit under more than one. The **layer** is a single classification shown in the catalog.
+- **Allowed objects** are the Enterprise Objects the viewpoint draws (see [Enterprise Objects](#enterprise-objects)).
+- **Examples** are uploaded as an Archi `.archimate` file or as ArchiMate Exchange XML. Each file is validated first: a file with issues is refused, and the dialog lists the problems.
+
+![The ArchiMate Viewpoint catalog](../assets/img/en/110_admin_archimate_viewpoints.png)
+
+The [MCP server](../admin/mcp.md) exposes the same catalog to assistants through `list_viewpoints`.
+
+## Enterprise Objects {#enterprise-objects}
+
+An **Enterprise Object** is one element type the editor can draw. The registry holds two kinds:
+
+- **Standard** objects are the element types of the Open Group exchange format. Their names are fixed. You can hide them. **Grouping** is locked: it cannot be edited and has no card mappings.
+- **Custom** objects are added by an administrator with **New Architecture Object**. Each needs a key that is not an ArchiMate element name, a name, and optionally a description, icon, colour, layer and aspect (passive, behavior or active). A custom object is drawn as a generic box with its name.
+
+Enterprise Objects cannot be deleted: hide them instead. A hidden object leaves the drawing palette and stays in the admin list.
+
+**Card mappings** connect card types to objects. In **Admin → Metamodel → Architecture Studio → Card Mapping**, open a row with **Edit card mappings**, add a **Card type** and, optionally, one of its subtypes (**All subtypes** when none is chosen), and remove a mapping with its remove button. The link picker in the editor offers only the cards whose card type maps to the element. A locked object has no mapping control.
+
+!!! note "Custom objects in an Exchange file"
+    A custom Enterprise Object is saved to the Exchange file as a **Note** (a Label), so it comes back as a plain note with its name. Its type, icon and colour are not kept. See [Known limits](#known-limits).
+
 ## The mapping {#mapping}
 
-The **mapping** says which ArchiMate concept a Turbo EA card type, subtype or relation type corresponds to. The editor reads it to decide which cards can be linked to which element. Each card type, subtype and relation type carries an ArchiMate element or relationship type; a relation also carries a **direction flag** (when set, the ArchiMate relationship is drawn from the target card to the source card, for example "Organization *uses* Application" is an ArchiMate *Serving* from the application to the organization) and, for Access, an **access type**.
+The **mapping** says which ArchiMate concept a Turbo EA card type, subtype or relation type corresponds to. The editor reads it to decide which cards can be linked to which element. Card types and subtypes reach an element through their [Enterprise Object](#enterprise-objects) card mappings. Each relation type carries an ArchiMate relationship; a relation also carries a **direction flag** (when set, the ArchiMate relationship is drawn from the target card to the source card, for example "Organization *uses* Application" is an ArchiMate *Serving* from the application to the organization) and, for Access, an **access type**.
 
 !!! note
-    In this release the mapping is **read-only**: it holds the default values below. The administration screen to change it (**ARCHI MAP** in **Admin → Metamodel**) ships later. This release does not create or change card relations from a drawn relationship.
+    Card-type mappings are edited in **Admin → Metamodel → Architecture Studio → Card Mapping**; the values below are the seeded defaults. Relation-type mappings are edited in **Admin → Metamodel → Relations**, in the relation type's edit dialog (see [ArchiMate Mapping](../admin/metamodel.md#archimate-mapping)). This release does not create or change card relations from a drawn relationship.
 
-The element and relationship names are those of the Open Group exchange format. A card type whose element is empty (`—`) has no default mapping, so its cards cannot be linked until an element type is set. A subtype uses its own mapping when it has one and the card type's mapping otherwise.
+The element and relationship names are those of the Open Group exchange format. A card type whose element is empty (`—`) has no default mapping, so its cards cannot be linked until it is mapped. A card of a subtype can be linked to the elements mapped to its subtype and to those mapped to its card type.
 
 ### Card types and subtypes
 
@@ -124,6 +158,7 @@ For an Access relationship, `crud` means the access type follows the relation's 
 | Business Process → Objective, *supports* | `Influence` | — |
 | Business Process → Business Context, *realizes* | `Realization` | — |
 | Objective → Business Context, *is goal for* | `Association` | — |
+| Data Object → Data Object, *relates to* | `Association` | — |
 | Business Context → Business Context, *succeeds* | `Triggering` | drawn from the target to the source |
 
 Right-click a connector and choose **Straight** or **Orthogonal**. The connector keeps its routing when you move a node and when you save and reopen the diagram.
@@ -195,7 +230,7 @@ On the palette, `Enter` or `Space` on a focused entry drops that element.
 - **Keyboard drops stack.** Every element dropped with `Enter` or `Space` lands at the centre of the visible area, so successive drops overlap until you move them.
 - **No publishing yet.** ArchiMate diagrams cannot be published or embedded, and they do not appear in the **Diagrams** menu; reach them from the sandbox list or from the **Resources** tab of a card they reference.
 - **Junctions have no label.** An And or Or junction is a bare dot.
-- The mapping is read-only (see [The mapping](#mapping)), and folders are dropped on import (see [The Exchange file](#exchange-file)).
+- Relation-type mappings are read-only (see [The mapping](#mapping)), folders are dropped on import (see [The Exchange file](#exchange-file)), and a custom Enterprise Object is saved as a plain note (see [Enterprise Objects](#enterprise-objects)).
 
 ---
 

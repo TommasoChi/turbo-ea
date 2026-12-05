@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterable
+from typing import Any
 
 import sqlalchemy as sa
 from sqlalchemy.dialects.postgresql import JSONB, UUID
@@ -69,7 +70,7 @@ _settings = sa.table(
 
 def seed_default_metrics(session: Session) -> None:
     """``users`` and ``installations``, insert-only."""
-    have = set(session.execute(sa.select(_metrics.c.key)).scalars())
+    have: set[str] = set(session.execute(sa.select(_metrics.c.key)).scalars())
     for order, (key, label) in enumerate(DEFAULT_METRICS):
         if key not in have:
             session.execute(
@@ -87,6 +88,7 @@ def seed_default_metrics(session: Session) -> None:
 def used_metrics(session: Session) -> dict[str, set[str]]:
     """``{type_key: {metric_key, ...}}``: where ``card_licenses.items`` holds a cell."""
     used: dict[str, set[str]] = {}
+    items: Any
     for items in session.execute(sa.select(_licenses.c["items"])).scalars():
         for metric, cells in (items or {}).items():
             for type_key in cells or {}:

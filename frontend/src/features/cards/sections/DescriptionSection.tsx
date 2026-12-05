@@ -20,6 +20,7 @@ import {
   getUrlErrorMsg,
   isEmptyAttrValue,
   isEnforcedRequiredField,
+  requiredFieldState,
   isWriteLockedField,
   useFieldHelp,
 } from "@/features/cards/sections/cardDetailUtils";
@@ -49,6 +50,7 @@ function DescriptionSection({
   onAiSuggest,
   aiBusy = false,
   onDirtyChange,
+  onEditingChange,
   calculatedFieldKeys = [],
   expandOn,
   editOn,
@@ -63,6 +65,13 @@ function DescriptionSection({
   onAiSuggest?: () => void;
   aiBusy?: boolean;
   onDirtyChange?: (dirty: boolean) => void;
+  /**
+   * Notified when edit mode opens (`true`) and closes (`false`), whether or
+   * not anything was typed. Card detail holds a live re-read while any
+   * section is editing: replacing the card under an untouched form would make
+   * its draft differ from the card and arm the leave guard.
+   */
+  onEditingChange?: (editing: boolean) => void;
   /**
    * Keys a calculation writes. Locked exactly as `AttributeSection` locks
    * them: value + "calculated" chip, never an editor, and never counted as a
@@ -121,10 +130,17 @@ function DescriptionSection({
     onDirtyChange?.(dirty);
     return () => onDirtyChange?.(false);
   }, [dirty, onDirtyChange]);
+  // Report edit mode (not dirtiness) so card detail can hold a live re-read.
+  useEffect(() => {
+    onEditingChange?.(editing);
+    return () => onEditingChange?.(false);
+  }, [editing, onEditingChange]);
 
   // Per-field validation for extra fields: URL format + the mandatory-field
-  // rule (a required field cannot be left empty when saving this section).
+  // rule (`requiredFieldState`, the API's own): emptying a required field that
+  // has a saved value blocks Save; one already empty only carries a hint (#1451).
   const fieldErrors: Record<string, string> = {};
+  const fieldHints: Record<string, string> = {};
   if (extraFields) {
     for (const f of extraFields) {
       if (f.type === "url") {
@@ -144,12 +160,10 @@ function DescriptionSection({
           }
         }
       }
-      if (
-        isEnforcedRequiredField(f) &&
-        !calculatedFieldKeys.includes(f.key) &&
-        isEmptyAttrValue(attrs[f.key])
-      ) {
-        fieldErrors[f.key] = t("validation:requiredEmpty");
+      if (!calculatedFieldKeys.includes(f.key)) {
+        const required = requiredFieldState(f, (card.attributes || {})[f.key], attrs[f.key]);
+        if (required === "cleared") fieldErrors[f.key] = t("validation:requiredCleared");
+        else if (required === "missing") fieldHints[f.key] = t("validation:requiredStillEmpty");
       }
     }
   }
@@ -257,7 +271,7 @@ function DescriptionSection({
                 </Box>
               ) : (
                 <Box key={field.key} data-field-key={field.key} sx={{ mb: 2 }}>
-                  <FieldEditor field={field} value={attrs[field.key]} onChange={(v) => setAttrs((prev) => ({ ...prev, [field.key]: v }))} error={fieldErrors[field.key]} canEditCosts={canEditCosts} />
+                  <FieldEditor field={field} value={attrs[field.key]} onChange={(v) => setAttrs((prev) => ({ ...prev, [field.key]: v }))} error={fieldErrors[field.key]} hint={fieldHints[field.key]} canEditCosts={canEditCosts} />
                 </Box>
               ),
             )}

@@ -69,7 +69,7 @@ Campos definem os atributos personalizados disponíveis nos cards deste tipo. Ca
 | **Qualidade dos dados** | A contribuição de cada campo para a pontuação é gerida no painel **Qualidade dos dados** (ver abaixo) |
 | **Somente leitura** | Impede edição manual (útil para campos calculados) |
 
-**Como os campos obrigatórios são aplicados.** Criar um cartão nunca exige esses campos — os cartões podem ser criados rapidamente e completados depois. Enquanto algum campo obrigatório estiver vazio, a pontuação de qualidade dos dados do cartão permanece em **0** e a página de detalhes mostra um aviso listando o que deve ser preenchido. Ao editar uma seção do cartão, ela não pode ser salva até que seus campos obrigatórios estejam preenchidos, e a API rejeita esvaziar um campo obrigatório que já tem valor. Campos booleanos e somente leitura (calculados) estão isentos.
+**Como os campos obrigatórios são aplicados.** Criar um cartão nunca exige esses campos — os cartões podem ser criados rapidamente e completados depois. Enquanto algum campo obrigatório estiver vazio, a pontuação de qualidade dos dados do cartão permanece em **0** e a página de detalhes mostra um aviso listando o que deve ser preenchido. Ao editar uma seção do cartão, um campo obrigatório que ainda esteja vazio é marcado com uma nota, mas não impede o salvamento da seção, de modo que um cartão pode ser completado um campo de cada vez; esvaziar um campo obrigatório que já tem valor é recusado, tanto no editor quanto pela API. Campos booleanos e somente leitura (calculados) estão isentos.
 
 Clique em **+ Adicionar Campo** para criar um novo campo, ou clique em um campo existente para editá-lo no **Diálogo de Editor de Campo**.
 
@@ -148,7 +148,24 @@ Defina papéis personalizados para este tipo (ex.: "Proprietário da Aplicação
 
 Ative **Obrigatório** na linha do papel para pedir um titular na criação. A atualização ativa os valores predefinidos para Initiative, Application, IT Component, Provider, Organization e Business Process. As atribuições existentes são preservadas e os indicadores podem ser alterados depois.
 
+Um tipo que você cria começa com dois papéis, **Responsável** e **Observador**, com as mesmas permissões que têm nos tipos integrados. Edite, arquive ou elimine-os como qualquer outro papel. Adicionar os seus próprios papéis mantém-nos.
+
+Use as setas **para cima** e **para baixo** de um papel para mudar o seu lugar na lista. O separador **Partes interessadas** de um cartão e o seletor de papéis mostram os papéis por esta ordem. Os papéis que não contam para a qualidade dos dados (veja **Conta para a qualidade dos dados** mais abaixo) vêm sempre em último lugar num cartão, em **A seguir este cartão**, para que quem apenas segue um cartão nunca seja confundido com um dos seus responsáveis.
+
 Cada papel tem uma **chave** (o identificador armazenado nos cartões, usado pelas colunas de importação/exportação `stakeholder:<chave_do_papel>`) e um **rótulo** (o que os utilizadores veem). A chave segue a mesma convenção de qualquer outra chave do metamodelo: apenas letras e dígitos, começando por uma letra, de 3 a 50 caracteres, por convenção em camelCase como `businessArchitect`. É preenchida automaticamente a partir do rótulo, pelo que raramente precisará de a escrever.
+
+##### Papéis obrigatórios
+
+Um papel obrigatório é verificado em quatro lugares:
+
+- **Criação de card.** O diálogo de criação mostra um campo de pessoa para cada papel obrigatório não arquivado. **Criar** continua desativado até que cada um tenha uma pessoa elegível: uma conta ativa que não tenha expirado.
+- **Último titular.** Um card tem de manter um titular elegível para cada papel obrigatório. Remover ou substituir o último é recusado, a menos que a mesma operação indique um substituto. Os papéis de posição de Organization são isentos, por isso uma posição pode ficar vaga.
+- **Qualidade dos dados.** O fator **Funções das partes interessadas** só conta como preenchido quando cada papel obrigatório tem um titular elegível. A discriminação indica os papéis em falta, sem nomear as pessoas.
+- **A API e as importações.** O endpoint de criação e as importações não recusam um card sem os seus titulares obrigatórios. Esse card é gravado, e a discriminação da qualidade dos dados lista a lacuna.
+
+Arquivar um papel termina a sua obrigatoriedade. Um tipo de card sem definição de papéis, e por isso apenas com a sua lista antiga de papéis, nunca tem papéis obrigatórios.
+
+![Um papel de parte interessada obrigatório](../assets/img/pt/112_admin_stakeholders_papeis_obrigatorios.png)
 
 Em **Organization**, só Admin pode alterar o organograma ou atribuir os respetivos papéis de parte interessada. No separador **Papéis de Partes Interessadas**, Admin pode marcar os papéis elegíveis como papéis de posição. O papel integrado **Responsável** vem marcado por predefinição. Admin pode desativar a opção e a escolha mantém-se após reiniciar. **Observador** não pode ocupar uma posição.
 
@@ -159,6 +176,15 @@ Os cones de visibilidade começam desativados em todos os espaços de trabalho. 
 Para voltar a ligar um ramo, envie `PATCH /api/v1/cards/{id}` como Admin com o ID da Organization ativa como `parent_id` e `reattach_organization_branch: true`. Use o ID da raiz do ramo no caminho.
 
 Selecione **Ativar cones de visibilidade** e confirme a revisão. Cada responsável recebe as permissões dos cards dos titulares ativos das posições inferiores, incluindo vários níveis. As posições vagas continuam a ligar os ramos abaixo. As raízes não confirmadas e os ramos órfãos ficam fora da herança, enquanto os ramos válidos continuam ativos.
+
+![O interruptor dos cones de visibilidade](../assets/img/pt/111_admin_organizacao_cones_visibilidade.png)
+
+**O que um cone concede.** Só um Admin pode ativar ou desativar os cones, e a alteração é recusada até a revisão do organograma ser confirmada. Um cone é construído a partir dos papéis de posição (ver acima) detidos por contas ativas e não expiradas nas posições de Organization ligadas a uma raiz confirmada.
+
+- **Quem vê o quê.** Um gestor vê um card quando um titular de uma posição abaixo dele tem nesse card um papel de parte interessada cujas permissões incluem **card.view**. A concessão é herdada e só de leitura, e aplica-se a todos os níveis abaixo do gestor. Esse card passa então a aparecer nas listas, pesquisas, contagens e relatórios do gestor, como qualquer card que ele possa ler.
+- **Fora do cone.** Um usuário que não está acima de um titular só vê os cards permitidos pelos seus próprios papéis, pelo seu papel de aplicação e pelas permissões do tipo. Um card visível apenas através do cone de outra pessoa não existe para ele: está ausente de listas, contagens e relacionamentos, e abri-lo diretamente devolve «não encontrado».
+- **Escrita.** Um gestor só pode alterar um card herdado quando o papel também concede a alteração, e apenas se puder ler esse card.
+- **Desativação.** Desativar o interruptor remove de uma só vez todas as concessões herdadas. As concessões diretas mantêm-se.
 
 A lista inclui cards Organization de nível superior confirmados e não confirmados. Use **Revogar confirmação** numa raiz confirmada para parar as permissões herdadas do respetivo ramo, ou **Alterar raiz** para escolher outra Organization ativa que já não tenha **Parent**. A alteração revoga a raiz anterior e confirma a selecionada na mesma operação. Não move cards, altera ligações Parent nem afeta outras raízes confirmadas. As permissões diretas das partes interessadas mantêm-se. Pode confirmar novamente uma raiz revogada mais tarde.
 
@@ -252,7 +278,7 @@ Depois de guardar, quem edita um card pode selecionar a **Fase atual** na secç�
 - **Tipos incorporados** são excluídos temporariamente (ocultos) e podem ser restaurados. O botão de excluir no editor de tipos fica bloqueado para eles — use **Ocultar tipo** em vez disso.
 - **Tipos personalizados** — os que você criou — podem ser **excluídos permanentemente**. Abra o tipo, clique em **Excluir tipo** no cabeçalho e o Turbo EA mostra tudo o que a exclusão levará junto: os cards do tipo (com seus relacionamentos, stakeholders, comentários e anexos), os tipos de relacionamento que o ligam a outros tipos, os cálculos direcionados a ele e seus papéis de stakeholder. Digite a chave do tipo para liberar **Excluir permanentemente**. A exclusão não pode ser desfeita; os cards arquivados do tipo também são excluídos, e cada card excluído fica registrado no log de segurança e administração e no histórico de eventos.
 
-## Tipos de Relacionamento
+## Tipos de Relacionamento {: #relation-types }
 
 Tipos de relacionamento definem as conexões permitidas entre tipos de card. Cada tipo de relacionamento especifica:
 
@@ -268,6 +294,10 @@ Tipos de relacionamento definem as conexões permitidas entre tipos de card. Cad
 Clique em **+ Novo Tipo de Relacionamento** para criar um relacionamento, ou clique em um existente para editar seus rótulos e atributos.
 
 Cada linha de relação tem ainda os interruptores **Visível** e **Obrigatório** para *cada* uma das suas duas extremidades, indicando o tipo de card a que se aplicam: Visível decide se a relação aparece na página de detalhe desse tipo, Obrigatório se tem de ser preenchida. Um tipo de relação cujas duas extremidades são o mesmo card recebe um par de interruptores por direção, pelo que o lado de entrada se configura separadamente do de saída.
+
+Ative **Acompanhar o ciclo de vida** na linha do tipo de relação na lista, ou na sua caixa de diálogo de criação ou edição — incluindo os tipos integrados — para dar às relações desse tipo o seu próprio ciclo de vida — as cinco fases do ciclo de vida de um card — para que uma relação possa estar planeada, ativa ou terminada independentemente dos dois cards que liga. No detalhe do card, um relógio em cada relação desse tipo define ou limpa as suas datas. É assim que se modela, por exemplo, a mesma aplicação usada por várias organizações a partir de datas diferentes: uma relação por organização, cada uma com o seu próprio período. Uma relação planeada ou terminada deixa de contar nos relatórios, nos indicadores, nos campos calculados e na pontuação de qualidade dos dados, mas continua listada no card (ver [Quando uma relação se aplica](../guide/card-details.md#when-a-relation-applies)). O interruptor está em todas as linhas da lista de relações — o separador **Relações** e o separador Relações próprio de um tipo de card — depois dos interruptores Visível e Obrigatório, para que veja que tipos o acompanham e o possa alterar sem abrir a caixa de diálogo. É uma única definição para todo o tipo de relação: as duas linhas de um tipo cujas duas extremidades são o mesmo tipo de card mostram e alteram o mesmo valor. O interruptor só decide se o ciclo de vida pode ser editado no card: as datas que uma relação já tem — de uma importação, da API ou de uma extensão — são mostradas e contadas independentemente dele, e desativá-lo não apaga nenhuma data. Um par de cards tem uma relação por tipo de relação, pelo que cada relação tem um único período. A alteração do interruptor fica registada no registo de segurança e administração.
+
+![Lista de relações com o interruptor Acompanhar o ciclo de vida num tipo de relação](../assets/img/pt/104_admin_relacao_acompanhar_ciclo_vida.png)
 
 Os campos **Rótulo** e **Rótulo Inverso** são escritos no idioma que está a utilizar no momento — a legenda do campo indica qual (por exemplo, *Rótulo (Português)*). Renomear uma relação atualiza esse idioma em todos os locais onde o verbo aparece: a secção **Relações** de um card, as colunas de relação do inventário, os relatórios, os portais e os diagramas. Os restantes idiomas mantêm a sua própria redação até que os traduza.
 
@@ -302,17 +332,19 @@ Clique no ícone **Gerir valores de relação** (etiqueta) numa linha de relaç�
 
 Os valores integrados (Proprietário, Utilizador, Parte interessada, os valores de direção do fluxo…) estão **bloqueados**: não podem ser renomeados, recoloridos nem eliminados. No entanto, pode **ocultar** um valor integrado para que deixe de aparecer no seletor nas cartas — um valor já definido permanece visível. Os seus próprios valores são totalmente editáveis e removíveis.
 
-## Mapeamento do ArchiMate
+## Mapeamento do ArchiMate { #archimate-mapping }
 
-Para que o [editor ArchiMate](../guide/archimate.md) possa associar diagramas a cards, o metamodelo inclui um **mapeamento** para conceitos do ArchiMate 3. Os campos são visíveis pela API do metamodelo (`/metamodel/types` e `/metamodel/relation-types`) e são **só de leitura na interface de administração**: o ecrã para os editar (**ARCHI MAP**) chega na próxima versão.
+Para que o [editor ArchiMate](../guide/archimate.md) possa associar diagramas a cards, o metamodelo associa tipos de card e tipos de relacionamento a conceitos do ArchiMate 3.
 
-| Em | Campo | Significado |
+**Os tipos de card e os subtipos** são mapeados em **Architecture Studio → Mapeamento de fichas**, através de [Objetos empresariais](../guide/archimate.md#enterprise-objects). Um tipo de card pode ser mapeado para vários elementos. Um mapeamento pode aplicar-se ao tipo de card inteiro ou a um subtipo; um card de um subtipo pode ser associado aos elementos de ambos. Um mapeamento para um Objeto empresarial personalizado ou oculto não conta quando um card é associado. O campo antigo `archimate_type` ainda aparece nos tipos de card da API do metamodelo (`/metamodel/types`), mas nada o lê e uma gravação o ignora.
+
+**Os tipos de relacionamento** trazem o seu próprio mapeamento. Edite-o em **Relações → Tipos de relação**, no diálogo de edição do tipo de relacionamento:
+
+| Campo no diálogo | Campo da API | Significado |
 |----|-------|---------|
-| **Tipo de card** | `archimate_type` | O elemento ArchiMate com que um card deste tipo é desenhado (por exemplo `ApplicationComponent`). Vazio significa sem mapeamento: os seus cards não podem ser associados a um elemento |
-| **Subtipo** | `archimate_type` | Substituição opcional do elemento do tipo de card para os cards deste subtipo. Vazio significa que o subtipo usa o mapeamento do tipo de card |
-| **Tipo de relacionamento** | `archimate_type` | O relacionamento ArchiMate (por exemplo `Serving`, `Flow`, `Access`) |
-| **Tipo de relacionamento** | `archimate_reversed` | Indicador de direção. Quando ativo, o relacionamento ArchiMate vai do card de destino para o card de origem; «Organização *usa* Aplicação» passa a ser um *Serving* da aplicação para a organização |
-| **Tipo de relacionamento** | `archimate_access` | Apenas para `Access`: `Access`, `Read`, `Write`, `ReadWrite` ou `crud` (o tipo de acesso segue os indicadores Create/Read/Update/Delete do próprio relacionamento) |
+| **Relação ArchiMate** | `archimate_type` | O relacionamento ArchiMate (por exemplo `Serving`, `Flow`, `Access`) |
+| **Direção ArchiMate invertida (destino → origem)** | `archimate_reversed` | Quando definido, o relacionamento ArchiMate vai do card de destino para o card de origem; assim, «Organização *usa* Aplicação» é um *Serving* da aplicação para a organização |
+| **Tipo de acesso** | `archimate_access` | Apenas para `Access`: `Access`, `Read`, `Write`, `ReadWrite` ou `crud` (segue as flags Create/Read/Update/Delete do próprio relacionamento) |
 
 Os nomes de elementos e relacionamentos são os do formato de intercâmbio da Open Group. Os valores predefinidos vêm do seed; as tabelas completas estão em [O mapeamento](../guide/archimate.md#mapping).
 
@@ -449,6 +481,7 @@ Para cada tipo de card, a seção **Layout** no painel do tipo controla como a p
 - **Ordem das seções** — Arraste seções (Descrição, EOL, Ciclo de Vida, Hierarquia, Etiquetas, Relacionamentos e seções personalizadas) para reordená-las
 - **Visibilidade** — Oculte seções que não são relevantes para um tipo. A seção **Fim de vida** é a exceção a «exibida, a menos que oculta»: por padrão, ela é exibida apenas em Aplicações e Componentes de TI e fica oculta em todos os outros tipos, inclusive os personalizados, até que você a ative. Seu interruptor também decide se o tipo participa dos relatórios de fim de vida — veja [Fim de vida em outros tipos de card](eol.md#fim-de-vida-em-outros-tipos-de-card)
 - **Expansão padrão** — Escolha se cada seção começa expandida ou recolhida
+- **Oculto dos filtros** — Numa seção personalizada, e na seção Descrição quando contém campos próprios, este interruptor mantém os campos da seção fora dos blocos de filtros dos relatórios, do quadro PPM e da caixa de diálogo de filtros dos portais web. Não são mostrados por predefinição, mas qualquer pessoa pode adicioná-los com **Adicionar filtro** (ver [Filtrar os cards de um relatório](../guide/reports.md#add-filter)). Use-o em seções com muitos campos pelos quais raramente se filtra, como as que uma extensão fornece. Só altera as linhas de filtro mostradas: os campos continuam a poder colorir e agrupar um relatório
 - **Layout de colunas** — Defina 1 ou 2 colunas por seção personalizada
 - **Mover campos entre seções** — Usar a ação **mover** de um campo (ao lado dos botões de editar e excluir) para realocá-lo em outra seção, mantendo a sua configuração
 

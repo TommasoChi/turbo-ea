@@ -49,7 +49,8 @@ def test_the_parser_reads_the_real_block():
         ".claude/rules/**",
         ".claude/skills/translate/SKILL.md",
         ".codex/agents/**",
-        "scripts/docs/docker-docs.sh",
+        "scripts/docs/**",
+        "frontend/src/i18n/locales/en/**",
     ]
     assert filters["ci"] == [".github/workflows/**", "scripts/ci/**"]
     assert "!deploy/terraform/**" in filters["deploy"]
@@ -64,6 +65,14 @@ def test_every_group_names_filters_the_workflow_has():
         for name in group.filters:
             assert name in filters, (group.name, name)
         verdicts.matcher(filters, group.filters)
+
+
+def test_the_race_probe_is_a_group_of_its_own_on_the_frontend_filter():
+    group = GROUP["frontend-race"]
+    assert group.jobs == ("frontend-race",)
+    assert group.recorder == "frontend-race"
+    assert group.filters == ("frontend",)
+    assert group.ident == "frontend_race"
 
 
 BLOCK = """\

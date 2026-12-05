@@ -4,6 +4,8 @@
 |-------|-----------|
 | **ADR (Architecture Decision Record)** | Um documento formal que registra uma decisão de arquitetura importante, incluindo contexto, justificativa, consequências e alternativas consideradas. Os ADRs suportam um fluxo de assinatura e uma cadeia de revisões |
 | **Ano Fiscal** | O período de 12 meses usado para orçamento e relatórios financeiros. Configurável via Admin > Configurações — o mês de início (janeiro a dezembro) determina como as linhas de orçamento PML são agrupadas |
+| **Resultado da revisão de um ADR** | Como terminou, sem assinatura, a última revisão de uma decisão ou de um SoAW: **Alterações solicitadas** (devolvido a um rascunho editável), **Rejeitado** ou **Retirado** (ambos encerram o documento, bloqueado até ser reaberto). Mostrado no lugar de *Rascunho* no estado. O conjunto é fixo e não é configurável |
+| **Encerrado (decisão ou SoAW)** | Um rascunho rejeitado ou retirado: fica registado, bloqueado como um em revisão, oculto do registo de decisões até ativar **Mostrar encerradas**, e volta a ser um rascunho normal com **Reabrir** |
 | **Status de Aprovação** | O estado de revisão de um card: Rascunho, Aprovado, Quebrado ou Rejeitado. Cards aprovados mudam para Quebrado quando editados |
 | **ArchiMate** | A linguagem de modelação da Open Group para a arquitetura empresarial (versão 3). O Turbo EA desenha diagramas ArchiMate numa sandbox para administradores e guarda-os como ficheiros Exchange. Consulte [Diagramas ArchiMate](../guide/archimate.md) |
 | **Favorito / Visualização Salva** | Uma configuração salva de filtros, colunas e ordenação no Inventário que pode ser recarregada com um clique |

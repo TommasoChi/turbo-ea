@@ -19,6 +19,7 @@ from tests.conftest import (
     create_relation,
     create_relation_type,
     create_role,
+    create_stakeholder_role_def,
     create_user,
 )
 
@@ -246,6 +247,24 @@ async def test_tag_filters_are_ignored(client, env):
         card_filters=_filters(Application=value),
     )
     assert _names(data) == {"GoldApp"}
+
+
+async def test_stakeholder_filters_are_ignored(client, db, env):
+    from app.models.stakeholder import Stakeholder
+
+    await create_stakeholder_role_def(db, key="responsible")
+    db.add(Stakeholder(card_id=env["gold"].id, user_id=env["admin"].id, role="responsible"))
+    await db.flush()
+    value = {"stakeholderFilters": {"responsible": [str(uuid.uuid4())]}}
+    plain = await _get(client, env["reader"], "cost-treemap", type="Application")
+    filtered = await _get(
+        client,
+        env["reader"],
+        "cost-treemap",
+        type="Application",
+        card_filters=_filters(Application=value),
+    )
+    assert _names(filtered) == _names(plain) == {"GoldApp", "TinApp"}
 
 
 @pytest.mark.parametrize("report", ["cost-treemap", "cost-sankey"])

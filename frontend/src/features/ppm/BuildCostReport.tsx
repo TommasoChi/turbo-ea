@@ -25,6 +25,8 @@ import {
   useCostReportScope,
 } from "@/features/reports/useCostReportScope";
 import { useApiQuery } from "@/hooks/useApiQuery";
+import { useOptionalAuthUser } from "@/hooks/AuthContext";
+import { usePermissions } from "@/hooks/usePermissions";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useTypeLabel } from "@/hooks/useResolveLabel";
@@ -143,11 +145,13 @@ export default function BuildCostReport() {
     filtersRequested || !filtersCollapsed ? "/reports/ppm/filter-data" : null,
   );
   const filterData = filterQuery.data;
-  const { relationOptions, relSubtypes, facetFields } = useCardFilterOptions({
+  const { canViewCostsGlobally: canViewCosts } = usePermissions(useOptionalAuthUser());
+  const { relationOptions, relSubtypes, catalog } = useCardFilterOptions({
     cardTypeKey: INITIATIVE,
     relationTypes: filterData?.relation_types ?? NO_RELATION_TYPES,
     groupableTypes: filterData?.groupable_types ?? NO_GROUPABLE,
     includeDescendants: cardFilters.includeDescendants,
+    canViewCosts,
   });
   const initiativeLabel = typeLabel(types.find((tp) => tp.key === INITIATIVE));
 
@@ -309,7 +313,7 @@ export default function BuildCostReport() {
             relationOptions={relationOptions}
             tagGroups={[]}
             subtypeOptions={[]}
-            fields={facetFields}
+            catalog={catalog}
             relSubtypes={relSubtypes}
             onClearAll={() =>
               setCardFilters((prev) => ({

@@ -5,7 +5,7 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [2.232.0] - 2026-12-02
+## [2.234.0] - 2026-12-05
 
 ### Changed
 
@@ -16,6 +16,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Removed
 
 - The Card picker in the Licensing report, and with it the view that summed a Platform's linked Applications and IT Components.
+
+## [2.233.0] - 2026-12-03
+
+### Added
+
+- **A card without cost lines shows the year-by-year history of its manual cost fields**, editable by whoever may edit its costs.
+
+### Changed
+
+- **Synced with upstream 2.229.0 and 2.230.0.** Brings in a Stakeholders filter on reports, PPM, web portals and the inventory, dated relations (a relation can carry its own lifecycle, and a relation not in effect no longer counts in current views and fiscal-year cost and license reports), live updates of an open card when someone else changes it, admin-added interface languages with AI translation, PPM and translation tools in the MCP server, durable MCP connections, new date functions and daily recalculation for calculated fields, Organizations linked to BPMN pools and lanes, and the outcome of a decision's last review. The fork's Cost Report, cost and license visibility and frozen extension SDK versions are kept; the upstream migrations 176-185 are renumbered 212-221.
+- **A PPM task can be placed in a milestone**, as upstream allows; only dragging an item into a milestone on the Gantt is refused.
+
+### Fixed
+
+- **An open card's Costs and Licensing sections and an Initiative's financial widgets now refresh when someone else changes them**, as the rest of the card does.
+- **A Business Object opened from the Data Modeller refreshes live** through the same view it was opened with.
+- **The Excel export and the diagram stale check fetch relations for large card sets in chunks**, so a long selection is no longer refused by a proxy.
+- **The Building cost report ignores a condition filter on a field it does not offer**, as it already did for value filters.
+- **Adding or deleting a past year in a card's cost history no longer reloads the whole card.**
+- **A workspace import no longer fails on an item that matches an existing one when the file lacks a text column.**
+- **A freshly built image answers requests again**: a logging library released on 2026-12-04 made every request fail, and it is now held at the last version that works.
+
+### Security
+
+- **Reordering an Organization's stakeholder roles needs the same Organization admin right as every other change to them.**
+- **License import events are sent only once the import is saved**, so a rejected import no longer shows changes that never happened.
+- **Stakeholder roles created for existing custom card types get the fork's license and cost-edit permissions** like the built-in types.
+- **An open live-update stream ends when its sign-in expires, the account is deactivated, the AI tool's connection is ended or the right to see all events is lost**, and stops announcing cards the user can no longer read.
+- **"View as role" also applies to the live-update stream**, and an AI tool's connection token can no longer open a new connection.
+- **Custom-language translations may not add script links or HTML entities the English text lacks**, and language settings accept only true or false.
+- **The Building cost report ignores filters on fields the reader cannot see.**
+- **DOMPurify updated to 3.5.1**, which closes two advisories about its `SAFE_FOR_TEMPLATES` option (GHSA-hrxw-jjj6-2g2j, GHSA-qm7q-q8h9-jg8q). Turbo EA does not use that option, so no stored content was exposed.
+- **A malformed id on decisions, Statements of Architecture Work, PPM items and calculations is refused as invalid instead of failing with a server error.**
+- **An open live-update stream also ends when its periodic check cannot be completed three times in a row**, and it stops sending cost and license values to a reader who has lost the right to see them.
+- **The Cost and Building cost reports ignore a Stakeholders filter**, which they do not offer, so the people on a card cannot be inferred through them.
+- **A signature request with a malformed user id is refused as invalid input**, and takes at most 100 signatories.
+- **The MCP endpoints no longer send the HTTPS-only header when the server runs on plain HTTP.**
 
 ## [2.231.0] - 2026-12-02
 

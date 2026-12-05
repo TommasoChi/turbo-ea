@@ -1,5 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { useApiQuery } from "@/hooks/useApiQuery";
+import { useOptionalAuthUser } from "@/hooks/AuthContext";
+import { usePermissions } from "@/hooks/usePermissions";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useTypeLabel } from "@/hooks/useResolveLabel";
 import CardFilterSection from "./CardFilterSection";
@@ -33,11 +35,13 @@ function TypeFilters({ typeKey, value, onChange, collapsed, onToggle }: SectionP
   const { data } = useApiQuery<CostFilterOptions>(
     `/reports/cost-filter-options?type=${encodeURIComponent(typeKey)}`,
   );
-  const { relationOptions, relSubtypes, subtypeOptions, facetFields } = useCardFilterOptions({
+  const { canViewCostsGlobally: canViewCosts } = usePermissions(useOptionalAuthUser());
+  const { relationOptions, relSubtypes, subtypeOptions, catalog } = useCardFilterOptions({
     cardTypeKey: typeKey,
     relationTypes: data?.relation_types ?? NO_RELATION_TYPES,
     groupableTypes: data?.groupable_types ?? NO_GROUPABLE,
     includeDescendants: value.includeDescendants,
+    canViewCosts,
   });
 
   return (
@@ -52,7 +56,7 @@ function TypeFilters({ typeKey, value, onChange, collapsed, onToggle }: SectionP
       relationOptions={relationOptions}
       tagGroups={[]}
       subtypeOptions={subtypeOptions}
-      fields={facetFields}
+      catalog={catalog}
       relSubtypes={relSubtypes}
       onClearAll={() =>
         onChange({ ...EMPTY_CARD_FILTERS, includeDescendants: value.includeDescendants })

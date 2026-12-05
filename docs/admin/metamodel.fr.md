@@ -69,7 +69,7 @@ Les champs définissent les attributs personnalisés disponibles sur les fiches 
 | **Qualité des données** | La contribution de chaque champ au score est gérée dans le panneau **Qualité des données** (voir ci-dessous) |
 | **Lecture seule** | Empêche la modification manuelle (utile pour les champs calculés) |
 
-**Application des champs obligatoires.** La création d'une fiche n'exige jamais ces champs — les fiches peuvent être créées rapidement et complétées plus tard. Tant qu'un champ obligatoire reste vide, le score de qualité des données de la fiche reste à **0** et la page de détail affiche un bandeau d'avertissement listant les champs à remplir. Lors de la modification d'une section de fiche, celle-ci ne peut pas être enregistrée tant que ses champs obligatoires ne sont pas remplis, et l'API refuse de vider un champ obligatoire déjà renseigné. Les champs booléens et en lecture seule (calculés) sont exemptés.
+**Application des champs obligatoires.** La création d'une fiche n'exige jamais ces champs — les fiches peuvent être créées rapidement et complétées plus tard. Tant qu'un champ obligatoire reste vide, le score de qualité des données de la fiche reste à **0** et la page de détail affiche un bandeau d'avertissement listant les champs à remplir. Lors de la modification d'une section de fiche, un champ obligatoire encore vide est signalé par une note mais n'empêche pas l'enregistrement de la section, ce qui permet de compléter une fiche champ par champ ; vider un champ obligatoire déjà renseigné est refusé, aussi bien dans l'éditeur que par l'API. Les champs booléens et en lecture seule (calculés) sont exemptés.
 
 Cliquez sur **+ Ajouter un champ** pour créer un nouveau champ, ou cliquez sur un champ existant pour le modifier dans le **Dialogue de l'éditeur de champs**.
 
@@ -148,6 +148,19 @@ Définissez des rôles personnalisés pour ce type (par ex. « Responsable Appli
 
 Activez **Obligatoire** sur la ligne du rôle pour demander un titulaire à la création. La mise à niveau active les valeurs par défaut pour Initiative, Application, IT Component, Provider, Organization et Business Process. Les affectations existantes sont conservées et les indicateurs restent modifiables.
 
+##### Rôles obligatoires
+
+Un rôle obligatoire est vérifié à quatre endroits :
+
+- **Création de fiche.** La boîte de dialogue de création affiche un champ de personne pour chaque rôle obligatoire non archivé. « Créer » reste désactivé tant que chacun n’a pas une personne éligible : un compte actif qui n’a pas expiré.
+- **Dernier titulaire.** Une fiche doit conserver un titulaire éligible pour chaque rôle obligatoire. Le retrait ou le remplacement du dernier titulaire est refusé, sauf si la même opération désigne un remplaçant. Les rôles de poste de Organization sont exemptés, de sorte qu’un poste peut rester vacant.
+- **Qualité des données.** Le facteur « Rôles des parties prenantes » n’est compté comme rempli que si chaque rôle obligatoire a un titulaire éligible. La répartition nomme les rôles manquants, sans nommer les personnes.
+- **L’API et les imports.** Le point d’entrée de création et les imports ne refusent pas une fiche sans ses titulaires obligatoires. Une telle fiche est enregistrée, et la répartition de la qualité des données signale l’écart.
+
+Archiver un rôle met fin à son caractère obligatoire. Un type de fiche sans définition de rôle, et donc seulement sa liste de rôles héritée, n’a jamais de rôles obligatoires.
+
+![Un rôle de partie prenante obligatoire](../assets/img/fr/112_admin_parties_prenantes_roles_requis.png)
+
 Pour **Organization**, seul Admin peut modifier l’organigramme ou attribuer ses rôles de partie prenante. Dans l’onglet **Rôles de parties prenantes**, Admin peut marquer les rôles admissibles comme rôles de poste. Le rôle intégré **Responsable** est marqué par défaut. Admin peut désactiver cette option, qui reste enregistrée après un redémarrage. **Observateur** ne peut pas occuper un poste.
 
 ##### Cônes de visibilité { #visibility-cones }
@@ -158,11 +171,24 @@ Pour rattacher une branche, envoyez `PATCH /api/v1/cards/{id}` en tant qu’Admi
 
 Sélectionnez **Activer les cônes de visibilité** et confirmez votre vérification. Chaque responsable reçoit les permissions sur les fiches des titulaires actifs situés sous son poste, y compris à plusieurs niveaux. Un poste vacant relie toujours les branches inférieures. Les racines non confirmées et les branches orphelines restent exclues de l’héritage, tandis que les branches valides restent actives.
 
+![L'interrupteur des cônes de visibilité](../assets/img/fr/111_admin_organisation_cones_visibilite.png)
+
+**Ce qu’accorde un cône.** Seul un Admin peut activer ou désactiver les cônes, et l’opération est refusée tant que la vérification de l’organigramme n’est pas confirmée. Un cône est construit à partir des rôles de poste (voir ci-dessus) détenus par des comptes actifs et non expirés sur les postes Organization reliés à une racine confirmée.
+
+- **Qui voit quoi.** Un responsable voit une fiche lorsqu’un titulaire d’un poste situé sous lui détient sur cette fiche un rôle de partie prenante dont les autorisations incluent **card.view**. L’accès est hérité et en lecture seule, et il s’applique à chaque niveau sous le responsable. Une telle fiche apparaît alors dans les listes, la recherche, les décomptes et les rapports du responsable, comme toute fiche qu’il peut lire.
+- **Hors du cône.** Un utilisateur qui n’est pas au-dessus d’un titulaire ne voit que les fiches autorisées par ses propres rôles, son rôle d’application et les autorisations du type. Une fiche visible uniquement par le cône de quelqu’un d’autre n’existe pas pour lui : elle est absente des listes, des décomptes et des relations, et l’ouvrir directement renvoie « introuvable ».
+- **Écriture.** Un responsable ne peut modifier une fiche héritée que lorsque le rôle accorde aussi la modification, et seulement s’il peut lire cette fiche.
+- **Désactivation.** La désactivation supprime d’un coup tous les accès hérités. Les accès directs restent en place.
+
 La liste comprend les fiches Organization de premier niveau, confirmées ou non. Utilisez **Révoquer la confirmation** sur une racine confirmée pour arrêter les permissions héritées de sa branche, ou **Changer de racine** pour choisir une autre Organization active qui n’a déjà aucun **Parent**. Le changement révoque l’ancienne racine et confirme la nouvelle dans la même opération. Il ne déplace aucune fiche et ne modifie ni les liens Parent ni les autres racines confirmées. Les permissions directes des parties prenantes restent en place. Vous pouvez confirmer à nouveau une racine révoquée plus tard.
 
 ![Racines de visibilité Organization](../assets/img/fr/102_admin_racines_visibilite_organization.png)
 
 Désactivez l’option pour retirer les accès hérités tout en conservant l’organigramme et les affectations. L’import d’un espace de travail conserve l’option de destination. Après un import, examinez les nouveaux postes racines dans la destination.
+
+Un type que vous créez démarre avec deux rôles, **Responsable** et **Observateur**, dotés des mêmes permissions que sur les types intégrés. Modifiez-les, archivez-les ou supprimez-les comme n'importe quel autre rôle. L'ajout de vos propres rôles les conserve.
+
+Utilisez les flèches **haut** et **bas** d'un rôle pour changer sa place dans la liste. L'onglet **Parties prenantes** d'une fiche et le sélecteur de rôle affichent les rôles dans cet ordre. Les rôles qui ne comptent pas pour la qualité des données (voir **Compte pour la qualité des données** plus bas) viennent toujours en dernier sur une fiche, sous **Suivent cette fiche**, afin que les personnes qui ne font que suivre une fiche ne soient jamais prises pour ses responsables.
 
 Chaque rôle possède une **clé** (l'identifiant stocké sur les fiches, utilisé par les colonnes d'import/export `stakeholder:<clé_du_rôle>`) et un **libellé** (ce que voient les utilisateurs). La clé suit la même convention que toute autre clé du métamodèle — uniquement des lettres et des chiffres, commençant par une lettre, 3 à 50 caractères, par convention en camelCase comme `businessArchitect`. Elle est renseignée automatiquement à partir du libellé, vous avez donc rarement besoin d'en saisir une.
 
@@ -252,7 +278,7 @@ Après l'enregistrement, les personnes qui modifient une fiche peuvent sélectio
 - Les **types intégrés** sont masqués (suppression logique) et peuvent être restaurés. Le bouton de suppression de l'éditeur de type est verrouillé pour eux — utilisez **Masquer le type** à la place.
 - Les **types personnalisés** — ceux que vous avez créés — peuvent être **supprimés définitivement**. Ouvrez le type, cliquez sur **Supprimer le type** dans l'en-tête, et Turbo EA affiche tout ce que la suppression emportera : les fiches du type (avec leurs relations, parties prenantes, commentaires et pièces jointes), les types de relation qui le relient à d'autres types, les calculs qui le ciblent et ses rôles de partie prenante. Saisissez la clé du type pour déverrouiller **Supprimer définitivement**. La suppression est irréversible ; les fiches archivées du type sont également supprimées, et chaque fiche supprimée est consignée dans le journal de sécurité et d'administration ainsi que dans l'historique des événements.
 
-## Types de relations
+## Types de relations {: #relation-types }
 
 Les types de relations définissent les connexions autorisées entre les types de fiches. Chaque type de relation spécifie :
 
@@ -268,6 +294,10 @@ Les types de relations définissent les connexions autorisées entre les types d
 Cliquez sur **+ Nouveau type de relation** pour créer une relation, ou cliquez sur un type existant pour modifier ses libellés et attributs.
 
 Chaque ligne de relation porte également les interrupteurs **Visible** et **Obligatoire** pour *chacune* de ses deux extrémités, avec le nom du type de fiche auquel ils s'appliquent : Visible détermine si la relation apparaît sur la page de détail de ce type, Obligatoire si elle doit être renseignée. Un type de relation dont les deux extrémités sont le même type de fiche reçoit une paire d'interrupteurs par direction, de sorte que le côté entrant se configure séparément du côté sortant.
+
+Activez **Suivre le cycle de vie** sur la ligne du type de relation dans la liste, ou dans sa boîte de dialogue de création ou de modification — types intégrés compris — pour donner aux relations de ce type leur propre cycle de vie — les cinq phases du cycle de vie d'une fiche — afin qu'une relation puisse être planifiée, active ou terminée indépendamment des deux fiches qu'elle relie. Dans le détail de la fiche, une horloge sur chaque relation de ce type en définit ou en efface les dates. C'est ainsi que l'on modélise, par exemple, une même application utilisée par plusieurs organisations à partir de dates différentes : une relation par organisation, chacune avec sa propre période. Une relation planifiée ou terminée ne compte plus dans les rapports, les indicateurs, les champs calculés et le score de qualité des données, mais reste listée sur la fiche (voir [Quand une relation s'applique](../guide/card-details.md#when-a-relation-applies)). L'interrupteur figure sur chaque ligne de la liste des relations — l'onglet **Relations** et l'onglet Relations propre à un type de fiche — après les interrupteurs Visible et Obligatoire, ce qui permet de voir quels types le suivent et de le modifier sans ouvrir la boîte de dialogue. C'est un réglage unique pour tout le type de relation : les deux lignes d'un type dont les deux extrémités sont le même type de fiche affichent et modifient la même valeur. L'interrupteur décide seulement si le cycle de vie peut être modifié sur la fiche : les dates que porte déjà une relation — issues d'un import, de l'API ou d'une extension — sont affichées et comptées quel que soit son réglage, et le désactiver ne supprime aucune date. Une paire de fiches a une relation par type de relation, de sorte que chaque relation a une seule période. La modification de l'interrupteur est consignée dans le journal de sécurité et d'administration.
+
+![Liste des relations avec l'interrupteur Suivre le cycle de vie sur un type de relation](../assets/img/fr/104_admin_relation_suivre_cycle_vie.png)
 
 Les champs **Libellé** et **Libellé inverse** sont saisis dans la langue que vous utilisez actuellement — l'intitulé du champ indique laquelle (par exemple *Libellé (Français)*). Renommer une relation met à jour cette langue partout où le verbe apparaît : la section **Relations** d'une fiche, les colonnes de relation de l'inventaire, les rapports, les portails et les diagrammes. Les autres langues conservent leur propre formulation jusqu'à ce que vous les traduisiez.
 
@@ -302,17 +332,19 @@ Cliquez sur l'icône **Gérer les valeurs de relation** (étiquette) sur une lig
 
 Les valeurs intégrées (Propriétaire, Utilisateur, Partie prenante, les valeurs de sens du flux…) sont **verrouillées** : elles ne peuvent pas être renommées, recolorées ni supprimées. Vous pouvez toutefois **masquer** une valeur intégrée pour qu'elle n'apparaisse plus dans le sélecteur sur les fiches — une valeur déjà définie reste visible. Vos propres valeurs sont entièrement modifiables et supprimables.
 
-## Correspondance ArchiMate
+## Correspondance ArchiMate { #archimate-mapping }
 
-Pour que l'[éditeur ArchiMate](../guide/archimate.md) puisse lier les diagrammes aux fiches, le métamodèle porte une **correspondance** vers les concepts d'ArchiMate 3. Les champs sont visibles par l'API du métamodèle (`/metamodel/types` et `/metamodel/relation-types`) et sont en **lecture seule dans l'interface d'administration** : l'écran pour les modifier (**ARCHI MAP**) arrive dans la prochaine version.
+Pour que l’[éditeur ArchiMate](../guide/archimate.md) puisse lier les diagrammes aux fiches, le métamodèle associe les types de fiche et les types de relation aux concepts ArchiMate 3.
 
-| Sur | Champ | Signification |
+**Les types de fiche et les sous-types** se mappent dans **Architecture Studio → Mappage des fiches**, via les [Objets d’entreprise](../guide/archimate.md#enterprise-objects). Un type de fiche peut être associé à plusieurs éléments. Une correspondance peut porter sur tout le type de fiche ou sur un seul sous-type ; une fiche d’un sous-type peut être liée aux éléments des deux. Une correspondance vers un Objet d’entreprise personnalisé ou masqué ne compte pas lorsqu’une fiche est liée. Le champ historique `archimate_type` apparaît encore sur les types de fiche dans l’API du métamodèle (`/metamodel/types`), mais rien ne le lit et une écriture l’ignore.
+
+**Les types de relation** portent eux-mêmes leur correspondance. Modifiez-la dans **Relations → Types de relations**, dans la boîte de dialogue de modification du type de relation :
+
+| Champ dans la boîte de dialogue | Champ API | Signification |
 |----|-------|---------|
-| **Type de fiche** | `archimate_type` | L'élément ArchiMate sous lequel une fiche de ce type est dessinée (par exemple `ApplicationComponent`). Vide signifie aucune correspondance : ses fiches ne peuvent pas être liées à un élément |
-| **Sous-type** | `archimate_type` | Remplacement facultatif de l'élément du type de fiche pour les fiches de ce sous-type. Vide signifie que le sous-type utilise la correspondance du type de fiche |
-| **Type de relation** | `archimate_type` | La relation ArchiMate (par exemple `Serving`, `Flow`, `Access`) |
-| **Type de relation** | `archimate_reversed` | Indicateur de sens. S'il est activé, la relation ArchiMate va de la fiche cible vers la fiche source ; « Organisation *utilise* Application » devient alors un *Serving* de l'application vers l'organisation |
-| **Type de relation** | `archimate_access` | Uniquement pour `Access` : `Access`, `Read`, `Write`, `ReadWrite` ou `crud` (le type d'accès suit les indicateurs Create/Read/Update/Delete de la relation elle-même) |
+| **Relation ArchiMate** | `archimate_type` | La relation ArchiMate (par exemple `Serving`, `Flow`, `Access`) |
+| **Direction ArchiMate inversée (cible → source)** | `archimate_reversed` | Lorsqu’il est activé, la relation ArchiMate va de la fiche cible à la fiche source ; ainsi « Organisation *utilise* Application » est un *Serving* de l’application vers l’organisation |
+| **Type d'accès** | `archimate_access` | Uniquement pour `Access` : `Access`, `Read`, `Write`, `ReadWrite` ou `crud` (suit les indicateurs Create/Read/Update/Delete de la relation elle-même) |
 
 Les noms d'éléments et de relations sont ceux du format d'échange de l'Open Group. Les valeurs par défaut proviennent du seed ; les tables complètes se trouvent dans [La correspondance](../guide/archimate.md#mapping).
 
@@ -449,6 +481,7 @@ Pour chaque type de fiche, la section **Mise en page** dans le tiroir du type co
 - **Ordre des sections** -- Glissez les sections (Description, EOL, Cycle de vie, Hiérarchie, Étiquettes, Relations et sections personnalisées) pour les réorganiser
 - **Visibilité** -- Masquez les sections non pertinentes pour un type. La section **Fin de vie** fait exception à la règle « affichée sauf si masquée » : elle est affichée par défaut uniquement sur les Applications et les Composants IT, et masquée sur tous les autres types, personnalisés compris, tant que vous ne l'activez pas. Son interrupteur décide aussi si le type participe au suivi de la fin de vie -- voir [Fin de vie sur d'autres types de fiches](eol.md#fin-de-vie-sur-dautres-types-de-fiches)
 - **Développement par défaut** -- Choisissez si chaque section commence développée ou repliée
+- **Masqué des filtres** — Sur une section personnalisée, et sur la section Description dès qu'elle contient ses propres champs, ce commutateur écarte les champs de la section des blocs de filtres des rapports, du tableau PPM et de la boîte de dialogue de filtres des portails web. Ils ne sont pas affichés par défaut, mais chacun peut toujours les ajouter avec **Ajouter un filtre** (voir [Filtrer les fiches d'un rapport](../guide/reports.md#add-filter)). Utilisez-le pour les sections qui comptent beaucoup de champs rarement filtrés, comme celles qu'apporte une extension. Il ne change que les lignes de filtre affichées : les champs peuvent toujours colorer et regrouper un rapport
 - **Disposition en colonnes** -- Définissez 1 ou 2 colonnes par section personnalisée
 - **Déplacer des champs entre sections** — Utiliser l'action **déplacer** d'un champ (à côté de ses boutons modifier et supprimer) pour le replacer dans une autre section, en conservant sa configuration
 

@@ -20,7 +20,7 @@ Tant que le module est activé, les diagrammes ArchiMate se créent et s'ouvrent
 
 ## Votre premier diagramme
 
-1. Dans le bac à sable, saisissez un **Nom** sous **Nouveau diagramme ArchiMate** et appuyez sur **Créer**. L'éditeur s'ouvre.
+1. Dans le bac à sable, saisissez un **Nom** sous **Nouveau diagramme ArchiMate**, choisissez un **Point de vue** (voir [Points de vue](#viewpoints)), puis le modèle **vierge** ou l'un des exemples du point de vue. Le diagramme est créé et l'éditeur s'ouvre.
 2. **Déposez des éléments.** La palette liste les types d'éléments regroupés par couche (Stratégie, Métier, Application, Technologie, Physique, Motivation, Mise en œuvre et migration, Autre). Faites glisser une entrée sur le canevas, ou utilisez le clavier : placez-vous sur une entrée et appuyez sur **Enter** ou **Space** pour déposer l'élément au centre de la zone visible. Un nouvel élément ouvre aussitôt son nom en modification.
 3. **Tracez une relation.** Sélectionnez un élément : le panneau contextuel qui l'entoure propose des entrées **Tracer** *relation*. Choisissez-en une, puis cliquez sur l'élément cible. Seules les paires que la table des relations ArchiMate autorise peuvent être reliées : une entrée n'est proposée que si le langage admet cette relation depuis cet élément vers au moins un type d'élément, et une cible que la table n'autorise pas est refusée. Sélectionnez une connexion pour changer son **type d'accès** (pour Access) ou son orientation (pour Association).
 4. **Liez un élément à une fiche.** Sélectionnez l'élément et utilisez le panneau contextuel :
@@ -34,14 +34,48 @@ Tant que le module est activé, les diagrammes ArchiMate se créent et s'ouvrent
 !!! warning "Un enregistrement échoué reste affiché"
     Si un enregistrement échoue, l'erreur reste affichée avec un bouton **Réessayer**, le diagramme reste marqué comme non enregistré et rien n'est abandonné en silence. Quitter la page (fermer l'onglet, utiliser le bouton Précédent du navigateur ou ouvrir une autre page de l'application) alors que des modifications ne sont pas enregistrées, ou que leur enregistrement a échoué, demande d'abord une confirmation.
 
+## Points de vue {#viewpoints}
+
+Un **point de vue** (viewpoint) est une sélection prédéfinie de types d'éléments et de relations ArchiMate, adaptée à un public ou à une préoccupation. Chaque diagramme ArchiMate est créé dans un point de vue, et celui-ci détermine les types d'éléments que la palette propose.
+
+- **Choisir un point de vue.** Le sélecteur liste le catalogue. Choisissez un point de vue, puis son modèle **vierge** ou l'un de ses **exemples** (un diagramme prêt à l'emploi). Le modèle devient le contenu du diagramme dès le premier enregistrement.
+- **Fiches liées.** Le champ **Fiches liées** du sélecteur propose les fiches dont le type correspond à un élément autorisé par le point de vue. Chaque fiche sélectionnée est dessinée comme un nœud de cet élément dans le modèle.
+- **La palette.** L'éditeur ne propose que les types d'éléments autorisés par le point de vue, ainsi que la couche **Autre** (Grouping, Location et les jonctions), que chaque point de vue conserve. Un diagramme créé avant les points de vue n'en a aucun et propose la palette complète.
+
+Le catalogue se gère dans **Admin → Métamodèle → Architecture Studio → Catalogue des points de vue**. Chaque ligne affiche l'icône, le nom, la couche, les domaines, la mention intégré ou personnalisé, le statut et le nombre d'objets autorisés. Les points de vue masqués restent dans la liste, estompés.
+
+- **Les points de vue intégrés** ne peuvent pas être supprimés. **Supprimer** les masque, et l'icône en forme d'œil les rétablit.
+- **Les points de vue personnalisés** peuvent être supprimés, sauf si un diagramme les utilise : le serveur le refuse et indique le nombre de diagrammes concernés.
+- **Les domaines** (business, application, technologie) déterminent sous lequel des trois onglets ArchiMate un point de vue est proposé. Un point de vue peut figurer sous plusieurs domaines. La **couche** est une classification unique, affichée dans le catalogue.
+- **Les objets autorisés** sont les objets d'entreprise que le point de vue dessine (voir [Objets d'entreprise](#enterprise-objects)).
+- **Les exemples** sont importés sous forme de fichier Archi `.archimate` ou de XML ArchiMate Exchange. Chaque fichier est d'abord vérifié : un fichier comportant des problèmes est refusé, et la boîte de dialogue liste ces problèmes.
+
+![Le catalogue des points de vue ArchiMate](../assets/img/fr/110_admin_archimate_points_de_vue.png)
+
+Le [serveur MCP](../admin/mcp.md) expose le même catalogue aux assistants, par `list_viewpoints`.
+
+## Objets d'entreprise {#enterprise-objects}
+
+Un **objet d'entreprise** (Enterprise Object) est un type d'élément que l'éditeur peut dessiner. Le registre en contient deux sortes :
+
+- Les objets **standard** sont les types d'éléments du format d'échange de The Open Group. Leurs noms sont figés, et vous pouvez les masquer. **Grouping** est verrouillé : il ne peut pas être modifié et n'a aucune correspondance de fiche.
+- Les objets **personnalisés** sont ajoutés par un administrateur avec **Nouvel objet d'architecture**. Chacun exige une clé qui n'est pas un nom d'élément ArchiMate, un nom, et éventuellement une description, une icône, une couleur, une couche et un aspect (passif, comportemental ou actif). Un objet personnalisé est dessiné comme une boîte générique portant son nom.
+
+Les objets d'entreprise ne peuvent pas être supprimés : masquez-les. Un objet masqué quitte la palette de dessin et reste dans la liste d'administration.
+
+Les **correspondances de fiches** relient les types de fiche aux objets. Dans **Admin → Métamodèle → Architecture Studio → Mappage des fiches**, ouvrez une ligne avec **Modifier les mappages de fiches**, ajoutez un **Type de fiche** et, si vous le souhaitez, l'un de ses sous-types (**Tous les sous-types** si aucun n'est choisi), puis retirez une correspondance avec son bouton de suppression. Le sélecteur de liens de l'éditeur ne propose que les fiches dont le type correspond à l'élément. Un objet verrouillé n'a pas de commande de correspondance.
+
+!!! note "Objets personnalisés dans un fichier Exchange"
+    Un objet d'entreprise personnalisé est enregistré dans le fichier Exchange comme une **Note** (un Label) ; il revient donc sous la forme d'une simple note portant son nom. Son type, son icône et sa couleur ne sont pas conservés. Voir [Limites connues](#known-limits).
+
 ## La correspondance {#mapping}
 
-La **correspondance** (mapping) indique à quel concept ArchiMate correspond un type de fiche, un sous-type ou un type de relation de Turbo EA. L'éditeur la lit pour décider quelles fiches peuvent être liées à quel élément. Chaque type de fiche, sous-type et type de relation porte un type d'élément ou de relation ArchiMate ; une relation porte en outre un **indicateur de sens** (lorsqu'il est activé, la relation ArchiMate est tracée de la fiche cible vers la fiche source ; par exemple « Organisation *utilise* Application » est une relation ArchiMate *Serving* de l'application vers l'organisation) et, pour Access, un **type d'accès**.
+La **correspondance** (mapping) indique à quel concept ArchiMate correspond un type de fiche, un sous-type ou un type de relation de Turbo EA. L'éditeur la lit pour décider quelles fiches peuvent être liées à quel élément. Les types de fiche et les sous-types atteignent un élément par les correspondances de leurs [objets d'entreprise](#enterprise-objects). Chaque type de relation porte une relation ArchiMate ; une relation porte en outre un **indicateur de sens** (lorsqu'il est activé, la relation ArchiMate est tracée de la fiche cible vers la fiche source ; par exemple « Organisation *utilise* Application » est une relation ArchiMate *Serving* de l'application vers l'organisation) et, pour Access, un **type d'accès**.
 
 !!! note
-    Dans cette version, la correspondance est **en lecture seule** : elle contient les valeurs par défaut ci-dessous. L'écran d'administration permettant de la modifier (**ARCHI MAP** dans **Admin → Métamodèle**) sera livré plus tard. Cette version ne crée ni ne modifie de relations entre fiches à partir d'une relation tracée.
+    Les correspondances de types de fiche se modifient dans **Admin → Métamodèle → Architecture Studio → Mappage des fiches** ; les valeurs ci-dessous sont celles fournies par défaut. Les correspondances de types de relation se modifient dans **Admin → Métamodèle → Relations**, dans la boîte d'édition du type de relation (voir [Correspondance ArchiMate](../admin/metamodel.fr.md#archimate-mapping)). Cette version ne crée ni ne modifie de relations entre fiches à partir d'une relation tracée.
 
-Les noms d'éléments et de relations sont ceux du format d'échange de The Open Group. Un type de fiche dont l'élément est vide (`—`) n'a pas de correspondance par défaut ; ses fiches ne peuvent donc pas être liées tant qu'un type d'élément n'est pas défini. Un sous-type utilise sa propre correspondance s'il en a une, sinon celle du type de fiche.
+Les noms d'éléments et de relations sont ceux du format d'échange de The Open Group. Un type de fiche dont l'élément est vide (`—`) n'a pas de correspondance par défaut ; ses fiches ne peuvent donc pas être liées tant qu'il n'est pas mappé. Une fiche d'un sous-type peut être liée aux éléments mappés à ce sous-type et à ceux mappés à son type de fiche.
 
 ### Types de fiche et sous-types
 
@@ -124,6 +158,7 @@ Pour une relation Access, `crud` signifie que le type d'accès suit les indicate
 | Processus métier → Objectif, *prend en charge* | `Influence` | — |
 | Processus métier → Contexte métier, *réalise* | `Realization` | — |
 | Objectif → Contexte métier, *est un objectif pour* | `Association` | — |
+| Objet de données → Objet de données, *est lié à* | `Association` | — |
 | Contexte métier → Contexte métier, *succède à* | `Triggering` | dessinée de la cible vers la source |
 
 Cliquez avec le bouton droit sur un connecteur et choisissez **Droit** ou **Orthogonal**. Le tracé est conservé quand vous déplacez un nœud et après avoir enregistré puis rouvert le diagramme.
@@ -195,7 +230,7 @@ Dans la palette, `Enter` ou `Space` sur une entrée ayant le focus dépose cet �
 - **Les dépôts au clavier s'empilent.** Chaque élément déposé avec `Enter` ou `Space` arrive au centre de la zone visible ; les dépôts successifs se superposent donc jusqu'à ce que vous les déplaciez.
 - **Pas encore de publication.** Les diagrammes ArchiMate ne peuvent être ni publiés ni intégrés et n'apparaissent pas dans le menu **Diagrammes** ; on y accède depuis la liste du bac à sable ou depuis l'onglet **Ressources** d'une fiche qui les référence.
 - **Les jonctions (junctions) n'ont pas d'étiquette.** Une jonction And ou Or est un simple point.
-- La correspondance est en lecture seule (voir [La correspondance](#mapping)) et les dossiers sont abandonnés à l'importation (voir [Le fichier Exchange](#exchange-file)).
+- Les correspondances de types de relation sont en lecture seule (voir [La correspondance](#mapping)), les dossiers sont abandonnés à l'importation (voir [Le fichier Exchange](#exchange-file)), et un objet d'entreprise personnalisé est enregistré comme une simple note (voir [Objets d'entreprise](#enterprise-objects)).
 
 ---
 

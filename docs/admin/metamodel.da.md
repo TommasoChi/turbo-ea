@@ -69,7 +69,7 @@ Felter definerer de brugerdefinerede egenskaber, der er tilgængelige på kort a
 | **Datakvalitet** | Hvert felts bidrag til scoren håndteres i panelet **Datakvalitet** (se nedenfor) |
 | **Skrivebeskyttet** | Forhindrer manuel redigering (nyttigt for beregnede felter) |
 
-**Sådan håndhæves påkrævede felter.** Oprettelse af et kort kræver aldrig disse felter — kort kan oprettes hurtigt og udfyldes senere. Så længe et påkrævet felt er tomt, forbliver kortets datakvalitetsscore på **0**, og kortets detaljeside viser et advarselsbanner med de felter, der skal udfyldes. Når en kortsektion redigeres, kan den ikke gemmes, før dens påkrævede felter er udfyldt, og API'et afviser at tømme et påkrævet felt, der allerede har en værdi. Boolske og skrivebeskyttede (beregnede) felter er undtaget.
+**Sådan håndhæves påkrævede felter.** Oprettelse af et kort kræver aldrig disse felter — kort kan oprettes hurtigt og udfyldes senere. Så længe et påkrævet felt er tomt, forbliver kortets datakvalitetsscore på **0**, og kortets detaljeside viser et advarselsbanner med de felter, der skal udfyldes. Når en kortsektion redigeres, markeres et påkrævet felt, der stadig er tomt, med en note, men det forhindrer ikke, at sektionen gemmes, så et kort kan udfyldes ét felt ad gangen; at tømme et påkrævet felt, der allerede har en værdi, afvises, både i editoren og af API'et. Boolske og skrivebeskyttede (beregnede) felter er undtaget.
 
 Klik på **+ Tilføj felt** for at oprette et nyt felt, eller klik på et eksisterende felt for at redigere det i **Feltredigeringsdialogen**.
 
@@ -148,7 +148,24 @@ Definer brugerdefinerede roller for denne type (f.eks. "Application Owner", "Tec
 
 Slå **Påkrævet** til på rollens række for at vælge en indehaver ved oprettelse. Opgraderingen aktiverer standarderne for Initiative, Application, IT Component, Provider, Organization og Business Process. Eksisterende tildelinger bevares, og indstillingerne kan ændres efterfølgende.
 
+En type, du opretter, starter med to roller, **Ansvarlig** og **Observatør**, med de samme rettigheder som på de indbyggede typer. Rediger, arkivér eller slet dem som enhver anden rolle. Tilføjelse af egne roller beholder dem.
+
+Brug pilene **op** og **ned** på en rolle til at ændre dens plads på listen. Fanen **Interessenter** på et kort og rollevælgeren viser rollerne i denne rækkefølge. Roller, der ikke tæller med i datakvaliteten (se **Tæller med i datakvaliteten** nedenfor), kommer altid sidst på et kort under **Følger dette kort**, så personer, der blot følger et kort, aldrig forveksles med dets ejere.
+
 Hver rolle har en **nøgle** (den identifikator der gemmes på kort, og som bruges af `stakeholder:<rollenøgle>`-import/eksportkolonnerne) og en **etiket** (det brugerne ser). Nøglen følger samme konvention som enhver anden metamodelnøgle — kun bogstaver og cifre, begyndende med et bogstav, 3–50 tegn, efter konvention camelCase som `businessArchitect`. Den udfyldes automatisk ud fra etiketten, så du sjældent selv skal skrive en.
+
+##### Påkrævede roller
+
+En påkrævet rolle kontrolleres de fire steder:
+
+- **Oprettelse af kort.** Oprettelsesdialogen viser et personfelt for hver påkrævet, ikke-arkiveret rolle. **Opret** forbliver deaktiveret, indtil hvert felt har en berettiget person: en aktiv konto, der ikke er udløbet.
+- **Sidste indehaver.** Et kort skal beholde en berettiget indehaver for hver påkrævet rolle. Det afvises at fjerne eller erstatte den sidste, medmindre samme handling angiver en erstatning. Positionsroller i Organization er undtaget, så en position kan stå ledig.
+- **Datakvalitet.** Faktoren **Interessentroller** tæller kun som udfyldt, når hver påkrævet rolle har en berettiget indehaver. Opdelingen navngiver de manglende roller uden at nævne personerne.
+- **API og importer.** Oprettelsesendepunktet og importer afviser ikke et kort uden dets påkrævede indehavere. Et sådant kort gemmes, og opdelingen af datakvalitet viser hullet.
+
+Arkivering af en rolle ophæver dens krav. En korttype uden rolledefinition, og som dermed kun har sin ældre rolleliste, har aldrig påkrævede roller.
+
+![En påkrævet interessentrolle](../assets/img/da/112_admin_stakeholder_required_roles.png)
 
 For **Organization** kan kun Admin ændre organisationsdiagrammet eller tildele dets interessentroller. På fanen **Interessentroller** kan Admin markere egnede roller som positionsroller. Den indbyggede rolle **Responsible** er markeret som standard. Admin kan slå markeringen fra, og indstillingen bevares efter genstart. **Observer** kan ikke bestride en position.
 
@@ -159,6 +176,15 @@ Synlighedskegler er som udgangspunkt slået fra i alle arbejdsområder. For at s
 For at tilknytte en gren igen skal du som Admin sende `PATCH /api/v1/cards/{id}` med den aktive Organizations ID som `parent_id` og `reattach_organization_branch: true`. Brug grenens rod-ID i stien.
 
 Vælg **Aktivér synlighedskegler**, og bekræft gennemgangen. Hver leder får korttilladelserne fra aktive personer på underliggende positioner, også over flere niveauer. Ubesatte positioner forbinder stadig grenene nedenunder. Ubekræftede rødder og forældreløse grene indgår ikke i arven, mens gyldige grene fortsat virker.
+
+![Kontakten for synlighedskegler](../assets/img/da/111_admin_organization_visibility_cones.png)
+
+**Hvad en kegle giver.** Kun Admin kan slå synlighedskegler til eller fra, og kontakten afvises, indtil gennemgangen af organisationsdiagrammet er bekræftet. En kegle opbygges af positionsroller (se ovenfor), som aktive, ikke-udløbne konti har på de Organization-positioner, der er forbundet til en bekræftet rod.
+
+- **Hvem der ser hvad.** En leder ser et kort, når en indehaver af en position under vedkommende har en interessentrolle på kortet, hvis tilladelser inkluderer **card.view**. Tildelingen nedarves og er skrivebeskyttet, og den gælder på hvert niveau under lederen. Et sådant kort vises derefter i lederens lister, søgning, optællinger og rapporter, ligesom ethvert kort vedkommende må læse.
+- **Uden for keglen.** En bruger, der ikke står over en indehaver, ser kun de kort, som brugerens egne roller, applikationsrolle og typens tilladelser giver adgang til. Et kort, der kun er synligt via en andens kegle, findes ikke for vedkommende: det mangler i lister, optællinger og relationer, og hvis man åbner det direkte, returneres «ikke fundet».
+- **Skrivning.** En leder kan kun ændre et nedarvet kort, hvor rollen også giver ret til ændringen, og kun hvis lederen kan læse kortet.
+- **Slå fra.** Når kontakten slås fra, fjernes alle nedarvede tildelinger med det samme. Direkte tildelinger forbliver.
 
 Listen indeholder bekræftede og ubekræftede Organization-kort på øverste niveau. Brug **Tilbagekald bekræftelse** på en bekræftet rod for at stoppe arvede tilladelser for dens gren, eller **Skift rod** for at vælge en anden aktiv Organization, som allerede er uden **Parent**. Skiftet tilbagekalder den gamle rod og bekræfter den valgte i én handling. Kort flyttes ikke, Parent-forbindelser ændres ikke, og andre bekræftede rødder påvirkes ikke. Direkte interessenttilladelser bevares. Du kan bekræfte en tilbagekaldt rod igen senere.
 
@@ -252,7 +278,7 @@ Når du har gemt, kan redaktører vælge **Aktuel fase** i kortets livscyklussek
 - **Indbyggede typer** soft-slettes (skjules) og kan gendannes. Slet-knappen i typeeditoren er låst for dem — brug **Skjul type** i stedet.
 - **Brugerdefinerede typer** — dem du selv har oprettet — kan **slettes permanent**. Åbn typen, klik på **Slet type** i toppen, og Turbo EA viser alt, som sletningen tager med sig: typens kort (med deres relationer, interessenter, kommentarer og vedhæftninger), de relationstyper der forbinder den med andre typer, de beregninger der er rettet mod den, og dens interessentroller. Skriv typens nøgle for at låse **Slet permanent** op. Sletningen kan ikke fortrydes; typens arkiverede kort slettes også, og hvert slettet kort registreres i sikkerheds- og administrationsloggen og i hændelseshistorikken.
 
-## Relationstyper
+## Relationstyper {: #relation-types }
 
 Relationstyper definerer de tilladte forbindelser mellem korttyper. Hver relationstype specificerer:
 
@@ -268,6 +294,10 @@ Relationstyper definerer de tilladte forbindelser mellem korttyper. Hver relatio
 Klik på **+ Ny relationstype** for at oprette en relation, eller klik på en eksisterende for at redigere dens etiketter og egenskaber.
 
 Hver relationsrække har desuden kontakterne **Synlig** og **Obligatorisk** for *hver* af sine to ender, navngivet efter den korttype de gælder: Synlig afgør, om relationen vises på den types kortdetaljeside, Obligatorisk om den skal udfyldes. En relationstype, hvis to ender er samme korttype, får ét sæt kontakter pr. retning, så den indgående side kan konfigureres separat fra den udgående.
+
+Slå **Spor livscyklus** til på relationstypens række i listen eller i dens oprettelses- eller redigeringsdialog — også indbyggede typer — for at give relationer af den type deres egen livscyklus — de fem faser fra kortets livscyklus — så en relation kan være planlagt, aktiv eller afsluttet uafhængigt af de to kort, den forbinder. I kortets detaljer sætter eller rydder et ur på hver relation af den type dens datoer. Sådan modellerer du for eksempel den samme applikation, som flere organisationer bruger fra forskellige datoer: én relation pr. organisation, hver med sin egen periode. En relation, der er planlagt eller afsluttet, tæller ikke længere med i rapporter, flag, beregnede felter og datakvalitetsscoren, men står stadig på kortet (se [Hvornår en relation gælder](../guide/card-details.md#when-a-relation-applies)). Kontakten sidder på hver række i relationslisten — fanen **Relationer** og en korttypes egen Relationer-fane — efter kontakterne Synlig og Obligatorisk, så du kan se, hvilke typer der sporer den, og ændre den uden at åbne dialogen. Det er én indstilling for hele relationstypen: begge rækker for en type, hvis to ender er den samme korttype, viser og ændrer den samme værdi. Kontakten afgør kun, om livscyklussen kan redigeres på kortet: datoer, en relation allerede har — fra en import, API'et eller en udvidelse — vises og tælles uanset, og når den slås fra, slettes ingen datoer. Et kortpar har én relation pr. relationstype, så hver relation har én enkelt periode. Ændringen af kontakten logges i sikkerheds- og adminloggen.
+
+![Relationsliste med kontakten Spor livscyklus på en relationstype](../assets/img/da/104_admin_relation_track_lifecycle.png)
 
 Felterne **Etiket** og **Omvendt etiket** skrives på det sprog, du bruger lige nu — feltets betegnelse viser hvilket (for eksempel *Etiket (Dansk)*). Når du omdøber en relation, opdateres det sprog alle steder, hvor udsagnsordet optræder: afsnittet **Relationer** på et kort, inventarets relationskolonner, rapporter, portaler og diagrammer. Andre sprog beholder deres egen ordlyd, indtil du oversætter dem.
 
@@ -302,17 +332,19 @@ Klik på ikonet **Administrer relationsværdier** (etiket) på en relationsrækk
 
 Indbyggede værdier (Ejer, Bruger, Interessent, flowretningsværdierne …) er **låst**: de kan ikke omdøbes, omfarves eller slettes. Du kan dog **skjule** en indbygget værdi, så den ikke længere vises i vælgeren på kort — en allerede valgt værdi forbliver synlig. Dine egne værdier kan redigeres og fjernes frit.
 
-## ArchiMate-mapping
+## ArchiMate-mapping { #archimate-mapping }
 
-For at [ArchiMate-editoren](../guide/archimate.md) kan knytte diagrammer til kort, indeholder metamodellen en **mapping** til ArchiMate 3-begreber. Felterne er synlige gennem metamodel-API'et (`/metamodel/types` og `/metamodel/relation-types`) og er **skrivebeskyttede i admin-brugerfladen**: skærmbilledet til at redigere dem (**ARCHI MAP**) kommer i den næste version.
+For at [ArchiMate-editoren](../guide/archimate.md) kan knytte diagrammer til kort, knytter metamodellen korttyper og relationstyper til ArchiMate 3-begreber.
 
-| På | Felt | Betydning |
+**Korttyper og undertyper** mappes under **Architecture Studio → Kortmapping**, via [Enterprise Objects](../guide/archimate.md#enterprise-objects). En korttype kan mappes til flere elementer. En mapping kan gælde for hele korttypen eller for én undertype; et kort af en undertype kan knyttes til elementerne i begge. En mapping til et brugerdefineret eller skjult Enterprise Object tæller ikke, når et kort knyttes. Det ældre felt `archimate_type` vises stadig på korttyper i metamodel-API'et (`/metamodel/types`), men intet læser det, og en skrivning ignorerer det.
+
+**Relationstyper** bærer selv deres mapping. Rediger den under **Relationer → Relationstyper** i relationstypens redigeringsdialog:
+
+| Felt i dialogen | API-felt | Betydning |
 |----|-------|---------|
-| **Korttype** | `archimate_type` | Det ArchiMate-element, et kort af denne type tegnes som (for eksempel `ApplicationComponent`). Tomt betyder ingen mapping: dens kort kan ikke knyttes til et element |
-| **Undertype** | `archimate_type` | Valgfri tilsidesættelse af korttypens element for kort af denne undertype. Tomt betyder, at undertypen bruger korttypens mapping |
-| **Relationstype** | `archimate_type` | ArchiMate-relationen (for eksempel `Serving`, `Flow`, `Access`) |
-| **Relationstype** | `archimate_reversed` | Retningsflag. Når det er sat, går ArchiMate-relationen fra målkortet til kildekortet, så «Organisation *bruger* Applikation» bliver en *Serving* fra applikationen til organisationen |
-| **Relationstype** | `archimate_access` | Kun for `Access`: `Access`, `Read`, `Write`, `ReadWrite` eller `crud` (adgangstypen følger relationens egne Create/Read/Update/Delete-flag) |
+| **ArchiMate-relation** | `archimate_type` | ArchiMate-relationen (for eksempel `Serving`, `Flow`, `Access`) |
+| **ArchiMate-retning er omvendt (mål → kilde)** | `archimate_reversed` | Når det er sat, går ArchiMate-relationen fra målkortet til kildekortet; så «Organisation *bruger* Applikation» er et *Serving* fra applikationen til organisationen |
+| **Adgangstype** | `archimate_access` | Kun for `Access`: `Access`, `Read`, `Write`, `ReadWrite` eller `crud` (følger relationens egne Create/Read/Update/Delete-flag) |
 
 Element- og relationsnavnene er dem fra Open Groups udvekslingsformat. Standardværdierne kommer fra seed; de fulde standardtabeller findes i [Mappingen](../guide/archimate.md#mapping).
 
@@ -449,6 +481,7 @@ For hver korttype styrer afsnittet **Layout** i typepanelet, hvordan kortdetalje
 - **Sektionsrækkefølge** — Træk sektioner (Beskrivelse, EOL, Livscyklus, Hierarki, Tags, Relationer og brugerdefinerede sektioner) for at omarrangere dem
 - **Synlighed** — Skjul sektioner, der ikke er relevante for en type. Sektionen **End of Life** er undtagelsen fra «vist, medmindre skjult»: Den vises som standard kun på Applications og IT Components og er skjult på alle andre typer, også brugerdefinerede, indtil du slår den til. Dens kontakt afgør også, om typen indgår i End of Life-rapporteringen — se [End of life på andre korttyper](eol.md#end-of-life-pa-andre-korttyper)
 - **Standardudvidelse** — Vælg, om hver sektion starter udvidet eller sammenklappet
+- **Skjult fra filtre** — På en brugerdefineret sektion, og på sektionen Beskrivelse når den har egne felter, holder denne kontakt sektionens felter ude af filterblokkene i rapporterne, PPM-tavlen og webportalernes filterdialog. De vises ikke som standard, men enhver kan stadig tilføje dem med **Tilføj filter** (se [Filtrering af en rapports kort](../guide/reports.md#add-filter)). Brug den til sektioner med mange felter, der sjældent filtreres på, fx dem en udvidelse bidrager med. Den ændrer kun, hvilke filterrækker der vises: felterne kan stadig farve og gruppere en rapport
 - **Kolonnelayout** — Indstil 1 eller 2 kolonner pr. brugerdefineret sektion
 - **Flyt felter mellem afsnit** — Brug et felts **flyt**-handling (ved siden af knapperne rediger og slet) til at flytte det til et andet afsnit, mens dets konfiguration bevares
 

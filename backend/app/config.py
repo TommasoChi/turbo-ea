@@ -41,6 +41,10 @@ APP_VERSION = _read_version()
 # unreachable catalogue degrades to a friendly offline hint and the
 # file-based install flow is always fully functional.
 EXTENSION_STORE_URL = "https://store.turbo-ea.org"
+#: The index of the community language library (services/language_catalogue.py).
+DEFAULT_LANGUAGE_CATALOGUE_URL = (
+    "https://raw.githubusercontent.com/vincentmakes/turbo-ea-translations/main/index.json"
+)
 
 
 def _parse_role_map(raw: str) -> list[tuple[str, str]]:
@@ -64,6 +68,11 @@ def _parse_role_map(raw: str) -> list[tuple[str, str]]:
         if source and target:
             pairs.append((source, target))
     return pairs
+
+
+def env_days(name: str, default: int, *, minimum: int) -> int:
+    """A whole number of days from the environment, never below ``minimum``."""
+    return max(minimum, int(os.getenv(name, str(default))))
 
 
 class Settings:
@@ -120,6 +129,16 @@ class Settings:
     # the revocation granularity for a de-provisioned visitor (unpublishing the
     # portal is the instant kill switch). Default 8h.
     PORTAL_TOKEN_EXPIRE_MINUTES: int = int(os.getenv("PORTAL_TOKEN_EXPIRE_MINUTES", "480"))
+
+    # An AI tool's MCP connection (``mcp_sessions``). It renews itself while it
+    # is used at least once every MCP_SESSION_IDLE_DAYS, and ends for good
+    # MCP_SESSION_MAX_DAYS after the sign-in that created it, whatever the use
+    # (0 = no such end). The second is what makes a person removed at the
+    # identity provider, but still active here, sign in again eventually.
+    # At least a day of idleness (0 would end every connection at once); a
+    # negative maximum reads as 0, no end.
+    MCP_SESSION_IDLE_DAYS: int = env_days("MCP_SESSION_IDLE_DAYS", 30, minimum=1)
+    MCP_SESSION_MAX_DAYS: int = env_days("MCP_SESSION_MAX_DAYS", 180, minimum=0)
 
     ENVIRONMENT: str = os.getenv("ENVIRONMENT", "development")
 
@@ -292,6 +311,17 @@ class Settings:
     AI_SEARCH_PROVIDER: str = os.getenv("AI_SEARCH_PROVIDER", "")
     AI_SEARCH_URL: str = os.getenv("AI_SEARCH_URL", "")
     AI_AUTO_CONFIGURE: bool = os.getenv("AI_AUTO_CONFIGURE", "").lower() in ("1", "true", "yes")
+
+    # Custom languages: where the English UI strings are read from. Empty means
+    # the image's /app/i18n/en, else the frontend sources in a checkout
+    # (services/language_pack.py).
+    I18N_EN_DIR: str = os.getenv("I18N_EN_DIR", "")
+    # Custom languages: the community library's index.json. Read only when an
+    # administrator opens or refreshes the list; empty switches the feature
+    # off (air-gapped installs). Packs are downloaded from beside it.
+    LANGUAGE_CATALOGUE_URL: str = os.getenv(
+        "LANGUAGE_CATALOGUE_URL", DEFAULT_LANGUAGE_CATALOGUE_URL
+    ).strip()
 
     @property
     def database_url(self) -> str:

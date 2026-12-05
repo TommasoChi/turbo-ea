@@ -478,6 +478,7 @@ async def create_card(db, *, card_type="Application", name="Test Card", user_id=
         data_quality=kwargs.get("data_quality", 0.0),
         attributes=kwargs.get("attributes", {}),
         lifecycle=kwargs.get("lifecycle", {}),
+        lifecycle_maintained=kwargs.get("lifecycle_maintained"),
         description=kwargs.get("description"),
         alias=kwargs.get("alias"),
         parent_id=kwargs.get("parent_id"),
@@ -720,6 +721,7 @@ async def create_relation_type(
         is_hidden=kwargs.get("is_hidden", False),
         sort_order=kwargs.get("sort_order", 0),
         translations=kwargs.get("translations", {}),
+        lifecycle_enabled=kwargs.get("lifecycle_enabled", False),
     )
     db.add(rt)
     await db.flush()
@@ -735,6 +737,7 @@ async def create_relation(db, *, type_key="app_to_itc", source_id=None, target_i
         source_id=source_id,
         target_id=target_id,
         attributes=kwargs.get("attributes", {}),
+        lifecycle=kwargs.get("lifecycle", {}),
     )
     db.add(rel)
     await db.flush()

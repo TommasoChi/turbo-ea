@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import date
 
 import pytest
 
@@ -54,17 +54,9 @@ def ctx_for(card):
     return base_context_roots(data=card_data(card))
 
 
-class _FrozenDatetime(datetime):
-    @classmethod
-    def now(cls, tz=None):
-        if tz is None:
-            return datetime(2026, 11, 30, 0, 30)
-        return datetime(2026, 11, 29, 23, 30, tzinfo=timezone.utc).astimezone(tz)
-
-
 class TestTodayAndYear:
     def test_today_is_utc_iso_date(self, monkeypatch):
-        monkeypatch.setattr(calculation_engine, "datetime", _FrozenDatetime)
+        monkeypatch.setattr(calculation_engine, "_utc_today", lambda: date(2026, 11, 29))
         assert _TODAY() == "2026-11-29"
         assert calculation_engine.SAFE_FUNCTIONS["TODAY"] is _TODAY
 

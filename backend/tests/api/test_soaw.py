@@ -512,3 +512,100 @@ class TestReviseSoAW:
             headers=auth_headers(admin),
         )
         assert resp.status_code == 400
+
+
+BODY_ROUTES = {"/withdraw", "/request-changes"}
+
+
+@pytest.mark.parametrize(
+    ("method", "suffix"),
+    [
+        ("GET", ""),
+        ("GET", "/revisions"),
+        ("DELETE", ""),
+        ("POST", "/reopen"),
+        ("POST", "/withdraw"),
+        ("POST", "/request-changes"),
+        ("POST", "/revise"),
+    ],
+)
+async def test_a_malformed_id_is_an_unknown_soaw(client, db, soaw_env, method, suffix):
+    resp = await client.request(
+        method,
+        f"/api/v1/soaw/not-a-uuid{suffix}",
+        json={"comment": "No longer needed"} if suffix in BODY_ROUTES else None,
+        headers=auth_headers(soaw_env["admin"]),
+    )
+    assert resp.status_code == 404
+    assert resp.json()["detail"] == "Statement of Architecture Work not found"
+
+
+async def test_a_viewer_reading_a_malformed_soaw_id_gets_404_not_500(client, db, soaw_env):
+    resp = await client.get("/api/v1/soaw/not-a-uuid", headers=auth_headers(soaw_env["viewer"]))
+    assert resp.status_code == 404
+
+
+async def _new_soaw(client, admin) -> str:
+    resp = await client.post(
+        "/api/v1/soaw", json={"name": "S", "status": "draft"}, headers=auth_headers(admin)
+    )
+    return resp.json()["id"]
+
+
+async def test_a_malformed_initiative_filter_is_400(client, db, soaw_env):
+    resp = await client.get(
+        "/api/v1/soaw?initiative_id=not-a-uuid", headers=auth_headers(soaw_env["admin"])
+    )
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == "Invalid initiative id"
+
+
+async def test_creating_and_updating_with_a_malformed_initiative_id_is_400(client, db, soaw_env):
+    admin = soaw_env["admin"]
+    created = await client.post(
+        "/api/v1/soaw",
+        json={"name": "S", "status": "draft", "initiative_id": "not-a-uuid"},
+        headers=auth_headers(admin),
+    )
+    soaw_id = await _new_soaw(client, admin)
+    updated = await client.patch(
+        f"/api/v1/soaw/{soaw_id}",
+        json={"initiative_id": "not-a-uuid"},
+        headers=auth_headers(admin),
+    )
+    assert (created.status_code, updated.status_code) == (400, 400)
+    assert created.json()["detail"] == updated.json()["detail"] == "Invalid initiative id"
+
+
+async def test_requesting_signatures_from_a_malformed_user_id_is_400(client, db, soaw_env):
+    admin = soaw_env["admin"]
+    soaw_id = await _new_soaw(client, admin)
+    resp = await client.post(
+        f"/api/v1/soaw/{soaw_id}/request-signatures",
+        json={"user_ids": ["not-a-uuid"]},
+        headers=auth_headers(admin),
+    )
+    assert resp.status_code == 400
+    assert resp.json()["detail"] == "Invalid user id"
+    assert "not-a-uuid" not in resp.text
+
+
+async def test_requesting_signatures_from_too_many_users_is_422(client, db, soaw_env):
+    admin = soaw_env["admin"]
+    soaw_id = await _new_soaw(client, admin)
+    resp = await client.post(
+        f"/api/v1/soaw/{soaw_id}/request-signatures",
+        json={"user_ids": [str(uuid.uuid4()) for _ in range(101)]},
+        headers=auth_headers(admin),
+    )
+    assert resp.status_code == 422
+
+
+def test_the_signature_request_accepts_exactly_100_users_and_refuses_101():
+    from pydantic import ValidationError
+
+    from app.api.v1.soaw import SignatureRequest
+
+    assert len(SignatureRequest(user_ids=[str(uuid.uuid4()) for _ in range(100)]).user_ids) == 100
+    with pytest.raises(ValidationError):
+        SignatureRequest(user_ids=[str(uuid.uuid4()) for _ in range(101)])

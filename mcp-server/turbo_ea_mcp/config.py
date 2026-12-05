@@ -101,6 +101,14 @@ MCP_MAX_RELATIONS_PER_CALL: int = int(os.environ.get("MCP_MAX_RELATIONS_PER_CALL
 # the cap is lower than the card cap — 50 images is already several
 # megabytes of base64 in the agent's context.
 MCP_MAX_LOGOS_PER_CALL: int = int(os.environ.get("MCP_MAX_LOGOS_PER_CALL", "50"))
+# Strings ``submit_translations`` sends to a custom language in one call.
+# Each is validated per key by the backend, which takes at most 10 000 per
+# write; a full language is thousands, so the cap is set for throughput.
+MCP_MAX_TRANSLATIONS_PER_CALL: int = int(os.environ.get("MCP_MAX_TRANSLATIONS_PER_CALL", "2000"))
+# Rows one PPM save tool (work packages, tasks, status reports, project risks)
+# or ``set_ppm_dependencies`` (adds + removes) writes in one call. Each row is
+# its own backend request that re-runs the initiative's roll-ups.
+MCP_MAX_PPM_ROWS_PER_CALL: int = int(os.environ.get("MCP_MAX_PPM_ROWS_PER_CALL", "200"))
 
 # Kill switch — set to ``false`` to disable all MCP write tools without a
 # code redeploy. Read tools keep working.
@@ -211,10 +219,25 @@ def parse_hosts(raw: str) -> list[str]:
 
 MCP_ALLOWED_HOSTS: list[str] = parse_hosts(os.environ.get("MCP_ALLOWED_HOSTS", ""))
 
-# The context string that separates the client-id signing key from every
-# other use of SECRET_KEY (the backend signs JWTs and derives its Fernet key
-# from the same secret): the raw secret never signs anything here.
+# The context strings that separate each key derived here from every other use
+# of SECRET_KEY (the backend signs JWTs and derives its Fernet key from the same
+# secret): the raw secret never signs or seals anything here.
 _CLIENT_ID_KEY_CONTEXT = b"turbo-ea-mcp/oauth-client-id/v1"
+# Mirrored in the backend (``MCP_SERVICE_KEY_CONTEXT``, app/core/security.py):
+# the two packages share no code, so a known-answer test on each side pins it.
+_SERVICE_PROOF_KEY_CONTEXT = b"turbo-ea-mcp/service-auth/v1"
+_ACCESS_TOKEN_KEY_CONTEXT = b"turbo-ea-mcp/oauth-access-token/v1"
+# Mirrors ``REFRESH_KEY_CONTEXT`` in the backend (app/services/mcp_session_service.py),
+# which signs the refresh tokens; pinned by a known-answer test like the service key.
+_REFRESH_TOKEN_KEY_CONTEXT = b"turbo-ea/mcp-refresh-token/v1"
+
+
+def _derive_key(secret: str, context: bytes) -> bytes | None:
+    """A 32-byte key for one purpose, ``HMAC-SHA256(secret, context)``;
+    ``None`` when there is no secret to derive from."""
+    if not secret:
+        return None
+    return hmac.new(secret.encode(), context, hashlib.sha256).digest()
 
 
 def oauth_client_key(secret: str) -> bytes | None:
@@ -225,9 +248,35 @@ def oauth_client_key(secret: str) -> bytes | None:
     clients such as Copilot Studio register once and keep the id for good. So
     the id carries its own redirect URIs under a signature, and the key must
     be the same on every boot — which SECRET_KEY already is."""
-    if not secret:
-        return None
-    return hmac.new(secret.encode(), _CLIENT_ID_KEY_CONTEXT, hashlib.sha256).digest()
+    return _derive_key(secret, _CLIENT_ID_KEY_CONTEXT)
 
 
-MCP_OAUTH_CLIENT_KEY: bytes | None = oauth_client_key(os.environ.get("SECRET_KEY", ""))
+def service_proof_key(secret: str) -> bytes | None:
+    """The key that signs the short-lived proof this server shows the backend
+    when it opens or renews an MCP session; ``None`` without a secret.
+
+    The backend derives the same key from its own SECRET_KEY, so the proof is
+    accepted only when both containers were given the same secret."""
+    return _derive_key(secret, _SERVICE_PROOF_KEY_CONTEXT)
+
+
+def oauth_token_key(secret: str) -> bytes | None:
+    """The key that seals the access tokens handed to AI tools; ``None``
+    without a secret. The same on every boot, so an access token issued before
+    a restart still opens after it."""
+    return _derive_key(secret, _ACCESS_TOKEN_KEY_CONTEXT)
+
+
+def refresh_token_key(secret: str) -> bytes | None:
+    """The key the backend signs MCP refresh tokens with; ``None`` without a
+    secret. This server only verifies with it: a token whose signature does
+    not hold is refused here, so junk never spends the backend's rate limit
+    for this container's address and starves the real renewals behind it."""
+    return _derive_key(secret, _REFRESH_TOKEN_KEY_CONTEXT)
+
+
+_SECRET_KEY = os.environ.get("SECRET_KEY", "")
+MCP_OAUTH_CLIENT_KEY: bytes | None = oauth_client_key(_SECRET_KEY)
+MCP_SERVICE_PROOF_KEY: bytes | None = service_proof_key(_SECRET_KEY)
+MCP_OAUTH_TOKEN_KEY: bytes | None = oauth_token_key(_SECRET_KEY)
+MCP_REFRESH_TOKEN_KEY: bytes | None = refresh_token_key(_SECRET_KEY)

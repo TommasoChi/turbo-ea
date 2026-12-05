@@ -22,6 +22,7 @@ import type { EventEntry, FieldDef } from "@/types";
 import {
   NO_VALUE,
   attributeLabels,
+  changesDescribeRelation,
   eventDetailModel,
   eventMeta,
   eventSurvey,
@@ -39,6 +40,7 @@ function getFieldLabels(t: (key: string) => string): Record<string, string> {
     subtype: t("common:labels.subtype"),
     lifecycle: t("history.fields.lifecycle"),
     lifecycle_stage: t("lifecycle.currentStage"),
+    lifecycle_maintained: t("history.fields.lifecycleMaintained"),
     parent_id: t("common:labels.parent"),
     parent_label: t("history.fields.parentLabel"),
     alias: t("history.fields.alias"),
@@ -216,6 +218,7 @@ function HistoryTab({ fsId, cardType }: { fsId: string; cardType?: string }) {
                 Object.entries(changes).filter(([k]) => k !== "cost_items" && k !== "license_types"),
               )
             : changes;
+        const aboutRelation = changesDescribeRelation(e.event_type);
         const rows = shownChanges
           ? parseChanges(shownChanges, {
               fields: fieldLabelsFor(e.event_type, fieldLabels, resourceLabels),
@@ -223,6 +226,9 @@ function HistoryTab({ fsId, cardType }: { fsId: string; cardType?: string }) {
               attributes: attrLabels,
               statuses: statusLabels,
               stages: Object.fromEntries((cardType ? getType(cardType)?.lifecycle_stages ?? [] : []).map((stage) => [stage.key, stage.label])),
+              ...(aboutRelation
+                ? { ownedPhase: (phase: string) => t("history.relationPhase", { phase }) }
+                : null),
             })
           : [];
         // A send, or a change written by applying an answer: name the survey.
@@ -268,7 +274,9 @@ function HistoryTab({ fsId, cardType }: { fsId: string; cardType?: string }) {
                   (relations, stakeholders, risks, documents, files). Renders
                   clickable peer cards for relations, links to the risk page
                   for risk events, etc. Falls back to plain summary text. */}
-              {(rows.length === 0 || costsSummary) && (
+              {/* A relation event keeps its line above its rows: the rows are
+                  the relation's attributes and dates, not the card's. */}
+              {(rows.length === 0 || costsSummary || aboutRelation) && (
                 <EventDetailView
                   detail={eventDetailModel(e.event_type, e.data, summary)}
                   typeIconFor={typeIconFor}

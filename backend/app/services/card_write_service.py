@@ -62,7 +62,7 @@ from app.services.cost_history import sync_current_fy_history
 from app.services.cost_value import is_numeric_text
 from app.services.data_quality import calc_data_quality
 from app.services.event_bus import event_bus
-from app.services.extensions import field_gate
+from app.services.extensions import field_gate, lifecycle_gate
 from app.services.hierarchy import HIERARCHY_LEVEL_KEY
 from app.services.relation_orientation import orient_endpoints
 
@@ -120,7 +120,9 @@ async def _get_ppm_exclusions(db: AsyncSession, card: Card) -> set[str]:
     return excluded
 
 
-async def recalculate_and_rescore(db: AsyncSession, card: Card) -> None:
+async def recalculate_and_rescore(
+    db: AsyncSession, card: Card, *, daily_only: bool = False
+) -> None:
     """Re-run a card's calculations, then re-score its data quality.
 
     The pair every write path owes after it changed something a formula can
@@ -130,10 +132,18 @@ async def recalculate_and_rescore(db: AsyncSession, card: Card) -> None:
     calculations would leave the score one edit stale, since a calculated
     field counts towards completeness like any other.
 
+    ``daily_only`` is the nightly run's: only the calculations switched to
+    recalculate every night are re-run; the score is refreshed all the same.
+
     Flushes nothing and commits nothing — the caller owns the transaction.
     """
     await recompute_derived(db, card)  # first: a formula may read costTotalAnnual
-    await run_calculations_for_card(db, card, exclude_fields=await _get_ppm_exclusions(db, card))
+    await run_calculations_for_card(
+        db,
+        card,
+        exclude_fields=await _get_ppm_exclusions(db, card),
+        daily_only=daily_only,
+    )
     card.data_quality = await calc_data_quality(db, card)
 
 
@@ -929,6 +939,7 @@ async def update_card(
     dry_run: bool = False,
     event_extra: dict | None = None,
     deferred_notifications: list[dict] | None = None,
+    lifecycle_maintainer: str | None = None,
 ) -> bool:
     """Apply an update payload to ``card`` with full validation and side
     effects. Returns True when anything actually changed. ``updates`` is the
@@ -937,6 +948,17 @@ async def update_card(
     already have been applied by route callers. ``event_extra`` is merged into
     the ``card.updated`` payload — the survey apply path stamps the survey the
     change came from; ``id`` and ``changes`` always win over it.
+
+    ``lifecycle_maintainer`` (SDK 1.22) is set ONLY by the data bridge's
+    ``maintain_lifecycle`` / ``release_lifecycle``, to the calling extension's
+    key: the one write allowed to move maintained lifecycle phases and the
+    ``lifecycle_maintained`` claim itself — refused (409) while another
+    extension holds an effective claim on the card. Every other caller (REST,
+    bulk, imports, the bridge's plain ``update_card``) has any
+    ``lifecycle_maintained`` key dropped from ``updates``, and a change to a
+    maintained phase answers 403 ``lifecycle_maintained``
+    (``lifecycle_gate.checked_lifecycle``). The decision rests on this keyword,
+    never on who the actor is.
 
     ``deferred_notifications`` changes where the subscriber nudges go. By
     default they are created inline on ``db`` — one SMTP round-trip per emailed
@@ -990,6 +1012,24 @@ async def update_card(
             await db.execute(select(CardType).where(CardType.key == card.type))
         ).scalar_one_or_none()
         validate_dataobject_subtype(card.type, updates["subtype"], row)
+
+    # Guard: lifecycle phases a licensed extension maintains (SDK 1.22). Only
+    # the bridge's maintain/release calls may write the claim or those phases;
+    # anyone else has the claim dropped and a change to a phase refused.
+    lifecycle_lock = lifecycle_gate.effective_lock(card.lifecycle_maintained)
+    if lifecycle_maintainer is None:
+        updates.pop("lifecycle_maintained", None)
+        if "lifecycle" in updates and lifecycle_lock is not None:
+            updates["lifecycle"] = lifecycle_gate.checked_lifecycle(
+                card.lifecycle, updates["lifecycle"], lifecycle_lock
+            )
+    elif lifecycle_lock is not None and lifecycle_lock.ext != lifecycle_maintainer:
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                f"The lifecycle of this card is maintained by the extension {lifecycle_lock.name}"
+            ),
+        )
 
     # Validate URL- and percentage-typed attributes
     if "attributes" in updates and updates["attributes"]:
@@ -1199,7 +1239,18 @@ async def update_card(
             "card.updated",
             _stamp_ext(
                 actor,
-                {**(event_extra or {}), "id": str(card.id), "changes": serialised_changes},
+                {
+                    **(event_extra or {}),
+                    # A maintain / release write names its extension, so a
+                    # rollback can tell it from that extension's other writes.
+                    **(
+                        {"lifecycle_maintainer": lifecycle_maintainer}
+                        if lifecycle_maintainer
+                        else {}
+                    ),
+                    "id": str(card.id),
+                    "changes": serialised_changes,
+                },
             ),
             db=db,
             card_id=card.id,
@@ -1686,8 +1737,12 @@ def add_relation(
     target_id: uuid.UUID,
     attributes: dict | None,
     description: str | None,
+    lifecycle: dict | None = None,
 ) -> Relation:
-    """Stage a new relation row in the session (not flushed)."""
+    """Stage a new relation row in the session (not flushed).
+
+    ``lifecycle`` must already be validated (``normalize_relation_lifecycle``);
+    ``None`` stores an empty one — always in effect."""
     validate_new_relation_endpoints(type_key, source_id, target_id)
     rel = Relation(
         type=type_key,
@@ -1695,18 +1750,24 @@ def add_relation(
         target_id=target_id,
         attributes=relation_attributes_for_write(type_key, attributes) or {},
         description=description,
+        lifecycle=dict(lifecycle or {}),
     )
     db.add(rel)
     return rel
 
 
 def merge_relation_fields(
-    rel: Relation, *, attributes: dict | None, description: str | None
+    rel: Relation,
+    *,
+    attributes: dict | None,
+    description: str | None,
+    lifecycle: dict | None = None,
 ) -> list[str]:
     """Overwrite what the caller supplied on an existing relation.
 
-    ``None`` leaves a field alone; ``attributes`` replaces the whole dict.
-    Returns the fields whose value changed, in a fixed order.
+    ``None`` leaves a field alone; ``attributes`` and ``lifecycle`` each
+    replace the whole dict (``{}`` clears a lifecycle). Returns the fields
+    whose value changed, in a fixed order.
     """
     changed: list[str] = []
     if attributes is not None:
@@ -1717,7 +1778,24 @@ def merge_relation_fields(
     if description is not None and description != rel.description:
         rel.description = description
         changed.append("description")
+    if lifecycle is not None and lifecycle != (rel.lifecycle or {}):
+        rel.lifecycle = dict(lifecycle)
+        changed.append("lifecycle")
     return changed
+
+
+def relation_update_extra(changed: list[str], lifecycle_before: dict | None, rel: Relation) -> dict:
+    """The ``extra`` a ``relation.updated`` event carries for ``changed``.
+
+    Always the ``fields`` list; when the lifecycle moved, also ``changes``
+    with the whole old and new dict — the ``{field: {"old", "new"}}`` shape a
+    card's History tab renders."""
+    extra: dict = {"fields": list(changed)}
+    if "lifecycle" in changed:
+        extra["changes"] = {
+            "lifecycle": {"old": dict(lifecycle_before or {}), "new": dict(rel.lifecycle or {})}
+        }
+    return extra
 
 
 async def upsert_relation(
@@ -1729,6 +1807,7 @@ async def upsert_relation(
     target_id: uuid.UUID,
     attributes: dict | None = None,
     description: str | None = None,
+    lifecycle: dict | None = None,
     dry_run: bool = False,
     create_only: bool = False,
     preserve_attribute_keys: frozenset[str] = frozenset(),
@@ -1747,7 +1826,11 @@ async def upsert_relation(
     ``preserve_attribute_keys`` names attributes the caller may not write on
     an existing row (the cost attributes of a caller without cost access —
     the route decides, this module never judges a permission): their stored
-    values survive the replace. A new row takes ``attributes`` as given."""
+    values survive the replace. A new row takes ``attributes`` as given.
+
+    ``lifecycle`` (already validated by ``normalize_relation_lifecycle``)
+    replaces a stored one wholesale when provided, ``{}`` clearing it, and
+    ``None`` leaves it alone — on a reused row as on PATCH."""
     source_id, target_id = await orient_endpoints(db, type_key, source_id, target_id)
     await lock_bo_relation_writes(db, [(type_key, source_id, target_id)])
     endpoints = {source_id, target_id}
@@ -1762,6 +1845,7 @@ async def upsert_relation(
         source_id, target_id = rel.source_id, rel.target_id
     reused = rel is not None
     changed: list[str] = []
+    lifecycle_before: dict = {}
 
     if rel is None:
         rel = add_relation(
@@ -1771,13 +1855,17 @@ async def upsert_relation(
             target_id=target_id,
             attributes=attributes,
             description=description,
+            lifecycle=lifecycle,
         )
     else:
         if attributes is not None and preserve_attribute_keys:
             attributes = keep_stored_cost_values(
                 rel.attributes, attributes, preserve_attribute_keys
             )
-        changed = merge_relation_fields(rel, attributes=attributes, description=description)
+        lifecycle_before = dict(rel.lifecycle or {})
+        changed = merge_relation_fields(
+            rel, attributes=attributes, description=description, lifecycle=lifecycle
+        )
     await db.flush()
 
     # Run calculated fields for both source and target cards, then rescore.
@@ -1812,7 +1900,7 @@ async def upsert_relation(
                 source_card=source_card,
                 target_card=target_card,
                 actor_id=actor.user_id,
-                extra={"fields": changed},
+                extra=relation_update_extra(changed, lifecycle_before, rel),
                 ext_key=actor.ext_key,
                 deferred_messages=deferred_messages,
             )

@@ -20,7 +20,7 @@ Solange das Modul aktiv ist, werden ArchiMate-Diagramme über die Seite **Diagra
 
 ## Ihr erstes Diagramm
 
-1. Geben Sie in der Sandbox unter **Neues ArchiMate-Diagramm** einen **Namen** ein und klicken Sie auf **Erstellen**. Der Editor öffnet sich.
+1. Geben Sie in der Sandbox unter **Neues ArchiMate-Diagramm** einen **Namen** ein und wählen Sie eine **Sichtweise** (siehe [Sichtweisen](#viewpoints)). Wählen Sie den **leeren** Startpunkt oder eines der Beispiele der Sichtweise: Das Diagramm wird angelegt und der Editor öffnet sich.
 2. **Elemente ablegen.** Die Palette listet die Elementtypen nach Schicht gruppiert auf (Strategie, Geschäft, Anwendung, Technologie, Physisch, Motivation, Implementierung & Migration, Sonstige). Ziehen Sie einen Eintrag auf die Zeichenfläche oder nutzen Sie die Tastatur: Wechseln Sie zu einem Eintrag und drücken Sie **Enter** oder **Space**, um das Element in der Mitte des sichtbaren Bereichs abzulegen. Ein neues Element öffnet seinen Namen sofort zur Bearbeitung.
 3. **Eine Beziehung zeichnen.** Wählen Sie ein Element aus: Das Kontextfeld um das Element bietet Einträge **Zeichnen** *Beziehung* an. Wählen Sie einen aus und klicken Sie dann auf das Zielelement. Verbunden werden können nur Paare, die die ArchiMate-Beziehungstabelle erlaubt: Ein Eintrag wird nur angeboten, wenn die Sprache diese Beziehung von diesem Element zu mindestens einem Elementtyp zulässt, und ein Ziel, das die Tabelle nicht erlaubt, wird abgelehnt. Wählen Sie eine Verbindung aus, um ihre **Zugriffsart** (bei Access) oder ihre Richtung (bei Association) zu ändern.
 4. **Ein Element mit einer Karte verknüpfen.** Wählen Sie das Element aus und nutzen Sie das Kontextfeld:
@@ -34,14 +34,48 @@ Solange das Modul aktiv ist, werden ArchiMate-Diagramme über die Seite **Diagra
 !!! warning "Ein fehlgeschlagenes Speichern bleibt sichtbar"
     Schlägt das Speichern fehl, bleibt der Fehler mit einer Schaltfläche **Erneut versuchen** sichtbar, das Diagramm bleibt als ungespeichert markiert, und nichts wird stillschweigend verworfen. Wer die Seite verlässt (Tab schließen, die Zurück-Schaltfläche des Browsers nutzen oder eine andere Seite der Anwendung öffnen), während ungespeicherte oder fehlgeschlagene Änderungen vorliegen, wird zuerst um Bestätigung gebeten.
 
+## Sichtweisen {#viewpoints}
+
+Eine **Sichtweise** (Viewpoint) ist eine vordefinierte Auswahl von ArchiMate-Element- und Beziehungstypen für eine Zielgruppe oder ein Anliegen. Jedes ArchiMate-Diagramm wird in einer Sichtweise angelegt, und die Sichtweise bestimmt, welche Elementtypen die Palette anbietet.
+
+- **Auswahl.** Die Auswahl listet den Katalog. Wählen Sie eine Sichtweise, dann deren **leeren** Startpunkt oder eines ihrer **Beispiele** (ein fertiges Diagramm). Der Startpunkt ist ab dem ersten Speichern der Inhalt des Diagramms.
+- **Verknüpfte Karten.** Das Feld **Verknüpfte Karten** der Auswahl bietet die Karten an, deren Kartentyp einem Element zugeordnet ist, das die Sichtweise erlaubt. Jede gewählte Karte wird im Startpunkt als Knoten dieses Elements gezeichnet.
+- **Die Palette.** Der Editor bietet nur die Elementtypen an, die die Sichtweise erlaubt, dazu die Schicht **Sonstiges** (Grouping, Location und die Verbindungsknoten), die jede Sichtweise beibehält. Ein Diagramm, das vor den Sichtweisen angelegt wurde, hat keine Sichtweise und bietet die volle Palette an.
+
+Verwaltet wird der Katalog unter **Admin → Metamodell → Architecture Studio → Sichtweisen-Katalog**. Jede Zeile zeigt Symbol, Name, Schicht, Domänen, ob die Sichtweise integriert oder benutzerdefiniert ist, ihren Status und die Anzahl der zulässigen Objekte. Ausgeblendete Sichtweisen bleiben abgeblendet in der Liste.
+
+- **Integrierte Sichtweisen** können nicht gelöscht werden. **Löschen** blendet sie aus, und das Augensymbol stellt sie wieder her.
+- **Benutzerdefinierte Sichtweisen** können gelöscht werden, solange kein Diagramm sie verwendet. Andernfalls lehnt der Server ab und nennt die Anzahl der Diagramme.
+- **Domänen** (Business, Anwendung, Technologie) bestimmen, unter welchem der drei ArchiMate-Reiter eine Sichtweise angeboten wird. Eine Sichtweise kann unter mehreren stehen. Die **Schicht** ist eine einzelne Einordnung, die im Katalog angezeigt wird.
+- **Zulässige Objekte** sind die Enterprise-Objekte, die die Sichtweise zeichnet (siehe [Enterprise-Objekte](#enterprise-objects)).
+- **Beispiele** werden als Archi-Datei `.archimate` oder als ArchiMate-Exchange-XML hochgeladen. Jede Datei wird zuerst geprüft: Eine Datei mit Problemen wird abgelehnt, und der Dialog listet die Probleme auf.
+
+![Der ArchiMate-Sichtweisen-Katalog](../assets/img/de/110_admin_archimate_ansichtspunkte.png)
+
+Der [MCP-Server](../admin/mcp.md) stellt denselben Katalog Assistenten über `list_viewpoints` bereit.
+
+## Enterprise-Objekte {#enterprise-objects}
+
+Ein **Enterprise-Objekt** ist ein Elementtyp, den der Editor zeichnen kann. Das Register enthält zwei Arten:
+
+- **Standard-Objekte** sind die Elementtypen des Austauschformats der Open Group. Ihre Namen sind festgelegt, und Sie können sie ausblenden. **Grouping** ist gesperrt: Es lässt sich nicht bearbeiten und hat keine Kartenzuordnungen.
+- **Benutzerdefinierte Objekte** legt ein Administrator mit **Neues Architekturobjekt** an. Jedes braucht einen Schlüssel, der kein ArchiMate-Elementname ist, einen Namen und optional eine Beschreibung, ein Symbol, eine Farbe, eine Schicht und einen Aspekt (passiv, Verhalten oder aktiv). Ein benutzerdefiniertes Objekt wird als allgemeines Kästchen mit seinem Namen gezeichnet.
+
+Enterprise-Objekte können nicht gelöscht werden: Blenden Sie sie aus. Ein ausgeblendetes Objekt verschwindet aus der Zeichenpalette und bleibt in der Admin-Liste.
+
+**Kartenzuordnungen** verbinden Kartentypen mit Objekten. Unter **Admin → Metamodell → Architecture Studio → Kartenzuordnung** öffnen Sie eine Zeile mit **Kartenzuordnungen bearbeiten**, fügen einen **Kartentyp** hinzu und optional einen seiner Untertypen (**Alle Subtypen**, wenn keiner gewählt ist), und entfernen eine Zuordnung über ihre Entfernen-Schaltfläche. Die Verknüpfungsauswahl im Editor bietet nur die Karten an, deren Kartentyp dem Element zugeordnet ist. Ein gesperrtes Objekt hat kein Zuordnungsfeld.
+
+!!! note "Benutzerdefinierte Objekte in einer Exchange-Datei"
+    Ein benutzerdefiniertes Enterprise-Objekt wird in der Exchange-Datei als **Notiz** (Label) gespeichert und kommt daher als einfache Notiz mit seinem Namen zurück. Sein Typ, sein Symbol und seine Farbe bleiben nicht erhalten. Siehe [Bekannte Einschränkungen](#known-limits).
+
 ## Die Zuordnung {#mapping}
 
-Die **Zuordnung** (Mapping) legt fest, welchem ArchiMate-Konzept ein Kartentyp, Untertyp oder Beziehungstyp von Turbo EA entspricht. Der Editor liest sie, um zu entscheiden, welche Karten mit welchem Element verknüpft werden können. Jeder Kartentyp, Untertyp und Beziehungstyp trägt einen ArchiMate-Element- bzw. Beziehungstyp; eine Beziehung trägt zusätzlich ein **Richtungs-Flag** (ist es gesetzt, wird die ArchiMate-Beziehung von der Zielkarte zur Quellkarte gezeichnet; zum Beispiel ist „Organisation *nutzt* Anwendung“ eine ArchiMate-Beziehung *Serving* von der Anwendung zur Organisation) und bei Access eine **Zugriffsart**.
+Die **Zuordnung** (Mapping) legt fest, welchem ArchiMate-Konzept ein Kartentyp, Untertyp oder Beziehungstyp von Turbo EA entspricht. Der Editor liest sie, um zu entscheiden, welche Karten mit welchem Element verknüpft werden können. Kartentypen und Untertypen erreichen ein Element über ihre [Enterprise-Objekt](#enterprise-objects)-Kartenzuordnungen. Jeder Beziehungstyp trägt eine ArchiMate-Beziehung; eine Beziehung trägt zusätzlich ein **Richtungs-Flag** (ist es gesetzt, wird die ArchiMate-Beziehung von der Zielkarte zur Quellkarte gezeichnet; zum Beispiel ist „Organisation *nutzt* Anwendung“ eine ArchiMate-Beziehung *Serving* von der Anwendung zur Organisation) und bei Access eine **Zugriffsart**.
 
 !!! note
-    In dieser Version ist die Zuordnung **schreibgeschützt**: Sie enthält die unten gezeigten Standardwerte. Der Administrationsbildschirm zum Ändern (**ARCHI MAP** unter **Admin → Metamodell**) folgt später. Diese Version erstellt oder ändert keine Kartenbeziehungen aus einer gezeichneten Beziehung.
+    Kartentyp-Zuordnungen werden unter **Admin → Metamodell → Architecture Studio → Kartenzuordnung** bearbeitet; die unten gezeigten Werte sind die Standardwerte aus dem Seed. Beziehungstyp-Zuordnungen werden unter **Admin → Metamodell → Beziehungen** im Bearbeitungsdialog des Beziehungstyps bearbeitet (siehe [ArchiMate-Zuordnung](../admin/metamodel.de.md#archimate-mapping)). Diese Version erstellt oder ändert keine Kartenbeziehungen aus einer gezeichneten Beziehung.
 
-Die Namen der Elemente und Beziehungen sind die des Austauschformats der Open Group. Ein Kartentyp mit leerem Element (`—`) hat keine Standardzuordnung; seine Karten lassen sich daher erst verknüpfen, wenn ein Elementtyp festgelegt ist. Ein Untertyp verwendet seine eigene Zuordnung, falls vorhanden, sonst die des Kartentyps.
+Die Namen der Elemente und Beziehungen sind die des Austauschformats der Open Group. Ein Kartentyp mit leerem Element (`—`) hat keine Standardzuordnung; seine Karten lassen sich daher erst verknüpfen, wenn er zugeordnet ist. Eine Karte eines Untertyps lässt sich mit den Elementen verknüpfen, die ihrem Untertyp zugeordnet sind, und mit denen, die ihrem Kartentyp zugeordnet sind.
 
 ### Kartentypen und Untertypen
 
@@ -124,6 +158,7 @@ Bei einer Access-Beziehung bedeutet `crud`, dass die Zugriffsart den Create/Read
 | Geschäftsprozess → Ziel, *unterstützt* | `Influence` | — |
 | Geschäftsprozess → Geschäftskontext, *realisiert* | `Realization` | — |
 | Ziel → Geschäftskontext, *ist Ziel für* | `Association` | — |
+| Datenobjekt → Datenobjekt, *steht in Beziehung zu* | `Association` | — |
 | Geschäftskontext → Geschäftskontext, *folgt auf* | `Triggering` | vom Ziel zur Quelle gezeichnet |
 
 Klicken Sie mit der rechten Maustaste auf eine Verbindungslinie und wählen Sie **Gerade** oder **Rechtwinklig**. Die Linienführung bleibt beim Verschieben eines Knotens sowie nach dem Speichern und erneuten Öffnen des Diagramms erhalten.
@@ -195,7 +230,7 @@ In der Palette legt `Enter` oder `Space` auf einem fokussierten Eintrag dieses E
 - **Ablegen per Tastatur stapelt.** Jedes mit `Enter` oder `Space` abgelegte Element landet in der Mitte des sichtbaren Bereichs, aufeinanderfolgende Elemente überlagern sich also, bis Sie sie verschieben.
 - **Noch keine Veröffentlichung.** ArchiMate-Diagramme können nicht veröffentlicht oder eingebettet werden und erscheinen nicht im Menü **Diagramme**; Sie erreichen sie über die Sandbox-Liste oder über den Reiter **Ressourcen** einer Karte, die sie referenzieren.
 - **Verbindungsknoten (Junctions) haben keine Beschriftung.** Ein And- oder Or-Verbindungsknoten ist ein einfacher Punkt.
-- Die Zuordnung ist schreibgeschützt (siehe [Die Zuordnung](#mapping)), und Ordner werden beim Import verworfen (siehe [Die Exchange-Datei](#exchange-file)).
+- Beziehungstyp-Zuordnungen sind schreibgeschützt (siehe [Die Zuordnung](#mapping)), Ordner werden beim Import verworfen (siehe [Die Exchange-Datei](#exchange-file)), und ein benutzerdefiniertes Enterprise-Objekt wird als einfache Notiz gespeichert (siehe [Enterprise-Objekte](#enterprise-objects)).
 
 ---
 

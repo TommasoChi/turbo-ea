@@ -19,6 +19,8 @@ from tests.conftest import (
     create_card_type,
     create_license_metric,
     create_license_type,
+    create_relation,
+    create_relation_type,
     create_role,
     create_stakeholder_role_def,
     create_user,
@@ -414,3 +416,28 @@ async def test_a_selection_and_a_grouping_combine(db, env):
 async def test_an_unknown_selection_is_refused(db, env, kw):
     with pytest.raises(ValueError):
         await _report(db, env, **kw)
+
+
+async def test_platform_report_lists_only_apps_whose_link_counts_in_the_year(db, env):
+    await create_card_type(db, key="Platform")
+    await create_relation_type(
+        db, key="relPlatformToApp", source_type_key="Platform", target_type_key="Application"
+    )
+    platform = await create_card(db, card_type="Platform", name="Plat")
+    links = {
+        "Undated": {},
+        "Live": {"active": f"{CUR}-01-01"},
+        "Ended": {"endOfLife": f"{CUR - 1}-01-01"},
+        "Planned": {"active": f"{CUR + 1}-12-31"},
+    }
+    for name, lifecycle in links.items():
+        app = await _card(db, name)
+        await create_relation(
+            db,
+            type_key="relPlatformToApp",
+            source_id=platform.id,
+            target_id=app.id,
+            lifecycle=lifecycle,
+        )
+    report = await _report(db, env, card_id=platform.id)
+    assert _names(report) == ["Live", "Undated"]

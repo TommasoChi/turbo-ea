@@ -85,6 +85,9 @@ export const CARD_LOOKUPS = {
   // application subtypes, so the drawer shows real grouping rather than one
   // undifferentiated list.
   sampleParentCapability: { name: "Service & After-Sales", type: "BusinessCapability" },
+  // The demo Application whose IT components carry their own dates in every
+  // state (seed_demo.py) — the card Lifecycle section's relation lifecycles.
+  relationLifecycleApp: { name: "NexaCloud IoT Platform", type: "Application" },
 } as const;
 
 /** Demo diagrams looked up by exact name at runtime (`{{diagramId:<key>}}`). */
@@ -216,6 +219,16 @@ const TAB_METAMODEL_GRAPH = tabSelector(...i18nLabels("admin:metamodel.tabs.grap
 const TAB_ORGANIZATION_STAKEHOLDERS = tabSelector(...i18nLabels("admin:metamodel.stakeholderPanel.title"));
 const ORGANIZATION_ROOTS_HEADING = i18nLabels("admin:metamodel.visibilityCones.roots")
   .map((label) => `h6:has-text("${hasTextArg(label)}")`).join(", ");
+const CONES_ENABLE_SWITCH = i18nLabels("admin:metamodel.visibilityCones.enable")
+  .map((label) => `.MuiFormControlLabel-root:has-text("${hasTextArg(label)}")`).join(", ");
+const REQUIRED_ROLE_SWITCH = i18nLabels("admin:metamodel.stakeholderPanel.required")
+  .map((label) => `.MuiFormControlLabel-root:has-text("${hasTextArg(label)}")`).join(", ");
+const TAB_MM_ARCHITECTURE_STUDIO = tabSelector(...i18nLabels("admin:metamodel.tabs.architectureStudio"));
+const TAB_ARCHITECTURE_VIEWPOINTS = tabSelector(...i18nLabels("admin:metamodel.tabs.architectureStudioSub.viewpointCatalog"));
+// A label may contain a comma (German "Nur füllen, wenn leer"): the selector list splits on it,
+// so match the part before the comma, which is still a substring of the label.
+const FILL_WHEN_EMPTY_SWITCH = i18nLabels("admin:calculations.onlyWhenEmpty")
+  .map((label) => `.MuiFormControlLabel-root:has-text("${hasTextArg(label.split(",")[0])}")`).join(", ");
 const MANAGE_CATEGORIES_BUTTON = buttonSelector(...i18nLabels("admin:metamodel.categories.manage"));
 const TAB_ROLES = tabSelector(...i18nLabels("admin:users.tabs.roles"));
 const TAB_EOL_CUSTOM = tabSelector(...i18nLabels("admin:eol.tabs.customProducts"));
@@ -262,6 +275,11 @@ function ariaSelector(tag: string, ...labels: string[]): string {
   return labels.map((l) => `${tag}[aria-label="${hasTextArg(l)}"]`).join(", ");
 }
 
+const TAB_MM_RELATIONS = tabSelector(...i18nLabels("admin:metamodel.tabs.relationTypes"));
+const EXPAND_ALL_RELATIONS = ariaSelector(
+  "button",
+  ...i18nLabels("reports:lifecycle.expandAllRelations"),
+);
 const TAB_MM_CALCULATIONS = tabSelector(...i18nLabels("admin:metamodel.tabs.calculations"));
 const TAB_MM_TAGS = tabSelector(...i18nLabels("admin:metamodel.tabs.tags"));
 // The card-type drawer's Permissions tab (per-card-type RBAC, discussion #1068).
@@ -469,6 +487,28 @@ export const DOC_PAGES: PageDef[] = [
     },
   },
   {
+    // The Lifecycle section's relation lifecycles: NexaCloud's IT components
+    // dated in every state (seed_demo.py), on one axis with the card itself.
+    id: "106_card_relation_lifecycles",
+    route: "/cards/{{cardId:relationLifecycleApp}}",
+    waitFor: "[data-testid='card-detail'], [class*='CardDetail'], h5, h4",
+    actions: [
+      { type: "waitFor", selector: "[data-testid='relation-lifecycles']", timeout: 15000 },
+      { type: "scroll", target: "#card-section-lifecycle", align: "start" },
+      { type: "wait", ms: 600 },
+    ],
+    filenames: {
+      en: "106_card_relation_lifecycles",
+      de: "106_karte_beziehungslebenszyklen",
+      fr: "106_fiche_cycles_vie_relations",
+      es: "106_ficha_ciclos_vida_relaciones",
+      it: "106_scheda_cicli_vita_relazioni",
+      pt: "106_ficha_ciclos_vida_relacoes",
+      zh: "106_card_relation_lifecycles",
+      ru: "106_kartochka_zhiznennye_tsikly_svyazey",
+    },
+  },
+  {
     id: "05_card_comments",
     route: "/cards/{{cardId:sampleApp}}",
     waitFor: "[data-testid='card-detail'], [class*='CardDetail'], h5, h4",
@@ -666,6 +706,35 @@ export const DOC_PAGES: PageDef[] = [
       pt: "12_ciclo_vida",
       zh: "12_lifecycle",
       ru: "12_zhiznennyy_tsikl",
+    },
+  },
+  {
+    // Applications with every card's dated relations unfolded; the demo's four
+    // parents (NexaCloud, the Commerce Portal, the Engagement Hub, Outreach)
+    // sit together alphabetically, so the shot starts at the first of them.
+    id: "105_lifecycle_relations",
+    route: "/reports/lifecycle",
+    waitFor: "[role='combobox']",
+    actions: [
+      { type: "wait", ms: 800 },
+      { type: "click", selector: "[role='combobox']" },
+      { type: "wait", ms: 300 },
+      { type: "click", selector: "li[data-value='Application']" },
+      { type: "waitFor", selector: EXPAND_ALL_RELATIONS, timeout: 15000 },
+      { type: "click", selector: EXPAND_ALL_RELATIONS },
+      { type: "wait", ms: 800 },
+      { type: "scroll", target: "[data-export-row]:has(+ [data-relation-row])", align: "start" },
+      { type: "wait", ms: 600 },
+    ],
+    filenames: {
+      en: "105_lifecycle_relations",
+      de: "105_lebenszyklus_beziehungen",
+      fr: "105_cycle_de_vie_relations",
+      es: "105_ciclo_vida_relaciones",
+      it: "105_ciclo_vita_relazioni",
+      pt: "105_ciclo_vida_relacoes",
+      zh: "105_lifecycle_relations",
+      ru: "105_zhiznennyy_tsikl_svyazi",
     },
   },
   {
@@ -925,6 +994,36 @@ export const DOC_PAGES: PageDef[] = [
       pt: "20_admin_metamodelo",
       zh: "20_admin_metamodel",
       ru: "20_admin_metamodel",
+    },
+  },
+  {
+    // The relation list's Track lifecycle switches, on the first relation
+    // type the demo dates (switched on by the demo seed).
+    id: "104_admin_relation_track_lifecycle",
+    route: "/admin/metamodel",
+    waitFor: ".MuiPaper-root",
+    actions: [
+      { type: "waitFor", selector: TAB_MM_RELATIONS, timeout: 15000 },
+      { type: "click", selector: TAB_MM_RELATIONS },
+      { type: "waitFor", selector: ".MuiCard-root input[aria-describedby]:checked" },
+      {
+        type: "scroll",
+        target: ".MuiCard-root:has(input[aria-describedby]:checked)",
+        align: "start",
+      },
+      // Off the switches, so no tooltip covers the rows.
+      { type: "hover", selector: "header" },
+      { type: "wait", ms: 600 },
+    ],
+    filenames: {
+      en: "104_admin_relation_track_lifecycle",
+      de: "104_admin_beziehung_lebenszyklus_verfolgen",
+      fr: "104_admin_relation_suivre_cycle_vie",
+      es: "104_admin_relacion_seguir_ciclo_vida",
+      it: "104_admin_relazione_traccia_ciclo_vita",
+      pt: "104_admin_relacao_acompanhar_ciclo_vida",
+      zh: "104_admin_relation_track_lifecycle",
+      ru: "104_admin_svyaz_otslezhivat_tsikl",
     },
   },
   {
@@ -1213,7 +1312,15 @@ export const DOC_PAGES: PageDef[] = [
     waitFor: ".MuiPaper-root",
     actions: [
       { type: "waitFor", selector: "button:has(span.material-symbols-outlined:text-is('edit'))" },
-      { type: "click", selector: "button:has(span.material-symbols-outlined:text-is('edit'))", nth: -1 },
+      // Open the "Application Catalogue" demo portal (seed_demo_workspace.py;
+      // a data name, the same in every locale) by its row: the seeded portals
+      // share one created_at, so their list order — and "the last edit
+      // button" — is arbitrary on a fresh database.
+      {
+        type: "click",
+        selector:
+          ".MuiCard-root:has-text(\"Application Catalogue\") button:has(span.material-symbols-outlined:text-is('edit'))",
+      },
       { type: "waitFor", selector: ".MuiDialog-root span.material-symbols-outlined:text-is('filter_alt')" },
       {
         type: "scroll",
@@ -2475,6 +2582,111 @@ export const DOC_PAGES: PageDef[] = [
       pt: "83_admin_editor_calculo",
       zh: "83_admin_calculation_editor",
       ru: "83_admin_redaktor_vychisleniy",
+    },
+  },
+
+  // ── Admin: fill-when-empty calculation ──────────────────────────────────
+  {
+    id: "113_admin_calculation_fill_when_empty",
+    route: "/admin/metamodel",
+    waitFor: "[role='tablist']",
+    actions: [
+      { type: "wait", ms: 1200 },
+      { type: "click", selector: TAB_MM_CALCULATIONS },
+      { type: "wait", ms: 700 },
+      {
+        type: "click",
+        selector: buttonSelector(...i18nLabels("admin:calculations.newCalculation")),
+      },
+      { type: "wait", ms: 900 },
+      { type: "click", selector: FILL_WHEN_EMPTY_SWITCH },
+      { type: "wait", ms: 400 },
+    ],
+    filenames: {
+      en: "113_admin_calculation_fill_when_empty",
+      de: "113_admin_berechnung_fuellen_wenn_leer",
+      fr: "113_admin_calcul_remplir_si_vide",
+      es: "113_admin_calculo_rellenar_si_vacio",
+      it: "113_admin_calcolo_riempi_se_vuoto",
+      pt: "113_admin_calculo_preencher_se_vazio",
+      zh: "113_admin_jisuan_kong_shi_tianchong",
+      ru: "113_admin_raschet_zapolnit_esli_pusto",
+    },
+  },
+
+  // ── Admin: ArchiMate Viewpoint catalog ──────────────────────────────────
+  {
+    id: "110_admin_archimate_viewpoints",
+    route: "/admin/metamodel",
+    waitFor: "[role='tablist']",
+    actions: [
+      { type: "wait", ms: 1200 },
+      { type: "click", selector: TAB_MM_ARCHITECTURE_STUDIO },
+      { type: "wait", ms: 700 },
+      { type: "click", selector: TAB_ARCHITECTURE_VIEWPOINTS },
+      { type: "waitFor", selector: "table", timeout: 15000 },
+    ],
+    filenames: {
+      en: "110_admin_archimate_viewpoints",
+      de: "110_admin_archimate_ansichtspunkte",
+      fr: "110_admin_archimate_points_de_vue",
+      es: "110_admin_archimate_puntos_de_vista",
+      it: "110_admin_archimate_punti_di_vista",
+      pt: "110_admin_archimate_pontos_de_vista",
+      zh: "110_admin_archimate_shitu",
+      ru: "110_admin_archimate_tochki_zreniya",
+    },
+  },
+
+  // ── Admin: visibility cones switch (Organization stakeholders) ──────────
+  {
+    id: "111_admin_organization_visibility_cones",
+    route: "/admin/metamodel",
+    waitFor: "[role='tablist']",
+    actions: [
+      { type: "click", selector: TAB_METAMODEL_GRAPH },
+      { type: "waitFor", selector: '[data-testid="metamodel-type-Organization"]', timeout: 15000 },
+      { type: "click", selector: '[data-testid="metamodel-type-Organization"]' },
+      { type: "waitFor", selector: TAB_ORGANIZATION_STAKEHOLDERS, timeout: 15000 },
+      { type: "click", selector: TAB_ORGANIZATION_STAKEHOLDERS },
+      { type: "waitFor", selector: CONES_ENABLE_SWITCH, timeout: 15000 },
+      { type: "scroll", target: CONES_ENABLE_SWITCH, align: "start" },
+    ],
+    filenames: {
+      en: "111_admin_organization_visibility_cones",
+      de: "111_admin_organisation_sichtbarkeitskegel",
+      fr: "111_admin_organisation_cones_visibilite",
+      es: "111_admin_organizacion_conos_visibilidad",
+      it: "111_admin_organizzazione_coni_visibilita",
+      pt: "111_admin_organizacao_cones_visibilidade",
+      zh: "111_admin_zuzhi_kejian_fanwei",
+      ru: "111_admin_organizatsiya_konusy_vidimosti",
+    },
+  },
+
+  // ── Admin: required stakeholder roles (Initiative stakeholder roles) ────
+  {
+    id: "112_admin_stakeholder_required_roles",
+    route: "/admin/metamodel",
+    waitFor: "[role='tablist']",
+    actions: [
+      { type: "click", selector: TAB_METAMODEL_GRAPH },
+      { type: "waitFor", selector: '[data-testid="metamodel-type-Initiative"]', timeout: 15000 },
+      { type: "click", selector: '[data-testid="metamodel-type-Initiative"]' },
+      { type: "waitFor", selector: TAB_ORGANIZATION_STAKEHOLDERS, timeout: 15000 },
+      { type: "click", selector: TAB_ORGANIZATION_STAKEHOLDERS },
+      { type: "waitFor", selector: REQUIRED_ROLE_SWITCH, timeout: 15000 },
+      { type: "scroll", target: REQUIRED_ROLE_SWITCH, align: "start" },
+    ],
+    filenames: {
+      en: "112_admin_stakeholder_required_roles",
+      de: "112_admin_stakeholder_pflichtrollen",
+      fr: "112_admin_parties_prenantes_roles_requis",
+      es: "112_admin_partes_interesadas_roles_obligatorios",
+      it: "112_admin_stakeholder_ruoli_obbligatori",
+      pt: "112_admin_stakeholders_papeis_obrigatorios",
+      zh: "112_admin_liyi_xiangguanfang_bixu_juese",
+      ru: "112_admin_zainteresovannye_storony_obyazatelnye_roli",
     },
   },
 

@@ -69,7 +69,7 @@ Los campos definen los atributos personalizados disponibles en fichas de este ti
 | **Calidad de datos** | La contribución de cada campo a la puntuación se gestiona en el panel **Calidad de datos** (ver más abajo) |
 | **Solo lectura** | Impide la edición manual (útil para campos calculados) |
 
-**Cómo se aplican los campos obligatorios.** Crear una tarjeta nunca exige estos campos: las tarjetas pueden crearse rápidamente y completarse después. Mientras algún campo obligatorio siga vacío, la puntuación de calidad de datos de la tarjeta permanece en **0** y la página de detalle muestra un aviso con los campos que deben completarse. Al editar una sección de la tarjeta, no se puede guardar hasta que sus campos obligatorios estén completos, y la API rechaza vaciar un campo obligatorio que ya tiene valor. Los campos booleanos y de solo lectura (calculados) están exentos.
+**Cómo se aplican los campos obligatorios.** Crear una tarjeta nunca exige estos campos: las tarjetas pueden crearse rápidamente y completarse después. Mientras algún campo obligatorio siga vacío, la puntuación de calidad de datos de la tarjeta permanece en **0** y la página de detalle muestra un aviso con los campos que deben completarse. Al editar una sección de la tarjeta, un campo obligatorio que sigue vacío se marca con una nota, pero no impide guardar la sección, de modo que una tarjeta puede completarse campo a campo; vaciar un campo obligatorio que ya tiene valor se rechaza, tanto en el editor como en la API. Los campos booleanos y de solo lectura (calculados) están exentos.
 
 Haga clic en **+ Agregar Campo** para crear un nuevo campo, o haga clic en un campo existente para editarlo en el **Diálogo Editor de Campos**.
 
@@ -148,6 +148,19 @@ Defina roles personalizados para este tipo (ej., «Propietario de Aplicación»,
 
 Active **Obligatorio** en la fila del rol para solicitar un titular al crear la ficha. La actualización activa los valores predeterminados para Initiative, Application, IT Component, Provider, Organization y Business Process. Se conservan las asignaciones existentes y puede cambiar los indicadores después.
 
+##### Roles obligatorios
+
+Un rol obligatorio se comprueba en cuatro lugares:
+
+- **Creación de la ficha.** El diálogo de creación muestra un campo de persona por cada rol obligatorio no archivado. **Crear** permanece desactivado hasta que cada uno tenga una persona elegible: una cuenta activa que no haya caducado.
+- **Último titular.** Una ficha debe conservar un titular elegible para cada rol obligatorio. Se rechaza quitar o sustituir al último, salvo que la misma operación indique un reemplazo. Los roles de puesto de Organization están exentos, de modo que un puesto puede quedar vacante.
+- **Calidad de los datos.** El factor **Roles de las partes interesadas** solo cuenta como completo cuando cada rol obligatorio tiene un titular elegible. El desglose indica los roles que faltan, sin nombrar a las personas.
+- **La API y las importaciones.** El endpoint de creación y las importaciones no rechazan una ficha sin sus titulares obligatorios. Dicha ficha se guarda, y el desglose de calidad de datos muestra la carencia.
+
+Archivar un rol pone fin a su obligatoriedad. Un tipo de ficha que no tiene definición de roles, y por tanto solo su lista heredada de roles, nunca tiene roles obligatorios.
+
+![Un rol de parte interesada obligatorio](../assets/img/es/112_admin_partes_interesadas_roles_obligatorios.png)
+
 En **Organization**, solo Admin puede modificar el organigrama o asignar sus roles de partes interesadas. En la pestaña **Roles de partes interesadas**, Admin puede marcar los roles aptos como roles de puesto. El rol integrado **Responsable** aparece marcado de forma predeterminada. Admin puede desactivar la opción y la elección se conserva al reiniciar. **Observador** no puede ocupar un puesto.
 
 ##### Conos de visibilidad { #visibility-cones }
@@ -158,11 +171,24 @@ Para volver a conectar una rama, envíe `PATCH /api/v1/cards/{id}` como Admin co
 
 Seleccione **Activar conos de visibilidad** y confirme la revisión. Cada responsable recibe los permisos sobre fichas de los titulares activos situados debajo, incluidos los niveles indirectos. Los puestos vacantes siguen conectando las ramas inferiores. Las raíces no confirmadas y las ramas huérfanas quedan fuera de la herencia, mientras las ramas válidas continúan funcionando.
 
+![El interruptor de conos de visibilidad](../assets/img/es/111_admin_organizacion_conos_visibilidad.png)
+
+**Lo que concede un cono.** Solo un Admin puede activar o desactivar los conos, y el cambio se rechaza hasta que se confirme la revisión del organigrama. Un cono se construye a partir de los roles de puesto (véase más arriba) que ocupan cuentas activas y no caducadas en los puestos de Organization conectados a una raíz confirmada.
+
+- **Quién ve qué.** Un responsable ve una ficha cuando un titular de un puesto por debajo de él tiene en esa ficha un rol de parte interesada cuyos permisos incluyen **card.view**. El acceso se hereda y es de solo lectura, y se aplica en todos los niveles por debajo del responsable. Esa ficha aparece entonces en las listas, búsquedas, recuentos e informes del responsable, como cualquier ficha que pueda leer.
+- **Fuera del cono.** Un usuario que no está por encima de un titular solo ve las fichas que permiten sus propios roles, su rol de aplicación y los permisos del tipo. Una ficha visible solo a través del cono de otra persona no existe para él: no aparece en listas, recuentos ni relaciones, y abrirla directamente devuelve «no encontrada».
+- **Escritura.** Un responsable solo puede cambiar una ficha heredada cuando el rol también concede el cambio, y únicamente si puede leer esa ficha.
+- **Desactivación.** Desactivar el interruptor elimina de golpe todos los accesos heredados. Los accesos directos se mantienen.
+
 La lista incluye fichas Organization de nivel superior confirmadas y sin confirmar. Use **Revocar confirmación** en una raíz confirmada para detener los permisos heredados de su rama, o **Cambiar raíz** para elegir otra Organization activa que ya no tenga **Parent**. El cambio revoca la raíz anterior y confirma la seleccionada en una sola operación. No mueve fichas, modifica enlaces Parent ni afecta a otras raíces confirmadas. Los permisos directos de partes interesadas se mantienen. Puede volver a confirmar una raíz revocada más adelante.
 
 ![Raíces de visibilidad de Organization](../assets/img/es/102_admin_raices_visibilidad_organization.png)
 
 Desactive el interruptor para retirar el acceso heredado conservando el organigrama y las asignaciones. La importación conserva el ajuste del espacio de destino. Tras importar, revise los nuevos puestos superiores del destino.
+
+Un tipo que usted crea comienza con dos roles, **Responsable** y **Observador**, con los mismos permisos que tienen en los tipos integrados. Edítelos, archívelos o elimínelos como cualquier otro rol. Al añadir sus propios roles, se conservan.
+
+Use las flechas **arriba** y **abajo** de un rol para cambiar su lugar en la lista. La pestaña **Partes interesadas** de una tarjeta y el selector de roles muestran los roles en este orden. Los roles que no cuentan para la calidad de datos (vea **Cuenta para la calidad de datos** más abajo) van siempre al final en una tarjeta, bajo **Siguen esta tarjeta**, para que quienes solo siguen una tarjeta nunca se confundan con sus responsables.
 
 Cada rol tiene una **clave** (el identificador almacenado en las tarjetas, utilizado por las columnas de importación/exportación `stakeholder:<clave_del_rol>`) y una **etiqueta** (lo que ven los usuarios). La clave sigue la misma convención que cualquier otra clave del metamodelo: solo letras y dígitos, empezando por una letra, de 3 a 50 caracteres, por convención en camelCase como `businessArchitect`. Se rellena automáticamente a partir de la etiqueta, por lo que rara vez tendrá que escribirla.
 
@@ -252,7 +278,7 @@ Después de guardar, quienes editan una ficha pueden seleccionar su **Fase actua
 - Los **tipos predefinidos** se eliminan suavemente (se ocultan) y pueden restaurarse. El botón de eliminar del editor de tipos está bloqueado para ellos — use **Ocultar tipo** en su lugar.
 - Los **tipos personalizados** — los que usted creó — pueden **eliminarse permanentemente**. Abra el tipo, haga clic en **Eliminar tipo** en la cabecera y Turbo EA muestra todo lo que la eliminación se llevará consigo: las cards del tipo (con sus relaciones, partes interesadas, comentarios y adjuntos), los tipos de relación que lo conectan con otros tipos, los cálculos dirigidos a él y sus roles de parte interesada. Escriba la clave del tipo para desbloquear **Eliminar permanentemente**. La eliminación no se puede deshacer; las cards archivadas del tipo también se eliminan, y cada card eliminada queda registrada en el registro de seguridad y administración y en el historial de eventos.
 
-## Tipos de Relación
+## Tipos de Relación {: #relation-types }
 
 Los tipos de relación definen las conexiones permitidas entre tipos de fichas. Cada tipo de relación especifica:
 
@@ -268,6 +294,10 @@ Los tipos de relación definen las conexiones permitidas entre tipos de fichas. 
 Haga clic en **+ Nuevo Tipo de Relación** para crear una relación, o haga clic en una existente para editar sus etiquetas y atributos.
 
 Cada fila de relación lleva además los interruptores **Visible** y **Obligatorio** para *cada uno* de sus dos extremos, indicando el tipo de ficha al que se aplican: Visible decide si la relación aparece en la página de detalle de ese tipo, Obligatorio si debe rellenarse. Un tipo de relación cuyos dos extremos son la misma ficha recibe un par de interruptores por dirección, de modo que el lado entrante se configura por separado del saliente.
+
+Active **Seguir el ciclo de vida** en la fila del tipo de relación en la lista, o en su cuadro de diálogo de creación o edición —incluidos los tipos integrados— para dar a las relaciones de ese tipo su propio ciclo de vida —las cinco fases del ciclo de vida de una ficha—, de modo que una relación pueda estar planificada, activa o finalizada con independencia de las dos fichas que conecta. En el detalle de la ficha, un reloj en cada relación de ese tipo establece o borra sus fechas. Así se modela, por ejemplo, una misma aplicación utilizada por varias organizaciones desde fechas distintas: una relación por organización, cada una con su propio periodo. Una relación planificada o finalizada deja de contar en los informes, los indicadores, los campos calculados y la puntuación de calidad de datos, pero sigue apareciendo en la ficha (véase [Cuándo se aplica una relación](../guide/card-details.md#when-a-relation-applies)). El interruptor está en cada fila de la lista de relaciones —la pestaña **Relaciones** y la pestaña Relaciones propia de un tipo de ficha— después de los interruptores Visible y Obligatorio, para que vea qué tipos lo siguen y pueda cambiarlo sin abrir el cuadro de diálogo. Es un único ajuste para todo el tipo de relación: las dos filas de un tipo cuyos dos extremos son el mismo tipo de ficha muestran y cambian el mismo valor. El interruptor solo decide si el ciclo de vida se puede editar en la ficha: las fechas que una relación ya tiene —procedentes de una importación, de la API o de una extensión— se muestran y se cuentan diga lo que diga, y desactivarlo no borra ninguna fecha. Un par de fichas tiene una relación por tipo de relación, por lo que cada relación tiene un único periodo. El cambio del interruptor queda registrado en el registro de seguridad y administración.
+
+![Lista de relaciones con el interruptor Seguir el ciclo de vida en un tipo de relación](../assets/img/es/104_admin_relacion_seguir_ciclo_vida.png)
 
 Los campos **Etiqueta** y **Etiqueta Inversa** se escriben en el idioma que está utilizando en ese momento: el rótulo del campo indica cuál (por ejemplo, *Etiqueta (Español)*). Cambiar el nombre de una relación actualiza ese idioma en todos los lugares donde aparece el verbo: la sección **Relaciones** de una ficha, las columnas de relación del inventario, los informes, los portales y los diagramas. Los demás idiomas conservan su propia redacción hasta que los traduzca.
 
@@ -302,17 +332,19 @@ Haga clic en el icono **Gestionar valores de relación** (etiqueta) en una fila 
 
 Los valores integrados (Propietario, Usuario, Parte interesada, los valores de dirección del flujo…) están **bloqueados**: no se pueden renombrar, recolorear ni eliminar. No obstante, puede **ocultar** un valor integrado para que ya no aparezca en el selector de las fichas; un valor ya establecido permanece visible. Sus propios valores son totalmente editables y se pueden eliminar.
 
-## Asignación de ArchiMate
+## Asignación de ArchiMate { #archimate-mapping }
 
-Para que el [editor ArchiMate](../guide/archimate.md) pueda vincular diagramas con fichas, el metamodelo incluye una **asignación** a conceptos de ArchiMate 3. Los campos son visibles a través de la API del metamodelo (`/metamodel/types` y `/metamodel/relation-types`) y son de **solo lectura en la interfaz de administración**: la pantalla para editarlos (**ARCHI MAP**) llegará en la próxima versión.
+Para que el [editor ArchiMate](../guide/archimate.md) pueda vincular diagramas a fichas, el metamodelo asigna tipos de ficha y tipos de relación a conceptos de ArchiMate 3.
 
-| En | Campo | Significado |
+**Los tipos de ficha y los subtipos** se asignan en **Architecture Studio → Mapeo de fichas**, mediante [Objetos empresariales](../guide/archimate.md#enterprise-objects). Un tipo de ficha puede asignarse a varios elementos. Una asignación puede aplicarse a todo el tipo de ficha o a un subtipo; una ficha de un subtipo puede vincularse a los elementos de ambos. Una asignación a un Objeto empresarial personalizado u oculto no cuenta al vincular una ficha. El campo antiguo `archimate_type` sigue apareciendo en los tipos de ficha de la API del metamodelo (`/metamodel/types`), pero nada lo lee y una escritura lo ignora.
+
+**Los tipos de relación** llevan su propia asignación. Edítela en **Relaciones → Tipos de relación**, en el diálogo de edición del tipo de relación:
+
+| Campo en el diálogo | Campo de la API | Significado |
 |----|-------|---------|
-| **Tipo de ficha** | `archimate_type` | El elemento ArchiMate con el que se dibuja una ficha de este tipo (por ejemplo `ApplicationComponent`). Vacío significa sin asignación: sus fichas no pueden vincularse a un elemento |
-| **Subtipo** | `archimate_type` | Sustitución opcional del elemento del tipo de ficha para las fichas de este subtipo. Vacío significa que el subtipo usa la asignación del tipo de ficha |
-| **Tipo de relación** | `archimate_type` | La relación ArchiMate (por ejemplo `Serving`, `Flow`, `Access`) |
-| **Tipo de relación** | `archimate_reversed` | Indicador de dirección. Si está activo, la relación ArchiMate va de la ficha de destino a la de origen, de modo que «Organización *usa* Aplicación» es un *Serving* de la aplicación a la organización |
-| **Tipo de relación** | `archimate_access` | Solo para `Access`: `Access`, `Read`, `Write`, `ReadWrite` o `crud` (el tipo de acceso sigue los indicadores Create/Read/Update/Delete de la propia relación) |
+| **Relación ArchiMate** | `archimate_type` | La relación ArchiMate (por ejemplo `Serving`, `Flow`, `Access`) |
+| **Dirección ArchiMate invertida (destino → origen)** | `archimate_reversed` | Si está activo, la relación ArchiMate va de la ficha destino a la ficha origen; así, «Organización *usa* Aplicación» es un *Serving* de la aplicación a la organización |
+| **Tipo de acceso** | `archimate_access` | Solo para `Access`: `Access`, `Read`, `Write`, `ReadWrite` o `crud` (sigue los indicadores Create/Read/Update/Delete de la propia relación) |
 
 Los nombres de elementos y relaciones son los del formato de intercambio de Open Group. Los valores predeterminados proceden del seed; las tablas completas están en [La asignación](../guide/archimate.md#mapping).
 
@@ -449,6 +481,7 @@ Para cada tipo de ficha, la sección **Diseño** en el panel del tipo controla c
 - **Orden de secciones** — Arrastre secciones (Descripción, EOL, Ciclo de Vida, Jerarquía, Etiquetas, Relaciones y secciones personalizadas) para reordenarlas
 - **Visibilidad** — Oculte secciones que no sean relevantes para un tipo. La sección **Fin de vida** es la excepción a «se muestra salvo que se oculte»: por defecto se muestra solo en Aplicaciones y Componentes TI, y está oculta en todos los demás tipos, incluidos los personalizados, hasta que la active. Su interruptor decide también si el tipo participa en los informes de fin de vida — véase [Fin de vida en otros tipos de ficha](eol.md#fin-de-vida-en-otros-tipos-de-ficha)
 - **Expansión predeterminada** — Elija si cada sección comienza expandida o colapsada
+- **Oculto en los filtros** — En una sección personalizada, y en la sección Descripción cuando contiene campos propios, este interruptor deja los campos de la sección fuera de los bloques de filtros de los informes, del tablero PPM y del diálogo de filtros de los portales web. No se muestran por defecto, pero cualquiera puede añadirlos con **Añadir filtro** (véase [Filtrar las fichas de un informe](../guide/reports.md#add-filter)). Úselo para secciones con muchos campos por los que rara vez se filtra, como las que aporta una extensión. Solo cambia qué filas de filtro se muestran: los campos aún pueden colorear y agrupar un informe
 - **Diseño de columnas** — Configure 1 o 2 columnas por sección personalizada
 - **Mover campos entre secciones** — Usar la acción **mover** de un campo (junto a sus botones de editar y eliminar) para reubicarlo en otra sección, conservando su configuración
 

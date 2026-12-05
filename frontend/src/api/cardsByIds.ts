@@ -1,14 +1,15 @@
 import { api, type GetOptions } from "@/api/client";
-import type { Card, CardListResponse } from "@/types";
+import type { Card, CardListResponse, Relation } from "@/types";
 
 /**
  * Ids per `GET /cards?ids=` request.
  *
- * The bundled edge nginx runs the default `large_client_header_buffers 4 8k`,
- * so a request line over 8 KB is refused with 414 before it ever reaches the
- * backend. An encoded UUID costs 39 bytes (36 + `%2C`): 200 of them make a
- * 7.8 KB request line, which fits; 210 do not. `GET /relations?card_ids=`
- * caps at 500 server-side, so this stays comfortably inside both (#1093).
+ * A request line over 8 KB is refused with 414 by an nginx on its default
+ * `large_client_header_buffers 4 8k`, and operators put such proxies in front.
+ * An encoded UUID costs 39 bytes (36 + `%2C`): 200 of them make a 7.8 KB
+ * request line, which fits; 210 do not (#1093). The bundled edge nginx allows
+ * 16 KB per header line, so the headers a sign-in proxy adds still fit beside
+ * that line (#1445). `GET /relations?card_ids=` caps at 500 server-side.
  */
 export const CARD_IDS_CHUNK = 200;
 
@@ -73,6 +74,28 @@ export async function fetchCardsByIdsLenient(
     else failedChunks.push(chunks[i]);
   });
   return { cards, failedChunks };
+}
+
+/**
+ * Fetch the live relations touching any of `ids`, in chunks of
+ * `CARD_IDS_CHUNK` (`GET /relations?card_ids=`, same 414 limit as the cards
+ * lookup, 500-id cap server-side).
+ *
+ * `card_ids` matches source **or** target, so a relation whose two ends sit in
+ * different chunks comes back twice: results are deduped by relation id.
+ * All-or-nothing: half the relations is worse than none, so one failed chunk
+ * rejects the call. One `signal` aborts every chunk.
+ */
+export async function fetchRelationsByCardIds(
+  ids: Iterable<string>,
+  opts: GetOptions = {},
+): Promise<Relation[]> {
+  const lists = await Promise.all(
+    chunkIds(ids).map((chunk) =>
+      api.get<Relation[]>(`/relations?card_ids=${encodeURIComponent(chunk.join(","))}`, opts),
+    ),
+  );
+  return [...new Map(lists.flat().map((r) => [r.id, r])).values()];
 }
 
 /** Dedupe, drop falsy ids and split into request-sized chunks. */

@@ -109,6 +109,9 @@ Debajo de los gráficos y los radares, una lista muestra las iniciativas del inf
 
 **Tabla** enumera las iniciativas del informe, una por fila, con **Nombre**, **ID** y todos los campos del tipo de ficha Iniciativa, en el orden de la página de la ficha. Los campos de coste solo aparecen si puede ver los costes. La tabla se desplaza horizontalmente. La vista se guarda con el informe, y **Restablecer** vuelve a Gráficos.
 
+!!! tip
+    El plan de un proyecto (paquetes de trabajo, hitos, tareas y dependencias), los informes de estado, los riesgos y los comentarios de tareas también pueden leerse y mantenerse desde un asistente de IA a través del [servidor MCP](../admin/mcp.md#available-capabilities), con los mismos permisos `ppm.view` / `ppm.manage`. Cada cambio se previsualiza primero; los paquetes de trabajo, tareas, informes y riesgos se eliminan solo aquí.
+
 ## Panel de Portafolio
 
 ![Panel de Portafolio PML](../assets/img/es/40_ppm_portafolio.png)
@@ -123,7 +126,7 @@ La pestaña **Portafolio** (`/ppm?tab=portfolio`) es el tablero principal de PML
 
 Use la barra de herramientas para:
 
-- **Agrupar por** cualquier tipo de tarjeta relacionada (p. ej., Organización, Plataforma)
+- **Agrupar por** cualquier tipo de tarjeta relacionada (p. ej., Organización, Plataforma). Una iniciativa relacionada con varias tarjetas de ese tipo —por ejemplo, dos Aplicaciones— aparece en cada uno de sus grupos y cuenta en los totales de cada grupo; la barra de KPI sigue contándola una sola vez
 - **Agrupar por** un subtipo de iniciativa (p. ej., Programa), que aparece en una segunda sección del mismo menú, para ver cada programa con todas las iniciativas que tiene por debajo (ver más abajo)
 - **Filtrar por subtipo** (Idea, Programa, Proyecto, Épica)
 - **Buscar** por nombre de iniciativa
@@ -138,9 +141,10 @@ Debajo de la barra de herramientas hay una sección **Filtros**, plegada la prim
 
 - **Tarjetas relacionadas** — conserva las iniciativas vinculadas a las tarjetas que elija, por ejemplo una Organización o una Aplicación. **Incluir subtarjetas** conserva también las iniciativas vinculadas a las tarjetas situadas bajo una tarjeta elegida en su jerarquía
 - **Etiquetas** — conserva las iniciativas que llevan las etiquetas que elija
-- **Campos** — conserva las iniciativas cuyos propios campos (los atributos del tipo Iniciativa) coinciden con los valores que elija
+- **Campos** — conserva las iniciativas cuyos propios campos (los atributos del tipo Iniciativa) coinciden con los valores que elija Los campos de una sección que un administrador ha marcado como **Oculto en los filtros** no se muestran, pero el chip **Añadir filtro** al final de la fila los lista, con búsqueda por nombre de campo o de sección; un campo añadido tiene un botón **×** que lo quita junto con sus valores. **Añadir filtro** también ofrece campos de texto, número y fecha —un código que contiene cierto texto, un presupuesto entre dos importes, un rango de fechas— y campos de coste para quienes pueden ver los costes (véase [Añadir campos por los que filtrar](reports.md#add-filter))
+- **Partes interesadas** — conserva las iniciativas en las que un rol de parte interesada lo ocupa una de las personas que elija (un selector por rol; **(vacío)** conserva las iniciativas en las que nadie ocupa el rol). Solo se muestra a quienes pueden ver quién está asignado a una tarjeta y lee las asignaciones de hoy (consulte [Filtrar por partes interesadas](reports.md#stakeholder-filter)). Un enlace a la cartera con un filtro de partes interesadas muestra todas las iniciativas a un lector sin ese permiso: el filtro se ignora para él
 
-Los filtros activos se conservan en la URL y se recuerdan junto con el resto de la cartera, de modo que un enlace que comparta abre la misma cartera, y aparecen en la línea de parámetros de una impresión o exportación. **Limpiar todo** vacía la sección Filtros y deja el resto de la barra de herramientas como está.
+Los filtros activos se conservan en la URL y se recuerdan junto con el resto de la cartera, de modo que un enlace que comparta abre la misma cartera, y aparecen en la línea de parámetros de una impresión o exportación. Los campos que añadió viajan en el enlace y también se recuerdan. **Limpiar todo** vacía los valores de la sección Filtros, conserva los campos añadidos y deja el resto de la barra de herramientas como está; **Restablecer valores predeterminados** también quita los campos añadidos.
 
 #### Mostrar la jerarquía de iniciativas
 
@@ -366,7 +370,14 @@ El gestor de tareas admite vistas de **tablero Kanban** y **lista** con cuatro c
 - **Hecho** — Tareas completadas
 - **Bloqueado** — Tareas que no pueden avanzar
 
-Las tareas se pueden filtrar y agrupar por elemento de Estructura de Desglose del Trabajo (WBS). Al agrupar, cada paquete de trabajo aparece como un grupo —incluido uno que aún no contiene tareas, que muestra una indicación y un botón **Agregar tarea** que abre el diálogo de tarea con ese paquete preseleccionado—. Los hitos aparecen solo cuando contienen una tarea. Arrastre y suelte tarjetas entre columnas para actualizar el estado.
+Las tareas se pueden filtrar y agrupar por elemento de Estructura de Desglose del Trabajo (WBS). Al agrupar, cada paquete de trabajo aparece como un grupo —incluido uno que aún no contiene tareas, que muestra una indicación y un botón **Agregar tarea** que abre el diálogo de tarea con ese paquete preseleccionado—. Los hitos aparecen solo cuando contienen una tarea. Arrastre y suelte tarjetas entre columnas para actualizar el estado. Cada tarea admite:
+
+- Una descripción, cuyo campo en el diálogo de la tarea crece mientras escribe — hasta 16 líneas, luego se desplaza
+- Niveles de prioridad (Crítica, Alta, Media, Baja)
+- Responsable (con notificación al asignar)
+- Fechas de inicio y vencimiento
+- Etiquetas para categorizar
+- Comentarios para la discusión
 
 Los filtros de visualización (modo de vista, filtro WBS, alternancia de agrupación) se mantienen en la URL entre actualizaciones de página.
 

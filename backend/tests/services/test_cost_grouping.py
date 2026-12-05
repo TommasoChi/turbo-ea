@@ -5,8 +5,18 @@ from __future__ import annotations
 import pytest
 
 from app.services.card_read_scope import CardReadScope
-from app.services.cost_grouping import OTHER_GROUP, GroupBy, assign_groups, parse_group_by
+from app.services.cost_grouping import OTHER_GROUP, GroupBy, parse_group_by
+from app.services.cost_grouping import assign_groups as _assign_groups
+from app.services.fiscal_year import current_fiscal_year
 from tests.conftest import create_card, create_card_type, create_relation, create_relation_type
+
+FY = current_fiscal_year(1)
+
+
+async def assign_groups(db, read_scope, cards, group_by, type_keys=None):
+    return await _assign_groups(
+        db, read_scope, cards, group_by, type_keys, fiscal_year=FY, start_month=1
+    )
 
 
 def _schema(*fields):
@@ -295,3 +305,35 @@ async def test_assign_groups_refuses_provider(db):
     a = await create_card(db, name="a")
     with pytest.raises(ValueError):
         await assign_groups(db, CardReadScope.everything(), [a], GroupBy("provider", ""))
+
+
+async def test_relation_group_ignores_a_link_that_does_not_count_in_the_fiscal_year(db):
+    a, b, org = await _rel_world(db, "1:n")
+    c = await create_card(db, name="c")
+    d = await create_card(db, name="d")
+    await create_relation(
+        db,
+        type_key="app_org",
+        source_id=a.id,
+        target_id=org.id,
+        lifecycle={"endOfLife": f"{FY - 1}-01-01"},
+    )
+    await create_relation(
+        db,
+        type_key="app_org",
+        source_id=b.id,
+        target_id=org.id,
+        lifecycle={"active": f"{FY + 1}-12-31"},
+    )
+    await create_relation(
+        db,
+        type_key="app_org",
+        source_id=c.id,
+        target_id=org.id,
+        lifecycle={"active": f"{FY}-01-01"},
+    )
+    await create_relation(db, type_key="app_org", source_id=d.id, target_id=org.id)
+    out = await assign_groups(
+        db, CardReadScope.everything(), [a, b, c, d], GroupBy("relation", "app_org")
+    )
+    assert out == {a.id: OTHER_GROUP, b.id: OTHER_GROUP, c.id: "Acme", d.id: "Acme"}

@@ -31,6 +31,7 @@ from starlette.applications import Starlette
 from starlette.routing import Route
 
 from turbo_ea_mcp import oauth
+from turbo_ea_mcp import ppm as _ppm
 from turbo_ea_mcp.api_client import CARD_IDS_CHUNK, TurboEAClient, chunked
 from turbo_ea_mcp.batches import BatchContext, mutation_batch
 from turbo_ea_mcp.config import (
@@ -42,13 +43,16 @@ from turbo_ea_mcp.config import (
     MCP_BATCH_CONFIRMATION_THRESHOLD,
     MCP_MAX_CARDS_PER_CALL,
     MCP_MAX_LOGOS_PER_CALL,
+    MCP_MAX_PPM_ROWS_PER_CALL,
     MCP_MAX_RELATIONS_PER_CALL,
+    MCP_MAX_TRANSLATIONS_PER_CALL,
     MCP_PORT,
     MCP_PUBLIC_URL,
     MCP_REQUIRE_DRYRUN_FIRST,
     MCP_WRITES_ENABLED,
     TURBO_EA_PUBLIC_URL,
 )
+from turbo_ea_mcp.hash_memory import MEMORY as _HASH_MEMORY
 from turbo_ea_mcp.logo_fetch import LogoFetchError, allowed_hosts, fetch_logo_cached
 from turbo_ea_mcp.mcp_extensions import register_extension_tools
 from turbo_ea_mcp.models import CardLogoItem
@@ -202,7 +206,9 @@ mcp = _StrictFastMCP(
         read the versions. To link a draft's steps to cards (applications,
         data objects, IT components, organizations, called processes), read
         the step ids with get_process_flow_elements and set the links with
-        link_process_flow_elements; import_bpmn takes no links.
+        link_process_flow_elements; import_bpmn takes no links. Pools and
+        lanes are listed there too and take Organization links only; a step
+        inherits the organizations of its nearest linked lane or pool.
 
         Every tool refuses an argument it does not declare: pass only the
         parameters a tool lists.
@@ -218,20 +224,37 @@ mcp = _StrictFastMCP(
 
         Architecture decisions (ADRs) have a status (draft, in_review,
         signed) and, once signed, a derived standing (scheduled, in_force,
-        amended, superseded, revoked, expired). list_adrs shows the current
+        amended, superseded, revoked, expired). A review that ended without
+        a signature leaves an outcome on the draft (changes_requested,
+        rejected, withdrawn); a rejected or withdrawn one is closed until it
+        is reopened in the web UI. list_adrs shows the current
         revision of each decision; the ones in force are
         standing="in_force,amended". revise_adr starts a signed decision's
         next revision; replacing or revoking one is a new decision
         (create_adr) with a replaces / revokes link, signed in the web UI.
 
+        Projects (PPM): an Initiative's plan is its work packages,
+        milestones, tasks and dependencies. Read it with get_ppm_plan
+        before changing it, and pass the ids it returns. Save work packages
+        (save_ppm_work_packages) before the tasks that sit in them
+        (save_ppm_tasks); milestones are work packages with is_milestone.
+        Status reports, project risks and task comments have their own
+        tools. Work packages, tasks, reports and risks are deleted in the
+        web app only; a dependency link can be removed with
+        set_ppm_dependencies.
+
         Decisions and SoAWs each have a discussion and a timeline:
-        get_document_discussion reads the threads (rejection reasons and
-        signing notes included), add_document_comment posts a plain-text
+        get_document_discussion reads the threads (rejection reasons, change
+        requests and signing notes included), add_document_comment posts a plain-text
         comment or reply, get_document_history lists what happened.
 
         Write tools default to dry_run=True: they validate and return a
         preview without persisting. Surface the preview to the user, then
-        call again with dry_run=False to commit. Always call list_card_types
+        call again with dry_run=False to commit. One exception:
+        submit_translations saves on the first call (no preview needed),
+        because every string is validated on its own and a language is
+        thousands of strings; to fill a whole language at once, use
+        start_ai_translation instead. Always call list_card_types
         and get_relation_types first to make sure the data you propose fits
         the existing metamodel — the backend will reject unknown types and
         invalid source/target combinations.
@@ -335,6 +358,112 @@ def _detail(exc: httpx.HTTPStatusError) -> object:
     except Exception:  # noqa: BLE001 — a non-JSON body has no detail
         return None
     return body.get("detail") if isinstance(body, dict) else None
+
+
+_PHASE_LABELS = {
+    "plan": "Plan",
+    "phaseIn": "Phase In",
+    "active": "Active",
+    "phaseOut": "Phase Out",
+    "endOfLife": "End of Life",
+}
+
+
+def _lifecycle_maintained_refusal(
+    phases: list, extension: object, *, cards: list | None = None
+) -> dict:
+    """The tool error for a write to lifecycle phases an installed extension
+    maintains. Plain and actionable: which dates, who sets them, and that
+    nothing here can change that while the extension is active."""
+    names = [_PHASE_LABELS.get(str(p), str(p)) for p in phases] or ["lifecycle"]
+    who = f" ({extension})" if extension else ""
+    noun = "date" if len(names) == 1 else "dates"
+    verb = "is" if len(names) == 1 else "are"
+    subject = "these cards" if cards else "this card"
+    out: dict = {
+        "error": "lifecycle_maintained",
+        "message": (
+            f"The {', '.join(names)} {noun} of {subject} {verb} set automatically by "
+            f"an installed extension{who} and cannot be set by hand while it is "
+            "active. Leave those phases out of the change, or ask an administrator "
+            "to disable the extension's rule."
+        ),
+        "phases": [str(p) for p in phases],
+        "extension": extension or None,
+    }
+    if cards:
+        out["cards"] = list(cards)
+    return out
+
+
+_PHASE_ORDER = ("plan", "phaseIn", "active", "phaseOut", "endOfLife")
+
+
+def _phase_date(value: object) -> date | None:
+    """A lifecycle phase date as the backend reads it (``YYYY-MM-DD`` or an
+    ISO timestamp), else None."""
+    if not value:
+        return None
+    try:
+        text = str(value)
+        if "T" in text:
+            return datetime.fromisoformat(text).date()
+        return datetime.strptime(text, "%Y-%m-%d").date()
+    except (ValueError, TypeError):
+        return None
+
+
+def _clamp_to_maintained(lifecycle: dict, maintained: list) -> dict:
+    """Mirror of the backend's ``lifecycle_gate.clamp_to_maintained``.
+
+    Every hand-set phase with a readable date is kept in the order the
+    maintained phases set: raised to the LATEST maintained date of an earlier
+    phase, then lowered to the EARLIEST maintained date of a later phase (the
+    maintained neighbour's stored string, verbatim). The backend applies this
+    to every user write, so a preview that skips it promises a date the commit
+    will not store.
+    """
+    locked = [p for p in _PHASE_ORDER if p in set(maintained)]
+    out = dict(lifecycle)
+    # A maintained phase is never rewritten below, so its date is read once.
+    # An unreadable maintained date sets no bound.
+    dated = {p: (d, out[p]) for p in locked if (d := _phase_date(out.get(p))) is not None}
+    for idx, phase in enumerate(_PHASE_ORDER):
+        if phase in locked:
+            continue
+        mine = _phase_date(out.get(phase))
+        if mine is None:
+            continue
+        earlier = [dated[p] for p in _PHASE_ORDER[:idx] if p in dated]
+        later = [dated[p] for p in _PHASE_ORDER[idx + 1 :] if p in dated]
+        # max / min keep the first of equal dates, as the backend's strict
+        # comparisons do: the earliest phase's stored string wins a tie.
+        if earlier:
+            lower = max(earlier, key=_bound_date)
+            if mine < lower[0]:
+                out[phase] = lower[1]
+                mine = lower[0]
+        if later:
+            upper = min(later, key=_bound_date)
+            if mine > upper[0]:
+                out[phase] = upper[1]
+    return out
+
+
+def _bound_date(bound: tuple[date, object]) -> date:
+    """The date of a ``(date, stored value)`` bound in :func:`_clamp_to_maintained`."""
+    return bound[0]
+
+
+def _lifecycle_maintained_detail(exc: Exception) -> dict | None:
+    """The 403 ``lifecycle_maintained`` detail a card write was refused with,
+    else None (any other error, or a 403 for another reason)."""
+    if not isinstance(exc, httpx.HTTPStatusError) or exc.response.status_code != 403:
+        return None
+    detail = _detail(exc)
+    if isinstance(detail, dict) and detail.get("error") == "lifecycle_maintained":
+        return detail
+    return None
 
 
 def _query_rejection(exc: httpx.HTTPStatusError) -> dict | None:
@@ -599,6 +728,12 @@ async def get_card(card_id: str) -> str:
 @mcp.tool(annotations=_READ_ANNOT)
 async def get_card_relations(card_id: str) -> str:
     """Get all relations connected to a specific card.
+
+    Every relation is returned, whatever its dates. Each carries `lifecycle`:
+    its own phase dates (`plan` / `phaseIn` / `active` / `phaseOut` /
+    `endOfLife`). Empty means the relation is always in effect; otherwise it
+    is in effect from its `active` date (or from the start when it has no
+    `plan` / `phaseIn` date either) until its `endOfLife` date.
 
     Args:
         card_id: The UUID of the card.
@@ -898,6 +1033,35 @@ async def list_principles() -> str:
 _ADR_STANDINGS = ("scheduled", "in_force", "amended", "superseded", "revoked", "expired")
 
 
+#: How a review can end short of a signature (``review_outcome.OUTCOMES``);
+#: ``rejected`` and ``withdrawn`` close the decision until it is reopened.
+_ADR_OUTCOMES = ("changes_requested", "rejected", "withdrawn")
+
+
+def _adr_outcome_filter(outcome: str) -> tuple[str | None, dict | None]:
+    """``outcome`` as the backend's comma-separated filter, or an error.
+
+    Returns ``(value, error)`` like :func:`_adr_standing_filter`: ``value``
+    is ``None`` when nothing is filtered; ``error`` names the unknown values
+    and lists the allowed ones, as the backend's 400 ``unknown_outcome``
+    would.
+    """
+    wanted = [part.strip() for part in outcome.split(",") if part.strip()]
+    unknown = [part for part in wanted if part not in _ADR_OUTCOMES]
+    if unknown:
+        return None, {
+            "error": "unknown_outcome",
+            "values": unknown,
+            "allowed": list(_ADR_OUTCOMES),
+            "message": (
+                "outcome takes one value or a comma-separated list of: "
+                + ", ".join(_ADR_OUTCOMES)
+                + "."
+            ),
+        }
+    return (",".join(wanted) or None), None
+
+
 def _bool_param(value: bool) -> str:
     """A boolean query parameter as the backend reads it, always sent."""
     return "true" if value else "false"
@@ -934,6 +1098,8 @@ async def list_adrs(
     search: str = "",
     standing: str = "",
     include_earlier: bool = False,
+    outcome: str = "",
+    include_closed: bool = True,
 ) -> str:
     """List Architecture Decision Records (ADRs).
 
@@ -945,6 +1111,14 @@ async def list_adrs(
     decision not consolidated yet), ``superseded`` (by a later revision or a
     replacing decision), ``revoked``, ``expired`` (past ``valid_until``).
     "Which decisions are in force?" is ``standing="in_force,amended"``.
+
+    ``outcome`` is how a review ended short of a signature, ``null`` when it
+    did not: ``{kind, at, by: {id, display_name}, note}`` with ``kind``
+    ``changes_requested`` (sent back by a signatory: an editable draft),
+    ``rejected`` (rejected by a signatory) or ``withdrawn`` (withdrawn by its
+    author side). A decision with an outcome always has ``status="draft"``;
+    a rejected or withdrawn one is *closed*: locked until it is reopened in
+    the web UI. Rejecting, withdrawing and reopening are done in the web UI.
 
     A decision can have revisions: they share its reference (``ADR-012``)
     and carry ``revision_number`` 1, 2, … By default this tool lists only
@@ -971,6 +1145,10 @@ async def list_adrs(
         standing: One standing or a comma-separated list of: scheduled,
             in_force, amended, superseded, revoked, expired.
         include_earlier: Also list earlier revisions (default False).
+        outcome: One review outcome or a comma-separated list of:
+            changes_requested, rejected, withdrawn.
+        include_closed: Also list closed (rejected or withdrawn) decisions
+            (default True).
     """
     token = await _get_current_token()
     if not token:
@@ -978,6 +1156,9 @@ async def list_adrs(
     standing_value, standing_err = _adr_standing_filter(standing)
     if standing_err is not None:
         return _fmt(standing_err)
+    outcome_value, outcome_err = _adr_outcome_filter(outcome)
+    if outcome_err is not None:
+        return _fmt(outcome_err)
     client = TurboEAClient(token)
     data = await client.get(
         "/adr",
@@ -989,6 +1170,9 @@ async def list_adrs(
                 "search": search,
                 "standing": standing_value,
                 "include_earlier": _bool_param(include_earlier),
+                "outcome": outcome_value,
+                # Sent only when it filters: the backend lists closed ones by default.
+                "include_closed": None if include_closed else "false",
             }
         ),
     )
@@ -1078,7 +1262,9 @@ def _without_diagram_thumbnails(data: object) -> object:
 
 
 @mcp.tool(annotations=_READ_ANNOT)
-async def list_soaws(initiative_id: str = "", include_earlier: bool = False) -> str:
+async def list_soaws(
+    initiative_id: str = "", include_earlier: bool = False, include_closed: bool = True
+) -> str:
     """List Statements of Architecture Work (SoAW).
 
     A signed SoAW is revised in the web UI: the revision is a new draft with
@@ -1088,9 +1274,13 @@ async def list_soaws(initiative_id: str = "", include_earlier: bool = False) -> 
     ``superseded_by`` (on an earlier revision: the current one) and
     ``open_revision`` (on the current revision: the draft in progress).
     A SoAW sent for signature (``in_review``) is locked until the signature
-    requests are recalled, and only drafts can be deleted. A rejection sends
-    the document back without changing its revision number; the reason is a
-    thread of its discussion.
+    requests are recalled, and only drafts can be deleted. A review that
+    ends without a signature leaves ``outcome`` on the draft
+    (``{kind, at, by, note}``, else ``null``): ``changes_requested`` (sent
+    back to be worked on), ``rejected`` or ``withdrawn`` (closed: locked, and
+    not deletable, until it is reopened in the web UI). None of these
+    changes the revision number; a rejection's or a change request's reason
+    is a thread of its discussion.
 
     Each SoAW has a discussion (``get_document_discussion`` and
     ``add_document_comment`` with ``document_type="soaw"``) and a timeline
@@ -1102,6 +1292,8 @@ async def list_soaws(initiative_id: str = "", include_earlier: bool = False) -> 
     Args:
         initiative_id: Filter to SoAWs linked to a specific Initiative UUID.
         include_earlier: Also list earlier revisions (default False).
+        include_closed: Also list closed (rejected or withdrawn) SoAWs
+            (default True).
     """
     token = await _get_current_token()
     if not token:
@@ -1110,7 +1302,12 @@ async def list_soaws(initiative_id: str = "", include_earlier: bool = False) -> 
     data = await client.get(
         "/soaw",
         params=_compact(
-            {"initiative_id": initiative_id, "include_earlier": _bool_param(include_earlier)}
+            {
+                "initiative_id": initiative_id,
+                "include_earlier": _bool_param(include_earlier),
+                # Sent only when it filters: the backend lists closed ones by default.
+                "include_closed": None if include_closed else "false",
+            }
         ),
     )
     return _fmt(data)
@@ -1209,7 +1406,8 @@ async def get_document_discussion(
     """Read the discussion of a decision or a SoAW: its threads and replies.
 
     A thread carries ``kind`` (``comment``; ``rejection``: a signatory's
-    rejection reason, open until resolved; ``sign_note``: the note a
+    rejection reason, open until resolved; ``change_request``: a
+    signatory's request for changes, likewise; ``sign_note``: the note a
     signatory left when signing), ``section`` (the part of the document it
     is about, or null), ``revision_id`` / ``revision_number`` (the revision
     it was started on), ``author``, ``created_at``, ``edited_at``,
@@ -1261,10 +1459,15 @@ async def get_document_history(
     the list backwards to tell the story in order. ``kind`` says what happened: ``created``,
     ``revised`` (started as the next revision), ``save`` (a draft saved with
     changes; ``baseline`` is the state before the first recorded save),
-    ``sent_for_review``, ``signature``, ``signed``, ``rejected`` (``note`` is
-    the reason), ``recalled``, ``recorded`` (recorded as decided without
-    signatures), ``restored`` (an earlier version restored; ``note`` names
-    it). ``total`` is the number of entries across all pages.
+    ``sent_for_review``, ``signature``, ``signed``, ``changes_requested``
+    (a signatory sent it back to be worked on; ``note`` is the reason),
+    ``rejected`` (``note`` is the reason; from 2.221.0 a rejection closes the
+    document, before it meant what ``changes_requested`` means now),
+    ``withdrawn`` (closed by its author side; ``note`` is the reason),
+    ``reopened`` (a closed document made a draft again), ``recalled``,
+    ``recorded`` (recorded as decided without signatures), ``restored`` (an
+    earlier version restored; ``note`` names it). ``total`` is the number of
+    entries across all pages.
 
     This is the timeline only. Opening, comparing and restoring the saved
     versions (``has_content``) is done in the web UI, for people who can
@@ -1485,9 +1688,9 @@ async def add_document_comment(
 
     Who may post: the ``adr.comment`` / ``soaw.comment`` permission, or
     being a signatory of the revision. The discussion stays open in review
-    and after signing. A signatory's rejection reason and signing note also
-    appear in the discussion (``get_document_discussion``), as threads of
-    kind ``rejection`` and ``sign_note``.
+    and after signing. A signatory's rejection reason, change request and
+    signing note also appear in the discussion (``get_document_discussion``),
+    as threads of kind ``rejection``, ``change_request`` and ``sign_note``.
 
     A posted comment cannot be undone with ``rollback_batch`` (the backend
     declines it: a posted comment may already have been read); it is
@@ -1662,6 +1865,11 @@ async def get_cost_treemap(
 @mcp.tool(annotations=_READ_ANNOT)
 async def get_capability_heatmap(metric: str = "app_count", attribution: str = "") -> str:
     """Hierarchical business-capability heatmap.
+
+    Each capability's ``app_count``, ``total_cost`` and ``risk_count`` are the
+    landscape today: they count an application only while a relation linking
+    it to the capability is in effect today. ``apps`` lists every application
+    ever linked, with the linking relations' dates in ``app_link_lifecycles``.
 
     Args:
         metric: What to colour by — 'app_count' (linked applications),
@@ -1910,6 +2118,10 @@ async def transition_card_lifecycle(
     (``/cards/{id}?tab=approval``) so a human can complete the
     transition in the UI (S8).
 
+    A lifecycle phase an installed extension maintains on the card (the
+    card's ``lifecycle_maintained``) cannot be set by hand: the tool
+    refuses it with ``error: "lifecycle_maintained"``, on the preview too.
+
     Args:
         card_id: Card UUID.
         target: One of the values above. Approvals require
@@ -1955,19 +2167,53 @@ async def transition_card_lifecycle(
             }
         )
 
-    async def _merged_lifecycle(client: TurboEAClient) -> tuple[dict, dict]:
+    async def _merged_lifecycle(
+        client: TurboEAClient,
+    ) -> tuple[dict, dict, dict, dict | None, str | None]:
         """Fetch the card's current lifecycle record and return
-        ``(before, after)`` with the target phase's date set.
+        ``(before, after, payload, refusal, note)``.
 
         ``PATCH /cards/{id}`` replaces the whole ``lifecycle`` JSONB, so
         the wrapper must merge client-side — sending only the target
         phase used to wipe every other phase date.
+
+        Phases an installed extension maintains (``lifecycle_maintained``)
+        are left OUT of ``payload``: the backend carries an absent maintained
+        phase over at its current stored value, so the write never echoes a
+        date the extension may have moved since this read. ``after`` (the
+        preview) still shows them at their stored values, and with the
+        target clamped the way the backend will clamp it to stay in order
+        with them — ``note`` says so when that moved the date.
+
+        ``refusal`` is set when an installed extension maintains the target
+        phase itself: the backend would refuse the write, so the preview says
+        so instead of promising it.
         """
         card = await client.get(f"/cards/{card_id}")
         before = dict((card.get("lifecycle") if isinstance(card, dict) else None) or {})
         after = dict(before)
-        after[target] = effective_date or datetime.now(timezone.utc).date().isoformat()
-        return before, after
+        wanted = effective_date or datetime.now(timezone.utc).date().isoformat()
+        after[target] = wanted
+        maintained = card.get("lifecycle_maintained") if isinstance(card, dict) else None
+        phases = list((maintained.get("phases") or []) if isinstance(maintained, dict) else [])
+        refusal = None
+        note = None
+        if target in phases:
+            refusal = _lifecycle_maintained_refusal(
+                [target], maintained.get("name") or maintained.get("ext")
+            )
+        elif phases:
+            after = _clamp_to_maintained(after, phases)
+            if after.get(target) != wanted:
+                note = (
+                    f"The {_PHASE_LABELS.get(target, target)} date was adjusted from "
+                    f"{wanted} to {after.get(target)} to stay in order with the dates "
+                    "an installed extension sets automatically on this card."
+                )
+        payload = {k: v for k, v in after.items() if k not in phases}
+        if target in payload:
+            payload[target] = wanted
+        return before, after, payload, refusal, note
 
     async with mutation_batch(
         token,
@@ -1985,9 +2231,18 @@ async def transition_card_lifecycle(
                     "effective_date": effective_date or None,
                 }
                 if family == "lifecycle_phase":
-                    before, after = await _merged_lifecycle(client)
+                    before, after, _payload, refusal, note = await _merged_lifecycle(client)
+                    if refusal is not None:
+                        batch.summary = {
+                            "card_id": card_id,
+                            "target": target,
+                            "status": "refused",
+                        }
+                        return _fmt({**refusal, "card_id": card_id, **_preview_fields(batch)})
                     preview["lifecycle_before"] = before
                     preview["lifecycle_after"] = after
+                    if note:
+                        preview["lifecycle_note"] = note
                 batch.summary = {"card_id": card_id, "target": target, "status": "previewed"}
                 return _fmt(
                     {"dry_run": True, "would_transition": preview, **_preview_fields(batch)}
@@ -1998,8 +2253,11 @@ async def transition_card_lifecycle(
                     f"/cards/{card_id}/approval-status?action={target}", json=None
                 )
             elif family == "lifecycle_phase":
-                _, after = await _merged_lifecycle(client)
-                data = await client.patch(f"/cards/{card_id}", json={"lifecycle": after})
+                _, _after, payload, refusal, _note = await _merged_lifecycle(client)
+                if refusal is not None:
+                    batch.summary = {"card_id": card_id, "target": target, "status": "refused"}
+                    return _fmt({**refusal, "card_id": card_id, "batch_id": batch.batch_id})
+                data = await client.patch(f"/cards/{card_id}", json={"lifecycle": payload})
             else:  # status
                 data = await client.patch(f"/cards/{card_id}", json={"status": target})
             batch.summary = {"card_id": card_id, "target": target}
@@ -2007,6 +2265,21 @@ async def transition_card_lifecycle(
                 data["batch_id"] = batch.batch_id
             return _fmt(data)
         except Exception as exc:  # noqa: BLE001
+            # A phase an extension maintains is not a missing permission: no
+            # human can complete it in the UI either, so it is a plain refusal.
+            maintained = _lifecycle_maintained_detail(exc)
+            if maintained is not None:
+                batch.summary = {"card_id": card_id, "target": target, "status": "refused"}
+                return _fmt(
+                    {
+                        **_lifecycle_maintained_refusal(
+                            maintained.get("phases") or [target],
+                            maintained.get("extension"),
+                        ),
+                        "card_id": card_id,
+                        "batch_id": batch.batch_id,
+                    }
+                )
             msg = str(exc)
             if "403" in msg or "Forbidden" in msg or "Not enough permissions" in msg:
                 batch.summary = {"card_id": card_id, "target": target, "status": "pending"}
@@ -2378,7 +2651,8 @@ async def analyze_impact(
 
     Walks the network of relations outward from ``card_id`` up to
     ``max_depth`` hops and returns nodes grouped by depth. Wraps the
-    existing ``GET /reports/dependencies`` BFS endpoint.
+    existing ``GET /reports/dependencies`` BFS endpoint, asking it for the
+    relations in effect today only: a planned or ended relation is not walked.
 
     Args:
         card_id: Centre node UUID.
@@ -2406,7 +2680,10 @@ async def analyze_impact(
     if not token:
         return "Error: Not authenticated. Please reconnect."
     client = TurboEAClient(token)
-    params: dict = {"center_id": card_id, "depth": max_depth}
+    # An impact analysis asks about the landscape NOW: a relation that has not
+    # started or has ended by its own dates carries no impact, and the BFS must
+    # not walk through it.
+    params: dict = {"center_id": card_id, "depth": max_depth, "in_effect_only": True}
     data = await client.get("/reports/dependencies", params=params)
     if not isinstance(data, dict):
         return _fmt(data)
@@ -3792,6 +4069,9 @@ async def update_cards_bulk(
             ``attributes`` is a *full replace* — supply the complete
             map of fields you want on the card after the update.
             (Backend preserves cost-typed keys the caller can't see.)
+            A ``lifecycle`` change to a phase an installed extension
+            maintains is refused (``error: "lifecycle_maintained"``,
+            with the phases and the cards), on the preview too.
         strict_attributes: When True, reject ``attributes`` keys that
             are not declared in the card type's ``fields_schema``. The
             422 lists the unknown keys and the valid key set so an LLM
@@ -3864,18 +4144,43 @@ async def update_cards_bulk(
         client = batch.client()
         aggregated_results: list[dict] = []
         any_actual: dict | None = None
+        applied_ids: list = []
         for group in by_patch.values():
             patch = dict(group["patch"])
             if strict_attributes:
                 patch["strict_attributes"] = True
-            resp = await client.patch(
-                "/cards/bulk",
-                json={"ids": group["ids"], "updates": patch, "dry_run": dry_run},
-            )
+            try:
+                resp = await client.patch(
+                    "/cards/bulk",
+                    json={"ids": group["ids"], "updates": patch, "dry_run": dry_run},
+                )
+            except httpx.HTTPStatusError as exc:
+                # Lifecycle phases an installed extension maintains: the
+                # backend refuses the whole group (a dry run too), so the
+                # preview and the commit both say which dates and cards.
+                maintained = _lifecycle_maintained_detail(exc)
+                if maintained is None:
+                    raise
+                batch.summary = {"rows": len(updates), "status": "refused"}
+                refused = {
+                    **_lifecycle_maintained_refusal(
+                        maintained.get("phases") or [],
+                        maintained.get("extension"),
+                        cards=maintained.get("cards") or group["ids"],
+                    ),
+                    "dry_run": dry_run,
+                    "batch_id": batch.batch_id,
+                }
+                if not dry_run:
+                    # Rows sharing another patch went in before this one was
+                    # refused; rollback_batch undoes them by this batch id.
+                    refused["applied_card_ids"] = applied_ids
+                return _fmt(refused)
             if isinstance(resp, dict) and dry_run:
                 aggregated_results.extend(resp.get("results", []))
             else:
                 any_actual = resp
+                applied_ids.extend(group["ids"])
         if dry_run:
             data: dict = {
                 "dry_run": True,
@@ -4992,7 +5297,9 @@ def _adr_status_error(status: str, *, create: bool) -> dict | None:
 
     A decision has three statuses (draft, in_review, signed). What a signed
     decision means today (in force, superseded, revoked, …) is its
-    ``standing``, derived by the backend and never a status."""
+    ``standing``, derived by the backend and never a status; how a review
+    ended short of a signature (changes requested, rejected, withdrawn) is
+    its ``outcome``, set in the web UI and never a status either."""
     if not status or status == "draft":
         return None
     if status == "signed":
@@ -5018,7 +5325,8 @@ def _adr_status_error(status: str, *, create: bool) -> dict | None:
             'ADR statuses are "draft", "in_review", and "signed". '
             + ('New ADRs always land in "draft".' if create else 'Only "draft" can be set here.')
             + " Standing (in force, superseded, revoked, …) is derived from signed "
-            "decisions and their links, never set."
+            "decisions and their links, never set. A rejected or withdrawn decision "
+            "is a draft with an outcome, set in the web UI."
         ),
     }
 
@@ -5224,8 +5532,9 @@ def _adr_edit_refusal(exc: httpx.HTTPStatusError) -> dict | None:
     """The answer to a 403 from ``PATCH /adr/{id}``, else None.
 
     The backend refuses any edit of a signed decision and any edit but the
-    linked cards and diagrams of a decision in review; any other 403 is the caller's
-    missing ``adr.manage`` permission."""
+    linked cards and diagrams of a decision in review or closed (rejected or
+    withdrawn); any other 403 is the caller's missing ``adr.manage``
+    permission."""
     if exc.response.status_code != 403:
         return None
     detail = _detail(exc)
@@ -5237,6 +5546,16 @@ def _adr_edit_refusal(exc: httpx.HTTPStatusError) -> dict | None:
             "message": (
                 "A signed decision cannot be edited. Start its next revision "
                 "with revise_adr and edit that draft."
+            ),
+        }
+    if "Reopen it to edit it" in text:
+        return {
+            "error": "decision_closed",
+            "detail": text,
+            "message": (
+                "This decision was rejected or withdrawn and is closed: only "
+                "linked_card_ids and linked_diagram_ids can change. Reopen it in the "
+                "web UI to edit it."
             ),
         }
     if "in review" in text:
@@ -6091,6 +6410,37 @@ async def resolve_card_refs(refs: list[dict]) -> str:
     return _fmt(data)
 
 
+#: The phases a relation's ``lifecycle`` may carry — a card's five.
+_RELATION_LIFECYCLE_PHASES = ("plan", "phaseIn", "active", "phaseOut", "endOfLife")
+_LIFECYCLE_DATE = re.compile(r"^\d{4}-\d{2}-\d{2}(T.*)?$")
+
+
+def _relation_lifecycle_problem(lifecycle: object) -> str | None:
+    """Why an operation's ``lifecycle`` would be refused, or ``None``.
+
+    The friendly early check before any batch opens; the backend validates
+    the same rule and stays the authority (an unknown phase or an unreadable
+    date there fails the whole request)."""
+    if lifecycle is None:
+        return None
+    if not isinstance(lifecycle, dict):
+        return "lifecycle must be an object of phase → date"
+    for phase, value in lifecycle.items():
+        if phase not in _RELATION_LIFECYCLE_PHASES:
+            return (
+                f"unknown phase {phase!r} (expected one of {', '.join(_RELATION_LIFECYCLE_PHASES)})"
+            )
+        if value is None or value == "":
+            continue
+        if not isinstance(value, str) or not _LIFECYCLE_DATE.match(value):
+            return f"{phase!r} is not a date (expected YYYY-MM-DD)"
+        try:
+            date.fromisoformat(value[:10])
+        except ValueError:
+            return f"{phase!r} is not a date (expected YYYY-MM-DD)"
+    return None
+
+
 @mcp.tool(annotations=_WRITE_DESTRUCTIVE_ANNOT)
 async def upsert_relations_bulk(
     operations: list[dict],
@@ -6117,6 +6467,13 @@ async def upsert_relations_bulk(
             - `target` (dict): same shape as `source`.
             - `attributes` (dict, optional).
             - `description` (str, optional).
+            - `lifecycle` (dict, optional): the relation's own dates, the
+              same five phases a card has — `plan`, `phaseIn`, `active`,
+              `phaseOut`, `endOfLife` → "YYYY-MM-DD". A relation is in
+              effect from its `active` date until its `endOfLife` date; one
+              with only `plan` / `phaseIn` dates has not started yet. Omit
+              it to leave a stored lifecycle unchanged; a dict REPLACES the
+              stored one and `{}` clears it (always in effect).
         dry_run: When True (default), validate every op and return the
             preview without persisting. Call again with dry_run=False to
             commit.
@@ -6144,6 +6501,24 @@ async def upsert_relations_bulk(
                 ),
                 "cap": MCP_MAX_RELATIONS_PER_CALL,
                 "received": len(operations),
+            }
+        )
+    lifecycle_errors = [
+        {"row_index": op.get("row_index"), "error": problem}
+        for op in operations
+        if isinstance(op, dict)
+        and (problem := _relation_lifecycle_problem(op.get("lifecycle"))) is not None
+    ]
+    if lifecycle_errors:
+        return _fmt(
+            {
+                "error": "invalid_lifecycle",
+                "message": (
+                    "A relation lifecycle maps the phases plan, phaseIn, active, "
+                    "phaseOut and endOfLife to YYYY-MM-DD dates. Fix these rows "
+                    "and call again; nothing was sent."
+                ),
+                "rows": lifecycle_errors,
             }
         )
     if not MCP_ALLOW_RELATION_DELETE:
@@ -7117,11 +7492,18 @@ async def get_process_flow_version(business_process_id: str, version_id: str) ->
 # keyed by the BPMN element id, and are applied to the published steps when
 # the revision is approved. Saving new XML over a draft keeps them, so the
 # links of every element whose id survives the edit carry over.
+#
+# A pool (``participant``) or lane is an element too, and takes the
+# Organization link alone; its steps inherit the organisations of their
+# nearest linked container (lane, then parent lane, then pool). The backend
+# answers 400 to any other link on one, and this tool refuses it first.
 
 #: The four single-card links, as the backend's draft-element route names them.
 _STEP_CARD_LINKS = ("application_id", "data_object_id", "it_component_id", "business_process_id")
 #: Every link a step entry may set, in the order the docs list them.
 _STEP_LINKS = (*_STEP_CARD_LINKS, "organization_ids")
+#: The element types of a pool and a lane: they take ``organization_ids`` only.
+_LANE_TYPES = frozenset({"participant", "lane"})
 #: The statuses whose step links the backend lets anyone edit.
 _LINKABLE_STATUSES = ("draft", "pending")
 
@@ -7141,6 +7523,8 @@ _FLOW_ELEMENT_KEYS = (
     "business_process_id",
     "business_process_name",
     "organizations",
+    "lane_element_id",
+    "inherited_organizations",
 )
 
 _NOT_LINKABLE_MESSAGE = (
@@ -7230,6 +7614,46 @@ def _step_link_entries(links: object) -> tuple[list[dict], list[dict]]:
     return entries, problems
 
 
+def _lane_entry_problems(entries: list[dict], steps: dict) -> list[dict]:
+    """Narrow each entry aimed at a pool or lane to what one takes, and list
+    the entries that ask for more.
+
+    A pool or lane takes ``organization_ids`` alone. A single-card link set
+    on one is a problem; an EMPTY one (a clear) is what the element already
+    holds, so — like a clear of a Business Process on a data object, which
+    is no refusal — it is not refused, but it is dropped from the body and
+    named under ``ignored`` rather than sent as a change. An entry left with
+    nothing to send is a problem too, so no empty PUT is ever made."""
+    problems: list[dict] = []
+    for index, entry in enumerate(entries):
+        element_id = entry["bpmn_element_id"]
+        element_type = steps[element_id].get("element_type")
+        if element_type not in _LANE_TYPES:
+            continue
+        kind = "pool" if element_type == "participant" else "lane"
+        body = entry["body"]
+        set_links = [key for key in _STEP_CARD_LINKS if body.get(key)]
+        ignored = [key for key in _STEP_CARD_LINKS if key in body and not body[key]]
+        if set_links:
+            problem = (
+                f"{element_id} is a {kind}: a pool or lane takes organization_ids only, "
+                f"not {', '.join(set_links)}"
+            )
+        elif "organization_ids" not in body:
+            problem = (
+                f"{element_id} is a {kind}: a pool or lane takes organization_ids only, "
+                "and this entry sets none"
+            )
+        else:
+            for key in ignored:
+                del body[key]
+            if ignored:
+                entry["ignored"] = ignored
+            continue
+        problems.append({"index": index, "bpmn_element_id": element_id, "problem": problem})
+    return problems
+
+
 async def _read_flow_elements(
     client: TurboEAClient, process_id: str, version_id: str
 ) -> tuple[list[dict], dict | None]:
@@ -7275,6 +7699,20 @@ async def get_process_flow_elements(business_process_id: str, version_id: str) -
     current links: ``application_id`` / ``data_object_id`` /
     ``it_component_id`` / ``business_process_id`` with their card names, and
     ``organizations``. A linked card the user may not see reads as no link.
+
+    After the steps come the diagram's pools (``element_type``
+    ``participant``) and lanes (``lane``). They take Organization links only:
+    their four single-card links are always null and their own
+    organisations are in ``organizations``. ``lane_element_id`` is the BPMN
+    id of an element's direct container — a step's lane or pool, a lane's
+    parent lane or pool — and null on a pool or a data artefact.
+    ``inherited_organizations`` lists, for a step, the organisations of its
+    nearest container that has any (lane, then parent lane, then pool), each
+    as ``{id, name, from_element_id, from_type, from_name}`` with
+    ``from_type`` ``lane`` or ``participant``; it is ``[]`` on pools, lanes,
+    data artefacts and steps with no linked container. Inherited
+    organisations are informative and not stored on the step: link the
+    lane or pool to change them, or the step itself to add its own.
     ``links_editable`` says whether the version is a draft or pending
     revision, the only ones whose step links can be set here; a published
     version's links are shown in its Elements table in the web UI.
@@ -7321,7 +7759,8 @@ async def link_process_flow_elements(
 ) -> str:
     """Link the steps of a draft (or pending) process flow to cards: the
     Application, Data Object, IT Component and Organizations involved, and
-    the Business Process a step hands over to.
+    the Business Process a step hands over to; and link its pools and lanes
+    to Organizations.
 
     ``links`` has one entry per step::
 
@@ -7338,8 +7777,19 @@ async def link_process_flow_elements(
     the step's organisations as a whole. Card ids only: find them with ``search_cards`` or
     ``resolve_card_refs`` first; this tool never guesses a card from a name.
     The step ids come from ``get_process_flow_elements``; an id that is not a
-    step of the saved diagram is refused before anything is written. A data
-    object or data store step cannot link a Business Process.
+    step, pool or lane of the saved diagram is refused before anything is
+    written. A data object or data store step cannot link a Business Process.
+
+    Pools and lanes (``element_type`` ``participant`` / ``lane`` in
+    ``get_process_flow_elements``) take ``organization_ids`` only: an entry
+    for one that sets ``application_id``, ``data_object_id``,
+    ``it_component_id`` or ``business_process_id`` refuses the whole call
+    before anything is written; an empty value for those keys is ignored
+    (reported under ``ignored``), never sent. A step inherits the
+    organisations of its nearest linked lane or pool (lane, then parent
+    lane, then pool) when it is read; nothing is copied onto the step and
+    no relation is created, so linking a lane is how to give all its steps
+    an organisation at once.
 
     The links are saved on the version and take effect on the published
     steps when it is approved. Saving new XML over the draft with
@@ -7358,7 +7808,7 @@ async def link_process_flow_elements(
     Args:
         business_process_id: The BusinessProcess card UUID.
         version_id: The draft or pending version's UUID.
-        links: One entry per step, as above.
+        links: One entry per step, pool or lane, as above.
         dry_run: When True (default), read the version and its steps and
             report, per step, each link's current and new value without
             saving (the route has no dry run; ``verified: false``). Call
@@ -7413,10 +7863,27 @@ async def link_process_flow_elements(
                 "business_process_id": process_id,
                 "version_id": version_id,
                 "message": (
-                    "Nothing was saved: these ids are not steps of the version's "
-                    "saved diagram. get_process_flow_elements lists the steps; a "
-                    "step added since must first be saved with import_bpmn "
-                    "(draft_version_id)."
+                    "Nothing was saved: these ids are not steps, pools or lanes of "
+                    "the version's saved diagram. get_process_flow_elements lists "
+                    "them; an element added since must first be saved with "
+                    "import_bpmn (draft_version_id)."
+                ),
+            }
+        )
+    lane_problems = _lane_entry_problems(entries, steps)
+    if lane_problems:
+        return _fmt(
+            {
+                "error": "pool_or_lane_links",
+                "bpmn_element_ids": [p["bpmn_element_id"] for p in lane_problems],
+                "problems": lane_problems,
+                "business_process_id": process_id,
+                "version_id": version_id,
+                "message": (
+                    "Nothing was saved: a pool or lane can only be linked to "
+                    "Organizations (organization_ids). Link an application, data "
+                    "object, IT component or business process on the steps instead; "
+                    "a step inherits its lane's or pool's organizations."
                 ),
             }
         )
@@ -7428,6 +7895,7 @@ async def link_process_flow_elements(
                 key: {"old": _current_link(steps[entry["bpmn_element_id"]], key), "new": new}
                 for key, new in entry["body"].items()
             },
+            **({"ignored": entry["ignored"]} if entry.get("ignored") else {}),
         }
         for entry in entries
     ]
@@ -7689,6 +8157,760 @@ async def approve_process_flow(
             preview is still recorded as a dry-run batch).
     """
     return await _flow_step("approve", business_process_id, version_id, dry_run)
+
+
+# ── PPM ─────────────────────────────────────────────────────────────────────
+#
+# Project Portfolio Management is a built-in module scoped to Initiative cards
+# (discussion 1457). The tools call its ordinary REST routes with the user's
+# token, so ``ppm.view`` / ``ppm.manage``, the initiative's read scope and every
+# roll-up stay the backend's. The routes do not check the module switch and
+# have no dry run, so every tool asks ``GET /settings/ppm-enabled`` first and
+# every preview is built here (``verified: false``). The pure logic — closed
+# key sets, literals, the old → new diff, payloads, trimming, refusals — is in
+# ``turbo_ea_mcp/ppm.py``. PPM rows publish no event of their own, so
+# ``rollback_batch`` cannot undo a PPM write; deletes stay in the web app,
+# except removing a dependency link.
+
+_PPM_NOT_AUTHENTICATED = "Error: Not authenticated. Please reconnect."
+_PPM_PREVIEW_NOTE = (
+    "Preview built by the MCP server: the PPM routes have no dry run, so the "
+    "initiative's current rows were read and nothing was changed. The backend "
+    "still checks every row on commit. Call again with dry_run=False to save."
+)
+_PPM_NO_ROLLBACK = (
+    "Ask the user to check the result in the web app. rollback_batch cannot "
+    "undo a PPM write: call the tool again with the old values, or delete a "
+    "row in the web app."
+)
+
+
+def _ppm_link(initiative_id: str, tab: str) -> str:
+    return _app_url(_ppm.ppm_path(initiative_id, tab))
+
+
+def _ppm_collection(initiative_id: str, collection: str) -> str:
+    return f"/ppm/initiatives/{initiative_id}/{collection}"
+
+
+def _ppm_refusal(exc: httpx.HTTPStatusError, error: str, **context: object) -> dict | None:
+    """A mapped 4xx from a PPM route with ``context`` added, else None."""
+    answer = _ppm.refusal(exc.response.status_code, _detail(exc), error)
+    return None if answer is None else {**answer, **context}
+
+
+async def _ppm_reads(
+    client: TurboEAClient, paths: dict[str, str], **context: object
+) -> tuple[dict, dict | None]:
+    """``(answers, refusal)``: the module switch, then each of ``paths`` read
+    in order; the first refusal (module off, or a mapped 4xx) stops the reads.
+    Any other error is raised."""
+    if (off := _ppm.disabled_refusal(await client.get("/settings/ppm-enabled"))) is not None:
+        return {}, off
+    answers: dict = {}
+    for name, path in paths.items():
+        try:
+            answers[name] = await client.get(path)
+        except httpx.HTTPStatusError as exc:
+            refusal = _ppm_refusal(exc, "ppm_unavailable", **context)
+            if refusal is None:
+                raise
+            return {}, refusal
+    return answers, None
+
+
+@mcp.tool(annotations=_READ_ANNOT)
+async def get_ppm_plan(initiative_id: str) -> str:
+    """Read an initiative's project plan: its overall completion, work
+    packages and milestones, tasks and the dependencies between them.
+
+    Milestones are work packages with ``is_milestone: true`` (one date:
+    ``start_date`` = ``end_date``). Each task names the work package it sits
+    in (``wbs_id``); each dependency is finish-to-start, from ``pred`` to
+    ``succ``, with both ends' titles. Read this before saving anything with
+    the PPM write tools: their updates take these ids.
+
+    Requires ``ppm.view`` and the PPM module switched on.
+
+    Args:
+        initiative_id: The Initiative card's UUID (``search_cards`` with
+            ``type='Initiative'``).
+    """
+    token = await _get_current_token()
+    if not token:
+        return _PPM_NOT_AUTHENTICATED
+    ids, refusal = _ppm.normalise_ids({"initiative_id": initiative_id})
+    if refusal is not None:
+        return _fmt(refusal)
+    iid = ids["initiative_id"]
+    reads, refusal = await _ppm_reads(
+        TurboEAClient(token),
+        {
+            name: _ppm_collection(iid, name)
+            for name in ("wbs", "tasks", "dependencies", "completion")
+        },
+        initiative_id=iid,
+    )
+    if refusal is not None:
+        return _fmt(refusal)
+    packages = _ppm.trim_rows(reads["wbs"], _ppm.WORK_PACKAGE_KEYS)
+    tasks = _ppm.trim_rows(reads["tasks"], _ppm.TASK_KEYS)
+    deps = _ppm.trim_rows(reads["dependencies"], _ppm.DEPENDENCY_KEYS)
+    completion = reads["completion"] if isinstance(reads["completion"], dict) else {}
+    return _fmt(
+        {
+            "initiative_id": iid,
+            "completion": completion.get("completion"),
+            "counts": _ppm.plan_counts(packages, tasks),
+            "work_packages": packages,
+            "tasks": tasks,
+            "dependencies": _ppm.label_dependencies(deps, tasks, packages),
+            "gantt_url": _ppm_link(iid, "gantt"),
+            "tasks_url": _ppm_link(iid, "tasks"),
+        }
+    )
+
+
+@mcp.tool(annotations=_READ_ANNOT)
+async def list_ppm_status_reports(initiative_id: str, limit: int = 10) -> str:
+    """List an initiative's status reports, newest first: report date, the
+    schedule / cost / scope health (onTrack, atRisk, offTrack), summary,
+    accomplishments, next steps and who reported it.
+
+    Requires ``ppm.view`` and the PPM module switched on.
+
+    Args:
+        initiative_id: The Initiative card's UUID.
+        limit: How many reports to return (default 10, clamped to 1..100).
+    """
+    token = await _get_current_token()
+    if not token:
+        return _PPM_NOT_AUTHENTICATED
+    ids, refusal = _ppm.normalise_ids({"initiative_id": initiative_id})
+    if refusal is not None:
+        return _fmt(refusal)
+    iid = ids["initiative_id"]
+    reads, refusal = await _ppm_reads(
+        TurboEAClient(token), {"reports": _ppm_collection(iid, "reports")}, initiative_id=iid
+    )
+    if refusal is not None:
+        return _fmt(refusal)
+    reports = _ppm.newest_first(_ppm.trim_rows(reads["reports"], _ppm.REPORT_KEYS), "report_date")
+    shown = reports[: _ppm.clamp_limit(limit)]
+    return _fmt(
+        {
+            "initiative_id": iid,
+            "total": len(reports),
+            "returned": len(shown),
+            "reports": shown,
+            "url": _ppm_link(iid, "reports"),
+        }
+    )
+
+
+@mcp.tool(annotations=_READ_ANNOT)
+async def list_ppm_risks(initiative_id: str) -> str:
+    """List an initiative's project risks, highest score first: title,
+    description, probability and impact (1-5), score (probability × impact),
+    mitigation, owner and status (open, mitigating, mitigated, closed,
+    accepted). These are the project's own risks, not the EA Risk Register
+    (``list_risks``).
+
+    Requires ``ppm.view`` and the PPM module switched on.
+
+    Args:
+        initiative_id: The Initiative card's UUID.
+    """
+    token = await _get_current_token()
+    if not token:
+        return _PPM_NOT_AUTHENTICATED
+    ids, refusal = _ppm.normalise_ids({"initiative_id": initiative_id})
+    if refusal is not None:
+        return _fmt(refusal)
+    iid = ids["initiative_id"]
+    reads, refusal = await _ppm_reads(
+        TurboEAClient(token), {"risks": _ppm_collection(iid, "risks")}, initiative_id=iid
+    )
+    if refusal is not None:
+        return _fmt(refusal)
+    risks = _ppm.highest_score_first(_ppm.trim_rows(reads["risks"], _ppm.RISK_KEYS))
+    return _fmt(
+        {"initiative_id": iid, "total": len(risks), "risks": risks, "url": _ppm_link(iid, "risks")}
+    )
+
+
+@mcp.tool(annotations=_READ_ANNOT)
+async def get_ppm_task_comments(task_id: str) -> str:
+    """Read the comments on a PPM task, oldest first, with each author's
+    display name.
+
+    Requires ``ppm.view`` and the PPM module switched on.
+
+    Args:
+        task_id: The task's UUID (``get_ppm_plan`` lists the tasks).
+    """
+    token = await _get_current_token()
+    if not token:
+        return _PPM_NOT_AUTHENTICATED
+    ids, refusal = _ppm.normalise_ids({"task_id": task_id})
+    if refusal is not None:
+        return _fmt(refusal)
+    tid = ids["task_id"]
+    reads, refusal = await _ppm_reads(
+        TurboEAClient(token), {"comments": f"/ppm/tasks/{tid}/comments"}, task_id=tid
+    )
+    if refusal is not None:
+        return _fmt(refusal)
+    comments = _ppm.oldest_first(_ppm.trim_rows(reads["comments"], _ppm.COMMENT_KEYS), "created_at")
+    return _fmt({"task_id": tid, "total": len(comments), "comments": comments})
+
+
+async def _save_ppm_rows(
+    tool: str,
+    entity: _ppm.Entity,
+    initiative_id: str,
+    items: list[dict],
+    dry_run: bool,
+    confirm_token: str,
+) -> str:
+    """The shared body of the four PPM save tools.
+
+    Kill switch, id and item checks, the cap and the confirmation gate come
+    first, with no backend call. Then the module switch and the initiative's
+    current rows are read, before the batch opens, so an id of another
+    initiative refuses the call before anything is written. On commit, one
+    POST (create) or PATCH (update, changed keys only) per item, in order; a
+    mapped 4xx stops the run and reports what was applied."""
+    token = await _get_current_token()
+    if not token:
+        return _PPM_NOT_AUTHENTICATED
+    if (disabled := _writes_disabled_message()) is not None:
+        return disabled
+    ids, refusal = _ppm.normalise_ids({"initiative_id": initiative_id})
+    if refusal is not None:
+        return _fmt(refusal)
+    iid = ids["initiative_id"]
+    rows, errors = _ppm.validate_items(items, entity)
+    if (refusal := _ppm.plan_refusal(errors)) is not None:
+        return _fmt(refusal)
+    if (too_many := _ppm.cap_refusal(len(rows), MCP_MAX_PPM_ROWS_PER_CALL)) is not None:
+        return _fmt(too_many)
+    if not dry_run:
+        gate = _confirmation_required_message(tool, len(rows))
+        if gate is not None and not confirm_token:
+            return gate
+    collection = _ppm_collection(iid, entity.collection)
+    paths = {"rows": collection}
+    if entity is _ppm.TASKS:
+        paths["wbs"] = _ppm_collection(iid, "wbs")
+    reads, refusal = await _ppm_reads(TurboEAClient(token), paths, initiative_id=iid)
+    if refusal is not None:
+        return _fmt(refusal)
+    current = _ppm.index_rows(reads["rows"])
+    errors = _ppm.unknown_id_errors(rows, current, entity)
+    if entity is _ppm.WORK_PACKAGES:
+        errors += _ppm.work_package_errors(rows, current)
+    if entity is _ppm.TASKS:
+        errors += _ppm.task_errors(rows, _ppm.index_rows(reads["wbs"]), current)
+    errors += _ppm.stored_date_errors(
+        rows, current, entity, milestones=entity is _ppm.WORK_PACKAGES
+    )
+    if (refusal := _ppm.plan_refusal(errors)) is not None:
+        return _fmt(refusal)
+    plan = _ppm.plan_saves(rows, current, milestones=entity is _ppm.WORK_PACKAGES)
+    tally = _ppm.plan_tally(plan)
+    url = _ppm_link(iid, entity.tab)
+    async with mutation_batch(
+        token,
+        tool_name=tool,
+        row_count=len(plan),
+        dry_run=dry_run,
+        confirm_token=confirm_token or None,
+    ) as batch:
+        if dry_run:
+            batch.summary = {"rows": len(plan), "status": "previewed"}
+            return _fmt(
+                {
+                    "dry_run": True,
+                    "initiative_id": iid,
+                    "would_save": plan,
+                    "counts": tally,
+                    "note": _PPM_PREVIEW_NOTE,
+                    "verified": False,
+                    "url": url,
+                    **_preview_fields(batch),
+                }
+            )
+        writer = batch.client()
+        saved: list[dict] = []
+        created_refs: dict[str, str] = {}
+        pending = [entry for entry in plan if entry["action"] != "unchanged"]
+        for position, entry in enumerate(pending):
+            body = _ppm.request_body(entry, created_refs)
+            try:
+                if entry["action"] == "create":
+                    answer = await writer.post(collection, json=body)
+                else:
+                    answer = await writer.patch(f"/ppm/{entity.item}/{entry['id']}", json=body)
+            except httpx.HTTPStatusError as exc:
+                refusal = _ppm_refusal(exc, "save_refused", initiative_id=iid)
+                if refusal is None:
+                    raise
+                batch.summary = {
+                    "status": "refused",
+                    "rows": len(plan),
+                    "applied": len(saved),
+                    "error": "save_refused",
+                }
+                return _fmt(
+                    {
+                        **refusal,
+                        "index": entry["index"],
+                        "applied": saved,
+                        "not_applied": [e["index"] for e in pending[position:]],
+                        "url": url,
+                        "batch_id": batch.batch_id,
+                    }
+                )
+            row = _ppm.trim(answer, entity.keys)
+            if "ref" in entry:
+                created_refs[entry["ref"]] = row.get("id")
+            saved.append({"index": entry["index"], "action": entry["action"], **row})
+        batch.summary = {"rows": len(plan), **tally}
+        return _fmt(
+            {
+                "dry_run": False,
+                "initiative_id": iid,
+                "saved": saved,
+                "unchanged": [e["index"] for e in plan if e["action"] == "unchanged"],
+                "url": url,
+                "next_action": _PPM_NO_ROLLBACK,
+                "batch_id": batch.batch_id,
+            }
+        )
+
+
+@mcp.tool(annotations=_WRITE_ADDITIVE_ANNOT)
+async def save_ppm_work_packages(
+    initiative_id: str,
+    items: list[dict],
+    dry_run: bool = True,
+    confirm_token: str = "",
+) -> str:
+    """Create or update an initiative's work packages and milestones.
+
+    Each item takes ``id`` (to update), ``title`` (required to create),
+    ``description``, ``parent_id`` (a work package of this initiative; empty
+    for a top-level one), ``start_date`` / ``end_date`` (YYYY-MM-DD),
+    ``sort_order``, ``is_milestone``, ``completion`` (0-100; only for a work
+    package with no tasks and no sub-packages: the backend calculates the
+    completion of one that has them, so a change to it is refused) and
+    ``assignee_id`` (a user UUID). A milestone (``is_milestone: true``) has
+    one date: give ``start_date``; its ``end_date`` is set to the same day,
+    as the web app does, and an ``end_date`` for a milestone is refused. A
+    milestone holds no work packages: a ``parent_id`` / ``parent_ref`` naming
+    one, and ``is_milestone: true`` on a package with sub-packages, are
+    refused (a task may sit in a milestone). A ``start_date`` after the
+    ``end_date`` is refused, also when one of them is the stored value.
+
+    To build a hierarchy in one call, give a new item a local ``ref`` and a
+    later item ``parent_ref`` naming it: the parent is created first and its
+    id is used. ``ref`` is never stored. Save work packages before the tasks
+    that sit in them (``save_ppm_tasks``).
+
+    Items without ``id`` are created; items with ``id`` update that work
+    package, which must belong to this initiative (another initiative's id
+    refuses the whole call before anything is written). An update sends only
+    the keys the item carries whose value changes; sending a key as ``null``
+    (or ``""`` for an id) CLEARS it, so leave a key out to keep it. Unknown
+    keys, bad values and an id named twice refuse the call before any
+    backend call.
+
+    Dry-run by default. The preview is built by the MCP server, not verified
+    by the backend (the PPM routes have no dry run: ``"verified": false``):
+    per item ``action`` create, update or unchanged (not sent) and, for an
+    update, ``changes: {field: {old, new}}``. On commit a backend refusal
+    stops the run and lists what was ``applied`` and ``not_applied``.
+    Requires ``ppm.manage``. ``rollback_batch`` cannot undo it (PPM rows
+    publish no event); a work package is deleted in the web app only.
+
+    Args:
+        initiative_id: The Initiative card's UUID.
+        items: The work packages to create or update (1+).
+        dry_run: When True (default), preview without saving.
+        confirm_token: For commits above the confirmation threshold
+            (default 20 items), the token the preview returned.
+    """
+    return await _save_ppm_rows(
+        "save_ppm_work_packages", _ppm.WORK_PACKAGES, initiative_id, items, dry_run, confirm_token
+    )
+
+
+@mcp.tool(annotations=_WRITE_ADDITIVE_ANNOT)
+async def save_ppm_tasks(
+    initiative_id: str,
+    items: list[dict],
+    dry_run: bool = True,
+    confirm_token: str = "",
+) -> str:
+    """Create or update an initiative's tasks.
+
+    Each item takes ``id`` (to update), ``title`` (required to create),
+    ``description``, ``status`` (todo, in_progress, done, blocked),
+    ``priority`` (critical, high, medium, low), ``assignee_id`` (a user UUID;
+    the assignee is notified and gets a to-do), ``start_date`` /
+    ``due_date`` (YYYY-MM-DD), ``sort_order``, ``tags`` (a list of strings)
+    and ``wbs_id``: the work package the task sits in, which must be a work
+    package of this initiative (a milestone is accepted) when it changes (re-sending
+    the task's current package is accepted, as the web app's dialog does;
+    ``""`` or ``null`` takes the task out of its work package). Create the
+    work package first with ``save_ppm_work_packages``. A ``start_date``
+    after the ``due_date`` is refused, also when one of them is the stored
+    value.
+
+    Items without ``id`` are created; items with ``id`` update that task,
+    which must belong to this initiative (another initiative's id refuses
+    the whole call before anything is written). An update sends only the
+    keys the item carries whose value changes; sending a key as ``null``
+    CLEARS it, so leave a key out to keep it. Unknown keys, bad values and
+    an id named twice refuse the call before any backend call.
+
+    Dry-run by default. The preview is built by the MCP server, not verified
+    by the backend (``"verified": false``): per item ``action`` create,
+    update or unchanged (not sent) and, for an update, ``changes: {field:
+    {old, new}}``. On commit a backend refusal stops the run and lists what
+    was ``applied`` and ``not_applied``. Requires ``ppm.manage``.
+    ``rollback_batch`` cannot undo it (PPM rows publish no event); a task is
+    deleted in the web app only.
+
+    Args:
+        initiative_id: The Initiative card's UUID.
+        items: The tasks to create or update (1+).
+        dry_run: When True (default), preview without saving.
+        confirm_token: For commits above the confirmation threshold
+            (default 20 items), the token the preview returned.
+    """
+    return await _save_ppm_rows(
+        "save_ppm_tasks", _ppm.TASKS, initiative_id, items, dry_run, confirm_token
+    )
+
+
+@mcp.tool(annotations=_WRITE_ADDITIVE_ANNOT)
+async def save_ppm_status_reports(
+    initiative_id: str,
+    items: list[dict],
+    dry_run: bool = True,
+    confirm_token: str = "",
+) -> str:
+    """Create or update an initiative's status reports.
+
+    Each item takes ``id`` (to update), ``report_date`` (YYYY-MM-DD,
+    required to create), ``schedule_health`` / ``cost_health`` /
+    ``scope_health`` (onTrack, atRisk, offTrack; onTrack when left out of a
+    new report), ``summary``, ``accomplishments`` and ``next_steps``. The
+    reporter of a new report is always the signed-in user.
+
+    Items without ``id`` are created; items with ``id`` update that report,
+    which must belong to this initiative (another initiative's id refuses
+    the whole call before anything is written). An update sends only the
+    keys the item carries whose value changes; sending a text key as
+    ``null`` CLEARS it, so leave a key out to keep it. Unknown keys, bad
+    values and an id named twice refuse the call before any backend call.
+
+    Dry-run by default. The preview is built by the MCP server, not verified
+    by the backend (``"verified": false``): per item ``action`` create,
+    update or unchanged (not sent) and, for an update, ``changes: {field:
+    {old, new}}``. On commit a backend refusal stops the run and lists what
+    was ``applied`` and ``not_applied``. Requires ``ppm.manage``.
+    ``rollback_batch`` cannot undo it (PPM rows publish no event); a report
+    is deleted in the web app only.
+
+    Args:
+        initiative_id: The Initiative card's UUID.
+        items: The status reports to create or update (1+).
+        dry_run: When True (default), preview without saving.
+        confirm_token: For commits above the confirmation threshold
+            (default 20 items), the token the preview returned.
+    """
+    return await _save_ppm_rows(
+        "save_ppm_status_reports",
+        _ppm.STATUS_REPORTS,
+        initiative_id,
+        items,
+        dry_run,
+        confirm_token,
+    )
+
+
+@mcp.tool(annotations=_WRITE_ADDITIVE_ANNOT)
+async def save_ppm_risks(
+    initiative_id: str,
+    items: list[dict],
+    dry_run: bool = True,
+    confirm_token: str = "",
+) -> str:
+    """Create or update an initiative's project risks (not the EA Risk
+    Register, which is ``create_risks`` / ``update_risks``).
+
+    Each item takes ``id`` (to update), ``title`` (required to create),
+    ``description``, ``probability`` and ``impact`` (integers 1-5; 3 when
+    left out of a new risk), ``mitigation``, ``owner_id`` (a user UUID) and
+    ``status`` (open, mitigating, mitigated, closed, accepted). The score is
+    the backend's: probability × impact.
+
+    Items without ``id`` are created; items with ``id`` update that risk,
+    which must belong to this initiative (another initiative's id refuses
+    the whole call before anything is written). An update sends only the
+    keys the item carries whose value changes; sending a key as ``null``
+    CLEARS it, so leave a key out to keep it. Unknown keys, bad values and
+    an id named twice refuse the call before any backend call.
+
+    Dry-run by default. The preview is built by the MCP server, not verified
+    by the backend (``"verified": false``): per item ``action`` create,
+    update or unchanged (not sent) and, for an update, ``changes: {field:
+    {old, new}}``. On commit a backend refusal stops the run and lists what
+    was ``applied`` and ``not_applied``. Requires ``ppm.manage``.
+    ``rollback_batch`` cannot undo it (PPM rows publish no event); a risk is
+    deleted in the web app only.
+
+    Args:
+        initiative_id: The Initiative card's UUID.
+        items: The risks to create or update (1+).
+        dry_run: When True (default), preview without saving.
+        confirm_token: For commits above the confirmation threshold
+            (default 20 items), the token the preview returned.
+    """
+    return await _save_ppm_rows(
+        "save_ppm_risks", _ppm.RISKS, initiative_id, items, dry_run, confirm_token
+    )
+
+
+@mcp.tool(annotations=_WRITE_ADDITIVE_ANNOT)
+async def add_ppm_task_comment(task_id: str, content: str, dry_run: bool = True) -> str:
+    """Post a comment on a PPM task, as the signed-in user.
+
+    ``content`` is plain text, 1 to 10 000 characters, not blank. The task
+    is read first, so a task that does not exist or that the user may not
+    see is refused before anything is written.
+
+    Dry-run by default. The preview is built by the MCP server, not verified
+    by the backend (the route has no dry run: ``"verified": false``).
+    Requires ``ppm.manage``. ``rollback_batch`` cannot undo it: a posted
+    comment is edited or deleted in the task's dialog in the web app.
+
+    Args:
+        task_id: The task's UUID (``get_ppm_plan`` lists the tasks).
+        content: The comment text.
+        dry_run: When True (default), preview without posting.
+    """
+    token = await _get_current_token()
+    if not token:
+        return _PPM_NOT_AUTHENTICATED
+    if (disabled := _writes_disabled_message()) is not None:
+        return disabled
+    ids, refusal = _ppm.normalise_ids({"task_id": task_id})
+    if refusal is not None:
+        return _fmt(refusal)
+    tid = ids["task_id"]
+    content, refusal = _ppm.check_comment(content)
+    if refusal is not None:
+        return _fmt(refusal)
+    path = f"/ppm/tasks/{tid}/comments"
+    reads, refusal = await _ppm_reads(TurboEAClient(token), {"comments": path}, task_id=tid)
+    if refusal is not None:
+        return _fmt(refusal)
+    existing = len(_ppm.trim_rows(reads["comments"], _ppm.COMMENT_KEYS))
+    async with mutation_batch(
+        token, tool_name="add_ppm_task_comment", row_count=1, dry_run=dry_run
+    ) as batch:
+        if dry_run:
+            batch.summary = {"rows": 1, "status": "previewed"}
+            return _fmt(
+                {
+                    "dry_run": True,
+                    "task_id": tid,
+                    "would_post": {"content": content},
+                    "existing_comments": existing,
+                    "note": _PPM_PREVIEW_NOTE,
+                    "verified": False,
+                    **_preview_fields(batch),
+                }
+            )
+        try:
+            answer = await batch.client().post(path, json={"content": content})
+        except httpx.HTTPStatusError as exc:
+            refusal = _ppm_refusal(exc, "comment_refused", task_id=tid)
+            if refusal is None:
+                raise
+            batch.summary = {"status": "refused", "rows": 1, "error": "comment_refused"}
+            return _fmt({**refusal, "batch_id": batch.batch_id})
+        batch.summary = {"rows": 1, "posted": 1}
+        return _fmt(
+            {
+                "dry_run": False,
+                "task_id": tid,
+                "comment": _ppm.trim(answer, _ppm.COMMENT_KEYS),
+                "batch_id": batch.batch_id,
+            }
+        )
+
+
+@mcp.tool(annotations=_WRITE_DESTRUCTIVE_ANNOT)
+async def set_ppm_dependencies(
+    initiative_id: str,
+    add: list[dict] | None = None,
+    remove: list[str] | None = None,
+    dry_run: bool = True,
+    confirm_token: str = "",
+) -> str:
+    """Add or remove finish-to-start dependency links between an
+    initiative's tasks and work packages (the Gantt chart's arrows).
+
+    ``add`` entries are ``{"pred_kind": "task" | "wbs", "pred_id": <UUID>,
+    "succ_kind": "task" | "wbs", "succ_id": <UUID>}``: the successor starts
+    after the predecessor finishes. Both ends must be rows of this
+    initiative (``get_ppm_plan``). ``remove`` is a list of dependency ids
+    of this initiative. Give at least one of the two. A row depending on
+    itself, a link named twice and an unknown id refuse the call before
+    anything is written; a link that already exists is reported ``exists``
+    and not sent again. Removes run before adds. The backend refuses a link
+    that would close a cycle.
+
+    Destructive because it removes links. Dry-run by default: the preview
+    is built by the MCP server, not verified by the backend (``"verified":
+    false``). On commit a backend refusal stops the run and lists what was
+    ``applied`` and ``not_applied``. Requires ``ppm.manage``.
+    ``rollback_batch`` cannot undo it: add a removed link again, or remove
+    an added one, with this tool.
+
+    Args:
+        initiative_id: The Initiative card's UUID.
+        add: Links to add.
+        remove: Dependency ids to remove.
+        dry_run: When True (default), preview without saving.
+        confirm_token: For commits above the confirmation threshold
+            (default 20 links added + removed), the token the preview
+            returned.
+    """
+    token = await _get_current_token()
+    if not token:
+        return _PPM_NOT_AUTHENTICATED
+    if (disabled := _writes_disabled_message()) is not None:
+        return disabled
+    ids, refusal = _ppm.normalise_ids({"initiative_id": initiative_id})
+    if refusal is not None:
+        return _fmt(refusal)
+    iid = ids["initiative_id"]
+    adds, removes, errors = _ppm.dependency_changes(add, remove)
+    if (refusal := _ppm.plan_refusal(errors)) is not None:
+        return _fmt(refusal)
+    row_count = len(adds) + len(removes)
+    if (too_many := _ppm.cap_refusal(row_count, MCP_MAX_PPM_ROWS_PER_CALL)) is not None:
+        return _fmt(too_many)
+    if not dry_run:
+        gate = _confirmation_required_message("set_ppm_dependencies", row_count)
+        if gate is not None and not confirm_token:
+            return gate
+    collection = _ppm_collection(iid, "dependencies")
+    reads, refusal = await _ppm_reads(
+        TurboEAClient(token),
+        {
+            "dependencies": collection,
+            "tasks": _ppm_collection(iid, "tasks"),
+            "wbs": _ppm_collection(iid, "wbs"),
+        },
+        initiative_id=iid,
+    )
+    if refusal is not None:
+        return _fmt(refusal)
+    add_plan, remove_plan, errors = _ppm.dependency_plan(
+        adds,
+        removes,
+        _ppm.index_rows(reads["dependencies"]),
+        _ppm.index_rows(reads["tasks"]),
+        _ppm.index_rows(reads["wbs"]),
+    )
+    if (refusal := _ppm.plan_refusal(errors)) is not None:
+        return _fmt(refusal)
+    url = _ppm_link(iid, "gantt")
+    async with mutation_batch(
+        token,
+        tool_name="set_ppm_dependencies",
+        row_count=row_count,
+        dry_run=dry_run,
+        confirm_token=confirm_token or None,
+    ) as batch:
+        if dry_run:
+            batch.summary = {"rows": row_count, "status": "previewed"}
+            return _fmt(
+                {
+                    "dry_run": True,
+                    "initiative_id": iid,
+                    "would_remove": remove_plan,
+                    "would_add": add_plan,
+                    "note": _PPM_PREVIEW_NOTE,
+                    "verified": False,
+                    "url": url,
+                    **_preview_fields(batch),
+                }
+            )
+        writer = batch.client()
+        steps = [("remove", entry) for entry in remove_plan] + [
+            ("add", entry) for entry in add_plan if entry["action"] == "add"
+        ]
+        applied: list[dict] = []
+        for position, (kind, entry) in enumerate(steps):
+            try:
+                if kind == "remove":
+                    await writer.delete(f"/ppm/dependencies/{entry['id']}")
+                    applied.append({"list": "remove", "index": entry["index"], "id": entry["id"]})
+                else:
+                    body = {key: entry[key] for key in _ppm.DEPENDENCY_KEYS[1:5]}
+                    answer = await writer.post(
+                        collection, json={**body, "kind": _ppm.DEPENDENCY_TYPE}
+                    )
+                    applied.append(
+                        {
+                            "list": "add",
+                            "index": entry["index"],
+                            **_ppm.trim(answer, _ppm.DEPENDENCY_KEYS),
+                        }
+                    )
+            except httpx.HTTPStatusError as exc:
+                refusal = _ppm_refusal(exc, "dependency_refused", initiative_id=iid)
+                if refusal is None:
+                    raise
+                batch.summary = {
+                    "status": "refused",
+                    "rows": row_count,
+                    "applied": len(applied),
+                    "error": "dependency_refused",
+                }
+                return _fmt(
+                    {
+                        **refusal,
+                        "list": kind,
+                        "index": entry["index"],
+                        "applied": applied,
+                        "not_applied": [
+                            {"list": k, "index": e["index"]} for k, e in steps[position:]
+                        ],
+                        "url": url,
+                        "batch_id": batch.batch_id,
+                    }
+                )
+        batch.summary = {"rows": row_count, "applied": len(applied)}
+        return _fmt(
+            {
+                "dry_run": False,
+                "initiative_id": iid,
+                "applied": applied,
+                "exists": [e["index"] for e in add_plan if e["action"] == "exists"],
+                "url": url,
+                "next_action": _PPM_NO_ROLLBACK,
+                "batch_id": batch.batch_id,
+            }
+        )
 
 
 # ── Extension operations ────────────────────────────────────────────────────
@@ -8075,6 +9297,638 @@ async def call_extension_write(
         )
 
 
+# ── Custom languages ────────────────────────────────────────────────────────
+#
+# A custom language is data: an admin adds it in Settings and fills its UI
+# strings from a file, the AI provider or these tools. The backend validates
+# every submitted value per key (placeholders, tags, $t() references, URLs,
+# length) — that validator is the one gate, so the tools only check shape.
+
+_LOCALE_CODE_RE = re.compile(r"[a-z]{2,3}(-[A-Z][a-z]{3})?(-[A-Z]{2})?")
+# The pattern allows 11 characters (``abc-Abcd-AB``); the column holds 10.
+_LOCALE_CODE_MAX = 10
+_UNTRANSLATED_LIMIT_MAX = 500
+_TRANSLATIONS_NOT_REVERSIBLE = (
+    "Translations are language data, not card changes, so rollback_batch cannot "
+    "undo them; correct a string in Admin → Settings → Custom Languages."
+)
+
+
+def _locale_problem(locale: object) -> dict | None:
+    """Refuse a language code the backend could never hold, before any call."""
+    if (
+        isinstance(locale, str)
+        and len(locale) <= _LOCALE_CODE_MAX
+        and _LOCALE_CODE_RE.fullmatch(locale)
+    ):
+        return None
+    return {
+        "error": "invalid_locale",
+        "message": (
+            "locale must be a custom language code such as 'nl', 'pt-BR' or "
+            "'zh-Hant', at most 10 characters (see list_custom_languages)."
+        ),
+        "locale": locale,
+    }
+
+
+def _locale_path(locale: str, tail: str = "") -> str:
+    return f"/custom-locales/{quote(locale, safe='')}{tail}"
+
+
+def _translation_instructions(language: str) -> str:
+    """What the export file tells a translator, for this language."""
+    return (
+        f'Translate every value under "strings" from English into {language}. '
+        "Keep the keys, the {{placeholders}}, any <tags> and $t(...) references "
+        "exactly as they are, and add no markup or links of your own. Keep product "
+        "terms (card, inventory, stakeholder, metamodel, relation, lifecycle) "
+        'consistent with the earlier translations. The "metamodel" namespace holds '
+        "the names of card types, fields, options and relations: short labels, "
+        "translate them first and use the same words for them in every other "
+        "string. Leave out a string you cannot translate rather than returning "
+        "the English text."
+    )
+
+
+def _custom_locale_refusal(exc: httpx.HTTPStatusError, error: str) -> dict:
+    refused = {"error": error, **_refusal(exc)}
+    refused.pop("status")
+    if refused["detail"] is None and exc.response.status_code == 429:
+        # The rate limiter answers without a ``detail``.
+        refused["detail"] = "rate_limited"
+    return refused
+
+
+@mcp.tool(annotations=_READ_ANNOT)
+async def list_custom_languages() -> str:
+    """List the custom languages an admin added to this Turbo EA.
+
+    Each entry has its ``code`` (what the other custom-language tools take),
+    native ``name``, ``english_name``, ``rtl``, ``enabled`` (offered to users
+    or not), ``stats`` (``total``, ``translated``, ``missing``, ``stale``) and
+    the AI translation ``job`` if one ran. ``missing`` strings have no
+    translation; ``stale`` ones were translated from English text that has
+    since changed. Requires ``admin.settings``.
+    """
+    token = await _get_current_token()
+    if not token:
+        return "Error: Not authenticated. Please reconnect."
+    try:
+        data = await TurboEAClient(token).get("/custom-locales")
+    except httpx.HTTPStatusError as exc:
+        return _fmt(_custom_locale_refusal(exc, "custom_locales_refused"))
+    return _fmt(data)
+
+
+@mcp.tool(annotations=_READ_ANNOT)
+async def get_untranslated_strings(
+    locale: str,
+    namespace: str = "",
+    limit: int = 100,
+    include_stale: bool = True,
+    offset: int = 0,
+    include_source_hashes: bool = False,
+    collapse_identical: bool = True,
+) -> str:
+    """Get English UI strings a custom language still needs, to translate them.
+
+    Translate each value of ``strings`` into ``language`` following
+    ``instructions``, then send them back with ``submit_translations`` in the
+    same ``{namespace: {key: text}}`` shape — the whole page in one call.
+    ``remaining`` says how many more are waiting after this page.
+
+    The loop: fetch a page (up to 500 strings), submit it in one call, then
+    call this again with ``offset=0``.
+
+    Identical English text is listed once (``collapse_identical``, default
+    True): "High" or "Not started" may sit under dozens of keys, and one key
+    stands for all of them — ``identical`` says how many keys a text stands for
+    when more than one (keys already holding an older translation included).
+    ``submit_translations`` then gives that translation to every key with the
+    same English that has no translation at all. The server remembers which English
+    text each string was taken from and attaches it when you submit, so you
+    do not send it back yourself.
+
+    To translate a whole language in one step instead, use
+    ``start_ai_translation`` (the server-side job on the configured AI
+    provider).
+
+    Paging: a string that is accepted leaves this list, so after submitting
+    call again with ``offset=0``. ``offset`` is the number of strings you are
+    skipping — the ones you left out or that were rejected — not a page
+    number; ``next_offset`` (present while more remain) is this call's
+    ``offset`` plus the strings returned, for when you submitted none of them.
+
+    The ``metamodel`` namespace holds the names of card types, fields, options
+    and relations (keys such as ``type.Application.label``). They are short
+    labels the rest of the UI refers to: translate that namespace first, then
+    use the same words for them in the UI strings.
+
+    Args:
+        locale: The custom language code (from ``list_custom_languages``).
+        namespace: Only this area (e.g. "metamodel", "common", "admin");
+            empty = all.
+        limit: Strings per page, 1 to 500 (default 100).
+        include_stale: Also return strings whose English text changed since
+            they were translated (default True); False = missing ones only.
+        offset: Strings to skip from the start of the list (default 0).
+        include_source_hashes: Also return ``source_hashes`` (default False:
+            the server remembers them for ``submit_translations``). For a
+            client that submits through another server process, which does
+            not share this one's memory.
+        collapse_identical: List each English text once (default True);
+            ``returned``, ``remaining`` and ``offset`` then count texts.
+
+    Returns: JSON with ``locale``, ``language`` (English name), ``native_name``,
+    ``rtl``, ``instructions``, ``strings``, ``returned``, ``remaining``,
+    ``next_offset`` while more remain, for stale strings the old wording
+    under ``previous_translations``, ``identical`` (``{namespace: {key: n}}``
+    for a text standing for n > 1 keys) and, when asked, ``source_hashes``.
+    Requires ``admin.settings``.
+    """
+    token = await _get_current_token()
+    if not token:
+        return "Error: Not authenticated. Please reconnect."
+    if (problem := _locale_problem(locale)) is not None:
+        return _fmt(problem)
+    offset = max(offset, 0)
+    params = _compact(
+        {
+            "status": "untranslated" if include_stale else "missing",
+            "namespace": namespace,
+            "limit": max(1, min(limit, _UNTRANSLATED_LIMIT_MAX)),
+            "offset": offset,
+            "collapse": "true" if collapse_identical else None,
+        }
+    )
+    client = TurboEAClient(token)
+    try:
+        detail = await client.get(_locale_path(locale))
+        page = await client.get(_locale_path(locale, "/strings"), params=params)
+    except httpx.HTTPStatusError as exc:
+        return _fmt(_custom_locale_refusal(exc, "custom_locale_refused"))
+    info = detail if isinstance(detail, dict) else {}
+    body = page if isinstance(page, dict) else {}
+    items = [item for item in body.get("items") or [] if isinstance(item, dict)]
+    strings: dict[str, dict] = {}
+    hashes: dict[str, dict] = {}
+    previous: dict[str, dict] = {}
+    identical: dict[str, dict] = {}
+    for item in items:
+        namespace_key, key = item.get("namespace"), item.get("key")
+        strings.setdefault(namespace_key, {})[key] = item.get("source")
+        same = item.get("same_text")
+        if isinstance(same, int) and same > 1:
+            identical.setdefault(namespace_key, {})[key] = same
+        if isinstance(item.get("source_hash"), str):
+            hashes.setdefault(namespace_key, {})[key] = item["source_hash"]
+        if item.get("status") == "stale" and item.get("value"):
+            previous.setdefault(namespace_key, {})[key] = item["value"]
+    total = body.get("total")
+    if not isinstance(total, int):
+        total = len(items)
+    language = info.get("english_name") or locale
+    _HASH_MEMORY.remember(token, locale, hashes)
+    out = {
+        "locale": locale,
+        "language": language,
+        "native_name": info.get("name"),
+        "rtl": info.get("rtl") is True,
+        "instructions": _translation_instructions(language),
+        "strings": strings,
+        "returned": len(items),
+        "remaining": max(total - offset - len(items), 0),
+    }
+    if out["remaining"] > 0:
+        out["next_offset"] = offset + len(items)
+    if previous:
+        out["previous_translations"] = previous
+    if identical:
+        out["identical"] = identical
+    if include_source_hashes:
+        out["source_hashes"] = hashes
+    return _fmt(out)
+
+
+def _translation_count(translations: object) -> tuple[int, dict | None]:
+    """The number of strings in ``{namespace: {key: text}}``, or why the shape
+    is refused. Values must be text: clearing a string is done in the web app."""
+    if not isinstance(translations, dict) or not translations:
+        return 0, {
+            "error": "no_translations",
+            "message": "translations must be a non-empty {namespace: {key: text}} object.",
+        }
+    count = 0
+    for namespace, keys in translations.items():
+        if not isinstance(keys, dict) or not keys:
+            return 0, {
+                "error": "invalid_translations",
+                "message": "Each namespace must map one or more keys to their translation.",
+                "namespace": namespace,
+            }
+        for key, value in keys.items():
+            if not isinstance(value, str):
+                return 0, {
+                    "error": "invalid_translations",
+                    "message": (
+                        "Each translation must be text. To clear a translation, use the web app."
+                    ),
+                    "namespace": namespace,
+                    "key": key,
+                }
+            count += 1
+    return count, None
+
+
+def _refused_keys(body: dict) -> set[tuple[object, object]]:
+    """``(namespace, key)`` of every row the backend rejected or did not know.
+
+    The backend names unknown keys in ``unknown_keys`` (at most 200; the
+    ``unknown`` count stays exact); an older ``unknown`` list is honoured."""
+    refused = set()
+    for field in ("rejected", "unknown_keys", "unknown"):
+        entries = body.get(field)
+        for entry in entries if isinstance(entries, list) else []:
+            if isinstance(entry, dict):
+                refused.add((entry.get("namespace"), entry.get("key")))
+    return refused
+
+
+def _accepted_counts(translations: dict, body: dict) -> dict[str, int]:
+    """Per namespace, how many submitted keys the backend took (applied or
+    unchanged). Counts, not the keys: echoing thousands of keys back costs the
+    assistant tokens and tells it nothing ``rejected`` / ``unknown_keys`` do
+    not."""
+    refused = _refused_keys(body)
+    accepted = {
+        namespace: sum(1 for key in keys if (namespace, key) not in refused)
+        for namespace, keys in translations.items()
+    }
+    return {namespace: count for namespace, count in accepted.items() if count}
+
+
+def _outdated_backend(exc: httpx.HTTPStatusError) -> dict | None:
+    """A backend older than this server still asks ``submit_translations`` for
+    a confirm token: say so plainly instead of retrying."""
+    detail = _detail(exc)
+    if exc.response.status_code == 400 and str(detail).startswith("confirm_token_required"):
+        return {
+            "error": "backend_needs_update",
+            "message": (
+                "This Turbo EA backend still asks for a preview before large "
+                "translation submits. Update the backend to the version of this "
+                "MCP server, or submit at most 20 strings per call until then."
+            ),
+        }
+    return None
+
+
+@mcp.tool(annotations=_WRITE_ADDITIVE_ANNOT)
+async def submit_translations(
+    locale: str,
+    translations: dict,
+    source_hashes: dict | None = None,
+    dry_run: bool = False,
+    fill_identical: bool = True,
+) -> str:
+    """Save translated strings into a custom language — on the first call.
+
+    Unlike the other write tools this one needs no preview: every string is
+    checked on its own and only a valid one is stored, so submit a whole page
+    of ``get_untranslated_strings`` at once and move on.
+
+    ``translations`` is ``{namespace: {key: translated text}}`` — the keys and
+    namespaces ``get_untranslated_strings`` returned. Each string is checked
+    on its own: it must be a known key, keep every ``{{placeholder}}`` and
+    ``$t(...)`` reference of the English text, add no tag or link the English
+    does not have and stay a sensible length. A rejected string is reported
+    with its reason and never blocks the others; it stays untranslated.
+    ``metamodel`` keys (card-type, field, option and relation names) are
+    submitted the same way, as one more namespace.
+
+    Requires ``admin.settings``. NOT reversible by ``rollback_batch``:
+    translations are language data, not card changes — a wrong string is
+    corrected in Admin → Settings → Custom Languages (or by submitting it
+    again).
+
+    Args:
+        locale: The custom language code (from ``list_custom_languages``).
+        translations: The strings, at most ``MCP_MAX_TRANSLATIONS_PER_CALL``
+            (default 2000).
+        source_hashes: Leave it out: the server attaches the hashes
+            ``get_untranslated_strings`` handed out, so a ``metamodel`` name
+            renamed since you read it is skipped as ``source_changed``
+            instead of landing on the new name. Passed explicitly
+            (``{namespace: {key: hash}}``), they are used as given.
+        dry_run: True only to check strings without storing them (default
+            False: the call saves).
+        fill_identical: Give each accepted translation to every other key of
+            the language whose English is the same text and that has no
+            translation yet (default True) — one translation of "High" fills
+            all of them; a key already translated is never changed. Set False
+            when the same English needs different words in different places.
+            A wrong fill is corrected in Admin → Settings → Custom Languages.
+
+    Returns: JSON with ``applied`` (``would_apply`` on a dry run),
+    ``unchanged``, ``rejected[]`` (``namespace``, ``key``, ``reason``),
+    ``unknown`` (the number of keys the backend did not recognise),
+    ``unknown_keys`` (the first 200 of them), ``accepted`` (per namespace,
+    how many strings were taken), ``filled`` (other keys given one of these
+    translations; ``would_fill`` on a dry run) and ``fill_rejected``,
+    ``dry_run`` and ``batch_id``.
+    """
+    token = await _get_current_token()
+    if not token:
+        return "Error: Not authenticated. Please reconnect."
+    if (disabled := _writes_disabled_message()) is not None:
+        return disabled
+    if (problem := _locale_problem(locale)) is not None:
+        return _fmt(problem)
+    rows, problem = _translation_count(translations)
+    if problem is not None:
+        return _fmt(problem)
+    if rows > MCP_MAX_TRANSLATIONS_PER_CALL:
+        return _fmt(
+            {
+                "error": "batch_too_large",
+                "message": (
+                    f"This call has {rows} strings but the MCP per-call cap "
+                    f"is {MCP_MAX_TRANSLATIONS_PER_CALL}. Submit them in smaller calls."
+                ),
+                "cap": MCP_MAX_TRANSLATIONS_PER_CALL,
+                "received": rows,
+            }
+        )
+    if source_hashes is None:
+        source_hashes = _HASH_MEMORY.recall(token, locale, translations) or None
+    try:
+        return await _submit_translations(
+            locale, translations, source_hashes, rows, dry_run, token, fill_identical
+        )
+    except httpx.HTTPStatusError as exc:
+        # Raised by the batch's open or close (a write's refusal is answered
+        # inside); only an open can ask for a token, before anything is written.
+        if (outdated := _outdated_backend(exc)) is not None:
+            return _fmt(outdated)
+        raise
+
+
+async def _submit_translations(
+    locale: str,
+    translations: dict,
+    source_hashes: dict | None,
+    rows: int,
+    dry_run: bool,
+    token: str,
+    fill_identical: bool,
+) -> str:
+    """The batch and the write of ``submit_translations`` (its checks done)."""
+    async with mutation_batch(
+        token, tool_name="submit_translations", row_count=rows, dry_run=dry_run
+    ) as batch:
+        fields = {"batch_id": batch.batch_id}
+        try:
+            data = await batch.client().post(
+                _locale_path(locale, f"/strings?dry_run={_bool_param(dry_run)}"),
+                json=_compact(
+                    {
+                        "strings": translations,
+                        "source_hashes": source_hashes,
+                        "origin": "mcp",
+                        "fill_identical": True if fill_identical else None,
+                    }
+                ),
+            )
+        except httpx.HTTPStatusError as exc:
+            batch.summary = {"rows": rows, "status": "refused"}
+            return _fmt({**_custom_locale_refusal(exc, "submit_translations_refused"), **fields})
+        body = data if isinstance(data, dict) else {}
+        rejected = [row for row in body.get("rejected") or [] if isinstance(row, dict)]
+        applied_key = "would_apply" if dry_run else "applied"
+        batch.summary = {
+            "rows": rows,
+            applied_key: body.get("applied", 0),
+            "rejected": len(rejected),
+        }
+        return _fmt(
+            {
+                "dry_run": dry_run,
+                "locale": locale,
+                "submitted": rows,
+                applied_key: body.get("applied", 0),
+                "unchanged": body.get("unchanged", 0),
+                "rejected": rejected,
+                "unknown": body.get("unknown"),
+                "unknown_keys": body.get("unknown_keys") or [],
+                "accepted": _accepted_counts(translations, body),
+                ("would_fill" if dry_run else "filled"): body.get("filled", 0),
+                "fill_rejected": body.get("fill_rejected", 0),
+                "reversible": False,
+                "note": _TRANSLATIONS_NOT_REVERSIBLE,
+                **fields,
+            }
+        )
+
+
+_AI_TRANSLATION_MODES = ("missing", "all")
+
+
+def _ai_translation_count(detail: object, mode: str) -> int | None:
+    """How many strings the AI job would send: new and changed ones, or all."""
+    stats = detail.get("stats") if isinstance(detail, dict) else None
+    if not isinstance(stats, dict):
+        return None
+    if mode == "all":
+        total = stats.get("total")
+        return total if isinstance(total, int) else None
+    missing, stale = stats.get("missing"), stats.get("stale")
+    if isinstance(missing, int) and isinstance(stale, int):
+        return missing + stale
+    return None
+
+
+def _job_running(detail: object) -> bool:
+    job = detail.get("job") if isinstance(detail, dict) else None
+    return isinstance(job, dict) and job.get("status") == "running"
+
+
+@mcp.tool(annotations=_WRITE_DESTRUCTIVE_ANNOT)
+async def start_ai_translation(
+    locale: str,
+    mode: str = "missing",
+    include_manual: bool = False,
+    dry_run: bool = True,
+    confirm_token: str = "",
+) -> str:
+    """Translate a whole custom language with the server's AI translation job.
+
+    One call instead of many ``submit_translations``: the Turbo EA server sends
+    the strings to the AI provider configured in its Settings (not to you),
+    checks every answer with the same rules as any other translation and
+    stores the valid ones. It runs in the background; read its progress
+    (``job``: ``status``, ``done``, ``total``, ``failed``) with
+    ``list_custom_languages``, and stop it with ``stop_ai_translation``.
+
+    It spends the configured provider's budget (and with ``mode="all"`` and
+    ``include_manual`` replaces strings corrected by hand), so it previews
+    first: the dry run reports how many strings would be sent and starts
+    nothing. Above the confirmation threshold (counted in strings) the
+    commit must pass back the dry run's ``confirm_token``.
+
+    Args:
+        locale: The custom language code (from ``list_custom_languages``).
+        mode: "missing" (default) — new strings and those whose English
+            changed; "all" — every string again.
+        include_manual: With mode "all", also replace strings an admin
+            corrected by hand (default False).
+        dry_run: When True (default), report what would be sent; False starts
+            the job.
+        confirm_token: For a commit above the confirmation threshold, the
+            token the dry run returned.
+
+    The ``confirm_token`` is bound to the language, ``mode`` and
+    ``include_manual`` of the preview that issued it: a start with other
+    arguments is refused, so run the preview again.
+
+    Returns: JSON with ``strings`` (an estimate on the preview: with mode
+    "all", strings corrected by hand that the job skips are still counted;
+    the job's own count after it started), ``mode``, ``already_running`` on a
+    preview, the started ``job`` on a commit, ``dry_run`` and ``batch_id``
+    (plus ``confirm_token`` on a preview above the threshold). Requires
+    ``admin.settings``.
+    """
+    token = await _get_current_token()
+    if not token:
+        return "Error: Not authenticated. Please reconnect."
+    if (disabled := _writes_disabled_message()) is not None:
+        return disabled
+    if (problem := _locale_problem(locale)) is not None:
+        return _fmt(problem)
+    if mode not in _AI_TRANSLATION_MODES:
+        return _fmt(
+            {
+                "error": "invalid_mode",
+                "message": 'mode must be "missing" (new and changed strings) or "all".',
+                "mode": mode,
+            }
+        )
+    # A read before the batch: the batch counts the strings the job would send,
+    # so the confirm-token cycle applies above the threshold.
+    try:
+        detail = await TurboEAClient(token).get(_locale_path(locale))
+    except httpx.HTTPStatusError as exc:
+        return _fmt(_custom_locale_refusal(exc, "start_ai_translation_refused"))
+    count = _ai_translation_count(detail, mode)
+    rows = max(count or 0, 1)
+    if not dry_run:
+        gate = _confirmation_required_message("start_ai_translation", rows)
+        if gate is not None and not confirm_token:
+            return gate
+    body = {"mode": mode, "include_manual": mode == "all" and include_manual}
+    async with mutation_batch(
+        token,
+        tool_name="start_ai_translation",
+        row_count=rows,
+        dry_run=dry_run,
+        confirm_token=confirm_token or None,
+        scope=_ai_translation_scope(locale, body),
+    ) as batch:
+        if dry_run:
+            batch.summary = {"status": "preview", "strings": count}
+            return _fmt(
+                {
+                    "dry_run": True,
+                    "locale": locale,
+                    "mode": mode,
+                    "include_manual": body["include_manual"],
+                    "strings": count,
+                    "already_running": _job_running(detail),
+                    **_preview_fields(batch),
+                }
+            )
+        try:
+            data = await batch.client().post(_locale_path(locale, "/translate"), json=body)
+        except httpx.HTTPStatusError as exc:
+            batch.summary = {"status": "refused"}
+            refused = _custom_locale_refusal(exc, "start_ai_translation_refused")
+            return _fmt({**refused, "batch_id": batch.batch_id})
+        job = data.get("job") if isinstance(data, dict) else None
+        total = job.get("total") if isinstance(job, dict) else None
+        sent = total if isinstance(total, int) else count
+        batch.summary = {"status": "started", "strings": sent}
+        return _fmt(
+            {
+                "dry_run": False,
+                "locale": locale,
+                "mode": mode,
+                "strings": sent,
+                "job": job,
+                "note": (
+                    "The job runs in the background; follow it with "
+                    "list_custom_languages and stop it with stop_ai_translation."
+                ),
+                "batch_id": batch.batch_id,
+            }
+        )
+
+
+def _ai_translation_scope(locale: str, body: dict) -> str:
+    """What a ``start_ai_translation`` preview's token is bound to."""
+    return f"{locale}|{body['mode']}|{'manual' if body['include_manual'] else 'keep'}"
+
+
+@mcp.tool(annotations=_WRITE_ADDITIVE_ANNOT)
+async def stop_ai_translation(locale: str, dry_run: bool = True) -> str:
+    """Stop a custom language's AI translation job (``start_ai_translation``).
+
+    Strings it already stored stay; the rest stay untranslated. The dry run
+    (default) reports whether a job is running; ``dry_run=False`` stops it.
+
+    Args:
+        locale: The custom language code (from ``list_custom_languages``).
+        dry_run: When True (default), report only; False stops the job.
+
+    Returns: JSON with ``running`` (preview) or the ``job`` as it stands after
+    stopping, ``dry_run`` and ``batch_id``. Requires ``admin.settings``.
+    """
+    token = await _get_current_token()
+    if not token:
+        return "Error: Not authenticated. Please reconnect."
+    if (disabled := _writes_disabled_message()) is not None:
+        return disabled
+    if (problem := _locale_problem(locale)) is not None:
+        return _fmt(problem)
+    async with mutation_batch(
+        token, tool_name="stop_ai_translation", row_count=1, dry_run=dry_run
+    ) as batch:
+        try:
+            if dry_run:
+                detail = await batch.client().get(_locale_path(locale))
+                batch.summary = {"status": "preview"}
+                return _fmt(
+                    {
+                        "dry_run": True,
+                        "locale": locale,
+                        "running": _job_running(detail),
+                        **_preview_fields(batch),
+                    }
+                )
+            data = await batch.client().post(_locale_path(locale, "/translate/cancel"), json={})
+        except httpx.HTTPStatusError as exc:
+            batch.summary = {"status": "refused"}
+            return _fmt(
+                {
+                    **_custom_locale_refusal(exc, "stop_ai_translation_refused"),
+                    "batch_id": batch.batch_id,
+                }
+            )
+        job = data.get("job") if isinstance(data, dict) else None
+        # What the job is now: ``cancelled`` when one was running, else as it was.
+        batch.summary = {"status": job.get("status") if isinstance(job, dict) else None}
+        return _fmt({"dry_run": False, "locale": locale, "job": job, "batch_id": batch.batch_id})
+
+
 # ── Resources ───────────────────────────────────────────────────────────────
 
 
@@ -8230,11 +10084,13 @@ class RequireBearerForMcp:
     where to discover the OAuth metadata and initiate the flow.
 
     A bearer token that is unknown or expired gets the same 401, carrying
-    ``error="invalid_token"`` (RFC 6750 §3.1). Tokens live in this process's
-    memory, so every restart invalidates them; before this check such a token
-    reached the tools, which answered "Not authenticated" as a *result*, and a
-    client that only refreshes on a 401 — Copilot Studio's token broker — was
-    left with a dead connection it never tried to renew.
+    ``error="invalid_token"`` (RFC 6750 §3.1): an expired access token, one
+    sealed under another SECRET_KEY, or one that is not ours at all. Without
+    this check such a token reached the tools, which answered "Not
+    authenticated" as a *result*, and a client that only refreshes on a 401 —
+    Copilot Studio's token broker — was left with a dead connection it never
+    tried to renew. Access tokens are sealed, not kept in memory (see
+    ``oauth.py``), so a restart of this process does not invalidate them.
 
     The OAuth and well-known routes themselves remain public — the gate
     only fires for the protocol endpoint at ``/mcp``.
@@ -8339,8 +10195,9 @@ def create_app() -> Starlette:
     if oauth.CLIENT_KEY_IS_EPHEMERAL:
         logger.warning(
             "SECRET_KEY is not set for the MCP server: dynamically registered "
-            "OAuth clients will not survive a restart. Pass the instance's "
-            "SECRET_KEY to the mcp-server container."
+            "OAuth clients and AI tool connections will not survive a restart, "
+            "and connections will not renew. Pass the instance's SECRET_KEY to "
+            "the mcp-server container."
         )
     app = mcp.streamable_http_app()
     app.router.routes.extend(oauth_routes)
@@ -8423,6 +10280,14 @@ def _build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+# Largest request head (request line plus headers) uvicorn's h11 parser takes.
+# The edge nginx forwards up to four 16 KB header buffers
+# (``large_client_header_buffers 4 16k``) so a sign-in proxy's token headers
+# and cookies fit (#1445); h11's 16 KB default would refuse such a request with
+# "400 Invalid HTTP request received." before it reached the app.
+MAX_REQUEST_HEAD_BYTES = 64 * 1024
+
+
 def main():
     args = _build_parser().parse_args()
 
@@ -8437,7 +10302,13 @@ def main():
             args.host,
             args.port,
         )
-        uvicorn.run(create_app(), host=args.host, port=args.port, log_level="info")
+        uvicorn.run(
+            create_app(),
+            host=args.host,
+            port=args.port,
+            log_level="info",
+            h11_max_incomplete_event_size=MAX_REQUEST_HEAD_BYTES,
+        )
 
 
 if __name__ == "__main__":
