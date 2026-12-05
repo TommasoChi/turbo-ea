@@ -14,6 +14,11 @@ or touch GitHub**: the session that called you owns git.
 
 ## What you work on
 
+For an upstream sync, use the diff between Git’s automatic merge result and the resolved result,
+including subsequent fixes. When upstream changes conflict with a fork feature, give priority to
+preserving the fork feature’s behaviour while incorporating compatible upstream changes.
+
+For other branches, collect the diff as follows.
 From the repository root, run `git diff --merge-base origin/main --` for the tracked patch from
 the common ancestor through the current working tree. Run `git ls-files --others --exclude-standard --`
 and read each listed file as a new addition. Use `git status --short` to spot paths with both staged
@@ -33,8 +38,8 @@ assigning files to either skill.
 2. If the inventory includes changed code or tests, use `ce-simplify-code` with
    `mode:pipeline size-cutoff:30`. Pass the code, tests and their relevant fixtures as explicit
    scope, including eligible untracked files. Pass each test that proves the change as
-   `proof-test:<path>`. You keep write access. Only you apply the accepted findings and run
-   the affected tests, after all review passes finish.
+   `proof-test:<path>`. You keep write access. Only you apply the accepted findings.
+   Run the affected tests in step 4, before handing the changes to the independent `code-reviewer`.
    Each subreviewer returns findings only. Before dispatch, verify that the host enforces
    read-only access to the checkout for that child (including shell commands). This takes
    precedence over the skill's default of inheriting permissions. If the child would inherit

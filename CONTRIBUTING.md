@@ -62,22 +62,21 @@ under the project's license.
 2. Follow the [README](README.md) to set up your development environment.
 3. Create a feature branch from `main`:
    ```bash
-   git checkout -b feature/your-feature-name main
+   git checkout -b feat/your-feature-name main
    ```
 
 ## Branch Naming
 
-Use descriptive branch names with a category prefix:
+Use one of these four prefixes followed by a short description of the change.
 
 | Prefix | Purpose |
 |--------|---------|
-| `feature/` | New functionality |
+| `doc/` | Documentation only |
+| `feat/` | New or enhanced functionality |
 | `fix/` | Bug fixes |
-| `refactor/` | Code restructuring without behavior change |
-| `docs/` | Documentation only |
-| `chore/` | Maintenance, dependency updates, CI config |
+| `sync/` | Synchronization with upstream |
 
-Example: `feature/add-csv-import-validation`, `fix/stakeholder-permission-check`, `docs/update-bpm-screenshots`
+Examples include `doc/update-bpm-screenshots`, `feat/add-csv-import-validation`, `fix/stakeholder-permission-check` and `sync/upstream-main`.
 
 ---
 
@@ -117,15 +116,10 @@ Run the linters and build to catch issues early:
 
 ```bash
 # Backend
-cd backend
-ruff check .
-ruff format .
-pytest
+(cd backend && ruff check . && ruff format . && pytest)
 
 # Frontend
-cd frontend
-npm run lint
-npm run build
+(cd frontend && npm run lint && npm run build)
 
 # Browser smoke suite (if you changed the diagram editor, the BPMN modeler,
 # the PPM Gantt, the dependency view or the metamodel graph). Needs a backend
@@ -137,7 +131,7 @@ make e2e
 pip install -r requirements-docs.txt
 mkdocs build --strict
 
-# OpenAPI spec (if you changed any backend route, schema, or VERSION)
+# Regenerate the OpenAPI spec after changing a backend route or its API schema.
 python scripts/dump_openapi.py
 git diff --stat docs/api/openapi.json   # commit this if it changed
 
@@ -272,7 +266,7 @@ mkdocs serve
 - **New admin setting**: Update the appropriate admin page.
 - **Terminology change**: Update the glossary.
 
-Use the `docs/` branch prefix for documentation-only PRs.
+Use the `doc/` branch prefix for documentation-only PRs.
 
 ---
 
@@ -281,7 +275,7 @@ Use the `docs/` branch prefix for documentation-only PRs.
 ### 1. Create Your PR
 
 - Push your branch and open a pull request against `main`.
-- Fill out the PR template completely (summary, test plan, checklist).
+- Complete every section of the [pull request template](.github/pull_request_template.md) in the order shown.
 - Keep PRs focused — one logical change per PR. Large changes should be split into smaller, reviewable pieces.
 
 ### 2. PR Description
@@ -406,8 +400,8 @@ From `1.0.0` onwards, the project commits to documented backwards compatibility 
 
 Practical implications for contributors:
 
-- **Bump `VERSION`** once per PR (not per commit). Every commit on a feature branch shares one version. Patch for bug fixes, minor for new features, major for breaking changes — see [Semantic Versioning](https://semver.org/).
-- **Add a matching `## [<version>] - YYYY-MM-DD` heading** to `CHANGELOG.md`. CI's `version-check.yml` fails any PR that bumps `VERSION` without this. There is intentionally no `[Unreleased]` section — every change belongs to a concrete version.
+- **Bump `VERSION` once per PR that changes the running product.** Use a patch for a bug fix, a minor version for a new feature, and a major version for a breaking change. [Semantic Versioning](https://semver.org/)
+- **Record the change in `CHANGELOG.md`** under `## [<version>] - YYYY-MM-DD` for the version it ships in. CI checks for a heading matching `VERSION`. Skip both the version bump and the changelog entry when a PR only changes CI, contributor documentation, repository tooling, or guard tests and has no effect on the running product.
 - **For deprecations**, mark the change with a `### Deprecated` section in CHANGELOG, keep the existing surface working in the next minor, and only remove in `N+2` or `2.0` (whichever comes first). For deprecated REST endpoints, also emit `Deprecation: true` and `Sunset: <date>` response headers.
 - **For breaking-layout minors** (volume names, default UIDs, base image, schema requiring operator action), cut a `vX.Y.0-rc.1` first and bake for at least 48–72 hours before promoting to `vX.Y.0`.
 

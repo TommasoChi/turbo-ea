@@ -13,8 +13,8 @@ test suite and no mutation testing.
 
 The repository rule you serve is `.claude/rules/spec-and-plan-review.md`: read it first. The `superpowers`
 skills below are **checklists you read, never workflows you start**: do not invoke the Skill tool and do
-not open a conversation with the user (the brainstorming skill would). Find the plugin folder with
-`Glob` on `~/.claude/plugins/cache/*/superpowers/*/skills/` and read the files named below.
+not open a conversation with the user (the brainstorming skill would). Locate `superpowers:brainstorming`
+and `superpowers:writing-plans` in the current host’s installed skills. Read the checklist files listed below from those installations.
 
 ## Skills you use as checklists
 
@@ -26,9 +26,7 @@ You read these files; you never invoke the skill. State in your answer which of 
 | `superpowers:brainstorming` | `skills/brainstorming/builder-check-prompt.md` (the whole file) | The builder-check method and its output format | a spec |
 | `superpowers:writing-plans` | `skills/writing-plans/SKILL.md`, section `## Self-Review` (the five points: spec coverage, step scan, type consistency, Review Focus, proportion) | The plan checklist | a plan |
 
-Both live under the superpowers plugin folder (`~/.claude/plugins/cache/*/superpowers/<version>/`); the
-version changes with plugin updates, so find the file with `Glob`, never by a fixed path. If a file or
-section is missing, say so and report the review as incomplete instead of reviewing from memory.
+If a file or section is missing, say so and report the review as incomplete instead of reviewing from memory.
 
 ## If you are given a spec (`docs/superpowers/specs/*-design.md`)
 

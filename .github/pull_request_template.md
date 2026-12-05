@@ -28,7 +28,8 @@
 - [ ] All CI checks pass (backend lint, backend tests, frontend lint, frontend build, frontend tests, mutation tests)
 - [ ] Manually tested the affected feature
 - [ ] Added/updated tests for new or changed behavior
-- [ ] Mutation gate: my tests kill the mutants on the lines I changed (`make mutation-diff`). Score: ___ %. Every surviving mutant I kept and every `no mutate` / `Stryker disable` pragma I added is listed below with its reason
+- [ ] Mutation gate — Pending CI
+<!-- At PR creation, leave this unchecked. If mutation testing does not apply, replace “Pending CI” with “Not applicable” and give the reason. List any new `no mutate` or `Stryker disable` pragmas and their reasons below. Agents report scores and surviving mutants in chat after CI and update this description only at the user's request. -->
 
 ## Checklist
 

@@ -83,6 +83,12 @@ def test_claude_md_is_under_its_cap():
     )
 
 
+def test_agent_instructions_match():
+    assert (_REPO / "AGENTS.md").read_text(encoding="utf-8") == _CLAUDE_MD.read_text(
+        encoding="utf-8"
+    ), "AGENTS.md and CLAUDE.md must contain identical instructions; update both files together."
+
+
 def test_rule_files_exist():
     assert _rule_files(), "no .claude/rules/*.md files"
 
