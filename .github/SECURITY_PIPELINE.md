@@ -38,13 +38,14 @@ Two scanners covering the same layer is deliberate — different vuln DBs have d
 ### On every push to `main` and on `v*.*.*` tags
 [`docker-publish.yml`](workflows/docker-publish.yml) — for each of the 5 image targets (`db`, `backend`, `frontend`, `nginx`, `mcp-server` — every image `docker-compose.yml` pulls from GHCR; `backend/tests/services/test_publish_image_matrix.py` pins this list, the daily-scan matrix and the reconcile matrix to the compose file. The optional Ollama container is upstream's own `ollama/ollama` tag, pinned in compose and bumped by Dependabot's `docker-compose` entry: it was published as a thin patched image for 2.154.0 to 2.154.2 only, which put 75 upstream-toolchain CVEs the repo cannot fix into the Security tab on day one, so 2.155.0 stopped; its `trivy-ollama` configuration was then retired with `code-scanning-retire.yml`):
 1. Build multi-arch (`linux/amd64,linux/arm64`) with `provenance: true` + `sbom: true` (SLSA attestations).
-2. Push to `ghcr.io/vincentmakes/turbo-ea/<image>` with `latest` + `sha-<short>` + semver tags.
+2. Push the multi-platform index to the image's GHCR repository by digest.
    - Then the layer cache goes to the GitHub Actions cache (`cache-to: type=gha,…,ignore-error=true`). `ignore-error=true` is load-bearing: the export runs **after** the push, and on 2026-11-24 the cache service answered 503 during it twice (`backend` on `main`, `nginx` on the `v2.213.0` tag). Each time the failed step skipped signing, the signature check and the Trivy gate, so `nginx:2.213.0` / `:latest` sat on GHCR unsigned and unscanned until the job was re-run. A failed upload now only costs the next build its cache. Pinned by `backend/tests/services/test_publish_image_matrix.py`.
 3. **cosign** — keyless OIDC signing of the manifest list digest. No key to rotate; verification uses the workflow identity certificate. The signature is a **Sigstore bundle** (cosign 3 via cosign-installer v4), stored on GHCR under the `sha256-<digest>` index tag because GHCR has no referrers API.
    - **Verify with the documented minimum client** — a second `cosign-installer` step pins `cosign-release: v2.6.3` (the oldest client `docs/admin/supply-chain.md` promises) into `$RUNNER_TEMP/cosign-floor` and verifies the digest with a strict `--certificate-identity` for this workflow. Fails the publish if the signature is missing or unreadable by that client. See *Image signing + verification* below.
 4. **Trivy observe** (HIGH + CRITICAL, `ignore-unfixed: true`) — SARIF → Security tab under `trivy-<image>`. Never fails the job.
-5. **Trivy gate** (CRITICAL only, `exit-code: 1`, `ignore-unfixed: true`) — fails the publish on any CRITICAL not in [`.github/trivy-allowlist`](trivy-allowlist). Introduced after CVE-2026-42945 ("NGINX Rift") slipped through the observe-only setup.
-6. **Scout observe** (`only-severities: critical,high`, `exit-code: false`) — SARIF → Security tab under `scout-<image>`. Gated on `DOCKERHUB_PAT` secret presence so the workflow stays green if credentials are removed.
+5. **Trivy gate** scans both `linux/amd64` and `linux/arm64` from the signed index. A fixable CRITICAL finding outside the [allowlist](trivy-allowlist) blocks tagging that image.
+6. Apply the tags selected for the event to the verified index digest.
+7. **Scout observe** (`only-severities: critical,high`, `exit-code: false`) — SARIF → Security tab under `scout-<image>`. Gated on `DOCKERHUB_PAT` secret presence so the workflow stays green if credentials are removed.
 
 [`helm-publish.yml`](workflows/helm-publish.yml) — on `v*.*.*` tags only: packages `charts/turbo-ea` with both `version` and `appVersion` set to the full tag version without the leading `v`, including an RC suffix. The tag base must match `/VERSION`. The workflow pushes it to `oci://ghcr.io/<owner>/<repo>/charts/turbo-ea` under the publishing repository (here, `tommasochi/turbo-ea`), **cosign**-signs the chart digest with the same keyless OIDC identity as the images, and re-verifies it with the same pinned minimum client. Pushes to `main` do not trigger this workflow. A manual dispatch with no `sign_only_version` packages, pushes and signs the chart using the selected tag version or, on a branch such as `main`, the version in `/VERSION`. A dispatch with `sign_only_version` set skips packaging and pushing and only signs an already-published chart tag (used once for `2.141.0`, whose first run pushed the chart and then failed at *Sign chart* before #1113).
 
@@ -170,11 +171,11 @@ have. To get the open alerts (CodeQL + Trivy + Scout) as a plain table:
 
 ### A publish failed in *exporting to GitHub Actions Cache*
 
-The images were already pushed, but everything after the build step (cosign signing, the signature check, Trivy, Scout) was skipped, so the tags it moved are **unsigned and unscanned**. Re-run the failed job (*Re-run failed jobs* on the run): it rebuilds, pushes, signs and scans again. Since `ignore-error=true` on `cache-to` this should not recur; if it does, check that option is still there.
+A failed build step can leave a candidate digest in GHCR. The publication tags still point to the last accepted image. Check that `cache-to` includes `ignore-error=true`, then rerun the failed job.
 
 ### A Trivy gate failed the publish
 
-1. Read the `Trivy image scan (gate, CRITICAL only)` step output — the CVE id and affected package are in the table.
+1. Read the failed `Trivy gate` step for the affected platform. Its table lists the CVE and package.
 2. Decide which path applies:
    - **Upstream patch exists** → bump the base image (most CVEs in alpine packages are fixed by the next pinned `nginx:1.30.x-alpine` etc.). Open a PR with the bump.
    - **Patch exists but adoption needs a major bump** → file an issue, ship the major bump as a separate PR.

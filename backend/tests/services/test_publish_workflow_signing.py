@@ -106,3 +106,69 @@ class TestChartSignOnlyDispatch:
             next_step = block.find("- name: ")
             block = block if next_step == -1 else block[:next_step]
             assert "if: ${{ !inputs.sign_only_version }}" in block, step
+
+
+class TestDockerTagsFollowAcceptance:
+    def test_build_uploads_only_by_digest(self):
+        text = _workflow("docker-publish.yml")
+        build = next(block for block in self._steps(text) if "id: build\n" in block)
+        assert not re.search(r"^\s+tags:", build, re.M), "consumer tags belong after acceptance"
+        outputs = re.search(r"outputs:\s*([^\n]+)", build)
+        assert outputs is not None, "build must upload an unnamed candidate"
+        assert set(outputs.group(1).split(",")) == {
+            "type=image",
+            "name=ghcr.io/${{ steps.repo.outputs.lower }}/${{ matrix.image }}",
+            "push-by-digest=true",
+            "name-canonical=true",
+            "push=true",
+        }
+
+    def test_both_platforms_gate_the_signed_digest_before_tagging(self):
+        text = _workflow("docker-publish.yml")
+        steps = self._steps(text)
+        promotion = next(block for block in steps if "imagetools create" in block)
+        verify = next(block for block in steps if 'cosign-floor/cosign" verify' in block)
+        sign = next(block for block in steps if "cosign sign --yes" in block)
+        gates = [block for block in steps if re.search(r"- name: Trivy.*gate", block)]
+        assert len(gates) == 2, "both published architectures must pass Trivy"
+        assert {re.search(r"TRIVY_PLATFORM:\s*(\S+)", block).group(1) for block in gates} == {
+            "linux/amd64",
+            "linux/arm64",
+        }
+        for block in (sign, verify, *gates):
+            assert text.index(block) < text.index(promotion)
+            assert "continue-on-error:" not in block
+            assert not re.search(r"^\s+if:", block, re.M), "acceptance must run on default success"
+            assert not re.search(r"\|\|\s*(?:true|:)|set \+e", block)
+        assert "continue-on-error:" not in text.split("steps:", 1)[0]
+        for block in (sign, verify, promotion):
+            assert "IMAGE: ghcr.io/${{ steps.repo.outputs.lower }}/${{ matrix.image }}" in block
+            assert "DIGEST: ${{ steps.build.outputs.digest }}" in block
+            assert '"${IMAGE}@${DIGEST}"' in block
+        assert 'exit-code: "1"' in gates[0]
+        assert "severity: CRITICAL" in gates[0]
+        assert "ignore-unfixed: true" in gates[0]
+        assert "trivyignores: .github/trivy-allowlist" in gates[0]
+        image_ref = (
+            "image-ref: ghcr.io/${{ steps.repo.outputs.lower }}/"
+            "${{ matrix.image }}@${{ steps.build.outputs.digest }}"
+        )
+        assert image_ref in gates[0]
+        anchor = re.search(r"with:\s*&([\w-]+)", gates[0])
+        assert anchor is not None
+        assert f"with: *{anchor.group(1)}" in gates[1]
+        action = re.search(r"uses:\s*(\S+)", gates[0]).group(1)
+        assert f"uses: {action}" in gates[1]
+
+    def test_promotion_uses_metadata_tags_and_keeps_the_accepted_digest(self):
+        text = _workflow("docker-publish.yml")
+        promotion = next(block for block in self._steps(text) if "imagetools create" in block)
+        assert "TAGS: ${{ steps.meta.outputs.tags }}" in promotion
+        assert 'tag_args+=(--tag "$tag")' in promotion
+        assert '<<< "$TAGS"' in promotion
+        assert 'docker buildx imagetools create "${tag_args[@]}" "${IMAGE}@${DIGEST}"' in promotion
+        assert not re.search(r"^\s+(?:if|continue-on-error):", promotion, re.M)
+
+    @staticmethod
+    def _steps(text):
+        return re.findall(r"^      - name:.*?(?=^      - |\Z)", text, re.M | re.S)
