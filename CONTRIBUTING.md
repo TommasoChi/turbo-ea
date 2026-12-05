@@ -72,8 +72,8 @@ Use one of these four prefixes followed by a short description of the change.
 | Prefix | Purpose |
 |--------|---------|
 | `doc/` | Documentation only |
-| `feat/` | New or enhanced functionality |
-| `fix/` | Bug fixes |
+| `feat/` | New or enhanced functionality, including performance improvements and planned refactors |
+| `fix/` | Bug fixes and maintenance, including routine dependency and CI updates |
 | `sync/` | Synchronization with upstream |
 
 Examples include `doc/update-bpm-screenshots`, `feat/add-csv-import-validation`, `fix/stakeholder-permission-check` and `sync/upstream-main`.

@@ -34,12 +34,12 @@
 ## Checklist
 
 - [ ] My changes follow the conventions in `CLAUDE.md`
-- [ ] I verified that writes enforce permissions for the action and target resource and that reads expose only the sensitive data the caller may access, following the [authorization rules](../CONTRIBUTING.md#while-you-code).
+- [ ] I verified that writes enforce permissions for the action and target resource and that reads expose only the sensitive data the caller may access, following the [authorization rules](https://github.com/TommasoChi/turbo-ea/blob/main/CONTRIBUTING.md#while-you-code).
 - [ ] I created an Alembic migration for any schema changes
 - [ ] I did not introduce hardcoded card types or fields (metamodel is data-driven)
 - [ ] I used `async def` for all new route handlers and DB operations
 - [ ] I did not expose sensitive fields (password hashes, encrypted secrets) in API responses
-- [ ] If this PR changes the running product, I bumped `/VERSION` and added a `CHANGELOG.md` entry following the [release rules](../CONTRIBUTING.md#releases).
+- [ ] If this PR changes the running product, I bumped `/VERSION` and added a `CHANGELOG.md` entry following the [release rules](https://github.com/TommasoChi/turbo-ea/blob/main/CONTRIBUTING.md#releases).
 - [ ] I added translations for new UI strings in all 10 locales (if applicable)
 - [ ] I updated user documentation in `docs/` (if UI or feature change)
 - [ ] Screenshots attached for UI changes (if applicable)

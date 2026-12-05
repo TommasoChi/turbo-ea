@@ -21,9 +21,11 @@ For an upstream sync, use the diff between Git’s automatic merge result and th
 including subsequent fixes. When upstream changes conflict with a fork feature, give priority to
 preserving the fork feature’s behaviour while incorporating compatible upstream changes.
 
-For other branches, collect the diff as follows.
-From the repository root, run `git diff --merge-base origin/main --` for the tracked patch from
-the common ancestor through the current working tree. Run `git ls-files --others --exclude-standard --`
+For other branches, run `git diff --merge-base origin/main --` from the repository root for the
+tracked patch from the common ancestor through the current working tree.
+
+For either scope, include staged and unstaged changes to the resolution or branch. Run
+`git ls-files --others --exclude-standard --`
 and read each listed file as a new addition. Use `git status --short` to spot paths with both staged
 and unstaged changes, then inspect `git diff --cached -- <path>` and `git diff -- <path>` for those paths.
 

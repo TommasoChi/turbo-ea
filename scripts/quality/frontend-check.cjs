@@ -43,8 +43,7 @@ function runBiome(frontend, files, mode = 'check') {
       // Biome reports unreadable inputs itself.
     }
   }
-  if (mode !== 'check' || waiverFiles.size) args.push('--colors=off');
-  if (waiverFiles.size) args.push('--max-diagnostics=none');
+  if (mode !== 'check' || waiverFiles.size) args.push('--colors=off', '--max-diagnostics=none');
   const result = spawnSync(process.execPath, [biome, ...args, '--', ...files], {
     cwd: frontend, encoding: 'utf8', windowsHide: true,
   });
@@ -107,11 +106,8 @@ function honorEslintWaivers(frontend, waiverFiles, result) {
   });
   if (remaining.length === errors.length) return result;
   const diagnostics = [...remaining, ...lines.filter(line => line.startsWith('! '))];
-  const visible = diagnostics.slice(0, 20);
-  if (diagnostics.length > visible.length) {
-    visible.push(`${diagnostics.length - visible.length} additional diagnostics omitted.`);
-  }
-  return { status: remaining.length ? 1 : 0, stdout: visible.length ? `${visible.join('\n')}\n` : '', stderr: '' };
+  const stdout = diagnostics.length ? `${diagnostics.join('\n')}\n` : '';
+  return { status: remaining.length ? 1 : 0, stdout, stderr: '' };
 }
 
 function biomeFeedback({ status, stdout, stderr }) {

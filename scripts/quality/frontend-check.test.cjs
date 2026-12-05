@@ -132,6 +132,23 @@ test('post-edit Biome reports a warning alone on new and tracked files without f
   }
 });
 
+test('post-edit Biome reports all diagnostics with and without a waived error', t => {
+  const { file, run, git } = hookFixture(t);
+  const source = Array.from({ length: 22 }, (_, i) =>
+    `export const value${i}: any = <div dangerouslySetInnerHTML={{ __html: "example" }} />;`
+  ).join('\n') + '\n';
+  fs.writeFileSync(file, source);
+  git('add', '--', 'frontend/src/with space.tsx');
+  for (const prefix of ['', '// eslint-disable-next-line @typescript-eslint/no-explicit-any\n']) {
+    fs.writeFileSync(file, prefix + source);
+    const result = run('Edit', { file_path: file });
+    assert.equal(result.status, 0, result.stderr);
+    const { additionalContext } = JSON.parse(result.stdout).hookSpecificOutput;
+    assert.equal(additionalContext.match(/lint\/suspicious\/noExplicitAny:/g)?.length, prefix ? 21 : 22);
+    assert.equal(additionalContext.match(/lint\/security\/noDangerouslySetInnerHtml:/g)?.length, 22);
+  }
+});
+
 test('post-edit Biome lints a one-line edit to a tracked TSX without rewriting the rest', t => {
   const { file, run, git } = hookFixture(t);
   const longLine = `export const details = { first: "${'x'.repeat(150)}", second: 1 };`;
