@@ -146,6 +146,7 @@ jobs:
               - 'package.json'
               - 'package-lock.json'
               - '.claude/hooks/session-start.sh'
+              - '.trail/hook.cjs'
               - 'scripts/test_trail_web_start.sh'
             translation_tool:
               - 'scripts/i18n/**'
