@@ -2,16 +2,16 @@
 
 Abra **Gestão de projetos → Lista de projetos** na navegação principal para acompanhar fichas de iniciativas, orçamentos, riscos, tarefas e prazos. Abre-se o espaço existente da Lista principal de projetos, com relatórios de estado, acompanhamento financeiro e vistas Gantt.
 
-A página inicial tem dois separadores: **Custo de implementação**, o primeiro e aquele em que abre, e **Portfólio**, o painel das iniciativas. Uma ligação para `/ppm` sem separador, ou com um separador desconhecido, abre o Custo de implementação; o painel Portfólio está em `/ppm?tab=portfolio`.
+A página inicial tem dois separadores: **Custo de construção**, o primeiro e aquele em que abre, e **Portfólio**, o painel das iniciativas. Uma ligação para `/ppm` sem separador, ou com um separador desconhecido, abre o Custo de construção; o painel Portfólio está em `/ppm?tab=portfolio`.
 
 !!! note
     O módulo PML pode ser habilitado ou desabilitado por um administrador nas [Configurações](../admin/settings.md). Quando desabilitado, a navegação e funcionalidades do PML ficam ocultas.
 
-## Custo de implementação {: #build-cost }
+## Custo de construção {: #build-cost }
 
 ![Relatório PML de custo de implementação](../assets/img/pt/107_ppm_custo_implementacao.png)
 
-**Custo de implementação** mostra quanto custa o portfólio de iniciativas, repartido por Fornecedor, com o montante ERP registado. É o mesmo relatório da entrada **Custo de implementação** do menu **Relatórios**, que o abre em `/reports/build-cost` (a entrada fica oculta quando o PML está desativado). O relatório **Custos de operação** do mesmo menu abrange apenas Aplicações e Componentes de TI; os dois não coincidem de propósito, porque o Custo de implementação agrupa por iniciativa.
+**Custo de construção** mostra quanto custa o portfólio de iniciativas, repartido por Fornecedor, com o montante ERP registado. É o mesmo relatório da entrada **Custo de construção** do menu **Relatórios**, que o abre em `/reports/build-cost` (a entrada fica oculta quando o PML está desativado). O relatório **Custos de operação** do mesmo menu abrange apenas Aplicações e Componentes de TI; os dois não coincidem de propósito, porque o Custo de construção agrupa por iniciativa.
 
 O relatório lista **apenas as iniciativas cujos custos pode ver**, e só as ativas: uma iniciativa arquivada não é contada. Cada iniciativa conta apenas as **suas próprias** linhas. Uma iniciativa pai não soma as iniciativas abaixo dela, e a página indica-o sob os cartões de totais. Cada total é a soma das iniciativas que o relatório lista. Se não vir os custos de nenhuma iniciativa, o relatório mostra *Não há iniciativas para reportar.* e nada diz sobre o acesso.
 
@@ -457,7 +457,7 @@ Aplicam-se duas camadas. A permissão da aplicação abre uma função; a permis
 
 - **Gerir** relatórios de estado, riscos, tarefas e o Gantt exige `ppm.manage` **e** direitos de edição no cartão (`inventory.edit` ou um papel de parte interessada com **card.edit**).
 - Os custos (linhas de orçamento, itens de custo, faturas) escrevem-se com `ppm.manage` **e** direitos de edição de custos no cartão (`costs.edit` ou um papel de parte interessada com **card.edit_costs**), e os custos têm de ser visíveis.
-- Um utilizador sem acesso aos custos (`costs.view`, ou um papel de parte interessada com **card.view_costs**) não vê **nenhum montante** na iniciativa: as linhas, descrições, anos, fornecedores e datas permanecem, enquanto os montantes, totais, subtotais, agregações e valores personalizados calculados ou numéricos são omitidos. O separador **Orçamento e custos** fica oculto, sem mensagem, e o portefólio não mostra valores. O relatório Custo de implementação lista apenas as iniciativas cujos custos pode ver.
+- Um utilizador sem acesso aos custos (`costs.view`, ou um papel de parte interessada com **card.view_costs**) não vê **nenhum montante** na iniciativa: as linhas, descrições, anos, fornecedores e datas permanecem, enquanto os montantes, totais, subtotais, agregações e valores personalizados calculados ou numéricos são omitidos. O separador **Orçamento e custos** fica oculto, sem mensagem, e o portefólio não mostra valores. O relatório Custo de construção lista apenas as iniciativas cujos custos pode ver.
 - As rotas de faturas respondem «não encontrado» (404) a um utilizador sem acesso aos custos.
 - Moderar (editar ou eliminar) os comentários de outras pessoas exige direitos de edição no cartão.
 - Os botões Gerir da iniciativa seguem estes direitos, e o botão **Gerir** dos custos na página do cartão exige `ppm.manage` e direitos de edição de custos: um utilizador que apenas vê os custos não o vê.

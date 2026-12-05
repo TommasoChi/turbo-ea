@@ -3,7 +3,7 @@
  * name, alias, status); expanded it shows the card's pair bars for the selected year.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import i18n from "@/i18n";
 import type { LicenseMetricItem, LicenseReportRow } from "@/types";
@@ -169,9 +169,22 @@ describe("LicensingCardRow", () => {
     expect(document.querySelector("img")?.getAttribute("src")).toContain("/api/v1/cards/A/logo");
   });
 
-  it("a card with no pair points to the card and the import when expanded", () => {
-    setup({ row: { ...ROW, by_metric: [], status: "no_actual_data" }, expanded: true });
-    expect(screen.getByText("Add licensing from the card, or import rows.")).toBeInTheDocument();
+  it("shows its children below the bars when expanded, and nothing when collapsed", () => {
+    const { rerender } = render(
+      <LicensingCardRow {...baseProps()} expanded>
+        <div data-testid="history" />
+      </LicensingCardRow>,
+    );
+    const body = document.getElementById("licensing-row-A") as HTMLElement;
+    const bars = within(body).getByRole("button", { name: /^Admin: / });
+    const history = within(body).getByTestId("history");
+    expect(bars.compareDocumentPosition(history) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    rerender(
+      <LicensingCardRow {...baseProps()}>
+        <div data-testid="history" />
+      </LicensingCardRow>,
+    );
+    expect(screen.queryByTestId("history")).toBeNull();
   });
 
   it("a right click on the header drills to the card", async () => {

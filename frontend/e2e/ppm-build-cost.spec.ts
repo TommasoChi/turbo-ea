@@ -1,5 +1,5 @@
 /**
- * The Build cost report: the first tab of `/ppm` and the same page at
+ * The Building cost report: the first tab of `/ppm` and the same page at
  * `/reports/build-cost`. KPI tiles (Total ERP among them) plus the earned-value row
  * (CPI, EAC, Variance at completion, each with an (i)), the Provider and per-initiative
  * charts, an initiative list that a chart click filters, the Radar and Table views, a
@@ -116,7 +116,7 @@ async function scopeTo(page: Page, names: string[], search: string) {
   ).toBeVisible();
 }
 
-test("opens on Build cost at /ppm and /ppm?tab=ea-delivery, and Portfolio writes tab=portfolio", async ({
+test("opens on Building cost at /ppm and /ppm?tab=ea-delivery, and Portfolio writes tab=portfolio", async ({
   page,
 }) => {
   const buildCostTab = page.getByRole("tab", { name: t("ppm:tabs.buildCost") });
@@ -137,7 +137,7 @@ test("opens on Build cost at /ppm and /ppm?tab=ea-delivery, and Portfolio writes
   await expect(heading(page)).toBeVisible();
 });
 
-test("lists Build Cost then Running Cost under Reports Cost & Licensing, and Build Cost opens its report", async ({
+test("lists Building Cost then Running Cost under Reports Cost & Licensing, and Building Cost opens its report", async ({
   page,
 }) => {
   await gotoApp(page, "/");

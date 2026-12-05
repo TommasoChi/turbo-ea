@@ -35,11 +35,6 @@ vi.mock("@/components/CardDetailSidePanel", () => ({
   default: ({ cardId, open }: { cardId: string | null; open: boolean }) =>
     open ? <div data-testid="side-panel">{cardId}</div> : null,
 }));
-vi.mock("@/components/CardPicker", () => ({
-  default: ({ onChange }: { onChange: (v: { id: string; name: string; type: string } | null) => void }) => (
-    <button onClick={() => onChange({ id: "plat", name: "Plat", type: "Platform" })}>pick-platform</button>
-  ),
-}));
 vi.mock("@/components/CardScopeFilter", () => ({
   default: ({ onChange }: { onChange: (ids: string[]) => void }) => (
     <button onClick={() => onChange(["B"])}>scope-b</button>
@@ -138,8 +133,6 @@ beforeEach(async () => {
     if (h) return h[1](path) as never;
     if (path.startsWith("/reports/licensing")) {
       const q = new URLSearchParams(path.split("?")[1]);
-      if (q.get("card_id") === "plat")
-        return Promise.resolve(report({ aggregate: { id: "plat", name: "Plat", type: "Platform" }, rows: ROWS.map((r) => ({ ...r, status: null })) })) as never;
       // The server keeps only the cards that have a pair of the selection.
       const m = q.get("metric");
       const rows = m ? ROWS.filter((r) => r.by_metric.some((x) => (x as { metric: string }).metric === m)) : ROWS;
@@ -327,17 +320,14 @@ describe("LicensingReport", () => {
       renderReport("/?saved_report_id=r1");
       await waitFor(() => expect(served()).toHaveAttribute("aria-valuetext", "FY27 - Forecast"));
       await waitFor(() => expect(within(screen.getByRole("columnheader", { name: /Name/ })).getByRole("button")).toHaveClass("Mui-active"));
-      expect(tableNames()).toEqual(["Alpha", "Beta", "Delta", "Gamma"]);
+      expect(tableNames()).toEqual(["Alpha", "Beta", "Gamma"]);
     });
 
-    it.each(["lic:users:dev", "tlic:users"])("keeps visible licensed sort %s and Platform planning totals", async (sortK) => {
+    it.each(["lic:users:dev", "tlic:users"])("keeps visible licensed sort %s and planning totals", async (sortK) => {
       saveYear(2027, { view: "table", sortK, sortD: "desc" });
-      extra.handlers["/reports/licensing"] = (path) => Promise.resolve(path.includes("fiscal_year=2027") ? { ...forecastReport(), ...(path.includes("card_id=plat") && { aggregate: { id: "plat", name: "Plat", type: "Platform" } }) } : report());
+      extra.handlers["/reports/licensing"] = (path) => Promise.resolve(path.includes("fiscal_year=2027") ? forecastReport() : report());
       renderReport("/?saved_report_id=r1");
       await waitFor(() => expect(served()).toHaveAttribute("aria-valuetext", "FY27 - Forecast"));
-      expect(tableNames()[0]).toBe("Beta");
-      await userEvent.click(screen.getByText("pick-platform"));
-      await screen.findByText("Totals of the Applications and IT Components linked to Plat");
       expect(tableNames()[0]).toBe("Beta");
       expect(within(screen.getByTestId("licensing-total-row")).getAllByRole("cell").map((c) => c.textContent)).toEqual(["Total", "20", "4", "5", "24", "5"]);
     });
@@ -352,12 +342,12 @@ describe("LicensingReport", () => {
   it("one row per card, the status tiles count the rows", async () => {
     renderReport();
     await loaded();
-    expect(rowNames()).toEqual(["Alpha", "Beta", "Gamma", "Delta"]);
+    expect(rowNames()).toEqual(["Alpha", "Beta", "Gamma"]);
     expect(tile("Over-licensed")).toHaveTextContent("1");
     expect(tile("Compliant")).toHaveTextContent("1");
     expect(tile("Approaching")).toHaveTextContent("0");
-    // C has a cell with no actual, D has no pair at all.
-    expect(tile("No actual data")).toHaveTextContent("2");
+    // C has a cell with no actual.
+    expect(tile("No actual data")).toHaveTextContent("1");
   });
 
   describe("tiles", () => {
@@ -365,14 +355,14 @@ describe("LicensingReport", () => {
       renderReport();
       await loaded();
       await userEvent.click(tile("No actual data"));
-      expect(rowNames()).toEqual(["Gamma", "Delta"]);
+      expect(rowNames()).toEqual(["Gamma"]);
       expect(tile("No actual data")).toHaveAttribute("aria-pressed", "true");
       expect(tile("Over-licensed")).toHaveStyle({ opacity: "0.4" });
       expect(tile("No actual data")).toHaveStyle({ opacity: "1" });
       // The counts are of the whole list, not of what is left.
       expect(tile("Over-licensed")).toHaveTextContent("1");
       await userEvent.click(tile("No actual data"));
-      expect(rowNames()).toEqual(["Alpha", "Beta", "Gamma", "Delta"]);
+      expect(rowNames()).toEqual(["Alpha", "Beta", "Gamma"]);
       expect(tile("Over-licensed")).toHaveStyle({ opacity: "1" });
     });
 
@@ -383,19 +373,7 @@ describe("LicensingReport", () => {
       await userEvent.keyboard("{Enter}");
       expect(rowNames()).toEqual(["Alpha"]);
       await userEvent.keyboard(" ");
-      expect(rowNames()).toHaveLength(4);
-    });
-
-    it("a Platform selection shows no tiles and sends card_id", async () => {
-      renderReport();
-      await loaded();
-      await userEvent.click(tile("Over-licensed"));
-      await userEvent.click(screen.getByText("pick-platform"));
-      await waitFor(() => expect(reportPaths().some((p) => p.includes("card_id=plat"))).toBe(true));
-      expect(await screen.findByText("Totals of the Applications and IT Components linked to Plat")).toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: /^Over-licensed: / })).toBeNull();
-      // The status filter does not hide the Platform's rows, which carry no status.
-      expect(screen.getAllByRole("button", { name: /^(Alpha|Beta|Gamma|Delta)/ })).toHaveLength(4);
+      expect(rowNames()).toHaveLength(3);
     });
   });
 
@@ -409,15 +387,20 @@ describe("LicensingReport", () => {
       expect(rowHeader("Alpha")).toHaveAttribute("aria-expanded", "false");
     });
 
-    it("a pair click fetches the card's history and shows it below the list", async () => {
+    it("a pair click fetches the card's history and shows it inside that card's box", async () => {
       renderReport();
       await userEvent.click(await loaded());
       expect(vi.mocked(api.get).mock.calls.some(([p]) => p === "/cards/A/licenses")).toBe(false);
       await userEvent.click(screen.getByRole("button", { name: /^Admin: / }));
       await waitFor(() => expect(echartState.byName("Licensed and actual counts per fiscal year: Users: Admin")).toBeTruthy());
       expect(echartState.byName("Licensed and actual counts per fiscal year: Users: Admin").option.xAxis.data).toHaveLength(6);
+      const box = document.getElementById("licensing-row-A") as HTMLElement;
+      expect(within(box).getByTestId("license-pair-history")).toBeInTheDocument();
+      // Another open card does not show it.
+      await userEvent.click(rowHeader("Beta"));
+      expect(within(document.getElementById("licensing-row-B") as HTMLElement).queryByTestId("license-pair-history")).toBeNull();
       // A second click closes it.
-      await userEvent.click(screen.getByRole("button", { name: /^Admin: / }));
+      await userEvent.click(within(box).getByRole("button", { name: /^Admin: / }));
       expect(screen.queryByTestId("license-pair-history")).toBeNull();
     });
 
@@ -619,7 +602,7 @@ describe("LicensingReport", () => {
         "Status",
       ]);
       // Sorted by name.
-      expect(tableNames()).toEqual(["Alpha", "Beta", "Delta", "Gamma"]);
+      expect(tableNames()).toEqual(["Alpha", "Beta", "Gamma"]);
     });
 
     it("left click opens the side panel, right click drills", async () => {
@@ -686,15 +669,14 @@ describe("LicensingReport", () => {
       extra.handlers["/saved-reports/r1"] = () => Promise.resolve({ id: "r1", name: "Mine", config });
     };
 
-    it("restores the card types, metric, license type, picked card and view", async () => {
-      extra.handlers["/cards/plat"] = () => Promise.resolve({ id: "plat", name: "Plat", type: "Platform" });
+    it("restores the card types, metric, license type and view", async () => {
       savedConfig({
-        cardTypeKey: "Application+ITComponent", view: "table", pickedCardId: "plat",
+        cardTypeKey: "Application+ITComponent", view: "table",
         metric: "users", licenseType: "users:admin", fiscalYearParam: 2025,
       });
       renderReport("/?saved_report_id=r1");
-      await waitFor(() => expect(reportPaths().some((p) => p.includes("card_id=plat"))).toBe(true));
-      const p = reportPaths().find((x) => x.includes("card_id=plat")) as string;
+      await waitFor(() => expect(reportPaths().some((p) => p.includes("fiscal_year=2025"))).toBe(true));
+      const p = reportPaths().find((x) => x.includes("fiscal_year=2025")) as string;
       expect(p).toContain("card_types=Application%2CITComponent");
       expect(p).toContain("metric=users");
       expect(p).toContain("license_type=users%3Aadmin");
@@ -709,10 +691,9 @@ describe("LicensingReport", () => {
       expect(screen.getByRole("button", { name: "Utilisation" })).toHaveAttribute("aria-pressed", "true");
     });
 
-    it("auto-persists the keys of the saved config, the pick included", async () => {
+    it("auto-persists the keys of the saved config", async () => {
       renderReport();
       await loaded();
-      await userEvent.click(screen.getByText("pick-platform"));
       await waitFor(() => {
         const cfg = JSON.parse(localStorage.getItem("turboea-report:licensing") ?? "{}");
         expect(cfg).toEqual({
@@ -723,7 +704,6 @@ describe("LicensingReport", () => {
           view: "chart",
           scopeIds: [],
           fiscalYearParam: null,
-          pickedCardId: "plat",
           extraColumns: [],
           sortK: "name",
           sortD: "asc",
@@ -731,26 +711,13 @@ describe("LicensingReport", () => {
       });
     });
 
-    it("a pick made while the saved pick is still loading wins", async () => {
-      let resolveSaved: (v: unknown) => void = () => {};
-      extra.handlers["/cards/other"] = () => new Promise((r) => (resolveSaved = r));
-      savedConfig({ pickedCardId: "other" });
+    it("offers no card picker, and a card id saved by an older version is ignored", async () => {
+      savedConfig({ pickedCardId: "plat" });
       renderReport("/?saved_report_id=r1");
-      await userEvent.click(await screen.findByText("pick-platform"));
-      await act(async () => {
-        resolveSaved({ id: "other", name: "Other", type: "Application" });
-      });
-      await waitFor(() => expect(reportPaths().some((p) => p.includes("card_id=plat"))).toBe(true));
-      expect(reportPaths().some((p) => p.includes("card_id=other"))).toBe(false);
-    });
-
-    it("a picked card that no longer exists is dropped without breaking the report", async () => {
-      extra.handlers["/cards/gone"] = () => Promise.reject(new Error("404"));
-      savedConfig({ pickedCardId: "gone" });
-      renderReport("/?saved_report_id=r1");
-      await waitFor(() => expect(vi.mocked(api.get).mock.calls.some(([p]) => p === "/cards/gone")).toBe(true));
       await loaded();
-      expect(reportPaths().some((p) => p.includes("card_id"))).toBe(false);
+      expect(screen.queryByRole("combobox", { name: "Card" })).toBeNull();
+      expect(reportPaths().every((p) => !p.includes("card_id"))).toBe(true);
+      expect(vi.mocked(api.get).mock.calls.some(([p]) => p === "/cards/plat")).toBe(false);
     });
 
     it("a license type the year no longer has is cleared", async () => {
@@ -826,11 +793,11 @@ describe("LicensingReport", () => {
       await loaded();
       await groupByTier();
       await waitFor(() => expect(reportPaths().at(-1)).toBe("/reports/licensing?card_types=Application&group_by=field%3Atier"));
-      const [gold, silver, none] = [heading("Gold"), heading("Silver"), heading("Unspecified")];
-      const [alpha, beta, gamma, delta] = ["Alpha", "Beta", "Gamma", "Delta"].map((n) => rowHeader(n));
+      const [gold, silver] = [heading("Gold"), heading("Silver")];
+      const [alpha, beta, gamma] = ["Alpha", "Beta", "Gamma"].map((n) => rowHeader(n));
       expect(follows(gold, alpha) && follows(alpha, silver) && follows(gamma, silver)).toBe(true);
       expect(follows(gold, gamma)).toBe(true);
-      expect(follows(silver, beta) && follows(beta, none) && follows(none, delta)).toBe(true);
+      expect(follows(silver, beta)).toBe(true);
     });
 
     it("a right click on a group subtitle drills into the group", async () => {
@@ -847,7 +814,7 @@ describe("LicensingReport", () => {
       await userEvent.pointer({ keys: "[MouseRight]", target: rowHeader("Beta") });
       await waitFor(() => expect(rowNames()).toEqual(["Beta"]));
       await userEvent.click(screen.getByRole("button", { name: /Back/ }));
-      await waitFor(() => expect(rowNames()).toHaveLength(4));
+      await waitFor(() => expect(rowNames()).toHaveLength(3));
     });
 
     it("the scope filter narrows the list", async () => {
@@ -883,7 +850,7 @@ describe("LicensingReport", () => {
       await loaded();
       const before = getTypeSpy.mock.calls.length;
       await userEvent.click(rowHeader("Beta"));
-      // One render of Beta's row, none of Alpha's, Gamma's or Delta's.
+      // One render of Beta's row, none of Alpha's or Gamma's.
       expect(getTypeSpy.mock.calls.length - before).toBe(1);
     });
   });

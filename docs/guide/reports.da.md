@@ -4,7 +4,7 @@ Turbo EA indeholder et kraftfuldt **visuelt rapporteringsmodul**, der gør det m
 
 ![Menu over tilgængelige rapporter](../assets/img/da/09_reports_menu.png)
 
-Åbn **Rapporter → Omkostninger og licenser** for **Udviklingsomkostninger**, **Driftsomkostninger**, **Licensering** og **Udløb**. Andre rapporter forbliver direkte under **Rapporter**; punkterne følger dine tilladelser og de aktiverede moduler.
+Åbn **Rapporter → Omkostninger og licenser** for **Realiseringsomkostninger**, **Driftsomkostninger**, **Licensering** og **Udløb**. Andre rapporter forbliver direkte under **Rapporter**; punkterne følger dine tilladelser og de aktiverede moduler.
 
 ## Porteføljerapport
 
@@ -343,10 +343,10 @@ Værktøjslinjen vælger **korttype** (Applikation, IT-komponent eller begge, so
 
 | Visning | Hvad den viser |
 |---|---|
-| **Udnyttelse** | En liste med én række pr. kort: dets logo, navn og alias til venstre og dets status til højre. Ikonet **Åbn** i enden af rækken åbner kortets sidepanel. Udvid en række for at se, hvad kortets licenssektion viser for året: én søjle pr. par, med Licenseret og Faktisk lagt over hinanden, grupperet efter måling. **Klik på et par** for at åbne dets historik under listen; uden valgt kort og par er der intet diagram på siden. |
-| **Tabel** | Én række pr. kort med en kolonnegruppe pr. par (licenseret, faktisk og %), en statuskolonne og totaler **pr. måling**, aldrig på tværs af målinger. Menuen **Kolonner** tilføjer kortfelter. Download til Excel eller udskriv som Løbende omkostninger. |
+| **Udnyttelse** | En liste med én række pr. kort: dets logo, navn og alias til venstre og dets status til højre. Ikonet **Åbn** i enden af rækken åbner kortets sidepanel. Udvid en række for at se, hvad kortets licenssektion viser for året: én søjle pr. par, med Licenseret og Faktisk lagt over hinanden, grupperet efter måling. **Klik på et par** for at åbne dets historik i kortets felt, under dets søjler; uden valgt kort og par er der intet diagram på siden. |
+| **Tabel** | Én række pr. kort, navngivet med logo og korttype som i Løbende omkostninger, med en kolonnegruppe pr. par (licenseret, faktisk og %), en statuskolonne og totaler **pr. måling**, aldrig på tværs af målinger. Menuen **Kolonner** tilføjer kortfelter. Download til Excel eller udskriv som Løbende omkostninger. |
 
-**Hvilke kort der bliver til rækker.** Med **Alle målinger** er hvert kort af den valgte korttype inden for omfanget en række, også et kort uden par i året, som viser **Ingen faktiske data**. Med en måling eller licenstype valgt vises kun de kort, der har et par af det valg i året. For et andet år end det aktuelle vises kun kort med licenser gemt for det år. Hvis du vælger en **Platform** i vælgeren **Kort**, summeres de applikationer og IT-komponenter, der er knyttet til den, hver talt én gang; dens rækker har ingen status.
+**Hvilke kort der bliver til rækker.** Kun kort med mindst ét par i året listes: med **Alle målinger** hvert sådant kort af den valgte korttype inden for omfanget; med en måling eller licenstype valgt kun de kort, der har et par af det valg. Et kort uden par i året listes ikke. For et andet år end det aktuelle vises kun kort med licenser gemt for det år.
 
 **Status.** Hvert par vurderes for sig uden udligning mellem typer: det er **overlicenseret**, når faktisk overstiger licenseret, og **tæt på grænsen** fra 80 % af licenseret. Et kort får sin dårligste status; med en måling eller licenstype valgt den dårligste af det valg. Et kort uden par i året eller uden faktisk antal har **Ingen faktiske data**. Forecast-året har ingen status.
 

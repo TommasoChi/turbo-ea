@@ -342,7 +342,7 @@ describe("AppLayout — the bar follows the module flags and ROUTE_PERMISSIONS",
     expect(menuHrefs()).toEqual([...CORE_REPORTS, "/reports/saved"]);
   });
 
-  it("PPM off: the Reports menu has no Build cost", async () => {
+  it("PPM off: the Reports menu has no Building cost", async () => {
     hookState.ppm = { ppmEnabled: false, ppmLoaded: true };
     const user = userEvent.setup();
     render(<Layout />);

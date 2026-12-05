@@ -9,10 +9,9 @@ import TableCell from "@mui/material/TableCell";
 import TableHead from "@mui/material/TableHead";
 import TableRow from "@mui/material/TableRow";
 import TableSortLabel from "@mui/material/TableSortLabel";
-import Typography from "@mui/material/Typography";
-import MaterialSymbol from "@/components/MaterialSymbol";
 import { formatPct, pairKey, STATUS_LABEL_KEY, STATUS_ORDER, statusColor } from "@/lib/licenses";
 import type { LicenseReportRow, LicenseStatus, LicenseTypeResult } from "@/types";
+import CardNameCell, { type CardNameType } from "./CardNameCell";
 
 export interface LicensingTableRow {
   id: string;
@@ -35,9 +34,7 @@ export interface LicensingTableProps {
   extraColumns: string[];
   extraLabel: (fieldKey: string) => string;
   extraValue: (row: LicensingTableRow, fieldKey: string) => string;
-  typeOf: (typeKey: string) => { icon: string; label: string } | null;
-  /** False for a Platform aggregate, which has no status. */
-  showStatus: boolean;
+  typeOf: (typeKey: string) => CardNameType | null;
   sortK: string;
   sortD: "asc" | "desc";
   onSort: (key: string) => void;
@@ -67,7 +64,6 @@ export default function LicensingTable({
   extraLabel,
   extraValue,
   typeOf,
-  showStatus: requestedStatus,
   sortK,
   sortD,
   onSort,
@@ -75,7 +71,7 @@ export default function LicensingTable({
   onDrill,
 }: LicensingTableProps) {
   const { t } = useTranslation(["reports", "common"]);
-  const showStatus = requestedStatus && !forecast;
+  const showStatus = !forecast;
 
   const cellOf = (r: LicensingTableRow, p: Pair): LicenseTypeResult | undefined =>
     r.raw.by_metric
@@ -128,21 +124,6 @@ export default function LicensingTable({
     </TableCell>
   );
 
-  const typeBadge = (r: LicensingTableRow) => {
-    const tp = typeOf(r.type);
-    return tp ? (
-      <Typography
-        component="span"
-        variant="caption"
-        color="text.secondary"
-        sx={{ ml: 1, display: "inline-flex", alignItems: "center", gap: 0.5, verticalAlign: "middle" }}
-      >
-        <MaterialSymbol icon={tp.icon} size={14} />
-        {tp.label}
-      </Typography>
-    ) : null;
-  };
-
   // The counts of each pair, then the totals of each metric: the same cells in a card row and a total row.
   const countCells = (
     lic: (p: Pair) => Count,
@@ -183,8 +164,13 @@ export default function LicensingTable({
       }}
     >
       <TableCell sx={{ fontWeight: 500, ...(indent && { pl: 4 }) }}>
-        <span data-testid="licensing-row-name">{r.name}</span>
-        {typeBadge(r)}
+        <CardNameCell
+          id={r.id}
+          name={r.name}
+          logoUpdatedAt={r.raw.logo_updated_at}
+          type={typeOf(r.type)}
+          testId="licensing-row-name"
+        />
       </TableCell>
       {countCells(
         (p) => licensedOf(r, p),

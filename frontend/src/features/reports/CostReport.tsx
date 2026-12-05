@@ -19,6 +19,7 @@ import TableSortLabel from "@mui/material/TableSortLabel";
 import type { ECharts, EChartsCoreOption } from "echarts/core";
 import EChart, { EXPORT_DPR, type EChartClickParams } from "@/components/charts/EChart";
 import { useEChartsTheme, type EChartsThemeValue } from "@/components/charts/echartsTheme";
+import CardNameCell from "./CardNameCell";
 import ReportShell from "./ReportShell";
 import {
   buildCostTreemapOption,
@@ -69,7 +70,6 @@ import {
   useRelationLabel,
 } from "@/hooks/useResolveLabel";
 import CardDetailSidePanel from "@/components/CardDetailSidePanel";
-import CardLogoAvatar from "@/components/CardLogoAvatar";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { api } from "@/api/client";
 import { useAbortableEffect } from "@/hooks/useLatestRequest";
@@ -1415,14 +1415,13 @@ export default function CostReport() {
       }}
     >
       <TableCell sx={{ fontWeight: 500, ...(indent && { pl: 4 }) }}>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-        {tp && <CardLogoAvatar cardId={d.id} logoUpdatedAt={d.logo_updated_at} typeIcon={tp.icon} typeColor={tp.color} size={28} radius={1} />}
-        <span data-testid="cost-row-name">{d.name}</span>
-        {tp && <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1, display: "inline-flex", alignItems: "center", gap: 0.5, verticalAlign: "middle" }}>
-          <MaterialSymbol icon={tp.icon} size={14} />
-          {typeLabel(tp)}
-        </Typography>}
-        </Box>
+        <CardNameCell
+          id={d.id}
+          name={d.name}
+          logoUpdatedAt={d.logo_updated_at}
+          type={tp ? { icon: tp.icon, label: typeLabel(tp), color: tp.color } : null}
+          testId="cost-row-name"
+        />
       </TableCell>
       {tableCols.map((c) => {
         const v = cellValue(d, c.key);

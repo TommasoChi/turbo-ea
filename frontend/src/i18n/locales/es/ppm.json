@@ -49,7 +49,7 @@
   "financialForm.unavailable": "No disponible",
   "tabs": {
     "portfolio": "Portafolio",
-    "buildCost": "Coste de ejecución"
+    "buildCost": "Coste de construcción"
   },
   "title": "Lista maestra de proyectos",
   "totalInitiatives": "Total de iniciativas",
@@ -380,7 +380,7 @@
   "seriesInvoiced": "Facturado",
   "budgetLine": "Presupuesto",
   "buildCost": {
-    "title": "Coste de ejecución",
+    "title": "Coste de construcción",
     "toolbar": {
       "scopeAll": "Todas las tarjetas",
       "scopeCount_one": "{{count}} tarjeta",
@@ -389,7 +389,7 @@
       "scopeHelper": "Elija las iniciativas que se incluirán. Sus iniciativas hijas también se incluyen.",
       "scopeTooltip": "Limitar el informe a algunas iniciativas"
     },
-    "loadError": "No se pudo cargar el informe de Coste de ejecución.",
+    "loadError": "No se pudo cargar el informe de Coste de construcción.",
     "scopeLoadError": "No se pudo cargar la lista de iniciativas.",
     "empty": "No hay iniciativas que incluir en el informe.",
     "notes": {

@@ -49,7 +49,7 @@
   "financialForm.unavailable": "Unavailable",
   "tabs": {
     "portfolio": "Portfolio",
-    "buildCost": "Build cost"
+    "buildCost": "Building cost"
   },
   "title": "Project Master List",
   "totalInitiatives": "Total Initiatives",
@@ -380,7 +380,7 @@
   "seriesInvoiced": "Invoiced",
   "budgetLine": "Budget",
   "buildCost": {
-    "title": "Build cost",
+    "title": "Building cost",
     "toolbar": {
       "scopeAll": "All cards",
       "scopeCount_one": "{{count}} card",
@@ -389,7 +389,7 @@
       "scopeHelper": "Pick the initiatives to include. Their child initiatives are included too.",
       "scopeTooltip": "Narrow the report to some initiatives"
     },
-    "loadError": "The Build cost report could not be loaded.",
+    "loadError": "The Building cost report could not be loaded.",
     "scopeLoadError": "The list of initiatives could not be loaded.",
     "empty": "No initiatives to report on.",
     "notes": {

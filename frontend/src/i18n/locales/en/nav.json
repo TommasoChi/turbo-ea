@@ -10,7 +10,7 @@
   "reports.lifecycle": "Lifecycle",
   "reports.dependencies": "Dependencies",
   "reports.cost": "Running Cost",
-  "reports.buildCost": "Build Cost",
+  "reports.buildCost": "Building Cost",
   "reports.licensing": "Licensing",
   "reports.matrix": "Matrix",
   "reports.dataQuality": "Data Quality",
