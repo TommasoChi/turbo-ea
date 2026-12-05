@@ -73,6 +73,20 @@ they need, and load only that.
 - Measured read-only on the owner's test instance: card SAP ERP (Application, 38 relations, 6
   calculations) spends under 2 ms evaluating formulas and 30-100 ms building the context. The
   time is in the database reads, not in the formulas.
+- Measured on 2026-12-06. Read-only on the owner's test instance (largest card: 38 relations):
+  a card with no relation 4 reads and 6 ms; SAP ERP and TeamSystem HR (38 relations) 42 reads
+  and 30 ms. On a throwaway test database, one card and 6 simple calculations:
+
+  | Relations | Reads today | Time today | One read of all the related cards |
+  |---|---|---|---|
+  | 0 | 4 | 6 ms | 1 ms |
+  | 38 | 42 | 40-47 ms | 1.5 ms |
+  | 500 | 504 | 440-510 ms | 5 ms |
+  | 2000 | 2004 | 2.0-2.3 s | 66 ms |
+
+  Today's cost grows by about 1 ms per relation (one read per related card). Expected after
+  this design: the time of the card with no relation plus the single read, about 70 ms at 2000
+  relations. To be measured again once built, on the same cases.
 - "Re-reads the card's fields" before each formula (`card_data`) is **not** a database read: it
   copies the fields of the card already in memory, so a formula sees what an earlier one wrote.
 - A formula can read `parent` but not `parent.parent`: the parent entry carries `id`, `name`,
@@ -223,10 +237,13 @@ literal key. Anything else (the bare name, a computed key, a dict method such as
 - **Calculations already stored and active** with such a formula are switched off (owner's
   choice "C": disabled, and an attempt to switch one back on fails with the same message).
   Each one switched off leaves an entry in the Security & admin log and the message on the
-  calculation. A workspace import does the same: an imported active calculation with such a
-  formula is stored switched off.
+  calculation. This needs the application (`audit_log.record`), so it is a pass at startup,
+  not a migration; it reuses the existing `admin.calculation.deactivated` action with no user
+  and the message in `context`, and stores the same message in `last_error`.
+- **A workspace import** stores an imported active calculation with such a formula switched
+  off, writes no admin-log entry and reports it among the errors of its section.
 - **Safety net in the engine.** If an active formula with such a use still reaches a run (a
-  writer that goes around the API, such as a workspace import), step 5 marks every relation type
+  row changed directly in the database), step 5 marks every relation type
   as needed for that run. A false positive costs reads; a false negative would be a wrong value.
 
 A key that is not a relation type touching the card type needs nothing and reads as today
@@ -309,8 +326,9 @@ function (card, kinds of change → yes or no) so that every trigger point asks 
 |---|---|
 | A field of the card | Only if a calculation of the card reads the card's fields (`data`) |
 | A relation is created, changed or deleted | For each end card: only if a calculation of that card reads that relation type (`relations.<key>`, `relation_count.<key>`) |
-| The card's parent | Only if a calculation of the card reads `parent`, `hierarchy_level` or `data` |
-| The level of a descendant moved | Only if a calculation of the descendant reads `parent`, `hierarchy_level` or `data` |
+| The target field of a calculation is written by hand | Always (owner, 2026-12-06) |
+| The card's parent | Only if a calculation of the card reads `parent`, `hierarchy_level`, `children` or `data` |
+| The level of a descendant moved | Only if a calculation of the descendant reads `parent`, `hierarchy_level`, `children` or `data` |
 
 - A parent change and a level move also count as a field change, because they write fields of
   the card: `hierarchyLevel`, `capabilityLevel` and, when approval breaks, `approval_status`
@@ -324,18 +342,30 @@ function (card, kinds of change → yes or no) so that every trigger point asks 
   kind answers yes.
 - On yes the engine runs as in the flow above: every calculation it would run today, not only
   the ones that read what changed.
+- A parent change and a level move also count for `children`: the level sync rewrites the
+  children's level fields before the moved card is calculated.
+- **A hand-written value in a calculated field is recalculated at once, as today** (owner,
+  2026-12-06). A calculated field can be written from outside the editor (`PATCH`, the Excel
+  import, the extension bridge). When a card save changes the value of an attribute that is the
+  target field of an active calculation of the card's type, the engine is called whatever that
+  calculation reads. This is the one place where the check looks at a field: only "is a target
+  field among the attributes whose value changed", never which field a formula reads.
+- A fill rule (`only_when_empty`) always counts as reading the card's fields: it reads its own
+  target to know whether it is empty, and only a card save applies fill rules.
 - On no, nothing of the engine runs. Everything else the caller does stays: the data-quality
-  re-score, the events, the commit.
+  re-score, the events, the commit. `recalculate_and_rescore` does three things (derived cost
+  totals, calculations, re-score): on no it still does the first and the third.
 - **Activating or editing a calculation runs nothing, as today.** With this rule the next card
   save no longer computes a calculation that does not read `data`, so after activating or editing
-  one the admin presses **Recalculate**, which runs every card of the type without asking. The
-  manual says so.
+  one the admin presses **Recalculate** (the admin Run of the trigger table,
+  `POST /calculations/recalculate/{type_key}`), which runs every card of the type the admin can
+  read, without asking. The manual says so.
 
 Trigger points, one by one (names as on this branch):
 
 | Trigger point | Asks first? | Kinds it passes |
 |---|---|---|
-| `card_write_service.update_card` | yes | field; parent when `parent_id` changed |
+| `card_write_service.update_card` | yes | field; parent when `parent_id` changed; target field when the value of a calculation's target changed |
 | `_recalc_changed_descendants` (from `update_card`, `create_card`, the bulk routes in `api/v1/cards.py`, `card_lifecycle`) | yes, per descendant | level move |
 | Relation create, update and delete: `card_write_service` (incl. `delete_relation`), `api/v1/relations.py` single routes | yes, per end card | that relation type |
 | `POST /relations/bulk` (`api/v1/relations.py`) | yes, per impacted card | the relation types written on that card (today it keeps only the card ids: it must keep the types too) |
@@ -343,7 +373,8 @@ Trigger points, one by one (names as on this branch):
 | Data Modeller relation writes (`bo_relationship.py`) | yes, per end card | that relation type |
 | `card_write_service.create_card` | no, always | A new card has nothing to load, and today's run writes its zero counts |
 | Bulk create and bulk edit of cards (`api/v1/cards.py`) | no, always | |
-| Cost lines (`card_costs.py`), PPM writes (`api/v1/ppm.py`), TurboLens, workspace import | no, always | |
+| PPM card-reference fields (`ppm_field_relations.py`, through `card_write_service.upsert_relation`) | yes, per end card | that relation type |
+| Cost lines (`card_costs.py`), the other PPM writes (`api/v1/ppm.py`, `recalculate_and_rescore`), TurboLens, workspace import | no, always | |
 | Admin Recalculate, nightly relation sweep, nightly calculation run, fill pass | no, always | |
 
 ### What does not change
@@ -385,6 +416,9 @@ To be detailed in the plan. At least:
 - for each row of the *Fewer triggers* table: the engine is called when a calculation reads what
   changed and is not called when none does; the data-quality re-score happens in both cases;
 - a parent change and a level move call the engine for a calculation that reads `data`;
+- a save that writes a value into the target field of a calculation that reads only a relation
+  type calls the engine and the calculated value replaces it; a fill rule that reads only a
+  relation type still fills on a card save;
 - activate, `PATCH` of an active calculation and `/validate` refuse `relations` without a type
   and each forbidden call form; a stored active one is switched off, cannot be switched back on,
   and leaves its admin-log entry; an imported one is stored switched off; a calculation run
@@ -395,8 +429,10 @@ To be detailed in the plan. At least:
 ## What is left to the builder
 
 Nothing may be built yet: the owner has not approved this spec. How the calculations already
-stored are switched off (a migration, or a pass at startup) is for the plan, and so is how the
-trigger points and the engine share one read of the calculations instead of two. The plan also
+stored are switched off is a pass at startup (see *Step 5*); its details are for the plan, and
+so is how the trigger points and the engine share one read of the calculations instead of two,
+and whether `recalculate_and_rescore` takes the kinds of change as a parameter or is split. The
+plan also
 covers the admin manual (`docs/admin/calculations.md`: the two refusals, Recalculate after
 activating or editing) and the `CHANGELOG.md` entry.
 
@@ -416,6 +452,8 @@ activating or editing) and the `CHANGELOG.md` entry.
 - *Fewer triggers*: a parent change also counts for `hierarchy_level` and for `data`, because
   moving a card rewrites its level and can break its approval.
 - *Fewer triggers*: creating a card always calls the engine.
+- *Fewer triggers*: a fill rule counts as reading the card's fields; a parent change and a level
+  move also count for `children`.
 - *Fewer triggers*: survey answers, Data Modeller relation writes and `POST /relations/bulk` ask
   first like the other card and relation writes; bulk card writes, cost lines, PPM, TurboLens,
   import, Recalculate and the nightly passes call the engine as today.
@@ -435,6 +473,12 @@ the parent change as a field change, card creation, activation and Recalculate (
 custom fields left as they are (owner), the admin-log entry and the import, the missing tests,
 the manual and changelog, the mermaid, the feature-map rows.
 
+Third builder check by a fresh `spec-plan-reviewer` on commit `6e95067de` (2026-12-06). It
+confirmed that every caller of the engine is in the trigger-point table. Folded in above: fill
+rules, `children` on a move, `recalculate_and_rescore` on a no, PPM card-reference fields, the
+startup pass and the import, the button's name, the feature-map rows. Decided by the owner
+afterwards: a value written by hand into a calculated field is recalculated at once.
+
 ## Feature map coverage
 
 | Feature | Related feature | What changes, or why nothing |
@@ -451,4 +495,16 @@ the manual and changelog, the mermaid, the feature-map rows.
 | Calculations | PPM / Initiatives | Nothing: `needs_ppm` and the PPM aggregates are unchanged; a related Initiative's `ppm` is attached to the related cards that are loaded. |
 | Calculations | Relations | The relation readers in the formula context keep `lifecycle_in_effect_sql` and add a filter on relation type; the daily sweep is untouched. |
 | Calculations | Data quality & flags | Nothing: the caller re-scores as today, also when the engine is not called. |
+| Cards & inventory | Data quality & flags | Nothing: every card write still re-scores, also when the engine is not called. |
+| Relations | Data quality & flags | Nothing: every relation write still re-scores, also when the engine is not called. |
+| Cards & inventory | Relations | Nothing: bulk create and hierarchy writes create relations as today; the trigger check follows the relation write. |
+| Cards & inventory | Audit & history | Nothing: the card events are published as today whether or not the engine is called. |
+| PPM / Initiatives | Relations | PPM card-reference fields write relations through `upsert_relation`, so they ask first, per end card. |
+| PPM / Initiatives | Cards & inventory | Nothing: the other PPM writes call `recalculate_and_rescore` as today. |
+| Data Modeller | Cards & inventory | Nothing: it creates cards through `create_card`, which always calls the engine. |
+| Catalogues & principles | Cards & inventory | Nothing: catalogue imports create cards through `create_card`. |
+| TurboLens & Compliance | Cards & inventory | Nothing: the architect commit creates cards through `create_card` and calls the engine as today. |
+| TurboLens & Compliance | Relations | Nothing: the relations it creates are followed by its own run, as today. |
+| BPM | Relations | Nothing: a BPM-minted relation reruns no calculation today and none after. |
+| Costs | Workspace transfer | Nothing: the cost import's size check is untouched; the workspace import of calculations stores a forbidden one switched off. |
 | Calculations | Audit & history | Fill runs and their mutation batch are untouched. New: each stored calculation switched off for a forbidden formula leaves an entry in the Security & admin log. |
