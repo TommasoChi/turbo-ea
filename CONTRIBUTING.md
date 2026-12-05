@@ -86,7 +86,7 @@ Examples include `doc/update-bpm-screenshots`, `feat/add-csv-import-validation`,
 
 - Check existing [issues](../../issues) and [discussions](../../discussions) to avoid duplicate work.
 - For larger changes, open a discussion or issue first to get feedback on the approach.
-- Read `CLAUDE.md` for codebase conventions — it is the single source of truth for architecture decisions and coding standards.
+- Read the shared project conventions in [AGENTS.md](AGENTS.md) for Codex or [CLAUDE.md](CLAUDE.md) for Claude Code.
 - Area-specific conventions live in path-scoped files under `.claude/rules/` (Claude Code loads each when a matching file is touched); read the one for the area you are changing.
 - Reference tables — environment variables, database schema, metamodel defaults, RBAC registry, security runtime — are in [`dev/ARCHITECTURE.md`](dev/ARCHITECTURE.md).
 
@@ -317,7 +317,7 @@ Here is how to integrate it into your workflow.
 
 ### Option A: Review Before Submitting
 
-Before opening a PR, ask the project's [code-reviewer](.claude/agents/code-reviewer.md) to review the branch. For a development branch, the review includes commits since the common ancestor with `origin/main`, staged and unstaged changes, and new files that Git does not ignore.
+Before opening a PR, ask the project's [code-reviewer](.claude/agents/code-reviewer.md) to review the branch. See [What you review](.claude/agents/code-reviewer.md#what-you-review) for the scope of development branches and upstream syncs.
 
 ### Option B: Review an Open PR
 

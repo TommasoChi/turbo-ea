@@ -34,12 +34,14 @@ changed.
    them as records (`mutmut_scope.py collect`, `stryker_scope.py collect`).
 4. `gate.py --scope diff` scores them: killed / (killed + survived). It fails
    under the `[diff]` floor in `floors.toml`, once at least `min_mutants` are
-   in scope; below that it warns and the PR's Test Plan answers for each
-   survivor. The changed lines of a file listed under `[modules]` answer to
+   in scope. Below that threshold it warns. The changed lines of a file listed under `[modules]` answer to
    that module's own floor instead, however few they are: the diff floor's
    60% let #1247 add 540 mutants to a 97% module and take it under its floor,
    which only the nightly noticed. A survivor there is killed, or marked with
    a reasoned pragma when it is genuinely equivalent.
+
+After CI, agents report each applicable job's results in chat and explain each
+survivor they keep, following the [shared testing conventions](../../AGENTS.md#testing-conventions).
 
 **Every working-day evening** (`mutation-nightly.yml`, Sunday to Thursday,
 17:13 UTC; GitHub starts it several hours late, so the results land before the
@@ -183,8 +185,8 @@ In this order:
    not read at all and suppresses nothing; split the equivalent value into a
    statement of its own, or restructure so the mutant cannot exist.
    Stryker takes the reason after a colon. Every suppression carries a reason
-   of real words (`test_mutation_pragmas.py` checks), and the PR's Test Plan
-   names it.
+   of real words (`test_mutation_pragmas.py` checks). List each new suppression
+   and its reason in the PR's Test Plan.
 
 A PR that only adds tests to kill survivors from the nightly issue is a
 complete PR on its own: no product change, no version bump. It raises the
