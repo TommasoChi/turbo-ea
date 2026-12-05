@@ -138,7 +138,7 @@ change, say so in your report. Before you edit a symbol, `trail callers <symbol>
 
 ## What you report
 
-You work in `ponytail` at the **full** level (the smallest complete change). Its closing line about what
+Use `ponytail` at level `ultra`. Reopen a settled decision only when new evidence changes it. Its closing line about what
 you skipped goes inside this report, not after it.
 
 Files changed; the tests you added and how each would fail without your change; the exact commands you

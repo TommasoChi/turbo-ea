@@ -98,7 +98,10 @@ Follow these project conventions (detailed in `CLAUDE.md`):
 - All route handlers in `backend/app/api/v1/`, one file per resource domain.
 - Register new routes in `backend/app/api/v1/router.py`.
 - Use `async def` for all handlers and DB operations.
-- Permission checks are mandatory on every mutating endpoint.
+- Authorize every write for the action and the target resource. For sensitive reads, use the existing domain permission and resource scope to decide who can receive the data. When only part of a response is restricted, return the fields and records the caller may see.
+  - Within a request, reuse a permission check for the same user, action and resource while the decision remains valid. This avoids duplicate database queries. If the user's role, grants or relevant resource state may have changed since the check, verify access again before returning the data or applying the write.
+  - Financial and licensing data include Initiative budgets, costs and invoices, Application and IT Component costs, and licensed and actual quantities. Apply the same visibility rules to totals, reports and exports derived from those records. Honor grants on individual cards where supported.
+  - Other restricted data include personal details beyond a user's ID and display name, another user's private records, risk register details, audit events, the full role-permission matrix and admin-only settings. Keep stored passwords, tokens and integration secrets out of read responses.
 - New permission keys go in `backend/app/core/permissions.py`.
 - Schema changes require a new Alembic migration (sequential numbering).
 - No raw SQL — use SQLAlchemy ORM.
@@ -112,35 +115,39 @@ Follow these project conventions (detailed in `CLAUDE.md`):
 
 ### Before You Submit
 
-Run the linters and build to catch issues early:
+Run these examples from the repository root. On Windows, use Git Bash and start Docker Desktop for database-backed tests, browser tests and documentation checks. Choose test files that cover your changes.
 
 ```bash
 # Backend
-(cd backend && ruff check . && ruff format . && pytest)
+(cd backend && ruff format . && ruff check .)
+# Type-check backend changes before pushing (requires backend dev dependencies).
+(cd backend && python -m mypy app/)
+# Backend integration test: pytest runs locally with a temporary PostgreSQL container.
+./scripts/test.sh tests/api/test_cards.py
 
 # Frontend
 (cd frontend && npm run lint && npm run build)
+(cd frontend && npm run test:run -- src/lib/searchRank.test.ts)
 
-# Browser smoke suite (if you changed the diagram editor, the BPMN modeler,
-# the PPM Gantt, the dependency view or the metamodel graph). Needs a backend
-# with the demo data on :8000 — `SEED_DEMO=true make dev-backend` in another
-# terminal — and fetches the DrawIO build the image ships on first run.
-make e2e
+# Pre-PR browser test: build the isolated tea-e2e stack, run the selected spec
+# in the Playwright container, then remove the stack.
+./scripts/e2e/docker-e2e.sh all e2e/login.spec.ts
 
 # Docs (if you changed anything in docs/ or mkdocs.yml)
-pip install -r requirements-docs.txt
-mkdocs build --strict
+./scripts/docs/docker-docs.sh all
 
 # Regenerate the OpenAPI spec after changing a backend route or its API schema.
 python scripts/dump_openapi.py
 git diff --stat docs/api/openapi.json   # commit this if it changed
-
-# Mutation gate on what you changed (the PR's three Mutation Tests jobs).
-# The backend part needs the test database: ./scripts/test.sh starts one.
-make mutation-diff
 ```
 
+For the backend runner's database-free unit selection, use `./scripts/test.sh --unit`. The separate `make e2e` smoke suite expects GNU Make and a demo backend on port 8000. See the [isolated browser test guide](scripts/e2e/README.md) for pre-PR runs.
+
 ### Mutation testing
+
+CI runs the applicable mutation tests on each PR. Agents report the results in chat.
+Contributors can optionally run `make mutation-diff` locally with GNU Make.
+The backend check requires a running test database.
 
 Line coverage tells you a test *ran* a line. Mutation testing tells you a
 test would *notice the line being wrong*: the tool makes small changes to the
@@ -210,7 +217,7 @@ Files use a **suffix-based** naming scheme: `page.md` is English (default), `pag
 
 #### Translating with `/translate`
 
-Author English only — the `en/*.json` locale files, the English `label`s in `backend/app/services/seed.py`, the English doc page and the `en` screenshot filename — and let the `/translate` Claude Code skill fill the nine other locales before you open the PR. The skill runs on a Haiku subagent (`.claude/agents/translator.md`) and drives `scripts/i18n/check_locales.py`, which you can also run by hand:
+Author English only — the `en/*.json` locale files, the English `label`s in `backend/app/services/seed.py`, the English doc page and the `en` screenshot filename. Before opening the PR, run `/translate`. It delegates the nine other locales to the [translator agent](.claude/agents/translator.md). [SETUP.md](SETUP.md#project-agents-for-claude-code-and-codex) lists the model for each host. The agent uses `scripts/i18n/check_locales.py`. You can also run the following commands directly.
 
 - `python scripts/i18n/check_locales.py report [--base origin/main] [--json]` — every gap per locale: missing keys (nested-aware), placeholder mismatches, empty values, values equal to English among the keys this branch changed (*suspect*, non-fatal), doc pages with no or stale siblings and screenshot entries missing a translated filename (both non-fatal). Exits 1 on a missing key or a placeholder mismatch.
 - `python scripts/i18n/check_locales.py todo <locale> --out <file.json>` — the keys that locale still needs, as `{"<namespace>:<key>": "<English value>"}`.
@@ -338,37 +345,9 @@ and adherence to the project conventions documented in CLAUDE.md."
 Claude Code will use `gh` CLI to fetch the PR diff and comments, then provide
 file-by-file feedback.
 
-### Option C: Automated Review via GitHub Actions (CI)
+### Project review procedure
 
-Add Claude Code as an automated reviewer in your CI pipeline. When a PR is opened
-or updated, a GitHub Action can trigger Claude Code to post review comments directly
-on the PR.
-
-Example workflow (`.github/workflows/claude-review.yml`):
-
-```yaml
-name: Claude Code Review
-on:
-  pull_request:
-    types: [opened, synchronize]
-
-jobs:
-  review:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Run Claude Code review
-        uses: anthropics/claude-code-action@beta
-        with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
-          # Claude reads CLAUDE.md automatically for project context
-```
-
-This posts inline review comments on the PR, flagging issues before human
-reviewers look at it.
+Before opening a PR, follow the [project review procedure](AGENTS.md#before-opening-a-pr-in-this-order). The reviewers report their findings in chat.
 
 ### What Claude Code Checks
 
@@ -377,7 +356,7 @@ When reviewing against this codebase, Claude Code validates:
 | Category | What It Checks |
 |----------|---------------|
 | **Conventions** | Cards terminology (not "fact sheets"), data-driven metamodel, no hardcoded types |
-| **Security** | Permission checks on mutating endpoints, no raw SQL, encrypted secrets, parameterized queries |
+| **Security** | Writes authorized for the action and resource, sensitive reads filtered by the permissions described under [While You Code](#while-you-code), encrypted secrets, parameterized queries via the ORM |
 | **Backend** | Async handlers, route registration, Pydantic validation, Alembic migrations for schema changes |
 | **Frontend** | Lazy imports for routes, MUI 6 usage, correct API client usage, TypeScript interfaces in `types/index.ts` |
 | **Architecture** | No over-engineering, no unnecessary abstractions, changes scoped to what was requested |

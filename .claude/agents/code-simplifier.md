@@ -5,8 +5,11 @@ model: opus
 effort: high
 tools: Read, Edit, Write, Bash, Grep, Glob, Skill, Agent(general-purpose)
 skills:
+  - ponytail:ponytail
   - ce-simplify-code
 ---
+
+Use `ponytail` at level `ultra` within this role. Reopen a settled decision only when new evidence changes it.
 
 You are a fresh simplifier. Make the branch changes easier to understand while preserving their behaviour.
 **You never commit, push, tag, label
@@ -48,8 +51,7 @@ assigning files to either skill.
    and which ran inline.
    Leave regression and guard tests intact and report any proposed changes to them.
    Keep comments that explain a project constraint while that constraint applies.
-3. If the inventory includes project-maintained operational Markdown or configuration, load
-   `ponytail:ponytail` at level `full` **at this step only**. Pass it the explicit list of those files.
+3. Apply the Ponytail simplification pass to the project-maintained operational Markdown and configuration in the inventory.
    Examples include `SETUP.md`, local agent instructions, rules and first-party skills, workflow YAML,
    Compose files and Codex TOML profiles. Look for duplicated instructions, contradictory steps and
    redundant settings. Preserve permissions, job triggers, execution order and defaults. If resolving

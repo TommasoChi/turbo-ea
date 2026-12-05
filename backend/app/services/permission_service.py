@@ -586,11 +586,17 @@ class PermissionService:
     @staticmethod
     async def can_edit_costs(db: AsyncSession, user: User, card_id: UUID) -> bool:
         """Edit cost items only where their values are visible."""
-        return await PermissionService.can_view_costs(
-            db, user, card_id
-        ) and await PermissionService._can_edit_domain(
+        _, can_edit = await PermissionService.cost_permissions(db, user, card_id)
+        return can_edit
+
+    @staticmethod
+    async def cost_permissions(db: AsyncSession, user: User, card_id: UUID) -> tuple[bool, bool]:
+        """Return (can_view, can_edit) with one cost visibility check."""
+        can_view = await PermissionService.can_view_costs(db, user, card_id)
+        can_edit = can_view and await PermissionService._can_edit_domain(
             db, user, card_id, "costs.edit", EDIT_COSTS_CARD_PERMISSION
         )
+        return can_view, can_edit
 
     @staticmethod
     async def card_ids_with_cost_edit_access(
@@ -613,9 +619,17 @@ class PermissionService:
     @staticmethod
     async def can_edit_licenses(db: AsyncSession, user: User, card_id: UUID) -> bool:
         """Edit licenses only where their values are visible."""
-        return await PermissionService.can_view_licenses(
-            db, user, card_id
-        ) and await PermissionService._can_edit_domain(db, user, card_id, "licenses.edit")
+        _, can_edit = await PermissionService.license_permissions(db, user, card_id)
+        return can_edit
+
+    @staticmethod
+    async def license_permissions(db: AsyncSession, user: User, card_id: UUID) -> tuple[bool, bool]:
+        """Return (can_view, can_edit) with one license visibility check."""
+        can_view = await PermissionService.can_view_licenses(db, user, card_id)
+        can_edit = can_view and await PermissionService._can_edit_domain(
+            db, user, card_id, "licenses.edit"
+        )
+        return can_view, can_edit
 
     @staticmethod
     async def card_ids_with_license_access(

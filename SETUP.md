@@ -581,6 +581,8 @@ explicitly when starting the task.
 
 Each role has one shared definition in `.claude/agents/<name>.md`. Its Codex profile in `.codex/agents/<name>.toml` refers to that file and sets the model and reasoning effort. Both directories are versioned with Turbo EA.
 
+All project agents use Ponytail at level `ultra` on both hosts. Revisit an agreed decision when new evidence changes it.
+
 | Agent | Responsibility | Claude Code definition | Claude model | Claude effort | Codex TOML profile | Codex model | Codex effort |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | backend-dev | Backend implementation and regression tests | [.claude/agents/backend-dev.md](.claude/agents/backend-dev.md) | sonnet | medium | [.codex/agents/backend-dev.toml](.codex/agents/backend-dev.toml) | gpt-6.1-sol | medium |
