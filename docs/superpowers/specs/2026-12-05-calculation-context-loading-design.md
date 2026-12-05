@@ -89,7 +89,8 @@ they need, and load only that.
 - It loads the children (all in one query, as today) only when a formula uses them.
 - It loads the parent only when a formula uses it.
 - It computes the hierarchy level (live, as today) only when a formula uses it.
-- No formula result changes for a formula that stays allowed.
+- When a formula that stays allowed runs, its result is the same as today. What changes is when
+  it runs (see *Fewer triggers*).
 - A formula names every relation type it reads; `relations` without a type is refused.
 - A formula calls only the functions of one closed list; method calls and comprehensions are
   refused.
@@ -151,7 +152,7 @@ flowchart TD
   P1 --> P2["Nightly run: keep only the 'every night' calculations"]
   P2 --> N1["NEW - Find what the formulas need:<br/>relation types, children, parent, level, PPM"]
   N1 --> Q2{"At least one<br/>calculation left?"}
-  Q2 -- no --> K1
+  Q2 -- no --> Z1
   Q2 -- yes --> C1[("CHANGED - Read only the relations<br/>of the needed types, in effect today")]
   C1 --> C2[("CHANGED - Read all their related cards<br/>in one query")]
   C2 --> C3[("CHANGED - Read all the children in one query,<br/>only if a formula uses them")]
@@ -218,9 +219,12 @@ literal key. Anything else (the bare name, a computed key, a dict method such as
 
 - **On save and on activate.** `POST /calculations/{id}/activate`, and `PATCH` on an active
   calculation, reject such a formula with a message that says to write the relation type.
-  `POST /calculations/validate` reports it.
+  `POST /calculations/validate` answers `valid=false` with the same message.
 - **Calculations already stored and active** with such a formula are switched off (owner's
   choice "C": disabled, and an attempt to switch one back on fails with the same message).
+  Each one switched off leaves an entry in the Security & admin log and the message on the
+  calculation. A workspace import does the same: an imported active calculation with such a
+  formula is stored switched off.
 - **Safety net in the engine.** If an active formula with such a use still reaches a run (a
   writer that goes around the API, such as a workspace import), step 5 marks every relation type
   as needed for that run. A false positive costs reads; a false negative would be a wrong value.
@@ -284,40 +288,63 @@ function.
 - **Where it is enforced:** the same places and the same way as the rule on `relations` (step
   5): refused on activate and on `PATCH` of an active calculation, reported by `/validate`;
   calculations already stored and active are switched off and cannot be switched back on until
-  corrected (choice "C"); and the evaluator refuses the forbidden forms at run time, so a formula
+  corrected (choice "C"); and a calculation run refuses the forbidden forms, so a formula
   that goes around the API fails with a formula error instead of running.
+- **PPM custom fields are left as they are** (owner, 2026-12-06). Their expressions go through
+  the same `_evaluate_formula` (`ppm_fields.py`), so the refusal must sit on the calculations
+  path only (the calculations API and the calculation run), not in the shared evaluator. The
+  lazy `IF` of the evaluator stays.
 - **What this list does not close**, still open on `main`: very large numbers; simpleeval's error
   message quoting operand values; the size of a result; wide padding through `%` formatting and
   f-strings (`"%5d" % n`, `f"{x:>8}"` both run today).
 
 ### Fewer triggers: the engine is called only when the change concerns a calculation
 
-Decided by the owner on 2026-12-06. Today every trigger calls the engine whatever changed. A
-dedicated function is asked first: it receives the card and the kind of change and answers yes
-or no; the caller runs the calculations only on yes.
+Decided by the owner on 2026-12-06. Today every trigger calls the engine whatever changed. The
+check sits **at the trigger points, outside the engine**: each of them does
+`if <the change concerns a calculation of this card>: run the calculations`. The question is one
+function (card, kinds of change → yes or no) so that every trigger point asks it the same way.
 
 | What changed | The engine is called |
 |---|---|
-| A field of the card (also: the card is created) | Only if a calculation of the card reads the card's fields (`data`) |
+| A field of the card | Only if a calculation of the card reads the card's fields (`data`) |
 | A relation is created, changed or deleted | For each end card: only if a calculation of that card reads that relation type (`relations.<key>`, `relation_count.<key>`) |
-| The card's parent | Only if a calculation of the card reads `parent` or `hierarchy_level` |
-| The level of a descendant moved | Only if a calculation of the descendant reads `parent` or `hierarchy_level` |
+| The card's parent | Only if a calculation of the card reads `parent`, `hierarchy_level` or `data` |
+| The level of a descendant moved | Only if a calculation of the descendant reads `parent`, `hierarchy_level` or `data` |
 
-- Where it sits: one function in `calculation_engine.py`, called just before
-  `run_calculations_for_card` by the callers of the four rows: the card create and save
-  (`card_write_service.py`, and the same calls in `api/v1/cards.py`), the relation writes
-  (`card_write_service.py`, `api/v1/relations.py`), and `_recalc_changed_descendants`.
-- The function looks at the calculations the run would keep (step 4) and at what they name, found
-  as in *Step 5*. It does not look at which field changed.
-- One save can be several kinds at once (a field and the parent): the engine is called when any
+- A parent change and a level move also count as a field change, because they write fields of
+  the card: `hierarchyLevel`, `capabilityLevel` and, when approval breaks, `approval_status`
+  (`_sync_hierarchy_levels`, `break_approval`).
+- The function looks at the active calculations of the card's type and at what they name, found
+  as in *Step 5*. It does not look at which field changed. It may answer yes too often (it need
+  not rebuild the drops of step 4): an extra yes only costs a run, a wrong no leaves a stale
+  value. A formula that still uses `relations` without a type answers yes to every relation
+  type.
+- One write can be several kinds at once (a field and the parent): the engine is called when any
   kind answers yes.
 - On yes the engine runs as in the flow above: every calculation it would run today, not only
   the ones that read what changed.
 - On no, nothing of the engine runs. Everything else the caller does stays: the data-quality
   re-score, the events, the commit.
-- Every other trigger of the trigger table calls the engine as today, without asking: bulk
-  writes, cost lines, PPM writes, TurboLens, workspace import, admin Run, the three nightly
-  passes.
+- **Activating or editing a calculation runs nothing, as today.** With this rule the next card
+  save no longer computes a calculation that does not read `data`, so after activating or editing
+  one the admin presses **Recalculate**, which runs every card of the type without asking. The
+  manual says so.
+
+Trigger points, one by one (names as on this branch):
+
+| Trigger point | Asks first? | Kinds it passes |
+|---|---|---|
+| `card_write_service.update_card` | yes | field; parent when `parent_id` changed |
+| `_recalc_changed_descendants` (from `update_card`, `create_card`, the bulk routes in `api/v1/cards.py`, `card_lifecycle`) | yes, per descendant | level move |
+| Relation create, update and delete: `card_write_service` (incl. `delete_relation`), `api/v1/relations.py` single routes | yes, per end card | that relation type |
+| `POST /relations/bulk` (`api/v1/relations.py`) | yes, per impacted card | the relation types written on that card (today it keeps only the card ids: it must keep the types too) |
+| Survey apply (`survey_apply.py`): the card, and the peer card of a relation answer | yes | field and/or the relation types written |
+| Data Modeller relation writes (`bo_relationship.py`) | yes, per end card | that relation type |
+| `card_write_service.create_card` | no, always | A new card has nothing to load, and today's run writes its zero counts |
+| Bulk create and bulk edit of cards (`api/v1/cards.py`) | no, always | |
+| Cost lines (`card_costs.py`), PPM writes (`api/v1/ppm.py`), TurboLens, workspace import | no, always | |
+| Admin Recalculate, nightly relation sweep, nightly calculation run, fill pass | no, always | |
 
 ### What does not change
 
@@ -357,12 +384,21 @@ To be detailed in the plan. At least:
 - a relation not in effect today and a related card that is not ACTIVE stay out;
 - for each row of the *Fewer triggers* table: the engine is called when a calculation reads what
   changed and is not called when none does; the data-quality re-score happens in both cases;
+- a parent change and a level move call the engine for a calculation that reads `data`;
+- activate, `PATCH` of an active calculation and `/validate` refuse `relations` without a type
+  and each forbidden call form; a stored active one is switched off, cannot be switched back on,
+  and leaves its admin-log entry; an imported one is stored switched off; a calculation run
+  refuses the forbidden forms;
+- a PPM custom-field expression that uses a method call or a comprehension still evaluates;
 - the existing calculation tests pass unchanged.
 
 ## What is left to the builder
 
 Nothing may be built yet: the owner has not approved this spec. How the calculations already
-stored are switched off (a migration, or a pass at startup) is for the plan.
+stored are switched off (a migration, or a pass at startup) is for the plan, and so is how the
+trigger points and the engine share one read of the calculations instead of two. The plan also
+covers the admin manual (`docs/admin/calculations.md`: the two refusals, Recalculate after
+activating or editing) and the `CHANGELOG.md` entry.
 
 ## Agent's calls (to check while reading)
 
@@ -377,9 +413,14 @@ stored are switched off (a migration, or a pass at startup) is for the plan.
 - *Fewer triggers*: a calculation that names none of `data`, `relations`, `relation_count`,
   `children`, `children_count`, `parent`, `hierarchy_level`, `ppm` (a constant, `TODAY()`) counts
   as reading the card's fields, or no save would ever run it.
-- *Fewer triggers*: a parent change also counts for `hierarchy_level`, because moving a card
-  changes its level.
-- *Fewer triggers*: the triggers the owner did not name keep calling the engine as today.
+- *Fewer triggers*: a parent change also counts for `hierarchy_level` and for `data`, because
+  moving a card rewrites its level and can break its approval.
+- *Fewer triggers*: creating a card always calls the engine.
+- *Fewer triggers*: survey answers, Data Modeller relation writes and `POST /relations/bulk` ask
+  first like the other card and relation writes; bulk card writes, cost lines, PPM, TurboLens,
+  import, Recalculate and the nightly passes call the engine as today.
+- A calculation switched off for a forbidden formula leaves an admin-log entry; an imported one
+  is stored switched off; `/validate` answers `valid=false`.
 
 ## Review
 
@@ -388,16 +429,26 @@ are folded in above: three facts corrected (which calculations a run keeps, who 
 archive-a-parent trigger), the forms of naming a relation type, the Test and preview callers,
 the order of entries, the relation lifecycle guard.
 
+Second builder check by a fresh `spec-plan-reviewer` on commit `479ca0736` (2026-12-06), on the
+three later decisions. Folded in above: where the check sits and the trigger points one by one,
+the parent change as a field change, card creation, activation and Recalculate (owner), PPM
+custom fields left as they are (owner), the admin-log entry and the import, the missing tests,
+the manual and changelog, the mermaid, the feature-map rows.
+
 ## Feature map coverage
 
 | Feature | Related feature | What changes, or why nothing |
 |---|---|---|
-| Cards & inventory | Calculations | A card save asks the new function first and calls the engine only when a calculation reads the card's fields, or the parent when the parent changed; the engine loads less. |
+| Cards & inventory | Calculations | A card save asks first and calls the engine only when a calculation reads the card's fields, or `parent` / `hierarchy_level` when the parent changed; descendants whose level moved ask the same; card creation and bulk writes call it as today; the engine loads less. |
+| Relations | Cards & inventory | Nothing: the daily relation-lifecycle sweep calls the engine as today. |
+| Surveys & Todos | Cards & inventory | Applying a survey answer asks first, for the card and for the peer card of a relation answer. |
+| Extensions | Cards & inventory | Nothing of its own: the data bridge writes through `card_write_service`, so it asks first exactly as a person's write does. |
+| Data Modeller | Relations | Data Modeller relation writes ask first, per end card, with that relation type. |
 | Card page | Calculations | Nothing: the calculated-field list endpoint is untouched. |
 | Relations | Calculations | A relation write asks the new function for each end card and calls the engine only when a calculation of that card reads that relation type; each run reads only the relation types its formulas name. |
-| PPM / Initiatives | Calculations | Nothing: PPM custom fields call `_evaluate_formula` directly and build no shared context; the lint is untouched. |
+| PPM / Initiatives | Calculations | Nothing: PPM custom fields call `_evaluate_formula` directly and build no shared context; the two refusals sit on the calculations path only, so their expressions evaluate as today; the lint is untouched. |
 | Calculations | Costs | Nothing: formulas read the same cost keys on the same entries. |
 | Calculations | PPM / Initiatives | Nothing: `needs_ppm` and the PPM aggregates are unchanged; a related Initiative's `ppm` is attached to the related cards that are loaded. |
 | Calculations | Relations | The relation readers in the formula context keep `lifecycle_in_effect_sql` and add a filter on relation type; the daily sweep is untouched. |
 | Calculations | Data quality & flags | Nothing: the caller re-scores as today, also when the engine is not called. |
-| Calculations | Audit & history | Nothing: fill runs and their mutation batch are untouched. |
+| Calculations | Audit & history | Fill runs and their mutation batch are untouched. New: each stored calculation switched off for a forbidden formula leaves an entry in the Security & admin log. |
