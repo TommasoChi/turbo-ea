@@ -170,20 +170,25 @@ test("shows the Completion ring beside the dates of an Initiative with work pack
   const ring = aside.getByRole("progressbar");
   await expect(ring).toHaveAttribute("aria-valuenow", String(Math.round(completion.completion)));
   await expect(aside).toContainText(`${Math.round(completion.completion)}%`);
-  // The label sits above the ring, both centred on one axis.
-  const labelBox = (await aside.getByText(t("ppm:completion"), { exact: true }).boundingBox())!;
-  const ringBox = (await ring.boundingBox())!;
-  expect(labelBox.y + labelBox.height).toBeLessThanOrEqual(ringBox.y + 1);
-  expect(Math.abs(labelBox.x + labelBox.width / 2 - (ringBox.x + ringBox.width / 2))).toBeLessThan(4);
-  // The aside shares a row with the date fields, not a row of its own.
   const timeline = groupHeading(section, t("ppm:summaryTimeline"));
-  const asideBox = (await aside.boundingBox())!;
-  const headingBox = (await timeline.boundingBox())!;
   const startLabel = section.getByText(/^Start Date/).first();
-  const startBox = (await startLabel.boundingBox())!;
-  expect(asideBox.y).toBeGreaterThan(headingBox.y);
-  expect(asideBox.x).toBeGreaterThan(startBox.x);
-  expect(asideBox.y).toBeLessThan(startBox.y + 200);
+  // A live reload of the open card re-fetches the Completion and swaps the ring for a progress
+  // bar for a moment, so every geometry read is retried together until the ring is back.
+  await expect(async () => {
+    await expect(ring).toBeVisible();
+    // The label sits above the ring, both centred on one axis.
+    const labelBox = (await aside.getByText(t("ppm:completion"), { exact: true }).boundingBox())!;
+    const ringBox = (await ring.boundingBox())!;
+    expect(labelBox.y + labelBox.height).toBeLessThanOrEqual(ringBox.y + 1);
+    expect(Math.abs(labelBox.x + labelBox.width / 2 - (ringBox.x + ringBox.width / 2))).toBeLessThan(4);
+    // The aside shares a row with the date fields, not a row of its own.
+    const asideBox = (await aside.boundingBox())!;
+    const headingBox = (await timeline.boundingBox())!;
+    const startBox = (await startLabel.boundingBox())!;
+    expect(asideBox.y).toBeGreaterThan(headingBox.y);
+    expect(asideBox.x).toBeGreaterThan(startBox.x);
+    expect(asideBox.y).toBeLessThan(startBox.y + 200);
+  }).toPass();
 });
 
 test("says there are no work packages instead of drawing a ring", async ({ page }) => {
@@ -199,9 +204,12 @@ test("shows Budget and Actual Cost side by side", async ({ page }) => {
   const actual = section.getByText(/^Actual Cost/).first();
   await expect(budget).toBeVisible();
   await expect(actual).toBeVisible();
-  const [a, b] = [(await budget.boundingBox())!, (await actual.boundingBox())!];
-  expect(Math.abs(a.y - b.y)).toBeLessThan(4);
-  expect(b.x).toBeGreaterThan(a.x + 50);
+  // The financial summary also re-fetches on a live reload, so read both boxes in one retried block.
+  await expect(async () => {
+    const [a, b] = [(await budget.boundingBox())!, (await actual.boundingBox())!];
+    expect(Math.abs(a.y - b.y)).toBeLessThan(4);
+    expect(b.x).toBeGreaterThan(a.x + 50);
+  }).toPass();
 });
 
 const costGroup = (section: Locator) =>
