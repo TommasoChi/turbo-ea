@@ -64,7 +64,7 @@ paths:
    - Direct stakeholder role permissions on the card and enabled inherited grants, subject to the target card's read scope for inherited writes
    - Result exposed via `GET /cards/{id}/my-permissions` (its `effective` block carries `can_view_costs`, `can_view_licenses` and `can_edit_costs`)
 
-5. **Two layers for a function that works on cards: the app permission opens the function, the card permission says on which cards.** Both must hold: `ppm.manage` writes an Initiative only with `card.edit` on it (`can_edit_costs` for its budget, cost items and invoices), and a stakeholder `card.edit_costs` opens no PPM write without `ppm.manage`. A new module write gates on both, never on the app permission alone (`_require_manage` / `_require_cost_write` in `ppm.py` are the pattern).
+5. **Two layers for a function that works on cards: the app permission opens the function, the card permission says on which cards.** Both must hold: `ppm.manage` writes an Initiative only with `card.edit` on it (`can_edit_costs` for its budget, cost items and invoices), and a stakeholder `card.edit_costs` opens no PPM write without `ppm.manage`. A new module write gates on both, never on the app permission alone (in `ppm.py`, call `_require_ppm_write` before record lookup, then `_require_manage` or `_require_cost_write` for the Initiative).
 
 ### Permission Key Registry (`core/permissions.py`)
 
