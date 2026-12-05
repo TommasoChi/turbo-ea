@@ -5,6 +5,12 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.234.1] - 2026-12-05
+
+### Changed
+
+- Cost and license reads and project-management updates reuse permission checks within each request, reducing database work.
+
 ## [2.234.0] - 2026-12-05
 
 ### Changed

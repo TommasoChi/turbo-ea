@@ -205,7 +205,7 @@ for the [pre-PR workflow](#local-workflow-from-change-to-pr-and-release).
 flowchart TD
     edit["Create or edit a .ts or .tsx file"] --> hook{"Did the post-edit hook run?"}
     hook -->|Yes| automatic["Run Biome lint on existing files<br/>Format and safely fix new files"]
-    hook -->|No| manual["Run make frontend-check FILE=frontend/..."]
+    hook -->|No| manual["Run the Biome check using the PowerShell example below"]
     automatic --> review["Resolve findings and review the diff"]
     manual --> review
     review --> eslint["Before handoff, frontend-dev runs ESLint on touched files"]
@@ -220,15 +220,17 @@ It runs read-only lint on existing `.ts` and `.tsx` files. On new files absent f
 can format, organize imports and apply safe fixes. It uses read-only lint for patch renames and
 when Git cannot confirm that a file is new.
 The formatter aims for lines of about 100 columns. This setting does not affect lint-only runs.
-A clean result produces no Biome feedback. Remaining errors use `concise` output, one line per
-diagnostic. The hook and the manual check honor existing ESLint waivers for the matching
+A clean result produces no Biome feedback. On both new and edited files the agent sees one line
+per remaining error or warning. Warnings are prefixed with `Warning:` and appear even when Biome
+exits successfully. A warning alone does not fail CI. The CI command `npm run lint:biome` checks
+the five selected accessibility rules. The hook and the manual check honor existing ESLint waivers for the matching
 `no-explicit-any` location. An `any` outside those waivers still produces an error.
 See [project hook approval](#review-project-hooks).
 
 For a file created or modified outside the hook, run this read-only check from the repository root.
 
 ```powershell
-make frontend-check FILE=frontend/src/lib/costValue.ts
+node scripts/quality/frontend-check.cjs frontend/src/lib/costValue.ts
 ```
 
 #### Before handing off frontend work
@@ -316,11 +318,15 @@ Set development credentials and free values for `HOST_PORT` and `TLS_HOST_PORT`,
 The instances in `turbo-ea-conf` and `turbo-ea-vapt` have their own configuration and ports.
 
 ```powershell
-make up-dev
+docker compose -f docker-compose.yml -f dev/docker-compose.dev.yml up -d --build
 docker compose -f docker-compose.yml -f dev/docker-compose.dev.yml ps
 ```
 
-Open the configured public URL. Run `make down-dev` from the root to stop that stack.
+Open the configured public URL. To stop the development stack, run this from the repository root.
+
+```powershell
+docker compose -f docker-compose.yml -f dev/docker-compose.dev.yml down
+```
 
 ### Check
 
@@ -328,7 +334,7 @@ Open the configured public URL. Run `make down-dev` from the root to stop that s
 flowchart TD
     edit["Create or edit a Python file"] --> hook{"Did the post-edit hook run?"}
     hook -->|Yes| automatic["Claude or Codex runs Ruff<br/>Safe fixes, formatting, concise diagnostics"]
-    hook -->|No| manual["Run make python-check FILE=backend/..."]
+    hook -->|No| manual["Run the Ruff check using the PowerShell example below"]
     automatic --> review["Resolve findings and review the diff"]
     manual --> review
     review --> tests["Before handoff, backend-dev runs targeted Pytest once"]
@@ -341,16 +347,19 @@ It applies safe fixes from the standard rule set, formats the affected Python fi
 `backend/`, then checks each whole file with the standard rules plus `B`, `S`, `C901` and `UP`.
 The hook reports `F401` without removing the unused import, which an in-progress edit may still need.
 The expanded check ignores `S101` in Pytest files under `backend/tests/`. A clean edit produces no
-Ruff feedback. Remaining diagnostics use `concise` output, one line per finding.
+Ruff feedback. Each remaining finding appears once. `Error:` means the file also fails that
+check under the CI configuration in `backend/pyproject.toml` (for example, `F401`).
+`Warning:` identifies a finding from the expanded local check (for example, `S101` in
+application code). Promoting a rule in the CI configuration changes its hook label automatically.
 
 See [project hook approval](#review-project-hooks).
 
 For a Python file created or modified outside the hook, run this read-only check from the repository
-root with that file's path. Both the hook and the Make target look for Ruff in `backend/venv`,
+root with that file's path. Both the hook and the PowerShell example look for Ruff in `backend/venv`,
 then `backend/.venv`, then on `PATH`.
 
 ```powershell
-make python-check FILE=backend/app/services/license_status.py
+node scripts/quality/python-check.cjs backend/app/services/license_status.py
 ```
 
 #### Before handing off backend work
@@ -368,12 +377,19 @@ collected tests, especially when passing a path. For the runner's built-in unit-
 above first, then rerun the selected tests.
 
 The repository-wide Ruff check still uses the standard rule set. Run it from `backend/` before
-committing. For intentional bulk lint fixes, use `make format` from the repository root with the
-backend venv activated and review `git diff -- backend/` afterwards.
+committing.
 
 ```powershell
 .\venv\Scripts\ruff.exe format .
 .\venv\Scripts\ruff.exe check .
+```
+
+For intentional bulk lint fixes, run these commands from `backend/` with the backend venv active,
+then review the changes with `git diff -- .`.
+
+```powershell
+ruff check --fix .
+ruff format .
 ```
 
 ---
@@ -580,6 +596,8 @@ explicitly when starting the task.
 ### Project agents for Claude Code and Codex
 
 Each role has one shared definition in `.claude/agents/<name>.md`. Its Codex profile in `.codex/agents/<name>.toml` refers to that file and sets the model and reasoning effort. Both directories are versioned with Turbo EA.
+
+All project agents use Ponytail at level `ultra` on both hosts. Revisit an agreed decision when new evidence changes it.
 
 | Agent | Responsibility | Claude Code definition | Claude model | Claude effort | Codex TOML profile | Codex model | Codex effort |
 | --- | --- | --- | --- | --- | --- | --- | --- |

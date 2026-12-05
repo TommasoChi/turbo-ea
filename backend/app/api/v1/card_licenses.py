@@ -59,14 +59,15 @@ async def _load_for_edit(db: AsyncSession, user: User, card_id: str) -> Card:
     return await _load_card(db, card_uuid)
 
 
-async def _load_for_read(db: AsyncSession, user: User, card_id: str) -> Card:
+async def _load_for_read(db: AsyncSession, user: User, card_id: str) -> tuple[Card, bool]:
     card_uuid = parse_uuid(card_id)
     card_type = await require_card_readable(db, user, card_uuid, mode="module")
     if card_type not in LICENSE_TYPES:
         raise HTTPException(404, "Card not found")
-    if not await PermissionService.can_view_licenses(db, user, card_uuid):
+    can_view, can_edit = await PermissionService.license_permissions(db, user, card_uuid)
+    if not can_view:
         raise HTTPException(403, "Not enough permissions")
-    return await _load_card(db, card_uuid)
+    return await _load_card(db, card_uuid), can_edit
 
 
 def _out(yl: YearLicenses) -> YearLicensesOut:
@@ -97,10 +98,10 @@ async def get_card_licenses(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    card = await _load_for_read(db, user, card_id)
+    card, can_edit = await _load_for_read(db, user, card_id)
     years = await card_licenses.get_window(db, card, await get_fiscal_year_start(db))
     return CardLicensesOut(
-        can_edit=await PermissionService.can_edit_licenses(db, user, card.id),
+        can_edit=can_edit,
         years=[_out(y) for y in years],
     )
 
@@ -112,11 +113,11 @@ async def get_card_licenses_year(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    card = await _load_for_read(db, user, card_id)
+    card, can_edit = await _load_for_read(db, user, card_id)
     yl = await card_licenses.get_year(db, card, fiscal_year, await get_fiscal_year_start(db))
     return YearLicensesDetailOut(
         **_out(yl).model_dump(),
-        can_edit=await PermissionService.can_edit_licenses(db, user, card.id),
+        can_edit=can_edit,
     )
 
 

@@ -22,6 +22,27 @@ for (const [path, entry] of Object.entries(packages)) {
   assert.match(entry.integrity, /^sha512-[A-Za-z0-9+/]{86}==$/, path)
 }
 NODE
+mkdir -p .trail/learnings "$fixture/external/dist/claude" "$fixture/trail-home"
+cp "$root/.trail/hook.cjs" .trail/
+echo '# Example' > .trail/learnings/example.md
+echo 'exports.main = () => console.log("external Trail")' > "$fixture/external/dist/claude/hooks.js"
+node -e 'const fs = require("node:fs"), path = require("node:path"); fs.writeFileSync(process.argv[1], JSON.stringify({claudeDist: path.resolve(process.argv[2])}))' "$fixture/trail-home/install.json" "$fixture/external/dist/claude"
+local_dist=node_modules/@trailhq/trail-code/dist/claude
+for event in session-start cursor-session-start; do
+  # With only an external installation available, both hosts get the Markdown fallback.
+  TRAIL_HOME="$fixture/trail-home" node .trail/hook.cjs "$event" | node -e '
+    const assert = require("node:assert/strict")
+    const result = JSON.parse(require("node:fs").readFileSync(0, "utf8"))
+    const context = process.argv[1] === "session-start" ? result.hookSpecificOutput.additionalContext : result.additional_context
+    assert.match(context, /\.trail\/learnings\/example\.md/)
+    assert.doesNotMatch(context, /install trail|npm install|set it up|npm-global/i)
+  ' "$event"
+  mkdir -p "$local_dist"
+  echo 'exports.main = event => console.log("local " + event)' > "$local_dist/hooks.js"
+  [[ $(TRAIL_HOME="$fixture/trail-home" node .trail/hook.cjs "$event") == "local $event" ]]
+  rm "$local_dist/hooks.js"
+done
+rmdir -p "$local_dist"
 cat > "$fixture/bin/npm" <<'NPM'
 #!/usr/bin/env bash
 set -eu

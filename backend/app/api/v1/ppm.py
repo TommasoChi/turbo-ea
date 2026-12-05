@@ -145,22 +145,17 @@ async def _require_ppm_write(db: AsyncSession, user: User) -> None:
 
 
 async def _require_manage(db: AsyncSession, user: User, initiative_id: str) -> Card:
-    """Gate a timeline, risk, task or report write: ``ppm.manage`` plus ``card.edit``.
+    """Check Initiative access after the route has authorised the PPM write.
 
-    403 without the app permissions, 404 for an Initiative the user cannot
-    read, 403 without edit rights on that Initiative. Returns the card.
+    404 for an Initiative the user cannot read, 403 without edit rights on it.
     """
-    await _require_ppm_write(db, user)
     card = await _get_initiative_or_404(db, _canonical_id(initiative_id), user)
     await PermissionService.require_permission(db, user, "inventory.edit", card.id, "card.edit")
     return card
 
 
 async def _require_cost_write(db: AsyncSession, user: User, initiative_id: str) -> Card:
-    """Gate a budget, cost-line or invoice write: ``ppm.manage`` plus the right to
-    edit the Initiative's costs (which includes seeing them). Same order as
-    ``_require_manage``."""
-    await _require_ppm_write(db, user)
+    """Check cost access after the route has authorised the PPM write."""
     card = await _get_initiative_or_404(db, _canonical_id(initiative_id), user)
     if not await PermissionService.can_edit_costs(db, user, card.id):
         raise HTTPException(status_code=403, detail="Insufficient permissions")
@@ -400,6 +395,7 @@ async def create_report(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await _require_ppm_write(db, user)
     card = await _require_manage(db, user, initiative_id)
     can_view_costs = await PermissionService.can_view_costs(db, user, card.id)
     report = PpmStatusReport(
@@ -632,6 +628,7 @@ async def create_cost_line(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await _require_ppm_write(db, user)
     card = await _require_cost_write(db, user, initiative_id)
     await lock_field_settings(db)
     config = await load_section(db, "cost_item")
@@ -931,6 +928,7 @@ async def create_budget_line(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await _require_ppm_write(db, user)
     card = await _require_cost_write(db, user, initiative_id)
     await lock_field_settings(db)
     config = await load_section(db, "budget")
@@ -1256,6 +1254,7 @@ async def create_invoice(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await _require_ppm_write(db, user)
     card = await _require_cost_write(db, user, initiative_id)
     await lock_field_settings(db)
     config = await load_section(db, "invoice")
@@ -1431,6 +1430,7 @@ async def create_risk(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await _require_ppm_write(db, user)
     await _require_manage(db, user, initiative_id)
     await _require_user(db, body.owner_id, "Risk owner not found")
     risk = PpmRisk(
@@ -1599,6 +1599,7 @@ async def create_task(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await _require_ppm_write(db, user)
     card = await _require_manage(db, user, initiative_id)
     await _require_wbs_in_initiative(db, body.wbs_id, initiative_id)
     await _require_user(db, body.assignee_id, "Assignee not found")
@@ -2065,6 +2066,7 @@ async def create_wbs(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await _require_ppm_write(db, user)
     card = await _require_manage(db, user, initiative_id)
     # ``is not None``, not truthiness: ``""`` must reach the check (400), not
     # ``next_sort_order`` and the UUID column (500). ``null`` is "no parent".
@@ -2150,6 +2152,7 @@ async def move_gantt_row(
     moved row, and the old one is recomputed from what it still holds (a work
     package left with no tasks keeps the values it had).
     """
+    await _require_ppm_write(db, user)
     card = await _require_manage(db, user, initiative_id)
     if await apply_gantt_move(db, card.id, body):
         await db.flush()
@@ -2293,6 +2296,7 @@ async def create_dependency(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    await _require_ppm_write(db, user)
     await _require_manage(db, user, initiative_id)
 
     if body.pred_kind == body.succ_kind and body.pred_id == body.succ_id:

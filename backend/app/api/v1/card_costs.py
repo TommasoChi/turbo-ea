@@ -133,15 +133,15 @@ async def _load_for_edit(db: AsyncSession, user: User, card_id: str) -> Card:
     return (await db.execute(select(Card).where(Card.id == card_uuid))).scalar_one()
 
 
-async def _load_for_read(db: AsyncSession, user: User, card_id: str) -> uuid.UUID:
+async def _load_for_read(db: AsyncSession, user: User, card_id: str) -> tuple[uuid.UUID, bool]:
     card_uuid = parse_uuid(card_id)
     card_type = await require_card_readable(db, user, card_uuid, mode="module")
-    # Reads follow how costTotalAnnual is redacted: costs.view or a stakeholder of the card.
-    if not await PermissionService.can_view_costs(db, user, card_uuid):
+    can_view, can_edit = await PermissionService.cost_permissions(db, user, card_uuid)
+    if not can_view:
         raise HTTPException(403, "Not enough permissions")
     if card_type not in COST_ITEM_TYPES:
         raise HTTPException(404, "Card not found")
-    return card_uuid
+    return card_uuid, can_edit
 
 
 async def _outs(db: AsyncSession, user: User, years: list[YearCosts]) -> list[YearCostsOut]:
@@ -186,10 +186,10 @@ async def get_card_costs(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    card_uuid = await _load_for_read(db, user, card_id)
+    card_uuid, can_edit = await _load_for_read(db, user, card_id)
     years = await card_costs.get_window(db, card_uuid, await get_fiscal_year_start(db))
     return CardCostsOut(
-        can_edit=await PermissionService.can_edit_costs(db, user, card_uuid),
+        can_edit=can_edit,
         years=await _outs(db, user, years),
         catalogue=[
             CostItemTypeOut(**cost_item_types.serialize(r))
@@ -217,11 +217,11 @@ async def get_card_costs_year(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    card_uuid = await _load_for_read(db, user, card_id)
+    card_uuid, can_edit = await _load_for_read(db, user, card_id)
     row = await card_costs.get_year_row(db, card_uuid, fiscal_year, await get_fiscal_year_start(db))
     return YearCostsDetailOut(
         **(await _outs(db, user, [row]))[0].model_dump(),
-        can_edit=await PermissionService.can_edit_costs(db, user, card_uuid),
+        can_edit=can_edit,
     )
 
 
