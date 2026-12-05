@@ -38,6 +38,25 @@ they need, and load only that.
   | Nightly, 00:15 UTC: calculations marked "recalculate every night" | Cards of the types that have one |
   | Nightly fill pass | Cards whose target field is still empty |
 
+- Formulas run only on the card that is written. A change made on another card does not rerun
+  the formulas of the cards that read it:
+
+  | What the user changes | Cards whose formulas run |
+  |---|---|
+  | A field of the card | That card only |
+  | A relation (create, change, delete) | The two end cards |
+  | The card's parent (the card is moved) | The card and each descendant whose level moved; **not** the old parent, **not** the new one |
+  | A field of the parent | The parent only; **not** the children |
+  | A field of a child | The child only; **not** the parent |
+  | A field of a related card | That card only; **not** the cards related to it |
+  | A parent is archived or deleted | Each descendant whose level moved |
+
+  So a formula that reads a field of the parent, of the children or of a related card keeps its
+  old value until its own card is saved again, an admin presses Run, or the night passes (only
+  for calculations marked "recalculate every night"). On the owner's test instance none of the 7
+  stored calculations has that switch on (read 2026-12-05). The owner knows and left it for
+  later: this design does not change it.
+
 - On every run the engine takes the active calculations of the card's type and drops: the ones not
   marked "recalculate every night" on a nightly run; the "only fill when empty" ones unless the
   caller asks for fill rules; the ones whose target is a PPM-managed field the caller excludes;
@@ -74,6 +93,8 @@ they need, and load only that.
 - A formula names every relation type it reads; `relations` without a type is refused.
 - A formula calls only the functions of one closed list; method calls and comprehensions are
   refused.
+- A card save, a relation write and a level move call the engine only when a calculation of the
+  card reads what changed (see *Fewer triggers*).
 
 ## Non-goals
 
@@ -81,7 +102,8 @@ they need, and load only that.
   it live. The owner chose to keep the live computation for now ("let us see if this works, then
   we think about this further optimisation"). The code computes it live on purpose: immune to
   sync/backfill ordering, and defined (as 1) for types without a hierarchy.
-- Changing which calculations run on a trigger: see *To be analysed*, point 1.
+- Choosing calculation by calculation, or field by field, what runs: when the engine is called
+  it runs every calculation it runs today (owner, 2026-12-06).
 - Limiting how many calculations may target one field (owner: left as it is).
 - Changing the in-memory handling of the card's own fields between formulas.
 
@@ -99,6 +121,7 @@ Steps marked **NEW** or **CHANGED** are this design; every other step is today's
 |---|---|---|---|
 | 1 | A trigger puts one or more cards on the list (see the trigger table) | | as today |
 | 2 | Take the next card of the list | | as today |
+| 2a | **Does the change concern a calculation of this card?** (see *Fewer triggers*). No: the engine is not called, go to step 19 | read | **NEW** |
 | 3 | Read the active calculations of the card's type, in execution order | read | as today |
 | 4 | Drop the calculations this run does not apply (nightly run: only "recalculate every night"; fill rules only when asked; PPM-managed targets; the derived cost total) | | as today |
 | 5 | **Find what the remaining formulas need**: relation types, children, parent, hierarchy level, PPM | | **NEW** |
@@ -122,7 +145,9 @@ Steps marked **NEW** or **CHANGED** are this design; every other step is today's
 ```mermaid
 flowchart TD
   T["Trigger: puts one or more cards on the list"] --> K0["Take the next card of the list"]
-  K0 --> P1[("Read the active calculations of the card's type")]
+  K0 --> N0{"NEW - Does the change concern<br/>a calculation of this card?"}
+  N0 -- no: the engine is not called --> Z1
+  N0 -- yes --> P1[("Read the active calculations of the card's type")]
   P1 --> P2["Nightly run: keep only the 'every night' calculations"]
   P2 --> N1["NEW - Find what the formulas need:<br/>relation types, children, parent, level, PPM"]
   N1 --> Q2{"At least one<br/>calculation left?"}
@@ -265,22 +290,47 @@ function.
   message quoting operand values; the size of a result; wide padding through `%` formatting and
   f-strings (`"%5d" % n`, `f"{x:>8}"` both run today).
 
+### Fewer triggers: the engine is called only when the change concerns a calculation
+
+Decided by the owner on 2026-12-06. Today every trigger calls the engine whatever changed. A
+dedicated function is asked first: it receives the card and the kind of change and answers yes
+or no; the caller runs the calculations only on yes.
+
+| What changed | The engine is called |
+|---|---|
+| A field of the card (also: the card is created) | Only if a calculation of the card reads the card's fields (`data`) |
+| A relation is created, changed or deleted | For each end card: only if a calculation of that card reads that relation type (`relations.<key>`, `relation_count.<key>`) |
+| The card's parent | Only if a calculation of the card reads `parent` or `hierarchy_level` |
+| The level of a descendant moved | Only if a calculation of the descendant reads `parent` or `hierarchy_level` |
+
+- Where it sits: one function in `calculation_engine.py`, called just before
+  `run_calculations_for_card` by the callers of the four rows: the card create and save
+  (`card_write_service.py`, and the same calls in `api/v1/cards.py`), the relation writes
+  (`card_write_service.py`, `api/v1/relations.py`), and `_recalc_changed_descendants`.
+- The function looks at the calculations the run would keep (step 4) and at what they name, found
+  as in *Step 5*. It does not look at which field changed.
+- One save can be several kinds at once (a field and the parent): the engine is called when any
+  kind answers yes.
+- On yes the engine runs as in the flow above: every calculation it would run today, not only
+  the ones that read what changed.
+- On no, nothing of the engine runs. Everything else the caller does stays: the data-quality
+  re-score, the events, the commit.
+- Every other trigger of the trigger table calls the engine as today, without asking: bulk
+  writes, cost lines, PPM writes, TurboLens, workspace import, admin Run, the three nightly
+  passes.
+
 ### What does not change
 
-The trigger list, which calculations run, the three outcomes, the fill rules, the data-quality
-re-score, the events, and who commits.
+Which calculations run once the engine is called, the three outcomes, the fill rules, the
+data-quality re-score, the events, and who commits.
 
 ## To be analysed (not part of this design)
 
 Noted here so they are not lost. Each needs its own analysis and the owner's decision before any
 code.
 
-1. **Run a formula only when it is needed.** The owner's first indication: when a change touches
-   nothing a formula reads, that formula should not run (his example: a formula that derives the
-   department owner from a relation should not re-run when a field of a child card changes).
-   Today every trigger runs every active calculation of the card's type. The list built at step 5
-   is the same information this would need. Concern to bring with data: a wrong dependency list
-   leaves a value silently stale.
+1. ~~Run a formula only when it is needed.~~ **Decided by the owner on 2026-12-06: by kind of
+   change, not by field.** Now part of the design, see *Fewer triggers*.
 2. ~~Stricter formulas at save.~~ **Decided by the owner on 2026-12-05: one closed list for
    every formula.** Now part of the design, see *A closed list of what a formula may call*.
 3. **One calculation per target field. Decided by the owner on 2026-12-05: left as it is**, no
@@ -305,6 +355,8 @@ To be detailed in the plan. At least:
   `main`, and a formula that does not name it causes no read for it;
 - a card with many related cards issues one query for them, whatever their number;
 - a relation not in effect today and a related card that is not ACTIVE stay out;
+- for each row of the *Fewer triggers* table: the engine is called when a calculation reads what
+  changed and is not called when none does; the data-quality re-score happens in both cases;
 - the existing calculation tests pass unchanged.
 
 ## What is left to the builder
@@ -322,6 +374,13 @@ stored are switched off (a migration, or a pass at startup) is for the plan.
 - `children`, `parent` and `hierarchy_level` are found as name nodes of the parsed formula; a
   formula variable that happens to carry one of those names only causes an extra read.
 
+- *Fewer triggers*: a calculation that names none of `data`, `relations`, `relation_count`,
+  `children`, `children_count`, `parent`, `hierarchy_level`, `ppm` (a constant, `TODAY()`) counts
+  as reading the card's fields, or no save would ever run it.
+- *Fewer triggers*: a parent change also counts for `hierarchy_level`, because moving a card
+  changes its level.
+- *Fewer triggers*: the triggers the owner did not name keep calling the engine as today.
+
 ## Review
 
 Builder check by a fresh `spec-plan-reviewer` on commit `605bec8b2` (2026-12-05). Its findings
@@ -333,12 +392,12 @@ the order of entries, the relation lifecycle guard.
 
 | Feature | Related feature | What changes, or why nothing |
 |---|---|---|
-| Cards & inventory | Calculations | Nothing for the caller: every card write still re-runs the calculated fields through the same entry point; the engine loads less. |
+| Cards & inventory | Calculations | A card save asks the new function first and calls the engine only when a calculation reads the card's fields, or the parent when the parent changed; the engine loads less. |
 | Card page | Calculations | Nothing: the calculated-field list endpoint is untouched. |
-| Relations | Calculations | Nothing for the caller: relation writes still re-run both end cards; each run reads only the relation types its formulas name. |
+| Relations | Calculations | A relation write asks the new function for each end card and calls the engine only when a calculation of that card reads that relation type; each run reads only the relation types its formulas name. |
 | PPM / Initiatives | Calculations | Nothing: PPM custom fields call `_evaluate_formula` directly and build no shared context; the lint is untouched. |
 | Calculations | Costs | Nothing: formulas read the same cost keys on the same entries. |
 | Calculations | PPM / Initiatives | Nothing: `needs_ppm` and the PPM aggregates are unchanged; a related Initiative's `ppm` is attached to the related cards that are loaded. |
 | Calculations | Relations | The relation readers in the formula context keep `lifecycle_in_effect_sql` and add a filter on relation type; the daily sweep is untouched. |
-| Calculations | Data quality & flags | Nothing: the re-score runs after the calculations as today. |
+| Calculations | Data quality & flags | Nothing: the caller re-scores as today, also when the engine is not called. |
 | Calculations | Audit & history | Nothing: fill runs and their mutation batch are untouched. |
