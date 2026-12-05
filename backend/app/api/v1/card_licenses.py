@@ -82,13 +82,21 @@ async def _write(
     op: Callable[[uuid.UUID, LicenseCatalogue], Awaitable[object]],
 ) -> YearLicensesOut:
     card = await _load_for_edit(db, user, card_id)
+    deferred_messages: list[dict] = []
     try:
         new = await card_licenses.apply_write(
-            db, card, user.id, fiscal_year, lambda cat: op(card.id, cat)
+            db,
+            card,
+            user.id,
+            fiscal_year,
+            lambda cat: op(card.id, cat),
+            deferred_messages=deferred_messages,
         )
     except LicenseError as e:
         raise HTTPException(_STATUS.get(e.code, 422), e.code) from e
     await db.commit()
+    for message in deferred_messages:
+        event_bus.fanout(message)
     return _out(new)
 
 
