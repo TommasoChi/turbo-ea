@@ -97,8 +97,8 @@ test('Claude Edit formats the named file, preserves its unused import and report
   const context = output.additionalContext;
   const findings = context.split('\n');
   assert.equal(findings.length, 2);
-  assert.match(findings[0], /with spaces\.py:1:8: F401 /);
-  assert.match(findings[1], /with spaces\.py:3:1: S101 /);
+  assert.match(findings[0], /^Error: .*with spaces\.py:1:8: F401 /);
+  assert.match(findings[1], /^Warning: .*with spaces\.py:3:1: S101 /);
   assert.equal(read(file), 'import os\n\nassert 1 == 1\n');
   assert.equal(read('backend/app/other.py'), 'import sys\n');
 });
@@ -118,10 +118,29 @@ test('the Codex hook checks renamed Python and skips removed and non-backend fil
   const context = JSON.parse(result.stdout).hookSpecificOutput.additionalContext;
   const findings = context.split('\n');
   assert.equal(findings.length, 2);
-  assert.match(findings[0], /pytest\.py:1:1: S101 /);
-  assert.match(findings[1], /pytest\.py:1:8: B011 /);
+  assert.match(findings[0], /^Warning: .*pytest\.py:1:1: S101 /);
+  assert.match(findings[1], /^Warning: .*pytest\.py:1:8: B011 /);
   assert.equal(read('backend/app/renamed.py'), 'VALUE = 1\n');
   assert.equal(read('other.py'), 'VALUE=0\n');
+});
+
+test('hook follows the CI configuration for overlapping, ignored and promoted security rules', t => {
+  const { write, read, hook } = fixture(t);
+  const source = 'def example(password="placeholder"):\n    return password\n';
+  write('backend/app/example.py', source);
+  write('backend/tests/test_example.py', source);
+  const app = hook('Write', { file_path: 'backend/app/example.py' });
+  assert.equal(app.status, 0, app.stderr);
+  assert.match(JSON.parse(app.stdout).hookSpecificOutput.additionalContext,
+    /^Error: [^\r\n]+: S107 [^\r\n]+$/);
+  assert.equal(hook('Write', { file_path: 'backend/tests/test_example.py' }).stdout, '');
+
+  const config = 'backend/pyproject.toml';
+  write(config, read(config).replace('[tool.ruff.lint]', '[tool.ruff.lint]\nextend-select = ["S101"]'));
+  write('backend/app/example.py', 'assert 1 == 1\n');
+  const promoted = hook('Edit', { file_path: 'backend/app/example.py' });
+  assert.match(JSON.parse(promoted.stdout).hookSpecificOutput.additionalContext,
+    /^Error: [^\r\n]+: S101 [^\r\n]+$/);
 });
 
 test('Claude Write is silent for clean or irrelevant files and reports invalid Python in concise form', t => {

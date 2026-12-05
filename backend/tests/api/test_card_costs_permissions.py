@@ -1,5 +1,7 @@
 """costs.edit gate, can_edit flag, and cost redaction in card history."""
 
+from unittest.mock import AsyncMock
+
 import pytest
 
 from app.core.permissions import MEMBER_PERMISSIONS, VIEWER_PERMISSIONS
@@ -84,6 +86,35 @@ async def test_get_can_edit_flag(client, env):
             assert r.status_code == 200
             assert r.json()["can_edit"] is expected
     assert (await client.get(url(env), headers=auth_headers(env["obs"]))).status_code == 403
+
+
+@pytest.mark.parametrize("tail", ["", f"/{CUR}"])
+@pytest.mark.parametrize(
+    ("who", "status", "can_edit"),
+    [
+        ("admin", 200, True),
+        ("resp", 200, True),
+        ("reader", 200, False),
+        ("editor_only", 403, None),
+        ("obs", 403, None),
+    ],
+)
+async def test_get_checks_cost_visibility_once(
+    client, db, env, monkeypatch, tail, who, status, can_edit
+):
+    for role, grants in (("reader", {"costs.view": True}), ("editor_only", {"costs.edit": True})):
+        await create_role(db, key=role, permissions={"inventory.view": True, **grants})
+        env[role] = await create_user(db, email=f"{role}@cp.com", role=role)
+    visibility = AsyncMock(wraps=PermissionService.can_view_costs)
+    monkeypatch.setattr(PermissionService, "can_view_costs", visibility)
+
+    response = await client.get(url(env, tail), headers=auth_headers(env[who]))
+
+    assert response.status_code == status
+    if status == 200:
+        assert response.json()["can_edit"] is can_edit
+    visibility.assert_awaited_once()
+    assert visibility.await_args.args[2] == env["card"].id
 
 
 async def test_history_redacts_for_non_cost_reader_and_labels_event(client, db, env):

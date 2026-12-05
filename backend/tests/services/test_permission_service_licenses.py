@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import pytest
 from sqlalchemy import select
 
 from app.core.permissions import VIEWER_PERMISSIONS
@@ -126,6 +127,23 @@ async def test_license_edit_requires_visibility(db, app_card_type):
     user = await create_user(db, role="license_editor")
     card = await create_card(db, card_type="Application")
     assert await PermissionService.can_edit_licenses(db, user, card.id) is False
+
+
+@pytest.mark.parametrize("can_edit", [False, True])
+async def test_license_permissions_uses_global_edit_grant(db, app_card_type, can_edit):
+    await create_role(
+        db,
+        key="license_access",
+        permissions={
+            "inventory.view": True,
+            "licenses.view": True,
+            "licenses.edit": can_edit,
+        },
+    )
+    user = await create_user(db, role="license_access")
+    card = await create_card(db, card_type="Application")
+
+    assert await PermissionService.license_permissions(db, user, card.id) == (True, can_edit)
 
 
 async def test_view_denied_type_refuses_license_edit_despite_stakeholder_view_grant(

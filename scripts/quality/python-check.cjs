@@ -22,8 +22,9 @@ function ruffExecutable(backend) {
 
 function runRuff(backend, files, fromHook = false) {
   const executable = ruffExecutable(backend);
-  const shared = ['--config', 'pyproject.toml', '--target-version', 'py311', '--quiet'];
+  const shared = ['--config', 'pyproject.toml', '--quiet'];
   if (fromHook) shared.push('--force-exclude');
+  const localTarget = ['--target-version', 'py311'];
 
   function run(command, options) {
     const result = spawnSync(executable, [command, ...shared, ...options, '--', ...files], {
@@ -38,17 +39,26 @@ function runRuff(backend, files, fromHook = false) {
 
   let formatting;
   if (fromHook) {
-    const fixes = run('check', ['--fix-only', '--no-unsafe-fixes', '--unfixable', 'F401']);
+    const fixes = run('check', [...localTarget, '--fix-only', '--no-unsafe-fixes', '--unfixable', 'F401']);
     if (fixes.status !== 0) return fixes;
-    formatting = run('format', []);
+    formatting = run('format', localTarget);
   }
+  const report = ['--output-format', 'concise', '--no-fix'];
   const lint = run('check', [
-    '--extend-select', 'B,S,C901,UP', '--extend-per-file-ignores', 'tests/**:S101',
-    '--output-format', 'concise', '--no-fix',
+    ...localTarget, '--extend-select', 'B,S,C901,UP', '--extend-per-file-ignores', 'tests/**:S101',
+    ...report,
   ]);
   // A syntax error can stop formatting; the final lint gives its concise location.
   if (formatting?.status && lint.status === 0) return formatting;
-  return lint;
+  if (!fromHook || lint.status > 1) return lint;
+
+  const baseline = run('check', report);
+  if (baseline.status > 1) return baseline;
+  const errors = new Set(baseline.stdout.split(/\r?\n/).filter(Boolean));
+  const warnings = lint.stdout.split(/\r?\n/).filter(line => line && !errors.has(line));
+  const findings = [...Array.from(errors, line => `Error: ${line}`),
+    ...warnings.map(line => `Warning: ${line}`)];
+  return { ...lint, status: Math.max(lint.status, baseline.status), stdout: findings.join('\n') };
 }
 
 function compactError({ status, stderr }) {

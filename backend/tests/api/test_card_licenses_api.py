@@ -1,3 +1,5 @@
+from unittest.mock import AsyncMock
+
 import pytest
 from sqlalchemy import select
 
@@ -6,6 +8,7 @@ from app.models.event import Event
 from app.models.stakeholder import Stakeholder
 from app.services import license_types
 from app.services.fiscal_year import current_fiscal_year
+from app.services.permission_service import PermissionService
 from tests.conftest import (
     auth_headers,
     create_card,
@@ -82,6 +85,36 @@ async def test_get_window_and_can_edit_for_admin(client, env):
         "licensing_model" not in body and "catalogue" not in body
     )  # GET /metamodel/license-metrics
     assert body["years"][-1]["is_forecast"] and body["years"][-1]["status"] is None
+
+
+@pytest.mark.parametrize("tail", ["", f"/{CUR}"])
+@pytest.mark.parametrize(
+    ("who", "status", "can_edit"),
+    [
+        ("admin", 200, True),
+        ("resp", 200, True),
+        ("member", 200, False),
+        ("editor_only", 403, None),
+        ("viewer", 403, None),
+    ],
+)
+async def test_get_checks_license_visibility_once(
+    client, db, env, monkeypatch, tail, who, status, can_edit
+):
+    await create_role(
+        db, key="editor_only", permissions={"inventory.view": True, "licenses.edit": True}
+    )
+    env["editor_only"] = await create_user(db, email="editor_only@lic-api.com", role="editor_only")
+    visibility = AsyncMock(wraps=PermissionService.can_view_licenses)
+    monkeypatch.setattr(PermissionService, "can_view_licenses", visibility)
+
+    response = await client.get(url(env["card"], tail), headers=auth_headers(env[who]))
+
+    assert response.status_code == status
+    if status == 200:
+        assert response.json()["can_edit"] is can_edit
+    visibility.assert_awaited_once()
+    assert visibility.await_args.args[2] == env["card"].id
 
 
 async def test_viewer_without_permission_403(client, env):

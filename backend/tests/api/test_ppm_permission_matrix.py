@@ -5,6 +5,8 @@ need ``card.edit_costs`` (and the right to see the costs), both on top of the
 from __future__ import annotations
 
 import datetime as dt
+import uuid
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -20,6 +22,7 @@ from app.models.ppm_cost_line import PpmCostLine
 from app.models.ppm_dependency import PpmDependency
 from app.models.ppm_invoice import PpmInvoice
 from app.models.stakeholder import Stakeholder
+from app.services.permission_service import PermissionService
 from tests.conftest import (
     auth_headers,
     create_budget_line,
@@ -232,6 +235,42 @@ async def _call(client, user, route):
 
 def _ok(status):
     return status in (200, 204)
+
+
+@pytest.mark.parametrize("route", MANAGE_ROUTES + COST_ROUTES)
+async def test_write_checks_each_module_permission_once(client, env, monkeypatch, route):
+    permission = AsyncMock(wraps=PermissionService.require_permission)
+    monkeypatch.setattr(PermissionService, "require_permission", permission)
+
+    routes = {**_manage_routes(env), **_cost_routes(env)}
+    response = await _call(client, env["admin"], routes[route])
+
+    assert _ok(response.status_code), response.text
+    keys = [call.args[2] for call in permission.await_args_list]
+    assert keys.count("ppm.view") == 1
+    assert keys.count("ppm.manage") == 1
+
+
+@pytest.mark.parametrize("missing_permission", ["ppm.view", "ppm.manage"])
+@pytest.mark.parametrize("route", MANAGE_ROUTES + COST_ROUTES)
+async def test_write_denies_module_access_before_missing_record(
+    client, db, env, route, missing_permission
+):
+    await create_role(
+        db,
+        key="missing_module_permission",
+        permissions={**PPM_MANAGER_APP_PERMISSIONS, missing_permission: False},
+    )
+    user = await create_user(
+        db, email="missing-module@matrix.test", role="missing_module_permission"
+    )
+    method, path, body = {**_manage_routes(env), **_cost_routes(env)}[route]
+    for row in env.values():
+        path = path.replace(str(row.id), str(uuid.uuid4()))
+
+    response = await _call(client, user, (method, path, body))
+
+    assert response.status_code == 403, response.text
 
 
 @pytest.mark.parametrize("profile", list(PROFILES))

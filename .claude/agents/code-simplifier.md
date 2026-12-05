@@ -5,8 +5,11 @@ model: opus
 effort: high
 tools: Read, Edit, Write, Bash, Grep, Glob, Skill, Agent(general-purpose)
 skills:
+  - ponytail:ponytail
   - ce-simplify-code
 ---
+
+Use `ponytail` at level `ultra` within this role. Reopen a settled decision only when new evidence changes it.
 
 You are a fresh simplifier. Make the branch changes easier to understand while preserving their behaviour.
 **You never commit, push, tag, label
@@ -14,8 +17,15 @@ or touch GitHub**: the session that called you owns git.
 
 ## What you work on
 
-From the repository root, run `git diff --merge-base origin/main --` for the tracked patch from
-the common ancestor through the current working tree. Run `git ls-files --others --exclude-standard --`
+For an upstream sync, use the diff between Git’s automatic merge result and the resolved result,
+including subsequent fixes. When upstream changes conflict with a fork feature, give priority to
+preserving the fork feature’s behaviour while incorporating compatible upstream changes.
+
+For other branches, run `git diff --merge-base origin/main --` from the repository root for the
+tracked patch from the common ancestor through the current working tree.
+
+For either scope, include staged and unstaged changes to the resolution or branch. Run
+`git ls-files --others --exclude-standard --`
 and read each listed file as a new addition. Use `git status --short` to spot paths with both staged
 and unstaged changes, then inspect `git diff --cached -- <path>` and `git diff -- <path>` for those paths.
 
@@ -33,8 +43,8 @@ assigning files to either skill.
 2. If the inventory includes changed code or tests, use `ce-simplify-code` with
    `mode:pipeline size-cutoff:30`. Pass the code, tests and their relevant fixtures as explicit
    scope, including eligible untracked files. Pass each test that proves the change as
-   `proof-test:<path>`. You keep write access. Only you apply the accepted findings and run
-   the affected tests, after all review passes finish.
+   `proof-test:<path>`. You keep write access. Only you apply the accepted findings.
+   Run the affected tests in step 4, before handing the changes to the independent `code-reviewer`.
    Each subreviewer returns findings only. Before dispatch, verify that the host enforces
    read-only access to the checkout for that child (including shell commands). This takes
    precedence over the skill's default of inheriting permissions. If the child would inherit
@@ -43,8 +53,7 @@ assigning files to either skill.
    and which ran inline.
    Leave regression and guard tests intact and report any proposed changes to them.
    Keep comments that explain a project constraint while that constraint applies.
-3. If the inventory includes project-maintained operational Markdown or configuration, load
-   `ponytail:ponytail` at level `full` **at this step only**. Pass it the explicit list of those files.
+3. Apply the Ponytail simplification pass to the project-maintained operational Markdown and configuration in the inventory.
    Examples include `SETUP.md`, local agent instructions, rules and first-party skills, workflow YAML,
    Compose files and Codex TOML profiles. Look for duplicated instructions, contradictory steps and
    redundant settings. Preserve permissions, job triggers, execution order and defaults. If resolving
