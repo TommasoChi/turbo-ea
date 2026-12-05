@@ -173,9 +173,10 @@ test("shows the Completion ring beside the dates of an Initiative with work pack
   const timeline = groupHeading(section, t("ppm:summaryTimeline"));
   const startLabel = section.getByText(/^Start Date/).first();
   // A live reload of the open card re-fetches the Completion and swaps the ring for a progress
-  // bar for a moment, so every geometry read is retried together until the ring is back.
+  // bar for a moment, so every geometry read is retried together until the ring is back. The bar
+  // is a progressbar too, but only the ring carries a value.
   await expect(async () => {
-    await expect(ring).toBeVisible();
+    await expect(ring).toHaveAttribute("aria-valuenow", String(Math.round(completion.completion)));
     // The label sits above the ring, both centred on one axis.
     const labelBox = (await aside.getByText(t("ppm:completion"), { exact: true }).boundingBox())!;
     const ringBox = (await ring.boundingBox())!;
