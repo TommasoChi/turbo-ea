@@ -1,8 +1,8 @@
 # Calculations load only the data their formulas read — design
 
-**Status:** draft. Written with the owner on 2026-12-05; not yet read by the `spec-plan-reviewer`,
-not yet approved. No code before the owner approves.
-**Owner decisions:** 2026-12-05, in conversation with the repository owner.
+**Status:** approved by the owner on 2026-12-06, after four builder checks by a fresh
+`spec-plan-reviewer` (see *Review*). Next step: the implementation plan.
+**Owner decisions:** 2026-12-05 and 2026-12-06, in conversation with the repository owner.
 
 ## Intent
 
@@ -436,7 +436,7 @@ To be detailed in the plan. At least:
 
 ## What is left to the builder
 
-Nothing may be built yet: the owner has not approved this spec. How the calculations already
+How the calculations already
 stored are switched off is a pass at startup (see *Step 5*); its details are for the plan, and
 so is how the trigger points and the engine share one read of the calculations instead of two,
 and whether `recalculate_and_rescore` takes the kinds of change as a parameter or is split. The
