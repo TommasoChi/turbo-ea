@@ -16,6 +16,7 @@ async def deactivate_forbidden_calculations(db: AsyncSession) -> int:
         select(Calculation).where(Calculation.is_active.is_(True)).order_by(Calculation.id)
     )
     switched_off = 0
+    # No per-row guard: formula_error cannot raise on a str and the column is NOT NULL.
     for calc in result.scalars().all():
         error = formula_error(calc.formula)
         if error is None:
