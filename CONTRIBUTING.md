@@ -98,6 +98,7 @@ Follow these project conventions (detailed in `CLAUDE.md`):
 - All route handlers in `backend/app/api/v1/`, one file per resource domain.
 - Register new routes in `backend/app/api/v1/router.py`.
 - Use `async def` for all handlers and DB operations.
+- Filter report candidates in the database before loading cards. For Licensing and Running Cost, include a card in scope when it has at least one entry of the relevant kind in any fiscal year, including a forecast. Apply the selected year's rules when calculating report values. Reports that measure missing data also need cards without entries.
 - Authorize every write for the action and the target resource. For sensitive reads, use the existing domain permission and resource scope to decide who can receive the data. When only part of a response is restricted, return the fields and records the caller may see.
   - Within a request, reuse a permission check for the same user, action and resource while the decision remains valid. This avoids duplicate database queries. If the user's role, grants or relevant resource state may have changed since the check, verify access again before returning the data or applying the write.
   - Financial and licensing data include Initiative budgets, costs and invoices, Application and IT Component costs, and licensed and actual quantities. Apply the same visibility rules to totals, reports and exports derived from those records. Honor grants on individual cards where supported.

@@ -157,5 +157,5 @@ build-dev: ## Build local app images via the dev override
 
 # ── Database ────────────────────────────────────────────────────────────
 
-backup: ## Back up PostgreSQL database to backups/
-	./scripts/backup-db.sh
+backup: ## Back up the Compose db service to backups/
+	./scripts/backup-db.sh --compose

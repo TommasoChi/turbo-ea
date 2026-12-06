@@ -280,8 +280,12 @@ async def test_a_put_that_loses_the_race_to_a_concurrent_insert_still_succeeds(
     card = await create_card(db, card_type="Provider", name="Raced", user_id=admin.id)
     real_publish = cost_history._publish_history_change
 
-    async def _publish_then_lose_the_race(db_, user, card_, fiscal_year, *, old, new):
-        await real_publish(db_, user, card_, fiscal_year, old=old, new=new)
+    async def _publish_then_lose_the_race(
+        db_, user, card_, fiscal_year, *, old, new, deferred_messages
+    ):
+        await real_publish(
+            db_, user, card_, fiscal_year, old=old, new=new, deferred_messages=deferred_messages
+        )
         db_.add(
             CardCostHistory(
                 card_id=card_.id, fiscal_year=fiscal_year, field_key="costTotalAnnual", value=1

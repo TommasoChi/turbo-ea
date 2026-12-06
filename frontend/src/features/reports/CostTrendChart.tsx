@@ -40,6 +40,7 @@ export default function CostTrendChart({
   selection,
   scopeIds,
   refreshVersion,
+  getReport = api.get,
 }: {
   typeParam: string;
   costField: string;
@@ -58,6 +59,7 @@ export default function CostTrendChart({
   /** Cards in scope; null/undefined = all. */
   scopeIds?: Set<string> | null;
   refreshVersion?: number;
+  getReport?: typeof api.get;
 }) {
   // Per year, each component's response; selection and scope filter it locally, without a refetch.
   const [fetched, setFetched] = useState<{ fiscalYear: number; byComponent: [string, TrendResponse][] }[]>([]);
@@ -70,7 +72,7 @@ export default function CostTrendChart({
         years.map((year) =>
           Promise.all(
             components.map((component) =>
-              api.get<TrendResponse>(
+              getReport<TrendResponse>(
                 `/reports/cost-treemap?type=${typeParam}&cost_field=${component}&fiscal_year=${year}${
                   groupBy ? `&group_by=${encodeURIComponent(groupBy)}` : ""
                 }${cardFilters ? `&card_filters=${encodeURIComponent(cardFilters)}` : ""}`,
@@ -86,7 +88,7 @@ export default function CostTrendChart({
       if (isCurrent()) setFetched(results);
     },
     // costField: a new field can keep the same components yet must not show the old rows.
-    [typeParam, costField, components.join(","), years, groupBy, cardFilters, refreshVersion],
+    [typeParam, costField, components.join(","), years, groupBy, cardFilters, refreshVersion, getReport],
   );
 
   const rows = useMemo<CostTrendRow[]>(

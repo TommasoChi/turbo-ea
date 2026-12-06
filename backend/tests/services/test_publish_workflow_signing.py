@@ -34,6 +34,10 @@ def _workflow(name: str) -> str:
     return (_WORKFLOWS / name).read_text(encoding="utf-8")
 
 
+def _steps(text):
+    return re.findall(r"^      - name:.*?(?=^      - |\Z)", text, re.M | re.S)
+
+
 def _floor_of(text: str) -> str:
     versions = {m.group(1) for m in _FLOOR_INSTALL_RE.finditer(text)}
     assert len(versions) == 1, f"expected exactly one pinned floor client, found {versions}"
@@ -95,14 +99,114 @@ class TestChartSignOnlyDispatch:
     def test_helm_workflow_can_sign_an_already_published_version(self):
         text = _workflow("helm-publish.yml")
         assert "sign_only_version" in text
-        assert "ref=${CHART_REF}:${SIGN_ONLY_VERSION}" in text
+        assert 'DIGEST="$(crane digest "${CHART_REF}:${SIGN_ONLY_VERSION}")"' in text
+        assert "ref=${CHART_REF}@${DIGEST}" in text
+        assert "ref=${CHART_REF}:${SIGN_ONLY_VERSION}" not in text
         assert "TARGET: ${{ steps.target.outputs.ref }}" in text
         assert 'cosign sign --yes "${TARGET}"' in text
 
     def test_package_and_push_are_skipped_on_a_sign_only_run(self):
         text = _workflow("helm-publish.yml")
-        for step in ("Resolve version", "Lint", "Package", "Push", "Upload packaged chart"):
+        for step in (
+            "Resolve version",
+            "Lint",
+            "Package",
+            "Push",
+            "Promote verified chart",
+            "Upload packaged chart",
+        ):
             block = text[text.index(f"- name: {step}\n") + 1 :]
             next_step = block.find("- name: ")
             block = block if next_step == -1 else block[:next_step]
             assert "if: ${{ !inputs.sign_only_version }}" in block, step
+
+
+class TestChartTagsFollowAcceptance:
+    def test_candidate_is_uploaded_to_ghcr_only_by_digest(self):
+        text = _workflow("helm-publish.yml")
+        push = next(block for block in _steps(text) if "id: push\n" in block)
+        assert len(re.findall(r"\bhelm push\b", text)) == 1
+        assert 'helm push "dist/turbo-ea-${VERSION}.tgz" oci://127.0.0.1:5000 --plain-http' in push
+        assert 'crane digest "127.0.0.1:5000/turbo-ea:${VERSION}"' in push
+        assert 'crane copy "127.0.0.1:5000/turbo-ea@${digest}" "${CHART_REF,,}@${digest}"' in push
+        assert not re.search(r"^\s+helm push\b", text.replace(push, ""), re.M)
+
+    def test_signing_or_verification_failure_blocks_version_publication(self):
+        text = _workflow("helm-publish.yml")
+        steps = _steps(text)
+        sign = next(block for block in steps if "cosign sign --yes" in block)
+        verify = next(block for block in steps if 'cosign-floor/cosign" verify' in block)
+        promotion = next(block for block in steps if 'crane tag "$TARGET" "$VERSION"' in block)
+        assert len(re.findall(r"\bcrane tag\b", text)) == 1
+        assert text.index(sign) < text.index(verify) < text.index(promotion)
+        for block in (sign, verify, promotion):
+            assert "TARGET: ${{ steps.target.outputs.ref }}" in block
+            assert "continue-on-error:" not in block
+            assert not re.search(r"\|\|\s*(?:true|:)|set \+e", block)
+        for block in (sign, verify):
+            assert not re.search(r"^\s+if:", block, re.M)
+        assert "if: ${{ !inputs.sign_only_version }}" in promotion
+        assert "continue-on-error:" not in text.split("steps:", 1)[0]
+        assert "VERSION: ${{ steps.version.outputs.version }}" in promotion
+
+
+class TestDockerTagsFollowAcceptance:
+    def test_build_uploads_only_by_digest(self):
+        text = _workflow("docker-publish.yml")
+        build = next(block for block in _steps(text) if "id: build\n" in block)
+        assert not re.search(r"^\s+tags:", build, re.M), "consumer tags belong after acceptance"
+        outputs = re.search(r"outputs:\s*([^\n]+)", build)
+        assert outputs is not None, "build must upload an unnamed candidate"
+        assert set(outputs.group(1).split(",")) == {
+            "type=image",
+            "name=ghcr.io/${{ steps.repo.outputs.lower }}/${{ matrix.image }}",
+            "push-by-digest=true",
+            "name-canonical=true",
+            "push=true",
+        }
+
+    def test_both_platforms_gate_the_signed_digest_before_tagging(self):
+        text = _workflow("docker-publish.yml")
+        steps = _steps(text)
+        promotion = next(block for block in steps if "imagetools create" in block)
+        verify = next(block for block in steps if 'cosign-floor/cosign" verify' in block)
+        sign = next(block for block in steps if "cosign sign --yes" in block)
+        gates = [block for block in steps if re.search(r"- name: Trivy.*gate", block)]
+        assert len(gates) == 2, "both published architectures must pass Trivy"
+        assert {re.search(r"TRIVY_PLATFORM:\s*(\S+)", block).group(1) for block in gates} == {
+            "linux/amd64",
+            "linux/arm64",
+        }
+        for block in (sign, verify, *gates):
+            assert text.index(block) < text.index(promotion)
+            assert "continue-on-error:" not in block
+            assert not re.search(r"^\s+if:", block, re.M), "acceptance must run on default success"
+            assert not re.search(r"\|\|\s*(?:true|:)|set \+e", block)
+        assert "continue-on-error:" not in text.split("steps:", 1)[0]
+        for block in (sign, verify, promotion):
+            assert "IMAGE: ghcr.io/${{ steps.repo.outputs.lower }}/${{ matrix.image }}" in block
+            assert "DIGEST: ${{ steps.build.outputs.digest }}" in block
+            assert '"${IMAGE}@${DIGEST}"' in block
+        assert 'exit-code: "1"' in gates[0]
+        assert "severity: CRITICAL" in gates[0]
+        assert "ignore-unfixed: true" in gates[0]
+        assert "trivyignores: .github/trivy-allowlist" in gates[0]
+        image_ref = (
+            "image-ref: ghcr.io/${{ steps.repo.outputs.lower }}/"
+            "${{ matrix.image }}@${{ steps.build.outputs.digest }}"
+        )
+        assert image_ref in gates[0]
+        anchor = re.search(r"with:\s*&([\w-]+)", gates[0])
+        assert anchor is not None
+        assert f"with: *{anchor.group(1)}" in gates[1]
+        action = re.search(r"uses:\s*(\S+)", gates[0]).group(1)
+        assert f"uses: {action}" in gates[1]
+
+    def test_promotion_uses_metadata_tags_and_keeps_the_accepted_digest(self):
+        text = _workflow("docker-publish.yml")
+        promotion = next(block for block in _steps(text) if "imagetools create" in block)
+        assert "TAGS: ${{ steps.meta.outputs.tags }}" in promotion
+        assert 'tag_args+=(--tag "$tag")' in promotion
+        assert '<<< "$TAGS"' in promotion
+        assert 'docker buildx imagetools create "${tag_args[@]}" "${IMAGE}@${DIGEST}"' in promotion
+        assert not re.search(r"^\s+(?:if|continue-on-error):", promotion, re.M)

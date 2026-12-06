@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import event, select, update
 
+from app.models.card import Card
 from app.models.card_license import CardLicense
 from app.models.card_logo import CardLogo
 from app.models.card_type import CardType
@@ -12,7 +13,7 @@ from app.models.stakeholder import Stakeholder
 from app.services.card_read_scope import CardReadScope
 from app.services.cost_grouping import GroupBy
 from app.services.fiscal_year import current_fiscal_year
-from app.services.license_report import build_report, counts_in_year
+from app.services.license_report import build_report, candidate_cards, counts_in_year
 from app.services.permission_service import PermissionService
 from tests.conftest import (
     create_card,
@@ -104,6 +105,7 @@ async def test_report_omits_licenses_denied_on_a_readable_card(db, env):
         db, key="reader", permissions={"card.view": True, "card.view_licenses": False}
     )
     card = await _card(db, "Readable")
+    await _row(db, card, CUR, users={"admin": (10, 4)})
     db.add(Stakeholder(card_id=card.id, user_id=user.id, role="reader"))
     await db.execute(
         update(CardType)
@@ -112,6 +114,7 @@ async def test_report_omits_licenses_denied_on_a_readable_card(db, env):
     )
     await db.flush()
     PermissionService.invalidate_type_permission_cache()
+    assert _names(await _report(db, env)) == ["Readable"]
     report = await _report(db, (CardReadScope.load, user))
     assert _names(report) == []
 
@@ -126,18 +129,70 @@ def test_counts_in_year_rules():
 
 
 async def test_current_year_applies_lifecycle_gate_and_archived_excluded(db, env):
-    await _card(db, "Live")
-    await _card(db, "Retired", lifecycle={"endOfLife": f"{CUR - 1}-12-31"})
-    await _card(db, "Planned", lifecycle={"plan": f"{CUR + 3}-01-01"})
-    await _card(db, "Archived", status="ARCHIVED")
+    cards = [
+        await _card(db, "Live"),
+        await _card(db, "Retired", lifecycle={"endOfLife": f"{CUR - 1}-12-31"}),
+        await _card(db, "Planned", lifecycle={"plan": f"{CUR + 3}-01-01"}),
+        await _card(db, "Archived", status="ARCHIVED"),
+    ]
+    for card in cards:
+        await _row(db, card, CUR, users={"admin": (10, 4)})
     assert _names(await _report(db, env)) == ["Live"]
 
 
-async def test_all_metrics_lists_a_card_with_no_pair_as_no_actual_data(db, env):
+async def test_all_metrics_omits_a_card_with_no_pair(db, env):
     await _card(db, "Bare")
-    row = (await _report(db, env))["rows"][0]
-    assert (row["status"], row["by_metric"]) == ("no_actual_data", [])
-    assert (row["worst_pct"], row["worst_no_licence"]) == (None, False)
+    assert (await _report(db, env))["rows"] == []
+
+
+@pytest.mark.parametrize("fy", [CUR - 1, CUR, FORECAST])
+async def test_candidate_query_materializes_only_cards_with_pairs_in_any_year(db, env, fy):
+    past = await _card(db, "Past")
+    future = await _card(db, "Future")
+    cleared = await _card(db, "Cleared")
+    zero = await _card(db, "Zero")
+    empty = await _card(db, "Empty")
+    empty_metric = await _card(db, "EmptyMetric")
+    await _card(db, "NeverLicensed")
+    await _row(db, past, CUR - 10, users={"admin": (10, 4)})
+    await _row(db, future, CUR + 10, users={"admin": (20, None)})
+    await _row(db, cleared, CUR - 2, users={"admin": (5, 1)})
+    await _row(db, cleared, CUR)
+    await _row(db, zero, CUR, users={"admin": (0, None)})
+    await _row(db, empty, fy)
+    await _row(db, empty_metric, fy, users={})
+    load, user = env
+    scope = await load(db, user)
+    db.expunge_all()
+    materialized = []
+
+    def remember_card(session, instance):
+        if isinstance(instance, Card):
+            materialized.append(instance.name)
+
+    event.listen(db.sync_session, "loaded_as_persistent", remember_card)
+    try:
+        cards = await candidate_cards(
+            db, scope, type_keys=["Application"], fiscal_year=fy, start_month=1
+        )
+    finally:
+        event.remove(db.sync_session, "loaded_as_persistent", remember_card)
+    assert [card.name for card in cards] == ["Cleared", "Future", "Past", "Zero"]
+    assert materialized == ["Cleared", "Future", "Past", "Zero"]
+
+
+async def test_current_figures_use_the_latest_row_even_when_it_is_empty(db, env):
+    carried = await _card(db, "Carried")
+    cleared = await _card(db, "Cleared")
+    stopped = await _card(db, "Stopped")
+    forecast = await _card(db, "ForecastOnly")
+    for card in (carried, cleared, stopped):
+        await _row(db, card, CUR - 2, users={"admin": (10, 4)})
+    await _row(db, cleared, CUR)
+    await _row(db, stopped, CUR - 1)
+    await _row(db, forecast, FORECAST, users={"admin": (5, None)})
+    assert _names(await _report(db, env)) == ["Carried"]
+    assert _names(await _report(db, env, fy=FORECAST)) == ["ForecastOnly"]
 
 
 async def test_a_metric_lists_only_cards_with_a_pair_of_that_metric(db, env):
@@ -148,7 +203,7 @@ async def test_a_metric_lists_only_cards_with_a_pair_of_that_metric(db, env):
     await _row(db, installs, CUR, installations={"seat": (5, 5)})
     assert _names(await _report(db, env, metric="installations")) == ["Installs"]
     assert _names(await _report(db, env, metric="users")) == ["Users"]
-    assert _names(await _report(db, env)) == ["Bare", "Installs", "Users"]
+    assert _names(await _report(db, env)) == ["Installs", "Users"]
 
 
 async def test_a_license_type_keeps_only_cards_with_that_pair(db, env):
@@ -287,17 +342,14 @@ async def test_saved_actual_reappears_after_current_forecast_current_reclassific
     assert (await _report(db, env))["rows"][0] == current
 
 
-async def test_forecast_includes_stored_empty_rows_without_carrying_current_rows(db, env):
+async def test_forecast_omits_empty_rows_without_carrying_current_rows(db, env):
     current = await _card(db, "CurrentOnly")
     empty = await _card(db, "EmptyForecast")
     await _card(db, "NoRows")
     await _row(db, current, CUR, users={"admin": (10, 15)})
     await _row(db, empty, FORECAST)
     report = await _report(db, env, fy=FORECAST)
-    assert _names(report) == ["EmptyForecast"]
-    row = report["rows"][0]
-    assert (row["confirmed"], row["by_metric"]) == (True, [])
-    assert (row["status"], row["worst_pct"], row["worst_no_licence"]) == (None, None, False)
+    assert report["rows"] == []
     assert (await _report(db, env, fy=FORECAST, metric="users"))["rows"] == []
 
 
@@ -322,8 +374,10 @@ async def test_retired_card_only_in_its_recorded_years(db, env):
 
 
 async def test_group_by_field_assigns_raw_values(db, env):
-    await _card(db, "A", attributes={"tier": "gold"})
-    await _card(db, "B")
+    a = await _card(db, "A", attributes={"tier": "gold"})
+    b = await _card(db, "B")
+    for card in (a, b):
+        await _row(db, card, CUR, users={"admin": (10, 4)})
     report = await _report(db, env, group_by=GroupBy("field", "tier"))
     assert {r["name"]: r["group"] for r in report["rows"]} == {"A": "gold", "B": "__other__"}
 
@@ -334,7 +388,8 @@ async def test_group_by_multi_valued_field_is_refused(db, env):
 
 
 async def test_the_row_carries_alias_and_attributes(db, env):
-    await _card(db, "Aliased", alias="Ali", attributes={"tier": "gold"})
+    card = await _card(db, "Aliased", alias="Ali", attributes={"tier": "gold"})
+    await _row(db, card, CUR, users={"admin": (10, 4)})
     row = (await _report(db, env))["rows"][0]
     assert (row["alias"], row["attributes"]["tier"]) == ("Ali", "gold")
 
@@ -375,7 +430,9 @@ async def test_a_row_carries_logo_updated_at_only_when_the_card_has_a_logo(db, e
         update(CardType).where(CardType.key == "Application").values(allow_card_logo=True)
     )
     logo = await _card(db, "Logo")
-    await _card(db, "Plain")
+    plain = await _card(db, "Plain")
+    for card in (logo, plain):
+        await _row(db, card, CUR, users={"admin": (10, 4)})
     db.add(CardLogo(card_id=logo.id, mime_type="image/png", size=1, data=b"x"))
     await db.flush()
     rows = _by_name(await _report(db, env))
@@ -432,6 +489,7 @@ async def test_platform_report_lists_only_apps_whose_link_counts_in_the_year(db,
     }
     for name, lifecycle in links.items():
         app = await _card(db, name)
+        await _row(db, app, CUR, users={"admin": (10, 4)})
         await create_relation(
             db,
             type_key="relPlatformToApp",

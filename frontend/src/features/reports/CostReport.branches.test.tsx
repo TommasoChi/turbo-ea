@@ -455,7 +455,7 @@ describe("CostReport table YoY", () => {
     });
     renderCost();
     await screen.findByRole("table");
-    expect(screen.getByText("+20.0%")).toBeInTheDocument();
+    expect(await screen.findByText("+20.0%")).toBeInTheDocument();
   });
 
   it("shows the empty sentinel for the earliest year with no prior-year data", async () => {
