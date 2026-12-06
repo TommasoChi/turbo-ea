@@ -466,6 +466,7 @@ async def _require_rollback_permissions(
         "unlink_risk_card": "risks.manage",
         "restore_risk_fields": "risks.manage",
         "delete_relation": "relations.manage",
+        "recreate_relation": "relations.manage",
         "close_survey": "surveys.manage",
     }
     planned_deletions = set()
@@ -566,6 +567,17 @@ async def _require_rollback_permissions(
                     await require_relation_organization_admin(
                         db, WriteActor.from_user(user), (relation.source_id, relation.target_id)
                     )
+            if kind == "recreate_relation":
+                try:
+                    endpoints = (
+                        uuid.UUID(str(op.get("source_id"))),
+                        uuid.UUID(str(op.get("target_id"))),
+                    )
+                except ValueError:
+                    raise HTTPException(403, "Cannot authorize rollback operation") from None
+                for endpoint in endpoints:
+                    type_key = await require_card_readable(db, user, endpoint, mode="module")
+                    require_organization_admin(user, type_key)
             if kind == "unlink_risk_card":
                 try:
                     card_id = uuid.UUID(str(op.get("card_id")))

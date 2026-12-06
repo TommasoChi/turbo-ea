@@ -33,11 +33,10 @@ import TableRow from "@mui/material/TableRow";
 import TextField from "@mui/material/TextField";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
+import type { TFunction } from "i18next";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
 import { api } from "@/api/client";
-import { PHASES } from "@/lib/lifecyclePhases";
 import LinkifiedText from "@/components/LinkifiedText";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { invalidateCalculatedFields } from "@/hooks/useCalculatedFields";
@@ -47,6 +46,7 @@ import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { useAbortableEffect } from "@/hooks/useLatestRequest";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useFieldLabel, useRelationLabel, useTypeLabel } from "@/hooks/useResolveLabel";
+import { PHASES } from "@/lib/lifecyclePhases";
 import { STATUS_COLORS } from "@/theme";
 import type {
   Calculation,
@@ -58,9 +58,16 @@ import type {
   FieldDef,
   RelationType,
 } from "@/types";
-import { formatRunReport } from "./calculationRunReport";
+import { formatRunReport, type RunOutcome, runOutcome } from "./calculationRunReport";
 import { FormulaEditor } from "./FormulaEditor";
 import { HL_STYLES, highlightFormula } from "./formulaHighlight";
+
+const RUN_SEVERITY: Record<RunOutcome, "success" | "warning" | "info"> = {
+  clean: "success",
+  failed: "warning",
+  nothingActive: "warning",
+  noCards: "info",
+};
 
 // ── Highlighted Code Block (read-only, with line numbers) ─────────
 
@@ -172,9 +179,7 @@ function FormulaReference({ cardType, relationTypes }: FormulaReferenceProps) {
   const relLabel = useRelationLabel();
   const relTypes = relationTypes.filter(
     (rt) =>
-      cardType &&
-      (rt.source_type_key === cardType.key ||
-        rt.target_type_key === cardType.key)
+      cardType && (rt.source_type_key === cardType.key || rt.target_type_key === cardType.key),
   );
 
   const functions = [
@@ -203,8 +208,14 @@ function FormulaReference({ cardType, relationTypes }: FormulaReferenceProps) {
     { name: "parent", desc: t("calculations.ctxParent") },
     { name: "parent.attributes.<key>", desc: t("calculations.ctxParentAttributes") },
     { name: "parent.lifecycle.<phase>", desc: t("calculations.ctxParentLifecycle") },
-    { name: 'PLUCK(relations.<key>, "lifecycle.<phase>")', desc: t("calculations.ctxRelatedLifecycle") },
-    { name: 'PLUCK(relations.<key>, "rel_lifecycle.<phase>")', desc: t("calculations.ctxRelationLifecycle") },
+    {
+      name: 'PLUCK(relations.<key>, "lifecycle.<phase>")',
+      desc: t("calculations.ctxRelatedLifecycle"),
+    },
+    {
+      name: 'PLUCK(relations.<key>, "rel_lifecycle.<phase>")',
+      desc: t("calculations.ctxRelationLifecycle"),
+    },
     { name: "hierarchy_level", desc: t("calculations.ctxHierarchyLevel") },
     { name: "children", desc: t("calculations.ctxChildren") },
     { name: "children_count", desc: t("calculations.ctxChildrenCount") },
@@ -251,7 +262,7 @@ function FormulaReference({ cardType, relationTypes }: FormulaReferenceProps) {
                       variant="outlined"
                       title={`${fieldLabel(f)} (${f.type})`}
                     />
-                  ))
+                  )),
                 )}
               </Box>
             </Box>
@@ -273,7 +284,11 @@ function FormulaReference({ cardType, relationTypes }: FormulaReferenceProps) {
                   />
                 ))}
               </Box>
-              <Typography variant="caption" color="text.secondary" sx={{ mt: 0.5, display: "block" }}>
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ mt: 0.5, display: "block" }}
+              >
                 {t("calculations.alsoRelationCount")}
               </Typography>
             </Box>
@@ -287,7 +302,14 @@ function FormulaReference({ cardType, relationTypes }: FormulaReferenceProps) {
               <TableBody>
                 {contextVars.map((cv) => (
                   <TableRow key={cv.name}>
-                    <TableCell sx={{ fontFamily: "monospace", fontSize: "0.75rem", py: 0.25, whiteSpace: "nowrap" }}>
+                    <TableCell
+                      sx={{
+                        fontFamily: "monospace",
+                        fontSize: "0.75rem",
+                        py: 0.25,
+                        whiteSpace: "nowrap",
+                      }}
+                    >
                       {cv.name}
                     </TableCell>
                     <TableCell sx={{ fontSize: "0.75rem", py: 0.25 }}>{cv.desc}</TableCell>
@@ -305,7 +327,14 @@ function FormulaReference({ cardType, relationTypes }: FormulaReferenceProps) {
               <TableBody>
                 {functions.map((fn) => (
                   <TableRow key={fn.name}>
-                    <TableCell sx={{ fontFamily: "monospace", fontSize: "0.75rem", py: 0.25, whiteSpace: "nowrap" }}>
+                    <TableCell
+                      sx={{
+                        fontFamily: "monospace",
+                        fontSize: "0.75rem",
+                        py: 0.25,
+                        whiteSpace: "nowrap",
+                      }}
+                    >
                       {fn.name}
                     </TableCell>
                     <TableCell sx={{ fontSize: "0.75rem", py: 0.25 }}>{fn.desc}</TableCell>
@@ -338,14 +367,26 @@ interface EditDialogProps {
   onSave: (data: Partial<Calculation>) => Promise<void>;
 }
 
-function EditDialog({ open, calculation, cardTypes, relationTypes, onClose, onSave }: EditDialogProps) {
+function EditDialog({
+  open,
+  calculation,
+  cardTypes,
+  relationTypes,
+  onClose,
+  onSave,
+}: EditDialogProps) {
   const { t } = useTranslation(["admin", "common"]);
   const typeLabel = useTypeLabel();
   const fieldLabel = useFieldLabel();
   const [form, setForm] = useState<Partial<Calculation>>({});
   const [saving, setSaving] = useState(false);
   const [validating, setValidating] = useState(false);
-  const [validationResult, setValidationResult] = useState<{ valid: boolean; error?: string; preview_result?: unknown; warnings?: string[] } | null>(null);
+  const [validationResult, setValidationResult] = useState<{
+    valid: boolean;
+    error?: string;
+    preview_result?: unknown;
+    warnings?: string[];
+  } | null>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -377,14 +418,16 @@ function EditDialog({ open, calculation, cardTypes, relationTypes, onClose, onSa
     setValidating(true);
     setValidationResult(null);
     try {
-      const res = await api.post<{ valid: boolean; error?: string; preview_result?: unknown; warnings?: string[] }>(
-        "/calculations/validate",
-        {
-          formula: form.formula,
-          target_type_key: form.target_type_key,
-          recalculate_daily: form.recalculate_daily ?? false,
-        }
-      );
+      const res = await api.post<{
+        valid: boolean;
+        error?: string;
+        preview_result?: unknown;
+        warnings?: string[];
+      }>("/calculations/validate", {
+        formula: form.formula,
+        target_type_key: form.target_type_key,
+        recalculate_daily: form.recalculate_daily ?? false,
+      });
       setValidationResult(res);
     } catch (e: unknown) {
       setValidationResult({ valid: false, error: String(e) });
@@ -412,7 +455,9 @@ function EditDialog({ open, calculation, cardTypes, relationTypes, onClose, onSa
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
-      <DialogTitle>{calculation?.id ? t("calculations.editCalculation") : t("calculations.newCalculation")}</DialogTitle>
+      <DialogTitle>
+        {calculation?.id ? t("calculations.editCalculation") : t("calculations.newCalculation")}
+      </DialogTitle>
       <DialogContent>
         <Box sx={{ display: "flex", flexDirection: "column", gap: 2, mt: 1 }}>
           {error && <Alert severity="error">{error}</Alert>}
@@ -440,7 +485,9 @@ function EditDialog({ open, calculation, cardTypes, relationTypes, onClose, onSa
               <Select
                 value={form.target_type_key || ""}
                 label={t("calculations.targetCardType")}
-                onChange={(e) => setForm({ ...form, target_type_key: e.target.value, target_field_key: "" })}
+                onChange={(e) =>
+                  setForm({ ...form, target_type_key: e.target.value, target_field_key: "" })
+                }
               >
                 {cardTypes.map((ct) => (
                   <MenuItem key={ct.key} value={ct.key}>
@@ -552,7 +599,9 @@ function EditDialog({ open, calculation, cardTypes, relationTypes, onClose, onSa
             )}
             {validationResult?.valid && validationResult.preview_result !== undefined && (
               <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
-                {t("calculations.preview", { value: JSON.stringify(validationResult.preview_result) })}
+                {t("calculations.preview", {
+                  value: JSON.stringify(validationResult.preview_result),
+                })}
               </Typography>
             )}
           </Box>
@@ -631,7 +680,11 @@ function TestDialog({ open, calculation, onClose }: TestDialogProps) {
   const [debouncedSearchInput, searchDebouncePending] = useDebouncedValue(searchInput, 300);
   useAbortableEffect(
     async ({ signal, isCurrent }) => {
-      if (!debouncedSearchInput || debouncedSearchInput.length < 2 || !calculation?.target_type_key) {
+      if (
+        !debouncedSearchInput ||
+        debouncedSearchInput.length < 2 ||
+        !calculation?.target_type_key
+      ) {
         setOptions([]);
         setSearchLoading(false);
         return;
@@ -659,10 +712,9 @@ function TestDialog({ open, calculation, onClose }: TestDialogProps) {
     setTesting(true);
     setResult(null);
     try {
-      const res = await api.post<CalculationTestResult>(
-        `/calculations/${calculation.id}/test`,
-        { card_id: selectedCard.id }
-      );
+      const res = await api.post<CalculationTestResult>(`/calculations/${calculation.id}/test`, {
+        card_id: selectedCard.id,
+      });
       setResult(res);
     } catch (e: unknown) {
       setResult({ success: false, error: String(e) });
@@ -699,7 +751,11 @@ function TestDialog({ open, calculation, onClose }: TestDialogProps) {
             getOptionLabel={(opt) => opt.name}
             isOptionEqualToValue={(opt, val) => opt.id === val.id}
             loading={searchLoading || searchDebouncePending}
-            noOptionsText={searchInput.length < 2 ? t("calculations.typeToSearch") : t("calculations.noCardsFound")}
+            noOptionsText={
+              searchInput.length < 2
+                ? t("calculations.typeToSearch")
+                : t("calculations.noCardsFound")
+            }
             renderOption={({ key: _key, ...optProps }, option) => (
               <li key={option.id} {...optProps}>
                 <Box sx={{ display: "flex", flexDirection: "column" }}>
@@ -722,7 +778,9 @@ function TestDialog({ open, calculation, onClose }: TestDialogProps) {
                     ...params.InputProps,
                     endAdornment: (
                       <>
-                        {searchLoading || searchDebouncePending ? <CircularProgress color="inherit" size={16} /> : null}
+                        {searchLoading || searchDebouncePending ? (
+                          <CircularProgress color="inherit" size={16} />
+                        ) : null}
                         {params.InputProps.endAdornment}
                       </>
                     ),
@@ -1007,6 +1065,8 @@ export default function CalculationsAdmin() {
     }
   };
 
+  const recalcOutcome = recalcResult?.report ? runOutcome(recalcResult.report) : null;
+
   const filteredCalcs = filterType
     ? calculations.filter((c) => c.target_type_key === filterType)
     : calculations;
@@ -1015,6 +1075,11 @@ export default function CalculationsAdmin() {
     const ct = types.find((ct) => ct.key === key);
     return ct ? typeLabel(ct) : key;
   };
+
+  const recalculateLabel = (calc: Calculation) =>
+    calc.is_active
+      ? t("calculations.recalculateTooltip")
+      : t("calculations.recalculateInactiveTooltip");
 
   const getFieldLabel = (typeKey: string, fieldKey: string) => {
     const cardType = types.find((ct) => ct.key === typeKey);
@@ -1070,35 +1135,29 @@ export default function CalculationsAdmin() {
 
       {recalcResult && (
         <Alert
-          severity={
-            !recalcResult.report
-              ? "error"
-              : recalcResult.report.calculations_failed > 0
-                ? "warning"
-                : "success"
-          }
+          severity={recalcOutcome ? RUN_SEVERITY[recalcOutcome] : "error"}
           sx={{ mb: 2 }}
           onClose={() => setRecalcResult(null)}
           action={
             recalcResult.report && recalcResult.report.calculations.length > 0 ? (
-              <Button
-                color="inherit"
-                size="small"
-                onClick={() => setRecalcDetailOpen(true)}
-              >
+              <Button color="inherit" size="small" onClick={() => setRecalcDetailOpen(true)}>
                 {t("calculations.recalcViewDetails")}
               </Button>
             ) : undefined
           }
         >
           <strong>{getTypeLabel(recalcResult.type)}:</strong>{" "}
-          {recalcResult.report
-            ? t("calculations.recalcResult", {
-                cards: recalcResult.report.cards_processed,
-                succeeded: recalcResult.report.calculations_succeeded,
-                failed: recalcResult.report.calculations_failed,
-              })
-            : recalcResult.message}
+          {!recalcResult.report
+            ? recalcResult.message
+            : recalcOutcome === "nothingActive"
+              ? t("calculations.recalcNoActive")
+              : recalcOutcome === "noCards"
+                ? t("calculations.recalcNoCards")
+                : t("calculations.recalcResult", {
+                    cards: recalcResult.report.cards_processed,
+                    succeeded: recalcResult.report.calculations_succeeded,
+                    failed: recalcResult.report.calculations_failed,
+                  })}
           {!!recalcResult.report?.cards_filled && (
             <Typography variant="body2" component="div">
               {t("calculations.runCardsFilled", { count: recalcResult.report.cards_filled })}
@@ -1164,7 +1223,9 @@ export default function CalculationsAdmin() {
                     )}
                   </TableCell>
                   <TableCell>{getTypeLabel(calc.target_type_key)}</TableCell>
-                  <TableCell>{getFieldLabel(calc.target_type_key, calc.target_field_key)}</TableCell>
+                  <TableCell>
+                    {getFieldLabel(calc.target_type_key, calc.target_field_key)}
+                  </TableCell>
                   <TableCell>{calc.execution_order}</TableCell>
                   <TableCell align="center">
                     <Switch
@@ -1175,9 +1236,7 @@ export default function CalculationsAdmin() {
                   </TableCell>
                   <TableCell>
                     {calc.last_run_at ? (
-                      <Typography variant="caption">
-                        {formatDateTime(calc.last_run_at)}
-                      </Typography>
+                      <Typography variant="caption">{formatDateTime(calc.last_run_at)}</Typography>
                     ) : (
                       <Typography variant="caption" color="text.secondary">
                         {t("calculations.never")}
@@ -1234,25 +1293,25 @@ export default function CalculationsAdmin() {
                         <MaterialSymbol icon="science" size={18} />
                       </IconButton>
                     </Tooltip>
-                    <Tooltip title={t("calculations.recalculateTooltip")}>
-                      <IconButton
-                        size="small"
-                        onClick={() => handleRecalculate(calc.target_type_key)}
-                        disabled={recalculating === calc.target_type_key}
-                      >
-                        {recalculating === calc.target_type_key ? (
-                          <CircularProgress size={18} />
-                        ) : (
-                          <MaterialSymbol icon="refresh" size={18} />
-                        )}
-                      </IconButton>
+                    {/* The span keeps the disabled action's explanation accessible. */}
+                    <Tooltip title={recalculateLabel(calc)}>
+                      <span>
+                        <IconButton
+                          size="small"
+                          aria-label={recalculateLabel(calc)}
+                          onClick={() => handleRecalculate(calc.target_type_key)}
+                          disabled={!calc.is_active || recalculating === calc.target_type_key}
+                        >
+                          {recalculating === calc.target_type_key ? (
+                            <CircularProgress size={18} />
+                          ) : (
+                            <MaterialSymbol icon="refresh" size={18} />
+                          )}
+                        </IconButton>
+                      </span>
                     </Tooltip>
                     <Tooltip title={t("calculations.deleteTooltip")}>
-                      <IconButton
-                        size="small"
-                        color="error"
-                        onClick={() => setDeleteConfirm(calc)}
-                      >
+                      <IconButton size="small" color="error" onClick={() => setDeleteConfirm(calc)}>
                         <MaterialSymbol icon="delete" size={18} />
                       </IconButton>
                     </Tooltip>
@@ -1273,11 +1332,7 @@ export default function CalculationsAdmin() {
         onSave={handleSave}
       />
 
-      <TestDialog
-        open={testOpen}
-        calculation={testCalc}
-        onClose={() => setTestOpen(false)}
-      />
+      <TestDialog open={testOpen} calculation={testCalc} onClose={() => setTestOpen(false)} />
 
       <RecalcResultDialog
         open={recalcDetailOpen}
@@ -1290,9 +1345,7 @@ export default function CalculationsAdmin() {
       <Dialog open={!!deleteConfirm} onClose={() => setDeleteConfirm(null)}>
         <DialogTitle>{t("calculations.deleteCalculation")}</DialogTitle>
         <DialogContent>
-          <Typography>
-            {t("calculations.deleteConfirm", { name: deleteConfirm?.name })}
-          </Typography>
+          <Typography>{t("calculations.deleteConfirm", { name: deleteConfirm?.name })}</Typography>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setDeleteConfirm(null)}>{t("common:actions.cancel")}</Button>

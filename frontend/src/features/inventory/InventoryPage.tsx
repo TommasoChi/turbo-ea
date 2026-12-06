@@ -6461,7 +6461,6 @@ export default function InventoryPage() {
         open={importOpen}
         onClose={() => setImportOpen(false)}
         onComplete={reloadAfterWrite}
-        existingCards={data}
         allTypes={types}
         relationTypes={relationTypes}
         preSelectedType={selectedType || undefined}

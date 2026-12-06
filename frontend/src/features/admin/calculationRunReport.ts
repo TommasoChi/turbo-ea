@@ -1,5 +1,15 @@
 import type { CalculationRunReport } from "@/types";
 
+/** A manual run succeeds when calculations ran or fill rules updated cards. */
+export type RunOutcome = "noCards" | "nothingActive" | "failed" | "clean";
+
+export function runOutcome(report: CalculationRunReport): RunOutcome {
+  if (report.calculations.length === 0 && !report.cards_filled) {
+    return report.cards_processed === 0 ? "noCards" : "nothingActive";
+  }
+  return report.calculations_failed > 0 ? "failed" : "clean";
+}
+
 /** Render a manual-run report as plain text, for pasting into a ticket.
  *
  * Pure, and in its own module so it can be unit-tested without mounting the
