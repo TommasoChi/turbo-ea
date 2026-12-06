@@ -1,3 +1,5 @@
+import ast
+
 import pytest
 
 from app.services.calculation_needs import (
@@ -82,8 +84,16 @@ def test_a_null_byte_line_adds_nothing_and_the_next_line_is_read():
     assert formula_needs("data.x\x00\nparent") == FormulaNeeds(parent=True)
 
 
-def test_a_line_too_deep_to_parse_adds_nothing_and_the_next_line_is_read():
-    assert formula_needs("-" * 4900 + "1\nparent") == FormulaNeeds(parent=True)
+def test_a_line_too_deep_to_parse_adds_nothing_and_the_next_line_is_read(monkeypatch):
+    real_parse = ast.parse
+
+    def parse(source, *args, **kwargs):
+        if source.startswith("deep_line_unique"):
+            raise RecursionError("maximum recursion depth exceeded")
+        return real_parse(source, *args, **kwargs)
+
+    monkeypatch.setattr("app.services.calculation_needs.ast.parse", parse)
+    assert formula_needs("deep_line_unique + data.x\nparent") == FormulaNeeds(parent=True)
 
 
 # ast.parse raises MemoryError ("Parser stack overflowed"), not RecursionError, for these.
@@ -138,8 +148,12 @@ def test_validate_syntax_names_the_first_bad_line(formula, line):
     assert not message.endswith(": ")
 
 
-def test_validate_syntax_reports_a_too_deep_expression():
-    assert validate_syntax("-" * 4900 + "1") == (
+def test_validate_syntax_reports_a_too_deep_expression(monkeypatch):
+    def boom(*_a, **_k):
+        raise RecursionError("maximum recursion depth exceeded")
+
+    monkeypatch.setattr("app.services.calculation_needs.ast.parse", boom)
+    assert validate_syntax("1") == (
         "Formula has a syntax error on line 1: the expression is nested too deeply"
     )
 
