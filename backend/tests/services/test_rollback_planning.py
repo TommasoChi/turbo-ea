@@ -742,7 +742,7 @@ def test_data_modeller_ownership_restore_is_unsupported_without_blocking_other_o
     )
     plan = rs.plan_ops([relation_event, ev("card.created", {"id": str(CID)})])
     assert plan[0]["op"] == "unsupported"
-    assert "Data Modeller" in plan[0]["reason"]
+    assert plan[0]["reason"] == "Data Modeller ownership must be restored through Data Modeller."
     assert plan[1] == {"op": "delete_card", "card_id": str(CID), "event_id": str(EID)}
 
 

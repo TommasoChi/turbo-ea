@@ -929,7 +929,7 @@ async def test_rollback_bo_deletion_is_available_to_inventory_sync(client, db, a
         assert all(node["id"] != str(source_id) for node in synced.json()["nodes"])
 
 
-@pytest.mark.parametrize("delete_kind", ["relation", "card", None])
+@pytest.mark.parametrize("delete_kind", ["relation", "card", "recreate_relation", None])
 async def test_rollback_prelocks_only_the_affected_endpoints(db, monkeypatch, delete_kind):
     deleted = await create_card(db, name="Deleted")
     incoming = await create_card(db, name="Incoming")
@@ -953,7 +953,13 @@ async def test_rollback_prelocks_only_the_affected_endpoints(db, monkeypatch, de
     ]
     ops = [
         {"op": "restore_card_fields", "card_id": str(restored.id)},
-        {"op": "unsupported", "relation_id": str(untouched.id)},
+        {
+            "op": "unsupported",
+            "relation_id": str(untouched.id),
+            "type": ER_RELATION,
+            "source_id": str(outgoing.id),
+            "target_id": str(unrelated.id),
+        },
         {"op": "delete_card", "card_id": "invalid"},
         {"op": "delete_relation", "relation_id": "invalid"},
     ]
@@ -969,6 +975,17 @@ async def test_rollback_prelocks_only_the_affected_endpoints(db, monkeypatch, de
         ops.append({"op": "delete_relation", "relation_id": str(direct.id)})
         expected_cards.update((direct_source.id, direct_target.id))
         expected_relations.add((ER_RELATION, direct_source.id, direct_target.id))
+    if delete_kind == "recreate_relation":
+        ops.append(
+            {
+                "op": "recreate_relation",
+                "type": ER_RELATION,
+                "source_id": str(incoming.id),
+                "target_id": str(direct_target.id),
+            }
+        )
+        expected_cards.update((incoming.id, direct_target.id))
+        expected_relations.add((ER_RELATION, incoming.id, direct_target.id))
 
     calls = []
     lock_relations = card_write_service.lock_bo_relation_writes
