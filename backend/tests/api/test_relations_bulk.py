@@ -882,8 +882,8 @@ async def test_bulk_asks_once_per_card_with_every_type_written_on_it(
     body = await _bulk(
         client,
         env["admin"],
-        _op(env, row=1),
-        _op(env, row=2, type_="primary_owner", tgt="itc2"),
+        _op(env, row=1, type_="primary_owner", tgt="itc2"),
+        _op(env, row=2),
         _op(env, row=3, src="app2"),
     )
     assert body["upserted"] == 3

@@ -12,6 +12,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import select
 
+from app.models.card import Card
 from app.models.event import Event
 from app.models.notification import Notification
 from app.models.relation import Relation
@@ -1050,9 +1051,10 @@ async def test_a_relation_answer_recalculates_only_the_cards_whose_calculations_
     await sa.apply_relation_change(
         db, app, _FIELD, [{"id": str(alpha.id)}, {"id": str(new_peer.id)}], actor.id
     )
-    # Gamma was added, Beta removed: the peers read relAppToITC, the Application does not.
-    assert app.id not in calls
-    assert {new_peer.id, beta.id} <= set(calls)
+    # Gamma added, Beta and the archived Gone removed: those peers read relAppToITC; the
+    # Application and the untouched Alpha are not called.
+    gone = await db.scalar(select(Card.id).where(Card.name == "Gone"))
+    assert sorted(calls) == sorted([new_peer.id, beta.id, gone])
 
 
 async def test_a_relation_answer_recalculates_the_card_that_reads_the_type_and_not_its_peers(

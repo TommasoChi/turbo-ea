@@ -830,8 +830,8 @@ async def apply_relation_operations(
             results.append(op_result)
 
     # Recalculate calculated fields on every card touched by the batch, then
-    # rescore it. The set is already deduplicated, so a 5000-op batch over a
-    # dense subgraph costs one pass per *card*, not per operation.
+    # rescore it. The dict (card -> relation types written on it) holds each card once, so a
+    # 5000-op batch over a dense subgraph costs one ask per *card*, not per operation.
     #
     # The rescore is skipped on dry-run rather than left to the caller's
     # savepoint: `card.data_quality = …` is an in-memory ORM assignment, and a
