@@ -528,3 +528,34 @@ class TestArchivingAParentAsksPerChild:
         await apply_child_strategy(db, parent, "disconnect", None)
         assert child.attributes["hierarchyLevel"] == 1
         assert (child.id in engine_calls) is runs
+
+
+class TestWrittenAttributesCoverAddedAndDroppedKeys:
+    async def test_adding_the_target_key_runs_the_engine(self, db, calc_env, engine_calls):
+        db.add(_calc("relation_count.app_to_itc"))
+        card = await create_card(db, card_type="Application", name="A", attributes={"x": 1})
+        await svc.update_card(db, calc_env["actor"], card, {"attributes": {"x": 1, "target": 99}})
+        assert engine_calls == [card.id]
+        assert card.attributes["target"] == 0
+
+    async def test_dropping_the_target_key_runs_the_engine(self, db, calc_env, engine_calls):
+        db.add(_calc("relation_count.app_to_itc"))
+        card = await create_card(
+            db, card_type="Application", name="A", attributes={"x": 1, "target": 0}
+        )
+        await svc.update_card(db, calc_env["actor"], card, {"attributes": {"x": 1}})
+        assert engine_calls == [card.id]
+        assert card.attributes["target"] == 0
+
+
+class TestChangeIsBuiltBeforeTheServiceWritesLevels:
+    async def test_the_lazy_level_heal_does_not_count_as_written(self, db, calc_env, engine_calls):
+        await create_card_type(
+            db, key="Org", label="Org", has_hierarchy=True, fields_schema=CALC_SCHEMA
+        )
+        db.add(_calc("relation_count.app_to_itc", type_key="Org", target="hierarchyLevel"))
+        card = await create_card(db, card_type="Org", name="O")
+        assert "hierarchyLevel" not in card.attributes
+        await svc.update_card(db, calc_env["actor"], card, {"name": "P"})
+        assert card.attributes["hierarchyLevel"] == 1
+        assert engine_calls == []

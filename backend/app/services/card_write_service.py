@@ -1188,7 +1188,8 @@ async def update_card(
         return False
 
     stage_only = set(changes) == {"lifecycle_stage"}
-    # Taken before the service writes the level fields and the derived total itself.
+    # Built here, before the level sync and recompute_derived write their own keys, which must
+    # not count as written; unused on a stage-only edit.
     attrs_after = card.attributes or {}
     change = Change(
         field=True,
@@ -1225,11 +1226,13 @@ async def update_card(
 
     # A stage-only edit does not change the dated lifecycle or financial data.
     if not stage_only:
-        ppm_excl = await _get_ppm_exclusions(db, card)
         await recompute_derived(db, card)
         results = (
             await run_calculations_for_card(
-                db, card, exclude_fields=ppm_excl, apply_fill_rules=True
+                db,
+                card,
+                exclude_fields=await _get_ppm_exclusions(db, card),
+                apply_fill_rules=True,
             )
             if await change_concerns_calculations(db, card, change)
             else []

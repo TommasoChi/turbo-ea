@@ -172,23 +172,26 @@ async def test_other_writers_do_not_fill(db, env):
     assert "Priority" not in (init.attributes or {})
 
 
-async def test_fill_rule_reading_only_relations_still_fills_on_another_field_save(db, env):
+async def test_a_lone_relation_fill_rule_fills_on_a_save_of_another_field(db, monkeypatch):
     from app.models.calculation import Calculation as Calc
 
+    await create_card_type(db, key="Initiative", label="Initiative", fields_schema=SCHEMA)
+    await create_card_type(db, key="ITComponent", label="IT Component")
     await create_relation_type(
-        db, key="app_to_itc", source_type_key="Initiative", target_type_key="ITComponent"
+        db, key="init_to_itc", source_type_key="Initiative", target_type_key="ITComponent"
     )
     db.add(
         Calc(
-            name="Fill from relations",
-            formula="len(relations.app_to_itc)",
+            name="Only fill",
+            formula="len(relations.init_to_itc)",
             target_type_key="Initiative",
             target_field_key="Fed",
             is_active=True,
-            execution_order=2,
+            execution_order=0,
             only_when_empty=True,
         )
     )
+    user = await create_user(db, email="lone@test.com")
     card = await create_card(db, card_type="Initiative", name="I", attributes={"Priority": "x"})
-    await svc.update_card(db, env["actor"], card, {"name": "J"})
+    await svc.update_card(db, WriteActor.from_user(user), card, {"name": "J"})
     assert card.attributes["Fed"] == 0
