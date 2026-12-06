@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** draft, not yet approved by the owner.
+**Status:** approved by the owner on 2026-12-06, after the review by a fresh `spec-plan-reviewer` (see *Review*).
 
 **Goal:** The calculation engine loads only the relations, related cards, children, parent and level its formulas name, in one read for the related cards; formulas may only name relation types explicitly and call the closed function list; the engine is called only when the change concerns a calculation of the card.
 
