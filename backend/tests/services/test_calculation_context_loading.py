@@ -267,3 +267,21 @@ async def test_one_card_reached_twice_is_read_once(db, monkeypatch):
         ctx = await build_shared_context(db, card, needs=needs)
     assert len([s for s in seen if "FROM cards" in s]) == 1
     assert len(ctx["relations"]["app_to_itc"]) == len(ctx["relations"]["app_to_itc2"]) == 1
+
+
+async def test_a_stored_formula_the_parser_overflows_on_fails_without_breaking_the_save(db):
+    await create_card_type(db, key="Application", label="Application")
+    calc = Calculation(
+        name="Deep",
+        target_type_key="Application",
+        target_field_key="costBudget",
+        formula="-" * 100000 + "1",
+        is_active=True,
+    )
+    db.add(calc)
+    await db.flush()
+    card = await create_card(db, card_type="Application", attributes={})
+    [result] = await run_calculations_for_card(db, card)
+    assert result["success"] is False
+    assert result["error"]
+    assert calc.last_error == result["error"]

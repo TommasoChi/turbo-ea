@@ -1416,6 +1416,14 @@ class TestSyntaxErrorRefused:
         assert resp.json()["detail"].startswith("Formula has a syntax error on line 1")
         assert (await db.execute(select(func.count()).select_from(Calculation))).scalar() == 0
 
+    async def test_create_refuses_a_formula_the_parser_overflows_on(self, client, calc_env):
+        formula = "(" * 199 + "-" * 4500 + "1" + ")" * 199
+        resp = await client.post(
+            BASE, json=_payload(formula=formula), headers=auth_headers(calc_env["admin"])
+        )
+        assert resp.status_code == 400
+        assert resp.json()["detail"].startswith("Formula has a syntax error on line 1")
+
     async def test_patch_is_refused_and_formula_unchanged(self, client, db, calc_env):
         headers = auth_headers(calc_env["admin"])
         created = await client.post(BASE, json=_payload(), headers=headers)

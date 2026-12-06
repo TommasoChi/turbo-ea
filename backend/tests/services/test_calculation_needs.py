@@ -86,6 +86,22 @@ def test_a_line_too_deep_to_parse_adds_nothing_and_the_next_line_is_read():
     assert formula_needs("-" * 4900 + "1\nparent") == FormulaNeeds(parent=True)
 
 
+# ast.parse raises MemoryError ("Parser stack overflowed"), not RecursionError, for these.
+PARSER_OVERFLOW = ["-" * 100000 + "1", "(" * 199 + "-" * 4500 + "1" + ")" * 199]
+
+
+@pytest.mark.parametrize("formula", PARSER_OVERFLOW, ids=["unbounded", "within_cap"])
+def test_a_parser_stack_overflow_adds_nothing(formula):
+    assert formula_needs(formula) == FormulaNeeds()
+
+
+@pytest.mark.parametrize("formula", PARSER_OVERFLOW, ids=["unbounded", "within_cap"])
+def test_validate_syntax_reports_a_parser_stack_overflow_as_too_deep(formula):
+    assert validate_syntax(formula) == (
+        "Formula has a syntax error on line 1: the expression is nested too deeply"
+    )
+
+
 def test_combined_needs_is_the_union():
     n = combined_needs(["relations.relA", "data.x", "len(relations)"])
     assert n.relation_types == {"relA"} and n.data and n.all_relation_types

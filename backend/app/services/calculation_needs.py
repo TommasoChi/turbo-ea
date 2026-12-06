@@ -90,7 +90,7 @@ def formula_needs(formula: str) -> FormulaNeeds:
     for _target, expression in split_formula_lines(formula):
         try:
             tree = ast.parse(expression.strip())
-        except (SyntaxError, ValueError, RecursionError):
+        except (SyntaxError, ValueError, RecursionError, MemoryError):
             continue
         try:
             all_types = _read_tree(tree, types, names) or all_types
@@ -119,7 +119,7 @@ def validate_syntax(formula: str) -> str | None:
     for number, (_target, expression) in enumerate(lines, start=1):
         try:
             body = ast.parse(expression.strip()).body
-        except RecursionError:
+        except (RecursionError, MemoryError):
             reason = "the expression is nested too deeply"
         except SyntaxError as exc:
             reason = exc.msg
