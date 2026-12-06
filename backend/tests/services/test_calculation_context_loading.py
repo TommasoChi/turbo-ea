@@ -12,6 +12,7 @@ from app.services import calculation_engine
 from app.services.calculation_engine import (
     build_shared_context,
     execute_calculation,
+    preview_fill_for_card,
     run_calculations_for_card,
 )
 from app.services.calculation_needs import FormulaNeeds, formula_needs
@@ -234,3 +235,35 @@ async def test_test_endpoint_context_uses_the_formula(db):
     assert len([s for s in seen if "FROM relation_types" in s]) == 1
     assert not any("FROM relations" in s for s in seen)
     assert not any("cards.parent_id =" in s for s in seen)
+
+
+async def test_preview_fill_context_uses_the_formula(db):
+    card = await _landscape(db)
+    card.attributes = {"x": 1}
+    calc = Calculation(
+        id=uuid.uuid4(),
+        name="c",
+        formula="data.x",
+        target_type_key="Application",
+        target_field_key="y",
+        only_when_empty=True,
+    )
+    with count_queries(db) as seen:
+        outcome = await preview_fill_for_card(db, calc, card)
+    assert outcome.reason != "error"
+    assert not any("FROM relations" in s for s in seen)
+    assert not any("cards.parent_id =" in s for s in seen)
+
+
+async def test_one_card_reached_twice_is_read_once(db, monkeypatch):
+    card = await _landscape(db, itc=0, org=0)
+    await create_relation_type(db, key="app_to_itc2")
+    other = await create_card(db, card_type="ITComponent", name="shared")
+    for key in ("app_to_itc", "app_to_itc2"):
+        await create_relation(db, type_key=key, source_id=card.id, target_id=other.id)
+    monkeypatch.setattr(calculation_engine, "_RELATED_CHUNK", 1)
+    needs = FormulaNeeds(relation_types=frozenset({"app_to_itc", "app_to_itc2"}))
+    with count_queries(db) as seen:
+        ctx = await build_shared_context(db, card, needs=needs)
+    assert len([s for s in seen if "FROM cards" in s]) == 1
+    assert len(ctx["relations"]["app_to_itc"]) == len(ctx["relations"]["app_to_itc2"]) == 1
