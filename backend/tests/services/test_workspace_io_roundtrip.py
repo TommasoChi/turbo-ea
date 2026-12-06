@@ -14,6 +14,7 @@ import uuid
 
 import pytest
 from sqlalchemy import delete, event, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.encryption import encrypt_value
@@ -5824,6 +5825,7 @@ async def test_an_import_keeps_an_existing_calculation_off_when_only_the_formula
 
     raw = _calc_bundle([_calc_row(formula="len(relations)", is_active=False)])
     result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
     assert (await _calculation(db)).is_active is False
     assert _calcs_section_result(result).errors == []
 
@@ -5839,6 +5841,7 @@ async def test_an_import_checks_the_stored_formula_when_the_row_carries_none(db)
     columns = tuple(c for c in _calc_section().columns if c != "formula")
     raw = _calc_bundle([_calc_row(description="new text")], columns)
     result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
     assert (await _calculation(db)).is_active is False
     assert len(_calcs_section_result(result).errors) == 1
 
@@ -5862,3 +5865,30 @@ async def test_a_refused_formula_is_reported_again_on_a_reimport(db):
     assert (await _calculation(db)).is_active is False
     # The bundle row still says active, so it is reported again.
     assert len(_calcs_section_result(again).errors) == 1
+
+
+async def test_an_import_keeps_an_inactive_calculation_off_when_the_row_has_no_is_active(db):
+    from app.models.calculation import Calculation
+
+    user = await create_user(db, email="calc-refused-inactive@test.com", role="admin")
+    await create_card_type(db, key="Widget", label="Widget")
+    db.add(Calculation(**_calc_row(is_active=False)))
+    await db.flush()
+
+    columns = tuple(c for c in _calc_section().columns if c != "is_active")
+    raw = _calc_bundle([_calc_row(formula="len(relations)")], columns)
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    assert (await _calculation(db)).is_active is False
+    assert _calcs_section_result(result).errors == []
+
+
+async def test_a_new_active_calculation_without_a_formula_fails_as_before(db):
+    user = await create_user(db, email="calc-no-formula@test.com", role="admin")
+    await create_card_type(db, key="Widget", label="Widget")
+    columns = tuple(c for c in _calc_section().columns if c != "formula")
+    raw = _calc_bundle([_calc_row()], columns)
+    # The store refuses the NOT NULL column, as it did before the formula check existed;
+    # the check itself must not raise first (no formula to read).
+    with pytest.raises(IntegrityError, match="formula"):
+        await apply_bundle(db, parse_bundle(raw), user)
