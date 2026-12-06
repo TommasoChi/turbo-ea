@@ -109,7 +109,8 @@ they need, and load only that.
 - A formula calls only the functions of one closed list; method calls and comprehensions are
   refused.
 - A card save, a relation write and a level move call the engine only when a calculation of the
-  card reads what changed (see *Fewer triggers*).
+  card reads what changed, with two cases that always call it: a fill rule on the type, and a
+  hand-written value in a calculation's target field (see *Fewer triggers*).
 
 ## Non-goals
 
@@ -239,9 +240,12 @@ literal key. Anything else (the bare name, a computed key, a dict method such as
   Each one switched off leaves an entry in the Security & admin log and the message on the
   calculation. This needs the application (`audit_log.record`), so it is a pass at startup,
   not a migration; it reuses the existing `admin.calculation.deactivated` action with no user
-  and the message in `context`, and stores the same message in `last_error`.
+  and the message under the existing `error` key of `context` (already labelled in the log
+  drawer, so no new label in ten languages), and stores the same message in `last_error`.
 - **A workspace import** stores an imported active calculation with such a formula switched
-  off, writes no admin-log entry and reports it among the errors of its section.
+  off, writes no admin-log entry and reports it among the errors of its section. An extension
+  content pack carries calculations through the same applier: same rule, and the error shows in
+  the install preview.
 - **Safety net in the engine.** If an active formula with such a use still reaches a run (a
   row changed directly in the database), step 5 marks every relation type
   as needed for that run. A false positive costs reads; a false negative would be a wrong value.
@@ -351,10 +355,14 @@ function (card, kinds of change → yes or no) so that every trigger point asks 
   calculation reads. This is the one place where the check looks at a field: only "is a target
   field among the attributes whose value changed", never which field a formula reads.
 - A fill rule (`only_when_empty`) always counts as reading the card's fields: it reads its own
-  target to know whether it is empty, and only a card save applies fill rules.
+  target to know whether it is empty. Among the trigger points that ask first, only the card
+  save applies fill rules; bulk create and the two fill passes apply them too and always call
+  the engine.
 - On no, nothing of the engine runs. Everything else the caller does stays: the data-quality
   re-score, the events, the commit. `recalculate_and_rescore` does three things (derived cost
-  totals, calculations, re-score): on no it still does the first and the third.
+  totals, calculations, re-score): on no it still does the first and the third. In
+  `update_card` the derived-cost recompute (`recompute_derived`) and the fiscal-year history
+  (`sync_current_fy_history`) sit in the same block as the engine call: on no they still run.
 - **Activating or editing a calculation runs nothing, as today.** With this rule the next card
   save no longer computes a calculation that does not read `data`, so after activating or editing
   one the admin presses **Recalculate** (the admin Run of the trigger table,
@@ -455,8 +463,9 @@ activating or editing) and the `CHANGELOG.md` entry.
 - *Fewer triggers*: a fill rule counts as reading the card's fields; a parent change and a level
   move also count for `children`.
 - *Fewer triggers*: survey answers, Data Modeller relation writes and `POST /relations/bulk` ask
-  first like the other card and relation writes; bulk card writes, cost lines, PPM, TurboLens,
-  import, Recalculate and the nightly passes call the engine as today.
+  first like the other card and relation writes; bulk card writes, cost lines, PPM (except its
+  card-reference fields, which write a relation and ask first), TurboLens, import, Recalculate
+  and the nightly passes call the engine as today.
 - A calculation switched off for a forbidden formula leaves an admin-log entry; an imported one
   is stored switched off; `/validate` answers `valid=false`.
 
@@ -479,11 +488,44 @@ rules, `children` on a move, `recalculate_and_rescore` on a no, PPM card-referen
 startup pass and the import, the button's name, the feature-map rows. Decided by the owner
 afterwards: a value written by hand into a calculated field is recalculated at once.
 
+Fourth builder check by a fresh `spec-plan-reviewer` on commit `4766bbf04` (2026-12-06). It
+confirmed in code that a card write can set a calculation's target field (`PATCH`, the
+extension bridge, MCP; the Excel import skips it only in the client), so the owner's last
+decision covers a real case. Nothing of design; folded in above: the Goals wording, the PPM
+exception, the `error` key of the log entry, what `update_card` still does on a "no", fill rules
+on bulk create, content packs, and the missing feature-map rows.
+
 ## Feature map coverage
 
 | Feature | Related feature | What changes, or why nothing |
 |---|---|---|
-| Cards & inventory | Calculations | A card save asks first and calls the engine only when a calculation reads the card's fields, or `parent` / `hierarchy_level` when the parent changed; descendants whose level moved ask the same; card creation and bulk writes call it as today; the engine loads less. |
+| Cards & inventory | Calculations | A card save asks first and calls the engine only when a calculation reads the card's fields, or `parent` / `hierarchy_level` / `children` when the parent changed; always when the type has a fill rule or a calculation's target field was written by hand; descendants whose level moved ask the same; card creation and bulk writes call it as today; the engine loads less. |
+| Cards & inventory | Costs | Nothing: on a "no" `update_card` still recomputes the derived cost total and records the fiscal-year history. |
+| Cards & inventory | Org chart & cones | Nothing: the organization and cone checks of a card write are untouched. |
+| Cards & inventory | Data Modeller | Nothing: archiving or deleting a card removes its business-object rows as today. |
+| Cards & inventory | PPM / Initiatives | Nothing: the refusal of direct edits to mapped Initiative dates is untouched. |
+| Cards & inventory | Notifications | Nothing: notifications are decided from what the person changed, not from the calculations. |
+| Cards & inventory | Extensions | Nothing: lifecycle locks and extension fields are handled before the trigger check. |
+| Cards & inventory | Global search | Nothing: no search code is touched. |
+| Org chart & cones | Cards & inventory | Nothing: cone changes rewrite cards through the write path, which asks first like any save. |
+| Global search | Cards & inventory | Nothing: read only. |
+| Dashboards | Cards & inventory | Nothing: read only. |
+| Live updates | Cards & inventory | Nothing: the card event is published whether or not the engine is called. |
+| AI & ServiceNow | Cards & inventory | Nothing: the ServiceNow sync does not call the engine. |
+| Relations | Costs | Nothing: cost attributes on relations are kept on write as today. |
+| Relations | Data Modeller | Nothing: relation attribute rules are untouched. |
+| Costs | Relations | Nothing: provider candidates are read as today. |
+| Surveys & Todos | Stakeholders | Nothing: survey targeting by role is untouched. |
+| Surveys & Todos | Costs | Nothing: the cost-field filter of survey apply is untouched. |
+| Surveys & Todos | Data quality & flags | Nothing: survey targeting by stale flag is untouched. |
+| Surveys & Todos | Notifications | Nothing. |
+| PPM / Initiatives | Surveys & Todos | Nothing: task to-dos are untouched. |
+| BPM | Surveys & Todos | Nothing: approver to-dos are untouched. |
+| ADR & SoAW | Surveys & Todos | Nothing: signer to-dos are untouched. |
+| Risk Register | Surveys & Todos | Nothing: risk to-dos are untouched. |
+| Extensions | Surveys & Todos | Nothing: the todos and surveys bridges are untouched. |
+| Data Modeller | ArchiMate | Nothing: shared UI components only. |
+| Live updates | Data Modeller | Nothing: the change-feed filter is untouched. |
 | Relations | Cards & inventory | Nothing: the daily relation-lifecycle sweep calls the engine as today. |
 | Surveys & Todos | Cards & inventory | Applying a survey answer asks first, for the card and for the peer card of a relation answer. |
 | Extensions | Cards & inventory | Nothing of its own: the data bridge writes through `card_write_service`, so it asks first exactly as a person's write does. |
