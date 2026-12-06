@@ -5769,3 +5769,96 @@ async def test_a_bundle_older_than_the_switches_leaves_them_alone(db):
     assert result.total_failed == 0, result.as_dict()
     calc = await _calculation(db)
     assert (calc.blanks_as_zero, calc.recalculate_daily) == (True, True)
+
+
+def _calcs_section_result(result):
+    return next(s for s in result.sections if s.sheet == schema.SHEET_CALCULATIONS)
+
+
+async def test_an_import_stores_an_active_calculation_with_a_refused_formula_switched_off(db):
+    user = await create_user(db, email="calc-refused@test.com", role="admin")
+    await create_card_type(db, key="Widget", label="Widget")
+    rows = [
+        _calc_row(name="forbidden", target_field_key="a", formula="len(relations)"),
+        _calc_row(name="broken", target_field_key="b", formula="data.x +"),
+        _calc_row(name="fine", target_field_key="c", formula="data.x"),
+    ]
+    result = await apply_bundle(db, parse_bundle(_calc_bundle(rows)), user)
+    assert result.total_failed == 0, result.as_dict()
+
+    assert (await _calculation(db, "forbidden")).is_active is False
+    assert (await _calculation(db, "broken")).is_active is False
+    assert (await _calculation(db, "fine")).is_active is True
+    errors = _calcs_section_result(result).errors
+    assert len(errors) == 2
+    assert errors[0].startswith("Calculation 'forbidden' was imported switched off: ")
+    assert errors[1].startswith("Calculation 'broken' was imported switched off: ")
+    assert "syntax error" in errors[1]
+    assert "syntax error" not in errors[0]
+
+
+async def test_an_import_switches_off_an_existing_calculation_when_the_row_has_no_is_active(db):
+    from app.models.calculation import Calculation
+
+    user = await create_user(db, email="calc-refused-upd@test.com", role="admin")
+    await create_card_type(db, key="Widget", label="Widget")
+    db.add(Calculation(**_calc_row()))
+    await db.flush()
+
+    columns = tuple(c for c in _calc_section().columns if c != "is_active")
+    raw = _calc_bundle([_calc_row(formula="len(relations)")], columns)
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+    assert (await _calculation(db)).is_active is False
+    errors = _calcs_section_result(result).errors
+    assert len(errors) == 1 and "was imported switched off" in errors[0]
+
+
+async def test_an_import_keeps_an_existing_calculation_off_when_only_the_formula_is_refused(db):
+    from app.models.calculation import Calculation
+
+    user = await create_user(db, email="calc-refused-off@test.com", role="admin")
+    await create_card_type(db, key="Widget", label="Widget")
+    db.add(Calculation(**_calc_row(is_active=False)))
+    await db.flush()
+
+    raw = _calc_bundle([_calc_row(formula="len(relations)", is_active=False)])
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert (await _calculation(db)).is_active is False
+    assert _calcs_section_result(result).errors == []
+
+
+async def test_an_import_checks_the_stored_formula_when_the_row_carries_none(db):
+    from app.models.calculation import Calculation
+
+    user = await create_user(db, email="calc-refused-stored@test.com", role="admin")
+    await create_card_type(db, key="Widget", label="Widget")
+    db.add(Calculation(**_calc_row(formula="len(relations)")))
+    await db.flush()
+
+    columns = tuple(c for c in _calc_section().columns if c != "formula")
+    raw = _calc_bundle([_calc_row(description="new text")], columns)
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert (await _calculation(db)).is_active is False
+    assert len(_calcs_section_result(result).errors) == 1
+
+
+async def test_a_new_calculation_without_is_active_is_created_off_with_no_error_line(db):
+    user = await create_user(db, email="calc-refused-new@test.com", role="admin")
+    await create_card_type(db, key="Widget", label="Widget")
+    columns = tuple(c for c in _calc_section().columns if c != "is_active")
+    raw = _calc_bundle([_calc_row(formula="len(relations)")], columns)
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert (await _calculation(db)).is_active is False
+    assert _calcs_section_result(result).errors == []
+
+
+async def test_a_refused_formula_is_reported_again_on_a_reimport(db):
+    user = await create_user(db, email="calc-refused-again@test.com", role="admin")
+    await create_card_type(db, key="Widget", label="Widget")
+    raw = _calc_bundle([_calc_row(formula="len(relations)")])
+    await apply_bundle(db, parse_bundle(raw), user)
+    again = await apply_bundle(db, parse_bundle(raw), user)
+    assert (await _calculation(db)).is_active is False
+    # The bundle row still says active, so it is reported again.
+    assert len(_calcs_section_result(again).errors) == 1
