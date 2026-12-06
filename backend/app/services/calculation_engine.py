@@ -911,10 +911,11 @@ def describe_error(exc: Exception, formula: str, context: dict[str, Any] | None)
 
 def _forbidden(formula: str) -> InvalidExpression | None:
     forms = forbidden_forms(formula)
-    # validate_syntax is uncached: ask only once a form was found, so a syntax error
-    # keeps its own message at evaluation.
-    if forms and validate_syntax(formula) is None:
-        return InvalidExpression(forms[0])
+    # The evaluator runs line by line, so a forbidden line ahead of a syntax error would
+    # run before the error stops it: refuse either way. validate_syntax is uncached, so it
+    # is asked only once a form was found, to give the syntax message precedence.
+    if forms:
+        return InvalidExpression(validate_syntax(formula) or forms[0])
     return None
 
 
@@ -1389,8 +1390,9 @@ async def validate_formula(
                 "warnings": warnings,
             }
 
-        if validate_syntax(formula) is None and (forbidden := forbidden_forms(formula)):
-            return {"valid": False, "error": forbidden[0], "warnings": warnings}
+        if forbidden := forbidden_forms(formula):
+            error = validate_syntax(formula) or forbidden[0]
+            return {"valid": False, "error": error, "warnings": warnings}
 
         type_result = await db.execute(select(CardType).where(CardType.key == target_type_key))
         card_type = type_result.scalar_one_or_none()

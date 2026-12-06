@@ -1598,7 +1598,7 @@ class TestForbiddenFormRefused:
             headers=headers,
         )
         assert validated.json()["valid"] is False
-        assert validated.json()["error"] != METHOD_CALL
+        assert validated.json()["error"].startswith("Formula has a syntax error on line 2")
 
     async def test_an_allowed_formula_is_created_and_activated(self, client, db, calc_env):
         headers = auth_headers(calc_env["admin"])

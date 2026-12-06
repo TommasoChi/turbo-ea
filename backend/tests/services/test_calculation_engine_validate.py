@@ -197,3 +197,13 @@ class TestValidateFormulaForbiddenForms:
         )
         assert result["error"] == RELATIONS_WITHOUT_TYPE
         assert result["warnings"] == [TODAY_WITHOUT_NIGHTLY]
+
+    async def test_a_forbidden_line_before_a_syntax_error_is_never_evaluated(self, db, monkeypatch):
+        def boom(*_args, **_kwargs):
+            raise AssertionError("a formula with a forbidden form was evaluated")
+
+        monkeypatch.setattr("app.services.calculation_engine._evaluate_formula", boom)
+        await create_card_type(db, key="Application", fields_schema=FIELDS_SCHEMA)
+        result = await validate_formula('x = "".ljust(5)\nx +', "Application", db)
+        assert result["valid"] is False
+        assert result["error"].startswith("Formula has a syntax error on line 2")

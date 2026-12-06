@@ -1048,39 +1048,62 @@ class TestRunCalculationsForCard:
 
     SYNTAX_AFTER_FORBIDDEN = "x = data.name.lower()\nx +"
 
-    def _syntax_message(self):
-        from app.services.calculation_engine import (
-            _evaluate_formula,
-            base_context_roots,
-            describe_error,
-        )
-        from app.services.calculation_needs import METHOD_CALL
+    SYNTAX_MESSAGE = "Formula has a syntax error on line 2"
 
-        with pytest.raises(Exception) as caught:
-            _evaluate_formula(self.SYNTAX_AFTER_FORBIDDEN, base_context_roots())
-        message = describe_error(caught.value, self.SYNTAX_AFTER_FORBIDDEN, None)
-        assert message != METHOD_CALL
-        return message
+    @staticmethod
+    def _never_evaluate(monkeypatch):
+        def boom(*_args, **_kwargs):
+            raise AssertionError("a formula with a forbidden form was evaluated")
+
+        monkeypatch.setattr("app.services.calculation_engine._evaluate_formula", boom)
 
     async def test_a_syntax_error_keeps_its_own_message_over_a_forbidden_form(self, db, app_type):
         from app.services.calculation_engine import run_calculations_for_card
+        from app.services.calculation_needs import METHOD_CALL
 
         db.add(self._calc("Bad", self.SYNTAX_AFTER_FORBIDDEN, "out"))
         await db.flush()
         card = await create_card(db, card_type="Application", attributes={})
         [result] = await run_calculations_for_card(db, card)
-        # What a real card's context gives; the unit preview below reads the dummy one.
-        assert (result["success"], result["error"]) == (False, "Evaluation error (SyntaxError)")
+        assert result["success"] is False
+        assert result["error"].startswith(self.SYNTAX_MESSAGE)
+        assert result["error"] != METHOD_CALL
 
     async def test_preview_fill_keeps_the_syntax_message_over_a_forbidden_form(self, db, app_type):
         from app.services.calculation_engine import base_context_roots, preview_fill
 
-        expected = self._syntax_message()
         calc = self._calc("Fill", self.SYNTAX_AFTER_FORBIDDEN, "out")
         calc.only_when_empty = True
         card = await create_card(db, card_type="Application", attributes={})
         outcome = preview_fill(calc, card, base_context_roots(), None)
-        assert (outcome.reason, outcome.error) == ("error", expected)
+        assert outcome.reason == "error"
+        assert outcome.error.startswith(self.SYNTAX_MESSAGE)
+
+    async def test_apply_calculation_never_evaluates_a_forbidden_line_before_a_syntax_error(
+        self, db, app_type, monkeypatch
+    ):
+        from app.services.calculation_engine import apply_calculation, base_context_roots
+
+        self._never_evaluate(monkeypatch)
+        calc = self._calc("Bad", 'x = "".ljust(5)\nx +', "out")
+        card = await create_card(db, card_type="Application", attributes={})
+        ok, error = apply_calculation(calc, card, base_context_roots())
+        assert ok is False
+        assert error.startswith(self.SYNTAX_MESSAGE)
+        assert card.attributes == {}
+
+    async def test_preview_fill_never_evaluates_a_forbidden_line_before_a_syntax_error(
+        self, db, app_type, monkeypatch
+    ):
+        from app.services.calculation_engine import base_context_roots, preview_fill
+
+        self._never_evaluate(monkeypatch)
+        calc = self._calc("Fill", 'x = "".ljust(5)\nx +', "out")
+        calc.only_when_empty = True
+        card = await create_card(db, card_type="Application", attributes={})
+        outcome = preview_fill(calc, card, base_context_roots(), None)
+        assert outcome.reason == "error"
+        assert outcome.error.startswith(self.SYNTAX_MESSAGE)
 
     async def test_a_forbidden_fill_rule_over_an_empty_target_fails(self, db, app_type):
         from app.services.calculation_engine import run_calculations_for_card
