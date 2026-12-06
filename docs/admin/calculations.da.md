@@ -281,13 +281,14 @@ sammenligninger.
 
 ### Hvad en formel må indeholde { #what-a-formula-may-contain }
 
-En formel afvises, når den ikke kan læses, eller når den bruger en af tre former, der ikke er tilladt:
+En formel afvises, når den ikke kan læses, eller når den bruger en af fire former, der ikke er tilladt:
 
 | Ikke tilladt | Eksempel | Skriv i stedet |
 |---|---|---|
 | `relations` eller `relation_count` uden en relationstype | `len(relations)`, `relations.get("relAppToITC")` | `relations.relAppToITC`, `relation_count.relAppToITC` |
 | Et metodekald på en værdi | `data.name.lower()` | `LOWER(data.name)` |
 | En comprehension eller et generatorudtryk | `[e.name for e in relations.relAppToITC]` | `PLUCK(relations.relAppToITC, "name")` |
+| Et `key`-argument i et funktionskald | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
 
 Kun [de indbyggede funktioner](#built-in-functions) kan kaldes, og kun med deres navn. At nævne relationstypen er det, der gør, at Turbo EA kun indlæser de relationer, en formel læser.
 

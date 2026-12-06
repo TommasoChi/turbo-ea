@@ -339,7 +339,7 @@ and `sum` are available too, as are the usual operators and comparisons.
 
 ### What a Formula May Contain { #what-a-formula-may-contain }
 
-A formula is refused when it cannot be read, or when it uses one of three forms that are not
+A formula is refused when it cannot be read, or when it uses one of four forms that are not
 allowed:
 
 | Not allowed | Example | Write instead |
@@ -347,6 +347,7 @@ allowed:
 | `relations` or `relation_count` without a relation type | `len(relations)`, `relations.get("relAppToITC")` | `relations.relAppToITC`, `relation_count.relAppToITC` |
 | A method call on a value | `data.name.lower()` | `LOWER(data.name)` |
 | A comprehension or generator expression | `[e.name for e in relations.relAppToITC]` | `PLUCK(relations.relAppToITC, "name")` |
+| A `key` argument in a function call | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
 
 Only the [built-in functions](#built-in-functions) can be called, and only by their name.
 Naming the relation type is what lets Turbo EA load only the relations a formula reads.

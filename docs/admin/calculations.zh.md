@@ -272,13 +272,14 @@ PML 投资组合看板会为没有自己预算行或成本行的上级显示其�
 
 ### 公式可以包含什么 { #what-a-formula-may-contain }
 
-无法读取的公式，以及使用了以下三种不允许写法的公式，都会被拒绝：
+无法读取的公式，以及使用了以下四种不允许写法的公式，都会被拒绝：
 
 | 不允许 | 示例 | 改为 |
 |---|---|---|
 | 不带关系类型的 `relations` 或 `relation_count` | `len(relations)`、`relations.get("relAppToITC")` | `relations.relAppToITC`、`relation_count.relAppToITC` |
 | 对某个值调用方法 | `data.name.lower()` | `LOWER(data.name)` |
 | 列表推导式或生成器表达式 | `[e.name for e in relations.relAppToITC]` | `PLUCK(relations.relAppToITC, "name")` |
+| 函数调用中的 `key` 参数 | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
 
 只能调用[内置函数](#built-in-functions)，且只能通过名称调用。指明关系类型，可以让 Turbo EA 只加载公式实际读取的关系。
 

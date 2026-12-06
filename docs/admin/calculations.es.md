@@ -283,13 +283,14 @@ comparaciones habituales.
 
 ### Lo que puede contener una fórmula { #what-a-formula-may-contain }
 
-Una fórmula se rechaza cuando no puede leerse o cuando usa una de tres formas no permitidas:
+Una fórmula se rechaza cuando no puede leerse o cuando usa una de cuatro formas no permitidas:
 
 | No permitido | Ejemplo | Escribir en su lugar |
 |---|---|---|
 | `relations` o `relation_count` sin un tipo de relación | `len(relations)`, `relations.get("relAppToITC")` | `relations.relAppToITC`, `relation_count.relAppToITC` |
 | Una llamada a método sobre un valor | `data.name.lower()` | `LOWER(data.name)` |
 | Una comprensión o una expresión generadora | `[e.name for e in relations.relAppToITC]` | `PLUCK(relations.relAppToITC, "name")` |
+| Un argumento `key` en una llamada a función | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
 
 Solo se pueden llamar las [funciones integradas](#built-in-functions), y únicamente por su nombre. Indicar el tipo de relación es lo que permite a Turbo EA cargar solo las relaciones que lee una fórmula.
 

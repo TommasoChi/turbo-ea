@@ -321,13 +321,14 @@ Les fonctions Python sûres `len`, `str`, `int`, `float`, `bool`, `abs`, `round`
 
 ### Ce qu'une formule peut contenir { #what-a-formula-may-contain }
 
-Une formule est refusée lorsqu'elle ne peut pas être lue, ou lorsqu'elle utilise l'une de trois formes interdites :
+Une formule est refusée lorsqu'elle ne peut pas être lue, ou lorsqu'elle utilise l'une de quatre formes interdites :
 
 | Interdit | Exemple | À écrire à la place |
 |---|---|---|
 | `relations` ou `relation_count` sans type de relation | `len(relations)`, `relations.get("relAppToITC")` | `relations.relAppToITC`, `relation_count.relAppToITC` |
 | Un appel de méthode sur une valeur | `data.name.lower()` | `LOWER(data.name)` |
 | Une compréhension ou une expression génératrice | `[e.name for e in relations.relAppToITC]` | `PLUCK(relations.relAppToITC, "name")` |
+| Un argument `key` dans un appel de fonction | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
 
 Seules les [fonctions intégrées](#built-in-functions) peuvent être appelées, et uniquement par leur nom. Nommer le type de relation permet à Turbo EA de ne charger que les relations lues par la formule.
 

@@ -277,13 +277,14 @@ IF(ppm.tasksOverdue > 0, "At risk", COALESCE(ppm.scheduleHealth, "No report"))
 
 ### Что может содержать формула { #what-a-formula-may-contain }
 
-Формула отклоняется, если её нельзя прочитать или если она использует одну из трёх недопустимых конструкций:
+Формула отклоняется, если её нельзя прочитать или если она использует одну из четырёх недопустимых конструкций:
 
 | Недопустимо | Пример | Как написать |
 |---|---|---|
 | `relations` или `relation_count` без типа связи | `len(relations)`, `relations.get("relAppToITC")` | `relations.relAppToITC`, `relation_count.relAppToITC` |
 | Вызов метода у значения | `data.name.lower()` | `LOWER(data.name)` |
 | Генератор списка (comprehension) или генераторное выражение | `[e.name for e in relations.relAppToITC]` | `PLUCK(relations.relAppToITC, "name")` |
+| Аргумент `key` в вызове функции | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
 
 Вызывать можно только [встроенные функции](#built-in-functions) и только по имени. Указание типа связи позволяет Turbo EA загружать только те связи, которые читает формула.
 

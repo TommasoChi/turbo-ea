@@ -146,7 +146,10 @@ COMPREHENSION = (
     "Comprehensions and generator expressions are not allowed. "
     "Use PLUCK, FILTER, SUM and the other list functions."
 )
-_FORBIDDEN_ORDER = (RELATIONS_WITHOUT_TYPE, METHOD_CALL, COMPREHENSION)
+KEY_ARGUMENT = (
+    "The key argument is not allowed in a formula: functions compare the values themselves."
+)
+_FORBIDDEN_ORDER = (RELATIONS_WITHOUT_TYPE, METHOD_CALL, COMPREHENSION, KEY_ARGUMENT)
 _COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
 
 
@@ -159,6 +162,8 @@ def _forbidden_in_tree(tree: ast.AST) -> set[str]:
             found.add(METHOD_CALL)
         elif isinstance(node, _COMPREHENSIONS):
             found.add(COMPREHENSION)
+        elif isinstance(node, ast.keyword) and node.arg == "key":
+            found.add(KEY_ARGUMENT)
     return found
 
 

@@ -10,7 +10,12 @@ import uuid
 import pytest
 
 from app.core.permissions import MEMBER_PERMISSIONS, VIEWER_PERMISSIONS
-from app.services.calculation_needs import COMPREHENSION, METHOD_CALL, RELATIONS_WITHOUT_TYPE
+from app.services.calculation_needs import (
+    COMPREHENSION,
+    KEY_ARGUMENT,
+    METHOD_CALL,
+    RELATIONS_WITHOUT_TYPE,
+)
 from tests.conftest import (
     auth_headers,
     create_card,
@@ -1498,6 +1503,7 @@ FORBIDDEN = [
     pytest.param("len(relations)", RELATIONS_WITHOUT_TYPE, id="relations-without-type"),
     pytest.param("data.name.lower()", METHOD_CALL, id="method-call"),
     pytest.param("[e.name for e in relations.relA]", COMPREHENSION, id="comprehension"),
+    pytest.param("max([1], key=len)", KEY_ARGUMENT, id="key-argument"),
 ]
 BOTH = "data.name.lower()\ndata.x +"
 

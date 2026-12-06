@@ -4,6 +4,7 @@ import pytest
 
 from app.services.calculation_needs import (
     COMPREHENSION,
+    KEY_ARGUMENT,
     METHOD_CALL,
     RELATIONS_WITHOUT_TYPE,
     FormulaNeeds,
@@ -236,6 +237,27 @@ def test_each_message_once_and_in_order():
         RELATIONS_WITHOUT_TYPE,
         METHOD_CALL,
         COMPREHENSION,
+    )
+
+
+@pytest.mark.parametrize(
+    "formula",
+    ['max([1], key="".ljust)', 'k = "".ljust\nmax([1], key=k)', "max([1], key=len)"],
+)
+def test_the_key_argument_is_forbidden(formula):
+    assert forbidden_forms(formula) == (KEY_ARGUMENT,)
+    assert formula_error(formula) == KEY_ARGUMENT
+
+
+@pytest.mark.parametrize("formula", ["max([1, 2])", 'data["key"]', "data.key"])
+def test_a_name_key_that_is_not_an_argument_is_allowed(formula):
+    assert forbidden_forms(formula) == ()
+
+
+def test_method_call_is_reported_before_the_key_argument():
+    assert forbidden_forms("max([1], key=len)\ndata.a.b()") == (
+        METHOD_CALL,
+        KEY_ARGUMENT,
     )
 
 

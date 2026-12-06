@@ -281,13 +281,14 @@ As funções embutidas seguras do Python `len`, `str`, `int`, `float`, `bool`, `
 
 ### O que uma fórmula pode conter { #what-a-formula-may-contain }
 
-Uma fórmula é recusada quando não pode ser lida, ou quando usa uma de três formas não permitidas:
+Uma fórmula é recusada quando não pode ser lida, ou quando usa uma de quatro formas não permitidas:
 
 | Não permitido | Exemplo | Escreva em vez disso |
 |---|---|---|
 | `relations` ou `relation_count` sem um tipo de relação | `len(relations)`, `relations.get("relAppToITC")` | `relations.relAppToITC`, `relation_count.relAppToITC` |
 | Uma chamada de método sobre um valor | `data.name.lower()` | `LOWER(data.name)` |
 | Uma compreensão ou uma expressão geradora | `[e.name for e in relations.relAppToITC]` | `PLUCK(relations.relAppToITC, "name")` |
+| Um argumento `key` numa chamada de função | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
 
 Somente as [funções embutidas](#built-in-functions) podem ser chamadas, e apenas pelo nome. Informar o tipo de relação é o que permite ao Turbo EA carregar somente as relações que a fórmula lê.
 

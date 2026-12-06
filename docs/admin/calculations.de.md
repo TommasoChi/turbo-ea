@@ -283,13 +283,14 @@ Die sicheren Python-Builtins `len`, `str`, `int`, `float`, `bool`, `abs`, `round
 
 ### Was eine Formel enthalten darf { #what-a-formula-may-contain }
 
-Eine Formel wird abgelehnt, wenn sie nicht gelesen werden kann oder wenn sie eine von drei nicht erlaubten Formen verwendet:
+Eine Formel wird abgelehnt, wenn sie nicht gelesen werden kann oder wenn sie eine von vier nicht erlaubten Formen verwendet:
 
 | Nicht erlaubt | Beispiel | Stattdessen schreiben |
 |---|---|---|
 | `relations` oder `relation_count` ohne Beziehungstyp | `len(relations)`, `relations.get("relAppToITC")` | `relations.relAppToITC`, `relation_count.relAppToITC` |
 | Ein Methodenaufruf auf einen Wert | `data.name.lower()` | `LOWER(data.name)` |
 | Eine Comprehension oder ein Generatorausdruck | `[e.name for e in relations.relAppToITC]` | `PLUCK(relations.relAppToITC, "name")` |
+| Ein `key`-Argument in einem Funktionsaufruf | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
 
 Nur die [eingebauten Funktionen](#built-in-functions) dürfen aufgerufen werden, und nur über ihren Namen. Dass Sie den Beziehungstyp nennen, ermöglicht es Turbo EA, nur die Beziehungen zu laden, die eine Formel liest.
 
