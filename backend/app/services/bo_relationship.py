@@ -61,6 +61,7 @@ from app.services.bo_relationship_constants import (
     MASTER,
     OWNERSHIP_KEY,
 )
+from app.services.calculation_engine import Change
 from app.services.card_read_scope import CardReadScope
 from app.services.card_search import card_search_filter, card_search_rank
 from app.services.card_write_service import (
@@ -467,7 +468,9 @@ async def set_bo_master(
     if changed:
         await db.flush()
         for rel, card in changed:
-            await recalculate_and_rescore(db, card)
+            await recalculate_and_rescore(
+                db, card, change=Change(relation_types=frozenset({rel.type}))
+            )
             await _emit_relation_events(
                 db,
                 event_type="relation.updated",
@@ -477,7 +480,9 @@ async def set_bo_master(
                 actor_id=user.id,
                 extra={"fields": ["attributes"]},
             )
-        await recalculate_and_rescore(db, target)
+        await recalculate_and_rescore(
+            db, target, change=Change(relation_types=frozenset({APPLICATION_RELATION}))
+        )
     return _group_links(
         [
             BoApplicationLink(

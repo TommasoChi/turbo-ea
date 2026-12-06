@@ -1604,3 +1604,127 @@ class TestRelationLifecycle:
         assert patched.status_code == 404
         await db.refresh(rel)
         assert rel.lifecycle == {"active": "2025-06-01"}
+
+
+# ---------------------------------------------------------------
+# A relation write asks before it calculates
+# ---------------------------------------------------------------
+
+
+@pytest.fixture
+def engine_calls(monkeypatch):
+    """Card ids the engine ran for, through the real function."""
+    from app.services import card_write_service as svc
+
+    calls: list = []
+    real = svc.run_calculations_for_card
+
+    async def spy(db, card, **kwargs):
+        calls.append(card.id)
+        return await real(db, card, **kwargs)
+
+    monkeypatch.setattr(svc, "run_calculations_for_card", spy)
+    return calls
+
+
+def _calc(formula, *, type_key, target):
+    from app.models.calculation import Calculation
+
+    return Calculation(
+        name=f"{type_key}-{target}",
+        formula=formula,
+        target_type_key=type_key,
+        target_field_key=target,
+        is_active=True,
+        execution_order=0,
+    )
+
+
+@pytest.fixture
+async def calc_env(db, rel_env):
+    for card_type, key in ((rel_env["app_type"], "n"), (rel_env["itc_type"], "y")):
+        card_type.fields_schema = [
+            {"section": "Main", "fields": [{"key": key, "label": key, "type": "number"}]}
+        ]
+    db.add(_calc("relation_count.app_to_itc", type_key="Application", target="n"))
+    db.add(_calc("data.x", type_key="ITComponent", target="y"))
+    for card in (rel_env["source"], rel_env["target"]):
+        card.data_quality = -1.0
+    await db.commit()
+    return rel_env
+
+
+class TestRelationWritesAskBeforeCalculating:
+    async def _write(self, client, db, env, action):
+        headers = auth_headers(env["admin"])
+        url = "/api/v1/relations"
+        if action == "create":
+            response = await client.post(
+                url,
+                headers=headers,
+                json={
+                    "type": "app_to_itc",
+                    "source_id": str(env["source"].id),
+                    "target_id": str(env["target"].id),
+                },
+            )
+            assert response.status_code == 201, response.text
+            return
+        rel = await create_relation(
+            db, type_key="app_to_itc", source_id=env["source"].id, target_id=env["target"].id
+        )
+        await db.commit()
+        if action == "update":
+            response = await client.patch(
+                f"{url}/{rel.id}", headers=headers, json={"description": "changed"}
+            )
+        else:
+            response = await client.delete(f"{url}/{rel.id}", headers=headers)
+        assert response.status_code in (200, 204), response.text
+
+    @pytest.mark.parametrize("action", ["create", "update", "delete"])
+    async def test_only_the_end_that_reads_the_type_is_recalculated(
+        self, client, db, calc_env, engine_calls, action
+    ):
+        await self._write(client, db, calc_env, action)
+        source, target = calc_env["source"], calc_env["target"]
+        await db.refresh(source)
+        await db.refresh(target)
+        assert engine_calls == [source.id]
+        assert source.attributes["n"] == (0 if action == "delete" else 1)
+        assert source.data_quality != -1.0
+        assert target.data_quality != -1.0
+
+    @pytest.mark.parametrize("action", ["create", "update", "delete"])
+    async def test_a_type_nobody_reads_recalculates_neither_end(
+        self, client, db, calc_env, engine_calls, action
+    ):
+        from sqlalchemy import update
+
+        from app.models.calculation import Calculation
+
+        await db.execute(
+            update(Calculation)
+            .where(Calculation.target_type_key == "Application")
+            .values(formula="relation_count.other_type")
+        )
+        await db.commit()
+        await self._write(client, db, calc_env, action)
+        assert engine_calls == []
+
+    @pytest.mark.parametrize("action", ["create", "update", "delete"])
+    async def test_a_formula_over_every_relation_is_called_for_any_type(
+        self, client, db, calc_env, engine_calls, action
+    ):
+        from sqlalchemy import update
+
+        from app.models.calculation import Calculation
+
+        await db.execute(
+            update(Calculation)
+            .where(Calculation.target_type_key == "Application")
+            .values(formula="len(relations)")
+        )
+        await db.commit()
+        await self._write(client, db, calc_env, action)
+        assert engine_calls == [calc_env["source"].id]

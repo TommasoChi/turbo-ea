@@ -1013,3 +1013,77 @@ async def test_rollback_folds_legacy_attr_changes_into_a_restored_attributes_dic
     result = await _apply_restore_card_fields(db, op)
     assert result == {**op, "status": "ok"}
     assert card.attributes == {"snapshot": 2, "legacy": "old"}
+
+
+async def test_a_relation_answer_recalculates_only_the_cards_whose_calculations_read_the_type(
+    db, monkeypatch
+):
+    from app.models.calculation import Calculation
+    from app.services import calculation_engine
+
+    app, alpha, beta, _ = await _relation_env(db)
+    new_peer = await create_card(db, card_type="ITComponent", name="Gamma")
+    actor = await create_user(db, email="surveyor2@test.com")
+    for card_type, formula in (
+        ("Application", "relation_count.relAppToITCOwns"),
+        ("ITComponent", "relation_count.relAppToITC"),
+    ):
+        db.add(
+            Calculation(
+                name=card_type,
+                formula=formula,
+                target_type_key=card_type,
+                target_field_key="n",
+                is_active=True,
+                execution_order=0,
+            )
+        )
+    await db.flush()
+    calls: list[uuid.UUID] = []
+    real = calculation_engine.run_calculations_for_card
+
+    async def spy(db, card, **kwargs):
+        calls.append(card.id)
+        return await real(db, card, **kwargs)
+
+    monkeypatch.setattr(calculation_engine, "run_calculations_for_card", spy)
+    await sa.apply_relation_change(
+        db, app, _FIELD, [{"id": str(alpha.id)}, {"id": str(new_peer.id)}], actor.id
+    )
+    # Gamma was added, Beta removed: the peers read relAppToITC, the Application does not.
+    assert app.id not in calls
+    assert {new_peer.id, beta.id} <= set(calls)
+
+
+async def test_a_relation_answer_recalculates_the_card_that_reads_the_type_and_not_its_peers(
+    db, monkeypatch
+):
+    from app.models.calculation import Calculation
+    from app.services import calculation_engine
+
+    app, alpha, _, _ = await _relation_env(db)
+    new_peer = await create_card(db, card_type="ITComponent", name="Gamma")
+    actor = await create_user(db, email="surveyor3@test.com")
+    db.add(
+        Calculation(
+            name="app",
+            formula="relation_count.relAppToITC",
+            target_type_key="Application",
+            target_field_key="n",
+            is_active=True,
+            execution_order=0,
+        )
+    )
+    await db.flush()
+    calls: list[uuid.UUID] = []
+    real = calculation_engine.run_calculations_for_card
+
+    async def spy(db, card, **kwargs):
+        calls.append(card.id)
+        return await real(db, card, **kwargs)
+
+    monkeypatch.setattr(calculation_engine, "run_calculations_for_card", spy)
+    await sa.apply_relation_change(
+        db, app, _FIELD, [{"id": str(alpha.id)}, {"id": str(new_peer.id)}], actor.id
+    )
+    assert calls == [app.id]

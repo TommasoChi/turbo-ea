@@ -2117,3 +2117,79 @@ async def test_draft_validation_bounds_input(client, env, field):
         f"{BASE}/changes/draft", headers=env["editor"], json={field: [item] * 5001}
     )
     assert result.status_code == 422
+
+
+@pytest.fixture
+def engine_calls(monkeypatch):
+    from app.services import card_write_service as svc
+
+    calls: list = []
+    real = svc.run_calculations_for_card
+
+    async def spy(db, card, **kwargs):
+        calls.append(card.id)
+        return await real(db, card, **kwargs)
+
+    monkeypatch.setattr(svc, "run_calculations_for_card", spy)
+    return calls
+
+
+async def _master_switch(client, db, env, formulas):
+    from app.models.calculation import Calculation
+
+    node = await bo(db)
+    a = await create_card(db, name="Alpha")
+    b = await create_card(db, name="Beta")
+    for card in (a, b):
+        await create_relation(db, type_key=APP_LINK, source_id=card.id, target_id=node.id)
+    for type_key, formula in formulas.items():
+        db.add(
+            Calculation(
+                name=type_key,
+                formula=formula,
+                target_type_key=type_key,
+                target_field_key="n",
+                is_active=True,
+                execution_order=0,
+            )
+        )
+    for card in (a, b, node):
+        card.data_quality = -1.0
+    await db.commit()
+    ids = (a.id, b.id, node.id)
+    response = await client.put(
+        f"{BASE}/objects/{node.id}/master",
+        json={"application_id": str(ids[0])},
+        headers=env["admin"],
+    )
+    assert response.status_code == 200, response.text
+    return ids
+
+
+async def test_master_switch_recalculates_the_target_only_when_its_type_reads_the_link(
+    client, db, env, engine_calls
+):
+    a, _, node = await _master_switch(
+        client, db, env, {"DataObject": "relation_count.relAppToDataObj"}
+    )
+    assert engine_calls == [node]
+    assert (await db.get(Card, a)).data_quality != -1.0
+
+
+async def test_master_switch_recalculates_a_changed_link_end_only_when_its_type_reads_it(
+    client, db, env, engine_calls
+):
+    a, _, node = await _master_switch(
+        client, db, env, {"Application": "relation_count.relAppToDataObj"}
+    )
+    assert engine_calls == [a]
+    assert (await db.get(Card, node)).data_quality != -1.0
+
+
+async def test_master_switch_without_a_reading_calculation_recalculates_nothing_but_rescores(
+    client, db, env, engine_calls
+):
+    ids = await _master_switch(client, db, env, {"DataObject": "relation_count.other"})
+    assert engine_calls == []
+    for card_id in (ids[0], ids[2]):
+        assert (await db.get(Card, card_id)).data_quality != -1.0

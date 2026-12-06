@@ -11,6 +11,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import select
 
+from app.models.calculation import Calculation
 from app.models.event import Event
 from app.models.relation import Relation
 from app.models.stakeholder import Stakeholder
@@ -111,6 +112,18 @@ async def test_a_relation_answer_carries_the_callers_extra_instead_of_the_defaul
 
 async def test_every_touched_card_is_recalculated_and_an_untouched_one_is_not(db, calc_calls):
     app, keep, drop, add, actor = await _env(db)
+    for card_type in ("Application", "ITComponent"):
+        db.add(
+            Calculation(
+                name=card_type,
+                formula="relation_count.relAppToITC",
+                target_type_key=card_type,
+                target_field_key="n",
+                is_active=True,
+                execution_order=0,
+            )
+        )
+    await db.flush()
     await sa.apply_relation_change(
         db, app, FIELD, [{"id": str(keep.id)}, {"id": str(add.id)}], actor.id
     )

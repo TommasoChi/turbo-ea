@@ -844,3 +844,69 @@ class TestBulkLifecycle:
             headers=auth_headers(rel_env["viewer"]),
         )
         assert resp.status_code == 403
+
+
+@pytest.fixture
+def engine_calls(monkeypatch):
+    """Card ids the engine ran for, through the real function."""
+    from app.api.v1 import relations as module
+
+    calls: list = []
+    real = module.run_calculations_for_card
+
+    async def spy(db, card, **kwargs):
+        calls.append(card.id)
+        return await real(db, card, **kwargs)
+
+    monkeypatch.setattr(module, "run_calculations_for_card", spy)
+    return calls
+
+
+async def test_bulk_asks_once_per_card_with_every_type_written_on_it(
+    client, db, rel_env, engine_calls
+):
+    from app.models.calculation import Calculation
+
+    db.add(
+        Calculation(
+            name="owner count",
+            formula="relation_count.primary_owner",
+            target_type_key="Application",
+            target_field_key="n",
+            is_active=True,
+            execution_order=0,
+        )
+    )
+    await db.commit()
+    env = rel_env
+    body = await _bulk(
+        client,
+        env["admin"],
+        _op(env, row=1),
+        _op(env, row=2, type_="primary_owner", tgt="itc2"),
+        _op(env, row=3, src="app2"),
+    )
+    assert body["upserted"] == 3
+    assert engine_calls == [env["app1"].id]
+
+
+async def test_bulk_dry_run_still_asks_and_recalculates_only_the_card_that_reads(
+    client, db, rel_env, engine_calls
+):
+    from app.models.calculation import Calculation
+
+    db.add(
+        Calculation(
+            name="itc count",
+            formula="relation_count.app_to_itc",
+            target_type_key="ITComponent",
+            target_field_key="n",
+            is_active=True,
+            execution_order=0,
+        )
+    )
+    await db.commit()
+    env = rel_env
+    itc_id = env["itc1"].id
+    await _bulk(client, env["admin"], _op(env), dry_run=True)
+    assert engine_calls == [itc_id]

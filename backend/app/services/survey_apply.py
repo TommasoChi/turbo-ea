@@ -378,7 +378,11 @@ async def apply_relation_change(
     Returns True when anything changed."""
     # Local imports keep this module importable from card_write_service's
     # import graph without a cycle.
-    from app.services.calculation_engine import run_calculations_for_card
+    from app.services.calculation_engine import (
+        Change,
+        change_concerns_calculations,
+        run_calculations_for_card,
+    )
     from app.services.card_write_service import (
         _emit_relation_events,
         find_relation,
@@ -484,10 +488,12 @@ async def apply_relation_change(
         await db.delete(rel)
         touched.add(peer_id)
 
-    await run_calculations_for_card(db, card)
+    change = Change(relation_types=frozenset({rtk}))
+    if await change_concerns_calculations(db, card, change):
+        await run_calculations_for_card(db, card)
     for cid in touched:
         peer_card = await db.get(Card, cid)
-        if peer_card is not None:
+        if peer_card is not None and await change_concerns_calculations(db, peer_card, change):
             await run_calculations_for_card(db, peer_card)
 
     return bool(touched)

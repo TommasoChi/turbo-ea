@@ -160,6 +160,17 @@ async def recalculate_and_rescore(
     card.data_quality = await calc_data_quality(db, card)
 
 
+async def recalculate_relation_end(
+    db: AsyncSession, card: Card, relation_types: frozenset[str]
+) -> None:
+    """One end card of a written relation: its calculations run only when one reads a
+    written type, and its data quality is re-scored either way."""
+    change = Change(relation_types=relation_types)
+    if await change_concerns_calculations(db, card, change):
+        await run_calculations_for_card(db, card)
+    card.data_quality = await calc_data_quality(db, card)
+
+
 # ---------------------------------------------------------------------------
 # Attribute validation
 # ---------------------------------------------------------------------------
@@ -1731,8 +1742,7 @@ async def delete_relation(db: AsyncSession, actor_id: uuid.UUID, rel: Relation) 
     await db.flush()
     for card in (source_card, target_card):
         if card:
-            await run_calculations_for_card(db, card)
-            card.data_quality = await calc_data_quality(db, card)
+            await recalculate_relation_end(db, card, frozenset({rel.type}))
 
 
 def relation_attributes_for_write(
@@ -1903,12 +1913,9 @@ async def upsert_relation(
     # weight is scored one save stale (same rule as ppm.py).
     source_card = await db.get(Card, source_id)
     target_card = await db.get(Card, target_id)
-    if source_card:
-        await run_calculations_for_card(db, source_card)
-        source_card.data_quality = await calc_data_quality(db, source_card)
-    if target_card:
-        await run_calculations_for_card(db, target_card)
-        target_card.data_quality = await calc_data_quality(db, target_card)
+    for end_card in (source_card, target_card):
+        if end_card:
+            await recalculate_relation_end(db, end_card, frozenset({rel.type}))
 
     if not dry_run:
         if not reused:
