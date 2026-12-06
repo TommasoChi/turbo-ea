@@ -424,6 +424,12 @@ L'éditeur de formules propose deux vérifications distinctes, au comportement d
   choix. C'est l'option à utiliser dès qu'il est question de relations, d'enfants ou de la
   fiche parente. Rien n'est écrit sur la fiche, le résultat vous est seulement affiché.
 
+Trois autres contrôles s'exécutent sans que vous ayez à les demander :
+
+* **Une formule comportant une erreur de syntaxe est refusée à l'enregistrement et à l'activation.** Une parenthèse manquante ou une expression inachevée est détectée avant que la formule n'atteigne une fiche. L'erreur indique quelle instruction de la formule est fausse, en comptant à partir de 1 et en ignorant les lignes vides et les commentaires. Seule la syntaxe est vérifiée : une formule correctement écrite est enregistrée même lorsque Valider ne peut pas l'afficher en aperçu.
+* **Une clé de champ inexistante est refusée à l'enregistrement.** L'erreur indique la clé et suggère la plus proche qui existe, de sorte que `data.LicenseCost` est détecté avant d'atteindre une fiche plutôt que d'échouer sur chacune d'elles. Seuls la formule et le type de cible sont vérifiés, et uniquement lorsque vous les modifiez, afin qu'un ancien calcul puisse toujours être renommé ou réordonné.
+* **Une clé `PLUCK` ou `FILTER` qui ne peut pas correspondre produit un avertissement.** Lire le champ d'une fiche liée sans le préfixe `attributes.` ne déclenche aucune erreur : il renvoie silencieusement `0` à jamais, donc un avertissement est le seul moyen de le découvrir. Les avertissements ne bloquent jamais l'enregistrement ; ils apparaissent sous la formule et sous forme de pastille dans la liste des calculs.
+
 ## Lire les résultats d'une exécution manuelle
 
 Exécuter un calcul depuis la liste l'évalue pour toutes les fiches du type cible et rend compte

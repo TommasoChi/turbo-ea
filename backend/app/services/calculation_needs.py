@@ -1,0 +1,146 @@
+"""Which context roots a calculation formula reads.
+
+Parsed the way the evaluator runs it (``split_formula_lines``, then statement-mode
+``ast.parse`` as simpleeval does) so the loader fetches only what a formula reads.
+Over-reporting is safe (an extra read); under-reporting is not.
+"""
+
+import ast
+from collections.abc import Iterable
+from dataclasses import dataclass
+from functools import lru_cache
+
+from app.services.calculation_lint import split_formula_lines
+
+_RELATION_ROOTS = frozenset({"relations", "relation_count"})
+
+
+@dataclass(frozen=True)
+class FormulaNeeds:
+    relation_types: frozenset[str] = frozenset()
+    all_relation_types: bool = False
+    data: bool = False
+    children: bool = False
+    parent: bool = False
+    hierarchy_level: bool = False
+    ppm: bool = False
+
+    @property
+    def reads_nothing(self) -> bool:
+        return not (
+            self.relation_types
+            or self.all_relation_types
+            or self.data
+            or self.children
+            or self.parent
+            or self.hierarchy_level
+            or self.ppm
+        )
+
+
+def _is_relation_root(node: ast.AST) -> bool:
+    return isinstance(node, ast.Name) and node.id in _RELATION_ROOTS
+
+
+def _read_tree(tree: ast.AST, types: set[str], names: set[str]) -> bool:
+    """Add what one parsed line reads; True when it reads relations without naming a type."""
+    nodes = list(ast.walk(tree))
+    typed: set[int] = set()
+    for node in nodes:
+        if (
+            isinstance(node, ast.Attribute)
+            and _is_relation_root(node.value)
+            and not hasattr(dict, node.attr)
+        ):
+            types.add(node.attr)
+            typed.add(id(node.value))
+        elif (
+            isinstance(node, ast.Subscript)
+            and _is_relation_root(node.value)
+            and isinstance(node.slice, ast.Constant)
+            and isinstance(node.slice.value, str)
+        ):
+            types.add(node.slice.value)
+            typed.add(id(node.value))
+    untyped = False
+    for node in nodes:
+        if isinstance(node, ast.Name):
+            if node.id in _RELATION_ROOTS:
+                untyped = untyped or id(node) not in typed
+            else:
+                names.add(node.id)
+    return untyped
+
+
+_READS_EVERYTHING = FormulaNeeds(
+    all_relation_types=True,
+    data=True,
+    children=True,
+    parent=True,
+    hierarchy_level=True,
+    ppm=True,
+)
+
+
+@lru_cache(maxsize=256)
+def formula_needs(formula: str) -> FormulaNeeds:
+    types: set[str] = set()
+    names: set[str] = set()
+    all_types = False
+    for _target, expression in split_formula_lines(formula):
+        try:
+            tree = ast.parse(expression.strip())
+        except (SyntaxError, ValueError, RecursionError, MemoryError):
+            continue
+        try:
+            all_types = _read_tree(tree, types, names) or all_types
+        except Exception:
+            return _READS_EVERYTHING
+    return FormulaNeeds(
+        relation_types=frozenset(types),
+        all_relation_types=all_types,
+        data="data" in names,
+        children=bool(names & {"children", "children_count"}),
+        parent="parent" in names,
+        hierarchy_level="hierarchy_level" in names,
+        ppm="ppm" in names,
+    )
+
+
+def validate_syntax(formula: str) -> str | None:
+    """The message for the first line that does not parse, or ``None``.
+
+    Syntax only: unlike ``validate_formula`` it never evaluates, so a formula that is
+    right on a real card (``relations.x[0].name``) is not refused for dummy data.
+    """
+    lines = split_formula_lines(formula)
+    if not lines:
+        return "Formula is empty"
+    for number, (_target, expression) in enumerate(lines, start=1):
+        try:
+            body = ast.parse(expression.strip()).body
+        except (RecursionError, MemoryError):
+            reason = "the expression is nested too deeply"
+        except SyntaxError as exc:
+            reason = exc.msg
+        except ValueError as exc:
+            reason = str(exc)
+        else:
+            if body:
+                continue
+            reason = "the expression is empty"
+        return f"Formula has a syntax error on line {number}: {reason}"
+    return None
+
+
+def combined_needs(formulas: Iterable[str]) -> FormulaNeeds:
+    needs = [formula_needs(f) for f in formulas]
+    return FormulaNeeds(
+        relation_types=frozenset().union(*(n.relation_types for n in needs)),
+        all_relation_types=any(n.all_relation_types for n in needs),
+        data=any(n.data for n in needs),
+        children=any(n.children for n in needs),
+        parent=any(n.parent for n in needs),
+        hierarchy_level=any(n.hierarchy_level for n in needs),
+        ppm=any(n.ppm for n in needs),
+    )

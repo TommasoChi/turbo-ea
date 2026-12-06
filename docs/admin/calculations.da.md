@@ -384,6 +384,12 @@ Formeleditoren tilbyder to forskellige kontroller, og de opfører sig ikke ens:
   er den kontrol, du skal bruge til alt, der involverer relationer, underkort eller det
   overordnede kort. Der skrives intet til kortet, resultatet vises kun for dig.
 
+Tre andre kontroller kører uden at du beder om det:
+
+* **En formel med en syntaksfejl afvises, når du gemmer og når du aktiverer.** En manglende parentes eller et ufærdigt udtryk fanges, før det når et kort. Fejlen angiver, hvilken sætning i formlen der er forkert, tæller fra 1 og springer tomme linjer og kommentarer over. Kun syntaksen kontrolleres: en formel, der er skrevet korrekt, gemmes, også selv om Validér ikke kan vise en forhåndsvisning af den.
+* **En feltnøgle, der ikke findes, afvises ved gemning.** Fejlen navngiver nøglen og foreslår den nærmeste rigtige, så `data.LicenseCost` fanges, før det når et kort, i stedet for at fejle på hvert enkelt. Kun formlen og måltypen kontrolleres, og kun når de ændres, så en ældre beregning stadig kan omdøbes eller omarrangeres.
+* **En `PLUCK`- eller `FILTER`-nøgle, der ikke kan matche, giver en advarsel.** Hvis et felt på et relateret kort læses uden præfikset `attributes.`, fremkommer der slet ingen fejl: det returnerer stille `0` for evigt, så en advarsel er den eneste måde at finde det ud af. Advarsler blokerer aldrig for gemning; de vises under formlen og som en chip i listen over beregninger.
+
 ## Sådan læser du resultatet af en manuel kørsel
 
 At køre en beregning fra listen evaluerer den for hvert kort af måltypen og rapporterer, hvad
