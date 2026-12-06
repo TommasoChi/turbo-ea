@@ -27,7 +27,7 @@ permissions:
 
 jobs:
   publish:
-    name: Package, push and sign chart
+    name: Package, sign and publish chart
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -35,7 +35,7 @@ jobs:
       id-token: write # keyless cosign signing
     env:
       CHART_DIR: charts/turbo-ea
-      OCI_REPO: oci://ghcr.io/${{ github.repository }}/charts
+      CHART_REF: ghcr.io/${{ github.repository }}/charts/turbo-ea
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -77,11 +77,11 @@ jobs:
             --destination dist
           helm show chart "dist/turbo-ea-${{ steps.version.outputs.version }}.tgz"
 
-      - name: Log in to GHCR (Helm)
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | helm registry login ghcr.io --username "${{ github.actor }}" --password-stdin
+      - name: Install crane
+        run: |
+          go install github.com/google/go-containerregistry/cmd/crane@v0.22.1
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
-      # cosign reads Docker's credential store, not Helm's; without this the
-      # signature upload is refused with UNAUTHORIZED after a successful push.
       - name: Log in to GHCR (Docker credential store)
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -92,33 +92,30 @@ jobs:
       - name: Push
         id: push
         if: ${{ !inputs.sign_only_version }}
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
         run: |
-          helm push "dist/turbo-ea-${{ steps.version.outputs.version }}.tgz" "${OCI_REPO,,}" 2>&1 | tee push.log
-          digest="$(sed -n 's/^Digest: //p' push.log | tr -d '[:space:]')"
-          if [ -z "$digest" ]; then
-            echo "::error::helm push printed no digest"
-            exit 1
-          fi
+          # Helm always tags its push. Keep that tag on the runner until verification.
+          crane registry serve --address 127.0.0.1:5000 > "$RUNNER_TEMP/chart-registry.log" 2>&1 &
+          registry_pid=$!
+          trap 'kill "$registry_pid"' EXIT
+          curl --fail --silent --show-error --retry 5 --retry-connrefused http://127.0.0.1:5000/v2/
+          helm push "dist/turbo-ea-${VERSION}.tgz" oci://127.0.0.1:5000 --plain-http
+          digest="$(crane digest "127.0.0.1:5000/turbo-ea:${VERSION}")"
+          crane copy "127.0.0.1:5000/turbo-ea@${digest}" "${CHART_REF,,}@${digest}"
           echo "digest=${digest}" >> "$GITHUB_OUTPUT"
 
-      # A normal run signs the digest `helm push` just printed. A
-      # `sign_only_version` dispatch signs an already-published tag instead —
-      # cosign resolves and prints the digest itself, and `--yes` skips the
-      # tag-not-digest prompt (imagetools cannot inspect a Helm artifact's
-      # media type, and `crane` would be one more action to pin for a one-off).
       - name: Resolve signing target
         id: target
         env:
-          CHART_REF: ghcr.io/${{ github.repository }}/charts/turbo-ea
           SIGN_ONLY_VERSION: ${{ inputs.sign_only_version }}
           DIGEST: ${{ steps.push.outputs.digest }}
         run: |
           CHART_REF="${CHART_REF,,}" # an OCI reference is lowercase; a fork owner may not be
           if [ -n "$SIGN_ONLY_VERSION" ]; then
-            echo "ref=${CHART_REF}:${SIGN_ONLY_VERSION}" >> "$GITHUB_OUTPUT"
-          else
-            echo "ref=${CHART_REF}@${DIGEST}" >> "$GITHUB_OUTPUT"
+            DIGEST="$(crane digest "${CHART_REF}:${SIGN_ONLY_VERSION}")"
           fi
+          echo "ref=${CHART_REF}@${DIGEST}" >> "$GITHUB_OUTPUT"
 
       # Same keyless OIDC signing as the container images (docker-publish.yml);
       # verification recipe in .github/SECURITY_PIPELINE.md. The signature is a
@@ -146,6 +143,13 @@ jobs:
             --certificate-identity "${IDENTITY}" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             "${TARGET}"
+
+      - name: Promote verified chart
+        if: ${{ !inputs.sign_only_version }}
+        env:
+          TARGET: ${{ steps.target.outputs.ref }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: crane tag "$TARGET" "$VERSION"
 
       - name: Upload packaged chart
         if: ${{ !inputs.sign_only_version }}
