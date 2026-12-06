@@ -49,6 +49,20 @@ def calc(formula: str, target: str = "out", *, only_when_empty: bool = False) ->
         ),
         ([calc("data.x")], Change(relation_types=frozenset({"relA"})), False),
         ([calc("data.x")], Change(field=False, parent=False), False),
+        ([calc("len(relations)")], Change(), False),
+        (
+            [calc("data.x", "a"), calc("relations.relA", "out")],
+            Change(written_attributes=frozenset({"out"})),
+            True,
+        ),
+        (
+            [calc("relations.relA", only_when_empty=True), calc("relation_count.relA")],
+            Change(field=True),
+            True,
+        ),
+        ([calc("TODAY()"), calc("relation_count.relA")], Change(field=True), True),
+        ([calc("TODAY()")], Change(parent=True), True),
+        ([calc("relations.relA", only_when_empty=True)], Change(level_move=True), True),
     ],
 )
 def test_concerns(calcs, change, expected):

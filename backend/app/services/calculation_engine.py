@@ -1079,17 +1079,18 @@ def concerns(calcs: Sequence[Calculation], change: Change) -> bool:
     if any(c.target_field_key in change.written_attributes for c in calcs):
         return True
     needs = combined_needs(c.formula for c in calcs)
-    reads_fields = (
-        needs.data
-        or any(c.only_when_empty for c in calcs)
-        or any(formula_needs(c.formula).reads_nothing for c in calcs)
-    )
-    if change.field and reads_fields:
-        return True
-    if (change.parent or change.level_move) and (
-        needs.parent or needs.hierarchy_level or needs.children or reads_fields
-    ):
-        return True
+    if change.field or change.parent or change.level_move:
+        reads_fields = (
+            needs.data
+            or any(c.only_when_empty for c in calcs)
+            or any(formula_needs(c.formula).reads_nothing for c in calcs)
+        )
+        if change.field and reads_fields:
+            return True
+        if (change.parent or change.level_move) and (
+            reads_fields or needs.parent or needs.hierarchy_level or needs.children
+        ):
+            return True
     return bool(change.relation_types) and (
         needs.all_relation_types or bool(needs.relation_types & change.relation_types)
     )
