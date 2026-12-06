@@ -536,10 +536,17 @@ only when every one of them computed.
 
 Calculations for a card are re-evaluated when:
 
-* the card is created or saved;
-* a relation touching the card is created, updated or deleted (both ends of the relation are
-  recomputed);
-* the card is re-parented, which recomputes its whole subtree;
+* the card is created;
+* the card is saved, when one of its calculations reads the card's own fields (`data`), is a
+  [fill rule](#fill-only-when-empty), or reads nothing from the card (`TODAY()` alone);
+* a relation touching the card is created, updated or deleted, when one of the card's
+  calculations reads that relation type (`relations.<type>`, `relation_count.<type>`). Each end
+  of the relation is checked on its own;
+* the card is re-parented, when one of its calculations reads `parent`, `hierarchy_level`,
+  `children` or the card's own fields. The same check is made for every card below it whose
+  level moved;
+* a value is written by hand into a calculated field (from the API, an import or an
+  extension): the calculation runs at once and puts its result back;
 * you run the calculation manually from the list, which evaluates it for every card of the
   target type and saves the results;
 * every night at 00:15 UTC, on each card that still has an empty target of an active
@@ -553,14 +560,23 @@ Calculations for a card are re-evaluated when:
 * the night passes, for a calculation with **Recalculate every night** switched on (see
   [Recalculating Every Night](#recalculating-every-night)).
 
+When a change does run the calculations of a card, all of them run, not only the ones that read
+what changed. When it does not, the save or the relation change is otherwise the same: the
+data-quality score and the cost totals are still updated.
+
+!!! warning "After you activate or edit a calculation, press Recalculate"
+    Activating or editing a calculation runs nothing by itself. A calculation that reads only
+    relations, the parent or the children is no longer computed by the next save of a card, so
+    its field stays empty or old until you press **Recalculate** for the type.
+
 A manual run evaluates the cards of a hierarchical type deepest first, children before
 their parent, so a formula that reads its children's calculated values settles in one run.
 A nightly run does the same.
 
 They are **not** re-evaluated when a different card that this formula reads from is edited.
 If you change a cost on an IT Component, an application that aggregates it will not move
-until that application is saved, a relation on it changes, or you run the calculation for
-the type. The same applies to a card reading a *related* Initiative's `ppm` data. For
+until a change on that application runs its calculations (see the list above) or you run
+the calculation for the type. The same applies to a card reading a *related* Initiative's `ppm` data. For
 aggregates over data other people maintain, run the calculation periodically or after a bulk
 import, or switch on **Recalculate every night** for it.
 
