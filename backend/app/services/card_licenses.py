@@ -319,6 +319,8 @@ async def apply_write(
     user_id: uuid.UUID,
     fiscal_year: int,
     op: Callable[[LicenseCatalogue], Awaitable[object]],
+    *,
+    deferred_messages: list[dict] | None = None,
 ) -> YearLicenses:
     """Run ``op(catalogue)`` and publish the event; a no-op write (``False``) publishes nothing."""
     sm = await get_fiscal_year_start(db)
@@ -327,5 +329,12 @@ async def apply_write(
     if await op(catalogue) is False:
         return old
     return await publish_change(
-        db, card, user_id, fiscal_year, old, start_month=sm, catalogue=catalogue
+        db,
+        card,
+        user_id,
+        fiscal_year,
+        old,
+        start_month=sm,
+        catalogue=catalogue,
+        deferred_messages=deferred_messages,
     )

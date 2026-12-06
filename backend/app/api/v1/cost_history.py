@@ -32,7 +32,14 @@ _SAFE_KEY_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]{0,63}$")
 
 
 async def _publish_history_change(
-    db: AsyncSession, user: User, card: Card, fiscal_year: int, *, old: list[str], new: list[str]
+    db: AsyncSession,
+    user: User,
+    card: Card,
+    fiscal_year: int,
+    *,
+    old: list[str],
+    new: list[str],
+    deferred_messages: list[dict],
 ) -> None:
     """The write shows in the card's History and the audit trail: field keys only, never the
     amount. Same event and same ``cost_items`` change key as the cost items, so every feed
@@ -48,6 +55,7 @@ async def _publish_history_change(
         db=db,
         card_id=card.id,
         user_id=user.id,
+        deferred_messages=deferred_messages,
     )
 
 
@@ -141,6 +149,7 @@ async def upsert_cost_history(
         )
     ).scalar_one_or_none()
     existed = row is not None
+    deferred_messages: list[dict] = []
     await _publish_history_change(
         db,
         user,
@@ -148,6 +157,7 @@ async def upsert_cost_history(
         body.fiscal_year,
         old=[body.field_key] if existed else [],
         new=[body.field_key],
+        deferred_messages=deferred_messages,
     )
     # An upsert, not select-then-insert: two PUTs on one cell must not collide on the unique key.
     await db.execute(
@@ -164,6 +174,8 @@ async def upsert_cost_history(
         )
     )
     await db.commit()
+    for message in deferred_messages:
+        event_bus.fanout(message)
     return CostHistoryRow(fiscal_year=body.fiscal_year, field_key=body.field_key, value=body.value)
 
 
@@ -187,6 +199,17 @@ async def delete_cost_history(
         )
     ).scalar_one_or_none()
     if row is not None:
-        await _publish_history_change(db, user, card, fiscal_year, old=[field_key], new=[])
+        deferred_messages: list[dict] = []
+        await _publish_history_change(
+            db,
+            user,
+            card,
+            fiscal_year,
+            old=[field_key],
+            new=[],
+            deferred_messages=deferred_messages,
+        )
         await db.delete(row)
         await db.commit()
+        for message in deferred_messages:
+            event_bus.fanout(message)

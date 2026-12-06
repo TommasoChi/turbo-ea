@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import event, select
 
+from app.models.card import Card
 from app.models.card_cost_history import CardCostHistory
 from app.models.card_type import CardType
 from app.models.user import User
@@ -59,6 +60,33 @@ async def test_current_year_uses_live_attributes_of_cards_live_now(db):
     await _hist(db, stale, FY, 999)  # history is ignored for the current year
 
     assert await _run(db, admin, FY) == {"Running": 200}
+
+
+async def test_current_query_loads_only_cards_with_a_present_or_recorded_cost(db):
+    admin = await _admin(db)
+    for name, value in (("Present", 0), ("Text", "12.5"), ("None", None)):
+        await _app(db, name, value)
+    null = await _app(db, "Null")
+    null.attributes = {FIELD: None}
+    for name, year in (("Past", FY - 1), ("Future", FY + 1)):
+        card = await _app(db, name)
+        await _hist(db, card, year, 0)
+    await db.flush()
+    scope = await CardReadScope.load(db, admin)
+    db.expunge_all()
+    loaded = []
+
+    def remember_card(session, instance):
+        if isinstance(instance, Card):
+            loaded.append(instance.name)
+
+    event.listen(db.sync_session, "loaded_as_persistent", remember_card)
+    try:
+        rows = await cards_with_cost(db, scope, "Workload", FIELD, FY, FY, 1)
+    finally:
+        event.remove(db.sync_session, "loaded_as_persistent", remember_card)
+    assert set(loaded) == {"Past", "Present", "Future", "Text"}
+    assert [(card.name, value) for card, value in rows] == [("Text", 12.5)]
 
 
 async def test_current_year_leaves_out_a_card_retired_before_it(db):

@@ -451,7 +451,7 @@ async def delete_relation(
     await card_write_service.require_relation_organization_admin(
         db, card_write_service.WriteActor.from_user(user), (rel.source_id, rel.target_id)
     )
-    await card_write_service.delete_relation(db, user.id, rel)
+    await card_write_service.delete_relation(db, card_write_service.WriteActor.from_user(user), rel)
     await db.commit()
 
 

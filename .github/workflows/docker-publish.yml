@@ -89,7 +89,7 @@ jobs:
             type=raw,value=latest,enable=${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
             type=raw,value=latest,enable=${{ github.event_name == 'schedule' }}
 
-      - name: Build and push
+      - name: Build and push by digest
         id: build
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -97,8 +97,7 @@ jobs:
           file: Dockerfile
           target: ${{ matrix.image }}
           platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          outputs: type=image,name=ghcr.io/${{ steps.repo.outputs.lower }}/${{ matrix.image }},push-by-digest=true,name-canonical=true,push=true
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.image }}
           # `ignore-error=true`: a failed cache UPLOAD must not fail the publish.
@@ -236,15 +235,36 @@ jobs:
           sarif_file: trivy-${{ matrix.image }}.sarif
           category: trivy-${{ matrix.image }}
 
-      - name: Trivy image scan (gate, CRITICAL only)
+      - name: Trivy gate (linux/amd64)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
+        env:
+          TRIVY_PLATFORM: linux/amd64
+        with: &critical_scan
           image-ref: ghcr.io/${{ steps.repo.outputs.lower }}/${{ matrix.image }}@${{ steps.build.outputs.digest }}
           format: table
           severity: CRITICAL
           exit-code: "1"
           ignore-unfixed: true
           trivyignores: .github/trivy-allowlist
+
+      - name: Trivy gate (linux/arm64)
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        env:
+          TRIVY_PLATFORM: linux/arm64
+        with: *critical_scan
+
+      - name: Tag the verified image
+        env:
+          IMAGE: ghcr.io/${{ steps.repo.outputs.lower }}/${{ matrix.image }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
+        shell: bash
+        run: |
+          tag_args=()
+          while IFS= read -r tag; do
+            tag_args+=(--tag "$tag")
+          done <<< "$TAGS"
+          docker buildx imagetools create "${tag_args[@]}" "${IMAGE}@${DIGEST}"
 
       # Docker Scout — second-opinion scanner using Docker's own vuln DB.
       # Observe-only (`exit-code: false`) until we see how its findings overlap

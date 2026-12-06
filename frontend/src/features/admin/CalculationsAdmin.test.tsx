@@ -1,7 +1,7 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { CalculationRunReport } from "@/types";
 
 // ---------------------------------------------------------------------------
@@ -42,7 +42,7 @@ vi.mock("@/hooks/useMetamodel", () => ({
 import { api } from "@/api/client";
 import { invalidateCalculatedFields } from "@/hooks/useCalculatedFields";
 import CalculationsAdmin from "./CalculationsAdmin";
-import { formatRunReport } from "./calculationRunReport";
+import { formatRunReport, runOutcome } from "./calculationRunReport";
 
 const CALC = {
   id: "calc-1",
@@ -124,6 +124,42 @@ describe("formatRunReport", () => {
       ],
     };
     expect(formatRunReport(complete, "Application")).not.toContain("…");
+  });
+});
+
+describe("runOutcome", () => {
+  const EMPTY: CalculationRunReport = {
+    cards_processed: 0,
+    calculations_succeeded: 0,
+    calculations_failed: 0,
+    calculations: [],
+  };
+
+  it("is a failed run as soon as one card failed", () => {
+    expect(runOutcome(FAILING_REPORT)).toBe("failed");
+    expect(
+      runOutcome({ ...FAILING_REPORT, calculations_succeeded: 21, calculations_failed: 1 }),
+    ).toBe("failed");
+  });
+
+  it("is a clean run only when a calculation ran and no card failed", () => {
+    expect(
+      runOutcome({ ...FAILING_REPORT, calculations_succeeded: 22, calculations_failed: 0 }),
+    ).toBe("clean");
+  });
+
+  it("is not a clean run when no calculation ran on the cards of the type (#1487)", () => {
+    // What an inactive calculation produces: every card visited, nothing computed.
+    expect(runOutcome({ ...EMPTY, cards_processed: 1778 })).toBe("nothingActive");
+    expect(runOutcome({ ...EMPTY, cards_processed: 1 })).toBe("nothingActive");
+  });
+
+  it("tells a type with no cards apart from a type with no active calculation", () => {
+    expect(runOutcome(EMPTY)).toBe("noCards");
+  });
+
+  it("is a clean run when fill rules updated cards without ordinary calculations", () => {
+    expect(runOutcome({ ...EMPTY, cards_processed: 4, cards_filled: 1 })).toBe("clean");
   });
 });
 

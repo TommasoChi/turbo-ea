@@ -172,11 +172,16 @@ async def _write(
     op: Callable[[uuid.UUID], Awaitable[object]],
 ) -> YearCostsOut:
     card = await _load_for_edit(db, user, card_id)
+    deferred_messages: list[dict] = []
     try:
-        new = await card_costs.apply_write(db, card, user.id, fiscal_year, lambda: op(card.id))
+        new = await card_costs.apply_write(
+            db, card, user.id, fiscal_year, lambda: op(card.id), deferred_messages=deferred_messages
+        )
     except CostError as e:
         raise HTTPException(_STATUS.get(e.code, 422), e.code) from e
     await db.commit()
+    for message in deferred_messages:
+        event_bus.fanout(message)
     return (await _outs(db, user, [new]))[0]
 
 

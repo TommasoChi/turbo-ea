@@ -7,9 +7,10 @@
  * recalculate flow with a failing report and the active toggle against a bare
  * api mock; this file drives everything else through the shared kit.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { screen, within, waitFor, fireEvent } from "@testing-library/react";
+
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { UserEvent } from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
 vi.mock("@/hooks/useMetamodel", () => import("@/test/hooks").then((m) => m.useMetamodelModule()));
@@ -18,12 +19,12 @@ vi.mock("@/hooks/useCalculatedFields", () =>
   import("@/test/hooks").then((m) => m.useCalculatedFieldsModule()),
 );
 
+import { invalidateCalculatedFields } from "@/hooks/useCalculatedFields";
 import { mockApi } from "@/test/apiMock";
+import { installClipboard } from "@/test/dom";
+import { CARD_IDS, CARD_TYPES, CARDS, cardPage, RELATION_TYPES } from "@/test/fixtures/metamodel";
 import { hookState, withMetamodel } from "@/test/hooks";
 import { renderWithProviders } from "@/test/render";
-import { installClipboard } from "@/test/dom";
-import { CARDS, CARD_IDS, CARD_TYPES, RELATION_TYPES, cardPage } from "@/test/fixtures/metamodel";
-import { invalidateCalculatedFields } from "@/hooks/useCalculatedFields";
 import type { Calculation, CalculationRunReport } from "@/types";
 import CalculationsAdmin from "./CalculationsAdmin";
 import { formatRunReport } from "./calculationRunReport";
@@ -110,6 +111,16 @@ const MIXED_REPORT: CalculationRunReport = {
     },
   ],
 };
+
+/** What a run returns when no calculation of the type is active (#1487). */
+const NOTHING_RAN_REPORT: CalculationRunReport = {
+  cards_processed: 5,
+  calculations_succeeded: 0,
+  calculations_failed: 0,
+  calculations: [],
+};
+
+const INACTIVE_RECALCULATE = "Switch this calculation to Active to recalculate";
 
 const TEXTAREA_ID = "formula-editor-textarea";
 const INSERT_HINT = "Tab or Enter to insert · Esc to dismiss";
@@ -282,7 +293,9 @@ describe("CalculationsAdmin list", () => {
 
     await user.click(within(rowOf("License total")).getByRole("checkbox"));
 
-    await waitFor(() => expect(mockApi.callsOf("post", "/calculations/calc-2/activate")).toHaveLength(1));
+    await waitFor(() =>
+      expect(mockApi.callsOf("post", "/calculations/calc-2/activate")).toHaveLength(1),
+    );
     expect(invalidateCalculatedFields).toHaveBeenCalledTimes(1);
     await waitFor(() => expect(mockApi.callsOf("get", "/calculations")).toHaveLength(2));
   });
@@ -354,7 +367,9 @@ describe("CalculationsAdmin delete", () => {
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
     await expectNoDialog();
-    expect(screen.getByRole("alert")).toHaveTextContent("ApiError: DELETE /calculations/calc-3 failed");
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "ApiError: DELETE /calculations/calc-3 failed",
+    );
     expect(invalidateCalculatedFields).not.toHaveBeenCalled();
   });
 });
@@ -379,7 +394,9 @@ describe("CalculationsAdmin recalculate", () => {
     // spy on whichever object is live rather than on the kit's mock.
     const writeText = vi.spyOn(navigator.clipboard, "writeText");
 
-    await user.click(within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }));
+    await user.click(
+      within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }),
+    );
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent("Application:");
@@ -409,7 +426,9 @@ describe("CalculationsAdmin recalculate", () => {
     mockApi.on("post", "/calculations/recalculate/Application", MIXED_REPORT);
     const { user } = await renderPage();
 
-    await user.click(within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }));
+    await user.click(
+      within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }),
+    );
 
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveClass("MuiAlert-standardWarning");
@@ -424,6 +443,100 @@ describe("CalculationsAdmin recalculate", () => {
       `/cards/${CARD_IDS.crm}`,
     );
     expect(within(dialog).queryByText(/more/)).not.toBeInTheDocument();
+  });
+
+  it("locks the rows of the type being recalculated, with a progress indicator, until the run ends", async () => {
+    let finish: (report: CalculationRunReport) => void = () => {};
+    mockApi.on(
+      "post",
+      "/calculations/recalculate/Application",
+      () =>
+        new Promise<CalculationRunReport>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    const { user } = await renderPage();
+    const recalculate = (name: string) =>
+      within(rowOf(name)).getByRole("button", { name: "Recalculate all" });
+
+    await user.click(recalculate("Doubled cost"));
+
+    // In flight: a second run of the same type cannot be started.
+    await waitFor(() => expect(recalculate("Doubled cost")).toBeDisabled());
+    expect(within(recalculate("Doubled cost")).getByRole("progressbar")).toBeInTheDocument();
+    // Another type's row is untouched.
+    expect(recalculate("Orphan")).toBeEnabled();
+    expect(within(recalculate("Orphan")).queryByRole("progressbar")).not.toBeInTheDocument();
+
+    finish(CLEAN_REPORT);
+    await screen.findByRole("alert");
+    await waitFor(() => expect(recalculate("Doubled cost")).toBeEnabled());
+    expect(within(recalculate("Doubled cost")).queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
+  it("offers no recalculation on an inactive calculation and says why (#1487)", async () => {
+    mockApi.on("post", "/calculations/recalculate/ITComponent", CLEAN_REPORT);
+    const { user } = await renderPage();
+
+    // A run skips an inactive calculation, so its row cannot start one.
+    const license = within(rowOf("License total"));
+    const inactive = license.getByRole("button", { name: INACTIVE_RECALCULATE });
+    expect(inactive).toBeDisabled();
+    expect(license.queryByRole("button", { name: "Recalculate all" })).not.toBeInTheDocument();
+    fireEvent.click(inactive);
+    expect(mockApi.callsOf("post", "/calculations/recalculate/ITComponent")).toHaveLength(0);
+
+    // A disabled button gets no hover, so the reason hangs on its wrapper.
+    const wrapper = inactive.parentElement;
+    if (!wrapper) throw new Error("the recalculate button has no wrapper");
+    await user.hover(wrapper);
+    expect(await screen.findByRole("tooltip")).toHaveTextContent(INACTIVE_RECALCULATE);
+
+    // The active rows keep the action under its usual name.
+    for (const name of ["Doubled cost", "Orphan"]) {
+      const row = within(rowOf(name));
+      expect(row.getByRole("button", { name: "Recalculate all" })).toBeEnabled();
+      expect(row.queryByRole("button", { name: INACTIVE_RECALCULATE })).not.toBeInTheDocument();
+    }
+  });
+
+  it("warns, rather than reporting success, when no calculation of the type ran (#1487)", async () => {
+    mockApi.on("post", "/calculations/recalculate/Application", NOTHING_RAN_REPORT);
+    const { user } = await renderPage();
+
+    await user.click(
+      within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }),
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveClass("MuiAlert-standardWarning");
+    expect(alert).toHaveTextContent(
+      "Application: Nothing was recalculated: no calculation for this card type is active. " +
+        "Switch one on with the Active toggle first.",
+    );
+    // "0 succeeded, 0 failed" is what read as a run that had worked.
+    expect(alert).not.toHaveTextContent("Processed");
+    expect(within(alert).queryByRole("button", { name: "View details" })).not.toBeInTheDocument();
+  });
+
+  it("says a type has no cards when a run found none", async () => {
+    mockApi.on("post", "/calculations/recalculate/Application", {
+      ...NOTHING_RAN_REPORT,
+      cards_processed: 0,
+    });
+    const { user } = await renderPage();
+
+    await user.click(
+      within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }),
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveClass("MuiAlert-standardInfo");
+    expect(alert).toHaveTextContent(
+      "Application: Nothing to recalculate: this card type has no active cards.",
+    );
+    expect(alert).not.toHaveTextContent("Processed");
+    expect(within(alert).queryByRole("button", { name: "View details" })).not.toBeInTheDocument();
   });
 
   it("reports a failed run as an error without a details button", async () => {
@@ -463,7 +576,9 @@ describe("CalculationsAdmin edit dialog", () => {
     expect(within(dialog).getByText("New Calculation")).toBeInTheDocument();
     // Nothing to validate yet, and nothing to reference either.
     expect(within(dialog).getByRole("button", { name: "Validate" })).toBeDisabled();
-    expect(within(dialog).queryByText("Available Fields (data.<fieldKey>)")).not.toBeInTheDocument();
+    expect(
+      within(dialog).queryByText("Available Fields (data.<fieldKey>)"),
+    ).not.toBeInTheDocument();
     expect(within(dialog).queryByText("Relation Types")).not.toBeInTheDocument();
 
     await user.click(within(dialog).getByRole("button", { name: "Create" }));
@@ -571,8 +686,12 @@ describe("CalculationsAdmin edit dialog", () => {
     expect(typeSelect).toHaveTextContent("Application");
     expect(fieldSelect).toHaveTextContent("Total Annual Cost (cost)");
     expect(within(dialog).getByRole("spinbutton", { name: "Execution Order" })).toHaveValue(1);
-    expect(within(dialog).getByRole("checkbox", { name: "Treat blank numbers as zero" })).toBeChecked();
-    expect(within(dialog).getByRole("checkbox", { name: "Recalculate every night" })).not.toBeChecked();
+    expect(
+      within(dialog).getByRole("checkbox", { name: "Treat blank numbers as zero" }),
+    ).toBeChecked();
+    expect(
+      within(dialog).getByRole("checkbox", { name: "Recalculate every night" }),
+    ).not.toBeChecked();
     expect(editorTextarea()).toHaveValue("data.costTotalAnnual * 2");
 
     await user.clear(name);
@@ -600,8 +719,12 @@ describe("CalculationsAdmin edit dialog", () => {
     expect(within(fresh).getByText("New Calculation")).toBeInTheDocument();
     expect(within(fresh).getByRole("textbox", { name: /^Name/ })).toHaveValue("");
     expect(within(fresh).getByRole("spinbutton", { name: "Execution Order" })).toHaveValue(0);
-    expect(within(fresh).getByRole("checkbox", { name: "Treat blank numbers as zero" })).not.toBeChecked();
-    expect(within(fresh).getByRole("checkbox", { name: "Recalculate every night" })).not.toBeChecked();
+    expect(
+      within(fresh).getByRole("checkbox", { name: "Treat blank numbers as zero" }),
+    ).not.toBeChecked();
+    expect(
+      within(fresh).getByRole("checkbox", { name: "Recalculate every night" }),
+    ).not.toBeChecked();
     expect(editorTextarea()).toHaveValue("");
   });
 
@@ -613,7 +736,9 @@ describe("CalculationsAdmin edit dialog", () => {
     const nightly = within(dialog).getByRole("checkbox", { name: "Recalculate every night" });
     expect(nightly).toBeChecked();
     // The other switch is independent of it.
-    expect(within(dialog).getByRole("checkbox", { name: "Treat blank numbers as zero" })).not.toBeChecked();
+    expect(
+      within(dialog).getByRole("checkbox", { name: "Treat blank numbers as zero" }),
+    ).not.toBeChecked();
     await user.click(nightly);
     expect(nightly).not.toBeChecked();
     await user.click(within(dialog).getByRole("button", { name: "Save" }));
@@ -667,10 +792,11 @@ describe("CalculationsAdmin edit dialog", () => {
     expect(fieldSelect).not.toHaveTextContent("Total Annual Cost");
     await user.click(fieldSelect);
     const listbox = await screen.findByRole("listbox");
-    expect(within(listbox).getAllByRole("option").map((o) => o.textContent)).toEqual([
-      "Version (text)",
-      "License Cost (cost)",
-    ]);
+    expect(
+      within(listbox)
+        .getAllByRole("option")
+        .map((o) => o.textContent),
+    ).toEqual(["Version (text)", "License Cost (cost)"]);
   });
 
   it("shows the backend's validation error, and a failed request as invalid", async () => {
@@ -873,7 +999,9 @@ describe("FormulaEditor suggestions", () => {
     await user.clear(textarea);
     await user.type(textarea, "LATE");
     expect(
-      await screen.findByText("LATEST(list) — Latest date in a list; empty when the list has no date"),
+      await screen.findByText(
+        "LATEST(list) — Latest date in a list; empty when the list has no date",
+      ),
     ).toBeInTheDocument();
   });
 
@@ -909,7 +1037,9 @@ describe("FormulaEditor suggestions", () => {
 
     // The two date functions are offered like the others; TODAY takes no argument.
     await user.type(textarea, "TOD");
-    const today = await screen.findByText("TODAY() — Today's date (UTC), as a date field stores it");
+    const today = await screen.findByText(
+      "TODAY() — Today's date (UTC), as a date field stores it",
+    );
     fireEvent.mouseDown(today);
     expect(textarea).toHaveValue("COALESCE(TODAY(");
     await waitFor(() => expect(screen.queryByText(INSERT_HINT)).not.toBeInTheDocument());
@@ -923,7 +1053,9 @@ describe("FormulaEditor suggestions", () => {
 
     // … and the three parts of a date.
     await user.type(textarea, "YEA");
-    const year = await screen.findByText("YEAR(date) — Year of a date; empty when it is not a date");
+    const year = await screen.findByText(
+      "YEAR(date) — Year of a date; empty when it is not a date",
+    );
     fireEvent.mouseDown(year);
     expect(textarea).toHaveValue("COALESCE(TODAY(), DAYS_BETWEEN(YEAR(");
     await waitFor(() => expect(screen.queryByText(INSERT_HINT)).not.toBeInTheDocument());
@@ -1011,7 +1143,7 @@ describe("FormulaEditor highlighter", () => {
     await openEditorFor(user);
 
     const formula = [
-      'len(data.name) # trailing',
+      "len(data.name) # trailing",
       "# full comment",
       "\"a#b\" + 'it\\'s' >= 12.5 and None",
       "IF(x, children_count) < 3",
@@ -1082,7 +1214,9 @@ describe("FormulaReference", () => {
 
     expect(within(dialog).getByText("Context Variables")).toBeInTheDocument();
     expect(within(dialog).getByText("Depth in the hierarchy (1 = root)")).toBeInTheDocument();
-    expect(within(dialog).getByText("The parent card, or None for a root card")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("The parent card, or None for a root card"),
+    ).toBeInTheDocument();
     // Lifecycle dates of the cards around this one, and of the relations themselves.
     for (const [name, desc] of [
       [
@@ -1106,7 +1240,9 @@ describe("FormulaReference", () => {
     expect(within(dialog).getByText("COALESCE(v1, v2, ...)")).toBeInTheDocument();
     expect(within(dialog).getByText("First non-null value")).toBeInTheDocument();
     expect(within(dialog).getByText("TODAY()")).toBeInTheDocument();
-    expect(within(dialog).getByText("Today's date (UTC), as a date field stores it")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("Today's date (UTC), as a date field stores it"),
+    ).toBeInTheDocument();
     expect(within(dialog).getByText("DAYS_BETWEEN(start, end)")).toBeInTheDocument();
     expect(
       within(dialog).getByText("Whole days from start to end; empty when either is not a date"),
@@ -1117,7 +1253,9 @@ describe("FormulaReference", () => {
     ).toBeInTheDocument();
 
     expect(within(dialog).getByText("Example Formulas")).toBeInTheDocument();
-    const example = within(dialog).getByText("Example Formulas").parentElement?.querySelector("pre");
+    const example = within(dialog)
+      .getByText("Example Formulas")
+      .parentElement?.querySelector("pre");
     expect(example?.innerHTML).toContain('<span class="hl-comment"># Total Budget</span>');
     expect(example?.innerHTML).toContain('<span class="hl-function">MAP_SCORE</span>');
     // The days-left example, with both date functions highlighted as functions.
@@ -1143,7 +1281,8 @@ describe("FormulaReference", () => {
     await user.click(within(dialog).getByRole("button", { name: /^Formula Reference/ }));
 
     const text =
-      within(dialog).getByText("Example Formulas").parentElement?.querySelector("pre")?.textContent ?? "";
+      within(dialog).getByText("Example Formulas").parentElement?.querySelector("pre")
+        ?.textContent ?? "";
     expect(text).toContain("# Target: Application → TIME Model.");
     expect(text).toContain(
       'ff = MAP_SCORE(data.functionalSuitability, {"perfect": 4, "appropriate": 3, "insufficient": 2, "unreasonable": 1})',
@@ -1166,7 +1305,11 @@ describe("FormulaReference", () => {
 
 describe("fill-when-empty rules", () => {
   it("shows the Fills empty chip on fill rules only and loads the option into the edit form", async () => {
-    mockApi.on("get", "/calculations", [{ ...COST_CALC, only_when_empty: true }, LICENSE_CALC, GHOST_CALC]);
+    mockApi.on("get", "/calculations", [
+      { ...COST_CALC, only_when_empty: true },
+      LICENSE_CALC,
+      GHOST_CALC,
+    ]);
     const { user } = await renderPage();
 
     expect(within(rowOf("Doubled cost")).getByText("Fills empty")).toBeInTheDocument();
@@ -1231,17 +1374,27 @@ describe("fill-when-empty rules", () => {
   });
 
   it("the run report uses the singular form for one filled card", async () => {
-    mockApi.on("post", "/calculations/recalculate/Application", { ...CLEAN_REPORT, cards_filled: 1 });
+    mockApi.on("post", "/calculations/recalculate/Application", {
+      ...CLEAN_REPORT,
+      cards_filled: 1,
+    });
     const { user } = await renderPage();
-    await user.click(within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }));
+    await user.click(
+      within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }),
+    );
     const alert = await screen.findByRole("alert");
     expect(within(alert).getByText("1 card filled by fill-when-empty rules")).toBeInTheDocument();
   });
 
   it("the run report shows the filled count only when it is above zero", async () => {
-    mockApi.on("post", "/calculations/recalculate/Application", { ...CLEAN_REPORT, cards_filled: 2 });
+    mockApi.on("post", "/calculations/recalculate/Application", {
+      ...CLEAN_REPORT,
+      cards_filled: 2,
+    });
     const { user } = await renderPage();
-    await user.click(within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }));
+    await user.click(
+      within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }),
+    );
     const alert = await screen.findByRole("alert");
     expect(within(alert).getByText("2 cards filled by fill-when-empty rules")).toBeInTheDocument();
   });
@@ -1255,16 +1408,25 @@ describe("fill-when-empty rules", () => {
       calculations: [],
     });
     const { user } = await renderPage();
-    await user.click(within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }));
+    await user.click(
+      within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }),
+    );
     const alert = await screen.findByRole("alert");
+    expect(alert).toHaveClass("MuiAlert-colorSuccess");
+    expect(within(alert).queryByText(/Nothing was recalculated/)).not.toBeInTheDocument();
     expect(within(alert).getByText("1 card filled by fill-when-empty rules")).toBeInTheDocument();
     expect(within(alert).queryByRole("button", { name: "View details" })).not.toBeInTheDocument();
   });
 
   it("shows the filled count in the alert and in the opened details dialog", async () => {
-    mockApi.on("post", "/calculations/recalculate/Application", { ...CLEAN_REPORT, cards_filled: 2 });
+    mockApi.on("post", "/calculations/recalculate/Application", {
+      ...CLEAN_REPORT,
+      cards_filled: 2,
+    });
     const { user } = await renderPage();
-    await user.click(within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }));
+    await user.click(
+      within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }),
+    );
     const alert = await screen.findByRole("alert");
     expect(within(alert).getByText("2 cards filled by fill-when-empty rules")).toBeInTheDocument();
     await user.click(within(alert).getByRole("button", { name: "View details" }));
@@ -1273,9 +1435,14 @@ describe("fill-when-empty rules", () => {
   });
 
   it("the run report omits the filled line at zero", async () => {
-    mockApi.on("post", "/calculations/recalculate/Application", { ...CLEAN_REPORT, cards_filled: 0 });
+    mockApi.on("post", "/calculations/recalculate/Application", {
+      ...CLEAN_REPORT,
+      cards_filled: 0,
+    });
     const { user } = await renderPage();
-    await user.click(within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }));
+    await user.click(
+      within(rowOf("Doubled cost")).getByRole("button", { name: "Recalculate all" }),
+    );
     const alert = await screen.findByRole("alert");
     expect(within(alert).queryByText(/filled by fill-when-empty/)).not.toBeInTheDocument();
   });
@@ -1412,7 +1579,9 @@ describe("TestDialog", () => {
     const dialog = screen.getByRole("dialog");
     expect(within(dialog).getByText("Test Calculation: Orphan")).toBeInTheDocument();
     expect(
-      within(dialog).getByText("Search for a Ghost to test this formula against. The result will not be saved."),
+      within(dialog).getByText(
+        "Search for a Ghost to test this formula against. The result will not be saved.",
+      ),
     ).toBeInTheDocument();
     expect(within(dialog).getByRole("combobox", { name: "Search Ghost" })).toBeInTheDocument();
   });

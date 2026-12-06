@@ -29,8 +29,7 @@ Design invariants (mirroring ``todos_bridge``):
   extension, honours the instance-wide ``EXTENSION_WRITES_ENABLED`` kill
   switch, and supports ``dry_run`` (validate, then discard — no commit, no
   events). ``update_card`` MERGES the attributes patch so an enrichment
-  write never wipes keys it does not carry; there is no hard delete and no
-  relation delete.
+  write never wipes keys it does not carry; there is no hard card delete.
 """
 
 from __future__ import annotations
@@ -71,6 +70,7 @@ from app.services.bo_relationship_constants import APPLICATION_RELATION, OWNERSH
 from app.services.card_flags import eol_type_keys
 from app.services.card_search import card_search_filter, card_search_rank
 from app.services.card_write_service import WriteActor
+from app.services.data_quality import lock_scoring_configuration, rescore_cards
 from app.services.eol_custom_service import load_custom_cycles
 from app.services.eol_service import resolve_eol_statuses
 from app.services.event_bus import request_batch_id, request_origin
@@ -1174,9 +1174,10 @@ class ExtensionData:
         return await self._write(op, dry_run=dry_run)
 
     async def archive_card(self, card_id: str, *, cascade_children: bool = False) -> None:
-        """Archive (soft-delete) a card — the bridge's only removal; there is
-        no hard delete. A card with active children requires ``cascade_children=True``
-        (peer relations are never cascaded from the bridge)."""
+        """Archive (soft-delete) a card; there is no hard delete
+        (:meth:`restore_card` brings it back). A card with active children
+        requires ``cascade_children=True`` (peer relations are never cascaded
+        from the bridge)."""
         cid = _parse_uuid(card_id, "card id")
 
         async def op(db: AsyncSession) -> None:
@@ -1220,6 +1221,50 @@ class ExtensionData:
 
         return await self._write(op)
 
+    async def restore_card(self, card_id: str) -> None:
+        """Restore an archived card to ACTIVE (SDK 1.23) — the reverse of
+        :meth:`archive_card`, sharing the ``POST /cards/{id}/restore`` logic.
+        Only the card itself comes back: children archived with it stay
+        archived until each is restored in turn (the bridge never cascades).
+        A card that does not exist or is not archived is refused."""
+        cid = _parse_uuid(card_id, "card id")
+
+        async def op(db: AsyncSession) -> None:
+            card = (await db.execute(select(Card).where(Card.id == cid))).scalar_one_or_none()
+            if card is None:
+                raise ExtensionDataError(f"Card {card_id} not found")
+            self._require_organization_admin(card.type)
+            if card.status != "ARCHIVED":
+                raise ExtensionDataError(f"Card {card_id} is not archived")
+            await lock_scoring_configuration(db, [card.type], shared=True)
+            await card_write_service.restore_card_set(db, self._actor(), card)
+            await rescore_cards(db, [card.id])
+
+        return await self._write(op)
+
+    async def delete_relation(self, relation_id: str) -> None:
+        """Delete one relation by id (SDK 1.23), sharing the
+        ``DELETE /relations/{id}`` logic: an event on both ends, both ends
+        recalculated and rescored. The event keeps a snapshot of the row, so
+        rolling the batch back recreates it. An unknown id is refused."""
+        rid = _parse_uuid(relation_id, "relation id")
+
+        async def op(db: AsyncSession) -> None:
+            rel = (
+                await db.execute(select(Relation).where(Relation.id == rid))
+            ).scalar_one_or_none()
+            if rel is None:
+                raise ExtensionDataError(f"Relation {relation_id} not found")
+            rel = await card_write_service.lock_relation_for_write(db, rel)
+            if rel is None:
+                raise ExtensionDataError(f"Relation {relation_id} not found")
+            await card_write_service.require_relation_organization_admin(
+                db, self._actor(), (rel.source_id, rel.target_id)
+            )
+            await card_write_service.delete_relation(db, self._actor(), rel)
+
+        return await self._write(op)
+
     async def upsert_relation(
         self,
         *,
@@ -1233,7 +1278,7 @@ class ExtensionData:
     ) -> ExtRelation:
         """Idempotent upsert on ``(type, source, target)`` — POST /relations
         semantics: an existing relation is reused and supplied attributes /
-        description merge onto it. There is no relation delete on the bridge.
+        description merge onto it. :meth:`delete_relation` (SDK 1.23) removes one.
 
         ``lifecycle`` (SDK 1.20) replaces the relation's dates when provided —
         ``{}`` clears them — and leaves them alone when ``None``. An unknown

@@ -19,7 +19,7 @@ Klicken Sie auf **+ Neue Berechnung** und konfigurieren Sie:
 |------|-------------|
 | **Name** | Beschreibender Name für die Berechnung |
 | **Zieltyp** | Der Kartentyp, auf den diese Berechnung angewendet wird |
-| **Zielfeld** | Das Feld, in dem das Ergebnis gespeichert wird |
+| **Zielfeld** | Das Feld, in dem das Ergebnis gespeichert wird. Es kann ein Zahlen-, Kosten-, Prozent-, Text-, Einzelauswahl- oder Boolean-Feld des Zieltyps sein (siehe [Was eine Berechnung als Ziel haben kann](#what-a-calculation-can-target)) |
 | **Formel** | Der auszuwertende Ausdruck (siehe Syntax unten) |
 | **Ausführungsreihenfolge** | Reihenfolge der Ausführung, wenn mehrere Berechnungen für denselben Typ existieren (niedrigere Zahl wird zuerst ausgeführt) |
 | **Aktiv** | Die Berechnung aktivieren oder deaktivieren |
@@ -28,6 +28,23 @@ Klicken Sie auf **+ Neue Berechnung** und konfigurieren Sie:
 | **Jede Nacht neu berechnen** | Führt die Berechnung einmal täglich für jede aktive Karte des Typs erneut aus, für eine Formel, die das Datum liest (siehe [Arbeiten mit Datumsangaben](#working-with-dates)) |
 
 Eine neue Berechnung wird inaktiv gespeichert. Schalten Sie sie in der Liste mit dem Schalter **Aktiv** ein.
+Bis dahin berechnet sie nichts: Ihr Zielfeld bleibt bearbeitbar, das Speichern einer Karte führt sie nicht aus, und **Neu berechnen** ist in ihrer Zeile nicht verfügbar.
+
+### Was eine Berechnung als Ziel haben kann { #what-a-calculation-can-target }
+
+Die Liste **Zielfeld** bietet die Felder des gewählten Kartentyps an, deren Typ einer der folgenden ist:
+
+| Feldtyp | Was die Formel zurückgeben soll |
+|------------|--------------------------------|
+| **Zahl**, **Kosten**, **Prozent** | Eine Zahl |
+| **Text** | Einen Text |
+| **Einzelauswahl** | Den Schlüssel einer der Optionen des Feldes |
+| **Boolean** | `True` oder `False` |
+
+Alles andere wird aus der Liste ausgelassen und kann nicht berechnet werden:
+
+* **Mehrzeiliger Text**-, **Datums**-, **URL**- und **Mehrfachauswahl**-Felder;
+* **Tags**. Eine Tag-Gruppe ist kein Feld eines Kartentyps, daher kann eine Berechnung die Tags einer Karte weder setzen noch lesen. Um eine Bezeichnung aus anderen Werten abzuleiten, fügen Sie dem Kartentyp ein Einzelauswahl-Feld hinzu und wählen Sie dieses als Ziel.
 
 ## Formelsyntax
 
@@ -419,8 +436,10 @@ Drei weitere Prüfungen laufen ohne Ihr Zutun:
 ## Die Ergebnisse einer manuellen Ausführung lesen
 
 Eine Berechnung aus der Liste auszuführen wertet sie für jede Karte des Zieltyps aus und
-berichtet, was passiert ist — nicht nur, wie viele Karten berührt wurden. **Details anzeigen**
-im Ergebnisbanner öffnet die Aufschlüsselung:
+berichtet, was passiert ist — nicht nur, wie viele Karten berührt wurden. Es werden nur **aktive**
+Berechnungen ausgeführt: **Neu berechnen** ist in der Zeile einer inaktiven nicht verfügbar, und eine
+Ausführung für einen Kartentyp ohne aktive Berechnung meldet, dass nichts neu berechnet wurde, statt ein
+Ergebnis anzuzeigen. **Details anzeigen** im Ergebnisbanner öffnet die Aufschlüsselung:
 
 * **Ein Block pro Berechnung**, mit der Anzahl fehlerfrei berechneter und fehlgeschlagener
   Karten. Alle aktiven Berechnungen des Typs laufen gemeinsam, daher zeigt dies, welche davon

@@ -5,11 +5,23 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [2.237.0] - 2026-12-06
+## [2.238.0] - 2026-12-06
 
 ### Changed
 
 - Calculations now run only when the change concerns them: a card save runs them when a formula reads the card's fields, a relation change when a formula reads that relation type, a move when a formula reads the parent, the children or the level. After activating or editing a calculation, use Recalculate.
+
+## [2.237.0] - 2026-12-06
+
+### Added
+
+- Extensions with inventory write access can restore an archived card or delete a relation. Rollback restores the relation with its attributes, description and lifecycle dates. The rollback preview flags deletions that include Data Modeller ownership as unsupported.
+
+### Fixed
+
+- Excel imports match rows against the entire inventory, including archived cards matched by ID, even when the grid is filtered.
+- The calculation editor disables Recalculate for inactive calculations and warns when a run calculates nothing.
+- The Extension Store offers Buy to holders of a directly issued license and asks for confirmation when a purchase would replace a license covering other extensions.
 
 ## [2.236.0] - 2026-12-06
 

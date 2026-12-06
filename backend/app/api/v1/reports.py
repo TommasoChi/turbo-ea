@@ -70,6 +70,7 @@ from app.services.cost_report import (
     build_cost_sankey,
     cards_with_cost,
     cards_with_cost_for_types,
+    has_recorded_cost,
     item_labels,
     parse_type_keys,
     provider_treemap_items,
@@ -1503,7 +1504,10 @@ async def cost_report(
     else:
         result = await db.execute(
             select(Card).where(
-                Card.type == type, Card.status == "ACTIVE", *read_scope.where(Card, mode="module")
+                Card.type == type,
+                Card.status == "ACTIVE",
+                has_recorded_cost(cost_field_keys),
+                *read_scope.where(Card, mode="module"),
             )
         )
         sheets = [
