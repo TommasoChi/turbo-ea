@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- Calculations: a formula must name the relation type it reads (`relations.<type>`) and may only call the built-in functions by name. Method calls and comprehensions are refused. An active calculation that used them, or whose formula has a syntax error, is switched off at startup, with the reason shown on it and in the Security & admin log; an import stores such a calculation switched off.
+- Calculations: a formula must name the relation type it reads (`relations.<type>`) and may only call the built-in functions by name. Method calls, comprehensions, a `key` argument and a line that is not one expression (`import`, `if`, `x += 1`) are refused. An active calculation that used them, or whose formula has a syntax error, is switched off at startup, with the reason shown on it and in the Security & admin log; an import stores such a calculation switched off.
 
 ## [2.235.0] - 2026-12-06
 
