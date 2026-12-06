@@ -73,6 +73,11 @@ they need, and load only that.
 - Measured read-only on the owner's test instance: card SAP ERP (Application, 38 relations, 6
   calculations) spends under 2 ms evaluating formulas and 30-100 ms building the context. The
   time is in the database reads, not in the formulas.
+- An extension content pack may ship a `Calculations` sheet (`CONTENT_ALLOWED_SHEETS`,
+  `services/extensions/content_pack.py`). Its preview and its install both call the workspace
+  applier (`apply_selected`, `dry_run` true or false), so a calculation enters from an
+  extension through the same code as a workspace import. Extensions have no bridge or grant for
+  calculations: this is the only way in.
 - Measured on 2026-12-06. Read-only on the owner's test instance (largest card: 38 relations):
   a card with no relation 4 reads and 6 ms; SAP ERP and TeamSystem HR (38 relations) 42 reads
   and 30 ms. On a throwaway test database, one card and 6 simple calculations:
@@ -427,6 +432,9 @@ To be detailed in the plan. At least:
 - a save that writes a value into the target field of a calculation that reads only a relation
   type calls the engine and the calculated value replaces it; a fill rule that reads only a
   relation type still fills on a card save;
+- an extension content pack whose `Calculations` sheet carries an active calculation with a
+  forbidden formula: the install preview reports it among the section's errors, and after the
+  install the calculation is stored switched off;
 - activate, `PATCH` of an active calculation and `/validate` refuse `relations` without a type
   and each forbidden call form; a stored active one is switched off, cannot be switched back on,
   and leaves its admin-log entry; an imported one is stored switched off; a calculation run
@@ -495,6 +503,12 @@ decision covers a real case. Nothing of design; folded in above: the Goals wordi
 exception, the `error` key of the log entry, what `update_card` still does on a "no", fill rules
 on bulk create, content packs, and the missing feature-map rows.
 
+Plan review by a fresh `spec-plan-reviewer` on commit `b73e2d38d` (2026-12-06): nothing of
+design. It noted that the content-pack import makes Extensions a feature this design touches;
+the owner asked for its rows (2026-12-06). Added: the eleven remaining Extensions rows and the
+Extensions -> Workspace transfer row in *Feature map coverage*, the content-pack test in *Tests*,
+and the Extensions line in *Facts*.
+
 ## Feature map coverage
 
 | Feature | Related feature | What changes, or why nothing |
@@ -550,3 +564,15 @@ on bulk create, content packs, and the missing feature-map rows.
 | BPM | Relations | Nothing: a BPM-minted relation reruns no calculation today and none after. |
 | Costs | Workspace transfer | Nothing: the cost import's size check is untouched; the workspace import of calculations stores a forbidden one switched off. |
 | Calculations | Audit & history | Fill runs and their mutation batch are untouched. New: each stored calculation switched off for a forbidden formula leaves an entry in the Security & admin log. |
+| Card page | Extensions | Nothing: extension tabs and the card header slot are untouched. |
+| Metamodel admin | Extensions | Nothing: extension field sections, subtypes and field types are merged as today. |
+| Licensing | Extensions | Nothing: the migration from the licensing extension is untouched. |
+| Notifications | Extensions | Nothing: extension channels and declared types are untouched. |
+| Documents & resources | Extensions | Nothing: `ext.` rows are untouched. |
+| Settings | Extensions | Nothing: the store check and announcements are untouched. |
+| AI & ServiceNow | Extensions | Nothing: the lifecycle lock is untouched. |
+| Extensions | Diagrams | Nothing: the diagram gateway is untouched. |
+| Extensions | ADR & SoAW | Nothing: the decisions bridge is untouched. |
+| Extensions | Risk Register | Nothing: the risks bridge is untouched. |
+| Extensions | MCP server | Nothing: agent tools are untouched. |
+| Extensions | Workspace transfer | A content pack's `Calculations` sheet goes through the same applier (`content_pack.py` -> `apply_selected`): an active calculation with a forbidden formula is stored switched off, and the line shows among the section's errors in the install preview (the dry run) and in the apply result. |

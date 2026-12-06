@@ -34,6 +34,8 @@ Each part is one PR against `main` of the fork, built, reviewed, merged and meas
 - Backend work is done by the `backend-dev` agent; agents never commit, push or touch GitHub; the session owns git. Before every commit: `cd backend && ruff format . && ruff check .`. Before the push: `python -m mypy app/` from `backend/`.
 - Tests: only the files named in each task, one run at a time, `./scripts/test.sh tests/<path>` from the repo root (no `backend/` prefix). Never the whole suite, never mutation testing locally.
 - Before each PR: the chain of `CLAUDE.md` (*Before opening a PR*): `/translate` (B and C only), `docs-keeper` (B and C only), tests, `code-simplifier`, `code-reviewer`, `security-reviewer`, rules follow the code (each rule file only after the owner's yes), learnings on the owner's yes, version and changelog, PR from the template. No route, table or permission changes in any part, so no OpenAPI regeneration and no VAPT run is owed.
+- Mutation floors per module (`scripts/mutation/floors.toml`), checked by CI on the changed lines: `calculation_engine.py` 98, `card_write_service.py` 97, `workspace_io/applier.py` 97, `survey_apply.py` 87. Every branch a task adds needs a test that fails when the branch is mutated away (both sides of each `if`).
+- Before a task, read the rule files of its area: every task `.claude/rules/calculations.md` and `testing-ci.md`; A2 also `relations.md`; B4 `db-sessions-events-audit.md`; B5 `workspace-transfer.md` and `extensions-backend.md`; C2 `card-read-scope.md`, `db-sessions-events-audit.md`, `extensions-sdk-bridges.md`; C3 `relations.md`, `data-modeller.md`.
 - Stop and tell the owner when a review finds a problem of design, or a task grows beyond what is written here (`feedback-fermarsi-e-avvisare`).
 
 ## Review Focus
@@ -178,7 +180,8 @@ Tests (each builds an Application `card`, relation types `app_to_itc` and `app_t
 - `test_one_entry_per_relation_in_row_order`: the same ITC reached through `app_to_itc` twice (two relation types on the same pair) and a self-relation; the list of entry ids equals the list `needs=None` returns.
 - `test_related_cards_in_chunks`: `monkeypatch.setattr(calculation_engine, "_RELATED_CHUNK", 2)` with 5 relations: 5 entries, and 3 related-card statements.
 - `test_run_passes_the_needs_of_its_calculations`: two active calculations (`relation_count.app_to_itc`, `data.x`) on a card that also has Org relations, a parent and children: `run_calculations_for_card` issues no statement selecting cards by `parent_id`, and both results are `success`.
-- `test_safety_net_loads_every_type`: an active calculation `len(relations)`: `relations` holds both types' entries.
+- `test_safety_net_loads_every_type`: `build_shared_context(db, card, needs=formula_needs("len(relations)"))` holds the 3 ITC and the 2 Org entries (not through a run: Part B makes a run refuse that formula).
+- `test_related_chunk_size`: `calculation_engine._RELATED_CHUNK == 10_000`.
 - `test_test_endpoint_context_uses_the_formula`: `execute_calculation` for a calculation `data.x` issues one context statement (relation types).
 
 - [ ] **Step 2: Run** `./scripts/test.sh tests/services/test_calculation_context_loading.py`. Expected: FAIL (`needs` is an unexpected keyword).
@@ -192,7 +195,7 @@ Tests (each builds an Application `card`, relation types `app_to_itc` and `app_t
 - Modify: `VERSION`, `CHANGELOG.md`
 - Modify: `docs/superpowers/specs/2026-12-05-calculation-context-loading-design.md` (the "after" numbers, in *Facts*)
 
-- [ ] **Step 1: Measure** (the session, not an agent). Recreate the temporary test of 2026-12-06 (one Application, 6 calculations over two relation types, 0 / 38 / 500 / 2000 relations, query count and median of 5 timed runs of `run_calculations_for_card`) as `backend/tests/services/test_zz_measure_tmp.py`, run it with `./scripts/test.sh tests/services/test_zz_measure_tmp.py -s --serial`, **delete the file**, and check `git status` is clean of it. Expected: 5 reads or fewer at every size; the time at 2000 relations near 70 ms (2.0-2.3 s today).
+- [ ] **Step 1: Measure** (the session, not an agent). Recreate the temporary test of 2026-12-06 (one Application with 0 / 38 / 500 / 2000 `app_to_itc` relations, query count and median of 5 timed runs of `run_calculations_for_card`, with these six active calculations: `relation_count.app_to_itc`, `COUNT(relations.app_to_itc)`, `SUM(PLUCK(relations.app_to_itc, "attributes.cost"))`, `relation_count.app_to_org`, `data.x * 2`, `IF(data.x, "yes", "no")`). Run it first on `main` (the "before" of this exact file), then on the branch as `backend/tests/services/test_zz_measure_tmp.py`, run it with `./scripts/test.sh tests/services/test_zz_measure_tmp.py -s --serial`, **delete the file**, and check `git status` is clean of it. Expected: 5 reads or fewer at every size; the time at 2000 relations near 70 ms (2.0-2.3 s today).
 - [ ] **Step 2: Report the numbers to the owner** and add them to the spec's table as a fifth column "Measured after". If the gain is not there, stop here and tell the owner before anything else.
 - [ ] **Step 3: Version and changelog**: bump `VERSION` (patch) and add under its heading, `### Changed`: `Calculations: a card's calculated fields now load only the relations, related cards, children and parent their formulas read, and read all related cards at once. Saving a card with many relations is faster.`
 - [ ] **Step 4: The review chain** of `CLAUDE.md` on the branch diff, then the PR from the template. Test Plan: the files of A1 and A2, the six existing files that pass unchanged, the measured numbers, mutation `Pending CI`.
@@ -279,7 +282,7 @@ Also add to `backend/tests/services/test_calculation_example_formulas.py` one as
 
 Behaviour:
 - `POST /calculations/{id}/activate`: when `forbidden_forms(calc.formula)` is not empty, `HTTPException(400, <first message>)`, before the cycle check; the calculation stays inactive.
-- `PATCH /calculations/{id}`: when the calculation is active and the formula changed, the same 400 for the new formula; nothing is stored. An inactive calculation may be saved with such a formula (it is refused when activated).
+- `PATCH /calculations/{id}`: when the calculation is active and the formula changed, the same 400 for the new formula, raised before the `setattr` loop of the route so that nothing is stored. An inactive calculation may be saved with such a formula (it is refused when activated).
 - `validate_formula`: when `forbidden_forms(formula)` is not empty, return `{"valid": False, "error": <first message>, "warnings": warnings}` before evaluating.
 
 - [ ] **Step 1: Write the failing tests.** In `tests/api/test_calculations.py`, for each of `len(relations)`, `data.name.lower()`, `[e.name for e in relations.relA]`: activate answers 400 with the matching constant as `detail` and `is_active` stays false; PATCH of an active calculation with that formula answers 400 and the stored formula is unchanged; PATCH of an inactive one answers 200; `POST /calculations/validate` answers `valid == False` with the constant as `error`. One success test: an allowed formula still activates (200). In `test_calculation_engine_validate.py`: `validate_formula("data.name.lower()", "Application", db)["error"] == METHOD_CALL`.
@@ -310,18 +313,18 @@ Behaviour: in `apply_calculation` and `preview_fill`, before `_evaluate_formula`
 
 **Files:**
 - Create: `backend/app/services/calculation_rules_startup.py`
-- Modify: `backend/app/main.py` (`lifespan`)
+- Modify: `backend/app/main.py` (`_migrate_and_seed`)
 - Test: `backend/tests/services/test_calculation_rules_startup.py` (new)
 
 **Interfaces:**
 - Consumes: `forbidden_forms` (B1), `audit_log.record`.
 - Produces: `async def deactivate_forbidden_calculations(db: AsyncSession) -> int` — for every active calculation whose formula has a forbidden form: `is_active = False`, `last_error = <first message>`, and `audit_log.record(db, action="admin.calculation.deactivated", category="admin", actor=None, target=("calculation", str(calc.id), calc.name), context={"error": <first message>})`. Flushes, does not commit; returns how many it switched off.
 
-`lifespan` calls it once, after the migrations and before the background tasks start, in its own short session (`async with async_session() as db: ...; await db.commit()`), inside a `try` that logs and continues: a failure here must not stop the application.
+`_migrate_and_seed` in `main.py` calls it once, after `seed_metamodel` and before `initialize_extensions`, so it runs under the existing `startup_lock` (two backends starting together write one log entry, not two). Its own short session (`async with async_session() as db: ...; await db.commit()`), inside a `try` that logs and continues: a failure here must not stop the application.
 
 - [ ] **Step 1: Write the failing tests**: two active calculations (one `len(relations)`, one `data.x`) and one inactive forbidden one: the function returns 1; the forbidden active one is now inactive with `last_error == RELATIONS_WITHOUT_TYPE`; the other two are untouched; exactly one audit entry with action `admin.calculation.deactivated`, no actor and `details["context"]["error"] == RELATIONS_WITHOUT_TYPE`. A second call returns 0 and adds no entry. `test_audit_log_guard.py` still passes (the context value is a scalar string).
 - [ ] **Step 2: Run** `./scripts/test.sh tests/services/test_calculation_rules_startup.py`. Expected: FAIL, module missing.
-- [ ] **Step 3: Implement** the function and the `lifespan` call.
+- [ ] **Step 3: Implement** the function and the call in `_migrate_and_seed`.
 - [ ] **Step 4: Run** the new file and `tests/services/test_audit_log_guard.py`. Expected: pass.
 - [ ] **Step 5: Commit**: `feat(calculations): switch off stored forbidden formulas at startup`.
 
@@ -329,14 +332,14 @@ Behaviour: in `apply_calculation` and `preview_fill`, before `_evaluate_formula`
 
 **Files:**
 - Modify: `backend/app/services/workspace_io/applier.py` (the `Calculation` branch)
-- Test: `backend/tests/services/test_workspace_io_roundtrip.py`
+- Test: `backend/tests/services/test_workspace_io_roundtrip.py`, `backend/tests/services/test_extension_content_pack.py`
 
-Behaviour: when an imported calculation row is active and `forbidden_forms(formula)` is not empty, it is stored with `is_active = False` and one line is added to the errors of its section, in the same way the applier already reports an invalid relation lifecycle: `Calculation '<name>' was imported switched off: <first message>`. No audit entry. Extension content packs go through the same applier and need no code of their own.
+Behaviour: when the calculation would end up active (the row's `is_active` when the bundle carries it, otherwise the value of the calculation already on the target) and `forbidden_forms(<the formula it ends up with>)` is not empty, it is stored with `is_active = False` and one line is added to the errors of its section, in the same way the applier already reports an invalid relation lifecycle: `Calculation '<name>' was imported switched off: <first message>`. No audit entry. Extension content packs (`services/extensions/content_pack.py`: `preview_content` and `apply_content` call `apply_selected`) go through the same applier and need no code of their own, only their test.
 
-- [ ] **Step 1: Write the failing test**: a bundle with one active calculation `len(relations)` and one active `data.x`: after apply, the first is inactive, the second active, and the section's errors hold the line above.
-- [ ] **Step 2: Run** that test file. Expected: FAIL (both active).
+- [ ] **Step 1: Write the failing test**: a bundle with one active calculation `len(relations)` and one active `data.x`: after apply, the first is inactive, the second active, and the section's errors (`sr.errors`) hold the line above. Second test: the target already has that calculation active and the bundle row carries a forbidden formula and no `is_active`: it ends up inactive. Third test, in `test_extension_content_pack.py`: sheets `{"Calculations": [<one active row with formula len(relations)>]}` (plus the card type it targets): `preview_content` returns the error line for that section and stores nothing; `apply_content` stores the calculation inactive and returns the same line.
+- [ ] **Step 2: Run** the two test files, one at a time. Expected: FAIL (the calculations are active, no error line).
 - [ ] **Step 3: Implement** it beside the existing flag coercion of the `Calculation` branch; read `.claude/rules/workspace-transfer.md` first.
-- [ ] **Step 4: Run** the file again. Expected: pass.
+- [ ] **Step 4: Run** the two files again. Expected: pass.
 - [ ] **Step 5: Commit**: `feat(workspace): import a forbidden calculation switched off`.
 
 ### Task B6: manual, version, PR
@@ -345,7 +348,7 @@ Behaviour: when an imported calculation row is active and `forbidden_forms(formu
 - Modify: `docs/admin/calculations.md`, `CHANGELOG.md`, `VERSION`
 - Propose (owner's yes, one file at a time): `.claude/rules/calculations.md`
 
-- [ ] **Step 1: Manual (English)**: in `docs/admin/calculations.md`, a section "What a formula may contain": relation types are always named (`relations.<type>`, `relation_count.<type>`); only the listed functions can be called, by name; no method calls, no comprehensions; what the admin sees (the three messages) and that a calculation written before this version with such a formula was switched off and says why.
+- [ ] **Step 1: Manual (English)**: in `docs/admin/calculations.md`, a section "What a formula may contain": relation types are always named (`relations.<type>`, `relation_count.<type>`); only the listed functions can be called, by name; no method calls, no comprehensions; what the admin sees (the three messages) and that a calculation written before this version with such a formula was switched off and says why; a workspace import or an extension content pack that carries such a calculation installs it switched off and lists it among the errors of the preview.
 - [ ] **Step 2: `/translate`**, then `docs-keeper` (`scripts/docs/docker-docs.sh all`).
 - [ ] **Step 3: Version and changelog**: `VERSION` minor; `### Changed`: `Calculations: a formula must name the relation type it reads (relations.<type>) and may only call the built-in functions by name. Method calls and comprehensions are refused. An active calculation that used them is switched off at startup, with the reason shown on it and in the Security & admin log.`
 - [ ] **Step 4: The review chain**, the rule proposal (`calculations.md`: the two refusals and where they are enforced), learnings on the owner's yes, then the PR.
@@ -404,7 +407,7 @@ The trigger points ask this and then call `run_calculations_for_card`, which rea
 - Produces: `recalculate_and_rescore(db, card, *, daily_only=False, change: Change | None = None)`: `change=None` runs the calculations as today; with a `change` it asks first. `recompute_derived` and the data-quality re-score always run.
 
 Behaviour:
-- `update_card`, in the non-stage branch: build `Change(field=True, parent="parent_id" in changes, written_attributes=<attribute keys whose value differs between attrs_before and the card's attributes after the assignment>)`; call `run_calculations_for_card` only when `change_concerns_calculations` says yes. `recompute_derived`, `sync_current_fy_history`, the fill folding (with an empty result list on a no) and everything after stay.
+- `update_card`, in the non-stage branch: build `Change(field=True, parent="parent_id" in changes, written_attributes=<attribute keys whose value differs between attrs_before and the card's attributes>)`, computed right after the `setattr` loop and before `_sync_hierarchy_levels` and `recompute_derived`, so that the level fields and the derived cost total the service writes itself do not count as written; call `run_calculations_for_card` only when `change_concerns_calculations` says yes. `recompute_derived`, `sync_current_fy_history`, the fill folding (with an empty result list on a no) and everything after stay.
 - `_recalc_changed_descendants`: per descendant, ask with `Change(level_move=True)`.
 - `create_card`, the bulk routes of `api/v1/cards.py`, `card_costs.py`, `api/v1/ppm.py`, TurboLens, the workspace applier, the admin Recalculate and the nightly passes are **not** changed.
 
@@ -415,6 +418,8 @@ Behaviour:
   - a fill rule reading only `relations.app_to_itc` still fills on a save of another field;
   - a parent change calls the engine for a calculation reading `hierarchy_level`, for one reading `children_count`, and for one reading `data.x`; not for one reading only `relation_count.app_to_itc`;
   - a re-parented subtree: a descendant with a `parent.name` calculation is recalculated, a descendant whose only calculation reads a relation type is not;
+  - a save that changes only a cost field on a cost-bearing type whose calculation targets nothing derived and reads only a relation type: the derived total changes and the engine is not called (the derived key is not "written");
+  - archiving a parent (`card_lifecycle.py`, through `_recalc_changed_descendants`): a child whose calculation reads `hierarchy_level` is recalculated, one whose only calculation reads a relation type is not;
   - `recalculate_and_rescore(db, card)` (no `change`) always calls the engine.
 - [ ] **Step 2: Run** the three files, one at a time. Expected: the "does not call" tests FAIL.
 - [ ] **Step 3: Implement.**
@@ -440,7 +445,7 @@ Behaviour: every place that today calls the engine for the two ends of a relatio
 - [ ] **Step 1: Write the failing tests** (spy as in C2, on the module under test):
   - create, update and delete of an `app_to_itc` relation: the Application whose calculation reads `relation_count.app_to_itc` is recalculated and its value is right; the IT Component whose only calculation reads `data.x` is not; both are re-scored;
   - a relation of a type no calculation reads: neither end is recalculated;
-  - an end whose calculation is `len(relations)` stored directly: recalculated for any relation type;
+  - an end whose calculation is `len(relations)` stored directly: the engine is called for any relation type (assert the call, not the value: the run refuses that formula since Part B);
   - bulk: one batch writes `app_to_itc` and `app_to_org` on the same Application whose calculation reads only `app_to_org`: the engine is called once for it; a card none of whose calculations reads the written types is not recalculated;
   - survey relation answer: the peer card is recalculated only when one of its calculations reads that relation type;
   - Data Modeller Master switch: the target is recalculated only when a calculation of its type reads that relation type; its data quality is re-scored either way.
@@ -463,6 +468,10 @@ Behaviour: every place that today calls the engine for the two ends of a relatio
 
 ---
 
+## Review
+
+Read against the spec by a fresh `spec-plan-reviewer` on commit `b73e2d38d` (2026-12-06). Nothing of design. Folded in: the safety-net test of A2, the mutation floors and rule files per task, where the startup pass is called, when `written_attributes` is computed, the effective `is_active` on import, the order of the PATCH check, the six formulas of the measurement, the archive test of C2. Asked by the owner afterwards: the Extensions rows of the feature map and the content-pack test of B5.
+
 ## Agent's calls (to check while reading)
 
 - One plan, three PRs; the spec and this plan ship with PR A.
@@ -472,7 +481,7 @@ Behaviour: every place that today calls the engine for the two ends of a relatio
 - The trigger points call `change_concerns_calculations` and then the engine: one extra small read on a yes, instead of a shared read that would move the check into the engine.
 - `recalculate_and_rescore` takes `change=` as an optional parameter; it is not split.
 - An inactive calculation may be saved with a forbidden formula; it is refused when activated.
-- The startup pass runs before the background tasks, logs and continues on failure.
+- The startup pass runs in `_migrate_and_seed` under the startup lock, logs and continues on failure.
 - No VAPT run and no OpenAPI regeneration: no route, table, permission or response shape changes.
 
 ## Feature map coverage
@@ -533,3 +542,15 @@ code sits on that coupling and whose existing tests must pass unchanged.
 | BPM | Relations | Nothing: a BPM-minted relation reruns no calculation today and none after. | C3 |
 | Costs | Workspace transfer | Nothing: the cost import's size check is untouched; the workspace import of calculations stores a forbidden one switched off. | B5 |
 | Calculations | Audit & history | Fill runs and their mutation batch are untouched. New: each stored calculation switched off for a forbidden formula leaves an entry in the Security & admin log. | B4 |
+| Card page | Extensions | Nothing: extension tabs and the card header slot are untouched. | B5 |
+| Metamodel admin | Extensions | Nothing: extension field sections, subtypes and field types are merged as today. | B5 |
+| Licensing | Extensions | Nothing: the migration from the licensing extension is untouched. | B5 |
+| Notifications | Extensions | Nothing: extension channels and declared types are untouched. | B5 |
+| Documents & resources | Extensions | Nothing: `ext.` rows are untouched. | B5 |
+| Settings | Extensions | Nothing: the store check and announcements are untouched. | B5 |
+| AI & ServiceNow | Extensions | Nothing: the lifecycle lock is untouched. | B5 |
+| Extensions | Diagrams | Nothing: the diagram gateway is untouched. | B5 |
+| Extensions | ADR & SoAW | Nothing: the decisions bridge is untouched. | B5 |
+| Extensions | Risk Register | Nothing: the risks bridge is untouched. | B5 |
+| Extensions | MCP server | Nothing: agent tools are untouched. | B5 |
+| Extensions | Workspace transfer | A content pack's `Calculations` sheet goes through the same applier (`content_pack.py` -> `apply_selected`): an active calculation with a forbidden formula is stored switched off, and the line shows among the section's errors in the install preview (the dry run) and in the apply result. | B5 |
