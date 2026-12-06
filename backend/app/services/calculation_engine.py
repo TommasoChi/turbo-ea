@@ -915,7 +915,11 @@ class ForbiddenFormula(InvalidExpression):
 
 def _forbidden(formula: str) -> ForbiddenFormula | None:
     forms = forbidden_forms(formula)
-    return ForbiddenFormula(forms[0]) if forms else None
+    # validate_syntax is uncached: ask only once a form was found, so a syntax error
+    # keeps its own message at evaluation.
+    if forms and validate_syntax(formula) is None:
+        return ForbiddenFormula(forms[0])
+    return None
 
 
 def _failed(
