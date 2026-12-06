@@ -139,6 +139,16 @@ def steps(monkeypatch):
 
 
 @pytest.fixture
+def calculations_concerned(monkeypatch):
+    """Answer yes to "does this change concern a calculation", so the patched engine is asked."""
+
+    async def yes(db_, card, change):
+        return True
+
+    monkeypatch.setattr(svc, "change_concerns_calculations", yes)
+
+
+@pytest.fixture
 def executed_sql(db):
     statements = []
     bind = db.sync_session.get_bind()
@@ -511,7 +521,7 @@ async def test_a_dry_run_update_changes_the_row_but_stays_silent(db, env, publis
     assert published == [] and notified == []
 
 
-async def test_an_update_calculates_then_scores(db, env, steps):
+async def test_an_update_calculates_then_scores(db, env, steps, calculations_concerned):
     card = await create_card(db, name="C", attributes={"hierarchyLevel": 1})
     await svc.update_card(db, env["actor"], card, {"name": "D"})
     assert steps == [("calc", card.id, set()), ("descendants", [], card.id), ("score", card.id)]
@@ -1287,7 +1297,7 @@ async def test_clearing_relation_attributes_counts_as_a_change(db, env):
     assert changed == ["attributes"] and rel.attributes == {}
 
 
-async def test_both_ends_are_recalculated_then_rescored(db, env, steps):
+async def test_both_ends_are_recalculated_then_rescored(db, env, steps, calculations_concerned):
     app = await create_card(db, name="Billing")
     itc = await create_card(db, card_type="ITComponent", name="Server")
     await svc.upsert_relation(
@@ -1509,7 +1519,7 @@ async def test_locked_relation_reads_refresh_a_loaded_row(db, data_objects, exec
 
 
 async def test_er_delete_preserves_inventory_evidence_and_endpoint_history(
-    db, env, data_objects, steps
+    db, env, data_objects, steps, calculations_concerned
 ):
     source, target, _ = data_objects
     actor = env["actor"]

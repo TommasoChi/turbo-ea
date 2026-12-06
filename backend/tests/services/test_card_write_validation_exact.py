@@ -1098,6 +1098,10 @@ async def test_descendants_are_recalculated_but_not_the_primary(db, caps, monkey
     async def calc(db_, card, exclude_fields=None):
         calls.append((card.id, exclude_fields))
 
+    async def concerned(db_, card, change):
+        return True
+
     monkeypatch.setattr(svc, "run_calculations_for_card", calc)
+    monkeypatch.setattr(svc, "change_concerns_calculations", concerned)
     await svc._recalc_changed_descendants(db, [primary, child, ini], primary.id)
     assert calls == [(child.id, set()), (ini.id, {"costActual", "costErp"})]
