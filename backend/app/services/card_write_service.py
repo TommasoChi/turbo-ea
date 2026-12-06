@@ -34,6 +34,7 @@ Contract notes:
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import uuid
 from collections.abc import Iterable
@@ -1197,8 +1198,8 @@ async def update_card(
         written_attributes=frozenset(
             k
             for k in attrs_before.keys() | attrs_after.keys()
-            if attrs_before.get(k) != attrs_after.get(k)
-            or type(attrs_before.get(k)) is not type(attrs_after.get(k))
+            if json.dumps(attrs_before.get(k), sort_keys=True, default=str)
+            != json.dumps(attrs_after.get(k), sort_keys=True, default=str)
         ),
     )
     card.updated_by = actor.user_id

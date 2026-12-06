@@ -356,6 +356,7 @@ CALC_SCHEMA = [
         "fields": [
             {"key": "x", "label": "X", "type": "number"},
             {"key": "target", "label": "Target", "type": "number"},
+            {"key": "listed", "label": "Listed", "type": "text"},
             {"key": "costBudget", "label": "Budget", "type": "cost"},
             {"key": "costTotalAnnual", "label": "Total", "type": "cost"},
         ],
@@ -558,6 +559,19 @@ class TestWrittenAttributesCoverAddedAndDroppedKeys:
         assert engine_calls == [card.id]
         assert type(card.attributes["target"]) is int
         assert card.attributes["target"] == 0
+
+    async def test_a_same_valued_list_of_other_types_counts_as_written(
+        self, db, calc_env, engine_calls
+    ):
+        db.add(_calc("relation_count.app_to_itc", target="listed"))
+        card = await create_card(
+            db, card_type="Application", name="A", attributes={"x": 1, "listed": [1]}
+        )
+        await svc.update_card(
+            db, calc_env["actor"], card, {"attributes": {"x": 2, "listed": [1.0]}}
+        )
+        assert engine_calls == [card.id]
+        assert card.attributes["listed"] == 0
 
 
 class TestChangeIsBuiltBeforeTheServiceWritesLevels:
