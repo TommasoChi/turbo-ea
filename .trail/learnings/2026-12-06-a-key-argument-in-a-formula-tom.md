@@ -17,6 +17,6 @@ Decided: in a calculation formula a keyword argument named `key` is refused (`KE
 
 Ruled out: refusing every `key=`. `PLUCK(items, key)` and `FILTER(items, key, value)` have a parameter named `key` (a dot-path string), so the total ban refused formulas that worked and the startup pass would have switched active calculations off. The code review found it; no test did.
 
-Ruled out: checking only calls named `min` / `max`. A function name can be bound to a variable, so a check by name can be walked around.
+Ruled out: checking only calls named `min` / `max`. It would hold today only because simpleeval looks a called name up in its function table and never in variables (`m = max` then `m(...)` is FunctionNotDefined); the check on every `key=` does not lean on that detail.
 
 Watch out: a new `SAFE_FUNCTIONS` entry that calls one of its arguments, or resolves a string with `getattr`, reopens the hole. PPM custom-field formulas (`ppm_fields.py`) use the evaluator without this refusal, on purpose.
