@@ -985,6 +985,93 @@ class TestRunCalculationsForCard:
         [result] = await run_calculations_for_card(db, good)
         assert (result["success"], result["error"], calc.last_error) == (True, None, None)
 
+    async def test_a_forbidden_formula_stored_directly_fails_and_keeps_the_value(
+        self, db, app_type
+    ):
+        from app.services.calculation_engine import run_calculations_for_card
+        from app.services.calculation_needs import METHOD_CALL
+
+        calc = self._calc("Lower", "data.name.lower()", "out")
+        db.add(calc)
+        await db.flush()
+        card = await create_card(db, card_type="Application", attributes={"out": "kept"})
+        [result] = await run_calculations_for_card(db, card)
+        assert (result["success"], result["error"]) == (False, METHOD_CALL)
+        assert card.attributes == {"out": "kept"}
+        assert calc.last_error == METHOD_CALL
+
+    @pytest.mark.parametrize(
+        ("formula", "message"),
+        [
+            ("relations", "RELATIONS_WITHOUT_TYPE"),
+            ("[x for x in [1, 2]]", "COMPREHENSION"),
+            ("data.name.lower() + str(relations)", "RELATIONS_WITHOUT_TYPE"),
+        ],
+    )
+    async def test_each_forbidden_form_fails_with_its_own_message(
+        self, db, app_type, formula, message
+    ):
+        from app.services import calculation_needs
+        from app.services.calculation_engine import run_calculations_for_card
+
+        db.add(self._calc("Bad", formula, "out"))
+        await db.flush()
+        card = await create_card(db, card_type="Application", attributes={})
+        [result] = await run_calculations_for_card(db, card)
+        assert (result["success"], result["error"]) == (False, getattr(calculation_needs, message))
+        assert card.attributes == {}
+
+    async def test_a_forbidden_fill_rule_over_a_set_target_is_still_skipped_silently(
+        self, db, app_type
+    ):
+        from app.services.calculation_engine import run_calculations_for_card
+
+        calc = self._calc("Fill", "data.name.lower()", "out")
+        calc.only_when_empty = True
+        db.add(calc)
+        await db.flush()
+        card = await create_card(db, card_type="Application", attributes={"out": "set"})
+        assert await run_calculations_for_card(db, card, apply_fill_rules=True) == []
+        assert calc.last_error is None
+        assert card.attributes == {"out": "set"}
+
+    async def test_a_forbidden_fill_rule_over_an_empty_target_fails(self, db, app_type):
+        from app.services.calculation_engine import run_calculations_for_card
+        from app.services.calculation_needs import METHOD_CALL
+
+        calc = self._calc("Fill", "data.name.lower()", "out")
+        calc.only_when_empty = True
+        db.add(calc)
+        await db.flush()
+        card = await create_card(db, card_type="Application", attributes={})
+        [result] = await run_calculations_for_card(db, card, apply_fill_rules=True)
+        assert (result["success"], result["error"]) == (False, METHOD_CALL)
+        assert card.attributes == {}
+
+    async def test_preview_fill_refuses_a_forbidden_formula(self, db, app_type):
+        from app.services.calculation_engine import base_context_roots, preview_fill
+        from app.services.calculation_needs import METHOD_CALL
+
+        calc = self._calc("Fill", "data.name.lower()", "out")
+        calc.only_when_empty = True
+        card = await create_card(db, card_type="Application", attributes={})
+        outcome = preview_fill(calc, card, base_context_roots(), None)
+        assert (outcome.would_write, outcome.reason, outcome.value, outcome.error) == (
+            False,
+            "error",
+            None,
+            METHOD_CALL,
+        )
+
+    async def test_an_allowed_fill_rule_still_previews_its_value(self, db, app_type):
+        from app.services.calculation_engine import base_context_roots, preview_fill
+
+        calc = self._calc("Fill", '"x"', "out")
+        calc.only_when_empty = True
+        card = await create_card(db, card_type="Application", attributes={})
+        outcome = preview_fill(calc, card, base_context_roots(), None)
+        assert (outcome.would_write, outcome.value, outcome.error) == (True, "x", None)
+
     async def test_excluded_targets_are_skipped(self, db, app_type):
         from app.services.calculation_engine import run_calculations_for_card
 

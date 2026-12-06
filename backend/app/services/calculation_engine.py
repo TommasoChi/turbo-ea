@@ -909,6 +909,15 @@ def describe_error(exc: Exception, formula: str, context: dict[str, Any] | None)
     return f"Evaluation error ({type(exc).__name__})"
 
 
+class ForbiddenFormula(InvalidExpression):
+    """A formula uses a form calculations refuse; PPM custom fields still allow it."""
+
+
+def _forbidden(formula: str) -> ForbiddenFormula | None:
+    forms = forbidden_forms(formula)
+    return ForbiddenFormula(forms[0]) if forms else None
+
+
 def _failed(
     calc: Calculation, card: Card, exc: Exception, context: dict[str, Any] | None
 ) -> tuple[bool, str]:
@@ -960,6 +969,8 @@ def apply_calculation(
     fill = bool(calc.only_when_empty)
     if fill and not is_empty_value(attrs.get(calc.target_field_key)):
         return True, None
+    if refusal := _forbidden(calc.formula):
+        return _failed(calc, card, refusal, context)
     try:
         result = _evaluate_formula(calc.formula, context, blanks_as_zero=bool(calc.blanks_as_zero))
     except Exception as e:
@@ -980,6 +991,8 @@ def preview_fill(
 ) -> FillOutcome:
     """What a fill calculation would do to this card, without writing anything."""
     try:
+        if refusal := _forbidden(calc.formula):
+            raise refusal
         value = _evaluate_formula(calc.formula, context, blanks_as_zero=bool(calc.blanks_as_zero))
     except Exception as e:
         error = describe_error(e, calc.formula, context)
