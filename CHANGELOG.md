@@ -5,6 +5,12 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.234.2] - 2026-12-06
+
+### Changed
+
+- Calculations: a card's calculated fields now load only the relations, related cards, children and parent their formulas read, and read all related cards at once. Saving a card with many relations is faster.
+
 ## [2.234.1] - 2026-12-05
 
 ### Changed

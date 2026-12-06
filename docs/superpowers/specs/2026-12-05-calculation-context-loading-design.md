@@ -89,6 +89,21 @@ they need, and load only that.
   | 500 | 504 | 440-510 ms | 5 ms |
   | 2000 | 2004 | 2.0-2.3 s | 66 ms |
 
+  Measured again on 2026-12-06 once the loading was built (plan, Part A), same throwaway
+  database, one Application and the six calculations the plan names, median of five runs. The
+  reads count the calculations query too.
+
+  | Relations | Reads before | Reads after | Time before | Time after |
+  |---|---|---|---|---|
+  | 0 | 5 | 4 | 12 ms | 19 ms |
+  | 38 | 43 | 5 | 60 ms | 29 ms |
+  | 500 | 505 | 5 | 942 ms | 90 ms |
+  | 2000 | 2005 | 5 | 2.3 s | 339 ms |
+
+  The reads no longer grow with the relations. The time at 2000 relations is about 7 times
+  lower, not the 30 times expected below: what the remaining 339 ms is spent on (building 2000
+  cards in memory, three formulas walking them) has not been measured.
+
   Today's cost grows by about 1 ms per relation (one read per related card). Expected after
   this design: the time of the card with no relation plus the single read, about 70 ms at 2000
   relations. To be measured again once built, on the same cases.
