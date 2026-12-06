@@ -94,6 +94,22 @@ class TestParse:
         assert _parse("data.x\x00") is None
 
 
+class TestParserOverflow:
+    OVERFLOWS = [
+        pytest.param("-" * 100000 + "1", id="flat-100k"),
+        pytest.param("(" * 199 + "-" * 4500 + "1" + ")" * 199, id="within-cap"),
+    ]
+
+    @pytest.mark.parametrize("formula", OVERFLOWS)
+    def test_parse_yields_none(self, formula):
+        assert _parse(formula) is None
+
+    @pytest.mark.parametrize("formula", OVERFLOWS)
+    def test_the_public_readers_treat_it_as_a_syntax_error(self, formula):
+        assert data_refs(formula) == data_refs("data.x +")
+        assert lint_formula(formula) == lint_formula("data.x +")
+
+
 class TestIsDataName:
     def test_the_bare_name_data_is_true(self):
         assert _is_data_name(ast.parse("data", mode="eval").body) is True

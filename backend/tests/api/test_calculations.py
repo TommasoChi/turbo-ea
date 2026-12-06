@@ -1444,6 +1444,21 @@ class TestSyntaxErrorRefused:
         assert resp.status_code == 200
         assert resp.json()["name"] == "Renamed"
 
+    @pytest.mark.parametrize(
+        "formula", ["-" * 100000 + "1", "data.x +"], ids=["parser-overflow", "plain-syntax-error"]
+    )
+    async def test_retargeting_a_stored_unparseable_formula_is_not_a_500(
+        self, client, db, calc_env, formula
+    ):
+        await create_card_type(db, key="Other", label="Other")
+        calc = await _stored_broken_calc(db, formula=formula)
+        resp = await client.patch(
+            f"{BASE}/{calc.id}",
+            json={"target_type_key": "Other"},
+            headers=auth_headers(calc_env["admin"]),
+        )
+        assert resp.status_code == 200
+
     async def test_activate_is_refused_and_stays_inactive(self, client, db, calc_env):
         calc = await _stored_broken_calc(db)
         headers = auth_headers(calc_env["admin"])
