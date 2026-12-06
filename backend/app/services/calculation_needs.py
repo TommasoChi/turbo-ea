@@ -50,9 +50,9 @@ def formula_needs(formula: str) -> FormulaNeeds:
     for _target, expression in split_formula_lines(formula):
         try:
             tree = ast.parse(expression.strip())
-        except (SyntaxError, ValueError, RecursionError):
+            nodes = list(ast.walk(tree))
+        except Exception:  # noqa: S112 - an unreadable line reads nothing, never fails a save
             continue
-        nodes = list(ast.walk(tree))
         typed: set[int] = set()
         for node in nodes:
             if (
@@ -85,6 +85,27 @@ def formula_needs(formula: str) -> FormulaNeeds:
         hierarchy_level="hierarchy_level" in names,
         ppm="ppm" in names,
     )
+
+
+def validate_syntax(formula: str) -> str | None:
+    """The message for the first line that does not parse, or ``None``.
+
+    Syntax only: unlike ``validate_formula`` it never evaluates, so a formula that is
+    right on a real card (``relations.x[0].name``) is not refused for dummy data.
+    """
+    for number, (_target, expression) in enumerate(split_formula_lines(formula), start=1):
+        try:
+            ast.parse(expression.strip())
+        except RecursionError:
+            reason = "the expression is nested too deeply"
+        except SyntaxError as exc:
+            reason = exc.msg
+        except ValueError as exc:
+            reason = str(exc)
+        else:
+            continue
+        return f"Formula has a syntax error on line {number}: {reason}"
+    return None
 
 
 def combined_needs(formulas: Iterable[str]) -> FormulaNeeds:

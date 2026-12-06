@@ -28,6 +28,7 @@ from app.services.calculation_engine import (
 )
 from app.services.calculation_fill import fill_cards_of_type
 from app.services.calculation_lint import lint_formula, schedule_warnings
+from app.services.calculation_needs import validate_syntax
 from app.services.card_costs import COST_ITEM_TYPES, DERIVED_KEY
 from app.services.card_read_scope import CardReadScope, require_card_readable
 from app.services.permission_service import PermissionService
@@ -292,6 +293,12 @@ def _reject_derived_target(type_key: str, field_key: str) -> None:
         raise HTTPException(400, "cost_total_is_derived")
 
 
+def _reject_syntax_error(formula: str) -> None:
+    problem = validate_syntax(formula)
+    if problem:
+        raise HTTPException(400, problem)
+
+
 @router.post("", response_model=CalculationResponse, status_code=201)
 async def create_calculation(
     body: CalculationCreate,
@@ -301,6 +308,8 @@ async def create_calculation(
     await PermissionService.require_permission(db, user, "admin.metamodel")
     _reject_derived_target(body.target_type_key, body.target_field_key)
     await reject_mapped_calculation_target(db, body.target_type_key, body.target_field_key)
+
+    _reject_syntax_error(body.formula)
 
     # Reject a formula that reads a field the target type does not have. This
     # is the check that would have caught #886's first formula outright, and it
@@ -372,6 +381,8 @@ async def update_calculation(
     # against actually changed. A calculation saved before this check existed
     # can still be renamed or reordered; it is only asked to be correct when
     # someone edits the part that determines correctness.
+    if formula_changed:
+        _reject_syntax_error(updates["formula"])
     if formula_changed or type_changed:
         problem = await unknown_fields_message(
             db,
@@ -457,6 +468,8 @@ async def activate_calculation(
     await PermissionService.require_permission(db, user, "admin.metamodel")
     calc = await _get_calculation(db, calc_id)
     _reject_derived_target(calc.target_type_key, calc.target_field_key)
+
+    _reject_syntax_error(calc.formula)
 
     # Check for cycles before activating
     cycle = await detect_cycles(db, calc)

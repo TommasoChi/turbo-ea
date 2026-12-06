@@ -1,6 +1,11 @@
 import pytest
 
-from app.services.calculation_needs import FormulaNeeds, combined_needs, formula_needs
+from app.services.calculation_needs import (
+    FormulaNeeds,
+    combined_needs,
+    formula_needs,
+    validate_syntax,
+)
 
 
 @pytest.mark.parametrize(
@@ -91,3 +96,51 @@ def test_combined_needs_unions_every_root():
     n = combined_needs(["parent", "children", "hierarchy_level", "ppm", "relations.relB"])
     assert (n.parent, n.children, n.hierarchy_level, n.ppm) == (True,) * 4
     assert n.relation_types == {"relB"} and not n.all_relation_types and not n.data
+
+
+@pytest.mark.parametrize(
+    "formula",
+    [
+        "data.x * 2",
+        'IF(data.x, "a", "b")',
+        "x = data.a\nx + 1",
+        "relations.app_to_itc[0].name",
+    ],
+)
+def test_validate_syntax_accepts_a_readable_formula(formula):
+    assert validate_syntax(formula) is None
+
+
+@pytest.mark.parametrize(
+    "formula,line",
+    [("data.x +", 1), ("x = 1\n(data.y", 2), ("# note\n\ny = 1\ndata.x +", 2)],
+)
+def test_validate_syntax_names_the_first_bad_line(formula, line):
+    message = validate_syntax(formula)
+    assert message is not None
+    assert message.startswith(f"Formula has a syntax error on line {line}: ")
+    assert not message.endswith(": ")
+
+
+def test_validate_syntax_reports_a_too_deep_expression():
+    assert validate_syntax("-" * 4900 + "1") == (
+        "Formula has a syntax error on line 1: the expression is nested too deeply"
+    )
+
+
+def test_validate_syntax_reports_a_value_error(monkeypatch):
+    def boom(*_a, **_k):
+        raise ValueError("source code string cannot contain null bytes")
+
+    monkeypatch.setattr("app.services.calculation_needs.ast.parse", boom)
+    assert validate_syntax("1") == (
+        "Formula has a syntax error on line 1: source code string cannot contain null bytes"
+    )
+
+
+def test_formula_needs_survives_any_error_while_walking(monkeypatch):
+    def boom(_tree):
+        raise RuntimeError("walk failed")
+
+    monkeypatch.setattr("app.services.calculation_needs.ast.walk", boom)
+    assert formula_needs("data.walk_boom_unique") == FormulaNeeds()
