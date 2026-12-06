@@ -477,10 +477,11 @@ fiche a échoué, verte seulement si toutes ont été calculées.
 
 Les calculs d'une fiche sont réévalués lorsque :
 
-* la fiche est créée ou sauvegardée ;
-* une relation touchant la fiche est créée, modifiée ou supprimée (les deux extrémités de la
-  relation sont recalculées) ;
-* la fiche change de parent, ce qui recalcule tout son sous-arbre ;
+* la fiche est créée ;
+* la fiche est sauvegardée lorsqu'une de ses formules lit les champs propres de la fiche (`data`), est une [règle de remplissage](#fill-only-when-empty) ou ne lit rien de la fiche (`TODAY()` seul) ;
+* une relation touchant la fiche est créée, modifiée ou supprimée lorsqu'un de ses calculs lit ce type de relation (`relations.<type>`, `relation_count.<type>`). Chaque extrémité de la relation est vérifiée séparément ;
+* la fiche change de parent lorsqu'un de ses calculs lit `parent`, `hierarchy_level`, `children` ou les champs propres de la fiche. La même vérification est faite pour chaque fiche située en dessous dont le niveau a changé ;
+* une valeur est saisie à la main dans un champ calculé (depuis l'API, un import ou une extension) : le calcul s'exécute aussitôt et réinscrit son résultat ;
 * vous exécutez le calcul manuellement depuis la liste, ce qui l'évalue pour toutes les
   fiches du type cible et sauvegarde les résultats ;
 * chaque nuit à **00:15 UTC**, sur chaque fiche qui a encore une cible vide d'une [règle de remplissage](#fill-only-when-empty) active ; voir [Quand les calculs s'exécutent](#nightly-pass) pour ce que fait cette passe ;
@@ -492,15 +493,16 @@ Les calculs d'une fiche sont réévalués lorsque :
 * la nuit passe, pour un calcul dont **Recalculer chaque nuit** est activé (voir
   [Recalculer chaque nuit](#recalculating-every-night)).
 
+Lorsqu'un changement exécute les calculs d'une fiche, tous ses calculs s'exécutent, et pas seulement ceux qui lisent ce qui a changé. Sinon, la sauvegarde ou la modification de la relation reste la même : le score de qualité des données et les totaux de coûts sont tout de même mis à jour.
+
+!!! warning "Après avoir activé ou modifié un calcul, appuyez sur « Recalculer »"
+    Activer ou modifier un calcul ne lance rien par soi-même. Un calcul qui ne lit que les relations, le parent ou les enfants n'est plus calculé à la prochaine sauvegarde d'une fiche : son champ reste donc vide ou périmé tant que vous n'appuyez pas sur **Recalculer** pour le type.
+
 Une exécution manuelle évalue les fiches d'un type hiérarchique en commençant par le niveau le
 plus profond, les enfants avant leur parent, de sorte qu'une formule qui lit les valeurs
 calculées de ses enfants aboutit en une seule exécution. Une exécution nocturne procède de la même façon.
 
-Ils ne sont **pas** réévalués lorsqu'une autre fiche lue par la formule est modifiée. Si vous
-changez un coût sur un composant IT, une application qui l'agrège ne bougera pas tant que
-cette application n'est pas sauvegardée, qu'une de ses relations ne change pas, ou que le
-calcul n'est pas exécuté pour le type. Pour les agrégats portant sur des données maintenues
-par d'autres, exécutez le calcul périodiquement ou après un import en masse, ou activez **Recalculer chaque nuit** pour lui.
+Ils ne sont **pas** réévalués lorsqu'une autre fiche lue par la formule est modifiée. Si vous changez un coût sur un composant IT, une application qui l'agrège ne bougera pas tant qu'un changement sur cette application n'exécute pas ses calculs (voir la liste ci-dessus) ou que le calcul n'est pas exécuté pour le type. Pour les agrégats portant sur des données maintenues par d'autres, exécutez le calcul périodiquement ou après un import en masse, ou activez **Recalculer chaque nuit** pour lui.
 
 Une formule qui utilise `TODAY()` se rafraîchit à l'enregistrement de la fiche ou à l'exécution du calcul. La passe nocturne fait exception, et elle n'atteint que certaines fiches. Pour chaque fiche qui a encore au moins une cible de remplissage vide, la passe nocturne exécute tous les calculs de cette fiche, y compris les calculs ordinaires, et recalcule ses coûts dérivés et son score de qualité des données. L'historique de la fiche n'affiche une entrée que lorsqu'une règle de remplissage écrit réellement une valeur. Une formule ordinaire qui utilise `TODAY()` se rafraîchit donc aussi pendant la nuit, mais seulement sur ces fiches. Sur toutes les autres fiches, elle reste telle quelle jusqu'à l'un de ces événements.
 {: #nightly-pass }

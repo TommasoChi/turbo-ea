@@ -441,11 +441,11 @@ Karte fehlgeschlagen ist, grün nur, wenn alle berechnet wurden.
 
 Die Berechnungen einer Karte werden neu ausgewertet, wenn:
 
-* die Karte erstellt oder gespeichert wird;
-* eine Beziehung, die die Karte berührt, erstellt, geändert oder gelöscht wird (beide Enden
-  der Beziehung werden neu berechnet);
-* die Karte einem neuen Elternteil zugeordnet wird, wodurch ihr gesamter Teilbaum neu
-  berechnet wird;
+* die Karte wird erstellt;
+* die Karte wird gespeichert, wenn eine ihrer Berechnungen die eigenen Felder der Karte (`data`) liest, eine [Füllregel](#fill-only-when-empty) ist oder nichts von der Karte liest (nur `TODAY()`);
+* eine Beziehung, die die Karte berührt, wird erstellt, geändert oder gelöscht, wenn eine ihrer Berechnungen diesen Beziehungstyp liest (`relations.<type>`, `relation_count.<type>`). Jedes Ende der Beziehung wird einzeln geprüft;
+* die Karte wird einem neuen Elternteil zugeordnet, wenn eine ihrer Berechnungen `parent`, `hierarchy_level`, `children` oder die eigenen Felder der Karte liest. Dieselbe Prüfung gilt für jede darunterliegende Karte, deren Ebene sich verschoben hat;
+* von Hand wird ein Wert in ein berechnetes Feld geschrieben (über die API, einen Import oder eine Erweiterung): die Berechnung läuft sofort und schreibt ihr Ergebnis zurück;
 * Sie die Berechnung manuell aus der Liste ausführen, wodurch sie für jede Karte des Zieltyps
   ausgewertet und die Ergebnisse gespeichert werden;
 * jede Nacht um **00:15 UTC** auf jeder Karte, die noch ein leeres Ziel einer aktiven [Füllregel](#fill-only-when-empty) hat; siehe [Wann Berechnungen ausgeführt werden](#nightly-pass), was dieser Lauf genau tut;
@@ -457,15 +457,16 @@ Die Berechnungen einer Karte werden neu ausgewertet, wenn:
 * die Nacht vergeht, bei einer Berechnung mit eingeschaltetem **Jede Nacht neu berechnen** (siehe
   [Jede Nacht neu berechnen](#recalculating-every-night)).
 
+Wenn eine Änderung die Berechnungen einer Karte tatsächlich ausführt, laufen alle ihre Berechnungen, nicht nur die, die das Geänderte lesen. Wenn nicht, sind das Speichern oder die Beziehungsänderung ansonsten dasselbe: Der Datenqualitäts-Score und die Kostensummen werden trotzdem aktualisiert.
+
+!!! warning "Nach dem Aktivieren oder Bearbeiten einer Berechnung drücken Sie „Neu berechnen“"
+    Das Aktivieren oder Bearbeiten einer Berechnung führt selbst nichts aus. Eine Berechnung, die nur Beziehungen, das Elternelement oder die untergeordneten Karten liest, wird beim nächsten Speichern einer Karte nicht mehr berechnet, sodass ihr Feld leer oder veraltet bleibt, bis Sie für den Typ **Neu berechnen** drücken.
+
 Ein manueller Lauf wertet die Karten eines hierarchischen Typs von der tiefsten Ebene an aus,
 untergeordnete vor ihrer übergeordneten, sodass eine Formel, die die berechneten Werte ihrer
 untergeordneten Karten liest, in einem einzigen Lauf zum Endwert kommt. Ein nächtlicher Lauf verfährt ebenso.
 
-Sie werden **nicht** neu ausgewertet, wenn eine andere Karte bearbeitet wird, aus der diese
-Formel liest. Wenn Sie Kosten an einer IT-Komponente ändern, bewegt sich eine Anwendung, die
-diese aggregiert, erst dann, wenn die Anwendung gespeichert wird, sich eine ihrer Beziehungen
-ändert oder Sie die Berechnung für den Typ ausführen. Führen Sie Berechnungen über Daten, die
-andere pflegen, regelmässig oder nach einem Massenimport aus, oder schalten Sie dafür **Jede Nacht neu berechnen** ein.
+Sie werden **nicht** neu ausgewertet, wenn eine andere Karte bearbeitet wird, aus der diese Formel liest. Wenn Sie Kosten an einer IT-Komponente ändern, bewegt sich eine Anwendung, die diese aggregiert, erst dann, wenn eine Änderung an dieser Anwendung ihre Berechnungen ausführt (siehe Liste oben) oder Sie die Berechnung für den Typ ausführen. Führen Sie Berechnungen über Daten, die andere pflegen, regelmässig oder nach einem Massenimport aus, oder schalten Sie dafür **Jede Nacht neu berechnen** ein.
 
 Eine Formel, die `TODAY()` verwendet, wird aktualisiert, wenn die Karte gespeichert oder die Berechnung ausgeführt wird. Die nächtliche Verarbeitung ist die einzige Ausnahme, und sie erreicht nur einen Teil der Karten. Für jede Karte, die noch mindestens ein leeres Zielfeld einer Füllregel hat, führt der nächtliche Lauf alle Berechnungen dieser Karte aus, auch die gewöhnlichen, und berechnet deren abgeleitete Kosten und den Datenqualitäts-Score neu. Die Historie der Karte zeigt nur dann einen Eintrag, wenn eine Füllregel tatsächlich einen Wert schreibt. Daher wird auch eine gewöhnliche `TODAY()`-Formel über Nacht aktualisiert, aber nur auf diesen Karten. Auf allen anderen Karten bleibt sie unverändert, bis eines dieser Ereignisse eintritt.
 {: #nightly-pass }

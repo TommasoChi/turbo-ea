@@ -439,10 +439,11 @@ falló, verde solo cuando todas se calcularon.
 
 Los cálculos de una ficha se reevalúan cuando:
 
-* la ficha se crea o se guarda;
-* se crea, modifica o elimina una relación que toca la ficha (se recalculan ambos extremos de
-  la relación);
-* la ficha se reasigna a otro padre, lo que recalcula todo su subárbol;
+* la ficha se crea;
+* la ficha se guarda cuando uno de sus cálculos lee los campos propios de la ficha (`data`), es una [regla de relleno](#fill-only-when-empty) o no lee nada de la ficha (solo `TODAY()`);
+* se crea, modifica o elimina una relación que toca la ficha, cuando uno de los cálculos de la ficha lee ese tipo de relación (`relations.<type>`, `relation_count.<type>`). Cada extremo de la relación se comprueba por separado;
+* la ficha se reasigna a otro padre, cuando uno de sus cálculos lee `parent`, `hierarchy_level`, `children` o los campos propios de la ficha. Se hace la misma comprobación para cada ficha inferior cuyo nivel haya cambiado;
+* se escribe un valor a mano en un campo calculado (desde la API, una importación o una extensión): el cálculo se ejecuta de inmediato y devuelve su resultado al campo;
 * usted ejecuta el cálculo manualmente desde la lista, lo que lo evalúa para todas las fichas
   del tipo objetivo y guarda los resultados;
 * cada noche a las **00:15 UTC**, en cada ficha que aún tenga un objetivo vacío de una [regla de relleno](#fill-only-when-empty) activa; consulte [Cuándo se ejecutan los cálculos](#nightly-pass) para saber qué hace esa pasada;
@@ -454,15 +455,16 @@ Los cálculos de una ficha se reevalúan cuando:
 * pasa la noche, para un cálculo con **Recalcular cada noche** activado (consulte
   [Recalcular cada noche](#recalculating-every-night)).
 
+Cuando un cambio sí ejecuta los cálculos de una ficha, se ejecutan todos, no solo los que leen lo que cambió. Cuando no los ejecuta, el guardado o el cambio de la relación es igual en todo lo demás: la puntuación de calidad de datos y los totales de costos se siguen actualizando.
+
+!!! warning "Después de activar o editar un cálculo, pulse «Recalcular»"
+    Activar o editar un cálculo no ejecuta nada por sí mismo. Un cálculo que solo lee relaciones, el padre o las hijas ya no se calcula en el siguiente guardado de una ficha, así que su campo queda vacío o desactualizado hasta que pulse **Recalcular** para el tipo.
+
 Una ejecución manual evalúa las fichas de un tipo jerárquico empezando por el nivel más
 profundo, las hijas antes que su padre, de modo que una fórmula que lee los valores calculados
 de sus hijas queda resuelta en una sola ejecución. Una ejecución nocturna hace lo mismo.
 
-**No** se reevalúan cuando se edita otra ficha de la que la fórmula lee datos. Si cambia un
-costo en un componente de TI, la aplicación que lo agrega no se moverá hasta que esa
-aplicación se guarde, cambie alguna de sus relaciones o ejecute el cálculo para el tipo. Para
-agregaciones sobre datos que mantienen otras personas, ejecute el cálculo periódicamente o
-después de una importación masiva, o active **Recalcular cada noche** para él.
+**No** se reevalúan cuando se edita otra ficha de la que la fórmula lee datos. Si cambia un costo en un componente de TI, la aplicación que lo agrega no se moverá hasta que un cambio en esa aplicación ejecute sus cálculos (consulte la lista de arriba) o ejecute el cálculo para el tipo. Para agregaciones sobre datos que mantienen otras personas, ejecute el cálculo periódicamente o después de una importación masiva, o active **Recalcular cada noche** para él.
 
 Una fórmula que usa `TODAY()` se actualiza cuando se guarda la ficha o se ejecuta el cálculo. La pasada nocturna es la única excepción, y solo llega a algunas fichas. Para cada ficha que aún tenga al menos un objetivo de relleno vacío, la pasada nocturna ejecuta todos los cálculos de esa ficha, incluidos los ordinarios, y recalcula sus costos derivados y su puntuación de calidad de datos. El historial de la ficha solo muestra una entrada cuando una regla de relleno escribe realmente un valor. Así, una fórmula ordinaria que usa `TODAY()` también se actualiza de noche, pero solo en esas fichas. En las demás fichas se mantiene como estaba hasta que ocurre uno de esos eventos.
 {: #nightly-pass }

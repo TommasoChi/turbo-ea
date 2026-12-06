@@ -438,10 +438,11 @@ falhou, verde apenas quando todas foram calculadas.
 
 Os cálculos de um card são reavaliados quando:
 
-* o card é criado ou salvo;
-* uma relação que toca o card é criada, atualizada ou removida (ambas as pontas da relação são
-  recalculadas);
-* o card é reatribuído a outro pai, o que recalcula toda a sua subárvore;
+* o card é criado;
+* o card é salvo quando um dos seus cálculos lê os campos próprios do card (`data`), é uma [regra de preenchimento](#fill-only-when-empty) ou não lê nada do card (só `TODAY()`);
+* uma relação que toca o card é criada, atualizada ou removida quando um dos cálculos do card lê esse tipo de relação (`relations.<type>`, `relation_count.<type>`). Cada ponta da relação é verificada separadamente;
+* o card é reatribuído a outro pai quando um dos seus cálculos lê `parent`, `hierarchy_level`, `children` ou os campos próprios do card. A mesma verificação vale para cada card abaixo dele cujo nível mudou;
+* um valor é escrito à mão em um campo calculado (pela API, uma importação ou uma extensão): o cálculo é executado de imediato e devolve o seu resultado ao campo;
 * você executa o cálculo manualmente a partir da lista, o que o avalia para cada card do tipo
   alvo e salva os resultados;
 * todas as noites às **00:15 UTC**, em cada card que ainda tenha um alvo vazio de uma [regra de preenchimento](#fill-only-when-empty) ativa; veja [Quando os cálculos são executados](#nightly-pass) para saber o que essa passagem faz;
@@ -453,15 +454,16 @@ Os cálculos de um card são reavaliados quando:
 * a noite passa, para um cálculo com **Recalcular todas as noites** ativado (veja
   [Recalculando todas as noites](#recalculating-every-night)).
 
+Quando uma alteração executa os cálculos de um card, todos eles são executados, não só os que leem o que mudou. Quando não executa, o salvamento ou a alteração da relação é, no mais, o mesmo: a pontuação de qualidade dos dados e os totais de custo continuam sendo atualizados.
+
+!!! warning "Depois de ativar ou editar um cálculo, clique em «Recalcular»"
+    Ativar ou editar um cálculo não executa nada por si só. Um cálculo que lê apenas relações, o pai ou os filhos deixa de ser calculado no próximo salvamento de um card, então o campo fica vazio ou desatualizado até que você clique em **Recalcular** para o tipo.
+
 Uma execução manual avalia os cards de um tipo hierárquico a partir do nível mais profundo, as
 filhas antes do pai, de modo que uma fórmula que lê os valores calculados das filhas chega ao
 resultado em uma única execução. Uma execução noturna faz o mesmo.
 
-Eles **não** são reavaliados quando outro card do qual a fórmula lê é editado. Se você mudar
-um custo em um componente de TI, a aplicação que o agrega não vai se mover até que essa
-aplicação seja salva, uma relação dela mude, ou você execute o cálculo para o tipo. Para
-agregações sobre dados mantidos por outras pessoas, execute o cálculo periodicamente ou após
-uma importação em massa, ou ative **Recalcular todas as noites** para ele.
+Eles **não** são reavaliados quando outro card do qual a fórmula lê é editado. Se você mudar um custo em um componente de TI, a aplicação que o agrega não vai se mover até que uma alteração nessa aplicação execute os seus cálculos (veja a lista acima), ou você execute o cálculo para o tipo. Para agregações sobre dados mantidos por outras pessoas, execute o cálculo periodicamente ou após uma importação em massa, ou ative **Recalcular todas as noites** para ele.
 
 Uma fórmula que usa `TODAY()` é reavaliada quando o card é salvo ou o cálculo é executado. A passagem noturna é a única exceção e atinge apenas alguns cards. Para cada card que ainda tenha pelo menos um alvo de preenchimento vazio, a passagem noturna executa todos os cálculos desse card, incluindo os comuns, e recalcula os seus custos derivados e a pontuação de qualidade dos dados. O histórico do card só mostra uma entrada quando uma regra de preenchimento escreve de facto um valor. Assim, uma fórmula comum que usa `TODAY()` também é reavaliada durante a noite, mas apenas nesses cards. Nos restantes cards mantém-se como estava até que ocorra um desses eventos.
 {: #nightly-pass }
