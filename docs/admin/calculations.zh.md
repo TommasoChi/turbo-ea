@@ -279,7 +279,7 @@ PML 投资组合看板会为没有自己预算行或成本行的上级显示其�
 | 不带关系类型的 `relations` 或 `relation_count` | `len(relations)`、`relations.get("relAppToITC")` | `relations.relAppToITC`、`relation_count.relAppToITC` |
 | 对某个值调用方法 | `data.name.lower()` | `LOWER(data.name)` |
 | 列表推导式或生成器表达式 | `[e.name for e in relations.relAppToITC]` | `PLUCK(relations.relAppToITC, "name")` |
-| 函数调用中的 `key` 参数 | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
+| 不是引号文本的 `key` 参数 | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
 | 既不是单个表达式，也不是 `名称 = 表达式` 赋值的一行 | `import os`, `x += 1`, `if data.x: 1`, `a; b` | 每行一个表达式：`x = data.a`，然后 `x + 1` |
 
 只能调用[内置函数](#built-in-functions)，且只能通过名称调用。指明关系类型，可以让 Turbo EA 只加载公式实际读取的关系。

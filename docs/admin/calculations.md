@@ -347,7 +347,7 @@ allowed:
 | `relations` or `relation_count` without a relation type | `len(relations)`, `relations.get("relAppToITC")` | `relations.relAppToITC`, `relation_count.relAppToITC` |
 | A method call on a value | `data.name.lower()` | `LOWER(data.name)` |
 | A comprehension or generator expression | `[e.name for e in relations.relAppToITC]` | `PLUCK(relations.relAppToITC, "name")` |
-| A `key` argument in a function call | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
+| A `key` argument that is not text in quotes | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
 | A line that is not one expression or a `name = expression` assignment | `import os`, `x += 1`, `if data.x: 1`, `a; b` | One expression per line: `x = data.a` then `x + 1` |
 
 Only the [built-in functions](#built-in-functions) can be called, and only by their name.

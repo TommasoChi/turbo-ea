@@ -147,7 +147,8 @@ COMPREHENSION = (
     "Use PLUCK, FILTER, SUM and the other list functions."
 )
 KEY_ARGUMENT = (
-    "The key argument is not allowed in a formula: functions compare the values themselves."
+    'A key argument must be text in quotes, for example PLUCK(list, key="name"). '
+    "A function or a variable as key is not allowed."
 )
 STATEMENT = (
     "Each line must be one expression, or a name = expression assignment. "
@@ -161,7 +162,8 @@ def _forbidden_in_tree(tree: ast.Module) -> set[str]:
     found: set[str] = set()
     # The splitter already took a `name = expr` line apart; simpleeval would only warn about
     # and ignore any other assignment, and run just the first of several statements.
-    if len(tree.body) != 1 or not isinstance(tree.body[0], ast.Expr):
+    # An empty body (`x = # note`) is `validate_syntax`'s business.
+    if len(tree.body) > 1 or (len(tree.body) == 1 and not isinstance(tree.body[0], ast.Expr)):
         found.add(STATEMENT)
     if _read_tree(tree, set(), set()):
         found.add(RELATIONS_WITHOUT_TYPE)
@@ -170,7 +172,11 @@ def _forbidden_in_tree(tree: ast.Module) -> set[str]:
             found.add(METHOD_CALL)
         elif isinstance(node, _COMPREHENSIONS):
             found.add(COMPREHENSION)
-        elif isinstance(node, ast.keyword) and node.arg == "key":
+        elif (
+            isinstance(node, ast.keyword)
+            and node.arg == "key"
+            and not (isinstance(node.value, ast.Constant) and isinstance(node.value.value, str))
+        ):
             found.add(KEY_ARGUMENT)
     return found
 

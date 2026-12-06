@@ -243,14 +243,31 @@ def test_each_message_once_and_in_order():
 
 @pytest.mark.parametrize(
     "formula",
-    ['max([1], key="".ljust)', 'k = "".ljust\nmax([1], key=k)', "max([1], key=len)"],
+    [
+        'max([1], key="".ljust)',
+        'k = "".ljust\nmax([1], key=k)',
+        "max([1], key=len)",
+        "PLUCK(data.l, key=data.k)",
+        "max([1], key=1)",
+        'max([1], key=f"a")',
+    ],
 )
 def test_the_key_argument_is_forbidden(formula):
     assert forbidden_forms(formula) == (KEY_ARGUMENT,)
     assert formula_error(formula) == KEY_ARGUMENT
 
 
-@pytest.mark.parametrize("formula", ["max([1, 2])", 'data["key"]', "data.key"])
+@pytest.mark.parametrize(
+    "formula",
+    [
+        "max([1, 2])",
+        'data["key"]',
+        "data.key",
+        'PLUCK(relations.relA, key="name")',
+        'FILTER(data.l, key="a", value=1)',
+        'max([1], key="x")',
+    ],
+)
 def test_a_name_key_that_is_not_an_argument_is_allowed(formula):
     assert forbidden_forms(formula) == ()
 
@@ -287,6 +304,12 @@ def test_a_line_that_is_not_one_expression_is_a_forbidden_statement(formula):
 @pytest.mark.parametrize("formula", ["data.a + 1", "x = data.a\nx + 1", "x = data.a  # note"])
 def test_one_expression_or_a_name_assignment_is_not_a_statement(formula):
     assert forbidden_forms(formula) == ()
+
+
+def test_a_line_with_an_empty_body_is_the_syntax_check_business():
+    assert forbidden_forms("x = # note") == ()
+    assert formula_error("x = # note") == validate_syntax("x = # note")
+    assert formula_error("x = # note") is not None
 
 
 def test_a_method_call_is_reported_before_a_statement():

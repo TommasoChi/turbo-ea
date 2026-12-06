@@ -290,7 +290,7 @@ Eine Formel wird abgelehnt, wenn sie nicht gelesen werden kann oder wenn sie ein
 | `relations` oder `relation_count` ohne Beziehungstyp | `len(relations)`, `relations.get("relAppToITC")` | `relations.relAppToITC`, `relation_count.relAppToITC` |
 | Ein Methodenaufruf auf einen Wert | `data.name.lower()` | `LOWER(data.name)` |
 | Eine Comprehension oder ein Generatorausdruck | `[e.name for e in relations.relAppToITC]` | `PLUCK(relations.relAppToITC, "name")` |
-| Ein `key`-Argument in einem Funktionsaufruf | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
+| Ein `key`-Argument, das kein Text in Anführungszeichen ist | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
 | Eine Zeile, die weder ein einzelner Ausdruck noch eine Zuweisung `name = Ausdruck` ist | `import os`, `x += 1`, `if data.x: 1`, `a; b` | Ein Ausdruck pro Zeile: `x = data.a`, danach `x + 1` |
 
 Nur die [eingebauten Funktionen](#built-in-functions) dürfen aufgerufen werden, und nur über ihren Namen. Dass Sie den Beziehungstyp nennen, ermöglicht es Turbo EA, nur die Beziehungen zu laden, die eine Formel liest.

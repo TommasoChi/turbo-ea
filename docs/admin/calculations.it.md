@@ -288,7 +288,7 @@ Una formula viene rifiutata quando non può essere letta o quando usa una di cin
 | `relations` o `relation_count` senza un tipo di relazione | `len(relations)`, `relations.get("relAppToITC")` | `relations.relAppToITC`, `relation_count.relAppToITC` |
 | Una chiamata a un metodo su un valore | `data.name.lower()` | `LOWER(data.name)` |
 | Una comprehension o un'espressione generatrice | `[e.name for e in relations.relAppToITC]` | `PLUCK(relations.relAppToITC, "name")` |
-| Un argomento `key` in una chiamata a funzione | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
+| Un argomento `key` che non è un testo tra virgolette | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
 | Una riga che non è una singola espressione né un'assegnazione `nome = espressione` | `import os`, `x += 1`, `if data.x: 1`, `a; b` | Un'espressione per riga: `x = data.a`, poi `x + 1` |
 
 Si possono richiamare solo le [funzioni integrate](#built-in-functions), e solo per nome. Indicare il tipo di relazione permette a Turbo EA di caricare solo le relazioni che una formula legge.

@@ -284,7 +284,7 @@ IF(ppm.tasksOverdue > 0, "At risk", COALESCE(ppm.scheduleHealth, "No report"))
 | `relations` أو `relation_count` دون نوع علاقة | `len(relations)`، `relations.get("relAppToITC")` | `relations.relAppToITC`، `relation_count.relAppToITC` |
 | استدعاء دالة على قيمة | `data.name.lower()` | `LOWER(data.name)` |
 | تعبير الاستيعاب (comprehension) أو تعبير المولّد | `[e.name for e in relations.relAppToITC]` | `PLUCK(relations.relAppToITC, "name")` |
-| وسيط `key` في استدعاء دالة | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
+| وسيط `key` ليس نصًا بين علامتي تنصيص | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
 | سطر ليس تعبيرًا واحدًا ولا إسنادًا بصيغة `اسم = تعبير` | `import os`, `x += 1`, `if data.x: 1`, `a; b` | تعبير واحد في كل سطر: `x = data.a` ثم `x + 1` |
 
 لا يمكن استدعاء إلا [الدوال المدمجة](#built-in-functions)، وباسمها فقط. تسمية نوع العلاقة هي ما يتيح لـ Turbo EA تحميل العلاقات التي تقرؤها الصيغة فقط.

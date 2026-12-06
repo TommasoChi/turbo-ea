@@ -288,7 +288,7 @@ En formel afvises, når den ikke kan læses, eller når den bruger en af fem for
 | `relations` eller `relation_count` uden en relationstype | `len(relations)`, `relations.get("relAppToITC")` | `relations.relAppToITC`, `relation_count.relAppToITC` |
 | Et metodekald på en værdi | `data.name.lower()` | `LOWER(data.name)` |
 | En comprehension eller et generatorudtryk | `[e.name for e in relations.relAppToITC]` | `PLUCK(relations.relAppToITC, "name")` |
-| Et `key`-argument i et funktionskald | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
+| Et `key`-argument, der ikke er tekst i anførselstegn | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
 | En linje, der hverken er ét udtryk eller en tildeling `navn = udtryk` | `import os`, `x += 1`, `if data.x: 1`, `a; b` | Ét udtryk pr. linje: `x = data.a`, derefter `x + 1` |
 
 Kun [de indbyggede funktioner](#built-in-functions) kan kaldes, og kun med deres navn. At nævne relationstypen er det, der gør, at Turbo EA kun indlæser de relationer, en formel læser.

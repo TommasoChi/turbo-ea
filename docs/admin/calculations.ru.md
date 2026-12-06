@@ -284,7 +284,7 @@ IF(ppm.tasksOverdue > 0, "At risk", COALESCE(ppm.scheduleHealth, "No report"))
 | `relations` или `relation_count` без типа связи | `len(relations)`, `relations.get("relAppToITC")` | `relations.relAppToITC`, `relation_count.relAppToITC` |
 | Вызов метода у значения | `data.name.lower()` | `LOWER(data.name)` |
 | Генератор списка (comprehension) или генераторное выражение | `[e.name for e in relations.relAppToITC]` | `PLUCK(relations.relAppToITC, "name")` |
-| Аргумент `key` в вызове функции | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
+| Аргумент `key`, который не является текстом в кавычках | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
 | Строка, которая не является одним выражением и не присваиванием `имя = выражение` | `import os`, `x += 1`, `if data.x: 1`, `a; b` | По одному выражению в строке: `x = data.a`, затем `x + 1` |
 
 Вызывать можно только [встроенные функции](#built-in-functions) и только по имени. Указание типа связи позволяет Turbo EA загружать только те связи, которые читает формула.

@@ -1761,7 +1761,7 @@ def _switch_off_refused_formula(
     """A calculation that would run with a formula the engine refuses is stored switched off."""
     active = data.get("is_active", current is not None and current.is_active)
     formula = data.get("formula", current.formula if current else None)
-    if not active or formula is None or (error := formula_error(formula)) is None:
+    if not active or not isinstance(formula, str) or (error := formula_error(formula)) is None:
         return
     data["is_active"] = False
     sr.errors.append(f"Calculation '{data.get('name')}' was imported switched off: {error}")

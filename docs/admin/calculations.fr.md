@@ -328,7 +328,7 @@ Une formule est refusée lorsqu'elle ne peut pas être lue, ou lorsqu'elle utili
 | `relations` ou `relation_count` sans type de relation | `len(relations)`, `relations.get("relAppToITC")` | `relations.relAppToITC`, `relation_count.relAppToITC` |
 | Un appel de méthode sur une valeur | `data.name.lower()` | `LOWER(data.name)` |
 | Une compréhension ou une expression génératrice | `[e.name for e in relations.relAppToITC]` | `PLUCK(relations.relAppToITC, "name")` |
-| Un argument `key` dans un appel de fonction | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
+| Un argument `key` qui n'est pas un texte entre guillemets | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
 | Une ligne qui n'est ni une expression unique ni une affectation `nom = expression` | `import os`, `x += 1`, `if data.x: 1`, `a; b` | Une expression par ligne : `x = data.a`, puis `x + 1` |
 
 Seules les [fonctions intégrées](#built-in-functions) peuvent être appelées, et uniquement par leur nom. Nommer le type de relation permet à Turbo EA de ne charger que les relations lues par la formule.

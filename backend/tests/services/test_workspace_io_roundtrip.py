@@ -5798,6 +5798,17 @@ async def test_an_import_stores_an_active_calculation_with_a_refused_formula_swi
     assert "syntax error" not in errors[0]
 
 
+async def test_a_formula_cell_that_is_not_text_is_left_to_the_database_as_before(db):
+    """The refused-formula check must not raise its own AttributeError on a number."""
+    from sqlalchemy.exc import DBAPIError
+
+    user = await create_user(db, email="calc-number@test.com", role="admin")
+    await create_card_type(db, key="Widget", label="Widget")
+    rows = [_calc_row(name="number", formula=42)]
+    with pytest.raises(DBAPIError):
+        await apply_bundle(db, parse_bundle(_calc_bundle(rows)), user)
+
+
 async def test_an_import_switches_off_an_existing_calculation_when_the_row_has_no_is_active(db):
     from app.models.calculation import Calculation
 
