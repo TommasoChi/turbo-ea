@@ -108,8 +108,18 @@ def boot(monkeypatch):
         monkeypatch.setattr(target, patched[target])
     init = AsyncMock(return_value=["job-task"])
     monkeypatch.setattr("app.services.extensions.startup.initialize_extensions", init)
+    deactivate = AsyncMock(return_value=0)
+    monkeypatch.setattr(
+        "app.services.calculation_rules_startup.deactivate_forbidden_calculations", deactivate
+    )
     return SimpleNamespace(
-        session=session, stamp=stamp, upgrade=upgrade, patched=patched, init=init, mp=monkeypatch
+        session=session,
+        stamp=stamp,
+        upgrade=upgrade,
+        patched=patched,
+        init=init,
+        deactivate=deactivate,
+        mp=monkeypatch,
     )
 
 
@@ -158,6 +168,49 @@ class TestMigrateAndSeed:
             await main._migrate_and_seed(None)
         assert "Alembic migration failed" in caplog.text
         assert boot.init.await_count == 0
+
+    async def test_stored_formulas_are_checked_between_the_seed_and_the_extensions(self, boot):
+        _engine(boot.mp, has_alembic=True, version="head123")
+        seen: list[tuple[str, int]] = []
+
+        def note(name):
+            async def _run(*_args, **_kwargs):
+                seen.append((name, boot.session.commits))
+                return 0 if name == "deactivate" else ["job-task"]
+
+            return _run
+
+        boot.patched["app.services.seed.seed_metamodel"].side_effect = note("seed")
+        boot.deactivate.side_effect = note("deactivate")
+        boot.init.side_effect = note("extensions")
+
+        await main._migrate_and_seed(None)
+
+        assert boot.deactivate.await_args.args == (boot.session,)
+        # the pass runs on a session of its own and that session is committed before the
+        # extensions start
+        assert seen == [("seed", 0), ("deactivate", 0), ("extensions", 1)]
+
+    async def test_switched_off_calculations_are_warned_about(self, boot, caplog):
+        _engine(boot.mp, has_alembic=True, version="head123")
+        boot.deactivate.return_value = 2
+        with caplog.at_level(logging.WARNING):
+            await main._migrate_and_seed(None)
+        assert "Switched off 2 calculation(s) with a refused formula" in caplog.text
+
+    async def test_nothing_switched_off_is_not_warned_about(self, boot, caplog):
+        _engine(boot.mp, has_alembic=True, version="head123")
+        with caplog.at_level(logging.WARNING):
+            await main._migrate_and_seed(None)
+        assert "Switched off" not in caplog.text
+
+    async def test_a_failing_formula_check_is_logged_and_the_boot_goes_on(self, boot, caplog):
+        _engine(boot.mp, has_alembic=True, version="head123")
+        boot.deactivate.side_effect = RuntimeError("db gone")
+        with caplog.at_level(logging.ERROR):
+            assert await main._migrate_and_seed(None) == ["job-task"]
+        assert "Could not check stored calculation formulas" in caplog.text
+        assert boot.init.await_count == 1
 
     async def test_persisted_settings_reach_the_runtime(self, boot):
         _engine(boot.mp, has_alembic=True, version="head123")

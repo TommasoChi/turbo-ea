@@ -1050,6 +1050,19 @@ async def _migrate_and_seed(extension_load_report) -> list[asyncio.Task]:
         await seed_metamodel(db)
     logger.info("[startup] Metamodel seed complete")
 
+    try:
+        from app.services.calculation_rules_startup import deactivate_forbidden_calculations
+
+        async with async_session() as db:
+            switched_off = await deactivate_forbidden_calculations(db)
+            await db.commit()
+        if switched_off:
+            logger.warning(
+                "[startup] Switched off %d calculation(s) with a refused formula", switched_off
+            )
+    except Exception:
+        logger.exception("[startup] Could not check stored calculation formulas")
+
     # Optionally seed demo data (NexaTech Industries dataset)
     if settings.SEED_DEMO:
         from app.services.seed_demo import seed_demo_data

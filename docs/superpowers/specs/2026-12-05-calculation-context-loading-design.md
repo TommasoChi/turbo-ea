@@ -301,12 +301,15 @@ call, a comprehension) are treated the same at every point:
 | Workspace import and extension content pack | Stored switched off, reported among the section's errors |
 
 One function gives the message (`formula_error`): the syntax message when a line does not
-parse, else the first forbidden form. A `PATCH` that does not send the formula still works on a
-calculation whose stored formula is refused, so a calculation that was switched off can be
-renamed, retargeted or deleted. This replaces two earlier statements: that an inactive
+parse, else the first forbidden form. A `PATCH` that does not change the formula (not sent, or sent
+unchanged: the editor always sends it) is not checked, so a calculation that was switched off
+can be renamed, retargeted or deleted from the editor. This replaces two earlier statements: that an inactive
 calculation could be saved with a forbidden form, and that a stored active calculation with a
-syntax error was left as it was. `/validate` is as designed: it reports a forbidden form before
-evaluating, and a syntax error through its own evaluation.
+syntax error was left as it was. `/validate` keeps the same order: a syntax error is reported
+through its own evaluation, as today, and a forbidden form only when every line parses. An
+import reports and switches off only a calculation that would end up active; one imported
+inactive with a refused formula stays inactive, without an error line, and cannot be activated
+until it is corrected.
 
 ### Steps 7 and 8: relations and related cards
 
@@ -530,7 +533,7 @@ activating or editing) and the `CHANGELOG.md` entry.
   first like the other card and relation writes; bulk card writes, cost lines, PPM (except its
   card-reference fields, which write a relation and ask first), TurboLens, import, Recalculate
   and the nightly passes call the engine as today.
-- A calculation switched off for a forbidden formula leaves an admin-log entry; an imported one
+- A calculation switched off for a refused formula (syntax error or forbidden form) leaves an admin-log entry; an imported one
   is stored switched off; `/validate` answers `valid=false`.
 
 ## Review

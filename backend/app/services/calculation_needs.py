@@ -7,6 +7,7 @@ Over-reporting is safe (an extra read); under-reporting is not.
 
 import ast
 from collections.abc import Iterable
+from contextlib import suppress
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -131,6 +132,75 @@ def validate_syntax(formula: str) -> str | None:
             reason = "the expression is empty"
         return f"Formula has a syntax error on line {number}: {reason}"
     return None
+
+
+RELATIONS_WITHOUT_TYPE = (
+    "Name the relation type: write relations.<type> or relation_count.<type>, for example "
+    "relations.relAppToITC. 'relations' without a relation type is not allowed."
+)
+METHOD_CALL = (
+    "Only formula functions can be called, by name, for example LOWER(data.name). "
+    "Method calls such as data.name.lower() are not allowed."
+)
+COMPREHENSION = (
+    "Comprehensions and generator expressions are not allowed. "
+    "Use PLUCK, FILTER, SUM and the other list functions."
+)
+KEY_ARGUMENT = (
+    'A key argument must be text in quotes, for example PLUCK(list, key="name"). '
+    "A function or a variable as key is not allowed."
+)
+STATEMENT = (
+    "Each line must be one expression, or a name = expression assignment. "
+    "Statements such as import, if, for and += are not allowed."
+)
+_FORBIDDEN_ORDER = (RELATIONS_WITHOUT_TYPE, METHOD_CALL, COMPREHENSION, KEY_ARGUMENT, STATEMENT)
+_COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+
+
+def _forbidden_in_tree(tree: ast.Module) -> set[str]:
+    found: set[str] = set()
+    # The splitter already took a `name = expr` line apart; simpleeval would only warn about
+    # and ignore any other assignment, and run just the first of several statements.
+    # An empty body (`x = # note`) is `validate_syntax`'s business.
+    if len(tree.body) > 1 or (len(tree.body) == 1 and not isinstance(tree.body[0], ast.Expr)):
+        found.add(STATEMENT)
+    if _read_tree(tree, set(), set()):
+        found.add(RELATIONS_WITHOUT_TYPE)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and not isinstance(node.func, ast.Name):
+            found.add(METHOD_CALL)
+        elif isinstance(node, _COMPREHENSIONS):
+            found.add(COMPREHENSION)
+        elif (
+            isinstance(node, ast.keyword)
+            and node.arg == "key"
+            and not (isinstance(node.value, ast.Constant) and isinstance(node.value.value, str))
+        ):
+            found.add(KEY_ARGUMENT)
+    return found
+
+
+def _forbidden_forms(formula: str) -> tuple[str, ...]:
+    """The refusal messages for the forbidden forms a formula uses, each once, in fixed order.
+
+    A line that does not parse adds nothing (``validate_syntax`` reports it) and neither does
+    a walk that fails (the evaluator decides).
+    """
+    found: set[str] = set()
+    for _target, expression in split_formula_lines(formula):
+        with suppress(Exception):
+            found |= _forbidden_in_tree(ast.parse(expression.strip()))
+    return tuple(m for m in _FORBIDDEN_ORDER if m in found)
+
+
+# Wrapped, not decorated: the mutation gate skips a decorated function's body.
+forbidden_forms = lru_cache(maxsize=256)(_forbidden_forms)
+
+
+def formula_error(formula: str) -> str | None:
+    """The one message every refusal point uses: the syntax error first, then a forbidden form."""
+    return validate_syntax(formula) or next(iter(forbidden_forms(formula)), None)
 
 
 def combined_needs(formulas: Iterable[str]) -> FormulaNeeds:

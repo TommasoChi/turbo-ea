@@ -179,3 +179,40 @@ class TestApplyPackSurvey:
         assert result2.total_failed == 0
         again = (await db.execute(select(Survey).where(Survey.id == survey_id))).scalars().all()
         assert len(again) == 1
+
+
+class TestPackCalculationWithRefusedFormula:
+    async def test_preview_reports_and_stores_nothing_apply_stores_it_off(self, db):
+        from app.models.calculation import Calculation
+        from app.services.extensions.content_pack import preview_content
+
+        await create_role(db, key="admin", label="Admin", permissions={"*": True})
+        admin = await create_user(db, email="admin-calc@test.com", role="admin")
+        await create_card_type(db, key="Application", label="Application")
+        sheets = {
+            "Calculations": [
+                {
+                    "name": "Relation count",
+                    "target_type_key": "Application",
+                    "target_field_key": "relationCount",
+                    "formula": "len(relations)",
+                    "is_active": True,
+                    "execution_order": 0,
+                }
+            ]
+        }
+
+        def line(result):
+            return next(s for s in result.sections if s.sheet == "Calculations").errors
+
+        previewed = await preview_content(db, sheets, admin)
+        assert len(line(previewed)) == 1
+        assert line(previewed)[0].startswith(
+            "Calculation 'Relation count' was imported switched off: "
+        )
+        assert (await db.execute(select(Calculation))).scalars().all() == []
+
+        applied = await apply_content(db, sheets, admin)
+        assert line(applied) == line(previewed)
+        calc = (await db.execute(select(Calculation))).scalar_one()
+        assert calc.is_active is False

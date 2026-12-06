@@ -28,7 +28,7 @@ from app.services.calculation_engine import (
 )
 from app.services.calculation_fill import fill_cards_of_type
 from app.services.calculation_lint import lint_formula, schedule_warnings
-from app.services.calculation_needs import validate_syntax
+from app.services.calculation_needs import formula_error
 from app.services.card_costs import COST_ITEM_TYPES, DERIVED_KEY
 from app.services.card_read_scope import CardReadScope, require_card_readable
 from app.services.permission_service import PermissionService
@@ -293,8 +293,8 @@ def _reject_derived_target(type_key: str, field_key: str) -> None:
         raise HTTPException(400, "cost_total_is_derived")
 
 
-def _reject_syntax_error(formula: str) -> None:
-    problem = validate_syntax(formula)
+def _reject_formula_error(formula: str) -> None:
+    problem = formula_error(formula)
     if problem:
         raise HTTPException(400, problem)
 
@@ -309,7 +309,7 @@ async def create_calculation(
     _reject_derived_target(body.target_type_key, body.target_field_key)
     await reject_mapped_calculation_target(db, body.target_type_key, body.target_field_key)
 
-    _reject_syntax_error(body.formula)
+    _reject_formula_error(body.formula)
 
     # Reject a formula that reads a field the target type does not have. This
     # is the check that would have caught #886's first formula outright, and it
@@ -382,7 +382,7 @@ async def update_calculation(
     # can still be renamed or reordered; it is only asked to be correct when
     # someone edits the part that determines correctness.
     if formula_changed:
-        _reject_syntax_error(updates["formula"])
+        _reject_formula_error(updates["formula"])
     if formula_changed or type_changed:
         problem = await unknown_fields_message(
             db,
@@ -469,7 +469,7 @@ async def activate_calculation(
     calc = await _get_calculation(db, calc_id)
     _reject_derived_target(calc.target_type_key, calc.target_field_key)
 
-    _reject_syntax_error(calc.formula)
+    _reject_formula_error(calc.formula)
 
     # Check for cycles before activating
     cycle = await detect_cycles(db, calc)

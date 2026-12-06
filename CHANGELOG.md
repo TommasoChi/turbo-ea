@@ -5,7 +5,7 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [2.236.0] - 2026-12-06
+## [2.237.0] - 2026-12-06
 
 ### Added
 
@@ -16,6 +16,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Excel imports match rows against the entire inventory, including archived cards matched by ID, even when the grid is filtered.
 - The calculation editor disables Recalculate for inactive calculations and warns when a run calculates nothing.
 - The Extension Store offers Buy to holders of a directly issued license and asks for confirmation when a purchase would replace a license covering other extensions.
+
+## [2.236.0] - 2026-12-06
+
+### Changed
+
+- Calculations: a formula must name the relation type it reads (`relations.<type>`) and may only call the built-in functions by name. Method calls, comprehensions, a `key` argument and a line that is not one expression (`import`, `if`, `x += 1`) are refused. An active calculation that used them, or whose formula has a syntax error, is switched off at startup, with the reason shown on it and in the Security & admin log; an import stores such a calculation switched off.
 
 ## [2.235.0] - 2026-12-06
 

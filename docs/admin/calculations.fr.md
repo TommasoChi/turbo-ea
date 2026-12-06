@@ -304,7 +304,7 @@ d'avancement relance les ancêtres de l'initiative, en commençant par le parent
 `ppm.totalBudget` par `ppm.totalActual`, `ppm.capexBudget` ou toute autre mesure `ppm` pour agréger
 un autre montant — un champ par montant.
 
-### Fonctions intégrées
+### Fonctions intégrées { #built-in-functions }
 
 | Fonction | Description | Exemple |
 |----------|-------------|---------|
@@ -335,6 +335,28 @@ un autre montant — un champ par montant.
 
 Les fonctions Python sûres `len`, `str`, `int`, `float`, `bool`, `abs`, `round`, `min`,
 `max` et `sum` sont également disponibles, tout comme les opérateurs et comparaisons usuels.
+
+### Ce qu'une formule peut contenir { #what-a-formula-may-contain }
+
+Une formule est refusée lorsqu'elle ne peut pas être lue, ou lorsqu'elle utilise l'une de cinq formes interdites :
+
+| Interdit | Exemple | À écrire à la place |
+|---|---|---|
+| `relations` ou `relation_count` sans type de relation | `len(relations)`, `relations.get("relAppToITC")` | `relations.relAppToITC`, `relation_count.relAppToITC` |
+| Un appel de méthode sur une valeur | `data.name.lower()` | `LOWER(data.name)` |
+| Une compréhension ou une expression génératrice | `[e.name for e in relations.relAppToITC]` | `PLUCK(relations.relAppToITC, "name")` |
+| Un argument `key` qui n'est pas un texte entre guillemets | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
+| Une ligne qui n'est ni une expression unique ni une affectation `nom = expression` | `import os`, `x += 1`, `if data.x: 1`, `a; b` | Une expression par ligne : `x = data.a`, puis `x + 1` |
+
+Seules les [fonctions intégrées](#built-in-functions) peuvent être appelées, et uniquement par leur nom. Nommer le type de relation permet à Turbo EA de ne charger que les relations lues par la formule.
+
+Un type de relation dont la clé est aussi le nom d'une méthode de dictionnaire (`items`, `keys`, `values`, `copy`, `get`...) s'écrit avec des crochets : `relations["items"]`.
+
+Une formule comportant une erreur de syntaxe ou l'une de ces formes est traitée de la même façon partout :
+
+* **À l'enregistrement et à l'activation**, un calcul est refusé et le message indique ce qu'il faut modifier. Rien n'est enregistré. Vous pouvez toujours renommer un calcul ou en changer la cible sans toucher à sa formule.
+* **Un calcul déjà actif** dont la formule est de ce type est désactivé au prochain démarrage de Turbo EA. La raison s'affiche sur le calcul et est consignée dans le Journal de sécurité. Corrigez la formule, puis réactivez le calcul.
+* **Un import d'espace de travail ou un Content Pack d'extension** qui apporte un tel calcul comme actif l'installe désactivé et le liste parmi les erreurs de la section Calculs, dans l'aperçu comme après l'import.
 
 ### Exemples de formules { #example-formulas }
 
@@ -443,7 +465,7 @@ L'éditeur de formules propose deux vérifications distinctes, au comportement d
 
 Trois autres contrôles s'exécutent sans que vous ayez à les demander :
 
-* **Une formule comportant une erreur de syntaxe est refusée à l'enregistrement et à l'activation.** Une parenthèse manquante ou une expression inachevée est détectée avant que la formule n'atteigne une fiche. L'erreur indique quelle instruction de la formule est fausse, en comptant à partir de 1 et en ignorant les lignes vides et les commentaires. Seule la syntaxe est vérifiée : une formule correctement écrite est enregistrée même lorsque Valider ne peut pas l'afficher en aperçu.
+* **Une formule qui ne peut pas s'exécuter est refusée à l'enregistrement et à l'activation.** Une parenthèse manquante ou une expression inachevée est détectée avant que la formule n'atteigne une fiche, de même que les cinq formes décrites dans [Ce qu'une formule peut contenir](#what-a-formula-may-contain). Pour une erreur de syntaxe, le message indique quelle instruction de la formule est fausse, en comptant à partir de 1 et en ignorant les lignes vides et les commentaires. Une formule correctement écrite est enregistrée même lorsque Valider ne peut pas l'afficher en aperçu.
 * **Une clé de champ inexistante est refusée à l'enregistrement.** L'erreur indique la clé et suggère la plus proche qui existe, de sorte que `data.LicenseCost` est détecté avant d'atteindre une fiche plutôt que d'échouer sur chacune d'elles. Seuls la formule et le type de cible sont vérifiés, et uniquement lorsque vous les modifiez, afin qu'un ancien calcul puisse toujours être renommé ou réordonné.
 * **Une clé `PLUCK` ou `FILTER` qui ne peut pas correspondre produit un avertissement.** Lire le champ d'une fiche liée sans le préfixe `attributes.` ne déclenche aucune erreur : il renvoie silencieusement `0` à jamais, donc un avertissement est le seul moyen de le découvrir. Les avertissements ne bloquent jamais l'enregistrement ; ils apparaissent sous la formule et sous forme de pastille dans la liste des calculs.
 
