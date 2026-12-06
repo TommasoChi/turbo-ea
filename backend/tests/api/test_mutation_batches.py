@@ -886,3 +886,30 @@ async def test_rollback_route_checks_current_permission_before_dispatch(
     )
     assert response.status_code == 403
     dispatch.assert_not_awaited()
+
+
+@pytest.mark.parametrize("hidden", [False, True])
+async def test_recreate_relation_rollback_checks_both_endpoints(monkeypatch, hidden):
+    from app.api.v1 import mutation_batches as routes
+    from app.services import organization_chart
+
+    source, target = uuid.uuid4(), uuid.uuid4()
+    user, db = SimpleNamespace(id=uuid.uuid4()), object()
+    require = AsyncMock()
+    readable = AsyncMock(
+        side_effect=["Application", HTTPException(404)]
+        if hidden
+        else ["Application", "ITComponent"]
+    )
+    monkeypatch.setattr(routes.PermissionService, "require_permission", require)
+    monkeypatch.setattr(routes, "require_card_readable", readable)
+    monkeypatch.setattr(organization_chart, "require_organization_admin", lambda *args: None)
+    operation = {"op": "recreate_relation", "source_id": str(source), "target_id": str(target)}
+    if hidden:
+        with pytest.raises(HTTPException) as exc:
+            await routes._require_rollback_permissions(db, user, [operation])
+        assert exc.value.status_code == 404
+    else:
+        await routes._require_rollback_permissions(db, user, [operation])
+    require.assert_awaited_once_with(db, user, "relations.manage")
+    assert [call.args[2] for call in readable.await_args_list] == [source, target]
