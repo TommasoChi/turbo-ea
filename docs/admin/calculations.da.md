@@ -246,7 +246,7 @@ PML-porteføljen viser et overordnet initiativ uden egne budget- eller omkostnin
 
 Den samme formel gælder for alle niveauer: et projekt lægger sit eget budget til ingenting, et program lægger sit til sine projekters totaler, og så videre opad. Fordi hvert niveau læser det, de underordnede indeholder, har rækkefølgen betydning, og det sørger Turbo EA for: en manuel kørsel behandler hierarkiet fra det dybeste niveau, og en ændring af en budgetlinje, omkostningslinje, arbejdspakke, opgave, risiko eller statusrapport kører initiativets forfædre igen, startende med det nærmeste overordnede. Udskift `ppm.totalBudget` med `ppm.totalActual`, `ppm.capexBudget` eller en anden `ppm`-måling for at summere et andet tal — ét felt pr. tal.
 
-### Indbyggede funktioner
+### Indbyggede funktioner { #built-in-functions }
 
 | Funktion | Beskrivelse | Eksempel |
 |----------|-------------|---------|
@@ -278,6 +278,26 @@ Den samme formel gælder for alle niveauer: et projekt lægger sit eget budget t
 De sikre Python-indbyggede funktioner `len`, `str`, `int`, `float`, `bool`, `abs`, `round`,
 `min`, `max` og `sum` er også tilgængelige sammen med de sædvanlige operatorer og
 sammenligninger.
+
+### Hvad en formel må indeholde { #what-a-formula-may-contain }
+
+En formel afvises, når den ikke kan læses, eller når den bruger en af tre former, der ikke er tilladt:
+
+| Ikke tilladt | Eksempel | Skriv i stedet |
+|---|---|---|
+| `relations` eller `relation_count` uden en relationstype | `len(relations)`, `relations.get("relAppToITC")` | `relations.relAppToITC`, `relation_count.relAppToITC` |
+| Et metodekald på en værdi | `data.name.lower()` | `LOWER(data.name)` |
+| En comprehension eller et generatorudtryk | `[e.name for e in relations.relAppToITC]` | `PLUCK(relations.relAppToITC, "name")` |
+
+Kun [de indbyggede funktioner](#built-in-functions) kan kaldes, og kun med deres navn. At nævne relationstypen er det, der gør, at Turbo EA kun indlæser de relationer, en formel læser.
+
+En relationstype, hvis nøgle også er navnet på en dictionary-metode (`items`, `keys`, `values`, `copy`, `get` ...), læses med klammer: `relations["items"]`.
+
+En formel med en syntaksfejl, eller med en af disse former, behandles ens alle steder:
+
+* **Når du gemmer eller aktiverer**, afvises en beregning, og meddelelsen siger, hvad der skal ændres. Intet gemmes. Du kan stadig omdøbe en beregning eller ændre dens måltype uden at røre formlen.
+* **En beregning, der allerede var aktiv**, med en sådan formel slås fra, næste gang Turbo EA starter. Årsagen vises på beregningen og registreres i sikkerhedsloggen. Ret formlen, og aktivér derefter beregningen igen.
+* **En workspace-import eller en Content Pack fra en udvidelse**, der medbringer en sådan beregning som aktiv, installerer den slået fra og lister den blandt fejlene i afsnittet Beregninger, i forhandsvisningen og efter importen.
 
 ### Eksempelformler { #example-formulas }
 
@@ -386,7 +406,7 @@ Formeleditoren tilbyder to forskellige kontroller, og de opfører sig ikke ens:
 
 Tre andre kontroller kører uden at du beder om det:
 
-* **En formel med en syntaksfejl afvises, når du gemmer og når du aktiverer.** En manglende parentes eller et ufærdigt udtryk fanges, før det når et kort. Fejlen angiver, hvilken sætning i formlen der er forkert, tæller fra 1 og springer tomme linjer og kommentarer over. Kun syntaksen kontrolleres: en formel, der er skrevet korrekt, gemmes, også selv om Validér ikke kan vise en forhåndsvisning af den.
+* **En formel, der ikke kan køres, afvises, når du gemmer og når du aktiverer.** En manglende parentes eller et ufærdigt udtryk fanges, før formlen når et kort, og det samme gælder de tre former i [Hvad en formel må indeholde](#what-a-formula-may-contain). Ved en syntaksfejl angiver meddelelsen, hvilken sætning i formlen der er forkert; der tælles fra 1, og tomme linjer og kommentarer springes over. En formel, der er skrevet korrekt, gemmes, også selv om Validér ikke kan vise en forhåndsvisning af den.
 * **En feltnøgle, der ikke findes, afvises ved gemning.** Fejlen navngiver nøglen og foreslår den nærmeste rigtige, så `data.LicenseCost` fanges, før det når et kort, i stedet for at fejle på hvert enkelt. Kun formlen og måltypen kontrolleres, og kun når de ændres, så en ældre beregning stadig kan omdøbes eller omarrangeres.
 * **En `PLUCK`- eller `FILTER`-nøgle, der ikke kan matche, giver en advarsel.** Hvis et felt på et relateret kort læses uden præfikset `attributes.`, fremkommer der slet ingen fejl: det returnerer stille `0` for evigt, så en advarsel er den eneste måde at finde det ud af. Advarsler blokerer aldrig for gemning; de vises under formlen og som en chip i listen over beregninger.
 
