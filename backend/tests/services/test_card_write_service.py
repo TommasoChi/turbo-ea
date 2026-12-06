@@ -573,6 +573,18 @@ class TestWrittenAttributesCoverAddedAndDroppedKeys:
         assert engine_calls == [card.id]
         assert card.attributes["listed"] == 0
 
+    async def test_a_nested_dict_with_keys_of_mixed_types_does_not_break_the_comparison(
+        self, db, calc_env, engine_calls
+    ):
+        db.add(_calc("relation_count.app_to_itc", target="listed"))
+        card = await create_card(
+            db, card_type="Application", name="A", attributes={"x": 1, "listed": "t"}
+        )
+        await svc.update_card(
+            db, calc_env["actor"], card, {"attributes": {"x": 1, "listed": {"n": {1: "a", "b": 2}}}}
+        )
+        assert engine_calls == [card.id]
+
 
 class TestChangeIsBuiltBeforeTheServiceWritesLevels:
     async def test_the_lazy_level_heal_does_not_count_as_written(self, db, calc_env, engine_calls):
