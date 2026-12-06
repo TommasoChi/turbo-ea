@@ -787,16 +787,33 @@ describe("LicensingReport", () => {
       await userEvent.click(await screen.findByRole("option", { name: "Tier" }));
     };
 
-    it("grouped: group_by goes in the request and each card sits under its group's subtitle", async () => {
+    it("groups interleaved rows once, preserving card order under translated labels and Other last", async () => {
+      const translatedType = {
+        ...APP_TYPE,
+        fields_schema: FIELDS.map((section) => ({
+          ...section,
+          fields: section.fields.map((field) => field.key === "tier" ? {
+            ...field,
+            options: [
+              { key: "gold", label: "Gold", translations: { en: "Zulu" } },
+              { key: "silver", label: "Silver", translations: { en: "Alpha tier" } },
+            ],
+          } : field),
+        })),
+      };
+      vi.mocked(useMetamodel).mockReturnValue({ ...useMetamodel(), types: [translatedType, ITC_TYPE] } as never);
+      const groupedRows = [ROWS[2], ROWS[1], { ...ROWS[0], id: "D", name: "Delta", group: null }, ROWS[0]];
+      extra.handlers["/reports/licensing"] = (path) => Promise.resolve(report({
+        rows: path.includes("group_by=") ? groupedRows : ROWS,
+      }));
       renderReport();
       await loaded();
       await groupByTier();
-      await waitFor(() => expect(reportPaths().at(-1)).toBe("/reports/licensing?card_types=Application&group_by=field%3Atier"));
-      const [gold, silver] = [heading("Gold"), heading("Silver")];
-      const [alpha, beta, gamma] = ["Alpha", "Beta", "Gamma"].map((n) => rowHeader(n));
-      expect(follows(gold, alpha) && follows(alpha, silver) && follows(gamma, silver)).toBe(true);
-      expect(follows(gold, gamma)).toBe(true);
-      expect(follows(silver, beta)).toBe(true);
+      await screen.findByText("Alpha tier", { selector: ".MuiTypography-subtitle2" });
+      expect(reportPaths().at(-1)).toBe("/reports/licensing?card_types=Application&group_by=field%3Atier");
+      await waitFor(() => expect(rowNames()).toEqual(["Beta", "Gamma", "Alpha", "Delta"]));
+      const ordered = [heading("Alpha tier"), rowHeader("Beta"), heading("Zulu"), rowHeader("Gamma"), rowHeader("Alpha"), heading("Unspecified"), rowHeader("Delta")];
+      expect(ordered.slice(1).every((element, index) => follows(ordered[index], element))).toBe(true);
     });
 
     it("a right click on a group subtitle drills into the group", async () => {

@@ -301,9 +301,15 @@ export default function LicensingReport() {
 
   const groups = useMemo(() => {
     if (!effectiveGroupBy || drill.cardId !== undefined) return undefined;
-    const keys = [...new Set(drilledRows.map((r) => r.group ?? OTHER_GROUP))];
-    return keys
-      .map((key) => ({ key, label: groupLabel(key) }))
+    const rowsByGroup = new Map<string, LicensingTableRow[]>();
+    for (const row of drilledRows) {
+      const key = row.group ?? OTHER_GROUP;
+      const rows = rowsByGroup.get(key);
+      if (rows) rows.push(row);
+      else rowsByGroup.set(key, [row]);
+    }
+    return [...rowsByGroup]
+      .map(([key, rows]) => ({ key, label: groupLabel(key), rows }))
       .sort((a, b) =>
         a.key === OTHER_GROUP ? 1 : b.key === OTHER_GROUP ? -1 : a.label.localeCompare(b.label),
       );
@@ -818,7 +824,7 @@ export default function LicensingReport() {
                         >
                           {g.label}
                         </Typography>
-                        {drilledRows.filter((r) => r.group === g.key).map(renderRow)}
+                        {g.rows.map(renderRow)}
                       </Fragment>
                     ))
                   : drilledRows.map(renderRow)}
