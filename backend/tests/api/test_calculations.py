@@ -15,6 +15,7 @@ from app.services.calculation_needs import (
     KEY_ARGUMENT,
     METHOD_CALL,
     RELATIONS_WITHOUT_TYPE,
+    STATEMENT,
 )
 from tests.conftest import (
     auth_headers,
@@ -1504,6 +1505,8 @@ FORBIDDEN = [
     pytest.param("data.name.lower()", METHOD_CALL, id="method-call"),
     pytest.param("[e.name for e in relations.relA]", COMPREHENSION, id="comprehension"),
     pytest.param("max([1], key=len)", KEY_ARGUMENT, id="key-argument"),
+    pytest.param("import os", STATEMENT, id="statement"),
+    pytest.param("x += 1", STATEMENT, id="augmented-assignment"),
 ]
 BOTH = "data.name.lower()\ndata.x +"
 

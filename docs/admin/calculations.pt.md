@@ -281,7 +281,7 @@ As funções embutidas seguras do Python `len`, `str`, `int`, `float`, `bool`, `
 
 ### O que uma fórmula pode conter { #what-a-formula-may-contain }
 
-Uma fórmula é recusada quando não pode ser lida, ou quando usa uma de quatro formas não permitidas:
+Uma fórmula é recusada quando não pode ser lida, ou quando usa uma de cinco formas não permitidas:
 
 | Não permitido | Exemplo | Escreva em vez disso |
 |---|---|---|
@@ -289,6 +289,7 @@ Uma fórmula é recusada quando não pode ser lida, ou quando usa uma de quatro 
 | Uma chamada de método sobre um valor | `data.name.lower()` | `LOWER(data.name)` |
 | Uma compreensão ou uma expressão geradora | `[e.name for e in relations.relAppToITC]` | `PLUCK(relations.relAppToITC, "name")` |
 | Um argumento `key` numa chamada de função | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
+| Uma linha que não é uma única expressão nem uma atribuição `nome = expressão` | `import os`, `x += 1`, `if data.x: 1`, `a; b` | Uma expressão por linha: `x = data.a`, depois `x + 1` |
 
 Somente as [funções embutidas](#built-in-functions) podem ser chamadas, e apenas pelo nome. Informar o tipo de relação é o que permite ao Turbo EA carregar somente as relações que a fórmula lê.
 
@@ -408,7 +409,7 @@ diferente:
 
 Três outras verificações são executadas sem que você as solicite:
 
-* **Uma fórmula que não pode ser executada é recusada ao salvar e ao ativar.** Um colchete faltando ou uma expressão incompleta são detectados antes de chegar a um card, assim como as três formas listadas em [O que uma fórmula pode conter](#what-a-formula-may-contain). Para um erro de sintaxe, a mensagem indica qual instrução da fórmula está errada, contando a partir de 1 e ignorando linhas em branco e comentários. Uma fórmula escrita corretamente é salva mesmo quando Validar não consegue pré-visualizá-la.
+* **Uma fórmula que não pode ser executada é recusada ao salvar e ao ativar.** Um colchete faltando ou uma expressão incompleta são detectados antes de chegar a um card, assim como as cinco formas listadas em [O que uma fórmula pode conter](#what-a-formula-may-contain). Para um erro de sintaxe, a mensagem indica qual instrução da fórmula está errada, contando a partir de 1 e ignorando linhas em branco e comentários. Uma fórmula escrita corretamente é salva mesmo quando Validar não consegue pré-visualizá-la.
 * **Uma chave de campo que não existe é recusada ao salvar.** O erro indica a chave e sugere a existente mais próxima, de modo que `data.LicenseCost` é detectada antes de chegar a um card, em vez de falhar em todos. Só a fórmula e o tipo de destino são verificados, e apenas quando você os altera, para que um cálculo mais antigo ainda possa ser renomeado ou reordenado.
 * **Uma chave de `PLUCK` ou `FILTER` que não consegue corresponder gera um aviso.** Ler o campo de um card relacionado sem o prefixo `attributes.` não gera erro algum: retorna `0` silenciosamente para sempre, por isso o aviso é a única forma de descobrir. Avisos nunca impedem o salvamento; aparecem abaixo da fórmula e como um chip na lista de cálculos.
 

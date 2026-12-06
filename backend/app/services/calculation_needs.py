@@ -149,12 +149,20 @@ COMPREHENSION = (
 KEY_ARGUMENT = (
     "The key argument is not allowed in a formula: functions compare the values themselves."
 )
-_FORBIDDEN_ORDER = (RELATIONS_WITHOUT_TYPE, METHOD_CALL, COMPREHENSION, KEY_ARGUMENT)
+STATEMENT = (
+    "Each line must be one expression, or a name = expression assignment. "
+    "Statements such as import, if, for and += are not allowed."
+)
+_FORBIDDEN_ORDER = (RELATIONS_WITHOUT_TYPE, METHOD_CALL, COMPREHENSION, KEY_ARGUMENT, STATEMENT)
 _COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
 
 
-def _forbidden_in_tree(tree: ast.AST) -> set[str]:
+def _forbidden_in_tree(tree: ast.Module) -> set[str]:
     found: set[str] = set()
+    # The splitter already took a `name = expr` line apart; simpleeval would only warn about
+    # and ignore any other assignment, and run just the first of several statements.
+    if len(tree.body) != 1 or not isinstance(tree.body[0], ast.Expr):
+        found.add(STATEMENT)
     if _read_tree(tree, set(), set()):
         found.add(RELATIONS_WITHOUT_TYPE)
     for node in ast.walk(tree):

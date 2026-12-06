@@ -283,7 +283,7 @@ comparaciones habituales.
 
 ### Lo que puede contener una fórmula { #what-a-formula-may-contain }
 
-Una fórmula se rechaza cuando no puede leerse o cuando usa una de cuatro formas no permitidas:
+Una fórmula se rechaza cuando no puede leerse o cuando usa una de cinco formas no permitidas:
 
 | No permitido | Ejemplo | Escribir en su lugar |
 |---|---|---|
@@ -291,6 +291,7 @@ Una fórmula se rechaza cuando no puede leerse o cuando usa una de cuatro formas
 | Una llamada a método sobre un valor | `data.name.lower()` | `LOWER(data.name)` |
 | Una comprensión o una expresión generadora | `[e.name for e in relations.relAppToITC]` | `PLUCK(relations.relAppToITC, "name")` |
 | Un argumento `key` en una llamada a función | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
+| Una línea que no es una sola expresión ni una asignación `nombre = expresión` | `import os`, `x += 1`, `if data.x: 1`, `a; b` | Una expresión por línea: `x = data.a`, después `x + 1` |
 
 Solo se pueden llamar las [funciones integradas](#built-in-functions), y únicamente por su nombre. Indicar el tipo de relación es lo que permite a Turbo EA cargar solo las relaciones que lee una fórmula.
 
@@ -409,7 +410,7 @@ El editor de fórmulas ofrece dos comprobaciones distintas, y se comportan de fo
 
 Se ejecutan tres comprobaciones más sin que usted las pida:
 
-* **Una fórmula que no puede ejecutarse se rechaza al guardar y al activar.** Un paréntesis que falta o una expresión incompleta se detectan antes de que lleguen a una ficha, al igual que las tres formas de [Lo que puede contener una fórmula](#what-a-formula-may-contain). En caso de error de sintaxis, el mensaje indica qué instrucción de la fórmula es incorrecta, contando desde 1 y omitiendo las líneas en blanco y los comentarios. Una fórmula escrita correctamente se guarda aunque Validar no pueda previsualizarla.
+* **Una fórmula que no puede ejecutarse se rechaza al guardar y al activar.** Un paréntesis que falta o una expresión incompleta se detectan antes de que lleguen a una ficha, al igual que las cinco formas de [Lo que puede contener una fórmula](#what-a-formula-may-contain). En caso de error de sintaxis, el mensaje indica qué instrucción de la fórmula es incorrecta, contando desde 1 y omitiendo las líneas en blanco y los comentarios. Una fórmula escrita correctamente se guarda aunque Validar no pueda previsualizarla.
 * **Una clave de campo que no existe se rechaza al guardar.** El error indica la clave y sugiere la más parecida que sí existe, de modo que `data.LicenseCost` se detecta antes de llegar a una ficha, en lugar de fallar en todas. Solo se comprueban la fórmula y el tipo de destino, y únicamente cuando los cambia, para que un cálculo antiguo pueda seguir renombrándose o reordenándose.
 * **Una clave de `PLUCK` o `FILTER` que no puede coincidir produce una advertencia.** Leer un campo de una ficha relacionada sin el prefijo `attributes.` no genera ningún error: devuelve `0` en silencio para siempre, así que una advertencia es la única forma de descubrirlo. Las advertencias nunca bloquean el guardado; aparecen bajo la fórmula y como una etiqueta en la lista de cálculos.
 

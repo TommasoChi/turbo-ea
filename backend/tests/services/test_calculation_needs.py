@@ -7,6 +7,7 @@ from app.services.calculation_needs import (
     KEY_ARGUMENT,
     METHOD_CALL,
     RELATIONS_WITHOUT_TYPE,
+    STATEMENT,
     FormulaNeeds,
     combined_needs,
     forbidden_forms,
@@ -259,6 +260,37 @@ def test_method_call_is_reported_before_the_key_argument():
         METHOD_CALL,
         KEY_ARGUMENT,
     )
+
+
+@pytest.mark.parametrize(
+    "formula",
+    [
+        "import os",
+        "x += 1",
+        "if data.x: 1",
+        "for i in data.x: i",
+        "def f(): 1",
+        "pass",
+        "data.a; data.b",
+        "x = 1; x",
+        "x = y = 1",
+        "x: int = 1",
+        "a, b = 1, 2",
+        "data.x = 1",
+    ],
+)
+def test_a_line_that_is_not_one_expression_is_a_forbidden_statement(formula):
+    assert forbidden_forms(formula) == (STATEMENT,)
+    assert formula_error(formula) == STATEMENT
+
+
+@pytest.mark.parametrize("formula", ["data.a + 1", "x = data.a\nx + 1", "x = data.a  # note"])
+def test_one_expression_or_a_name_assignment_is_not_a_statement(formula):
+    assert forbidden_forms(formula) == ()
+
+
+def test_a_method_call_is_reported_before_a_statement():
+    assert forbidden_forms("data.a.b(); 1") == (METHOD_CALL, STATEMENT)
 
 
 def test_the_built_in_formula_is_allowed():

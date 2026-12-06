@@ -283,7 +283,7 @@ Die sicheren Python-Builtins `len`, `str`, `int`, `float`, `bool`, `abs`, `round
 
 ### Was eine Formel enthalten darf { #what-a-formula-may-contain }
 
-Eine Formel wird abgelehnt, wenn sie nicht gelesen werden kann oder wenn sie eine von vier nicht erlaubten Formen verwendet:
+Eine Formel wird abgelehnt, wenn sie nicht gelesen werden kann oder wenn sie eine von fünf nicht erlaubten Formen verwendet:
 
 | Nicht erlaubt | Beispiel | Stattdessen schreiben |
 |---|---|---|
@@ -291,6 +291,7 @@ Eine Formel wird abgelehnt, wenn sie nicht gelesen werden kann oder wenn sie ein
 | Ein Methodenaufruf auf einen Wert | `data.name.lower()` | `LOWER(data.name)` |
 | Eine Comprehension oder ein Generatorausdruck | `[e.name for e in relations.relAppToITC]` | `PLUCK(relations.relAppToITC, "name")` |
 | Ein `key`-Argument in einem Funktionsaufruf | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
+| Eine Zeile, die weder ein einzelner Ausdruck noch eine Zuweisung `name = Ausdruck` ist | `import os`, `x += 1`, `if data.x: 1`, `a; b` | Ein Ausdruck pro Zeile: `x = data.a`, danach `x + 1` |
 
 Nur die [eingebauten Funktionen](#built-in-functions) dürfen aufgerufen werden, und nur über ihren Namen. Dass Sie den Beziehungstyp nennen, ermöglicht es Turbo EA, nur die Beziehungen zu laden, die eine Formel liest.
 
@@ -411,7 +412,7 @@ Der Formeleditor bietet zwei verschiedene Prüfungen, die sich unterschiedlich v
 
 Drei weitere Prüfungen laufen ohne Ihr Zutun:
 
-* **Eine Formel, die nicht ausgeführt werden kann, wird beim Speichern und beim Aktivieren abgelehnt.** Eine fehlende Klammer oder ein unvollständiger Ausdruck wird abgefangen, bevor die Formel eine Karte erreicht, ebenso die drei Formen aus [Was eine Formel enthalten darf](#what-a-formula-may-contain). Bei einem Syntaxfehler nennt die Meldung die fehlerhafte Anweisung der Formel; gezählt wird ab 1, leere Zeilen und Kommentare werden übersprungen. Eine korrekt geschriebene Formel wird auch dann gespeichert, wenn Validieren sie nicht vorab anzeigen kann.
+* **Eine Formel, die nicht ausgeführt werden kann, wird beim Speichern und beim Aktivieren abgelehnt.** Eine fehlende Klammer oder ein unvollständiger Ausdruck wird abgefangen, bevor die Formel eine Karte erreicht, ebenso die fünf Formen aus [Was eine Formel enthalten darf](#what-a-formula-may-contain). Bei einem Syntaxfehler nennt die Meldung die fehlerhafte Anweisung der Formel; gezählt wird ab 1, leere Zeilen und Kommentare werden übersprungen. Eine korrekt geschriebene Formel wird auch dann gespeichert, wenn Validieren sie nicht vorab anzeigen kann.
 * **Ein Feldschlüssel, den es nicht gibt, wird beim Speichern abgelehnt.** Die Fehlermeldung nennt den Schlüssel und schlägt den nächstliegenden richtigen vor, sodass `data.LicenseCost` abgefangen wird, bevor die Formel eine Karte erreicht, statt auf jeder einzelnen zu scheitern. Geprüft werden nur Formel und Zieltyp, und nur wenn Sie diese ändern, damit eine ältere Berechnung weiterhin umbenannt oder umsortiert werden kann.
 * **Ein `PLUCK`- oder `FILTER`-Schlüssel, der nicht passen kann, erzeugt eine Warnung.** Wenn Sie ein Feld einer verknüpften Karte ohne das Präfix `attributes.` lesen, wird überhaupt kein Fehler ausgelöst; es liefert still und dauerhaft `0`, daher ist eine Warnung der einzige Weg, das herauszufinden. Warnungen blockieren das Speichern nie; sie erscheinen unter der Formel und als Chip in der Liste der Berechnungen.
 

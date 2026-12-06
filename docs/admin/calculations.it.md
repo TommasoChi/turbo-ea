@@ -281,7 +281,7 @@ Sono disponibili anche le funzioni Python sicure `len`, `str`, `int`, `float`, `
 
 ### Cosa può contenere una formula { #what-a-formula-may-contain }
 
-Una formula viene rifiutata quando non può essere letta o quando usa una di quattro forme non consentite:
+Una formula viene rifiutata quando non può essere letta o quando usa una di cinque forme non consentite:
 
 | Non consentito | Esempio | Da scrivere invece |
 |---|---|---|
@@ -289,6 +289,7 @@ Una formula viene rifiutata quando non può essere letta o quando usa una di qua
 | Una chiamata a un metodo su un valore | `data.name.lower()` | `LOWER(data.name)` |
 | Una comprehension o un'espressione generatrice | `[e.name for e in relations.relAppToITC]` | `PLUCK(relations.relAppToITC, "name")` |
 | Un argomento `key` in una chiamata a funzione | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
+| Una riga che non è una singola espressione né un'assegnazione `nome = espressione` | `import os`, `x += 1`, `if data.x: 1`, `a; b` | Un'espressione per riga: `x = data.a`, poi `x + 1` |
 
 Si possono richiamare solo le [funzioni integrate](#built-in-functions), e solo per nome. Indicare il tipo di relazione permette a Turbo EA di caricare solo le relazioni che una formula legge.
 
@@ -407,7 +408,7 @@ L'editor delle formule offre due controlli distinti, che si comportano in modo d
 
 Vengono eseguiti altri tre controlli senza che li richiediate:
 
-* **Una formula che non può essere eseguita viene rifiutata al salvataggio e all'attivazione.** Una parentesi mancante o un'espressione incompleta vengono intercettate prima che raggiungano una card, così come le tre forme elencate in [Cosa può contenere una formula](#what-a-formula-may-contain). Per un errore di sintassi il messaggio indica quale istruzione della formula è errata, contando da 1 e saltando le righe vuote e i commenti. Una formula scritta correttamente viene salvata anche quando Valida non può mostrarne l'anteprima.
+* **Una formula che non può essere eseguita viene rifiutata al salvataggio e all'attivazione.** Una parentesi mancante o un'espressione incompleta vengono intercettate prima che raggiungano una card, così come le cinque forme elencate in [Cosa può contenere una formula](#what-a-formula-may-contain). Per un errore di sintassi il messaggio indica quale istruzione della formula è errata, contando da 1 e saltando le righe vuote e i commenti. Una formula scritta correttamente viene salvata anche quando Valida non può mostrarne l'anteprima.
 * **Una chiave di campo inesistente viene rifiutata al salvataggio.** L'errore indica la chiave e suggerisce quella esistente più vicina, così `data.LicenseCost` viene intercettata prima di raggiungere una card anziché fallire su ognuna. Vengono verificati solo la formula e il tipo di destinazione, e solo quando li modificate, così un calcolo più vecchio può essere ancora rinominato o riordinato.
 * **Una chiave di `PLUCK` o `FILTER` che non può corrispondere genera un avviso.** Leggere il campo di una card correlata senza il prefisso `attributes.` non produce alcun errore: restituisce silenziosamente `0` per sempre, quindi l'avviso è l'unico modo per scoprirlo. Gli avvisi non bloccano mai il salvataggio; compaiono sotto la formula e come chip nell'elenco dei calcoli.
 

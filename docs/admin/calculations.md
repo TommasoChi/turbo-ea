@@ -339,7 +339,7 @@ and `sum` are available too, as are the usual operators and comparisons.
 
 ### What a Formula May Contain { #what-a-formula-may-contain }
 
-A formula is refused when it cannot be read, or when it uses one of four forms that are not
+A formula is refused when it cannot be read, or when it uses one of five forms that are not
 allowed:
 
 | Not allowed | Example | Write instead |
@@ -348,6 +348,7 @@ allowed:
 | A method call on a value | `data.name.lower()` | `LOWER(data.name)` |
 | A comprehension or generator expression | `[e.name for e in relations.relAppToITC]` | `PLUCK(relations.relAppToITC, "name")` |
 | A `key` argument in a function call | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
+| A line that is not one expression or a `name = expression` assignment | `import os`, `x += 1`, `if data.x: 1`, `a; b` | One expression per line: `x = data.a` then `x + 1` |
 
 Only the [built-in functions](#built-in-functions) can be called, and only by their name.
 Naming the relation type is what lets Turbo EA load only the relations a formula reads.
@@ -496,7 +497,7 @@ The formula editor offers two different checks, and they behave differently:
 Three more checks run without you asking:
 
 * **A formula that cannot run is refused when you save and when you activate.** A missing
-  bracket or an unfinished expression is caught before it reaches a card, and so are the three
+  bracket or an unfinished expression is caught before it reaches a card, and so are the five
   forms listed under [What a formula may contain](#what-a-formula-may-contain). For a syntax
   error the message says which statement of the formula is wrong, counting from 1 and skipping
   blank lines and comments. A formula that is written correctly is saved even when Validate

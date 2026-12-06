@@ -281,7 +281,7 @@ sammenligninger.
 
 ### Hvad en formel må indeholde { #what-a-formula-may-contain }
 
-En formel afvises, når den ikke kan læses, eller når den bruger en af fire former, der ikke er tilladt:
+En formel afvises, når den ikke kan læses, eller når den bruger en af fem former, der ikke er tilladt:
 
 | Ikke tilladt | Eksempel | Skriv i stedet |
 |---|---|---|
@@ -289,6 +289,7 @@ En formel afvises, når den ikke kan læses, eller når den bruger en af fire fo
 | Et metodekald på en værdi | `data.name.lower()` | `LOWER(data.name)` |
 | En comprehension eller et generatorudtryk | `[e.name for e in relations.relAppToITC]` | `PLUCK(relations.relAppToITC, "name")` |
 | Et `key`-argument i et funktionskald | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
+| En linje, der hverken er ét udtryk eller en tildeling `navn = udtryk` | `import os`, `x += 1`, `if data.x: 1`, `a; b` | Ét udtryk pr. linje: `x = data.a`, derefter `x + 1` |
 
 Kun [de indbyggede funktioner](#built-in-functions) kan kaldes, og kun med deres navn. At nævne relationstypen er det, der gør, at Turbo EA kun indlæser de relationer, en formel læser.
 
@@ -407,7 +408,7 @@ Formeleditoren tilbyder to forskellige kontroller, og de opfører sig ikke ens:
 
 Tre andre kontroller kører uden at du beder om det:
 
-* **En formel, der ikke kan køres, afvises, når du gemmer og når du aktiverer.** En manglende parentes eller et ufærdigt udtryk fanges, før formlen når et kort, og det samme gælder de tre former i [Hvad en formel må indeholde](#what-a-formula-may-contain). Ved en syntaksfejl angiver meddelelsen, hvilken sætning i formlen der er forkert; der tælles fra 1, og tomme linjer og kommentarer springes over. En formel, der er skrevet korrekt, gemmes, også selv om Validér ikke kan vise en forhåndsvisning af den.
+* **En formel, der ikke kan køres, afvises, når du gemmer og når du aktiverer.** En manglende parentes eller et ufærdigt udtryk fanges, før formlen når et kort, og det samme gælder de fem former i [Hvad en formel må indeholde](#what-a-formula-may-contain). Ved en syntaksfejl angiver meddelelsen, hvilken sætning i formlen der er forkert; der tælles fra 1, og tomme linjer og kommentarer springes over. En formel, der er skrevet korrekt, gemmes, også selv om Validér ikke kan vise en forhåndsvisning af den.
 * **En feltnøgle, der ikke findes, afvises ved gemning.** Fejlen navngiver nøglen og foreslår den nærmeste rigtige, så `data.LicenseCost` fanges, før det når et kort, i stedet for at fejle på hvert enkelt. Kun formlen og måltypen kontrolleres, og kun når de ændres, så en ældre beregning stadig kan omdøbes eller omarrangeres.
 * **En `PLUCK`- eller `FILTER`-nøgle, der ikke kan matche, giver en advarsel.** Hvis et felt på et relateret kort læses uden præfikset `attributes.`, fremkommer der slet ingen fejl: det returnerer stille `0` for evigt, så en advarsel er den eneste måde at finde det ud af. Advarsler blokerer aldrig for gemning; de vises under formlen og som en chip i listen over beregninger.
 
