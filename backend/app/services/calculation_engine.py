@@ -909,16 +909,12 @@ def describe_error(exc: Exception, formula: str, context: dict[str, Any] | None)
     return f"Evaluation error ({type(exc).__name__})"
 
 
-class ForbiddenFormula(InvalidExpression):
-    """A formula uses a form calculations refuse; PPM custom fields still allow it."""
-
-
-def _forbidden(formula: str) -> ForbiddenFormula | None:
+def _forbidden(formula: str) -> InvalidExpression | None:
     forms = forbidden_forms(formula)
     # validate_syntax is uncached: ask only once a form was found, so a syntax error
     # keeps its own message at evaluation.
     if forms and validate_syntax(formula) is None:
-        return ForbiddenFormula(forms[0])
+        return InvalidExpression(forms[0])
     return None
 
 
@@ -974,7 +970,7 @@ def apply_calculation(
     if fill and not is_empty_value(attrs.get(calc.target_field_key)):
         return True, None
     if refusal := _forbidden(calc.formula):
-        return _failed(calc, card, refusal, context)
+        return _failed(calc, card, refusal, None)
     try:
         result = _evaluate_formula(calc.formula, context, blanks_as_zero=bool(calc.blanks_as_zero))
     except Exception as e:

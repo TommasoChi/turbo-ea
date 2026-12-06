@@ -162,8 +162,7 @@ def _forbidden_in_tree(tree: ast.AST) -> set[str]:
     return found
 
 
-@lru_cache(maxsize=256)
-def forbidden_forms(formula: str) -> tuple[str, ...]:
+def _forbidden_forms(formula: str) -> tuple[str, ...]:
     """The refusal messages for the forbidden forms a formula uses, each once, in fixed order.
 
     A line that does not parse adds nothing (``validate_syntax`` reports it) and neither does
@@ -174,6 +173,10 @@ def forbidden_forms(formula: str) -> tuple[str, ...]:
         with suppress(Exception):
             found |= _forbidden_in_tree(ast.parse(expression.strip()))
     return tuple(m for m in _FORBIDDEN_ORDER if m in found)
+
+
+# Wrapped, not decorated: the mutation gate skips a decorated function's body.
+forbidden_forms = lru_cache(maxsize=256)(_forbidden_forms)
 
 
 def formula_error(formula: str) -> str | None:

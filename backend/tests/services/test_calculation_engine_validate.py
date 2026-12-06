@@ -186,3 +186,14 @@ class TestValidateFormulaForbiddenForms:
         await create_card_type(db, key="Application", fields_schema=FIELDS_SCHEMA)
         result = await validate_formula("len(relations)\n[x for x in data.l]", "Application", db)
         assert result["error"] == RELATIONS_WITHOUT_TYPE
+
+    async def test_a_forbidden_form_still_returns_the_warnings(self, db):
+        from app.services.calculation_lint import TODAY_WITHOUT_NIGHTLY
+        from app.services.calculation_needs import RELATIONS_WITHOUT_TYPE
+
+        await create_card_type(db, key="Application", fields_schema=FIELDS_SCHEMA)
+        result = await validate_formula(
+            "len(relations) + DAYS_BETWEEN(TODAY(), TODAY())", "Application", db
+        )
+        assert result["error"] == RELATIONS_WITHOUT_TYPE
+        assert result["warnings"] == [TODAY_WITHOUT_NIGHTLY]

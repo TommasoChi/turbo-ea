@@ -78,6 +78,7 @@ async def test_each_switch_off_leaves_one_log_entry_without_actor(db):
         "syntax": calcs["syntax"].last_error,
     }
     assert all(e.actor_user_id is None and e.category == "admin" for e in entries)
+    assert {e.target_type for e in entries} == {"calculation"}
     assert {e.target_id for e in entries} == {str(calcs[k].id) for k in ("forbidden", "syntax")}
 
 
