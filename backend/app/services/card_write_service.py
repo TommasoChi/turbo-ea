@@ -54,7 +54,12 @@ from app.models.relation_type import RelationType
 from app.services import card_approval, card_lifecycle, card_reference, notification_service
 from app.services.bo_inventory_deletions import record_inventory_relation_deletion
 from app.services.bo_relationship_constants import APPLICATION_RELATION, ER_RELATION, OWNERSHIP_KEY
-from app.services.calculation_engine import filled_fields, run_calculations_for_card
+from app.services.calculation_engine import (
+    Change,
+    change_concerns_calculations,
+    filled_fields,
+    run_calculations_for_card,
+)
 from app.services.card_costs import COST_ITEM_TYPES, DERIVED_KEY, recompute_derived
 from app.services.card_uniqueness import check_sibling_name_unique
 from app.services.cost_field_filter import keep_stored_cost_values
@@ -121,7 +126,11 @@ async def _get_ppm_exclusions(db: AsyncSession, card: Card) -> set[str]:
 
 
 async def recalculate_and_rescore(
-    db: AsyncSession, card: Card, *, daily_only: bool = False
+    db: AsyncSession,
+    card: Card,
+    *,
+    daily_only: bool = False,
+    change: Change | None = None,
 ) -> None:
     """Re-run a card's calculations, then re-score its data quality.
 
@@ -134,16 +143,20 @@ async def recalculate_and_rescore(
 
     ``daily_only`` is the nightly run's: only the calculations switched to
     recalculate every night are re-run; the score is refreshed all the same.
+    ``change`` says what happened to the card: the calculations run only when it
+    concerns them; without it they always run. The derived total and the score
+    are refreshed either way.
 
     Flushes nothing and commits nothing — the caller owns the transaction.
     """
     await recompute_derived(db, card)  # first: a formula may read costTotalAnnual
-    await run_calculations_for_card(
-        db,
-        card,
-        exclude_fields=await _get_ppm_exclusions(db, card),
-        daily_only=daily_only,
-    )
+    if change is None or await change_concerns_calculations(db, card, change):
+        await run_calculations_for_card(
+            db,
+            card,
+            exclude_fields=await _get_ppm_exclusions(db, card),
+            daily_only=daily_only,
+        )
     card.data_quality = await calc_data_quality(db, card)
 
 
@@ -784,6 +797,8 @@ async def _recalc_changed_descendants(
     for c in changed:
         if c.id == primary_card_id:
             continue
+        if not await change_concerns_calculations(db, c, Change(level_move=True)):
+            continue
         excl = await _get_ppm_exclusions(db, c)
         await run_calculations_for_card(db, c, exclude_fields=excl)
 
@@ -1162,6 +1177,17 @@ async def update_card(
         return False
 
     stage_only = set(changes) == {"lifecycle_stage"}
+    # Taken before the service writes the level fields and the derived total itself.
+    attrs_after = card.attributes or {}
+    change = Change(
+        field=True,
+        parent="parent_id" in changes,
+        written_attributes=frozenset(
+            k
+            for k in attrs_before.keys() | attrs_after.keys()
+            if attrs_before.get(k) != attrs_after.get(k)
+        ),
+    )
     card.updated_by = actor.user_id
     # Break approval status on edit (attribute/lifecycle changes break it).
     # Recorded in `changes` rather than left implicit: from there it reaches the
@@ -1190,8 +1216,12 @@ async def update_card(
     if not stage_only:
         ppm_excl = await _get_ppm_exclusions(db, card)
         await recompute_derived(db, card)
-        results = await run_calculations_for_card(
-            db, card, exclude_fields=ppm_excl, apply_fill_rules=True
+        results = (
+            await run_calculations_for_card(
+                db, card, exclude_fields=ppm_excl, apply_fill_rules=True
+            )
+            if await change_concerns_calculations(db, card, change)
+            else []
         )
         filled = filled_fields(results)
         if filled:
