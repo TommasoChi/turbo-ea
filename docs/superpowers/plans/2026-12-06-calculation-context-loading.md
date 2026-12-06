@@ -257,7 +257,7 @@ COMPREHENSION = (
 def forbidden_forms(formula: str) -> tuple[str, ...]   # lru_cache, pure; () when the formula is allowed
 ```
 
-Rules (spec, *Step 5* and *A closed list*), on the same parse as `formula_needs`: `RELATIONS_WITHOUT_TYPE` when `formula_needs(formula).all_relation_types`; `METHOD_CALL` for any `ast.Call` whose `func` is not an `ast.Name`; `COMPREHENSION` for any `ListComp`, `SetComp`, `DictComp` or `GeneratorExp`. Each message at most once, in that order. A call by a name that is not in `SAFE_FUNCTIONS` is left to the evaluator, which already refuses it.
+Rules (spec, *Step 5* and *A closed list*), on the same parse as `formula_needs`: `RELATIONS_WITHOUT_TYPE` when a line's own walk finds `relations` / `relation_count` used without a literal type (not from `formula_needs(formula).all_relation_types`, which is also true when reading a line failed after it parsed, task A4); `METHOD_CALL` for any `ast.Call` whose `func` is not an `ast.Name`; `COMPREHENSION` for any `ListComp`, `SetComp`, `DictComp` or `GeneratorExp`. Each message at most once, in that order. A call by a name that is not in `SAFE_FUNCTIONS` is left to the evaluator, which already refuses it.
 
 - [ ] **Step 1: Write the failing tests** (append to `test_calculation_needs.py`):
 

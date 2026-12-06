@@ -280,8 +280,10 @@ not is refused with a 400 that names the line. This is not today's `validate_for
 evaluates the formula on dummy data (no relations, fields at 1) and would refuse a formula that
 is right on a real card, such as `relations.relAppToITC[0].name`. A calculation already stored
 and active with a syntax error is left as it is: it fails at each run and says so, as today.
-The read of the needs never fails a card save: a line it cannot read contributes nothing,
-whatever the error.
+An empty formula (blank or comments only) and a line whose expression is empty are refused the
+same way: the evaluator can never run them. The read of the needs never fails a card save: a
+line that does not parse contributes nothing, and if reading a line fails after it parsed the
+formula counts as reading everything.
 
 ### Steps 7 and 8: relations and related cards
 

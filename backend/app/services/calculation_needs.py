@@ -42,6 +42,46 @@ def _is_relation_root(node: ast.AST) -> bool:
     return isinstance(node, ast.Name) and node.id in _RELATION_ROOTS
 
 
+def _read_tree(tree: ast.AST, types: set[str], names: set[str]) -> bool:
+    """Add what one parsed line reads; True when it reads relations without naming a type."""
+    nodes = list(ast.walk(tree))
+    typed: set[int] = set()
+    for node in nodes:
+        if (
+            isinstance(node, ast.Attribute)
+            and _is_relation_root(node.value)
+            and not hasattr(dict, node.attr)
+        ):
+            types.add(node.attr)
+            typed.add(id(node.value))
+        elif (
+            isinstance(node, ast.Subscript)
+            and _is_relation_root(node.value)
+            and isinstance(node.slice, ast.Constant)
+            and isinstance(node.slice.value, str)
+        ):
+            types.add(node.slice.value)
+            typed.add(id(node.value))
+    untyped = False
+    for node in nodes:
+        if isinstance(node, ast.Name):
+            if node.id in _RELATION_ROOTS:
+                untyped = untyped or id(node) not in typed
+            else:
+                names.add(node.id)
+    return untyped
+
+
+_READS_EVERYTHING = FormulaNeeds(
+    all_relation_types=True,
+    data=True,
+    children=True,
+    parent=True,
+    hierarchy_level=True,
+    ppm=True,
+)
+
+
 @lru_cache(maxsize=256)
 def formula_needs(formula: str) -> FormulaNeeds:
     types: set[str] = set()
@@ -50,32 +90,12 @@ def formula_needs(formula: str) -> FormulaNeeds:
     for _target, expression in split_formula_lines(formula):
         try:
             tree = ast.parse(expression.strip())
-            nodes = list(ast.walk(tree))
-        except Exception:  # noqa: S112 - an unreadable line reads nothing, never fails a save
+        except (SyntaxError, ValueError, RecursionError):
             continue
-        typed: set[int] = set()
-        for node in nodes:
-            if (
-                isinstance(node, ast.Attribute)
-                and _is_relation_root(node.value)
-                and not hasattr(dict, node.attr)
-            ):
-                types.add(node.attr)
-                typed.add(id(node.value))
-            elif (
-                isinstance(node, ast.Subscript)
-                and _is_relation_root(node.value)
-                and isinstance(node.slice, ast.Constant)
-                and isinstance(node.slice.value, str)
-            ):
-                types.add(node.slice.value)
-                typed.add(id(node.value))
-        for node in nodes:
-            if isinstance(node, ast.Name):
-                if node.id in _RELATION_ROOTS:
-                    all_types = all_types or id(node) not in typed
-                else:
-                    names.add(node.id)
+        try:
+            all_types = _read_tree(tree, types, names) or all_types
+        except Exception:
+            return _READS_EVERYTHING
     return FormulaNeeds(
         relation_types=frozenset(types),
         all_relation_types=all_types,
@@ -93,9 +113,12 @@ def validate_syntax(formula: str) -> str | None:
     Syntax only: unlike ``validate_formula`` it never evaluates, so a formula that is
     right on a real card (``relations.x[0].name``) is not refused for dummy data.
     """
-    for number, (_target, expression) in enumerate(split_formula_lines(formula), start=1):
+    lines = split_formula_lines(formula)
+    if not lines:
+        return "Formula is empty"
+    for number, (_target, expression) in enumerate(lines, start=1):
         try:
-            ast.parse(expression.strip())
+            body = ast.parse(expression.strip()).body
         except RecursionError:
             reason = "the expression is nested too deeply"
         except SyntaxError as exc:
@@ -103,7 +126,9 @@ def validate_syntax(formula: str) -> str | None:
         except ValueError as exc:
             reason = str(exc)
         else:
-            continue
+            if body:
+                continue
+            reason = "the expression is empty"
         return f"Formula has a syntax error on line {number}: {reason}"
     return None
 

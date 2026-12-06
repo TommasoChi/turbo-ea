@@ -138,9 +138,27 @@ def test_validate_syntax_reports_a_value_error(monkeypatch):
     )
 
 
-def test_formula_needs_survives_any_error_while_walking(monkeypatch):
-    def boom(_tree):
+def test_formula_needs_reads_everything_when_the_walk_fails(monkeypatch):
+    def boom(*_args):
         raise RuntimeError("walk failed")
 
-    monkeypatch.setattr("app.services.calculation_needs.ast.walk", boom)
-    assert formula_needs("data.walk_boom_unique") == FormulaNeeds()
+    monkeypatch.setattr("app.services.calculation_needs._read_tree", boom)
+    assert formula_needs("data.walk_boom_unique") == FormulaNeeds(
+        all_relation_types=True,
+        data=True,
+        children=True,
+        parent=True,
+        hierarchy_level=True,
+        ppm=True,
+    )
+
+
+@pytest.mark.parametrize("formula", ["", "   \n", "# only a note\n\n# another"])
+def test_validate_syntax_refuses_a_formula_with_no_line(formula):
+    assert validate_syntax(formula) == "Formula is empty"
+
+
+def test_validate_syntax_refuses_a_line_that_is_only_a_comment_after_an_assignment():
+    assert validate_syntax("y = 1\nx = # note") == (
+        "Formula has a syntax error on line 2: the expression is empty"
+    )

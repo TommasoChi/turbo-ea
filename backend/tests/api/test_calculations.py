@@ -1445,6 +1445,13 @@ class TestSyntaxErrorRefused:
         got = await client.get(f"{BASE}/{calc.id}", headers=headers)
         assert got.json()["is_active"] is False
 
+    async def test_a_comments_only_formula_is_refused(self, client, db, calc_env):
+        resp = await client.post(
+            BASE, json=_payload(formula="# nothing here"), headers=auth_headers(calc_env["admin"])
+        )
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == "Formula is empty"
+
     async def test_a_relation_formula_is_created_and_activated(self, client, db, calc_env):
         from tests.conftest import create_relation_type
 
