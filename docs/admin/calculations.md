@@ -337,6 +337,37 @@ field per figure.
 The safe Python builtins `len`, `str`, `int`, `float`, `bool`, `abs`, `round`, `min`, `max`
 and `sum` are available too, as are the usual operators and comparisons.
 
+### What a Formula May Contain { #what-a-formula-may-contain }
+
+A formula is refused when it cannot be read, or when it uses one of five forms that are not
+allowed:
+
+| Not allowed | Example | Write instead |
+|---|---|---|
+| `relations` or `relation_count` without a relation type | `len(relations)`, `relations.get("relAppToITC")` | `relations.relAppToITC`, `relation_count.relAppToITC` |
+| A method call on a value | `data.name.lower()` | `LOWER(data.name)` |
+| A comprehension or generator expression | `[e.name for e in relations.relAppToITC]` | `PLUCK(relations.relAppToITC, "name")` |
+| A `key` argument that is not text in quotes | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
+| A line that is not one expression or a `name = expression` assignment | `import os`, `x += 1`, `if data.x: 1`, `a; b` | One expression per line: `x = data.a` then `x + 1` |
+
+Only the [built-in functions](#built-in-functions) can be called, and only by their name.
+Naming the relation type is what lets Turbo EA load only the relations a formula reads.
+
+A relation type whose key is also the name of a dictionary method (`items`, `keys`, `values`,
+`copy`, `get`...) is read with brackets: `relations["items"]`.
+
+A formula with a syntax error or with one of these forms is treated the same everywhere:
+
+* **When you save or activate** a calculation, it is refused and the message says what to
+  change. Nothing is stored. You can still rename or retarget a calculation without touching
+  its formula.
+* **A calculation that was already active** with such a formula is switched off the next time
+  Turbo EA starts. The reason is shown on the calculation and recorded in the Security & admin
+  log. Correct the formula, then activate it again.
+* **A workspace import or an extension content pack** that carries such a calculation as active
+  installs it switched off and lists it among the errors of the Calculations section, in the
+  preview and after the import.
+
 ### Example Formulas { #example-formulas }
 
 **Sum of several cost fields on the same card:**
@@ -465,10 +496,11 @@ The formula editor offers two different checks, and they behave differently:
 
 Three more checks run without you asking:
 
-* **A formula with a syntax error is refused when you save and when you activate.** A missing
-  bracket or an unfinished expression is caught before it reaches a card. The error says which
-  statement of the formula is wrong, counting from 1 and skipping blank lines and comments.
-  Only the syntax is checked: a formula that is written correctly is saved even when Validate
+* **A formula that cannot run is refused when you save and when you activate.** A missing
+  bracket or an unfinished expression is caught before it reaches a card, and so are the five
+  forms listed under [What a formula may contain](#what-a-formula-may-contain). For a syntax
+  error the message says which statement of the formula is wrong, counting from 1 and skipping
+  blank lines and comments. A formula that is written correctly is saved even when Validate
   cannot preview it.
 * **A field key that does not exist is refused when you save.** The error names the key and
   suggests the nearest real one, so `data.LicenseCost` is caught before it reaches a card

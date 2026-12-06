@@ -40,7 +40,13 @@ from app.services.calculation_lint import (
     suggest_field,
     unknown_field_refs,
 )
-from app.services.calculation_needs import FormulaNeeds, combined_needs, formula_needs
+from app.services.calculation_needs import (
+    FormulaNeeds,
+    combined_needs,
+    forbidden_forms,
+    formula_needs,
+    validate_syntax,
+)
 from app.services.calculation_ppm import (
     INITIATIVE_TYPE,
     build_ppm_map,
@@ -903,6 +909,16 @@ def describe_error(exc: Exception, formula: str, context: dict[str, Any] | None)
     return f"Evaluation error ({type(exc).__name__})"
 
 
+def _forbidden(formula: str) -> InvalidExpression | None:
+    forms = forbidden_forms(formula)
+    # The evaluator runs line by line, so a forbidden line ahead of a syntax error would
+    # run before the error stops it: refuse either way. validate_syntax is uncached, so it
+    # is asked only once a form was found, to give the syntax message precedence.
+    if forms:
+        return InvalidExpression(validate_syntax(formula) or forms[0])
+    return None
+
+
 def _failed(
     calc: Calculation, card: Card, exc: Exception, context: dict[str, Any] | None
 ) -> tuple[bool, str]:
@@ -954,6 +970,8 @@ def apply_calculation(
     fill = bool(calc.only_when_empty)
     if fill and not is_empty_value(attrs.get(calc.target_field_key)):
         return True, None
+    if refusal := _forbidden(calc.formula):
+        return _failed(calc, card, refusal, None)
     try:
         result = _evaluate_formula(calc.formula, context, blanks_as_zero=bool(calc.blanks_as_zero))
     except Exception as e:
@@ -974,6 +992,8 @@ def preview_fill(
 ) -> FillOutcome:
     """What a fill calculation would do to this card, without writing anything."""
     try:
+        if refusal := _forbidden(calc.formula):
+            raise refusal
         value = _evaluate_formula(calc.formula, context, blanks_as_zero=bool(calc.blanks_as_zero))
     except Exception as e:
         error = describe_error(e, calc.formula, context)
@@ -1369,6 +1389,10 @@ async def validate_formula(
                 "error": f"Formula exceeds maximum length of {MAX_FORMULA_LENGTH} characters",
                 "warnings": warnings,
             }
+
+        if forbidden := forbidden_forms(formula):
+            error = validate_syntax(formula) or forbidden[0]
+            return {"valid": False, "error": error, "warnings": warnings}
 
         type_result = await db.execute(select(CardType).where(CardType.key == target_type_key))
         card_type = type_result.scalar_one_or_none()

@@ -249,7 +249,7 @@ Das PML-Portfolio zeigt einer übergeordneten Initiative ohne eigene Budget- ode
 
 Dieselbe Formel dient jeder Ebene: Ein Projekt addiert sein eigenes Budget zu nichts, ein Programm addiert seines zu den Summen seiner Projekte, und so weiter nach oben. Da jede Ebene liest, was ihre untergeordneten Initiativen enthalten, kommt es auf die Reihenfolge an, und Turbo EA kümmert sich darum: Ein manueller Lauf verarbeitet die Hierarchie von der tiefsten Ebene an, und eine Änderung an einer Budgetzeile, Kostenzeile, einem Arbeitspaket, einer Aufgabe, einem Risiko oder einem Statusbericht führt die Berechnungen der übergeordneten Initiativen erneut aus, die nächstgelegene zuerst. Ersetzen Sie `ppm.totalBudget` durch `ppm.totalActual`, `ppm.capexBudget` oder einen anderen `ppm`-Wert, um eine andere Kennzahl aufzusummieren — ein Feld je Kennzahl.
 
-### Eingebaute Funktionen
+### Eingebaute Funktionen { #built-in-functions }
 
 | Funktion | Beschreibung | Beispiel |
 |----------|-------------|---------|
@@ -280,6 +280,28 @@ Dieselbe Formel dient jeder Ebene: Ein Projekt addiert sein eigenes Budget zu ni
 
 Die sicheren Python-Builtins `len`, `str`, `int`, `float`, `bool`, `abs`, `round`, `min`,
 `max` und `sum` stehen ebenfalls zur Verfügung, ebenso die üblichen Operatoren und Vergleiche.
+
+### Was eine Formel enthalten darf { #what-a-formula-may-contain }
+
+Eine Formel wird abgelehnt, wenn sie nicht gelesen werden kann oder wenn sie eine von fünf nicht erlaubten Formen verwendet:
+
+| Nicht erlaubt | Beispiel | Stattdessen schreiben |
+|---|---|---|
+| `relations` oder `relation_count` ohne Beziehungstyp | `len(relations)`, `relations.get("relAppToITC")` | `relations.relAppToITC`, `relation_count.relAppToITC` |
+| Ein Methodenaufruf auf einen Wert | `data.name.lower()` | `LOWER(data.name)` |
+| Eine Comprehension oder ein Generatorausdruck | `[e.name for e in relations.relAppToITC]` | `PLUCK(relations.relAppToITC, "name")` |
+| Ein `key`-Argument, das kein Text in Anführungszeichen ist | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
+| Eine Zeile, die weder ein einzelner Ausdruck noch eine Zuweisung `name = Ausdruck` ist | `import os`, `x += 1`, `if data.x: 1`, `a; b` | Ein Ausdruck pro Zeile: `x = data.a`, danach `x + 1` |
+
+Nur die [eingebauten Funktionen](#built-in-functions) dürfen aufgerufen werden, und nur über ihren Namen. Dass Sie den Beziehungstyp nennen, ermöglicht es Turbo EA, nur die Beziehungen zu laden, die eine Formel liest.
+
+Ein Beziehungstyp, dessen Schlüssel zugleich der Name einer Dictionary-Methode ist (`items`, `keys`, `values`, `copy`, `get` ...), wird mit eckigen Klammern gelesen: `relations["items"]`.
+
+Eine Formel mit einem Syntaxfehler oder mit einer dieser Formen wird überall gleich behandelt:
+
+* **Beim Speichern oder Aktivieren** wird eine Berechnung abgelehnt, und die Meldung nennt, was zu ändern ist. Es wird nichts gespeichert. Eine Berechnung können Sie trotzdem umbenennen oder ihr Ziel ändern, ohne die Formel anzufassen.
+* **Eine bereits aktive Berechnung** mit einer solchen Formel wird beim nächsten Start von Turbo EA deaktiviert. Der Grund wird an der Berechnung angezeigt und im Sicherheitsprotokoll festgehalten. Korrigieren Sie die Formel und aktivieren Sie die Berechnung danach erneut.
+* **Ein Workspace-Import oder ein Content Pack einer Erweiterung**, der eine solche Berechnung als aktiv mitbringt, installiert sie deaktiviert und führt sie in der Vorschau und nach dem Import unter den Fehlern des Abschnitts Berechnungen auf.
 
 ### Formelbeispiele { #example-formulas }
 
@@ -390,7 +412,7 @@ Der Formeleditor bietet zwei verschiedene Prüfungen, die sich unterschiedlich v
 
 Drei weitere Prüfungen laufen ohne Ihr Zutun:
 
-* **Eine Formel mit einem Syntaxfehler wird beim Speichern und beim Aktivieren abgelehnt.** Eine fehlende Klammer oder ein unvollständiger Ausdruck wird abgefangen, bevor die Formel eine Karte erreicht. Die Fehlermeldung nennt die fehlerhafte Anweisung der Formel; gezählt wird ab 1, leere Zeilen und Kommentare werden übersprungen. Geprüft wird nur die Syntax: Eine korrekt geschriebene Formel wird auch dann gespeichert, wenn Validieren sie nicht vorab anzeigen kann.
+* **Eine Formel, die nicht ausgeführt werden kann, wird beim Speichern und beim Aktivieren abgelehnt.** Eine fehlende Klammer oder ein unvollständiger Ausdruck wird abgefangen, bevor die Formel eine Karte erreicht, ebenso die fünf Formen aus [Was eine Formel enthalten darf](#what-a-formula-may-contain). Bei einem Syntaxfehler nennt die Meldung die fehlerhafte Anweisung der Formel; gezählt wird ab 1, leere Zeilen und Kommentare werden übersprungen. Eine korrekt geschriebene Formel wird auch dann gespeichert, wenn Validieren sie nicht vorab anzeigen kann.
 * **Ein Feldschlüssel, den es nicht gibt, wird beim Speichern abgelehnt.** Die Fehlermeldung nennt den Schlüssel und schlägt den nächstliegenden richtigen vor, sodass `data.LicenseCost` abgefangen wird, bevor die Formel eine Karte erreicht, statt auf jeder einzelnen zu scheitern. Geprüft werden nur Formel und Zieltyp, und nur wenn Sie diese ändern, damit eine ältere Berechnung weiterhin umbenannt oder umsortiert werden kann.
 * **Ein `PLUCK`- oder `FILTER`-Schlüssel, der nicht passen kann, erzeugt eine Warnung.** Wenn Sie ein Feld einer verknüpften Karte ohne das Präfix `attributes.` lesen, wird überhaupt kein Fehler ausgelöst; es liefert still und dauerhaft `0`, daher ist eine Warnung der einzige Weg, das herauszufinden. Warnungen blockieren das Speichern nie; sie erscheinen unter der Formel und als Chip in der Liste der Berechnungen.
 

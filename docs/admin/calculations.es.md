@@ -248,7 +248,7 @@ La cartera de PML muestra en un padre sin líneas de presupuesto ni de coste pro
 
 La misma fórmula sirve para todos los niveles: un proyecto suma su propio presupuesto a nada, un programa suma el suyo a los totales de sus proyectos, y así sucesivamente hacia arriba. Como cada nivel lee lo que contienen sus hijas, el orden importa, y Turbo EA se encarga de ello: una ejecución manual procesa la jerarquía empezando por el nivel más profundo, y un cambio en una línea de presupuesto, una línea de costo, un paquete de trabajo, una tarea, un riesgo o un informe de estado vuelve a ejecutar los ancestros de la iniciativa, empezando por el padre directo. Sustituya `ppm.totalBudget` por `ppm.totalActual`, `ppm.capexBudget` o cualquier otra medida `ppm` para acumular otra cifra: un campo por cifra.
 
-### Funciones Incorporadas
+### Funciones Incorporadas { #built-in-functions }
 
 | Función | Descripción | Ejemplo |
 |---------|-------------|---------|
@@ -280,6 +280,28 @@ La misma fórmula sirve para todos los niveles: un proyecto suma su propio presu
 También están disponibles las funciones integradas seguras de Python `len`, `str`, `int`,
 `float`, `bool`, `abs`, `round`, `min`, `max` y `sum`, junto con los operadores y
 comparaciones habituales.
+
+### Lo que puede contener una fórmula { #what-a-formula-may-contain }
+
+Una fórmula se rechaza cuando no puede leerse o cuando usa una de cinco formas no permitidas:
+
+| No permitido | Ejemplo | Escribir en su lugar |
+|---|---|---|
+| `relations` o `relation_count` sin un tipo de relación | `len(relations)`, `relations.get("relAppToITC")` | `relations.relAppToITC`, `relation_count.relAppToITC` |
+| Una llamada a método sobre un valor | `data.name.lower()` | `LOWER(data.name)` |
+| Una comprensión o una expresión generadora | `[e.name for e in relations.relAppToITC]` | `PLUCK(relations.relAppToITC, "name")` |
+| Un argumento `key` que no es texto entre comillas | `max(relations.relAppToITC, key=len)` | `MAX(PLUCK(relations.relAppToITC, "attributes.costTotalAnnual"))` |
+| Una línea que no es una sola expresión ni una asignación `nombre = expresión` | `import os`, `x += 1`, `if data.x: 1`, `a; b` | Una expresión por línea: `x = data.a`, después `x + 1` |
+
+Solo se pueden llamar las [funciones integradas](#built-in-functions), y únicamente por su nombre. Indicar el tipo de relación es lo que permite a Turbo EA cargar solo las relaciones que lee una fórmula.
+
+Un tipo de relación cuya clave es también el nombre de un método de diccionario (`items`, `keys`, `values`, `copy`, `get`...) se lee con corchetes: `relations["items"]`.
+
+Una fórmula con un error de sintaxis o con una de estas formas se trata igual en todas partes:
+
+* **Al guardar y al activar**, un cálculo se rechaza y el mensaje indica qué cambiar. No se guarda nada. Sigue pudiendo renombrar un cálculo o cambiar su destino sin tocar la fórmula.
+* **Un cálculo que ya estaba activo** con una fórmula así se desactiva en el próximo inicio de Turbo EA. El motivo aparece en el cálculo y se registra en el Registro de seguridad. Corrija la fórmula y vuelva a activar el cálculo.
+* **Una importación de espacio de trabajo o un content pack de una extensión** que traiga un cálculo así como activo lo instala desactivado y lo incluye en los errores de la sección Cálculos, en la vista previa y tras la importación.
 
 ### Ejemplos de Fórmulas { #example-formulas }
 
@@ -388,7 +410,7 @@ El editor de fórmulas ofrece dos comprobaciones distintas, y se comportan de fo
 
 Se ejecutan tres comprobaciones más sin que usted las pida:
 
-* **Una fórmula con un error de sintaxis se rechaza al guardar y al activar.** Un paréntesis que falta o una expresión incompleta se detectan antes de que lleguen a una ficha. El error indica qué instrucción de la fórmula es incorrecta, contando desde 1 y omitiendo las líneas en blanco y los comentarios. Solo se comprueba la sintaxis: una fórmula escrita correctamente se guarda aunque Validar no pueda previsualizarla.
+* **Una fórmula que no puede ejecutarse se rechaza al guardar y al activar.** Un paréntesis que falta o una expresión incompleta se detectan antes de que lleguen a una ficha, al igual que las cinco formas de [Lo que puede contener una fórmula](#what-a-formula-may-contain). En caso de error de sintaxis, el mensaje indica qué instrucción de la fórmula es incorrecta, contando desde 1 y omitiendo las líneas en blanco y los comentarios. Una fórmula escrita correctamente se guarda aunque Validar no pueda previsualizarla.
 * **Una clave de campo que no existe se rechaza al guardar.** El error indica la clave y sugiere la más parecida que sí existe, de modo que `data.LicenseCost` se detecta antes de llegar a una ficha, en lugar de fallar en todas. Solo se comprueban la fórmula y el tipo de destino, y únicamente cuando los cambia, para que un cálculo antiguo pueda seguir renombrándose o reordenándose.
 * **Una clave de `PLUCK` o `FILTER` que no puede coincidir produce una advertencia.** Leer un campo de una ficha relacionada sin el prefijo `attributes.` no genera ningún error: devuelve `0` en silencio para siempre, así que una advertencia es la única forma de descubrirlo. Las advertencias nunca bloquean el guardado; aparecen bajo la fórmula y como una etiqueta en la lista de cálculos.
 

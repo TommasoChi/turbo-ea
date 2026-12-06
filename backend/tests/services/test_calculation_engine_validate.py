@@ -169,3 +169,41 @@ class TestValidateLifecycleFormulas:
         assert result["warnings"] == [
             w for w in result["warnings"] if "TODAY()" in w
         ]  # only the nightly hint, no key-path warning
+
+
+class TestValidateFormulaForbiddenForms:
+    async def test_a_method_call_is_invalid_with_the_message(self, db):
+        from app.services.calculation_needs import METHOD_CALL
+
+        await create_card_type(db, key="Application", fields_schema=FIELDS_SCHEMA)
+        result = await validate_formula("data.name.lower()", "Application", db)
+        assert result["valid"] is False
+        assert result["error"] == METHOD_CALL
+
+    async def test_the_first_of_two_forbidden_forms_is_the_error(self, db):
+        from app.services.calculation_needs import RELATIONS_WITHOUT_TYPE
+
+        await create_card_type(db, key="Application", fields_schema=FIELDS_SCHEMA)
+        result = await validate_formula("len(relations)\n[x for x in data.l]", "Application", db)
+        assert result["error"] == RELATIONS_WITHOUT_TYPE
+
+    async def test_a_forbidden_form_still_returns_the_warnings(self, db):
+        from app.services.calculation_lint import TODAY_WITHOUT_NIGHTLY
+        from app.services.calculation_needs import RELATIONS_WITHOUT_TYPE
+
+        await create_card_type(db, key="Application", fields_schema=FIELDS_SCHEMA)
+        result = await validate_formula(
+            "len(relations) + DAYS_BETWEEN(TODAY(), TODAY())", "Application", db
+        )
+        assert result["error"] == RELATIONS_WITHOUT_TYPE
+        assert result["warnings"] == [TODAY_WITHOUT_NIGHTLY]
+
+    async def test_a_forbidden_line_before_a_syntax_error_is_never_evaluated(self, db, monkeypatch):
+        def boom(*_args, **_kwargs):
+            raise AssertionError("a formula with a forbidden form was evaluated")
+
+        monkeypatch.setattr("app.services.calculation_engine._evaluate_formula", boom)
+        await create_card_type(db, key="Application", fields_schema=FIELDS_SCHEMA)
+        result = await validate_formula('x = "".ljust(5)\nx +', "Application", db)
+        assert result["valid"] is False
+        assert result["error"].startswith("Formula has a syntax error on line 2")

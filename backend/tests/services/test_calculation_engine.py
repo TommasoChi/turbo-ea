@@ -317,6 +317,13 @@ class TestDotDict:
 # ---------------------------------------------------------------------------
 
 
+class TestKeywordKeyOnPathFunctions:
+    def test_pluck_and_filter_take_the_path_as_a_keyword(self):
+        ctx = {"data": {"l": [{"a": 1, "n": "x"}, {"a": 2, "n": "y"}]}}
+        assert _evaluate_formula('PLUCK(data.l, key="n")', ctx) == ["x", "y"]
+        assert _evaluate_formula('PLUCK(FILTER(data.l, key="a", value=2), key="n")', ctx) == ["y"]
+
+
 class TestDecimalFormulaBoundaries:
     def test_decimal_literals_keep_underscores_and_precision(self):
         assert _evaluate_formula("1_000.50 + 0.01", {}, decimal_numbers=True) == Decimal("1000.51")

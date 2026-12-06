@@ -3,8 +3,15 @@ import ast
 import pytest
 
 from app.services.calculation_needs import (
+    COMPREHENSION,
+    KEY_ARGUMENT,
+    METHOD_CALL,
+    RELATIONS_WITHOUT_TYPE,
+    STATEMENT,
     FormulaNeeds,
     combined_needs,
+    forbidden_forms,
+    formula_error,
     formula_needs,
     validate_syntax,
 )
@@ -192,3 +199,152 @@ def test_validate_syntax_refuses_a_line_that_is_only_a_comment_after_an_assignme
     assert validate_syntax("y = 1\nx = # note") == (
         "Formula has a syntax error on line 2: the expression is empty"
     )
+
+
+@pytest.mark.parametrize(
+    "formula,message",
+    [
+        ("len(relations)", RELATIONS_WITHOUT_TYPE),
+        ('relations.get("relA")', RELATIONS_WITHOUT_TYPE),
+        ("data.name.lower()", METHOD_CALL),
+        ('str.upper("a")', METHOD_CALL),
+        ("[e.name for e in relations.relA]", COMPREHENSION),
+        ("SUM(e.attributes.c for e in relations.relA)", COMPREHENSION),
+        ("{k: 1 for k in data.tags}", COMPREHENSION),
+        ("{k for k in data.tags}", COMPREHENSION),
+    ],
+)
+def test_forbidden_forms(formula, message):
+    assert message in forbidden_forms(formula)
+
+
+@pytest.mark.parametrize(
+    "formula",
+    [
+        'IF(COUNT(relations.relA) > 0, "yes", "no")',
+        'relations["relA"][0].name',
+        "PLUCK(FILTER(relations.relA, 'type', 'x'), 'attributes.cost')",
+        "round(data.cost / 3, 2) if data.cost else None",
+        "x = data.a\nmax(x, 1)",
+        '"%5d" % data.n',
+    ],
+)
+def test_allowed_forms(formula):
+    assert forbidden_forms(formula) == ()
+
+
+def test_each_message_once_and_in_order():
+    assert forbidden_forms("len(relations) + len(relations)\n[x.a() for x in data.l]") == (
+        RELATIONS_WITHOUT_TYPE,
+        METHOD_CALL,
+        COMPREHENSION,
+    )
+
+
+@pytest.mark.parametrize(
+    "formula",
+    [
+        'max([1], key="".ljust)',
+        'k = "".ljust\nmax([1], key=k)',
+        "max([1], key=len)",
+        "PLUCK(data.l, key=data.k)",
+        "max([1], key=1)",
+        'max([1], key=f"a")',
+    ],
+)
+def test_the_key_argument_is_forbidden(formula):
+    assert forbidden_forms(formula) == (KEY_ARGUMENT,)
+    assert formula_error(formula) == KEY_ARGUMENT
+
+
+@pytest.mark.parametrize(
+    "formula",
+    [
+        "max([1, 2])",
+        'data["key"]',
+        "data.key",
+        'PLUCK(relations.relA, key="name")',
+        'FILTER(data.l, key="a", value=1)',
+        'max([1], key="x")',
+    ],
+)
+def test_a_name_key_that_is_not_an_argument_is_allowed(formula):
+    assert forbidden_forms(formula) == ()
+
+
+def test_method_call_is_reported_before_the_key_argument():
+    assert forbidden_forms("max([1], key=len)\ndata.a.b()") == (
+        METHOD_CALL,
+        KEY_ARGUMENT,
+    )
+
+
+@pytest.mark.parametrize(
+    "formula",
+    [
+        "import os",
+        "x += 1",
+        "if data.x: 1",
+        "for i in data.x: i",
+        "def f(): 1",
+        "pass",
+        "data.a; data.b",
+        "x = 1; x",
+        "x = y = 1",
+        "x: int = 1",
+        "a, b = 1, 2",
+        "data.x = 1",
+    ],
+)
+def test_a_line_that_is_not_one_expression_is_a_forbidden_statement(formula):
+    assert forbidden_forms(formula) == (STATEMENT,)
+    assert formula_error(formula) == STATEMENT
+
+
+@pytest.mark.parametrize("formula", ["data.a + 1", "x = data.a\nx + 1", "x = data.a  # note"])
+def test_one_expression_or_a_name_assignment_is_not_a_statement(formula):
+    assert forbidden_forms(formula) == ()
+
+
+def test_a_line_with_an_empty_body_is_the_syntax_check_business():
+    assert forbidden_forms("x = # note") == ()
+    assert formula_error("x = # note") == validate_syntax("x = # note")
+    assert formula_error("x = # note") is not None
+
+
+def test_a_method_call_is_reported_before_a_statement():
+    assert forbidden_forms("data.a.b(); 1") == (METHOD_CALL, STATEMENT)
+
+
+def test_the_built_in_formula_is_allowed():
+    from app.services.default_calculations import APPLICATION_OWNER_FORMULA
+
+    assert forbidden_forms(APPLICATION_OWNER_FORMULA) == ()
+
+
+def test_formula_error_is_the_syntax_message_first_then_the_forbidden_form():
+    assert formula_error("data.x * 2") is None
+    assert formula_error("data.name.lower()") == METHOD_CALL
+    assert formula_error("len(relations)\n[x for x in data.l]") == RELATIONS_WITHOUT_TYPE
+    assert formula_error("data.x +").startswith("Formula has a syntax error on line 1")
+    assert formula_error("data.name.lower()\ndata.x +").startswith(
+        "Formula has a syntax error on line 2"
+    )
+    assert formula_error("") == "Formula is empty"
+
+
+def test_forbidden_forms_adds_nothing_for_a_line_the_parser_cannot_read():
+    assert forbidden_forms("-" * 100000 + "1") == ()
+    assert forbidden_forms("data.x +") == ()
+
+
+def test_forbidden_forms_adds_nothing_when_the_walk_fails(monkeypatch):
+    def boom(*_args):
+        raise RuntimeError("walk failed")
+
+    monkeypatch.setattr("app.services.calculation_needs._forbidden_in_tree", boom)
+    forbidden_forms.cache_clear()
+    try:
+        assert forbidden_forms("len(relations)") == ()
+    finally:
+        forbidden_forms.cache_clear()

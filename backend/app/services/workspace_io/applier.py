@@ -80,6 +80,7 @@ from app.services.bo_relationship_constants import (
     MASTER,
     OWNERSHIP_KEY,
 )
+from app.services.calculation_needs import formula_error
 from app.services.card_resolver import CardResolver
 from app.services.card_write_service import lock_bo_relation_writes
 from app.services.email_backends.runtime import apply_email_settings_to_runtime
@@ -1754,6 +1755,18 @@ def _predates_edit_costs(bundle: WorkspaceBundle) -> bool:
     )
 
 
+def _switch_off_refused_formula(
+    data: dict[str, Any], current: Calculation | None, sr: SectionResult
+) -> None:
+    """A calculation that would run with a formula the engine refuses is stored switched off."""
+    active = data.get("is_active", current is not None and current.is_active)
+    formula = data.get("formula", current.formula if current else None)
+    if not active or not isinstance(formula, str) or (error := formula_error(formula)) is None:
+        return
+    data["is_active"] = False
+    sr.errors.append(f"Calculation '{data.get('name')}' was imported switched off: {error}")
+
+
 def _make_config_applier(sec: schema.ConfigSection, user: User | None = None):
     async def _apply(db, bundle: WorkspaceBundle, sr: SectionResult, dry_run: bool) -> None:
         existing_rows = (await db.execute(select(sec.model))).scalars().all()
@@ -1864,6 +1877,8 @@ def _make_config_applier(sec: schema.ConfigSection, user: User | None = None):
                     if user is None:
                         raise HTTPException(403, "Not enough permissions")
                     require_organization_admin(user, "Organization")
+            if sec.model is Calculation:
+                _switch_off_refused_formula(data, current, sr)
             if current is None:
                 obj = sec.model(**{k: v for k, v in data.items()})
                 db.add(obj)
