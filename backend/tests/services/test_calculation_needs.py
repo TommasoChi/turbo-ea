@@ -28,6 +28,7 @@ def test_explicit_relation_types(formula, types):
         "sum(relation_count.values())",
         "k = 'relA'\nrelations[k]",
         "x = relations\nx.relA",
+        "relations[0]",
     ],
 )
 def test_relations_without_a_literal_type_needs_every_type(formula):
@@ -56,6 +57,8 @@ def test_reads_nothing():
     assert not formula_needs("relations.relA").reads_nothing
     assert not formula_needs("len(relations)").reads_nothing
     assert not formula_needs("ppm.x").reads_nothing
+    for root in ("parent", "children", "hierarchy_level"):
+        assert not formula_needs(root).reads_nothing
 
 
 def test_a_variable_named_like_a_root_only_adds_a_need():
@@ -68,6 +71,10 @@ def test_unparsable_line_contributes_nothing():
 
 def test_unparsable_line_does_not_hide_a_parsable_one():
     assert formula_needs("relations.relA +\ndata.x").data
+
+
+def test_a_null_byte_line_adds_nothing_and_the_next_line_is_read():
+    assert formula_needs("data.x\x00\nparent") == FormulaNeeds(parent=True)
 
 
 def test_combined_needs_is_the_union():
