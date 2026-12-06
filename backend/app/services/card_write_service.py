@@ -1227,16 +1227,14 @@ async def update_card(
     # A stage-only edit does not change the dated lifecycle or financial data.
     if not stage_only:
         await recompute_derived(db, card)
-        results = (
-            await run_calculations_for_card(
+        results: list[dict] = []
+        if await change_concerns_calculations(db, card, change):
+            results = await run_calculations_for_card(
                 db,
                 card,
                 exclude_fields=await _get_ppm_exclusions(db, card),
                 apply_fill_rules=True,
             )
-            if await change_concerns_calculations(db, card, change)
-            else []
-        )
         filled = filled_fields(results)
         if filled:
             # Only the History event shows the fill: approval and the notification
