@@ -1759,8 +1759,8 @@ def _switch_off_refused_formula(
     data: dict[str, Any], current: Calculation | None, sr: SectionResult
 ) -> None:
     """A calculation that would run with a formula the engine refuses is stored switched off."""
-    active = data["is_active"] if "is_active" in data else current is not None and current.is_active
-    formula = data["formula"] if "formula" in data else current.formula if current else None
+    active = data.get("is_active", current is not None and current.is_active)
+    formula = data.get("formula", current.formula if current else None)
     if not active or formula is None or (error := formula_error(formula)) is None:
         return
     data["is_active"] = False
