@@ -463,8 +463,13 @@ The formula editor offers two different checks, and they behave differently:
   is the one to use for anything involving relations, children or the parent. Nothing is
   written to the card, the result is only shown to you.
 
-Two more checks run without you asking:
+Three more checks run without you asking:
 
+* **A formula with a syntax error is refused when you save and when you activate.** A missing
+  bracket or an unfinished expression is caught before it reaches a card. The error says which
+  statement of the formula is wrong, counting from 1 and skipping blank lines and comments.
+  Only the syntax is checked: a formula that is written correctly is saved even when Validate
+  cannot preview it.
 * **A field key that does not exist is refused when you save.** The error names the key and
   suggests the nearest real one, so `data.LicenseCost` is caught before it reaches a card
   rather than failing on every one of them. Only the formula and target type are checked, and

@@ -385,6 +385,12 @@ diferente:
   você. É a opção certa para tudo que envolva relações, filhos ou o card pai. Nada é gravado
   no card, o resultado é apenas exibido.
 
+Três outras verificações são executadas sem que você as solicite:
+
+* **Uma fórmula com erro de sintaxe é recusada ao salvar e ao ativar.** Um colchete faltando ou uma expressão incompleta são detectados antes de chegarem a um card. O erro indica qual instrução da fórmula está errada, contando a partir de 1 e ignorando linhas em branco e comentários. Só a sintaxe é verificada: uma fórmula escrita corretamente é salva mesmo quando Validar não consegue pré-visualizá-la.
+* **Uma chave de campo que não existe é recusada ao salvar.** O erro indica a chave e sugere a existente mais próxima, de modo que `data.LicenseCost` é detectada antes de chegar a um card, em vez de falhar em todos. Só a fórmula e o tipo de destino são verificados, e apenas quando você os altera, para que um cálculo mais antigo ainda possa ser renomeado ou reordenado.
+* **Uma chave de `PLUCK` ou `FILTER` que não consegue corresponder gera um aviso.** Ler o campo de um card relacionado sem o prefixo `attributes.` não gera erro algum: retorna `0` silenciosamente para sempre, por isso o aviso é a única forma de descobrir. Avisos nunca impedem o salvamento; aparecem abaixo da fórmula e como um chip na lista de cálculos.
+
 ## Ler os resultados de uma execução manual
 
 Executar um cálculo a partir da lista avalia-o para todas as fichas do tipo de destino e relata

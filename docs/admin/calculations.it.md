@@ -384,6 +384,12 @@ L'editor delle formule offre due controlli distinti, che si comportano in modo d
   scelta. È l'opzione da usare per tutto ciò che coinvolge relazioni, figli o la card padre.
   Nulla viene scritto sulla card, il risultato viene soltanto mostrato.
 
+Vengono eseguiti altri tre controlli senza che li richiediate:
+
+* **Una formula con un errore di sintassi viene rifiutata al salvataggio e all'attivazione.** Una parentesi mancante o un'espressione incompleta vengono intercettate prima che raggiungano una card. L'errore indica quale istruzione della formula è sbagliata, contando da 1 e saltando le righe vuote e i commenti. Viene verificata solo la sintassi: una formula scritta correttamente viene salvata anche quando Valida non può mostrarne l'anteprima.
+* **Una chiave di campo inesistente viene rifiutata al salvataggio.** L'errore indica la chiave e suggerisce quella esistente più vicina, così `data.LicenseCost` viene intercettata prima di raggiungere una card anziché fallire su ognuna. Vengono verificati solo la formula e il tipo di destinazione, e solo quando li modificate, così un calcolo più vecchio può essere ancora rinominato o riordinato.
+* **Una chiave di `PLUCK` o `FILTER` che non può corrispondere genera un avviso.** Leggere il campo di una card correlata senza il prefisso `attributes.` non produce alcun errore: restituisce silenziosamente `0` per sempre, quindi l'avviso è l'unico modo per scoprirlo. Gli avvisi non bloccano mai il salvataggio; compaiono sotto la formula e come chip nell'elenco dei calcoli.
+
 ## Leggere i risultati di un'esecuzione manuale
 
 Eseguire un calcolo dall'elenco lo valuta per ogni scheda del tipo di destinazione e riferisce
