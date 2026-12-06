@@ -7,6 +7,7 @@ Over-reporting is safe (an extra read); under-reporting is not.
 
 import ast
 from collections.abc import Iterable
+from contextlib import suppress
 from dataclasses import dataclass
 from functools import lru_cache
 
@@ -131,6 +132,53 @@ def validate_syntax(formula: str) -> str | None:
             reason = "the expression is empty"
         return f"Formula has a syntax error on line {number}: {reason}"
     return None
+
+
+RELATIONS_WITHOUT_TYPE = (
+    "Name the relation type: write relations.<type> or relation_count.<type>, for example "
+    "relations.relAppToITC. 'relations' without a relation type is not allowed."
+)
+METHOD_CALL = (
+    "Only formula functions can be called, by name, for example LOWER(data.name). "
+    "Method calls such as data.name.lower() are not allowed."
+)
+COMPREHENSION = (
+    "Comprehensions and generator expressions are not allowed. "
+    "Use PLUCK, FILTER, SUM and the other list functions."
+)
+_FORBIDDEN_ORDER = (RELATIONS_WITHOUT_TYPE, METHOD_CALL, COMPREHENSION)
+_COMPREHENSIONS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
+
+
+def _forbidden_in_tree(tree: ast.AST) -> set[str]:
+    found: set[str] = set()
+    if _read_tree(tree, set(), set()):
+        found.add(RELATIONS_WITHOUT_TYPE)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and not isinstance(node.func, ast.Name):
+            found.add(METHOD_CALL)
+        elif isinstance(node, _COMPREHENSIONS):
+            found.add(COMPREHENSION)
+    return found
+
+
+@lru_cache(maxsize=256)
+def forbidden_forms(formula: str) -> tuple[str, ...]:
+    """The refusal messages for the forbidden forms a formula uses, each once, in fixed order.
+
+    A line that does not parse adds nothing (``validate_syntax`` reports it) and neither does
+    a walk that fails (the evaluator decides).
+    """
+    found: set[str] = set()
+    for _target, expression in split_formula_lines(formula):
+        with suppress(Exception):
+            found |= _forbidden_in_tree(ast.parse(expression.strip()))
+    return tuple(m for m in _FORBIDDEN_ORDER if m in found)
+
+
+def formula_error(formula: str) -> str | None:
+    """The one message every refusal point uses: the syntax error first, then a forbidden form."""
+    return validate_syntax(formula) or next(iter(forbidden_forms(formula)), None)
 
 
 def combined_needs(formulas: Iterable[str]) -> FormulaNeeds:

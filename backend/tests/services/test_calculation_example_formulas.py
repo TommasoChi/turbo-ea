@@ -17,6 +17,7 @@ from pathlib import Path
 import pytest
 
 from app.services.calculation_engine import _DotDict, _evaluate_formula, base_context_roots
+from app.services.calculation_needs import forbidden_forms
 from app.services.seed import TYPES
 
 _ROOT = Path(__file__).resolve().parents[3]
@@ -41,6 +42,10 @@ def test_example_reads_only_built_in_application_fields():
     referenced = set(re.findall(r"data\.(\w+)", _time_example()))
     assert referenced == {"functionalSuitability", "technicalSuitability"}
     assert referenced <= fields.keys()
+
+
+def test_example_uses_no_forbidden_form():
+    assert forbidden_forms(_time_example()) == ()
 
 
 def test_example_scores_every_option_of_each_field_it_reads():
