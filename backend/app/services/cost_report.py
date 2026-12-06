@@ -12,7 +12,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Mapping, Sequence
 
-from sqlalchemy import ColumnElement, select
+from sqlalchemy import ColumnElement, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.card import Card
@@ -39,6 +39,14 @@ from app.services.lifecycle import is_live_in_fiscal_year
 from app.services.permission_service import PermissionService
 
 OTHER_ITEM = "__other__"  # cost items the components do not account for; the page translates it
+
+
+def has_recorded_cost(field_keys: Sequence[str]) -> ColumnElement[bool]:
+    """Match a card with cost history or a populated cost attribute, including zero."""
+    return or_(
+        select(CardCostHistory.card_id).where(CardCostHistory.card_id == Card.id).exists(),
+        *(Card.attributes[key].astext.is_not(None) for key in field_keys),
+    )
 
 
 def uses_items(type_key: str, cost_field: str) -> bool:
@@ -181,6 +189,9 @@ async def _item_cards(
                 select(Card).where(
                     Card.type == type_key,
                     Card.status == "ACTIVE",
+                    select(CardCost.card_id)
+                    .where(CardCost.card_id == Card.id, CardCost.items != {})
+                    .exists(),
                     *read_scope.where(Card, mode="module"),
                     *extra,
                 )
@@ -231,6 +242,7 @@ async def cards_with_cost(
             select(Card).where(
                 Card.type == type_key,
                 Card.status == "ACTIVE",
+                has_recorded_cost([cost_field]),
                 *read_scope.where(Card, mode="module"),
                 *extra,
             )

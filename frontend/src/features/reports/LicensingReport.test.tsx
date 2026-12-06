@@ -94,7 +94,6 @@ const ROWS = [
   ROW("A", "over", [metric("users", "over", [cell("admin", 10, 12, 120, "over")])], { alias: "ALP", group: "gold" }),
   ROW("B", "compliant", [metric("users", "compliant", [cell("admin", 10, 5, 50, "compliant"), cell("dev", 4, 1, 25, "compliant")])], { group: "silver" }),
   ROW("C", "no_actual_data", [metric("installations", "no_actual_data", [cell("prod", 5, null, null, "no_data")])], { group: "gold" }),
-  ROW("D", "no_actual_data", []),
 ];
 const YEARS = [2022, 2023, 2024, 2025, 2026, 2027];
 const report = (over = {}) => ({

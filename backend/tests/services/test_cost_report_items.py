@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import pytest
 from sqlalchemy import event
 
+from app.models.card import Card
 from app.models.card_cost import CardCost
 from app.services import card_costs, cost_item_types
 from app.services.cost_report import item_costs_by_card
@@ -177,3 +179,40 @@ async def test_item_cards_follow_the_module_read_scope(db):
     assert scope.base_view is False
     rows = await _item_cards(db, scope, "Application", CUR, CUR, 1)
     assert [c.id for c, _ in rows] == [live.id]
+
+
+@pytest.mark.parametrize("year", [CUR - 1, CUR, CUR + 1])
+async def test_item_query_loads_cards_with_cost_entries_in_any_year_only(db, year):
+    from app.services.card_read_scope import CardReadScope
+    from app.services.cost_report import _item_cards
+
+    await create_card_type(db, key="Application")
+    await cost_item_types.create_item(db, "lic", "Licences")
+    for name, fiscal_year, items in (
+        ("Past", CUR - 1, {"lic": {"amount": 0}}),
+        ("Present", CUR, {"lic": {"amount": 0}}),
+        ("Future", CUR + 1, {"lic": {"amount": 0}}),
+        ("Empty", CUR, {}),
+        ("None", None, {}),
+    ):
+        card = await create_card(db, card_type="Application", name=name)
+        if fiscal_year is not None:
+            db.add(CardCost(card_id=card.id, fiscal_year=fiscal_year, items=items))
+    multi = await create_card(db, card_type="Application", name="Multiple")
+    for fiscal_year in (CUR - 1, CUR, CUR + 1):
+        db.add(CardCost(card_id=multi.id, fiscal_year=fiscal_year, items={"lic": {"amount": 0}}))
+    await db.flush()
+    db.expunge_all()
+    loaded = []
+
+    def remember_card(session, instance):
+        if isinstance(instance, Card):
+            loaded.append(instance.name)
+
+    event.listen(db.sync_session, "loaded_as_persistent", remember_card)
+    try:
+        rows = await _item_cards(db, CardReadScope.everything(), "Application", year, CUR, 1)
+    finally:
+        event.remove(db.sync_session, "loaded_as_persistent", remember_card)
+    assert sorted(loaded) == ["Future", "Multiple", "Past", "Present"]
+    assert rows == []

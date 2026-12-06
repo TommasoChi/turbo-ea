@@ -265,11 +265,9 @@ export default function LicensingReport() {
   );
 
   // ── rows: the server narrows them (and their status) to the selection ──────────────────────
-  // With no metric selected the server also sends the cards with no pair in the year: not listed here.
   const viewRows = useMemo<LicensingTableRow[]>(
     () =>
       (data?.rows ?? [])
-        .filter((raw) => raw.by_metric.length > 0)
         .map((raw) => ({
           id: raw.id,
           name: raw.name,

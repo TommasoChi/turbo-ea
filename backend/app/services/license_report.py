@@ -3,7 +3,8 @@
 One rule for the rows of a year, the Platform aggregate and a single picked card (as
 ``cost_report`` is for costs): a candidate card is ACTIVE and readable (``CardReadScope``); it
 counts in the CURRENT year when it is live in it (``is_live_in_fiscal_year``), in any other year
-when it has a stored row. A row is one card across metrics; a metric / license-type selection
+when it has a stored row. Candidates must have license cells in any stored fiscal year before
+they are loaded. A row is one card across metrics; a metric / license-type selection
 keeps only the cards with a cell of it. Statuses come from ``license_status``, never from here.
 """
 
@@ -12,10 +13,12 @@ from __future__ import annotations
 import uuid
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import cast, func, select
+from sqlalchemy.dialects.postgresql import JSONPATH
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.card import Card
+from app.models.card_license import CardLicense
 from app.models.relation import Relation
 from app.models.user import User
 from app.services import yearly_rows
@@ -67,12 +70,19 @@ async def candidate_cards(
     fiscal_year: int,
     start_month: int,
 ) -> list[Card]:
-    """ACTIVE, readable Application / IT Component cards: of the types, linked to a Platform
-    (either direction, each card once, by a relation that counts in ``fiscal_year``) or the
-    one card."""
+    """ACTIVE, readable cards with at least one stored license cell in any fiscal year."""
+    has_licenses = (
+        select(CardLicense.id)
+        .where(
+            CardLicense.card_id == Card.id,
+            func.jsonb_path_exists(CardLicense.items, cast("$.*.*", JSONPATH)),
+        )
+        .exists()
+    )
     stmt = select(Card).where(
         Card.status == "ACTIVE",
         Card.type.in_(LICENSE_TYPES),
+        has_licenses,
         *read_scope.where(Card, mode="module"),
     )
     if card_id is not None:
@@ -186,8 +196,7 @@ async def build_report(
     data = await items_by_card(db, [c.id for c in cards], [fy], sm)
     scoped = [c for c in cards if counts_in_year(c, data[c.id][fy][1], fy, cur, sm)]
     selected = {c.id: _select(data[c.id][fy][0], sel_metric, pair) for c in scoped}
-    narrowed = sel_metric is not None or pair is not None
-    in_year = [c for c in scoped if selected[c.id] or not narrowed]
+    in_year = [c for c in scoped if selected[c.id]]
 
     groups = (
         await assign_groups(

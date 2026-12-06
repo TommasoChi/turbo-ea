@@ -23,8 +23,10 @@ export function useCostBreakdown(args: {
   /** The `card_filters` query value of the report's field and relation filters. */
   cardFilters?: string;
   refreshVersion?: number;
+  groupBy?: string;
+  getReport?: typeof api.get;
 }): { breakdown: Map<string, CardBreakdown> | null } {
-  const { enabled, typeParam, fiscalYear, cardFilters, refreshVersion } = args;
+  const { enabled, typeParam, fiscalYear, cardFilters, refreshVersion, groupBy, getReport = api.get } = args;
   const [breakdown, setBreakdown] = useState<Map<string, CardBreakdown> | null>(null);
 
   useAbortableEffect(
@@ -34,9 +36,10 @@ export function useCostBreakdown(args: {
       const p = new URLSearchParams({ type: typeParam, cost_field: "costTotalAnnual" });
       if (fiscalYear != null) p.set("fiscal_year", String(fiscalYear));
       if (cardFilters) p.set("card_filters", cardFilters);
+      if (groupBy) p.set("group_by", groupBy);
       let r: SankeyBreakdownResponse;
       try {
-        r = await api.get<SankeyBreakdownResponse>(`/reports/cost-sankey?${p}`, { signal });
+        r = await getReport<SankeyBreakdownResponse>(`/reports/cost-sankey?${p}`, { signal });
       } catch (err) {
         // An empty map ends the loading state; a superseded request stays silent.
         if (isCurrent() && !isAbortError(err)) setBreakdown(new Map());
@@ -50,7 +53,7 @@ export function useCostBreakdown(args: {
       }
       setBreakdown(map);
     },
-    [enabled, typeParam, fiscalYear, cardFilters, refreshVersion],
+    [enabled, typeParam, fiscalYear, cardFilters, refreshVersion, groupBy, getReport],
   );
 
   return { breakdown };

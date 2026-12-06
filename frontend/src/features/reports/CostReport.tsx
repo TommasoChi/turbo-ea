@@ -37,6 +37,7 @@ import { costCardFiltersParam, type CostCardFilters } from "./costCardFilters";
 import CostImportDialog from "./CostImportDialog";
 import { applyDrill, crumbsOf, type Drill } from "./costDrill";
 import { useCostBreakdown } from "./useCostBreakdown";
+import { useCostReportCache } from "./useCostReportCache";
 import {
   MAX_GROUP_HUES,
   OTHERS_KEY,
@@ -71,7 +72,6 @@ import {
 } from "@/hooks/useResolveLabel";
 import CardDetailSidePanel from "@/components/CardDetailSidePanel";
 import MaterialSymbol from "@/components/MaterialSymbol";
-import { api } from "@/api/client";
 import { useAbortableEffect } from "@/hooks/useLatestRequest";
 import { resolveFacetField } from "@/lib/fieldFacets";
 import {
@@ -434,9 +434,8 @@ export default function CostReport() {
   // The fiscal year containing today, from the server. NOT `fiscalYear.year`,
   // which is the requested year: anchoring the picker on it re-centred the list
   // every time a past year was picked.
-  const [currentFiscalYear, setCurrentFiscalYear] = useState(() =>
-    new Date().getFullYear(),
-  );
+  const [serverCurrentFiscalYear, setCurrentFiscalYear] = useState<number | null>(null);
+  const currentFiscalYear = serverCurrentFiscalYear ?? new Date().getFullYear();
   const fiscalYearOptions = useMemo(
     () => costFiscalYearOptions(currentFiscalYear),
     [currentFiscalYear],
@@ -655,6 +654,9 @@ export default function CostReport() {
     (it: { id: string; group?: string }) => costRowKey(it.id, it.group, byProvider),
     [byProvider],
   );
+  const getReport = useCostReportCache(JSON.stringify([
+    cardTypeKey, costField, effectiveGroupBy, fiscalYearParam, cardFiltersParam, refreshVersion, user,
+  ]));
 
   useAbortableEffect(
     async ({ signal, isCurrent }) => {
@@ -672,7 +674,7 @@ export default function CostReport() {
         if (effectiveGroupBy) p.set("group_by", effectiveGroupBy);
         if (fiscalYearParam != null) p.set("fiscal_year", String(fiscalYearParam));
         if (cardFiltersParam) p.set("card_filters", cardFiltersParam);
-        const r = await api.get<CostSankeyResponse>(
+        const r = await getReport<CostSankeyResponse>(
           `/reports/cost-sankey?${p}`,
           { signal },
         );
@@ -690,7 +692,7 @@ export default function CostReport() {
         if (effectiveGroupBy) p.set("group_by", effectiveGroupBy);
         if (fiscalYearParam != null) p.set("fiscal_year", String(fiscalYearParam));
         if (cardFiltersParam) p.set("card_filters", cardFiltersParam);
-        const r = await api.get<CostTreemapResponse>(
+        const r = await getReport<CostTreemapResponse>(
           `/reports/cost-treemap?${p}`,
           { signal },
         );
@@ -704,7 +706,7 @@ export default function CostReport() {
         adoptCurrentFiscalYear(r.current_fiscal_year);
       }
     },
-    [cardTypeKey, costField, effectiveGroupBy, view, canViewCostsGlobally, fiscalYearParam, cardFiltersParam, refreshVersion],
+    [cardTypeKey, costField, effectiveGroupBy, view, canViewCostsGlobally, fiscalYearParam, cardFiltersParam, refreshVersion, getReport],
   );
 
   // Delta badge baseline: the current fiscal year's per-card costs, fetched
@@ -727,13 +729,13 @@ export default function CostReport() {
       });
       if (byProvider) p.set("group_by", "provider");
       if (cardFiltersParam) p.set("card_filters", cardFiltersParam);
-      const r = await api.get<CostTreemapResponse>(`/reports/cost-treemap?${p}`, {
+      const r = await getReport<CostTreemapResponse>(`/reports/cost-treemap?${p}`, {
         signal,
       });
       if (!isCurrent()) return;
       setBaselineCosts(new Map(r.items.map((it) => [rowKeyOf(it), it.cost])));
     },
-    [cardTypeKey, costField, view, canViewCostsGlobally, fiscalYearParam, cardFiltersParam, refreshVersion, byProvider, rowKeyOf],
+    [cardTypeKey, costField, view, canViewCostsGlobally, fiscalYearParam, cardFiltersParam, refreshVersion, byProvider, rowKeyOf, getReport],
   );
 
   // The earliest year the picker itself offers — a selected year at or below
@@ -751,11 +753,13 @@ export default function CostReport() {
   // Table YoY%: the prior fiscal year's per-card costs, fetched only when a
   // past year is selected, the table is showing, and a prior year exists in
   // the picker's own range.
+  const reportLoaded = rawItems !== null || sankeyData !== null;
   useAbortableEffect(
     async ({ signal, isCurrent }) => {
       if (
         !canViewCostsGlobally ||
         view !== "table" ||
+        !reportLoaded ||
         fiscalYearParam == null ||
         fiscalYearParam <= minFiscalYearOption
       ) {
@@ -767,9 +771,11 @@ export default function CostReport() {
         cost_field: costField,
         fiscal_year: String(fiscalYearParam - 1),
       });
+      // The current-year comparison shares the chart baseline's request.
+      p.delete("fiscal_year", String(serverCurrentFiscalYear));
       if (byProvider) p.set("group_by", "provider");
       if (cardFiltersParam) p.set("card_filters", cardFiltersParam);
-      const r = await api.get<CostTreemapResponse>(`/reports/cost-treemap?${p}`, {
+      const r = await getReport<CostTreemapResponse>(`/reports/cost-treemap?${p}`, {
         signal,
       });
       if (!isCurrent()) return;
@@ -782,10 +788,13 @@ export default function CostReport() {
       canViewCostsGlobally,
       fiscalYearParam,
       minFiscalYearOption,
+      serverCurrentFiscalYear,
+      reportLoaded,
       cardFiltersParam,
       refreshVersion,
       byProvider,
       rowKeyOf,
+      getReport,
     ],
   );
 
@@ -955,6 +964,8 @@ export default function CostReport() {
     fiscalYear: fiscalYearParam,
     cardFilters: cardFiltersParam,
     refreshVersion,
+    groupBy: effectiveGroupBy,
+    getReport,
   });
   // A drilled card: one tile per cost item (catalogue order), the first 8 coloured, the rest merged.
   const cardItems = useMemo<{ tiles: CostTreemapItem[]; legend: CostLegendEntry[] } | null>(() => {
@@ -1021,6 +1032,7 @@ export default function CostReport() {
           selection={trendSelection}
           scopeIds={scope.closure}
           refreshVersion={refreshVersion}
+          getReport={getReport}
         />
       </Box>
     ) : null;

@@ -10,8 +10,10 @@ moves on.
 from __future__ import annotations
 
 import pytest
+from sqlalchemy import event
 
 from app.models.app_settings import AppSettings
+from app.models.card import Card
 from app.models.card_cost_history import CardCostHistory
 from app.services.cost_grouping import OTHER_GROUP
 from app.services.fiscal_year import current_fiscal_year
@@ -90,6 +92,40 @@ async def _treemap(client, env, **params):
 
 def _names(data) -> list[str]:
     return sorted(i["name"] for i in data["items"])
+
+
+async def test_attribute_cost_summary_loads_only_cards_with_cost_entries(client, db, env):
+    await create_card_type(db, key="Workload", fields_schema=COST_FIELDS)
+    for name, value in (("Present", 0), ("Text", "12.5"), ("Null", None)):
+        await create_card(
+            db, card_type="Workload", name=name, attributes={"costTotalAnnual": value}
+        )
+    await create_card(db, card_type="Workload", name="None")
+    for name, year in (("Past", THIS_YEAR - 1), ("Future", THIS_YEAR + 1)):
+        card = await create_card(db, card_type="Workload", name=name)
+        db.add(
+            CardCostHistory(card_id=card.id, fiscal_year=year, field_key="costTotalAnnual", value=0)
+        )
+    await db.flush()
+    headers = auth_headers(env["admin"])
+    db.expunge_all()
+    loaded = []
+
+    def remember_card(session, instance):
+        if isinstance(instance, Card):
+            loaded.append(instance.name)
+
+    event.listen(db.sync_session, "loaded_as_persistent", remember_card)
+    try:
+        response = await client.get(
+            "/api/v1/reports/cost", params={"type": "Workload"}, headers=headers
+        )
+    finally:
+        event.remove(db.sync_session, "loaded_as_persistent", remember_card)
+    assert response.status_code == 200, response.text
+    assert set(loaded) == {"Past", "Present", "Future", "Text"}
+    assert _names(response.json()) == ["Text"]
+    assert response.json()["total"] == 12.5
 
 
 class TestCostTreemapCurrentFiscalYear:

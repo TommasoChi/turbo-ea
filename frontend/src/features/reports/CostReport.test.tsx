@@ -1267,6 +1267,118 @@ describe("CostReport per-card breakdown request", () => {
   });
 });
 
+describe("CostReport reuses data between views", () => {
+  const reportCalls = (endpoint: string) => vi.mocked(api.get).mock.calls.filter(([path]) => String(path).startsWith(`/reports/${endpoint}?`));
+  const switchView = async (value: string) => {
+    await userEvent.click(document.querySelector(`button[value="${value}"]`)!);
+  };
+
+  it.each(["", "field:tier"])("reuses the chart and table detail for a round trip through every view (%s)", async (groupBy) => {
+    mockTierMetamodel();
+    const original = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation((path, options) => {
+      if (String(path).startsWith("/reports/cost-sankey?")) return Promise.resolve({
+        nodes: [{ id: "erp", name: "ERP", type: "Application", cost: 500, costs: { licenses: 321, support: 179 } }],
+        links: [], total: 500, fiscal_year: 2026, current_fiscal_year: 2026, fiscal_year_start: 1,
+      }) as never;
+      return original(path, options);
+    });
+    consumedConfig = { view: "chart", groupBy };
+    renderCost();
+    await waitFor(() => expect(within(chart()).getAllByText("ERP").length).toBeGreaterThan(0));
+    const treemapCount = reportCalls("cost-treemap").length;
+    await switchView("table");
+    await screen.findByRole("columnheader", { name: "TCO" });
+    await waitFor(() => expect(within(chart()).getAllByText("$321").length).toBeGreaterThan(0));
+    const detailCount = reportCalls("cost-sankey").length;
+    expect(reportCalls("cost-treemap")).toHaveLength(treemapCount);
+    await switchView("sankey");
+    await screen.findByTestId("cost-sankey-panel");
+    await switchView("chart");
+    await waitFor(() => expect(within(chart()).getAllByText("ERP").length).toBeGreaterThan(0));
+    await switchView("table");
+    await screen.findByRole("columnheader", { name: "TCO" });
+    expect(reportCalls("cost-treemap")).toHaveLength(treemapCount);
+    expect(reportCalls("cost-sankey")).toHaveLength(detailCount);
+    for (const endpoint of ["cost-treemap", "cost-sankey"]) {
+      const matching = reportCalls(endpoint).filter(([path]) => (new URL(String(path), "http://test").searchParams.get("group_by") ?? "") === groupBy);
+      expect(matching).toHaveLength(1);
+    }
+  });
+
+  it("shares a table detail request that is still running when switching to Sankey", async () => {
+    consumedConfig = { view: "chart" };
+    const original = vi.mocked(api.get).getMockImplementation()!;
+    let resolveDetail!: (value: unknown) => void;
+    vi.mocked(api.get).mockImplementation((path, options) => {
+      if (String(path).startsWith("/reports/cost-sankey?")) {
+        return new Promise((resolve) => { resolveDetail = resolve; }) as never;
+      }
+      return original(path, options);
+    });
+    renderCost();
+    await waitFor(() => expect(within(chart()).getAllByText("ERP").length).toBeGreaterThan(0));
+    await switchView("table");
+    await waitFor(() => expect(reportCalls("cost-sankey")).toHaveLength(1));
+    await switchView("sankey");
+    await act(async () => {
+      resolveDetail({
+        nodes: [{ id: "erp", name: "ERP", type: "Application", cost: 500, costs: { licenseCost: 500 } }],
+        links: [], total: 500, fiscal_year: 2026, current_fiscal_year: 2026, fiscal_year_start: 1,
+      });
+    });
+    await screen.findByTestId("cost-sankey-panel");
+    expect(reportCalls("cost-sankey")).toHaveLength(1);
+  });
+
+  it("loads a new year once and then shares its responses between views", async () => {
+    consumedConfig = { view: "chart" };
+    renderCost();
+    const slider = await screen.findByRole("slider", { name: "Fiscal year" });
+    act(() => slider.focus());
+    fireEvent.keyDown(slider, { key: "ArrowLeft" });
+    await waitFor(() => expect(slider).toHaveAttribute("aria-valuenow", "2025"));
+    await waitFor(() => expect(reportCalls("cost-treemap").some(([path]) => String(path).includes("fiscal_year=2025"))).toBe(true));
+    await switchView("table");
+    await screen.findByRole("columnheader", { name: "TCO" });
+    const treemapCount = reportCalls("cost-treemap").length;
+    const detailCount = reportCalls("cost-sankey").length;
+    await switchView("sankey");
+    await screen.findByTestId("cost-sankey-panel");
+    await switchView("chart");
+    await waitFor(() => expect(within(chart()).getAllByText("ERP").length).toBeGreaterThan(0));
+    expect(reportCalls("cost-treemap")).toHaveLength(treemapCount);
+    expect(reportCalls("cost-sankey")).toHaveLength(detailCount);
+  });
+
+  it.each([2026, 2027])("reuses the server's FY%s baseline for the Forecast table's previous-year comparison", async (serverYear) => {
+    consumedConfig = { view: "chart", fiscalYearParam: serverYear + 1 };
+    const original = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation(async (path, options) => {
+      const response = await original<Record<string, unknown>>(path, options);
+      if (String(path).startsWith("/reports/cost-treemap?") || String(path).startsWith("/reports/cost-sankey?")) return {
+        ...response, current_fiscal_year: serverYear,
+        fiscal_year: Number(new URL(String(path), "http://test").searchParams.get("fiscal_year") ?? serverYear),
+      } as never;
+      return response;
+    });
+    renderCost();
+    await screen.findByTestId("cost-trend-chart");
+    await waitFor(() => expect(within(chart()).getAllByText("ERP").length).toBeGreaterThan(0));
+    const calls = vi.mocked(api.get).mock.calls;
+    const forecastStart = calls.findIndex(([path]) => String(path).startsWith("/reports/cost-treemap?") && String(path).includes(`fiscal_year=${serverYear + 1}`));
+    const currentReads = () => vi.mocked(api.get).mock.calls.slice(forecastStart).filter(([path]) => {
+      const url = new URL(String(path), "http://test");
+      return url.pathname === "/reports/cost-treemap" && (url.searchParams.get("fiscal_year") ?? String(serverYear)) === String(serverYear);
+    });
+    await switchView("table");
+    await screen.findByRole("columnheader", { name: "TCO" });
+    await switchView("chart");
+    await waitFor(() => expect(within(chart()).getAllByText("ERP").length).toBeGreaterThan(0));
+    expect(currentReads()).toHaveLength(1);
+  });
+});
+
 describe("CostReport treemap colours, type badge and drill", () => {
   /** 10 one-card groups g1..g10, g1 the costliest. */
   const TEN = Array.from({ length: 10 }, (_, i) => ({
@@ -2535,7 +2647,7 @@ describe("CostReport field and relation filters", () => {
           ["treemap", (p) => p.startsWith("/reports/cost-treemap") && fy(p) === "2027"],
           ...(view === "table"
             ? ([
-                ["prior-year", (p) => p.startsWith("/reports/cost-treemap") && fy(p) === "2026"],
+                ["prior-year", (p) => p.startsWith("/reports/cost-treemap") && fy(p) === null],
                 ["breakdown", (p) => p.startsWith("/reports/cost-sankey")],
               ] as [string, (p: string) => boolean][])
             : ([["baseline", (p) => p.startsWith("/reports/cost-treemap") && fy(p) === null]] as [

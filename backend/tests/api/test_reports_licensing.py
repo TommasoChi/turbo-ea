@@ -116,6 +116,7 @@ async def test_report_hides_cost_attributes_per_card(client, db, env):
         permissions={"card.view": True, "card.view_licenses": True},
     )
     card = await _card(db, "Readable", attributes={"costPrice": 90, "tier": "gold"})
+    await _row(db, card, CUR, users={"admin": (10, 4)})
     db.add(Stakeholder(card_id=card.id, user_id=user.id, role="license_reader"))
     card_type = (
         await db.execute(select(CardType).where(CardType.key == "Application"))
@@ -154,12 +155,11 @@ async def test_rows_statuses_and_tiles_match_the_rows(client, db, env):
         "Over": "over",
         "Near": "approaching",
         "NoData": "no_actual_data",
-        "Bare": "no_actual_data",
     }
     assert Counter(r["status"] for r in body["rows"]) == {
         "over": 1,
         "approaching": 1,
-        "no_actual_data": 2,
+        "no_actual_data": 1,
     }
     assert "trend" not in body and "license_types" not in body
 
@@ -177,8 +177,10 @@ async def test_metric_and_license_type_filters(client, db, env):
 
 
 async def test_two_card_types_in_one_report(client, db, env):
-    await _card(db, "App")
-    await _card(db, "Itc", card_type="ITComponent")
+    app = await _card(db, "App")
+    itc = await _card(db, "Itc", card_type="ITComponent")
+    for card in (app, itc):
+        await _row(db, card, CUR, users={"admin": (10, 4)})
     body = (await _get(client, env, card_types="Application,ITComponent")).json()
     assert sorted((r["name"], r["type"]) for r in body["rows"]) == [
         ("App", "Application"),
@@ -206,8 +208,10 @@ async def test_rows_carry_confirmed_for_a_stored_year_and_not_for_a_carried_one(
 
 
 async def test_card_types_default_to_both_license_types(client, db, env):
-    await _card(db, "App")
-    await _card(db, "Itc", card_type="ITComponent")
+    app = await _card(db, "App")
+    itc = await _card(db, "Itc", card_type="ITComponent")
+    for card in (app, itc):
+        await _row(db, card, CUR, users={"admin": (10, 4)})
     resp = await client.get("/api/v1/reports/licensing", headers=auth_headers(env["admin"]))
     assert sorted(r["name"] for r in resp.json()["rows"]) == ["App", "Itc"]
 
@@ -215,6 +219,7 @@ async def test_card_types_default_to_both_license_types(client, db, env):
 async def test_card_types_are_not_checked_for_a_picked_card(client, db, env):
     plat = await create_card(db, card_type="Platform", name="Plat")
     a = await _card(db, "A")
+    await _row(db, a, CUR, users={"admin": (10, 4)})
     await create_relation(db, type_key="relPlatformToApp", source_id=plat.id, target_id=a.id)
     resp = await _get(client, env, card_id=str(plat.id), card_types="Platform")
     assert resp.status_code == 200 and [r["name"] for r in resp.json()["rows"]] == ["A"]
@@ -243,11 +248,10 @@ async def test_forecast_returns_stored_rows_with_licensed_counts_only(client, db
     body = resp.json()
     assert (body["fiscal_year"], body["current_fiscal_year"]) == (FORECAST, CUR)
     rows = {r["name"]: r for r in body["rows"]}
-    assert set(rows) == {"Empty", "Own"}
+    assert set(rows) == {"Own"}
     for row in rows.values():
         assert row["confirmed"] is True
         assert (row["status"], row["worst_pct"], row["worst_no_licence"]) == (None, None, False)
-    assert rows["Empty"]["by_metric"] == []
     metric = rows["Own"]["by_metric"][0]
     assert (metric["licensed_total"], metric["actual_total"]) == (10, None)
     assert (metric["status"], metric["worst_pct"]) == ("no_actual_data", None)
@@ -353,6 +357,8 @@ async def test_platform_aggregate_counts_once_and_applies_the_report_rules(clien
         await create_relation(db, type_key="relPlatformToApp", source_id=plat.id, target_id=c.id)
     for c in (both, itc, archived, retired):
         await _row(db, c, CUR, users={"admin": (10, 4)})
+    bare = await _card(db, "Bare")
+    await create_relation(db, type_key="relPlatformToApp", source_id=plat.id, target_id=bare.id)
     body = (await _get(client, env, card_id=str(plat.id))).json()
     assert body["aggregate"] == {"id": str(plat.id), "name": "Plat", "type": "Platform"}
     assert sorted(r["name"] for r in body["rows"]) == ["Both", "Itc"]
@@ -361,6 +367,7 @@ async def test_platform_aggregate_counts_once_and_applies_the_report_rules(clien
 async def test_platform_aggregate_hides_unreadable_linked_cards(client, db, env):
     plat = await create_card(db, card_type="Platform", name="Plat")
     itc = await _card(db, "Secret", card_type="ITComponent")
+    await _row(db, itc, CUR, users={"admin": (10, 4)})
     await create_relation(db, type_key="relPlatformToITC", source_id=plat.id, target_id=itc.id)
     await _hide_itc(db)
     assert len((await _get(client, env, card_id=str(plat.id))).json()["rows"]) == 1
@@ -431,7 +438,8 @@ async def test_fiscal_year_start_april_names_the_current_year(client, db, env):
 async def test_cost_attributes_are_stripped_without_costs_view(client, db, env):
     ct = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
     ct.fields_schema = [{"section": "C", "fields": [{"key": "price", "type": "cost"}]}]
-    await create_card(db, card_type="Application", name="A", attributes={"price": 99})
+    card = await create_card(db, card_type="Application", name="A", attributes={"price": 99})
+    await _row(db, card, CUR, users={"admin": (10, 4)})
     await db.flush()
     assert "price" not in (await _get(client, env, "member")).json()["rows"][0]["attributes"]
     assert (await _get(client, env)).json()["rows"][0]["attributes"]["price"] == 99
