@@ -547,6 +547,18 @@ class TestWrittenAttributesCoverAddedAndDroppedKeys:
         assert engine_calls == [card.id]
         assert card.attributes["target"] == 0
 
+    async def test_a_same_valued_value_of_another_type_counts_as_written(
+        self, db, calc_env, engine_calls
+    ):
+        db.add(_calc("relation_count.app_to_itc"))
+        card = await create_card(
+            db, card_type="Application", name="A", attributes={"x": 1, "target": 1}
+        )
+        await svc.update_card(db, calc_env["actor"], card, {"attributes": {"x": 2, "target": 1.0}})
+        assert engine_calls == [card.id]
+        assert type(card.attributes["target"]) is int
+        assert card.attributes["target"] == 0
+
 
 class TestChangeIsBuiltBeforeTheServiceWritesLevels:
     async def test_the_lazy_level_heal_does_not_count_as_written(self, db, calc_env, engine_calls):

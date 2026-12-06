@@ -1198,6 +1198,7 @@ async def update_card(
             k
             for k in attrs_before.keys() | attrs_after.keys()
             if attrs_before.get(k) != attrs_after.get(k)
+            or type(attrs_before.get(k)) is not type(attrs_after.get(k))
         ),
     )
     card.updated_by = actor.user_id
