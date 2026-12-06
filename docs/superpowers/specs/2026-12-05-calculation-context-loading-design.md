@@ -252,8 +252,8 @@ allowed uses of `relations` and `relation_count` are `<root>.<key>` and `<root>[
 literal key. Anything else (the bare name, a computed key, a dict method such as `values`,
 `get`, `items`, `keys`) is refused:
 
-- **On save and on activate.** `POST /calculations/{id}/activate`, and `PATCH` on an active
-  calculation, reject such a formula with a message that says to write the relation type.
+- **On save and on activate.** `POST /calculations`, `PATCH` with a changed formula (active
+  calculation or not) and `POST /calculations/{id}/activate` reject such a formula with a message that says to write the relation type.
   `POST /calculations/validate` answers `valid=false` with the same message.
 - **Calculations already stored and active** with such a formula are switched off (owner's
   choice "C": disabled, and an attempt to switch one back on fails with the same message).
@@ -278,12 +278,35 @@ security review of the loading). Creating a calculation, changing its formula an
 check that every line of the formula parses, with a new `validate_syntax`; a formula that does
 not is refused with a 400 that names the line. This is not today's `validate_formula`, which
 evaluates the formula on dummy data (no relations, fields at 1) and would refuse a formula that
-is right on a real card, such as `relations.relAppToITC[0].name`. A calculation already stored
-and active with a syntax error is left as it is: it fails at each run and says so, as today.
+is right on a real card, such as `relations.relAppToITC[0].name`. In Part A a calculation already
+stored and active with a syntax error is left as it is (it fails at each run and says so); Part B
+switches it off like a forbidden one (see *One treatment* below).
 An empty formula (blank or comments only) and a line whose expression is empty are refused the
 same way: the evaluator can never run them. The read of the needs never fails a card save: a
 line that does not parse contributes nothing, and if reading a line fails after it parsed the
-formula counts as reading everything.
+formula counts as reading everything. "Does not parse" includes an expression nested too deeply
+for the parser: on Python 3.12 `ast.parse` raises `MemoryError` for it, not only
+`RecursionError` (found by the security review of Part A; caught in `calculation_needs.py` and
+in `calculation_lint._parse`).
+
+**One treatment for a formula that cannot run** (owner, 2026-12-06, after Part A). A formula
+with a syntax error and a formula with a forbidden form (`relations` without a type, a method
+call, a comprehension) are treated the same at every point:
+
+| Point | What happens |
+|---|---|
+| Create, and `PATCH` with a changed formula (active calculation or not) | Refused with a 400, nothing stored |
+| Activate | Refused with a 400, the calculation stays inactive |
+| Startup, calculation stored and active | Switched off, message on the calculation and entry in the Security & admin log |
+| Workspace import and extension content pack | Stored switched off, reported among the section's errors |
+
+One function gives the message (`formula_error`): the syntax message when a line does not
+parse, else the first forbidden form. A `PATCH` that does not send the formula still works on a
+calculation whose stored formula is refused, so a calculation that was switched off can be
+renamed, retargeted or deleted. This replaces two earlier statements: that an inactive
+calculation could be saved with a forbidden form, and that a stored active calculation with a
+syntax error was left as it was. `/validate` is as designed: it reports a forbidden form before
+evaluating, and a syntax error through its own evaluation.
 
 ### Steps 7 and 8: relations and related cards
 
@@ -339,7 +362,7 @@ function.
   lists, tuples, dicts), attribute and subscript reads (`data.x`, `parent.attributes.y`,
   `relations.relA[0]`, slices), intermediate variables.
 - **Where it is enforced:** the same places and the same way as the rule on `relations` (step
-  5): refused on activate and on `PATCH` of an active calculation, reported by `/validate`;
+  5): refused on create, on `PATCH` with a changed formula and on activate, reported by `/validate`;
   calculations already stored and active are switched off and cannot be switched back on until
   corrected (choice "C"); and a calculation run refuses the forbidden forms, so a formula
   that goes around the API fails with a formula error instead of running.
@@ -462,7 +485,10 @@ To be detailed in the plan. At least:
 - an extension content pack whose `Calculations` sheet carries an active calculation with a
   forbidden formula: the install preview reports it among the section's errors, and after the
   install the calculation is stored switched off;
-- activate, `PATCH` of an active calculation and `/validate` refuse `relations` without a type
+- a stored active calculation with a syntax error is switched off at startup and an imported one
+  is stored switched off, each like a forbidden one;
+- create, `PATCH` with a changed formula (active calculation or not), activate and `/validate`
+  refuse `relations` without a type
   and each forbidden call form; a stored active one is switched off, cannot be switched back on,
   and leaves its admin-log entry; an imported one is stored switched off; a calculation run
   refuses the forbidden forms;
@@ -544,6 +570,10 @@ formula with a syntax error must not be saved or activated, with a syntax-only c
 5*). The reviewer's other proposal, to load everything when a line cannot be read, is not taken:
 such a formula fails at evaluation and stores nothing.
 
+After Part A (PR TommasoChi/turbo-ea#128, 2026-12-06): the last security pass found the
+`MemoryError` of the parser (fixed in that PR, see *Step 5*), and the owner decided one treatment
+for syntax errors and forbidden forms (*One treatment for a formula that cannot run*).
+
 ## Feature map coverage
 
 | Feature | Related feature | What changes, or why nothing |
@@ -597,8 +627,8 @@ such a formula fails at evaluation and stores nothing.
 | TurboLens & Compliance | Cards & inventory | Nothing: the architect commit creates cards through `create_card` and calls the engine as today. |
 | TurboLens & Compliance | Relations | Nothing: the relations it creates are followed by its own run, as today. |
 | BPM | Relations | Nothing: a BPM-minted relation reruns no calculation today and none after. |
-| Costs | Workspace transfer | Nothing: the cost import's size check is untouched; the workspace import of calculations stores a forbidden one switched off. |
-| Calculations | Audit & history | Fill runs and their mutation batch are untouched. New: each stored calculation switched off for a forbidden formula leaves an entry in the Security & admin log. |
+| Costs | Workspace transfer | Nothing: the cost import's size check is untouched; the workspace import of calculations stores one with a refused formula (syntax error or forbidden form) switched off. |
+| Calculations | Audit & history | Fill runs and their mutation batch are untouched. New: each stored calculation switched off for a refused formula (syntax error or forbidden form) leaves an entry in the Security & admin log. |
 | Card page | Extensions | Nothing: extension tabs and the card header slot are untouched. |
 | Metamodel admin | Extensions | Nothing: extension field sections, subtypes and field types are merged as today. |
 | Licensing | Extensions | Nothing: the migration from the licensing extension is untouched. |
@@ -610,4 +640,4 @@ such a formula fails at evaluation and stores nothing.
 | Extensions | ADR & SoAW | Nothing: the decisions bridge is untouched. |
 | Extensions | Risk Register | Nothing: the risks bridge is untouched. |
 | Extensions | MCP server | Nothing: agent tools are untouched. |
-| Extensions | Workspace transfer | A content pack's `Calculations` sheet goes through the same applier (`content_pack.py` -> `apply_selected`): an active calculation with a forbidden formula is stored switched off, and the line shows among the section's errors in the install preview (the dry run) and in the apply result. |
+| Extensions | Workspace transfer | A content pack's `Calculations` sheet goes through the same applier (`content_pack.py` -> `apply_selected`): an active calculation with a refused formula (syntax error or forbidden form) is stored switched off, and the line shows among the section's errors in the install preview (the dry run) and in the apply result. |

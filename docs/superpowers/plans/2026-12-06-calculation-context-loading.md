@@ -19,7 +19,7 @@ Each part is one PR against `main` of the fork, built, reviewed, merged and meas
 | Part | PR | Branch | Version |
 |---|---|---|---|
 | A | Load only what is named, one read for the related cards; a formula with a syntax error is not saved or activated (task A4, owner 2026-12-06) | `feat/formula-engine-analysis` (this branch; ships the spec and this plan too) | minor |
-| B | `relations` without a type and the closed call list | `feat/calculation-formula-rules`, from `main` after A is merged | minor |
+| B | `relations` without a type and the closed call list; one treatment for syntax errors and forbidden forms (owner 2026-12-06) | `feat/calculation-formula-rules`, from `main` after A is merged | minor |
 | C | Fewer triggers | `feat/calculation-fewer-triggers`, from `main` after B is merged | minor |
 
 ## Global Constraints
@@ -227,6 +227,13 @@ Put the decision in a plain function the three handlers call (route handlers are
 - [ ] **Step 5: Manual, version, changelog** (the session): one paragraph in `docs/admin/calculations.md`, `/translate`, `docs-keeper`; `VERSION` minor instead of patch; `### Changed`: `Calculations: a formula with a syntax error can no longer be saved or activated; the message names the line.`
 - [ ] **Step 6: Commit**: `feat(calculations): refuse a formula with a syntax error on save and activate`.
 
+**As built (PR TommasoChi/turbo-ea#128), where it differs from the text above:**
+- An empty formula (blank or comments only) and a line whose expression is empty are refused too: `"Formula is empty"`, `"Formula has a syntax error on line <n>: the expression is empty"`.
+- On Python 3.12 `ast.parse` raises `MemoryError` for a deeply nested expression (`"-" * 100000 + "1"`, `"(" * 199 + "-" * 4500 + "1" + ")" * 199`). `formula_needs`, `validate_syntax` and `calculation_lint._parse` catch `(SyntaxError, ValueError, RecursionError, MemoryError)`; the message is "nested too deeply".
+- `formula_needs`: a line that does not parse contributes nothing; a failure **after** a good parse (`_read_tree`) returns `_READS_EVERYTHING`, not nothing as the *Changes* line above says.
+- The route helper is `_reject_syntax_error(formula)` in `api/v1/calculations.py`.
+- A parametrized test over a very long formula needs explicit short `ids=` (Windows caps an environment variable at 32,767 characters).
+
 ---
 
 ## Part B — the two refusals
@@ -255,9 +262,12 @@ COMPREHENSION = (
 )
 
 def forbidden_forms(formula: str) -> tuple[str, ...]   # lru_cache, pure; () when the formula is allowed
+def formula_error(formula: str) -> str | None          # validate_syntax(formula), else forbidden_forms(formula)[0], else None
 ```
 
-Rules (spec, *Step 5* and *A closed list*), on the same parse as `formula_needs`: `RELATIONS_WITHOUT_TYPE` when a line's own walk finds `relations` / `relation_count` used without a literal type (not from `formula_needs(formula).all_relation_types`, which is also true when reading a line failed after it parsed, task A4); `METHOD_CALL` for any `ast.Call` whose `func` is not an `ast.Name`; `COMPREHENSION` for any `ListComp`, `SetComp`, `DictComp` or `GeneratorExp`. Each message at most once, in that order. A call by a name that is not in `SAFE_FUNCTIONS` is left to the evaluator, which already refuses it.
+`formula_error` is the one message every refusal point of Part B uses (spec, *One treatment for a formula that cannot run*): the syntax message first, so an admin fixes the parse before the form.
+
+Rules (spec, *Step 5* and *A closed list*), on the same parse as `formula_needs`: `RELATIONS_WITHOUT_TYPE` when a line's own walk finds `relations` / `relation_count` used without a literal type (not from `formula_needs(formula).all_relation_types`, which is also true when reading a line failed after it parsed, task A4); `METHOD_CALL` for any `ast.Call` whose `func` is not an `ast.Name`; `COMPREHENSION` for any `ListComp`, `SetComp`, `DictComp` or `GeneratorExp`. Each message at most once, in that order. A call by a name that is not in `SAFE_FUNCTIONS` is left to the evaluator, which already refuses it. Each line is parsed as `formula_needs` parses it, catching `(SyntaxError, ValueError, RecursionError, MemoryError)`: a line that does not parse adds no message here (`validate_syntax` reports it), and if the walk of a parsed line fails it adds no message either (the evaluator decides).
 
 - [ ] **Step 1: Write the failing tests** (append to `test_calculation_needs.py`):
 
@@ -289,34 +299,46 @@ def test_each_message_once_and_in_order():
 def test_the_built_in_formula_is_allowed():
     from app.services.default_calculations import APPLICATION_OWNER_FORMULA
     assert forbidden_forms(APPLICATION_OWNER_FORMULA) == ()
+
+def test_formula_error_is_the_syntax_message_first_then_the_forbidden_form():
+    assert formula_error("data.x * 2") is None
+    assert formula_error("data.name.lower()") == METHOD_CALL
+    assert formula_error("len(relations)\n[x for x in data.l]") == RELATIONS_WITHOUT_TYPE
+    assert formula_error("data.x +").startswith("Formula has a syntax error on line 1")
+    assert formula_error("data.name.lower()\ndata.x +").startswith("Formula has a syntax error on line 2")
+    assert formula_error("") == "Formula is empty"
+
+def test_forbidden_forms_adds_nothing_for_a_line_the_parser_cannot_read():
+    assert forbidden_forms("-" * 100000 + "1") == ()
+    assert forbidden_forms("data.x +") == ()
 ```
 
 Also add to `backend/tests/services/test_calculation_example_formulas.py` one assertion per example formula that file already evaluates: `forbidden_forms(<formula>) == ()`.
 
 - [ ] **Step 2: Run** `./scripts/test.sh tests/services/test_calculation_needs.py`. Expected: FAIL, `ImportError: forbidden_forms`.
-- [ ] **Step 3: Implement** `forbidden_forms` and the three constants.
+- [ ] **Step 3: Implement** `forbidden_forms`, `formula_error` and the three constants.
 - [ ] **Step 4: Run** again. Expected: pass.
 - [ ] **Step 5: Commit**: `feat(calculations): detect relations without a type and forbidden call forms`.
 
 ### Task B2: the calculations API refuses them
 
 **Files:**
-- Modify: `backend/app/api/v1/calculations.py` (`activate_calculation`, `update_calculation`), `backend/app/services/calculation_engine.py` (`validate_formula`)
+- Modify: `backend/app/api/v1/calculations.py` (`_reject_syntax_error`, called by `create_calculation`, `update_calculation`, `activate_calculation`), `backend/app/services/calculation_engine.py` (`validate_formula`)
 - Test: `backend/tests/api/test_calculations.py`, `backend/tests/services/test_calculation_engine_validate.py`
 
 **Interfaces:**
-- Consumes: `forbidden_forms` (B1).
+- Consumes: `forbidden_forms`, `formula_error` (B1); the three call sites of `_reject_syntax_error` (A4).
 
-Behaviour:
-- `POST /calculations/{id}/activate`: when `forbidden_forms(calc.formula)` is not empty, `HTTPException(400, <first message>)`, before the cycle check; the calculation stays inactive.
-- `PATCH /calculations/{id}`: when the calculation is active and the formula changed, the same 400 for the new formula, raised before the `setattr` loop of the route so that nothing is stored. An inactive calculation may be saved with such a formula (it is refused when activated).
-- `validate_formula`: when `forbidden_forms(formula)` is not empty, return `{"valid": False, "error": <first message>, "warnings": warnings}` before evaluating.
+Behaviour (spec, *One treatment for a formula that cannot run*):
+- `_reject_syntax_error(formula)` is renamed `_reject_formula_error(formula)` and raises `HTTPException(400, formula_error(formula))` when that is not `None`. Its three call sites stay where A4 put them: `POST /calculations` and `PATCH /calculations/{id}` with a changed formula (active calculation or not), before the unknown-fields check and before anything is assigned; `POST /calculations/{id}/activate`, before the cycle check. So a forbidden form is refused at the same three points as a syntax error.
+- A `PATCH` that does not send the formula is not checked, as in A4.
+- `validate_formula`: when `forbidden_forms(formula)` is not empty, return `{"valid": False, "error": <first message>, "warnings": warnings}` before evaluating. A syntax error keeps the answer `/validate` gives today.
 
-- [ ] **Step 1: Write the failing tests.** In `tests/api/test_calculations.py`, for each of `len(relations)`, `data.name.lower()`, `[e.name for e in relations.relA]`: activate answers 400 with the matching constant as `detail` and `is_active` stays false; PATCH of an active calculation with that formula answers 400 and the stored formula is unchanged; PATCH of an inactive one answers 200; `POST /calculations/validate` answers `valid == False` with the constant as `error`. One success test: an allowed formula still activates (200). In `test_calculation_engine_validate.py`: `validate_formula("data.name.lower()", "Application", db)["error"] == METHOD_CALL`.
-- [ ] **Step 2: Run** the two files, one at a time. Expected: the new tests FAIL (200 instead of 400, `valid` true).
-- [ ] **Step 3: Implement** the three checks.
-- [ ] **Step 4: Run** the two files again. Expected: pass, the existing tests unchanged.
-- [ ] **Step 5: Commit**: `feat(calculations): refuse forbidden formulas on activate, edit and validate`.
+- [ ] **Step 1: Write the failing tests.** In `tests/api/test_calculations.py`, for each of `len(relations)`, `data.name.lower()`, `[e.name for e in relations.relA]`: create answers 400 with the matching constant as `detail` and no calculation exists; PATCH with that formula answers 400 and the stored formula is unchanged, once on an active calculation and once on an inactive one; activate of a calculation stored directly (not through the API) with that formula answers 400 and `is_active` stays false; a PATCH of that stored calculation that changes only its name answers 200; `POST /calculations/validate` answers `valid == False` with the constant as `error`. A formula with both (`data.name.lower()\ndata.x +`) answers the syntax message. One success test: an allowed formula is created and activated (200). In `test_calculation_engine_validate.py`: `validate_formula("data.name.lower()", "Application", db)["error"] == METHOD_CALL`.
+- [ ] **Step 2: Run** the two files, one at a time. Expected: the new tests FAIL (200 or 201 instead of 400, `valid` true).
+- [ ] **Step 3: Implement** the rename and the `validate_formula` check.
+- [ ] **Step 4: Run** the two files again. Expected: pass, the existing tests unchanged (A4's syntax tests included).
+- [ ] **Step 5: Commit**: `feat(calculations): refuse forbidden formulas on save, activate and validate`.
 
 ### Task B3: a calculation run refuses them, PPM does not
 
@@ -344,26 +366,26 @@ Behaviour: in `apply_calculation` and `preview_fill`, before `_evaluate_formula`
 - Test: `backend/tests/services/test_calculation_rules_startup.py` (new)
 
 **Interfaces:**
-- Consumes: `forbidden_forms` (B1), `audit_log.record`.
-- Produces: `async def deactivate_forbidden_calculations(db: AsyncSession) -> int` — for every active calculation whose formula has a forbidden form: `is_active = False`, `last_error = <first message>`, and `audit_log.record(db, action="admin.calculation.deactivated", category="admin", actor=None, target=("calculation", str(calc.id), calc.name), context={"error": <first message>})`. Flushes, does not commit; returns how many it switched off.
+- Consumes: `formula_error` (B1), `audit_log.record`.
+- Produces: `async def deactivate_forbidden_calculations(db: AsyncSession) -> int` — for every active calculation for which `formula_error(calc.formula)` is not `None` (a syntax error or a forbidden form): `is_active = False`, `last_error = <that message>`, and `audit_log.record(db, action="admin.calculation.deactivated", category="admin", actor=None, target=("calculation", str(calc.id), calc.name), context={"error": <that message>})`. Flushes, does not commit; returns how many it switched off.
 
 `_migrate_and_seed` in `main.py` calls it once, after `seed_metamodel` and before `initialize_extensions`, so it runs under the existing `startup_lock` (two backends starting together write one log entry, not two). Its own short session (`async with async_session() as db: ...; await db.commit()`), inside a `try` that logs and continues: a failure here must not stop the application.
 
-- [ ] **Step 1: Write the failing tests**: two active calculations (one `len(relations)`, one `data.x`) and one inactive forbidden one: the function returns 1; the forbidden active one is now inactive with `last_error == RELATIONS_WITHOUT_TYPE`; the other two are untouched; exactly one audit entry with action `admin.calculation.deactivated`, no actor and `details["context"]["error"] == RELATIONS_WITHOUT_TYPE`. A second call returns 0 and adds no entry. `test_audit_log_guard.py` still passes (the context value is a scalar string).
+- [ ] **Step 1: Write the failing tests**: three active calculations (`len(relations)`, `data.x +`, `data.x`) and one inactive forbidden one: the function returns 2; the forbidden active one is now inactive with `last_error == RELATIONS_WITHOUT_TYPE`, the one with the syntax error is inactive with a `last_error` starting `"Formula has a syntax error on line 1"`; the other two are untouched; exactly two audit entries with action `admin.calculation.deactivated`, no actor, and `details["context"]["error"]` equal to each calculation's `last_error`. A second call returns 0 and adds no entry. `test_audit_log_guard.py` still passes (the context value is a scalar string).
 - [ ] **Step 2: Run** `./scripts/test.sh tests/services/test_calculation_rules_startup.py`. Expected: FAIL, module missing.
 - [ ] **Step 3: Implement** the function and the call in `_migrate_and_seed`.
 - [ ] **Step 4: Run** the new file and `tests/services/test_audit_log_guard.py`. Expected: pass.
 - [ ] **Step 5: Commit**: `feat(calculations): switch off stored forbidden formulas at startup`.
 
-### Task B5: an import stores a forbidden calculation switched off
+### Task B5: an import stores a calculation with a refused formula switched off
 
 **Files:**
 - Modify: `backend/app/services/workspace_io/applier.py` (the `Calculation` branch)
 - Test: `backend/tests/services/test_workspace_io_roundtrip.py`, `backend/tests/services/test_extension_content_pack.py`
 
-Behaviour: when the calculation would end up active (the row's `is_active` when the bundle carries it, otherwise the value of the calculation already on the target) and `forbidden_forms(<the formula it ends up with>)` is not empty, it is stored with `is_active = False` and one line is added to the errors of its section, in the same way the applier already reports an invalid relation lifecycle: `Calculation '<name>' was imported switched off: <first message>`. No audit entry. Extension content packs (`services/extensions/content_pack.py`: `preview_content` and `apply_content` call `apply_selected`) go through the same applier and need no code of their own, only their test.
+Behaviour: when the calculation would end up active (the row's `is_active` when the bundle carries it, otherwise the value of the calculation already on the target) and `formula_error(<the formula it ends up with>)` is not `None` (a syntax error or a forbidden form), it is stored with `is_active = False` and one line is added to the errors of its section, in the same way the applier already reports an invalid relation lifecycle: `Calculation '<name>' was imported switched off: <that message>`. No audit entry. Extension content packs (`services/extensions/content_pack.py`: `preview_content` and `apply_content` call `apply_selected`) go through the same applier and need no code of their own, only their test.
 
-- [ ] **Step 1: Write the failing test**: a bundle with one active calculation `len(relations)` and one active `data.x`: after apply, the first is inactive, the second active, and the section's errors (`sr.errors`) hold the line above. Second test: the target already has that calculation active and the bundle row carries a forbidden formula and no `is_active`: it ends up inactive. Third test, in `test_extension_content_pack.py`: sheets `{"Calculations": [<one active row with formula len(relations)>]}` (plus the card type it targets): `preview_content` returns the error line for that section and stores nothing; `apply_content` stores the calculation inactive and returns the same line.
+- [ ] **Step 1: Write the failing test**: a bundle with three active calculations, `len(relations)`, `data.x +` and `data.x`: after apply, the first two are inactive, the third active, and the section's errors (`sr.errors`) hold one line above for each of the two, each with its own message. Second test: the target already has that calculation active and the bundle row carries a forbidden formula and no `is_active`: it ends up inactive. Third test, in `test_extension_content_pack.py`: sheets `{"Calculations": [<one active row with formula len(relations)>]}` (plus the card type it targets): `preview_content` returns the error line for that section and stores nothing; `apply_content` stores the calculation inactive and returns the same line.
 - [ ] **Step 2: Run** the two test files, one at a time. Expected: FAIL (the calculations are active, no error line).
 - [ ] **Step 3: Implement** it beside the existing flag coercion of the `Calculation` branch; read `.claude/rules/workspace-transfer.md` first.
 - [ ] **Step 4: Run** the two files again. Expected: pass.
@@ -375,10 +397,10 @@ Behaviour: when the calculation would end up active (the row's `is_active` when 
 - Modify: `docs/admin/calculations.md`, `CHANGELOG.md`, `VERSION`
 - Propose (owner's yes, one file at a time): `.claude/rules/calculations.md`
 
-- [ ] **Step 1: Manual (English)**: in `docs/admin/calculations.md`, a section "What a formula may contain": relation types are always named (`relations.<type>`, `relation_count.<type>`); only the listed functions can be called, by name; no method calls, no comprehensions; what the admin sees (the three messages) and that a calculation written before this version with such a formula was switched off and says why; a workspace import or an extension content pack that carries such a calculation installs it switched off and lists it among the errors of the preview.
+- [ ] **Step 1: Manual (English)**: in `docs/admin/calculations.md`, a section "What a formula may contain": relation types are always named (`relations.<type>`, `relation_count.<type>`); only the listed functions can be called, by name; no method calls, no comprehensions; what the admin sees (the three messages) and that a calculation written before this version with such a formula was switched off and says why; a workspace import or an extension content pack that carries such a calculation installs it switched off and lists it among the errors of the preview. The section takes in the bullet Part A wrote under *Three more checks run without you asking* ("A formula with a syntax error is refused when you save and when you activate"): one list of what is refused and where, and it says that a syntax error is treated the same at startup and on import.
 - [ ] **Step 2: `/translate`**, then `docs-keeper` (`scripts/docs/docker-docs.sh all`).
-- [ ] **Step 3: Version and changelog**: `VERSION` minor; `### Changed`: `Calculations: a formula must name the relation type it reads (relations.<type>) and may only call the built-in functions by name. Method calls and comprehensions are refused. An active calculation that used them is switched off at startup, with the reason shown on it and in the Security & admin log.`
-- [ ] **Step 4: The review chain**, the rule proposal (`calculations.md`: the two refusals and where they are enforced), learnings on the owner's yes, then the PR.
+- [ ] **Step 3: Version and changelog**: `VERSION` minor; `### Changed`: `Calculations: a formula must name the relation type it reads (relations.<type>) and may only call the built-in functions by name. Method calls and comprehensions are refused. An active calculation that used them, or whose formula has a syntax error, is switched off at startup, with the reason shown on it and in the Security & admin log; an import stores such a calculation switched off.`
+- [ ] **Step 4: The review chain**, the rule proposal (`calculations.md`: the two refusals and where they are enforced; the bullet Part A added, *A formula with a syntax error is refused on save and on activate*, is rewritten because its sentence "Imports and calculations already stored are not checked" stops being true), learnings on the owner's yes, then the PR.
 
 ---
 
@@ -414,6 +436,8 @@ async def change_concerns_calculations(db: AsyncSession, card: Card, change: Cha
 - `(change.parent or change.level_move)` and `(needs.parent or needs.hierarchy_level or needs.children or reads_fields)`: `True`;
 - `change.relation_types` and `(needs.all_relation_types or needs.relation_types & change.relation_types)`: `True`;
 - otherwise `False`.
+
+As built in Part A, and relied on here: a line that does not parse reads nothing, so such a formula has `reads_nothing` true and counts as reading the fields; a formula whose read failed after the parse has every root set; `FormulaNeeds.ppm` exists but PPM loading is still decided by `needs_ppm` (`calculation_ppm.py`), which this task does not touch.
 
 The trigger points ask this and then call `run_calculations_for_card`, which reads the calculations again: one extra small read on a yes, accepted so that the check stays outside the engine as the owner decided (spec, *What is left to the builder*).
 
@@ -489,7 +513,7 @@ Behaviour: every place that today calls the engine for the two ends of a relatio
 
 - [ ] **Step 1: Manual (English)**: a section "When a calculation runs": the table of the spec's *Fewer triggers* in plain words; "after you activate or edit a calculation, press Recalculate: saving a card no longer runs a calculation that does not read the card's own fields"; a value typed into a calculated field from the API or an import is recalculated at once.
 - [ ] **Step 2: `/translate`**, then `docs-keeper`.
-- [ ] **Step 3: Measure** as in A3, adding one case: a name change on the 2000-relation card whose calculations read only relation types. Expected: 1 read for the calculations of the type and no run. Report the numbers to the owner.
+- [ ] **Step 3: Measure** as in A3, against the numbers measured after Part A (spec, *Facts*: 5 reads and 339 ms at 2000 relations), adding one case: a name change on the 2000-relation card whose calculations read only relation types. Expected: 1 read for the calculations of the type and no run. Report the numbers to the owner.
 - [ ] **Step 4: Version and changelog**: `VERSION` minor; `### Changed`: `Calculations now run only when the change concerns them: a card save runs them when a formula reads the card's fields, a relation change when a formula reads that relation type, a move when a formula reads the parent, the children or the level. After activating or editing a calculation, use Recalculate.`
 - [ ] **Step 5: The review chain**, the two rule proposals, learnings on the owner's yes, then the PR.
 
@@ -507,7 +531,9 @@ Read against the spec by a fresh `spec-plan-reviewer` on commit `b73e2d38d` (202
 - The related cards are read in chunks of 10,000 ids.
 - The trigger points call `change_concerns_calculations` and then the engine: one extra small read on a yes, instead of a shared read that would move the check into the engine.
 - `recalculate_and_rescore` takes `change=` as an optional parameter; it is not split.
-- An inactive calculation may be saved with a forbidden formula; it is refused when activated.
+- A syntax error and a forbidden form are treated the same at every point (owner, 2026-12-06): `formula_error` gives the message, syntax first. This replaces "an inactive calculation may be saved with a forbidden formula".
+- `forbidden_forms` adds no message for a line it cannot parse or walk: `validate_syntax` and the evaluator report those.
+- The startup function keeps its name `deactivate_forbidden_calculations` although it also switches off syntax errors.
 - The startup pass runs in `_migrate_and_seed` under the startup lock, logs and continues on failure.
 - No VAPT run and no OpenAPI regeneration: no route, table, permission or response shape changes.
 
@@ -567,8 +593,8 @@ code sits on that coupling and whose existing tests must pass unchanged.
 | TurboLens & Compliance | Cards & inventory | Nothing: the architect commit creates cards through `create_card` and calls the engine as today. | C2 |
 | TurboLens & Compliance | Relations | Nothing: the relations it creates are followed by its own run, as today. | C3 |
 | BPM | Relations | Nothing: a BPM-minted relation reruns no calculation today and none after. | C3 |
-| Costs | Workspace transfer | Nothing: the cost import's size check is untouched; the workspace import of calculations stores a forbidden one switched off. | B5 |
-| Calculations | Audit & history | Fill runs and their mutation batch are untouched. New: each stored calculation switched off for a forbidden formula leaves an entry in the Security & admin log. | B4 |
+| Costs | Workspace transfer | Nothing: the cost import's size check is untouched; the workspace import of calculations stores one with a refused formula (syntax error or forbidden form) switched off. | B5 |
+| Calculations | Audit & history | Fill runs and their mutation batch are untouched. New: each stored calculation switched off for a refused formula (syntax error or forbidden form) leaves an entry in the Security & admin log. | B4 |
 | Card page | Extensions | Nothing: extension tabs and the card header slot are untouched. | B5 |
 | Metamodel admin | Extensions | Nothing: extension field sections, subtypes and field types are merged as today. | B5 |
 | Licensing | Extensions | Nothing: the migration from the licensing extension is untouched. | B5 |
@@ -580,4 +606,4 @@ code sits on that coupling and whose existing tests must pass unchanged.
 | Extensions | ADR & SoAW | Nothing: the decisions bridge is untouched. | B5 |
 | Extensions | Risk Register | Nothing: the risks bridge is untouched. | B5 |
 | Extensions | MCP server | Nothing: agent tools are untouched. | B5 |
-| Extensions | Workspace transfer | A content pack's `Calculations` sheet goes through the same applier (`content_pack.py` -> `apply_selected`): an active calculation with a forbidden formula is stored switched off, and the line shows among the section's errors in the install preview (the dry run) and in the apply result. | B5 |
+| Extensions | Workspace transfer | A content pack's `Calculations` sheet goes through the same applier (`content_pack.py` -> `apply_selected`): an active calculation with a refused formula (syntax error or forbidden form) is stored switched off, and the line shows among the section's errors in the install preview (the dry run) and in the apply result. | B5 |
