@@ -1198,8 +1198,7 @@ async def update_card(
         written_attributes=frozenset(
             k
             for k in attrs_before.keys() | attrs_after.keys()
-            if json.dumps(attrs_before.get(k), default=str)
-            != json.dumps(attrs_after.get(k), default=str)
+            if json.dumps(attrs_before.get(k)) != json.dumps(attrs_after.get(k))
         ),
     )
     card.updated_by = actor.user_id
