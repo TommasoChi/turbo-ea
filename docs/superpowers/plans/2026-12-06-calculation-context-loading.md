@@ -18,7 +18,7 @@ Each part is one PR against `main` of the fork, built, reviewed, merged and meas
 
 | Part | PR | Branch | Version |
 |---|---|---|---|
-| A | Load only what is named, one read for the related cards | `feat/formula-engine-analysis` (this branch; ships the spec and this plan too) | patch |
+| A | Load only what is named, one read for the related cards; a formula with a syntax error is not saved or activated (task A4, owner 2026-12-06) | `feat/formula-engine-analysis` (this branch; ships the spec and this plan too) | minor |
 | B | `relations` without a type and the closed call list | `feat/calculation-formula-rules`, from `main` after A is merged | minor |
 | C | Fewer triggers | `feat/calculation-fewer-triggers`, from `main` after B is merged | minor |
 
@@ -199,6 +199,33 @@ Tests (each builds an Application `card`, relation types `app_to_itc` and `app_t
 - [ ] **Step 2: Report the numbers to the owner** and add them to the spec's table as a fifth column "Measured after". If the gain is not there, stop here and tell the owner before anything else.
 - [ ] **Step 3: Version and changelog**: bump `VERSION` (patch) and add under its heading, `### Changed`: `Calculations: a card's calculated fields now load only the relations, related cards, children and parent their formulas read, and read all related cards at once. Saving a card with many relations is faster.`
 - [ ] **Step 4: The review chain** of `CLAUDE.md` on the branch diff, then the PR from the template. Test Plan: the files of A1 and A2, the six existing files that pass unchanged, the measured numbers, mutation `Pending CI`.
+
+### Task A4: a formula with a syntax error is not saved and not activated
+
+Asked by the owner on 2026-12-06, after the security review of Part A: a calculation whose formula is not valid must not be saved or active. The check is syntax only, a new function, **not** today's `validate_formula`: that one evaluates the formula on dummy data (no relations, fields at 1) and would refuse a formula that is right on a real card, such as `relations.app_to_itc[0].name`.
+
+**Files:**
+- Modify: `backend/app/services/calculation_needs.py`, `backend/app/api/v1/calculations.py` (`create_calculation`, `update_calculation`, `activate_calculation`)
+- Test: `backend/tests/services/test_calculation_needs.py`, `backend/tests/api/test_calculations.py`
+
+**Interfaces:**
+- Produces: `validate_syntax(formula: str) -> str | None` in `calculation_needs.py` (pure, no cache needed): `None` when every line parses, else `"Formula has a syntax error on line <n>: <parser message>"` for the first line that does not, `<n>` counted from 1 over the lines `split_formula_lines` returns. Same parse as `formula_needs` (`ast.parse(expression.strip())`, same caught exceptions; a `RecursionError` reads `"Formula has a syntax error on line <n>: the expression is nested too deeply"`).
+- Changes: `formula_needs` catches every `Exception` around its parse and walk of a line (a line it cannot read contributes nothing, as today), so that the read of the needs can never fail a card save.
+
+Behaviour, each a `HTTPException(400, <message>)` and nothing stored:
+- `POST /calculations`: when `validate_syntax(body.formula)` is not `None`, before the unknown-fields check.
+- `PATCH /calculations/{id}`: when the formula changed and the new one has a syntax error, before the unknown-fields check and before anything is assigned.
+- `POST /calculations/{id}/activate`: when the stored formula has a syntax error, before the cycle check; the calculation stays inactive.
+- A stored active calculation with a syntax error is left as it is (it fails at each run and says so in `last_error`, as today); an import is not changed here.
+
+Put the decision in a plain function the three handlers call (route handlers are decorated, so the mutation gate does not see their bodies).
+
+- [ ] **Step 1: Write the failing tests.** `test_calculation_needs.py`: `validate_syntax` is `None` for `"data.x * 2"`, `'IF(data.x, "a", "b")'`, `"x = data.a\nx + 1"`, `"relations.app_to_itc[0].name"`; names line 1 for `"data.x +"`, line 2 for `"x = 1\n(data.y"`, and "nested too deeply" for `"-" * 4900 + "1"`; `formula_needs` returns `FormulaNeeds()` when `ast.walk` is patched to raise `RuntimeError`. `tests/api/test_calculations.py`: create with `"data.x +"` answers 400 with a detail starting `"Formula has a syntax error on line 1"` and no calculation exists; PATCH of an existing calculation with it answers 400 and the stored formula is unchanged; a PATCH that does not send the formula still works on a calculation whose stored formula is broken; activate of a calculation stored directly with a broken formula answers 400 and it stays inactive; `relations.<an existing relation type>[0].name` is created and activated (200).
+- [ ] **Step 2: Run** the two files, one at a time. Expected: the new tests FAIL.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run** the two files again. Expected: pass, the existing tests unchanged.
+- [ ] **Step 5: Manual, version, changelog** (the session): one paragraph in `docs/admin/calculations.md`, `/translate`, `docs-keeper`; `VERSION` minor instead of patch; `### Changed`: `Calculations: a formula with a syntax error can no longer be saved or activated; the message names the line.`
+- [ ] **Step 6: Commit**: `feat(calculations): refuse a formula with a syntax error on save and activate`.
 
 ---
 

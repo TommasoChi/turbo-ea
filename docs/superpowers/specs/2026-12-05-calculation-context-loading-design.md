@@ -273,6 +273,16 @@ literal key. Anything else (the bare name, a computed key, a dict method such as
 A key that is not a relation type touching the card type needs nothing and reads as today
 (`None` for `relations.typo`, an error for `relations["typo"]`).
 
+**A formula with a syntax error is not saved and not activated** (owner, 2026-12-06, after the
+security review of the loading). Creating a calculation, changing its formula and activating it
+check that every line of the formula parses, with a new `validate_syntax`; a formula that does
+not is refused with a 400 that names the line. This is not today's `validate_formula`, which
+evaluates the formula on dummy data (no relations, fields at 1) and would refuse a formula that
+is right on a real card, such as `relations.relAppToITC[0].name`. A calculation already stored
+and active with a syntax error is left as it is: it fails at each run and says so, as today.
+The read of the needs never fails a card save: a line it cannot read contributes nothing,
+whatever the error.
+
 ### Steps 7 and 8: relations and related cards
 
 - The relation query keeps today's conditions (the card at either end, `lifecycle_in_effect_sql`)
@@ -455,6 +465,9 @@ To be detailed in the plan. At least:
   and leaves its admin-log entry; an imported one is stored switched off; a calculation run
   refuses the forbidden forms;
 - a PPM custom-field expression that uses a method call or a comprehension still evaluates;
+- create, `PATCH` with a changed formula and activate refuse a formula with a syntax error and
+  store nothing; a formula that is valid but fails on dummy data (`relations.<type>[0].name`) is
+  saved and activated;
 - the existing calculation tests pass unchanged.
 
 ## What is left to the builder
@@ -523,6 +536,11 @@ design. It noted that the content-pack import makes Extensions a feature this de
 the owner asked for its rows (2026-12-06). Added: the eleven remaining Extensions rows and the
 Extensions -> Workspace transfer row in *Feature map coverage*, the content-pack test in *Tests*,
 and the Extensions line in *Facts*.
+
+Security review of the loading (2026-12-06): no finding above Low. The owner decided that a
+formula with a syntax error must not be saved or activated, with a syntax-only check (see *Step
+5*). The reviewer's other proposal, to load everything when a line cannot be read, is not taken:
+such a formula fails at evaluation and stores nothing.
 
 ## Feature map coverage
 
