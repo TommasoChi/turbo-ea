@@ -1487,3 +1487,126 @@ class TestSyntaxErrorRefused:
         assert created.status_code == 201
         resp = await client.post(f"{BASE}/{created.json()['id']}/activate", headers=headers)
         assert resp.status_code == 200
+
+
+# -------------------------------------------------------------------
+# A formula with a forbidden form is refused where a syntax error is
+# -------------------------------------------------------------------
+
+FORBIDDEN = [
+    ("len(relations)", "RELATIONS_WITHOUT_TYPE"),
+    ("data.name.lower()", "METHOD_CALL"),
+    ("[e.name for e in relations.relA]", "COMPREHENSION"),
+]
+FORBIDDEN_IDS = ["relations-without-type", "method-call", "comprehension"]
+BOTH = "data.name.lower()\ndata.x +"
+
+
+def _message(name):
+    from app.services import calculation_needs
+
+    return getattr(calculation_needs, name)
+
+
+class TestForbiddenFormRefused:
+    @pytest.mark.parametrize(("formula", "const"), FORBIDDEN, ids=FORBIDDEN_IDS)
+    async def test_create_is_refused_and_nothing_stored(self, client, db, calc_env, formula, const):
+        from sqlalchemy import func, select
+
+        from app.models.calculation import Calculation
+
+        resp = await client.post(
+            BASE, json=_payload(formula=formula), headers=auth_headers(calc_env["admin"])
+        )
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == _message(const)
+        assert (await db.execute(select(func.count()).select_from(Calculation))).scalar() == 0
+
+    @pytest.mark.parametrize(("formula", "const"), FORBIDDEN, ids=FORBIDDEN_IDS)
+    @pytest.mark.parametrize("active", [False, True], ids=["inactive", "active"])
+    async def test_patch_is_refused_and_formula_unchanged(
+        self, client, db, calc_env, formula, const, active
+    ):
+        headers = auth_headers(calc_env["admin"])
+        calc_id = (await client.post(BASE, json=_payload(formula="42"), headers=headers)).json()[
+            "id"
+        ]
+        if active:
+            assert (
+                await client.post(f"{BASE}/{calc_id}/activate", headers=headers)
+            ).status_code == 200
+        resp = await client.patch(f"{BASE}/{calc_id}", json={"formula": formula}, headers=headers)
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == _message(const)
+        got = await client.get(f"{BASE}/{calc_id}", headers=headers)
+        assert got.json()["formula"] == "42"
+
+    @pytest.mark.parametrize(("formula", "const"), FORBIDDEN, ids=FORBIDDEN_IDS)
+    async def test_activate_is_refused_and_stays_inactive(
+        self, client, db, calc_env, formula, const
+    ):
+        calc = await _stored_broken_calc(db, formula=formula)
+        headers = auth_headers(calc_env["admin"])
+        resp = await client.post(f"{BASE}/{calc.id}/activate", headers=headers)
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == _message(const)
+        got = await client.get(f"{BASE}/{calc.id}", headers=headers)
+        assert got.json()["is_active"] is False
+
+    @pytest.mark.parametrize("send_formula", [False, True], ids=["unsent", "unchanged"])
+    async def test_patch_that_keeps_the_stored_formula_is_not_checked(
+        self, client, db, calc_env, send_formula
+    ):
+        calc = await _stored_broken_calc(db, formula="data.name.lower()")
+        body = {"name": "Renamed"}
+        if send_formula:
+            body["formula"] = "data.name.lower()"
+        resp = await client.patch(
+            f"{BASE}/{calc.id}", json=body, headers=auth_headers(calc_env["admin"])
+        )
+        assert resp.status_code == 200
+        assert resp.json()["name"] == "Renamed"
+
+    @pytest.mark.parametrize(("formula", "const"), FORBIDDEN, ids=FORBIDDEN_IDS)
+    async def test_validate_says_invalid_with_the_message(
+        self, client, db, calc_env, formula, const
+    ):
+        resp = await client.post(
+            f"{BASE}/validate",
+            json={"formula": formula, "target_type_key": "Application"},
+            headers=auth_headers(calc_env["admin"]),
+        )
+        assert resp.status_code == 200
+        assert resp.json()["valid"] is False
+        assert resp.json()["error"] == _message(const)
+
+    async def test_syntax_error_wins_over_a_forbidden_form(self, client, db, calc_env):
+        headers = auth_headers(calc_env["admin"])
+        created = await client.post(BASE, json=_payload(formula=BOTH), headers=headers)
+        assert created.status_code == 400
+        assert created.json()["detail"].startswith("Formula has a syntax error on line 2")
+
+        calc_id = (await client.post(BASE, json=_payload(), headers=headers)).json()["id"]
+        patched = await client.patch(f"{BASE}/{calc_id}", json={"formula": BOTH}, headers=headers)
+        assert patched.status_code == 400
+        assert patched.json()["detail"].startswith("Formula has a syntax error on line 2")
+
+        stored = await _stored_broken_calc(db, formula=BOTH)
+        activated = await client.post(f"{BASE}/{stored.id}/activate", headers=headers)
+        assert activated.status_code == 400
+        assert activated.json()["detail"].startswith("Formula has a syntax error on line 2")
+
+        validated = await client.post(
+            f"{BASE}/validate",
+            json={"formula": BOTH, "target_type_key": "Application"},
+            headers=headers,
+        )
+        assert validated.json()["valid"] is False
+        assert validated.json()["error"] != _message("METHOD_CALL")
+
+    async def test_an_allowed_formula_is_created_and_activated(self, client, db, calc_env):
+        headers = auth_headers(calc_env["admin"])
+        created = await client.post(BASE, json=_payload(formula='LOWER("A")'), headers=headers)
+        assert created.status_code == 201
+        resp = await client.post(f"{BASE}/{created.json()['id']}/activate", headers=headers)
+        assert resp.status_code == 200

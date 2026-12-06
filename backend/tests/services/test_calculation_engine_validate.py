@@ -169,3 +169,20 @@ class TestValidateLifecycleFormulas:
         assert result["warnings"] == [
             w for w in result["warnings"] if "TODAY()" in w
         ]  # only the nightly hint, no key-path warning
+
+
+class TestValidateFormulaForbiddenForms:
+    async def test_a_method_call_is_invalid_with_the_message(self, db):
+        from app.services.calculation_needs import METHOD_CALL
+
+        await create_card_type(db, key="Application", fields_schema=FIELDS_SCHEMA)
+        result = await validate_formula("data.name.lower()", "Application", db)
+        assert result["valid"] is False
+        assert result["error"] == METHOD_CALL
+
+    async def test_the_first_of_two_forbidden_forms_is_the_error(self, db):
+        from app.services.calculation_needs import RELATIONS_WITHOUT_TYPE
+
+        await create_card_type(db, key="Application", fields_schema=FIELDS_SCHEMA)
+        result = await validate_formula("len(relations)\n[x for x in data.l]", "Application", db)
+        assert result["error"] == RELATIONS_WITHOUT_TYPE

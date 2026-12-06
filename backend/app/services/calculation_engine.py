@@ -40,7 +40,13 @@ from app.services.calculation_lint import (
     suggest_field,
     unknown_field_refs,
 )
-from app.services.calculation_needs import FormulaNeeds, combined_needs, formula_needs
+from app.services.calculation_needs import (
+    FormulaNeeds,
+    combined_needs,
+    forbidden_forms,
+    formula_needs,
+    validate_syntax,
+)
 from app.services.calculation_ppm import (
     INITIATIVE_TYPE,
     build_ppm_map,
@@ -1369,6 +1375,9 @@ async def validate_formula(
                 "error": f"Formula exceeds maximum length of {MAX_FORMULA_LENGTH} characters",
                 "warnings": warnings,
             }
+
+        if validate_syntax(formula) is None and (forbidden := forbidden_forms(formula)):
+            return {"valid": False, "error": forbidden[0], "warnings": warnings}
 
         type_result = await db.execute(select(CardType).where(CardType.key == target_type_key))
         card_type = type_result.scalar_one_or_none()
