@@ -1872,8 +1872,9 @@ async def delete_relation(db: AsyncSession, actor: WriteActor | uuid.UUID, rel: 
 
     A ``relation.deleted`` event lands on both ends, carrying a snapshot of
     the row so a rollback can recreate it; then the row is removed and both
-    ends are recalculated and rescored. Flushed, never committed. The caller
-    has checked permissions."""
+    ends are rescored, and recalculated when a calculation of theirs reads
+    this relation type. Flushed, never committed. The caller has checked
+    permissions."""
     if isinstance(actor, uuid.UUID):
         actor = WriteActor(user_id=actor, display_name="")
     source_card = await db.get(Card, rel.source_id)

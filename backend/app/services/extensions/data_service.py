@@ -1245,7 +1245,8 @@ class ExtensionData:
     async def delete_relation(self, relation_id: str) -> None:
         """Delete one relation by id (SDK 1.23), sharing the
         ``DELETE /relations/{id}`` logic: an event on both ends, both ends
-        recalculated and rescored. The event keeps a snapshot of the row, so
+        rescored, and recalculated when a calculation of theirs reads this
+        relation type. The event keeps a snapshot of the row, so
         rolling the batch back recreates it. An unknown id is refused."""
         rid = _parse_uuid(relation_id, "relation id")
 
