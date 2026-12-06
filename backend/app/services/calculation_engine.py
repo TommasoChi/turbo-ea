@@ -40,6 +40,7 @@ from app.services.calculation_lint import (
     suggest_field,
     unknown_field_refs,
 )
+from app.services.calculation_needs import FormulaNeeds, combined_needs, formula_needs
 from app.services.calculation_ppm import (
     INITIATIVE_TYPE,
     build_ppm_map,
@@ -327,12 +328,16 @@ def card_data(card: Card) -> _DotDict:
     )
 
 
+_RELATED_CHUNK = 10_000
+
+
 async def build_shared_context(
     db: AsyncSession,
     card: Card,
     *,
     needs_ppm_data: bool = False,
     fiscal_year_start: int | None = None,
+    needs: FormulaNeeds | None = None,
 ) -> dict[str, Any]:
     """Everything in the context that does NOT change between calculations.
 
@@ -345,6 +350,10 @@ async def build_shared_context(
 
     ``needs_ppm_data`` gates the PPM aggregation so workspaces with no PPM
     formulas pay nothing for it.
+
+    ``needs`` says what the formulas read: only the named relation types are
+    loaded (every type still appears, empty), and children, parent and hierarchy
+    level are skipped unless named. ``None`` loads everything.
     """
     # Relations data — group by relation type key
     relations = _DotDict()
@@ -360,81 +369,93 @@ async def build_shared_context(
     )
     rel_types = {rt.key: rt for rt in rel_types_result.scalars().all()}
 
-    # Fetch every relation involving this card that is in effect today: a
-    # planned or ended relation is not in ``relations`` / ``relation_count``.
-    # Time passing changes that without a write, hence the daily sweep
-    # (``relation_lifecycle_sweep``).
-    rels_result = await db.execute(
-        select(Relation).where(
-            (Relation.source_id == card.id) | (Relation.target_id == card.id),
-            lifecycle_in_effect_sql(Relation),
-        )
-    )
-    all_rels = rels_result.scalars().all()
-
     # Initialise groups
     for rt_key in rel_types:
         relations[rt_key] = []
         relation_count[rt_key] = 0
 
+    wanted = (
+        set(rel_types)
+        if needs is None or needs.all_relation_types
+        else needs.relation_types & rel_types.keys()
+    )
+
     # Wrapper entries paired with the card they describe, so the PPM pass below
     # can find the Initiatives without re-querying.
     wrappers: list[tuple[_DotDict, Card]] = []
 
-    for rel in all_rels:
-        if rel.type not in rel_types:
-            continue
-        # Determine the "other" card
-        other_id = rel.target_id if rel.source_id == card.id else rel.source_id
-        other_result = await db.execute(select(Card).where(Card.id == other_id))
-        other_card = other_result.scalar_one_or_none()
-        if not other_card or other_card.status != "ACTIVE":
-            continue
-
-        entry = _DotDict(
-            {
-                "id": str(other_card.id),
-                "name": other_card.name,
-                "type": other_card.type,
-                "attributes": _DotDict(other_card.attributes or {}),
-                # The related card's own lifecycle dates, and the dates the
-                # relation itself carries (only relations in effect today are
-                # listed, so these are a current relation's start and end).
-                "lifecycle": _DotDict(other_card.lifecycle or {}),
-                "rel_attributes": _DotDict(rel.attributes or {}),
-                "rel_lifecycle": _DotDict(rel.lifecycle or {}),
-            }
+    if wanted:
+        # Every wanted relation involving this card that is in effect today: a
+        # planned or ended relation is not in ``relations`` / ``relation_count``.
+        # Time passing changes that without a write, hence the daily sweep
+        # (``relation_lifecycle_sweep``).
+        rels_result = await db.execute(
+            select(Relation).where(
+                (Relation.source_id == card.id) | (Relation.target_id == card.id),
+                Relation.type.in_(wanted),
+                lifecycle_in_effect_sql(Relation),
+            )
         )
-        wrappers.append((entry, other_card))
-        relations[rel.type].append(entry)
-        relation_count[rel.type] += 1
+        all_rels = rels_result.scalars().all()
+
+        other_ids = list(
+            {rel.target_id if rel.source_id == card.id else rel.source_id for rel in all_rels}
+        )
+        related: dict[uuid.UUID, Card] = {}
+        for start in range(0, len(other_ids), _RELATED_CHUNK):
+            chunk = other_ids[start : start + _RELATED_CHUNK]
+            cards_result = await db.execute(select(Card).where(Card.id.in_(chunk)))
+            related.update({c.id: c for c in cards_result.scalars().all()})
+
+        for rel in all_rels:
+            other_card = related.get(rel.target_id if rel.source_id == card.id else rel.source_id)
+            if not other_card or other_card.status != "ACTIVE":
+                continue
+
+            entry = _DotDict(
+                {
+                    "id": str(other_card.id),
+                    "name": other_card.name,
+                    "type": other_card.type,
+                    "attributes": _DotDict(other_card.attributes or {}),
+                    # The related card's own lifecycle dates, and the dates the
+                    # relation itself carries (only relations in effect today are
+                    # listed, so these are a current relation's start and end).
+                    "lifecycle": _DotDict(other_card.lifecycle or {}),
+                    "rel_attributes": _DotDict(rel.attributes or {}),
+                    "rel_lifecycle": _DotDict(rel.lifecycle or {}),
+                }
+            )
+            wrappers.append((entry, other_card))
+            relations[rel.type].append(entry)
+            relation_count[rel.type] += 1
 
     # Children (hierarchical)
-    children_result = await db.execute(
-        select(Card).where(Card.parent_id == card.id, Card.status == "ACTIVE")
-    )
-    children_cards = children_result.scalars().all()
-    children = []
-    for c in children_cards:
-        entry = _DotDict(
-            {
-                "id": str(c.id),
-                "name": c.name,
-                "type": c.type,
-                "subtype": c.subtype,
-                "attributes": _DotDict(c.attributes or {}),
-                "lifecycle": _DotDict(c.lifecycle or {}),
-            }
+    children: list[_DotDict] = []
+    if needs is None or needs.children:
+        children_result = await db.execute(
+            select(Card).where(Card.parent_id == card.id, Card.status == "ACTIVE")
         )
-        wrappers.append((entry, c))
-        children.append(entry)
+        for c in children_result.scalars().all():
+            entry = _DotDict(
+                {
+                    "id": str(c.id),
+                    "name": c.name,
+                    "type": c.type,
+                    "subtype": c.subtype,
+                    "attributes": _DotDict(c.attributes or {}),
+                    "lifecycle": _DotDict(c.lifecycle or {}),
+                }
+            )
+            wrappers.append((entry, c))
+            children.append(entry)
 
     # Parent card (same ACTIVE filter as children/relations). None — not an
     # empty dict — when absent so `IF(parent, parent.attributes.x, …)` and
     # `COALESCE(parent, …)` behave; an empty dict would still crash on the
     # nested `parent.attributes.x` access.
     parent = None
-    if card.parent_id:
+    if card.parent_id and (needs is None or needs.parent):
         parent_result = await db.execute(select(Card).where(Card.id == card.parent_id))
         parent_card = parent_result.scalar_one_or_none()
         if parent_card and parent_card.status == "ACTIVE":
@@ -453,7 +474,9 @@ async def build_shared_context(
     # Hierarchy depth (1 = root). Computed live so it's independent of the
     # persisted attributes.hierarchyLevel (immune to sync/backfill ordering)
     # and defined for non-hierarchical types too (always 1).
-    hierarchy_level = await compute_hierarchy_level(db, card.parent_id, exclude={card.id})
+    hierarchy_level = 1
+    if needs is None or needs.hierarchy_level:
+        hierarchy_level = await compute_hierarchy_level(db, card.parent_id, exclude={card.id})
 
     # PPM budget/cost aggregates — the card's own under `ppm`, and every
     # related/child/parent Initiative's under that wrapper's `ppm` key, so
@@ -517,9 +540,11 @@ def compose_context(shared: dict[str, Any], card: Card) -> dict[str, Any]:
     return {**shared, "data": card_data(card)}
 
 
-async def _build_context(db: AsyncSession, card: Card, *, needs_ppm_data: bool) -> dict[str, Any]:
+async def _build_context(
+    db: AsyncSession, card: Card, *, needs_ppm_data: bool, needs: FormulaNeeds | None = None
+) -> dict[str, Any]:
     """Full evaluation context for a single card."""
-    shared = await build_shared_context(db, card, needs_ppm_data=needs_ppm_data)
+    shared = await build_shared_context(db, card, needs_ppm_data=needs_ppm_data, needs=needs)
     return compose_context(shared, card)
 
 
@@ -979,7 +1004,9 @@ async def _field_defs(db: AsyncSession, type_key: str) -> dict[str, dict]:
 async def preview_fill_for_card(db: AsyncSession, calc: Calculation, card: Card) -> FillOutcome:
     """``preview_fill`` for a caller holding only the card, such as the Test endpoint."""
     try:
-        context = await _build_context(db, card, needs_ppm_data=needs_ppm(calc.formula))
+        context = await _build_context(
+            db, card, needs_ppm_data=needs_ppm(calc.formula), needs=formula_needs(calc.formula)
+        )
     except Exception as e:
         error = describe_error(e, calc.formula, None)
         return FillOutcome(would_write=False, reason="error", value=None, error=error)
@@ -1002,7 +1029,9 @@ async def execute_calculation(
     ``apply_calculation`` for each.
     """
     try:
-        context = await _build_context(db, card, needs_ppm_data=needs_ppm(calc.formula))
+        context = await _build_context(
+            db, card, needs_ppm_data=needs_ppm(calc.formula), needs=formula_needs(calc.formula)
+        )
     except Exception as e:
         return _failed(calc, card, e, None)
     return apply_calculation(calc, card, context)
@@ -1065,6 +1094,7 @@ async def run_calculations_for_card(
         card,
         needs_ppm_data=any(needs_ppm(calc.formula) for calc in calcs),
         fiscal_year_start=fiscal_year_start,
+        needs=combined_needs(calc.formula for calc in calcs),
     )
 
     field_defs: dict[str, dict] = {}
