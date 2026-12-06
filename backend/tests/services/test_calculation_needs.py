@@ -77,6 +77,10 @@ def test_a_null_byte_line_adds_nothing_and_the_next_line_is_read():
     assert formula_needs("data.x\x00\nparent") == FormulaNeeds(parent=True)
 
 
+def test_a_line_too_deep_to_parse_adds_nothing_and_the_next_line_is_read():
+    assert formula_needs("-" * 4900 + "1\nparent") == FormulaNeeds(parent=True)
+
+
 def test_combined_needs_is_the_union():
     n = combined_needs(["relations.relA", "data.x", "len(relations)"])
     assert n.relation_types == {"relA"} and n.data and n.all_relation_types

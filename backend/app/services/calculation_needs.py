@@ -50,7 +50,7 @@ def formula_needs(formula: str) -> FormulaNeeds:
     for _target, expression in split_formula_lines(formula):
         try:
             tree = ast.parse(expression.strip())
-        except (SyntaxError, ValueError):
+        except (SyntaxError, ValueError, RecursionError):
             continue
         nodes = list(ast.walk(tree))
         typed: set[int] = set()
