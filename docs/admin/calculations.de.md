@@ -388,6 +388,12 @@ Der Formeleditor bietet zwei verschiedene Prüfungen, die sich unterschiedlich v
   übergeordnete Karte betrifft. Es wird nichts auf die Karte geschrieben, das Ergebnis wird
   Ihnen nur angezeigt.
 
+Drei weitere Prüfungen laufen ohne Ihr Zutun:
+
+* **Eine Formel mit einem Syntaxfehler wird beim Speichern und beim Aktivieren abgelehnt.** Eine fehlende Klammer oder ein unvollständiger Ausdruck wird abgefangen, bevor die Formel eine Karte erreicht. Die Fehlermeldung nennt die fehlerhafte Anweisung der Formel; gezählt wird ab 1, leere Zeilen und Kommentare werden übersprungen. Geprüft wird nur die Syntax: Eine korrekt geschriebene Formel wird auch dann gespeichert, wenn Validieren sie nicht vorab anzeigen kann.
+* **Ein Feldschlüssel, den es nicht gibt, wird beim Speichern abgelehnt.** Die Fehlermeldung nennt den Schlüssel und schlägt den nächstliegenden richtigen vor, sodass `data.LicenseCost` abgefangen wird, bevor die Formel eine Karte erreicht, statt auf jeder einzelnen zu scheitern. Geprüft werden nur Formel und Zieltyp, und nur wenn Sie diese ändern, damit eine ältere Berechnung weiterhin umbenannt oder umsortiert werden kann.
+* **Ein `PLUCK`- oder `FILTER`-Schlüssel, der nicht passen kann, erzeugt eine Warnung.** Wenn Sie ein Feld einer verknüpften Karte ohne das Präfix `attributes.` lesen, wird überhaupt kein Fehler ausgelöst; es liefert still und dauerhaft `0`, daher ist eine Warnung der einzige Weg, das herauszufinden. Warnungen blockieren das Speichern nie; sie erscheinen unter der Formel und als Chip in der Liste der Berechnungen.
+
 ## Die Ergebnisse einer manuellen Ausführung lesen
 
 Eine Berechnung aus der Liste auszuführen wertet sie für jede Karte des Zieltyps aus und

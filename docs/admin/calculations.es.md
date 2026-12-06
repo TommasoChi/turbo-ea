@@ -386,6 +386,12 @@ El editor de fórmulas ofrece dos comprobaciones distintas, y se comportan de fo
   elige. Es la opción adecuada para todo lo que involucre relaciones, hijos o la ficha
   principal. No se escribe nada en la ficha, el resultado solo se le muestra a usted.
 
+Se ejecutan tres comprobaciones más sin que usted las pida:
+
+* **Una fórmula con un error de sintaxis se rechaza al guardar y al activar.** Un paréntesis que falta o una expresión incompleta se detectan antes de que lleguen a una ficha. El error indica qué instrucción de la fórmula es incorrecta, contando desde 1 y omitiendo las líneas en blanco y los comentarios. Solo se comprueba la sintaxis: una fórmula escrita correctamente se guarda aunque Validar no pueda previsualizarla.
+* **Una clave de campo que no existe se rechaza al guardar.** El error indica la clave y sugiere la más parecida que sí existe, de modo que `data.LicenseCost` se detecta antes de llegar a una ficha, en lugar de fallar en todas. Solo se comprueban la fórmula y el tipo de destino, y únicamente cuando los cambia, para que un cálculo antiguo pueda seguir renombrándose o reordenándose.
+* **Una clave de `PLUCK` o `FILTER` que no puede coincidir produce una advertencia.** Leer un campo de una ficha relacionada sin el prefijo `attributes.` no genera ningún error: devuelve `0` en silencio para siempre, así que una advertencia es la única forma de descubrirlo. Las advertencias nunca bloquean el guardado; aparecen bajo la fórmula y como una etiqueta en la lista de cálculos.
+
 ## Leer los resultados de una ejecución manual
 
 Ejecutar un cálculo desde la lista lo evalúa para todas las fichas del tipo de destino e informa

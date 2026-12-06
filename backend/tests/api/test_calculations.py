@@ -1381,3 +1381,109 @@ async def test_patch_still_clears_the_description(client, db, calc_env):
 
     assert resp.status_code == 200
     assert resp.json()["description"] is None
+
+
+# -------------------------------------------------------------------
+# A formula with a syntax error is not saved and not activated
+# -------------------------------------------------------------------
+
+
+async def _stored_broken_calc(db, *, formula="data.x +"):
+    from app.models.calculation import Calculation
+
+    calc = Calculation(
+        name="Broken",
+        target_type_key="Application",
+        target_field_key="costBudget",
+        formula=formula,
+        is_active=False,
+    )
+    db.add(calc)
+    await db.flush()
+    return calc
+
+
+class TestSyntaxErrorRefused:
+    async def test_create_is_refused_and_nothing_stored(self, client, db, calc_env):
+        from sqlalchemy import func, select
+
+        from app.models.calculation import Calculation
+
+        resp = await client.post(
+            BASE, json=_payload(formula="data.x +"), headers=auth_headers(calc_env["admin"])
+        )
+        assert resp.status_code == 400
+        assert resp.json()["detail"].startswith("Formula has a syntax error on line 1")
+        assert (await db.execute(select(func.count()).select_from(Calculation))).scalar() == 0
+
+    async def test_create_refuses_a_formula_the_parser_overflows_on(self, client, calc_env):
+        formula = "(" * 199 + "-" * 4500 + "1" + ")" * 199
+        resp = await client.post(
+            BASE, json=_payload(formula=formula), headers=auth_headers(calc_env["admin"])
+        )
+        assert resp.status_code == 400
+        assert resp.json()["detail"].startswith("Formula has a syntax error on line 1")
+
+    async def test_patch_is_refused_and_formula_unchanged(self, client, db, calc_env):
+        headers = auth_headers(calc_env["admin"])
+        created = await client.post(BASE, json=_payload(), headers=headers)
+        calc_id = created.json()["id"]
+        resp = await client.patch(f"{BASE}/{calc_id}", json={"formula": "(data.x"}, headers=headers)
+        assert resp.status_code == 400
+        assert resp.json()["detail"].startswith("Formula has a syntax error on line 1")
+        got = await client.get(f"{BASE}/{calc_id}", headers=headers)
+        assert got.json()["formula"] == "data.costBudget * 2"
+
+    async def test_patch_without_the_formula_still_works_on_a_broken_one(
+        self, client, db, calc_env
+    ):
+        calc = await _stored_broken_calc(db)
+        resp = await client.patch(
+            f"{BASE}/{calc.id}", json={"name": "Renamed"}, headers=auth_headers(calc_env["admin"])
+        )
+        assert resp.status_code == 200
+        assert resp.json()["name"] == "Renamed"
+
+    @pytest.mark.parametrize(
+        "formula", ["-" * 100000 + "1", "data.x +"], ids=["parser-overflow", "plain-syntax-error"]
+    )
+    async def test_retargeting_a_stored_unparseable_formula_is_not_a_500(
+        self, client, db, calc_env, formula
+    ):
+        await create_card_type(db, key="Other", label="Other")
+        calc = await _stored_broken_calc(db, formula=formula)
+        resp = await client.patch(
+            f"{BASE}/{calc.id}",
+            json={"target_type_key": "Other"},
+            headers=auth_headers(calc_env["admin"]),
+        )
+        assert resp.status_code == 200
+
+    async def test_activate_is_refused_and_stays_inactive(self, client, db, calc_env):
+        calc = await _stored_broken_calc(db)
+        headers = auth_headers(calc_env["admin"])
+        resp = await client.post(f"{BASE}/{calc.id}/activate", headers=headers)
+        assert resp.status_code == 400
+        assert resp.json()["detail"].startswith("Formula has a syntax error on line 1")
+        got = await client.get(f"{BASE}/{calc.id}", headers=headers)
+        assert got.json()["is_active"] is False
+
+    async def test_a_comments_only_formula_is_refused(self, client, db, calc_env):
+        resp = await client.post(
+            BASE, json=_payload(formula="# nothing here"), headers=auth_headers(calc_env["admin"])
+        )
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == "Formula is empty"
+
+    async def test_a_relation_formula_is_created_and_activated(self, client, db, calc_env):
+        from tests.conftest import create_relation_type
+
+        await create_card_type(db, key="ITComponent", label="IT Component")
+        await create_relation_type(db, key="app_to_itc")
+        headers = auth_headers(calc_env["admin"])
+        created = await client.post(
+            BASE, json=_payload(formula="relations.app_to_itc[0].name"), headers=headers
+        )
+        assert created.status_code == 201
+        resp = await client.post(f"{BASE}/{created.json()['id']}/activate", headers=headers)
+        assert resp.status_code == 200

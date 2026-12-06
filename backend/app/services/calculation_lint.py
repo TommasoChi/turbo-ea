@@ -114,7 +114,7 @@ def _parse(expression: str) -> ast.Expression | None:
     """
     try:
         return ast.parse(expression, mode="eval")
-    except (SyntaxError, ValueError):
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
         return None
 
 

@@ -1,0 +1,194 @@
+import ast
+
+import pytest
+
+from app.services.calculation_needs import (
+    FormulaNeeds,
+    combined_needs,
+    formula_needs,
+    validate_syntax,
+)
+
+
+@pytest.mark.parametrize(
+    "formula,types",
+    [
+        ("COUNT(relations.relA)", {"relA"}),
+        ('relations["relA"]', {"relA"}),
+        ("relation_count.relA + relation_count['relB']", {"relA", "relB"}),
+        ("x = relations.relA\nPLUCK(x, 'name')", {"relA"}),
+        ("relations.relA; 1", {"relA"}),
+        ("a = b = relations.relA", {"relA"}),
+    ],
+)
+def test_explicit_relation_types(formula, types):
+    n = formula_needs(formula)
+    assert n.relation_types == frozenset(types) and not n.all_relation_types
+
+
+@pytest.mark.parametrize(
+    "formula",
+    [
+        "len(relations)",
+        "relations.values()",
+        'relations.get("relA")',
+        "sum(relation_count.values())",
+        "k = 'relA'\nrelations[k]",
+        "x = relations\nx.relA",
+        "relations[0]",
+    ],
+)
+def test_relations_without_a_literal_type_needs_every_type(formula):
+    assert formula_needs(formula).all_relation_types
+
+
+def test_other_roots():
+    n = formula_needs("IF(parent, parent.attributes.x, children_count + hierarchy_level)")
+    assert (n.parent, n.children, n.hierarchy_level, n.data) == (True, True, True, False)
+    assert formula_needs("data.cost * 2") == FormulaNeeds(data=True)
+    assert formula_needs("len(children)").children
+
+
+def test_ppm_root():
+    assert formula_needs("ppm.x").ppm
+    assert not formula_needs("data.x").ppm
+
+
+def test_a_root_inside_a_string_reads_nothing():
+    assert formula_needs('PLUCK(relations.relA, "parent.name")').parent is False
+
+
+def test_reads_nothing():
+    assert formula_needs('"low"').reads_nothing and formula_needs("TODAY()").reads_nothing
+    assert not formula_needs("data.x").reads_nothing
+    assert not formula_needs("relations.relA").reads_nothing
+    assert not formula_needs("len(relations)").reads_nothing
+    assert not formula_needs("ppm.x").reads_nothing
+    for root in ("parent", "children", "hierarchy_level"):
+        assert not formula_needs(root).reads_nothing
+
+
+def test_a_variable_named_like_a_root_only_adds_a_need():
+    assert formula_needs("parent = 1\nparent + 1").parent
+
+
+def test_unparsable_line_contributes_nothing():
+    assert formula_needs("relations.relA +") == FormulaNeeds()
+
+
+def test_unparsable_line_does_not_hide_a_parsable_one():
+    assert formula_needs("relations.relA +\ndata.x").data
+
+
+def test_a_null_byte_line_adds_nothing_and_the_next_line_is_read():
+    assert formula_needs("data.x\x00\nparent") == FormulaNeeds(parent=True)
+
+
+def test_a_line_too_deep_to_parse_adds_nothing_and_the_next_line_is_read(monkeypatch):
+    real_parse = ast.parse
+
+    def parse(source, *args, **kwargs):
+        if source.startswith("deep_line_unique"):
+            raise RecursionError("maximum recursion depth exceeded")
+        return real_parse(source, *args, **kwargs)
+
+    monkeypatch.setattr("app.services.calculation_needs.ast.parse", parse)
+    assert formula_needs("deep_line_unique + data.x\nparent") == FormulaNeeds(parent=True)
+
+
+# ast.parse raises MemoryError ("Parser stack overflowed"), not RecursionError, for these.
+PARSER_OVERFLOW = ["-" * 100000 + "1", "(" * 199 + "-" * 4500 + "1" + ")" * 199]
+
+
+@pytest.mark.parametrize("formula", PARSER_OVERFLOW, ids=["unbounded", "within_cap"])
+def test_a_parser_stack_overflow_adds_nothing(formula):
+    assert formula_needs(formula) == FormulaNeeds()
+
+
+@pytest.mark.parametrize("formula", PARSER_OVERFLOW, ids=["unbounded", "within_cap"])
+def test_validate_syntax_reports_a_parser_stack_overflow_as_too_deep(formula):
+    assert validate_syntax(formula) == (
+        "Formula has a syntax error on line 1: the expression is nested too deeply"
+    )
+
+
+def test_combined_needs_is_the_union():
+    n = combined_needs(["relations.relA", "data.x", "len(relations)"])
+    assert n.relation_types == {"relA"} and n.data and n.all_relation_types
+    assert combined_needs([]) == FormulaNeeds()
+
+
+def test_combined_needs_unions_every_root():
+    n = combined_needs(["parent", "children", "hierarchy_level", "ppm", "relations.relB"])
+    assert (n.parent, n.children, n.hierarchy_level, n.ppm) == (True,) * 4
+    assert n.relation_types == {"relB"} and not n.all_relation_types and not n.data
+
+
+@pytest.mark.parametrize(
+    "formula",
+    [
+        "data.x * 2",
+        'IF(data.x, "a", "b")',
+        "x = data.a\nx + 1",
+        "relations.app_to_itc[0].name",
+    ],
+)
+def test_validate_syntax_accepts_a_readable_formula(formula):
+    assert validate_syntax(formula) is None
+
+
+@pytest.mark.parametrize(
+    "formula,line",
+    [("data.x +", 1), ("x = 1\n(data.y", 2), ("# note\n\ny = 1\ndata.x +", 2)],
+)
+def test_validate_syntax_names_the_first_bad_line(formula, line):
+    message = validate_syntax(formula)
+    assert message is not None
+    assert message.startswith(f"Formula has a syntax error on line {line}: ")
+    assert not message.endswith(": ")
+
+
+def test_validate_syntax_reports_a_too_deep_expression(monkeypatch):
+    def boom(*_a, **_k):
+        raise RecursionError("maximum recursion depth exceeded")
+
+    monkeypatch.setattr("app.services.calculation_needs.ast.parse", boom)
+    assert validate_syntax("1") == (
+        "Formula has a syntax error on line 1: the expression is nested too deeply"
+    )
+
+
+def test_validate_syntax_reports_a_value_error(monkeypatch):
+    def boom(*_a, **_k):
+        raise ValueError("source code string cannot contain null bytes")
+
+    monkeypatch.setattr("app.services.calculation_needs.ast.parse", boom)
+    assert validate_syntax("1") == (
+        "Formula has a syntax error on line 1: source code string cannot contain null bytes"
+    )
+
+
+def test_formula_needs_reads_everything_when_the_walk_fails(monkeypatch):
+    def boom(*_args):
+        raise RuntimeError("walk failed")
+
+    monkeypatch.setattr("app.services.calculation_needs._read_tree", boom)
+    assert formula_needs("data.walk_boom_unique") == FormulaNeeds(
+        all_relation_types=True,
+        data=True,
+        children=True,
+        parent=True,
+        hierarchy_level=True,
+        ppm=True,
+    )
+
+
+@pytest.mark.parametrize("formula", ["", "   \n", "# only a note\n\n# another"])
+def test_validate_syntax_refuses_a_formula_with_no_line(formula):
+    assert validate_syntax(formula) == "Formula is empty"
+
+
+def test_validate_syntax_refuses_a_line_that_is_only_a_comment_after_an_assignment():
+    assert validate_syntax("y = 1\nx = # note") == (
+        "Formula has a syntax error on line 2: the expression is empty"
+    )
