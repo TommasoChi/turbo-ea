@@ -10,8 +10,9 @@ asked for), a card of a type that does not track EOL, a half link.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 from sqlalchemy import null, select, update
@@ -37,7 +38,16 @@ from app.services.eol_query import (
 )
 from tests.conftest import create_card, create_card_type
 
-TODAY = datetime.now(timezone.utc).date()
+TODAY = datetime.now(UTC).date()
+
+
+@pytest.fixture(autouse=True)
+def stable_day(monkeypatch):
+    # Both classifiers must use the day used to build the boundary dates.
+    clock = Mock(wraps=datetime)
+    clock.now.return_value = datetime.combine(TODAY, datetime.min.time(), UTC)
+    monkeypatch.setattr("app.services.eol_service.datetime", clock)
+    monkeypatch.setattr("app.services.eol_query.datetime", clock)
 
 
 def _day(offset: int) -> str:
@@ -303,9 +313,7 @@ class TestManualTwin:
         class Clock:
             @staticmethod
             def now(tz=None):
-                return (
-                    datetime(2030, 6, 1, tzinfo=tz) if tz is timezone.utc else datetime(2000, 1, 1)
-                )
+                return datetime(2030, 6, 1, tzinfo=tz) if tz is UTC else datetime(2000, 1, 1)
 
         monkeypatch.setattr(eol_query, "datetime", Clock)
         await create_card_type(db, key="Application")

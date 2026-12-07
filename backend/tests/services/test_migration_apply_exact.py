@@ -2770,3 +2770,217 @@ async def test_an_unknown_staged_action_fails_its_row(db, env, published):
     staged = await stage(db, env, "card", "X", action="merge", data={"payload": {"name": "x"}})
     with pytest.raises(ValueError, match="unknown action 'merge'"):
         await ap._apply_single_card(db, staged, env.admin)
+
+
+@pytest.mark.parametrize("type_key", ["Initiative", "Application"])
+async def test_card_pass_loads_one_timeline_mapping_for_all_initiatives(
+    db, env, monkeypatch, type_key
+):
+    from app.schemas.ppm_timeline import PmlTimelineMapping
+    from app.services import ppm_timeline
+
+    mapping = PmlTimelineMapping(actual_start_key="started", actual_end_key="finished")
+    loads = []
+    writes = []
+
+    async def load(session):
+        loads.append(session)
+        return mapping
+
+    async def apply_card(session, staged, actor, **kwargs):
+        writes.append((session, staged, actor, kwargs["timeline_mapping"]))
+
+    monkeypatch.setattr(ppm_timeline, "load_timeline_mapping", load)
+    monkeypatch.setattr(ap, "_apply_single_card", apply_card)
+    staged = [
+        await stage(
+            db,
+            env,
+            "card",
+            f"initiative-{number}",
+            card_type_key=type_key,
+            data={"payload": {"type": type_key, "name": f"Imported {number}"}},
+        )
+        for number in range(2)
+    ]
+
+    assert await ap._apply_card_pass(db, env.m, env.admin) == zero(created=2)
+    assert loads == ([db] if type_key == "Initiative" else [])
+    assert {write[1].id for write in writes} == {row.id for row in staged}
+    for session, _row, actor, supplied_mapping in writes:
+        assert session is db
+        assert actor is env.admin
+        assert supplied_mapping is (mapping if type_key == "Initiative" else None)
+
+
+@pytest.mark.parametrize("type_key", ["Initiative", "Application"])
+@pytest.mark.parametrize("cached_mapping", [False, True])
+async def test_card_update_validates_the_merged_actual_dates_only_for_initiatives(
+    db, env, monkeypatch, type_key, cached_mapping
+):
+    from app.schemas.ppm_timeline import PmlTimelineMapping
+    from app.services import ppm_timeline
+
+    if type_key == "Initiative":
+        await create_card_type(db, key=type_key)
+    mapping = PmlTimelineMapping(actual_start_key="started", actual_end_key="finished")
+    card = await create_card(
+        db, card_type=type_key, name="Existing", attributes={"started": "2026-03-10", "keep": 7}
+    )
+    row = await stage(
+        db,
+        env,
+        "card",
+        "dates",
+        action="update",
+        target_id=card.id,
+        data={"payload": {"attributes": {"finished": "2026-03-09"}}},
+    )
+    loads = []
+    validations = []
+    validate = ppm_timeline.validate_actual_date_pair
+
+    async def load(session):
+        loads.append(session)
+        return mapping
+
+    def validate_pair(supplied_mapping, attributes):
+        validations.append((supplied_mapping, dict(attributes)))
+        validate(supplied_mapping, attributes)
+
+    monkeypatch.setattr(ppm_timeline, "load_timeline_mapping", load)
+    monkeypatch.setattr(ppm_timeline, "validate_actual_date_pair", validate_pair)
+    supplied = mapping if cached_mapping else None
+    if type_key == "Initiative":
+        with pytest.raises(
+            ppm_timeline.TimelineValidationError,
+            match="^Actual End must be on or after Actual Start$",
+        ):
+            await ap._apply_single_card(db, row, env.admin, timeline_mapping=supplied)
+        assert validations == [
+            (mapping, {"started": "2026-03-10", "keep": 7, "finished": "2026-03-09"})
+        ]
+        assert loads == ([] if cached_mapping else [db])
+        assert card.attributes == {"started": "2026-03-10", "keep": 7}
+    else:
+        await ap._apply_single_card(db, row, env.admin, timeline_mapping=supplied)
+        assert validations == []
+        assert loads == []
+        assert card.attributes == {"started": "2026-03-10", "keep": 7, "finished": "2026-03-09"}
+
+
+@pytest.mark.parametrize("hidden_end", [None, "source", "target"])
+async def test_relation_apply_checks_each_endpoint_in_module_scope(
+    db, env, ends, monkeypatch, hidden_end
+):
+    from fastapi import HTTPException
+
+    from app.services import card_read_scope
+
+    row = await stage(
+        db,
+        env,
+        "relation",
+        "scoped-edge",
+        data={"from_entity_id": "app", "to_entity_id": "server", "tea_type": "app_to_itc"},
+    )
+    calls = []
+    hidden_id = {"source": ends.app.id, "target": ends.server.id}.get(hidden_end)
+
+    async def require_readable(session, actor, card_id, **kwargs):
+        calls.append((session, actor, card_id, kwargs))
+        if card_id == hidden_id:
+            raise HTTPException(404, "Card not found")
+
+    monkeypatch.setattr(card_read_scope, "require_card_readable", require_readable)
+    if hidden_end:
+        with pytest.raises(HTTPException) as exc:
+            await ap._apply_relation_pass(db, env.m, env.admin)
+        assert exc.value.status_code == 404
+        assert row.target_id is None
+    else:
+        assert await ap._apply_relation_pass(db, env.m, env.admin) == zero(created=1)
+    expected_ids = [ends.app.id] if hidden_end == "source" else [ends.app.id, ends.server.id]
+    assert calls == [(db, env.admin, card_id, {"mode": "module"}) for card_id in expected_ids]
+
+
+async def test_nonadmin_preflight_checks_the_actual_organization_with_typed_module_scope(
+    db, env, monkeypatch
+):
+    from fastapi import HTTPException
+
+    from app.services import card_read_scope
+
+    await create_card_type(db, key="Organization")
+    member = await create_user(db, email="typed-organization-check@example.com", role="member")
+    organization = await create_card(db, card_type="Organization", name="Original")
+    await stage(
+        db,
+        env,
+        "card",
+        "org-update",
+        action="update",
+        target_id=organization.id,
+        data={"payload": {"type": "Application", "name": "Replacement"}},
+    )
+    calls = []
+
+    async def require_readable(session, actor, card_id, **kwargs):
+        calls.append((session, actor, card_id, kwargs))
+
+    monkeypatch.setattr(card_read_scope, "require_card_readable", require_readable)
+    with pytest.raises(HTTPException) as exc:
+        await ap.apply_migration(db, env.m, member)
+    assert exc.value.status_code == 403
+    assert calls == [(db, member, organization.id, {"mode": "module", "type_key": "Organization"})]
+    assert organization.name == "Original"
+
+
+@pytest.mark.parametrize("organization_end", ["source", "target"])
+async def test_relation_preflight_sanitizes_attributes_before_authorizing_stored_endpoints(
+    db, env, monkeypatch, organization_end
+):
+    from fastapi import HTTPException
+
+    await create_card_type(db, key="Organization")
+    await create_relation_type(db, key=APPLICATION_RELATION)
+    member = await create_user(db, email="relation-normalization@example.com", role="member")
+    organization = await create_card(db, card_type="Organization", name="Position")
+    application = await create_card(db, card_type="Application", name="App")
+    source, target = (
+        (organization, application) if organization_end == "source" else (application, organization)
+    )
+    relation = await create_relation(
+        db,
+        type_key=APPLICATION_RELATION,
+        source_id=source.id,
+        target_id=target.id,
+        attributes={"note": "stored"},
+    )
+    await stage(
+        db,
+        env,
+        "relation",
+        "actual-edge",
+        action="update",
+        target_id=relation.id,
+        data={
+            "tea_type": APPLICATION_RELATION,
+            "from_entity_id": "not-in-the-map",
+            "to_entity_id": "also-not-in-the-map",
+            "attributes": {"note": "incoming", "dataOwnership": "master"},
+        },
+    )
+    calls = []
+    normalize = ap.relation_attributes_for_write
+
+    def normalize_attributes(type_key, attributes):
+        calls.append((type_key, attributes))
+        return normalize(type_key, attributes)
+
+    monkeypatch.setattr(ap, "relation_attributes_for_write", normalize_attributes)
+    with pytest.raises(HTTPException) as exc:
+        await ap.apply_migration(db, env.m, member)
+    assert exc.value.status_code == 403
+    assert calls == [(APPLICATION_RELATION, {"note": "incoming"})]
+    assert relation.attributes == {"note": "stored"}

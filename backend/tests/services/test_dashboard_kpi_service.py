@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
+from unittest.mock import Mock
 
+import pytest
 from sqlalchemy import select
 
 from app.models.dashboard import Dashboard, DashboardKpiSnapshot
@@ -23,7 +25,18 @@ from app.services.kpi_snapshot_service import trend_for
 from tests.conftest import create_card, create_card_type
 
 Q = DashboardQuery
-TODAY = datetime.now(timezone.utc).date()
+TODAY = datetime.now(UTC).date()
+
+
+@pytest.fixture(autouse=True)
+def stable_day(monkeypatch):
+    # Collection and execution can straddle UTC midnight in the nightly.
+    clock = Mock(wraps=datetime)
+    clock.now.return_value = datetime.combine(TODAY, datetime.min.time(), UTC)
+    monkeypatch.setattr("app.services.dashboard_kpi_service.datetime", clock)
+    monkeypatch.setattr("app.services.kpi_snapshot_service.datetime", clock)
+
+
 RESTRICTED = CardReadScope(
     role_key="r",
     wildcard=False,
