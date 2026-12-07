@@ -2772,9 +2772,16 @@ async def test_an_unknown_staged_action_fails_its_row(db, env, published):
         await ap._apply_single_card(db, staged, env.admin)
 
 
-@pytest.mark.parametrize("type_key", ["Initiative", "Application"])
+@pytest.mark.parametrize(
+    "type_keys,loads_mapping",
+    [
+        pytest.param(("Initiative", "Initiative"), True, id="initiatives"),
+        pytest.param(("Application", "Application"), False, id="applications"),
+        pytest.param(("Application", "Initiative", "Initiative"), True, id="mixed-types"),
+    ],
+)
 async def test_card_pass_loads_one_timeline_mapping_for_all_initiatives(
-    db, env, monkeypatch, type_key
+    db, env, monkeypatch, type_keys, loads_mapping
 ):
     from app.schemas.ppm_timeline import PmlTimelineMapping
     from app.services import ppm_timeline
@@ -2801,16 +2808,16 @@ async def test_card_pass_loads_one_timeline_mapping_for_all_initiatives(
             card_type_key=type_key,
             data={"payload": {"type": type_key, "name": f"Imported {number}"}},
         )
-        for number in range(2)
+        for number, type_key in enumerate(type_keys)
     ]
 
-    assert await ap._apply_card_pass(db, env.m, env.admin) == zero(created=2)
-    assert loads == ([db] if type_key == "Initiative" else [])
+    assert await ap._apply_card_pass(db, env.m, env.admin) == zero(created=len(type_keys))
+    assert loads == ([db] if loads_mapping else [])
     assert {write[1].id for write in writes} == {row.id for row in staged}
     for session, _row, actor, supplied_mapping in writes:
         assert session is db
         assert actor is env.admin
-        assert supplied_mapping is (mapping if type_key == "Initiative" else None)
+        assert supplied_mapping is (mapping if loads_mapping else None)
 
 
 @pytest.mark.parametrize("type_key", ["Initiative", "Application"])

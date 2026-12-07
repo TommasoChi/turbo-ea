@@ -8,8 +8,7 @@ and KPI widgets (read scope, cost gate, trends).
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
-from unittest.mock import Mock
+from datetime import date, datetime, timedelta
 
 import pytest
 from sqlalchemy import select
@@ -34,16 +33,24 @@ from tests.conftest import (
 )
 
 BASE = "/api/v1/dashboards"
-TODAY = datetime.now(UTC).date()
+TODAY = date(2026, 12, 31)
 
 
 @pytest.fixture(autouse=True)
 def stable_day(monkeypatch):
     # Collection and execution can straddle UTC midnight in the nightly.
-    clock = Mock(wraps=datetime)
-    clock.now.return_value = datetime.combine(TODAY, datetime.min.time(), UTC)
-    monkeypatch.setattr("app.services.dashboard_kpi_service.datetime", clock)
-    monkeypatch.setattr("app.services.kpi_snapshot_service.datetime", clock)
+    class ClockMeta(type):
+        def __instancecheck__(cls, instance):
+            return isinstance(instance, datetime)
+
+    class Clock(datetime, metaclass=ClockMeta):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime.combine(TODAY, datetime.min.time(), tz)
+
+    monkeypatch.setattr("app.services.dashboard_kpi_service.datetime", Clock)
+    monkeypatch.setattr("app.services.kpi_snapshot_service.datetime", Clock)
+    monkeypatch.setattr("app.services.dashboard_query.datetime", Clock)
 
 
 KPI_WIDGET = {
