@@ -256,20 +256,20 @@ export function decisionMentionItem(row: ArchitectureDecision, t: Translate): Me
  * after that. With an empty query: the document's people, then everyone else.
  */
 export function userMentionItems(
-  users: { id: string; display_name: string; email: string }[],
+  users: { id: string; display_name: string; email: string | null }[],
   query: string,
   priorityIds: Iterable<string> = [],
 ): MentionItem[] {
   const q = query.trim();
   const priority = new Set(priorityIds);
-  type Person = { id: string; display_name: string; email: string };
+  type Person = { id: string; display_name: string; email: string | null };
   const rankable = (u: Person) => ({ name: u.display_name, alias: u.email });
   const ranked = (q ? users.filter((u) => cardSearchRank(rankable(u), q) >= 0) : [...users]).sort(
     comparePreferred<Person>(q, rankable, (u) => priority.has(u.id)),
   );
   return ranked
     .slice(0, MENTION_GROUP_LIMIT)
-    .map((u) => ({ kind: "user", id: u.id, label: u.display_name, secondary: u.email }));
+    .map((u) => ({ kind: "user", id: u.id, label: u.display_name, secondary: u.email ?? undefined }));
 }
 
 /**

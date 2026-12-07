@@ -45,6 +45,22 @@ describe("UserMultiSelect", () => {
     );
   });
 
+  it("lists and filters by name a user whose e-mail is hidden (null)", async () => {
+    vi.mocked(api.get).mockResolvedValue([
+      { id: "u1", display_name: "Jane Doe", email: "jane@acme.com" },
+      { id: "u2", display_name: "John Roe", email: null },
+    ]);
+
+    render(<Harness />);
+    const input = screen.getByLabelText("People");
+    await userEvent.click(input);
+    expect(await screen.findByText("John Roe")).toBeInTheDocument();
+
+    await userEvent.type(input, "jane");
+    expect(await screen.findByText("Jane Doe")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("John Roe")).not.toBeInTheDocument());
+  });
+
   it("excludes ids passed via excludeIds", async () => {
     vi.mocked(api.get).mockResolvedValue(USERS);
 

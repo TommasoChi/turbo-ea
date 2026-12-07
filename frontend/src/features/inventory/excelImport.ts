@@ -44,7 +44,7 @@ export interface ImportWarning {
 export interface UserRef {
   id: string;
   display_name: string;
-  email: string;
+  email: string | null;
 }
 
 /** Stakeholder roles per card type, keyed by type key. Shape of
@@ -88,7 +88,8 @@ export interface ParsedRow {
   /**
    * Resolved stakeholder user ids per role key, from `stakeholder:<role>`
    * columns. A role key present with an empty array means "clear this role";
-   * an absent role key (or `undefined` entirely) means "don't touch".
+   * an absent role key (or `undefined` entirely) means "don't touch" — which is
+   * also what a cell with an entry that resolves to no user gets.
    */
   stakeholders?: Record<string, string[]>;
 }
@@ -1363,12 +1364,14 @@ export function validateImport(
       }
       const cell = str(raw[col]);
       const ids: string[] = [];
+      let unresolved = false;
       if (cell !== "") {
         // Emails hold neither `;` nor `,`, so either separator is safe here.
         for (const entry of splitListCell(cell, "auto").parts) {
           const ref = parseStakeholderEntry(entry);
           const resolved = ref.email ? userByEmail.get(ref.email.toLowerCase()) : undefined;
           if (!resolved) {
+            unresolved = true;
             warnings.push({
               row: rowNum,
               column: col,
@@ -1379,7 +1382,11 @@ export function validateImport(
           }
         }
       }
-      // Present column (even when empty) → sync this role. Empty = clear.
+      // Present column → sync this role. A truly empty cell clears it; a cell
+      // with an entry that resolves to no user leaves the role alone, because
+      // the ids that did resolve may be only part of the intended list (a
+      // reader without `stakeholders.view` is never shown the others' e-mails).
+      if (unresolved) continue;
       (parsedStakeholders ??= {})[roleKey] = ids;
     }
 

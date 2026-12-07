@@ -159,6 +159,44 @@ describe("StakeholdersTab", () => {
     expect(screen.queryByText(/alice@nexatech\.com/i)).not.toBeInTheDocument();
   });
 
+  it("lists and filters by name a user whose e-mail is hidden (null)", async () => {
+    authRef.user = { id: "me", email: "me@test.com", permissions: { "users.invite": true } };
+    vi.mocked(api.get).mockImplementation((path: string) =>
+      Promise.resolve(
+        path.endsWith("/stakeholders")
+          ? []
+          : path.startsWith("/stakeholder-roles")
+            ? ROLES
+            : [{ ...USERS[0], email: null }, USERS[1]],
+      ),
+    );
+    render(<StakeholdersTab card={card} onRefresh={() => {}} />);
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/users"));
+
+    await openPicker();
+    const userInput = screen.getByLabelText(/^user$/i);
+    await userEvent.click(userInput);
+    await userEvent.type(userInput, "alice");
+
+    expect(await screen.findByText("Alice Wonder")).toBeInTheDocument();
+    expect(screen.queryByText("Bob Builder")).not.toBeInTheDocument();
+  });
+
+  it("shows a holder whose e-mail is hidden by name alone", async () => {
+    vi.mocked(api.get).mockImplementation((path: string) =>
+      Promise.resolve(
+        path.endsWith("/stakeholders")
+          ? [{ id: "s1", user_id: "u1", role: "responsible", user_display_name: "Alice Wonder", user_email: null }]
+          : path.startsWith("/stakeholder-roles")
+            ? ROLES
+            : USERS,
+      ),
+    );
+    render(<StakeholdersTab card={card} onRefresh={() => {}} />);
+    expect(await screen.findByText("Alice Wonder")).toBeInTheDocument();
+    expect(screen.queryByText("null")).not.toBeInTheDocument();
+  });
+
   it("shows the Invite sentinel for an email that doesn't match any user", async () => {
     authRef.user = {
       id: "me",

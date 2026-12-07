@@ -27,7 +27,7 @@ import { RISK_STATUSES, riskStatusLabel, riskSummary } from "./ppmRiskModel";
 interface UserOption {
   id: string;
   display_name: string;
-  email: string;
+  email: string | null;
 }
 
 interface Props {
@@ -290,7 +290,7 @@ export default function PpmRiskTab({ initiativeId, risks, onRefresh, initiativeN
               />
               <Autocomplete
                 options={users}
-                getOptionLabel={(u) => u.display_name || u.email}
+                getOptionLabel={(u) => u.display_name || u.email || ""}
                 value={users.find((u) => u.id === form.owner_id) || null}
                 onChange={(_, v) =>
                   setForm({ ...form, owner_id: v?.id || null })

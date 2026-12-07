@@ -205,7 +205,7 @@ def _labelled_role_change(change: dict, labels: dict[str, str]) -> dict:
     return {side: labels.get(change[side], change[side]) for side in ("old", "new")}
 
 
-def _user_response_lite(u: User) -> dict:
+def _user_response_lite(u: User, *, show_email: bool) -> dict:
     """Minimal user payload for non-admin callers.
 
     `GET /users` feeds owner / assignee / stakeholder / signer pickers that
@@ -215,15 +215,19 @@ def _user_response_lite(u: User) -> dict:
     `is_active`) and are denied the account-security / attacker-surface fields
     (`role`, `auth_provider`, `has_password`, `pending_setup`, `last_login`,
     `created_at`, `locale`, `ui_preferences`) that only the admin Users screen
-    reads. `email` stays: pickers display and search by it, and it is already
-    surfaced to non-admins via the stakeholders endpoint.
+    reads. `email` is personal data: the key stays but is ``None`` unless
+    ``show_email`` (the caller holds `stakeholders.view`, or the row is theirs).
     """
     return {
         "id": str(u.id),
         "display_name": u.display_name,
-        "email": u.email,
+        "email": u.email if show_email else None,
         "is_active": u.is_active,
     }
+
+
+async def _can_see_emails(db: AsyncSession, user: User) -> bool:
+    return await PermissionService.has_app_permission(db, user, "stakeholders.view")
 
 
 def _invitation_response(inv: SsoInvitation) -> dict:
@@ -281,7 +285,8 @@ async def list_users(
     # PII / attacker-surface metadata.
     is_admin = await PermissionService.has_app_permission(db, user, "admin.users")
     if not is_admin:
-        return [_user_response_lite(u) for u in users]
+        see_all = await _can_see_emails(db, user)
+        return [_user_response_lite(u, show_email=see_all or u.id == user.id) for u in users]
     lock = await _RoleLock.load(db)
     return [lock.response(u) for u in users]
 
@@ -774,7 +779,7 @@ async def get_user(
     is_admin = await PermissionService.has_app_permission(db, current_user, "admin.users")
     is_self = str(current_user.id) == user_id
     if not (is_admin or is_self):
-        return _user_response_lite(u)
+        return _user_response_lite(u, show_email=await _can_see_emails(db, current_user))
     return (await _RoleLock.load(db)).response(u)
 
 

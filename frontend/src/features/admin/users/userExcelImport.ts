@@ -77,7 +77,7 @@ export function validateUserImport(
   const updates: ParsedUserRow[] = [];
 
   const usersByEmail = new Map<string, User>();
-  for (const u of existingUsers) usersByEmail.set(u.email.toLowerCase(), u);
+  for (const u of existingUsers) if (u.email) usersByEmail.set(u.email.toLowerCase(), u);
 
   const knownRoleKeys = new Set(roles.filter((r) => !r.is_archived).map((r) => r.key));
   const seenEmails = new Set<string>();

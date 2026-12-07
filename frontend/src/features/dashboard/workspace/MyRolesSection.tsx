@@ -142,7 +142,7 @@ export default function MyRolesSection() {
           options={pickerUsers}
           loading={pickerLoading}
           value={pickedUser}
-          getOptionLabel={(u) => u.display_name || u.email}
+          getOptionLabel={(u) => u.display_name || u.email || ""}
           isOptionEqualToValue={(a, b) => a.id === b.id}
           filterOptions={(opts, { inputValue }) => {
             const q = inputValue.trim().toLowerCase();

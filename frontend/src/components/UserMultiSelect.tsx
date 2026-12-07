@@ -21,7 +21,7 @@ import { api } from "@/api/client";
 export interface UserOption {
   id: string;
   display_name: string;
-  email: string;
+  email: string | null;
 }
 
 let _cache: UserOption[] | null = null;
@@ -122,14 +122,14 @@ export default function UserMultiSelect({
       disabled={disabled}
       value={value}
       onChange={(_, next) => onChange(next)}
-      getOptionLabel={(u) => u.display_name || u.email}
+      getOptionLabel={(u) => u.display_name || u.email || ""}
       isOptionEqualToValue={(a, b) => a.id === b.id}
       filterOptions={(opts, state) => {
         const q = state.inputValue.trim().toLowerCase();
         if (!q) return opts;
         return opts.filter(
           (u) =>
-            u.display_name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q),
+            u.display_name.toLowerCase().includes(q) || (u.email ?? "").toLowerCase().includes(q),
         );
       }}
       renderOption={(props, u) => (
@@ -142,7 +142,7 @@ export default function UserMultiSelect({
           <Chip
             {...getTagProps({ index })}
             key={u.id}
-            label={u.display_name || u.email}
+            label={u.display_name || u.email || ""}
             size="small"
           />
         ))

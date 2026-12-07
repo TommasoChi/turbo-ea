@@ -1217,6 +1217,7 @@ export default function InventoryPage() {
   const canOdataBookmarks = !!(user?.permissions?.["*"] || user?.permissions?.["bookmarks.odata"]);
   const canManageBookmarks = !!(user?.permissions?.["*"] || user?.permissions?.["bookmarks.manage"]);
   const canViewCostsGlobally = !!(user?.permissions?.["*"] || user?.permissions?.["costs.view"]);
+  const canViewStakeholders = !!(user?.permissions?.["*"] || user?.permissions?.["stakeholders.view"]);
   // App level only: a stakeholder's per-card edit right is unknown to the grid
   // and enforced by the server.
   const canEditCostsGlobally = !!(user?.permissions?.["*"] || user?.permissions?.["costs.edit"]);
@@ -5957,7 +5958,7 @@ export default function InventoryPage() {
                     visibleTypeKeys.has(rt.source_type_key) &&
                     visibleTypeKeys.has(rt.target_type_key),
                 ),
-                { canViewCosts: canViewCostsGlobally },
+                { canViewCosts: canViewCostsGlobally, canViewStakeholders },
               );
               reportIfExportFails(pending);
               setExportMenuAnchor(null);

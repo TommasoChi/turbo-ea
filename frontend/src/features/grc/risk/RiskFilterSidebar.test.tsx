@@ -152,3 +152,20 @@ describe("RiskFilterSidebar per-section clear, every section", () => {
     expect(onFiltersChange.mock.calls[0][0]).toStrictEqual({ ...EVERY, ...reset });
   });
 });
+
+describe("RiskFilterSidebar owner search", () => {
+  it("lists and filters by name an owner whose e-mail is hidden (null)", async () => {
+    const { user } = setup(
+      {},
+      {
+        availableOwners: [
+          { id: "u1", display_name: "Ada", email: "ada@example.com" },
+          { id: "u2", display_name: "Bob", email: null },
+        ],
+      },
+    );
+    await user.type(screen.getByPlaceholderText("Search users..."), "ad");
+    expect(await screen.findByText("Ada")).toBeInTheDocument();
+    expect(screen.queryByText("Bob")).toBeNull();
+  });
+});

@@ -405,7 +405,7 @@ export default function SurveyRespond() {
           onChange={(users) =>
             setNewValue(
               field.key,
-              users.map((u) => ({ id: u.id, display_name: u.display_name || u.email })),
+              users.map((u) => ({ id: u.id, display_name: u.display_name || u.email || "" })),
             )
           }
           placeholder={t("surveys.respond.searchPeople")}

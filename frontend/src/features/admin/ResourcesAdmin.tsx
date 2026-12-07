@@ -395,12 +395,12 @@ export default function ResourcesAdmin() {
   useEffect(() => {
     let cancelled = false;
     api
-      .get<{ id: string; display_name: string; email: string }[]>("/users")
+      .get<{ id: string; display_name: string; email: string | null }[]>("/users")
       .then((list) => {
         if (cancelled) return;
         setCreators(
           (Array.isArray(list) ? list : [])
-            .map((u) => ({ id: u.id, label: u.display_name || u.email }))
+            .map((u) => ({ id: u.id, label: u.display_name || u.email || "" }))
             .sort((a, b) => a.label.localeCompare(b.label)),
         );
       })

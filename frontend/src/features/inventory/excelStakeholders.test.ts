@@ -9,7 +9,7 @@ import * as XLSX from "xlsx";
 
 import type { Card, CardType } from "@/types";
 
-import { serializeStakeholderCell } from "./excelExport";
+import { buildExportWorkbook, serializeStakeholderCell } from "./excelExport";
 
 vi.mock("@/api/client", () => ({
   api: {
@@ -174,7 +174,8 @@ describe("validateMultiSheet — stakeholder columns", () => {
       USERS,
       ROLES,
     );
-    expect(report.creates[0].stakeholders).toEqual({ responsible: [] });
+    // Nothing resolved: the role is left out, not synced to an empty list.
+    expect(report.creates[0].stakeholders).toBeUndefined();
     const messages = report.warnings.map((w) => w.message).join("\n");
     expect(messages).toContain("ghost@corp.com");
     expect(messages).toContain("Ada Lovelace");
@@ -230,6 +231,69 @@ describe("validateMultiSheet — stakeholder columns", () => {
     );
     expect(report.warnings.filter((w) => w.message.includes("technical"))).toHaveLength(0);
     expect(report.creates[0].stakeholders).toEqual({ technicalApplicationOwner: ["u-ada"] });
+  });
+
+  describe("a cell the reader could not resolve", () => {
+    const existing = makeCard({
+      id: "11111111-1111-1111-1111-111111111111",
+      type: "Application",
+      name: "Existing App",
+      stakeholders: [
+        { id: "s1", user_id: "u-ada", user_display_name: "Ada Lovelace", user_email: null, role: "responsible" },
+        { id: "s2", user_id: "u-bob", user_display_name: "Bob Builder", user_email: null, role: "observer" },
+      ],
+    });
+
+    async function validateCell(cell: string) {
+      const buf = buildWorkbook(
+        [
+          {
+            id: existing.id,
+            name: "Existing App",
+            type: "Application",
+            "stakeholder:responsible": cell,
+            "stakeholder:observer": "bob@corp.com",
+          },
+        ],
+        "Application",
+      );
+      return validateMultiSheet(
+        parseWorkbookSheets(buf, [APP_TYPE]),
+        [existing],
+        [APP_TYPE],
+        [],
+        [],
+        undefined,
+        [],
+        {},
+        USERS,
+        ROLES,
+      );
+    }
+
+    it("leaves a role untouched when an entry does not resolve, and warns", async () => {
+      const report = await validateCell("Ada Lovelace");
+      // Without the unresolved role the row has nothing else to change.
+      expect(report.updates).toHaveLength(0);
+      expect(report.warnings.map((w) => w.message).join(" ")).toContain("Ada Lovelace");
+    });
+
+    it("leaves the role untouched when only some entries resolve", async () => {
+      const report = await validateCell("bob@corp.com; ghost@corp.com");
+      expect(report.updates).toHaveLength(0);
+      expect(report.warnings.map((w) => w.message).join(" ")).toContain("ghost@corp.com");
+    });
+
+    it("still clears the role when the cell is truly empty", async () => {
+      const report = await validateCell("");
+      expect(report.updates).toHaveLength(1);
+      expect(report.updates[0].stakeholders?.responsible).toEqual([]);
+    });
+
+    it("still syncs the role when every e-mail resolves", async () => {
+      const report = await validateCell("bob@corp.com");
+      expect(report.updates[0].stakeholders?.responsible).toEqual(["u-bob"]);
+    });
   });
 
   it("classifies a stakeholder-only change as an update; unchanged rows skip", async () => {
@@ -397,5 +461,46 @@ describe("executeMultiSheetImport — stakeholder bulk apply", () => {
       ]),
     );
     expect(ops).toHaveLength(3);
+  });
+});
+
+describe("buildExportWorkbook — stakeholder columns", () => {
+  const card = makeCard({
+    id: "11111111-1111-1111-1111-111111111111",
+    type: "Application",
+    name: "ERP",
+    stakeholders: [
+      { id: "s1", user_id: "u-ada", user_display_name: "Ada Lovelace", user_email: "ada@corp.com", role: "responsible" },
+    ],
+  });
+
+  async function headers(canViewStakeholders?: boolean) {
+    vi.mocked(api.get).mockImplementation((async (url: string) =>
+      url.startsWith("/stakeholder-roles")
+        ? [{ key: "responsible", label: "Responsible" }]
+        : []) as never);
+    const wb = await buildExportWorkbook([card], APP_TYPE, [APP_TYPE], [], {
+      ...(canViewStakeholders === undefined ? {} : { canViewStakeholders }),
+    });
+    const ws = wb.Sheets[APP_TYPE.label];
+    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: "" });
+    return Object.keys(rows[0]);
+  }
+
+  it("has no stakeholder column for a reader without stakeholders.view", async () => {
+    const keys = await headers(false);
+    expect(keys.filter((k) => k.startsWith("stakeholder:"))).toEqual([]);
+  });
+
+  it("has the stakeholder columns, with e-mails, for a reader with it", async () => {
+    const keys = await headers(true);
+    expect(keys).toContain("stakeholder:responsible");
+    const ws = (await buildExportWorkbook([card], APP_TYPE, [APP_TYPE], [], { canViewStakeholders: true })).Sheets[APP_TYPE.label];
+    const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(ws, { defval: "" });
+    expect(rows[0]["stakeholder:responsible"]).toBe("ada@corp.com");
+  });
+
+  it("keeps the columns by default (the option only withdraws them)", async () => {
+    expect(await headers()).toContain("stakeholder:responsible");
   });
 });

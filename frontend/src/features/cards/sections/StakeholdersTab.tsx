@@ -324,12 +324,12 @@ function StakeholdersTab({
                     <MaterialSymbol icon="person" size={20} />
                     <StakeholderHoverCard
                       userId={s.user_id}
-                      userName={s.user_display_name || s.user_email}
+                      userName={s.user_display_name || s.user_email || ""}
                       display="block"
                     >
                       <ListItemText
                         primary={s.user_display_name || s.user_email}
-                        secondary={s.user_display_name ? s.user_email : undefined}
+                        secondary={s.user_display_name ? (s.user_email ?? undefined) : undefined}
                         sx={{ ml: 1 }}
                         slotProps={{ secondary: { sx: { fontSize: "0.75rem" } } }}
                       />
@@ -521,7 +521,7 @@ function StakeholdersTab({
                   // the sentinel (it'd just be a duplicate row).
                   if (
                     canInvite &&
-                    !opts.some((o) => o.kind === "user" && o.user.email.toLowerCase() === q)
+                    !opts.some((o) => o.kind === "user" && (o.user.email ?? "").toLowerCase() === q)
                   ) {
                     const prefill = EMAIL_RE.test(q) ? q : "";
                     return [...matches, { kind: "invite", email: prefill } as InviteOption];

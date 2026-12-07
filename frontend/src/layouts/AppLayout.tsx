@@ -82,7 +82,7 @@ interface PermissionMap {
 
 interface Props {
   children: ReactNode;
-  user: { id: string; display_name: string; email: string; role: string; permissions?: PermissionMap; impersonated_role?: string | null; impersonated_role_label?: string | null };
+  user: { id: string; display_name: string; email: string | null; role: string; permissions?: PermissionMap; impersonated_role?: string | null; impersonated_role_label?: string | null };
   onLogout: () => void;
 }
 

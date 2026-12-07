@@ -94,6 +94,7 @@ import {
   EOL_STATUS_LABEL_KEYS,
   typeKeyTracksEol,
 } from "@/lib/eol";
+import { userNameWithEmail } from "@/lib/userLabel";
 
 /* ------------------------------------------------------------------ */
 
@@ -2485,7 +2486,7 @@ export default function InventoryFilterSidebar({
               <Autocomplete
                 multiple
                 options={allUsers.filter((u) => u.is_active && u.id !== currentUserId)}
-                getOptionLabel={(u) => `${u.display_name} (${u.email})`}
+                getOptionLabel={(u) => userNameWithEmail(u.display_name, u.email)}
                 value={dialogSharedWith}
                 onChange={(_, v) =>
                   setDialogSharedWith(v.map((u) => ({ ...u, can_edit: (u as User & { can_edit?: boolean }).can_edit ?? false })))
