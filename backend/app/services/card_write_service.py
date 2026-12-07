@@ -34,6 +34,7 @@ Contract notes:
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import uuid
 from collections.abc import Iterable
@@ -54,7 +55,12 @@ from app.models.relation_type import RelationType
 from app.services import card_approval, card_lifecycle, card_reference, notification_service
 from app.services.bo_inventory_deletions import record_inventory_relation_deletion
 from app.services.bo_relationship_constants import APPLICATION_RELATION, ER_RELATION, OWNERSHIP_KEY
-from app.services.calculation_engine import filled_fields, run_calculations_for_card
+from app.services.calculation_engine import (
+    Change,
+    change_concerns_calculations,
+    filled_fields,
+    run_calculations_for_card,
+)
 from app.services.card_costs import COST_ITEM_TYPES, DERIVED_KEY, recompute_derived
 from app.services.card_uniqueness import check_sibling_name_unique
 from app.services.cost_field_filter import keep_stored_cost_values
@@ -121,7 +127,11 @@ async def _get_ppm_exclusions(db: AsyncSession, card: Card) -> set[str]:
 
 
 async def recalculate_and_rescore(
-    db: AsyncSession, card: Card, *, daily_only: bool = False
+    db: AsyncSession,
+    card: Card,
+    *,
+    daily_only: bool = False,
+    change: Change | None = None,
 ) -> None:
     """Re-run a card's calculations, then re-score its data quality.
 
@@ -134,16 +144,31 @@ async def recalculate_and_rescore(
 
     ``daily_only`` is the nightly run's: only the calculations switched to
     recalculate every night are re-run; the score is refreshed all the same.
+    ``change`` says what happened to the card: the calculations run only when it
+    concerns them; without it they always run. The derived total and the score
+    are refreshed either way.
 
     Flushes nothing and commits nothing — the caller owns the transaction.
     """
     await recompute_derived(db, card)  # first: a formula may read costTotalAnnual
-    await run_calculations_for_card(
-        db,
-        card,
-        exclude_fields=await _get_ppm_exclusions(db, card),
-        daily_only=daily_only,
-    )
+    if change is None or await change_concerns_calculations(db, card, change):
+        await run_calculations_for_card(
+            db,
+            card,
+            exclude_fields=await _get_ppm_exclusions(db, card),
+            daily_only=daily_only,
+        )
+    card.data_quality = await calc_data_quality(db, card)
+
+
+async def recalculate_relation_end(
+    db: AsyncSession, card: Card, relation_types: frozenset[str]
+) -> None:
+    """One end card of a written relation: its calculations run only when one reads a
+    written type, and its data quality is re-scored either way."""
+    change = Change(relation_types=relation_types)
+    if await change_concerns_calculations(db, card, change):
+        await run_calculations_for_card(db, card)
     card.data_quality = await calc_data_quality(db, card)
 
 
@@ -784,6 +809,8 @@ async def _recalc_changed_descendants(
     for c in changed:
         if c.id == primary_card_id:
             continue
+        if not await change_concerns_calculations(db, c, Change(level_move=True)):
+            continue
         excl = await _get_ppm_exclusions(db, c)
         await run_calculations_for_card(db, c, exclude_fields=excl)
 
@@ -1162,6 +1189,18 @@ async def update_card(
         return False
 
     stage_only = set(changes) == {"lifecycle_stage"}
+    # Built here, before the level sync and recompute_derived write their own keys, which must
+    # not count as written; unused on a stage-only edit.
+    attrs_after = card.attributes or {}
+    change = Change(
+        field=True,
+        parent="parent_id" in changes,
+        written_attributes=frozenset(
+            k
+            for k in attrs_before.keys() | attrs_after.keys()
+            if json.dumps(attrs_before.get(k)) != json.dumps(attrs_after.get(k))
+        ),
+    )
     card.updated_by = actor.user_id
     # Break approval status on edit (attribute/lifecycle changes break it).
     # Recorded in `changes` rather than left implicit: from there it reaches the
@@ -1188,11 +1227,15 @@ async def update_card(
 
     # A stage-only edit does not change the dated lifecycle or financial data.
     if not stage_only:
-        ppm_excl = await _get_ppm_exclusions(db, card)
         await recompute_derived(db, card)
-        results = await run_calculations_for_card(
-            db, card, exclude_fields=ppm_excl, apply_fill_rules=True
-        )
+        results: list[dict] = []
+        if await change_concerns_calculations(db, card, change):
+            results = await run_calculations_for_card(
+                db,
+                card,
+                exclude_fields=await _get_ppm_exclusions(db, card),
+                apply_fill_rules=True,
+            )
         filled = filled_fields(results)
         if filled:
             # Only the History event shows the fill: approval and the notification
@@ -1828,8 +1871,9 @@ async def delete_relation(db: AsyncSession, actor: WriteActor | uuid.UUID, rel: 
 
     A ``relation.deleted`` event lands on both ends, carrying a snapshot of
     the row so a rollback can recreate it; then the row is removed and both
-    ends are recalculated and rescored. Flushed, never committed. The caller
-    has checked permissions."""
+    ends are rescored, and recalculated when a calculation of theirs reads
+    this relation type. Flushed, never committed. The caller has checked
+    permissions."""
     if isinstance(actor, uuid.UUID):
         actor = WriteActor(user_id=actor, display_name="")
     source_card = await db.get(Card, rel.source_id)
@@ -1848,7 +1892,9 @@ async def delete_relation(db: AsyncSession, actor: WriteActor | uuid.UUID, rel: 
     # Flush before rescoring so the mandatory-relation check does not still
     # see the row that was just removed.
     await db.flush()
-    await recalculate_relation_ends(db, source_card, target_card)
+    for card in (source_card, target_card):
+        if card is not None:
+            await recalculate_relation_end(db, card, frozenset({rel.type}))
 
 
 async def recalculate_relation_ends(
@@ -1952,12 +1998,9 @@ async def upsert_relation(
     # weight is scored one save stale (same rule as ppm.py).
     source_card = await db.get(Card, source_id)
     target_card = await db.get(Card, target_id)
-    if source_card:
-        await run_calculations_for_card(db, source_card)
-        source_card.data_quality = await calc_data_quality(db, source_card)
-    if target_card:
-        await run_calculations_for_card(db, target_card)
-        target_card.data_quality = await calc_data_quality(db, target_card)
+    for end_card in (source_card, target_card):
+        if end_card:
+            await recalculate_relation_end(db, end_card, frozenset({rel.type}))
 
     if not dry_run:
         if not reused:

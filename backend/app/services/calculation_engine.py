@@ -12,6 +12,8 @@ import logging
 import math
 import re
 import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from typing import Any
@@ -1055,6 +1057,53 @@ async def execute_calculation(
     except Exception as e:
         return _failed(calc, card, e, None)
     return apply_calculation(calc, card, context)
+
+
+@dataclass(frozen=True)
+class Change:
+    field: bool = False
+    parent: bool = False
+    level_move: bool = False
+    relation_types: frozenset[str] = frozenset()
+    written_attributes: frozenset[str] = frozenset()
+
+
+def concerns(calcs: Sequence[Calculation], change: Change) -> bool:
+    """Whether a change can alter the result of one of these calculations.
+
+    By kind of change, never by which field a formula reads; the one field check is
+    a calculation's own target having been written.
+    """
+    if not calcs:
+        return False
+    if any(c.target_field_key in change.written_attributes for c in calcs):
+        return True
+    needs = combined_needs(c.formula for c in calcs)
+    if change.field or change.parent or change.level_move:
+        reads_fields = (
+            needs.data
+            or any(c.only_when_empty for c in calcs)
+            or any(formula_needs(c.formula).reads_nothing for c in calcs)
+        )
+        if change.field and reads_fields:
+            return True
+        if (change.parent or change.level_move) and (
+            reads_fields or needs.parent or needs.hierarchy_level or needs.children
+        ):
+            return True
+    return bool(change.relation_types) and (
+        needs.all_relation_types or bool(needs.relation_types & change.relation_types)
+    )
+
+
+async def change_concerns_calculations(db: AsyncSession, card: Card, change: Change) -> bool:
+    result = await db.execute(
+        select(Calculation).where(
+            Calculation.target_type_key == card.type,
+            Calculation.is_active == True,  # noqa: E712
+        )
+    )
+    return concerns(result.scalars().all(), change)
 
 
 async def run_calculations_for_card(

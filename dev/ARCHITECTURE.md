@@ -457,13 +457,13 @@ Each type has an optional `section_config` (JSONB) controlling layout:
 
 ## Calculations (Computed Fields)
 
-Admin-defined formulas that automatically compute field values when cards are saved.
+Admin-defined formulas that automatically compute field values when a card or one of its relations changes.
 
 ### Engine (`calculation_engine.py`)
 - Safe sandboxed evaluation using `simpleeval`
 - **Built-in functions**: IF, SUM, AVG, MIN, MAX, COUNT, ROUND, ABS, LN, COALESCE, LOWER, UPPER, CONCAT, CONTAINS, PLUCK, FILTER, MAP_SCORE, TODAY, DAYS_BETWEEN, YEAR, MONTH, DAY, EARLIEST, LATEST
 - **Context variables**: Card attributes, relations data, lifecycle info (the card's own under `data.lifecycle`; each related, child and parent entry carries that card's `lifecycle`, a relation entry also the relation's own `rel_lifecycle`)
-- Automatic execution on card save via `run_calculations_for_card()`
+- Automatic execution via `run_calculations_for_card()` on a card save and on a relation write, only when the change concerns one of the card's calculations (`concerns` / `change_concerns_calculations`); card creation, bulk and cost writes, Recalculate and the nightly passes always run
 - Dependency ordering via `execution_order` field
 - **Nightly run** (`calculation_daily_sweep.py`, loop in `main.py`, 00:15 UTC): re-runs only the calculations with `recalculate_daily` on every ACTIVE card of their type, one short transaction per card inside `derived_maintenance` (no card event, no `updated_at` move). The day of the last complete run is `general_settings.calculationDailySweptThrough` (instance-local, not carried by workspace transfer). `TODAY()` is the UTC day
 

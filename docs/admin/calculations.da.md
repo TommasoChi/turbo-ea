@@ -454,10 +454,11 @@ grøn kun når alle blev beregnet.
 
 Et korts beregninger evalueres igen, når:
 
-* kortet oprettes eller gemmes;
-* en relation, der berører kortet, oprettes, opdateres eller slettes (begge ender af
-  relationen genberegnes);
-* kortet får en ny forælder, hvilket genberegner hele dets undertræ;
+* kortet oprettes;
+* kortet gemmes, når en af dets beregninger læser kortets egne felter (`data`), er en [udfyldningsregel](#fill-only-when-empty), eller ikke læser noget fra kortet (kun `TODAY()`);
+* en relation, der berører kortet, oprettes, opdateres eller slettes, når en af kortets beregninger læser den relationstype (`relations.<type>`, `relation_count.<type>`). Hver ende af relationen tjekkes for sig;
+* kortet får en ny forælder, når en af dets beregninger læser `parent`, `hierarchy_level`, `children` eller kortets egne felter. Det samme tjek foretages for hvert kort under det, hvis niveau er ændret;
+* en værdi skrives i hånden i et beregnet felt (fra API'et, en import eller en udvidelse): beregningen kører med det samme og skriver sit resultat tilbage;
 * du kører beregningen manuelt fra listen, hvilket evaluerer den for hvert kort af måltypen og
   gemmer resultaterne;
 * hver nat kl. **00:15 UTC** på hvert kort, der stadig har et tomt mål i en aktiv [udfyldningsregel](#fill-only-when-empty); se [Hvornår beregninger kører](#nightly-pass) for, hvad den nattlige kørsel gør;
@@ -470,15 +471,16 @@ Et korts beregninger evalueres igen, når:
 * natten går, for en beregning med **Genberegn hver nat** slået til (se
   [Genberegning hver nat](#recalculating-every-night)).
 
+Når en ændring kører beregningerne for et kort, kører alle dem og ikke kun dem, der læser det, der er ændret. Når den ikke gør det, er gemningen eller ændringen af relationen ellers den samme: datakvalitetsscoren og omkostningssummerne opdateres stadig.
+
+!!! warning "Efter du har aktiveret eller redigeret en beregning, tryk på «Genberegn»"
+    Aktivering eller redigering af en beregning kører ikke noget i sig selv. En beregning, der kun læser relationer, forælderen eller de underordnede, beregnes ikke længere ved næste gemning af et kort, så feltet forbliver tomt eller forældet, indtil du trykker på **Genberegn** for typen.
+
 En manuel kørsel evaluerer kortene af en hierarkisk type fra det dybeste niveau, de
 underordnede før deres overordnede, så en formel, der læser de underordnedes beregnede værdier,
 når sit resultat i én kørsel. En natlig kørsel gør det samme.
 
-De evalueres **ikke** igen, når et andet kort, som formlen læser fra, redigeres. Ændrer du en
-omkostning på en IT-komponent, flytter en applikation, der aggregerer den, sig ikke, før den
-applikation gemmes, en af dens relationer ændres, eller du kører beregningen for typen. For
-aggregeringer over data, som andre vedligeholder, bør du køre beregningen med jævne mellemrum
-eller efter en masseimport, eller slå **Genberegn hver nat** til for den.
+De evalueres **ikke** igen, når et andet kort, som formlen læser fra, redigeres. Ændrer du en omkostning på en IT-komponent, flytter en applikation, der aggregerer den, sig ikke, før en ændring på den applikation kører dens beregninger (se listen ovenfor), eller du kører beregningen for typen. For aggregeringer over data, som andre vedligeholder, bør du køre beregningen med jævne mellemrum eller efter en masseimport, eller slå **Genberegn hver nat** til for den.
 
 En formel, der bruger `TODAY()`, opdateres, når kortet gemmes, eller beregningen køres. Den nattlige kørsel er den eneste undtagelse, og den rammer kun nogle kort. For hvert kort, der stadig har mindst ét tomt udfyldningsmål, kører den nattlige kørsel alle kortets beregninger, også de almindelige, og genberegner dets afledte omkostninger og datakvalitetsscore. Kortets historik viser kun en post, når en udfyldningsregel faktisk skriver en værdi. En almindelig formel, der bruger `TODAY()`, opdateres derfor også om natten, men kun på disse kort. På alle andre kort forbliver den, som den var, indtil en af disse hændelser sker.
 {: #nightly-pass }

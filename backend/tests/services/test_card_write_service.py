@@ -455,3 +455,252 @@ class TestLifecycleClaimIsTheBridgesAlone:
         )
         assert card.name == "Renamed"
         assert card.lifecycle_maintained == claim
+
+
+CALC_SCHEMA = [
+    {
+        "section": "Main",
+        "fields": [
+            {"key": "x", "label": "X", "type": "number"},
+            {"key": "target", "label": "Target", "type": "number"},
+            {"key": "listed", "label": "Listed", "type": "text"},
+            {"key": "costBudget", "label": "Budget", "type": "cost"},
+            {"key": "costTotalAnnual", "label": "Total", "type": "cost"},
+        ],
+    }
+]
+
+
+def _calc(formula, *, target="target", type_key="Application", name="calc"):
+    from app.models.calculation import Calculation
+
+    return Calculation(
+        name=name,
+        formula=formula,
+        target_type_key=type_key,
+        target_field_key=target,
+        is_active=True,
+        execution_order=0,
+    )
+
+
+@pytest.fixture
+def engine_calls(monkeypatch):
+    """Card ids the engine ran for, through the real function."""
+    calls: list = []
+    real = svc.run_calculations_for_card
+
+    async def spy(db, card, **kwargs):
+        calls.append(card.id)
+        return await real(db, card, **kwargs)
+
+    monkeypatch.setattr(svc, "run_calculations_for_card", spy)
+    return calls
+
+
+@pytest.fixture
+async def calc_env(db):
+    await create_card_type(db, key="Application", label="Application", fields_schema=CALC_SCHEMA)
+    await create_card_type(db, key="ITComponent", label="IT Component")
+    await create_relation_type(db, key="app_to_itc")
+    user = await create_user(db, email="calc-writer@test.com")
+    return {"actor": WriteActor.from_user(user)}
+
+
+class TestCardSaveAsksBeforeCalculating:
+    async def test_a_name_change_skips_a_relation_only_calculation_but_rescores(
+        self, db, calc_env, engine_calls
+    ):
+        db.add(_calc("relation_count.app_to_itc"))
+        card = await create_card(db, card_type="Application", name="A", attributes={"x": 1})
+        card.data_quality = -1.0
+        await svc.update_card(db, calc_env["actor"], card, {"name": "B"})
+        assert engine_calls == []
+        assert card.data_quality != -1.0
+
+    async def test_a_name_change_still_recomputes_the_derived_total(
+        self, db, calc_env, engine_calls
+    ):
+        from app.models.card_cost import CardCost
+        from app.services import cost_item_types as cat
+        from app.services.fiscal_year import current_fiscal_year
+
+        await cat.create_item(db, "lic", "Licences", None)
+        db.add(_calc("relation_count.app_to_itc"))
+        card = await create_card(
+            db, card_type="Application", name="A", attributes={"costTotalAnnual": 0}
+        )
+        db.add(
+            CardCost(
+                card_id=card.id, fiscal_year=current_fiscal_year(1), items={"lic": {"amount": 12}}
+            )
+        )
+        await db.flush()
+        await svc.update_card(db, calc_env["actor"], card, {"name": "B"})
+        assert engine_calls == []
+        assert card.attributes["costTotalAnnual"] == 12
+
+    async def test_a_cost_field_save_moves_the_total_without_the_engine(
+        self, db, calc_env, engine_calls
+    ):
+        from app.models.card_cost import CardCost
+        from app.services import cost_item_types as cat
+        from app.services.fiscal_year import current_fiscal_year
+
+        await cat.create_item(db, "lic", "Licences", None)
+        db.add(_calc("relation_count.app_to_itc"))
+        card = await create_card(
+            db, card_type="Application", name="A", attributes={"costTotalAnnual": 0}
+        )
+        db.add(
+            CardCost(
+                card_id=card.id, fiscal_year=current_fiscal_year(1), items={"lic": {"amount": 12}}
+            )
+        )
+        await db.flush()
+        await svc.update_card(db, calc_env["actor"], card, {"attributes": {"costBudget": 5}})
+        assert engine_calls == []
+        assert card.attributes["costTotalAnnual"] == 12
+
+    async def test_a_field_change_runs_a_calculation_that_reads_it(
+        self, db, calc_env, engine_calls
+    ):
+        db.add(_calc("data.x * 2"))
+        card = await create_card(db, card_type="Application", name="A", attributes={"x": 1})
+        await svc.update_card(db, calc_env["actor"], card, {"attributes": {"x": 5}})
+        assert engine_calls == [card.id]
+        assert card.attributes["target"] == 10
+
+    async def test_writing_a_calculated_target_runs_the_engine_and_restores_it(
+        self, db, calc_env, engine_calls
+    ):
+        db.add(_calc("relation_count.app_to_itc"))
+        card = await create_card(db, card_type="Application", name="A", attributes={"target": 0})
+        await svc.update_card(db, calc_env["actor"], card, {"attributes": {"target": 99}})
+        assert engine_calls == [card.id]
+        assert card.attributes["target"] == 0
+
+    async def test_a_card_with_no_calculation_never_calls_the_engine(
+        self, db, calc_env, engine_calls
+    ):
+        card = await create_card(db, card_type="Application", name="A")
+        await svc.update_card(db, calc_env["actor"], card, {"name": "B"})
+        assert engine_calls == []
+
+    async def test_recalculate_and_rescore_without_a_change_always_runs_the_engine(
+        self, db, calc_env, engine_calls
+    ):
+        db.add(_calc("relation_count.app_to_itc"))
+        card = await create_card(db, card_type="Application", name="A")
+        await svc.recalculate_and_rescore(db, card)
+        assert engine_calls == [card.id]
+
+    async def test_recalculate_and_rescore_with_a_change_asks_first(
+        self, db, calc_env, engine_calls
+    ):
+        from app.services.calculation_engine import Change
+
+        db.add(_calc("relation_count.app_to_itc"))
+        card = await create_card(db, card_type="Application", name="A")
+        card.data_quality = -1.0
+        await svc.recalculate_and_rescore(db, card, change=Change(field=True))
+        assert engine_calls == []
+        assert card.data_quality != -1.0
+        await svc.recalculate_and_rescore(
+            db, card, change=Change(relation_types=frozenset({"app_to_itc"}))
+        )
+        assert engine_calls == [card.id]
+
+
+class TestArchivingAParentAsksPerChild:
+    @pytest.mark.parametrize(
+        ("formula", "runs"), [("hierarchy_level", True), ("relation_count.app_to_itc", False)]
+    )
+    async def test_a_disconnected_child_is_recalculated_only_when_its_level_matters(
+        self, db, calc_env, engine_calls, formula, runs
+    ):
+        from app.services.card_lifecycle import apply_child_strategy
+
+        await create_card_type(
+            db, key="Org", label="Org", has_hierarchy=True, fields_schema=CALC_SCHEMA
+        )
+        db.add(_calc(formula, type_key="Org"))
+        parent = await create_card(db, card_type="Org", name="P", attributes={"hierarchyLevel": 1})
+        child = await create_card(
+            db,
+            card_type="Org",
+            name="C",
+            parent_id=parent.id,
+            attributes={"hierarchyLevel": 2},
+        )
+        await apply_child_strategy(db, parent, "disconnect", None)
+        assert child.attributes["hierarchyLevel"] == 1
+        assert (child.id in engine_calls) is runs
+
+
+class TestWrittenAttributesCoverAddedAndDroppedKeys:
+    async def test_adding_the_target_key_runs_the_engine(self, db, calc_env, engine_calls):
+        db.add(_calc("relation_count.app_to_itc"))
+        card = await create_card(db, card_type="Application", name="A", attributes={"x": 1})
+        await svc.update_card(db, calc_env["actor"], card, {"attributes": {"x": 1, "target": 99}})
+        assert engine_calls == [card.id]
+        assert card.attributes["target"] == 0
+
+    async def test_dropping_the_target_key_runs_the_engine(self, db, calc_env, engine_calls):
+        db.add(_calc("relation_count.app_to_itc"))
+        card = await create_card(
+            db, card_type="Application", name="A", attributes={"x": 1, "target": 0}
+        )
+        await svc.update_card(db, calc_env["actor"], card, {"attributes": {"x": 1}})
+        assert engine_calls == [card.id]
+        assert card.attributes["target"] == 0
+
+    async def test_a_same_valued_value_of_another_type_counts_as_written(
+        self, db, calc_env, engine_calls
+    ):
+        db.add(_calc("relation_count.app_to_itc"))
+        card = await create_card(
+            db, card_type="Application", name="A", attributes={"x": 1, "target": 1}
+        )
+        await svc.update_card(db, calc_env["actor"], card, {"attributes": {"x": 2, "target": 1.0}})
+        assert engine_calls == [card.id]
+        assert type(card.attributes["target"]) is int
+        assert card.attributes["target"] == 0
+
+    async def test_a_same_valued_list_of_other_types_counts_as_written(
+        self, db, calc_env, engine_calls
+    ):
+        db.add(_calc("relation_count.app_to_itc", target="listed"))
+        card = await create_card(
+            db, card_type="Application", name="A", attributes={"x": 1, "listed": [1]}
+        )
+        await svc.update_card(
+            db, calc_env["actor"], card, {"attributes": {"x": 2, "listed": [1.0]}}
+        )
+        assert engine_calls == [card.id]
+        assert card.attributes["listed"] == 0
+
+    async def test_a_nested_dict_with_keys_of_mixed_types_does_not_break_the_comparison(
+        self, db, calc_env, engine_calls
+    ):
+        db.add(_calc("relation_count.app_to_itc", target="listed"))
+        card = await create_card(
+            db, card_type="Application", name="A", attributes={"x": 1, "listed": "t"}
+        )
+        await svc.update_card(
+            db, calc_env["actor"], card, {"attributes": {"x": 1, "listed": {"n": {1: "a", "b": 2}}}}
+        )
+        assert engine_calls == [card.id]
+
+
+class TestChangeIsBuiltBeforeTheServiceWritesLevels:
+    async def test_the_lazy_level_heal_does_not_count_as_written(self, db, calc_env, engine_calls):
+        await create_card_type(
+            db, key="Org", label="Org", has_hierarchy=True, fields_schema=CALC_SCHEMA
+        )
+        db.add(_calc("relation_count.app_to_itc", type_key="Org", target="hierarchyLevel"))
+        card = await create_card(db, card_type="Org", name="O")
+        assert "hierarchyLevel" not in card.attributes
+        await svc.update_card(db, calc_env["actor"], card, {"name": "P"})
+        assert card.attributes["hierarchyLevel"] == 1
+        assert engine_calls == []

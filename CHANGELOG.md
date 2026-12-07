@@ -5,6 +5,12 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.238.0] - 2026-12-06
+
+### Changed
+
+- Calculations now run only when the change concerns them: a card save runs them when a formula reads the card's fields, a relation change when a formula reads that relation type, a move when a formula reads the parent, the children or the level. After activating or editing a calculation, use Recalculate.
+
 ## [2.237.0] - 2026-12-06
 
 ### Added

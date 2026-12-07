@@ -27,7 +27,11 @@ from app.schemas.relation import (
 )
 from app.services import card_write_service
 from app.services.bo_relationship_constants import APPLICATION_RELATION, ER_RELATION
-from app.services.calculation_engine import run_calculations_for_card
+from app.services.calculation_engine import (
+    Change,
+    change_concerns_calculations,
+    run_calculations_for_card,
+)
 from app.services.card_read_scope import CardReadScope
 from app.services.card_resolver import CardResolver
 from app.services.cost_field_filter import (
@@ -404,12 +408,9 @@ async def update_relation(
     # Run calculated fields for both source and target cards, then rescore.
     source_card = await db.get(Card, rel.source_id)
     target_card = await db.get(Card, rel.target_id)
-    if source_card:
-        await run_calculations_for_card(db, source_card)
-        source_card.data_quality = await calc_data_quality(db, source_card)
-    if target_card:
-        await run_calculations_for_card(db, target_card)
-        target_card.data_quality = await calc_data_quality(db, target_card)
+    for end_card in (source_card, target_card):
+        if end_card:
+            await card_write_service.recalculate_relation_end(db, end_card, frozenset({rel.type}))
 
     if changed_fields:
         await _emit_relation_events(
@@ -677,7 +678,7 @@ async def apply_relation_operations(
     upserted = 0
     deleted = 0
     failed = 0
-    impacted_cards: set[uuid.UUID] = set()
+    impacted_cards: dict[uuid.UUID, set[str]] = {}
     events_to_emit: list[_PendingEvent] = []
 
     for index, op in enumerate(operations):
@@ -820,7 +821,8 @@ async def apply_relation_operations(
         else:
             await op_sp.commit()
             events_to_emit.extend(op_events)
-            impacted_cards.update(op_impacted)
+            for impacted_id in op_impacted:
+                impacted_cards.setdefault(impacted_id, set()).add(op.type)
             if op_result.status == "deleted":
                 deleted += 1
             elif op_result.status == "upserted":
@@ -828,8 +830,8 @@ async def apply_relation_operations(
             results.append(op_result)
 
     # Recalculate calculated fields on every card touched by the batch, then
-    # rescore it. The set is already deduplicated, so a 5000-op batch over a
-    # dense subgraph costs one pass per *card*, not per operation.
+    # rescore it. The dict (card -> relation types written on it) holds each card once, so a
+    # 5000-op batch over a dense subgraph costs one ask per *card*, not per operation.
     #
     # The rescore is skipped on dry-run rather than left to the caller's
     # savepoint: `card.data_quality = …` is an in-memory ORM assignment, and a
@@ -838,10 +840,13 @@ async def apply_relation_operations(
     # persist a score. (`run_calculations_for_card` has the same shape and
     # predates this; left alone deliberately.) The preview loses nothing — it
     # reports upserted/deleted counts, never scores.
-    for cid in impacted_cards:
+    for cid, written_types in impacted_cards.items():
         card = await db.get(Card, cid)
         if card is not None:
-            await run_calculations_for_card(db, card)
+            if await change_concerns_calculations(
+                db, card, Change(relation_types=frozenset(written_types))
+            ):
+                await run_calculations_for_card(db, card)
             if not dry_run:
                 card.data_quality = await calc_data_quality(db, card)
 

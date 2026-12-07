@@ -186,3 +186,98 @@ class TestBusinessCapabilityBothLevels:
         # Macro's child resolves to L1 (macro occupies position 0) with raw level 2.
         assert child["attributes"]["capabilityLevel"] == "L1"
         assert child["attributes"]["hierarchyLevel"] == 2
+
+
+class TestReparentAsksBeforeCalculating:
+    @pytest.fixture
+    async def tree(self, db, hier_env):
+        from app.services import card_write_service as svc
+        from tests.conftest import create_card, create_relation_type
+
+        await create_relation_type(
+            db, key="org_to_org", source_type_key="Organization", target_type_key="Organization"
+        )
+        root = await create_card(db, card_type="Organization", name="Root")
+        mid = await create_card(
+            db,
+            card_type="Organization",
+            name="Mid",
+            parent_id=root.id,
+            attributes={"hierarchyLevel": 2},
+        )
+        leaf = await create_card(
+            db,
+            card_type="Organization",
+            name="Leaf",
+            parent_id=mid.id,
+            attributes={"hierarchyLevel": 3},
+        )
+        calls: list = []
+        return {"root": root, "mid": mid, "leaf": leaf, "calls": calls, "svc": svc}
+
+    @staticmethod
+    def _spy(monkeypatch, tree):
+        real = tree["svc"].run_calculations_for_card
+
+        async def spy(db, card, **kwargs):
+            tree["calls"].append(card.id)
+            return await real(db, card, **kwargs)
+
+        monkeypatch.setattr(tree["svc"], "run_calculations_for_card", spy)
+
+    @staticmethod
+    def _calc(formula):
+        return Calculation(
+            name="c",
+            target_type_key="Organization",
+            target_field_key="depthScore",
+            formula=formula,
+            is_active=True,
+            execution_order=0,
+        )
+
+    @pytest.mark.parametrize(
+        ("formula", "runs"),
+        [
+            ("hierarchy_level", True),
+            ("children_count", True),
+            ("data.depthScore", True),
+            ("relation_count.org_to_org", False),
+        ],
+    )
+    async def test_a_parent_change_asks_by_kind_of_change(
+        self, db, hier_env, tree, monkeypatch, formula, runs
+    ):
+        from app.services.card_write_service import WriteActor
+
+        db.add(self._calc(formula))
+        await db.flush()
+        self._spy(monkeypatch, tree)
+        await tree["svc"].update_card(
+            db,
+            WriteActor.from_user(hier_env["admin"]),
+            tree["mid"],
+            {"parent_id": None},
+        )
+        assert (tree["mid"].id in tree["calls"]) is runs
+
+    @pytest.mark.parametrize(
+        ("formula", "runs"),
+        [("parent.name", True), ("relation_count.org_to_org", False)],
+    )
+    async def test_a_moved_descendant_asks_with_a_level_move(
+        self, db, hier_env, tree, monkeypatch, formula, runs
+    ):
+        from app.services.card_write_service import WriteActor
+
+        db.add(self._calc(formula))
+        await db.flush()
+        self._spy(monkeypatch, tree)
+        await tree["svc"].update_card(
+            db,
+            WriteActor.from_user(hier_env["admin"]),
+            tree["mid"],
+            {"parent_id": None},
+        )
+        assert tree["leaf"].attributes["hierarchyLevel"] == 2
+        assert (tree["leaf"].id in tree["calls"]) is runs

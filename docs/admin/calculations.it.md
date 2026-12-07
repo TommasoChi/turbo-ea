@@ -456,10 +456,11 @@ Il chip di stato nell'elenco dei calcoli riflette la stessa esecuzione: rosso se
 
 I calcoli di una card vengono rivalutati quando:
 
-* la card viene creata o salvata;
-* una relazione che tocca la card viene creata, modificata o eliminata (entrambe le estremità
-  della relazione vengono ricalcolate);
-* la card viene riassegnata a un nuovo padre, il che ricalcola l'intero sottoalbero;
+* la card viene creata;
+* la card viene salvata quando uno dei suoi calcoli legge i campi propri della card (`data`), è una [regola di compilazione](#fill-only-when-empty) o non legge nulla dalla card (solo `TODAY()`);
+* una relazione che tocca la card viene creata, modificata o eliminata quando uno dei calcoli della card legge quel tipo di relazione (`relations.<type>`, `relation_count.<type>`). Ciascuna estremità della relazione viene verificata per conto proprio;
+* la card viene riassegnata a un nuovo padre quando uno dei suoi calcoli legge `parent`, `hierarchy_level`, `children` o i campi propri della card. Lo stesso controllo vale per ogni card sottostante il cui livello è cambiato;
+* un valore viene scritto a mano in un campo calcolato (dalle API, da un'importazione o da un'estensione): il calcolo viene eseguito subito e ne riscrive il risultato;
 * eseguite il calcolo manualmente dall'elenco, il che lo valuta per ogni card del tipo target
   e ne salva i risultati;
 * ogni notte alle **00:15 UTC**, su ogni card che ha ancora un target vuoto di una [regola di compilazione](#fill-only-when-empty) attiva; vedi [Quando vengono eseguiti i calcoli](#nightly-pass) per cosa fa questo passaggio;
@@ -471,15 +472,16 @@ I calcoli di una card vengono rivalutati quando:
 * passa la notte, per un calcolo con **Ricalcola ogni notte** attivato (vedi
   [Ricalcolare ogni notte](#recalculating-every-night)).
 
+Quando una modifica esegue i calcoli di una card, li eseguono tutti, non solo quelli che leggono ciò che è cambiato. Quando non lo fa, il salvataggio o la modifica della relazione è per il resto lo stesso: il punteggio di qualità dei dati e i totali dei costi vengono comunque aggiornati.
+
+!!! warning "Dopo aver attivato o modificato un calcolo, premete «Ricalcola»"
+    Attivare o modificare un calcolo non esegue nulla da solo. Un calcolo che legge solo relazioni, il padre o le figlie non viene più calcolato al salvataggio successivo di una card, quindi il suo campo resta vuoto o non aggiornato finché non premete **Ricalcola** per il tipo.
+
 Un'esecuzione manuale valuta le card di un tipo gerarchico partendo dal livello più profondo,
 le figlie prima del padre, così una formula che legge i valori calcolati delle figlie arriva al
 risultato in un'unica esecuzione. Un'esecuzione notturna fa lo stesso.
 
-**Non** vengono rivalutati quando viene modificata un'altra card da cui la formula legge. Se
-cambiate un costo su un componente IT, l'applicazione che lo aggrega non si muoverà finché
-quell'applicazione non viene salvata, non cambia una sua relazione o non eseguite il calcolo
-per il tipo. Per le aggregazioni su dati mantenuti da altri, eseguite il calcolo
-periodicamente o dopo un'importazione massiva, oppure attivate per esso **Ricalcola ogni notte**.
+**Non** vengono rivalutati quando viene modificata un'altra card da cui la formula legge. Se cambiate un costo su un componente IT, l'applicazione che lo aggrega non si muoverà finché una modifica a quell'applicazione non esegue i suoi calcoli (vedi l'elenco sopra) o non eseguite il calcolo per il tipo. Per le aggregazioni su dati mantenuti da altri, eseguite il calcolo periodicamente o dopo un'importazione massiva, oppure attivate per esso **Ricalcola ogni notte**.
 
 Una formula che usa `TODAY()` viene aggiornata quando la card viene salvata o il calcolo viene eseguito. Il passaggio notturno è l'unica eccezione e raggiunge solo alcune card. Per ogni card che ha ancora almeno un target di compilazione vuoto, il passaggio notturno esegue tutti i calcoli di quella card, compresi quelli ordinari, e ricalcola i suoi costi derivati e il punteggio di qualità dei dati. La cronologia della card mostra una voce solo quando una regola di compilazione scrive effettivamente un valore. Quindi anche una formula ordinaria che usa `TODAY()` si aggiorna durante la notte, ma solo su quelle card. Su tutte le altre card resta com'è finché non si verifica uno di questi eventi.
 {: #nightly-pass }
