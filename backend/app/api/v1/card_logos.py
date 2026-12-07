@@ -27,7 +27,8 @@ MAX_CARD_LOGO_SIZE = 1 * 1024 * 1024  # 1 MB — a logo, not an attachment
 # Deliberately excludes SVG. There is no SVG sanitiser anywhere in this
 # codebase, and a logo is served same-origin to every viewer including
 # anonymous portal visitors, so a scriptable image format has no place here.
-# Same allow-list as the branding logo in settings.py.
+# Same four types as RASTER_IMAGE_MIME_TYPES (services/attachment_validation.py),
+# which the branding logo and favicon use.
 ALLOWED_CARD_LOGO_MIMES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
 
 # Browsers send "image/jpg" for JPEGs often enough that rejecting it would read
