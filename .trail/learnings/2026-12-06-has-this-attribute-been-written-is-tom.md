@@ -12,7 +12,7 @@ touches:
   - "backend/app/services/card_write_service.py#update_card"
 ---
 
-Decided: in `update_card`, `written_attributes` compares `json.dumps(value, default=str)` of the stored and the new value. It is the only thing that restores a calculated target a person wrote over when the calculation reads only relations.
+Decided: in `update_card`, `written_attributes` compares `json.dumps(value)` of the stored and the new value. It is the only thing that restores a calculated target a person wrote over when the calculation reads only relations.
 
 Ruled out: `!=`. Python says `1 == 1.0 == True`, so a same value of another type was not counted as written and stayed stored. Adding `type(a) is not type(b)` closed it only at the top level: `[1] == [1.0]` and both are lists.
 
