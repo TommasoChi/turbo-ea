@@ -333,11 +333,21 @@ Verknüpfungen werden nur in der `rel:`-Spalte auf dem Blatt des Kartentyps ange
 
 ### Stakeholder-Zellen
 
-Auf jedem Kartenblatt enthalten `stakeholder:<rollen_key>`-Spalten die den Stakeholder-Rollen zugewiesenen Benutzer als **semikolongetrennte E-Mail-Adressen** (dieselbe Konvention wie LeanIX' `subscriptions:<RoleType>`-Spalten), z. B. `ada@corp.com; bob@corp.com`. Die **E-Mail-Adresse ist die einzige akzeptierte Benutzerreferenz** — Anzeigenamen können kollidieren und werden nie zum Abgleich verwendet; ein Eintrag der Form `Name <email>` wird toleriert (die E-Mail in spitzen Klammern zählt), ein bloßer Anzeigename erzeugt eine Warnung und wird übersprungen. Wie Beziehungszellen sind Stakeholder-Zellen **deklarativ pro Rolle**: Die aufgeführten Benutzer werden nach dem Import zur vollständigen Zuweisungsmenge dieser Rolle. Das Entfernen eines Benutzers hebt die Zuweisung auf; eine leere Zelle leert die Rolle; das Weglassen der Spalte lässt die Zuweisungen unberührt. Einträge ohne passenden Benutzer erzeugen eine Warnung und werden übersprungen — sie blockieren den Import nie.
+Auf jedem Kartenblatt enthalten `stakeholder:<rollen_key>`-Spalten die den Stakeholder-Rollen zugewiesenen Benutzer als **semikolongetrennte E-Mail-Adressen** (dieselbe Konvention wie LeanIX' `subscriptions:<RoleType>`-Spalten):
+
+```text
+stakeholder:responsible  →  ada@corp.com; bob@corp.com
+stakeholder:observer     →  carol@corp.com
+```
 
 !!! note "Vor der camelCase-Umstellung exportierte Tabellen"
     Stakeholder-Rollenschlüssel folgen derselben camelCase-Konvention wie alle anderen Metamodell-Schlüssel. Eine zuvor exportierte Tabelle enthält Spalten wie `stakeholder:technical_application_owner`; diese lassen sich weiterhin importieren — der Spaltenkopf wird der camelCase-Rolle zugeordnet, wenn keine Rolle wörtlich passt. Neu exportierte Tabellen verwenden die camelCase-Form.
 
+Die **E-Mail-Adresse ist die einzige akzeptierte Benutzerreferenz** — Anzeigenamen können kollidieren und werden nie zum Abgleich verwendet. Ein Eintrag der Form `Name <email>` wird in handgeschriebenen Dateien toleriert (die E-Mail in spitzen Klammern zählt); ein bloßer Anzeigename erzeugt eine Warnung.
+
+E-Mail-Adressen anderer Benutzer werden nur Personen angezeigt, die die Berechtigung **Anzeigen, wer einer Karte zugewiesen ist** besitzen. Ohne sie lässt der Export die Spalten `stakeholder:<rollen_key>` weg, und die Personenauswahl zeigt nur Namen an.
+
+Wie Beziehungszellen sind Stakeholder-Zellen **deklarativ pro Rolle**: Die aufgeführten Benutzer werden nach dem Import zur vollständigen Zuweisungsmenge dieser Rolle. Das Entfernen eines Benutzers hebt die Zuweisung auf; eine leere Zelle leert die Rolle; das Weglassen der Spalte lässt die Zuweisungen unberührt. Eine Zelle mit einem Eintrag, der keinem Benutzer entspricht, lässt diese Rolle auf der Karte unverändert und erzeugt eine Warnung — keiner der Einträge der Zelle wird angewendet, und der Import wird nie blockiert.
 
 **Lebenszyklus-Datumszellen** — die Spalten `lifecycle_<phase>` (`lifecycle_plan`, `lifecycle_phaseIn`, `lifecycle_active`, `lifecycle_phaseOut`, `lifecycle_endOfLife`) folgen derselben Regel, ein Datum pro Spalte: **Eine leere Zelle entfernt dieses Datum** von der Karte, und wird die Spalte ganz weggelassen, bleibt das Datum unverändert. Bei einfachen Wertzellen ist es umgekehrt: Eine leere Zelle bei Beschreibung, Untertyp, Alias, externer ID, Eltern-Label oder Attribut (`attr_<field>`) lässt den gespeicherten Wert unverändert; löschen Sie diese stattdessen auf der Karte oder im Inventar-Raster.
 

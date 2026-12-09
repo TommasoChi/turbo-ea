@@ -363,9 +363,11 @@ stakeholder:observer     →  carol@corp.com
     Stakeholder role keys use the same camelCase convention as every other metamodel key. A sheet exported before that change carries headers such as `stakeholder:technical_application_owner`; those still import — the header is matched to its camelCase role when no role matches literally. Newly exported sheets use the camelCase form.
 
 
-The **email address is the only accepted user reference** — display names can collide, so they are never used for matching. A `Name <email>` entry is tolerated in hand-authored files (the bracketed email is used); a bare display name produces a warning and is skipped.
+The **email address is the only accepted user reference** — display names can collide, so they are never used for matching. A `Name <email>` entry is tolerated in hand-authored files (the bracketed email is used); a bare display name produces a warning.
 
-Like relation cells, stakeholder cells are **declarative per role**: the users listed in the cell become the complete assignment set for that role after import. Removing a user from the list unassigns them; emptying the cell clears the role; omitting the column entirely leaves that role's assignments untouched. Entries that don't match any user produce a warning and are skipped — they never block the import.
+Other users' email addresses are shown only to people who hold the **View who is assigned to a card** permission. Without it, the export leaves the `stakeholder:<role_key>` columns out, and the people pickers show names only.
+
+Like relation cells, stakeholder cells are **declarative per role**: the users listed in the cell become the complete assignment set for that role after import. Removing a user from the list unassigns them; emptying the cell clears the role; omitting the column entirely leaves that role's assignments untouched. A cell with an entry that doesn't match any user leaves that role as it is on the card and produces a warning — none of the cell's entries is applied, and the import is never blocked.
 
 **Lifecycle date cells** — the `lifecycle_<phase>` columns (`lifecycle_plan`, `lifecycle_phaseIn`, `lifecycle_active`, `lifecycle_phaseOut`, `lifecycle_endOfLife`) follow the same rule, one date per column: **emptying a cell removes that date** from the card, and omitting the column entirely leaves that date untouched. Plain value cells work the other way round: an empty description, subtype, alias, external ID, parent label or attribute (`attr_<field>`) cell leaves the stored value unchanged; clear those on the card or in the Inventory grid instead.
 
