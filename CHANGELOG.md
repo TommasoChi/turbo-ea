@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - The Dependencies report and each card's Dependencies section offer ArchiMate notation when Architecture Studio is enabled. Administrators can choose a default shape for a card type or subtype in Card Mapping.
 
+## [2.238.5] - 2026-12-09
+
+### Fixed
+
+- Workspace transfer now carries each user's card favorites to the matching account on the destination. Favorites of archived cards are included only when archived cards are exported.
+
 ## [2.238.4] - 2026-12-09
 
 ### Security

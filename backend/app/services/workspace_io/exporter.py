@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import io
 import os
+from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any
 
@@ -39,6 +40,7 @@ from app.models.relation import Relation
 from app.models.relation_type import RelationType
 from app.models.tag import CardTag, Tag, TagGroup
 from app.models.user import User
+from app.models.user_favorite import UserFavorite
 from app.services.organization_cones import ORGANIZATION_CONES_SETTING
 from app.services.workspace_io import bundle as bundle_io
 from app.services.workspace_io import entities, schema
@@ -373,6 +375,11 @@ async def build_bundle(db: AsyncSession, *, include_archived: bool = False) -> b
     full_card_map = {c.id: c for c in (await db.execute(select(Card))).scalars().all()}
     user_email = {u.id: u.email for u in users}
     for ent_sec in ENTITY_SECTIONS:
+        if ent_sec.sheet == "CardFavorites":
+            ent_sec = replace(
+                ent_sec,
+                export_where=UserFavorite.card_id.in_(card_query.with_only_columns(Card.id)),
+            )
         header, rows = await entities.export_entity_section(
             db, ent_sec, full_card_map, user_email, assets
         )
