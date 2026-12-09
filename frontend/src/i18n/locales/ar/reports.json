@@ -652,6 +652,7 @@
   "dependency.createDiagramSubmit": "إنشاء",
   "dependency.createDiagramError": "تعذّر إنشاء المخطط. يرجى المحاولة مرة أخرى.",
   "dependency.openInReport": "فتح في تقرير التبعيات",
+  "cost.refresh": "تحديث",
   "cost.permissionDeniedTitle": "بيانات التكلفة مقيّدة",
   "cost.permissionDeniedBody": "ليس لديك إذن لعرض تقارير التكلفة. اطلب من المسؤول منحك إذن «costs.view».",
   "portfolio.viewInInventory": "عرض في المخزون",

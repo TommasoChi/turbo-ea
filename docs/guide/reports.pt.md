@@ -227,6 +227,8 @@ Todas as vistas partilham a mesma barra de ferramentas, os mesmos filtros, o mes
 
 **Ecrã inteiro** — Use o botão de ecrã inteiro no treemap, Sankey ou tabela. O caminho de navegação continua disponível; no treemap, o clique direito aprofunda sem fechar o ecrã inteiro. Na tabela, pode percorrer as linhas mantendo os cabeçalhos das colunas visíveis.
 
+**Atualizar** — O botão Atualizar na barra de ferramentas recarrega os números do relatório; o relatório também se recarrega sozinho ao fechar o painel lateral de um cartão. Os números no ecrã continuam visíveis enquanto os novos carregam.
+
 ### Importar custos do Excel {#import-costs-from-excel}
 
 1. Abra **Importar custos do Excel** na barra de Custos correntes e escolha **Transferir modelo Excel**. A folha **Cost Items** lista as chaves e etiquetas disponíveis para novas entradas. Se o catálogo mudou, transfira um modelo atualizado.

@@ -227,6 +227,8 @@ Toutes les vues partagent la même barre d'outils, les mêmes filtres, le même 
 
 **Plein écran** — Utilisez le bouton plein écran du treemap, du Sankey ou du tableau. Le fil d'Ariane reste disponible ; dans le treemap, le clic droit permet d'explorer sans fermer le plein écran. Dans le tableau, faites défiler les lignes tandis que les en-têtes de colonnes restent visibles.
 
+**Actualiser** — Le bouton Actualiser de la barre d'outils recharge les chiffres du rapport ; le rapport se recharge aussi automatiquement lorsque vous fermez le panneau latéral d'une fiche. Les chiffres affichés restent visibles pendant le chargement des nouveaux.
+
 ### Importer des coûts depuis Excel {#import-costs-from-excel}
 
 1. Ouvrez **Importer des coûts depuis Excel** dans la barre d'outils de Coûts courants, puis choisissez **Télécharger le modèle Excel**. La feuille **Cost Items** répertorie les clés et libellés disponibles pour les nouvelles saisies. Si le catalogue a changé, téléchargez un nouveau modèle.
