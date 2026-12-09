@@ -1,6 +1,6 @@
 # Surveys ask for a card's cost items and licenses
 
-**Status:** draft, second design (2026-12-09). The first design (a survey-only form for two years) was dropped by the owner: the survey must show the card's own Costs and Licensing widgets. Choices marked *owner* were made by the owner on 2026-12-09; the rest are under "Agent's calls". Not yet re-read by the builder check.
+**Status:** draft, second design (2026-12-09). The first design (a survey-only form for two years) was dropped by the owner: the survey must show the card's own Costs and Licensing widgets. Choices marked *owner* were made by the owner on 2026-12-09; the rest are under "Agent's calls". Builder check of this design done on 2026-12-09 and folded in; waiting for the owner's approval.
 **Baseline:** `bf3488028`, version 2.238.0. Branch `feat/survey-cost-items-licenses`.
 
 ## Intent
@@ -67,7 +67,7 @@ After this change a survey on Application or IT Component cards can show the car
   {"op": "confirm", "year": 2026},
   {"op": "copy_to_forecast", "year": 2026, "key": "licenses"}
 ]}
-// licenses:items   (actual / licensed absent = leave as stored; actual null = clear)
+// licenses:items   (as the card route: licensed required, actual absent or null = no data)
 {"ops": [
   {"op": "set", "year": 2026, "metric": "users", "key": "prod", "licensed": 120, "actual": 95},
   {"op": "remove", "year": 2026, "metric": "users", "key": "prod"},
@@ -76,7 +76,9 @@ After this change a survey on Application or IT Component cards can show the car
 ]}
 ```
 
-A list holds at most 200 operations; an operation with an unknown `op`, a missing or extra key or a wrong type is refused (422). Shape only: every business rule is the services'.
+A list holds at most 200 operations. The Pydantic models of the operations reuse the fields and limits of the card routes' own request models and path parameters (`CostItemWrite`: amount cap, renewal-date range; `LicenseCellWrite`: `licensed` required, count cap, `actual` absent = null; the routes' fiscal-year and key constraints), so an operation accepts exactly what the matching card route accepts; anything else is a 422. Every business rule beyond that is the services'.
+
+When a response is submitted the server adds to each `set`, `remove` and `copy_to_forecast` operation an `old` entry: the row as it was just before that operation in the replay (`null` when absent). `old` is written by the server only (one sent by a client is dropped), is ignored at apply and exists so the results page can show "old → new" without simulating anything.
 
 ### One replay function
 
@@ -85,15 +87,15 @@ New module `backend/app/services/survey_yearly_items.py` with, per kind, one fun
 | op | costs | licenses |
 |---|---|---|
 | `set` | `card_costs.upsert_item` (`provider_id` UNSET) | `card_licenses.merge_cell` (catalogue passed) |
-| `remove` | `card_costs.delete_item`, after an `in_window` check (the service has none on delete) | `card_licenses.delete_cell` |
+| `remove` | `card_costs.delete_item` (as the card route: no extra check) | `card_licenses.delete_cell` |
 | `confirm` | `card_costs.confirm_year` | `card_licenses.confirm_year` |
 | `copy_to_forecast` | `card_costs.copy_to_forecast` | `card_licenses.copy_to_forecast` |
 
 It calls the plain service functions (flush only, no event, no derived-total refresh, never a commit) and lets `CostError` / `LicenseError` out. It is used three ways:
 
-1. **Draft preview** (below): replay inside `db.begin_nested()`, read the window, roll the savepoint back. Nothing is written.
-2. **Submit check**: the same replay-and-roll-back; an error refuses the submit with 422 and the service's error code.
-3. **Apply**: replay for real through the services' `apply_write` (below).
+1. **Draft preview** (below): open a savepoint (`sp = await db.begin_nested()`), lock the card row `FOR UPDATE` first (the order `card_costs.apply_write` uses: card, then year rows, so a preview cannot deadlock with an apply or another preview), replay, read the window, then `await sp.rollback()` explicitly (leaving an `async with` block would commit the savepoint). Nothing is written and the locks go with the rollback.
+2. **Submit check**: the same replay-and-roll-back, which also yields each operation's `old`; an error refuses the submit with 422 and the service's error code.
+3. **Apply**: replay for real through the services' `apply_write` (below), the card row locked first for licenses too.
 
 ### Draft preview routes
 
@@ -102,12 +104,12 @@ POST /surveys/{survey_id}/respond/{card_id}/costs/preview      body {"ops": [...
 POST /surveys/{survey_id}/respond/{card_id}/licenses/preview   body {"ops": [...]}  → CardLicensesOut
 ```
 
-- Same guards as `get_response_form`: `surveys.respond`, the caller's own `SurveyResponse` for that card must exist, the survey is active and holds a row of that kind (otherwise 404).
-- Then the card page's read gate, unchanged: `require_card_readable(mode="module")` and `can_view_costs` / `can_view_licenses`; a miss is the card routes' 404 / 403. The routes take `CardReadScope` so `test_card_read_scope_guard.py` passes.
+- Same guards as `get_response_form`: `surveys.respond`, the caller's own `SurveyResponse` for that card must exist, the survey holds a row of that kind (otherwise 404) and is active (otherwise 400, as the form route answers).
+- Then the card page's read gate, unchanged: `require_card_readable(mode="module")` and `can_view_costs` / `can_view_licenses`; a miss is the card routes' 404 / 403. The static guard does not constrain these routes (`surveys.py` is in its `NOT_A_USER_READ` list and the sweep covers GETs), so the hidden-card 404 and the no-view 403 are proved by explicit API tests.
 - The body is replayed in a savepoint that is **always** rolled back (also on success), then nothing is committed. The response is built from `get_window` with the card routes' own shaping (`card_costs._outs`, the licenses equivalent, moved to a shared helper if they are private to the route file) and read before the rollback. `can_edit` is `true` (the respondent may propose).
 - A service error is returned exactly as the card's write routes return it (same status and error code), so the widget's dialogs show their existing messages.
 - Pydantic request models in `backend/app/schemas/` for the operations. `docs/api/openapi.json` is regenerated.
-- Rate limit like the other survey routes; no audit entry (nothing is written).
+- `@limiter.limit` on both routes (no survey route has one today; a preview replays up to 200 operations per call); no audit entry (nothing is written).
 
 With an empty list the preview is the card's data as it is.
 
@@ -116,13 +118,13 @@ With an empty list the preview is the card's data as it is.
 `CostsSection`, `CostItemDialog`, `LicensingSection` and `LicenseItemDialog` talk to the server in ten places (two reads, eight writes, plus the provider candidates read). They are changed to take an optional **source**: an object with the data, the load error, a `reload`, and one function per write (`setItem`, `removeItem`, `confirmYear`, `copyToForecast`), each returning the promise the dialog already awaits and rejecting with the same `ApiError`.
 
 - Default source (no prop): today's calls to `/cards/{id}/costs…` and `/cards/{id}/licenses…`, moved into a hook (`useCardCostsSource`, `useCardLicensesSource`). The card page passes nothing and behaves exactly as today; the existing section and dialog tests pass unchanged.
-- Survey source (`useSurveyCostsDraft`, `useSurveyLicensesDraft` in `features/surveys/`): holds the operations list in the respond page's state for that field. A write appends its operation and calls the preview route with the new list; on success the list and the shown data are replaced, on error the operation is dropped and the error is thrown to the dialog. `reload` re-runs the preview. Requests go through `useLatestRequest`, never a bare call in an effect.
-- In survey mode the cost dialog hides the provider picker and does not call `/cost-providers`; the stored provider's name still shows on the row.
+- Survey source (`useSurveyCostsDraft`, `useSurveyLicensesDraft` in `features/surveys/`): holds the operations list in the respond page's state for that field. A write appends its operation and calls the preview route with the new list; on success the list and the shown data are replaced, on error the operation is dropped and the error is thrown to the dialog. Writes run one at a time: while one is pending the widget's actions are disabled (the section's confirm button has no busy flag today and gets one), and the next list is always built from the last accepted one, so no operation is lost to a superseded request. The first load and `reload` go through the request hooks, never a bare call in an effect.
+- In survey mode the cost dialog hides the provider picker and passes `null` to its `/cost-providers` query (it runs unconditionally today); the stored provider's name still shows on the row. `useLicenseCatalogue` and the cost item type catalogue are read as on the card page (open to any signed-in user).
 - Nothing else in the widgets changes: charts, year time-travel, tiles, tables, dialogs and texts are the same components.
 
 ### Respond page (`SurveyRespond.tsx`)
 
-For a `cost_items` / `licenses` field the page renders `CostsSection` / `LicensingSection` with the survey source, under the other questions, plus an "Undo my changes" button that empties the list (shown when the list is not empty). A draft saved earlier (`existing_responses`) restores the list. If the preview answers 403 / 404 the widget renders nothing, as on the card page.
+For a `cost_items` / `licenses` field the page renders `CostsSection` / `LicensingSection` with the survey source, under the other questions, plus an "Undo my changes" button that empties the list (shown when the list is not empty). A response is saved only by submitting, and a submitted response is closed (the page then shows its thank-you state), so there is no saved draft to restore: as for every other survey answer, what was not submitted is lost on reload. If the submit is refused because the card changed meanwhile, the page shows the refusal and the respondent can undo the changes and redo them on the fresh data. If the preview answers 403 / 404 the widget renders nothing, as on the card page.
 
 ### Reading the form (`GET /surveys/{id}/respond/{card_id}`)
 
@@ -134,12 +136,12 @@ For each of the two kinds:
 
 - Respondent cannot view: whatever was sent is discarded; the stored entry is `{"current_value": null, "new_value": null, "confirmed": false}`.
 - Respondent can view: the list's shape is checked, then replayed and rolled back (the submit check). An error is a 422 carrying the service's error code and the index of the failing operation.
-- `current_value` stored with the response is the card's window as it was at submit (per year: `fiscal_year`, `confirmed`, and the rows — `key`, `amount`, `renewal_date` for costs; `metric`, `key`, `licensed`, `actual` for licenses). No provider id or name is stored.
+- The stored `new_value` is the list with each operation's `old`; `current_value` is stored `null` (the `old` entries are the snapshot). No provider id or name is stored.
 - `confirmed` is stored `false` for these fields.
 
 ### Who reads a stored proposal
 
-The snapshot and the operations hold amounts and counts, so they follow the card's rule wherever a response is returned (`list_responses`, the form's `existing_responses`):
+The operations and their `old` entries hold amounts and counts, so they follow the card's rule wherever a response is returned (`list_responses`, the form's `existing_responses`):
 
 - `_survey_cost_keys` gains the `costs:items` key for readers without `can_view_costs`; the `licenses:items` key is withheld the same way for readers without `can_view_licenses` (`card_ids_with_license_access` for the list).
 - As today, `current_value` is always blanked for a withheld key and `new_value` too, except on the respondent's own answer. For the two new keys a blanked entry also carries `"withheld": true`.
@@ -154,6 +156,7 @@ The snapshot and the operations hold amounts and counts, so they follow the card
 - The card may have changed since the proposal was made. The operations are replayed on the card as it is now; one the services refuse (a year now outside the window, an item archived meanwhile, a copy whose source row is gone) raises `SurveyFieldError` with the service's message, the response's savepoint rolls back and it is reported like any refused answer.
 - Order inside one response: attributes, relations, stakeholders and lifecycle as today, then costs, then licenses. A response holding only a proposal still counts as applied.
 - Live-update messages of the cost and license events are collected per response (a list like the route's `mine`, passed as `deferred_messages`), added to the request's list only after that response's savepoint commits, and sent after `db.commit()`.
+- The cost and license events of an apply do not name the survey (`apply_write` has no `event_extra`, unlike the card events of the same apply); they sit in the apply's change batch, which does. No change to `apply_write` for this.
 - Cost and license writes are not rollbackable today and stay so: rolling back the apply's change batch does not undo them. The manual says it.
 
 ### Builder (`SurveyBuilder.tsx`)
@@ -162,7 +165,7 @@ A "Costs & licensing" group with the two rows (checkbox only), shown only for th
 
 ### Results page (`SurveyResults.tsx`)
 
-A proposal is listed as its operations in words, in order: `FY 2026 · Licenses: 1.200 → 1.500`, `FY 2026 · Maintenance: removed`, `FY 2026: year confirmed`, `FY 2026 · Licenses: copied to Forecast`. Old values come from the response's snapshot; item and pair labels from the catalogues (`pairLabel` for licenses). A `withheld` entry shows a new translated line (the answer is hidden because the reader cannot see this card's costs / licenses) and counts as a change (`hasChanges`).
+A proposal is listed as its operations in words, in order: `FY 2026 · Licenses: 1.200 → 1.500`, `FY 2026 · Maintenance: removed`, `FY 2026: year confirmed`, `FY 2026 · Licenses: copied to Forecast`. Old values come from each operation's `old`; item and pair labels from the catalogues (`pairLabel` for licenses). A `withheld` entry shows a new translated line (the answer is hidden because the reader cannot see this card's costs / licenses) and counts as a change (`hasChanges`).
 
 ### Texts and docs
 
@@ -171,9 +174,9 @@ English keys only; `/translate` fills the rest. The surveys page of the manual g
 ## Tests
 
 - `backend/tests/services/test_survey_yearly_items.py`: each operation per kind against the real services; order matters (set then copy to Forecast); the rolled-back replay leaves the database untouched and publishes nothing; a service error surfaces with its code.
-- `backend/tests/api/test_surveys_costs_preview.py`, `..._licenses_preview.py`: empty list equals the card route's payload; a list returns the draft and writes nothing; 404 without a response row or without the field in the survey; 403 / 404 by the card's rule; 422 on a malformed list; the service's status and code on a refused operation.
+- `backend/tests/api/test_surveys_costs_preview.py`, `..._licenses_preview.py`: empty list equals the card route's payload; a list returns the draft and writes nothing; 404 without a response row or without the field in the survey; 403 / 404 by the card's rule; 422 on a malformed list or a value over the card routes' limits; the service's status and code on a refused operation; 400 on an inactive survey; a hidden card is 404.
 - `backend/tests/api/test_surveys_cost_items.py`, `..._licenses.py`: form omits the field without view; submit discards a list without view; submit 422 with the failing index; list and form redaction with `withheld`; apply with the right writes and publishes; apply without it skips, applies the rest, marks applied, reports `skipped` with `phases: []` and `fields`; a rolled-back response sends no live message; a proposal the card now refuses fails only its response; `validate_field_rows` refusals.
-- Frontend: the existing `CostsSection` / `LicensingSection` / dialog tests unchanged (default source); new tests for the survey sources (append on success, drop on error, undo), for the provider picker hidden in survey mode, `SurveyRespond` (widget rendered, list restored, submitted shape), `SurveyBuilder` (rows only for the two types; `costTotalAnnual` hidden unless already selected), `SurveyResults` (operations in words, hidden line, skipped-fields notice, empty `phases` shows no lifecycle notice), `surveyFieldLabel`.
+- Frontend: the existing `CostsSection` / `LicensingSection` / dialog tests unchanged (default source); new tests for the survey sources (append on success, drop on error, undo, actions disabled while a write is pending), for the provider picker hidden in survey mode, `SurveyRespond` (widget rendered, list restored, submitted shape), `SurveyBuilder` (rows only for the two types; `costTotalAnnual` hidden unless already selected), `SurveyResults` (operations in words, hidden line, skipped-fields notice, empty `phases` shows no lifecycle notice), `surveyFieldLabel`.
 - Workspace transfer: one round-trip case with a survey and a response holding the new kinds (JSONB passes through, no card id inside).
 - e2e: one spec, builder → respond in the widgets → apply, on the isolated stack.
 - VAPT: two new routes, so the `vapt` agent runs before the PR.
@@ -188,10 +191,13 @@ English keys only; `/translate` fills the rest. The surveys page of the manual g
 - At most 200 operations per proposal.
 - `costTotalAnnual` is hidden in the builder, not refused by the server.
 - Field keys `costs:items` / `licenses:items`.
+- No saved draft and no "unsaved changes" warning: the two widgets behave like the other survey answers, which are lost if the page is left before submitting.
+- The preview and the submit check lock the card row first; the preview routes are rate limited.
+- Cost and license events of an apply carry no survey name.
 
 ## Feature map coverage
 
-Features changed: 28 Surveys & Todos (surveys only); 10 Costs and 11 Licensing only in their card-section components (a data-source prop, default behaviour unchanged) and by being called from the survey.
+Features changed: 28 Surveys & Todos (surveys only); 10 Costs and 11 Licensing only in their card-section components (a data-source prop, default behaviour unchanged) and by being called from the survey. Feature 2 Card page is not changed: it mounts the two sections exactly as today, so only its rows towards 28, 10 and 11 are listed.
 
 | Feature | Related feature | What changes, or why nothing |
 |---|---|---|
@@ -232,4 +238,11 @@ Features changed: 28 Surveys & Todos (surveys only); 10 Costs and 11 Licensing o
 | 39 REST / OpenAPI | 28 | Changes: two new routes, `docs/api/openapi.json` regenerated. |
 | 30 Live updates | 10, 11 | Nothing new: an applied proposal publishes the existing cost and licence events after the commit. |
 | 46 Demo data, 43 MCP, 38 Excel, 40 Custom locales | 28 | Nothing: no demo survey with the new questions, no tool, no Excel; labels are UI strings. |
+| 34 Settings / module flags | 28, 10, 11 | Nothing: there is still no module switch for Surveys, Costs or Licensing. |
+| 38 Excel import/export | 10, 11 | Nothing: the cost and licence imports are untouched. |
+| 40 Custom locales | 10, 11 | Nothing changes, and the known limit shows in one more place: cost item types and licence metrics/types cannot be translated by a custom language, so the results page shows their labels as the card page does. |
+| 42 Extensions (grants) | 10, 11 | Nothing: still no grant or bridge for Costs or Licensing. |
+| 43 MCP server | 10, 11 | Nothing: the cost treemap tool untouched, still no licence tool. |
+| 45 User manual | 10, 11 | Nothing beyond the surveys page: Costs and Licensing still have no page of their own. |
+| 46 Demo data | 10, 11 | Nothing: demo costs and licences untouched; the e2e spec uses them. |
 | 45 User manual | 28 | Changes: the surveys guide page and one screenshot entry. |
