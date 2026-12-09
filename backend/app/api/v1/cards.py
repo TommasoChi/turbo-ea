@@ -12,7 +12,7 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import get_current_user, parse_uuid
+from app.api.deps import get_current_user, parse_uuid, uuid_or_400
 from app.database import get_db
 from app.models.card import Card
 from app.models.card_type import CardType
@@ -1948,12 +1948,18 @@ async def bulk_update(
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "inventory.bulk_edit")
-    uuids = [uuid.UUID(i) for i in body.ids]
-    result = await db.execute(select(Card).where(Card.id.in_(uuids)))
+    read_scope = await CardReadScope.load(db, user)
+    # A card the caller cannot read is dropped here, like an id that does not exist.
+    result = await db.execute(
+        select(Card).where(
+            Card.id.in_([uuid_or_400(i, "id") for i in body.ids]),
+            *read_scope.where(Card, mode="inventory"),
+        )
+    )
     sheets = list(result.scalars().all())
+    uuids = [card.id for card in sheets]
     for card in sheets:
         if card.type == "Organization":
-            await require_card_readable(db, user, card.id, mode="module", type_key=card.type)
             require_organization_admin(user, card.type)
 
     # Per-card-type overrides reach bulk edit asymmetrically, on purpose: a
@@ -2080,6 +2086,8 @@ async def bulk_update(
     moved: list[Card] = []
     if "parent_id" in updates:
         new_pid = uuid.UUID(updates["parent_id"]) if updates["parent_id"] else None
+        if new_pid:
+            await require_card_readable(db, user, new_pid, mode="module")
         moved = [c for c in sheets if c.parent_id != new_pid]
         await _check_parent_not_descendant(db, {c.id for c in moved}, new_pid)
 

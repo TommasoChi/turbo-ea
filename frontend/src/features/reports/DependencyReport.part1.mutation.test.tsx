@@ -16,6 +16,10 @@ import { createRef, StrictMode, type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ThemeProvider, createTheme } from "@mui/material/styles";
 
+vi.mock("@/hooks/useArchimateEnabled", () => ({
+  useArchimateEnabled: () => ({ archimateLoaded: true, archimateEnabled: false }),
+}));
+
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
 vi.mock("@/hooks/useMetamodel", () => import("@/test/hooks").then((m) => m.useMetamodelModule()));
 vi.mock("@/hooks/useDateFormat", () => import("@/test/hooks").then((m) => m.useDateFormatModule()));
@@ -1072,7 +1076,7 @@ describe("DependencyReport graph fetch", () => {
     renderReport();
     await pickerShown();
     expect(mockApi.api.get).toHaveBeenCalledTimes(1);
-    expect(mockApi.api.get).toHaveBeenCalledWith("/reports/dependencies?", {
+    expect(mockApi.api.get).toHaveBeenCalledWith("/reports/dependencies", {
       signal: expect.any(AbortSignal),
     });
   });

@@ -18,13 +18,13 @@ Things noticed while working on `fix/cost-report` that are out of scope for it. 
 
 **Size.** Medium: a new response shape, so a new route (OpenAPI regeneration, VAPT), then a frontend rewrite of how `CostReport.tsx`, `CostTrendChart.tsx` and the Sankey read their data. `GET /reports/cost-treemap` stays for the MCP tool. Estimated payload under 1 MB for 2,000 cards × 4 fields × 6 years (not measured). Needs its own spec and plan.
 
-## Existence oracle: 403 for a hidden card, 404 for a missing one
+## Check card visibility before document write permissions
 
-**What.** On endpoints that check the permission first and the card scope second (`upload_file_attachment`, `comments.create` and similar), a caller who holds the app-level permission gets 403 for an existing card whose type is hidden from them and 404 for an id that does not exist, so the two cases can be told apart. The remedy is to call `require_card_readable` before the permission check.
+The create, update and delete handlers in `backend/app/api/v1/documents.py` check document management permissions before card readability. For card-linked documents, check readability first so a hidden card returns 404 even when the caller also lacks write permission. Keep 403 for readable cards without write permission and preserve permission checks for documents without a card.
 
-**Why it matters.** The card-read-scope rule says a hidden card does not exist for the caller. Low risk: the caller must already know the card's UUID, and before 2.188.2 the same probe returned 403 versus 500. Found by the security review of the upload 404 fix.
+Extend `backend/tests/api/test_attachment_document_write_scope.py` to cover that ordering for the three document writes. Its current hidden-document tests grant the stakeholder write permission, so they reach the visibility check in either order. For document PATCH and DELETE, also require the same 404 body for a missing document and one on a hidden card.
 
-**Size.** Small per endpoint, but it reorders checks on endpoints that already have many tests: do it one endpoint at a time, with its permission-denial tests updated.
+The attachment download endpoint has a related read-side discrepancy: both cases return 404, but the error detail differs. Cover it separately with a response-parity test.
 
 ## A malformed card id is a 500, not a 404 or 422
 
@@ -33,14 +33,6 @@ Things noticed while working on `fix/cost-report` that are out of scope for it. 
 **Why it matters.** Robustness, not security: noisy 500s in the logs and a wrong status for the client. Seen in `list_file_attachments` and `upload_file_attachment`; the same pattern is across `app/api/v1/`.
 
 **Size.** Medium and mechanical: grep `uuid.UUID(` in `app/api/v1/`, switch to `parse_uuid`, one regression test per file (or a guard test that forbids the bare call), in one dedicated PR.
-
-## Card read scope on comment and stakeholder writes
-
-**What.** `comments.py` (create, update, delete) and `stakeholders.py` (add, change, remove) check `check_permission(app_perm, card_id, card_perm)` and never call `require_card_readable`. A stakeholder holding `card.create_comments`, `card.manage_comments` or `card.manage_stakeholders` without `card.view`, on a card whose type is View-denied for their app role, can still write there; `create_comment` even sends notifications that carry the card's name, and the stakeholder POST answers 404 only for a card that does not exist, so it also confirms existence. Same gap that 2.188.2 and 2.188.3 closed for attachments and documents.
-
-**Why it matters.** The card-read-scope rule says a card the caller may not read does not exist for them. `tests/services/test_card_read_scope_guard.py` cannot see this: it only scans modules that query `Card` and lack any scope marker, `comments.py` and `stakeholders.py` already import `require_card_readable` for their GET handlers, and the sentinel sweep calls GET routes only. Not affected: relation PATCH/DELETE (`_relation_readable`), todos, the observe endpoints.
-
-**Size.** Small: one or two lines after each permission check plus a hidden-type test per endpoint, modelled on `tests/api/test_attachment_document_write_scope.py`. Worth adding a guard that fails a write handler taking a card id without the scope.
 
 ## Cost year window reads one year at a time
 

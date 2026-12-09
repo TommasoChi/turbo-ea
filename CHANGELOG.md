@@ -5,7 +5,7 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [2.239.0] - 2026-12-09
+## [2.240.0] - 2026-12-10
 
 ### Added
 
@@ -14,6 +14,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - The survey builder no longer offers Total Annual Cost for Applications and IT Components (it is calculated from the cost items).
+
+## [2.239.0] - 2026-12-09
+
+### Added
+
+- The Dependencies report and each card's Dependencies section offer ArchiMate notation when Architecture Studio is enabled. Administrators can choose a default shape for a card type or subtype in Card Mapping.
+
+## [2.238.5] - 2026-12-09
+
+### Fixed
+
+- Workspace transfer now carries each user's card favorites to the matching account on the destination. Favorites of archived cards are included only when archived cards are exported.
+
+## [2.238.4] - 2026-12-09
+
+### Security
+
+- Bulk edit no longer touches or names a card the person cannot see: a hidden card in the selection is skipped like one that does not exist, and a hidden card cannot be chosen as the new parent. The AI assistant's bulk update now reports the number of cards actually updated.
+
+## [2.238.3] - 2026-12-09
+
+### Security
+
+- Uploading, replacing, editing or deleting a file attachment on a hidden card returns 404. Changing attachments on a visible card still requires document management permission.
 
 ## [2.238.2] - 2026-12-09
 

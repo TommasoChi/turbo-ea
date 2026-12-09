@@ -1,0 +1,353 @@
+[
+  {
+    "name": "type default",
+    "type_key": "Hardware",
+    "subtype_key": null,
+    "scopes": [
+      {
+        "card_type_key": "Hardware",
+        "card_subtype_key": null,
+        "candidates": [
+          {
+            "mapping_id": "a",
+            "element_type": "Device"
+          },
+          {
+            "mapping_id": "b",
+            "element_type": "Node"
+          }
+        ],
+        "default_mapping_id": "a"
+      }
+    ],
+    "result": {
+      "candidates": [
+        {
+          "mapping_id": "a",
+          "element_type": "Device"
+        },
+        {
+          "mapping_id": "b",
+          "element_type": "Node"
+        }
+      ],
+      "element_type": "Device",
+      "reason": null
+    }
+  },
+  {
+    "name": "exact overrides",
+    "type_key": "Hardware",
+    "subtype_key": "server",
+    "scopes": [
+      {
+        "card_type_key": "Hardware",
+        "card_subtype_key": null,
+        "candidates": [
+          {
+            "mapping_id": "a",
+            "element_type": "Device"
+          },
+          {
+            "mapping_id": "b",
+            "element_type": "Node"
+          }
+        ],
+        "default_mapping_id": "a"
+      },
+      {
+        "card_type_key": "Hardware",
+        "card_subtype_key": "server",
+        "candidates": [
+          {
+            "mapping_id": "c",
+            "element_type": "SystemSoftware"
+          }
+        ],
+        "default_mapping_id": null
+      }
+    ],
+    "result": {
+      "candidates": [
+        {
+          "mapping_id": "c",
+          "element_type": "SystemSoftware"
+        }
+      ],
+      "element_type": "SystemSoftware",
+      "reason": null
+    }
+  },
+  {
+    "name": "hidden exact",
+    "type_key": "Hardware",
+    "subtype_key": "server",
+    "scopes": [
+      {
+        "card_type_key": "Hardware",
+        "card_subtype_key": null,
+        "candidates": [
+          {
+            "mapping_id": "a",
+            "element_type": "Device"
+          },
+          {
+            "mapping_id": "b",
+            "element_type": "Node"
+          }
+        ],
+        "default_mapping_id": "a"
+      },
+      {
+        "card_type_key": "Hardware",
+        "card_subtype_key": "server",
+        "candidates": [],
+        "default_mapping_id": null
+      }
+    ],
+    "result": {
+      "candidates": [],
+      "element_type": null,
+      "reason": "no_eligible_shape"
+    }
+  },
+  {
+    "name": "sibling ignored",
+    "type_key": "Hardware",
+    "subtype_key": "other",
+    "scopes": [
+      {
+        "card_type_key": "Hardware",
+        "card_subtype_key": "server",
+        "candidates": [
+          {
+            "mapping_id": "c",
+            "element_type": "SystemSoftware"
+          }
+        ],
+        "default_mapping_id": null
+      }
+    ],
+    "result": {
+      "candidates": [],
+      "element_type": null,
+      "reason": "unmapped"
+    }
+  },
+  {
+    "name": "null ignores subtype",
+    "type_key": "Hardware",
+    "subtype_key": null,
+    "scopes": [
+      {
+        "card_type_key": "Hardware",
+        "card_subtype_key": "server",
+        "candidates": [
+          {
+            "mapping_id": "c",
+            "element_type": "SystemSoftware"
+          }
+        ],
+        "default_mapping_id": null
+      }
+    ],
+    "result": {
+      "candidates": [],
+      "element_type": null,
+      "reason": "unmapped"
+    }
+  },
+  {
+    "name": "absent default",
+    "type_key": "Hardware",
+    "subtype_key": null,
+    "scopes": [
+      {
+        "card_type_key": "Hardware",
+        "card_subtype_key": null,
+        "candidates": [
+          {
+            "mapping_id": "a",
+            "element_type": "Device"
+          },
+          {
+            "mapping_id": "b",
+            "element_type": "Node"
+          }
+        ],
+        "default_mapping_id": null
+      }
+    ],
+    "result": {
+      "candidates": [
+        {
+          "mapping_id": "a",
+          "element_type": "Device"
+        },
+        {
+          "mapping_id": "b",
+          "element_type": "Node"
+        }
+      ],
+      "element_type": null,
+      "reason": "ambiguous"
+    }
+  },
+  {
+    "name": "cleared",
+    "type_key": "Hardware",
+    "subtype_key": null,
+    "scopes": [
+      {
+        "card_type_key": "Hardware",
+        "card_subtype_key": null,
+        "candidates": [
+          {
+            "mapping_id": "a",
+            "element_type": "Device"
+          },
+          {
+            "mapping_id": "b",
+            "element_type": "Node"
+          }
+        ],
+        "default_mapping_id": null
+      }
+    ],
+    "result": {
+      "candidates": [
+        {
+          "mapping_id": "a",
+          "element_type": "Device"
+        },
+        {
+          "mapping_id": "b",
+          "element_type": "Node"
+        }
+      ],
+      "element_type": null,
+      "reason": "ambiguous"
+    }
+  },
+  {
+    "name": "hidden default singleton",
+    "type_key": "Hardware",
+    "subtype_key": null,
+    "scopes": [
+      {
+        "card_type_key": "Hardware",
+        "card_subtype_key": null,
+        "candidates": [
+          {
+            "mapping_id": "b",
+            "element_type": "Node"
+          }
+        ],
+        "default_mapping_id": "a"
+      }
+    ],
+    "result": {
+      "candidates": [
+        {
+          "mapping_id": "b",
+          "element_type": "Node"
+        }
+      ],
+      "element_type": "Node",
+      "reason": null
+    }
+  },
+  {
+    "name": "unsupported only",
+    "type_key": "Hardware",
+    "subtype_key": null,
+    "scopes": [
+      {
+        "card_type_key": "Hardware",
+        "card_subtype_key": null,
+        "candidates": [],
+        "default_mapping_id": null
+      }
+    ],
+    "result": {
+      "candidates": [],
+      "element_type": null,
+      "reason": "no_eligible_shape"
+    }
+  },
+  {
+    "name": "deleted default",
+    "type_key": "Hardware",
+    "subtype_key": null,
+    "scopes": [
+      {
+        "card_type_key": "Hardware",
+        "card_subtype_key": null,
+        "candidates": [
+          {
+            "mapping_id": "b",
+            "element_type": "Node"
+          }
+        ],
+        "default_mapping_id": null
+      }
+    ],
+    "result": {
+      "candidates": [
+        {
+          "mapping_id": "b",
+          "element_type": "Node"
+        }
+      ],
+      "element_type": "Node",
+      "reason": null
+    }
+  },
+  {
+    "name": "no mappings",
+    "type_key": "Hardware",
+    "subtype_key": null,
+    "scopes": [],
+    "result": {
+      "candidates": [],
+      "element_type": null,
+      "reason": "unmapped"
+    }
+  },
+  {
+    "name": "reordered",
+    "type_key": "Hardware",
+    "subtype_key": null,
+    "scopes": [
+      {
+        "card_type_key": "Hardware",
+        "card_subtype_key": null,
+        "candidates": [
+          {
+            "mapping_id": "b",
+            "element_type": "Node"
+          },
+          {
+            "mapping_id": "a",
+            "element_type": "Device"
+          }
+        ],
+        "default_mapping_id": "a"
+      }
+    ],
+    "result": {
+      "candidates": [
+        {
+          "mapping_id": "a",
+          "element_type": "Device"
+        },
+        {
+          "mapping_id": "b",
+          "element_type": "Node"
+        }
+      ],
+      "element_type": "Device",
+      "reason": null
+    }
+  }
+]

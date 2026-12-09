@@ -8430,6 +8430,210 @@
         "title": "DateFormatPayload",
         "type": "object"
       },
+      "DependencyEdge": {
+        "properties": {
+          "attributes": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attributes"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "lifecycle": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lifecycle"
+          },
+          "records": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DependencyRelationRecord"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Records"
+          },
+          "reverse_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reverse Label"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "target",
+          "type",
+          "label",
+          "reverse_label",
+          "description",
+          "attributes"
+        ],
+        "title": "DependencyEdge",
+        "type": "object"
+      },
+      "DependencyGraphResponse": {
+        "properties": {
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/DependencyEdge"
+            },
+            "title": "Edges",
+            "type": "array"
+          },
+          "nodes": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Nodes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "nodes",
+          "edges"
+        ],
+        "title": "DependencyGraphResponse",
+        "type": "object"
+      },
+      "DependencyRelationRecord": {
+        "properties": {
+          "attributes": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attributes"
+          },
+          "crudCreate": {
+            "default": false,
+            "title": "Crudcreate",
+            "type": "boolean"
+          },
+          "crudDelete": {
+            "default": false,
+            "title": "Cruddelete",
+            "type": "boolean"
+          },
+          "crudRead": {
+            "default": false,
+            "title": "Crudread",
+            "type": "boolean"
+          },
+          "crudUpdate": {
+            "default": false,
+            "title": "Crudupdate",
+            "type": "boolean"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "lifecycle": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Lifecycle",
+            "type": "object"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "target",
+          "type",
+          "description",
+          "attributes",
+          "lifecycle"
+        ],
+        "title": "DependencyRelationRecord",
+        "type": "object"
+      },
       "DescendantRelationRow": {
         "description": "One rolled-up peer card, deduped across every descendant that links it.",
         "properties": {
@@ -11214,6 +11418,124 @@
           "instance_id"
         ],
         "title": "InstanceOut",
+        "type": "object"
+      },
+      "LdvCandidate": {
+        "properties": {
+          "element_type": {
+            "title": "Element Type",
+            "type": "string"
+          },
+          "mapping_id": {
+            "title": "Mapping Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mapping_id",
+          "element_type"
+        ],
+        "title": "LdvCandidate",
+        "type": "object"
+      },
+      "LdvDefaultUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "card_subtype_key": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Subtype Key"
+          },
+          "card_type_key": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Card Type Key",
+            "type": "string"
+          },
+          "expected_mapping_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Mapping Id"
+          },
+          "mapping_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mapping Id"
+          }
+        },
+        "required": [
+          "card_type_key",
+          "card_subtype_key",
+          "mapping_id",
+          "expected_mapping_id"
+        ],
+        "title": "LdvDefaultUpdate",
+        "type": "object"
+      },
+      "LdvScope": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/LdvCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "card_subtype_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Subtype Key"
+          },
+          "card_type_key": {
+            "title": "Card Type Key",
+            "type": "string"
+          },
+          "default_mapping_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Mapping Id"
+          }
+        },
+        "required": [
+          "card_type_key",
+          "card_subtype_key",
+          "candidates",
+          "default_mapping_id"
+        ],
+        "title": "LdvScope",
         "type": "object"
       },
       "LeaderboardResponse": {
@@ -42921,6 +43243,72 @@
         ]
       }
     },
+    "/api/v1/metamodel/archimate-ldv/default": {
+      "put": {
+        "operationId": "put_archimate_ldv_default_api_v1_metamodel_archimate_ldv_default_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LdvDefaultUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LdvScope"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Archimate Ldv Default",
+        "tags": [
+          "metamodel"
+        ]
+      }
+    },
+    "/api/v1/metamodel/archimate-ldv/scopes": {
+      "get": {
+        "operationId": "get_archimate_ldv_scopes_api_v1_metamodel_archimate_ldv_scopes_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LdvScope"
+                  },
+                  "title": "Response Get Archimate Ldv Scopes Api V1 Metamodel Archimate Ldv Scopes Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Archimate Ldv Scopes",
+        "tags": [
+          "metamodel"
+        ]
+      }
+    },
     "/api/v1/metamodel/card-type-archimate-mapping": {
       "get": {
         "description": "Every card type's (and subtype's) current ArchiMate element type\nmapping, resolved from the EnterpriseObjectCardMapping bridge table --\nthe n:m replacement for the old single ``CardType.archimate_type``\ncolumn. Consumed by the MCP server's ``get_archimate_mapping`` tool.\n\nAuthenticated read, like ``GET /enterprise-objects`` \u2014 no\n``admin.metamodel`` gate, since this only reports the live mapping.\nExcludes hidden/soft-deleted types and orders by ``sort_order``, same as\n``GET /metamodel/types`` (the endpoint this one is meant to sit beside\nfor the MCP tool, which should not see a type a `DELETE /types/{key}`\nsoft-delete hid from everywhere else).",
@@ -50847,6 +51235,16 @@
         "parameters": [
           {
             "in": "query",
+            "name": "include_relation_records",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Relation Records",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
             "name": "center_id",
             "required": false,
             "schema": {
@@ -50906,7 +51304,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/DependencyGraphResponse"
+                }
               }
             },
             "description": "Successful Response"

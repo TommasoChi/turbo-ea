@@ -82,6 +82,17 @@ const TYPES = [APP_TYPE, IT_TYPE, DATA_TYPE, BIZ_TYPE];
 /* ------------------------------------------------------------------ */
 
 describe("buildLdvFlow", () => {
+  it("keeps opposite source-record IDs and independent CRUD flags", () => {
+    const nodes = [{ id: "a", name: "A", type: "Application" }, { id: "b", name: "B", type: "Application" }];
+    const result = buildLdvFlow(nodes, [
+      { id: "row-1", source: "a", target: "b", type: "uses", crudRead: true },
+      { id: "row-2", source: "b", target: "a", type: "uses", crudRead: false, crudUpdate: true },
+    ], TYPES);
+    expect(result.edges.map((e) => e.id)).toEqual(["row-1", "row-2"]);
+    expect(result.edges[0].data).toMatchObject({ crudRead: true });
+    expect(result.edges[1].data).toMatchObject({ crudRead: false, crudUpdate: true });
+    expect(result.edges.map((e) => [e.source, e.target])).toEqual([["a", "b"], ["b", "a"]]);
+  });
   it("returns empty output for empty input", () => {
     const result = buildLdvFlow([], [], TYPES);
     expect(result.nodes).toHaveLength(0);

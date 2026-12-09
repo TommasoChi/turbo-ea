@@ -417,6 +417,32 @@ export interface EnterpriseObjectCardMapping {
   enterprise_object_key: string;
   card_type_key: string;
   card_subtype_key: string | null;
+  is_ldv_default?: boolean;
+}
+
+export interface ArchimateLdvCandidate {
+  mapping_id: string;
+  element_type: string;
+}
+
+export interface ArchimateLdvScope {
+  card_type_key: string;
+  card_subtype_key: string | null;
+  candidates: ArchimateLdvCandidate[];
+  default_mapping_id: string | null;
+}
+
+export interface ArchimateLdvDefaultUpdate {
+  card_type_key: string;
+  card_subtype_key: string | null;
+  mapping_id: string | null;
+  expected_mapping_id: string | null;
+}
+
+export interface ArchimateLdvShapeResolution {
+  candidates: ArchimateLdvCandidate[];
+  element_type: string | null;
+  reason: "unmapped" | "no_eligible_shape" | "ambiguous" | null;
 }
 
 /** An ArchiMate Enterprise Object registry row (`GET /metamodel/enterprise-objects`).
@@ -4800,3 +4826,4 @@ export type LiveListKey = "relations" | "hierarchy" | "successors";
  * or a local edit of the list.
  */
 export type ReportLiveList = (key: LiveListKey, signature: string, trigger?: number) => void;
+export type DiagramNotation = "standard" | "archimate";

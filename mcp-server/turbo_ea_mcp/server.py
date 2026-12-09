@@ -4180,7 +4180,8 @@ async def update_cards_bulk(
                 aggregated_results.extend(resp.get("results", []))
             else:
                 any_actual = resp
-                applied_ids.extend(group["ids"])
+                # The backend skips an id it cannot find or the caller cannot read.
+                applied_ids.extend(c["id"] for c in resp)
         if dry_run:
             data: dict = {
                 "dry_run": True,
@@ -4197,11 +4198,11 @@ async def update_cards_bulk(
         else:
             data = {
                 "dry_run": False,
-                "updated": len(updates),
+                "updated": len(applied_ids),
                 "batch_id": batch.batch_id,
                 "result": any_actual,
             }
-            batch.summary = {"rows": len(updates), "updated": len(updates)}
+            batch.summary = {"rows": len(updates), "updated": len(applied_ids)}
         return _fmt(data)
 
 
