@@ -61,6 +61,13 @@ function relationStateStroke(state: "planned" | "ended"): LdvStroke {
     : { strokeDasharray: "1 3", strokeLinecap: "round", strokeOpacity: 0.5 };
 }
 
+function nativeStroke(line: { dashArray: string | null }, state: "planned" | "ended" | undefined): LdvStroke {
+  return {
+    strokeDasharray: line.dashArray ?? undefined,
+    ...(state ? { strokeOpacity: state === "planned" ? 0.7 : 0.5 } : {}),
+  };
+}
+
 /**
  * Stroke for one edge. Precedence — severed (one end retired: a state) beats
  * the relation's own state (planned / ended at the viewed date), which beats
@@ -69,8 +76,9 @@ function relationStateStroke(state: "planned" | "ended"): LdvStroke {
  */
 export function ldvEdgeStroke(
   style: LdvEdgeLineStyle | undefined,
-  opts: { active?: boolean; severed?: boolean; relationState?: "planned" | "ended" } = {},
+  opts: { active?: boolean; severed?: boolean; relationState?: "planned" | "ended"; nativeLine?: { dashArray: string | null } } = {},
 ): LdvStroke {
+  if (opts.nativeLine) return nativeStroke(opts.nativeLine, opts.relationState);
   if (opts.severed) return SEVERED_STROKE;
   if (opts.relationState) return relationStateStroke(opts.relationState);
   if (opts.active) return {};

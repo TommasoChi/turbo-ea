@@ -65,6 +65,9 @@ Enterprise Objects cannot be deleted: hide them instead. A hidden object leaves 
 
 **Card mappings** connect card types to objects. In **Admin → Metamodel → Architecture Studio → Card Mapping**, open a row with **Edit card mappings**, add a **Card type** and, optionally, one of its subtypes (**All subtypes** when none is chosen), and remove a mapping with its remove button. The link picker in the editor offers only the cards whose card type maps to the element. A locked object has no mapping control.
 
+For the [Layered Dependency View](reports.md#layered-dependency-view), open **Edit card mappings**, choose **Default shape** beside the card type or subtype, select an object and click **Save default**. A single eligible object is used automatically. When several objects match, choosing a default keeps the other mappings available. If several objects match, saving **No default** leaves the card in standard notation until an administrator chooses a shape. An exact subtype mapping takes precedence over the all-subtypes mapping, including when its objects are hidden.
+
+
 !!! note "Custom objects in an Exchange file"
     A custom Enterprise Object is saved to the Exchange file as a **Note** (a Label), so it comes back as a plain note with its name. Its type, icon and colour are not kept. See [Known limits](#known-limits).
 

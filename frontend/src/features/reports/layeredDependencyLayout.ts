@@ -90,7 +90,27 @@ export interface GNode {
   hasChildren?: boolean;
 }
 
+export interface GRelationRecord {
+  description?: string | null;
+  attributes?: Record<string, unknown>;
+  id: string;
+  source: string;
+  target: string;
+  type: string;
+  lifecycle?: Record<string, string>;
+  crudCreate?: boolean;
+  crudRead?: boolean;
+  crudUpdate?: boolean;
+  crudDelete?: boolean;
+}
+
 export interface GEdge {
+  id?: string;
+  records?: GRelationRecord[];
+  crudCreate?: boolean;
+  crudRead?: boolean;
+  crudUpdate?: boolean;
+  crudDelete?: boolean;
   source: string;
   target: string;
   type: string;
@@ -344,6 +364,12 @@ export interface LdvGroupData {
 }
 
 export interface LdvEdgeData {
+  archimate?: import("./ldvArchimateEdges").LdvArchimateEdge;
+  archimateReason?: string | null;
+  crudCreate?: boolean;
+  crudRead?: boolean;
+  crudUpdate?: boolean;
+  crudDelete?: boolean;
   /** Relation type key this line stands for. Each line is exactly one relation
    *  type (several may connect the same card pair), so anything derived from the
    *  view — notably "Create diagram" — can stamp the real type instead of
@@ -679,7 +705,7 @@ export function buildLdvFlow(
   const dedupedEdges: typeof validEdges = [];
   for (const e of validEdges) {
     const [lo, hi] = e.source < e.target ? [e.source, e.target] : [e.target, e.source];
-    const key = `${lo}||${hi}||${e.type ?? ""}`;
+    const key = e.id ?? `${lo}||${hi}||${e.type ?? ""}`;
     if (seen.has(key)) continue;
     seen.add(key);
     dedupedEdges.push(e);
@@ -702,6 +728,11 @@ export function buildLdvFlow(
     // arrow next to the label by the edge component, so it survives image
     // export (a Unicode glyph baked into the text does not — see LdvEdgeData).
     return {
+      id: e.id,
+      crudCreate: e.crudCreate,
+      crudRead: e.crudRead,
+      crudUpdate: e.crudUpdate,
+      crudDelete: e.crudDelete,
       source: e.source,
       target: e.target,
       relType: e.type,
@@ -769,7 +800,7 @@ export function buildLdvFlow(
     // green "added" arrow, from `severed`/`isAdded`.
     const severed = relationSevered(changeStateById, e.source, e.target) || e.isRemoved === true;
     return {
-      id: `ldve-${i}`,
+      id: e.id ?? `ldve-${i}`,
       source: e.source,
       target: e.target,
       sourceHandle: routes[i].sourceHandle,
@@ -777,6 +808,10 @@ export function buildLdvFlow(
       type: "ldvEdge",
       label: e.relLabel,
       data: {
+        crudCreate: e.crudCreate,
+        crudRead: e.crudRead,
+        crudUpdate: e.crudUpdate,
+        crudDelete: e.crudDelete,
         relType: e.relType,
         relLabel: e.relLabel,
         flowDirection: e.flowDirection,

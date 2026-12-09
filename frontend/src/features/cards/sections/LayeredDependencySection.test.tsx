@@ -1,10 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import LayeredDependencySection from "./LayeredDependencySection";
 
 // ---------------------------------------------------------------------------
 // Mocks
 // ---------------------------------------------------------------------------
+
+const moduleFlag = vi.hoisted(() => ({ enabled: false }));
+vi.mock("@/hooks/useArchimateEnabled", () => ({
+  useArchimateEnabled: () => ({ archimateLoaded: true, archimateEnabled: moduleFlag.enabled }),
+}));
 
 vi.mock("@/api/client", async () => {
   const actual = await vi.importActual<typeof import("@/api/client")>("@/api/client");
@@ -15,7 +20,7 @@ vi.mock("@/hooks/useMetamodel", () => ({ useMetamodel: vi.fn() }));
 
 vi.mock("@/hooks/AuthContext", () => ({
   useOptionalAuthUser: () => null,
-  useAuthContext: () => ({ user: { permissions: { "*": true } } }),
+  useAuthContext: () => ({ user: { id: "ldv-reader", permissions: { "*": true } } }),
 }));
 
 // React Flow cannot lay out in jsdom, and this suite is about what the section
@@ -26,6 +31,7 @@ type LdvProps = {
   onExpandReset?: () => void;
   expandedIds?: Set<string>;
   centerId?: string;
+  archimate?: { onNotationChange: (notation: "archimate" | "standard") => void };
   edges?: { source: string; target: string }[];
   nodes?: { id: string }[];
 };
@@ -54,6 +60,8 @@ const GRAPH = {
 };
 
 beforeEach(() => {
+  moduleFlag.enabled = false;
+  localStorage.removeItem("tea.ldv.notation.v1:ldv-reader");
   vi.clearAllMocks();
   ldvProps.length = 0;
   vi.mocked(api.get).mockResolvedValue(GRAPH);
@@ -213,4 +221,23 @@ describe("LayeredDependencySection — a card reached only through relations not
     await renderWith({ active: iso(0) });
     expect(cardIds()).toEqual(["crm", "erp", "portal"]);
   });
+});
+
+it("uses each source relation's dates when the card switches notation", async () => {
+  moduleFlag.enabled = true;
+  const edge = GRAPH.edges[0];
+  const lifecycle = { endOfLife: "2001-01-01" };
+  const graph = {
+    nodes: GRAPH.nodes,
+    edges: [{ ...edge, lifecycle, records: [
+      { ...edge, lifecycle, id: "ended" },
+      { id: "live", source: edge.target, target: edge.source, type: edge.type },
+    ] }],
+  };
+  vi.mocked(api.get).mockImplementation(async path => path.startsWith("/reports/") ? graph : []);
+  await renderSection();
+  expect(latest().nodes?.map(n => n.id)).toEqual(["erp"]);
+  act(() => latest().archimate!.onNotationChange("archimate"));
+  await waitFor(() => expect(latest().edges).toMatchObject([{ id: "live", source: "portal", target: "erp" }]));
+  expect(vi.mocked(api.get).mock.calls.filter(([path]) => path.startsWith("/reports/"))).toHaveLength(1);
 });

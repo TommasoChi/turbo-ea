@@ -139,10 +139,15 @@ class TestDependencies:
         everything = await _get(client, env.admin, self.URL, center_id=str(hub.id), depth=1)
         assert sorted(n["name"] for n in everything["nodes"]) == sorted(["Hub", *WINDOWS])
 
-    async def test_a_hidden_card_takes_its_edge_and_dates_with_it(self, client, db, env):
+    @pytest.mark.parametrize("include_records", [False, True])
+    async def test_a_hidden_card_takes_its_edge_and_dates_with_it(
+        self, client, db, env, include_records
+    ):
         await _fan(db)
         await _hide_it_components_from_the_analyst(db)
-        data = await _get(client, env.analyst, self.URL)
+        data = await _get(
+            client, env.analyst, self.URL, include_relation_records=str(include_records).lower()
+        )
         assert data["edges"] == []
         assert PAST not in str(data) and FUTURE not in str(data)
 

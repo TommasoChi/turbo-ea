@@ -42,6 +42,7 @@ from app.models.resource_type import ResourceType
 from app.models.role import Role
 from app.models.stakeholder import Stakeholder
 from app.models.user import User
+from app.schemas.archimate_ldv import LdvDefaultUpdate, LdvScope
 from app.schemas.lifecycle_stages import LifecycleStagesResponse, LifecycleStagesUpdate
 from app.schemas.principle import (
     PrincipleImportRequest,
@@ -61,6 +62,7 @@ from app.services import (
 from app.services.archimate import taxonomy
 from app.services.archimate.archi_native_import import convert_archi_native_to_exchange
 from app.services.archimate.card_type_mapping import get_card_type_mapping
+from app.services.archimate.ldv_mapping import load_ldv_scopes, replace_ldv_default
 from app.services.archimate.taxonomy import TAB_LAYERS
 from app.services.archimate.validate import MAX_XML_BYTES, validate_exchange
 from app.services.card_costs import COST_ITEM_TYPES, DERIVED_KEY
@@ -2908,17 +2910,20 @@ async def delete_resource_type(
 _VALID_ASPECTS = {"passive", "behavior", "active"}
 
 
-def _serialize_enterprise_object_card_mapping(m: EnterpriseObjectCardMapping) -> dict:
+def _serialize_enterprise_object_card_mapping(
+    m: EnterpriseObjectCardMapping, *, full: bool = True
+) -> dict:
     return {
         "id": str(m.id),
         "enterprise_object_key": m.enterprise_object_key,
         "card_type_key": m.card_type_key,
         "card_subtype_key": m.card_subtype_key,
+        "is_ldv_default": m.is_ldv_default if full else False,
     }
 
 
 def _serialize_enterprise_object(
-    o: EnterpriseObject, mappings: list[EnterpriseObjectCardMapping]
+    o: EnterpriseObject, mappings: list[EnterpriseObjectCardMapping], *, full: bool = True
 ) -> dict:
     return {
         "key": o.key,
@@ -2932,7 +2937,9 @@ def _serialize_enterprise_object(
         "is_locked": o.is_locked,
         "is_hidden": o.is_hidden,
         "sort_order": o.sort_order,
-        "card_mappings": [_serialize_enterprise_object_card_mapping(m) for m in mappings],
+        "card_mappings": [
+            _serialize_enterprise_object_card_mapping(m, full=full) for m in mappings
+        ],
     }
 
 
@@ -2959,7 +2966,11 @@ async def list_enterprise_objects(
     for m in mappings_result.scalars().all():
         mappings_by_object.setdefault(m.enterprise_object_key, []).append(m)
 
-    return [_serialize_enterprise_object(o, mappings_by_object.get(o.key, [])) for o in objects]
+    full = await PermissionService.has_app_permission(db, user, "admin.metamodel")
+    return [
+        _serialize_enterprise_object(o, mappings_by_object.get(o.key, []), full=full)
+        for o in objects
+    ]
 
 
 @router.post("/enterprise-objects", status_code=201)
@@ -3848,3 +3859,25 @@ async def delete_card_type_category(
     )
     await db.delete(c)
     await db.commit()
+
+
+@router.get("/archimate-ldv/scopes", response_model=list[LdvScope])
+async def get_archimate_ldv_scopes(
+    db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+):
+    full = await PermissionService.has_app_permission(db, user, "admin.metamodel")
+    return await load_ldv_scopes(db, include_ineligible_default=full)
+
+
+@router.put("/archimate-ldv/default", response_model=LdvScope)
+async def put_archimate_ldv_default(
+    body: LdvDefaultUpdate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    await PermissionService.require_permission(db, user, "admin.metamodel")
+    scope, audit = await replace_ldv_default(db, user, body)
+    if audit:
+        await audit_log.record(db, **audit)
+    await db.commit()
+    return scope

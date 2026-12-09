@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Turbo EA · ArchiMate dependency view mockups</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#212940;background:#f5f6fa;font:15px/1.45 "Segoe UI",Arial,sans-serif}
+header{height:60px;background:#1c1c31;color:#f8f8ff;display:flex;align-items:center;padding:0 3.5%;gap:34px}
+header strong{font-size:23px;letter-spacing:-1px;white-space:nowrap}header strong i{font-style:normal;color:#ac9afa}header span{font-size:14px;color:#dddcea}header .active{color:white;border-bottom:2px solid #bcafff;padding:18px 0}
+main,footer{max-width:1340px;margin:auto;padding:22px 4%}footer{display:flex;align-items:center;gap:18px;padding-top:0;font-size:13px;color:#59647c}footer a{color:#454879}footer a[aria-current]{font-weight:700;color:#242942}
+h1,h2,h3,p{margin:0}h1{font-size:30px;letter-spacing:-.7px}h2{font-size:20px;letter-spacing:-.3px}h3{font-size:16px}.crumb,.muted,small{color:#57647a}.crumb{font-size:13px;margin-bottom:8px}.head,.row,.bar,.sum{display:flex;align-items:center;gap:12px}.head,.bar{justify-content:space-between}.head{margin-bottom:20px}
+button,input,select{font:inherit}button,select,input[type=text]{border:1px solid #b7c0d0;border-radius:6px;background:white;color:#253047;padding:8px 12px}button{cursor:pointer;font-weight:600}.primary{background:#2753a2;color:white;border-color:#2753a2}button:disabled{background:#e5e8ed;color:#6d7480;border-color:#e5e8ed;cursor:default}
+label{cursor:pointer}input[type=radio],input[type=checkbox]{accent-color:#305ab2}button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #829eea;outline-offset:2px}
+.panel,.dialog{background:white;border:1px solid #d6dbe4;border-radius:9px;overflow:hidden}.bar{min-height:51px;border-bottom:1px solid #dce1e8;padding:10px 19px}.split{display:grid;grid-template-columns:minmax(0,1fr) 262px}.plot{background-color:white;background-image:radial-gradient(#dce2e9 1px,transparent 1px);background-size:16px 16px;display:grid;align-items:center}.plot svg{width:100%;height:auto}.side{background:#fcfcfe;border-left:1px solid #dce1e8;padding:21px}.side h3{margin:20px 0 9px}.side h3:first-child{margin-top:0}.side p{font-size:14px;color:#526078}.side label{display:block;padding:5px 0}.side hr{border:0;border-top:1px solid #dce1e8;margin:18px 0}.hint{color:#805114;background:#fff3dd;border-radius:4px;padding:3px 7px;font-size:12px;font-weight:600}
+.grid{display:grid;grid-template-columns:220px 1fr}.menu{border-right:1px solid #dde1e9;padding:16px}.menu div{padding:10px 12px;color:#515e76}.menu .sel{background:#eef1fe;color:#344a8b;font-weight:650;border-radius:6px}.content{padding:25px 28px}.content>p{margin:4px 0 20px}.scope{display:flex;gap:48px;padding:14px 0 20px}.scope small,.field>span{display:block;margin-bottom:3px}
+table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:12px 10px;border-bottom:1px solid #dce1e8}th{font-size:13px;color:#536078;background:#f5f7fa}.dot{display:inline-block;width:12px;height:12px;background:#c9e6c6;border:1px solid #65886b;margin-right:8px}.actions{display:flex;justify-content:flex-end;align-items:center;gap:10px;margin-top:20px}.status{margin-right:auto;font-size:13px;color:#536078}
+.dialog{width:min(770px,100%);margin:0 auto;background:white;box-shadow:0 10px 34px #14223a18}.dialog .content{padding:19px 24px}.inputs,.decisions{display:grid;grid-template-columns:1fr 1fr;gap:18px}.field>span{font-size:13px;font-weight:600}.field input,.field select{width:100%}.sum{gap:0;border-block:1px solid #dde1e9;margin:17px 0}.sum div{padding:9px 17px;border-right:1px solid #dde1e9;font-size:13px}.sum strong{font-size:21px;margin-right:6px}.sum div:last-child{border:0}.review{border:1px solid #dce1e8;border-radius:6px;padding:12px;margin:9px 0;font-size:14px}.review p{margin:3px 0 8px;color:#566179}.review select{min-width:215px}.review label{display:flex;align-items:center;gap:6px}
+@media(max-width:850px){header{gap:12px}header span:nth-last-child(-n+2){display:none}.split{grid-template-columns:1fr 210px}.grid{grid-template-columns:155px 1fr}.head{align-items:flex-start}}@media(max-width:650px){header span{display:none}.split,.grid,.inputs{display:block}.side{border-left:0;border-top:1px solid #ddd}.menu{display:none}.head,.bar,footer{flex-wrap:wrap}.content{padding:15px}.scope{gap:20px}.inputs label{display:block;margin:6px 0}.sum div{padding:8px}.plot{min-height:220px}}
+</style>
+<header><strong><i>Turbo</i> EA</strong><span>Dashboard</span><span>Inventory</span><span id="reports">Reports</span><span id="architecture">Architecture</span><span>Project Management</span><span>Governance</span></header>
+<main id="app"></main><footer aria-label="Mockup navigation"><b>Mockups</b><a href="#report">Dependency view</a><a href="#mapping">Card Mapping</a><a href="#create">Create diagram</a></footer>
+<script>
+const app=document.querySelector('#app');
+let preferred='Device',notation='ArchiMate',choice='',ack=false,title='Order Hub dependencies',viewpoint='Layered';
+const allChoices=['System Software','Node'];
+const hostShapes=['Device','Node'];
+const selectedShape=(value, options)=>options.find(option=>option===value)||'';
+const escapeText=value=>value.replace(/[&<>"']/g,ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+const glyphs={
+ 'Application Component':'<path d="M5 3h20v19H5z M2 7h8v4H2z M2 15h8v4H2z"/>',
+ 'Device':'<path d="M3 4h22v15H3z M9 23h10m-5-4v4"/>',
+ 'Node':'<path d="m3 8 7-5h16v15l-7 6H3z M3 8h16l7-5 M19 8v16"/>',
+ 'System Software':'<circle cx="13" cy="13" r="8"/><path d="M11 3a10 10 0 1 1 0 20"/>'};
+function graph(native=false){
+ const typed=native||notation==='ArchiMate', hardware=typed?(native?(preferred||hostChoice):preferred):'',runtime=native&&choice!=='exclude'?choice:'';
+ const nodes=[
+  [282,50,'Order Hub',typed?'Application Component':'','Application','#d6edf5','#447f97'],
+  [54,255,'Order host',hardware,'Hardware','#dcedd5','#618463'],
+  [510,255,'Order runtime',runtime,'Software','#dcedd5','#618463']];
+ function box([x,y,name,type,sub,fill,stroke]){
+  if(native&&((name==='Order runtime'&&choice==='exclude')||(name==='Order host'&&hardware==='exclude')))return '';
+  const pending=typed&&!type;
+  return '<g transform="translate('+x+' '+y+')"><rect width="195" height="70" rx="'+(type?2:8)+'" fill="'+(type?fill:'#fff')+'" stroke="'+(pending?'#976723':type?stroke:'#808b9d')+'" stroke-width="1.7" '+(pending?'stroke-dasharray="5 3"':'')+'/>'+
+   (type?'<g transform="translate(158 8) scale(.85)" stroke="'+stroke+'" fill="'+fill+'" stroke-width="1.7">'+glyphs[type]+'</g>':'')+
+   '<text x="13" y="30" font-size="17" font-weight="650">'+name+'</text><text x="13" y="53" font-size="13">'+(type||sub)+'</text>'+
+   (pending?'<text x="0" y="92" fill="#795013" font-size="13">◇ Choose ArchiMate shape</text>':'')+'</g>'}
+ const first=typed&&hardware?'Serving':'hosts';
+ const showHostEdge=!native||hardware!=='exclude';
+ return '<svg viewBox="0 0 760 395" role="img" aria-label="Order Hub dependency graph"><defs><marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto" markerUnits="userSpaceOnUse"><path d="m1 1 9 5-9 5" fill="none" stroke="#43546b" stroke-width="1.6"/></marker></defs>'+
+ '<g font-family="Segoe UI,Arial,sans-serif" fill="#233143">'+(showHostEdge?'<path d="M152 255V174H334V120" fill="none" stroke="#43546b" stroke-width="1.7" marker-end="url(#arrow)"/><rect x="194" y="160" width="64" height="25" rx="4" fill="white"/><text x="226" y="177" text-anchor="middle" font-size="14">'+first+'</text>':'')+
+ (!native?'<path d="M608 255V174H426V120" fill="none" stroke="#798596" stroke-width="1.6" marker-end="url(#arrow)"/><rect x="486" y="160" width="75" height="25" fill="white"/><text x="524" y="177" text-anchor="middle" font-size="14">monitors</text>':'')+
+ nodes.map(box).join('')+'</g></svg>'}
+const crumb=s=>'<p class="crumb">'+s+'</p>';
+function report(){
+ app.innerHTML=crumb('Reports / Dependencies')+'<div class="head"><h1>Dependencies</h1><button class="primary" id="start">Create native ArchiMate diagram</button></div><section class="panel"><div class="bar"><span>Center on &nbsp; <b>Order Hub</b></span><span class="muted">3 cards · 2 relations</span></div><div class="split"><div class="plot">'+graph()+'</div><aside class="side"><h2>View options</h2><h3>Notation</h3>'+['Standard','ArchiMate'].map(v=>'<label><input type="radio" name="notation" value="'+v+'" '+(notation===v?'checked':'')+'> '+v+'</label>').join('')+'<hr><h3>Order runtime</h3><p>IT Component · Software</p>'+(notation==='ArchiMate'?'<p style="margin-top:12px"><span class="hint">Choose ArchiMate shape</span></p><p style="margin-top:8px">Two eligible objects. This subtype has no default.</p><hr><h3>monitors</h3><p>Inventory relation with no ArchiMate mapping.</p>'+(!preferred?'<hr><h3>hosts</h3><p>Choose an ArchiMate shape for Order host to validate this relationship.</p>':''):'')+'</aside></div></section>';
+ document.querySelectorAll('[name=notation]').forEach(r=>r.onchange=()=>{notation=r.value;report()});document.querySelector('#start').onclick=()=>{choice='';hostChoice='';ack=false;location.hash='create'};}
+function mapping(){
+ app.innerHTML=crumb('Administration / Architecture Studio')+'<div class="head"><h1>Architecture Studio</h1></div><section class="panel grid"><aside class="menu"><div>Enterprise Objects</div><div class="sel">Card Mapping</div><div>Viewpoints</div></aside><div class="content"><h2>Card Mapping</h2><p class="muted">Choose the default shape for this scope.</p><div class="scope"><div><small>Card type</small><b>IT Component</b></div><div><small>Exact subtype</small><b>Hardware</b></div></div><table><thead><tr><th>Enterprise Object</th><th>Layer</th><th>Default</th></tr></thead><tbody>'+hostShapes.map(v=>'<tr><td><b>'+v+'</b></td><td><span class="dot"></span>Technology</td><td><input aria-label="Prefer '+v+'" type="radio" name="pref" value="'+v+'" '+(v===preferred?'checked':'')+'></td></tr>').join('')+'</tbody></table><div class="actions"><span id="saved" class="status" role="status"></span><button id="clear">Clear selection</button><button id="save" class="primary">Save default</button></div></div></section>';
+ document.querySelector('#clear').onclick=()=>document.querySelectorAll('[name=pref]').forEach(r=>r.checked=false);
+ document.querySelector('#save').onclick=()=>{preferred=selectedShape(document.querySelector('[name=pref]:checked')?.value,hostShapes);document.querySelector('#saved').textContent=preferred?'Saved default: '+preferred:'Default cleared'};}
+let hostChoice='', savedEditor='';
+function create(){
+ const needsHost=!preferred;
+ const subopts=(values,current)=>'<option value="">Choose a shape…</option>'+[...values,'exclude'].map(v=>'<option value="'+v+'" '+(current===v?'selected':'')+'>'+(v==='exclude'?'Exclude this card':v)+'</option>').join('');
+ const pending=(choice?0:1)+(needsHost&&!hostChoice?1:0)+(ack?0:1);
+ const keptHost=preferred||hostChoice&&hostChoice!=='exclude';
+ const cards=1+(keptHost?1:0)+(choice&&choice!=='exclude'?1:0);
+ app.innerHTML=crumb('Reports / Dependencies / Create diagram')+'<section class="dialog"><div class="bar"><h2>Create native ArchiMate diagram</h2></div><div class="content"><div class="inputs"><label class="field"><span>Diagram name</span><input id="name" type="text"></label><label class="field"><span>Viewpoint</span><select id="vp"><option>Layered</option></select></label></div>'+
+ ('<div class="sum"><div><strong>'+cards+'</strong>included cards</div><div><strong>'+(keptHost?1:0)+'</strong>included relations</div><div><strong>'+pending+'</strong>to review</div></div>'+
+ '<p class="muted"><b>Included shapes</b> · Order Hub (Application Component)'+(keptHost?' · Order host ('+(preferred||hostChoice)+')':'')+(choice&&choice!=='exclude'?' · Order runtime ('+choice+')':'')+'</p>'+
+ (needsHost?'<div class="review"><b>Order host · Hardware</b><p>Select the shape for this diagram. Excluding this card also excludes its Serving relation.</p><select aria-label="Order host shape" id="hostShape">'+subopts(hostShapes,hostChoice)+'</select></div>':'')+
+ '<div class="review"><b>Order runtime · Software</b><p>Choose an Enterprise Object for this diagram.</p><select aria-label="Order runtime shape" id="shape">'+subopts(allChoices,choice)+'</select></div><div class="review"><b>Order runtime → Order Hub</b><p>“monitors” has no mapped ArchiMate relationship.</p><label><input id="ack" type="checkbox" '+(ack?'checked':'')+'> Exclude this relation from the diagram</label></div>')+
+ '<div class="actions"><button id="cancel">Cancel</button><button class="primary" id="confirm">Create diagram</button></div></div></section>';
+ const name=document.querySelector('#name'), confirm=document.querySelector('#confirm');name.value=title;
+ function valid(){confirm.disabled=!!pending||!title.trim()||viewpoint!=='Layered'}valid(); name.oninput=()=>{title=name.value;valid()};
+ const vp=document.querySelector('#vp');vp.value=viewpoint;vp.onchange=()=>{viewpoint=vp.value;ack=false;create()};
+ const sh=document.querySelector('#shape'),hs=document.querySelector('#hostShape'),cb=document.querySelector('#ack');
+ if(sh)sh.onchange=()=>{choice=selectedShape(sh.value,[...allChoices,'exclude']);ack=false;create()};if(hs)hs.onchange=()=>{hostChoice=selectedShape(hs.value,[...hostShapes,'exclude']);create()};if(cb)cb.onchange=()=>{ack=cb.checked;create()};
+ document.querySelector('#cancel').onclick=()=>location.hash='report';confirm.onclick=()=>{savedEditor=editorSnapshot();location.hash='editor'};}
+function editor(){if(savedEditor){app.innerHTML=savedEditor}else{location.hash='create'}}
+function editorSnapshot(){
+ return crumb('Architecture / ArchiMate / Diagrams')+'<div class="head"><h1>'+escapeText(title)+'</h1></div><section class="panel"><div class="bar"><b>Native ArchiMate editor</b><span>Viewpoint · Layered</span></div><div class="split"><div class="plot">'+graph(true)+'</div><aside class="side"><h2>Diagram content</h2><h3>Linked cards</h3><p>Order Hub</p>'+((preferred||hostChoice)!=='exclude'?'<p>Order host</p>':'')+(choice!=='exclude'?'<p>Order runtime</p>':'')+'<hr><h3>Format</h3><p>ArchiMate Exchange XML 3.1</p></aside></div></section>'}
+function render(){const page=location.hash.slice(1)||'report';document.querySelector('#architecture').className=page==='editor'?'active':'';document.querySelector('#reports').className=['report','create'].includes(page)?'active':'';document.querySelectorAll('footer a').forEach(a=>a.toggleAttribute('aria-current',a.hash==='#'+page));switch(page){case 'mapping':mapping();break;case 'create':create();break;case 'editor':editor();break;default:report()}}
+window.addEventListener('hashchange',render);render();
+</script></html>
