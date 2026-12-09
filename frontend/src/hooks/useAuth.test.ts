@@ -24,6 +24,7 @@ vi.mock("@/api/client", () => ({
 import { api, auth, setToken, clearToken, setAuthenticated } from "@/api/client";
 import i18n from "@/i18n";
 import { registerExtension, getRegisteredExtensions } from "@/lib/extensionHost";
+import { cachedUserOptions, fetchUserOptions } from "@/components/UserMultiSelect";
 import { useAuth } from "./useAuth";
 
 beforeEach(() => {
@@ -168,6 +169,21 @@ describe("useAuth — SSO landing support", () => {
     });
 
     expect(signedIn).toBeNull();
+  });
+
+  it("drops the cached user list on logout, so the next user refetches their own e-mail view", async () => {
+    vi.mocked(auth.me).mockResolvedValue(USER);
+    vi.mocked(api.get).mockResolvedValue([]);
+    await fetchUserOptions();
+    expect(cachedUserOptions()).not.toBeNull();
+
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    await act(async () => {
+      await result.current.logout();
+    });
+
+    expect(cachedUserOptions()).toBeNull();
   });
 
   it("drops any remembered deep link on logout", async () => {

@@ -3737,7 +3737,7 @@ async def export_json(
                 if s.role and "responsible" in s.role.lower():
                     if s.user:
                         owner = s.user.display_name
-                        owner_email = s.user.email if show_email else None
+                        owner_email = s.user.email if show_email or s.user_id == user.id else None
                     break
 
         attrs = card.attributes or {}
@@ -3809,7 +3809,11 @@ async def export_csv(
             if s.user is None:
                 who = str(s.user_id)
             else:
-                who = s.user.email if show_email else (s.user.display_name or str(s.user_id))
+                who = (
+                    s.user.email
+                    if show_email or s.user_id == user.id
+                    else (s.user.display_name or str(s.user_id))
+                )
             label = role_labels.get((card.type, s.role), s.role)
             parts.append(f"{label}: {who}")
         return "; ".join(parts)

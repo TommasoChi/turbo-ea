@@ -773,7 +773,7 @@ async def get_user(
     # Full record only for admins or the user reading their own profile;
     # everyone else gets the lite payload (mirrors list_users).
     is_admin = await PermissionService.has_app_permission(db, current_user, "admin.users")
-    is_self = str(current_user.id) == user_id
+    is_self = u.id == current_user.id
     if not (is_admin or is_self):
         see_all = await PermissionService.has_app_permission(db, current_user, "stakeholders.view")
         return _user_response_lite(u, show_email=see_all)

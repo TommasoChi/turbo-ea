@@ -1,5 +1,5 @@
 """Another user's e-mail address reaches only a caller holding ``stakeholders.view``
-(or ``admin.users``); a caller always sees their own."""
+(``GET /users`` also honours ``admin.users``); a caller always sees their own."""
 
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ BASE = {
     "inventory.edit": True,
     "inventory.export": True,
     "stakeholders.manage": True,
+    "inventory.bulk_edit": True,
 }
 OWNER_EMAIL = "owner.person@example.com"
 READER_EMAIL = "reader.person@example.com"
@@ -102,6 +103,13 @@ class TestUsersList:
 
 
 class TestUserDetail:
+    async def test_own_email_with_uppercase_id(self, client, env):
+        r = await client.get(
+            f"/api/v1/users/{str(env['blind'].id).upper()}", headers=auth_headers(env["blind"])
+        )
+        assert r.status_code == 200
+        assert r.json()["email"] == BLIND_EMAIL
+
     async def test_other_user_email_hidden(self, client, env):
         r = await client.get(f"/api/v1/users/{env['owner'].id}", headers=auth_headers(env["blind"]))
         assert r.status_code == 200
@@ -128,7 +136,7 @@ def _refs(card_json):
 
 
 class TestCardStakeholderRefs:
-    async def _assert_masked(self, card_json):
+    def _assert_masked(self, card_json):
         ref = _refs(card_json)["Owner One"]
         assert ref["role"] == "responsible"
         assert ref["user_email"] is None
@@ -136,7 +144,7 @@ class TestCardStakeholderRefs:
 
     async def test_list_masked_without_permission(self, client, env):
         r = await client.get("/api/v1/cards", headers=auth_headers(env["blind"]))
-        await self._assert_masked(r.json()["items"][0])
+        self._assert_masked(r.json()["items"][0])
 
     async def test_list_visible_with_permission(self, client, env):
         r = await client.get("/api/v1/cards", headers=auth_headers(env["seer"]))
@@ -144,7 +152,7 @@ class TestCardStakeholderRefs:
 
     async def test_detail_masked_without_permission(self, client, env):
         r = await client.get(f"/api/v1/cards/{env['card'].id}", headers=auth_headers(env["blind"]))
-        await self._assert_masked(r.json())
+        self._assert_masked(r.json())
 
     async def test_detail_visible_with_permission(self, client, env):
         r = await client.get(f"/api/v1/cards/{env['card'].id}", headers=auth_headers(env["seer"]))
@@ -205,6 +213,30 @@ class TestCardStakeholderRefs:
         assert OWNER_EMAIL not in r.text
 
 
+class TestOtherCardSurfaces:
+    async def test_my_created_masks_other_users_email(self, client, env, db):
+        card = env["card"]
+        card.created_by = env["blind"].id
+        await db.flush()
+        r = await client.get("/api/v1/cards/my-created", headers=auth_headers(env["blind"]))
+        assert r.status_code == 200, r.text
+        self._assert_masked(r.json()["items"][0])
+
+    async def test_bulk_update_response_never_carries_another_users_email(self, client, env):
+        # The bulk response currently lists no stakeholders (the cards' collections are
+        # already loaded empty in the session); this keeps the e-mail out should that
+        # ever be fixed.
+        r = await client.patch(
+            "/api/v1/cards/bulk",
+            json={"ids": [str(env["card"].id)], "updates": {"description": "bulk"}},
+            headers=auth_headers(env["blind"]),
+        )
+        assert r.status_code == 200, r.text
+        assert OWNER_EMAIL not in r.text
+
+    _assert_masked = TestCardStakeholderRefs._assert_masked
+
+
 class TestExports:
     async def test_json_owner_email(self, client, env):
         url = "/api/v1/cards/export/json?types=Application&include_stakeholders=true"
@@ -216,6 +248,24 @@ class TestExports:
         r = await client.get(url, headers=auth_headers(env["seer"]))
         assert r.json()[0]["owner"] == "Owner One"
         assert r.json()[0]["owner_email"] == OWNER_EMAIL
+
+    async def _own_card(self, db, env):
+        mine = await create_card(db, card_type="Application", name="Mine")
+        db.add(Stakeholder(card_id=mine.id, user_id=env["blind"].id, role="responsible"))
+        await db.flush()
+
+    async def test_json_own_email_kept_without_permission(self, client, env, db):
+        await self._own_card(db, env)
+        url = "/api/v1/cards/export/json?types=Application&include_stakeholders=true"
+        r = await client.get(url, headers=auth_headers(env["blind"]))
+        owners = {i["name"]: i["owner_email"] for i in r.json()}
+        assert owners == {"Mine": BLIND_EMAIL, "Billing": None}
+
+    async def test_csv_own_email_kept_without_permission(self, client, env, db):
+        await self._own_card(db, env)
+        r = await client.get("/api/v1/cards/export/csv", headers=auth_headers(env["blind"]))
+        cells = {row["id"]: row["stakeholders"] for row in csv.DictReader(io.StringIO(r.text))}
+        assert set(cells.values()) == {f"Responsible: {BLIND_EMAIL}", "Responsible: Owner One"}
 
     async def test_csv_cell_has_no_address_without_permission(self, client, env):
         r = await client.get("/api/v1/cards/export/csv", headers=auth_headers(env["blind"]))

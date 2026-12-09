@@ -3444,6 +3444,17 @@ describe("InventoryPage grid handlers", () => {
     });
   });
 
+  it("offers stakeholder columns to a user granted stakeholders.view by name", async () => {
+    hookState.auth.user = makeUser({
+      permissions: { "inventory.view": true, "stakeholders.view": true },
+    });
+    const { user } = renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    await user.click(screen.getByRole("button", { name: BTN.exportMenu }));
+    await user.click(await screen.findByText("Export all fields"));
+    expect(vi.mocked(exportToExcel).mock.calls[0][4]).toMatchObject({ canViewStakeholders: true });
+  });
+
   it("exports every field through the full workbook writer", async () => {
     const { user } = renderInventory("/inventory?type=Application");
     await waitForRows(3);

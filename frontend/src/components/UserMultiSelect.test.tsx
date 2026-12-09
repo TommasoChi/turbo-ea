@@ -2,7 +2,12 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import UserMultiSelect, { invalidateUserOptions, type UserOption } from "./UserMultiSelect";
+import UserMultiSelect, {
+  cachedUserOptions,
+  fetchUserOptions,
+  invalidateUserOptions,
+  type UserOption,
+} from "./UserMultiSelect";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn() },
@@ -59,6 +64,19 @@ describe("UserMultiSelect", () => {
     await userEvent.type(input, "jane");
     expect(await screen.findByText("Jane Doe")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText("John Roe")).not.toBeInTheDocument());
+  });
+
+  it("does not refill the cache from a request dropped by invalidateUserOptions", async () => {
+    let release!: (u: UserOption[]) => void;
+    vi.mocked(api.get).mockReturnValueOnce(new Promise((r) => (release = r)));
+    const pending = fetchUserOptions();
+    invalidateUserOptions();
+    release(USERS);
+    await pending;
+    expect(cachedUserOptions()).toBeNull();
+    vi.mocked(api.get).mockResolvedValueOnce([]);
+    await fetchUserOptions();
+    expect(api.get).toHaveBeenCalledTimes(2);
   });
 
   it("excludes ids passed via excludeIds", async () => {

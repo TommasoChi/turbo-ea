@@ -87,6 +87,7 @@ vi.mock("@/components/CreateCardDialog", () => ({
 import i18n from "@/i18n";
 import { invalidateCustomLocales } from "@/hooks/useCustomLocales";
 import AppLayout from "./AppLayout";
+import { cachedUserOptions, fetchUserOptions } from "@/components/UserMultiSelect";
 import { AuthProvider } from "@/hooks/AuthContext";
 import { mockApi } from "@/test/apiMock";
 import { emitEvent, hookState } from "@/test/hooks";
@@ -727,6 +728,18 @@ describe("AppLayout — banners", () => {
     expect(mockApi.auth.stopImpersonating).toHaveBeenCalledTimes(1);
     // The button re-enables once the request settles.
     await waitFor(() => expect(screen.getByRole("button", { name: "Stop" })).toBeEnabled());
+  });
+
+  it("drops the cached user list when impersonation stops", async () => {
+    mockApi.auth.stopImpersonating.mockResolvedValue({ access_token: "tok" });
+    mockApi.on("get", "/users", []);
+    await fetchUserOptions();
+    expect(cachedUserOptions()).not.toBeNull();
+    const user = userEvent.setup();
+    renderLayout({ ...adminUser, impersonated_role: "viewer", impersonated_role_label: "Viewer" });
+
+    await user.click(screen.getByRole("button", { name: "Stop" }));
+    await waitFor(() => expect(cachedUserOptions()).toBeNull());
   });
 
   it("falls back to the raw role key and survives a failing stop request", async () => {
