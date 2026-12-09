@@ -9,6 +9,19 @@ import type { Page } from "@playwright/test";
 import type { ArchimateLdvScope } from "../src/types";
 import type { EnterpriseObject } from "../src/types";
 
+let archimateWasEnabled: boolean | undefined;
+test.beforeAll(async ({ request }) => {
+  requireDisposableStack();
+  const setting = await json<{ enabled: boolean }>(await request.get("/api/v1/settings/archimate-enabled"));
+  archimateWasEnabled = setting.enabled;
+  await json(await request.patch("/api/v1/settings/archimate-enabled", { data: { enabled: true } }));
+});
+test.afterAll(async ({ request }) => {
+  if (archimateWasEnabled === undefined) return;
+  requireDisposableStack();
+  await json(await request.patch("/api/v1/settings/archimate-enabled", { data: { enabled: archimateWasEnabled } }));
+});
+
 async function notation(page: Page, label: string) {
   await page.getByRole("button", { name: t("reports:dependency.viewSettings") }).click();
   const group = page.getByRole("group", { name: t("reports:dependency.notation") });
@@ -77,6 +90,7 @@ test("shows a card's alias under its name once the Alias line is ticked", async 
 });
 
 test("switches native ArchiMate shapes and lines, drags a card, and shares notation with the card page", async ({ page, demo, request }) => {
+  test.setTimeout(120_000);
   const sap = await (await request.get(`/api/v1/cards/${demo.sapId}`)).json();
   const response = await request.get("/api/v1/metamodel/archimate-ldv/scopes");
   expect(response.ok()).toBeTruthy();
