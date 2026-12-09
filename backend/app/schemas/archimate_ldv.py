@@ -37,6 +37,8 @@ class DependencyRelationRecord(BaseModel):
     source: str
     target: str
     type: str
+    description: str | None
+    attributes: dict | None
     lifecycle: dict[str, str | None]
     crud_create: bool = Field(False, alias="crudCreate")
     crud_read: bool = Field(False, alias="crudRead")

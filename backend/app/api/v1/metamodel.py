@@ -2910,18 +2910,20 @@ async def delete_resource_type(
 _VALID_ASPECTS = {"passive", "behavior", "active"}
 
 
-def _serialize_enterprise_object_card_mapping(m: EnterpriseObjectCardMapping) -> dict:
+def _serialize_enterprise_object_card_mapping(
+    m: EnterpriseObjectCardMapping, *, full: bool = True
+) -> dict:
     return {
         "id": str(m.id),
         "enterprise_object_key": m.enterprise_object_key,
         "card_type_key": m.card_type_key,
         "card_subtype_key": m.card_subtype_key,
-        "is_ldv_default": m.is_ldv_default,
+        "is_ldv_default": m.is_ldv_default if full else False,
     }
 
 
 def _serialize_enterprise_object(
-    o: EnterpriseObject, mappings: list[EnterpriseObjectCardMapping]
+    o: EnterpriseObject, mappings: list[EnterpriseObjectCardMapping], *, full: bool = True
 ) -> dict:
     return {
         "key": o.key,
@@ -2935,7 +2937,9 @@ def _serialize_enterprise_object(
         "is_locked": o.is_locked,
         "is_hidden": o.is_hidden,
         "sort_order": o.sort_order,
-        "card_mappings": [_serialize_enterprise_object_card_mapping(m) for m in mappings],
+        "card_mappings": [
+            _serialize_enterprise_object_card_mapping(m, full=full) for m in mappings
+        ],
     }
 
 
@@ -2962,7 +2966,11 @@ async def list_enterprise_objects(
     for m in mappings_result.scalars().all():
         mappings_by_object.setdefault(m.enterprise_object_key, []).append(m)
 
-    return [_serialize_enterprise_object(o, mappings_by_object.get(o.key, [])) for o in objects]
+    full = await PermissionService.has_app_permission(db, user, "admin.metamodel")
+    return [
+        _serialize_enterprise_object(o, mappings_by_object.get(o.key, []), full=full)
+        for o in objects
+    ]
 
 
 @router.post("/enterprise-objects", status_code=201)
@@ -3857,7 +3865,8 @@ async def delete_card_type_category(
 async def get_archimate_ldv_scopes(
     db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
 ):
-    return await load_ldv_scopes(db)
+    full = await PermissionService.has_app_permission(db, user, "admin.metamodel")
+    return await load_ldv_scopes(db, include_ineligible_default=full)
 
 
 @router.put("/archimate-ldv/default", response_model=LdvScope)
@@ -3867,6 +3876,8 @@ async def put_archimate_ldv_default(
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
-    scope = await replace_ldv_default(db, user, body)
+    scope, audit = await replace_ldv_default(db, user, body)
+    if audit:
+        await audit_log.record(db, **audit)
     await db.commit()
     return scope

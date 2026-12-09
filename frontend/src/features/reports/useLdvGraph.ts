@@ -24,7 +24,10 @@ export function useLdvGraph(userId: string | undefined, showLdv: boolean) {
     {
       keepPreviousData: false,
       refetchKey: userId,
-      select: (graph) => ({ ...graph, viewer: userId }),
+      select: (graph, _path, viewer) => ({
+        ...graph,
+        viewer: typeof viewer === "string" ? viewer : undefined,
+      }),
     },
   );
   const graph = query.data?.viewer === userId ? query.data : undefined;
@@ -39,6 +42,7 @@ export function useLdvGraph(userId: string | undefined, showLdv: boolean) {
                   label: edge.label,
                   reverse_label: edge.reverse_label,
                   ...record,
+                  description: record.description ?? undefined,
                 }))
               : [edge],
           )
@@ -51,14 +55,15 @@ export function useLdvGraph(userId: string | undefined, showLdv: boolean) {
     () =>
       archimateEnabled
         ? {
-            notation: effectiveNotation,
+            notation,
+            effectiveNotation,
             onNotationChange,
             scopes: visibleScopes,
             error,
             onRetry: retry,
           }
         : undefined,
-    [archimateEnabled, effectiveNotation, onNotationChange, visibleScopes, error, retry],
+    [archimateEnabled, notation, effectiveNotation, onNotationChange, visibleScopes, error, retry],
   );
   return {
     nodes: graph?.nodes ?? EMPTY_NODES,

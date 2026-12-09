@@ -188,6 +188,16 @@ it("switches native notation without replacing dragged positions or fitting the 
   expect(live.nodes.find((n) => n.id === "itc-1")?.position).toEqual({ x: 345, y: 123 });
 });
 
+it("allows Standard to replace the saved ArchiMate preference when mapping failed", async () => {
+  const onNotationChange = vi.fn();
+  renderView({ archimate: { notation: "archimate", onNotationChange, scopes: [], error: true } });
+  fireEvent.click(screen.getByRole("button", { name: "View options" }));
+  const standard = await screen.findByRole("button", { name: "Standard notation" });
+  expect(standard).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(standard);
+  expect(onNotationChange).toHaveBeenCalledWith("standard");
+});
+
 function renderView(overrides: Partial<ViewProps> = {}) {
   const handlers = {
     onNodeClick: vi.fn(),

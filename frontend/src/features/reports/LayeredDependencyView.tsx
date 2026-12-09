@@ -1268,6 +1268,7 @@ const edgeTypes = {
 interface Props {
   archimate?: {
     notation: DiagramNotation;
+    effectiveNotation?: DiagramNotation;
     onNotationChange: (notation: DiagramNotation) => void;
     scopes: ArchimateLdvScope[];
     error?: boolean;
@@ -1416,7 +1417,9 @@ function LayeredDependencyInner({
 
   /* ---- Card display settings (persisted, shared with the card-detail section) ---- */
   const [settings, updateSettings] = useLdvSettings();
-  const notation = archimate?.error ? "standard" : archimate?.notation ?? "standard";
+  const notation = archimate?.error
+    ? "standard"
+    : archimate?.effectiveNotation ?? archimate?.notation ?? "standard";
   const resolvedShapes = useMemo(() => new Map(rawNodes.map((n) => [n.id,
     notation === "archimate" && archimate
       ? resolveLdvShape(n.type, n.subtype ?? null, archimate.scopes) : null,
@@ -2908,7 +2911,7 @@ function LayeredDependencyInner({
           transformOrigin={{ vertical: "top", horizontal: "right" }}
           slotProps={{ paper: { sx: { p: 2, width: 320, maxWidth: "90vw" } } }}
         >
-          {archimate && <LdvNotationSelect value={notation} onChange={archimate.onNotationChange} />}
+          {archimate && <LdvNotationSelect value={archimate.notation} onChange={archimate.onNotationChange} />}
           <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1.5 }}>
             {t("dependency.viewSettings")}
           </Typography>

@@ -19,7 +19,7 @@ export function subscribeArchimateLdvScopes(listener: () => void) {
   return () => { scopeListeners.delete(listener); };
 }
 
-export function loadArchimateLdvScopes(userId: string | null): Promise<ArchimateLdvScope[]> {
+export function loadArchimateLdvScopes(userId: string | null, revalidate = false): Promise<ArchimateLdvScope[]> {
   if (scopeUser !== userId) {
     scopeUser = userId;
     scopeGeneration += 1;
@@ -27,8 +27,9 @@ export function loadArchimateLdvScopes(userId: string | null): Promise<Archimate
     scopeInflight = null;
   }
   if (!userId) return Promise.resolve([]);
-  if (scopeCache) return Promise.resolve(scopeCache);
   if (scopeInflight) return scopeInflight;
+  if (revalidate) scopeCache = null;
+  if (scopeCache) return Promise.resolve(scopeCache);
   const generation = scopeGeneration;
   scopeInflight = api.get<ArchimateLdvScope[]>("/metamodel/archimate-ldv/scopes").then((scopes) => {
     if (generation === scopeGeneration) scopeCache = scopes;

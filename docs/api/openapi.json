@@ -8391,6 +8391,18 @@
       },
       "DependencyRelationRecord": {
         "properties": {
+          "attributes": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attributes"
+          },
           "crudCreate": {
             "default": false,
             "title": "Crudcreate",
@@ -8410,6 +8422,17 @@
             "default": false,
             "title": "Crudupdate",
             "type": "boolean"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
           },
           "id": {
             "title": "Id",
@@ -8447,6 +8470,8 @@
           "source",
           "target",
           "type",
+          "description",
+          "attributes",
           "lifecycle"
         ],
         "title": "DependencyRelationRecord",

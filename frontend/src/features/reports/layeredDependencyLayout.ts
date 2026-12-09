@@ -91,6 +91,8 @@ export interface GNode {
 }
 
 export interface GRelationRecord {
+  description?: string | null;
+  attributes?: Record<string, unknown>;
   id: string;
   source: string;
   target: string;

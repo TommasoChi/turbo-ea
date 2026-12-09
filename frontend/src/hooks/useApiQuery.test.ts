@@ -39,8 +39,25 @@ describe("useApiQuery", () => {
     expect(vi.mocked(api.get).mock.calls[0][1]?.signal?.aborted).toBe(false);
     await act(async () => response.resolve({ id: "from-a" }));
     expect(firstSelect).not.toHaveBeenCalled();
-    expect(nextSelect).toHaveBeenCalledExactlyOnceWith({ id: "from-a" }, "/a");
+    expect(nextSelect).toHaveBeenCalledExactlyOnceWith({ id: "from-a" }, "/a", undefined);
     expect(api.get).toHaveBeenCalledTimes(1);
+  });
+  it("passes the originating refetch identity to a selector after an uncommitted identity change", async () => {
+    const response = deferred<{ id: string }>();
+    const blocked = deferred<void>();
+    const select = vi.fn((raw: { id: string }, _path: string, origin?: string | number) => ({ ...raw, origin }));
+    vi.mocked(api.get).mockImplementation(() => response.promise as Promise<never>);
+    const { rerender } = renderHook(({ viewer, suspend }) => {
+      const query = useApiQuery("/same", { refetchKey: viewer, select });
+      if (suspend) throw blocked.promise;
+      return query;
+    }, {
+      initialProps: { viewer: "first", suspend: false },
+      wrapper: ({ children }: { children: ReactNode }) => createElement(Suspense, { fallback: null }, children),
+    });
+    rerender({ viewer: "second", suspend: true });
+    await act(async () => response.resolve({ id: "private-first" }));
+    expect(select).toHaveBeenCalledWith({ id: "private-first" }, "/same", "first");
   });
   it("fetches and exposes the payload", async () => {
     vi.mocked(api.get).mockResolvedValue({ items: [1, 2] });

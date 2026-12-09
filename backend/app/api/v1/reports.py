@@ -2322,7 +2322,7 @@ async def dependencies(
                 "alias": card.alias,
                 "lifecycle": card.lifecycle,
                 "attributes": card.attributes,
-                "parent_id": str(card.parent_id) if card.parent_id else None,
+                "parent_id": str(card.parent_id) if str(card.parent_id) in full_map else None,
                 "path": _ancestor_path(nid),
                 "logo_updated_at": logo_at.isoformat() if logo_at else None,
             }
@@ -2350,6 +2350,8 @@ async def dependencies(
                         source=sid,
                         target=tid,
                         type=r.type,
+                        description=r.description,
+                        attributes=r.attributes,
                         lifecycle=r.lifecycle or {},
                         **{
                             key: (r.attributes or {}).get(key) is True

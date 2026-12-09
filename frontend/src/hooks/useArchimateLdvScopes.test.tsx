@@ -32,6 +32,29 @@ describe("useArchimateLdvScopes", () => {
     expect(api.get).toHaveBeenCalledTimes(1);
     expect(api.get).toHaveBeenCalledWith("/metamodel/archimate-ldv/scopes");
   });
+  it("revalidates on a later view entry but reuses data for toggles and rerenders", async () => {
+    const first = renderHook(({ enabled }) => useArchimateLdvScopes(enabled), { initialProps: { enabled: true } });
+    await waitFor(() => expect(first.result.current.scopes).toEqual([scope]));
+    first.rerender({ enabled: false });
+    first.rerender({ enabled: true });
+    await waitFor(() => expect(first.result.current.scopes).toEqual([scope]));
+    expect(api.get).toHaveBeenCalledTimes(1);
+    first.unmount();
+    vi.mocked(api.get).mockResolvedValue([]);
+    const next = renderHook(() => useArchimateLdvScopes());
+    await waitFor(() => expect(next.result.current.loading).toBe(false));
+    expect(next.result.current.scopes).toEqual([]);
+    expect(api.get).toHaveBeenCalledTimes(2);
+  });
+  it("revalidates a newly entered view even while another consumer remains mounted", async () => {
+    const first = renderHook(() => useArchimateLdvScopes());
+    await waitFor(() => expect(first.result.current.scopes).toEqual([scope]));
+    vi.mocked(api.get).mockResolvedValue([]);
+    const next = renderHook(() => useArchimateLdvScopes());
+    await waitFor(() => expect(next.result.current.loading).toBe(false));
+    expect(next.result.current.scopes).toEqual([]);
+    expect(api.get).toHaveBeenCalledTimes(2);
+  });
   it("does not fetch while disabled and retries a failed bulk read", async () => {
     vi.mocked(api.get).mockRejectedValueOnce(new Error("offline"));
     const hook = renderHook(({ enabled }) => useArchimateLdvScopes(enabled), {

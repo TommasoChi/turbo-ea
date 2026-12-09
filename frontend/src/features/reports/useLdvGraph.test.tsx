@@ -1,8 +1,11 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { useState } from "react";
+import { createElement, Suspense, useState, type ReactNode } from "react";
 import { beforeEach, expect, it, vi } from "vitest";
 import { api } from "@/api/client";
-import type { DiagramNotation } from "@/types";
+import { buildLdvFlow, relationValueSuffix, type GNode, type LdvEdgeData } from "./layeredDependencyLayout";
+import { decorateArchimateEdges, ldvEdgeTitle } from "./ldvArchimateEdges";
+import { CARD_TYPES } from "@/test/fixtures/metamodel";
+import type { RelationType, DiagramNotation } from "@/types";
 import { useLdvGraph } from "./useLdvGraph";
 
 const flags = vi.hoisted(() => ({ enabled: true, ready: true, error: false }));
@@ -27,8 +30,8 @@ const summary = {
   label: "Uses",
   lifecycle: { endOfLife: "2001-01-01" },
   records: [
-    { source: "a", target: "b", type: "uses", id: "old", lifecycle: { endOfLife: "2001-01-01" } },
-    { source: "b", target: "a", type: "uses", id: "current", crudRead: true },
+    { source: "a", target: "b", type: "uses", id: "old", description: "Original row", attributes: { flowDirection: "reverse", critical: true }, lifecycle: { endOfLife: "2001-01-01" } },
+    { source: "b", target: "a", type: "uses", id: "current", description: "Opposite row", attributes: { flowDirection: "forward", critical: false }, crudRead: true },
   ],
 };
 
@@ -54,6 +57,9 @@ it("reuses the initial graph across notation changes and restores the summary on
   rerender();
   expect(result.current.edges).toEqual([summary]);
   expect(result.current.archimate?.error).toBe(true);
+  expect(result.current.archimate?.notation).toBe("archimate");
+  act(() => result.current.archimate?.onNotationChange("standard"));
+  expect(result.current.archimate?.notation).toBe("standard");
   expect(api.get).toHaveBeenCalledTimes(1);
 });
 
@@ -80,4 +86,52 @@ it("clears the previous reader's graph when the signed-in account changes", asyn
   await waitFor(() => expect(result.current.loading).toBe(false));
   expect(result.current.edges).toEqual([]);
   expect(api.get).toHaveBeenCalledTimes(2);
+});
+
+it("never tags a pending previous reader response as the next reader during a suspended render", async () => {
+  let finish!: (value: unknown) => void;
+  const blocked = new Promise<void>(() => {});
+  vi.mocked(api.get).mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+  const snapshots: ReturnType<typeof useLdvGraph>[] = [];
+  const hook = renderHook(({ viewer, suspend }) => {
+    const graph = useLdvGraph(viewer, true);
+    snapshots.push(graph);
+    if (suspend) throw blocked;
+    return graph;
+  }, {
+    initialProps: { viewer: "first", suspend: false },
+    wrapper: ({ children }: { children: ReactNode }) => createElement(Suspense, { fallback: null }, children),
+  });
+  hook.rerender({ viewer: "second", suspend: true });
+  expect(api.get).toHaveBeenCalledTimes(1);
+  await act(async () => finish({ nodes: [{ id: "private-first" }], edges: [summary] }));
+  expect(snapshots.at(-1)?.nodes).toEqual([]);
+});
+
+it.each([true, false])("keeps opposite rows' descriptions and presentation attributes with native mapping %s", async (native) => {
+  const { result } = renderHook(() => useLdvGraph("viewer", true));
+  await waitFor(() => expect(result.current.edges).toEqual([summary]));
+  act(() => result.current.archimate?.onNotationChange("archimate"));
+  const nodes: GNode[] = [
+    { id: "a", type: "Application", name: "A" },
+    { id: "b", type: "Application", name: "B" },
+  ];
+  const rt = { key: "uses", archimate_type: "Serving", attributes_schema: [
+    { key: "critical", label: "Critical", type: "boolean" },
+  ] } as RelationType;
+  const relTypes = new Map([[rt.key, rt]]);
+  const flow = buildLdvFlow(nodes, result.current.edges, CARD_TYPES,
+    (edge) => relationValueSuffix(edge, relTypes, (option) => option.label ?? option.key));
+  const edges = decorateArchimateEdges(flow.edges, [rt], { notation: "archimate", elements: native
+    ? new Map([["a", "ApplicationComponent"], ["b", "ApplicationComponent"]]) : new Map() });
+  expect(edges).toHaveLength(2);
+  for (const [index, edge] of edges.entries()) {
+    const record = summary.records[index];
+    const data = edge.data as LdvEdgeData;
+    expect(edge.id).toBe(record.id);
+    expect(ldvEdgeTitle(data)).toContain(record.description);
+    expect(data.flowDirection).toBe(record.attributes.flowDirection);
+    expect(data.archimate?.verb ?? data.relLabel).toBe(index === 0 ? "Uses [Critical]" : "Uses");
+    expect(data.archimateReason).toBe(native ? undefined : "unresolved_endpoint");
+  }
 });

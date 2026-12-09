@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   invalidateArchimateLdvScopes,
   loadArchimateLdvScopes,
@@ -13,6 +13,7 @@ export { invalidateArchimateLdvScopes } from "@/api/enterpriseObjects";
 export function useArchimateLdvScopes(enabled = true) {
   const { user } = useAuthContext();
   const userId = user?.id ?? null;
+  const revalidate = useRef(true);
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState<{
     userId: string | null;
@@ -37,7 +38,9 @@ export function useArchimateLdvScopes(enabled = true) {
       let scopes: ArchimateLdvScope[] = [];
       let error = false;
       try {
-        scopes = await loadArchimateLdvScopes(userId);
+        const refresh = revalidate.current;
+        revalidate.current = false;
+        scopes = await loadArchimateLdvScopes(userId, refresh);
       } catch {
         error = true;
       }

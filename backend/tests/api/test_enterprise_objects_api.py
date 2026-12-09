@@ -520,7 +520,9 @@ async def test_ldv_hidden_exact_scope_keeps_tier_without_identity(
     from tests.conftest import create_card_type
 
     await seed.seed_metamodel(db)
-    await create_card_type(db, key="LdvHidden")
+    await create_card_type(
+        db, key="LdvHidden", subtypes=[{"key": "server", "label": "Server hardware"}]
+    )
     object_key = {"hidden": "Device", "custom": "CustomLdv", "junction": "AndJunction"}[kind]
     if kind == "custom":
         obj = EnterpriseObject(key=object_key, name="Custom LDV")
@@ -545,6 +547,18 @@ async def test_ldv_hidden_exact_scope_keeps_tier_without_identity(
         card_type_key="LdvHidden", card_subtype_key="server", candidates=[], default_mapping_id=None
     )
     assert str(mapping.id) not in response.text
+    manager_scopes = await client.get(
+        "/api/v1/metamodel/archimate-ldv/scopes", headers=auth_headers(admin_user)
+    )
+    manager_scope = next(s for s in manager_scopes.json() if s["card_type_key"] == "LdvHidden")
+    assert manager_scope["default_mapping_id"] == str(mapping.id)
+    for reader, expected_default in ((viewer_user, False), (admin_user, True)):
+        registry = await client.get(
+            "/api/v1/metamodel/enterprise-objects?include_hidden=true", headers=auth_headers(reader)
+        )
+        entry = next(o for o in registry.json() if o["key"] == object_key)
+        entry_mapping = next(m for m in entry["card_mappings"] if m["id"] == str(mapping.id))
+        assert entry_mapping["is_ldv_default"] is expected_default
     rejected = await client.put(
         "/api/v1/metamodel/archimate-ldv/default",
         json=dict(
@@ -568,3 +582,73 @@ async def test_ldv_hidden_exact_scope_keeps_tier_without_identity(
     )
     assert cleared.status_code == 200
     assert cleared.json()["default_mapping_id"] is None
+
+
+@pytest.mark.parametrize("subtype", [None, "server"])
+async def test_ldv_clear_ineligible_default_audits_labels(client, db, admin_user, subtype):
+    from app.models.audit_log import AuditLogEntry
+    from tests.conftest import create_card_type
+
+    await create_card_type(
+        db,
+        key="AuditLdv",
+        label="Hardware",
+        subtypes=[{"key": "server", "label": "Server hardware"}],
+    )
+    obj = EnterpriseObject(key="AuditCustom", name="Custom hardware", is_hidden=True)
+    db.add(obj)
+    await db.flush()
+    mapping = EnterpriseObjectCardMapping(
+        enterprise_object_key=obj.key,
+        card_type_key="AuditLdv",
+        card_subtype_key=subtype,
+        is_ldv_default=True,
+    )
+    db.add(mapping)
+    await db.flush()
+    response = await client.put(
+        "/api/v1/metamodel/archimate-ldv/default",
+        headers=auth_headers(admin_user),
+        json=dict(
+            card_type_key="AuditLdv",
+            card_subtype_key=subtype,
+            mapping_id=None,
+            expected_mapping_id=str(mapping.id),
+        ),
+    )
+    assert response.status_code == 200
+    entry = await db.scalar(
+        select(AuditLogEntry).where(
+            AuditLogEntry.action == "admin.metamodel.enterprise_object.ldv_default_changed"
+        )
+    )
+    assert entry.details["changes"] == {
+        "dependency_view_default": {"old": "Custom hardware", "new": None}
+    }
+    assert entry.details.get("context", {}) == ({"subtype": "Server hardware"} if subtype else {})
+
+
+async def test_ldv_unchanged_default_does_not_audit(client, db, admin_user):
+    from app.models.audit_log import AuditLogEntry
+    from tests.conftest import create_card_type
+
+    await create_card_type(db, key="NoopLdv")
+    response = await client.put(
+        "/api/v1/metamodel/archimate-ldv/default",
+        headers=auth_headers(admin_user),
+        json=dict(
+            card_type_key="NoopLdv",
+            card_subtype_key=None,
+            mapping_id=None,
+            expected_mapping_id=None,
+        ),
+    )
+    assert response.status_code == 200
+    assert (
+        await db.scalar(
+            select(AuditLogEntry.id).where(
+                AuditLogEntry.action == "admin.metamodel.enterprise_object.ldv_default_changed"
+            )
+        )
+        is None
+    )

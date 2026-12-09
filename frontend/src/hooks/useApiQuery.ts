@@ -6,9 +6,10 @@ export interface ApiQueryOptions<T, S> {
   /**
    * Map the payload before it lands in state. Held in a ref, so passing a fresh
    * arrow function on every render never triggers a refetch. The second argument
-   * is the originating request path, even if a newer render changed the selector.
+   * is the originating request path, and the third is its refetch identity,
+   * even if a newer render changed the selector.
    */
-  select?: (raw: T, path: string) => S;
+  select?: (raw: T, path: string, refetchKey?: string | number) => S;
   /**
    * Keep the last successful data on screen while a new request is in flight.
    * Defaults to true — blanking to a spinner on every picker change is jarring
@@ -69,7 +70,7 @@ export function useApiQuery<T, S = T>(
         const raw = await api.get<T>(path, { signal });
         if (!isCurrent()) return;
         const select = selectRef.current;
-        setData(select ? select(raw, path) : (raw as unknown as S));
+        setData(select ? select(raw, path, refetchKey) : (raw as unknown as S));
       } catch (err) {
         if (!isCurrent() || isAbortError(err)) return;
         setError(err instanceof Error ? err : new Error(String(err)));

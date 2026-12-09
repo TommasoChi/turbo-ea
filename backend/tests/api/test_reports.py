@@ -307,12 +307,16 @@ async def test_dependencies_opt_in_preserves_opposite_source_records(client, db,
         source_id=a.id,
         target_id=b.id,
         type_key="ldv",
-        attributes={"crudRead": True, "private": "secret"},
+        attributes={"crudRead": True, "flowDir": "forward", "caption": "Forward record"},
         lifecycle={"active": "2020-01-01"},
     )
     second = await create_relation(
         db, source_id=b.id, target_id=a.id, type_key="ldv", attributes={"crudUpdate": True}
     )
+    first.description = "Forward description"
+    second.description = "Reverse description"
+    second.attributes = {"crudUpdate": True, "flowDir": "reverse", "caption": "Reverse record"}
+    await db.flush()
     headers = auth_headers(reports_env["admin"])
     plain = (await client.get("/api/v1/reports/dependencies", headers=headers)).json()
     detailed = (
@@ -330,12 +334,18 @@ async def test_dependencies_opt_in_preserves_opposite_source_records(client, db,
         source=str(a.id),
         target=str(b.id),
         type="ldv",
+        description="Forward description",
+        attributes=first.attributes,
         lifecycle={"active": "2020-01-01"},
         crudCreate=False,
         crudRead=True,
         crudUpdate=False,
         crudDelete=False,
     )
+
+    reverse = next(r for r in records if r["id"] == str(second.id))
+    assert reverse["description"] == "Reverse description"
+    assert reverse["attributes"] == second.attributes
 
 
 async def test_dependencies_records_rejects_bad_flag_and_denies_reader(client, reports_env):
@@ -352,3 +362,18 @@ async def test_dependencies_records_rejects_bad_flag_and_denies_reader(client, r
         headers=auth_headers(reports_env["admin"]),
     )
     assert invalid.status_code == 422
+
+
+async def test_dependencies_omits_parent_outside_read_scope(client, db, reports_env):
+    hidden_type = await create_card_type(db, key="HiddenParent")
+    hidden_type.role_permissions = {"viewer": {"inventory.view": False}}
+    parent = await create_card(db, card_type="HiddenParent", name="Secret parent")
+    child = await create_card(db, name="Visible child", parent_id=parent.id)
+    response = await client.get(
+        "/api/v1/reports/dependencies", headers=auth_headers(reports_env["viewer"])
+    )
+    assert response.status_code == 200
+    node = next(n for n in response.json()["nodes"] if n["id"] == str(child.id))
+    assert node["parent_id"] is None
+    assert node["path"] == []
+    assert str(parent.id) not in response.text
