@@ -13,11 +13,11 @@ suite against `vite preview` and a backend on `:8000` (`make e2e`).
 scripts/e2e/docker-e2e.sh up                       # build the five images, start the stack (about 5 to 10 minutes cold)
 scripts/e2e/docker-e2e.sh test                     # the PPM set: initiative-card-page, ppm-overview, ppm-plan-budget, pml-financials
 scripts/e2e/docker-e2e.sh test e2e/login.spec.ts   # any other args replace the default set
-scripts/e2e/docker-e2e.sh down                     # remove this branch's stack and its volumes
+scripts/e2e/docker-e2e.sh down                     # remove this branch's containers, volumes and images
 scripts/e2e/docker-e2e.sh all                      # up + test + down (down runs even if the tests fail)
 scripts/e2e/docker-e2e.sh info                     # print this branch's project name, URL and ports (no docker)
 scripts/e2e/docker-e2e.sh list                     # every branch's e2e projects, images and volumes
-scripts/e2e/docker-e2e.sh prune tea-e2e-<slug>     # remove what a branch left: containers, volumes, images
+scripts/e2e/docker-e2e.sh prune tea-e2e-<slug>     # the same removal for another branch whose run died before `down`
 make e2e-stack                                     # the same as `all`; ARGS="e2e/x.spec.ts" picks specs
 ```
 
@@ -43,10 +43,12 @@ the result on its first line, for example:
 - **A port already taken**: two branch names can land on the same port (500 slots), and another
   program may hold it. `up` then stops and asks for `E2E_HOST_PORT` (or `E2E_TLS_PORT`); it never
   picks another port by itself. Pass the same variable to `test` and `down`.
-- **Disk**: each branch keeps five images (about 1.8 GB) and an npm cache volume after `down`, so
-  the next `up` is fast. `list` shows them for every branch; `prune tea-e2e-<slug>` removes the
-  containers, volumes and images of the projects you name and refuses one that is running. Prune a
-  branch when it is merged.
+- **Disk**: a stack is five images (about 1.8 GB) and an npm cache volume. `down`, and so the end
+  of `all`, removes all of it with the containers and the database volume, so a finished test
+  leaves nothing behind; only Docker's build cache stays, which is what keeps the next `up` from
+  starting cold (`docker builder prune` clears it). The price is a fresh `npm ci` on the next
+  run. A run that was killed before its `down` leaves its stack: `list` shows every branch's, and
+  `prune tea-e2e-<slug>` removes the projects you name and refuses one that is running.
 
 ## What it isolates
 
@@ -114,8 +116,7 @@ Keep each at 10 or more when you change that page.
   installs with `npx npm@11`; remove the volume (`docker volume rm tea-e2e-<slug>-nm`) to force a clean install.
 - **`127.0.0.1:<port> is already in use`**: another branch's stack or another program holds the
   computed port. Run with `E2E_HOST_PORT=<free port>` (and the same value for `test` and `down`).
-- **Leftovers**: after `down`, `list` shows no project for this branch; its images and its
-  `tea-e2e-<slug>-nm` volume stay until `prune tea-e2e-<slug>`. Before stacks were per branch the
+- **Leftovers**: after `down`, `list` shows no project, image or volume for this branch. Before stacks were per branch the
   names were fixed (project `tea-e2e`, images `turboea-e2e-<svc>:local`, volume `tea-e2e-nm`, port
   18930): once no branch runs the old script, remove them with `docker compose -p tea-e2e down -v`,
   `docker volume rm tea-e2e-nm` and `docker image rm` of the five images.

@@ -7,12 +7,13 @@
 #   scripts/e2e/docker-e2e.sh test [ARGS...]  run Playwright in a container; no ARGS = the PPM set
 #                                             (initiative-card-page, ppm-overview, ppm-plan-budget,
 #                                             pml-financials); ARGS replace it, e.g. `test e2e/login.spec.ts`
-#   scripts/e2e/docker-e2e.sh down            remove this branch's stack and its volumes
+#   scripts/e2e/docker-e2e.sh down            remove everything this branch's stack created: its
+#                                             containers, volumes and images
 #   scripts/e2e/docker-e2e.sh all [ARGS...]   up + test + down (down runs even when the tests fail)
 #   scripts/e2e/docker-e2e.sh info            print this branch's project name, URL and ports (no docker)
 #   scripts/e2e/docker-e2e.sh list            list every branch's e2e projects, images and volumes
-#   scripts/e2e/docker-e2e.sh prune PROJECT.. remove the containers, volumes and images of the named
-#                                             tea-e2e-<slug> projects (refused while one is running)
+#   scripts/e2e/docker-e2e.sh prune PROJECT.. the same removal for the named tea-e2e-<slug> projects of
+#                                             other branches (refused while one is running)
 #
 # One stack per branch, so two branches can run at the same time. The script reads the branch of the
 # working tree it lives in (a linked worktree included; "detached-<short commit>" on a detached
@@ -43,8 +44,10 @@
 # E2E_PML_DISPOSABLE=1 lets the specs write into the throwaway stack (and nowhere else): the specs
 # accept only E2E_BASE_URL on the stack's own port (E2E_HOST_PORT, passed into the container).
 # Reports land in frontend/playwright-report and frontend/test-results (git-ignored).
-# Cleanup: `down` (the script's `all` mode does it itself) removes the stack and keeps the images
-# and the npm cache volume for the next run; `prune tea-e2e-<slug>` removes those too.
+# Cleanup: `down` (the script's `all` mode does it itself) leaves nothing of this branch behind:
+# containers, network, volumes (the npm cache one included) and the five images go. Docker's build
+# cache stays, so the next `up` rebuilds from cache. `prune tea-e2e-<slug>` does the same for a
+# branch whose run died before its `down`.
 set -euo pipefail
 
 export MSYS_NO_PATHCONV=1
@@ -193,6 +196,20 @@ run_test() {
             npx playwright test "$@"' _ "$@"
 }
 
+# Removes the npm cache volume and the five images of project $1.
+rm_volume_and_images() {
+    local svc
+    docker volume rm "$1-nm" >/dev/null 2>&1 || true
+    for svc in db backend frontend nginx mcp-server; do
+        docker image rm "turboea-e2e-${1#tea-e2e-}-$svc:local" >/dev/null 2>&1 || true
+    done
+}
+
+run_down() {
+    stack down -v
+    rm_volume_and_images "$PROJECT"
+}
+
 run_list() {
     echo "== compose projects (this branch: $PROJECT)"
     docker compose ls -a --filter name=tea-e2e
@@ -206,7 +223,7 @@ run_list() {
 # through compose, which would read whatever compose file the current directory holds.
 run_prune() {
     [ $# -ge 1 ] || { echo "prune needs the project names to remove (see list); this branch is $PROJECT"; exit 1; }
-    local p svc ids label
+    local p ids label
     for p in "$@"; do
         [[ "$p" =~ ^tea-e2e-[a-z0-9-]+$ ]] || { echo "$p: not a tea-e2e-<slug> project"; exit 1; }
         if [ -n "$(docker ps -q --filter "label=com.docker.compose.project=$p")" ]; then
@@ -225,21 +242,18 @@ run_prune() {
         ids="$(docker volume ls -q --filter "$label")"
         # shellcheck disable=SC2086
         [ -z "$ids" ] || docker volume rm $ids >/dev/null
-        docker volume rm "$p-nm" >/dev/null 2>&1 || true
-        for svc in db backend frontend nginx mcp-server; do
-            docker image rm "turboea-e2e-${p#tea-e2e-}-$svc:local" >/dev/null 2>&1 || true
-        done
+        rm_volume_and_images "$p"
     done
 }
 
 case "$MODE" in
     up) run_up ;;
     test) run_test "$@" ;;
-    down) stack down -v ;;
+    down) run_down ;;
     list) run_list ;;
     prune) run_prune "$@" ;;
     all)
-        trap 'stack down -v >/dev/null 2>&1 || true' EXIT
+        trap 'run_down >/dev/null 2>&1 || true' EXIT
         run_up
         run_test "$@"
         ;;

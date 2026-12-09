@@ -663,8 +663,8 @@ Playwright specs and reports product bugs to the calling session. It uses
 `scripts/e2e/docker-e2e.sh all <specs>` on the branch's own disposable stack: compose project
 `tea-e2e-<branch slug>`, on a loopback port computed from the branch name (19000 to 19499,
 printed on the script's first line), so two branches can run at once. Pass the specific specs
-covering the changed pages. `scripts/e2e/docker-e2e.sh list` and `prune` clean up what merged
-branches left. See the [browser test guide](scripts/e2e/README.md).
+covering the changed pages. The run removes its containers, volumes and images when it ends;
+`scripts/e2e/docker-e2e.sh list` and `prune` clean up after a run that was killed. See the [browser test guide](scripts/e2e/README.md).
 
 GitHub Actions runs the affected full suites and mutation gate. Read the PR mutation jobs
 for the score on changed lines and the module floors. The nightly reports suite and module

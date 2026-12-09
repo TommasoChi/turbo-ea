@@ -23,14 +23,21 @@ _INFO = re.compile(
 )
 
 
-def _run(tmp_path: Path, branch: str | None, **env: str) -> subprocess.CompletedProcess[str]:
-    """Run ``info`` from a copy of the script in a fresh repo on ``branch`` (None: detached)."""
+def _run(
+    tmp_path: Path, branch: str | None, mode: str = "info", docker_exit: int = 97, **env: str
+) -> subprocess.CompletedProcess[str]:
+    """Run ``mode`` from a copy of the script in a fresh repo on ``branch`` (None: detached).
+
+    ``docker`` is a stub that appends its arguments to ``docker-called`` and exits ``docker_exit``.
+    """
     bash = shutil.which("bash")
     assert bash is not None, "bash is required to run docker-e2e.sh"
     repo = tmp_path / "repo"
     (repo / "scripts" / "e2e").mkdir(parents=True)
     (repo / "frontend").mkdir()
     shutil.copy(_SCRIPT, repo / "scripts" / "e2e" / "docker-e2e.sh")
+    shutil.copy(_SCRIPT.with_name("docker-compose.e2e.yml"), repo / "scripts" / "e2e")
+    (repo / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
     (repo / "frontend" / "package-lock.json").write_text(
         '"node_modules/@playwright/test": {\n"version": "1.63.0",\n', encoding="utf-8"
     )
@@ -42,11 +49,12 @@ def _run(tmp_path: Path, branch: str | None, **env: str) -> subprocess.Completed
     stub_dir = tmp_path / "bin"
     stub_dir.mkdir()
     stub = stub_dir / "docker"
-    stub.write_text(f"#!/bin/sh\ntouch '{(tmp_path / 'docker-called').as_posix()}'\nexit 97\n")
+    log = (tmp_path / "docker-called").as_posix()
+    stub.write_text(f"#!/bin/sh\necho \"$*\" >> '{log}'\nexit {docker_exit}\n")
     stub.chmod(0o755)
     clean = {k: v for k, v in os.environ.items() if k not in ("E2E_HOST_PORT", "E2E_TLS_PORT")}
     return subprocess.run(
-        [bash, str(repo / "scripts" / "e2e" / "docker-e2e.sh"), "info"],
+        [bash, str(repo / "scripts" / "e2e" / "docker-e2e.sh"), mode],
         capture_output=True,
         text=True,
         timeout=60,
@@ -115,3 +123,17 @@ def test_a_forbidden_port_is_refused_before_docker(tmp_path: Path, var: str, val
     assert result.returncode != 0
     assert f"{var}=" in result.stdout, result.stdout + result.stderr
     assert not (tmp_path / "docker-called").exists(), "docker was reached before the port check"
+
+
+def test_down_removes_the_containers_volumes_and_images_of_this_branch_only(tmp_path: Path):
+    result = _run(tmp_path, "plain-1", mode="down", docker_exit=0)
+    assert result.returncode == 0, result.stdout + result.stderr
+    calls = (tmp_path / "docker-called").read_text(encoding="utf-8").splitlines()
+    assert any(re.fullmatch(r"compose -p tea-e2e-plain-1 .* down -v", c) for c in calls), calls
+    assert "volume rm tea-e2e-plain-1-nm" in calls
+    removed = sorted(c.removeprefix("image rm ") for c in calls if c.startswith("image rm "))
+    assert removed == sorted(
+        f"turboea-e2e-plain-1-{svc}:local"
+        for svc in ("db", "backend", "frontend", "nginx", "mcp-server")
+    )
+    assert not any("prune" in c for c in calls), "down must not prune what other branches own"
