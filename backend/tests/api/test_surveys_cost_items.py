@@ -195,6 +195,17 @@ async def test_responses_list_withholds_from_manager_without_view(client, db, en
     }
 
 
+async def test_responses_list_does_not_withhold_an_empty_proposal(client, db, env):
+    survey = await make_survey(db, env, COST_FIELD)
+    await submit(client, env, survey, KEY, proposal([]))
+    r = await client.get(
+        f"/api/v1/surveys/{survey.id}/responses", headers=auth_headers(env["mgr_nocost"])
+    )
+    entry = r.json()[0]["responses"][KEY]
+    assert "withheld" not in entry
+    assert entry["new_value"] is None
+
+
 async def test_responses_list_shows_ops_to_manager_with_view(client, db, env):
     survey = await make_survey(db, env, COST_FIELD)
     await submit(client, env, survey, KEY, proposal([op()]))

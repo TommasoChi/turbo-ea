@@ -154,9 +154,9 @@ def _without_cost_snapshots(
         if isinstance(out[key], dict):
             blanked = {**out[key], "current_value": None}
             if not keep_new_value:
-                blanked["new_value"] = None
-                if key in _YEARLY_KEYS:
+                if key in _YEARLY_KEYS and out[key].get("new_value") is not None:
                     blanked["withheld"] = True
+                blanked["new_value"] = None
             out[key] = blanked
     return out
 
