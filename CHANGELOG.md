@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - The Dependencies report and each card's Dependencies section offer ArchiMate notation when Architecture Studio is enabled. Administrators can choose a default shape for a card type or subtype in Card Mapping.
 
+## [2.238.3] - 2026-12-09
+
+### Security
+
+- Uploading, replacing, editing or deleting a file attachment on a hidden card returns 404. Changing attachments on a visible card still requires document management permission.
+
 ## [2.238.2] - 2026-12-09
 
 ### Security
