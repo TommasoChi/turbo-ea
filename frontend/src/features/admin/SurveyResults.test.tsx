@@ -29,6 +29,10 @@ vi.mock("@/hooks/useDateFormat", async () => {
   };
 });
 
+vi.mock("@/hooks/useCurrency", () => ({
+  useCurrency: () => ({ fmt: { format: (v: number) => `$${v}` } }),
+}));
+
 import SurveyResults from "./SurveyResults";
 
 // ---------------------------------------------------------------------------
@@ -359,7 +363,7 @@ describe("SurveyResults — apply", () => {
     mockApi.on("post", `/surveys/${SURVEY_ID}/apply`, {
       applied: 1,
       errors: [],
-      skipped: [{ response_id: "r1", card_id: "c1", phases: ["active", "endOfLife"] }],
+      skipped: [{ response_id: "r1", card_id: "c1", phases: ["active", "endOfLife"], fields: [] }],
     });
     const { user } = renderPage();
     await loaded();
@@ -464,7 +468,7 @@ describe("SurveyResults — response detail", () => {
     mockApi.on("post", `/surveys/${SURVEY_ID}/apply`, {
       applied: 1,
       errors: [],
-      skipped: [{ response_id: "r1", card_id: "c1", phases: ["endOfLife"] }],
+      skipped: [{ response_id: "r1", card_id: "c1", phases: ["endOfLife"], fields: [] }],
     });
     const { user } = renderPage();
     await loaded();
@@ -649,5 +653,140 @@ describe("SurveyResults — delete (#1257)", () => {
 
     await user.click(within(dialog).getByRole("button", { name: t("common:actions.cancel") }));
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Costs and Licensing proposals
+// ---------------------------------------------------------------------------
+
+describe("SurveyResults — cost and license proposals", () => {
+  const YEARLY_FIELDS: SurveyField[] = [
+    { key: "costs:items", section: "", label: "Costs", type: "cost_items", kind: "cost_items", action: "maintain" },
+    { key: "licenses:items", section: "", label: "Licensing", type: "licenses", kind: "licenses", action: "maintain" },
+  ];
+  const CATALOGUE = [
+    { id: "c1", key: "hosting", label: "Hosting", sort_order: 0, archived: false, translations: {} },
+    { id: "c2", key: "support", label: "Support", sort_order: 1, archived: false, translations: {} },
+  ];
+  const METRICS = [
+    {
+      id: "m1",
+      key: "users",
+      label: "Users",
+      sort_order: 0,
+      archived: false,
+      translations: {},
+      types: [
+        { id: "t1", key: "admin", label: "Admin", sort_order: 0, archived: false, translations: {}, metric_key: "users" },
+      ],
+    },
+  ];
+  const CONFIRM_ONLY = {
+    "costs:items": { current_value: null, confirmed: false, new_value: { ops: [{ op: "confirm", year: 2026 }] } },
+  };
+
+  const proposal = (responses: SurveyResponseDetail["responses"]) =>
+    response({ id: "y1", card_name: "Billing Engine", status: "completed", responses });
+
+  function open(resp: SurveyResponseDetail) {
+    mockApi.on("get", `/surveys/${SURVEY_ID}`, survey({ fields: YEARLY_FIELDS }));
+    mockApi.on("get", `/surveys/${SURVEY_ID}/responses`, () => [{ ...resp }]);
+    mockApi.on("get", "/metamodel/cost-item-types", CATALOGUE);
+    mockApi.on("get", "/metamodel/license-metrics", METRICS);
+    return renderPage();
+  }
+
+  async function applyFirst(user: ReturnType<typeof renderPage>["user"]) {
+    await loaded();
+    await user.click(within(dataRows()[0]).getByRole("checkbox"));
+    await user.click(screen.getByRole("button", { name: named(t("admin:surveyResults.applyResponses", { count: 1 })) }));
+    return screen.findByTestId("survey-apply-skipped");
+  }
+
+  it("lists a cost proposal as lines", async () => {
+    const { user } = open(
+      proposal({
+        "costs:items": {
+          current_value: null,
+          confirmed: false,
+          new_value: {
+            ops: [
+              { op: "set", year: 2026, key: "hosting", amount: 120, renewal_date: null, old: { amount: 100, renewal_date: null } },
+              { op: "remove", year: 2026, key: "support", old: { amount: 40, renewal_date: null } },
+            ],
+          },
+        },
+        "licenses:items": {
+          current_value: null,
+          confirmed: false,
+          new_value: {
+            ops: [
+              { op: "set", year: 2026, metric: "users", key: "admin", licensed: 120, actual: 95, old: { licensed: 100, actual: 80 } },
+              { op: "set", year: 2026, metric: "ghost", key: "x", licensed: 1, actual: null, old: null },
+            ],
+          },
+        },
+      }),
+    );
+    await loaded();
+    await user.click(within(dataRows()[0]).getByRole("button"));
+    const dialog = await screen.findByRole("dialog");
+
+    expect(await within(dialog).findByText("FY26 · Hosting: $100 → $120")).toBeInTheDocument();
+    expect(await within(dialog).findByText("FY26 · Support: removed (was $40)")).toBeInTheDocument();
+    expect(await within(dialog).findByText("FY26 · Users: Admin: 100 / 80 → 120 / 95")).toBeInTheDocument();
+    // A pair the catalogue no longer has falls back to the raw key.
+    expect(within(dialog).getByText("FY26 · ghost:x: added 1 / —")).toBeInTheDocument();
+  });
+
+  it("shows the hidden line for a withheld answer and counts it as a change", async () => {
+    const { user } = open(
+      proposal({
+        "costs:items": { current_value: null, new_value: null, confirmed: false, withheld: true },
+      }),
+    );
+    await loaded();
+    expect(within(dataRows()[0]).getByText(t("admin:surveyResults.hasChanges"))).toBeInTheDocument();
+    await user.click(within(dataRows()[0]).getByRole("button"));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(t("admin:surveyResults.yearly.hidden"))).toBeInTheDocument();
+    expect(within(dialog).getByRole("button", { name: t("admin:surveyResults.detail.applyChanges") })).toBeInTheDocument();
+  });
+
+  it("counts an answer with ops as a change", async () => {
+    open(proposal(CONFIRM_ONLY));
+    await loaded();
+    expect(within(dataRows()[0]).getByText(t("admin:surveyResults.hasChanges"))).toBeInTheDocument();
+  });
+
+  it("shows the fields-skipped notice", async () => {
+    mockApi.on("post", `/surveys/${SURVEY_ID}/apply`, {
+      applied: 1,
+      errors: [],
+      skipped: [{ response_id: "y1", card_id: "c1", phases: [], fields: ["costs:items"] }],
+    });
+    const { user } = open(proposal(CONFIRM_ONLY));
+    expect(await applyFirst(user)).toHaveTextContent(
+      "The costs or licenses of 1 card were not applied because you may not edit them.",
+    );
+  });
+
+  it("an entry with only fields shows no lifecycle notice, and one with only phases no fields notice", async () => {
+    mockApi.on("post", `/surveys/${SURVEY_ID}/apply`, {
+      applied: 2,
+      errors: [],
+      skipped: [
+        { response_id: "y1", card_id: "c1", phases: ["active"], fields: [] },
+        { response_id: "y1", card_id: "c1", phases: [], fields: ["costs:items"] },
+      ],
+    });
+    const { user } = open(proposal(CONFIRM_ONLY));
+    const warning = await applyFirst(user);
+
+    expect(warning).toHaveTextContent("1 answer was not applied");
+    expect(warning).toHaveTextContent("The costs or licenses of 1 card were not applied");
+    expect(warning).not.toHaveTextContent("2 answers");
+    expect(warning).not.toHaveTextContent("of 2 cards");
   });
 });

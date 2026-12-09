@@ -2081,7 +2081,7 @@ export interface Survey {
 export interface SurveyApplyResult {
   applied: number;
   errors: { response_id: string; error: string }[];
-  skipped?: { response_id: string; card_id: string; phases: string[] }[];
+  skipped?: { response_id: string; card_id: string; phases: string[]; fields: string[] }[];
 }
 
 export interface SurveyResponseDetail {
@@ -2094,7 +2094,16 @@ export interface SurveyResponseDetail {
   user_display_name?: string;
   user_email?: string | null;
   status: "pending" | "completed";
-  responses: Record<string, { current_value: unknown; new_value: unknown; confirmed: boolean }>;
+  responses: Record<
+    string,
+    {
+      current_value: unknown;
+      new_value: unknown;
+      confirmed: boolean;
+      /** A cost / license proposal the reader may not see (no view right on the card). */
+      withheld?: boolean;
+    }
+  >;
   applied: boolean;
   responded_at?: string;
   applied_at?: string;

@@ -12,6 +12,8 @@ let routeParams: Record<string, string> = {};
 let relationTypesMock: unknown[] = [];
 // Mutable so the lifecycle-table tests can hide the type's lifecycle section.
 let sectionConfigMock: Record<string, unknown> | undefined;
+// Mutable so the costs-and-licensing tests can offer a type without cost items.
+let extraTypesMock: unknown[] = [];
 vi.mock("react-router", () => ({
   useNavigate: () => navigate,
   useParams: () => routeParams,
@@ -59,6 +61,7 @@ vi.mock("@/hooks/useMetamodel", () => ({
         translations: {},
         section_config: sectionConfigMock,
       },
+      ...extraTypesMock,
     ],
     relationTypes: relationTypesMock,
   }),
@@ -208,8 +211,8 @@ async function gotoPreviewStep(user: ReturnType<typeof userEvent.setup>) {
   await user.click(screen.getByRole("button", { name: /next/i }));
 
   // Step 3 needs at least one field selected.
-  await waitFor(() => expect(screen.getByText(/annual cost/i)).toBeInTheDocument());
-  await user.click(screen.getByText(/annual cost/i));
+  await waitFor(() => expect(screen.getByText(/time model/i)).toBeInTheDocument());
+  await user.click(screen.getByText(/time model/i));
   await user.click(screen.getByRole("button", { name: /next/i }));
 
   // Anchor on a tile that renders for every preview — the breakdown table
@@ -872,5 +875,169 @@ describe("SurveyBuilder — lifecycle and stakeholder fields (#1257)", () => {
 
     expect(screen.queryByRole("table", { name: "Lifecycle dates" })).not.toBeInTheDocument();
     expect(screen.getByRole("table", { name: "Stakeholder roles" })).toBeInTheDocument();
+  });
+});
+
+describe("SurveyBuilder — Costs and Licensing questions", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    routeParams = {};
+    extraTypesMock = [
+      {
+        key: "Initiative",
+        label: "Initiative",
+        icon: "flag",
+        color: "#000000",
+        is_hidden: false,
+        fields_schema: [
+          {
+            section: "General",
+            fields: [{ key: "costTotalAnnual", label: "Annual Cost", type: "cost" }],
+          },
+          { section: "Assessment", fields: [{ key: "risk", label: "Risk", type: "text" }] },
+        ],
+        translations: {},
+      },
+    ];
+    (api.get as ReturnType<typeof vi.fn>).mockImplementation((path: string) => {
+      if (path.startsWith("/cards")) return Promise.resolve({ items: [] });
+      if (path.startsWith("/stakeholder-roles")) return Promise.resolve(ROLE_DEFS);
+      return Promise.resolve([]);
+    });
+    mockPost.mockResolvedValue({ id: "survey-1" });
+    (api.patch as ReturnType<typeof vi.fn>).mockResolvedValue({ id: "survey-1" });
+  });
+
+  afterEach(() => {
+    extraTypesMock = [];
+    routeParams = {};
+  });
+
+  async function savedFields(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole("button", { name: /save draft/i }));
+    const patch = api.patch as ReturnType<typeof vi.fn>;
+    await waitFor(() => expect(patch).toHaveBeenCalled());
+    const [, body] = patch.mock.calls.at(-1)!;
+    return (body as { fields: Record<string, unknown>[] }).fields;
+  }
+
+  async function pickType(user: ReturnType<typeof userEvent.setup>, type: RegExp) {
+    await user.click(await screen.findByRole("combobox", { name: /^type$/i }));
+    await user.click(await screen.findByRole("option", { name: type }));
+    await user.click(await screen.findByRole("checkbox", { name: /business owner/i }));
+  }
+
+  async function gotoFieldsFor(user: ReturnType<typeof userEvent.setup>, type: RegExp) {
+    render(<SurveyBuilder />);
+    await user.type(await screen.findByLabelText(/survey name/i), "Annual refresh");
+    await user.click(screen.getByRole("button", { name: /next/i }));
+    await screen.findByText(/filter by last update/i);
+    await pickType(user, type);
+    await user.click(screen.getByRole("button", { name: /next/i }));
+    await screen.findByText("Assessment");
+  }
+
+  it("offers Costs and Licensing rows for Application", async () => {
+    const user = userEvent.setup();
+    await gotoFieldsFor(user, /application/i);
+
+    const group = screen.getByRole("table", { name: "Costs & licensing" });
+    expect(within(group).getByText("Costs")).toBeInTheDocument();
+    expect(within(group).getByText("Licensing")).toBeInTheDocument();
+    expect(within(group).queryAllByRole("combobox")).toHaveLength(0);
+  });
+
+  it("offers neither for Initiative", async () => {
+    const user = userEvent.setup();
+    await gotoFieldsFor(user, /initiative/i);
+
+    expect(screen.queryByRole("table", { name: "Costs & licensing" })).not.toBeInTheDocument();
+  });
+
+  it("a ticked row is saved with the exact field object", async () => {
+    const user = userEvent.setup();
+    await gotoFieldsFor(user, /application/i);
+    const group = screen.getByRole("table", { name: "Costs & licensing" });
+
+    await user.click(within(group).getByText("Costs"));
+    await user.click(within(group).getByText("Licensing"));
+    const fields = await savedFields(user);
+
+    expect(fields).toContainEqual({
+      key: "costs:items",
+      section: "",
+      label: "Costs",
+      type: "cost_items",
+      kind: "cost_items",
+      action: "maintain",
+    });
+    expect(fields).toContainEqual({
+      key: "licenses:items",
+      section: "",
+      label: "Licensing",
+      type: "licenses",
+      kind: "licenses",
+      action: "maintain",
+    });
+  });
+
+  it("hides Total Annual Cost for Application", async () => {
+    const user = userEvent.setup();
+    await gotoFieldsFor(user, /application/i);
+
+    expect(screen.queryByText("Annual Cost")).not.toBeInTheDocument();
+  });
+
+  it("still lists it for Initiative", async () => {
+    const user = userEvent.setup();
+    await gotoFieldsFor(user, /initiative/i);
+
+    expect(screen.getByText("Annual Cost")).toBeInTheDocument();
+  });
+
+  it("keeps Total Annual Cost listed when a draft already selected it", async () => {
+    routeParams = { id: "s1" };
+    (api.get as ReturnType<typeof vi.fn>).mockImplementation((path: string) => {
+      if (path.startsWith("/cards")) return Promise.resolve({ items: [] });
+      if (path.startsWith("/stakeholder-roles")) return Promise.resolve(ROLE_DEFS);
+      if (path === "/surveys/s1") {
+        return Promise.resolve({
+          id: "s1",
+          name: "Draft",
+          description: "",
+          message: "",
+          status: "draft",
+          target_type_key: "Application",
+          target_roles: ["responsible"],
+          target_filters: {},
+          fields: [
+            { key: "costTotalAnnual", section: "General", label: "Annual Cost", type: "cost", action: "maintain" },
+          ],
+        });
+      }
+      return Promise.resolve([]);
+    });
+    const user = userEvent.setup();
+    render(<SurveyBuilder />);
+    await waitFor(() => expect(screen.getByLabelText(/survey name/i)).toHaveValue("Draft"));
+    await user.click(screen.getByRole("button", { name: /next/i }));
+    await user.click(screen.getByRole("button", { name: /next/i }));
+
+    expect(await screen.findByText("Annual Cost")).toBeInTheDocument();
+  });
+
+  it("changing the target type to Initiative drops a ticked Costs row", async () => {
+    const user = userEvent.setup();
+    await gotoFieldsFor(user, /application/i);
+    await user.click(
+      within(screen.getByRole("table", { name: "Costs & licensing" })).getByText("Costs"),
+    );
+    await user.click(screen.getByRole("button", { name: /back$/i }));
+    await pickType(user, /initiative/i);
+    await user.click(screen.getByRole("button", { name: /next/i }));
+    await screen.findByText("Assessment");
+
+    expect(screen.queryByRole("table", { name: "Costs & licensing" })).not.toBeInTheDocument();
+    expect((await savedFields(user)).map((f) => f.key)).not.toContain("costs:items");
   });
 });

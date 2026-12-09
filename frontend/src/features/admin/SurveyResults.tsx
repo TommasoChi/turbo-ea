@@ -35,6 +35,13 @@ import { api } from "@/api/client";
 import { usePageSubject } from "@/hooks/usePageTitle";
 import type { Survey, SurveyApplyResult, SurveyResponseDetail, SurveyField } from "@/types";
 import { getPhaseLabels } from "@/lib/lifecyclePhases";
+import { useApiQuery } from "@/hooks/useApiQuery";
+import { useCurrency } from "@/hooks/useCurrency";
+import { useLicenseCatalogue } from "@/hooks/useLicenseCatalogue";
+import { useFieldLabel } from "@/hooks/useResolveLabel";
+import { pairLabel } from "@/lib/licenses";
+import { describeCostOp, describeLicenseOp } from "@/features/admin/surveyYearlyOps";
+import type { CostItemType, SurveyCostOp, SurveyLicenseOp } from "@/types";
 import { brand, RAG_COLORS } from "@/theme/tokens";
 
 /** True when a value is a list of related-card references ({id, name}). */
@@ -86,12 +93,68 @@ function formatValue(
   return String(val);
 }
 
+type SurveyAnswer = SurveyResponseDetail["responses"][string];
+
+/** The two cost / license answers are proposals: `{ ops }`, or withheld from this reader. */
+const isYearlyKind = (field?: SurveyField) => field?.kind === "cost_items" || field?.kind === "licenses";
+
+const yearlyOps = <T,>(val: unknown): T[] =>
+  val && typeof val === "object" && Array.isArray((val as { ops?: unknown }).ops)
+    ? (val as { ops: T[] }).ops
+    : [];
+
+/** An answer the admin would apply: not a plain confirmation, and carrying a value (or hidden from this reader). */
+const isChangedAnswer = (r: SurveyAnswer) =>
+  !r.confirmed && ((r.new_value !== null && r.new_value !== undefined) || !!r.withheld);
+
 export default function SurveyResults() {
-  const { t } = useTranslation(["admin", "common"]);
+  const { t, i18n } = useTranslation(["admin", "common"]);
   const theme = useTheme();
   const { types } = useMetamodel();
   const surveyFieldLabel = useSurveyFieldLabel();
   const boolLabels = { yes: t("surveyResults.boolTrue"), no: t("surveyResults.boolFalse") };
+  const fieldLabel = useFieldLabel();
+  const { fmt } = useCurrency();
+
+  const [survey, setSurvey] = useState<Survey | null>(null);
+  const asksCosts = !!survey?.fields?.some((f) => f.kind === "cost_items");
+  const asksLicenses = !!survey?.fields?.some((f) => f.kind === "licenses");
+  const { data: costCatalogue } = useApiQuery<CostItemType[]>(
+    asksCosts ? "/metamodel/cost-item-types" : null,
+  );
+  const { metrics: licenseMetrics } = useLicenseCatalogue(asksLicenses);
+  const costLabelOf = (key: string) => {
+    const item = (costCatalogue ?? []).find((c) => c.key === key);
+    return item ? fieldLabel(item) : key;
+  };
+  const licenseLabelOf = (metric: string, key: string) => {
+    const m = licenseMetrics.find((x) => x.key === metric);
+    const ty = m?.types.find((x) => x.key === key);
+    return m && ty ? pairLabel(m, ty, i18n.language) : `${metric}:${key}`;
+  };
+
+  // One line per operation of a proposal; a proposal the reader may not see is one hidden line.
+  const renderYearly = (field: SurveyField, answer: SurveyAnswer) => {
+    const lines = answer.withheld
+      ? [t("surveyResults.yearly.hidden")]
+      : field.kind === "cost_items"
+        ? yearlyOps<SurveyCostOp>(answer.new_value).map((op) =>
+            describeCostOp(op, { t, labelOf: costLabelOf, fmt: (n) => fmt.format(n) }),
+          )
+        : yearlyOps<SurveyLicenseOp>(answer.new_value).map((op) =>
+            describeLicenseOp(op, { t, labelOf: licenseLabelOf }),
+          );
+    if (lines.length === 0) return <Typography variant="body2">—</Typography>;
+    return (
+      <Box>
+        {lines.map((l, i) => (
+          <Typography key={`${i}:${l}`} variant="body2" sx={{ color: "info.main" }}>
+            {l}
+          </Typography>
+        ))}
+      </Box>
+    );
+  };
 
   // Relation values render as colour-coded pills (by the related card type's
   // metamodel colour); everything else falls back to the text formatter.
@@ -123,12 +186,11 @@ export default function SurveyResults() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
-  const [survey, setSurvey] = useState<Survey | null>(null);
   usePageSubject(survey?.name);
   const [responses, setResponses] = useState<SurveyResponseDetail[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [warning, setWarning] = useState("");
+  const [warning, setWarning] = useState<string[]>([]);
   const [tab, setTab] = useState(0);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [applying, setApplying] = useState(false);
@@ -188,28 +250,34 @@ export default function SurveyResults() {
     }
   };
 
-  // Lifecycle answers the apply left out because an installed extension sets
-  // those dates automatically: the rest of each response was applied, so this
-  // is a warning beside a success, never an error.
-  const skippedWarning = (result: SurveyApplyResult): string => {
+  // What the apply left out: lifecycle answers an installed extension sets
+  // automatically, and cost / license proposals on cards the admin may not
+  // edit. The rest of each response was applied, so these are warnings beside
+  // a success, never errors.
+  const skippedWarning = (result: SurveyApplyResult): string[] => {
+    const out: string[] = [];
     const skipped = (result.skipped ?? []).filter((s) => s.phases.length > 0);
-    if (skipped.length === 0) return "";
-    const phaseLabels = getPhaseLabels(t);
-    const count = skipped.reduce((n, s) => n + s.phases.length, 0);
-    const items = skipped
-      .map((s) => {
-        const name = responses.find((r) => r.id === s.response_id)?.card_name ?? s.card_id;
-        return `${name}: ${s.phases.map((p) => phaseLabels[p] ?? p).join(", ")}`;
-      })
-      .join("; ");
-    return t("surveyResults.lifecycleSkipped", { count, items });
+    if (skipped.length > 0) {
+      const phaseLabels = getPhaseLabels(t);
+      const count = skipped.reduce((n, s) => n + s.phases.length, 0);
+      const items = skipped
+        .map((s) => {
+          const name = responses.find((r) => r.id === s.response_id)?.card_name ?? s.card_id;
+          return `${name}: ${s.phases.map((p) => phaseLabels[p] ?? p).join(", ")}`;
+        })
+        .join("; ");
+      out.push(t("surveyResults.lifecycleSkipped", { count, items }));
+    }
+    const fieldCount = (result.skipped ?? []).filter((s) => s.fields.length > 0).length;
+    if (fieldCount > 0) out.push(t("surveyResults.fieldsSkipped", { count: fieldCount }));
+    return out;
   };
 
   const handleApply = async () => {
     if (selected.size === 0 || !id) return;
     setApplying(true);
     setError("");
-    setWarning("");
+    setWarning([]);
     try {
       const result = await api.post<SurveyApplyResult>(
         `/surveys/${id}/apply`,
@@ -243,9 +311,7 @@ export default function SurveyResults() {
 
   // Check if a response has any changes (not just confirmations)
   const hasChanges = (resp: SurveyResponseDetail) => {
-    return Object.values(resp.responses).some(
-      (r) => !r.confirmed && r.new_value !== null && r.new_value !== undefined,
-    );
+    return Object.values(resp.responses).some(isChangedAnswer);
   };
 
   if (loading) {
@@ -321,14 +387,16 @@ export default function SurveyResults() {
         </Alert>
       )}
 
-      {warning && (
+      {warning.length > 0 && (
         <Alert
           severity="warning"
           sx={{ mb: 2 }}
-          onClose={() => setWarning("")}
+          onClose={() => setWarning([])}
           data-testid="survey-apply-skipped"
         >
-          {warning}
+          {warning.map((w) => (
+            <div key={w}>{w}</div>
+          ))}
         </Alert>
       )}
 
@@ -510,7 +578,8 @@ export default function SurveyResults() {
                   {(survey.fields || []).map((field) => {
                     const resp = detailResp.responses[field.key];
                     if (!resp) return null;
-                    const changed = !resp.confirmed && resp.new_value !== null && resp.new_value !== undefined;
+                    const changed = isChangedAnswer(resp);
+                    const yearly = isYearlyKind(field);
                     return (
                       <TableRow key={field.key}>
                         <TableCell>
@@ -518,9 +587,13 @@ export default function SurveyResults() {
                             {surveyFieldLabel(field)}
                           </Typography>
                         </TableCell>
-                        <TableCell>{renderCellValue(resp.current_value, field, false)}</TableCell>
                         <TableCell>
-                          {renderCellValue(changed ? resp.new_value : resp.current_value, field, changed)}
+                          {yearly ? "—" : renderCellValue(resp.current_value, field, false)}
+                        </TableCell>
+                        <TableCell>
+                          {yearly
+                            ? renderYearly(field, resp)
+                            : renderCellValue(changed ? resp.new_value : resp.current_value, field, changed)}
                         </TableCell>
                         <TableCell>
                           {resp.confirmed ? (
@@ -545,7 +618,7 @@ export default function SurveyResults() {
                   onClick={async () => {
                     setApplying(true);
                     setError("");
-                    setWarning("");
+                    setWarning([]);
                     try {
                       // A refused answer comes back as a 200 with an `errors`
                       // row, not as a failed request: keep the dialog open and

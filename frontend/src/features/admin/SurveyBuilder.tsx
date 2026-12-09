@@ -48,6 +48,8 @@ import {
 } from "@/hooks/useResolveLabel";
 import { useSurveyFieldLabel } from "@/lib/surveyFieldLabel";
 import DeleteSurveyDialog from "@/features/admin/DeleteSurveyDialog";
+import { COST_ITEM_TYPES, DERIVED_COST_FIELD } from "@/lib/costItems";
+import { LICENSE_TYPES } from "@/lib/licenses";
 import { PHASES, getPhaseLabels } from "@/lib/lifecyclePhases";
 import { sideFlags } from "@/lib/relationSort";
 import { FIELD_TYPE_OPTIONS } from "@/features/admin/metamodel/constants";
@@ -295,6 +297,15 @@ export default function SurveyBuilder() {
     }[] = [];
     for (const section of selectedType.fields_schema || []) {
       for (const f of section.fields || []) {
+        // The derived total is asked through the Costs row instead, unless a
+        // draft already selected it (so it can still be removed).
+        if (
+          f.key === DERIVED_COST_FIELD &&
+          COST_ITEM_TYPES.includes(selectedType.key) &&
+          !selectedFields.some((sf) => sf.key === f.key)
+        ) {
+          continue;
+        }
         fields.push({
           section: section.section,
           sectionLabel: rl(section.section, section.translations),
@@ -308,7 +319,7 @@ export default function SurveyBuilder() {
       }
     }
     return fields;
-  }, [selectedType, fieldLabel, optLabel, rl]);
+  }, [selectedType, fieldLabel, optLabel, rl, selectedFields]);
 
   // Sections in fields_schema order. Entries are already contiguous per section,
   // so first-seen insertion order is the metamodel's own order.
@@ -362,6 +373,38 @@ export default function SurveyBuilder() {
               action: "maintain",
             },
           ],
+    );
+  };
+
+  // Costs and licences are asked as one row each, only on types that hold them.
+  const yearlyRows = useMemo(() => {
+    const rows: SurveyField[] = [];
+    if (COST_ITEM_TYPES.includes(targetTypeKey)) {
+      rows.push({
+        key: "costs:items",
+        section: "",
+        label: t("common:surveyField.costItems"),
+        type: "cost_items",
+        kind: "cost_items",
+        action: "maintain",
+      });
+    }
+    if (LICENSE_TYPES.includes(targetTypeKey)) {
+      rows.push({
+        key: "licenses:items",
+        section: "",
+        label: t("common:surveyField.licenses"),
+        type: "licenses",
+        kind: "licenses",
+        action: "maintain",
+      });
+    }
+    return rows;
+  }, [targetTypeKey, t]);
+
+  const toggleYearly = (row: SurveyField) => {
+    setSelectedFields((prev) =>
+      prev.some((f) => f.key === row.key) ? prev.filter((f) => f.key !== row.key) : [...prev, row],
     );
   };
 
@@ -1520,6 +1563,40 @@ export default function SurveyBuilder() {
             </>
           )}
 
+          {selectedType && yearlyRows.length > 0 && (
+            <>
+              <Divider sx={{ my: 3 }} />
+              <Typography variant="h6" sx={{ mb: 1, fontWeight: 600 }}>
+                {t("surveyBuilder.yearly.group")}
+              </Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                {t("surveyBuilder.yearly.description")}
+              </Typography>
+              <TableContainer>
+                <Table size="small" aria-label={t("surveyBuilder.yearly.group")}>
+                  <TableBody>
+                    {yearlyRows.map((row) => (
+                      <TableRow
+                        key={row.key}
+                        hover
+                        onClick={() => toggleYearly(row)}
+                        sx={{ cursor: "pointer" }}
+                      >
+                        <TableCell padding="checkbox">
+                          <Checkbox
+                            checked={selectedFields.some((sf) => sf.key === row.key)}
+                            size="small"
+                          />
+                        </TableCell>
+                        <TableCell>{row.label}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </TableContainer>
+            </>
+          )}
+
           {selectedType && stakeholderRows.length > 0 && (
             <>
               <Divider sx={{ my: 3 }} />
@@ -1722,7 +1799,7 @@ export default function SurveyBuilder() {
                 {selectedFields.map((f) => (
                   <Chip
                     key={f.key}
-                    label={`${f.kind === "relation" || f.kind === "lifecycle" || f.kind === "stakeholder" ? surveyFieldLabel(f) : f.label} (${f.action})`}
+                    label={`${f.kind && f.kind !== "attribute" ? surveyFieldLabel(f) : f.label} (${f.action})`}
                     size="small"
                     color={f.action === "maintain" ? "primary" : "default"}
                     variant="outlined"
