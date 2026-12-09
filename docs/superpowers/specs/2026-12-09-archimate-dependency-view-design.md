@@ -27,6 +27,8 @@ Step 0 is complete when the plan records, for each affected file, its upstream p
 
 ## Visual walkthrough
 
+The [implementation plan](../plans/2026-12-09-archimate-dependency-view.md#mockups-shared-with-the-spec) uses the four mockups below as visual references for Tasks 1, 3, 4 and 5.
+
 [Open the interactive mockups](2026-12-09-archimate-dependency-view-design-assets/mockups.html). They use the same three example cards throughout. The prototype starts with ArchiMate already selected so the proposed notation is immediately visible. Select **Standard** to compare the same graph. The screens illustrate layout and actions. Use the existing native renderer for element outlines and relationship markers. The card-exclusion behavior is specified in step 4 below.
 
 **1. View dependencies.** Order host uses the Hardware subtype’s Device default. Order runtime has two eligible shapes and stays visible as an ordinary card. Its unmapped *monitors* relation also remains visible.
