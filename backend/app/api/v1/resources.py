@@ -583,7 +583,6 @@ async def bulk_delete_resources(
     rows: list[FileAttachment | Document] = [*files.values(), *links.values()]
     card_ids = {r.card_id for r in rows if r.card_id is not None}
     read_scope = await CardReadScope.load(db, user)
-    read_scope = await read_scope.with_candidate_grants(db, card_ids, mode="module")
     hidden = await read_scope.hidden_card_ids(db, card_ids, mode="module")
 
     skipped: list[ResourceSkipped] = []
