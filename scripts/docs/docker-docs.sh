@@ -33,7 +33,8 @@ TLS_PORT_DOCS="${DOCS_TLS_PORT:-18443}"
 
 # Ports first: nothing below may reach a docker daemon or a port before they are accepted. The list
 # mirrors FORBIDDEN_PORTS in scripts/e2e/docker-e2e.sh, minus this stack's own defaults and plus
-# the e2e stack's (18930, 18444).
+# the e2e stacks': their per-branch range (19000 to 19999, refused below) and the fixed pair they
+# used before it (18930, 18444), which a branch not yet rebased still binds.
 FORBIDDEN_PORTS=" 8920 8930 5433 9443 9444 18930 18444 8000 8001 4173 5173 "
 # Rewrites the variable $1 (reported as $2) to the port in decimal ("08920" is 8920, which docker would publish).
 check_port() {
@@ -42,6 +43,9 @@ check_port() {
         echo "$name=$value: must be a number between 1024 and 65535" >&2; exit 1
     fi
     value=$((10#$value))
+    if [ "$value" -ge 19000 ] && [ "$value" -le 19999 ]; then
+        echo "$name=$value: refused, 19000 to 19999 belong to the per-branch e2e stacks" >&2; exit 1
+    fi
     case "$FORBIDDEN_PORTS" in
         *" $value "*) echo "$name=$value: refused, that port belongs to another instance or the dev servers" >&2; exit 1 ;;
     esac

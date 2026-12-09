@@ -4,17 +4,18 @@
  * `canCreateViewer`, by `e2e/auth.setup.ts` and `e2e/viewer-access.spec.ts`.
  */
 
-const DEFAULT_E2E_PORT = 18930;
-
 /** Mirrors FORBIDDEN_PORTS in scripts/e2e/docker-e2e.sh: other instances and the dev servers. */
 const RESERVED_PORTS = new Set([8920, 8930, 5433, 9443, 9444, 18920, 18443, 8000, 8001, 4173, 5173]);
 
 /** The stack is reached as localhost from the host and as host.docker.internal from the Playwright container. */
 const LOOPBACK_HOSTS = new Set(["localhost", "127.0.0.1", "host.docker.internal"]);
 
-/** The one port the e2e stack may listen on, or null when E2E_HOST_PORT is not a usable one. */
+/**
+ * The one port the e2e stack may listen on, or null when E2E_HOST_PORT is unset or not a usable one.
+ * The stack's port follows the branch name (scripts/e2e/docker-e2e.sh), so there is no default.
+ */
 function stackPort(raw: string | undefined): number | null {
-  if (raw === undefined) return DEFAULT_E2E_PORT;
+  if (raw === undefined) return null;
   const port = /^\d{1,5}$/.test(raw) ? Number(raw) : Number.NaN;
   return port >= 1024 && port <= 65535 && !RESERVED_PORTS.has(port) ? port : null;
 }

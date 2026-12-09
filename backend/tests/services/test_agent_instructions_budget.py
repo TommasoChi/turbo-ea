@@ -212,6 +212,8 @@ def test_docs_capture_refuses_base_url(tmp_path: Path):
         ("DOCS_HOST_PORT", "8920"),
         ("DOCS_HOST_PORT", "08920"),
         ("DOCS_HOST_PORT", "18930"),
+        ("DOCS_HOST_PORT", "19000"),
+        ("DOCS_TLS_PORT", "19999"),
         ("DOCS_HOST_PORT", "abc"),
         ("DOCS_HOST_PORT", "80"),
         ("DOCS_TLS_PORT", "8930"),
