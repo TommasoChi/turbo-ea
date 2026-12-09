@@ -1,0 +1,126 @@
+# ArchiMate notation in the dependency view and native diagram creation
+
+**Status:** Design for approval. The mapping priority and administrator-owned default are agreed.
+**Baseline:** Turbo EA fork main, `bf3488028`. Intended readers are report users, architects and metamodel administrators.
+
+## User outcome
+
+An architect filters the Dependencies report to an application and its dependencies, moves two cards apart and switches **View options → Notation → ArchiMate**. The cards stay where they were. A hardware IT Component uses the Device shape its subtype maps to; a software IT Component can use SystemSoftware. The architect chooses **Create native ArchiMate diagram**, reviews the viewpoint and any exceptions, and opens an editable diagram with those cards and relationships in the same relative positions.
+
+Deliver in two usable increments: (1) mapping defaults and read-only visualization; (2) creation from that view. Both use the fork's ArchiMate 3 vocabulary and native Open Group Exchange XML 3.1 editor. DrawIO remains available through its existing command. Native creation has no DrawIO stage, stencil dependency or conversion step.
+
+## Approaches
+
+The chosen approach resolves a card through its exact subtype, then its type, with an explicit administrator default to break ties. This gives readers a consistent view across reports. Asking the author to choose every ambiguous shape on every export still leaves ambiguity when simply viewing the report. Choosing by list order would let a rename, translation or reorder change a card's meaning. Neither is used. A choice made while creating one diagram applies only to that diagram.
+
+## Which shape a card gets
+
+Architecture Studio → Card Mapping owns the default. The scope of a default is **(card type, exact subtype)** or **(card type, all subtypes)**. A type-wide default and a Hardware-specific default can coexist. Each points to an existing Enterprise Object mapping in that scope. Only an administrator with `admin.metamodel` can set, replace or clear it. From a mapping row, the administrator can see the other candidates for the same scope and which one is preferred. Changing the default never removes an alternative mapping.
+
+| Condition | Shape in the dependency view |
+|---|---|
+| At least one exact-subtype mapping exists | Consider only the mappings for this subtype. |
+| No exact-subtype mapping, or the card has no subtype | Consider only this card type's all-subtypes mappings. A sibling subtype is never a candidate. |
+| One eligible Enterprise Object at the chosen level | Use its native ArchiMate shape immediately. |
+| Several eligible at that level | Use that level's eligible default. Without one, keep the ordinary card appearance and show **Choose ArchiMate shape** as an accessible status. |
+| No mapping, or none eligible at the chosen level | Keep the ordinary card visible and identify the reason in its accessible details. |
+
+An eligible shape is a visible object that the native Exchange editor can represent as a typed, card-linked element. A custom object that currently round-trips as a plain Note cannot preserve this contract. Hidden or unsupported choices are never silently substituted with a broader mapping. An exact-scope conflict stays a conflict even when the type has a default. Evaluate by stable keys; labels, row order and layer colours have no effect.
+
+Persist the preference as metamodel data. Enforce at most one preference per scope in the database, including the all-subtypes scope, and change it atomically. Concurrent edits must leave one valid result; on a stale edit show the latest choice before retry. Clearing or deleting the preferred mapping leaves no preference; hiding its object makes it ineligible. Re-evaluate the ordinary zero/one/many rule. Existing installations and legacy imports start with no inferred tie-breaker. Keep the existing mapping catalogue and preserve defaults through a supported workspace round trip with their referenced mappings. A legacy bundle with no preference field must not clear an existing preference on merge. The implementation plan must verify existing bundle support for these entities, dependencies and import order against the workspace-transfer checklist.
+
+## Viewing dependencies
+
+Expose the selector on the full Dependencies report and the card detail's dependency section when the ArchiMate module is enabled. The ordinary notation is the initial value. Remember the choice in existing browser display preferences, scoped to the viewer; old preferences use the ordinary notation. Other hosts of the shared renderer, including TurboLens scenarios, retain their current behavior unless explicitly enabled in future. Display access follows the host's existing permission to read these dependencies. Merely switching notation never creates a diagram.
+
+Use the visible graph already loaded by the host. Include the card subtype and relation data needed for mapping in the existing scoped batch payload where missing. Reuse shared metamodel data, load it in bulk, and recompute locally on notation changes. No per-card requests or full-inventory scan. On a mapping load failure, keep the graph usable in ordinary notation and offer retry. Preserve filters, layout, zoom, selected card, card labels, drag positions and grouping. Use the native element and relationship rendering vocabulary for shapes, markers and direction. Keep the lifecycle indicators and existing labels accessible.
+
+Each real inventory relation resolves independently using its own relation type, including inverse direction and the existing Access/CRUD semantics. Validate the oriented pair against the native relationship matrix. Preserve distinct relationships between the same two cards. Unmapped or disallowed relations stay visible as ordinary labelled lines with a reason; never manufacture an Association. In grouped views the group box, count connector, and hierarchy decoration keep their report meaning. A visual container does not imply Composition.
+
+## Creating the native diagram
+
+1. Offer **Create native ArchiMate diagram** from either supported surface, in either notation, when the module is enabled and the caller can manage a native diagram in at least one available viewpoint domain. Use the existing native permission and viewpoint rules independently of `diagrams.manage`. A reader can inspect the graph without being offered a write they cannot perform.
+2. Snapshot the current visible graph at the time the action opens. Include off-screen cards inside the filtered graph, exclude filtered/collapsed-away content, and preserve the live positions after dragging. Native creation works on individual inventory cards and real relations. If grouping or edge aggregation conceals individual items, explain how to switch to the detailed view before creating. In the detailed view, omit lanes as decorative backgrounds and pure hierarchy connectors as decorations; preserve absolute node coordinates and usable edge bends. Pan/zoom does not alter model coordinates. Preserve separate semantic relations for distinct source records.
+3. Ask for the diagram name and an available viewpoint. Start from the blank native model. Show the resolved shapes and a summary of **included cards, included relations and exceptions** before confirmation. Use exactly the viewer's mapping result for eligible defaults. If a chosen shape falls outside the viewpoint, show that conflict and the allowed alternatives at the same winning mapping level. An author explicitly selects an alternative, changes viewpoint or excludes the card. With an unmapped/unsupported card, offer exclusion or return to mapping configuration if authorized. Never require an administrator to configure a mapping just to open the report.
+4. An ambiguous card lets its author choose a viewpoint-compatible candidate or explicitly exclude it. Changing a shape or viewpoint rechecks every affected relation, direction and Access mode. Where no valid mapped relation exists, show the reason and require acknowledgement of its exclusion. Excluding a card lists and counts its incident relations once. Require at least one includable card and resolution or explicit acknowledgement of every exception. Cancelling leaves the graph and inventory untouched.
+5. On confirmation, create exactly one native diagram with the chosen viewpoint, real element and relationship types, card links as `propid-turboea-cardId`, native view nodes/connections and the reviewed layout. Open it in the existing native editor. Saving/exporting/reopening preserves these links, bounds and relationship types. Subsequent mapping changes affect future previews and creations; an existing diagram keeps its saved semantics. The creation makes no changes to inventory cards or relations.
+
+The backend is authoritative for the write. Reuse the native diagram persistence, validation, card-link synchronization, layer authorization and audit path. For this origin, check the selected viewpoint, mapping choices, source card/relation identities, endpoints and permissions against current server state before committing. Apply `CardReadScope(mode="module")` to every referenced card including references embedded in XML; derive links from the accepted model. A stale, purged or newly inaccessible item invalidates the snapshot with a reload action. Hidden identities, counts and labels must not leak in diagnostics. Store only approved model content, not report-only fields such as financial overlays. Validate and save the diagram, links and audit record together. Disable duplicate submission and make retry after a lost response return the already-created diagram for that submission. An explicitly new creation may produce a second diagram.
+
+## Acceptance checks
+
+- Preview tier selection is identical on the report and card. Cover a subtype overriding a type default, no subtype, a sibling-only mapping, an exact-tier tie, hidden/custom objects, single candidates, and legacy configurations with no default. Reordering candidates does not change results.
+- Two administrators replacing the same preference cannot create two defaults. Test both null and non-null subtype scopes, deletion, a denied update, and old/new workspace imports.
+- Switching notation twice retains the same graph and drag positions. A grouped connector stays a count. Two relation types between the same cards remain distinct; test reversed Serving, CRUD-based Access and an invalid oriented pair.
+- End to end: move a node, create from the filtered graph, choose the viewpoint, resolve an ambiguity, acknowledge an excluded edge, reopen in the native editor and export/reimport the Exchange file. Assert the element types, linked card IDs, endpoints and relative positions. Exercise cancellation, no eligible cards, and a conflicting viewpoint.
+- Test disabled module, read-only viewer, cross-domain management, tampered references, changed visibility between preview and save, and network retry. A failed creation has no partial diagram or audit success. No GET per node; toggling notation on a loaded graph does not repeat the dependency query.
+
+## Scope and design calls for approval
+
+This design covers two LDV surfaces and one native format. General DrawIO conversion, ArchiMate 4, restyling existing diagrams, global palette changes and writing drawn relations back to inventory are separate features. Design calls beyond the agreed mapping priority are the neutral appearance for unresolved shapes, per-diagram exception choices, and requiring detail mode before exporting aggregates. A diagram is an editable snapshot, not a live subscription to a report.
+
+## Feature map coverage
+
+The changed features in the [feature map](../../../.claude/rules/feature-map.md) are Card page (2, dependency section), Metamodel admin (3), ArchiMate (16), Diagrams (18, native creation) and Reports (21). Direction matches the map. The final rows cover platform integration and the new Reports → ArchiMate coupling.
+
+| Feature | Related feature | What changes, or why nothing |
+|---|---|---|
+| Card page | BPM | The dependency section does not edit process flows. |
+| Card page | PPM / Initiatives | Initiative-specific fields stay in their own sections. |
+| Card page | ADR & SoAW | Document links remain in their tab. |
+| Card page | Risk Register | Risk sections are independent of notation. |
+| Card page | TurboLens & Compliance | Report rendering does not alter findings. |
+| Card page | Reports | The embedded and full LDV share resolution and creation behavior. |
+| Card page | Costs | Cost displays and permissions stay local to their sections. |
+| Card page | Licensing | Licence values are outside native diagram content. |
+| Card page | EOL | Preserve lifecycle indicators already visible on nodes. |
+| Card page | Data quality & flags | Existing card health indicators keep their own rules. |
+| Card page | Calculations | Creating a diagram never writes a card field. |
+| Card page | Live updates | Continue using the host's card updates; snapshot starts on opening the dialog. |
+| Card page | Relations, Stakeholders, Tags, Todos, Comments, Resources, History | Existing Resources linkage discovers the saved diagram; the other tabs keep their contracts. |
+| Card page | Extensions | Card slots remain independent of the dependency section. |
+| PPM / Initiatives | Card page | The embedded card detail uses the same component where already exposed. |
+| Metamodel admin | ArchiMate | Manage optional defaults on the existing mapping bridge. |
+| Metamodel admin | Data quality & flags | Default selection does not change field definitions or scores. |
+| Metamodel admin | PPM / Initiatives | PPM field mapping is independent. |
+| Metamodel admin | Costs | Cost field keys and visibility are independent. |
+| Metamodel admin | Catalogues & principles | The mapping editor has no catalogue writes. |
+| Metamodel admin | Stakeholders | Stakeholder role definitions are independent. |
+| Metamodel admin | Org chart & cones | Current read scope is authoritative at create time. |
+| Metamodel admin | Extensions | Extension-contributed subtypes use the same exact-key rule where mapped. |
+| Data quality & flags | Metamodel admin | Existing field weights do not consume Enterprise Object defaults. |
+| PPM / Initiatives | Reports | Reusing the report shell does not change portfolio reports. |
+| BPM | Metamodel admin | BPM relation creation continues to use metamodel keys. |
+| BPM | Reports | Process-map notation stays independent. |
+| Value chain | Reports | Value-chain views keep their existing renderer. |
+| ArchiMate | Diagrams | Create a native row with a viewpoint and Exchange XML. |
+| ArchiMate | Metamodel admin | Resolve eligible mappings and administrator defaults; persist the resulting type. |
+| Data Modeller | ArchiMate | Shared shortcuts and downloads retain their contracts. |
+| Diagrams | ArchiMate | Validate the Exchange model and reopen it in the native editor. |
+| Diagrams | Web portals | Creation opens a private editable diagram; existing publication rules apply separately. |
+| Reports | Licensing | No licensing query or rendering changes. |
+| Reports | EOL | Reuse the host's existing lifecycle data. |
+| Reports | Value chain | Value-chain export is separate from the LDV. |
+| Reports | Dashboards | Saved report/dashboard references continue to open the report. |
+| Reports | Web portals | No change to public filters or portal access. |
+| Reports | ADR & SoAW | Existing report references stay valid. |
+| Reports | Diagrams | Add the native action alongside standard creation. |
+| Reports | Data quality & flags | Notation does not recalculate quality flags. |
+| ADR & SoAW | Diagrams | The new diagram uses the existing artifact identity. |
+| TurboLens & Compliance | Metamodel admin | Compliance settings do not consume these defaults. |
+| TurboLens & Compliance | Reports | Its scenario host does not opt into native creation. |
+| Custom locales | Metamodel admin | Use localized labels and stable keys for mappings. |
+| Extensions | Diagrams | Existing diagram gateway continues to serve its documented kinds and permissions. |
+| Reports | ArchiMate (new) | Render scoped inventory as native symbols and create an editable snapshot. |
+| Settings / module flags | ArchiMate, Reports | Honor the ArchiMate module switch and independent native create permissions. |
+| Workspace transfer | Metamodel admin, ArchiMate, Diagrams | Carry defaults with their mappings; test empty destinations and legacy merge. Native diagrams follow the existing workspace policy for their kind. |
+| MCP server | ArchiMate, Diagrams | Existing native tools keep working; diagram-local choices live in Exchange XML. |
+| Excel import/export | Reports, Metamodel admin | A report worksheet does not serialize a native diagram or set mapping defaults. |
+| REST / OpenAPI / OData | Metamodel admin, Diagrams | Update schemas and regenerate OpenAPI for affected contracts. Existing saved-view OData is independent. |
+| Audit / rollback | Metamodel admin, Diagrams | Record default changes using existing metamodel audit conventions and create the native diagram using the existing creation audit/rollback path. |
+| Live updates | Reports, Diagrams | Use normal query refresh; future inventory edits do not rewrite an existing diagram. |
+| Custom locales & i18n | Reports, ArchiMate, Diagrams | Translate control names, states, errors and accessible descriptions; resolve metamodel labels by key. |
+| Deploy | ArchiMate | New metamodel storage needs an Alembic migration and workspace compatibility checks. Use existing runtime components. |
+| User manual | Reports, Metamodel admin, ArchiMate | Document the two actions, fallback, exception choices and required permissions. |
+| Demo data | Cards, ArchiMate | Exercise mappings with fixtures; existing installs gain no arbitrary default. |
+| Platform migration | Cards, Diagrams | Third-party inventory import keeps its existing scope. |
