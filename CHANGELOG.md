@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - The Dependencies report and each card's Dependencies section offer ArchiMate notation when Architecture Studio is enabled. Administrators can choose a default shape for a card type or subtype in Card Mapping.
 
+## [2.238.4] - 2026-12-09
+
+### Security
+
+- Bulk edit no longer touches or names a card the person cannot see: a hidden card in the selection is skipped like one that does not exist, and a hidden card cannot be chosen as the new parent. The AI assistant's bulk update now reports the number of cards actually updated.
+
 ## [2.238.3] - 2026-12-09
 
 ### Security
