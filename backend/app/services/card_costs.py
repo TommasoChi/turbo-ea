@@ -406,8 +406,11 @@ async def apply_write(
     op: Callable[[], Awaitable[object]],
     *,
     deferred_messages: list[dict] | None = None,
+    event_extra: dict | None = None,
 ) -> YearCosts:
     """Run ``op``, refresh the derived total and publish the cost event. Flush only.
+
+    ``event_extra`` (a survey's provenance) is merged under the event's own keys.
 
     The event carries item keys, never amounts or dates: it is readable without costs.view.
     """
@@ -431,6 +434,7 @@ async def apply_write(
     await event_bus.publish(
         COST_EVENT,
         {
+            **(event_extra or {}),
             "id": str(card.id),
             "source": "card_costs",
             "changes": {

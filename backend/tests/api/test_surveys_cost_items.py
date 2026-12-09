@@ -5,6 +5,7 @@ from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.card_cost import CardCost
+from app.models.card_type import CardType
 from app.models.event import Event
 from app.models.role import Role
 from app.models.stakeholder import Stakeholder
@@ -181,6 +182,20 @@ async def test_view_lost_before_submit_discards(client, db, env):
     assert (await stored(db, survey)).responses[KEY]["new_value"] is None
 
 
+async def test_submit_on_a_card_that_became_hidden_discards_the_ops(client, db, env):
+    survey = await make_survey(db, env, COST_FIELD)
+    await db.execute(
+        update(CardType)
+        .where(CardType.key == "Application")
+        .values(role_permissions={"viewer": {"inventory.view": False}})
+    )
+    await db.flush()
+    PermissionService.invalidate_type_permission_cache()
+    r = await submit(client, env, survey, KEY, proposal([op()]))
+    assert r.status_code == 200, r.text
+    assert (await stored(db, survey)).responses[KEY]["new_value"] is None
+
+
 async def test_responses_list_withholds_from_manager_without_view(client, db, env):
     survey = await make_survey(db, env, COST_FIELD)
     await submit(client, env, survey, KEY, proposal([op()]))
@@ -303,6 +318,19 @@ async def test_apply_writes_the_proposal(client, db, env):
     await db.refresh(env["card"])
     assert KEY not in (env["card"].attributes or {})
     assert (await stored(db, survey)).applied is True
+
+
+async def test_apply_stamps_the_survey_provenance_on_the_cost_event(client, db, env):
+    survey = await make_survey(db, env, COST_FIELD)
+    await submit(client, env, survey, KEY, proposal([op(amount=250)]))
+    resp = await stored(db, survey)
+    await apply(client, env["applier"], survey, [resp.id])
+    (event,) = await _cost_events(db, env["card"])
+    assert event.data["survey_id"] == str(survey.id)
+    assert event.data["respondent_id"] == str(env["viewer"].id)
+    assert event.data["response_id"] == str(resp.id)
+    assert event.data["source"] == "card_costs"
+    assert event.user_id == env["applier"].id
 
 
 async def test_apply_without_edit_right_skips_and_applies_the_rest(client, db, env):

@@ -819,6 +819,7 @@ async def apply_response(
             allowed=can_edit_costs if key == COST_ITEMS_KEY else can_edit_licenses,
             messages=deferred_messages,
             skipped_fields=skipped_fields,
+            event_extra=extra,
         )
     return changed
 
@@ -833,6 +834,7 @@ async def _apply_proposal(
     allowed: bool,
     messages: list[dict] | None,
     skipped_fields: list[str] | None,
+    event_extra: dict,
 ) -> bool:
     """Replay one stored proposal; refuse the response when a service refuses an operation."""
     costs = key == COST_ITEMS_KEY
@@ -850,6 +852,13 @@ async def _apply_proposal(
         raise ValueError("deferred_messages is required to write a cost or license proposal")
     apply = survey_yearly_items.apply_costs if costs else survey_yearly_items.apply_licenses
     try:
-        return await apply(db, card, actor_id, body.ops, deferred_messages=messages)  # type: ignore[arg-type]
+        return await apply(
+            db,
+            card,
+            actor_id,
+            body.ops,  # type: ignore[arg-type]
+            deferred_messages=messages,
+            event_extra=event_extra,
+        )
     except (CostError, LicenseError) as e:
         raise SurveyFieldError(str(e)) from e

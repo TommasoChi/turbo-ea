@@ -220,6 +220,7 @@ async def apply_costs(
     ops: list[CostOp],
     *,
     deferred_messages: list[dict],
+    event_extra: dict | None = None,
 ) -> bool:
     """Write ``ops`` for real; ``True`` if anything was written. Flushes, never commits."""
     sm = await get_fiscal_year_start(db)
@@ -232,7 +233,13 @@ async def apply_costs(
             return written
 
         await card_costs.apply_write(
-            db, card, user_id, year, op, deferred_messages=deferred_messages
+            db,
+            card,
+            user_id,
+            year,
+            op,
+            deferred_messages=deferred_messages,
+            event_extra=event_extra,
         )
     return any(wrote)
 
@@ -244,6 +251,7 @@ async def apply_licenses(
     ops: list[LicenseOp],
     *,
     deferred_messages: list[dict],
+    event_extra: dict | None = None,
 ) -> bool:
     """Write ``ops`` for real; ``True`` if anything was written. Flushes, never commits."""
     await _lock_card(db, card.id)  # card_costs.apply_write locks the card; licenses do not
@@ -257,6 +265,12 @@ async def apply_licenses(
             return written
 
         await card_licenses.apply_write(
-            db, card, user_id, year, op, deferred_messages=deferred_messages
+            db,
+            card,
+            user_id,
+            year,
+            op,
+            deferred_messages=deferred_messages,
+            event_extra=event_extra,
         )
     return any(wrote)

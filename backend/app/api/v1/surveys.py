@@ -1067,7 +1067,9 @@ async def _proposal_to_store(
 
 
 @router.post("/{survey_id}/respond/{card_id}")
+@limiter.limit("120/minute")
 async def submit_response(
+    request: Request,
     survey_id: str,
     card_id: str,
     body: SubmitResponse,

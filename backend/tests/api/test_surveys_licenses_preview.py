@@ -6,7 +6,7 @@ from app.services import license_types
 from app.services.fiscal_year import current_fiscal_year
 from app.services.permission_service import PermissionService
 from tests.api.survey_yearly_support import LICENSE_FIELD, create_survey_env, make_survey, preview
-from tests.conftest import auth_headers, create_card, create_license_type
+from tests.conftest import auth_headers, create_card, create_license_type, create_role, create_user
 
 CUR = current_fiscal_year(1)
 FORECAST = CUR + 1
@@ -122,3 +122,10 @@ async def test_forecast_actual_is_422_with_code(client, db, env):
     r = await draft(client, db, env, [set_op(year=FORECAST, actual=3)])
     assert r.status_code == 422
     assert r.json()["detail"] == "forecast_actual"
+
+
+async def test_without_respond_permission_is_403(client, db, env):
+    await create_role(db, key="blind", permissions={"inventory.view": True, "licenses.view": True})
+    env["blind"] = await create_user(db, email="b@sv-lic.com", role="blind")
+    r = await draft(client, db, env, [], who="blind", responders=("viewer", "blind"))
+    assert r.status_code == 403
