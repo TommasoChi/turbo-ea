@@ -333,11 +333,21 @@ Les liens sont créés et supprimés uniquement dans la colonne `rel:` de la feu
 
 ### Cellules de parties prenantes
 
-Sur chaque feuille de fiches, les colonnes `stakeholder:<clé_de_rôle>` portent les utilisateurs assignés à chaque rôle de partie prenante, sous forme d'**adresses email séparées par des points-virgules** (la même convention que les colonnes `subscriptions:<RoleType>` de LeanIX), par ex. `ada@corp.com; bob@corp.com`. L'**adresse email est la seule référence utilisateur acceptée** — les noms affichés peuvent entrer en collision et ne servent jamais à la résolution ; une entrée `Nom <email>` est tolérée (l'email entre chevrons est utilisé), un nom seul produit un avertissement et est ignoré. Comme les cellules de relations, les cellules de parties prenantes sont **déclaratives par rôle** : les utilisateurs listés deviennent l'ensemble complet des assignations de ce rôle après l'import. Retirer un utilisateur le désassigne ; vider la cellule vide le rôle ; omettre la colonne laisse les assignations intactes. Les entrées sans utilisateur correspondant produisent un avertissement et sont ignorées — elles ne bloquent jamais l'import.
+Sur chaque feuille de fiches, les colonnes `stakeholder:<clé_de_rôle>` portent les utilisateurs assignés à chaque rôle de partie prenante, sous forme d'**adresses email séparées par des points-virgules** (la même convention que les colonnes `subscriptions:<RoleType>` de LeanIX) :
+
+```text
+stakeholder:responsible  →  ada@corp.com; bob@corp.com
+stakeholder:observer     →  carol@corp.com
+```
 
 !!! note "Feuilles exportées avant le passage des clés en camelCase"
     Les clés des rôles de parties prenantes suivent la même convention camelCase que toute autre clé du métamodèle. Une feuille exportée avant ce changement contient des en-têtes comme `stakeholder:technical_application_owner` ; ils s'importent toujours — l'en-tête est associé à son rôle camelCase lorsqu'aucun rôle ne correspond littéralement. Les feuilles nouvellement exportées utilisent la forme camelCase.
 
+L'**adresse email est la seule référence utilisateur acceptée** — les noms affichés peuvent entrer en collision et ne servent jamais à la résolution. Une entrée `Nom <email>` est tolérée dans les fichiers rédigés à la main (l'email entre chevrons est utilisé) ; un nom seul produit un avertissement.
+
+Les adresses email des autres utilisateurs ne sont affichées qu'aux personnes qui détiennent la permission **Voir qui est assigné à une fiche**. Sans elle, l'export omet les colonnes `stakeholder:<clé_de_rôle>`, et les sélecteurs de personnes n'affichent que les noms.
+
+Comme les cellules de relations, les cellules de parties prenantes sont **déclaratives par rôle** : les utilisateurs listés deviennent l'ensemble complet des assignations de ce rôle après l'import. Retirer un utilisateur le désassigne ; vider la cellule vide le rôle ; omettre la colonne laisse les assignations intactes. Une cellule contenant une entrée qui ne correspond à aucun utilisateur laisse ce rôle tel qu'il est sur la fiche et produit un avertissement : aucune des entrées de la cellule n'est appliquée, et l'import n'est jamais bloqué.
 
 **Cellules de date de cycle de vie** — les colonnes `lifecycle_<phase>` (`lifecycle_plan`, `lifecycle_phaseIn`, `lifecycle_active`, `lifecycle_phaseOut`, `lifecycle_endOfLife`) suivent la même règle, une date par colonne : **vider une cellule supprime cette date** de la fiche, et omettre complètement la colonne laisse cette date inchangée. Les cellules de valeur simple fonctionnent à l'inverse : une cellule vide de description, de sous-type, d'alias, d'ID externe, de libellé parent ou d'attribut (`attr_<field>`) laisse la valeur enregistrée inchangée ; effacez-les plutôt sur la fiche ou dans la grille de l'inventaire.
 

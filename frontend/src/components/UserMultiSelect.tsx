@@ -21,7 +21,7 @@ import { api } from "@/api/client";
 export interface UserOption {
   id: string;
   display_name: string;
-  email: string;
+  email: string | null;
 }
 
 let _cache: UserOption[] | null = null;
@@ -34,16 +34,19 @@ let _inflight: Promise<UserOption[]> | null = null;
 export function fetchUserOptions(): Promise<UserOption[]> {
   if (_cache) return Promise.resolve(_cache);
   if (_inflight) return _inflight;
-  _inflight = api
+  const request: Promise<UserOption[]> = api
     .get<UserOption[]>("/users")
     .then((users) => {
-      _cache = users;
+      // A request dropped by `invalidateUserOptions` (another user signed in)
+      // does not refill the cache with the previous caller's view.
+      if (_inflight === request) _cache = users;
       return users;
     })
     .finally(() => {
-      _inflight = null;
+      if (_inflight === request) _inflight = null;
     });
-  return _inflight;
+  _inflight = request;
+  return request;
 }
 
 /** The cached user list, or null before the first fetch settles. */
@@ -51,9 +54,10 @@ export function cachedUserOptions(): UserOption[] | null {
   return _cache;
 }
 
-/** Test helper / cache bust after user admin changes. */
+/** Cache bust after user admin changes, and whenever the caller changes (e-mails depend on who asks). */
 export function invalidateUserOptions(): void {
   _cache = null;
+  _inflight = null;
 }
 
 interface Props {
@@ -122,14 +126,14 @@ export default function UserMultiSelect({
       disabled={disabled}
       value={value}
       onChange={(_, next) => onChange(next)}
-      getOptionLabel={(u) => u.display_name || u.email}
+      getOptionLabel={(u) => u.display_name || u.email || ""}
       isOptionEqualToValue={(a, b) => a.id === b.id}
       filterOptions={(opts, state) => {
         const q = state.inputValue.trim().toLowerCase();
         if (!q) return opts;
         return opts.filter(
           (u) =>
-            u.display_name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q),
+            u.display_name.toLowerCase().includes(q) || (u.email ?? "").toLowerCase().includes(q),
         );
       }}
       renderOption={(props, u) => (
@@ -142,7 +146,7 @@ export default function UserMultiSelect({
           <Chip
             {...getTagProps({ index })}
             key={u.id}
-            label={u.display_name || u.email}
+            label={u.display_name || u.email || ""}
             size="small"
           />
         ))

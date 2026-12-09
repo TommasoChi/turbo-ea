@@ -37,6 +37,7 @@ import NotificationPreferencesDialog from "@/components/NotificationPreferencesD
 import SponsorshipDialog from "@/components/SponsorshipDialog";
 import { NAVBAR_DEFAULTS, STATUS_COLORS, brand } from "@/theme";
 import { api, auth, setToken } from "@/api/client";
+import { invalidateUserOptions } from "@/components/UserMultiSelect";
 import { useAuthContext } from "@/hooks/AuthContext";
 import ImpersonateRoleDialog from "@/features/admin/ImpersonateRoleDialog";
 import { useEventStream } from "@/hooks/useEventStream";
@@ -82,7 +83,7 @@ interface PermissionMap {
 
 interface Props {
   children: ReactNode;
-  user: { id: string; display_name: string; email: string; role: string; permissions?: PermissionMap; impersonated_role?: string | null; impersonated_role_label?: string | null };
+  user: { id: string; display_name: string; email: string | null; role: string; permissions?: PermissionMap; impersonated_role?: string | null; impersonated_role_label?: string | null };
   onLogout: () => void;
 }
 
@@ -364,6 +365,7 @@ export default function AppLayout({ children, user, onLogout }: Props) {
     try {
       const { access_token } = await auth.stopImpersonating();
       setToken(access_token);
+      invalidateUserOptions();
       await refreshUser();
     } catch {
       // Best-effort — refreshUser will surface the real state on next poll.

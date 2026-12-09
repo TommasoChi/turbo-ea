@@ -350,11 +350,21 @@ Links oprettes og fjernes kun i kolonnen `rel:` på arket for den korttype, rela
 
 ### Interessent-celler
 
-På hvert kort-ark bærer `stakeholder:<role_key>`-kolonner de brugere, der er tildelt hver interessentrolle, som **semikolon-separerede e-mailadresser** (samme konvention som LeanIX' `subscriptions:<RoleType>`-kolonner), f.eks. `ada@corp.com; bob@corp.com`. **E-mailadressen er den eneste accepterede brugerreference** — visningsnavne kan kollidere og bruges aldrig til opslag; en post på formen `Navn <email>` tolereres (e-mailen i vinkelparenteser bruges), et navn alene giver en advarsel og springes over. Ligesom relations-celler er interessent-celler **deklarative pr. rolle**: De anførte brugere bliver det komplette sæt af tildelinger for rollen efter importen. Fjernes en bruger fra listen, fjernes tildelingen; en tom celle rydder rollen; udelades kolonnen helt, forbliver tildelingerne urørte. Poster uden matchende bruger giver en advarsel og springes over — de blokerer aldrig importen.
+På hvert kort-ark bærer `stakeholder:<role_key>`-kolonner de brugere, der er tildelt hver interessentrolle, som **semikolon-separerede e-mailadresser** (samme konvention som LeanIX' `subscriptions:<RoleType>`-kolonner):
+
+```text
+stakeholder:responsible  →  ada@corp.com; bob@corp.com
+stakeholder:observer     →  carol@corp.com
+```
 
 !!! note "Ark eksporteret før rollenøgler blev camelCase"
     Interessentrollenøgler følger samme camelCase-konvention som alle andre metamodelnøgler. Et ark eksporteret før den ændring har kolonneoverskrifter som `stakeholder:technical_application_owner`; de kan stadig importeres — overskriften matches til sin camelCase-rolle, når ingen rolle matcher bogstaveligt. Nyeksporterede ark bruger camelCase-formen.
 
+**E-mailadressen er den eneste accepterede brugerreference** — visningsnavne kan kollidere og bruges aldrig til opslag. En post på formen `Navn <email>` tolereres i håndskrevne filer (e-mailen i vinkelparenteser bruges); et navn alene giver en advarsel.
+
+Andre brugeres e-mailadresser vises kun for personer, der har tilladelsen **Se, hvem der er tildelt et kort**. Uden den udelader eksporten kolonnerne `stakeholder:<role_key>`, og personvælgerne viser kun navne.
+
+Ligesom relations-celler er interessent-celler **deklarative pr. rolle**: De anførte brugere bliver det komplette sæt af tildelinger for rollen efter importen. Fjernes en bruger fra listen, fjernes tildelingen; en tom celle rydder rollen; udelades kolonnen helt, forbliver tildelingerne urørte. En celle med en post, der ikke matcher en bruger, lader rollen være uændret på kortet og giver en advarsel — ingen af cellens poster anvendes, og importen blokeres aldrig.
 
 **Livscyklus-datoceller** — kolonnerne `lifecycle_<phase>` (`lifecycle_plan`, `lifecycle_phaseIn`, `lifecycle_active`, `lifecycle_phaseOut`, `lifecycle_endOfLife`) følger samme regel, én dato pr. kolonne: **at tømme en celle fjerner datoen** fra kortet, og udelades kolonnen helt, forbliver datoen uændret. Almindelige værdiceller virker omvendt: en tom celle for beskrivelse, undertype, alias, eksternt ID, overordnet label eller attribut (`attr_<field>`) lader den gemte værdi stå uændret; ryd dem i stedet på kortet eller i Inventar-gitteret.
 

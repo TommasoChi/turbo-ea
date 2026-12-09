@@ -508,7 +508,7 @@ export default function UsersAdmin() {
   const openEdit = useCallback((user: User) => {
     setEditingUser(user);
     setEditForm({
-      email: user.email,
+      email: user.email ?? "",
       display_name: user.display_name,
       password: "",
       role: user.role,
@@ -653,7 +653,7 @@ export default function UsersAdmin() {
   }, [invitations]);
 
   const getInvitation = useCallback(
-    (u: User) => invitationByEmail.get(u.email.toLowerCase()),
+    (u: User) => invitationByEmail.get((u.email ?? "").toLowerCase()),
     [invitationByEmail],
   );
 
@@ -671,7 +671,7 @@ export default function UsersAdmin() {
     const q = filters.search.trim().toLowerCase();
     return users.filter((u) => {
       if (q) {
-        const inEmail = u.email.toLowerCase().includes(q);
+        const inEmail = (u.email ?? "").toLowerCase().includes(q);
         const inName = (u.display_name || "").toLowerCase().includes(q);
         if (!inEmail && !inName) return false;
       }

@@ -15,6 +15,7 @@ import MaterialSymbol from "@/components/MaterialSymbol";
 import { brand } from "@/theme/tokens";
 import { api } from "@/api/client";
 import type { SavedReport, User } from "@/types";
+import { userNameWithEmail } from "@/lib/userLabel";
 
 interface Props {
   open: boolean;
@@ -132,7 +133,7 @@ export default function EditReportDialog({ open, report, onClose, onUpdated }: P
           <Autocomplete
             multiple
             options={users.filter((u) => u.is_active)}
-            getOptionLabel={(u) => `${u.display_name} (${u.email})`}
+            getOptionLabel={(u) => userNameWithEmail(u.display_name, u.email)}
             value={sharedWith}
             onChange={(_, v) => setSharedWith(v)}
             isOptionEqualToValue={(o, v) => o.id === v.id}

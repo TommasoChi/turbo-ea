@@ -27,10 +27,11 @@ import TextField from "@mui/material/TextField";
 import type { MitigationTask, RecurrenceUnit } from "@/types";
 import { defaultLeadTimeDays } from "@/lib/recurrence/leadTime";
 import { RECURRENCE_UNIT_OPTIONS } from "@/lib/recurrence/recurrenceLabel";
+import { userNameWithEmail } from "@/lib/userLabel";
 
 interface UserOption {
   id: string;
-  email: string;
+  email: string | null;
   display_name: string;
 }
 
@@ -215,7 +216,7 @@ export default function MitigationTaskDialog({
             <Autocomplete
               size="small"
               options={users}
-              getOptionLabel={(u) => `${u.display_name} (${u.email})`}
+              getOptionLabel={(u) => userNameWithEmail(u.display_name, u.email)}
               isOptionEqualToValue={(a, b) => a.id === b.id}
               value={ownerValue}
               onChange={(_, v) => setOwnerId(v?.id ?? null)}

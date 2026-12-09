@@ -86,7 +86,7 @@ export const EMPTY_RISK_FILTERS: RiskFilters = {
 export interface OwnerOption {
   id: string;
   display_name: string;
-  email: string;
+  email: string | null;
 }
 
 /** A card offered by the Affected cards filter — pre-resolved by the parent
@@ -272,7 +272,7 @@ export default function RiskFilterSidebar({
     return availableOwners.filter(
       (o) =>
         o.display_name.toLowerCase().includes(q)
-        || o.email.toLowerCase().includes(q),
+        || (o.email ?? "").toLowerCase().includes(q),
     );
   }, [availableOwners, ownerSearch]);
 
@@ -533,7 +533,7 @@ export default function RiskFilterSidebar({
                   items={filteredOwners.map((o) => ({
                     key: o.id,
                     label: o.display_name,
-                    secondary: o.email,
+                    secondary: o.email ?? undefined,
                     checked: filters.owners.includes(o.id),
                     onToggle: () => toggleInList("owners", o.id),
                   }))}

@@ -35,6 +35,7 @@ import type {
   RiskProbability,
 } from "@/types";
 import { RiskDialogSeed } from "./riskDefaults";
+import { userNameWithEmail } from "@/lib/userLabel";
 
 const CATEGORIES: RiskCategory[] = [
   "security",
@@ -51,7 +52,7 @@ const IMPACTS: RiskImpact[] = ["critical", "high", "medium", "low"];
 interface UserOption {
   id: string;
   display_name: string;
-  email: string;
+  email: string | null;
 }
 
 interface Props {
@@ -235,7 +236,7 @@ export default function CreateRiskDialog({ open, seed, onClose, onCreated }: Pro
           <Autocomplete
             size="small"
             options={users}
-            getOptionLabel={(u) => `${u.display_name} (${u.email})`}
+            getOptionLabel={(u) => userNameWithEmail(u.display_name, u.email)}
             isOptionEqualToValue={(a, b) => a.id === b.id}
             value={users.find((u) => u.id === ownerId) ?? null}
             onChange={(_, value) => setOwnerId(value?.id ?? null)}

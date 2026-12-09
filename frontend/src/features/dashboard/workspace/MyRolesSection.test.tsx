@@ -212,3 +212,38 @@ describe("MyRolesSection — role names and descriptions", () => {
     expect(screen.queryByTestId("help-tip")).not.toBeInTheDocument();
   });
 });
+
+describe("MyRolesSection — picked user label", () => {
+  const PICKABLE = [
+    { id: "u-a", display_name: "Ann", email: null },
+    { id: "u-b", display_name: "", email: "bob@test.com" },
+    { id: "u-c", display_name: "", email: null },
+  ];
+
+  it.each([
+    [0, "Ann"],
+    [1, "bob@test.com"],
+    [2, ""],
+  ])("shows user %i as %j once picked", async (index, expected) => {
+    vi.mocked(useAuthContext).mockReturnValue(adminUser());
+    vi.mocked(api.get).mockImplementation(async (url: string) => {
+      if (url === "/users") return PICKABLE;
+      return ALICE_RESPONSE;
+    });
+
+    renderSection();
+    await userEvent.click(await screen.findByLabelText("View another user's roles"));
+    const input = await screen.findByPlaceholderText("View another user's roles");
+    await userEvent.click(input);
+    await waitFor(() => expect(screen.getAllByRole("option")).toHaveLength(3));
+    for (let i = 0; i <= index; i++) await userEvent.keyboard("{ArrowDown}");
+    await userEvent.keyboard("{Enter}");
+
+    await waitFor(() =>
+      expect(api.get).toHaveBeenCalledWith(`/cards/my-stakeholder?user_id=${PICKABLE[index].id}`),
+    );
+    await waitFor(() =>
+      expect(screen.getByPlaceholderText("View another user's roles")).toHaveValue(expected),
+    );
+  });
+});

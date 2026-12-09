@@ -5,6 +5,16 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.238.2] - 2026-12-09
+
+### Security
+
+- Another user's email address is now shown only to people who hold the "View who is assigned to a card" permission: in the people pickers, on a card's stakeholders and in the inventory exports. Names and roles stay visible, and everyone still sees their own address.
+
+### Changed
+
+- Excel import: a stakeholder cell with an entry that does not match a user now leaves that role unchanged instead of removing the people it could not read. An empty cell still clears the role.
+
 ## [2.238.1] - 2026-12-09
 
 ### Security

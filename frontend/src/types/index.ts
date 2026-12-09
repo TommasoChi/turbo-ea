@@ -8,7 +8,7 @@ export interface UiPreferences {
 
 export interface User {
   id: string;
-  email: string;
+  email: string | null;
   display_name: string;
   role: string;
   role_label?: string;
@@ -562,7 +562,7 @@ export interface StakeholderRef {
   id: string;
   user_id: string;
   user_display_name?: string;
-  user_email?: string;
+  user_email?: string | null;
   role: string;
   role_label?: string;
 }
@@ -1141,7 +1141,7 @@ export interface SavedReport {
   thumbnail?: string;
   visibility: "private" | "public" | "shared";
   shared_with: string[];
-  shared_with_users?: { id: string; display_name: string; email: string }[];
+  shared_with_users?: { id: string; display_name: string; email: string | null }[];
   is_owner: boolean;
   created_at?: string;
   updated_at?: string;
@@ -2092,7 +2092,7 @@ export interface SurveyResponseDetail {
   card_type?: string;
   user_id: string;
   user_display_name?: string;
-  user_email?: string;
+  user_email?: string | null;
   status: "pending" | "completed";
   responses: Record<string, { current_value: unknown; new_value: unknown; confirmed: boolean }>;
   applied: boolean;
@@ -2107,7 +2107,7 @@ export interface SurveyPreviewTarget {
   card_type: string;
   /** One entry per user, carrying every targeted role they hold on this card
    *  (sorted server-side). Role **keys** — resolve them for display. */
-  users: { user_id: string; display_name: string; email: string; roles: string[] }[];
+  users: { user_id: string; display_name: string; email: string | null; roles: string[] }[];
 }
 
 export interface SurveyPreviewResult {
