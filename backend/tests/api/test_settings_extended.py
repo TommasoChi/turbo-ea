@@ -72,46 +72,13 @@ class TestLogoEndpoints:
         resp = await client.get("/api/v1/settings/logo")
         assert resp.status_code == 200
 
-    async def test_upload_logo_bad_mime_rejected(self, client, db, ext_settings_env):
-        """Uploading a non-image file is rejected."""
-        admin = ext_settings_env["admin"]
-        resp = await client.post(
-            "/api/v1/settings/logo",
-            files={"file": ("logo.txt", io.BytesIO(b"not an image"), "text/plain")},
-            headers=auth_headers(admin),
-        )
-        assert resp.status_code == 400
-        assert "Unsupported" in resp.json()["detail"]
-
-    async def test_upload_logo_too_large_rejected(self, client, db, ext_settings_env):
-        """Logo over 2MB is rejected."""
-        admin = ext_settings_env["admin"]
-        big_data = b"\x00" * (2 * 1024 * 1024 + 1)
-        resp = await client.post(
-            "/api/v1/settings/logo",
-            files={"file": ("huge.png", io.BytesIO(big_data), "image/png")},
-            headers=auth_headers(admin),
-        )
-        assert resp.status_code == 400
-        assert "MB" in resp.json()["detail"]
-
-    async def test_member_cannot_upload_logo(self, client, db, ext_settings_env):
-        """Member role lacks admin.settings permission."""
-        member = ext_settings_env["member"]
-        resp = await client.post(
-            "/api/v1/settings/logo",
-            files={"file": ("logo.png", io.BytesIO(b"fake"), "image/png")},
-            headers=auth_headers(member),
-        )
-        assert resp.status_code == 403
-
     async def test_delete_logo(self, client, db, ext_settings_env):
         """Admin can reset logo to default."""
         admin = ext_settings_env["admin"]
         # Upload first
         await client.post(
             "/api/v1/settings/logo",
-            files={"file": ("logo.png", io.BytesIO(b"\x89PNG"), "image/png")},
+            files={"file": ("logo.png", io.BytesIO(b"\x89PNG\r\n\x1a\n"), "image/png")},
             headers=auth_headers(admin),
         )
         # Delete
@@ -141,7 +108,7 @@ class TestLogoEndpoints:
         admin = ext_settings_env["admin"]
         await client.post(
             "/api/v1/settings/logo",
-            files={"file": ("logo.png", io.BytesIO(b"\x89PNG"), "image/png")},
+            files={"file": ("logo.png", io.BytesIO(b"\x89PNG\r\n\x1a\n"), "image/png")},
             headers=auth_headers(admin),
         )
         resp = await client.get(
@@ -178,7 +145,7 @@ class TestFaviconEndpoints:
         admin = ext_settings_env["admin"]
         resp = await client.post(
             "/api/v1/settings/favicon",
-            files={"file": ("icon.png", io.BytesIO(b"\x89PNG"), "image/png")},
+            files={"file": ("icon.png", io.BytesIO(b"\x89PNG\r\n\x1a\n"), "image/png")},
             headers=auth_headers(admin),
         )
         assert resp.status_code == 200
@@ -199,7 +166,7 @@ class TestFaviconEndpoints:
         admin = ext_settings_env["admin"]
         await client.post(
             "/api/v1/settings/favicon",
-            files={"file": ("icon.png", io.BytesIO(b"\x89PNG"), "image/png")},
+            files={"file": ("icon.png", io.BytesIO(b"\x89PNG\r\n\x1a\n"), "image/png")},
             headers=auth_headers(admin),
         )
         resp = await client.delete(
@@ -225,6 +192,137 @@ class TestFaviconEndpoints:
             headers=auth_headers(member),
         )
         assert resp.status_code == 403
+
+
+# -------------------------------------------------------------------
+# Branding images: the bytes decide the type, not the client
+# -------------------------------------------------------------------
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 16
+JPEG = b"\xff\xd8\xff\xe0" + b"\x00" * 16
+GIF = b"GIF89a" + b"\x00" * 16
+WEBP = b"RIFF\x00\x00\x00\x00WEBP" + b"\x00" * 16
+HTML = b"<html><script>alert(1)</script></html>"
+
+BRANDING = [
+    pytest.param("logo", "has_custom_logo", id="logo"),
+    pytest.param("favicon", "has_custom_favicon", id="favicon"),
+]
+
+
+async def _upload(client, admin, kind, data, declared="image/png"):
+    return await client.post(
+        f"/api/v1/settings/{kind}",
+        files={"file": (f"{kind}.png", io.BytesIO(data), declared)},
+        headers=auth_headers(admin),
+    )
+
+
+@pytest.mark.parametrize(("kind", "flag"), BRANDING)
+class TestBrandingImageBytes:
+    async def test_non_image_declared_png_is_rejected_and_not_stored(
+        self, client, db, ext_settings_env, kind, flag
+    ):
+        admin = ext_settings_env["admin"]
+        resp = await _upload(client, admin, kind, HTML)
+        assert resp.status_code == 400
+        assert "Unsupported" in resp.json()["detail"]
+        got = await client.get(f"/api/v1/settings/{kind}", follow_redirects=False)
+        assert got.status_code == 302
+        info = await client.get(f"/api/v1/settings/{kind}/info", headers=auth_headers(admin))
+        assert info.json()[flag] is False
+
+    @pytest.mark.parametrize("declared", ["text/plain", "image/gif", "image/svg+xml", ""])
+    async def test_real_png_is_served_as_png_whatever_was_declared(
+        self, client, db, ext_settings_env, kind, flag, declared
+    ):
+        admin = ext_settings_env["admin"]
+        resp = await _upload(client, admin, kind, PNG, declared)
+        assert resp.status_code == 200
+        got = await client.get(f"/api/v1/settings/{kind}")
+        assert got.status_code == 200
+        assert got.headers["content-type"] == "image/png"
+        assert got.content == PNG
+        info = await client.get(f"/api/v1/settings/{kind}/info", headers=auth_headers(admin))
+        assert info.json()["mime_type"] == "image/png"
+
+    @pytest.mark.parametrize(
+        ("data", "mime"),
+        [
+            pytest.param(JPEG, "image/jpeg", id="jpeg"),
+            pytest.param(GIF, "image/gif", id="gif"),
+            pytest.param(WEBP, "image/webp", id="webp"),
+        ],
+    )
+    async def test_other_raster_formats_are_sniffed(
+        self, client, db, ext_settings_env, kind, flag, data, mime
+    ):
+        admin = ext_settings_env["admin"]
+        resp = await _upload(client, admin, kind, data, "application/octet-stream")
+        assert resp.status_code == 200
+        got = await client.get(f"/api/v1/settings/{kind}")
+        assert got.headers["content-type"] == mime
+
+    async def test_served_image_forbids_content_sniffing(
+        self, client, db, ext_settings_env, kind, flag
+    ):
+        await _upload(client, ext_settings_env["admin"], kind, PNG)
+        got = await client.get(f"/api/v1/settings/{kind}")
+        assert got.headers["x-content-type-options"] == "nosniff"
+
+    async def test_oversize_is_rejected_after_a_bounded_read(
+        self, client, db, ext_settings_env, monkeypatch, kind, flag
+    ):
+        from starlette.datastructures import UploadFile
+
+        from app.api.v1.settings import MAX_LOGO_SIZE
+
+        sizes: list[int] = []
+        real_read = UploadFile.read
+
+        async def spy(self, size=-1):
+            sizes.append(size)
+            return await real_read(self, size)
+
+        monkeypatch.setattr(UploadFile, "read", spy)
+        big = PNG + b"\x00" * MAX_LOGO_SIZE
+        resp = await _upload(client, ext_settings_env["admin"], kind, big)
+        assert resp.status_code == 400
+        assert "2 MB" in resp.json()["detail"]
+        assert sizes
+        assert all(0 < s <= MAX_LOGO_SIZE + 1 for s in sizes)
+
+    async def test_file_of_exactly_the_cap_is_accepted(
+        self, client, db, ext_settings_env, kind, flag
+    ):
+        from app.api.v1.settings import MAX_LOGO_SIZE
+
+        exact = PNG + b"\x00" * (MAX_LOGO_SIZE - len(PNG))
+        resp = await _upload(client, ext_settings_env["admin"], kind, exact)
+        assert resp.status_code == 200
+
+    async def test_empty_file_is_rejected(self, client, db, ext_settings_env, kind, flag):
+        resp = await _upload(client, ext_settings_env["admin"], kind, b"")
+        assert resp.status_code == 400
+
+    async def test_member_cannot_upload(self, client, db, ext_settings_env, kind, flag):
+        resp = await _upload(client, ext_settings_env["member"], kind, PNG)
+        assert resp.status_code == 403
+
+    async def test_row_stored_with_a_foreign_type_falls_back_to_default(
+        self, client, db, ext_settings_env, kind, flag
+    ):
+        from sqlalchemy import update
+
+        from app.models.app_settings import AppSettings
+
+        await _upload(client, ext_settings_env["admin"], kind, PNG)
+        await db.execute(
+            update(AppSettings).values({f"custom_{kind}_mime": "text/html"}),
+        )
+        await db.flush()
+        got = await client.get(f"/api/v1/settings/{kind}", follow_redirects=False)
+        assert got.status_code == 302
 
 
 # -------------------------------------------------------------------

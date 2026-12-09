@@ -45,6 +45,11 @@ from app.services import (
 )
 from app.services.ai_service import DEFAULT_AZURE_API_VERSION
 from app.services.app_identity import DEFAULT_APP_TITLE
+from app.services.attachment_validation import (
+    RASTER_IMAGE_MIME_TYPES,
+    SNIFF_BYTES,
+    sniff_raster_image,
+)
 from app.services.bedrock import is_valid_region
 from app.services.derived_writes import derived_maintenance
 from app.services.email_backends.base import (
@@ -60,8 +65,19 @@ from app.services.permission_service import PermissionService
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
-ALLOWED_LOGO_MIMES = {"image/png", "image/jpeg", "image/webp", "image/gif"}
 MAX_LOGO_SIZE = 2 * 1024 * 1024  # 2 MB
+_IMAGE_HEADERS = {"Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff"}
+
+
+async def _read_branding_image(file: UploadFile, label: str) -> tuple[bytes, str]:
+    """The bytes of an uploaded logo or favicon and the type they prove they are."""
+    data = await file.read(MAX_LOGO_SIZE + 1)  # one byte past the cap proves it was exceeded
+    if len(data) > MAX_LOGO_SIZE:
+        raise HTTPException(400, f"{label} must be under {MAX_LOGO_SIZE // (1024 * 1024)} MB.")
+    mime = sniff_raster_image(data[:SNIFF_BYTES])
+    if mime is None:
+        raise HTTPException(400, "Unsupported file type. Allowed: PNG, JPEG, WebP, GIF.")
+    return data, mime
 
 
 @router.get("/organization-visibility-cones", response_model=OrganizationConeReviewResponse)
@@ -1801,11 +1817,11 @@ async def get_logo(db: AsyncSession = Depends(get_db)):
         )
     ).one_or_none()
 
-    if row and row.custom_logo:
+    if row and row.custom_logo and row.custom_logo_mime in RASTER_IMAGE_MIME_TYPES:
         return Response(
             content=row.custom_logo,
-            media_type=row.custom_logo_mime or "image/png",
-            headers={"Cache-Control": "public, max-age=300"},
+            media_type=row.custom_logo_mime,
+            headers=_IMAGE_HEADERS,
         )
 
     # No custom logo — redirect to the static default in frontend/public/.
@@ -1833,11 +1849,11 @@ async def get_favicon(db: AsyncSession = Depends(get_db)):
         )
     ).one_or_none()
 
-    if row and row.custom_favicon:
+    if row and row.custom_favicon and row.custom_favicon_mime in RASTER_IMAGE_MIME_TYPES:
         return Response(
             content=row.custom_favicon,
-            media_type=row.custom_favicon_mime or "image/png",
-            headers={"Cache-Control": "public, max-age=300"},
+            media_type=row.custom_favicon_mime,
+            headers=_IMAGE_HEADERS,
         )
 
     # No custom favicon — redirect to the static default in frontend/public/.
@@ -1883,24 +1899,13 @@ async def upload_logo(
     """Admin endpoint — upload a custom logo."""
     await PermissionService.require_permission(db, user, "admin.settings")
 
-    content_type = file.content_type or ""
-    if content_type not in ALLOWED_LOGO_MIMES:
-        raise HTTPException(
-            400,
-            f"Unsupported file type: {content_type}. Allowed: PNG, JPEG, WebP, GIF.",
-        )
-
-    data = await file.read()
-    if len(data) > MAX_LOGO_SIZE:
-        raise HTTPException(400, f"Logo must be under {MAX_LOGO_SIZE // (1024 * 1024)} MB.")
+    data, mime = await _read_branding_image(file, "Logo")
 
     row = await _get_or_create_row(db)
     had_custom = row.custom_logo_mime is not None
     row.custom_logo = data
-    row.custom_logo_mime = content_type
-    await _audit_image(
-        db, user, "logo", had_custom=had_custom, mime=content_type, size_bytes=len(data)
-    )
+    row.custom_logo_mime = mime
+    await _audit_image(db, user, "logo", had_custom=had_custom, mime=mime, size_bytes=len(data))
     await db.commit()
 
     return {"ok": True}
@@ -1962,24 +1967,13 @@ async def upload_favicon(
     """Admin endpoint — upload a custom favicon."""
     await PermissionService.require_permission(db, user, "admin.settings")
 
-    content_type = file.content_type or ""
-    if content_type not in ALLOWED_LOGO_MIMES:
-        raise HTTPException(
-            400,
-            f"Unsupported file type: {content_type}. Allowed: PNG, JPEG, WebP, GIF.",
-        )
-
-    data = await file.read()
-    if len(data) > MAX_LOGO_SIZE:
-        raise HTTPException(400, f"Favicon must be under {MAX_LOGO_SIZE // (1024 * 1024)} MB.")
+    data, mime = await _read_branding_image(file, "Favicon")
 
     row = await _get_or_create_row(db)
     had_custom = row.custom_favicon_mime is not None
     row.custom_favicon = data
-    row.custom_favicon_mime = content_type
-    await _audit_image(
-        db, user, "favicon", had_custom=had_custom, mime=content_type, size_bytes=len(data)
-    )
+    row.custom_favicon_mime = mime
+    await _audit_image(db, user, "favicon", had_custom=had_custom, mime=mime, size_bytes=len(data))
     await db.commit()
 
     return {"ok": True}
