@@ -45,18 +45,31 @@ function useYearlyDraft<Op, Data>(
 
   // One counter for loads and writes: an answer lands only if no later request started since.
   const seq = useRef(0);
+  // The list behind the current `data`: a reload for the list already shown asks the server nothing.
+  const loadedFor = useRef<Op[] | null>(null);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const chain = useRef<Promise<unknown>>(Promise.resolve());
 
   useAbortableEffect(
     async ({ isCurrent }) => {
+      const sent = accepted.current;
+      if (sent === loadedFor.current) return;
       const id = ++seq.current;
       try {
-        const res = await api.post<Data>(previewPath, { ops: accepted.current });
+        const res = await api.post<Data>(previewPath, { ops: sent });
         if (!isCurrent() || id !== seq.current) return;
+        loadedFor.current = sent;
         setData(res);
         setError(null);
       } catch (e) {
         if (isAbortError(e) || !isCurrent() || id !== seq.current) return;
+        loadedFor.current = null;
         setError(e);
       }
     },
@@ -78,8 +91,10 @@ function useYearlyDraft<Op, Data>(
     }
     accepted.current = next;
     reported.current = next;
+    if (!mounted.current) return;
     onOpsRef.current(next);
     if (id === seq.current) {
+      loadedFor.current = next;
       setData(res);
       setError(null);
     }

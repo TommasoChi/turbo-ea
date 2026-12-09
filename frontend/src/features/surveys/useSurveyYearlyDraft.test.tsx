@@ -225,6 +225,59 @@ describe("useSurveyCostsDraft", () => {
     expect(markerOf(result.current.data)).toBe("write");
   });
 
+  it("a reload after a write sends no second preview: one change is one request", async () => {
+    mockApi.on("post", COSTS, (_p, body) => answer(`ops:${(body as { ops: unknown[] }).ops.length}`));
+    const { result } = mountCosts();
+    await waitFor(() => expect(markerOf(result.current.data)).toBe("ops:0"));
+
+    await act(() => result.current.confirmYear(2026));
+    act(() => result.current.reload());
+
+    // The load, then the write's own preview: nothing else.
+    expect(mockApi.callsOf("post", COSTS)).toHaveLength(2);
+    expect(markerOf(result.current.data)).toBe("ops:1");
+  });
+
+  it("after two quick writes with a reload between them, the view is the final draft", async () => {
+    mockApi.on("post", COSTS, (_p, body) => answer(`ops:${(body as { ops: unknown[] }).ops.length}`));
+    const { result } = mountCosts();
+    await waitFor(() => expect(markerOf(result.current.data)).toBe("ops:0"));
+
+    let first!: Promise<void>;
+    let second!: Promise<void>;
+    act(() => {
+      first = result.current.confirmYear(2026);
+      second = result.current.confirmYear(2027);
+    });
+    await act(async () => {
+      await first;
+      result.current.reload();
+      await second;
+    });
+
+    expect(markerOf(result.current.data)).toBe("ops:2");
+  });
+
+  it("a write finishing after the hook unmounted reports nothing", async () => {
+    const release = gate();
+    mockApi.on("post", COSTS, async (_p, body) => {
+      if ((body as { ops: unknown[] }).ops.length === 1) await release.promise;
+      return answer("x");
+    });
+    const { result, onOps, unmount } = mountCosts();
+    await waitFor(() => expect(result.current.data).toBeDefined());
+
+    let write!: Promise<void>;
+    act(() => {
+      write = result.current.confirmYear(2026);
+    });
+    unmount();
+    release.open();
+    await write;
+
+    expect(onOps).not.toHaveBeenCalled();
+  });
+
   it("keeps the load error and clears it on the next good answer", async () => {
     mockApi.fail("post", COSTS, 500, "boom");
     const { result } = mountCosts();

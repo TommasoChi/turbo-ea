@@ -178,14 +178,17 @@ function YearlyAnswerFrame({
     <Box sx={{ mb: 2 }}>
       {children}
       {count > 0 && (
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 1, flexWrap: "wrap" }}>
-          <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>
-            {t("surveys.respond.yearly.pending", { count })}
-          </Typography>
-          <Button size="small" onClick={onUndo} disabled={busy} sx={{ textTransform: "none" }}>
-            {t("surveys.respond.yearly.undo")}
-          </Button>
-        </Box>
+        <Alert
+          severity="warning"
+          sx={{ mt: 1 }}
+          action={
+            <Button color="inherit" size="small" onClick={onUndo} disabled={busy}>
+              {t("surveys.respond.yearly.undo")}
+            </Button>
+          }
+        >
+          {t("surveys.respond.yearly.pending", { count })}
+        </Alert>
       )}
     </Box>
   );
@@ -404,11 +407,19 @@ export default function SurveyRespond() {
 
   useEffect(() => {
     if (!surveyId || !cardId) return;
+    // A new card: nothing of the previous card's form or answers stays on screen while this one loads.
+    let current = true;
+    setLoading(true);
+    setForm(null);
+    setFieldResponses({});
+    setSubmitted(false);
+    setError("");
     const load = async () => {
       try {
         const data = await api.get<SurveyRespondForm>(
           `/surveys/${surveyId}/respond/${cardId}`,
         );
+        if (!current) return;
         // An empty body is "nothing to respond to", not a crash: leave
         // `form` null so the not-found copy renders.
         if (!data) return;
@@ -441,12 +452,17 @@ export default function SurveyRespond() {
           setSubmitted(true);
         }
       } catch (e) {
-        setError(e instanceof Error ? e.message : t("surveys.respond.error.loadFailed"));
+        if (current) {
+          setError(e instanceof Error ? e.message : t("surveys.respond.error.loadFailed"));
+        }
       } finally {
-        setLoading(false);
+        if (current) setLoading(false);
       }
     };
     load();
+    return () => {
+      current = false;
+    };
   }, [surveyId, cardId]);
 
   const setConfirmed = (key: string, confirmed: boolean) => {
@@ -810,9 +826,9 @@ export default function SurveyRespond() {
         if (field.kind === "cost_items" && surveyId && cardId) {
           return (
             <CostsAnswer
-              key={field.key}
+              key={`${form.card.id}:${field.key}`}
               surveyId={surveyId}
-              cardId={cardId}
+              cardId={form.card.id}
               ops={opsOf<SurveyCostOp>(resp)}
               onOps={(ops) => setYearlyOps(field.key, ops)}
               setBusyCount={setBusyCount}
@@ -822,9 +838,9 @@ export default function SurveyRespond() {
         if (field.kind === "licenses" && surveyId && cardId) {
           return (
             <LicensesAnswer
-              key={field.key}
+              key={`${form.card.id}:${field.key}`}
               surveyId={surveyId}
-              cardId={cardId}
+              cardId={form.card.id}
               ops={opsOf<SurveyLicenseOp>(resp)}
               onOps={(ops) => setYearlyOps(field.key, ops)}
               setBusyCount={setBusyCount}
