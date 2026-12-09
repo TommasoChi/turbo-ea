@@ -9,8 +9,6 @@ import { costFiscalYearName } from "@/lib/fiscalYear";
 import { buildCostTrendOption, type CostTrendRow } from "./costTrendOption";
 import { costTrendValues, type TrendSankey, type TrendSelection } from "./costTrendRows";
 
-export type { TrendSelection } from "./costTrendRows";
-
 /** Stacked history of the cost field's components (the keys of its calculation), one bar per year. */
 export default function CostTrendChart({
   typeParam,

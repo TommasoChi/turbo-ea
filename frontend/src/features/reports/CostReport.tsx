@@ -32,7 +32,7 @@ import {
 } from "./costTreemapOption";
 import { buildCostSankeyOption, chartSankeyNodeHeight } from "./costSankeyOption";
 import SaveReportDialog from "./SaveReportDialog";
-import CostTrendChart, { type TrendSelection } from "./CostTrendChart";
+import CostTrendChart from "./CostTrendChart";
 import CostDrillBar from "./CostDrillBar";
 import CostFilters from "./CostFilters";
 import { restoreCardFilters } from "./cardFilters";
@@ -93,7 +93,7 @@ import { formatFieldValue, EMPTY_VALUE, type FieldMeta } from "@/lib/cardDisplay
 import { costValue } from "@/lib/costValue";
 import { costItemColorOf, isCostItemType } from "@/lib/costItems";
 import { useApiQuery } from "@/hooks/useApiQuery";
-import { rawGroup } from "./costTrendRows";
+import { rawGroup, type TrendSelection } from "./costTrendRows";
 import type { CostItemType, FieldDef, TranslationMap } from "@/types";
 
 const COST_REPORT_TYPE_KEYS = ["Application", "ITComponent"] as const;
@@ -118,8 +118,6 @@ interface CostTreemapResponse {
   total: number;
   /** Grouped by provider: `{providerId: name}`. */
   group_names?: Record<string, string>;
-  /** Technical keys of the cost fields that add up to the total. */
-  components?: string[];
   /** Catalogue cost items by key: the labels of the components that are cost items. */
   item_labels?: ReportItemLabels;
   /** The fiscal year the figures are for (the one requested). */
