@@ -521,7 +521,7 @@ function StakeholdersTab({
                   // the sentinel (it'd just be a duplicate row).
                   if (
                     canInvite &&
-                    !opts.some((o) => o.kind === "user" && (o.user.email ?? "").toLowerCase() === q)
+                    !opts.some((o) => o.kind === "user" && o.user.email?.toLowerCase() === q)
                   ) {
                     const prefill = EMAIL_RE.test(q) ? q : "";
                     return [...matches, { kind: "invite", email: prefill } as InviteOption];

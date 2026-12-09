@@ -3444,6 +3444,20 @@ describe("InventoryPage grid handlers", () => {
     });
   });
 
+  it.each([
+    ["no signed-in user", null],
+    ["a user without a permissions map", { permissions: undefined }],
+  ])("withdraws the stakeholder columns for %s without throwing", async (_label, who) => {
+    hookState.auth.user = who === null ? null : makeUser(who as never);
+    const { user } = renderInventory("/inventory?type=Application");
+    await waitForRows(3);
+    await user.click(screen.getByRole("button", { name: BTN.exportMenu }));
+    await user.click(await screen.findByText("Export all fields"));
+    expect(vi.mocked(exportToExcel).mock.calls[0][4]).toMatchObject({
+      canViewStakeholders: false,
+    });
+  });
+
   it("offers stakeholder columns to a user granted stakeholders.view by name", async () => {
     hookState.auth.user = makeUser({
       permissions: { "inventory.view": true, "stakeholders.view": true },

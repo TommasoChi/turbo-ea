@@ -6,7 +6,7 @@
  */
 import { useState } from "react";
 import { describe, it, expect, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 import RiskFilterSidebar, { EMPTY_RISK_FILTERS, type RiskFilters } from "./RiskFilterSidebar";
@@ -166,6 +166,28 @@ describe("RiskFilterSidebar owner search", () => {
     );
     await user.type(screen.getByPlaceholderText("Search users..."), "ad");
     expect(await screen.findByText("Ada")).toBeInTheDocument();
+    expect(screen.queryByText("Bob")).toBeNull();
+  });
+
+  it("finds an owner by part of the e-mail in any case and hides the others", async () => {
+    const { user } = setup(
+      {},
+      {
+        availableOwners: [
+          { id: "u1", display_name: "Ada", email: "Ada.L@Example.com" },
+          { id: "u2", display_name: "Bob", email: null },
+        ],
+      },
+    );
+    const box = screen.getByPlaceholderText("Search users...");
+    await user.type(box, "ADA.l@EXAMPLE");
+    expect(await screen.findByText("Ada")).toBeInTheDocument();
+    expect(screen.getByText("Ada.L@Example.com")).toBeInTheDocument();
+    expect(screen.queryByText("Bob")).toBeNull();
+
+    await user.clear(box);
+    await user.type(box, "nomatch");
+    await waitFor(() => expect(screen.queryByText("Ada")).toBeNull());
     expect(screen.queryByText("Bob")).toBeNull();
   });
 });

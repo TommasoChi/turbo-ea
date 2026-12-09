@@ -160,6 +160,17 @@ describe("validateUserImport", () => {
     expect(rpt.updates[0].changes?.role).toEqual({ old: "viewer", new: "member" });
   });
 
+  it("matches existing users by e-mail while skipping one whose e-mail is hidden", () => {
+    const rpt = validateUserImport(
+      [{ email: "ALICE@example.com", display_name: "Alicia", role: "viewer" }],
+      [user({ id: "u2", email: null }), user()],
+      ROLES,
+    );
+    expect(rpt.errors).toHaveLength(0);
+    expect(rpt.creates).toHaveLength(0);
+    expect(rpt.updates).toHaveLength(1);
+  });
+
   it("warns and skips when an existing user has no changes", () => {
     const rpt = validateUserImport(
       [{ email: "alice@example.com", display_name: "Alice", role: "viewer" }],

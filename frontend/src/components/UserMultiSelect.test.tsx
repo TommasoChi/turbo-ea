@@ -79,6 +79,69 @@ describe("UserMultiSelect", () => {
     expect(api.get).toHaveBeenCalledTimes(2);
   });
 
+  it("keeps a newer in-flight request when a dropped one settles", async () => {
+    let releaseOld!: (u: UserOption[]) => void;
+    let releaseNew!: (u: UserOption[]) => void;
+    vi.mocked(api.get)
+      .mockReturnValueOnce(new Promise((r) => (releaseOld = r)))
+      .mockReturnValueOnce(new Promise((r) => (releaseNew = r)));
+    const old = fetchUserOptions();
+    invalidateUserOptions();
+    const fresh = fetchUserOptions();
+    releaseOld(USERS);
+    await old;
+    // The old settle must not clear the newer inflight: this call joins it.
+    const joined = fetchUserOptions();
+    expect(api.get).toHaveBeenCalledTimes(2);
+    releaseNew([USERS[1]]);
+    expect(await joined).toEqual([USERS[1]]);
+    expect(await fresh).toEqual([USERS[1]]);
+    expect(cachedUserOptions()).toEqual([USERS[1]]);
+  });
+
+  it("clears the inflight request once it settles", async () => {
+    vi.mocked(api.get).mockRejectedValueOnce(new Error("boom"));
+    await expect(fetchUserOptions()).rejects.toThrow("boom");
+    vi.mocked(api.get).mockResolvedValueOnce(USERS);
+    await fetchUserOptions();
+    expect(api.get).toHaveBeenCalledTimes(2);
+  });
+
+  it("finds a user by part of the e-mail in any case and hides non-matches", async () => {
+    vi.mocked(api.get).mockResolvedValue(USERS);
+    render(<Harness />);
+    const input = screen.getByLabelText("People");
+    await userEvent.click(input);
+    expect(await screen.findByText("John Roe")).toBeInTheDocument();
+
+    await userEvent.type(input, "JANE@AcMe");
+    expect(await screen.findByText("Jane Doe")).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("John Roe")).not.toBeInTheDocument());
+
+    await userEvent.clear(input);
+    await userEvent.type(input, "zzz");
+    await waitFor(() => expect(screen.queryByText("Jane Doe")).not.toBeInTheDocument());
+    expect(screen.queryByText("John Roe")).not.toBeInTheDocument();
+  });
+
+  it("labels each chip with the name, else the e-mail, else nothing", () => {
+    const { container } = render(
+      <UserMultiSelect
+        label="People"
+        onChange={() => {}}
+        value={[
+          { id: "a", display_name: "Ann", email: null },
+          { id: "b", display_name: "", email: "bob@acme.com" },
+          { id: "c", display_name: "", email: null },
+        ]}
+      />,
+    );
+    const labels = Array.from(container.querySelectorAll(".MuiChip-label")).map(
+      (n) => n.textContent,
+    );
+    expect(labels).toEqual(["Ann", "bob@acme.com", ""]);
+  });
+
   it("excludes ids passed via excludeIds", async () => {
     vi.mocked(api.get).mockResolvedValue(USERS);
 

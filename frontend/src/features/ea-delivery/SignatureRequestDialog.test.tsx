@@ -59,6 +59,20 @@ describe("SignatureRequestDialog", () => {
     expect(await screen.findByText(MEMBER_USER.display_name)).toBeInTheDocument();
   });
 
+  it("finds a user by part of the e-mail in any case", async () => {
+    mockApi.on("get", "/users", [
+      { ...MEMBER_USER, id: "x1", display_name: "Zebra", email: "Mixed.Case@Elsewhere.org" },
+      { ...ADMIN_USER, id: "x2", display_name: "Yak", email: null },
+    ]);
+    const user = userEvent.setup();
+    renderDialog();
+    await waitFor(() => expect(mockApi.callsOf("get", "/users")).toHaveLength(1));
+
+    await user.type(screen.getByPlaceholderText("Search users..."), "mixed.case@ELSE");
+    expect(await screen.findByText("Zebra")).toBeInTheDocument();
+    expect(screen.queryByText("Yak")).not.toBeInTheDocument();
+  });
+
   it("filters active users by name or email, selects them as chips and requests their ids", async () => {
     const user = userEvent.setup();
     const { onRequest } = renderDialog();
