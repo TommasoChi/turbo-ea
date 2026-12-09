@@ -24,6 +24,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, within, waitFor, act } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router";
 import type { ComponentProps, ComponentType, ReactNode } from "react";
+import { useState } from "react";
 import type { Node } from "@xyflow/react";
 import * as rf from "@xyflow/react";
 
@@ -98,6 +99,7 @@ vi.mock("@xyflow/react", async (importOriginal) => {
       return null;
     },
     Handle: () => null,
+    useUpdateNodeInternals: () => vi.fn(),
     useReactFlow: () => instance,
     __live: live,
   };
@@ -165,6 +167,26 @@ function LocationProbe() {
 }
 
 type ViewProps = ComponentProps<typeof LayeredDependencyView>;
+
+it("switches native notation without replacing dragged positions or fitting the viewport", async () => {
+  function Host() {
+    const [notation, onNotationChange] = useState<"standard" | "archimate">("standard");
+    return <><button type="button" onClick={() => onNotationChange(notation === "standard" ? "archimate" : "standard")}>flip</button>
+      <LayeredDependencyView nodes={NODES} edges={notation === "standard" ? EDGES : EDGES.map((e, i) => ({ ...e, id: `row-${i}` }))}
+        types={CARD_TYPES} onNodeClick={vi.fn()} onHome={vi.fn()}
+        archimate={{ notation, onNotationChange, scopes: [{ card_type_key: "ITComponent", card_subtype_key: null, candidates: [{ mapping_id: "m", element_type: "Device" }], default_mapping_id: null }] }} /></>;
+  }
+  render(<MemoryRouter><Host /></MemoryRouter>);
+  await screen.findByRole("button", { name: /PostgreSQL/ });
+  const live = (rf as unknown as { __live: { nodes: Node[]; props: ComponentProps<typeof rf.ReactFlow> } }).__live;
+  act(() => live.props.onNodesChange?.([{ id: "itc-1", type: "position", position: { x: 345, y: 123 } }]));
+  fireEvent.click(screen.getByText("flip"));
+  await waitFor(() => expect(document.querySelector('[data-archimate-element="Device"]')).toBeTruthy());
+  expect(live.nodes.find((n) => n.id === "itc-1")?.position).toEqual({ x: 345, y: 123 });
+  fireEvent.click(screen.getByText("flip"));
+  await waitFor(() => expect(document.querySelector('[data-archimate-element="Device"]')).toBeNull());
+  expect(live.nodes.find((n) => n.id === "itc-1")?.position).toEqual({ x: 345, y: 123 });
+});
 
 function renderView(overrides: Partial<ViewProps> = {}) {
   const handlers = {

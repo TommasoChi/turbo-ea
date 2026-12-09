@@ -292,3 +292,63 @@ class TestDashboard:
         assert trends["approved_count"]["delta_pct"] is None
         # Absolute delta is still meaningful even when previous == 0.
         assert trends["approved_count"]["delta_abs"] == 1
+
+
+async def test_dependencies_opt_in_preserves_opposite_source_records(client, db, reports_env):
+    from tests.conftest import create_relation, create_relation_type
+
+    await create_relation_type(
+        db, key="ldv", source_type_key="Application", target_type_key="Application"
+    )
+    a = await create_card(db, name="A")
+    b = await create_card(db, name="B")
+    first = await create_relation(
+        db,
+        source_id=a.id,
+        target_id=b.id,
+        type_key="ldv",
+        attributes={"crudRead": True, "private": "secret"},
+        lifecycle={"active": "2020-01-01"},
+    )
+    second = await create_relation(
+        db, source_id=b.id, target_id=a.id, type_key="ldv", attributes={"crudUpdate": True}
+    )
+    headers = auth_headers(reports_env["admin"])
+    plain = (await client.get("/api/v1/reports/dependencies", headers=headers)).json()
+    detailed = (
+        await client.get(
+            "/api/v1/reports/dependencies?include_relation_records=true", headers=headers
+        )
+    ).json()
+    assert len(plain["edges"]) == len(detailed["edges"]) == 1
+    records = detailed["edges"][0].pop("records")
+    assert detailed == plain
+    assert {r["id"] for r in records} == {str(first.id), str(second.id)}
+    record = next(r for r in records if r["id"] == str(first.id))
+    assert record == dict(
+        id=str(first.id),
+        source=str(a.id),
+        target=str(b.id),
+        type="ldv",
+        lifecycle={"active": "2020-01-01"},
+        crudCreate=False,
+        crudRead=True,
+        crudUpdate=False,
+        crudDelete=False,
+    )
+
+
+async def test_dependencies_records_rejects_bad_flag_and_denies_reader(client, reports_env):
+    url = "/api/v1/reports/dependencies"
+    denied = await client.get(
+        url,
+        params={"include_relation_records": True},
+        headers=auth_headers(reports_env["noreports"]),
+    )
+    assert denied.status_code == 403
+    invalid = await client.get(
+        url,
+        params={"include_relation_records": "maybe"},
+        headers=auth_headers(reports_env["admin"]),
+    )
+    assert invalid.status_code == 422

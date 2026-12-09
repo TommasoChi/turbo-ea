@@ -4,6 +4,19 @@
  */
 import { expect, gotoApp, test } from "./fixtures";
 import { t } from "./i18n";
+import { json, requireDisposableStack, Scratch } from "./ppm-support";
+import type { Page } from "@playwright/test";
+import type { ArchimateLdvScope } from "../src/types";
+import type { EnterpriseObject } from "../src/types";
+
+async function notation(page: Page, label: string) {
+  await page.getByRole("button", { name: t("reports:dependency.viewSettings") }).click();
+  const group = page.getByRole("group", { name: t("reports:dependency.notation") });
+  await group.getByRole("button", { name: label, exact: true }).click();
+  await expect(group.getByRole("button", { name: label, exact: true })).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(group).toBeHidden();
+}
 
 test("the dependency view centres a deep-linked card and opens a neighbour", async ({ page, demo, request }) => {
   await gotoApp(page, `/reports/dependencies?center=${demo.sapId}`);
@@ -39,6 +52,7 @@ test("the dependency view centres a deep-linked card and opens a neighbour", asy
 });
 
 test("shows a card's alias under its name once the Alias line is ticked", async ({ page, demo, request }) => {
+  requireDisposableStack();
   // The demo landscape carries no aliases, so give the centred card one for
   // the length of this spec and take it away again at the end.
   const alias = `E2E-${Date.now().toString(36)}`;
@@ -59,6 +73,130 @@ test("shows a card's alias under its name once the Alias line is ticked", async 
     await expect(centre).toContainText(alias);
   } finally {
     await request.patch(`/api/v1/cards/${demo.sapId}`, { data: { alias: null } });
+  }
+});
+
+test("switches native ArchiMate shapes and lines, drags a card, and shares notation with the card page", async ({ page, demo, request }) => {
+  const sap = await (await request.get(`/api/v1/cards/${demo.sapId}`)).json();
+  const response = await request.get("/api/v1/metamodel/archimate-ldv/scopes");
+  expect(response.ok()).toBeTruthy();
+  const scopes = await response.json() as ArchimateLdvScope[];
+  const scope = scopes.find((s) => s.card_type_key === sap.type && s.card_subtype_key === sap.subtype)
+    ?? scopes.find((s) => s.card_type_key === sap.type && s.card_subtype_key === null);
+  const element = scope?.candidates.length === 1 ? scope.candidates[0].element_type
+    : scope?.candidates.find((c) => c.mapping_id === scope.default_mapping_id)?.element_type;
+  expect(element, "SAP's demo mapping resolves a native shape").toBeTruthy();
+
+  await gotoApp(page, `/reports/dependencies?center=${demo.sapId}`);
+  const centre = page.locator(`.react-flow__node[data-id="${demo.sapId}"]`);
+  await expect(centre).toBeVisible();
+  await expect(page.locator("[data-archimate-element]")).toHaveCount(0);
+  await notation(page, t("reports:dependency.createDiagramArchimate"));
+  await expect(centre.locator(`[data-archimate-element="${element}"]`)).toHaveCount(1);
+  await expect(centre.locator(".ldv-type-icon")).toHaveCount(0);
+  await expect.poll(() => page.locator("[data-archimate-marker]").count()).toBeGreaterThan(0);
+
+  // Native lines terminate on the native body, including inset/slanted outlines.
+  const nativeEndGaps = () => page.evaluate(() => {
+    const bodies = [...document.querySelectorAll<SVGPathElement>("[data-native-body]")];
+    const outlines = bodies.map((body) => {
+      const length = body.getTotalLength();
+      const matrix = body.getScreenCTM()!;
+      return Array.from({ length: Math.ceil(length * 2) + 1 }, (_, i) =>
+        new DOMPoint(body.getPointAtLength(Math.min(i / 2, length)).x,
+          body.getPointAtLength(Math.min(i / 2, length)).y).matrixTransform(matrix));
+    });
+    return [...document.querySelectorAll<SVGPathElement>(".react-flow__edge path.react-flow__edge-path")]
+      .flatMap((path) => [0, path.getTotalLength()].map((at) => {
+        const point = path.getPointAtLength(at).matrixTransform(path.getScreenCTM()!);
+        return Math.min(...outlines.map((outline) => Math.min(...outline.map((p) => Math.hypot(p.x - point.x, p.y - point.y)))));
+      }));
+  });
+  await expect.poll(async () => (await nativeEndGaps()).filter((gap) => gap > 1).length).toBe(0);
+  expect((await nativeEndGaps()).length).toBeGreaterThan(0);
+
+  const start = (await centre.boundingBox())!;
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(start.x + start.width / 2 + 60, start.y + start.height / 2 + 30, { steps: 12 });
+  await page.mouse.up();
+  await expect.poll(async () => (await centre.boundingBox())!.x - start.x).toBeGreaterThan(50);
+  const dragged = (await centre.boundingBox())!;
+  await expect(centre.locator(`[data-archimate-element="${element}"]`)).toBeVisible();
+  await notation(page, t("reports:dependency.createDiagramStandard"));
+  await expect(page.locator("[data-archimate-element]")).toHaveCount(0);
+  await expect(page.locator("[data-archimate-marker]")).toHaveCount(0);
+  await expect(centre.locator(".ldv-type-icon")).toHaveCount(1);
+  await expect.poll(async () => Math.hypot((await centre.boundingBox())!.x - dragged.x, (await centre.boundingBox())!.y - dragged.y)).toBeLessThan(2);
+  await notation(page, t("reports:dependency.createDiagramArchimate"));
+  await expect(centre.locator(`[data-archimate-element="${element}"]`)).toHaveCount(1);
+  await expect.poll(async () => Math.hypot((await centre.boundingBox())!.x - dragged.x, (await centre.boundingBox())!.y - dragged.y)).toBeLessThan(2);
+
+  await gotoApp(page, `/cards/${demo.sapId}`);
+  await expect(centre.locator(`[data-archimate-element="${element}"]`)).toBeVisible();
+  await notation(page, t("reports:dependency.createDiagramStandard"));
+  await page.reload();
+  await expect(centre).toBeVisible();
+  await expect(page.locator("[data-archimate-element]")).toHaveCount(0);
+  await gotoApp(page, `/reports/dependencies?center=${demo.sapId}`);
+  await expect(centre.locator(".ldv-type-icon")).toHaveCount(1);
+});
+
+test("unresolved native shapes keep their cards and expose an accessible reason", async ({ page, demo }) => {
+  await page.route("**/api/v1/metamodel/archimate-ldv/scopes", (route) => route.fulfill({ json: [] }));
+  await gotoApp(page, `/reports/dependencies?center=${demo.sapId}`);
+  const centre = page.locator(`.react-flow__node[data-id="${demo.sapId}"]`);
+  await expect(centre).toBeVisible();
+  await notation(page, t("reports:dependency.createDiagramArchimate"));
+  await expect(centre.getByRole("button")).toHaveAccessibleName(new RegExp(t("reports:dependency.shapeReason.unmapped").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+  await expect(centre.locator(".ldv-type-icon")).toHaveCount(1);
+  await expect(page.locator("[data-archimate-element]")).toHaveCount(0);
+  await expect.poll(() => page.locator(".react-flow__edge").count()).toBeGreaterThan(0);
+  await notation(page, t("reports:dependency.createDiagramStandard"));
+  await expect(centre.getByRole("button")).not.toHaveAccessibleName(new RegExp(t("reports:dependency.shapeReason.unmapped").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+});
+
+test("an administrator's default shape changes the native report rendering", async ({ page, request }) => {
+  requireDisposableStack();
+  const key = `E2eLdv${Date.now().toString(36)}`;
+  const scratch = new Scratch(request);
+  let created = false;
+  try {
+    await json(await request.post("/api/v1/metamodel/types", {
+      data: { key, label: key, fields_schema: [] },
+    }));
+    created = true;
+    for (const element of ["ApplicationComponent", "ApplicationService"]) {
+      await json(await request.post(`/api/v1/metamodel/enterprise-objects/${element}/card-mappings`, {
+        data: { card_type_key: key, card_subtype_key: null },
+      }));
+    }
+    const cardId = await scratch.card(key, key);
+    await gotoApp(page, `/reports/dependencies?center=${cardId}`);
+    await expect(page.locator(`.react-flow__node[data-id="${cardId}"]`)).toBeVisible();
+    await notation(page, t("reports:dependency.createDiagramArchimate"));
+    await expect(page.getByRole("button", { name: new RegExp(t("reports:dependency.shapeReason.ambiguous").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")) })).toBeVisible();
+
+    const objects = await json<EnterpriseObject[]>(await request.get("/api/v1/metamodel/enterprise-objects?include_hidden=true"));
+    const component = objects.find((object) => object.key === "ApplicationComponent")!;
+    const service = objects.find((object) => object.key === "ApplicationService")!;
+    await gotoApp(page, "/admin/metamodel");
+    await page.getByRole("tab", { name: t("admin:metamodel.tabs.architectureStudio"), exact: true }).click();
+    await page.getByRole("row").filter({ has: page.getByRole("button", { name: component.name, exact: true }) })
+      .getByRole("button", { name: t("admin:metamodel.cardMappingExpandLabel") }).click();
+    await page.getByRole("button", { name: t("admin:metamodel.ldvEditDefault"), exact: true })
+      .nth(component.card_mappings.findIndex((mapping) => mapping.card_type_key === key)).click();
+    await page.getByRole("combobox", { name: t("admin:metamodel.ldvDefaultShape") }).click();
+    await page.getByRole("option", { name: service.name, exact: true }).click();
+    const saved = page.waitForResponse((response) => response.url().endsWith("/metamodel/archimate-ldv/default") && response.request().method() === "PUT");
+    await page.getByRole("button", { name: t("admin:metamodel.ldvSaveDefault") }).click();
+    await json(await saved);
+    await page.reload();
+    await gotoApp(page, `/reports/dependencies?center=${cardId}`);
+    await expect(page.locator(`[data-id="${cardId}"] [data-archimate-element="ApplicationService"]`)).toBeVisible();
+  } finally {
+    await scratch.dispose();
+    if (created) expect((await request.delete(`/api/v1/metamodel/types/${key}?delete_cards=true`)).ok()).toBeTruthy();
   }
 });
 

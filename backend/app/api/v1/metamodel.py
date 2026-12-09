@@ -42,6 +42,7 @@ from app.models.resource_type import ResourceType
 from app.models.role import Role
 from app.models.stakeholder import Stakeholder
 from app.models.user import User
+from app.schemas.archimate_ldv import LdvDefaultUpdate, LdvScope
 from app.schemas.lifecycle_stages import LifecycleStagesResponse, LifecycleStagesUpdate
 from app.schemas.principle import (
     PrincipleImportRequest,
@@ -61,6 +62,7 @@ from app.services import (
 from app.services.archimate import taxonomy
 from app.services.archimate.archi_native_import import convert_archi_native_to_exchange
 from app.services.archimate.card_type_mapping import get_card_type_mapping
+from app.services.archimate.ldv_mapping import load_ldv_scopes, replace_ldv_default
 from app.services.archimate.taxonomy import TAB_LAYERS
 from app.services.archimate.validate import MAX_XML_BYTES, validate_exchange
 from app.services.card_costs import COST_ITEM_TYPES, DERIVED_KEY
@@ -2914,6 +2916,7 @@ def _serialize_enterprise_object_card_mapping(m: EnterpriseObjectCardMapping) ->
         "enterprise_object_key": m.enterprise_object_key,
         "card_type_key": m.card_type_key,
         "card_subtype_key": m.card_subtype_key,
+        "is_ldv_default": m.is_ldv_default,
     }
 
 
@@ -3848,3 +3851,22 @@ async def delete_card_type_category(
     )
     await db.delete(c)
     await db.commit()
+
+
+@router.get("/archimate-ldv/scopes", response_model=list[LdvScope])
+async def get_archimate_ldv_scopes(
+    db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+):
+    return await load_ldv_scopes(db)
+
+
+@router.put("/archimate-ldv/default", response_model=LdvScope)
+async def put_archimate_ldv_default(
+    body: LdvDefaultUpdate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    await PermissionService.require_permission(db, user, "admin.metamodel")
+    scope = await replace_ldv_default(db, user, body)
+    await db.commit()
+    return scope

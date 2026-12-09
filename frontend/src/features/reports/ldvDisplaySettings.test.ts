@@ -8,6 +8,20 @@
  * every later one sees, and the suite would pass or fail on declaration order.
  */
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import { act, renderHook } from "@testing-library/react";
+import { useLdvNotation } from "./ldvDisplaySettings";
+
+it("keeps notation per viewer and resets immediately on identity changes", () => {
+  const { result, rerender } = renderHook(({ id }) => useLdvNotation(id), { initialProps: { id: "alice" } });
+  expect(result.current[0]).toBe("standard");
+  act(() => result.current[1]("archimate"));
+  expect(result.current[0]).toBe("archimate");
+  rerender({ id: "bob" });
+  expect(result.current[0]).toBe("standard");
+  rerender({ id: "alice" });
+  expect(result.current[0]).toBe("archimate");
+  expect(localStorage.getItem("tea.ldv.display.v3")).toBeNull();
+});
 
 const KEY = "tea.ldv.display.v3";
 

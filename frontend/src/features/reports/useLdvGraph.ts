@@ -1,0 +1,70 @@
+import { useMemo } from "react";
+import { useApiQuery } from "@/hooks/useApiQuery";
+import { useArchimateEnabled } from "@/hooks/useArchimateEnabled";
+import { useArchimateLdvScopes } from "@/hooks/useArchimateLdvScopes";
+import type { ArchimateLdvScope, DiagramNotation } from "@/types";
+import type { GEdge, GNode } from "./layeredDependencyLayout";
+import { useLdvNotation } from "./ldvDisplaySettings";
+
+const EMPTY_NODES: GNode[] = [];
+const EMPTY_EDGES: GEdge[] = [];
+const EMPTY_SCOPES: ArchimateLdvScope[] = [];
+type Graph = { nodes: GNode[]; edges: GEdge[] };
+
+export function useLdvGraph(userId: string | undefined, showLdv: boolean) {
+  const { archimateLoaded, archimateEnabled } = useArchimateEnabled();
+  const [notation, onNotationChange] = useLdvNotation(userId);
+  const nativeRequested = showLdv && archimateEnabled && notation === "archimate";
+  const { scopes, loading: mappingLoading, error, retry } = useArchimateLdvScopes(nativeRequested);
+  const graphPath = archimateEnabled
+    ? "/reports/dependencies?include_relation_records=true"
+    : "/reports/dependencies";
+  const query = useApiQuery<Graph, Graph & { viewer: string | undefined }>(
+    archimateLoaded ? graphPath : null,
+    {
+      keepPreviousData: false,
+      refetchKey: userId,
+      select: (graph) => ({ ...graph, viewer: userId }),
+    },
+  );
+  const graph = query.data?.viewer === userId ? query.data : undefined;
+  const detailed = nativeRequested && !mappingLoading && !error;
+  const summaries = graph?.edges ?? EMPTY_EDGES;
+  const edges = useMemo(
+    () =>
+      detailed
+        ? summaries.flatMap((edge) =>
+            edge.records?.length
+              ? edge.records.map((record) => ({
+                  label: edge.label,
+                  reverse_label: edge.reverse_label,
+                  ...record,
+                }))
+              : [edge],
+          )
+        : summaries,
+    [detailed, summaries],
+  );
+  const effectiveNotation: DiagramNotation = detailed ? "archimate" : "standard";
+  const visibleScopes = detailed ? scopes : EMPTY_SCOPES;
+  const archimate = useMemo(
+    () =>
+      archimateEnabled
+        ? {
+            notation: effectiveNotation,
+            onNotationChange,
+            scopes: visibleScopes,
+            error,
+            onRetry: retry,
+          }
+        : undefined,
+    [archimateEnabled, effectiveNotation, onNotationChange, visibleScopes, error, retry],
+  );
+  return {
+    nodes: graph?.nodes ?? EMPTY_NODES,
+    edges,
+    loading: !archimateLoaded || query.loading,
+    error: query.error,
+    archimate,
+  };
+}

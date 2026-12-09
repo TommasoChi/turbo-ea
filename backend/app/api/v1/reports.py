@@ -28,6 +28,7 @@ from app.models.tag import CardTag, Tag, TagGroup
 from app.models.todo import Todo
 from app.models.user import User
 from app.models.user_favorite import UserFavorite
+from app.schemas.archimate_ldv import DependencyGraphResponse, DependencyRelationRecord
 from app.schemas.cost_report import (
     CostFilterOptionsOut,
     CostSankeyResponse,
@@ -2190,8 +2191,11 @@ def _speaks_for_collapse(candidate: Relation, current: Relation, today: date) ->
     return str(candidate.id) < str(current.id)
 
 
-@router.get("/dependencies")
+@router.get(
+    "/dependencies", response_model=DependencyGraphResponse, response_model_exclude_unset=True
+)
 async def dependencies(
+    include_relation_records: bool = Query(False),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
     center_id: str | None = Query(None),
@@ -2332,17 +2336,32 @@ async def dependencies(
     # them is the one whose dates cover the most (`lifecycle_breadth`): undated
     # if any row is, else one in effect today, else the one ending latest. Ties
     # go to the smaller row id, so the choice never depends on row order.
+    records_by_edge: dict[str, list[dict]] = {}
     collapsed: dict[str, Relation] = {}
     today = datetime.now(timezone.utc).date()
     for r in rels:
         sid, tid = str(r.source_id), str(r.target_id)
         if sid in visible_ids and tid in visible_ids:
             edge_key = f"{min(sid, tid)}:{max(sid, tid)}:{r.type}"
+            if include_relation_records:
+                records_by_edge.setdefault(edge_key, []).append(
+                    DependencyRelationRecord(
+                        id=str(r.id),
+                        source=sid,
+                        target=tid,
+                        type=r.type,
+                        lifecycle=r.lifecycle or {},
+                        **{
+                            key: (r.attributes or {}).get(key) is True
+                            for key in ("crudCreate", "crudRead", "crudUpdate", "crudDelete")
+                        },
+                    ).model_dump(by_alias=True)
+                )
             current = collapsed.get(edge_key)
             if current is None or _speaks_for_collapse(r, current, today):
                 collapsed[edge_key] = r
     edges = []
-    for r in collapsed.values():
+    for edge_key, r in collapsed.items():
         rt_info = rel_type_info.get(r.type, {})
         edge = {
             "source": str(r.source_id),
@@ -2357,6 +2376,8 @@ async def dependencies(
         # relation carries the key: absent means always in effect.
         if r.lifecycle:
             edge["lifecycle"] = r.lifecycle
+        if include_relation_records:
+            edge["records"] = sorted(records_by_edge[edge_key], key=lambda record: record["id"])
         edges.append(edge)
 
     return {"nodes": nodes, "edges": edges}

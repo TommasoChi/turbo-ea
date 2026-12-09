@@ -2,6 +2,12 @@ import { describe, it, expect } from "vitest";
 import { LDV_LINE_STYLES, ldvEdgeStroke } from "./ldvLineStyle";
 
 describe("ldvEdgeStroke", () => {
+  it("keeps native patterns on hover and retirement while retaining lifecycle fading", () => {
+    expect(ldvEdgeStroke("longDash", { nativeLine: { dashArray: "2 3" }, active: true, severed: true, relationState: "planned" }))
+      .toEqual({ strokeDasharray: "2 3", strokeOpacity: 0.7 });
+    expect(ldvEdgeStroke("dotted", { nativeLine: { dashArray: null }, relationState: "ended" }))
+      .toEqual({ strokeDasharray: undefined, strokeOpacity: 0.5 });
+  });
   it("draws the chosen style when the edge is idle", () => {
     expect(ldvEdgeStroke("solid")).toEqual({});
     expect(ldvEdgeStroke("dashed").strokeDasharray).toBe("5 3");

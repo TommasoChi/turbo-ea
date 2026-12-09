@@ -53,6 +53,15 @@ import LdvAggregateSelect from "./LdvAggregateSelect";
 import LdvCluster from "./LdvCluster";
 import LdvGroup from "./LdvGroup";
 import LdvLineStyleSelect from "./LdvLineStyleSelect";
+import LdvNotationSelect from "./LdvNotationSelect";
+import ArchimateNodeShape from "./ArchimateNodeShape";
+import LdvArchimateMarkers from "./LdvArchimateMarkers";
+import { markerAngle } from "./ldvEdgeGeometry";
+import { nativeHandleOffset } from "./ldvNativeGeometry";
+import { decorateArchimateEdges, ldvEdgeTitle } from "./ldvArchimateEdges";
+import { resolveLdvShape } from "@/features/archimate/mapping/resolveLdvShape";
+import { isElementType } from "@/features/archimate/taxonomy/elements";
+import Alert from "@mui/material/Alert";
 import {
   ReactFlow,
   Background,
@@ -73,13 +82,14 @@ import {
   ReactFlowProvider,
   useNodesState,
   useReactFlow,
+  useUpdateNodeInternals,
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { useTypeLabel, useFieldLabel } from "@/hooks/useResolveLabel";
 import { useCardSubtypeLabel } from "@/hooks/useCardSubtypeLabel";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useLdvSettings, toCardLabels } from "./ldvDisplaySettings";
-import type { CardType } from "@/types";
+import type { ArchimateLdvScope, CardType, DiagramNotation } from "@/types";
 import { useCardTypeCategories } from "@/hooks/useCardTypeCategories";
 import { buildLdvDiagramXml } from "@/features/diagrams/drawio-shapes";
 import { collectDiagramInputs } from "./ldvDiagramExport";
@@ -133,7 +143,7 @@ import {
 import LinkChangeIcon from "./LinkChangeIcon";
 import { isPresentAtDate } from "./timelineRange";
 import type { TimelineChange } from "./timelineRange";
-import { STATUS_COLORS, TIMELINE_COLORS } from "@/theme/tokens";
+import { ARCHIMATE_TEXT_COLOR, STATUS_COLORS, TIMELINE_COLORS } from "@/theme/tokens";
 import {
   cardBorder,
   cardClickAction,
@@ -328,6 +338,8 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
   const { t } = useTranslation("reports");
   const theme = useTheme();
   const isDark = theme.palette.mode === "dark";
+  const nativeElement = isElementType(data.archimateElement) ? data.archimateElement : null;
+  const reason = data.archimateReason ? t(`dependency.shapeReason.${data.archimateReason}`) : "";
   // Fall back to a neutral grey if the type colour isn't a #rrggbb hex, so the
   // tint maths below can't produce rgb(NaN,…).
   const color = safeTypeColor(data.typeColor);
@@ -471,10 +483,10 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
 
   return (
     <Box
-      title={detailText}
+      title={reason ? `${detailText}\n${reason}` : detailText}
       role="button"
       tabIndex={0}
-      aria-label={detailText}
+      aria-label={reason ? `${detailText}\n${reason}` : detailText}
       data-change-kind={changeKind}
       onClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
@@ -492,7 +504,9 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
       sx={{
         width: LDV_NODE_W,
         height: LDV_NODE_H,
-        borderRadius: "8px",
+        color: nativeElement ? ARCHIMATE_TEXT_COLOR : undefined,
+        borderRadius: nativeElement ? 0 : "8px",
+        isolation: "isolate",
         // A second border outside the card's own, in the card type's colour:
         // the centre of the graph, and the cards expanded from it. An outline
         // rather than a thicker border, because the border below is already
@@ -505,7 +519,7 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
         // An arriving card is here, so it keeps a solid border and wears the
         // future accent as its only cue — the quiet hint that it is new. Dashes
         // are reserved for cards that are NOT in this date's landscape.
-        border: cardBorder(
+        border: nativeElement ? "none" : cardBorder(
           changeColor,
           present,
           data.proposed === true,
@@ -515,8 +529,8 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
         // and anything showing through it reads as a rendering fault rather
         // than as depth. `background-image` composites over `background-color`,
         // so this needs no per-theme colour maths of its own.
-        bgcolor: "background.paper",
-        backgroundImage: `linear-gradient(${cardTint}, ${cardTint})`,
+        bgcolor: nativeElement ? "transparent" : "background.paper",
+        backgroundImage: nativeElement ? "none" : `linear-gradient(${cardTint}, ${cardTint})`,
         // Ghost what isn't in this date's landscape: retired (already gone) and
         // planned (not here yet). The visual grammar: solid purple = here and
         // new, ghost-purple = coming later, ghost-red = gone.
@@ -538,6 +552,11 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
         "&:hover": { boxShadow: 4 },
       }}
     >
+      {nativeElement && <ArchimateNodeShape element={nativeElement} outline={{
+        stroke: changeColor ?? ARCHIMATE_TEXT_COLOR,
+        strokeWidth: changeColor ? 2 : 1.5,
+        ...(!present || data.proposed ? { dash: "6 4" } : {}),
+      }} />}
       {/* The card's own logo, when it has one and the reader has logos on. It
           takes the top-left corner — where a card's mark belongs, and where the
           type icon sat before logos existed — and the NAME keeps out of its way
@@ -583,7 +602,7 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
           Tagged `ldv-type-icon` so image export can drop it — it's a Material
           Symbols font ligature, which html-to-image can't rasterise (it would
           emit the raw icon name as text). */}
-      {data.typeIcon && (
+      {data.typeIcon && !nativeElement && (
         <Box
           className="ldv-type-icon"
           sx={{
@@ -640,7 +659,7 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
           sx={{
             position: "absolute",
             top: DOT_INSET,
-            right: DOT_INSET,
+            right: nativeElement ? 32 : DOT_INSET,
             width: 9,
             height: 9,
             borderRadius: "50%",
@@ -816,7 +835,10 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
           type={spec.kind}
           position={HANDLE_POSITIONS[spec.side]}
           id={spec.id}
-          style={handleStyle(spec.id, usedSet, color, handleOffset(spec))}
+          style={handleStyle(spec.id, usedSet, color, {
+            ...handleOffset(spec),
+            ...(nativeElement ? nativeHandleOffset(nativeElement, spec.side, spec.frac) : {}),
+          })}
         />
       ))}
       {/* The card's text, centred on the CARD and using its whole width — the
@@ -892,7 +914,7 @@ export const LdvNode = memo(({ data }: NodeProps<Node<LdvNodeData>>) => {
               overflow: "hidden",
               textOverflow: "ellipsis",
               whiteSpace: "nowrap",
-              color: "text.secondary",
+              color: nativeElement ? ARCHIMATE_TEXT_COLOR : "text.secondary",
             }}
           >
             <Box component="span" sx={{ color: accent, fontWeight: 600 }}>
@@ -982,7 +1004,13 @@ const LdvEdgeComponent = memo(
     markerStart,
   }: EdgeProps) => {
     const theme = useTheme();
+    const { t } = useTranslation("reports");
     const edgeData = data as LdvEdgeData | undefined;
+    const native = edgeData?.archimate;
+    const edgeTitle = ldvEdgeTitle(edgeData?.archimateReason ? {
+      ...edgeData,
+      archimateReason: t(`dependency.edgeReason.${edgeData.archimateReason}`),
+    } : edgeData);
     // Use parent-managed hover state to prevent stale highlights when
     // React Flow reorders SVG elements (local useState would go stale).
     const active = edgeIsActive(edgeData ?? {});
@@ -1114,22 +1142,26 @@ const LdvEdgeComponent = memo(
           onMouseEnter={edgeData?.onHover}
           onMouseLeave={edgeData?.onLeave}
         >
-          {edgeData?.description && <title>{edgeData.description}</title>}
+          {edgeTitle && <title>{edgeTitle}</title>}
         </path>
         <BaseEdge
           id={id}
           path={path}
-          markerEnd={markerEnd}
-          markerStart={markerStart}
+          markerEnd={native ? undefined : markerEnd}
+          markerStart={native ? undefined : markerStart}
           style={{
             stroke: color,
             strokeWidth: edgeStrokeWidth(mergedCount, active),
-            ...(isConnector
+            ...(native ? ldvEdgeStroke(undefined, { nativeLine: native, relationState }) : isConnector
               ? ldvEdgeStroke("solid", { active, severed, relationState })
               : ldvEdgeStroke(edgeData?.lineStyle, { active, severed, relationState })),
             transition: "stroke 0.15s, stroke-width 0.15s",
           }}
         />
+        {native && <LdvArchimateMarkers atStart={native.sourceMarker} atEnd={native.targetMarker}
+          start={{ x: sourceX, y: sourceY, angle: markerAngle(sourcePosition) }}
+          end={{ x: targetX, y: targetY, angle: markerAngle(targetPosition) }}
+          color={color} backdrop={colors.labelBackground} strokeWidth={edgeStrokeWidth(mergedCount, active)} />}
         {(label || countText) && (
           <EdgeLabelRenderer>
             <div
@@ -1234,6 +1266,13 @@ const edgeTypes = {
 /* ------------------------------------------------------------------ */
 
 interface Props {
+  archimate?: {
+    notation: DiagramNotation;
+    onNotationChange: (notation: DiagramNotation) => void;
+    scopes: ArchimateLdvScope[];
+    error?: boolean;
+    onRetry?: () => void;
+  };
   nodes: GNode[];
   edges: GEdge[];
   types: CardType[];
@@ -1341,6 +1380,7 @@ export function visibleCardDetailFieldKeys(
 /* ------------------------------------------------------------------ */
 
 function LayeredDependencyInner({
+  archimate,
   nodes: rawNodes,
   edges: rawEdges,
   types,
@@ -1372,9 +1412,22 @@ function LayeredDependencyInner({
   const subtypeLabel = useCardSubtypeLabel();
   const navigate = useNavigate();
   const { fitView, getNodes, zoomIn, zoomOut } = useReactFlow();
+  const updateNodeInternals = useUpdateNodeInternals();
 
   /* ---- Card display settings (persisted, shared with the card-detail section) ---- */
   const [settings, updateSettings] = useLdvSettings();
+  const notation = archimate?.error ? "standard" : archimate?.notation ?? "standard";
+  const resolvedShapes = useMemo(() => new Map(rawNodes.map((n) => [n.id,
+    notation === "archimate" && archimate
+      ? resolveLdvShape(n.type, n.subtype ?? null, archimate.scopes) : null,
+  ])), [rawNodes, notation, archimate]);
+  const archimateElements = useMemo(() => new Map([...resolvedShapes].flatMap(([id, shape]) =>
+    shape?.element_type ? [[id, shape.element_type] as const] : [],
+  )), [resolvedShapes]);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => updateNodeInternals([...resolvedShapes.keys()]));
+    return () => cancelAnimationFrame(frame);
+  }, [resolvedShapes, updateNodeInternals]);
   const [selectedDisplayAttributes, setSelectedDisplayAttributes] = useState<
     Map<string, Record<string, unknown>>
   >(new Map());
@@ -1907,7 +1960,12 @@ function LayeredDependencyInner({
   // and the user sees an empty (off-screen) canvas until the page is refreshed.
   // Re-fit imperatively whenever the underlying data changes.
   const initialFitDone = useRef(false);
+  const fittedNotation = useRef(notation);
   useEffect(() => {
+    if (fittedNotation.current !== notation) {
+      fittedNotation.current = notation;
+      return;
+    }
     // Skip the very first effect run — the static `fitView` prop handles the
     // initial mount with the right timing (after measure-and-layout).
     if (!initialFitDone.current) {
@@ -1921,7 +1979,7 @@ function LayeredDependencyInner({
       50,
     );
     return () => window.clearTimeout(handle);
-  }, [builtNodes, rfEdges, fitView]);
+  }, [builtNodes, rfEdges, fitView, notation]);
 
   // Interaction mode: "normal" (default), "highlight" (sticky hover),
   // "expand" (add all neighbours), "parents"/"children" (add hierarchy parent/children)
@@ -2028,8 +2086,11 @@ function LayeredDependencyInner({
       for (const l of lines) detailParts.push(`${l.label}: ${l.value}`);
 
       const marker = hierarchyMarkers.get(n.id);
+      const shape = resolvedShapes.get(n.id);
 
       return {
+        archimateElement: shape?.element_type ?? undefined,
+        archimateReason: shape?.reason ?? undefined,
         showType: settings.showType,
         lifecyclePhase: phase,
         extraLines: lines,
@@ -2062,6 +2123,7 @@ function LayeredDependencyInner({
       };
     },
     [
+      resolvedShapes,
       gnodeById,
       hierarchyMarkers,
       asOfMs,
@@ -2121,10 +2183,21 @@ function LayeredDependencyInner({
   // wipe the user's drags. The freshly-built nodes already carry current
   // display data, so suppress the patch effect for that same commit.
   const skipPatchRef = useRef(false);
+  const layoutNotation = useRef(notation);
   useEffect(() => {
     skipPatchRef.current = true;
-    setNodes(buildNodesRef.current());
-  }, [builtNodes, setNodes]);
+    const preserve = layoutNotation.current !== notation;
+    layoutNotation.current = notation;
+    const next = buildNodesRef.current();
+    setNodes((previous) => {
+      if (!preserve) return next;
+      const live = new Map(previous.map((node) => [node.id, node]));
+      return next.map((node) => {
+        const old = live.get(node.id);
+        return old ? { ...old, data: node.data } : node;
+      });
+    });
+  }, [builtNodes, setNodes, notation]);
 
   // Patch display data onto the live nodes when display settings change, keeping
   // each node's current (possibly dragged) position and React Flow measurement.
@@ -2257,9 +2330,10 @@ function LayeredDependencyInner({
 
   // Inject hover state + callbacks into edges + reorder for z-index
   const orderedEdges = useMemo(() => {
+    const decorated = decorateArchimateEdges(rfEdges, relationTypes, { notation, elements: archimateElements });
     const base = settings.showRelationLabels
-      ? rfEdges
-      : stripEdgeLabels(rfEdges);
+      ? decorated
+      : stripEdgeLabels(decorated);
     const result = base.map((e) => {
       const cbs = getEdgeHoverCbs(e.id);
       return {
@@ -2287,6 +2361,9 @@ function LayeredDependencyInner({
     return paintOrder(result, hoveredEdge, hoveredNode);
   }, [
     rfEdges,
+    notation,
+    relationTypes,
+    archimateElements,
     hoveredEdge,
     hoveredNode,
     highlightMode,
@@ -2357,6 +2434,7 @@ function LayeredDependencyInner({
         }}
       >
         {/* Navigation bar */}
+        {archimate?.error && <Alert severity="warning" action={<Button onClick={archimate.onRetry}>{t("common:actions.retry")}</Button>}>{t("dependency.mappingError")}</Alert>}
         <Box
           sx={{
             display: "flex",
@@ -2830,6 +2908,7 @@ function LayeredDependencyInner({
           transformOrigin={{ vertical: "top", horizontal: "right" }}
           slotProps={{ paper: { sx: { p: 2, width: 320, maxWidth: "90vw" } } }}
         >
+          {archimate && <LdvNotationSelect value={notation} onChange={archimate.onNotationChange} />}
           <Typography variant="subtitle2" sx={{ fontWeight: 700, mb: 1.5 }}>
             {t("dependency.viewSettings")}
           </Typography>
@@ -2939,6 +3018,7 @@ function LayeredDependencyInner({
             rows above. It sits last in the Relations group: it describes how a
             relation is drawn, next to what a relation says. */}
           <LdvLineStyleSelect
+            archimate={notation === "archimate"}
             value={settings.edgeLineStyle}
             onChange={(edgeLineStyle) => updateSettings({ edgeLineStyle })}
           />

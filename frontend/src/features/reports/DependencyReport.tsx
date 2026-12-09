@@ -77,8 +77,7 @@ import { useThumbnailCapture } from "@/hooks/useThumbnailCapture";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import { useTypeLabel, typeLabel as resolveTypeLabel } from "@/hooks/useResolveLabel";
 import CardDetailSidePanel from "@/components/CardDetailSidePanel";
-import { api } from "@/api/client";
-import { useAbortableEffect } from "@/hooks/useLatestRequest";
+import { useLdvGraph } from "./useLdvGraph";
 import type { CardType } from "@/types";
 import { compareByRank, searchRank } from "@/lib/searchRank";
 
@@ -537,13 +536,13 @@ export default function DependencyReport() {
   const [previewPlanned, setPreviewPlanned] = useState(false);
   const [center, setCenter] = useState("");
   const [sidePanelCardId, setSidePanelCardId] = useState<string | null>(null);
-  const [rawNodes, setRawNodes] = useState<GNode[]>([]);
-  const [rawEdges, setRawEdges] = useState<GEdge[]>([]);
-  const [loading, setLoading] = useState(true);
   const [view, setView] = useState<"chart" | "table">("chart");
   // chartMode value "c4" is a stable identifier persisted in saved reports —
   // do not rename. The view it selects is the Layered Dependency View (LDV).
   const [chartMode, setChartMode] = useState<"tree" | "c4">("c4");
+  const { nodes: rawNodes, edges: rawEdges, loading, archimate } = useLdvGraph(
+    user?.id, view === "chart" && chartMode === "c4" && !!center,
+  );
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [hovered, setHovered] = useState<string | null>(null);
   const [hoveredConn, setHoveredConn] = useState<{
@@ -682,30 +681,6 @@ export default function DependencyReport() {
     setPreviewPlanned(false);
     timeline.reset();
   }, [saved]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  // Fetch the WHOLE graph once, for both chart modes. The type filter is
-  // applied client-side (picker chips, centre autocomplete) — sending it to the
-  // server, as tree mode used to, dropped every cross-type neighbour and left a
-  // centre whose relations are all cross-type rendering alone, while the LDV
-  // (which always fetched unfiltered) showed the full neighbourhood.
-  useAbortableEffect(
-    async ({ signal, isCurrent }) => {
-      setLoading(true);
-      try {
-        const r = await api.get<{ nodes: GNode[]; edges: GEdge[] }>(`/reports/dependencies?`, {
-          signal,
-        });
-        if (!isCurrent()) return;
-        setRawNodes(r.nodes);
-        setRawEdges(r.edges);
-      } finally {
-        // Previously only cleared inside `.then`, so a failed request span
-        // forever; and only the winner may clear it (#882).
-        if (isCurrent()) setLoading(false);
-      }
-    },
-    [],
-  );
 
   /* ---------------------------------------------------------------- */
   /*  Time travel                                                       */
@@ -1561,6 +1536,7 @@ export default function DependencyReport() {
           /* ---------- LAYERED DEPENDENCY VIEW ---------- */
           <Box sx={{ height: 600 }}>
             <LayeredDependencyView
+              archimate={archimate}
               nodes={ldvData.nodes}
               edges={ldvData.edges}
               types={types}

@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useState, useEffect, useMemo, useCallback } from "react";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import Accordion from "@mui/material/Accordion";
@@ -10,7 +10,7 @@ import MaterialSymbol from "@/components/MaterialSymbol";
 import LayeredDependencyView from "@/features/reports/LayeredDependencyView";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useAuthContext } from "@/hooks/AuthContext";
-import { api } from "@/api/client";
+import { useLdvGraph } from "@/features/reports/useLdvGraph";
 import { isRelationInEffect } from "@/lib/relationLifecycle";
 import {
   HIERARCHY_EDGE_TYPE,
@@ -30,12 +30,11 @@ export default function LayeredDependencySection({ cardId }: Props) {
   const canCreateDiagram =
     !!user?.permissions?.["*"] || !!user?.permissions?.["diagrams.manage"];
 
-  const [expanded, setExpanded] = useState(true);
-  const [nodes, setNodes] = useState<GNode[]>([]);
-  const [edges, setEdges] = useState<GEdge[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const fetchedRef = useRef(false);
+  const { nodes, edges: allEdges, loading, error, archimate } = useLdvGraph(user?.id, true);
+  const edges = useMemo(
+    () => allEdges.filter((edge) => isRelationInEffect(edge.lifecycle)),
+    [allEdges],
+  );
 
   // Current center for navigation (starts as the card itself)
   const [center, setCenter] = useState(cardId);
@@ -60,29 +59,7 @@ export default function LayeredDependencySection({ cardId }: Props) {
     setExpandedNodes(new Set());
     setRevealedParentIds(new Set());
     setRevealedChildIds(new Set());
-    fetchedRef.current = false;
-    setNodes([]);
-    setEdges([]);
   }, [cardId]);
-
-  // Lazy-load data on first expand
-  useEffect(() => {
-    if (!expanded || fetchedRef.current) return;
-    fetchedRef.current = true;
-    setLoading(true);
-    setError("");
-    api
-      .get<{ nodes: GNode[]; edges: GEdge[] }>("/reports/dependencies")
-      .then((r) => {
-        setNodes(r.nodes);
-        // The card page shows the landscape today, like its Relations
-        // section's counts: a relation planned for later, or one that has
-        // ended, is not a dependency now.
-        setEdges(r.edges.filter((e) => isRelationInEffect(e.lifecycle)));
-      })
-      .catch((e) => setError(e.message || t("dependencies.error")))
-      .finally(() => setLoading(false));
-  }, [expanded, t]);
 
   // Adjacency map
   const adjMap = useMemo(() => {
@@ -259,7 +236,6 @@ export default function LayeredDependencySection({ cardId }: Props) {
     <Accordion
       defaultExpanded
       disableGutters
-      onChange={(_, isExpanded) => setExpanded(isExpanded)}
     >
       <AccordionSummary
         expandIcon={<MaterialSymbol icon="expand_more" size={20} />}
@@ -277,7 +253,7 @@ export default function LayeredDependencySection({ cardId }: Props) {
         )}
         {error && (
           <Typography color="text.disabled" sx={{ py: 3, textAlign: "center" }}>
-            {error}
+            {error.message || t("dependencies.error")}
           </Typography>
         )}
         {!loading && !error && !hasData && (
@@ -288,6 +264,7 @@ export default function LayeredDependencySection({ cardId }: Props) {
         {!loading && !error && hasData && (
           <Box sx={{ height: 600 }}>
             <LayeredDependencyView
+              archimate={archimate}
               nodes={ldvVisible.nodes}
               edges={ldvVisible.edges}
               types={types}
