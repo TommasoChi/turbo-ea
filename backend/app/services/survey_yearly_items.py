@@ -190,6 +190,8 @@ async def proposal_to_store(
     """The ``{"ops": [...]}`` a respondent's proposal is stored as, each op with the value it
     replaces; None when they proposed nothing. ``kind`` is ``"cost_items"`` or ``"licenses"``.
     Raises ``MalformedProposalError``, or ``ReplayError`` for the first refused operation."""
+    if kind not in ("cost_items", "licenses"):
+        raise ValueError(f"Unknown proposal kind: {kind}")
     costs = kind == "cost_items"
     try:
         body = (CostOpsBody if costs else LicenseOpsBody).model_validate(

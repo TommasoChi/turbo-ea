@@ -706,7 +706,7 @@ async def apply_response(
     edit that domain (``can_edit_costs`` / ``can_edit_licenses``). Otherwise its
     key is appended to ``skipped_fields`` and the rest still lands. The live
     messages of those writes go to ``deferred_messages`` for the caller to send
-    after its commit (``None`` drops the live fan-out; the events are still stored).
+    after its commit; a proposal to write with no list is a ``ValueError``.
     """
     from app.services.card_write_service import WriteActor, update_card
     from app.services.extensions import lifecycle_gate
@@ -809,7 +809,6 @@ async def apply_response(
             event_extra=extra,
             deferred_notifications=deferred_notifications,
         )
-    messages = [] if deferred_messages is None else deferred_messages
     for key, value in proposals.items():
         changed |= await _apply_proposal(
             db,
@@ -818,7 +817,7 @@ async def apply_response(
             key,
             value,
             allowed=can_edit_costs if key == COST_ITEMS_KEY else can_edit_licenses,
-            messages=messages,
+            messages=deferred_messages,
             skipped_fields=skipped_fields,
         )
     return changed
@@ -832,7 +831,7 @@ async def _apply_proposal(
     value: object,
     *,
     allowed: bool,
-    messages: list[dict],
+    messages: list[dict] | None,
     skipped_fields: list[str] | None,
 ) -> bool:
     """Replay one stored proposal; refuse the response when a service refuses an operation."""
@@ -847,6 +846,8 @@ async def _apply_proposal(
         if skipped_fields is not None:
             skipped_fields.append(key)
         return False
+    if messages is None:
+        raise ValueError("deferred_messages is required to write a cost or license proposal")
     apply = survey_yearly_items.apply_costs if costs else survey_yearly_items.apply_licenses
     try:
         return await apply(db, card, actor_id, body.ops, deferred_messages=messages)  # type: ignore[arg-type]

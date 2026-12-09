@@ -468,3 +468,9 @@ async def test_proposal_to_store_names_the_refused_op(db):
     with pytest.raises(svc.ReplayError) as exc:
         await svc.proposal_to_store(db, card, "cost_items", {"ops": ops})
     assert exc.value.index == 1
+
+
+async def test_proposal_to_store_refuses_an_unknown_kind(db):
+    card = await _cost_card(db)
+    with pytest.raises(ValueError, match="kind"):
+        await svc.proposal_to_store(db, card, "costs", {"ops": []})

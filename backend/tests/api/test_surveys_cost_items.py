@@ -2,6 +2,7 @@ from unittest.mock import patch
 
 import pytest
 from sqlalchemy import delete, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.card_cost import CardCost
 from app.models.event import Event
@@ -356,7 +357,7 @@ async def test_apply_card_changed_meanwhile_fails_only_that_response(client, db,
     result = await apply(client, env["applier"], survey, [first.id, second.id])
     assert result["applied"] == 1
     assert [e["response_id"] for e in result["errors"]] == [str(first.id)]
-    assert result["errors"][0]["error"]
+    assert result["errors"][0]["error"] == "Cost item 'lic' is archived"
     await db.refresh(first)
     assert first.applied is False
     await db.refresh(env["card"])
@@ -395,9 +396,97 @@ async def test_rolled_back_response_sends_no_cost_message(client, db, env):
         KEY: {"current_value": None, "new_value": {"ops": [bad]}, "confirmed": False}
     }
     await db.flush()
-    sent = []
-    with patch.object(event_bus, "fanout", side_effect=sent.append):
+    log = []
+    real_commit = AsyncSession.commit
+
+    async def spy_commit(self):
+        log.append(("commit", None))
+        return await real_commit(self)
+
+    with (
+        patch.object(AsyncSession, "commit", spy_commit),
+        patch.object(event_bus, "fanout", side_effect=lambda m: log.append(("fanout", m))),
+    ):
         result = await apply(client, env["applier"], survey, [first.id, second.id])
     assert result["applied"] == 1
+    sent = [m for kind, m in log if kind == "fanout"]
+    last_commit = max(i for i, (kind, _) in enumerate(log) if kind == "commit")
+    assert all(i > last_commit for i, (kind, _) in enumerate(log) if kind == "fanout")
     costs = [m["card_id"] for m in sent if m["event"] == "card.costs_updated"]
     assert costs == [str(other.id)]
+
+
+async def test_apply_source_removed_meanwhile_fails_the_response(client, db, env):
+    db.add(
+        CardCost(
+            card_id=env["card"].id,
+            fiscal_year=CUR - 1,
+            items={"lic": {"amount": 10, "renewal_date": None}},
+        )
+    )
+    await db.flush()
+    survey = await make_survey(db, env, COST_FIELD)
+    r = await submit(
+        client,
+        env,
+        survey,
+        KEY,
+        proposal([{"op": "copy_to_forecast", "year": CUR - 1, "key": "lic"}]),
+    )
+    assert r.status_code == 200, r.text
+    await db.execute(delete(CardCost))
+    resp = await stored(db, survey)
+    result = await apply(client, env["applier"], survey, [resp.id])
+    assert result["applied"] == 0
+    assert result["errors"] == [
+        {"response_id": str(resp.id), "error": f"'lic' has no amount in FY{CUR - 1}"}
+    ]
+    await db.refresh(resp)
+    assert resp.applied is False
+
+
+async def test_apply_remove_of_a_row_gone_meanwhile_is_a_harmless_no_op(client, db, env):
+    db.add(
+        CardCost(
+            card_id=env["card"].id,
+            fiscal_year=CUR,
+            items={"lic": {"amount": 10, "renewal_date": None}},
+        )
+    )
+    await db.flush()
+    survey = await make_survey(db, env, COST_FIELD)
+    r = await submit(
+        client, env, survey, KEY, proposal([{"op": "remove", "year": CUR, "key": "lic"}])
+    )
+    assert r.status_code == 200, r.text
+    await db.execute(delete(CardCost))
+    resp = await stored(db, survey)
+    result = await apply(client, env["applier"], survey, [resp.id])
+    assert result == {"applied": 1, "errors": [], "skipped": []}
+    assert await _rows(db, env["card"]) == {}
+
+
+async def test_apply_stored_malformed_proposal_fails_the_response(client, db, env):
+    survey = await make_survey(db, env, COST_FIELD)
+    await submit(client, env, survey, KEY, proposal([op()]))
+    resp = await stored(db, survey)
+    resp.responses = {KEY: {**resp.responses[KEY], "new_value": {"ops": [{"op": "nope"}]}}}
+    await db.flush()
+    result = await apply(client, env["applier"], survey, [resp.id])
+    assert result["applied"] == 0
+    assert result["errors"] == [{"response_id": str(resp.id), "error": "Malformed proposal"}]
+    await db.refresh(resp)
+    assert resp.applied is False
+
+
+async def test_apply_response_refuses_a_proposal_without_a_message_sink(client, db, env):
+    from app.services import survey_apply
+
+    survey = await make_survey(db, env, COST_FIELD)
+    await submit(client, env, survey, KEY, proposal([op()]))
+    resp = await stored(db, survey)
+    with pytest.raises(ValueError, match="deferred_messages"):
+        await survey_apply.apply_response(
+            db, survey, resp, env["card"], env["admin"], can_edit_costs=True, can_edit_licenses=True
+        )
+    assert await _rows(db, env["card"]) == {}
