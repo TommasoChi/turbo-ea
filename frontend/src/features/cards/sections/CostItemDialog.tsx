@@ -18,12 +18,12 @@ import MaterialSymbol from "@/components/MaterialSymbol";
 import { useCurrency } from "@/hooks/useCurrency";
 import { shortFiscalYear } from "@/lib/costItems";
 import type { CostItemType, CostLine } from "@/types";
-import { type CostsSource, useCardCostsSource } from "./yearlySource";
+import type { CostsSource } from "./yearlySource";
 
 interface Props {
   cardId: string;
-  /** Where a save, delete or copy goes; the card API when absent. */
-  source?: CostsSource;
+  /** Where a save, delete or copy goes. */
+  source: CostsSource;
   fiscalYear: number;
   forecastYear: number;
   /** The line being edited; `null` adds a new one (the item is then chosen). */
@@ -61,10 +61,8 @@ export default function CostItemDialog({
   const [error, setError] = useState<string | null>(null);
   const [copyError, setCopyError] = useState<string | null>(null);
 
-  const own = useCardCostsSource(cardId, 0, { read: false });
-  const src = source ?? own;
   const { data: candidates } = useApiQuery<{ id: string; name: string }[]>(
-    src.providers ? `/cards/${cardId}/cost-providers` : null,
+    source.providers ? `/cards/${cardId}/cost-providers` : null,
   );
   const providerOptions = [...(candidates ?? [])];
   if (line?.provider_id && !providerOptions.some((c) => c.id === line.provider_id)) {
@@ -74,7 +72,7 @@ export default function CostItemDialog({
   const editing = line !== null;
   const amountNumber = amount.trim() === "" ? NaN : Number(amount);
   const amountValid = Number.isFinite(amountNumber) && amountNumber >= 0;
-  const canSave = !busy && !src.busy && key !== "" && amountValid;
+  const canSave = !busy && !source.busy && key !== "" && amountValid;
 
   const run = async (action: () => Promise<unknown>, failure: string) => {
     setBusy(true);
@@ -93,7 +91,7 @@ export default function CostItemDialog({
     setError(null);
     setCopyError(null);
     try {
-      await src.setItem(fiscalYear, key, {
+      await source.setItem(fiscalYear, key, {
         amount: amountNumber,
         renewal_date: renewal || null,
         // Untouched: omitted, so a stored provider the caller cannot see is never overwritten.
@@ -111,7 +109,7 @@ export default function CostItemDialog({
     }
     if (!copy) return onChanged();
     try {
-      await src.copyToForecast(fiscalYear, key);
+      await source.copyToForecast(fiscalYear, key);
       onChanged();
     } catch (e) {
       // The amount is stored: reload the section behind, keep the dialog to say the copy failed.
@@ -121,7 +119,7 @@ export default function CostItemDialog({
     }
   };
 
-  const remove = () => run(() => src.removeItem(fiscalYear, key), t("costs.dialog.deleteFailed"));
+  const remove = () => run(() => source.removeItem(fiscalYear, key), t("costs.dialog.deleteFailed"));
 
   return (
     <Dialog open onClose={busy ? undefined : onClose} maxWidth="xs" fullWidth>
@@ -179,7 +177,7 @@ export default function CostItemDialog({
           onChange={setRenewal}
           size="small"
         />
-        {src.providers && (
+        {source.providers && (
           <TextField
             select
             label={t("costs.dialog.provider")}
@@ -210,7 +208,7 @@ export default function CostItemDialog({
           <Button
             color="error"
             onClick={remove}
-            disabled={busy || src.busy}
+            disabled={busy || source.busy}
             startIcon={<MaterialSymbol icon="delete" size={18} />}
           >
             {tc("actions.delete")}

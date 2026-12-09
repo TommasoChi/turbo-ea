@@ -257,7 +257,6 @@ export default function LicensingSection({
 
         {dialog && (
           <LicenseItemDialog
-            cardId={cardId}
             source={src}
             fiscalYear={year.fiscal_year}
             forecastYear={forecastFy}

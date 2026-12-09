@@ -39,11 +39,6 @@ export interface LicensesSource {
   copyToForecast(fiscalYear: number, metric: string, key: string): Promise<void>;
 }
 
-interface Options {
-  /** false: expose the writers only, issue no GET (a dialog mounted on its own). */
-  read?: boolean;
-}
-
 const need = (cardId: string | null): string => {
   if (cardId === null) throw new Error("no card");
   return cardId;
@@ -53,11 +48,10 @@ const need = (cardId: string | null): string => {
 export function useCardCostsSource(
   cardId: string | null,
   refreshKey = 0,
-  { read = true }: Options = {},
 ): CostsSource {
   const [version, setVersion] = useState(0);
   const { data, error } = useApiQuery<CardCostsResponse>(
-    read && cardId ? `/cards/${cardId}/costs` : null,
+    cardId ? `/cards/${cardId}/costs` : null,
     { refetchKey: version + refreshKey },
   );
   const base = (fy: number) => `/cards/${need(cardId)}/costs/${fy}`;
@@ -85,11 +79,10 @@ export function useCardCostsSource(
 export function useCardLicensesSource(
   cardId: string | null,
   refreshKey = 0,
-  { read = true }: Options = {},
 ): LicensesSource {
   const [version, setVersion] = useState(0);
   const { data, error } = useApiQuery<CardLicensesResponse>(
-    read && cardId ? `/cards/${cardId}/licenses` : null,
+    cardId ? `/cards/${cardId}/licenses` : null,
     { refetchKey: version + refreshKey },
   );
   const base = (fy: number) => `/cards/${need(cardId)}/licenses/${fy}`;

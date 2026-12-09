@@ -10,6 +10,18 @@ vi.mock("@/api/client", () => ({
 import { api } from "@/api/client";
 import type { LicenseMetricItem, LicenseTypeItem } from "@/types";
 import LicenseItemDialog from "./LicenseItemDialog";
+import { useCardLicensesSource } from "./yearlySource";
+
+type DialogProps = React.ComponentProps<typeof LicenseItemDialog>;
+
+function Harness({
+  cardId,
+  source,
+  ...props
+}: Omit<DialogProps, "source"> & { cardId: string; source?: DialogProps["source"] }) {
+  const own = useCardLicensesSource(cardId);
+  return <LicenseItemDialog {...props} source={source ?? own} />;
+}
 
 const type = (metric: string, key: string, label: string, archived = false): LicenseTypeItem => ({
   id: `${metric}-${key}`,
@@ -34,11 +46,11 @@ const catalogue: LicenseMetricItem[] = [
 ];
 const cell = { metric: "users", key: "prod", licensed: 100, actual: 80 as number | null };
 
-function setup(over: Partial<React.ComponentProps<typeof LicenseItemDialog>> = {}) {
+function setup(over: Partial<React.ComponentProps<typeof Harness>> = {}) {
   const onChanged = vi.fn();
   const onClose = vi.fn();
   render(
-    <LicenseItemDialog
+    <Harness
       cardId="c1"
       fiscalYear={2026}
       forecastYear={2027}

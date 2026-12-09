@@ -33,14 +33,8 @@ describe("useCardCostsSource", () => {
     expect(mocked.get).not.toHaveBeenCalled();
   });
 
-  it("does not read when asked for writers only", async () => {
-    renderHook(() => useCardCostsSource("c1", 0, { read: false }));
-    await Promise.resolve();
-    expect(mocked.get).not.toHaveBeenCalled();
-  });
-
   it("writes through the card cost routes", async () => {
-    const { result } = renderHook(() => useCardCostsSource("c1", 0, { read: false }));
+    const { result } = renderHook(() => useCardCostsSource("c1"));
     const body = { amount: 5, renewal_date: null };
     await act(() => result.current.setItem(2026, "licenses", body));
     expect(mocked.put).toHaveBeenCalledWith("/cards/c1/costs/2026/items/licenses", body);
@@ -72,7 +66,7 @@ describe("useCardLicensesSource", () => {
   });
 
   it("writes through the card license routes", async () => {
-    const { result } = renderHook(() => useCardLicensesSource("c1", 0, { read: false }));
+    const { result } = renderHook(() => useCardLicensesSource("c1"));
     const body = { licensed: 10, actual: null };
     await act(() => result.current.setCell(2026, "users", "std", body));
     expect(mocked.put).toHaveBeenCalledWith("/cards/c1/licenses/2026/items/users/std", body);
