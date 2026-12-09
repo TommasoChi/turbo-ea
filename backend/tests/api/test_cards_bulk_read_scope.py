@@ -77,25 +77,35 @@ class TestHiddenCardIsAMissingId:
         assert "Initiative" not in hidden.text
         assert "Hidden Secret" not in hidden.text
 
-    async def test_dry_run_does_not_preview_a_hidden_card(self, client, env):
-        body = {
-            "ids": [str(env["hidden"].id)],
-            "updates": {"description": "bulk"},
-            "dry_run": True,
-        }
-        resp = await client.patch(
-            "/api/v1/cards/bulk", json=body, headers=auth_headers(env["member"])
-        )
-        assert resp.status_code == 200
-        assert resp.json()["results"] == []
+    async def test_dry_run_matches_the_dry_run_on_a_missing_id(self, client, env):
+        async def dry_run(card_id):
+            return await client.patch(
+                "/api/v1/cards/bulk",
+                json={"ids": [str(card_id)], "updates": {"description": "bulk"}, "dry_run": True},
+                headers=auth_headers(env["member"]),
+            )
 
-    async def test_hidden_new_parent_is_a_404_like_the_single_patch(self, client, db, env):
-        resp = await _bulk(
+        missing = await dry_run(uuid.uuid4())
+        hidden = await dry_run(env["hidden"].id)
+        assert hidden.status_code == missing.status_code == 200
+        assert hidden.json() == missing.json()
+        assert hidden.json()["results"] == []
+
+    async def test_hidden_new_parent_matches_a_missing_parent(self, client, db, env):
+        missing = await _bulk(
+            client, env["member"], [env["readable"].id], {"parent_id": str(uuid.uuid4())}
+        )
+        hidden = await _bulk(
             client, env["member"], [env["readable"].id], {"parent_id": str(env["hidden"].id)}
         )
-        assert resp.status_code == 404
+        assert hidden.status_code == missing.status_code == 404
+        assert hidden.json() == missing.json()
         await db.refresh(env["readable"])
         assert env["readable"].parent_id is None
+
+    async def test_malformed_new_parent_is_refused_by_the_schema(self, client, env):
+        resp = await _bulk(client, env["member"], [env["readable"].id], {"parent_id": "nope"})
+        assert resp.status_code == 422
 
 
 class TestUnchangedBehaviour:

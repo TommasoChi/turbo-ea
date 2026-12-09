@@ -426,7 +426,8 @@ class _Backend:
 
     async def patch(self, path, json=None):
         self.writes.append(("patch", path))
-        return {"id": path}
+        # The real bulk endpoint answers with the cards it updated.
+        return [{"id": "c1"}] if path == "/cards/bulk" else {"id": path}
 
     async def put(self, path, json=None):
         self.writes.append(("put", path))

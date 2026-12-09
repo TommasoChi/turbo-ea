@@ -1960,7 +1960,6 @@ async def bulk_update(
     uuids = [card.id for card in sheets]
     for card in sheets:
         if card.type == "Organization":
-            await require_card_readable(db, user, card.id, mode="module", type_key=card.type)
             require_organization_admin(user, card.type)
 
     # Per-card-type overrides reach bulk edit asymmetrically, on purpose: a
