@@ -1,7 +1,8 @@
 import type { Edge } from "@xyflow/react";
 import { describe, expect, it } from "vitest";
 import type { RelationType } from "@/types";
-import { decorateArchimateEdges } from "./ldvArchimateEdges";
+import { HIERARCHY_EDGE_TYPE, type LdvEdgeData } from "./layeredDependencyLayout";
+import { decorateArchimateEdges, ldvEdgeTitle } from "./ldvArchimateEdges";
 
 const edge = {
   id: "record-1",
@@ -104,5 +105,87 @@ describe("native LDV relationships", () => {
     expect(
       decorateArchimateEdges([grouped], [rt()], { notation: "archimate", elements: new Map() })[0],
     ).toBe(grouped);
+  });
+});
+
+describe("native edge fallback and tooltips", () => {
+  it.each([{ types: [] }, { types: [rt({ archimate_type: null })] }])(
+    "keeps the original line and description when its relation has no mapping: %j",
+    ({ types }) => {
+      const original = {
+        ...edge,
+        data: { ...edge.data, description: "Consumes customer records" },
+      };
+      const [result] = decorateArchimateEdges([original], types, {
+        notation: "archimate",
+        elements: new Map(),
+      });
+      expect(result).toEqual({
+        ...original,
+        data: { ...original.data, archimateReason: "unmapped_relationship" },
+      });
+      expect(ldvEdgeTitle(result.data as LdvEdgeData)).toBe(
+        "unmapped_relationship\nConsumes customer records",
+      );
+    },
+  );
+
+  it.each(["a", "b"])("keeps an ordinary edge when only endpoint %s resolves", (resolved) => {
+    const [result] = decorateArchimateEdges([edge], [rt()], {
+      notation: "archimate",
+      elements: new Map([[resolved, "ApplicationComponent"]]),
+    });
+    expect(result.data).toEqual({ ...edge.data, archimateReason: "unresolved_endpoint" });
+    expect(result.markerEnd).toBe("ordinary");
+  });
+
+  it("leaves hierarchy edges and foreign edges without relation data alone", () => {
+    const hierarchy = { ...edge, data: { relType: HIERARCHY_EDGE_TYPE, relLabel: "contains" } };
+    const foreign = { id: "foreign", source: "a", target: "b" };
+    const results = decorateArchimateEdges([hierarchy, foreign], [rt()], {
+      notation: "archimate",
+      elements: new Map(),
+    });
+    expect(results[0]).toBe(hierarchy);
+    expect(results[1]).toBe(foreign);
+  });
+
+  it("moves only the mapped verb into the tooltip while retaining row-specific descriptions", () => {
+    const source = { ...edge, data: { ...edge.data, description: "Forward row" } };
+    const reverse = {
+      ...edge,
+      id: "record-2",
+      source: "b",
+      target: "a",
+      data: { ...edge.data, description: "Opposite row" },
+    };
+    const results = decorateArchimateEdges([source, reverse], [rt()], {
+      notation: "archimate",
+      elements: new Map([
+        ["a", "ApplicationComponent"],
+        ["b", "ApplicationComponent"],
+      ]),
+    });
+    expect(
+      results.map((result) => [result.id, result.source, result.target, result.data?.relLabel]),
+    ).toEqual([
+      ["record-1", "a", "b", ""],
+      ["record-2", "b", "a", ""],
+    ]);
+    expect(results.map((result) => ldvEdgeTitle(result.data as LdvEdgeData))).toEqual([
+      "uses\nForward row",
+      "uses\nOpposite row",
+    ]);
+  });
+
+  it("omits missing tooltip parts and leaves unannotated edges without a tooltip", () => {
+    expect(ldvEdgeTitle(undefined)).toBeUndefined();
+    expect(ldvEdgeTitle({ relLabel: "uses" })).toBeUndefined();
+    expect(ldvEdgeTitle({ relLabel: "uses", description: "The row description" })).toBe(
+      "The row description",
+    );
+    expect(ldvEdgeTitle({ relLabel: "uses", archimateReason: "unmapped_relationship" })).toBe(
+      "unmapped_relationship",
+    );
   });
 });
