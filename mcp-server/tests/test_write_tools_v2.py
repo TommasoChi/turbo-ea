@@ -118,6 +118,26 @@ class TestUpdateCardsBulk:
         assert len(calls["patch"]) == 2
 
     @pytest.mark.asyncio
+    async def test_counts_only_the_cards_the_backend_returned(self, fake_token):
+        post, patch_, get, calls = _route_writes_through_batch(
+            patch_responses={"/cards/bulk": [{"id": "c1"}]}
+        )
+        with (
+            patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)),
+            patch.object(server.TurboEAClient, "patch", AsyncMock(side_effect=patch_)),
+        ):
+            out = await server.update_cards_bulk(
+                updates=[
+                    {"card_id": "c1", "name": "New"},
+                    {"card_id": "gone", "name": "New"},
+                ],
+                dry_run=False,
+            )
+        data = _parse(out)
+        assert data["updated"] == 1
+        assert data["result"] == [{"id": "c1"}]
+
+    @pytest.mark.asyncio
     async def test_strict_attributes_propagated(self, fake_token):
         post, patch_, get, calls = _route_writes_through_batch(
             patch_responses={"/cards/bulk": {"dry_run": True, "results": []}}
