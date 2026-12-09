@@ -160,6 +160,10 @@ Det kort, du sætter i centrum, afgør, hvor meget du ser, så vælgeren viser f
 
 Skift til **lagdelt afhængighedsvisning** ved hjælp af view-mode-knapperne i værktøjslinjen. Dette er Turbo EA's husnotation til at vise afhængigheder mellem kort på tværs af de fire EA-lag — inspireret af ArchiMate's lagdeling og C4-modellens »good defaults«-filosofi, men adskilt fra begge. Den samme visning genbruges på Kortdetalje-siden (viser kortets umiddelbare afhængigheds­nabolag) og i [TurboLens Architect](turbolens.md#architecture-ai)-guiden, så afhængigheder ser ens ud overalt.
 
+Når Architecture Studio er aktiveret, skal du åbne **Visningsindstillinger → Notation** i afhængighedsrapporten eller et korts afhængighedssektion for at skifte mellem **Standard** og **ArchiMate**. Dit valg huskes i denne browser for din konto. Skiftet bevarer det aktuelle centrum, filtre, zoom og kortpositioner.
+
+ArchiMate-former følger først kortets undertypetilknytning og derefter dets typetilknytning. Hvis flere former er egnede, kan administratoren [vælge en standard i korttilknytning](archimate.md#enterprise-objects). Et kort uden en bestemt form forbliver synligt med en forklaring. Detaljerede linjer repræsenterer individuelle relationer i beholdningen, der gælder på den valgte dato, herunder forskellige relationer mellem de samme to kort. En linje med en ikke-understøttet tilknytning beholder sin almindelige etiket. Gruppetal og hierarkilinjer beholder deres sædvanlige betydning.
+
 **Læsning af diagrammet**
 
 - **Lagdelte svømmebaner** — Kort er grupperet efter arkitekturlag (Strategy & Transformation, Business Architecture, Application & Data, Technical Architecture) inden i stiplede grænse-rektangler, i fast rækkefølge.

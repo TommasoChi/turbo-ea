@@ -160,6 +160,10 @@ O card que você coloca no centro determina o quanto vê: por isso o seletor lis
 
 Alterne para a **Layered Dependency View** usando os botões de modo de visualização na barra de ferramentas. É a notação própria do Turbo EA para mostrar dependências entre cartões nas quatro camadas EA — inspirada no princípio de estratificação do ArchiMate e na filosofia de «bons padrões» do modelo C4, mas distinta de ambos. A mesma vista é reutilizada na página de detalhes do cartão (mostrando a vizinhança imediata de dependências do cartão) e no assistente [TurboLens Architect](turbolens.md#architecture-ai), de modo que as dependências aparecem da mesma forma em toda parte.
 
+Quando o Architecture Studio está ativo, abra **Opções de vista → Notação** no relatório Dependências ou na secção Dependências de um card para alternar entre **Padrão** e **ArchiMate**. A escolha é guardada neste navegador para a sua conta. A mudança mantém o centro, os filtros, o zoom e as posições dos cards.
+
+As formas ArchiMate seguem primeiro o mapeamento do subtipo do card e depois o do seu tipo. Se várias formas forem elegíveis, o administrador pode [escolher uma predefinição em Mapeamento de cards](archimate.md#enterprise-objects). Um card sem forma determinada continua visível com uma explicação. As linhas detalhadas representam relações individuais do inventário em vigor na data selecionada, incluindo relações distintas entre os mesmos dois cards. Uma linha com um mapeamento não suportado mantém o seu rótulo habitual. As contagens de grupos e as linhas hierárquicas mantêm o significado habitual.
+
 **Lendo o diagrama**
 
 - **Faixas por camada** — Os cartões são agrupados por camada arquitetural (Estratégia e Transformação, Arquitetura de Negócio, Aplicação e Dados, Arquitetura Técnica) dentro de retângulos de contorno tracejados, em ordem fixa.

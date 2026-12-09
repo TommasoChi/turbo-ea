@@ -65,6 +65,8 @@ Los objetos empresariales no se pueden eliminar: ocúltelos. Un objeto oculto sa
 
 Las **asignaciones de fichas** vinculan tipos de ficha con objetos. En **Admin → Metamodelo → Architecture Studio → Mapeo de fichas**, abra una fila con **Editar asignaciones de fichas**, añada un **Tipo de ficha** y, si lo desea, uno de sus subtipos (**Todos los subtipos** si no elige ninguno), y quite una asignación con su botón de eliminar. El selector de vínculos del editor solo ofrece las fichas cuyo tipo corresponde al elemento. Un objeto bloqueado no tiene control de asignación.
 
+Para la [Layered Dependency View](reports.md#layered-dependency-view-vista-de-dependencias-por-capas), abra **Editar asignaciones de fichas**, elija **Forma predeterminada** junto al tipo o subtipo de ficha, seleccione un objeto y pulse **Guardar valor predeterminado**. Si solo hay un objeto válido, se usa automáticamente. Si coinciden varios objetos, elegir uno predeterminado mantiene disponibles las demás asignaciones. Si coinciden varios objetos y guarda **Sin valor predeterminado**, la ficha permanece en notación estándar hasta que un administrador elija una forma. Una asignación exacta del subtipo prevalece sobre la de todos los subtipos, incluso si sus objetos están ocultos.
+
 !!! note "Objetos personalizados en un archivo Exchange"
     Un objeto empresarial personalizado se guarda en el archivo Exchange como una **Nota** (una etiqueta), así que vuelve como una nota simple con su nombre. Su tipo, su icono y su color no se conservan. Consulte [Límites conocidos](#known-limits).
 
