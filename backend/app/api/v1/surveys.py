@@ -4,14 +4,17 @@ import logging
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import delete as sa_delete
 from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, parse_uuid
+from app.api.v1.card_costs import COST_ERROR_STATUS, costs_payload
+from app.api.v1.card_licenses import LICENSE_ERROR_STATUS, licenses_payload
+from app.core.rate_limit import limiter
 from app.database import get_db
 from app.models.card import Card
 from app.models.card_type import CardType
@@ -19,6 +22,9 @@ from app.models.event import Event
 from app.models.mutation_batch import MutationBatch
 from app.models.survey import Survey, SurveyResponse
 from app.models.user import User
+from app.schemas.cost_items import CardCostsOut
+from app.schemas.licenses import CardLicensesOut
+from app.schemas.survey_yearly_items import CostOpsBody, LicenseOpsBody
 from app.services import (
     audit_labels,
     audit_log,
@@ -26,7 +32,11 @@ from app.services import (
     stakeholder_service,
     survey_apply,
     survey_service,
+    survey_yearly_items,
 )
+from app.services.card_costs import COST_ITEM_TYPES
+from app.services.card_licenses import LICENSE_TYPES
+from app.services.card_read_scope import require_card_readable
 from app.services.cost_field_filter import cost_field_keys_from_card_schema
 from app.services.event_bus import event_bus, request_batch_id
 from app.services.permission_service import PermissionService
@@ -1046,3 +1056,76 @@ async def submit_response(
     await db.commit()
 
     return {"status": "completed", "response_id": str(resp.id)}
+
+
+async def _card_to_preview(
+    db: AsyncSession, user: User, survey_id: str, card_id: str, field_key: str
+) -> Card:
+    """The respondent's card for a draft preview: they answer this survey, it asks for
+    ``field_key``, is active, and the card is readable. Viewing rights are the caller's job."""
+    await PermissionService.require_permission(db, user, "surveys.respond")
+    survey_uuid, card_uuid = parse_uuid(survey_id), parse_uuid(card_id)
+    resp = (
+        await db.execute(
+            select(SurveyResponse.id).where(
+                SurveyResponse.survey_id == survey_uuid,
+                SurveyResponse.card_id == card_uuid,
+                SurveyResponse.user_id == user.id,
+            )
+        )
+    ).scalar_one_or_none()
+    survey = await db.get(Survey, survey_uuid)
+    if resp is None or survey is None:
+        raise HTTPException(404, "Survey response not found for this user")
+    if not any(f.get("key") == field_key for f in survey.fields or []):
+        raise HTTPException(404, "This survey does not ask for it")
+    if survey.status != "active":
+        raise HTTPException(400, "This survey is no longer active")
+    await require_card_readable(db, user, card_uuid, mode="module")
+    return (await db.execute(select(Card).where(Card.id == card_uuid))).scalar_one()
+
+
+@router.post("/{survey_id}/respond/{card_id}/costs/preview", response_model=CardCostsOut)
+@limiter.limit("120/minute")
+async def preview_cost_proposal(
+    request: Request,
+    survey_id: str,
+    card_id: str,
+    body: CostOpsBody,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """The card's Costs window as it would be after the respondent's draft; writes nothing."""
+    card = await _card_to_preview(db, user, survey_id, card_id, "costs:items")
+    if not await PermissionService.can_view_costs(db, user, card.id):
+        raise HTTPException(403, "Not enough permissions")
+    if card.type not in COST_ITEM_TYPES:
+        raise HTTPException(404, "Card not found")
+    try:
+        years, _ = await survey_yearly_items.preview_costs(db, card, body.ops)
+    except survey_yearly_items.ReplayError as e:
+        raise HTTPException(COST_ERROR_STATUS.get(e.code, 422), e.code) from e
+    return await costs_payload(db, user, years, can_edit=True)
+
+
+@router.post("/{survey_id}/respond/{card_id}/licenses/preview", response_model=CardLicensesOut)
+@limiter.limit("120/minute")
+async def preview_license_proposal(
+    request: Request,
+    survey_id: str,
+    card_id: str,
+    body: LicenseOpsBody,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """The card's Licensing window as it would be after the respondent's draft; writes nothing."""
+    card = await _card_to_preview(db, user, survey_id, card_id, "licenses:items")
+    if not await PermissionService.can_view_licenses(db, user, card.id):
+        raise HTTPException(403, "Not enough permissions")
+    if card.type not in LICENSE_TYPES:
+        raise HTTPException(404, "Card not found")
+    try:
+        years, _ = await survey_yearly_items.preview_licenses(db, card, body.ops)
+    except survey_yearly_items.ReplayError as e:
+        raise HTTPException(LICENSE_ERROR_STATUS.get(e.code, 422), e.code) from e
+    return licenses_payload(years, can_edit=True)
