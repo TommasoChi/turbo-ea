@@ -90,12 +90,11 @@ import { formatFieldValue, EMPTY_VALUE, type FieldMeta } from "@/lib/cardDisplay
 import { costValue } from "@/lib/costValue";
 import { costItemColorOf, isCostItemType } from "@/lib/costItems";
 import { useApiQuery } from "@/hooks/useApiQuery";
+import { rawGroup } from "./costTrendRows";
 import type { CostItemType, FieldDef, TranslationMap } from "@/types";
 
 const COST_REPORT_TYPE_KEYS = ["Application", "ITComponent"] as const;
 type CostView = "chart" | "sankey" | "table";
-/** A Sankey group node's id is `group:<raw group value>`. */
-const rawGroup = (n: { id: string }) => n.id.replace(/^group:/, "");
 
 interface CostItem {
   id: string;
