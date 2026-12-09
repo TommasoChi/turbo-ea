@@ -1,6 +1,6 @@
 """What a survey field reads from a card and what applying an answer writes.
 
-A survey field row in ``Survey.fields`` is one of four kinds:
+A survey field row in ``Survey.fields`` is one of six kinds:
 
 * **attribute** (no ``kind``, or ``"attribute"``) — a key in ``card.attributes``;
 * **relation** (``kind="relation"``) — the set of cards linked through one
@@ -8,7 +8,9 @@ A survey field row in ``Survey.fields`` is one of four kinds:
 * **lifecycle** (``kind="lifecycle"``, ``phase``) — one phase date in
   ``card.lifecycle``;
 * **stakeholder** (``kind="stakeholder"``, ``role``) — the people holding one
-  stakeholder role on the card.
+  stakeholder role on the card;
+* **cost_items** / **licenses** (``key`` ``costs:items`` / ``licenses:items``) — a
+  proposal of operations on the card's yearly items, replayed at apply time.
 
 Applying a response routes every attribute and lifecycle answer through
 ``card_write_service.update_card`` — the write path ``PATCH /cards/{id}`` uses —
@@ -41,12 +43,21 @@ from app.models.survey import Survey, SurveyResponse
 from app.models.user import User
 from app.services import stakeholder_service
 from app.services.bo_relationship_constants import ER_RELATION
+from app.services.card_costs import COST_ITEM_TYPES
+from app.services.card_licenses import LICENSE_TYPES
 from app.services.card_read_scope import require_card_readable
 from app.services.cost_field_filter import cost_field_keys_from_card_schema, keep_stored_cost_values
 from app.services.lifecycle import PHASE_CHRONOLOGICAL, parse_lifecycle_date
 from app.services.relation_orientation import direction_for
 
-FIELD_KINDS = ("attribute", "relation", "lifecycle", "stakeholder")
+FIELD_KINDS = ("attribute", "relation", "lifecycle", "stakeholder", "cost_items", "licenses")
+COST_ITEMS_KEY = "costs:items"
+LICENSES_KEY = "licenses:items"
+# kind -> (the one key its row may carry, the card types that can hold the items)
+_YEARLY_KINDS = {
+    "cost_items": (COST_ITEMS_KEY, COST_ITEM_TYPES),
+    "licenses": (LICENSES_KEY, LICENSE_TYPES),
+}
 
 
 class SurveyFieldError(ValueError):
@@ -93,6 +104,24 @@ def is_stakeholder_field(field_def: object) -> bool:
     )
 
 
+def is_cost_items_field(field_def: object) -> bool:
+    """The card's cost items as a proposal: ``kind == "cost_items"`` on its one key."""
+    return (
+        isinstance(field_def, dict)
+        and field_def.get("kind") == "cost_items"
+        and field_def.get("key") == COST_ITEMS_KEY
+    )
+
+
+def is_licenses_field(field_def: object) -> bool:
+    """The card's licenses as a proposal: ``kind == "licenses"`` on its one key."""
+    return (
+        isinstance(field_def, dict)
+        and field_def.get("kind") == "licenses"
+        and field_def.get("key") == LICENSES_KEY
+    )
+
+
 async def validate_field_rows(db: AsyncSession, target_type_key: str, fields: list) -> None:
     """Refuse a field row whose ``kind`` the survey could not read or apply.
 
@@ -103,6 +132,7 @@ async def validate_field_rows(db: AsyncSession, target_type_key: str, fields: li
     would collect answers no apply could ever write.
     """
     role_keys: set[str] | None = None
+    yearly_seen: set[str] = set()
     for row in fields or []:
         if not isinstance(row, dict):
             raise SurveyFieldError("Each survey field must be an object")
@@ -111,6 +141,15 @@ async def validate_field_rows(db: AsyncSession, target_type_key: str, fields: li
             raise SurveyFieldError(f"Unknown survey field kind: {kind}")
         if kind == "lifecycle" and not is_lifecycle_field(row):
             raise SurveyFieldError(f"Unknown lifecycle phase: {row.get('phase')}")
+        if kind in _YEARLY_KINDS:
+            key, types = _YEARLY_KINDS[kind]
+            if row.get("key") != key:
+                raise SurveyFieldError(f"A {kind} field must use the key {key}")
+            if target_type_key not in types:
+                raise SurveyFieldError(f"{target_type_key} cards have no {kind} to ask for")
+            if kind in yearly_seen:
+                raise SurveyFieldError(f"A survey may ask for {kind} only once")
+            yearly_seen.add(kind)
         if kind == "stakeholder":
             if role_keys is None:
                 role_keys = {
