@@ -695,3 +695,22 @@ async def require_card_readable(
     ):
         raise HTTPException(404, "Card not found")
     return type_key
+
+
+async def require_row_card_readable(
+    db: AsyncSession, user: User, card_id: uuid.UUID | None, *, not_found: str
+) -> None:
+    """404 ``not_found`` when the card a row hangs off is hidden from the caller.
+
+    A row on a hidden card answers exactly like an unknown id; a row with no card
+    (an entity attachment or document) has no card scope.
+    """
+    if card_id is None:
+        return
+    try:
+        # mode is only compared with "inventory": any other value is the module path.
+        await require_card_readable(
+            db, user, card_id, mode="module"
+        )  # pragma: no mutate, equivalent
+    except HTTPException as exc:
+        raise HTTPException(404, not_found) from exc

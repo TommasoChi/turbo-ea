@@ -5,6 +5,12 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.238.3] - 2026-12-09
+
+### Security
+
+- Attachments and document links of a card that is hidden from you now answer exactly as if they did not exist when you try to add, replace, edit, delete or download one. Before, the answer could reveal that the card or the file was there.
+
 ## [2.238.2] - 2026-12-09
 
 ### Security

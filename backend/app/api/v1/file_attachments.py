@@ -19,7 +19,7 @@ from app.services.attachment_upload import (
     require_uploads_enabled,
 )
 from app.services.attachment_validation import extension_of, extensions_for_mime
-from app.services.card_read_scope import require_card_readable
+from app.services.card_read_scope import require_card_readable, require_row_card_readable
 from app.services.entity_resources import is_extension_owned
 from app.services.event_bus import event_bus
 from app.services.permission_service import PermissionService
@@ -47,24 +47,22 @@ def _attachment_row(a: FileAttachment, creator_name: str | None = None) -> dict:
 
 
 async def _load_for_manage(db: AsyncSession, user: User, attachment_id: str) -> FileAttachment:
-    """The attachment, once the caller may change it: 404 when missing, 403
-    without ``documents.manage`` or the card-level ``card.manage_documents``."""
+    """The attachment, once the caller may change it: 404 when missing, extension-owned
+    or on a card hidden from the caller (the same answer); 403 without
+    ``documents.manage`` or the card-level ``card.manage_documents``."""
     result = await db.execute(
         select(FileAttachment).where(FileAttachment.id == uuid.UUID(attachment_id))
     )
     attachment = result.scalar_one_or_none()
     if not attachment or is_extension_owned(attachment.entity_type):
         raise HTTPException(404, "File attachment not found")
+    await require_row_card_readable(
+        db, user, attachment.card_id, not_found="File attachment not found"
+    )
     if not await PermissionService.check_permission(
         db, user, "documents.manage", attachment.card_id, "card.manage_documents"
     ):
         raise HTTPException(403, "Not enough permissions")
-    # A card the caller may not read does not exist for them (404, not 403).
-    # An entity attachment (card_id NULL) hangs off no card, so has no scope.
-    cid = attachment.card_id
-    if cid is not None:
-        # mode is only compared with "inventory": any other value is the module path.
-        await require_card_readable(db, user, cid, mode="module")  # pragma: no mutate, equivalent
     return attachment
 
 
@@ -105,11 +103,11 @@ async def upload_file_attachment(
     user: User = Depends(get_current_user),
 ):
     card_uuid = uuid.UUID(card_id)
+    await require_card_readable(db, user, card_uuid, mode="module")
     if not await PermissionService.check_permission(
         db, user, "documents.manage", card_uuid, "card.manage_documents"
     ):
         raise HTTPException(403, "Not enough permissions")
-    await require_card_readable(db, user, card_uuid, mode="module")
 
     await require_uploads_enabled(db)
     fmt, data = await read_validated_upload(file)
@@ -275,11 +273,9 @@ async def download_file_attachment(
     attachment = result.scalar_one_or_none()
     if not attachment or is_extension_owned(attachment.entity_type):
         raise HTTPException(404, "File attachment not found")
-    # An attachment of a card hidden from the caller does not exist for them.
-    # A generic-entity attachment (card_id NULL, see the model's CHECK) hangs off
-    # no card, so there is no card read to scope — its own gate is the owner's.
-    if attachment.card_id is not None:
-        await require_card_readable(db, user, attachment.card_id, mode="module")
+    await require_row_card_readable(
+        db, user, attachment.card_id, not_found="File attachment not found"
+    )
 
     return Response(
         content=attachment.data,
