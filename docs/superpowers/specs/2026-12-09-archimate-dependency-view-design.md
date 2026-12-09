@@ -9,6 +9,19 @@ An architect filters the Dependencies report to an application and its dependenc
 
 Deliver in two usable increments: (1) mapping defaults and read-only visualization; (2) creation from that view. Both use the fork's ArchiMate 3 vocabulary and native Open Group Exchange XML 3.1 editor. DrawIO remains available through its existing command. Native creation has no DrawIO stage, stencil dependency or conversion step.
 
+## Step 0 — Reuse upstream before implementing
+
+The implementation plan starts by comparing the fork with the upstream code already in this checkout's Git object database. The reference for this design is [upstream 2.239.1 at `cb17624b7`](https://github.com/vincentmakes/turbo-ea/tree/cb17624b766c4057a41e1d6e62842f3a5c8d2678), compared with fork main at `a1807772a`. The relevant changes are [the notation and diagram mapping](https://github.com/vincentmakes/turbo-ea/pull/1499), [its regression tests](https://github.com/vincentmakes/turbo-ea/pull/1501) and [the notation selector in the dependency view](https://github.com/vincentmakes/turbo-ea/pull/1503).
+
+| Area | How to implement it in the fork |
+|---|---|
+| Notation selector | Start with upstream's `frontend/src/features/reports/LdvNotationSelect.tsx` and its colocated test at the same paths. Preserve the component, its `value` and `onChange` props, the `DiagramNotation` values `standard` and `archimate`, and the translation keys. The parent owns module availability. |
+| Report and card integration | Port the relevant changes to the existing `LayeredDependencyView.tsx`, `ldvViewModel.ts` and `ldvDisplaySettings.ts`. Preserve the upstream `notation` setting and selector wiring, the fork's existing layout and display features, and the per-user storage defined below. Bring across the applicable upstream regression cases alongside the existing fork tests. |
+| Shapes and relationships | Compare upstream's `ArchimateNodeShape`, `LdvArchimateMarkers` and `decorateArchimateEdges` with the native renderer. Reuse component names, paths and applicable display logic wherever they perform the same job. Supply the fork's native shapes, markers, mapping resolution and relationship validation. The DrawIO stencil catalogue and its generated geometry belong to the DrawIO implementation. |
+| Diagram creation | Inspect the shared `collectDiagramInputs` in `ldvDiagramExport.ts` for reusable layout and selection handling. Preserve the fork's current DrawIO export. Carry real card and relation IDs, reviewed choices and positions into the native Exchange creation path. Upstream's `withArchimateInputs` prepares DrawIO styles and serves a different output format. |
+
+Use `git show cb17624b7:<path>` to inspect a file or test. For a shared file, compare each side with the common ancestor using `git diff aa91cb150 cb17624b7 -- <path>` and `git diff aa91cb150 HEAD -- <path>`. Work in the primary checkout. The Git objects are the reference copy. At implementation time, fetch upstream and check for relevant changes since the pinned commit. Record the chosen source commit, files taken as-is, adapted files and the reason for each native divergence in the plan's Step 0 before changing product code. Where a whole new file is compatible, preserve its original path and contents so Git can recognize it at the next sync.
+
 ## Visual walkthrough
 
 [Open the interactive mockups](2026-12-09-archimate-dependency-view-design-assets/mockups.html). They use the same three example cards throughout. The prototype starts with ArchiMate already selected so the proposed notation is immediately visible. Select **Standard** to compare the same graph. The screens illustrate layout and actions. Use the existing native renderer for element outlines and relationship markers. The card-exclusion behavior is specified in step 4 below.
