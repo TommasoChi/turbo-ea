@@ -810,6 +810,66 @@ async def test_no_source_id_survives_a_cross_instance_import(db):
     }
 
 
+async def test_survey_yearly_proposals_pass_through_the_remap(db):
+    """A cost / licence proposal holds item keys and years, no ids: the remap
+    leaves it as it is, while the relation answer beside it is still remapped."""
+    user = await create_user(db, email="yearly@test.com", role="admin")
+    await _seed_every_blob(db, user)
+    cost_ops = {
+        "ops": [
+            {
+                "op": "set",
+                "year": 2026,
+                "key": "run",
+                "amount": 1200.5,
+                "renewal_date": None,
+                "old": {"amount": 1000.0},
+            },
+            {"op": "remove", "year": 2026, "key": "build", "old": None},
+        ]
+    }
+    license_ops = {
+        "ops": [
+            {
+                "op": "set",
+                "year": 2026,
+                "metric": "users",
+                "key": "std",
+                "licensed": 10,
+                "actual": None,
+                "old": None,
+            },
+            {"op": "confirm", "year": 2026, "old": None},
+        ]
+    }
+    response = (await db.execute(select(SurveyResponse))).scalar_one()
+    response.responses = {
+        **response.responses,
+        "costs:items": {"current_value": None, "new_value": cost_ops, "confirmed": False},
+        "licenses:items": {"current_value": None, "new_value": license_ops, "confirmed": False},
+    }
+    await db.flush()
+
+    raw = await build_bundle(db)
+    await _wipe(db)
+    result = await apply_bundle(db, parse_bundle(raw), user)
+    assert result.total_failed == 0, result.as_dict()
+
+    restored = (await db.execute(select(SurveyResponse))).scalar_one().responses
+    assert restored["costs:items"] == {
+        "current_value": None,
+        "new_value": cost_ops,
+        "confirmed": False,
+    }
+    assert restored["licenses:items"] == {
+        "current_value": None,
+        "new_value": license_ops,
+        "confirmed": False,
+    }
+    new_org = await _by_name(db, "Sales", "Organization")
+    assert restored["relAppToOrg"]["new_value"] == [str(new_org.id)]
+
+
 async def test_a_selective_run_over_module_sheets_still_translates(db):
     """``apply_selected`` without the Cards sheet: the map is rebuilt from the
     bundle rows' references, so blobs still translate."""
