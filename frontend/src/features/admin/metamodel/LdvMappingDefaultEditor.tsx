@@ -90,7 +90,7 @@ function ScopePreference({
 }: {
   scope: ArchimateLdvScope;
   objects: EnterpriseObject[];
-  onSaved: (scope: ArchimateLdvScope) => void;
+  onSaved: () => void;
   onError: (error: unknown) => void;
 }) {
   const { t } = useTranslation("admin");
@@ -100,14 +100,13 @@ function ScopePreference({
   const save = async () => {
     setSaving(true);
     try {
-      onSaved(
-        await setArchimateLdvDefault({
-          card_type_key: scope.card_type_key,
-          card_subtype_key: scope.card_subtype_key,
-          mapping_id: selected || null,
-          expected_mapping_id: scope.default_mapping_id,
-        }),
-      );
+      await setArchimateLdvDefault({
+        card_type_key: scope.card_type_key,
+        card_subtype_key: scope.card_subtype_key,
+        mapping_id: selected || null,
+        expected_mapping_id: scope.default_mapping_id,
+      });
+      onSaved();
     } catch (error) {
       onError(error);
     } finally {
