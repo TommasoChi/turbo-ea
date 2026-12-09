@@ -5,6 +5,12 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.238.1] - 2026-12-09
+
+### Security
+
+- The instance logo and favicon uploads now check the file's content: a file that is not a PNG, JPEG, WebP or GIF image is refused whatever type it declares, and the image is served with the type its content shows.
+
 ## [2.238.0] - 2026-12-06
 
 ### Changed

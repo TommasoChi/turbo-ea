@@ -453,6 +453,11 @@ describe("buildSectionOrder licensing", () => {
     expect(buildSectionOrder(sc, 0, none)).toEqual(["description", "eol", "tags", "relations"]);
     expect(buildSectionOrder(sc, 0, both)).toContain("licensing");
   });
+
+  it("keeps an existing licensing section once in its saved position", () => {
+    const stored = ["licensing", "description", "costs", "eol", "tags", "relations"];
+    expect(buildSectionOrder({ __order: stored }, 0, both)).toEqual(stored);
+  });
 });
 
 describe("buildSectionOrder — End of Life in a stored order", () => {
@@ -561,6 +566,15 @@ describe("section config survivors", () => {
     expect(makeSectionConfigReader(undefined, customSections).expanded("custom:0", false)).toBe(false);
   });
 
+  it("does not use an empty legacy section label as a configuration key", () => {
+    const reader = makeSectionConfigReader({ "": { defaultExpanded: true, hidden: true } }, [
+      { section: "", fields: [] },
+    ]);
+    expect(reader.raw("custom:0")).toBeUndefined();
+    expect(reader.expanded("custom:0", false)).toBe(false);
+    expect(reader.hidden("custom:0")).toBe(false);
+  });
+
   it("splices eol straight after a description that leads the stored order", () => {
     expect(buildSectionOrder({ __order: ["description", "relations"] }, 0, none)).toEqual([
       "description", "eol", "tags", "relations",
@@ -574,6 +588,16 @@ describe("section config survivors", () => {
     ]);
     expect(buildSectionOrder(sc, 0, { ...none, licensing: true })).toEqual([
       "eol", "lifecycle", "licensing", "tags", "relations",
+    ]);
+  });
+
+  it("inserts financial sections after a leading lifecycle without moving a saved eol", () => {
+    const sc = { __order: ["lifecycle", "tags", "relations", "eol"] };
+    expect(buildSectionOrder(sc, 0, { ...none, costs: true, licensing: true })).toEqual([
+      "lifecycle", "costs", "licensing", "tags", "relations", "eol",
+    ]);
+    expect(buildSectionOrder(sc, 0, { ...none, licensing: true })).toEqual([
+      "lifecycle", "licensing", "tags", "relations", "eol",
     ]);
   });
 
