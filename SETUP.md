@@ -156,7 +156,8 @@ dependencies and reviewing the project hooks.
 Keep the local test instance in `../turbo-ea-conf` and the isolated VAPT stack in
 `../turbo-ea-vapt`. Their environment files, Compose configuration, backups and reports stay
 in those sibling directories. The scripted Pytest database is a separate temporary Compose
-project named `turboea-test`.
+project per checkout, named `turboea-test-<id>` with its own port, so two checkouts can run tests
+at the same time.
 
 ---
 
@@ -371,7 +372,9 @@ from the repository root in Git Bash. Pass paths relative to `backend/`.
 ./scripts/test.sh tests/services/test_license_status.py
 ```
 
-The runner provisions Postgres in the temporary `turboea-test` Compose project. Check the number of
+The runner provisions Postgres in a temporary Compose project of its own for each checkout
+(`turboea-test-<id>`, on a port between 5440 and 5539, both derived from the checkout's path; set
+`TEST_DB_PROJECT` / `TEST_DB_PORT` to choose them). Check the number of
 collected tests, especially when passing a path. For the runner's built-in unit-only selection, use
 `./scripts/test.sh --unit`. If dependency setup fails under Git Bash, complete the PowerShell venv setup
 above first, then rerun the selected tests.
