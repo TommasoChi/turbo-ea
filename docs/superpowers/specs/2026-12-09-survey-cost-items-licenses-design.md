@@ -1,6 +1,6 @@
 # Surveys ask for a card's cost items and licenses
 
-**Status:** draft. Choices below marked *owner* were made by the owner on 2026-12-09; the rest are listed under "Agent's calls".
+**Status:** draft, builder check done on 2026-12-09 (one question open for the owner: what an apply does when the applier lacks the cost or license edit right). Choices below marked *owner* were made by the owner on 2026-12-09; the rest are listed under "Agent's calls".
 **Baseline:** `bf3488028`, version 2.238.0. Branch `feat/survey-cost-items-licenses`.
 
 ## Intent
@@ -20,7 +20,7 @@ After this change a survey on Application or IT Component cards can ask the card
 
 ## Non-goals
 
-- No change to `card_costs.py`, `card_licenses.py`, `yearly_rows.py`, `item_catalogue.py`, their routes, or the permission rules. The survey calls them.
+- No change of behaviour in `card_costs.py`, `card_licenses.py`, `yearly_rows.py`, `item_catalogue.py`, their routes, or the permission rules. The survey calls them (the only edit there is the validator extraction described under Submitting).
 - No database migration, no new permission key, no new route.
 - A cost item's Provider cannot be chosen in a survey; the stored provider is kept (`provider_id` UNSET).
 - Past fiscal years, "confirm year" and "copy to forecast" stay on the card page.
@@ -46,18 +46,19 @@ After this change a survey on Application or IT Component cards can ask the card
 `survey_apply.FIELD_KINDS` gains `"cost_items"` and `"licenses"`. The builder writes one row each, following the lifecycle and stakeholder rows (`SurveyBuilder.tsx`, `toggleLifecycle`):
 
 ```json
-{"key": "cost_items", "section": "", "label": "Cost items", "type": "cost_items", "kind": "cost_items", "action": "maintain"}
-{"key": "licenses",   "section": "", "label": "Licenses",   "type": "licenses",   "kind": "licenses",   "action": "maintain"}
+{"key": "costs:items", "section": "", "label": "Cost items", "type": "cost_items", "kind": "cost_items", "action": "maintain"}
+{"key": "licenses:items", "section": "", "label": "Licenses",   "type": "licenses",   "kind": "licenses",   "action": "maintain"}
 ```
 
 - The builder offers them only when the target type is in `COST_ITEM_TYPES` / `LICENSE_TYPES` (frontend constants in `lib/costItems.ts`, `lib/licenses.ts`). `validate_field_rows` refuses either kind on any other target type and refuses a second row of the same kind.
+- The keys carry a prefix like `lifecycle:` and `sh:` do, so a custom attribute named `licenses` cannot collide; `validate_field_rows` also requires exactly these keys for these kinds.
 - `is_cost_items_field` / `is_licenses_field` sit beside the other kind predicates. The label shown everywhere comes from a translation key through `lib/surveyFieldLabel.ts`, not from the stored `label`.
 - Both actions exist as for other fields: `confirm` starts with "this is right" ticked, `maintain` starts open. A confirmed answer writes nothing.
-- **`costTotalAnnual`**: the builder leaves the derived key (`DERIVED_KEY`) out of the field list for cost-item types, unless a draft already holds it (so it can still be unticked). Existing surveys that hold it keep working as today; the backend does not refuse it.
+- **`costTotalAnnual`**: the builder leaves the derived key (`DERIVED_KEY` in the backend, `DERIVED_COST_FIELD` in `lib/costItems.ts`) out of the field list for cost-item types, unless a draft already holds it (so it can still be unticked). Existing surveys that hold it keep working as today; the backend does not refuse it.
 
 ### Years
 
-"Current" is `current_fiscal_year(start_month)`, "Forecast" is current + `FISCAL_YEAR_LOOKAHEAD`, both computed when the form is read. An answer names fiscal years as numbers, so it still points at the same years if it is applied after the fiscal year rolls over (the write window `current-5 … current+1` accepts them; outside it the services refuse and the response is reported as failed, as any refused answer).
+"Current" is `current_fiscal_year(start_month)`, "Forecast" is current + `FISCAL_YEAR_LOOKAHEAD`, both computed when the form is read. An answer names fiscal years as numbers, so it still points at the same years if it is applied after the fiscal year rolls over (the write window `current-5 … current+1` accepts them). `delete_item` does not check the window, so the survey apply checks `yearly_rows.in_window` itself for every year of an answer and raises `SurveyFieldError` outside it. If the fiscal year rolls over between reading the form and submitting it, the submit is refused with 422 and the form is reloaded.
 
 ### Reading the form (`GET /surveys/{id}/respond/{card_id}`)
 
@@ -78,7 +79,7 @@ For each of the two kinds the route asks `PermissionService.cost_permissions` / 
             "items": [{"metric": "users", "key": "prod", "licensed": 120, "actual": null}]}]}
 ```
 
-  Values come from `card_costs.get_year_row` and `card_licenses.get_year` (so the current-year fallback and its `confirmed=false` apply), built by `survey_apply.current_value`. `provider_name` follows the card page's rule (blank for a provider the reader cannot see). Labels are resolved on the client from the catalogues, as the card sections do.
+  Values come from `card_costs.get_year_row` and `card_licenses.get_year` (so the current-year fallback and its `confirmed=false` apply), built by `survey_apply.current_value`, which gains the reading `user` as a parameter (the form and `submit_response` both pass it). `provider_name` is added by the form route only, live, with the card page's rule (blank for a provider the reader cannot see); **it is never stored in a response's snapshot**, so no card name reaches a later reader outside `CardReadScope`. Labels are resolved on the client from the catalogues, as the card sections do.
 - `existing_responses` for these fields goes through the same redaction as below.
 
 ### Answer shape (`new_value`)
@@ -94,7 +95,7 @@ Per fiscal year, the rows to set and the rows to remove. A year or list with not
  "2027": {"set": {"users:prod": {"licensed": 150}}}}
 ```
 
-- A cost `set` always carries `amount` and `renewal_date` (the row as the respondent leaves it). A license `set` carries `licensed` and/or `actual`; an absent one is left as stored, `actual: null` clears it; the Forecast year takes `licensed` only.
+- A cost `set` always carries `amount` and `renewal_date` (the row as the respondent leaves it). A license `set` carries `licensed` and/or `actual`; an absent one is left as stored, `actual: null` clears it; the Forecast year takes `licensed` only. A license `set` with neither value is valid for a new pair (the licensing rule: a pair added without values is `{licensed: 0, actual: null}`).
 - The form sends a `set` only for a row whose values differ from what it was shown, or a new row.
 
 ### Submitting (`POST /surveys/{id}/respond/{card_id}`)
@@ -103,8 +104,8 @@ For each of the two kinds, in `submit_response`:
 
 - Respondent cannot view: whatever was sent for the field is discarded; the stored entry is `{"current_value": null, "new_value": null, "confirmed": false}`.
 - Respondent can view but not edit: a non-null `new_value` is refused with 403; `confirmed` is stored as sent.
-- Respondent can edit: `new_value` is validated by `survey_apply.normalise_cost_answer` / `normalise_license_answer` and refused with 422 (`SurveyFieldError`) when: it is not the shape above; a year is neither current nor Forecast; a cost key or `metric:type` pair is not in the catalogue; a NEW row names an archived item, metric or type; an amount is not a finite non-negative number; a count fails `card_licenses.check_count`; a Forecast row carries `actual`; a key is both set and removed. These are the checks the services make at write time, made early because the respondent is no longer there at apply. Reuse the services' own validators where they are callable without writing; do not copy their rules.
-- `current_value` stored with the response is the same snapshot the form shows.
+- Respondent can edit: `new_value` is validated by `survey_apply.normalise_cost_answer` / `normalise_license_answer` and refused with 422 (`SurveyFieldError`) when: it is not the shape above; a year is neither current nor Forecast; a cost key or `metric:type` pair is not in the catalogue; a NEW row names an archived item, metric or type; an amount is not a finite non-negative number; a count fails `card_licenses.check_count`; a Forecast row carries `actual`; a key is both set and removed. These are the checks the services make at write time, made early because the respondent is no longer there at apply. Today only `check_count`, `archived_keys` and `load_catalogue` are callable without writing; the amount, archived-row and Forecast-`actual` checks sit inline in `upsert_item` and `merge_cell`. Extract them into small pure functions in the same two service files, called by the write functions and by the survey normalisers, with no change of behaviour (both services' suites must pass unchanged). Do not copy the rules.
+- `current_value` stored with the response is the snapshot the form shows, without `provider_name`.
 
 ### Who reads a stored answer
 
@@ -112,17 +113,18 @@ The snapshot and the answer hold amounts and counts, so they follow the card's r
 
 - `_survey_cost_keys` already withholds `cost`-typed keys for readers without `can_view_costs`. The `cost_items` field key joins that set.
 - The `licenses` field key is withheld the same way for readers without `can_view_licenses` on the card (`card_ids_with_license_access` for the list).
-- As today, `current_value` is always blanked for a withheld key and `new_value` too, except on the respondent's own answer.
+- As today, `current_value` is always blanked for a withheld key and `new_value` too, except on the respondent's own answer. For the two new keys a blanked entry also carries `"withheld": true`, so the results page can say the answer exists but is hidden.
 
 ### Applying (`POST /surveys/{id}/apply`)
 
 `apply_response` gains `can_edit_licenses` beside `can_edit_costs`; the route computes both once per card.
 
-- A `cost_items` answer is applied only when the applier has `can_edit_costs` on the card, a `licenses` answer only with `can_edit_licenses`. Without it the answer is not written, the rest of the response still applies, and the route's `skipped` list reports it: `{"response_id", "card_id", "fields": ["cost_items"]}` next to the existing `phases`. The results page shows it with the existing skipped notice.
-- With the right, each fiscal year of the answer is one call to the service's `apply_write` (one event per card-year, the derived total refreshed, the card locked), whose `op` runs the year's removals (`delete_item` / `delete_cell`) and then its sets (`upsert_item` with `provider_id` UNSET / `merge_cell` with the catalogue it is handed). Removing a row that is no longer there is the services' silent no-op.
+- **Proposed, pending the owner's answer:** a response holding a `cost_items` answer needs the applier's `can_edit_costs` on the card, one holding a `licenses` answer needs `can_edit_licenses`. Without it the whole response is refused with a `SurveyFieldError` naming the missing right (as a stakeholder answer is refused today without `stakeholders.manage`): nothing of it is written, it stays unapplied, and someone with the right can apply it later. A response is never marked applied with its cost or license answer dropped. The existing rule for plain `cost` attribute fields is unchanged.
+- With the right, each fiscal year of the answer is one call to the service's `apply_write`, whose `op` runs the year's removals (`delete_item` / `delete_cell`) and then its sets (`upsert_item` with `provider_id` UNSET / `merge_cell`), and returns `False` only when nothing was written. `card_costs.apply_write` locks the card, refreshes the derived total and publishes one event per card-year; `card_licenses.apply_write` does not lock the card or touch the total, hands its `op` the catalogue (pass it on to `merge_cell`) and publishes its own event. Removing a row that is no longer there is the services' silent no-op.
+- On an unconfirmed current year (shown from the earlier year's rows), the first write stores the inherited rows as that year's own, as on the card page: the year becomes confirmed. The manual says so.
 - `CostError` and `LicenseError` become `SurveyFieldError` with the error's message, so the response's savepoint rolls back and it is reported like any refused answer.
 - Order inside one response: attributes, relations, stakeholders and lifecycle as today, then cost items, then licenses. A response whose only content is one of the new answers still counts as applied.
-- Live-update messages of the cost and license events are collected in the apply's deferred list and sent after the commit, as the existing notifications are.
+- Live-update messages of the cost and license events are collected per response (a list like the route's `mine`, passed as `deferred_messages`), added to the request's list only after that response's savepoint commits, and sent after `db.commit()`. A response that rolls back announces nothing.
 - Cost and license writes are not rollbackable today and stay so: rolling back the apply's change batch does not undo them. The manual says it.
 
 ### Builder (`SurveyBuilder.tsx`)
@@ -151,7 +153,7 @@ Cost items                                   [x] Everything is correct
 
 ### Results page (`SurveyResults.tsx`)
 
-A cost or license answer is listed per year as its operations: `Licenses: 1.200 → 1.500`, `Hosting: added 300`, `Maintenance: removed`. Old values come from the response's snapshot. A withheld answer shows the existing "hidden" placeholder used for cost fields.
+A cost or license answer is listed per year as its operations: `Licenses: 1.200 → 1.500`, `Hosting: added 300`, `Maintenance: removed`. Old values come from the response's snapshot. A `withheld` answer shows a new translated line saying the answer is hidden because the reader cannot see this card's costs or licenses, and counts as a change (`hasChanges`), so the row is not shown as unchanged.
 
 ### Texts and docs
 
@@ -160,17 +162,18 @@ English keys in `admin.json` / the surveys namespace used by the respond page; `
 ## Tests
 
 - `backend/tests/services/test_survey_apply_cost_items.py`, `..._licenses.py`: normalisers (every refusal above), apply set / add / remove per year, untouched rows kept, a row changed after the answer is kept unless touched, archived catalogue entry, provider kept, event published once per card-year, derived total refreshed.
-- `backend/tests/api/test_surveys_cost_items.py`, `..._licenses.py`: form omits the field without view; read-only with view and no edit; submit 403 without edit; 422 on a bad answer; list and form redaction for a manager without view; apply without the applier's edit right skips and reports while other fields apply; `validate_field_rows` refuses the kinds on another card type.
+- `backend/tests/api/test_surveys_cost_items.py`, `..._licenses.py`: form omits the field without view; read-only with view and no edit; submit 403 without edit; 422 on a bad answer; list and form redaction for a manager without view; apply without the applier's edit right refuses the whole response and leaves it unapplied; a rolled-back response sends no live message; `validate_field_rows` refuses the kinds on another card type.
 - Frontend: `SurveyCostItemsField.test.tsx`, `SurveyLicensesField.test.tsx` (answer shape from edits, add, remove, undo, read-only), `SurveyBuilder` (rows offered only for the two types; `costTotalAnnual` hidden unless already selected), `SurveyResults` (operations listed, hidden placeholder), `surveyFieldLabel`.
 - Workspace transfer: one round-trip case with a survey and a response holding the new kinds (JSONB passes through; the test proves it).
 - e2e: one spec, builder → respond → apply for cost items and licenses on the isolated stack.
 
 ## Agent's calls
 
-- Field keys `cost_items` / `licenses` and the answer shape above.
+- Field keys `costs:items` / `licenses:items` and the answer shape above.
 - A respondent without the view right gets the form without the question; if that leaves no question for the card, the form shows a "nothing to answer for this card" line and can be submitted.
 - The respondent's edit right is checked when the answer is submitted, the applier's when it is applied; the respondent's is not re-checked at apply.
-- An applier without the edit right gets the answer skipped and reported, not the whole response refused (the existing cost-field rule is "the other fields still save").
+- Small pure validators are extracted inside `card_costs.py` and `card_licenses.py` so the survey checks an answer with the services' own rules; no behaviour change there.
+- A provider's name is shown live in the form and never stored in a response.
 - Provider not editable in a survey.
 - `costTotalAnnual` is hidden in the builder, not refused by the server, so surveys already sent keep working.
 - The VAPT run is required by the pre-PR rule only for new routes, tables or permission code; this change has none, so the plan does not schedule one unless the owner asks.
