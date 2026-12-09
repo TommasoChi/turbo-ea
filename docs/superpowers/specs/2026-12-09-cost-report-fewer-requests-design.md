@@ -129,8 +129,8 @@ added: a flag that follows the **main request** only. While it is set, a thin `L
 sits above the report, the previous data stays on screen and the button is disabled (the pattern
 Building cost uses, learning l-563af116). `useCostBreakdown` today clears its map at each run
 (`setBreakdown(null)`), which would blank the table's per-item columns and a drilled card's tiles:
-it keeps the previous map while the new answer loads, and still clears it when the type, grouping
-or filters change.
+it keeps the previous map while a Refresh reloads, and still clears it when the type, fiscal year,
+grouping or filters change (another year's figures must not stay on screen).
 
 Refresh reloads the report's data (every request that goes through `getReport`, and the
 breakdown). It does not reload the item catalogue (`/metamodel/cost-item-types`), the All-cards
@@ -164,7 +164,7 @@ toolbar, retake it (`docs-keeper`).
 - **`costTrendRows.test.ts`:** each rule of §1 (ungrouped, provider links, scope, card selection,
   group selection, a component absent from a card).
 - **`useCostBreakdown.test.ts`:** the previous map stays while a `refreshVersion` reload is in
-  flight; it is cleared when the type, grouping or filters change.
+  flight; it is cleared when the type, fiscal year, grouping or filters change.
 - **`CostTrendChart.test.tsx`:** request count is one per year whatever the number of components;
   the current year's URL has no `fiscal_year`; a change of `components` or `costField` sends no
   request; `refreshVersion` re-requests. The tests that pin 2 years × 2 components = 4 treemap
@@ -172,8 +172,9 @@ toolbar, retake it (`docs-keeper`).
 - **`CostReport` tests:** changing the cost item on Forecast sends the requests §2 lists for each
   view and no history request; returning to an item already shown sends none; Refresh re-requests,
   shows the progress bar, keeps the old data (table per-item columns included) on screen and
-  disables the button meanwhile; the two tests that pin the post-import URLs are updated to the
-  Sankey URLs.
+  disables the button meanwhile; a reload that fails ends the progress bar and re-enables the
+  button. The tests that need the real history chart live in a file that does not stub it. The
+  post-import tests pin main, baseline, prior-year and breakdown URLs and stay as they are.
 - **`CostReport` tests, side panel:** closing the card side panel re-requests the report's data
   and keeps the old data on screen meanwhile.
 - **`useCostReportCache.test.tsx`:** unchanged (the hook does not change, only the key the page
