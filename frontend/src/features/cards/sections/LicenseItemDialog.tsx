@@ -89,7 +89,7 @@ export default function LicenseItemDialog({
   const isForecast = fiscalYear === forecastYear;
   const licensedValid = isCount(licensed.trim());
   const actualValid = isForecast || actual.trim() === "" || isCount(actual.trim());
-  const canSave = !busy && metric !== "" && key !== "" && licensedValid && actualValid;
+  const canSave = !busy && !src.busy && metric !== "" && key !== "" && licensedValid && actualValid;
 
   const failure = (e: unknown, fallback: string): string => {
     const msg = apiErrorMessage(e, fallback);
@@ -240,7 +240,7 @@ export default function LicenseItemDialog({
           <Button
             color="error"
             onClick={remove}
-            disabled={busy}
+            disabled={busy || src.busy}
             startIcon={<MaterialSymbol icon="delete" size={18} />}
           >
             {tc("actions.delete")}

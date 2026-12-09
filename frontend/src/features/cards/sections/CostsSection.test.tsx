@@ -433,7 +433,7 @@ describe("CostsSection", () => {
     });
 
     it("renders from a passed source and never calls the card API", async () => {
-      const source = sourceOf();
+      const source = sourceOf({ providers: false });
       const user = userEvent.setup();
       render(<CostsSection cardId="c1" source={source} />);
       expect(await screen.findByText("EUR 180")).toBeInTheDocument();
@@ -446,7 +446,9 @@ describe("CostsSection", () => {
         }),
       );
       await waitFor(() => expect(source.reload).toHaveBeenCalled());
-      expect(api.get).not.toHaveBeenCalledWith("/cards/c1/costs", expect.anything());
+      expect(
+        vi.mocked(api.get).mock.calls.filter(([p]) => String(p).startsWith("/cards/")),
+      ).toEqual([]);
       expect(api.put).not.toHaveBeenCalled();
     });
 

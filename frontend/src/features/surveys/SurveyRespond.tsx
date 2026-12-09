@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { DateField } from "@/components/DateField";
 import { PercentageInput } from "@/components/PercentageInput";
@@ -38,12 +38,21 @@ import { getPhaseLabels, lifecycleOrderIssues, type LifecyclePhase } from "@/lib
 import Tooltip from "@mui/material/Tooltip";
 import Divider from "@mui/material/Divider";
 import MaterialSymbol from "@/components/MaterialSymbol";
-import { api } from "@/api/client";
+import { ApiError, api } from "@/api/client";
 import { usePageSubject } from "@/hooks/usePageTitle";
 import { useAbortableEffect } from "@/hooks/useLatestRequest";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { ExtensionBoundary, useExtensionFieldTypes } from "@/lib/extensionHost";
-import type { SurveyRespondForm, SurveyField, SurveyPersonRef } from "@/types";
+import CostsSection from "@/features/cards/sections/CostsSection";
+import LicensingSection from "@/features/cards/sections/LicensingSection";
+import type {
+  SurveyCostOp,
+  SurveyField,
+  SurveyLicenseOp,
+  SurveyPersonRef,
+  SurveyRespondForm,
+} from "@/types";
+import { useSurveyCostsDraft, useSurveyLicensesDraft } from "./useSurveyYearlyDraft";
 
 type OptionLabelResolver = (key: string, translations?: Record<string, string>) => string;
 
@@ -132,6 +141,104 @@ function formatValue(
 interface FieldResponse {
   confirmed: boolean;
   new_value: unknown;
+}
+
+const isYearlyField = (f: SurveyField) => f.kind === "cost_items" || f.kind === "licenses";
+
+/** A shared empty list, so an unchanged answer hands the draft hooks the same array every render. */
+const NO_OPS: never[] = [];
+
+/** The operations an answer to a cost / licence field holds. */
+function opsOf<Op>(resp: FieldResponse | undefined): Op[] {
+  const ops = (resp?.new_value as { ops?: Op[] } | null | undefined)?.ops;
+  return ops && ops.length > 0 ? ops : NO_OPS;
+}
+
+/** The pending-changes line and Undo under a Costs / Licensing widget. */
+function YearlyAnswerFrame({
+  count,
+  busy,
+  onUndo,
+  setBusyCount,
+  children,
+}: {
+  count: number;
+  busy: boolean;
+  onUndo: () => void;
+  setBusyCount: (update: (n: number) => number) => void;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation("admin");
+  useEffect(() => {
+    if (!busy) return;
+    setBusyCount((n) => n + 1);
+    return () => setBusyCount((n) => n - 1);
+  }, [busy, setBusyCount]);
+  return (
+    <Box sx={{ mb: 2 }}>
+      {children}
+      {count > 0 && (
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 1, flexWrap: "wrap" }}>
+          <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>
+            {t("surveys.respond.yearly.pending", { count })}
+          </Typography>
+          <Button size="small" onClick={onUndo} disabled={busy} sx={{ textTransform: "none" }}>
+            {t("surveys.respond.yearly.undo")}
+          </Button>
+        </Box>
+      )}
+    </Box>
+  );
+}
+
+interface YearlyAnswerProps<Op> {
+  surveyId: string;
+  cardId: string;
+  ops: Op[];
+  onOps: (ops: Op[]) => void;
+  setBusyCount: (update: (n: number) => number) => void;
+}
+
+/** The card's Costs widget, answered as a proposal: the respondent's changes stay in the answer. */
+function CostsAnswer({ surveyId, cardId, ops, onOps, setBusyCount }: YearlyAnswerProps<SurveyCostOp>) {
+  const source = useSurveyCostsDraft(surveyId, cardId, ops, onOps);
+  return (
+    <YearlyAnswerFrame
+      count={ops.length}
+      busy={source.busy}
+      setBusyCount={setBusyCount}
+      onUndo={() => {
+        onOps([]);
+        source.reload();
+      }}
+    >
+      <CostsSection cardId={cardId} source={source} initialExpanded />
+    </YearlyAnswerFrame>
+  );
+}
+
+/** The card's Licensing widget, answered as a proposal. */
+function LicensesAnswer({
+  surveyId,
+  cardId,
+  ops,
+  onOps,
+  setBusyCount,
+}: YearlyAnswerProps<SurveyLicenseOp>) {
+  const source = useSurveyLicensesDraft(surveyId, cardId, ops, onOps);
+  return (
+    <YearlyAnswerFrame
+      count={ops.length}
+      busy={source.busy}
+      setBusyCount={setBusyCount}
+      onUndo={() => {
+        onOps([]);
+        source.reload();
+      }}
+    >
+      <LicensingSection cardId={cardId} source={source} initialExpanded />
+    </YearlyAnswerFrame>
+  );
 }
 
 /** Card-picker for a relation survey field: search cards of the related type
@@ -292,6 +399,8 @@ export default function SurveyRespond() {
   // Field responses: {field_key: {confirmed: bool, new_value: any}}
   const [fieldResponses, setFieldResponses] = useState<Record<string, FieldResponse>>({});
   const [previewCardId, setPreviewCardId] = useState<string | null>(null);
+  // Cost / licence widgets with a write in flight: the page cannot be submitted meanwhile.
+  const [busyCount, setBusyCount] = useState(0);
 
   useEffect(() => {
     if (!surveyId || !cardId) return;
@@ -309,7 +418,10 @@ export default function SurveyRespond() {
         const initial: Record<string, FieldResponse> = {};
         for (const field of data.fields) {
           const existing = data.existing_responses[field.key];
-          if (existing) {
+          if (isYearlyField(field)) {
+            // A proposal, never a confirmation: the ops the respondent saved, else none.
+            initial[field.key] = { confirmed: false, new_value: existing?.new_value ?? null };
+          } else if (existing) {
             // Restore previous answers
             initial[field.key] = {
               confirmed: existing.confirmed,
@@ -351,6 +463,13 @@ export default function SurveyRespond() {
     }));
   };
 
+  const setYearlyOps = (key: string, ops: unknown[]) => {
+    setFieldResponses((prev) => ({
+      ...prev,
+      [key]: { confirmed: false, new_value: ops.length > 0 ? { ops } : null },
+    }));
+  };
+
   const handleSubmit = async () => {
     if (!surveyId || !cardId) return;
     setSubmitting(true);
@@ -360,7 +479,7 @@ export default function SurveyRespond() {
       // renderFieldInput); the server expects null for "no value".
       const numericKeys = new Set(
         (form?.fields ?? [])
-          .filter((f) => f.type === "number" || f.type === "cost")
+          .filter((f) => !isYearlyField(f) && (f.type === "number" || f.type === "cost"))
           .map((f) => f.key),
       );
       const responses = Object.fromEntries(
@@ -373,7 +492,15 @@ export default function SurveyRespond() {
       await api.post(`/surveys/${surveyId}/respond/${cardId}`, { responses });
       setSubmitted(true);
     } catch (e) {
-      setError(e instanceof Error ? e.message : t("surveys.respond.error.submitFailed"));
+      const refused =
+        e instanceof ApiError && e.status === 422 && (e.detail as { code?: string } | null)?.code;
+      setError(
+        refused
+          ? t("surveys.respond.yearly.refused")
+          : e instanceof Error
+            ? e.message
+            : t("surveys.respond.error.submitFailed"),
+      );
     } finally {
       setSubmitting(false);
     }
@@ -671,9 +798,39 @@ export default function SurveyRespond() {
         </Alert>
       )}
 
+      {form.fields.length === 0 && (
+        <Typography color="text.secondary" sx={{ my: 3, textAlign: "center" }}>
+          {t("surveys.respond.nothingToAnswer")}
+        </Typography>
+      )}
+
       {/* Field cards */}
       {form.fields.map((field) => {
         const resp = fieldResponses[field.key] || { confirmed: false, new_value: null };
+        if (field.kind === "cost_items" && surveyId && cardId) {
+          return (
+            <CostsAnswer
+              key={field.key}
+              surveyId={surveyId}
+              cardId={cardId}
+              ops={opsOf<SurveyCostOp>(resp)}
+              onOps={(ops) => setYearlyOps(field.key, ops)}
+              setBusyCount={setBusyCount}
+            />
+          );
+        }
+        if (field.kind === "licenses" && surveyId && cardId) {
+          return (
+            <LicensesAnswer
+              key={field.key}
+              surveyId={surveyId}
+              cardId={cardId}
+              ops={opsOf<SurveyLicenseOp>(resp)}
+              onOps={(ops) => setYearlyOps(field.key, ops)}
+              setBusyCount={setBusyCount}
+            />
+          );
+        }
         const isMaintain = field.action === "maintain";
 
         return (
@@ -855,7 +1012,7 @@ export default function SurveyRespond() {
           variant="contained"
           size="large"
           onClick={handleSubmit}
-          disabled={submitting}
+          disabled={submitting || busyCount > 0}
           startIcon={<MaterialSymbol icon="send" size={18} />}
           sx={{ textTransform: "none" }}
         >

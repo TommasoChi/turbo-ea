@@ -74,7 +74,7 @@ export default function CostItemDialog({
   const editing = line !== null;
   const amountNumber = amount.trim() === "" ? NaN : Number(amount);
   const amountValid = Number.isFinite(amountNumber) && amountNumber >= 0;
-  const canSave = !busy && key !== "" && amountValid;
+  const canSave = !busy && !src.busy && key !== "" && amountValid;
 
   const run = async (action: () => Promise<unknown>, failure: string) => {
     setBusy(true);
@@ -210,7 +210,7 @@ export default function CostItemDialog({
           <Button
             color="error"
             onClick={remove}
-            disabled={busy}
+            disabled={busy || src.busy}
             startIcon={<MaterialSymbol icon="delete" size={18} />}
           >
             {tc("actions.delete")}

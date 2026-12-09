@@ -236,4 +236,20 @@ describe("LicenseItemDialog", () => {
     );
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
   });
+
+  it("disables Save and Delete while the source is busy", () => {
+    const source = {
+      data: undefined,
+      error: null,
+      busy: true,
+      reload: vi.fn(),
+      setCell: vi.fn(),
+      removeCell: vi.fn(),
+      confirmYear: vi.fn(),
+      copyToForecast: vi.fn(),
+    };
+    setup({ source });
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Delete/ })).toBeDisabled();
+  });
 });

@@ -203,4 +203,21 @@ describe("CostItemDialog", () => {
       expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
     });
   });
+
+  it("disables Save and Delete while the source is busy", () => {
+    const source = {
+      data: undefined,
+      error: null,
+      providers: false,
+      busy: true,
+      reload: vi.fn(),
+      setItem: vi.fn(),
+      removeItem: vi.fn(),
+      confirmYear: vi.fn(),
+      copyToForecast: vi.fn(),
+    };
+    setup({ source });
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Delete/ })).toBeDisabled();
+  });
 });
