@@ -14,6 +14,7 @@ import InputLabel from "@mui/material/InputLabel";
 import MenuItem from "@mui/material/MenuItem";
 import Select from "@mui/material/Select";
 import { api, setToken, auth } from "@/api/client";
+import { invalidateUserOptions } from "@/components/UserMultiSelect";
 import type { AppRole } from "@/types";
 
 interface Props {
@@ -61,6 +62,7 @@ export default function ImpersonateRoleDialog({ open, onClose, onSuccess }: Prop
     try {
       const { access_token } = await auth.impersonate(selected);
       setToken(access_token);
+      invalidateUserOptions();
       await onSuccess();
       onClose();
     } catch (err) {

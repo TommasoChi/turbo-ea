@@ -312,6 +312,11 @@ async def replace_stakeholder(
     return result
 
 
+# One answer for every address, known or not: a caller without `stakeholders.view` may not
+# learn whether an address belongs to a user.
+_EMAIL_LOOKUP_REFUSED = "Assigning by e-mail address requires the stakeholders.view permission"
+
+
 @router.post("/stakeholders/bulk", response_model=StakeholderBulkResponse)
 async def bulk_stakeholders(
     body: StakeholderBulkRequest,
@@ -329,6 +334,7 @@ async def bulk_stakeholders(
     `card.manage_stakeholders` grant), checked per referenced card.
     """
     dry_run_savepoint = await db.begin_nested() if body.dry_run else None
+    can_look_up_emails = await PermissionService.has_app_permission(db, user, "stakeholders.view")
 
     # ---- Preload everything the ops reference in a handful of queries. ----
     card_ids: set[uuid.UUID] = set()
@@ -356,7 +362,11 @@ async def bulk_stakeholders(
             except ValueError:
                 parse_errors[i] = f"Invalid user_id: {op.user_id}"
         elif op.user_email:
-            emails.add(op.user_email.strip().lower())
+            address = op.user_email.strip().lower()
+            if can_look_up_emails or address == user.email.lower():
+                emails.add(address)
+            else:
+                parse_errors[i] = _EMAIL_LOOKUP_REFUSED
 
     if assignment_ids:
         card_ids.update(

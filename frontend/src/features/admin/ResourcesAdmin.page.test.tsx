@@ -317,6 +317,17 @@ describe("ResourcesAdmin — loading", () => {
     expect(screen.getAllByText(t("resources.stats.cards")).length).toBeGreaterThan(0);
   });
 
+  it("labels an uploader with neither a name nor an e-mail as empty", async () => {
+    mockApi.on("get", "/users", [...USERS_LITE, { id: "u3", display_name: "", email: null }]);
+    await renderPage();
+    await waitFor(() =>
+      expect(screen.getByTestId("filter-sidebar")).toHaveAttribute(
+        "data-creators",
+        "|dana@test.local|Eve Adams",
+      ),
+    );
+  });
+
   it("feeds the sidebar its option lists from the metamodel, resource types and users", async () => {
     await renderPage();
     const sidebar = screen.getByTestId("filter-sidebar");

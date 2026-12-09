@@ -159,6 +159,139 @@ describe("StakeholdersTab", () => {
     expect(screen.queryByText(/alice@nexatech\.com/i)).not.toBeInTheDocument();
   });
 
+  it("lists and filters by name a user whose e-mail is hidden (null)", async () => {
+    authRef.user = { id: "me", email: "me@test.com", permissions: { "users.invite": true } };
+    vi.mocked(api.get).mockImplementation((path: string) =>
+      Promise.resolve(
+        path.endsWith("/stakeholders")
+          ? []
+          : path.startsWith("/stakeholder-roles")
+            ? ROLES
+            : [{ ...USERS[0], email: null }, USERS[1]],
+      ),
+    );
+    render(<StakeholdersTab card={card} onRefresh={() => {}} />);
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/users"));
+
+    await openPicker();
+    const userInput = screen.getByLabelText(/^user$/i);
+    await userEvent.click(userInput);
+    await userEvent.type(userInput, "alice");
+
+    expect(await screen.findByText("Alice Wonder")).toBeInTheDocument();
+    expect(screen.queryByText("Bob Builder")).not.toBeInTheDocument();
+  });
+
+  it("shows a holder whose e-mail is hidden by name alone", async () => {
+    vi.mocked(api.get).mockImplementation((path: string) =>
+      Promise.resolve(
+        path.endsWith("/stakeholders")
+          ? [{ id: "s1", user_id: "u1", role: "responsible", user_display_name: "Alice Wonder", user_email: null }]
+          : path.startsWith("/stakeholder-roles")
+            ? ROLES
+            : USERS,
+      ),
+    );
+    render(<StakeholdersTab card={card} onRefresh={() => {}} />);
+    expect(await screen.findByText("Alice Wonder")).toBeInTheDocument();
+    expect(screen.queryByText("null")).not.toBeInTheDocument();
+  });
+
+  it("offers no Invite row when the typed text is an existing user's e-mail in another case", async () => {
+    authRef.user = { id: "me", email: "me@test.com", permissions: { "users.invite": true } };
+    vi.mocked(api.get).mockImplementation((path: string) =>
+      Promise.resolve(
+        path.endsWith("/stakeholders")
+          ? []
+          : path.startsWith("/stakeholder-roles")
+            ? ROLES
+            : [{ ...USERS[0], email: "Alice@NexaTech.com" }, { ...USERS[1], email: null }],
+      ),
+    );
+    render(<StakeholdersTab card={card} onRefresh={() => {}} />);
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/users"));
+
+    await openPicker();
+    const userInput = screen.getByLabelText(/^user$/i);
+    await userEvent.click(userInput);
+    await userEvent.type(userInput, "ALICE@nexatech.com");
+
+    expect(await screen.findByText("Alice Wonder")).toBeInTheDocument();
+    expect(screen.queryByText(/as a new user/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/add a new user/i)).not.toBeInTheDocument();
+  });
+
+  it("shows the generic 'Add a new user' row with nothing typed while a user's e-mail is hidden", async () => {
+    authRef.user = { id: "me", email: "me@test.com", permissions: { "users.invite": true } };
+    vi.mocked(api.get).mockImplementation((path: string) =>
+      Promise.resolve(
+        path.endsWith("/stakeholders")
+          ? []
+          : path.startsWith("/stakeholder-roles")
+            ? ROLES
+            : [{ ...USERS[0], email: null }, USERS[1]],
+      ),
+    );
+    render(<StakeholdersTab card={card} onRefresh={() => {}} />);
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/users"));
+
+    await openPicker();
+    await userEvent.click(screen.getByLabelText(/^user$/i));
+
+    expect(await screen.findByText(/add a new user/i)).toBeInTheDocument();
+  });
+
+  it("still offers the Invite row for a different e-mail while a user has none", async () => {
+    authRef.user = { id: "me", email: "me@test.com", permissions: { "users.invite": true } };
+    vi.mocked(api.get).mockImplementation((path: string) =>
+      Promise.resolve(
+        path.endsWith("/stakeholders")
+          ? []
+          : path.startsWith("/stakeholder-roles")
+            ? ROLES
+            : [{ ...USERS[0], email: null }, USERS[1]],
+      ),
+    );
+    render(<StakeholdersTab card={card} onRefresh={() => {}} />);
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/users"));
+
+    await openPicker();
+    const userInput = screen.getByLabelText(/^user$/i);
+    await userEvent.click(userInput);
+    await userEvent.type(userInput, "other@nexatech.com");
+
+    expect(
+      await screen.findByText(/add\s+«other@nexatech\.com»\s+as a new user/i),
+    ).toBeInTheDocument();
+  });
+
+  it.each([
+    ["the name", "Alice Wonder", "alice@nexatech.com", "Alice Wonder", "u-n1"],
+    ["the e-mail without a name", "", "alice@nexatech.com", "alice@nexatech.com", "u-n2"],
+    ["nothing", "", null, null, "u-n3"],
+  ])("titles the hover card with %s", async (_l, name, email, title, userId) => {
+    vi.mocked(api.get).mockImplementation((path: string) =>
+      Promise.resolve(
+        path.endsWith("/stakeholders")
+          ? [{ id: "s1", user_id: userId, role: "responsible", user_display_name: name, user_email: email }]
+          : path.startsWith("/stakeholder-roles")
+            ? ROLES
+            : path.startsWith("/cards/my-stakeholder")
+              ? { items: [], roles_by_card_id: {} }
+              : USERS,
+      ),
+    );
+    const { container } = render(<StakeholdersTab card={card} onRefresh={() => {}} />);
+    await waitFor(() => expect(container.querySelector("li .MuiListItemText-root")).not.toBeNull());
+    const target = container.querySelector("li .MuiListItemText-root")!.parentElement as HTMLElement;
+    await userEvent.hover(target);
+
+    await screen.findByText(/no stakeholder roles/i);
+    const subtitle = document.body.querySelector(".MuiPopover-paper .MuiTypography-subtitle2");
+    if (title === null) expect(subtitle).toBeNull();
+    else expect(subtitle).toHaveTextContent(title);
+  });
+
   it("shows the Invite sentinel for an email that doesn't match any user", async () => {
     authRef.user = {
       id: "me",

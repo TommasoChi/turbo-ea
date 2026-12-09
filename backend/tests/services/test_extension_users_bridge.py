@@ -140,6 +140,6 @@ class TestPayloadShape:
         """ExtUser deliberately duplicates ``_user_response_lite`` (the
         least-privilege payload core's pickers get). This pin fails if
         either side drifts, forcing a conscious decision."""
-        lite_keys = set(_user_response_lite(env["active"]).keys())
+        lite_keys = set(_user_response_lite(env["active"], show_email=True).keys())
         ext_keys = set(vars(_to_ext_user(env["active"])).keys())
         assert ext_keys == lite_keys

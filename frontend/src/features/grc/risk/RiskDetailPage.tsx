@@ -63,6 +63,7 @@ import MitigationTasksPanel, {
   type TaskSummary,
 } from "./mitigation/MitigationTasksPanel";
 import { riskLevelChipColor } from "./riskDefaults";
+import { userNameWithEmail } from "@/lib/userLabel";
 
 const STATUS_STEPS: RiskStatus[] = [
   "identified",
@@ -99,7 +100,7 @@ const ALLOWED_TRANSITIONS: Record<RiskStatus, Set<RiskStatus>> = {
 interface UserOption {
   id: string;
   display_name: string;
-  email: string;
+  email: string | null;
 }
 
 /** Primary sequential next step for each lifecycle state.
@@ -576,7 +577,7 @@ export default function RiskDetailPage() {
             <Autocomplete
               size="small"
               options={users}
-              getOptionLabel={(u) => `${u.display_name} (${u.email})`}
+              getOptionLabel={(u) => userNameWithEmail(u.display_name, u.email)}
               isOptionEqualToValue={(a, b) => a.id === b.id}
               value={users.find((u) => u.id === risk.owner_id) ?? null}
               onChange={(_, value) => patch({ owner_id: value?.id ?? null })}

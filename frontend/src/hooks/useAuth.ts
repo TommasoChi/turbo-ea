@@ -3,6 +3,7 @@ import { auth, setToken, clearToken, setAuthenticated } from "@/api/client";
 import { primeBootstrap, resetBootstrap } from "@/api/bootstrap";
 import { stopEventStream } from "@/hooks/useEventStream";
 import { invalidateExtensionCapabilities } from "@/hooks/useExtensionCapabilities";
+import { invalidateUserOptions } from "@/components/UserMultiSelect";
 import { resetExtensionHost } from "@/lib/extensionHost";
 import { clearReturnPath } from "@/lib/returnPath";
 import { setAppLanguage } from "@/i18n/customLocales";
@@ -50,6 +51,9 @@ export function useAuth() {
   }, []);
 
   const loadUser = useCallback(async (): Promise<User | null> => {
+    // Every sign-in path ends here, and a session that expired never logged
+    // out: the previous caller's `/users` view (e-mails) must not be served.
+    invalidateUserOptions();
     try {
       const u = await auth.me();
       setAuthenticated(true);
@@ -147,6 +151,7 @@ export function useAuth() {
     // module-level _loadStarted flag that resetExtensionHost clears).
     resetExtensionHost();
     invalidateExtensionCapabilities();
+    invalidateUserOptions();
     setUser(null);
     // When the operator configured a proxy logout URL (/.auth/logout on Azure,
     // /oauth2/sign_out on oauth2-proxy), send the browser there so the proxy

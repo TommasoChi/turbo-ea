@@ -4,6 +4,7 @@ import { MemoryRouter } from "react-router";
 import ImpersonateRoleDialog from "./ImpersonateRoleDialog";
 import { AuthProvider } from "@/hooks/AuthContext";
 import { api, auth, setToken } from "@/api/client";
+import { cachedUserOptions, fetchUserOptions } from "@/components/UserMultiSelect";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn() },
@@ -85,6 +86,19 @@ describe("ImpersonateRoleDialog", () => {
     expect(setToken).toHaveBeenCalledWith("new-jwt");
     expect(onSuccess).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("drops the cached user list once impersonation starts", async () => {
+    (auth.impersonate as ReturnType<typeof vi.fn>).mockResolvedValue({ access_token: "t" });
+    await fetchUserOptions();
+    expect(cachedUserOptions()).not.toBeNull();
+    wrap(<ImpersonateRoleDialog open onClose={() => {}} onSuccess={() => {}} />);
+
+    fireEvent.mouseDown(await combobox());
+    fireEvent.click(await screen.findByRole("option", { name: "Viewer" }));
+    fireEvent.click(screen.getByRole("button", { name: /Start viewing/i }));
+
+    await waitFor(() => expect(cachedUserOptions()).toBeNull());
   });
 
   it("renders an error when impersonate API fails", async () => {

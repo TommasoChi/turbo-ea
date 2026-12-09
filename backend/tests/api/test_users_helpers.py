@@ -106,13 +106,13 @@ def test_empty_string_secrets_read_as_absent():
 
 
 def test_lite_response_is_exactly_the_picker_fields():
-    assert _user_response_lite(_user()) == {
+    assert _user_response_lite(_user(), show_email=True) == {
         "id": "11111111-1111-1111-1111-111111111111",
         "display_name": "Ada",
         "email": "a@x.com",
         "is_active": True,
     }
-    assert _user_response_lite(_user(is_active=False))["is_active"] is False
+    assert _user_response_lite(_user(is_active=False), show_email=True)["is_active"] is False
 
 
 def test_invitation_response_with_and_without_an_inviter():

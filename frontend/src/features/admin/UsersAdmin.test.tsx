@@ -59,6 +59,7 @@ vi.mock("./UsersFilterSidebar", async () => {
   const Stub = (p: Props) => (
     <div data-testid="users-sidebar" data-collapsed={String(p.collapsed)} data-width={p.width}>
       <button type="button" data-testid="sb-search" onClick={() => p.onFiltersChange({ ...p.filters, search: "viewer" })} />
+      <button type="button" data-testid="sb-search-email" onClick={() => p.onFiltersChange({ ...p.filters, search: "mixed.case@TEST" })} />
       <button type="button" data-testid="sb-role-member" onClick={() => p.onFiltersChange({ ...p.filters, roles: ["member"] })} />
       <button type="button" data-testid="sb-status-inactive" onClick={() => p.onFiltersChange({ ...p.filters, statuses: ["inactive"] })} />
       <button type="button" data-testid="sb-status-invited" onClick={() => p.onFiltersChange({ ...p.filters, statuses: ["invited"] })} />
@@ -1026,6 +1027,16 @@ describe("UsersAdmin — edit user", () => {
     expect(mockApi.callsOf("patch")[1].body).toMatchObject({ password: "hunter2" });
   });
 
+  it("opens a user whose e-mail is hidden with an empty e-mail field", async () => {
+    const { user } = renderPage();
+    await loaded();
+    const dialog = await openEdit(user, { ...MEMBER_USER, email: null });
+    expect(within(dialog).getByLabelText(/Email/)).toHaveValue("");
+    await user.click(within(dialog).getByRole("button", { name: t("admin:users.edit.saveChanges") }));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(t("admin:users.edit.requiredFields"));
+    expect(mockApi.callsOf("patch")).toHaveLength(0);
+  });
+
   it("validates required fields and shows a failed save inside the dialog", async () => {
     mockApi.fail("patch", `/users/${MEMBER_USER.id}`, 409, "taken");
     const { user } = renderPage();
@@ -1282,6 +1293,18 @@ describe("UsersAdmin — filters, columns and persisted prefs", () => {
     await user.click(screen.getByTestId("sb-status-inactive"));
     await loaded(0);
     expect(screen.getByText(t("common:items", { count: 0 }))).toBeInTheDocument();
+  });
+
+  it("searches by e-mail in any case, hides the rest and copes with a hidden e-mail", async () => {
+    const MIXED: User = { ...MEMBER_USER, id: "u-mixed", display_name: "Zed", email: "Mixed.Case@Test.local" };
+    const HIDDEN: User = { ...MEMBER_USER, id: "u-hidden", display_name: "Hidden", email: null };
+    mockApi.on("get", USERS_PATH, () => [...PAGE_USERS, MIXED, HIDDEN]);
+    const { user } = renderPage();
+    await loaded(PAGE_USERS.length + 2);
+
+    await user.click(screen.getByTestId("sb-search-email"));
+    await loaded(1);
+    expect(rowById(MIXED.id)).toBeDefined();
   });
 
   it("filters by status, auth method and the invited switch", async () => {

@@ -82,7 +82,7 @@ export default function SignatureRequestDialog({
       (u) =>
         !selected.has(u.id) &&
         (u.display_name.toLowerCase().includes(q) ||
-          u.email.toLowerCase().includes(q)),
+          (u.email ?? "").toLowerCase().includes(q)),
     );
   }, [search, allUsers, selected]);
 

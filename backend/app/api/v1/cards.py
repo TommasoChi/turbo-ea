@@ -162,12 +162,17 @@ router = APIRouter(prefix="/cards", tags=["cards"])
 def _card_to_response(
     card: Card,
     *,
+    show_stakeholder_email: bool,
+    viewer_id: uuid.UUID,
     strip_cost_keys: frozenset[str] = frozenset(),
     logo_updated_at: datetime | None = None,
     lock_cache: dict[str, str | None] | None = None,
 ) -> CardResponse:
     """``lock_cache``: one dict shared by every row of a list response, so each
-    lifecycle claim's owner is resolved once per request (``lifecycle_gate``)."""
+    lifecycle claim's owner is resolved once per request (``lifecycle_gate``).
+
+    ``show_stakeholder_email``: the caller holds ``stakeholders.view`` (once per
+    request); without it only the caller's own row (``viewer_id``) keeps its e-mail."""
     tags = []
     for t in card.tags or []:
         tags.append(
@@ -187,7 +192,11 @@ def _card_to_response(
                 user_id=str(s.user_id),
                 role=s.role,
                 user_display_name=s.user.display_name if s.user else None,
-                user_email=s.user.email if s.user else None,
+                user_email=(
+                    s.user.email
+                    if s.user and (show_stakeholder_email or s.user_id == viewer_id)
+                    else None
+                ),
             )
         )
     attributes = card.attributes
@@ -247,12 +256,18 @@ def _diff_without_costs(diff: dict, strip: frozenset[str] | None) -> dict:
     }
 
 
+async def _can_see_stakeholder_emails(db: AsyncSession, user: User) -> bool:
+    return await PermissionService.has_app_permission(db, user, "stakeholders.view")
+
+
 async def _card_response_with_cost_check(db: AsyncSession, user: User, card: Card) -> CardResponse:
     """Build a CardResponse, redacting cost fields per the cost permission rule."""
     redact = await _cost_redaction_map(db, user, [card])
     logos = await logo_updated_map(db, [card])
     return _card_to_response(
         card,
+        show_stakeholder_email=await _can_see_stakeholder_emails(db, user),
+        viewer_id=user.id,
         strip_cost_keys=redact.get(card.id, frozenset()),
         logo_updated_at=logos.get(card.id),
     )
@@ -506,9 +521,12 @@ async def list_cards(
     redact = await _cost_redaction_map(db, user, cards)
     logos = await logo_updated_map(db, cards)
     lock_cache: dict[str, str | None] = {}
+    show_email = await _can_see_stakeholder_emails(db, user)
     items = [
         _card_to_response(
             card,
+            show_stakeholder_email=show_email,
+            viewer_id=user.id,
             strip_cost_keys=redact.get(card.id, frozenset()),
             logo_updated_at=logos.get(card.id),
             lock_cache=lock_cache,
@@ -628,11 +646,14 @@ async def list_my_stakeholder_cards(
 
     items = []
     lock_cache: dict[str, str | None] = {}
+    show_email = await _can_see_stakeholder_emails(db, user)
     roles_by_card_id: dict[str, list[dict]] = {}
     for card, roles in rows:
         items.append(
             _card_to_response(
                 card,
+                show_stakeholder_email=show_email,
+                viewer_id=user.id,
                 strip_cost_keys=redact.get(card.id, frozenset()),
                 logo_updated_at=logos.get(card.id),
                 lock_cache=lock_cache,
@@ -709,9 +730,14 @@ async def list_my_created_cards(
     cards = list(result.scalars().all())
     redact = await _cost_redaction_map(db, user, cards)
     lock_cache: dict[str, str | None] = {}
+    show_email = await _can_see_stakeholder_emails(db, user)
     items = [
         _card_to_response(
-            card, strip_cost_keys=redact.get(card.id, frozenset()), lock_cache=lock_cache
+            card,
+            show_stakeholder_email=show_email,
+            viewer_id=user.id,
+            strip_cost_keys=redact.get(card.id, frozenset()),
+            lock_cache=lock_cache,
         )
         for card in cards
     ]
@@ -2276,9 +2302,14 @@ async def bulk_update(
     sheets = list(result.scalars().all())
     redact = await _cost_redaction_map(db, user, sheets)
     lock_cache: dict[str, str | None] = {}
+    show_email = await _can_see_stakeholder_emails(db, user)
     return [
         _card_to_response(
-            card, strip_cost_keys=redact.get(card.id, frozenset()), lock_cache=lock_cache
+            card,
+            show_stakeholder_email=show_email,
+            viewer_id=user.id,
+            strip_cost_keys=redact.get(card.id, frozenset()),
+            lock_cache=lock_cache,
         )
         for card in sheets
     ]
@@ -3692,6 +3723,7 @@ async def export_json(
                         names.append(prov_name)
 
     redact = await _cost_redaction_map(db, user, list(cards))
+    show_email = await _can_see_stakeholder_emails(db, user)
     items = []
     for card in cards:
         tags = [
@@ -3705,7 +3737,7 @@ async def export_json(
                 if s.role and "responsible" in s.role.lower():
                     if s.user:
                         owner = s.user.display_name
-                        owner_email = s.user.email
+                        owner_email = s.user.email if show_email or s.user_id == user.id else None
                     break
 
         attrs = card.attributes or {}
@@ -3756,6 +3788,7 @@ async def export_csv(
     result = await db.execute(q)
     sheets = list(result.scalars().all())
     redact = await _cost_redaction_map(db, user, sheets)
+    show_email = await _can_see_stakeholder_emails(db, user)
 
     # Role-key → label map for the stakeholders column, one query for all
     # (type, role) pairs present in the export.
@@ -3769,11 +3802,18 @@ async def export_csv(
     role_labels = {(row[0], row[1]): row[2] for row in role_rows.all()}
 
     def _stakeholders_cell(card: Card) -> str:
-        # Emails, not display names — the only unambiguous user reference
-        # (mirrors the Excel exporter and LeanIX's subscriptions columns).
+        # Emails are the unambiguous user reference, but only for a caller who
+        # may see them; otherwise the display name.
         parts = []
         for s in sorted(card.stakeholders or [], key=lambda s: s.role):
-            who = s.user.email if s.user else str(s.user_id)
+            if s.user is None:
+                who = str(s.user_id)
+            else:
+                who = (
+                    s.user.email
+                    if show_email or s.user_id == user.id
+                    else (s.user.display_name or str(s.user_id))
+                )
             label = role_labels.get((card.type, s.role), s.role)
             parts.append(f"{label}: {who}")
         return "; ".join(parts)

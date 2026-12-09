@@ -1174,10 +1174,11 @@ describe("validateImport — stakeholder columns", () => {
     expect(r.creates[0].stakeholders).toEqual({ applicationOwner: expected });
   });
 
-  it("warns on an unknown email and on a bare display name, keeping the rest", () => {
+  it("warns on an unknown email and on a bare display name, and leaves the role untouched", () => {
     const r = oneCreate(app({ [OWNER]: `ghost@test.local; Test Admin; ${MEMBER_EMAIL}` }));
     expect(r.warnings).toEqual([unknownUser("ghost@test.local"), unknownUser("Test Admin")]);
-    expect(r.creates[0].stakeholders).toEqual({ applicationOwner: [MEMBER_USER.id] });
+    // Part of the list may be hidden e-mails, so a partial sync would drop people.
+    expect(r.creates[0].stakeholders).toBeUndefined();
   });
 
   it("records an empty cell as an explicit clear of that role", () => {

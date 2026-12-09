@@ -213,3 +213,14 @@ describe("DecisionPeopleField", () => {
     expect(screen.getByText("None")).toBeInTheDocument();
   });
 });
+
+describe("a user whose e-mail is hidden (null)", () => {
+  const HIDDEN: UserOption = { id: "u9", display_name: "Hidden Hal", email: null };
+
+  it("is still stored as a user, its id kept", () => {
+    expect(normalizePeople([HIDDEN], [HIDDEN])).toEqual([
+      { user_id: "u9", display_name: "Hidden Hal" },
+    ]);
+    expect(entryUserId(HIDDEN)).toBe("u9");
+  });
+});

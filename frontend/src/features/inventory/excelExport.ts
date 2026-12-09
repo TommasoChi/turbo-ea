@@ -153,6 +153,9 @@ function autoSizeColumns(rows: Record<string, unknown>[]): XLSX.ColInfo[] | unde
 
 interface ExportOptions {
   canViewCosts?: boolean;
+  /** Without `stakeholders.view` other people's e-mails are hidden, so no
+   *  `stakeholder:<role>` column is written (it could not be imported back). */
+  canViewStakeholders?: boolean;
   /** Public-facing tenant URL written to `_Meta` for debugging cross-tenant imports. */
   tenantUrl?: string;
 }
@@ -335,7 +338,7 @@ export async function buildExportWorkbook(
   relationTypes: RelationType[],
   options: ExportOptions = {},
 ): Promise<XLSX.WorkBook> {
-  const { canViewCosts = true, tenantUrl } = options;
+  const { canViewCosts = true, canViewStakeholders = true, tenantUrl } = options;
 
   // Index all cards (across types) by id so relation targets are resolvable
   // even when they belong to a different type than the row being written.
@@ -486,13 +489,15 @@ export async function buildExportWorkbook(
     // copy on CardType can lag behind the role-definition table). A fetch
     // failure degrades to a workbook without stakeholder columns.
     let stakeholderRoleKeys: string[] = [];
-    try {
-      const roles = await api.get<StakeholderRoleOption[]>(
-        `/stakeholder-roles?type_key=${encodeURIComponent(type.key)}`,
-      );
-      stakeholderRoleKeys = roles.map((r) => r.key);
-    } catch {
-      stakeholderRoleKeys = [];
+    if (canViewStakeholders) {
+      try {
+        const roles = await api.get<StakeholderRoleOption[]>(
+          `/stakeholder-roles?type_key=${encodeURIComponent(type.key)}`,
+        );
+        stakeholderRoleKeys = roles.map((r) => r.key);
+      } catch {
+        stakeholderRoleKeys = [];
+      }
     }
 
     const rows: Record<string, unknown>[] = [];
