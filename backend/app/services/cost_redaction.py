@@ -29,13 +29,23 @@ from app.services.permission_service import PermissionService
 
 
 async def card_cost_redaction_map(
-    db: AsyncSession, user: User, cards: Sequence[Card]
+    db: AsyncSession,
+    user: User,
+    cards: Sequence[Card],
+    *,
+    allowed_card_ids: set[uuid.UUID] | None = None,
 ) -> dict[uuid.UUID, frozenset[str]]:
     """Return a map of card_id → cost field keys to strip for this user.
 
     Cards whose costs the user is allowed to see are absent from the map.
     """
-    return await _redaction_map(db, user, cards, PermissionService.card_ids_with_cost_access)
+    return await _redaction_map(
+        db,
+        user,
+        cards,
+        PermissionService.card_ids_with_cost_access,
+        allowed_card_ids=allowed_card_ids,
+    )
 
 
 async def card_cost_write_guard_map(
@@ -51,6 +61,8 @@ async def _redaction_map(
     user: User,
     cards: Sequence[Card],
     allowed_ids: Callable[[AsyncSession, User, Iterable[uuid.UUID]], Awaitable[set[uuid.UUID]]],
+    *,
+    allowed_card_ids: set[uuid.UUID] | None = None,
 ) -> dict[uuid.UUID, frozenset[str]]:
     if not cards:
         return {}
@@ -70,7 +82,9 @@ async def _redaction_map(
     candidate_ids = [c.id for c in cards if c.type in cost_keys_per_type]
     if not candidate_ids:
         return {}
-    allowed = await allowed_ids(db, user, candidate_ids)
+    allowed = allowed_card_ids
+    if allowed is None:
+        allowed = await allowed_ids(db, user, candidate_ids)
     redact: dict[uuid.UUID, frozenset[str]] = {}
     for card in cards:
         cost_keys = cost_keys_per_type.get(card.type)
@@ -177,7 +191,11 @@ async def redact_portfolio_costs(
 
 
 async def relation_cost_redaction(
-    db: AsyncSession, user: User, rels: list[Relation]
+    db: AsyncSession,
+    user: User,
+    rels: list[Relation],
+    *,
+    allowed_card_ids: set[uuid.UUID] | None = None,
 ) -> dict[uuid.UUID, frozenset[str]]:
     """Map relation_id → cost field keys to strip, based on the user's access
     to the source card (we treat the source card as the authoritative owner
@@ -203,7 +221,9 @@ async def relation_cost_redaction(
     candidate_source_ids = [r.source_id for r in rels if r.type in cost_keys_per_rt]
     if not candidate_source_ids:
         return {}
-    allowed = await PermissionService.card_ids_with_cost_access(db, user, candidate_source_ids)
+    allowed = allowed_card_ids
+    if allowed is None:
+        allowed = await PermissionService.card_ids_with_cost_access(db, user, candidate_source_ids)
     redact: dict[uuid.UUID, frozenset[str]] = {}
     for r in rels:
         cost_keys = cost_keys_per_rt.get(r.type)

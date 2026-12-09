@@ -395,9 +395,12 @@ async def test_dependencies_records_hide_ownership_and_preserve_public_attribute
 @pytest.mark.parametrize("access", ["none", "source", "target", "global"])
 @pytest.mark.parametrize("include_records", [False, True])
 async def test_dependencies_relation_costs_follow_each_source(
-    client, db, reports_env, access, include_records
+    client, db, reports_env, access, include_records, monkeypatch
 ):
+    from unittest.mock import AsyncMock
+
     from app.models.stakeholder import Stakeholder
+    from app.services.permission_service import PermissionService
     from tests.conftest import create_relation, create_relation_type, create_stakeholder_role_def
 
     await create_relation_type(
@@ -410,8 +413,12 @@ async def test_dependencies_relation_costs_follow_each_source(
             {"key": "caption", "label": "Caption", "type": "text"},
         ],
     )
-    source = await create_card(db, name="Source")
-    target = await create_card(db, name="Target")
+    source = await create_card(
+        db, name="Source", attributes={"costTotalAnnual": 1000, "note": "Source public"}
+    )
+    target = await create_card(
+        db, name="Target", attributes={"costTotalAnnual": 2000, "note": "Target public"}
+    )
     forward = await create_relation(
         db,
         type_key="costed_ldv",
@@ -438,12 +445,22 @@ async def test_dependencies_relation_costs_follow_each_source(
             )
         )
         await db.flush()
+    cost_access = AsyncMock(wraps=PermissionService.card_ids_with_cost_access)
+    monkeypatch.setattr(PermissionService, "card_ids_with_cost_access", cost_access)
     response = await client.get(
         "/api/v1/reports/dependencies",
         params={"include_relation_records": include_records},
         headers=auth_headers(reader),
     )
     assert response.status_code == 200
+    nodes = {node["id"]: node for node in response.json()["nodes"]}
+    for card, grant, amount in ((source, "source", 1000), (target, "target", 2000)):
+        expected = {"note": card.attributes["note"]}
+        if access in {"global", grant}:
+            expected["costTotalAnnual"] = amount
+        assert nodes[str(card.id)]["attributes"] == expected
+    assert cost_access.await_count == 1
+    assert set(cost_access.await_args.args[2]) == {source.id, target.id}
     [edge] = response.json()["edges"]
     expected_forward = {"caption": "Forward"}
     expected_reverse = {"caption": "Reverse"}

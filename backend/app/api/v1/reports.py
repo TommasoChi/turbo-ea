@@ -2308,6 +2308,12 @@ async def dependencies(
     # whose type has logos switched off never appear in the map, so the view
     # needs no rule of its own.
     logos = await logo_updated_map(db, visible_cards)
+    cost_access = await PermissionService.card_ids_with_cost_access(
+        db, user, [card.id for card in visible_cards]
+    )
+    node_cost_redactions = await card_cost_redaction_map(
+        db, user, visible_cards, allowed_card_ids=cost_access
+    )
 
     nodes = []
     for nid in visible_ids:
@@ -2315,6 +2321,10 @@ async def dependencies(
         if not card:
             continue
         logo_at = logos.get(card.id)
+        attributes = card.attributes
+        strip = node_cost_redactions.get(card.id)
+        if strip and attributes:
+            attributes = {key: value for key, value in attributes.items() if key not in strip}
         nodes.append(
             {
                 "id": nid,
@@ -2325,7 +2335,7 @@ async def dependencies(
                 # as an "Alias" row under the name, like the subtype (#1211).
                 "alias": card.alias,
                 "lifecycle": card.lifecycle,
-                "attributes": card.attributes,
+                "attributes": attributes,
                 "parent_id": str(card.parent_id) if str(card.parent_id) in full_map else None,
                 "path": _ancestor_path(nid),
                 "logo_updated_at": logo_at.isoformat() if logo_at else None,
@@ -2346,7 +2356,9 @@ async def dependencies(
     visible_relations = [
         r for r in rels if str(r.source_id) in visible_ids and str(r.target_id) in visible_ids
     ]
-    cost_redactions = await relation_cost_redaction(db, user, visible_relations)
+    cost_redactions = await relation_cost_redaction(
+        db, user, visible_relations, allowed_card_ids=cost_access
+    )
     for r in visible_relations:
         sid, tid = str(r.source_id), str(r.target_id)
         if sid in visible_ids and tid in visible_ids:
