@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from unittest.mock import AsyncMock, MagicMock
+
 import pytest
 from pydantic import TypeAdapter, ValidationError
 from sqlalchemy import func, select
@@ -161,10 +163,12 @@ async def test_preview_costs_confirm_has_no_old(db):
 
 async def test_preview_costs_publishes_no_event(db, monkeypatch):
     card = await _cost_card(db)
-    sent: list = []
-    monkeypatch.setattr(event_bus, "fanout", sent.append)
+    publish, fanout = AsyncMock(), MagicMock()
+    monkeypatch.setattr(event_bus, "publish", publish)
+    monkeypatch.setattr(event_bus, "fanout", fanout)
     await svc.preview_costs(db, card, [_set("licenses", 1)])
-    assert sent == []
+    publish.assert_not_called()
+    fanout.assert_not_called()
     assert (await db.execute(select(func.count()).select_from(Event))).scalar_one() == 0
 
 
@@ -302,10 +306,12 @@ async def test_preview_licenses_old_of_copy_is_the_forecast_row(db):
 
 async def test_preview_licenses_publishes_no_event(db, monkeypatch):
     card = await _license_card(db)
-    sent: list = []
-    monkeypatch.setattr(event_bus, "fanout", sent.append)
+    publish, fanout = AsyncMock(), MagicMock()
+    monkeypatch.setattr(event_bus, "publish", publish)
+    monkeypatch.setattr(event_bus, "fanout", fanout)
     await svc.preview_licenses(db, card, [_lset("users", "prod", 1)])
-    assert sent == []
+    publish.assert_not_called()
+    fanout.assert_not_called()
     assert (await db.execute(select(func.count()).select_from(Event))).scalar_one() == 0
 
 
@@ -381,6 +387,10 @@ def test_cost_set_rejects_amount_above_card_cap():
         CostSetOp(op="set", year=2025, key="A", amount=1e16)
     with pytest.raises(ValidationError):
         CostSetOp(op="set", year=2025, key="A", amount=-1)
+    with pytest.raises(ValidationError):
+        CostSetOp(op="set", year=2025, key="A", amount=float("nan"))
+    with pytest.raises(ValidationError):
+        CostSetOp(op="set", year=2025, key="A", amount=1e15 + 1)
     assert CostSetOp(op="set", year=2025, key="A", amount=1e15).amount == 1e15
 
 

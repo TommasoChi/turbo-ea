@@ -8,7 +8,6 @@ the survey cannot accept what the card routes refuse. No operation carries the v
 
 from __future__ import annotations
 
-from datetime import date
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
@@ -27,8 +26,8 @@ _renewal = CostItemWrite.model_fields["renewal_date"]
 _licensed = LicenseCellWrite.model_fields["licensed"]
 _actual = LicenseCellWrite.model_fields["actual"]
 
-CostAmount = Annotated[float, *_amount.metadata]
-RenewalDate = Annotated[date | None, *_renewal.metadata]
+CostAmount = Annotated[_amount.annotation, *_amount.metadata]  # type: ignore[name-defined]
+RenewalDate = Annotated[_renewal.annotation, *_renewal.metadata]  # type: ignore[name-defined]
 LicensedCount = Annotated[_licensed.annotation, *_licensed.metadata]  # type: ignore[name-defined]
 ActualCount = Annotated[_actual.annotation, *_actual.metadata]  # type: ignore[name-defined]
 
