@@ -329,7 +329,7 @@ function StakeholdersTab({
                     >
                       <ListItemText
                         primary={s.user_display_name || s.user_email}
-                        secondary={s.user_display_name ? (s.user_email ?? undefined) : undefined}
+                        secondary={s.user_display_name ? s.user_email : undefined}
                         sx={{ ml: 1 }}
                         slotProps={{ secondary: { sx: { fontSize: "0.75rem" } } }}
                       />

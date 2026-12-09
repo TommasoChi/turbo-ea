@@ -226,10 +226,6 @@ def _user_response_lite(u: User, *, show_email: bool) -> dict:
     }
 
 
-async def _can_see_emails(db: AsyncSession, user: User) -> bool:
-    return await PermissionService.has_app_permission(db, user, "stakeholders.view")
-
-
 def _invitation_response(inv: SsoInvitation) -> dict:
     return {
         "id": str(inv.id),
@@ -285,7 +281,7 @@ async def list_users(
     # PII / attacker-surface metadata.
     is_admin = await PermissionService.has_app_permission(db, user, "admin.users")
     if not is_admin:
-        see_all = await _can_see_emails(db, user)
+        see_all = await PermissionService.has_app_permission(db, user, "stakeholders.view")
         return [_user_response_lite(u, show_email=see_all or u.id == user.id) for u in users]
     lock = await _RoleLock.load(db)
     return [lock.response(u) for u in users]
@@ -779,7 +775,8 @@ async def get_user(
     is_admin = await PermissionService.has_app_permission(db, current_user, "admin.users")
     is_self = str(current_user.id) == user_id
     if not (is_admin or is_self):
-        return _user_response_lite(u, show_email=await _can_see_emails(db, current_user))
+        see_all = await PermissionService.has_app_permission(db, current_user, "stakeholders.view")
+        return _user_response_lite(u, show_email=see_all)
     return (await _RoleLock.load(db)).response(u)
 
 
