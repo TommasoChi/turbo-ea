@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useTranslation } from "react-i18next";
-import { ApiError, api, isAbortError } from "@/api/client";
+import { api, isAbortError } from "@/api/client";
 import { useAbortableEffect } from "@/hooks/useLatestRequest";
 import type {
   CardCostsResponse,
@@ -28,7 +27,6 @@ function useYearlyDraft<Op, Data>(
   ops: Op[],
   onOps: (ops: Op[]) => void,
 ): Draft<Op, Data> {
-  const { t } = useTranslation("admin");
   const [data, setData] = useState<Data | undefined>();
   const [error, setError] = useState<unknown>(null);
   const [version, setVersion] = useState(0);
@@ -79,16 +77,7 @@ function useYearlyDraft<Op, Data>(
   const write = async (op: Op) => {
     const next = [...accepted.current, op];
     const id = ++seq.current;
-    let res: Data;
-    try {
-      res = await api.post<Data>(previewPath, { ops: next });
-    } catch (e) {
-      // A refusal carries {code, index}: the card moved under the answer.
-      if (e instanceof ApiError && e.status === 422 && (e.detail as { code?: string })?.code) {
-        throw new Error(t("surveys.respond.yearly.refused"));
-      }
-      throw e;
-    }
+    const res = await api.post<Data>(previewPath, { ops: next });
     accepted.current = next;
     reported.current = next;
     if (!mounted.current) return;

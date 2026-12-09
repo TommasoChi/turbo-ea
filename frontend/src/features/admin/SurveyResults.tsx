@@ -291,7 +291,9 @@ export default function SurveyResults() {
         .join("; ");
       out.push(t("surveyResults.lifecycleSkipped", { count, items }));
     }
-    const fieldCount = (result.skipped ?? []).filter((s) => s.fields.length > 0).length;
+    const fieldCount = new Set(
+      (result.skipped ?? []).filter((s) => s.fields.length > 0).map((s) => s.card_id),
+    ).size;
     if (fieldCount > 0) out.push(t("surveyResults.fieldsSkipped", { count: fieldCount }));
     return out;
   };

@@ -3,7 +3,7 @@ import { act, renderHook, waitFor } from "@testing-library/react";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
 
-import i18n from "@/i18n";
+import { ApiError } from "@/api/client";
 import { mockApi } from "@/test/apiMock";
 import type { SurveyCostOp, SurveyLicenseOp } from "@/types";
 
@@ -93,15 +93,18 @@ describe("useSurveyCostsDraft", () => {
     ]);
   });
 
-  it("a refused write keeps the list and rethrows the refusal message", async () => {
+  it("a refused write keeps the list and rethrows the refusal as the route sent it", async () => {
     mockApi.on("post", COSTS, answer("load"));
     const { result, onOps } = mountCosts();
     await waitFor(() => expect(markerOf(result.current.data)).toBe("load"));
-    mockApi.fail("post", COSTS, 422, { code: "unknown_item", index: 0 });
+    // The preview route answers a refusal with the service's status and a plain string code.
+    mockApi.on("post", COSTS, () => {
+      throw new ApiError("archived_item", 409, "archived_item");
+    });
 
     await expect(
       act(() => result.current.setItem(2026, "lic", { amount: 5, renewal_date: null })),
-    ).rejects.toThrow(String(i18n.t("admin:surveys.respond.yearly.refused")));
+    ).rejects.toMatchObject({ message: "archived_item", status: 409, detail: "archived_item" });
 
     expect(onOps).not.toHaveBeenCalled();
     expect(markerOf(result.current.data)).toBe("load");

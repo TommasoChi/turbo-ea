@@ -19,6 +19,7 @@ vi.mock("@/components/CardDetailSidePanel", () => ({
     ) : null,
 }));
 
+import { ApiError } from "@/api/client";
 import i18n from "@/i18n";
 import { installResizeObserver } from "@/test/dom";
 import { mockApi } from "@/test/apiMock";
@@ -1150,16 +1151,19 @@ describe("SurveyRespond — Costs and Licensing answers", () => {
     expect(within(alert).getByRole("button", { name: t("surveys.respond.yearly.undo") })).toBeEnabled();
   });
 
-  it("a refused preview after Save shows the refusal in the dialog and adds no pending line", async () => {
+  it("a refused preview after Save shows the route's error in the dialog and adds no pending line", async () => {
     mockApi.on("get", RESPOND_PATH, yearlyForm([COSTS_FIELD]));
     const { user } = renderPage();
     await screen.findByText("EUR 150");
-    mockApi.fail("post", COSTS_PREVIEW, 422, { code: "unknown_item", index: 0 });
+    // The preview route sends the service's status and a plain string code, which the dialog shows as is.
+    mockApi.on("post", COSTS_PREVIEW, () => {
+      throw new ApiError("archived_item", 409, "archived_item");
+    });
 
     await saveSupport(user);
 
     const dialog = await screen.findByRole("dialog");
-    expect(await within(dialog).findByText(t("surveys.respond.yearly.refused"))).toBeInTheDocument();
+    expect(await within(dialog).findByText("archived_item")).toBeInTheDocument();
     expect(screen.queryByText(pendingLine(1))).not.toBeInTheDocument();
     expect(undoButton()).not.toBeInTheDocument();
   });

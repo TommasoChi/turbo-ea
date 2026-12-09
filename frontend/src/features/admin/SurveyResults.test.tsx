@@ -782,6 +782,22 @@ describe("SurveyResults — cost and license proposals", () => {
     expect(warning).not.toHaveTextContent("answer");
   });
 
+  it("counts the cards, not the responses, in the fields-skipped notice", async () => {
+    mockApi.on("post", `/surveys/${SURVEY_ID}/apply`, {
+      applied: 2,
+      errors: [],
+      skipped: [
+        { response_id: "y1", card_id: "c1", phases: [], fields: ["costs:items"] },
+        { response_id: "y2", card_id: "c1", phases: [], fields: ["licenses:items"] },
+      ],
+    });
+    const { user } = open(proposal(CONFIRM_ONLY));
+    const warning = await applyFirst(user);
+
+    expect(warning).toHaveTextContent("The costs or licenses of 1 card were not applied");
+    expect(warning).not.toHaveTextContent("2 cards");
+  });
+
   it("an entry with only fields shows no lifecycle notice, and one with only phases no fields notice", async () => {
     mockApi.on("post", `/surveys/${SURVEY_ID}/apply`, {
       applied: 2,
