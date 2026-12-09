@@ -56,7 +56,7 @@ check_port() {
 check_port HOST_PORT_DOCS DOCS_HOST_PORT
 check_port TLS_PORT_DOCS DOCS_TLS_PORT
 
-usage() { sed -n '3,21p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-1}"; }
+usage() { sed -n '3,/^set -euo/{/^set -euo/!p}' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-1}"; }
 [ $# -ge 1 ] || usage
 MODE="$1"
 shift

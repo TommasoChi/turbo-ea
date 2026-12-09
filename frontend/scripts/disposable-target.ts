@@ -65,7 +65,7 @@ export function isDisposableTarget(env: Env): DisposableTarget {
   }
   const allowed = stackPort(env.E2E_HOST_PORT);
   if (allowed === null) {
-    return { ok: false, reason: `E2E_HOST_PORT "${env.E2E_HOST_PORT}" is not a usable e2e stack port.` };
+    return { ok: false, reason: `E2E_HOST_PORT "${env.E2E_HOST_PORT ?? "(unset)"}" is not a usable e2e stack port.` };
   }
   if (!port || Number(port) !== allowed) {
     return {
