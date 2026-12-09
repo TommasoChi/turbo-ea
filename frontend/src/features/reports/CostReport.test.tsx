@@ -65,7 +65,6 @@ vi.mock("./CostTrendChart", () => ({
     years,
     currentFiscalYear,
     typeParam,
-    costField,
     components,
     labelOf,
     groupBy,
@@ -78,7 +77,6 @@ vi.mock("./CostTrendChart", () => ({
     years: number[];
     currentFiscalYear: number;
     typeParam: string;
-    costField: string;
     components: string[];
     labelOf?: (key: string) => string;
     groupBy?: string;
@@ -94,7 +92,6 @@ vi.mock("./CostTrendChart", () => ({
         data-years={years.join(",")}
         data-current={currentFiscalYear}
         data-type={typeParam}
-        data-field={costField}
         data-group-by={groupBy ?? ""}
         data-card-filters={cardFilters ?? ""}
         data-components={components.join(",")}
@@ -899,7 +896,6 @@ describe("CostReport trend chart", () => {
     expect(trend).toHaveAttribute("data-current", "2026");
     // A cost-item type stacks the catalogue's items in sort_order, archived ones included.
     expect(trend).toHaveAttribute("data-components", "licenses,support");
-    expect(trend).toHaveAttribute("data-field", "costTotalAnnual");
   });
 
   it.each([

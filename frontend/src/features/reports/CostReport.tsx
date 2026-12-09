@@ -1020,7 +1020,6 @@ export default function CostReport() {
       <Box sx={{ mb: 3 }}>
         <CostTrendChart
           typeParam={typeParam(cardTypeKey)}
-          costField={costField}
           components={trendComponents}
           labelOf={trendLabelOf}
           colorOf={allCostItemTypes ? itemColorOf : undefined}
