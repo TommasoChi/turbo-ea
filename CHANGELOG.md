@@ -5,11 +5,23 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.238.5] - 2026-12-09
+
+### Security
+
+- Adding, editing or deleting a document link on a hidden card, and downloading a file attachment of one, now answer exactly as if the card or the item did not exist. Before, the answer could reveal that it was there.
+
+## [2.238.4] - 2026-12-09
+
+### Security
+
+- Bulk edit no longer touches or names a card the person cannot see: a hidden card in the selection is skipped like one that does not exist, and a hidden card cannot be chosen as the new parent. The AI assistant's bulk update now reports the number of cards actually updated.
+
 ## [2.238.3] - 2026-12-09
 
 ### Security
 
-- Attachments and document links of a card that is hidden from you now answer exactly as if they did not exist when you try to add, replace, edit, delete or download one. Before, the answer could reveal that the card or the file was there.
+- Uploading, replacing, editing or deleting a file attachment on a hidden card returns 404. Changing attachments on a visible card still requires document management permission.
 
 ## [2.238.2] - 2026-12-09
 

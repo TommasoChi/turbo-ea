@@ -414,7 +414,7 @@ class TestUpdateCardsBulk:
     @pytest.mark.asyncio
     async def test_commit_reports_rows_already_applied(self, fake_token):
         post, _calls = _batch_post()
-        responses = [{"updated": 1}, _http_error(403, _maintained_detail())]
+        responses = [[{"id": "c1"}], _http_error(403, _maintained_detail())]
 
         async def patch_router(path, json=None):
             item = responses.pop(0)
