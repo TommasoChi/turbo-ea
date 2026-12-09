@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Backend tasks go to `backend-dev`, frontend tasks to `frontend-dev`, the browser spec to `e2e-tester`; the calling session commits. No agent reviews its own code.
 
-**Status:** draft, reviewed by `spec-plan-reviewer` on 2026-12-09 and corrected; waiting for the owner's approval.
+**Status:** approved by the owner on 2026-12-09 ("Sì, approvo il piano, parti"), after the `spec-plan-reviewer` pass. Screenshot: text only (no demo survey added).
 
 **Goal:** A survey on Application / IT Component cards shows the card's own Costs and Licensing widgets; what the respondent does in them is a proposal stored in the response and written to the card when the response is applied.
 
