@@ -70,6 +70,24 @@ Two more tables in the **Fields** step let a survey ask about things that are no
 
 Each of these fields can be **Maintain** or **Confirm**, like any other.
 
+### Costs and licensing
+
+On **Applications** and **IT Components**, the **Fields** step has a group called **Costs & licensing** with two rows: **Costs** and **Licensing**. Other card types do not offer them.
+
+- **Same sections as the card.** The respondent sees the card's own Costs and Licensing sections, filled with its current data. They work as on the card: add, change or remove an item, confirm a year, copy a year to the Forecast.
+- **Who is asked.** Only people who can see the card's costs get the Costs question, and only people who can see its licenses get the Licensing question. Everyone else answers the rest of the survey without it.
+- **A proposal, not a change.** What the respondent does is kept in the survey answer. A yellow box under the section counts the changes and has an **Undo my changes** button. Nothing changes on the card until you apply the response.
+- **Applying needs the edit right.** You need the right to edit the card's costs, or its licenses, to apply that part. Without it, that part is skipped, the rest of the response is still applied, and the skipped part cannot be applied later. The results page warns when this happens.
+- **Confirming the year.** If the current year has not been confirmed yet, the first change to it confirms it.
+- **No Provider.** A respondent cannot propose a cost item's Provider. The stored Provider stays as it is.
+- **Results.** The results page lists each proposal in words, one line per change.
+
+!!! warning "Rolling back does not undo costs and licenses"
+
+    Rolling back an apply in **Admin → Audit log** does not undo the cost and license changes it wrote. Correct them on the card.
+
+For these two card types the builder no longer offers **Total Annual Cost** as a question. It is calculated from the cost items.
+
 ### Auto-Actions
 
 Configure rules that automatically update card attributes based on survey responses. For example, if a respondent selects "Mission Critical" for business criticality, the card's `businessCriticality` field can be updated automatically.
