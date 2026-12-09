@@ -164,4 +164,14 @@ describe("CostReport requests with the history chart", () => {
     await waitFor(() => expect(screen.getByRole("slider", { name: "Fiscal year" })).toHaveAttribute("aria-valuenow", "2026"));
     expect(reportCalls("sankey")).toHaveLength(sankeyBefore);
   });
+
+  it("re-sends the main request and the six history requests when Refresh is pressed in the Forecast year", async () => {
+    forecast("sankey");
+    renderCost();
+    await screen.findByTestId("cost-sankey-panel");
+    await waitFor(() => expect(reportCalls("sankey")).toHaveLength(6));
+    await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await waitFor(() => expect(reportCalls("sankey")).toHaveLength(12));
+    await waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument());
+  });
 });

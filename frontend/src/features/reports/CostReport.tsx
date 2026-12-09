@@ -8,6 +8,9 @@ import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Checkbox from "@mui/material/Checkbox";
 import ListItemText from "@mui/material/ListItemText";
 import CircularProgress from "@mui/material/CircularProgress";
+import IconButton from "@mui/material/IconButton";
+import LinearProgress from "@mui/material/LinearProgress";
+import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import Paper from "@mui/material/Paper";
 import Table from "@mui/material/Table";
@@ -355,6 +358,8 @@ export default function CostReport() {
   const { t } = useTranslation(["reports", "common"]);
   const [importOpen, setImportOpen] = useState(false);
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const [reloading, setReloading] = useState(false);
+  const reload = useCallback(() => setRefreshVersion((v) => v + 1), []);
   const { types, relationTypes, loading: ml } = useMetamodel();
   // Report type pickers offer only the types the user may see.
   const readableTypes = useReadableCardTypes("module");
@@ -650,49 +655,54 @@ export default function CostReport() {
 
   useAbortableEffect(
     async ({ signal, isCurrent }) => {
-      if (!canViewCostsGlobally) {
-        // Nothing loaded: a later grant shows the spinner, not an empty report.
-        setRawItems(null);
-        setSankeyData(null);
-        return;
-      }
-      if (view === "sankey") {
-        const p = new URLSearchParams({
-          type: typeParam(cardTypeKey),
-          cost_field: costField,
-        });
-        if (effectiveGroupBy) p.set("group_by", effectiveGroupBy);
-        if (fiscalYearParam != null) p.set("fiscal_year", String(fiscalYearParam));
-        if (cardFiltersParam) p.set("card_filters", cardFiltersParam);
-        const r = await getReport<CostSankeyResponse>(
-          `/reports/cost-sankey?${p}`,
-          { signal },
-        );
-        if (!isCurrent()) return;
-        setSankeyData(r);
-        setItemLabels(r.item_labels ?? {});
-        setRawItems(null);
-        setFiscalYear((prev) => fiscalYearOf(r) ?? prev);
-        adoptCurrentFiscalYear(r.current_fiscal_year);
-      } else {
-        const p = new URLSearchParams({
-          type: typeParam(cardTypeKey),
-          cost_field: costField,
-        });
-        if (effectiveGroupBy) p.set("group_by", effectiveGroupBy);
-        if (fiscalYearParam != null) p.set("fiscal_year", String(fiscalYearParam));
-        if (cardFiltersParam) p.set("card_filters", cardFiltersParam);
-        const r = await getReport<CostTreemapResponse>(
-          `/reports/cost-treemap?${p}`,
-          { signal },
-        );
-        if (!isCurrent()) return;
-        setRawItems(r.items);
-        setProviderNames(r.group_names ?? {});
-        setItemLabels(r.item_labels ?? {});
-        setSankeyData(null);
-        setFiscalYear((prev) => fiscalYearOf(r) ?? prev);
-        adoptCurrentFiscalYear(r.current_fiscal_year);
+      setReloading(true);
+      try {
+        if (!canViewCostsGlobally) {
+          // Nothing loaded: a later grant shows the spinner, not an empty report.
+          setRawItems(null);
+          setSankeyData(null);
+          return;
+        }
+        if (view === "sankey") {
+          const p = new URLSearchParams({
+            type: typeParam(cardTypeKey),
+            cost_field: costField,
+          });
+          if (effectiveGroupBy) p.set("group_by", effectiveGroupBy);
+          if (fiscalYearParam != null) p.set("fiscal_year", String(fiscalYearParam));
+          if (cardFiltersParam) p.set("card_filters", cardFiltersParam);
+          const r = await getReport<CostSankeyResponse>(
+            `/reports/cost-sankey?${p}`,
+            { signal },
+          );
+          if (!isCurrent()) return;
+          setSankeyData(r);
+          setItemLabels(r.item_labels ?? {});
+          setRawItems(null);
+          setFiscalYear((prev) => fiscalYearOf(r) ?? prev);
+          adoptCurrentFiscalYear(r.current_fiscal_year);
+        } else {
+          const p = new URLSearchParams({
+            type: typeParam(cardTypeKey),
+            cost_field: costField,
+          });
+          if (effectiveGroupBy) p.set("group_by", effectiveGroupBy);
+          if (fiscalYearParam != null) p.set("fiscal_year", String(fiscalYearParam));
+          if (cardFiltersParam) p.set("card_filters", cardFiltersParam);
+          const r = await getReport<CostTreemapResponse>(
+            `/reports/cost-treemap?${p}`,
+            { signal },
+          );
+          if (!isCurrent()) return;
+          setRawItems(r.items);
+          setProviderNames(r.group_names ?? {});
+          setItemLabels(r.item_labels ?? {});
+          setSankeyData(null);
+          setFiscalYear((prev) => fiscalYearOf(r) ?? prev);
+          adoptCurrentFiscalYear(r.current_fiscal_year);
+        }
+      } finally {
+        if (isCurrent()) setReloading(false);
       }
     },
     [cardTypeKey, costField, effectiveGroupBy, view, canViewCostsGlobally, fiscalYearParam, cardFiltersParam, refreshVersion, getReport],
@@ -1484,7 +1494,16 @@ export default function CostReport() {
       onReset={handleReset}
       printParams={printParams}
       actions={
+        <>
+        <Tooltip title={t("cost.refresh")}>
+          <span>
+            <IconButton size="small" aria-label={t("cost.refresh")} disabled={reloading} onClick={reload}>
+              <MaterialSymbol icon="refresh" size={20} />
+            </IconButton>
+          </span>
+        </Tooltip>
         <Button size="small" variant="outlined" startIcon={<MaterialSymbol icon="upload_file" size={18} />} title={t("cost.import.title")} aria-label={t("cost.import.title")} onClick={() => setImportOpen(true)}>{t("cost.import.title")}</Button>
+        </>
       }
       toolbar={
         <>
@@ -1595,6 +1614,9 @@ export default function CostReport() {
         </>
       }
     >
+      {reloading && (rawItems !== null || sankeyData !== null) && (
+        <LinearProgress sx={{ "@media print": { display: "none" } }} />
+      )}
       {fiscalYear && (
         // Hidden in print, like the toolbar it used to sit in: the year is in the print parameters.
         <Box sx={{ "@media print": { display: "none" } }}>
@@ -1824,10 +1846,13 @@ export default function CostReport() {
       <CardDetailSidePanel
         cardId={sidePanelCardId}
         open={!!sidePanelCardId}
-        onClose={() => setSidePanelCardId(null)}
+        onClose={() => {
+          setSidePanelCardId(null);
+          reload();
+        }}
         container={drawerContainer}
       />
-      <CostImportDialog open={importOpen} onClose={() => setImportOpen(false)} onApplied={() => setRefreshVersion((v) => v + 1)} />
+      <CostImportDialog open={importOpen} onClose={() => setImportOpen(false)} onApplied={reload} />
       <SaveReportDialog
         open={saved.saveDialogOpen}
         onClose={() => saved.setSaveDialogOpen(false)}

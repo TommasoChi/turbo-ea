@@ -580,6 +580,7 @@
   "dependency.createDiagramSubmit": "Create",
   "dependency.createDiagramError": "Could not create the diagram. Please try again.",
   "dependency.openInReport": "Open in Dependencies report",
+  "cost.refresh": "Refresh",
   "cost.permissionDeniedTitle": "Cost data restricted",
   "cost.permissionDeniedBody": "You don't have permission to view cost reports. Ask an administrator to grant you the «costs.view» permission.",
   "portfolio.viewInInventory": "View in inventory",

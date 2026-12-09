@@ -51,12 +51,18 @@ vi.mock("@/hooks/useCurrency", () => ({
 vi.mock("@/components/charts/EChart", () => import("@/test/echartMock").then((m) => m.echartModule()));
 vi.mock("./SaveReportDialog", () => ({ default: () => null }));
 // The report hides everything behind `costs.view`.
+let authPermissions: Record<string, boolean> = { "costs.view": true };
 vi.mock("@/hooks/useAuth", () => ({
-  useAuth: () => ({ user: { permissions: { "costs.view": true } } }),
+  useAuth: () => ({ user: { permissions: authPermissions } }),
 }));
 vi.mock("@/components/CardDetailSidePanel", () => ({
-  default: ({ cardId, open, container }: { cardId: string | null; open: boolean; container?: HTMLElement | null }) =>
-    open ? <div data-testid="side-panel" data-container={container ? "fullscreen" : "body"}>{cardId}</div> : null,
+  default: ({ cardId, open, container, onClose }: { cardId: string | null; open: boolean; container?: HTMLElement | null; onClose: () => void }) =>
+    open ? (
+      <div data-testid="side-panel" data-container={container ? "fullscreen" : "body"}>
+        {cardId}
+        <button type="button" onClick={onClose}>close panel</button>
+      </div>
+    ) : null,
 }));
 // The trend chart's own fetching is tested in CostTrendChart.test.tsx; here only the years it is given.
 const trendYearsSeen: number[][] = []; // every `years` array the stub was rendered with
@@ -205,6 +211,7 @@ beforeEach(async () => {
   echartState.reset();
   consumedConfig = { view: "table" };
   fyStart = 1;
+  authPermissions = { "costs.view": true };
 
   vi.mocked(api.get).mockImplementation((path: string) => {
     if (path.startsWith("/reports/cost-treemap")) {
@@ -2838,5 +2845,132 @@ describe("CostReport keeps the answers it loaded", () => {
     fireEvent.mouseDown(provider);
     fireEvent.click(within(screen.getByRole("listbox")).getByText("Acme"));
     await waitFor(() => expect(reportPaths().slice(before).some((p) => p.includes("card_filters="))).toBe(true));
+  });
+});
+
+describe("CostReport reload", () => {
+  const treemapCalls = () => vi.mocked(api.get).mock.calls.filter(([p]) => String(p).startsWith("/reports/cost-treemap")).length;
+  const treemapAnswer = (cost: number) => ({
+    items: [{ id: "erp", name: "ERP", cost, attributes: {} }],
+    total: cost,
+    components: [],
+    fiscal_year: 2026,
+    current_fiscal_year: 2026,
+    fiscal_year_start: 1,
+  });
+  /** From now on every main request waits for the test; returns the resolvers in call order. */
+  const holdTreemap = () => {
+    const held: { resolve: (v: unknown) => void; reject: (e: Error) => void }[] = [];
+    const defaultGet = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation((path: string, ...args: unknown[]) =>
+      path.startsWith("/reports/cost-treemap")
+        ? (new Promise((resolve, reject) => held.push({ resolve, reject })) as never)
+        : (defaultGet(path, ...args as []) as never),
+    );
+    return { held, defaultGet };
+  };
+  const refreshButton = () => screen.getByRole("button", { name: "Refresh" });
+  const loaded = async () => {
+    renderCost();
+    await screen.findByRole("table");
+    await waitFor(() => expect(screen.getAllByText("ERP").length).toBeGreaterThan(0));
+  };
+  const openErpInChartView = async () => {
+    consumedConfig = { view: "chart" };
+    renderCost();
+    await screen.findByRole("img", { name: "Running costs" });
+    act(() => echartState.byName("Running costs").onClick!({ data: { id: "erp" } }));
+    await screen.findByTestId("side-panel");
+  };
+
+  it("offers a Refresh button among the shell's actions, which print.css hides in print", async () => {
+    await loaded();
+    expect(refreshButton().closest(".report-actions")).not.toBeNull();
+  });
+
+  it("re-sends the main request when Refresh is pressed", async () => {
+    await loaded();
+    const before = treemapCalls();
+    await userEvent.click(refreshButton());
+    await waitFor(() => expect(treemapCalls()).toBe(before + 1));
+  });
+
+  it("keeps the old figures, shows progress and disables Refresh while it reloads", async () => {
+    await loaded();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    const { held } = holdTreemap();
+    await userEvent.click(refreshButton());
+    await waitFor(() => expect(held).toHaveLength(1));
+    expect(await screen.findByRole("progressbar")).toBeInTheDocument();
+    expect(refreshButton()).toBeDisabled();
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.getAllByText("ERP").length).toBeGreaterThan(0);
+    await act(async () => held[0].resolve(treemapAnswer(777)));
+    await waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument());
+    expect(refreshButton()).toBeEnabled();
+    expect(screen.getAllByText("$777").length).toBeGreaterThan(0);
+  });
+
+  it("reloads when the card side panel is closed, the old figures staying on screen", async () => {
+    await openErpInChartView();
+    const before = treemapCalls();
+    const { held } = holdTreemap();
+    await userEvent.click(screen.getByRole("button", { name: "close panel" }));
+    expect(screen.queryByTestId("side-panel")).not.toBeInTheDocument();
+    await waitFor(() => expect(held).toHaveLength(1));
+    expect(treemapCalls()).toBe(before + 1);
+    expect(screen.getByRole("img", { name: "Running costs" })).toBeInTheDocument();
+    expect(await screen.findByRole("progressbar")).toBeInTheDocument();
+    await act(async () => held[0].resolve(treemapAnswer(500)));
+    await waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument());
+  });
+
+  it("ends the progress and re-enables Refresh when a reload fails, the old figures staying", async () => {
+    await loaded();
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { held } = holdTreemap();
+    await userEvent.click(refreshButton());
+    await waitFor(() => expect(held).toHaveLength(1));
+    expect(await screen.findByRole("progressbar")).toBeInTheDocument();
+    await act(async () => held[0].reject(new Error("offline")));
+    await waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument());
+    expect(refreshButton()).toBeEnabled();
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.getAllByText("ERP").length).toBeGreaterThan(0);
+    quiet.mockRestore();
+  });
+
+  it("does not leave the progress on when costs.view is lost during a reload and granted again", async () => {
+    const view = renderCost();
+    await screen.findByRole("table");
+    const { held, defaultGet } = holdTreemap();
+    await userEvent.click(refreshButton());
+    await waitFor(() => expect(held).toHaveLength(1));
+    authPermissions = {};
+    view.rerender(<MemoryRouter><CostReport /></MemoryRouter>);
+    expect(await screen.findByText("Cost data restricted")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    authPermissions = { "costs.view": true };
+    vi.mocked(api.get).mockImplementation(defaultGet);
+    view.rerender(<MemoryRouter><CostReport /></MemoryRouter>);
+    await screen.findByRole("table");
+    await waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument());
+    expect(refreshButton()).toBeEnabled();
+  });
+
+  it("shows the last answer and ends the progress when the panel closes during a Refresh", async () => {
+    await openErpInChartView();
+    const { held } = holdTreemap();
+    await userEvent.click(refreshButton());
+    await waitFor(() => expect(held).toHaveLength(1));
+    await userEvent.click(screen.getByRole("button", { name: "close panel" }));
+    await waitFor(() => expect(held).toHaveLength(2));
+    await act(async () => held[1].resolve(treemapAnswer(777)));
+    await act(async () => held[0].resolve(treemapAnswer(111)));
+    await waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument());
+    expect(refreshButton()).toBeEnabled();
+    const drawn = JSON.stringify(echartState.byName("Running costs").option);
+    expect(drawn).toContain("777");
+    expect(drawn).not.toContain("111");
   });
 });
