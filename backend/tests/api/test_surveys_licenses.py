@@ -1,20 +1,29 @@
+from unittest.mock import patch
+
 import pytest
 from sqlalchemy import delete, select, update
 
 from app.models.card_license import CardLicense
+from app.models.event import Event
 from app.models.role import Role
 from app.models.stakeholder import Stakeholder
 from app.services import license_types
+from app.services.event_bus import event_bus
 from app.services.fiscal_year import current_fiscal_year
 from app.services.permission_service import PermissionService
 from tests.api.survey_yearly_support import (
     LICENSE_FIELD,
+    add_card_response,
+    apply,
     create_survey_env,
     form,
     make_survey,
     proposal,
+    response_of,
     stored,
     submit,
+    submit_many,
+    with_attribute,
 )
 from tests.conftest import (
     auth_headers,
@@ -43,6 +52,19 @@ async def env(db):
         label="M2",
         permissions={"surveys.manage": True, "inventory.view": True},
     )
+    await create_role(
+        db,
+        key="applier",
+        label="Applier",
+        permissions={
+            "surveys.manage": True,
+            "inventory.view": True,
+            "inventory.edit": True,
+            "licenses.view": True,
+            "licenses.edit": True,
+        },
+    )
+    env["applier"] = await create_user(db, email="ap@sv-li.com", role="applier")
     env["mgr"] = await create_user(db, email="m@sv-li.com", role="mgr")
     env["mgr_nocost"] = await create_user(db, email="m2@sv-li.com", role="mgr_nocost")
     await create_license_type(db, "admin", "Admin")
@@ -243,3 +265,166 @@ async def test_view_through_a_stakeholder_role_lost_before_submit_discards(clien
     r = await submit(client, env, survey, KEY, proposal([op()]), who="nocap")
     assert r.status_code == 200
     assert (await stored(db, survey)).responses[KEY]["new_value"] is None
+
+
+# ── Applying a proposal ─────────────────────────────────────────────────────
+
+
+async def _rows(db, card):
+    rows = (
+        (await db.execute(select(CardLicense).where(CardLicense.card_id == card.id)))
+        .scalars()
+        .all()
+    )
+    return {r.fiscal_year: r.items for r in rows}
+
+
+async def _license_events(db, card):
+    return (
+        (
+            await db.execute(
+                select(Event).where(
+                    Event.card_id == card.id, Event.event_type == "card.licenses_updated"
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+
+async def test_apply_writes_the_proposal(client, db, env):
+    survey = await make_survey(db, env, LICENSE_FIELD)
+    await submit(client, env, survey, KEY, proposal([op(licensed=25)]))
+    rid = (await stored(db, survey)).id
+    result = await apply(client, env["applier"], survey, [rid])
+    assert result == {"applied": 1, "errors": [], "skipped": []}
+    assert (await _rows(db, env["card"]))[CUR]["users"]["admin"]["licensed"] == 25
+    assert len(await _license_events(db, env["card"])) == 1
+    await db.refresh(env["card"])
+    assert KEY not in (env["card"].attributes or {})
+    assert (await stored(db, survey)).applied is True
+
+
+async def test_apply_without_edit_right_skips_and_applies_the_rest(client, db, env):
+    survey = await make_survey(db, env, LICENSE_FIELD)
+    await with_attribute(db, survey)
+    r = await submit_many(
+        client,
+        env,
+        survey,
+        {KEY: proposal([op()]), "notes": {"new_value": "hello", "confirmed": False}},
+    )
+    assert r.status_code == 200, r.text
+    resp = await stored(db, survey)
+    result = await apply(client, env["mgr"], survey, [resp.id])
+    assert result["applied"] == 1 and result["errors"] == []
+    assert result["skipped"] == [
+        {
+            "response_id": str(resp.id),
+            "card_id": str(env["card"].id),
+            "phases": [],
+            "fields": [KEY],
+        }
+    ]
+    await db.refresh(env["card"])
+    assert env["card"].attributes["notes"] == "hello"
+    assert KEY not in env["card"].attributes
+    assert await _rows(db, env["card"]) == {}
+    assert (await stored(db, survey)).applied is True
+
+
+async def test_apply_proposal_only_counts_as_applied(client, db, env):
+    from app.services import survey_apply
+
+    survey = await make_survey(db, env, LICENSE_FIELD)
+    await submit(client, env, survey, KEY, proposal([op()]))
+    resp = await stored(db, survey)
+    changed = await survey_apply.apply_response(
+        db,
+        survey,
+        resp,
+        env["card"],
+        env["admin"],
+        can_edit_costs=True,
+        can_edit_licenses=True,
+        deferred_messages=[],
+    )
+    assert changed is True
+
+
+async def test_apply_card_changed_meanwhile_fails_only_that_response(client, db, env):
+    survey = await make_survey(db, env, LICENSE_FIELD)
+    await with_attribute(db, survey)
+    other = await add_card_response(db, survey, env, "CRM")
+    await create_license_type(db, "fresh", "Fresh")
+    await submit_many(
+        client,
+        env,
+        survey,
+        {KEY: proposal([op()]), "notes": {"new_value": "a", "confirmed": False}},
+    )
+    await submit_many(
+        client,
+        env,
+        survey,
+        {KEY: proposal([op("fresh")]), "notes": {"new_value": "b", "confirmed": False}},
+        card=other,
+    )
+    await license_types.update_item(db, "users", "admin", archived=True)
+    first, second = await response_of(db, survey, env["card"]), await response_of(db, survey, other)
+    result = await apply(client, env["applier"], survey, [first.id, second.id])
+    assert result["applied"] == 1
+    assert [e["response_id"] for e in result["errors"]] == [str(first.id)]
+    assert result["errors"][0]["error"]
+    await db.refresh(first)
+    assert first.applied is False
+    await db.refresh(env["card"])
+    assert "notes" not in env["card"].attributes
+    assert await _rows(db, env["card"]) == {}
+    await db.refresh(other)
+    assert other.attributes["notes"] == "b"
+    assert (await _rows(db, other))[CUR]["users"]["fresh"]["licensed"] == 10
+
+
+async def test_apply_year_out_of_window_fails_the_response(client, db, env):
+    survey = await make_survey(db, env, LICENSE_FIELD)
+    await submit(client, env, survey, KEY, proposal([op()]))
+    resp = await stored(db, survey)
+    old = {
+        "op": "set",
+        "year": CUR - 6,
+        "metric": "users",
+        "key": "admin",
+        "licensed": 5,
+        "old": None,
+    }
+    resp.responses = {KEY: {"current_value": None, "new_value": {"ops": [old]}, "confirmed": False}}
+    await db.flush()
+    result = await apply(client, env["applier"], survey, [resp.id])
+    assert result["applied"] == 0
+    assert [e["response_id"] for e in result["errors"]] == [str(resp.id)]
+    assert await _rows(db, env["card"]) == {}
+    await db.refresh(resp)
+    assert resp.applied is False
+
+
+async def test_rolled_back_response_sends_no_license_message(client, db, env):
+    survey = await make_survey(db, env, LICENSE_FIELD)
+    other = await add_card_response(db, survey, env, "CRM")
+    await create_license_type(db, "fresh", "Fresh")
+    await submit(client, env, survey, KEY, proposal([op()]))
+    await submit_many(client, env, survey, {KEY: proposal([op("fresh")])}, card=other)
+    # fails at apply: its stored year has left the window
+    first, second = await response_of(db, survey, env["card"]), await response_of(db, survey, other)
+    bad = {"op": "set", "year": CUR - 6, "metric": "users", "key": "admin", "licensed": 5}
+    first.responses = {
+        KEY: {"current_value": None, "new_value": {"ops": [bad]}, "confirmed": False}
+    }
+    await db.flush()
+    sent = []
+    with patch.object(event_bus, "fanout", side_effect=sent.append):
+        result = await apply(client, env["applier"], survey, [first.id, second.id])
+    assert result["applied"] == 1
+    costs = [m["card_id"] for m in sent if m["event"] == "card.licenses_updated"]
+    assert costs == [str(other.id)]

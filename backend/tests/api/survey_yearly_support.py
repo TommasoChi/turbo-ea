@@ -2,6 +2,7 @@
 
 from sqlalchemy import select
 
+from app.models.card_type import CardType
 from app.models.survey import Survey, SurveyResponse
 from tests.conftest import auth_headers, create_card, create_card_type, create_role, create_user
 
@@ -83,6 +84,58 @@ async def submit(client, env, survey, key, entry, *, who="viewer"):
         json={"responses": {key: entry}},
         headers=auth_headers(env[who]),
     )
+
+
+ATTR_FIELD = {"key": "notes", "section": "", "label": "Notes", "type": "text", "action": "maintain"}
+
+
+async def with_attribute(db, survey):
+    """Add a text attribute ``notes`` to the survey and to the Application type's schema."""
+    card_type = await db.scalar(select(CardType).where(CardType.key == "Application"))
+    card_type.fields_schema = [
+        {"section": "G", "fields": [{"key": "notes", "label": "Notes", "type": "text"}]}
+    ]
+    survey.fields = [*survey.fields, ATTR_FIELD]
+    await db.flush()
+
+
+async def add_card_response(db, survey, env, name, *, who="viewer"):
+    """A second Application card with a response row of ``who`` on ``survey``."""
+    card = await create_card(db, card_type="Application", name=name, user_id=env["admin"].id)
+    db.add(SurveyResponse(survey_id=survey.id, card_id=card.id, user_id=env[who].id))
+    await db.flush()
+    return card
+
+
+async def submit_many(client, env, survey, responses, *, who="viewer", card=None):
+    card = card or env["card"]
+    return await client.post(
+        f"/api/v1/surveys/{survey.id}/respond/{card.id}",
+        json={"responses": responses},
+        headers=auth_headers(env[who]),
+    )
+
+
+async def apply(client, user, survey, response_ids):
+    r = await client.post(
+        f"/api/v1/surveys/{survey.id}/apply",
+        json={"response_ids": [str(i) for i in response_ids]},
+        headers=auth_headers(user),
+    )
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+async def response_of(db, survey, card):
+    row = (
+        await db.execute(
+            select(SurveyResponse).where(
+                SurveyResponse.survey_id == survey.id, SurveyResponse.card_id == card.id
+            )
+        )
+    ).scalar_one()
+    await db.refresh(row)
+    return row
 
 
 async def form(client, env, survey, *, who="viewer"):

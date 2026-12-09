@@ -724,6 +724,10 @@ async def apply_responses(
     # not grant it, so the applier's stakeholder authority is asked once per card.
     can_manage_stakeholders: dict[uuid.UUID, bool] = {}
     can_edit_costs: dict[uuid.UUID, bool] = {}
+    can_edit_licenses: dict[uuid.UUID, bool] = {}
+    # Live messages of cost / licence writes, sent after the commit: a response
+    # that rolls back must announce nothing.
+    pending_messages: list[dict] = []
 
     # Open the request's audit batch before the per-response savepoints: one
     # created lazily by the first event inside a savepoint that then rolls
@@ -776,6 +780,9 @@ async def apply_responses(
 
         if card.id not in can_edit_costs:
             can_edit_costs[card.id] = await PermissionService.can_edit_costs(db, user, card.id)
+            can_edit_licenses[card.id] = await PermissionService.can_edit_licenses(
+                db, user, card.id
+            )
 
         # One savepoint per response: an answer the card refuses (a required
         # field cleared, an unknown option, a malformed list of people) rolls
@@ -786,7 +793,9 @@ async def apply_responses(
         # logged in full and reported to the client only generically.
         savepoint = await db.begin_nested()
         mine: list[dict] = []
+        messages: list[dict] = []
         skipped_phases: list[str] = []
+        skipped_fields: list[str] = []
         try:
             await survey_apply.apply_response(
                 db,
@@ -796,9 +805,12 @@ async def apply_responses(
                 user,
                 can_manage_stakeholders=can_manage_stakeholders[card.id],
                 can_edit_costs=can_edit_costs[card.id],
+                can_edit_licenses=can_edit_licenses[card.id],
                 deferred_notifications=mine,
+                deferred_messages=messages,
                 users_locked=True,
                 skipped_phases=skipped_phases,
+                skipped_fields=skipped_fields,
             )
             resp.applied = True
             resp.applied_at = datetime.now(timezone.utc)
@@ -819,10 +831,16 @@ async def apply_responses(
             continue
         await savepoint.commit()
         pending_notifications.extend(mine)
+        pending_messages.extend(messages)
         applied_count += 1
-        if skipped_phases:
+        if skipped_phases or skipped_fields:
             skipped.append(
-                {"response_id": rid_str, "card_id": str(card.id), "phases": skipped_phases}
+                {
+                    "response_id": rid_str,
+                    "card_id": str(card.id),
+                    "phases": skipped_phases,
+                    "fields": skipped_fields,
+                }
             )
 
     if opened_batch and not await db.scalar(select(exists().where(Event.batch_id == opened_batch))):
@@ -833,6 +851,9 @@ async def apply_responses(
         request_batch_id.set(None)
 
     await db.commit()
+
+    for message in pending_messages:
+        event_bus.fanout(message)
 
     by_type: dict[str, list[dict]] = {}
     for row in pending_notifications:

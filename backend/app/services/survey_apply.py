@@ -31,6 +31,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import HTTPException
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -41,10 +42,11 @@ from app.models.relation_type import RelationType
 from app.models.stakeholder import Stakeholder
 from app.models.survey import Survey, SurveyResponse
 from app.models.user import User
-from app.services import stakeholder_service
+from app.schemas.survey_yearly_items import CostOpsBody, LicenseOpsBody
+from app.services import stakeholder_service, survey_yearly_items
 from app.services.bo_relationship_constants import ER_RELATION
-from app.services.card_costs import COST_ITEM_TYPES
-from app.services.card_licenses import LICENSE_TYPES
+from app.services.card_costs import COST_ITEM_TYPES, CostError
+from app.services.card_licenses import LICENSE_TYPES, LicenseError
 from app.services.card_read_scope import require_card_readable
 from app.services.cost_field_filter import cost_field_keys_from_card_schema, keep_stored_cost_values
 from app.services.lifecycle import PHASE_CHRONOLOGICAL, parse_lifecycle_date
@@ -664,9 +666,12 @@ async def apply_response(
     *,
     can_manage_stakeholders: bool = True,
     can_edit_costs: bool,
+    can_edit_licenses: bool = False,
     deferred_notifications: list[dict] | None = None,
+    deferred_messages: list[dict] | None = None,
     users_locked: bool = False,
     skipped_phases: list[str] | None = None,
+    skipped_fields: list[str] | None = None,
 ) -> bool:
     """Write one completed response onto its card. Flushes, never commits.
 
@@ -695,6 +700,13 @@ async def apply_response(
     (``lifecycle_gate``) is skipped — the stored date stays, the rest of the
     response still lands — and the phase is appended to ``skipped_phases``
     when the caller passes a list, so it can report it.
+
+    A cost-items / licenses answer is a proposal, never an attribute: it is
+    replayed through the card services at the end, and only when the applier may
+    edit that domain (``can_edit_costs`` / ``can_edit_licenses``). Otherwise its
+    key is appended to ``skipped_fields`` and the rest still lands. The live
+    messages of those writes go to ``deferred_messages`` for the caller to send
+    after its commit (``None`` drops the live fan-out; the events are still stored).
     """
     from app.services.card_write_service import WriteActor, update_card
     from app.services.extensions import lifecycle_gate
@@ -709,6 +721,7 @@ async def apply_response(
     extra = provenance(survey, resp, respondent)
 
     attr_updates: dict[str, object] = {}
+    proposals: dict[str, object] = {}
     lifecycle_updates: dict[str, str] = {}
     changed = False
 
@@ -751,6 +764,9 @@ async def apply_response(
             answer = normalise_lifecycle_answer(new_value)
             if answer is not None:
                 lifecycle_updates[field_def["phase"]] = answer
+        elif field_key in (COST_ITEMS_KEY, LICENSES_KEY):
+            if is_cost_items_field(field_def) or is_licenses_field(field_def):
+                proposals[field_key] = new_value
         else:
             attr_updates[field_key] = new_value
 
@@ -793,4 +809,46 @@ async def apply_response(
             event_extra=extra,
             deferred_notifications=deferred_notifications,
         )
+    messages = [] if deferred_messages is None else deferred_messages
+    for key, value in proposals.items():
+        changed |= await _apply_proposal(
+            db,
+            card,
+            actor.id,
+            key,
+            value,
+            allowed=can_edit_costs if key == COST_ITEMS_KEY else can_edit_licenses,
+            messages=messages,
+            skipped_fields=skipped_fields,
+        )
     return changed
+
+
+async def _apply_proposal(
+    db: AsyncSession,
+    card: Card,
+    actor_id: uuid.UUID,
+    key: str,
+    value: object,
+    *,
+    allowed: bool,
+    messages: list[dict],
+    skipped_fields: list[str] | None,
+) -> bool:
+    """Replay one stored proposal; refuse the response when a service refuses an operation."""
+    costs = key == COST_ITEMS_KEY
+    try:
+        body = (CostOpsBody if costs else LicenseOpsBody).model_validate(value)
+    except ValidationError:
+        raise SurveyFieldError("Malformed proposal") from None
+    if not body.ops:
+        return False
+    if not allowed:
+        if skipped_fields is not None:
+            skipped_fields.append(key)
+        return False
+    apply = survey_yearly_items.apply_costs if costs else survey_yearly_items.apply_licenses
+    try:
+        return await apply(db, card, actor_id, body.ops, deferred_messages=messages)  # type: ignore[arg-type]
+    except (CostError, LicenseError) as e:
+        raise SurveyFieldError(str(e)) from e
