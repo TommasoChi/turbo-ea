@@ -79,4 +79,6 @@ Svarformularen til undersøgelsen præsenterer spørgsmål konfigureret af admin
 
 Kortets navn øverst i svarformularen åbner kortet i et sidepanel, så du kan tjekke kortets aktuelle oplysninger, før du svarer, uden at forlade formularen eller miste det, du har skrevet. Panelets knap **Åbn fuld side** fører til selve kortet. Linket vises, når du må se kortet.
 
+En undersøgelse om en Applikation eller IT-komponent kan vise kortets afsnit **Omkostninger** og **Licensering**. De fungerer som på kortet. Intet ændres på kortet, før undersøgelsens ejer anvender dit svar, og **Fortryd mine ændringer** under et afsnit fjerner det, du har foreslået.
+
 Datofelter udfyldes i din browsers regionale format, ligesom på selve kortet; datoer, der vises andre steder i formularen, følger arbejdsområdets datoformat, som er sat under **Admin → Indstillinger**.

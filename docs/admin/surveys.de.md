@@ -70,6 +70,24 @@ Zwei weitere Tabellen im Schritt **Felder** erlauben Fragen zu Dingen, die keine
 
 Jedes dieser Felder kann wie jedes andere **Pflegen** oder **Bestätigen** sein.
 
+### Kosten und Lizenzierung
+
+Bei **Anwendungen** und **IT-Komponenten** enthält der Schritt **Felder** eine Gruppe namens **Kosten & Lizenzierung** mit zwei Zeilen: **Kosten** und **Lizenzierung**. Andere Kartentypen bieten sie nicht an.
+
+- **Dieselben Abschnitte wie auf der Karte.** Die antwortende Person sieht die Abschnitte Kosten und Lizenzierung der Karte selbst, gefüllt mit deren aktuellen Daten. Sie funktionieren wie auf der Karte: Posten hinzufügen, ändern oder entfernen, ein Jahr bestätigen, ein Jahr in die Forecast-Planung kopieren.
+- **Wer gefragt wird.** Nur Personen, die die Kosten der Karte sehen dürfen, erhalten die Kostenfrage, und nur Personen, die ihre Lizenzen sehen dürfen, erhalten die Lizenzfrage. Alle anderen beantworten den Rest der Umfrage ohne sie.
+- **Ein Vorschlag, keine Änderung.** Was die antwortende Person tut, wird in der Umfrageantwort gespeichert. Ein gelbes Feld unter dem Abschnitt zählt die Änderungen und enthält die Schaltfläche **Meine Änderungen rückgängig machen**. Auf der Karte ändert sich nichts, bis Sie die Antwort anwenden.
+- **Anwenden erfordert das Bearbeitungsrecht.** Um diesen Teil anzuwenden, brauchen Sie das Recht, die Kosten bzw. Lizenzen der Karte zu bearbeiten. Ohne dieses Recht wird dieser Teil übersprungen, der Rest der Antwort wird trotzdem angewendet, und der übersprungene Teil lässt sich später nicht nachholen. Die Ergebnisseite warnt in diesem Fall.
+- **Jahr bestätigen.** Ist das laufende Jahr noch nicht bestätigt, bestätigt die erste Änderung daran das Jahr.
+- **Kein Anbieter.** Eine antwortende Person kann den Anbieter eines Kostenpostens nicht vorschlagen. Der gespeicherte Anbieter bleibt unverändert.
+- **Ergebnisse.** Die Ergebnisseite listet jeden Vorschlag in Worten auf, eine Zeile pro Änderung.
+
+!!! warning "Zurückrollen entfernt keine Kosten und Lizenzen"
+
+    Das Zurückrollen einer Anwendung unter **Admin → Audit-Log** macht die dabei geschriebenen Kosten- und Lizenzänderungen nicht rückgängig. Korrigieren Sie sie auf der Karte.
+
+Für diese beiden Kartentypen bietet der Umfrage-Builder **Jährliche Gesamtkosten** nicht mehr als Frage an. Sie wird aus den Kostenposten berechnet.
+
 ### Auto-Aktionen
 
 Konfigurieren Sie Regeln, die Kartenattribute basierend auf Umfrageantworten automatisch aktualisieren. Zum Beispiel: Wenn ein Befragter «Mission Critical» für die Geschäftskritikalität auswählt, kann das `businessCriticality`-Feld der Karte automatisch aktualisiert werden.

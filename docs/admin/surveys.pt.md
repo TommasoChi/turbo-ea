@@ -70,6 +70,24 @@ Duas tabelas adicionais no passo **Campos** permitem perguntar sobre coisas que 
 
 Cada um destes campos pode ser **Manter** ou **Confirmar**, como qualquer outro.
 
+### Custos e licenciamento
+
+Nas **Aplicações** e nos **Componentes de TI**, o passo **Campos** tem um grupo chamado **Custos e licenciamento** com duas linhas: **Custos** e **Licenciamento**. Os outros tipos de card não as oferecem.
+
+- **As mesmas secções do card.** A pessoa que responde vê as secções Custos e Licenciamento do próprio card, preenchidas com os dados atuais. Funcionam como no card: adicionar, alterar ou remover um item, confirmar um ano, copiar um ano para o Forecast.
+- **Quem é questionado.** Só quem pode ver os custos do card recebe a pergunta sobre custos, e só quem pode ver as suas licenças recebe a de licenciamento. Os restantes respondem ao resto da pesquisa sem elas.
+- **Uma proposta, não uma alteração.** O que a pessoa faz fica guardado na resposta à pesquisa. Uma caixa amarela por baixo da secção conta as alterações e tem o botão **Anular as minhas alterações**. Nada muda no card até a resposta ser aplicada.
+- **Aplicar exige o direito de edição.** Para aplicar essa parte é preciso o direito de editar os custos ou as licenças do card. Sem ele, essa parte é ignorada, o resto da resposta é aplicado e a parte ignorada não pode ser aplicada mais tarde. A página de resultados avisa quando isto acontece.
+- **Confirmar o ano.** Se o ano corrente ainda não tiver sido confirmado, a primeira alteração confirma-o.
+- **Sem fornecedor.** A pessoa que responde não pode propor o fornecedor de um item de custo. O fornecedor guardado mantém-se.
+- **Resultados.** A página de resultados indica cada proposta por extenso, uma linha por alteração.
+
+!!! warning "Reverter não anula custos nem licenças"
+
+    Reverter uma aplicação em **Admin → Registo de auditoria** não anula as alterações de custos e licenças que escreveu. Corrija-as no card.
+
+Para estes dois tipos de card, o construtor já não oferece **Custo anual total** como pergunta. É calculado a partir dos itens de custo.
+
 ### Auto-ações
 
 Configure regras que atualizam automaticamente atributos do card com base nas respostas da pesquisa. Por exemplo, se um respondente selecionar "Missão Crítica" para criticidade de negócio, o campo `businessCriticality` do card pode ser atualizado automaticamente.

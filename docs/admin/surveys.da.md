@@ -70,6 +70,24 @@ To tabeller mere i trinnet **Felter** lader en undersøgelse spørge om ting, de
 
 Hvert af disse felter kan være **Vedligehold** eller **Bekræft** ligesom alle andre.
 
+### Omkostninger og licensering
+
+På **Applikationer** og **IT-komponenter** har trinnet **Felter** en gruppe kaldet **Omkostninger og licensering** med to rækker: **Omkostninger** og **Licensering**. Andre korttyper tilbyder dem ikke.
+
+- **Samme afsnit som kortet.** Den, der svarer, ser kortets egne afsnit Omkostninger og Licensering, udfyldt med de aktuelle data. De fungerer som på kortet: tilføj, ændr eller fjern en post, bekræft et år, kopiér et år til Forecast.
+- **Hvem der spørges.** Kun personer, der kan se kortets omkostninger, får spørgsmålet om omkostninger, og kun personer, der kan se dets licenser, får spørgsmålet om licensering. Alle andre besvarer resten af undersøgelsen uden dem.
+- **Et forslag, ikke en ændring.** Det, den svarende gør, gemmes i undersøgelsessvaret. En gul boks under afsnittet tæller ændringerne og har knappen **Fortryd mine ændringer**. Intet ændres på kortet, før svaret anvendes.
+- **Anvendelse kræver redigeringsret.** For at anvende den del skal du have ret til at redigere kortets omkostninger eller licenser. Uden den springes delen over, resten af svaret anvendes, og den oversprungne del kan ikke anvendes senere. Resultatsiden advarer, når dette sker.
+- **Bekræftelse af året.** Hvis det aktuelle år endnu ikke er bekræftet, bekræfter den første ændring i det år.
+- **Ingen leverandør.** Den svarende kan ikke foreslå en omkostningspostes leverandør. Den gemte leverandør forbliver uændret.
+- **Resultater.** Resultatsiden lister hvert forslag med ord, én linje pr. ændring.
+
+!!! warning "Tilbagerulning fjerner ikke omkostninger og licenser"
+
+    Tilbagerulning af en anvendelse under **Admin → Auditlog** fortryder ikke de omkostnings- og licensændringer, den skrev. Ret dem på kortet.
+
+For disse to korttyper tilbyder builderen ikke længere **Samlet årlig omkostning** som spørgsmål. Den beregnes ud fra omkostningsposterne.
+
 ### Auto-handlinger
 
 Konfigurer regler, der automatisk opdaterer kortegenskaber baseret på undersøgelsessvar. For eksempel, hvis en respondent vælger "Mission Critical" for forretningskritikalitet, kan kortets `businessCriticality`-felt opdateres automatisk.

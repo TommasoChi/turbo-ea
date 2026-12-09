@@ -70,6 +70,24 @@ Due tabelle aggiuntive nel passaggio **Campi** consentono di chiedere informazio
 
 Ciascuno di questi campi può essere **Mantieni** o **Conferma**, come gli altri.
 
+### Costi e licenze
+
+Per **Applicazioni** e **Componenti IT**, il passo **Campi** contiene un gruppo chiamato **Costi e licenze** con due righe: **Costi** e **Licenze**. Gli altri tipi di scheda non le offrono.
+
+- **Stesse sezioni della scheda.** Chi risponde vede le sezioni Costi e Licenze della scheda stessa, con i dati attuali. Funzionano come sulla scheda: aggiungere, modificare o rimuovere una voce, confermare un anno, copiare un anno in Forecast.
+- **Chi viene interpellato.** Solo chi può vedere i costi della scheda riceve la domanda sui costi, e solo chi può vedere le sue licenze riceve quella sulle licenze. Tutti gli altri rispondono al resto del sondaggio senza queste domande.
+- **Una proposta, non una modifica.** Ciò che fa chi risponde viene conservato nella risposta al sondaggio. Un riquadro giallo sotto la sezione conta le modifiche e ha il pulsante **Annulla le mie modifiche**. Sulla scheda non cambia nulla finché la risposta non viene applicata.
+- **Applicare richiede il diritto di modifica.** Per applicare quella parte serve il diritto di modificare costi o licenze della scheda. Senza, quella parte viene saltata, il resto della risposta viene comunque applicato e la parte saltata non può essere applicata in seguito. La pagina dei risultati avvisa in questo caso.
+- **Conferma dell'anno.** Se l'anno corrente non è ancora stato confermato, la prima modifica a quell'anno lo conferma.
+- **Nessun fornitore.** Chi risponde non può proporre il fornitore di una voce di costo. Il fornitore salvato resta invariato.
+- **Risultati.** La pagina dei risultati elenca ogni proposta in parole, una riga per modifica.
+
+!!! warning "Il rollback non annulla costi e licenze"
+
+    Annullare un'applicazione in **Admin → Registro di audit** non annulla le modifiche a costi e licenze che ha scritto. Correggile sulla scheda.
+
+Per questi due tipi di scheda il builder non propone più **Costo annuale totale** come domanda. Viene calcolato dalle voci di costo.
+
 ### Auto-azioni
 
 Configurate regole che aggiornano automaticamente gli attributi della card in base alle risposte del sondaggio. Ad esempio, se un rispondente seleziona "Mission Critical" per la criticità aziendale, il campo `businessCriticality` della card può essere aggiornato automaticamente.

@@ -79,4 +79,6 @@ O formulário de resposta da pesquisa apresenta perguntas configuradas pelo admi
 
 O nome do cartão no topo do formulário de resposta abre o cartão num painel lateral, para que possa verificar os seus dados atuais antes de responder sem sair do formulário nem perder o que já escreveu. O botão **Abrir página completa** do painel leva ao próprio cartão. A ligação aparece quando tem permissão para ver o cartão.
 
+Uma pesquisa sobre uma Aplicação ou um Componente de TI pode mostrar as secções **Custos** e **Licenciamento** do card. Funcionam como no card. Nada muda no card até o responsável pela pesquisa aplicar a resposta, e **Anular as minhas alterações** por baixo de uma secção descarta o que propôs.
+
 Os campos de data são introduzidos no formato regional do seu navegador, tal como no próprio cartão; as datas mostradas no resto do formulário seguem o formato de data do espaço de trabalho definido em **Administração → Definições**.

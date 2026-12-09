@@ -79,4 +79,6 @@ Das Umfrageantwortformular präsentiert die vom Administrator konfigurierten Fra
 
 Der Kartenname oben im Antwortformular öffnet die Karte in einem Seitenbereich. So können Sie die aktuellen Angaben der Karte prüfen, bevor Sie antworten, ohne das Formular zu verlassen oder das bereits Eingegebene zu verlieren. Die Schaltfläche **Ganze Seite öffnen** im Seitenbereich führt zur Karte selbst. Der Link erscheint, wenn Sie die Karte ansehen dürfen.
 
+Eine Umfrage zu einer Anwendung oder IT-Komponente kann die Abschnitte **Kosten** und **Lizenzierung** der Karte zeigen. Sie funktionieren wie auf der Karte. Auf der Karte ändert sich nichts, bis der Eigentümer der Umfrage Ihre Antwort anwendet, und **Meine Änderungen rückgängig machen** unter einem Abschnitt verwirft Ihren Vorschlag.
+
 Datumsfelder werden im regionalen Format Ihres Browsers eingegeben, genau wie auf der Karte selbst; alle sonst im Formular angezeigten Daten folgen dem unter **Admin → Einstellungen** festgelegten Datumsformat des Arbeitsbereichs.

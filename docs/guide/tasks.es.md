@@ -79,4 +79,6 @@ El formulario de respuesta presenta preguntas configuradas por el administrador.
 
 El nombre de la ficha en la parte superior del formulario de respuesta abre la ficha en un panel lateral, para que pueda revisar sus datos actuales antes de responder sin salir del formulario ni perder lo que ha escrito. El botón **Abrir página completa** del panel lleva a la propia ficha. El enlace aparece cuando tiene permiso para ver la ficha.
 
+Una encuesta sobre una Aplicación o un Componente de TI puede mostrar las secciones **Costes** y **Licencias** de la ficha. Funcionan como en la ficha. Nada cambia en la ficha hasta que el responsable de la encuesta aplica su respuesta, y **Deshacer mis cambios** bajo una sección descarta lo que propuso.
+
 Los campos de fecha se introducen en el formato regional de su navegador, igual que en la propia ficha; las fechas que se muestran en el resto del formulario siguen el formato de fecha del espacio de trabajo definido en **Administración → Configuración**.

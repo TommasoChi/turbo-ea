@@ -70,6 +70,24 @@ Dos tablas más en el paso **Campos** permiten preguntar por cosas que no son at
 
 Cada uno de estos campos puede ser **Mantener** o **Confirmar**, como cualquier otro.
 
+### Costes y licencias
+
+En **Aplicaciones** y **Componentes de TI**, el paso **Campos** tiene un grupo llamado **Costes y licencias** con dos filas: **Costes** y **Licencias**. Otros tipos de ficha no las ofrecen.
+
+- **Las mismas secciones que la ficha.** La persona que responde ve las secciones Costes y Licencias de la propia ficha, con sus datos actuales. Funcionan como en la ficha: añadir, cambiar o eliminar un elemento, confirmar un año, copiar un año a Forecast.
+- **A quién se pregunta.** Solo las personas que pueden ver los costes de la ficha reciben la pregunta de costes, y solo quienes pueden ver sus licencias reciben la de licencias. Los demás responden el resto de la encuesta sin ellas.
+- **Una propuesta, no un cambio.** Lo que hace la persona que responde se guarda en su respuesta a la encuesta. Un recuadro amarillo bajo la sección cuenta los cambios y tiene el botón **Deshacer mis cambios**. Nada cambia en la ficha hasta que aplique la respuesta.
+- **Aplicar requiere el derecho de edición.** Para aplicar esa parte necesita el derecho a editar los costes o las licencias de la ficha. Sin él, esa parte se omite, el resto de la respuesta sí se aplica y la parte omitida no puede aplicarse después. La página de resultados avisa cuando ocurre.
+- **Confirmar el año.** Si el año en curso aún no está confirmado, el primer cambio en él lo confirma.
+- **Sin proveedor.** La persona que responde no puede proponer el proveedor de un elemento de coste. El proveedor guardado se mantiene.
+- **Resultados.** La página de resultados enumera cada propuesta con palabras, una línea por cambio.
+
+!!! warning "Revertir no deshace los costes ni las licencias"
+
+    Revertir una aplicación en **Admin → Registro de auditoría** no deshace los cambios de costes y licencias que escribió. Corríjalos en la ficha.
+
+Para estos dos tipos de ficha, el constructor ya no ofrece **Coste anual total** como pregunta. Se calcula a partir de los elementos de coste.
+
 ### Acciones Automáticas
 
 Configure reglas que actualicen automáticamente los atributos de las fichas en función de las respuestas de la encuesta. Por ejemplo, si un encuestado selecciona «Misión Crítica» para la criticidad de negocio, el campo `businessCriticality` de la ficha puede actualizarse automáticamente.
