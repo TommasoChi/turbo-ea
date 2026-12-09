@@ -79,11 +79,7 @@ def proposal(ops):
 
 async def submit(client, env, survey, key, entry, *, who="viewer"):
     """POST a response holding one ``entry`` under ``key``."""
-    return await client.post(
-        f"/api/v1/surveys/{survey.id}/respond/{env['card'].id}",
-        json={"responses": {key: entry}},
-        headers=auth_headers(env[who]),
-    )
+    return await submit_many(client, env, survey, {key: entry}, who=who)
 
 
 ATTR_FIELD = {"key": "notes", "section": "", "label": "Notes", "type": "text", "action": "maintain"}
