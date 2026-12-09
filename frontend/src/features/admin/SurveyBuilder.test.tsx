@@ -945,6 +945,8 @@ describe("SurveyBuilder — Costs and Licensing questions", () => {
     expect(within(group).getByText("Costs")).toBeInTheDocument();
     expect(within(group).getByText("Licensing")).toBeInTheDocument();
     expect(within(group).queryAllByRole("combobox")).toHaveLength(0);
+    expect(within(group).getByText(/the card's Costs section, as a proposal/)).toBeInTheDocument();
+    expect(within(group).getByText(/the card's Licensing section, as a proposal/)).toBeInTheDocument();
   });
 
   it("offers neither for Initiative", async () => {

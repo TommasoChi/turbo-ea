@@ -6,41 +6,59 @@ const DASH = "—";
 
 type Ctx<L> = { t: TFunction; labelOf: L };
 
-/** One line of words for an op; `old` is what the op replaces, null/absent when it adds. */
+const confirmLine = (t: TFunction, year: number) =>
+  t("admin:surveyResults.yearly.confirmed", { year: shortFiscalYear(year) });
+
+/** One line of words for a set / remove / copy op; `old` is what it replaces, null when it adds. */
 function line(
   t: TFunction,
-  op: { op: string; year: number },
+  op: { op: "set" | "remove" | "copy_to_forecast"; year: number },
   item: string,
   old: string | null,
   value: string,
+  renewal?: string,
 ): string {
   const year = shortFiscalYear(op.year);
-  if (op.op === "confirm") return t("admin:surveyResults.yearly.confirmed", { year });
   if (op.op === "copy_to_forecast") return t("admin:surveyResults.yearly.copied", { year, item });
   if (op.op === "remove") return t("admin:surveyResults.yearly.removed", { year, item, old: old ?? DASH });
-  return old === null
-    ? t("admin:surveyResults.yearly.added", { year, item, new: value })
-    : t("admin:surveyResults.yearly.set", { year, item, old, new: value });
+  if (old === null) return t("admin:surveyResults.yearly.added", { year, item, new: value });
+  return renewal === undefined
+    ? t("admin:surveyResults.yearly.set", { year, item, old, new: value })
+    : t("admin:surveyResults.yearly.setRenewal", { year, item, old, new: value, renewal });
 }
 
 export function describeCostOp(
   op: SurveyCostOp,
-  { t, labelOf, fmt }: Ctx<(key: string) => string> & { fmt: (n: number) => string },
+  {
+    t,
+    labelOf,
+    fmt,
+    fmtDate,
+  }: Ctx<(key: string) => string> & { fmt: (n: number) => string; fmtDate: (iso: string) => string },
 ): string {
-  if (op.op === "confirm") return line(t, op, "", null, "");
+  if (op.op === "confirm") return confirmLine(t, op.year);
   const old = op.old ? fmt(op.old.amount) : null;
-  return line(t, op, labelOf(op.key), old, op.op === "set" ? fmt(op.amount) : "");
+  // The renewal date is part of the line only when this set changes it.
+  const renewal =
+    op.op === "set" && op.old && op.old.renewal_date !== op.renewal_date
+      ? op.renewal_date
+        ? fmtDate(op.renewal_date)
+        : DASH
+      : undefined;
+  return line(t, op, labelOf(op.key), old, op.op === "set" ? fmt(op.amount) : "", renewal);
 }
-
-const licenseValue = (licensed: number, actual: number | null) =>
-  `${licensed.toLocaleString()} / ${actual === null ? DASH : actual.toLocaleString()}`;
 
 export function describeLicenseOp(
   op: SurveyLicenseOp,
-  { t, labelOf }: Ctx<(metric: string, key: string) => string>,
+  {
+    t,
+    labelOf,
+    fmtNumber,
+  }: Ctx<(metric: string, key: string) => string> & { fmtNumber: (n: number) => string },
 ): string {
-  if (op.op === "confirm") return line(t, op, "", null, "");
-  const old = op.old ? licenseValue(op.old.licensed, op.old.actual) : null;
-  const value = op.op === "set" ? licenseValue(op.licensed, op.actual) : "";
-  return line(t, op, labelOf(op.metric, op.key), old, value);
+  if (op.op === "confirm") return confirmLine(t, op.year);
+  const value = (licensed: number, actual: number | null) =>
+    `${fmtNumber(licensed)} / ${actual === null ? DASH : fmtNumber(actual)}`;
+  const old = op.old ? value(op.old.licensed, op.old.actual) : null;
+  return line(t, op, labelOf(op.metric, op.key), old, op.op === "set" ? value(op.licensed, op.actual) : "");
 }

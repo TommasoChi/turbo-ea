@@ -33,7 +33,15 @@ import DeleteSurveyDialog from "@/features/admin/DeleteSurveyDialog";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import { api } from "@/api/client";
 import { usePageSubject } from "@/hooks/usePageTitle";
-import type { Survey, SurveyApplyResult, SurveyResponseDetail, SurveyField } from "@/types";
+import type {
+  CostItemType,
+  Survey,
+  SurveyApplyResult,
+  SurveyCostOp,
+  SurveyField,
+  SurveyLicenseOp,
+  SurveyResponseDetail,
+} from "@/types";
 import { getPhaseLabels } from "@/lib/lifecyclePhases";
 import { useApiQuery } from "@/hooks/useApiQuery";
 import { useCurrency } from "@/hooks/useCurrency";
@@ -41,7 +49,6 @@ import { useLicenseCatalogue } from "@/hooks/useLicenseCatalogue";
 import { useFieldLabel } from "@/hooks/useResolveLabel";
 import { pairLabel } from "@/lib/licenses";
 import { describeCostOp, describeLicenseOp } from "@/features/admin/surveyYearlyOps";
-import type { CostItemType, SurveyCostOp, SurveyLicenseOp } from "@/types";
 import { brand, RAG_COLORS } from "@/theme/tokens";
 
 /** True when a value is a list of related-card references ({id, name}). */
@@ -139,16 +146,32 @@ export default function SurveyResults() {
       ? [t("surveyResults.yearly.hidden")]
       : field.kind === "cost_items"
         ? yearlyOps<SurveyCostOp>(answer.new_value).map((op) =>
-            describeCostOp(op, { t, labelOf: costLabelOf, fmt: (n) => fmt.format(n) }),
+            describeCostOp(op, {
+              t,
+              labelOf: costLabelOf,
+              fmt: (n) => fmt.format(n),
+              fmtDate: formatDate,
+            }),
           )
         : yearlyOps<SurveyLicenseOp>(answer.new_value).map((op) =>
-            describeLicenseOp(op, { t, labelOf: licenseLabelOf }),
+            describeLicenseOp(op, {
+              t,
+              labelOf: licenseLabelOf,
+              fmtNumber: (n) => new Intl.NumberFormat(i18n.language).format(n),
+            }),
           );
     if (lines.length === 0) return <Typography variant="body2">—</Typography>;
+    // The hidden line is not a change: muted italic, never the change colour.
+    const hiddenSx = { color: "text.secondary", fontStyle: "italic" } as const;
     return (
       <Box>
         {lines.map((l, i) => (
-          <Typography key={`${i}:${l}`} variant="body2" sx={{ color: "info.main" }}>
+          <Typography
+            key={`${i}:${l}`}
+            variant="body2"
+            data-testid={answer.withheld ? "survey-yearly-hidden" : "survey-yearly-line"}
+            sx={answer.withheld ? hiddenSx : { color: "info.main" }}
+          >
             {l}
           </Typography>
         ))}

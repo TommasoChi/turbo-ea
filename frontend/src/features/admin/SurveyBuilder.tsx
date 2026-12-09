@@ -1566,11 +1566,8 @@ export default function SurveyBuilder() {
           {selectedType && yearlyRows.length > 0 && (
             <>
               <Divider sx={{ my: 3 }} />
-              <Typography variant="h6" sx={{ mb: 1, fontWeight: 600 }}>
+              <Typography variant="h6" sx={{ mb: 2, fontWeight: 600 }}>
                 {t("surveyBuilder.yearly.group")}
-              </Typography>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                {t("surveyBuilder.yearly.description")}
               </Typography>
               <TableContainer>
                 <Table size="small" aria-label={t("surveyBuilder.yearly.group")}>
@@ -1588,7 +1585,15 @@ export default function SurveyBuilder() {
                             size="small"
                           />
                         </TableCell>
-                        <TableCell>{row.label}</TableCell>
+                        <TableCell>
+                          {row.label}
+                          <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
+                            ·{" "}
+                            {row.kind === "cost_items"
+                              ? t("surveyBuilder.yearly.costsCaption")
+                              : t("surveyBuilder.yearly.licensesCaption")}
+                          </Typography>
+                        </TableCell>
                       </TableRow>
                     ))}
                   </TableBody>

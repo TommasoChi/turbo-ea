@@ -736,6 +736,11 @@ describe("SurveyResults — cost and license proposals", () => {
     expect(await within(dialog).findByText("FY26 · Hosting: $100 → $120")).toBeInTheDocument();
     expect(await within(dialog).findByText("FY26 · Support: removed (was $40)")).toBeInTheDocument();
     expect(await within(dialog).findByText("FY26 · Users: Admin: 100 / 80 → 120 / 95")).toBeInTheDocument();
+    // Change lines are not styled as the hidden line.
+    const lines = within(dialog).getAllByTestId("survey-yearly-line");
+    expect(lines).toHaveLength(4);
+    for (const l of lines) expect(l).not.toHaveStyle({ fontStyle: "italic" });
+    expect(within(dialog).queryByTestId("survey-yearly-hidden")).not.toBeInTheDocument();
     // A pair the catalogue no longer has falls back to the raw key.
     expect(within(dialog).getByText("FY26 · ghost:x: added 1 / —")).toBeInTheDocument();
   });
@@ -750,7 +755,9 @@ describe("SurveyResults — cost and license proposals", () => {
     expect(within(dataRows()[0]).getByText(t("admin:surveyResults.hasChanges"))).toBeInTheDocument();
     await user.click(within(dataRows()[0]).getByRole("button"));
     const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText(t("admin:surveyResults.yearly.hidden"))).toBeInTheDocument();
+    const hidden = within(dialog).getByText(t("admin:surveyResults.yearly.hidden"));
+    expect(hidden).toBe(within(dialog).getByTestId("survey-yearly-hidden"));
+    expect(hidden).toHaveStyle({ fontStyle: "italic" });
     expect(within(dialog).getByRole("button", { name: t("admin:surveyResults.detail.applyChanges") })).toBeInTheDocument();
   });
 
@@ -767,10 +774,12 @@ describe("SurveyResults — cost and license proposals", () => {
       skipped: [{ response_id: "y1", card_id: "c1", phases: [], fields: ["costs:items"] }],
     });
     const { user } = open(proposal(CONFIRM_ONLY));
-    expect(await applyFirst(user)).toHaveTextContent(
+    const warning = await applyFirst(user);
+    expect(warning).toHaveTextContent(
       "The costs or licenses of 1 card were not applied because you may not edit them.",
     );
-  });
+    // An entry with no phases is no lifecycle answer: no "0 answers" line.
+    expect(warning).not.toHaveTextContent("answer");  });
 
   it("an entry with only fields shows no lifecycle notice, and one with only phases no fields notice", async () => {
     mockApi.on("post", `/surveys/${SURVEY_ID}/apply`, {
