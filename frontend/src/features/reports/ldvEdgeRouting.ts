@@ -56,6 +56,11 @@ export interface Bounds {
 
 /** A deduplicated edge with its metamodel direction preserved. */
 export interface OrientedEdge {
+  id?: string;
+  crudCreate?: boolean;
+  crudRead?: boolean;
+  crudUpdate?: boolean;
+  crudDelete?: boolean;
   source: string;
   target: string;
   /** The relation type this line stands for — one line per type, so this is

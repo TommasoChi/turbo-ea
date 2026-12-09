@@ -1,5 +1,10 @@
 import type { XY } from "./ldvEdgeRouting";
 
+/** Direction into a card's terminal, shared by source and target markers. */
+export function markerAngle(side: "left" | "right" | "top" | "bottom"): number {
+  return { left: 0, right: 180, top: 90, bottom: -90 }[side];
+}
+
 /**
  * The geometry rules a Layered Dependency View edge applies at render time,
  * between the layout-time route it was given and the live handle positions

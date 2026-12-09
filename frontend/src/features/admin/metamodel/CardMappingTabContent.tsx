@@ -309,7 +309,7 @@ export default function CardMappingTabContent({ types = [] }: CardMappingTabCont
                         <TableRow>
                           <TableCell colSpan={8} sx={{ p: 0, border: 0 }}>
                             <Collapse in={expandedKey === eo.key}>
-                              <CardMappingRowEditor object={eo} types={types} onChanged={fetchObjects} />
+                              <CardMappingRowEditor object={eo} types={types} objects={objects} canEdit={canEdit} onChanged={fetchObjects} />
                             </Collapse>
                           </TableCell>
                         </TableRow>
