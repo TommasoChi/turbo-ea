@@ -1,5 +1,7 @@
 """Shared setup of the survey routes that carry cost-item or license proposals."""
 
+from sqlalchemy import select
+
 from app.models.survey import Survey, SurveyResponse
 from tests.conftest import auth_headers, create_card, create_card_type, create_role, create_user
 
@@ -68,3 +70,32 @@ async def preview(client, env, survey, kind, ops, *, who="viewer", card=None):
         json={"ops": ops},
         headers=auth_headers(env[who]),
     )
+
+
+def proposal(ops):
+    return {"new_value": {"ops": ops}, "confirmed": False}
+
+
+async def submit(client, env, survey, key, entry, *, who="viewer"):
+    """POST a response holding one ``entry`` under ``key``."""
+    return await client.post(
+        f"/api/v1/surveys/{survey.id}/respond/{env['card'].id}",
+        json={"responses": {key: entry}},
+        headers=auth_headers(env[who]),
+    )
+
+
+async def form(client, env, survey, *, who="viewer"):
+    r = await client.get(
+        f"/api/v1/surveys/{survey.id}/respond/{env['card'].id}", headers=auth_headers(env[who])
+    )
+    assert r.status_code == 200
+    return r.json()
+
+
+async def stored(db, survey):
+    row = (
+        await db.execute(select(SurveyResponse).where(SurveyResponse.survey_id == survey.id))
+    ).scalar_one()
+    await db.refresh(row)
+    return row

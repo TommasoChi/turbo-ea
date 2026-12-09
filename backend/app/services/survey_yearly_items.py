@@ -13,6 +13,7 @@ from collections.abc import Awaitable, Callable
 from itertools import groupby
 from typing import Any
 
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,10 +21,12 @@ from app.models.card import Card
 from app.schemas.survey_yearly_items import (
     CostConfirmOp,
     CostOp,
+    CostOpsBody,
     CostRemoveOp,
     CostSetOp,
     LicenseConfirmOp,
     LicenseOp,
+    LicenseOpsBody,
     LicenseRemoveOp,
     LicenseSetOp,
 )
@@ -46,6 +49,10 @@ class ReplayError(Exception):
         self.index = index
         self.code = code
         self.message = message
+
+
+class MalformedProposalError(ValueError):
+    """The proposal is not a well-formed list of operations."""
 
 
 def _written_year(op: CostOp | LicenseOp, start_month: int) -> int:
@@ -175,6 +182,26 @@ async def preview_licenses(
     return await _replay_in_savepoint(
         db, card_id, ops, step, lambda: card_licenses.get_window(db, card, sm, cat)
     )
+
+
+async def proposal_to_store(
+    db: AsyncSession, card: Card, kind: str, new_value: object
+) -> dict | None:
+    """The ``{"ops": [...]}`` a respondent's proposal is stored as, each op with the value it
+    replaces; None when they proposed nothing. ``kind`` is ``"cost_items"`` or ``"licenses"``.
+    Raises ``MalformedProposalError``, or ``ReplayError`` for the first refused operation."""
+    costs = kind == "cost_items"
+    try:
+        body = (CostOpsBody if costs else LicenseOpsBody).model_validate(
+            {} if new_value is None else new_value
+        )
+    except ValidationError as e:
+        raise MalformedProposalError("Malformed proposal") from e
+    if not body.ops:
+        return None
+    preview = preview_costs if costs else preview_licenses
+    _, olds = await preview(db, card, body.ops)  # type: ignore[arg-type]
+    return {"ops": [op.model_dump(mode="json") | {"old": old} for op, old in zip(body.ops, olds)]}
 
 
 def _runs(ops: list[Any], start_month: int) -> list[tuple[int, list[Any]]]:

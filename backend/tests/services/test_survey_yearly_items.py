@@ -415,3 +415,56 @@ def test_year_and_key_are_bounded():
     ):
         with pytest.raises(ValidationError):
             CostRemoveOp(op="remove", **bad)
+
+
+# ------------------------------------------------------------ stored proposals
+
+
+async def test_proposal_to_store_costs_keeps_each_old_value(db):
+    card = await _cost_card(db)
+    ops = [
+        {"op": "set", "year": CUR, "key": "licenses", "amount": 1500},
+        {"op": "remove", "year": CUR, "key": "maintenance"},
+        {"op": "set", "year": CUR, "key": "A", "amount": 5},
+    ]
+    stored = await svc.proposal_to_store(db, card, "cost_items", {"ops": ops})
+    assert stored == {
+        "ops": [
+            {**ops[0], "renewal_date": None, "old": {"amount": 1200, "renewal_date": None}},
+            {**ops[1], "old": {"amount": 400, "renewal_date": None}},
+            {**ops[2], "renewal_date": None, "old": None},
+        ]
+    }
+
+
+async def test_proposal_to_store_licenses_keeps_each_old_value(db):
+    card = await _license_card(db)
+    op = {"op": "set", "year": CUR, "metric": "users", "key": "admin", "licensed": 12}
+    stored = await svc.proposal_to_store(db, card, "licenses", {"ops": [op]})
+    assert stored == {"ops": [{**op, "actual": None, "old": {"licensed": 10, "actual": 4}}]}
+
+
+@pytest.mark.parametrize("kind", ["cost_items", "licenses"])
+@pytest.mark.parametrize("empty", [None, {}, {"ops": []}])
+async def test_proposal_to_store_nothing_is_none(db, kind, empty):
+    card = await _cost_card(db)
+    assert await svc.proposal_to_store(db, card, kind, empty) is None
+
+
+@pytest.mark.parametrize("kind", ["cost_items", "licenses"])
+@pytest.mark.parametrize("bad", [[], "", 0, [1], {"ops": [{"op": "nope"}]}, {"ops": "x"}])
+async def test_proposal_to_store_malformed_is_refused(db, kind, bad):
+    card = await _cost_card(db)
+    with pytest.raises(svc.MalformedProposalError):
+        await svc.proposal_to_store(db, card, kind, bad)
+
+
+async def test_proposal_to_store_names_the_refused_op(db):
+    card = await _cost_card(db)
+    ops = [
+        {"op": "set", "year": CUR, "key": "A", "amount": 1},
+        {"op": "set", "year": CUR, "key": "unknown_key", "amount": 1},
+    ]
+    with pytest.raises(svc.ReplayError) as exc:
+        await svc.proposal_to_store(db, card, "cost_items", {"ops": ops})
+    assert exc.value.index == 1

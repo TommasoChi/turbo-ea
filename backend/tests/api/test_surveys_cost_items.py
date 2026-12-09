@@ -1,14 +1,22 @@
 import pytest
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
 from app.models.card_cost import CardCost
 from app.models.role import Role
-from app.models.survey import SurveyResponse
+from app.models.stakeholder import Stakeholder
 from app.services import cost_item_types
 from app.services.fiscal_year import current_fiscal_year
 from app.services.permission_service import PermissionService
-from tests.api.survey_yearly_support import COST_FIELD, create_survey_env, make_survey
-from tests.conftest import auth_headers, create_role, create_user
+from tests.api.survey_yearly_support import (
+    COST_FIELD,
+    create_survey_env,
+    form,
+    make_survey,
+    proposal,
+    stored,
+    submit,
+)
+from tests.conftest import auth_headers, create_role, create_stakeholder_role_def, create_user
 
 CUR = current_fiscal_year(1)
 KEY = "costs:items"
@@ -41,34 +49,9 @@ def op(key="lic", amount=100, year=CUR):
     return {"op": "set", "year": year, "key": key, "amount": amount}
 
 
-async def submit(client, env, survey, ops, *, who="viewer", raw=None):
-    entry = raw if raw is not None else {"new_value": {"ops": ops}, "confirmed": False}
-    return await client.post(
-        f"/api/v1/surveys/{survey.id}/respond/{env['card'].id}",
-        json={"responses": {KEY: entry}},
-        headers=auth_headers(env[who]),
-    )
-
-
-async def form(client, env, survey, who="viewer"):
-    r = await client.get(
-        f"/api/v1/surveys/{survey.id}/respond/{env['card'].id}", headers=auth_headers(env[who])
-    )
-    assert r.status_code == 200
-    return r.json()
-
-
-async def stored(db, survey, who="viewer", env=None):
-    row = (
-        await db.execute(select(SurveyResponse).where(SurveyResponse.survey_id == survey.id))
-    ).scalar_one()
-    await db.refresh(row)
-    return row
-
-
 async def test_form_omits_the_field_without_view(client, db, env):
     survey = await make_survey(db, env, COST_FIELD, responders=("nocap",))
-    assert (await form(client, env, survey, "nocap"))["fields"] == []
+    assert (await form(client, env, survey, who="nocap"))["fields"] == []
 
 
 async def test_form_lists_the_field_with_view_and_no_current_value(client, db, env):
@@ -79,7 +62,7 @@ async def test_form_lists_the_field_with_view_and_no_current_value(client, db, e
 
 async def test_submit_without_view_discards_the_ops(client, db, env):
     survey = await make_survey(db, env, COST_FIELD, responders=("nocap",))
-    r = await submit(client, env, survey, [op()], who="nocap")
+    r = await submit(client, env, survey, KEY, proposal([op()]), who="nocap")
     assert r.status_code == 200
     assert (await stored(db, survey)).responses[KEY] == {
         "current_value": None,
@@ -98,7 +81,7 @@ async def test_submit_stores_ops_with_old(client, db, env):
     )
     await db.flush()
     survey = await make_survey(db, env, COST_FIELD)
-    r = await submit(client, env, survey, [op(amount=1500)])
+    r = await submit(client, env, survey, KEY, proposal([op(amount=1500)]))
     assert r.status_code == 200
     assert (await stored(db, survey)).responses[KEY] == {
         "current_value": None,
@@ -120,27 +103,27 @@ async def test_submit_stores_ops_with_old(client, db, env):
 
 async def test_submit_writes_nothing_to_the_card(client, db, env):
     survey = await make_survey(db, env, COST_FIELD)
-    assert (await submit(client, env, survey, [op()])).status_code == 200
+    assert (await submit(client, env, survey, KEY, proposal([op()]))).status_code == 200
     rows = (await db.execute(select(CardCost).where(CardCost.card_id == env["card"].id))).all()
     assert rows == []
 
 
 async def test_submit_empty_ops_stores_null(client, db, env):
     survey = await make_survey(db, env, COST_FIELD)
-    assert (await submit(client, env, survey, [])).status_code == 200
+    assert (await submit(client, env, survey, KEY, proposal([]))).status_code == 200
     assert (await stored(db, survey)).responses[KEY]["new_value"] is None
 
 
 async def test_submit_null_new_value_stores_null(client, db, env):
     survey = await make_survey(db, env, COST_FIELD)
-    r = await submit(client, env, survey, None, raw={"new_value": None})
+    r = await submit(client, env, survey, KEY, {"new_value": None})
     assert r.status_code == 200
     assert (await stored(db, survey)).responses[KEY]["new_value"] is None
 
 
 async def test_submit_refused_op_is_422_with_index(client, db, env):
     survey = await make_survey(db, env, COST_FIELD)
-    r = await submit(client, env, survey, [op(), op(key="old")])
+    r = await submit(client, env, survey, KEY, proposal([op(), op(key="old")]))
     assert r.status_code == 422
     assert r.json()["detail"] == {"code": "archived_item", "index": 1}
     row = await stored(db, survey)
@@ -149,14 +132,14 @@ async def test_submit_refused_op_is_422_with_index(client, db, env):
 
 async def test_submit_malformed_ops_is_422(client, db, env):
     survey = await make_survey(db, env, COST_FIELD)
-    r = await submit(client, env, survey, [{"op": "nope"}])
+    r = await submit(client, env, survey, KEY, proposal([{"op": "nope"}]))
     assert r.status_code == 422
     assert (await stored(db, survey)).status == "pending"
 
 
 async def test_submit_non_dict_new_value_is_422(client, db, env):
     survey = await make_survey(db, env, COST_FIELD)
-    r = await submit(client, env, survey, None, raw={"new_value": [1]})
+    r = await submit(client, env, survey, KEY, {"new_value": [1]})
     assert r.status_code == 422
 
 
@@ -166,18 +149,18 @@ async def test_view_lost_before_submit_discards(client, db, env):
     await db.execute(
         update(Role)
         .where(Role.key == "viewer")
-        .values(permissions=dict({"surveys.respond": True, "inventory.view": True}))
+        .values(permissions={"surveys.respond": True, "inventory.view": True})
     )
     await db.flush()
     PermissionService.invalidate_role_cache()
-    r = await submit(client, env, survey, [op()])
+    r = await submit(client, env, survey, KEY, proposal([op()]))
     assert r.status_code == 200
     assert (await stored(db, survey)).responses[KEY]["new_value"] is None
 
 
 async def test_responses_list_withholds_from_manager_without_view(client, db, env):
     survey = await make_survey(db, env, COST_FIELD)
-    await submit(client, env, survey, [op()])
+    await submit(client, env, survey, KEY, proposal([op()]))
     r = await client.get(
         f"/api/v1/surveys/{survey.id}/responses", headers=auth_headers(env["mgr_nocost"])
     )
@@ -191,7 +174,7 @@ async def test_responses_list_withholds_from_manager_without_view(client, db, en
 
 async def test_responses_list_shows_ops_to_manager_with_view(client, db, env):
     survey = await make_survey(db, env, COST_FIELD)
-    await submit(client, env, survey, [op()])
+    await submit(client, env, survey, KEY, proposal([op()]))
     r = await client.get(f"/api/v1/surveys/{survey.id}/responses", headers=auth_headers(env["mgr"]))
     entry = r.json()[0]["responses"][KEY]
     assert "withheld" not in entry
@@ -200,7 +183,7 @@ async def test_responses_list_shows_ops_to_manager_with_view(client, db, env):
 
 async def test_form_existing_response_keeps_own_ops_without_withheld_flag(client, db, env):
     survey = await make_survey(db, env, COST_FIELD)
-    await submit(client, env, survey, [op()])
+    await submit(client, env, survey, KEY, proposal([op()]))
     entry = (await form(client, env, survey))["existing_responses"][KEY]
     assert "withheld" not in entry
     assert [o["key"] for o in entry["new_value"]["ops"]] == ["lic"]
@@ -208,7 +191,7 @@ async def test_form_existing_response_keeps_own_ops_without_withheld_flag(client
 
 async def test_form_existing_response_keeps_own_ops_when_view_is_lost(client, db, env):
     survey = await make_survey(db, env, COST_FIELD)
-    await submit(client, env, survey, [op()])
+    await submit(client, env, survey, KEY, proposal([op()]))
     await db.execute(
         update(Role)
         .where(Role.key == "viewer")
@@ -222,3 +205,32 @@ async def test_form_existing_response_keeps_own_ops_when_view_is_lost(client, db
     assert entry["current_value"] is None
     assert entry["new_value"] is not None
     assert "withheld" not in entry
+
+
+@pytest.mark.parametrize("bad", [[], "", 0, [1]])
+async def test_submit_falsy_or_non_dict_new_value_is_422(client, db, env, bad):
+    survey = await make_survey(db, env, COST_FIELD)
+    r = await submit(client, env, survey, KEY, {"new_value": bad})
+    assert r.status_code == 422
+    assert (await stored(db, survey)).status == "pending"
+
+
+async def test_view_through_a_stakeholder_role_lost_before_submit_discards(client, db, env):
+    await create_stakeholder_role_def(
+        db,
+        card_type_key="Application",
+        key="finance",
+        label="Finance",
+        permissions={"card.view_costs": True},
+    )
+    db.add(Stakeholder(card_id=env["card"].id, user_id=env["nocap"].id, role="finance"))
+    await db.flush()
+    PermissionService.invalidate_srd_cache()
+    survey = await make_survey(db, env, COST_FIELD, responders=("nocap",))
+    assert [f["key"] for f in (await form(client, env, survey, who="nocap"))["fields"]] == [KEY]
+    await db.execute(delete(Stakeholder).where(Stakeholder.user_id == env["nocap"].id))
+    await db.flush()
+    PermissionService.invalidate_srd_cache()
+    r = await submit(client, env, survey, KEY, proposal([op()]), who="nocap")
+    assert r.status_code == 200
+    assert (await stored(db, survey)).responses[KEY]["new_value"] is None

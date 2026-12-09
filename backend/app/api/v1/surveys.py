@@ -2,12 +2,10 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Awaitable
 from datetime import datetime, timezone
-from typing import Any
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel
 from sqlalchemy import delete as sa_delete
 from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -909,7 +907,6 @@ async def get_response_form(
     withheld_costs = await _cost_keys_withheld(
         db, user, card.id, card_type.fields_schema if card_type else None, survey.fields
     )
-    withheld_costs |= _YEARLY_KEYS
     role_defs: dict[str, dict] | None = None
     fields_with_values = []
     for field_def in survey.fields or []:
@@ -1036,29 +1033,16 @@ async def get_response_form(
 async def _proposal_to_store(
     db: AsyncSession, user: User, card: Card, field_def: dict, new_value: object
 ) -> dict | None:
-    """The ``{"ops": [...]}`` a respondent's proposal is stored as, each op with the value it
-    replaces; None when they may not propose or proposed nothing. A refused op is a 422."""
+    """What a respondent's proposal is stored as: None when they may not propose or proposed
+    nothing; a refused proposal is a 422."""
     if not await _may_propose(db, user, card, field_def):
         return None
-    run: Awaitable[tuple[list[Any], list[dict | None]]] | None
     try:
-        if survey_apply.is_cost_items_field(field_def):
-            cost_body = CostOpsBody.model_validate(new_value or {})
-            ops: list = cost_body.ops
-            run = survey_yearly_items.preview_costs(db, card, cost_body.ops) if ops else None
-        else:
-            license_body = LicenseOpsBody.model_validate(new_value or {})
-            ops = license_body.ops
-            run = survey_yearly_items.preview_licenses(db, card, license_body.ops) if ops else None
-    except ValidationError as e:
+        return await survey_yearly_items.proposal_to_store(db, card, field_def["kind"], new_value)
+    except survey_yearly_items.MalformedProposalError as e:
         raise HTTPException(422, "Malformed proposal") from e
-    if run is None:
-        return None
-    try:
-        _, olds = await run
     except survey_yearly_items.ReplayError as e:
         raise HTTPException(422, {"code": e.code, "index": e.index}) from e
-    return {"ops": [op.model_dump(mode="json") | {"old": old} for op, old in zip(ops, olds)]}
 
 
 @router.post("/{survey_id}/respond/{card_id}")
