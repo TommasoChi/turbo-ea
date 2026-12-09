@@ -1,6 +1,6 @@
 # Surveys ask for a card's cost items and licenses
 
-**Status:** draft, builder check done on 2026-12-09 (one question open for the owner: what an apply does when the applier lacks the cost or license edit right). Choices below marked *owner* were made by the owner on 2026-12-09; the rest are listed under "Agent's calls".
+**Status:** draft, builder check done on 2026-12-09 and its one question answered by the owner; waiting for the owner's approval. Choices below marked *owner* were made by the owner on 2026-12-09; the rest are listed under "Agent's calls".
 **Baseline:** `bf3488028`, version 2.238.0. Branch `feat/survey-cost-items-licenses`.
 
 ## Intent
@@ -119,7 +119,8 @@ The snapshot and the answer hold amounts and counts, so they follow the card's r
 
 `apply_response` gains `can_edit_licenses` beside `can_edit_costs`; the route computes both once per card.
 
-- **Proposed, pending the owner's answer:** a response holding a `cost_items` answer needs the applier's `can_edit_costs` on the card, one holding a `licenses` answer needs `can_edit_licenses`. Without it the whole response is refused with a `SurveyFieldError` naming the missing right (as a stakeholder answer is refused today without `stakeholders.manage`): nothing of it is written, it stays unapplied, and someone with the right can apply it later. A response is never marked applied with its cost or license answer dropped. The existing rule for plain `cost` attribute fields is unchanged.
+- *Owner, 2026-12-09:* a `cost_items` answer is written only when the applier has `can_edit_costs` on the card, a `licenses` answer only with `can_edit_licenses`. Without the right that answer is not written, the rest of the response still applies and the response is marked applied. The owner accepted that the skipped cost or license answer cannot be applied afterwards (an applied response is refused as "Already applied").
+- The route reports it in `skipped`: every entry keeps `phases` (an empty list when none, because `SurveyResults.tsx` and the `phases: string[]` type read it unconditionally) and gains `fields`, the skipped field keys (`["costs:items"]`). The results page shows a new translated notice for `fields` (the cost items / licenses of the card were not applied because the applier may not edit them); the existing `surveyResults.lifecycleSkipped` text stays for phases only.
 - With the right, each fiscal year of the answer is one call to the service's `apply_write`, whose `op` runs the year's removals (`delete_item` / `delete_cell`) and then its sets (`upsert_item` with `provider_id` UNSET / `merge_cell`), and returns `False` only when nothing was written. `card_costs.apply_write` locks the card, refreshes the derived total and publishes one event per card-year; `card_licenses.apply_write` does not lock the card or touch the total, hands its `op` the catalogue (pass it on to `merge_cell`) and publishes its own event. Removing a row that is no longer there is the services' silent no-op.
 - On an unconfirmed current year (shown from the earlier year's rows), the first write stores the inherited rows as that year's own, as on the card page: the year becomes confirmed. The manual says so.
 - `CostError` and `LicenseError` become `SurveyFieldError` with the error's message, so the response's savepoint rolls back and it is reported like any refused answer.
@@ -162,8 +163,8 @@ English keys in `admin.json` / the surveys namespace used by the respond page; `
 ## Tests
 
 - `backend/tests/services/test_survey_apply_cost_items.py`, `..._licenses.py`: normalisers (every refusal above), apply set / add / remove per year, untouched rows kept, a row changed after the answer is kept unless touched, archived catalogue entry, provider kept, event published once per card-year, derived total refreshed.
-- `backend/tests/api/test_surveys_cost_items.py`, `..._licenses.py`: form omits the field without view; read-only with view and no edit; submit 403 without edit; 422 on a bad answer; list and form redaction for a manager without view; apply without the applier's edit right refuses the whole response and leaves it unapplied; a rolled-back response sends no live message; `validate_field_rows` refuses the kinds on another card type.
-- Frontend: `SurveyCostItemsField.test.tsx`, `SurveyLicensesField.test.tsx` (answer shape from edits, add, remove, undo, read-only), `SurveyBuilder` (rows offered only for the two types; `costTotalAnnual` hidden unless already selected), `SurveyResults` (operations listed, hidden placeholder), `surveyFieldLabel`.
+- `backend/tests/api/test_surveys_cost_items.py`, `..._licenses.py`: form omits the field without view; read-only with view and no edit; submit 403 without edit; 422 on a bad answer; list and form redaction for a manager without view; apply without the applier's edit right skips that answer, applies the other fields, marks the response applied and reports `skipped` with `phases: []` and `fields`; a rolled-back response sends no live message; `validate_field_rows` refuses the kinds on another card type.
+- Frontend: `SurveyCostItemsField.test.tsx`, `SurveyLicensesField.test.tsx` (answer shape from edits, add, remove, undo, read-only), `SurveyBuilder` (rows offered only for the two types; `costTotalAnnual` hidden unless already selected), `SurveyResults` (operations listed, hidden line, the skipped-fields notice, an entry with empty `phases` does not show the lifecycle notice), `surveyFieldLabel`.
 - Workspace transfer: one round-trip case with a survey and a response holding the new kinds (JSONB passes through; the test proves it).
 - e2e: one spec, builder → respond → apply for cost items and licenses on the isolated stack.
 
