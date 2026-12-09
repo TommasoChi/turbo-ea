@@ -3,6 +3,8 @@
 **Status:** approved, second design (2026-12-09). The first design (a survey-only form for two years) was dropped by the owner: the survey must show the card's own Costs and Licensing widgets. Choices marked *owner* were made by the owner on 2026-12-09; the rest are under "Agent's calls". Builder check of this design done on 2026-12-09 and folded in. **Approved by the owner on 2026-12-09** ("Sì, approvo").
 **Baseline:** `bf3488028`, version 2.238.0. Branch `feat/survey-cost-items-licenses`.
 
+Indicative mockups of the four screens (builder, respond page with the Costs widget, respond page with the Licensing widget, results page): [`2026-12-09-survey-cost-items-licenses-design-assets/mockups.html`](2026-12-09-survey-cost-items-licenses-design-assets/mockups.html). Where they and this text differ, the text wins.
+
 ## Intent
 
 The owner reported that a survey cannot be used to maintain a card's running costs and licenses. Today a survey asks only about card attributes, relations, lifecycle dates and stakeholders. For Application and IT Component, running costs and licenses are not attributes: they are yearly rows in `card_costs` and `card_licenses`. The only cost-related thing the builder offers for these types is `costTotalAnnual`, a derived read-only total: an answer to it is overwritten by `recompute_derived` on apply and silently lost.
@@ -124,7 +126,7 @@ With an empty list the preview is the card's data as it is.
 
 ### Respond page (`SurveyRespond.tsx`)
 
-For a `cost_items` / `licenses` field the page renders `CostsSection` / `LicensingSection` with the survey source, under the other questions, plus an "Undo my changes" button that empties the list (shown when the list is not empty). A response is saved only by submitting, and a submitted response is closed (the page then shows its thank-you state), so there is no saved draft to restore: as for every other survey answer, what was not submitted is lost on reload. If the submit is refused because the card changed meanwhile, the page shows the refusal and the respondent can undo the changes and redo them on the fresh data. If the preview answers 403 / 404 the widget renders nothing, as on the card page.
+For a `cost_items` / `licenses` field the page renders `CostsSection` / `LicensingSection` with the survey source, under the other questions, plus, when the list is not empty, a line under the widget saying how many changes the answer holds and that nothing changes on the card until the survey is applied, with an "Undo my changes" button that empties the list (mockups 2 and 3). A response is saved only by submitting, and a submitted response is closed (the page then shows its thank-you state), so there is no saved draft to restore: as for every other survey answer, what was not submitted is lost on reload. If the submit is refused because the card changed meanwhile, the page shows the refusal and the respondent can undo the changes and redo them on the fresh data. If the preview answers 403 / 404 the widget renders nothing, as on the card page.
 
 ### Reading the form (`GET /surveys/{id}/respond/{card_id}`)
 
