@@ -136,7 +136,16 @@ Refresh reloads the report's data (every request that goes through `getReport`, 
 breakdown). It does not reload the item catalogue (`/metamodel/cost-item-types`), the All-cards
 scope list or the filter options: those change with admin work, not with cost edits.
 
-### 4. Manual
+### 4. Reload when the card side panel closes
+
+The report opens a card in `CardDetailSidePanel`, whose Costs section (`CostsSection`) can be
+edited there. With the longer-lived cache an edit would stay invisible on items and years already
+seen. The owner chose (2026-12-09) an automatic reload: closing the side panel bumps
+`refreshVersion`, exactly as Refresh does (old data stays on screen, progress bar). It reloads on
+every close, edit or not: the Costs section reloads its own edits and does not call the panel's
+`onSaved`, so "only when something was saved" is not known to the page.
+
+### 5. Manual
 
 `docs/guide/reports.md`, section *Running costs*: one sentence on the Refresh button. No
 screenshot change is required by the text; if the toolbar screenshot of the report shows the
@@ -165,6 +174,8 @@ toolbar, retake it (`docs-keeper`).
   shows the progress bar, keeps the old data (table per-item columns included) on screen and
   disables the button meanwhile; the two tests that pin the post-import URLs are updated to the
   Sankey URLs.
+- **`CostReport` tests, side panel:** closing the card side panel re-requests the report's data
+  and keeps the old data on screen meanwhile.
 - **`useCostReportCache.test.tsx`:** unchanged (the hook does not change, only the key the page
   passes).
 
@@ -186,13 +197,6 @@ toolbar, retake it (`docs-keeper`).
 - Version: minor bump (a visible button); changelog under *Added* (Refresh) and *Changed* (fewer
   requests).
 
-## Open question for the owner
-
-The report opens a card in the side panel, where its costs can be edited; closing the panel
-reloads nothing today (`CostReport.tsx` ~1842). Today a change of cost item or year refetches, so
-the edit shows up then; with the longer-lived cache it shows only after Refresh. Either (a) leave
-it to Refresh, or (b) reload the report when the side panel closes.
-
 ## Feature map coverage
 
 The change is in feature 10 (Costs: the Running cost report page); it also adds one sentence to
@@ -202,7 +206,7 @@ translated by `/translate`. Features 40 and 45 themselves do not change. No rout
 | Feature | Related feature | What changes, or why nothing |
 |---|---|---|
 | 1 Cards & inventory | 10 Costs | Nothing: card writes and cost recompute are untouched. |
-| 2 Card page | 10 Costs | The report embeds the card page in its side panel, where costs can be edited: see *Open question for the owner*. The card's Costs section itself is untouched. |
+| 2 Card page | 10 Costs | The report embeds the card page in its side panel, where costs can be edited: closing the panel reloads the report (§4). The card's Costs section itself is untouched. |
 | 3 Metamodel admin | 10 Costs | Nothing: no cost field key is read differently. |
 | 4 Relations | 10 Costs | Nothing: relation cost attributes are not involved. |
 | 10 Costs | 32 Web portals | Nothing: card filters stay a server-side request parameter, sent as today. |
