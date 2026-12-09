@@ -6,12 +6,12 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, require_row_card_readable
 from app.database import get_db
 from app.models.document import Document
 from app.models.user import User
 from app.schemas.common import DocumentCreate, DocumentUpdate
-from app.services.card_read_scope import require_card_readable, require_row_card_readable
+from app.services.card_read_scope import require_card_readable
 from app.services.entity_resources import is_extension_owned
 from app.services.event_bus import event_bus
 from app.services.permission_service import PermissionService

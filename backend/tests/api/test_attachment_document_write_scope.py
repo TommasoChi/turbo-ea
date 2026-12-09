@@ -14,6 +14,7 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import func, select
 
+from app.api import deps
 from app.api.v1 import file_attachments
 from app.core.permissions import VIEWER_PERMISSIONS
 from app.models.card_type import CardType
@@ -132,6 +133,18 @@ def _assert_hidden(resp, *, detail="Card not found"):
     assert resp.json() == {"detail": detail}
 
 
+_CARD, _ATT, _DOC = "card", "att", "doc"
+_WRITES = {
+    _upload: (_CARD, "Card not found"),
+    _create_doc: (_CARD, "Card not found"),
+    _replace: (_ATT, "File attachment not found"),
+    _patch_att: (_ATT, "File attachment not found"),
+    _delete_att: (_ATT, "File attachment not found"),
+    _patch_doc: (_DOC, "Document not found"),
+    _delete_doc: (_DOC, "Document not found"),
+}
+
+
 class TestHiddenCardAttachments:
     async def test_replace_is_404(self, client, db, env):
         await _hide_type(db)
@@ -167,7 +180,10 @@ class TestHiddenCardAttachments:
         assert await db.get(FileAttachment, env["att"].id) is not None
         assert await _event_count(db) == before
 
-    @pytest.mark.parametrize("write", [_upload, _replace, _patch_att, _delete_att])
+    @pytest.mark.parametrize(
+        "write",
+        [_upload, _replace, _patch_att, _delete_att, _create_doc, _patch_doc, _delete_doc],
+    )
     @pytest.mark.parametrize("global_manage", [False, True])
     async def test_hidden_and_missing_are_indistinguishable(
         self, client, db, env, write, global_manage
@@ -178,10 +194,9 @@ class TestHiddenCardAttachments:
             user = await create_user(db, email="manager@test.com", role="file_manager")
         await _hide_type(db, role=user.role)
         before = await _event_count(db)
-        target = env["card"] if write is _upload else env["att"]
-        hidden = await write(client, user, target.id)
+        target_key, detail = _WRITES[write]
+        hidden = await write(client, user, env[target_key].id)
         missing = await write(client, user, uuid.uuid4())
-        detail = "Card not found" if write is _upload else "File attachment not found"
         _assert_hidden(hidden, detail=detail)
         _assert_hidden(missing, detail=detail)
         assert hidden.content == missing.content
@@ -192,6 +207,9 @@ class TestHiddenCardAttachments:
         assert (
             await db.execute(select(func.count()).select_from(FileAttachment))
         ).scalar_one() == 1
+        await db.refresh(env["doc"])
+        assert env["doc"].name == "Doc"
+        assert (await db.execute(select(func.count()).select_from(Document))).scalar_one() == 1
         assert await _event_count(db) == before
 
     async def test_steward_upload_is_404(self, client, db, env):
@@ -205,16 +223,20 @@ class TestHiddenCardAttachments:
         assert await _event_count(db) == before
 
 
-@pytest.mark.parametrize("write", [_upload, _replace, _patch_att, _delete_att])
+@pytest.mark.parametrize(
+    "write", [_upload, _replace, _patch_att, _delete_att, _create_doc, _patch_doc, _delete_doc]
+)
 async def test_readable_card_without_manage_remains_403(client, db, env, write):
     before = await _event_count(db)
-    target = env["card"] if write is _upload else env["att"]
-    response = await write(client, env["viewer"], target.id)
+    response = await write(client, env["viewer"], env[_WRITES[write][0]].id)
     assert response.status_code == 403
     assert response.json() == {"detail": "Not enough permissions"}
     await db.refresh(env["att"])
     assert env["att"].name == "a.pdf" and env["att"].data == PDF
     assert (await db.execute(select(func.count()).select_from(FileAttachment))).scalar_one() == 1
+    await db.refresh(env["doc"])
+    assert env["doc"].name == "Doc"
+    assert (await db.execute(select(func.count()).select_from(Document))).scalar_one() == 1
     assert await _event_count(db) == before
 
 
@@ -224,10 +246,30 @@ async def test_manage_preserves_scope_errors_other_than_not_found(db, env, monke
     async def unavailable(*args, **kwargs):
         raise failure
 
-    monkeypatch.setattr(file_attachments, "require_card_readable", unavailable)
+    monkeypatch.setattr(deps, "require_card_readable", unavailable)
     with pytest.raises(HTTPException) as caught:
         await file_attachments._load_for_manage(db, env["admin"], str(env["att"].id))
     assert caught.value is failure
+
+
+@pytest.mark.parametrize("without_inventory_view", [False, True])
+async def test_hidden_download_is_indistinguishable_from_missing(
+    client, db, env, without_inventory_view
+):
+    user = env["viewer"]
+    if without_inventory_view:
+        await create_role(db, key="file_manager", permissions={"documents.view": True})
+        user = await create_user(db, email="manager@test.com", role="file_manager")
+    await _hide_type(db, role=user.role)
+
+    def download(att_id):
+        return client.get(f"/api/v1/file-attachments/{att_id}/download", headers=auth_headers(user))
+
+    hidden = await download(env["att"].id)
+    missing = await download(uuid.uuid4())
+    _assert_hidden(hidden, detail="File attachment not found")
+    _assert_hidden(missing, detail="File attachment not found")
+    assert hidden.content == missing.content
 
 
 class TestReadableStewardAttachments:
@@ -280,7 +322,9 @@ class TestHiddenCardDocuments:
         await _hide_type(db)
         await _steward(db, env)
         before = await _event_count(db)
-        _assert_hidden(await _patch_doc(client, env["viewer"], env["doc"].id))
+        _assert_hidden(
+            await _patch_doc(client, env["viewer"], env["doc"].id), detail="Document not found"
+        )
         await db.refresh(env["doc"])
         assert env["doc"].name == "Doc"
         assert await _event_count(db) == before
@@ -289,7 +333,9 @@ class TestHiddenCardDocuments:
         await _hide_type(db)
         await _steward(db, env)
         before = await _event_count(db)
-        _assert_hidden(await _delete_doc(client, env["viewer"], env["doc"].id))
+        _assert_hidden(
+            await _delete_doc(client, env["viewer"], env["doc"].id), detail="Document not found"
+        )
         assert await db.get(Document, env["doc"].id) is not None
         assert await _event_count(db) == before
 
@@ -382,3 +428,88 @@ class TestExtensionOwnedEntityResources:
         assert {s["reason"] for s in r.json()["skipped"]} == {"Not found"}
         assert await db.get(FileAttachment, att.id) is not None
         assert await db.get(Document, doc.id) is not None
+
+
+async def _bulk_delete(client, user, refs):
+    return await client.post(
+        "/api/v1/resources/bulk-delete",
+        json={"refs": [{"kind": k, "id": str(i)} for k, i in refs]},
+        headers=auth_headers(user),
+    )
+
+
+async def _bulk_caller(db, env, caller):
+    if caller == "steward":
+        await _steward(db, env)
+        return env["viewer"]
+    if caller == "manager":
+        await create_role(
+            db,
+            key="file_manager",
+            permissions={"documents.view": True, "documents.manage": True},
+        )
+        return await create_user(db, email="manager@test.com", role="file_manager")
+    return env["viewer"]
+
+
+class TestBulkDeleteHiddenCard:
+    @pytest.mark.parametrize("caller", ["viewer", "steward", "manager"])
+    async def test_hidden_rows_answer_like_unknown_ids(self, client, db, env, caller):
+        user = await _bulk_caller(db, env, caller)
+        await _hide_type(db, role=user.role)
+        before = await _event_count(db)
+        unknown_file, unknown_doc = uuid.uuid4(), uuid.uuid4()
+        refs = [
+            ("file", env["att"].id),
+            ("link", env["doc"].id),
+            ("file", unknown_file),
+            ("link", unknown_doc),
+        ]
+        resp = await _bulk_delete(client, user, refs)
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["deleted"] == 0
+        assert body["skipped"] == [
+            {"id": str(i), "kind": k, "reason": "Not found"} for k, i in refs
+        ]
+        assert await db.get(FileAttachment, env["att"].id) is not None
+        assert await db.get(Document, env["doc"].id) is not None
+        assert await _event_count(db) == before
+
+    async def test_readable_card_without_the_right_is_insufficient_permissions(
+        self, client, db, env
+    ):
+        resp = await _bulk_delete(
+            client, env["viewer"], [("file", env["att"].id), ("link", env["doc"].id)]
+        )
+        assert resp.json()["deleted"] == 0
+        assert {s["reason"] for s in resp.json()["skipped"]} == {
+            "Insufficient permissions on this card"
+        }
+        assert await db.get(FileAttachment, env["att"].id) is not None
+
+    async def test_readable_steward_and_admin_still_delete(self, client, db, env):
+        await _hide_type(db)
+        await _steward(db, env, can_view=True)
+        resp = await _bulk_delete(client, env["viewer"], [("file", env["att"].id)])
+        assert resp.json() == {"deleted": 1, "skipped": []}
+        resp = await _bulk_delete(client, env["admin"], [("link", env["doc"].id)])
+        assert resp.json() == {"deleted": 1, "skipped": []}
+
+    async def test_entity_rows_have_no_card_scope(self, client, db, env):
+        att = FileAttachment(
+            card_id=None,
+            entity_type="risk",
+            entity_id=uuid.uuid4(),
+            name="e.pdf",
+            mime_type="application/pdf",
+            size=len(PDF),
+            data=PDF,
+        )
+        db.add(att)
+        await db.flush()
+        await _hide_type(db)
+        denied = await _bulk_delete(client, env["viewer"], [("file", att.id)])
+        assert denied.json()["skipped"][0]["reason"] == "Insufficient permissions on this card"
+        allowed = await _bulk_delete(client, env["admin"], [("file", att.id)])
+        assert allowed.json() == {"deleted": 1, "skipped": []}

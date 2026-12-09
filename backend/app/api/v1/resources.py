@@ -579,12 +579,19 @@ async def bulk_delete_resources(
             )
         return card_ok[card_id]
 
+    # A row on a card hidden from the caller answers like an unknown id.
+    rows: list[FileAttachment | Document] = [*files.values(), *links.values()]
+    card_ids = {r.card_id for r in rows if r.card_id is not None}
+    read_scope = await CardReadScope.load(db, user)
+    read_scope = await read_scope.with_candidate_grants(db, card_ids, mode="module")
+    hidden = await read_scope.hidden_card_ids(db, card_ids, mode="module")
+
     skipped: list[ResourceSkipped] = []
     deleted = 0
 
     for ref in body.refs:
         row = files.get(ref.id) if ref.kind == "file" else links.get(ref.id)
-        if row is None or is_extension_owned(row.entity_type):
+        if row is None or is_extension_owned(row.entity_type) or row.card_id in hidden:
             skipped.append(ResourceSkipped(id=ref.id, kind=ref.kind, reason="Not found"))
             continue
         if not await _may_delete(row.card_id):

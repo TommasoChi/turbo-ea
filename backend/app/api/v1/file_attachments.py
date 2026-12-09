@@ -8,7 +8,7 @@ from fastapi.responses import Response
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, require_row_card_readable
 from app.database import get_db
 from app.models.file_attachment import FileAttachment
 from app.models.user import User
@@ -56,13 +56,9 @@ async def _load_for_manage(db: AsyncSession, user: User, attachment_id: str) -> 
         raise HTTPException(404, "File attachment not found")
     # Scope first so a write denial cannot disclose a hidden attachment.
     # Entity attachments (card_id NULL) have no card to scope.
-    if attachment.card_id is not None:
-        try:
-            await require_card_readable(db, user, attachment.card_id, mode="module")
-        except HTTPException as exc:
-            if exc.status_code != 404:
-                raise
-            raise HTTPException(404, "File attachment not found") from exc
+    await require_row_card_readable(
+        db, user, attachment.card_id, not_found="File attachment not found"
+    )
     if not await PermissionService.check_permission(
         db, user, "documents.manage", attachment.card_id, "card.manage_documents"
     ):
@@ -279,8 +275,9 @@ async def download_file_attachment(
     # An attachment of a card hidden from the caller does not exist for them.
     # A generic-entity attachment (card_id NULL, see the model's CHECK) hangs off
     # no card, so there is no card read to scope — its own gate is the owner's.
-    if attachment.card_id is not None:
-        await require_card_readable(db, user, attachment.card_id, mode="module")
+    await require_row_card_readable(
+        db, user, attachment.card_id, not_found="File attachment not found"
+    )
 
     return Response(
         content=attachment.data,
