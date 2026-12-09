@@ -9,6 +9,26 @@ An architect filters the Dependencies report to an application and its dependenc
 
 Deliver in two usable increments: (1) mapping defaults and read-only visualization; (2) creation from that view. Both use the fork's ArchiMate 3 vocabulary and native Open Group Exchange XML 3.1 editor. DrawIO remains available through its existing command. Native creation has no DrawIO stage, stencil dependency or conversion step.
 
+## Visual walkthrough
+
+[Open the interactive mockups](2026-12-09-archimate-dependency-view-design-assets/mockups.html). They use the same three example cards throughout. The prototype starts with ArchiMate already selected so the proposed notation is immediately visible. Select **Standard** to compare the same graph.
+
+**1. View dependencies.** Order host uses the Hardware subtype’s Device default. Order runtime has two eligible shapes and stays visible as an ordinary card. Its unmapped *monitors* relation also remains visible.
+
+![Dependency report showing an Application Component, a Device and a software card awaiting a shape](2026-12-09-archimate-dependency-view-design-assets/dependency-view.png)
+
+**2. Set the default in Architecture Studio.** In Card Mapping, the administrator can switch the Hardware default from Device to Node. Both mappings remain available. Try saving Node, then return to Dependency view to see Order host change shape.
+
+![Card Mapping with Device selected as the default for IT Component and exact subtype Hardware](2026-12-09-archimate-dependency-view-design-assets/card-mapping.png)
+
+**3. Review the diagram before creating it.** Two cards and one relation are already included. Choose System Software for Order runtime and acknowledge the exclusion of *monitors* to enable creation. This choice applies to the diagram only.
+
+![Create dialog with the diagram name, viewpoint, included counts, shape choice and excluded relation](2026-12-09-archimate-dependency-view-design-assets/create-diagram.png)
+
+**4. Open the native diagram.** The example now contains three linked cards at the same positions and one Serving relationship. Order runtime remains in the diagram even though its relation was excluded.
+
+![Native diagram showing the linked cards and the reviewed Serving relationship](2026-12-09-archimate-dependency-view-design-assets/native-diagram.png)
+
 ## Approaches
 
 The chosen approach resolves a card through its exact subtype, then its type, with an explicit administrator default to break ties. This gives readers a consistent view across reports. Asking the author to choose every ambiguous shape on every export still leaves ambiguity when simply viewing the report. Choosing by list order would let a rename, translation or reorder change a card's meaning. Neither is used. A choice made while creating one diagram applies only to that diagram.
