@@ -108,13 +108,13 @@ describe("UserMultiSelect", () => {
   });
 
   it("finds a user by part of the e-mail in any case and hides non-matches", async () => {
-    vi.mocked(api.get).mockResolvedValue(USERS);
+    vi.mocked(api.get).mockResolvedValue([{ ...USERS[0], email: "Jane@AcMe.com" }, USERS[1]]);
     render(<Harness />);
     const input = screen.getByLabelText("People");
     await userEvent.click(input);
     expect(await screen.findByText("John Roe")).toBeInTheDocument();
 
-    await userEvent.type(input, "JANE@AcMe");
+    await userEvent.type(input, "jane@ACME");
     expect(await screen.findByText("Jane Doe")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByText("John Roe")).not.toBeInTheDocument());
 

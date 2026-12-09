@@ -1032,6 +1032,9 @@ describe("UsersAdmin — edit user", () => {
     await loaded();
     const dialog = await openEdit(user, { ...MEMBER_USER, email: null });
     expect(within(dialog).getByLabelText(/Email/)).toHaveValue("");
+    await user.click(within(dialog).getByRole("button", { name: t("admin:users.edit.saveChanges") }));
+    expect(within(dialog).getByRole("alert")).toHaveTextContent(t("admin:users.edit.requiredFields"));
+    expect(mockApi.callsOf("patch")).toHaveLength(0);
   });
 
   it("validates required fields and shows a failed save inside the dialog", async () => {
