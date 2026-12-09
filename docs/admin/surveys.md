@@ -84,7 +84,7 @@ On **Applications** and **IT Components**, the **Fields** step has a group calle
 
 !!! warning "Rolling back does not undo costs and licenses"
 
-    Rolling back an apply in **Admin → Audit log** does not undo the cost and license changes it wrote. Correct them on the card.
+    Rolling back an apply in **Admin → Settings → Audit log** does not undo the cost and license changes it wrote. Correct them on the card.
 
 For these two card types the builder no longer offers **Total Annual Cost** as a question. It is calculated from the cost items.
 
@@ -105,7 +105,7 @@ Once your survey is in **Active** status:
 
     A card is only surveyed if at least one person holds one of the **target stakeholder roles** on it. Cards that match your filters but have no such stakeholder are skipped, and the **Preview & send** step reports how many, so you can assign owners rather than wonder why the count is low.
 
-A survey can also be created and sent by an installed extension — a scheduled rule, say, that asks the owners of every card matching a condition to complete it. Such a survey lists no author, its fields are the ones the card type defines, and it behaves like any other: you close it and apply its answers here. Rolling back the extension's run in **Admin → Audit log** closes the survey and withdraws the requests nobody had answered yet.
+A survey can also be created and sent by an installed extension — a scheduled rule, say, that asks the owners of every card matching a condition to complete it. Such a survey lists no author, its fields are the ones the card type defines, and it behaves like any other: you close it and apply its answers here. Rolling back the extension's run in **Admin → Settings → Audit log** closes the survey and withdraws the requests nobody had answered yet.
 
 ## Viewing Results
 
@@ -115,7 +115,7 @@ Navigate to **Admin > Surveys > [Survey Name] > Results** to see:
 - Individual responses with per-question answers
 - An **Apply** action to commit auto-action rules to card attributes
 
-Applying a response goes through the same checks as an edit made on the card itself. A value the card refuses — an option that no longer exists, say — is reported for that response and none of it is applied, while the other responses still go through. Each change appears in the card's **History** tab under the administrator who applied it, with a **via survey** marker naming the survey; hovering the marker shows who answered. The whole apply is one entry in **Admin → Audit log**, so it can be rolled back from there.
+Applying a response goes through the same checks as an edit made on the card itself. A value the card refuses — an option that no longer exists, say — is reported for that response and none of it is applied, while the other responses still go through. Each change appears in the card's **History** tab under the administrator who applied it, with a **via survey** marker naming the survey; hovering the marker shows who answered. The whole apply is one entry in **Admin → Settings → Audit log**, so it can be rolled back from there.
 
 An answer for a lifecycle date that an installed extension sets automatically (see [Lifecycle dates set by an extension](extensions.md#lifecycle-dates-set-by-an-extension)) is not applied — a cleared date included — and the stored date stays; the rest of that response still goes through. A warning above the results says how many answers were skipped, naming each card and its lifecycle phases.
 

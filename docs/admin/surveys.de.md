@@ -84,7 +84,7 @@ Bei **Anwendungen** und **IT-Komponenten** enthält der Schritt **Felder** eine 
 
 !!! warning "Zurückrollen entfernt keine Kosten und Lizenzen"
 
-    Das Zurückrollen einer Anwendung unter **Admin → Audit-Log** macht die dabei geschriebenen Kosten- und Lizenzänderungen nicht rückgängig. Korrigieren Sie sie auf der Karte.
+    Das Zurückrollen einer Anwendung unter **Admin → Einstellungen → Audit-Log** macht die dabei geschriebenen Kosten- und Lizenzänderungen nicht rückgängig. Korrigieren Sie sie auf der Karte.
 
 Für diese beiden Kartentypen bietet der Umfrage-Builder **Jährliche Gesamtkosten** nicht mehr als Frage an. Sie wird aus den Kostenposten berechnet.
 
@@ -105,7 +105,7 @@ Sobald Ihre Umfrage im Status **Aktiv** ist:
 
     Eine Karte wird nur befragt, wenn mindestens eine Person eine der **Ziel-Stakeholder-Rollen** auf ihr innehat. Karten, die Ihren Filtern entsprechen, aber keinen solchen Stakeholder haben, werden übersprungen. Der Schritt **Vorschau & Senden** nennt deren Anzahl, damit Sie Verantwortliche zuweisen können.
 
-Eine Umfrage kann auch von einer installierten Erweiterung erstellt und gesendet werden — etwa von einer geplanten Regel, die die Verantwortlichen aller Karten, die eine Bedingung erfüllen, um Vervollständigung bittet. Eine solche Umfrage nennt keinen Autor, ihre Felder sind die des Kartentyps, und sie verhält sich wie jede andere: Sie schließen sie und übernehmen ihre Antworten hier. Das Zurückrollen des Erweiterungslaufs in **Admin → Audit-Log** schließt die Umfrage und zieht die noch unbeantworteten Anfragen zurück.
+Eine Umfrage kann auch von einer installierten Erweiterung erstellt und gesendet werden — etwa von einer geplanten Regel, die die Verantwortlichen aller Karten, die eine Bedingung erfüllen, um Vervollständigung bittet. Eine solche Umfrage nennt keinen Autor, ihre Felder sind die des Kartentyps, und sie verhält sich wie jede andere: Sie schließen sie und übernehmen ihre Antworten hier. Das Zurückrollen des Erweiterungslaufs in **Admin → Einstellungen → Audit-Log** schließt die Umfrage und zieht die noch unbeantworteten Anfragen zurück.
 
 ## Ergebnisse anzeigen
 
@@ -115,7 +115,7 @@ Navigieren Sie zu **Admin > Umfragen > [Umfragename] > Ergebnisse**, um zu sehen
 - Einzelne Antworten mit Antworten pro Frage
 - Eine **Anwenden**-Aktion, um Auto-Aktionsregeln auf Kartenattribute anzuwenden
 
-Das Übernehmen einer Antwort durchläuft dieselben Prüfungen wie eine Bearbeitung direkt auf der Karte. Ein Wert, den die Karte ablehnt – etwa eine Option, die es nicht mehr gibt –, wird für diese Antwort gemeldet und nichts davon übernommen, während die übrigen Antworten trotzdem übernommen werden. Jede Änderung erscheint im Tab **Verlauf** der Karte unter der Administratorin bzw. dem Administrator, die sie übernommen hat, mit einer Markierung **über Umfrage**, die die Umfrage nennt; beim Darüberfahren wird angezeigt, wer geantwortet hat. Das gesamte Übernehmen ist ein Eintrag unter **Admin → Audit-Log** und kann dort zurückgerollt werden.
+Das Übernehmen einer Antwort durchläuft dieselben Prüfungen wie eine Bearbeitung direkt auf der Karte. Ein Wert, den die Karte ablehnt – etwa eine Option, die es nicht mehr gibt –, wird für diese Antwort gemeldet und nichts davon übernommen, während die übrigen Antworten trotzdem übernommen werden. Jede Änderung erscheint im Tab **Verlauf** der Karte unter der Administratorin bzw. dem Administrator, die sie übernommen hat, mit einer Markierung **über Umfrage**, die die Umfrage nennt; beim Darüberfahren wird angezeigt, wer geantwortet hat. Das gesamte Übernehmen ist ein Eintrag unter **Admin → Einstellungen → Audit-Log** und kann dort zurückgerollt werden.
 
 Eine Antwort für ein Lebenszyklus-Datum, das eine installierte Erweiterung automatisch setzt (siehe [Von einer Erweiterung gesetzte Lebenszyklus-Daten](extensions.md#lifecycle-dates-set-by-an-extension)), wird nicht übernommen — auch kein geleertes Datum — und das gespeicherte Datum bleibt; der Rest dieser Antwort wird trotzdem übernommen. Eine Warnung über den Ergebnissen nennt, wie viele Antworten übersprungen wurden, mit jeder Karte und ihren Lebenszyklus-Phasen.
 

@@ -84,7 +84,7 @@ På **Applikationer** og **IT-komponenter** har trinnet **Felter** en gruppe kal
 
 !!! warning "Tilbagerulning fjerner ikke omkostninger og licenser"
 
-    Tilbagerulning af en anvendelse under **Admin → Auditlog** fortryder ikke de omkostnings- og licensændringer, den skrev. Ret dem på kortet.
+    Tilbagerulning af en anvendelse under **Admin → Indstillinger → Revisionslog** fortryder ikke de omkostnings- og licensændringer, den skrev. Ret dem på kortet.
 
 For disse to korttyper tilbyder builderen ikke længere **Samlet årlig omkostning** som spørgsmål. Den beregnes ud fra omkostningsposterne.
 
@@ -105,7 +105,7 @@ Når din undersøgelse er i **Aktiv**-status:
 
     Et kort indgår kun i undersøgelsen, hvis mindst én person har en af de **valgte interessentroller** på det. Kort, der matcher dine filtre, men ikke har en sådan interessent, springes over; trinnet **Forhåndsvis og send** oplyser hvor mange, så du kan tildele ansvarlige.
 
-En undersøgelse kan også oprettes og sendes af en installeret udvidelse — for eksempel en planlagt regel, der beder ejerne af hvert kort, som opfylder en betingelse, om at udfylde det. Sådan en undersøgelse viser ingen ophavsmand, dens felter er dem, korttypen definerer, og den opfører sig som enhver anden: du lukker den og anvender dens svar her. En tilbagerulning af udvidelsens kørsel i **Admin → Revisionslog** lukker undersøgelsen og trækker de anmodninger tilbage, som ingen endnu havde besvaret.
+En undersøgelse kan også oprettes og sendes af en installeret udvidelse — for eksempel en planlagt regel, der beder ejerne af hvert kort, som opfylder en betingelse, om at udfylde det. Sådan en undersøgelse viser ingen ophavsmand, dens felter er dem, korttypen definerer, og den opfører sig som enhver anden: du lukker den og anvender dens svar her. En tilbagerulning af udvidelsens kørsel i **Admin → Indstillinger → Revisionslog** lukker undersøgelsen og trækker de anmodninger tilbage, som ingen endnu havde besvaret.
 
 ## Visning af resultater
 
@@ -115,7 +115,7 @@ Naviger til **Admin > Undersøgelser > [Undersøgelsesnavn] > Resultater** for a
 - Individuelle svar med svar pr. spørgsmål
 - En **Anvend**-handling til at committe auto-handlingsregler til kortegenskaber
 
-Når et svar anvendes, gennemgår det de samme kontroller som en redigering direkte på kortet. En værdi, som kortet afviser — fx en mulighed, der ikke længere findes — rapporteres for det svar, og intet af det anvendes, mens de øvrige svar stadig anvendes. Hver ændring vises på kortets fane **Historik** under den administrator, der anvendte den, med en markering **via undersøgelsen**, der navngiver undersøgelsen; holder du musen over markeringen, ses det, hvem der svarede. Hele anvendelsen er én post i **Admin → Revisionslog** og kan derfor rulles tilbage derfra.
+Når et svar anvendes, gennemgår det de samme kontroller som en redigering direkte på kortet. En værdi, som kortet afviser — fx en mulighed, der ikke længere findes — rapporteres for det svar, og intet af det anvendes, mens de øvrige svar stadig anvendes. Hver ændring vises på kortets fane **Historik** under den administrator, der anvendte den, med en markering **via undersøgelsen**, der navngiver undersøgelsen; holder du musen over markeringen, ses det, hvem der svarede. Hele anvendelsen er én post i **Admin → Indstillinger → Revisionslog** og kan derfor rulles tilbage derfra.
 
 Et svar til en livscyklusdato, som en installeret udvidelse angiver automatisk (se [Livscyklusdatoer angivet af en udvidelse](extensions.md#lifecycle-dates-set-by-an-extension)), anvendes ikke — heller ikke en ryddet dato — og den gemte dato bevares; resten af svaret anvendes stadig. En advarsel over resultaterne siger, hvor mange svar der blev sprunget over, med angivelse af hvert kort og dets livscyklusfaser.
 

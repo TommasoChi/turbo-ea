@@ -84,7 +84,7 @@ Sur les **Applications** et les **Composants IT**, l'étape **Champs** comporte 
 
 !!! warning "Annuler une application ne défait pas les coûts et licences"
 
-    Annuler une application dans **Admin → Journal d'audit** ne défait pas les modifications de coûts et de licences qu'elle a écrites. Corrigez-les sur la fiche.
+    Annuler une application dans **Admin → Paramètres → Journal d'audit** ne défait pas les modifications de coûts et de licences qu'elle a écrites. Corrigez-les sur la fiche.
 
 Pour ces deux types de fiches, le constructeur d'enquêtes ne propose plus **Coût annuel total** comme question. Il est calculé à partir des postes de coûts.
 
@@ -105,7 +105,7 @@ Une fois votre enquête en statut **Active** :
 
     Une fiche n'est incluse dans l'enquête que si au moins une personne y détient l'un des **rôles de partie prenante ciblés**. Les fiches qui correspondent à vos filtres sans une telle partie prenante sont ignorées ; l'étape **Aperçu et envoi** en indique le nombre, afin que vous puissiez affecter des responsables.
 
-Une enquête peut aussi être créée et envoyée par une extension installée — par exemple une règle planifiée qui demande aux responsables de chaque fiche remplissant une condition de la compléter. Une telle enquête n'affiche aucun auteur, ses champs sont ceux que définit le type de fiche, et elle se comporte comme toute autre : c'est ici que vous la clôturez et appliquez ses réponses. Annuler l'exécution de l'extension dans **Admin → Journal d'audit** clôt l'enquête et retire les demandes auxquelles personne n'avait encore répondu.
+Une enquête peut aussi être créée et envoyée par une extension installée — par exemple une règle planifiée qui demande aux responsables de chaque fiche remplissant une condition de la compléter. Une telle enquête n'affiche aucun auteur, ses champs sont ceux que définit le type de fiche, et elle se comporte comme toute autre : c'est ici que vous la clôturez et appliquez ses réponses. Annuler l'exécution de l'extension dans **Admin → Paramètres → Journal d'audit** clôt l'enquête et retire les demandes auxquelles personne n'avait encore répondu.
 
 ## Consultation des résultats
 
@@ -115,7 +115,7 @@ Naviguez vers **Admin > Enquêtes > [Nom de l'enquête] > Résultats** pour voir
 - Réponses individuelles avec les réponses par question
 - Une action **Appliquer** pour valider les règles d'action automatique sur les attributs des fiches
 
-Appliquer une réponse passe par les mêmes contrôles qu'une modification faite directement sur la fiche. Une valeur que la fiche refuse — une option qui n'existe plus, par exemple — est signalée pour cette réponse et rien n'en est appliqué, tandis que les autres réponses sont tout de même appliquées. Chaque modification apparaît dans l'onglet **Historique** de la fiche sous l'administrateur qui l'a appliquée, avec un repère **via l'enquête** qui nomme l'enquête ; le survoler indique qui a répondu. L'application entière constitue une seule entrée dans **Admin → Journal d'audit** et peut donc y être annulée.
+Appliquer une réponse passe par les mêmes contrôles qu'une modification faite directement sur la fiche. Une valeur que la fiche refuse — une option qui n'existe plus, par exemple — est signalée pour cette réponse et rien n'en est appliqué, tandis que les autres réponses sont tout de même appliquées. Chaque modification apparaît dans l'onglet **Historique** de la fiche sous l'administrateur qui l'a appliquée, avec un repère **via l'enquête** qui nomme l'enquête ; le survoler indique qui a répondu. L'application entière constitue une seule entrée dans **Admin → Paramètres → Journal d'audit** et peut donc y être annulée.
 
 Une réponse portant sur une date de cycle de vie qu'une extension installée définit automatiquement (voir [Dates de cycle de vie définies par une extension](extensions.md#lifecycle-dates-set-by-an-extension)) n'est pas appliquée — y compris une date effacée — et la date enregistrée reste ; le reste de cette réponse est appliqué. Un avertissement au-dessus des résultats indique combien de réponses ont été ignorées, en nommant chaque fiche et ses phases de cycle de vie.
 

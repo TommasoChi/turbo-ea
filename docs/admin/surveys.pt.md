@@ -84,7 +84,7 @@ Nas **Aplicações** e nos **Componentes de TI**, o passo **Campos** tem um grup
 
 !!! warning "Reverter não anula custos nem licenças"
 
-    Reverter uma aplicação em **Admin → Registo de auditoria** não anula as alterações de custos e licenças que escreveu. Corrija-as no card.
+    Reverter uma aplicação em **Admin → Configurações → Registro de auditoria** não anula as alterações de custos e licenças que escreveu. Corrija-as no card.
 
 Para estes dois tipos de card, o construtor já não oferece **Custo anual total** como pergunta. É calculado a partir dos itens de custo.
 
@@ -105,7 +105,7 @@ Uma vez que sua pesquisa está no status **Ativa**:
 
     Um cartão só é inquirido se pelo menos uma pessoa detiver nele uma das **funções de parte interessada selecionadas**. Os cartões que correspondem aos seus filtros mas não têm essa parte interessada são ignorados; o passo **Pré-visualizar e enviar** indica quantos são, para que possa atribuir responsáveis.
 
-Um inquérito também pode ser criado e enviado por uma extensão instalada — por exemplo, uma regra agendada que pede aos responsáveis de cada cartão que cumpre uma condição que o completem. Esse inquérito não mostra autor, os seus campos são os que o tipo de cartão define e comporta-se como qualquer outro: é aqui que o fecha e aplica as suas respostas. Reverter a execução da extensão em **Admin → Registo de auditoria** fecha o inquérito e retira os pedidos a que ninguém tinha ainda respondido.
+Um inquérito também pode ser criado e enviado por uma extensão instalada — por exemplo, uma regra agendada que pede aos responsáveis de cada cartão que cumpre uma condição que o completem. Esse inquérito não mostra autor, os seus campos são os que o tipo de cartão define e comporta-se como qualquer outro: é aqui que o fecha e aplica as suas respostas. Reverter a execução da extensão em **Admin → Configurações → Registro de auditoria** fecha o inquérito e retira os pedidos a que ninguém tinha ainda respondido.
 
 ## Visualizando Resultados
 
@@ -115,7 +115,7 @@ Navegue até **Admin > Pesquisas > [Nome da Pesquisa] > Resultados** para ver:
 - Respostas individuais com respostas por pergunta
 - Uma ação **Aplicar** para executar regras de auto-ação nos atributos dos cards
 
-Aplicar uma resposta passa pelas mesmas verificações que uma edição feita no próprio cartão. Um valor que o cartão recusa — por exemplo, uma opção que já não existe — é assinalado para essa resposta e nada dela é aplicado, enquanto as restantes respostas são aplicadas na mesma. Cada alteração aparece no separador **Histórico** do cartão sob o administrador que a aplicou, com um marcador **através da pesquisa** que nomeia a pesquisa; ao passar o rato por cima vê-se quem respondeu. Toda a aplicação é uma única entrada em **Admin → Registo de auditoria**, pelo que pode ser revertida a partir daí.
+Aplicar uma resposta passa pelas mesmas verificações que uma edição feita no próprio cartão. Um valor que o cartão recusa — por exemplo, uma opção que já não existe — é assinalado para essa resposta e nada dela é aplicado, enquanto as restantes respostas são aplicadas na mesma. Cada alteração aparece no separador **Histórico** do cartão sob o administrador que a aplicou, com um marcador **através da pesquisa** que nomeia a pesquisa; ao passar o rato por cima vê-se quem respondeu. Toda a aplicação é uma única entrada em **Admin → Configurações → Registro de auditoria**, pelo que pode ser revertida a partir daí.
 
 Uma resposta para uma data do ciclo de vida que uma extensão instalada define automaticamente (ver [Datas do ciclo de vida definidas por uma extensão](extensions.md#lifecycle-dates-set-by-an-extension)) não é aplicada — nem uma data apagada — e a data guardada mantém-se; o resto dessa resposta é aplicado. Um aviso acima dos resultados indica quantas respostas foram ignoradas, com cada card e as suas fases do ciclo de vida.
 

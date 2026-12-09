@@ -84,7 +84,7 @@ En **Aplicaciones** y **Componentes de TI**, el paso **Campos** tiene un grupo l
 
 !!! warning "Revertir no deshace los costes ni las licencias"
 
-    Revertir una aplicación en **Admin → Registro de auditoría** no deshace los cambios de costes y licencias que escribió. Corríjalos en la ficha.
+    Revertir una aplicación en **Admin → Configuración → Registro de auditoría** no deshace los cambios de costes y licencias que escribió. Corríjalos en la ficha.
 
 Para estos dos tipos de ficha, el constructor ya no ofrece **Coste anual total** como pregunta. Se calcula a partir de los elementos de coste.
 
@@ -105,7 +105,7 @@ Una vez que su encuesta está en estado **Activa**:
 
     Una tarjeta solo se incluye en la encuesta si al menos una persona ostenta en ella uno de los **roles de parte interesada seleccionados**. Las tarjetas que coinciden con sus filtros pero carecen de esa parte interesada se omiten; el paso **Vista previa y envío** indica cuántas son, para que pueda asignar responsables.
 
-Una encuesta también puede ser creada y enviada por una extensión instalada — por ejemplo, una regla programada que pide a los responsables de cada tarjeta que cumple una condición que la completen. Esa encuesta no muestra autor, sus campos son los que define el tipo de tarjeta y se comporta como cualquier otra: aquí la cierra y aplica sus respuestas. Revertir la ejecución de la extensión en **Admin → Registro de auditoría** cierra la encuesta y retira las solicitudes que nadie había respondido todavía.
+Una encuesta también puede ser creada y enviada por una extensión instalada — por ejemplo, una regla programada que pide a los responsables de cada tarjeta que cumple una condición que la completen. Esa encuesta no muestra autor, sus campos son los que define el tipo de tarjeta y se comporta como cualquier otra: aquí la cierra y aplica sus respuestas. Revertir la ejecución de la extensión en **Admin → Configuración → Registro de auditoría** cierra la encuesta y retira las solicitudes que nadie había respondido todavía.
 
 ## Visualización de Resultados
 
@@ -115,7 +115,7 @@ Navegue a **Administrador > Encuestas > [Nombre de la Encuesta] > Resultados** p
 - Respuestas individuales con las respuestas por pregunta
 - Una acción **Aplicar** para ejecutar las reglas de acción automática sobre los atributos de las fichas
 
-Aplicar una respuesta pasa por las mismas comprobaciones que una edición hecha en la propia ficha. Un valor que la ficha rechaza — por ejemplo, una opción que ya no existe — se notifica para esa respuesta y no se aplica nada de ella, mientras que las demás respuestas se aplican igualmente. Cada cambio aparece en la pestaña **Historial** de la ficha bajo el administrador que lo aplicó, con una marca **mediante la encuesta** que nombra la encuesta; al pasar el ratón por encima se muestra quién respondió. Toda la aplicación es una sola entrada en **Admin → Registro de auditoría**, por lo que puede revertirse desde allí.
+Aplicar una respuesta pasa por las mismas comprobaciones que una edición hecha en la propia ficha. Un valor que la ficha rechaza — por ejemplo, una opción que ya no existe — se notifica para esa respuesta y no se aplica nada de ella, mientras que las demás respuestas se aplican igualmente. Cada cambio aparece en la pestaña **Historial** de la ficha bajo el administrador que lo aplicó, con una marca **mediante la encuesta** que nombra la encuesta; al pasar el ratón por encima se muestra quién respondió. Toda la aplicación es una sola entrada en **Admin → Configuración → Registro de auditoría**, por lo que puede revertirse desde allí.
 
 Una respuesta para una fecha del ciclo de vida que una extensión instalada establece automáticamente (véase [Fechas del ciclo de vida establecidas por una extensión](extensions.md#lifecycle-dates-set-by-an-extension)) no se aplica — tampoco una fecha borrada — y se conserva la fecha almacenada; el resto de esa respuesta sí se aplica. Una advertencia sobre los resultados indica cuántas respuestas se omitieron, nombrando cada ficha y sus fases del ciclo de vida.
 
