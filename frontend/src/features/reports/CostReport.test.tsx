@@ -510,9 +510,9 @@ describe("CostReport fiscal year", () => {
     await prevYear();
     await waitFor(() => expect(treemapPaths().some(hasYear("2025"))).toBe(true));
     vi.mocked(api.get).mockClear();
-    await nextYear(); // back on the current year
-    await waitFor(() => expect(treemapPaths().length).toBeGreaterThan(0));
-    for (const path of treemapPaths()) expect(path).not.toContain("fiscal_year");
+    await nextYear(); // back on the current year, whose answer is loaded
+    await waitFor(() => expect(screen.getByRole("slider", { name: "Fiscal year" })).toHaveAttribute("aria-valuenow", "2026"));
+    expect(treemapPaths()).toHaveLength(0);
     await nextYear(); // the forecast year
     await waitFor(() => expect(treemapPaths().some(hasYear("2027"))).toBe(true));
   });
@@ -525,11 +525,13 @@ describe("CostReport fiscal year", () => {
     slider.focus();
     fireEvent.keyDown(slider, { key: "ArrowLeft" });
     await waitFor(() => expect(slider).toHaveAttribute("aria-valuenow", "2024"));
+    await waitFor(() => expect(treemapPaths().some(hasYear("2024"))).toBe(true));
+    const loaded = treemapPaths().length;
     fireEvent.keyDown(slider, { key: "ArrowRight" });
     fireEvent.keyDown(slider, { key: "ArrowRight" });
-    // Two steps right of 2024 is the current year: no fiscal_year on the last request.
+    // Two steps right of 2024 is the current year, whose answer is loaded: no request.
     await waitFor(() => expect(slider).toHaveAttribute("aria-valuenow", "2026"));
-    expect(treemapPaths().at(-1)).not.toContain("fiscal_year");
+    expect(treemapPaths()).toHaveLength(loaded);
   });
 
   it("keeps the steps anchored on the current year after picking a past year", async () => {
@@ -556,8 +558,7 @@ describe("CostReport fiscal year", () => {
     renderCost();
     const slider = await yearSlider();
     await waitFor(() => expect(slider).toHaveAttribute("aria-valuenow", "2026"));
-    await waitFor(() => expect(treemapPaths().length).toBeGreaterThan(1));
-    expect(treemapPaths().at(-1)).not.toContain("fiscal_year");
+    expect(treemapPaths().some((p) => !p.includes("fiscal_year"))).toBe(true);
   });
 
   it("a saved year older than the steps falls back to current", async () => {
@@ -565,7 +566,7 @@ describe("CostReport fiscal year", () => {
     renderCost();
     const slider = await yearSlider();
     await waitFor(() => expect(slider).toHaveAttribute("aria-valuenow", "2026"));
-    expect(treemapPaths().at(-1)).not.toContain("fiscal_year");
+    expect(treemapPaths().some((p) => !p.includes("fiscal_year"))).toBe(true);
   });
 
   it("the forecast year shows the forecast banner as before", async () => {
@@ -1361,9 +1362,7 @@ describe("CostReport reuses data between views", () => {
     renderCost();
     await screen.findByTestId("cost-trend-chart");
     await waitFor(() => expect(within(chart()).getAllByText("ERP").length).toBeGreaterThan(0));
-    const calls = vi.mocked(api.get).mock.calls;
-    const forecastStart = calls.findIndex(([path]) => String(path).startsWith("/reports/cost-treemap?") && String(path).includes(`fiscal_year=${serverYear + 1}`));
-    const currentReads = () => vi.mocked(api.get).mock.calls.slice(forecastStart).filter(([path]) => {
+    const currentReads = () => vi.mocked(api.get).mock.calls.filter(([path]) => {
       const url = new URL(String(path), "http://test");
       return url.pathname === "/reports/cost-treemap" && (url.searchParams.get("fiscal_year") ?? String(serverYear)) === String(serverYear);
     });
@@ -2731,5 +2730,113 @@ describe("CostReport field and relation filters", () => {
     await waitFor(() => expect(param(treemapPaths().at(-1)!)).toBe(ACME_PARAM));
     await userEvent.click(await screen.findByRole("button", { name: /reset/i }));
     await waitFor(() => expect(param(treemapPaths().at(-1)!)).toBeNull());
+  });
+});
+
+describe("CostReport keeps the answers it loaded", () => {
+  const reportPaths = () =>
+    vi.mocked(api.get).mock.calls.map(([p]) => String(p)).filter((p) => /^\/reports\/cost-(treemap|sankey)/.test(p));
+  const costFieldOf = (p: string) => new URL(p, "http://x").searchParams.get("cost_field");
+  const pickItem = async (name: string) => {
+    await userEvent.click(screen.getByLabelText("Cost Field"));
+    await userEvent.click(await screen.findByRole("option", { name }));
+  };
+  const forecast = (view: string) => {
+    consumedConfig = { view, cardTypeKey: "Application", fiscalYearParam: 2027 };
+  };
+  /** Picks the item and returns the report requests that went out once its own main request is in. */
+  const newRequestsAfterPicking = async (name: string, field: string) => {
+    const before = reportPaths().length;
+    await pickItem(name);
+    await waitFor(() => expect(reportPaths().slice(before).some((p) => costFieldOf(p) === field)).toBe(true));
+    return reportPaths().slice(before);
+  };
+
+  it("sends one request for a new cost item in the Sankey view", async () => {
+    forecast("sankey");
+    renderCost();
+    await screen.findByTestId("cost-sankey-panel");
+    const sent = await newRequestsAfterPicking("Licenses", "licenses");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatch(/^\/reports\/cost-sankey\?/);
+    expect(sent[0]).toContain("fiscal_year=2027");
+  });
+
+  it("sends the main request and the baseline for a new cost item in the treemap view", async () => {
+    forecast("chart");
+    renderCost();
+    await screen.findByRole("img", { name: "Running costs" });
+    await waitFor(() => expect(reportPaths()).toHaveLength(2));
+    const sent = await newRequestsAfterPicking("Licenses", "licenses");
+    expect(sent.filter((p) => p.startsWith("/reports/cost-treemap"))).toHaveLength(2);
+    expect(sent.filter((p) => p.includes("fiscal_year=2027"))).toHaveLength(1);
+    expect(sent.filter((p) => !p.includes("fiscal_year"))).toHaveLength(1);
+    expect(sent).toHaveLength(2);
+  });
+
+  it("sends the main request and the previous year for a new cost item in the table view", async () => {
+    forecast("table");
+    renderCost();
+    await screen.findByRole("table");
+    await waitFor(() => expect(within(chart()).getAllByText("ERP").length).toBeGreaterThan(0));
+    const sent = await newRequestsAfterPicking("Licenses", "licenses");
+    expect(sent.filter((p) => p.includes("fiscal_year=2027"))).toHaveLength(1);
+    expect(sent.filter((p) => !p.includes("fiscal_year"))).toHaveLength(1);
+    expect(sent).toHaveLength(2);
+  });
+
+  it("sends nothing when the cost item is one already shown", async () => {
+    forecast("chart");
+    renderCost();
+    await screen.findByRole("img", { name: "Running costs" });
+    await newRequestsAfterPicking("Licenses", "licenses");
+    const before = reportPaths().length;
+    await pickItem("TCO");
+    await waitFor(() => expect(echartState.byName("Running costs")).toBeDefined());
+    expect(reportPaths()).toHaveLength(before);
+  });
+
+  it("sends nothing when going to a fiscal year already shown and back", async () => {
+    forecast("chart");
+    renderCost();
+    await screen.findByRole("img", { name: "Running costs" });
+    await waitFor(() => expect(reportPaths()).toHaveLength(2));
+    await yearSlider();
+    await prevYear();
+    await waitFor(() => expect(screen.getByRole("slider", { name: "Fiscal year" })).toHaveAttribute("aria-valuenow", "2026"));
+    await nextYear();
+    await waitFor(() => expect(screen.getByRole("slider", { name: "Fiscal year" })).toHaveAttribute("aria-valuenow", "2027"));
+    expect(reportPaths()).toHaveLength(2);
+  });
+
+  it("still requests again for another card type", async () => {
+    forecast("chart");
+    renderCost();
+    await screen.findByRole("img", { name: "Running costs" });
+    const before = reportPaths().length;
+    await userEvent.click(typeButton("IT Component"));
+    await waitFor(() => expect(reportPaths().slice(before).some((p) => p.includes("ITComponent"))).toBe(true));
+  });
+
+  it("still requests again for another group-by", async () => {
+    mockTierMetamodel();
+    forecast("chart");
+    renderCost();
+    await screen.findByRole("img", { name: "Running costs" });
+    const before = reportPaths().length;
+    await userEvent.click(screen.getByLabelText("Group By"));
+    await userEvent.click(await screen.findByRole("option", { name: "Tier" }));
+    await waitFor(() => expect(reportPaths().slice(before).some((p) => p.includes("group_by=field%3Atier"))).toBe(true));
+  });
+
+  it("still requests again for another filter", async () => {
+    forecast("chart");
+    renderCost();
+    await screen.findByRole("img", { name: "Running costs" });
+    const before = reportPaths().length;
+    const [provider] = await screen.findAllByRole("combobox", { name: "Provider" });
+    fireEvent.mouseDown(provider);
+    fireEvent.click(within(screen.getByRole("listbox")).getByText("Acme"));
+    await waitFor(() => expect(reportPaths().slice(before).some((p) => p.includes("card_filters="))).toBe(true));
   });
 });

@@ -132,8 +132,6 @@ const OTHER_ITEM_ID = `item:${OTHER_GROUP}`;
 /** A catalogue cost item as the report sends it (`translations` is `{locale: label}`). */
 type ReportItemLabels = Record<string, { label: string; translations?: TranslationMap }>;
 
-const EMPTY_COMPONENTS: string[] = [];
-
 interface SankeyNode {
   id: string;
   name: string;
@@ -401,14 +399,6 @@ export default function CostReport() {
   const [groupBy, setGroupBy] = useState("");
   const [rawItems, setRawItems] = useState<CostItem[] | null>(null);
   const [providerNames, setProviderNames] = useState<Record<string, string>>({});
-  // The cost field keys that add up to the total, from the treemap response.
-  // Tagged with the type and field they answer, so a stale list never meets a new selection.
-  const [componentsFor, setComponentsFor] = useState<{ key: string; list: string[] }>({
-    key: "",
-    list: [],
-  });
-  const components =
-    componentsFor.key === `${cardTypeKey}|${costField}` ? componentsFor.list : EMPTY_COMPONENTS;
   // Current-year baseline, fetched only when a past fiscal year is selected —
   // the treemap delta badge diffs against it (id -> cost).
   const [baselineCosts, setBaselineCosts] = useState<Map<string, number>>(
@@ -653,8 +643,9 @@ export default function CostReport() {
     (it: { id: string; group?: string }) => costRowKey(it.id, it.group, byProvider),
     [byProvider],
   );
+  // Every request carries its own cost field and year in the URL, so those two are not part of the context.
   const getReport = useCostReportCache(JSON.stringify([
-    cardTypeKey, costField, effectiveGroupBy, fiscalYearParam, cardFiltersParam, refreshVersion, user,
+    cardTypeKey, effectiveGroupBy, cardFiltersParam, refreshVersion, user,
   ]));
 
   useAbortableEffect(
@@ -699,7 +690,6 @@ export default function CostReport() {
         setRawItems(r.items);
         setProviderNames(r.group_names ?? {});
         setItemLabels(r.item_labels ?? {});
-        setComponentsFor({ key: `${cardTypeKey}|${costField}`, list: r.components ?? [] });
         setSankeyData(null);
         setFiscalYear((prev) => fiscalYearOf(r) ?? prev);
         adoptCurrentFiscalYear(r.current_fiscal_year);
@@ -938,16 +928,10 @@ export default function CostReport() {
     },
     [knownItemLabel, catalogue, fieldLabel],
   );
-  // A cost-item type stacks the catalogue's items (archived included) in sort order, so the trend
-  // also renders in the Sankey view, where the treemap `components` are not loaded.
+  // The trend stacks the catalogue's items (archived included) in sort order for TCO, else the one item.
   const trendComponents = useMemo(
-    () =>
-      allCostItemTypes
-        ? costField === "costTotalAnnual"
-          ? (sortedCatalogue?.map((c) => c.key) ?? [])
-          : [costField]
-        : components,
-    [sortedCatalogue, allCostItemTypes, costField, components],
+    () => (costField === "costTotalAnnual" ? (sortedCatalogue?.map((c) => c.key) ?? []) : [costField]),
+    [sortedCatalogue, costField],
   );
   const [drill, setDrill] = useState<Drill>({});
   // A drill names ids that exist only under the current selection.
@@ -1022,7 +1006,7 @@ export default function CostReport() {
           typeParam={typeParam(cardTypeKey)}
           components={trendComponents}
           labelOf={trendLabelOf}
-          colorOf={allCostItemTypes ? itemColorOf : undefined}
+          colorOf={itemColorOf}
           years={trendYears}
           currentFiscalYear={currentFiscalYear}
           groupBy={effectiveGroupBy}
