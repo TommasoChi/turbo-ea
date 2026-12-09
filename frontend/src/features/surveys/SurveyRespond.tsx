@@ -157,18 +157,23 @@ function opsOf<Op>(resp: FieldResponse | undefined): Op[] {
 /** The pending-changes line and Undo under a Costs / Licensing widget. */
 function YearlyAnswerFrame({
   count,
-  busy,
-  onUndo,
+  source,
+  onOps,
   setBusyCount,
   children,
 }: {
   count: number;
-  busy: boolean;
-  onUndo: () => void;
+  source: { busy: boolean; reload(): void };
+  onOps: (ops: never[]) => void;
   setBusyCount: (update: (n: number) => number) => void;
   children: ReactNode;
 }) {
   const { t } = useTranslation("admin");
+  const { busy } = source;
+  const onUndo = () => {
+    onOps([]);
+    source.reload();
+  };
   useEffect(() => {
     if (!busy) return;
     setBusyCount((n) => n + 1);
@@ -180,6 +185,7 @@ function YearlyAnswerFrame({
       {count > 0 && (
         <Alert
           severity="warning"
+          role="status"
           sx={{ mt: 1 }}
           action={
             <Button color="inherit" size="small" onClick={onUndo} disabled={busy}>
@@ -206,15 +212,7 @@ interface YearlyAnswerProps<Op> {
 function CostsAnswer({ surveyId, cardId, ops, onOps, setBusyCount }: YearlyAnswerProps<SurveyCostOp>) {
   const source = useSurveyCostsDraft(surveyId, cardId, ops, onOps);
   return (
-    <YearlyAnswerFrame
-      count={ops.length}
-      busy={source.busy}
-      setBusyCount={setBusyCount}
-      onUndo={() => {
-        onOps([]);
-        source.reload();
-      }}
-    >
+    <YearlyAnswerFrame count={ops.length} source={source} onOps={onOps} setBusyCount={setBusyCount}>
       <CostsSection cardId={cardId} source={source} initialExpanded />
     </YearlyAnswerFrame>
   );
@@ -230,15 +228,7 @@ function LicensesAnswer({
 }: YearlyAnswerProps<SurveyLicenseOp>) {
   const source = useSurveyLicensesDraft(surveyId, cardId, ops, onOps);
   return (
-    <YearlyAnswerFrame
-      count={ops.length}
-      busy={source.busy}
-      setBusyCount={setBusyCount}
-      onUndo={() => {
-        onOps([]);
-        source.reload();
-      }}
-    >
+    <YearlyAnswerFrame count={ops.length} source={source} onOps={onOps} setBusyCount={setBusyCount}>
       <LicensingSection cardId={cardId} source={source} initialExpanded />
     </YearlyAnswerFrame>
   );

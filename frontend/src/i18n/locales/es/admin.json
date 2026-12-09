@@ -1549,6 +1549,7 @@
   "surveyResults.yearly.set": "{{year}} · {{item}}: {{old}} → {{new}}",
   "surveyResults.yearly.setRenewal": "{{year}} · {{item}}: {{old}} → {{new}}, renovación {{renewal}}",
   "surveyResults.yearly.added": "{{year}} · {{item}}: añadido {{new}}",
+  "surveyResults.yearly.addedRenewal": "{{year}} · {{item}}: añadido {{new}}, renovación {{renewal}}",
   "surveyResults.yearly.removed": "{{year}} · {{item}}: eliminado (era {{old}})",
   "surveyResults.yearly.confirmed": "{{year}}: año confirmado",
   "surveyResults.yearly.copied": "{{year}} · {{item}}: copiado a Forecast",

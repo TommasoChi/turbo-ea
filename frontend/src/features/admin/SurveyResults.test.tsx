@@ -779,7 +779,8 @@ describe("SurveyResults — cost and license proposals", () => {
       "The costs or licenses of 1 card were not applied because you may not edit them.",
     );
     // An entry with no phases is no lifecycle answer: no "0 answers" line.
-    expect(warning).not.toHaveTextContent("answer");  });
+    expect(warning).not.toHaveTextContent("answer");
+  });
 
   it("an entry with only fields shows no lifecycle notice, and one with only phases no fields notice", async () => {
     mockApi.on("post", `/surveys/${SURVEY_ID}/apply`, {

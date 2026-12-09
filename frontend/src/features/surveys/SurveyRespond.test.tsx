@@ -1144,7 +1144,7 @@ describe("SurveyRespond — Costs and Licensing answers", () => {
     );
     renderPage();
 
-    const alert = await screen.findByRole("alert");
+    const alert = await screen.findByRole("status");
     expect(alert).toHaveClass("MuiAlert-colorWarning");
     expect(alert).toHaveTextContent(pendingLine(1));
     expect(within(alert).getByRole("button", { name: t("surveys.respond.yearly.undo") })).toBeEnabled();

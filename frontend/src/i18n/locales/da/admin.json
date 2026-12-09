@@ -1549,6 +1549,7 @@
   "surveyResults.yearly.set": "{{year}} · {{item}}: {{old}} → {{new}}",
   "surveyResults.yearly.setRenewal": "{{year}} · {{item}}: {{old}} → {{new}}, fornyelse {{renewal}}",
   "surveyResults.yearly.added": "{{year}} · {{item}}: tilføjet {{new}}",
+  "surveyResults.yearly.addedRenewal": "{{year}} · {{item}}: tilføjet {{new}}, fornyelse {{renewal}}",
   "surveyResults.yearly.removed": "{{year}} · {{item}}: fjernet (var {{old}})",
   "surveyResults.yearly.confirmed": "{{year}}: året bekræftet",
   "surveyResults.yearly.copied": "{{year}} · {{item}}: kopieret til Forecast",

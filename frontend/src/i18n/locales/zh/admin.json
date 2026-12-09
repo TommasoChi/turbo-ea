@@ -1549,6 +1549,7 @@
   "surveyResults.yearly.set": "{{year}} · {{item}}：{{old}} → {{new}}",
   "surveyResults.yearly.setRenewal": "{{year}} · {{item}}：{{old}} → {{new}}，续约 {{renewal}}",
   "surveyResults.yearly.added": "{{year}} · {{item}}：新增 {{new}}",
+  "surveyResults.yearly.addedRenewal": "{{year}} · {{item}}：新增 {{new}}，续约 {{renewal}}",
   "surveyResults.yearly.removed": "{{year}} · {{item}}：已移除（原为 {{old}}）",
   "surveyResults.yearly.confirmed": "{{year}}：已确认本年度",
   "surveyResults.yearly.copied": "{{year}} · {{item}}：已复制到 Forecast",

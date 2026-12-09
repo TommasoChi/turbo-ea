@@ -41,6 +41,18 @@ describe("describeCostOp", () => {
     expect(describeCostOp(op, costCtx)).toBe("FY26 · L:hosting: added $120");
   });
 
+  it("shows the renewal date on an added cost that carries one", () => {
+    const op: SurveyCostOp = {
+      op: "set",
+      year: 2026,
+      key: "hosting",
+      amount: 120,
+      renewal_date: "2026-12-31",
+      old: null,
+    };
+    expect(describeCostOp(op, costCtx)).toBe("FY26 · L:hosting: added $120, renewal D[2026-12-31]");
+  });
+
   it("writes a remove with the amount it drops", () => {
     const op: SurveyCostOp = {
       op: "remove",
