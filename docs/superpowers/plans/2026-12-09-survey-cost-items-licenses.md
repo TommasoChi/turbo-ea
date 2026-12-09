@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking. Backend tasks go to `backend-dev`, frontend tasks to `frontend-dev`, the browser spec to `e2e-tester`; the calling session commits. No agent reviews its own code.
 
-**Status:** draft, not yet reviewed by `spec-plan-reviewer`.
+**Status:** draft, reviewed by `spec-plan-reviewer` on 2026-12-09 and corrected; waiting for the owner's approval.
 
 **Goal:** A survey on Application / IT Component cards shows the card's own Costs and Licensing widgets; what the respondent does in them is a proposal stored in the response and written to the card when the response is applied.
 
@@ -22,7 +22,7 @@
 - A proposal holds at most 200 operations.
 - No provider id or name is ever stored in a survey response.
 - The replay never commits, never publishes an event and is always rolled back in preview and submit.
-- English only: `frontend/src/i18n/locales/en/admin.json` and the English manual page. Other locales come from `/translate` before the PR.
+- English only: `frontend/src/i18n/locales/en/admin.json`, `en/common.json` and the English manual pages. Other locales come from `/translate` before the PR.
 - Tests: backend `./scripts/test.sh <path without backend/ prefix>` (shared test Postgres: one run at a time; a run broken by `relation "roles" does not exist` or a deadlock means another session used it — wait and retry). Frontend, from `frontend/`: `npm run test:run -- <paths>`. Before each backend commit: `cd backend && ruff format . && ruff check .`.
 - Commits end with `Co-Authored-By: Claude Fable 5.2 <noreply@anthropic.com>`.
 
@@ -30,7 +30,7 @@
 
 1. The card changed between proposal and apply (an item archived, a row removed by someone else): only that response fails, with the service's message; nothing of it is written. → Task 4.
 2. The respondent lost the view right between opening the form and submitting: the proposal is discarded, not stored. → Task 3.
-3. A proposal names a fiscal year that has left the write window by the time it is applied: refused, response reported as failed. → Task 4.
+3. A proposal holds a `set` or `confirm` on a fiscal year that has left the write window by the time it is applied: refused by the service, response reported as failed. (A cost `remove` or a copy from such a year is not window-checked by the services, on the card page either; the survey adds no rule.) → Task 4.
 4. Two widget actions fired in quick succession: neither operation is lost and the list order is the click order. → Task 6.
 5. A list of 201 operations, or an amount above the card route's cap (`1e15`): 422, nothing replayed. → Task 2.
 
@@ -139,7 +139,7 @@ Order of checks, each route: `surveys.respond`; the caller's `SurveyResponse` fo
   - `test_201_ops_is_422`, `test_amount_over_cap_is_422`, `test_archived_item_is_409_with_code` (`detail == "archived_item"`), licenses: `test_forecast_actual_is_422_with_code`.
 - [ ] **Step 2: Run** `./scripts/test.sh tests/api/test_surveys_costs_preview.py tests/api/test_surveys_licenses_preview.py` — fail (404 route not found).
 - [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** the two files plus `tests/api/test_card_costs_api.py tests/api/test_card_licenses_api.py tests/api/test_card_read_scope_guard.py` — pass.
+- [ ] **Step 4: Run** the two files plus `tests/api/test_card_costs_api.py tests/api/test_card_licenses_api.py tests/services/test_card_read_scope_guard.py` — pass.
 - [ ] **Step 5:** `python scripts/dump_openapi.py`; `cd backend && python -m mypy app/`.
 - [ ] **Step 6: Commit** `feat(surveys): draft preview routes for cost and license proposals`.
 
@@ -178,22 +178,23 @@ Stored response entry for the two keys: `{"current_value": None, "new_value": {"
 - Modify: `backend/app/services/survey_apply.py` (`apply_response`), `backend/app/api/v1/surveys.py` (`apply_responses`)
 - Test: extend `backend/tests/api/test_surveys_cost_items.py`, `test_surveys_licenses.py`
 
-**Interfaces — Produces:** `apply_response(..., can_edit_costs: bool, can_edit_licenses: bool, deferred_messages: list[dict] | None = None, skipped_fields: list[str] | None = None)`. The route's `skipped` entries become `{"response_id", "card_id", "phases": [...], "fields": [...]}` — both lists always present.
+**Interfaces — Produces:** `apply_response(..., can_edit_costs: bool, can_edit_licenses: bool = False, deferred_messages: list[dict] | None = None, skipped_fields: list[str] | None = None)`. The route's `skipped` entries become `{"response_id", "card_id", "phases": [...], "fields": [...]}` — both lists always present.
 
-- In `apply_response`, after the existing attribute / relation / stakeholder / lifecycle work: for a `costs:items` entry with ops, if `can_edit_costs` call `survey_yearly_items.apply_costs(db, card, actor.id, ops, deferred_messages=...)`, else append `"costs:items"` to `skipped_fields`; same for licenses with `can_edit_licenses`. Ops are re-validated from the stored dicts with the Task 1 models. `CostError` / `LicenseError` → `SurveyFieldError(str(e))`. A response whose only content is a written proposal returns "changed".
+- In `apply_response`'s loop over the answers (`survey_apply.py`, the `if is_relation_field … else: attr_updates[field_key] = new_value` chain) add a branch for the two kinds **before** the final `else`, so a proposal is never copied into `card.attributes`; the branch only remembers the ops for the step below.
+- After the existing attribute / relation / stakeholder / lifecycle work: for a `costs:items` entry with ops, if `can_edit_costs` call `survey_yearly_items.apply_costs(db, card, actor.id, ops, deferred_messages=...)`, else append `"costs:items"` to `skipped_fields`; same for licenses with `can_edit_licenses`. Ops are re-validated from the stored dicts with the Task 1 models. `CostError` / `LicenseError` → `SurveyFieldError(str(e))`. A response whose only content is a written proposal returns "changed".
 - In `apply_responses`: compute `can_edit_licenses` once per card (`PermissionService.can_edit_licenses`) beside `can_edit_costs`; a per-response `messages: list[dict]` passed as `deferred_messages`, extended into a request-level list only after `savepoint.commit()`; after `db.commit()` each message goes to `event_bus.fanout`. A response is added to `skipped` when it has skipped phases or skipped fields.
 
 - [ ] **Step 1: Failing tests** (per kind unless noted):
-  - `test_apply_writes_the_proposal` — rows on the card match; one `card.costs_updated` event per run.
+  - `test_apply_writes_the_proposal` — rows on the card match; one `card.costs_updated` event per run; `"costs:items" not in card.attributes` (and `"licenses:items"` in the licenses file).
   - `test_apply_without_edit_right_skips_and_applies_the_rest` — applier with `surveys.manage` and `inventory.edit` but no cost edit; the response also changes a text attribute: attribute written, cost rows unchanged, `resp.applied is True`, `skipped == [{"response_id": ..., "card_id": ..., "phases": [], "fields": ["costs:items"]}]`.
   - `test_apply_proposal_only_counts_as_applied`.
   - `test_apply_card_changed_meanwhile_fails_only_that_response` (Review Focus 1) — archive the item after submit; two responses selected, the other one applies; the failed one is in `errors`, `applied is False`, its attribute change not written.
-  - `test_apply_year_out_of_window_fails_the_response` (Review Focus 3) — stored op with a year older than `current-5`.
-  - `test_rolled_back_response_sends_no_live_message` — patch `event_bus.fanout`; only the applied response's messages are sent, and after the commit.
+  - `test_apply_year_out_of_window_fails_the_response` (Review Focus 3) — a stored `set` op with a year older than `current-5`.
+  - `test_rolled_back_response_sends_no_cost_or_license_message` — patch `event_bus.fanout`; among the fanned-out messages, those of type `card.costs_updated` / `card.licenses_updated` belong only to the applied response and are sent after the commit. (Other messages are not counted: `update_card` sends its `card.updated` at once today and this plan does not change that.)
   - `test_lifecycle_skip_still_reports_fields_empty` — an existing lifecycle-skip case now returns `"fields": []`.
 - [ ] **Step 2: Run** the two files — the new tests fail.
 - [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** the two files plus the four existing survey API files — pass.
+- [ ] **Step 4: Run** the two files plus the four existing survey API files and `tests/services/test_survey_apply.py tests/services/test_survey_apply_exact.py` (they call `apply_response` directly; the default keeps them unedited) — pass.
 - [ ] **Step 5: Commit** `feat(surveys): apply cost and license proposals`.
 
 ### Task 5: The widgets read and write through a source
@@ -211,6 +212,8 @@ export interface CostsSource {
   error: unknown;
   /** false: the dialog shows no provider picker and never asks for candidates. */
   providers: boolean;
+  /** true while a write is in flight: the section disables its add / edit / confirm controls. */
+  busy?: boolean;
   reload(): void;
   setItem(fiscalYear: number, key: string, body: { amount: number; renewal_date: string | null; provider_id?: string | null }): Promise<void>;
   removeItem(fiscalYear: number, key: string): Promise<void>;
@@ -220,6 +223,7 @@ export interface CostsSource {
 export interface LicensesSource {
   data: CardLicensesResponse | undefined;
   error: unknown;
+  busy?: boolean;
   reload(): void;
   setCell(fiscalYear: number, metric: string, key: string, body: { licensed: number; actual: number | null }): Promise<void>;
   removeCell(fiscalYear: number, metric: string, key: string): Promise<void>;
@@ -231,11 +235,11 @@ export function useCardLicensesSource(cardId: string | null, refreshKey?: number
 ```
 
 - Sections gain `source?: CostsSource` / `source?: LicensesSource`: `const own = useCardCostsSource(source ? null : cardId, refreshKey); const src = source ?? own;`. `reload` of the section calls `src.reload()` then `onChanged?.()`.
-- Dialogs gain a required `source` prop (passed by the section) and call `source.setItem` / `removeItem` / `copyToForecast` where they call `api.put` / `api.delete` / `api.post` today; rejections are the same `ApiError`, so the existing error handling stays. `CostItemDialog` passes `source.providers ? \`/cards/${cardId}/cost-providers\` : null` to `useApiQuery` and renders the provider field only when `source.providers`.
-- The section's "confirm year" button is disabled while its `confirmYear` promise is pending (new local `confirming` state) — the one visible change, on both pages.
+- Dialogs gain an **optional** `source` prop (the section always passes its own); when absent the dialog uses the default card source's writers for its `cardId` (`useCardCostsSource` / `useCardLicensesSource` expose them without issuing the GET when asked for writers only — e.g. a second argument `{ read: false }`), with `providers: true`. This is what keeps `CostItemDialog.test.tsx` and `LicenseItemDialog.test.tsx`, which mount the dialogs alone, passing unedited. Dialogs call `source.setItem` / `removeItem` / `copyToForecast` where they call `api.put` / `api.delete` / `api.post` today; rejections are the same `ApiError`, so the existing error handling stays. `CostItemDialog` passes `source.providers ? \`/cards/${cardId}/cost-providers\` : null` to `useApiQuery` and renders the provider field only when `source.providers`.
+- The section's "confirm year" button is disabled while its `confirmYear` promise is pending (new local `confirming` state) — the one visible change on the card page. The section's add, edit and confirm controls are also disabled while `src.busy` is true (never true for the default source).
 - The default hooks send byte-identical requests to today's (same URLs, bodies, order), which is what lets the existing tests pass untouched.
 
-- [ ] **Step 1: Failing tests** in `yearlySource.test.tsx` (`vi.mock("@/api/client")`): `useCardCostsSource` `setItem` → `api.put("/cards/c1/costs/2026/items/licenses", {amount, renewal_date})`; `removeItem` → `api.delete`; `confirmYear` → `api.post(".../confirm")`; `copyToForecast` → `api.post(".../items/licenses/copy-to-forecast")`; `cardId = null` → no request; the four licenses equivalents. In `CostsSection.test.tsx` add (new tests only): `renders from a passed source and never calls the card API`; `hides the provider field when source.providers is false`; `disables confirm while it is pending`. Same first and third for `LicensingSection.test.tsx`.
+- [ ] **Step 1: Failing tests** in `yearlySource.test.tsx` (`vi.mock("@/api/client")`): `useCardCostsSource` `setItem` → `api.put("/cards/c1/costs/2026/items/licenses", {amount, renewal_date})`; `removeItem` → `api.delete`; `confirmYear` → `api.post(".../confirm")`; `copyToForecast` → `api.post(".../items/licenses/copy-to-forecast")`; `cardId = null` → no request; the four licenses equivalents. In `CostsSection.test.tsx` add (new tests only): `renders from a passed source and never calls the card API`; `hides the provider field when source.providers is false`; `disables confirm while it is pending`; `disables add and edit while source.busy`. Same first, third and fourth for `LicensingSection.test.tsx`.
 - [ ] **Step 2: Run** `npm run test:run -- src/features/cards/sections` — new tests fail, old pass.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** the same command, then `npm run test:race -- src/features/cards/sections/CostsSection.test.tsx src/features/cards/sections/LicensingSection.test.tsx`, `npm run lint:biome`, `npx tsc --noEmit` — pass.
@@ -265,14 +269,15 @@ export function useSurveyCostsDraft(surveyId: string, cardId: string, ops: Surve
 export function useSurveyLicensesDraft(surveyId: string, cardId: string, ops: SurveyLicenseOp[], onOps: (ops: SurveyLicenseOp[]) => void): LicensesSource & { busy: boolean };
 ```
 
-- The hook loads `POST /surveys/{s}/respond/{c}/costs/preview` with the current `ops` on mount and on `reload` (through the request hooks; `isCurrent()` guards every `setState`). A write builds `next = [...acceptedOps, op]`, posts it, and on success calls `onOps(next)` and replaces `data`; on failure it rethrows and keeps `acceptedOps`. Writes are serialized through one promise chain kept in a ref, so a second write always starts from the list the first one left; `busy` is true while the chain is not empty. `providers` is `false`.
-- `SurveyRespond.tsx`: for a field with `kind === "cost_items"` / `"licenses"` render `<CostsSection cardId source={...} initialExpanded />` / `<LicensingSection ... />` instead of the confirm / maintain controls, the ops kept in `fieldResponses[field.key].new_value` as `{ ops }` (`null` when empty), `confirmed: false`. Under the widget, when `ops.length > 0`: a text button "Undo my changes" (`t("surveyRespond.yearly.undo")`) that sets the ops to `[]` and reloads. The page's submit button is disabled while either hook is `busy`. A 422 from submit whose detail carries `{code, index}` shows `t("surveyRespond.yearly.refused")` in the page's existing error alert. These fields are skipped by the "all questions answered" check and by the number/cost clearing logic. When the form comes back with no field at all (the server left the only questions out), the page shows `t("surveyRespond.nothingToAnswer")` = "There is nothing for you to answer on this card." and the submit button stays enabled (test: `a form with no fields shows the nothing-to-answer line and can be submitted`).
+- The hook loads `POST /surveys/{s}/respond/{c}/costs/preview` with the current `ops` on mount and on `reload`. Loads and writes share one sequence number kept in a ref: an answer is applied only if no later request (load or write) has started since it was sent, so a slow first load can never overwrite the draft a write produced. A write builds `next = [...acceptedOps, op]`, posts it, and on success calls `onOps(next)` and replaces `data`; on failure it rethrows and keeps `acceptedOps`. Writes are serialized through one promise chain kept in a ref, so a second write always starts from the list the first one left; `busy` is true while the chain is not empty (the section then disables its controls, Task 5, which is what the spec asks; the chain is the safety net for a click that slips through). `providers` is `false`.
+- `SurveyRespond.tsx`: for a field with `kind === "cost_items"` / `"licenses"` render `<CostsSection cardId source={...} initialExpanded />` / `<LicensingSection ... />` instead of the confirm / maintain controls, the ops kept in `fieldResponses[field.key].new_value` as `{ ops }` (`null` when empty), `confirmed: false`. Under the widget, when `ops.length > 0`: a text button "Undo my changes" (`t("surveys.respond.yearly.undo")`) that sets the ops to `[]` and reloads. The page's submit button is disabled while either hook is `busy`. A 422 from submit whose detail carries `{code, index}` shows `t("surveys.respond.yearly.refused")` in the page's existing error alert. These fields are skipped by the number/cost clearing logic. The starting ops are `existing_responses[field.key].new_value.ops` when the form carries one (the page already restores `existing_responses` for other fields), else `[]`. When the form comes back with no field at all (the server left the only questions out), the page shows `t("surveys.respond.nothingToAnswer")` = "There is nothing for you to answer on this card." and the submit button stays enabled (test: `a form with no fields shows the nothing-to-answer line and can be submitted`).
 
 - [ ] **Step 1: Failing tests:**
   - hook: `loads the preview with the starting ops`; `a write appends and reports the new list` (`onOps` called with `[op]`, `data` replaced); `a refused write keeps the list and rethrows`; `two writes in a row are both kept, in order` (Review Focus 4: fire `setItem` twice without awaiting; second POST body holds both ops; `onOps` last called with both); `busy while a write is pending`; `undo: reload with [] shows the card's data`.
-  - page: `renders the Costs widget for a cost_items field` (mock the preview answer; assert the section's title and a row amount with `findBy*`); `submits { ops } for the field`; `submits null when nothing was changed`; `shows Undo only after a change and clears the ops`; `a field the server left out renders nothing`; `submit disabled while a write is pending`.
+  - page: `renders the Costs widget for a cost_items field` (mock the preview answer; assert the section's title and a row amount with `findBy*`); `submits { ops } for the field`; `submits null when nothing was changed`; `shows Undo only after a change and clears the ops`; `a field the server left out renders nothing`; `submit disabled while a write is pending`; `starts from the ops an existing response holds`.
+  - hook: `a slow first load does not overwrite a later write`.
 - [ ] **Step 2: Run** `npm run test:run -- src/features/surveys` — new tests fail.
-- [ ] **Step 3: Implement.** Add the two English keys under `surveyRespond.yearly` in `locales/en/admin.json`: `undo` = "Undo my changes", `refused` = "The card changed while you were answering. Undo your changes and try again."
+- [ ] **Step 3: Implement.** Add the English keys under `surveys.respond` in `locales/en/admin.json` (where the page's other texts live): `nothingToAnswer` as above, and under `surveys.respond.yearly`: `undo` = "Undo my changes", `refused` = "The card changed while you were answering. Undo your changes and try again."
 - [ ] **Step 4: Run** the same command, `npm run test:race -- src/features/surveys/SurveyRespond.test.tsx src/features/surveys/useSurveyYearlyDraft.test.tsx`, `npm run lint:biome`, `npx tsc --noEmit` — pass.
 - [ ] **Step 5: Commit** `feat(surveys): Costs and Licensing widgets on the respond page`.
 
@@ -280,16 +285,16 @@ export function useSurveyLicensesDraft(surveyId: string, cardId: string, ops: Su
 
 **Files:**
 - Modify: `frontend/src/features/admin/SurveyBuilder.tsx`, `frontend/src/lib/surveyFieldLabel.ts`, `frontend/src/i18n/locales/en/admin.json`, `frontend/src/i18n/locales/en/common.json` (the namespace `surveyFieldLabel.ts` reads)
-- Test: `SurveyBuilder.test.tsx`, `frontend/src/lib/surveyFieldLabel.test.ts`
+- Test: `SurveyBuilder.test.tsx`, `frontend/src/lib/surveyFieldLabel.test.tsx`
 
-- A group titled `t("surveys.yearly.group")` = "Costs & licensing" after the lifecycle group, with up to two checkbox rows built like `toggleLifecycle`'s: `{key: "costs:items", section: "", label: "Costs", type: "cost_items", kind: "cost_items", action: "maintain"}` shown when `COST_ITEM_TYPES` (`lib/costItems.ts`) has the target type, `{key: "licenses:items", ..., label: "Licensing", type: "licenses", kind: "licenses", action: "maintain"}` when `LICENSE_TYPES` (`lib/licenses.ts`) has it. No maintain/confirm control on these rows. Changing the target type drops a selected row the new type does not offer (as lifecycle rows do when hidden).
+- A group titled `t("surveyBuilder.yearly.group")` = "Costs & licensing" (`admin.json`, beside the builder's other `surveyBuilder.*` keys) after the lifecycle group, with up to two checkbox rows built like `toggleLifecycle`'s: `{key: "costs:items", section: "", label: "Costs", type: "cost_items", kind: "cost_items", action: "maintain"}` shown when `COST_ITEM_TYPES` (`lib/costItems.ts`) has the target type, `{key: "licenses:items", ..., label: "Licensing", type: "licenses", kind: "licenses", action: "maintain"}` when `LICENSE_TYPES` (`lib/licenses.ts`) has it. No maintain/confirm control on these rows. Changing the target type drops a selected row the new type does not offer (as lifecycle rows do when hidden).
 - `allFields` leaves out `DERIVED_COST_FIELD` (`lib/costItems.ts`) when the target type is in `COST_ITEM_TYPES`, unless `selectedFields` already holds it.
 - `surveyFieldLabel` returns `t("surveyField.costItems")` = "Costs" / `t("surveyField.licenses")` = "Licensing" for the two kinds, ignoring the stored `label`.
 
-- [ ] **Step 1: Failing tests:** `offers Costs and Licensing rows for Application`; `offers neither for Initiative`; `a ticked row is saved with the exact field object`; `hides Total Annual Cost for Application`; `keeps Total Annual Cost listed when a draft already selected it`; `still lists it for Initiative`; label tests for the two kinds.
-- [ ] **Step 2: Run** `npm run test:run -- src/features/admin/SurveyBuilder.test.tsx src/lib/surveyFieldLabel.test.ts` — fail.
+- [ ] **Step 1: Failing tests:** `offers Costs and Licensing rows for Application`; `offers neither for Initiative`; `a ticked row is saved with the exact field object`; `hides Total Annual Cost for Application`; `keeps Total Annual Cost listed when a draft already selected it`; `still lists it for Initiative`; `changing the target type to Initiative drops a ticked Costs row`; label tests for the two kinds.
+- [ ] **Step 2: Run** `npm run test:run -- src/features/admin/SurveyBuilder.test.tsx src/lib/surveyFieldLabel.test.tsx` — fail.
 - [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** `npm run test:run -- src/features/admin/SurveyBuilder src/lib/surveyFieldLabel.test.ts` (all builder test files), `npm run lint:biome`, `npx tsc --noEmit` — pass.
+- [ ] **Step 4: Run** `npm run test:run -- src/features/admin/SurveyBuilder src/lib/surveyFieldLabel.test.tsx` (all builder test files), `npm run lint:biome`, `npx tsc --noEmit` — pass.
 - [ ] **Step 5: Commit** `feat(surveys): builder offers the Costs and Licensing questions`.
 
 ### Task 8: Results page
@@ -299,35 +304,35 @@ export function useSurveyLicensesDraft(surveyId: string, cardId: string, ops: Su
 - Create: `frontend/src/features/admin/surveyYearlyOps.ts` (pure: an op → its line), with `surveyYearlyOps.test.ts`
 - Test: `SurveyResults.test.tsx`
 
-**Interfaces — Produces:** `describeCostOp(op: SurveyCostOp, ctx: { t; labelOf: (key: string) => string; fmt: (n: number) => string }): string` and `describeLicenseOp(op: SurveyLicenseOp, ctx: { t; pairLabel: (metric: string, key: string) => string }): string`.
+**Interfaces — Produces:** `describeCostOp(op: SurveyCostOp, ctx: { t; labelOf: (key: string) => string; fmt: (n: number) => string }): string` and `describeLicenseOp(op: SurveyLicenseOp, ctx: { t; labelOf: (metric: string, key: string) => string }): string`. The page builds `labelOf` for licenses from `useLicenseCatalogue()` and `pairLabel(metricItem, typeItem, locale)` (`lib/licenses.ts`), falling back to the raw `metric:key` only when the catalogue has no such pair.
 
-English texts (`admin.json`, under `surveyResults.yearly`): `set` = "{{year}} · {{item}}: {{old}} → {{new}}", `added` = "{{year}} · {{item}}: added {{new}}", `removed` = "{{year}} · {{item}}: removed (was {{old}})", `confirmed` = "{{year}}: year confirmed", `copied` = "{{year}} · {{item}}: copied to Forecast", `hidden` = "Hidden: you cannot see this card's costs or licenses", `fieldsSkipped` = "Costs or licenses of {{count}} card(s) were not applied because you may not edit them." `{{year}}` is `shortFiscalYear(op.year)`; a license value is written `licensed / actual` with "—" for a null actual.
+English texts (`admin.json`, under `surveyResults.yearly`): `set` = "{{year}} · {{item}}: {{old}} → {{new}}", `added` = "{{year}} · {{item}}: added {{new}}", `removed` = "{{year}} · {{item}}: removed (was {{old}})", `confirmed` = "{{year}}: year confirmed", `copied` = "{{year}} · {{item}}: copied to Forecast", `hidden` = "Hidden: you cannot see this card's costs or licenses", `fieldsSkipped_one` = "The costs or licenses of {{count}} card were not applied because you may not edit them.", `fieldsSkipped_other` = "The costs or licenses of {{count}} cards were not applied because you may not edit them." (plural keys like the sibling `surveyResults.lifecycleSkipped_one/_other`). `{{year}}` is `shortFiscalYear(op.year)`; a license value is written `licensed / actual` with "—" for a null actual.
 
-- The cell for a `costs:items` / `licenses:items` answer lists one line per op (item labels from the cost item type catalogue the Costs section uses and from `useLicenseCatalogue` + `pairLabel`). An entry with `withheld` shows `hidden`. `hasChanges` is true for an entry with ops or with `withheld`.
+- The cell for a `costs:items` / `licenses:items` answer lists one line per op (cost item labels from `GET /metamodel/cost-item-types` through `useApiQuery`, as `CostReport.tsx` reads it, resolved with `useFieldLabel`; license labels as above). An entry with `withheld` shows `hidden`. `hasChanges` is true for an entry with ops or with `withheld`.
 - After an apply: the lifecycle notice only for entries with `phases.length > 0`; the new `fieldsSkipped` notice (count = entries with `fields.length > 0`).
 
-- [ ] **Step 1: Failing tests:** `surveyYearlyOps.test.ts` — one test per text above with exact strings (set with old, set with `old: null` → `added`, remove, confirm, copy; licenses set `100 / 80 → 120 / 95`, null actual → "—"). `SurveyResults.test.tsx` — `lists a cost proposal as lines`; `shows the hidden line for a withheld answer and counts it as a change`; `shows the fields-skipped notice`; `an entry with empty phases shows no lifecycle notice`.
+- [ ] **Step 1: Failing tests:** `surveyYearlyOps.test.ts` — one test per text above with exact strings (set with old, set with `old: null` → `added`, remove, confirm, copy; licenses set `100 / 80 → 120 / 95`, null actual → "—"). `SurveyResults.test.tsx` — `lists a cost proposal as lines`; `shows the hidden line for a withheld answer and counts it as a change`; `shows the fields-skipped notice`; `an entry with only fields shows no lifecycle notice` (it passes before the change only if the entry also has `phases: []`; assert both notices' presence and absence in one apply result holding one entry of each kind).
 - [ ] **Step 2: Run** `npm run test:run -- src/features/admin/surveyYearlyOps.test.ts src/features/admin/SurveyResults.test.tsx` — fail.
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run** the same, `npm run lint:biome`, `npx tsc --noEmit` — pass.
 - [ ] **Step 5: Commit** `feat(surveys): results show cost and license proposals`.
 
-### Task 9: Workspace transfer round trip
+### Task 9: Workspace transfer keeps a proposal intact
 
 **Files:**
-- Test: `backend/tests/services/test_workspace_io_roundtrip.py` (add one case; no product code expected)
+- Test: `backend/tests/services/test_workspace_io_id_remap.py` (add one case beside the existing `SurveyResponse` one; no product code expected)
 
-- [ ] **Step 1: Add** `test_survey_with_yearly_proposals_round_trips`: a survey with both field rows and a completed response whose two entries hold ops (with `old`); export, import into a target, assert `Survey.fields` and `SurveyResponse.responses` are equal to the source's.
-- [ ] **Step 2: Run** `./scripts/test.sh tests/services/test_workspace_io_roundtrip.py` — expected: pass at once (JSONB passes through). If it fails, stop and report to the session: that means the remap touches these dicts and the spec's "no code change" is wrong.
-- [ ] **Step 3: Commit** `test(workspace): surveys with cost and license proposals round-trip`.
+- [ ] **Step 1: Add** `test_survey_yearly_proposals_pass_through_the_remap`, modelled on the file's existing survey-response case: a response whose `costs:items` and `licenses:items` entries hold ops (with `old`), next to an entry that does hold card ids; after the remap the two proposal entries are equal to the input, and the id-bearing entry is remapped as before.
+- [ ] **Step 2: Run** `./scripts/test.sh tests/services/test_workspace_io_id_remap.py` — expected: pass at once (`rewrite_survey_response_row` leaves a dict `new_value` alone). If it fails, stop and report to the session: the spec's "no code change" would be wrong.
+- [ ] **Step 3: Commit** `test(workspace): survey cost and license proposals survive the id remap`.
 
 ### Task 10: Manual, changelog, version
 
 **Files:**
-- Modify: `docs/guide/tasks.md` (the surveys part), `scripts/screenshots/pages.ts`, `CHANGELOG.md`, `VERSION`
+- Modify: `docs/admin/surveys.md`, `docs/guide/tasks.md` (its "My Surveys" part), `CHANGELOG.md`, `VERSION`
 
-- [ ] **Step 1:** In `docs/guide/tasks.md` add a "Costs and licensing in a survey" subsection covering, in this order: which card types offer it; that the respondent sees the card's own Costs and Licensing sections with the current data; that changes are a proposal and reach the card only when applied; that only people who can see the card's costs / licenses get the question; that applying needs the cost / license edit right and a proposal skipped for that reason cannot be applied later; that the first change on an unconfirmed current year confirms it; that a Provider cannot be proposed; that rolling back an apply does not undo cost and license changes; that "Total Annual Cost" is no longer offered for these types.
-- [ ] **Step 2:** One `DOC_PAGES` entry in `pages.ts` with the next free id, name `NN_survey_respond_costs`, capturing the respond page of a demo survey — only if the demo data has an active survey for the screenshot user on an Application; otherwise add no entry and no image reference, and say so in the PR's Test Plan. Reference the image in `tasks.md` in the same commit if the entry is added.
+- [ ] **Step 1:** In `docs/admin/surveys.md` add a "Costs and licensing" subsection covering, in this order: which card types offer the two questions; that only people who can see the card's costs / licenses get the question; that changes are a proposal and reach the card only when applied; that applying needs the cost / license edit right and a proposal skipped for that reason cannot be applied later; that the first change on an unconfirmed current year confirms it; that a Provider cannot be proposed; that rolling back an apply does not undo cost and license changes; that "Total Annual Cost" is no longer offered for these types. In `docs/guide/tasks.md` add three sentences for the respondent: the survey may show the card's Costs and Licensing sections, they work as on the card, nothing changes on the card until the survey's owner applies the answer.
+- [ ] **Step 2:** Screenshot: see "Open point for the owner" below. Until it is answered, add no `pages.ts` entry and no image reference.
 - [ ] **Step 3:** `VERSION`: the next minor after `main`'s at PR time (read `origin/main:VERSION` then; two other PRs are bumping it). `CHANGELOG.md`: a heading for that version with **Added** "Surveys on Applications and IT Components can ask for the card's costs and licenses: the respondent works in the card's own Costs and Licensing sections and the changes are applied with the response." and **Changed** "The survey builder no longer offers Total Annual Cost for Applications and IT Components (it is calculated from the cost items)."
 - [ ] **Step 4: Commit** `docs: costs and licensing in surveys`.
 
@@ -341,6 +346,10 @@ English texts (`admin.json`, under `surveyResults.yearly`): `set` = "{{year}} ·
 - [ ] **Step 3: Commit** `test(e2e): survey cost and license proposals`.
 
 ---
+
+## Open point for the owner
+
+The spec asks for one screenshot of the respond page with the widgets. The demo data has no survey with the new questions, and the spec says none is added. Either (a) the manual gets text only, or (b) a demo survey with the two questions is added to `seed_demo` (a twelfth task, with `test_seed_demo.py`) and the screenshot with it.
 
 ## Before the PR (the session, in the order of `CLAUDE.md`)
 
