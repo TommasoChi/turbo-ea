@@ -7,6 +7,7 @@ import csv
 import io
 
 import pytest
+from sqlalchemy import select
 
 from app.models.stakeholder import Stakeholder
 from app.services.permission_service import PermissionService
@@ -277,3 +278,66 @@ class TestExports:
         r = await client.get("/api/v1/cards/export/csv", headers=auth_headers(env["seer"]))
         row = list(csv.DictReader(io.StringIO(r.text)))[0]
         assert row["stakeholders"] == f"Responsible: {OWNER_EMAIL}"
+
+
+class TestBulkByEmail:
+    """``POST /stakeholders/bulk`` must not confirm that an address belongs to a user
+    to a caller who may manage stakeholders but not view them."""
+
+    KNOWN = "target.person@example.com"
+    UNKNOWN = "nobody.here@example.com"
+
+    async def _post(self, client, env, who, email, *, dry_run, by="user_email"):
+        op = {"action": "add", "card_id": str(env["card"].id), "role": "responsible"}
+        op[by] = email
+        return await client.post(
+            "/api/v1/stakeholders/bulk",
+            json={"operations": [op], "dry_run": dry_run},
+            headers=auth_headers(env[who]),
+        )
+
+    async def _holders(self, db, env):
+        rows = await db.scalars(
+            select(Stakeholder.user_id).where(Stakeholder.card_id == env["card"].id)
+        )
+        return set(rows)
+
+    @pytest.fixture
+    async def target(self, db):
+        return await create_user(db, email=self.KNOWN, role="peer", display_name="Target")
+
+    @pytest.mark.parametrize("dry_run", [True, False])
+    async def test_known_and_unknown_address_answer_the_same(
+        self, client, env, db, target, dry_run
+    ):
+        before = await self._holders(db, env)
+        known = await self._post(client, env, "blind", self.KNOWN, dry_run=dry_run)
+        unknown = await self._post(client, env, "blind", self.UNKNOWN, dry_run=dry_run)
+        assert known.status_code == unknown.status_code == 200
+        k, u = known.json()["results"][0], unknown.json()["results"][0]
+        assert k == u
+        assert k["status"] == "error"
+        assert self.KNOWN not in known.text and self.UNKNOWN not in unknown.text
+        assert await self._holders(db, env) == before
+
+    async def test_uppercase_address_is_refused_too(self, client, env, db, target):
+        r = await self._post(client, env, "blind", self.KNOWN.upper(), dry_run=False)
+        assert r.json()["results"][0]["status"] == "error"
+        assert target.id not in await self._holders(db, env)
+
+    async def test_own_address_still_works(self, client, env, db):
+        r = await self._post(client, env, "blind", BLIND_EMAIL.upper(), dry_run=False)
+        assert r.json()["results"][0]["status"] == "added", r.text
+        assert env["blind"].id in await self._holders(db, env)
+
+    async def test_user_id_op_works_without_view(self, client, env, db, target):
+        r = await self._post(client, env, "blind", str(target.id), dry_run=False, by="user_id")
+        assert r.json()["results"][0]["status"] == "added", r.text
+        assert target.id in await self._holders(db, env)
+
+    async def test_with_view_known_added_unknown_not_found(self, client, env, db, target):
+        known = await self._post(client, env, "seer", self.KNOWN, dry_run=False)
+        assert known.json()["results"][0]["status"] == "added", known.text
+        assert target.id in await self._holders(db, env)
+        unknown = await self._post(client, env, "seer", self.UNKNOWN, dry_run=False)
+        assert unknown.json()["results"][0]["error"] == f"User not found: {self.UNKNOWN}"

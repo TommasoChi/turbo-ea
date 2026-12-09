@@ -186,6 +186,34 @@ describe("useAuth — SSO landing support", () => {
     expect(cachedUserOptions()).toBeNull();
   });
 
+  it("drops the cached user list when another user signs in after the session expired", async () => {
+    vi.mocked(auth.me).mockResolvedValue(USER);
+    vi.mocked(api.get).mockResolvedValue([]);
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { result } = renderHook(() => useAuth());
+      await waitFor(() => expect(result.current.user).not.toBeNull());
+      await fetchUserOptions();
+      expect(cachedUserOptions()).not.toBeNull();
+
+      // The 10-minute refresh fails: the session is gone, the cache is not.
+      vi.mocked(auth.refresh).mockRejectedValueOnce(new Error("expired"));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
+      });
+      await waitFor(() => expect(result.current.user).toBeNull());
+
+      vi.mocked(auth.login).mockResolvedValueOnce({ access_token: "t" } as never);
+      await act(async () => {
+        await result.current.login("b@x.com", "pw");
+      });
+
+      expect(cachedUserOptions()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("drops any remembered deep link on logout", async () => {
     vi.mocked(auth.me).mockResolvedValue(USER);
     sessionStorage.setItem("turboea_sso_return_path", "/ppm");

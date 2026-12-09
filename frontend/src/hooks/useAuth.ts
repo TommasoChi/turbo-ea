@@ -51,6 +51,9 @@ export function useAuth() {
   }, []);
 
   const loadUser = useCallback(async (): Promise<User | null> => {
+    // Every sign-in path ends here, and a session that expired never logged
+    // out: the previous caller's `/users` view (e-mails) must not be served.
+    invalidateUserOptions();
     try {
       const u = await auth.me();
       setAuthenticated(true);
