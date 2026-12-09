@@ -1,7 +1,9 @@
 import { useMemo } from "react";
+import { useAuthContext } from "@/hooks/AuthContext";
 import { useApiQuery } from "@/hooks/useApiQuery";
 import { useArchimateEnabled } from "@/hooks/useArchimateEnabled";
 import { useArchimateLdvScopes } from "@/hooks/useArchimateLdvScopes";
+import { authReadScope } from "@/lib/authReadScope";
 import type { ArchimateLdvScope, DiagramNotation } from "@/types";
 import type { GEdge, GNode } from "./layeredDependencyLayout";
 import { useLdvNotation } from "./ldvDisplaySettings";
@@ -12,6 +14,8 @@ const EMPTY_SCOPES: ArchimateLdvScope[] = [];
 type Graph = { nodes: GNode[]; edges: GEdge[] };
 
 export function useLdvGraph(userId: string | undefined, showLdv: boolean) {
+  const { user } = useAuthContext();
+  const readScope = JSON.stringify([userId, authReadScope(user)]);
   const { archimateLoaded, archimateEnabled } = useArchimateEnabled();
   const [notation, onNotationChange] = useLdvNotation(userId);
   const nativeRequested = showLdv && archimateEnabled && notation === "archimate";
@@ -23,14 +27,14 @@ export function useLdvGraph(userId: string | undefined, showLdv: boolean) {
     archimateLoaded ? graphPath : null,
     {
       keepPreviousData: false,
-      refetchKey: userId,
+      refetchKey: readScope,
       select: (graph, _path, viewer) => ({
         ...graph,
         viewer: typeof viewer === "string" ? viewer : undefined,
       }),
     },
   );
-  const graph = query.data?.viewer === userId ? query.data : undefined;
+  const graph = query.data?.viewer === readScope ? query.data : undefined;
   const detailed = nativeRequested && !mappingLoading && !error;
   const summaries = graph?.edges ?? EMPTY_EDGES;
   const edges = useMemo(

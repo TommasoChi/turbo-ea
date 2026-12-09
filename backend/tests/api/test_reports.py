@@ -348,6 +348,119 @@ async def test_dependencies_opt_in_preserves_opposite_source_records(client, db,
     assert reverse["attributes"] == second.attributes
 
 
+async def test_dependencies_records_hide_ownership_and_preserve_public_attributes(
+    client, db, reports_env
+):
+    from app.services.bo_relationship_constants import APPLICATION_RELATION, OWNERSHIP_KEY
+    from tests.conftest import create_relation, create_relation_type
+
+    await create_card_type(db, key="DataObject")
+    await create_relation_type(
+        db, key=APPLICATION_RELATION, source_type_key="Application", target_type_key="DataObject"
+    )
+    app = await create_card(db, name="Application")
+    obj = await create_card(db, card_type="DataObject", name="Business object")
+    public_attributes = [
+        {"crudRead": True, "flowDir": "forward", "caption": "Forward record"},
+        {"crudUpdate": True, "flowDir": "reverse", "caption": "Reverse record"},
+    ]
+    rows = []
+    for (source, target), ownership, attributes in zip(
+        ((app, obj), (obj, app)), ("master", "slave"), public_attributes, strict=True
+    ):
+        rows.append(
+            await create_relation(
+                db,
+                source_id=source.id,
+                target_id=target.id,
+                type_key=APPLICATION_RELATION,
+                attributes={**attributes, OWNERSHIP_KEY: ownership},
+            )
+        )
+    response = await client.get(
+        "/api/v1/reports/dependencies?include_relation_records=true",
+        headers=auth_headers(reports_env["viewer"]),
+    )
+    assert response.status_code == 200
+    assert OWNERSHIP_KEY not in response.text
+    edges = response.json()["edges"]
+    assert len(edges) == 1
+    assert edges[0]["attributes"] in public_attributes
+    records = {record["id"]: record for record in edges[0]["records"]}
+    assert set(records) == {str(row.id) for row in rows}
+    for row, attributes in zip(rows, public_attributes, strict=True):
+        assert records[str(row.id)]["attributes"] == attributes
+
+
+@pytest.mark.parametrize("access", ["none", "source", "target", "global"])
+@pytest.mark.parametrize("include_records", [False, True])
+async def test_dependencies_relation_costs_follow_each_source(
+    client, db, reports_env, access, include_records
+):
+    from app.models.stakeholder import Stakeholder
+    from tests.conftest import create_relation, create_relation_type, create_stakeholder_role_def
+
+    await create_relation_type(
+        db,
+        key="costed_ldv",
+        source_type_key="Application",
+        target_type_key="Application",
+        attributes_schema=[
+            {"key": "relationCost", "label": "Relation cost", "type": "cost"},
+            {"key": "caption", "label": "Caption", "type": "text"},
+        ],
+    )
+    source = await create_card(db, name="Source")
+    target = await create_card(db, name="Target")
+    forward = await create_relation(
+        db,
+        type_key="costed_ldv",
+        source_id=source.id,
+        target_id=target.id,
+        attributes={"relationCost": 700, "caption": "Forward"},
+        lifecycle={"active": "2020-01-01"},
+    )
+    reverse = await create_relation(
+        db,
+        type_key="costed_ldv",
+        source_id=target.id,
+        target_id=source.id,
+        attributes={"relationCost": 900, "caption": "Reverse"},
+    )
+    reader = reports_env["admin" if access == "global" else "viewer"]
+    if access in {"source", "target"}:
+        await create_stakeholder_role_def(db, permissions={"card.view_costs": True})
+        db.add(
+            Stakeholder(
+                card_id=(source if access == "source" else target).id,
+                user_id=reader.id,
+                role="responsible",
+            )
+        )
+        await db.flush()
+    response = await client.get(
+        "/api/v1/reports/dependencies",
+        params={"include_relation_records": include_records},
+        headers=auth_headers(reader),
+    )
+    assert response.status_code == 200
+    [edge] = response.json()["edges"]
+    expected_forward = {"caption": "Forward"}
+    expected_reverse = {"caption": "Reverse"}
+    if access in {"global", "source"}:
+        expected_forward["relationCost"] = 700
+    if access in {"global", "target"}:
+        expected_reverse["relationCost"] = 900
+    assert edge["source"] == str(target.id)
+    assert edge["attributes"] == expected_reverse
+    if include_records:
+        records = {record["id"]: record for record in edge["records"]}
+        assert records[str(forward.id)]["attributes"] == expected_forward
+        assert records[str(reverse.id)]["attributes"] == expected_reverse
+    else:
+        assert "records" not in edge
+
+
 async def test_dependencies_records_rejects_bad_flag_and_denies_reader(client, reports_env):
     url = "/api/v1/reports/dependencies"
     denied = await client.get(

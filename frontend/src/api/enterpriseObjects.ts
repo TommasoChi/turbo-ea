@@ -1,7 +1,7 @@
 import { api } from "@/api/client";
 import type { ArchimateLdvDefaultUpdate, ArchimateLdvScope, EnterpriseObject, EnterpriseObjectCardMapping } from "@/types";
 
-let scopeUser: string | null = null;
+let scopeIdentity: string | null = null;
 let scopeCache: ArchimateLdvScope[] | null = null;
 let scopeInflight: Promise<ArchimateLdvScope[]> | null = null;
 let scopeGeneration = 0;
@@ -19,14 +19,14 @@ export function subscribeArchimateLdvScopes(listener: () => void) {
   return () => { scopeListeners.delete(listener); };
 }
 
-export function loadArchimateLdvScopes(userId: string | null, revalidate = false): Promise<ArchimateLdvScope[]> {
-  if (scopeUser !== userId) {
-    scopeUser = userId;
+export function loadArchimateLdvScopes(readScope: string | null, revalidate = false): Promise<ArchimateLdvScope[]> {
+  if (scopeIdentity !== readScope) {
+    scopeIdentity = readScope;
     scopeGeneration += 1;
     scopeCache = null;
     scopeInflight = null;
   }
-  if (!userId) return Promise.resolve([]);
+  if (!readScope) return Promise.resolve([]);
   if (scopeInflight) return scopeInflight;
   if (revalidate) scopeCache = null;
   if (scopeCache) return Promise.resolve(scopeCache);

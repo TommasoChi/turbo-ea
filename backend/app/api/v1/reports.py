@@ -66,7 +66,11 @@ from app.services.cost_event_redaction import redact_cost_events
 from app.services.cost_field_filter import cost_field_keys_from_card_schema
 from app.services.cost_filters import filter_conditions, parse_card_filters
 from app.services.cost_grouping import assign_groups, parse_group_by
-from app.services.cost_redaction import card_cost_redaction_map, redact_portfolio_costs
+from app.services.cost_redaction import (
+    card_cost_redaction_map,
+    redact_portfolio_costs,
+    relation_cost_redaction,
+)
 from app.services.cost_report import (
     build_cost_sankey,
     cards_with_cost,
@@ -2339,7 +2343,11 @@ async def dependencies(
     records_by_edge: dict[str, list[dict]] = {}
     collapsed: dict[str, Relation] = {}
     today = datetime.now(timezone.utc).date()
-    for r in rels:
+    visible_relations = [
+        r for r in rels if str(r.source_id) in visible_ids and str(r.target_id) in visible_ids
+    ]
+    cost_redactions = await relation_cost_redaction(db, user, visible_relations)
+    for r in visible_relations:
         sid, tid = str(r.source_id), str(r.target_id)
         if sid in visible_ids and tid in visible_ids:
             edge_key = f"{min(sid, tid)}:{max(sid, tid)}:{r.type}"
@@ -2351,7 +2359,9 @@ async def dependencies(
                         target=tid,
                         type=r.type,
                         description=r.description,
-                        attributes=r.attributes,
+                        attributes=public_relation_attributes(
+                            r.type, r.attributes, cost_redactions.get(r.id, frozenset())
+                        ),
                         lifecycle=r.lifecycle or {},
                         **{
                             key: (r.attributes or {}).get(key) is True
@@ -2372,7 +2382,9 @@ async def dependencies(
             "label": rt_info.get("label", r.type),
             "reverse_label": rt_info.get("reverse_label"),
             "description": r.description,
-            "attributes": public_relation_attributes(r.type, r.attributes),
+            "attributes": public_relation_attributes(
+                r.type, r.attributes, cost_redactions.get(r.id, frozenset())
+            ),
         }
         # The relation's own dates, for the client's time travel. Only a dated
         # relation carries the key: absent means always in effect.

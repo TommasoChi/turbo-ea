@@ -5,8 +5,11 @@ import { api } from "@/api/client";
 import { buildLdvFlow, relationValueSuffix, type GNode, type LdvEdgeData } from "./layeredDependencyLayout";
 import { decorateArchimateEdges, ldvEdgeTitle } from "./ldvArchimateEdges";
 import { CARD_TYPES } from "@/test/fixtures/metamodel";
-import type { RelationType, DiagramNotation } from "@/types";
+import type { User, RelationType, DiagramNotation } from "@/types";
 import { useLdvGraph } from "./useLdvGraph";
+
+const authState = vi.hoisted(() => ({ user: { id: "viewer", role: "admin", permissions: { "*": true } } as User }));
+vi.mock("@/hooks/AuthContext", () => ({ useAuthContext: () => ({ user: authState.user }) }));
 
 const flags = vi.hoisted(() => ({ enabled: true, ready: true, error: false }));
 vi.mock("@/hooks/useArchimateEnabled", () => ({
@@ -36,6 +39,7 @@ const summary = {
 };
 
 beforeEach(() => {
+  authState.user = { id: "viewer", role: "admin", permissions: { "*": true } } as User;
   Object.assign(flags, { enabled: true, ready: true, error: false });
   vi.mocked(api.get)
     .mockReset()
@@ -134,4 +138,40 @@ it.each([true, false])("keeps opposite rows' descriptions and presentation attri
     expect(data.archimate?.verb ?? data.relLabel).toBe(index === 0 ? "Uses [Critical]" : "Uses");
     expect(data.archimateReason).toBe(native ? undefined : "unresolved_endpoint");
   }
+});
+
+it.each([
+  { role: "viewer" },
+  { impersonated_role: "viewer" },
+  { permissions: { "reports.dependencies": true } },
+  { type_permissions: { Application: { "inventory.view": false } } },
+])("clears and refetches the same account graph when its read scope changes: %j", async (patch) => {
+  const { result, rerender } = renderHook(() => useLdvGraph("viewer", true));
+  await waitFor(() => expect(result.current.edges).toEqual([summary]));
+  authState.user = { ...authState.user, ...patch };
+  vi.mocked(api.get).mockResolvedValue({ nodes: [], edges: [] });
+  rerender();
+  expect(result.current.edges).toEqual([]);
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  expect(result.current.edges).toEqual([]);
+  expect(api.get).toHaveBeenCalledTimes(2);
+});
+
+it("discards a pending graph from before a same-account role downgrade", async () => {
+  let finishManager!: (value: unknown) => void;
+  let finishViewer!: (value: unknown) => void;
+  vi.mocked(api.get)
+    .mockImplementationOnce(() => new Promise((resolve) => { finishManager = resolve; }))
+    .mockImplementationOnce(() => new Promise((resolve) => { finishViewer = resolve; }));
+  const { result, rerender } = renderHook(() => useLdvGraph("viewer", true));
+  authState.user = { ...authState.user, impersonated_role: "viewer", permissions: { "reports.dependencies": true } };
+  rerender();
+  expect(api.get).toHaveBeenCalledTimes(2);
+  await act(async () => finishManager({ nodes: [{ id: "manager-only" }], edges: [summary] }));
+  expect(result.current.nodes).toEqual([]);
+  expect(result.current.edges).toEqual([]);
+  expect(result.current.loading).toBe(true);
+  await act(async () => finishViewer({ nodes: [], edges: [] }));
+  expect(result.current.nodes).toEqual([]);
+  expect(result.current.loading).toBe(false);
 });

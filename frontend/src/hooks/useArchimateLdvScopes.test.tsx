@@ -1,6 +1,8 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "@/api/client";
+import { loadArchimateLdvScopes } from "@/api/enterpriseObjects";
+import { authReadScope } from "@/lib/authReadScope";
 import type { User } from "@/types";
 import { useAuthContext } from "./AuthContext";
 import { invalidateArchimateLdvScopes, useArchimateLdvScopes } from "./useArchimateLdvScopes";
@@ -95,4 +97,35 @@ describe("useArchimateLdvScopes", () => {
     await waitFor(() => expect(hook.result.current.scopes).toEqual([]));
     expect(api.get).toHaveBeenCalledTimes(2);
   });
+
+  it("hides cached manager defaults and refetches after a same-account downgrade", async () => {
+    const manager = { id: "same", role: "admin", permissions: { "*": true } } as User;
+    vi.mocked(useAuthContext).mockReturnValue({ user: manager, refreshUser: vi.fn() });
+    vi.mocked(api.get).mockResolvedValue([{ ...scope, default_mapping_id: "hidden-default" }]);
+    const hook = renderHook(() => useArchimateLdvScopes());
+    await waitFor(() => expect(hook.result.current.scopes[0]?.default_mapping_id).toBe("hidden-default"));
+    vi.mocked(useAuthContext).mockReturnValue({ user: { ...manager, impersonated_role: "viewer", permissions: { "reports.dependencies": true } }, refreshUser: vi.fn() });
+    vi.mocked(api.get).mockResolvedValue([scope]);
+    hook.rerender();
+    expect(hook.result.current.scopes).toEqual([]);
+    await waitFor(() => expect(hook.result.current.scopes).toEqual([scope]));
+    expect(api.get).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not reuse or publish a manager request after the same account impersonates a viewer", async () => {
+    let finish!: (value: (typeof scope)[]) => void;
+    const manager = { id: "same", role: "admin", permissions: { "*": true } } as User;
+    vi.mocked(useAuthContext).mockReturnValue({ user: manager, refreshUser: vi.fn() });
+    vi.mocked(api.get).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; })).mockResolvedValue([scope]);
+    const hook = renderHook(() => useArchimateLdvScopes());
+    const viewer = { ...manager, impersonated_role: "viewer", permissions: { "reports.dependencies": true } };
+    vi.mocked(useAuthContext).mockReturnValue({ user: viewer, refreshUser: vi.fn() });
+    hook.rerender();
+    await waitFor(() => expect(hook.result.current.scopes).toEqual([scope]));
+    await act(async () => finish([{ ...scope, default_mapping_id: "hidden-default" }]));
+    expect(hook.result.current.scopes).toEqual([scope]);
+    expect(await loadArchimateLdvScopes(authReadScope(viewer))).toEqual([scope]);
+    expect(api.get).toHaveBeenCalledTimes(2);
+  });
+
 });
