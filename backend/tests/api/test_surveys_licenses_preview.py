@@ -2,72 +2,28 @@ import pytest
 from sqlalchemy import update
 
 from app.models.card_type import CardType
-from app.models.survey import Survey, SurveyResponse
 from app.services import license_types
 from app.services.fiscal_year import current_fiscal_year
 from app.services.permission_service import PermissionService
-from tests.conftest import (
-    auth_headers,
-    create_card,
-    create_card_type,
-    create_license_type,
-    create_role,
-    create_user,
-)
+from tests.api.survey_yearly_support import LICENSE_FIELD, create_survey_env, make_survey, preview
+from tests.conftest import auth_headers, create_card, create_license_type
 
 CUR = current_fiscal_year(1)
 FORECAST = CUR + 1
-FIELD = {
-    "key": "licenses:items",
-    "section": "",
-    "label": "Licensing",
-    "type": "licenses",
-    "kind": "licenses",
-    "action": "maintain",
-}
-RESPOND = {"surveys.respond": True, "inventory.view": True}
 
 
 @pytest.fixture
 async def env(db):
-    await create_role(db, key="admin", permissions={"*": True})
-    await create_role(
-        db, key="viewer", label="Viewer", permissions={**RESPOND, "licenses.view": True}
-    )
-    await create_role(db, key="nolic", label="NoLic", permissions=RESPOND)
-    admin = await create_user(db, email="a@sv-lic.com", role="admin")
-    viewer = await create_user(db, email="v@sv-lic.com", role="viewer")
-    nolic = await create_user(db, email="n@sv-lic.com", role="nolic")
-    await create_card_type(db, key="Application")
+    env = await create_survey_env(db, view_permission="licenses.view", tag="sv-lic")
     await create_license_type(db, "admin", "Admin")
     await create_license_type(db, "old", "Old")
     await license_types.update_item(db, "users", "old", archived=True)
-    card = await create_card(db, card_type="Application", name="ERP", user_id=admin.id)
-    return {"admin": admin, "viewer": viewer, "nolic": nolic, "card": card}
+    return env
 
 
-async def make_survey(db, env, *, fields=(FIELD,), status="active", responders=("viewer",)):
-    survey = Survey(
-        name="S",
-        target_type_key="Application",
-        status=status,
-        fields=list(fields),
-        created_by=env["admin"].id,
-    )
-    db.add(survey)
-    await db.flush()
-    for who in responders:
-        db.add(SurveyResponse(survey_id=survey.id, card_id=env["card"].id, user_id=env[who].id))
-    await db.flush()
-    return survey
-
-
-async def preview(client, env, survey, ops, who="viewer"):
-    return await client.post(
-        f"/api/v1/surveys/{survey.id}/respond/{env['card'].id}/licenses/preview",
-        json={"ops": ops},
-        headers=auth_headers(env[who]),
-    )
+async def draft(client, db, env, ops, *, who="viewer", **survey_kw):
+    survey = await make_survey(db, env, LICENSE_FIELD, **survey_kw)
+    return await preview(client, env, survey, "licenses", ops, who=who)
 
 
 def set_op(metric="users", key="admin", licensed=10, actual=8, year=CUR):
@@ -88,8 +44,7 @@ async def card_licenses_json(client, env, who="admin"):
 
 
 async def test_empty_ops_equals_the_card_route(client, db, env):
-    survey = await make_survey(db, env)
-    r = await preview(client, env, survey, [])
+    r = await draft(client, db, env, [])
     assert r.status_code == 200
     expected = await card_licenses_json(client, env, "viewer")
     assert expected["can_edit"] is False
@@ -97,9 +52,8 @@ async def test_empty_ops_equals_the_card_route(client, db, env):
 
 
 async def test_ops_return_the_draft_and_write_nothing(client, db, env):
-    survey = await make_survey(db, env)
     before = await card_licenses_json(client, env)
-    r = await preview(client, env, survey, [set_op(licensed=25, actual=5)])
+    r = await draft(client, db, env, [set_op(licensed=25, actual=5)])
     assert r.status_code == 200
     year = next(y for y in r.json()["years"] if y["fiscal_year"] == CUR)
     cells = [(t["key"], t["licensed"], t["actual"]) for m in year["metrics"] for t in m["types"]]
@@ -108,22 +62,19 @@ async def test_ops_return_the_draft_and_write_nothing(client, db, env):
 
 
 async def test_no_response_row_is_404(client, db, env):
-    survey = await make_survey(db, env, responders=())
-    assert (await preview(client, env, survey, [])).status_code == 404
+    assert (await draft(client, db, env, [], responders=())).status_code == 404
 
 
 async def test_survey_without_the_field_is_404(client, db, env):
-    survey = await make_survey(db, env, fields=())
-    assert (await preview(client, env, survey, [])).status_code == 404
+    survey = await make_survey(db, env, None)
+    assert (await preview(client, env, survey, "licenses", [])).status_code == 404
 
 
 async def test_inactive_survey_is_400(client, db, env):
-    survey = await make_survey(db, env, status="closed")
-    assert (await preview(client, env, survey, [])).status_code == 400
+    assert (await draft(client, db, env, [], status="closed")).status_code == 400
 
 
 async def test_hidden_card_is_404(client, db, env):
-    survey = await make_survey(db, env)
     await db.execute(
         update(CardType)
         .where(CardType.key == "Application")
@@ -131,36 +82,43 @@ async def test_hidden_card_is_404(client, db, env):
     )
     await db.flush()
     PermissionService.invalidate_type_permission_cache()
-    assert (await preview(client, env, survey, [])).status_code == 404
+    assert (await draft(client, db, env, [])).status_code == 404
+
+
+async def test_card_type_without_licenses_is_404(client, db, env):
+    other = await create_card(db, card_type="Process", name="P", user_id=env["admin"].id)
+    survey = await make_survey(db, env, LICENSE_FIELD, card=other)
+    assert (await preview(client, env, survey, "licenses", [], card=other)).status_code == 404
 
 
 async def test_no_license_view_is_403(client, db, env):
-    survey = await make_survey(db, env, responders=("nolic",))
-    assert (await preview(client, env, survey, [set_op()], who="nolic")).status_code == 403
+    r = await draft(client, db, env, [set_op()], who="nocap", responders=("nocap",))
+    assert r.status_code == 403
 
 
 async def test_view_without_edit_may_preview(client, db, env):
-    survey = await make_survey(db, env)
     assert (await card_licenses_json(client, env, "viewer"))["can_edit"] is False
-    r = await preview(client, env, survey, [set_op()])
+    r = await draft(client, db, env, [set_op()])
     assert r.status_code == 200 and r.json()["can_edit"] is True
 
 
 async def test_201_ops_is_422(client, db, env):
-    survey = await make_survey(db, env)
-    r = await preview(client, env, survey, [{"op": "confirm", "year": CUR}] * 201)
+    r = await draft(client, db, env, [{"op": "confirm", "year": CUR}] * 201)
+    assert r.status_code == 422
+
+
+async def test_count_over_cap_is_422(client, db, env):
+    r = await draft(client, db, env, [set_op(licensed=1_000_000_001)])
     assert r.status_code == 422
 
 
 async def test_archived_type_is_409_with_code(client, db, env):
-    survey = await make_survey(db, env)
-    r = await preview(client, env, survey, [set_op(key="old")])
+    r = await draft(client, db, env, [set_op(key="old")])
     assert r.status_code == 409
     assert r.json()["detail"] == "archived_type"
 
 
 async def test_forecast_actual_is_422_with_code(client, db, env):
-    survey = await make_survey(db, env)
-    r = await preview(client, env, survey, [set_op(year=FORECAST, actual=3)])
+    r = await draft(client, db, env, [set_op(year=FORECAST, actual=3)])
     assert r.status_code == 422
-    assert isinstance(r.json()["detail"], str)
+    assert r.json()["detail"] == "forecast_actual"
