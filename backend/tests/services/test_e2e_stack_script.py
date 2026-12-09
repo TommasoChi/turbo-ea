@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import re
 import shutil
+import socket
 import subprocess
 from pathlib import Path
 
@@ -24,11 +25,13 @@ _INFO = re.compile(
 
 
 def _run(
-    tmp_path: Path, branch: str | None, mode: str = "info", docker_exit: int = 97, **env: str
+    tmp_path: Path, branch: str | None, *mode: str, docker_exit: int = 97, **env: str
 ) -> subprocess.CompletedProcess[str]:
-    """Run ``mode`` from a copy of the script in a fresh repo on ``branch`` (None: detached).
+    """Run ``mode`` (default ``info``) from a copy of the script in a fresh repo on ``branch``.
 
-    ``docker`` is a stub that appends its arguments to ``docker-called`` and exits ``docker_exit``.
+    ``branch`` None is a detached HEAD. ``docker`` is a stub that appends its arguments to
+    ``docker-called`` and exits ``docker_exit``; it exits 1 on a call starting with ``STUB_FAIL``
+    and prints ``STUB_PS`` for ``docker ps -q``.
     """
     bash = shutil.which("bash")
     assert bash is not None, "bash is required to run docker-e2e.sh"
@@ -50,11 +53,16 @@ def _run(
     stub_dir.mkdir()
     stub = stub_dir / "docker"
     log = (tmp_path / "docker-called").as_posix()
-    stub.write_text(f"#!/bin/sh\necho \"$*\" >> '{log}'\nexit {docker_exit}\n")
+    stub.write_text(
+        f"#!/bin/sh\necho \"$*\" >> '{log}'\n"
+        'case "$*" in "${STUB_FAIL:-no such call}"*) exit 1 ;; esac\n'
+        'case "$*" in "ps -q "*) printf "%s" "${STUB_PS:-}" ;; esac\n'
+        f"exit {docker_exit}\n"
+    )
     stub.chmod(0o755)
     clean = {k: v for k, v in os.environ.items() if k not in ("E2E_HOST_PORT", "E2E_TLS_PORT")}
     return subprocess.run(
-        [bash, str(repo / "scripts" / "e2e" / "docker-e2e.sh"), mode],
+        [bash, str(repo / "scripts" / "e2e" / "docker-e2e.sh"), *(mode or ("info",))],
         capture_output=True,
         text=True,
         timeout=60,
@@ -126,7 +134,7 @@ def test_a_forbidden_port_is_refused_before_docker(tmp_path: Path, var: str, val
 
 
 def test_down_removes_the_containers_volumes_and_images_of_this_branch_only(tmp_path: Path):
-    result = _run(tmp_path, "plain-1", mode="down", docker_exit=0)
+    result = _run(tmp_path, "plain-1", "down", docker_exit=0)
     assert result.returncode == 0, result.stdout + result.stderr
     calls = (tmp_path / "docker-called").read_text(encoding="utf-8").splitlines()
     assert any(re.fullmatch(r"compose -p tea-e2e-plain-1 .* down -v", c) for c in calls), calls
@@ -137,3 +145,67 @@ def test_down_removes_the_containers_volumes_and_images_of_this_branch_only(tmp_
         for svc in ("db", "backend", "frontend", "nginx", "mcp-server")
     )
     assert not any("prune" in c for c in calls), "down must not prune what other branches own"
+
+
+def _calls(tmp_path: Path) -> list[str]:
+    log = tmp_path / "docker-called"
+    return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
+
+
+_IMAGES = sorted(
+    f"turboea-e2e-plain-1-{svc}:local"
+    for svc in ("db", "backend", "frontend", "nginx", "mcp-server")
+)
+
+
+def test_all_removes_everything_even_when_the_run_fails(tmp_path: Path):
+    result = _run(tmp_path, "plain-1", "all", docker_exit=0, STUB_FAIL="build")
+    assert result.returncode != 0
+    calls = _calls(tmp_path)
+    assert any(re.fullmatch(r"compose -p tea-e2e-plain-1 .* down -v", c) for c in calls), calls
+    assert "volume rm tea-e2e-plain-1-nm" in calls
+    assert (
+        sorted(c.removeprefix("image rm ") for c in calls if c.startswith("image rm ")) == _IMAGES
+    )
+
+
+def test_up_refuses_a_port_something_else_listens_on(tmp_path: Path):
+    port = _info(tmp_path / "probe", "plain-1")[2]
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", port))
+        listener.listen()
+        result = _run(tmp_path, "plain-1", "up", docker_exit=0)
+    assert result.returncode != 0
+    assert f"127.0.0.1:{port} is already in use" in result.stdout, result.stdout + result.stderr
+    assert "E2E_HOST_PORT" in result.stdout
+    assert not any(c.startswith("build") for c in _calls(tmp_path)), "built before the port check"
+
+
+@pytest.mark.parametrize(
+    "name", ["turbo-ea-aruba", "turboea-vapt", "tea-e2e", "tea-docs", "tea-e2e-Upper", "tea-e2e-"]
+)
+def test_prune_refuses_a_name_that_is_not_an_e2e_branch_project(tmp_path: Path, name: str):
+    result = _run(tmp_path, "plain-1", "prune", "tea-e2e-other", name, docker_exit=0)
+    assert result.returncode != 0
+    assert "not a tea-e2e-<slug> project" in result.stdout, result.stdout + result.stderr
+    assert not any(" rm " in f" {c} " for c in _calls(tmp_path)), "removed before validating"
+
+
+def test_prune_refuses_a_running_project(tmp_path: Path):
+    result = _run(tmp_path, "plain-1", "prune", "tea-e2e-other", docker_exit=0, STUB_PS="abc123")
+    assert result.returncode != 0
+    assert "tea-e2e-other is running" in result.stdout, result.stdout + result.stderr
+    assert not any(" rm " in f" {c} " for c in _calls(tmp_path))
+
+
+def test_prune_removes_only_what_the_named_project_owns(tmp_path: Path):
+    result = _run(tmp_path, "plain-1", "prune", "tea-e2e-other", docker_exit=0)
+    assert result.returncode == 0, result.stdout + result.stderr
+    removals = [c for c in _calls(tmp_path) if " rm " in f" {c} "]
+    assert removals == [
+        "volume rm tea-e2e-other-nm",
+        *(
+            f"image rm turboea-e2e-other-{svc}:local"
+            for svc in ("db", "backend", "frontend", "nginx", "mcp-server")
+        ),
+    ]

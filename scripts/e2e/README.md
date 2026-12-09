@@ -48,7 +48,9 @@ the result on its first line, for example:
   leaves nothing behind; only Docker's build cache stays, which is what keeps the next `up` from
   starting cold (`docker builder prune` clears it). The price is a fresh `npm ci` on the next
   run. A run that was killed before its `down` leaves its stack: `list` shows every branch's, and
-  `prune tea-e2e-<slug>` removes the projects you name and refuses one that is running.
+  `prune tea-e2e-<slug>` removes the projects you name and refuses one that is running. A branch
+  still building its images has no container yet, so it is not refused: never prune a branch
+  whose `up` is in progress.
 
 ## What it isolates
 
