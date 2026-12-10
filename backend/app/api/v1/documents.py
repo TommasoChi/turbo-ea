@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, require_row_card_readable
 from app.database import get_db
 from app.models.document import Document
 from app.models.user import User
@@ -56,11 +56,11 @@ async def create_document(
     user: User = Depends(get_current_user),
 ):
     card_uuid = uuid.UUID(card_id)
+    await require_card_readable(db, user, card_uuid, mode="module")
     if not await PermissionService.check_permission(
         db, user, "documents.manage", card_uuid, "card.manage_documents"
     ):
         raise HTTPException(403, "Not enough permissions")
-    await require_card_readable(db, user, card_uuid, mode="module")
     doc = Document(
         card_id=card_uuid,
         name=body.name,
@@ -108,12 +108,11 @@ async def update_document(
     doc = result.scalar_one_or_none()
     if not doc or is_extension_owned(doc.entity_type):
         raise HTTPException(404, "Document not found")
+    await require_row_card_readable(db, user, doc.card_id, not_found="Document not found")
     if not await PermissionService.check_permission(
         db, user, "documents.manage", doc.card_id, "card.manage_documents"
     ):
         raise HTTPException(403, "Not enough permissions")
-    if doc.card_id is not None:
-        await require_card_readable(db, user, doc.card_id, mode="module")
 
     data = body.model_dump(exclude_unset=True)
     changes = {
@@ -156,12 +155,11 @@ async def delete_document(
     doc = result.scalar_one_or_none()
     if not doc or is_extension_owned(doc.entity_type):
         raise HTTPException(404, "Document not found")
+    await require_row_card_readable(db, user, doc.card_id, not_found="Document not found")
     if not await PermissionService.check_permission(
         db, user, "documents.manage", doc.card_id, "card.manage_documents"
     ):
         raise HTTPException(403, "Not enough permissions")
-    if doc.card_id is not None:
-        await require_card_readable(db, user, doc.card_id, mode="module")
     await event_bus.publish(
         "document.removed",
         {
