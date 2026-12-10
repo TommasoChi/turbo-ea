@@ -212,6 +212,8 @@ def test_docs_capture_refuses_base_url(tmp_path: Path):
         ("DOCS_HOST_PORT", "8920"),
         ("DOCS_HOST_PORT", "08920"),
         ("DOCS_HOST_PORT", "18930"),
+        ("DOCS_HOST_PORT", "19000"),
+        ("DOCS_TLS_PORT", "19999"),
         ("DOCS_HOST_PORT", "abc"),
         ("DOCS_HOST_PORT", "80"),
         ("DOCS_TLS_PORT", "8930"),
@@ -241,6 +243,30 @@ def test_docs_stack_refuses_a_reserved_or_non_numeric_port(tmp_path: Path, var: 
     assert result.returncode != 0
     assert f"{var}=" in result.stderr, result.stderr
     assert not called.exists(), "docker was reached before the port check"
+
+
+def test_docs_down_removes_the_stack_and_its_images_and_no_named_volume_is_used(tmp_path: Path):
+    bash = shutil.which("bash")
+    assert bash is not None, "bash is required to run docker-docs.sh"
+    log = tmp_path / "docker-calls"
+    stub = tmp_path / "docker"
+    stub.write_text(f"#!/bin/sh\necho \"$*\" >> '{log.as_posix()}'\n", encoding="utf-8")
+    stub.chmod(0o755)
+    env = {**os.environ, "PATH": os.pathsep.join([str(tmp_path), os.environ["PATH"]])}
+    env.pop("DOCS_HOST_PORT", None)
+    env.pop("DOCS_TLS_PORT", None)
+    result = subprocess.run(
+        [bash, str(_DOCS_SCRIPT), "down"], capture_output=True, text=True, timeout=60, env=env
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    calls = log.read_text(encoding="utf-8").splitlines()
+    assert any(re.fullmatch(r"compose -p tea-docs .* down -v", c) for c in calls), calls
+    removed = sorted(c.removeprefix("image rm ") for c in calls if c.startswith("image rm "))
+    assert removed == sorted(
+        f"turboea-docs-{svc}:local" for svc in ("db", "backend", "frontend", "nginx", "mcp-server")
+    )
+    # A named volume outlives the run; the script mounts only paths.
+    assert not re.findall(r"-v [a-z][\w-]*:", _DOCS_SCRIPT.read_text(encoding="utf-8"))
 
 
 def test_translate_skill_checks_the_translators_changed_paths():
