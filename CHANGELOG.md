@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - The survey builder no longer offers Total Annual Cost for Applications and IT Components (it is calculated from the cost items).
 
+### Fixed
+
+- The Licensing section of a card with no license counts no longer shows a notice with a missing year.
+
 ## [2.239.0] - 2026-12-09
 
 ### Added

@@ -269,6 +269,16 @@ describe("LicensingSection", () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/cards/c1/licenses/2027/confirm"));
   });
 
+  it("an unconfirmed current year with no earlier row says so, without naming a year to fall back to", async () => {
+    await mockGet(
+      response({ years: [year(FY, { confirmed: false, fallback_from: null, status: null })] }),
+    );
+    render(<LicensingSection cardId="c1" />);
+    expect(
+      await screen.findByText("No license counts entered for FY26 yet. This year is not confirmed."),
+    ).toBeInTheDocument();
+  });
+
   it("offers no Confirm, Add or Edit without edit rights", async () => {
     await mockGet(response({ can_edit: false }));
     render(<LicensingSection cardId="c1" />);

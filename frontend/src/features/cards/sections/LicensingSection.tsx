@@ -207,10 +207,12 @@ export default function LicensingSection({
               ) : undefined
             }
           >
-            {t("licensing.fallbackBanner", {
-              year: shortFiscalYear(year.fiscal_year),
-              from: year.fallback_from != null ? shortFiscalYear(year.fallback_from) : "",
-            })}
+            {year.fallback_from != null
+              ? t("licensing.fallbackBanner", {
+                  year: shortFiscalYear(year.fiscal_year),
+                  from: shortFiscalYear(year.fallback_from),
+                })
+              : t("licensing.unconfirmedBanner", { year: shortFiscalYear(year.fiscal_year) })}
           </Alert>
         )}
         {actionError && (
