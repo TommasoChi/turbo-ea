@@ -1,5 +1,6 @@
 import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import TextField from "@mui/material/TextField";
 import MenuItem from "@mui/material/MenuItem";
@@ -76,6 +77,7 @@ import {
 import CardDetailSidePanel from "@/components/CardDetailSidePanel";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { useAbortableEffect } from "@/hooks/useLatestRequest";
+import { isAbortError } from "@/api/client";
 import { resolveFacetField } from "@/lib/fieldFacets";
 import {
   COMBINED_KEY,
@@ -357,6 +359,7 @@ export default function CostReport() {
   const [importOpen, setImportOpen] = useState(false);
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [reloading, setReloading] = useState(false);
+  const [reloadFailed, setReloadFailed] = useState(false);
   const reload = useCallback(() => setRefreshVersion((v) => v + 1), []);
   const { types, relationTypes, loading: ml } = useMetamodel();
   // Report type pickers offer only the types the user may see.
@@ -699,6 +702,10 @@ export default function CostReport() {
           setFiscalYear((prev) => fiscalYearOf(r) ?? prev);
           adoptCurrentFiscalYear(r.current_fiscal_year);
         }
+        setReloadFailed(false);
+      } catch (err) {
+        if (!isAbortError(err) && isCurrent()) setReloadFailed(true);
+        throw err;
       } finally {
         if (isCurrent()) setReloading(false);
       }
@@ -1613,7 +1620,10 @@ export default function CostReport() {
       }
     >
       {reloading && (rawItems !== null || sankeyData !== null) && (
-        <LinearProgress sx={{ "@media print": { display: "none" } }} />
+        <LinearProgress aria-label={t("common:labels.loading")} sx={{ "@media print": { display: "none" } }} />
+      )}
+      {reloadFailed && (
+        <Alert severity="error" sx={{ "@media print": { display: "none" } }}>{t("cost.reloadError")}</Alert>
       )}
       {fiscalYear && (
         // Hidden in print, like the toolbar it used to sit in: the year is in the print parameters.

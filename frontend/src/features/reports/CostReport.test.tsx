@@ -2911,6 +2911,15 @@ describe("CostReport reload", () => {
     expect(screen.getAllByText("$777").length).toBeGreaterThan(0);
   });
 
+  it("names the reload progress bar for assistive technology", async () => {
+    await loaded();
+    const { held } = holdTreemap();
+    await userEvent.click(refreshButton());
+    await waitFor(() => expect(held).toHaveLength(1));
+    expect(await screen.findByRole("progressbar", { name: "Loading..." })).toBeInTheDocument();
+    await act(async () => held[0].resolve(treemapAnswer(500)));
+  });
+
   it("reloads when the card side panel is closed, the old figures staying on screen", async () => {
     await openErpInChartView();
     const before = treemapCalls();
@@ -2923,6 +2932,7 @@ describe("CostReport reload", () => {
     expect(await screen.findByRole("progressbar")).toBeInTheDocument();
     await act(async () => held[0].resolve(treemapAnswer(500)));
     await waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument());
+    expect(JSON.stringify(echartState.byName("Running costs").option)).toContain("500");
   });
 
   it("ends the progress and re-enables Refresh when a reload fails, the old figures staying", async () => {
@@ -2937,6 +2947,24 @@ describe("CostReport reload", () => {
     expect(refreshButton()).toBeEnabled();
     expect(screen.getByRole("table")).toBeInTheDocument();
     expect(screen.getAllByText("ERP").length).toBeGreaterThan(0);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The report could not be reloaded. The figures shown may be out of date.",
+    );
+    quiet.mockRestore();
+  });
+
+  it("removes the reload alert when a later Refresh succeeds", async () => {
+    await loaded();
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { held } = holdTreemap();
+    await userEvent.click(refreshButton());
+    await waitFor(() => expect(held).toHaveLength(1));
+    await act(async () => held[0].reject(new Error("offline")));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await userEvent.click(refreshButton());
+    await waitFor(() => expect(held).toHaveLength(2));
+    await act(async () => held[1].resolve(treemapAnswer(500)));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
     quiet.mockRestore();
   });
 

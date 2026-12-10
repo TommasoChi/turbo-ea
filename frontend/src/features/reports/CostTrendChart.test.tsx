@@ -270,6 +270,22 @@ describe("CostTrendChart grouped by provider", () => {
     expect(calls()[0]).toContain("group_by=provider");
   });
 
+  it("keeps the rows of the previous grouping until the answers of the new one land", async () => {
+    withShares();
+    const selection = { kind: "group", keys: ["p2"] } as const;
+    const { rerender } = render(<CostTrendChart {...provider({ groupBy: "field:x", selection })} />);
+    // By field both cards sit in group p2, whole.
+    await waitFor(() => expect(rowsOf()).toEqual({ licenseCost: [105] }));
+    let land: (r: TrendSankey) => void = () => {};
+    vi.mocked(api.get).mockImplementation(() => new Promise((res) => { land = res as never; }));
+    rerender(<CostTrendChart {...provider({ groupBy: "provider", selection })} />);
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+    expect(rowsOf()).toEqual({ licenseCost: [105] });
+    await act(async () => land(SHARES));
+    // By provider only p2's shares count: 30 + 5.
+    await waitFor(() => expect(rowsOf()).toEqual({ licenseCost: [35] }));
+  });
+
   it("a card split over two providers sums to its whole cost", async () => {
     withShares();
     render(<CostTrendChart {...provider({ selection: { kind: "card", id: "a" } })} />);
@@ -281,6 +297,11 @@ it("refetches every year when the refresh version changes", async () => {
   const years = [2025, 2026];
   const { rerender } = render(<CostTrendChart {...props({ years, refreshVersion: 0 })} />);
   await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(rowsOf()).toEqual({ licenseCost: [100, 120], serviceCost: [50, 60] }));
+  vi.mocked(api.get).mockImplementation((path: string) =>
+    Promise.resolve(sankey(card("a", { licenseCost: Number(yearOf(path)) / 100, serviceCost: 7 }))) as never,
+  );
   rerender(<CostTrendChart {...props({ years, refreshVersion: 1 })} />);
   await waitFor(() => expect(api.get).toHaveBeenCalledTimes(4));
+  await waitFor(() => expect(rowsOf()).toEqual({ licenseCost: [20.25, 20.26], serviceCost: [7, 7] }));
 });

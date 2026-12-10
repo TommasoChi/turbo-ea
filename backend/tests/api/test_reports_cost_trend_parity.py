@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import pytest
 
-from app.models.card_cost import CardCost
 from app.services import cost_item_types
 from app.services.fiscal_year import current_fiscal_year
 from tests.conftest import (
@@ -17,9 +16,9 @@ from tests.conftest import (
     create_role,
     create_user,
 )
+from tests.cost_item_helpers import add_costs
 
 CUR = current_fiscal_year(1)
-OTHER = "__other__"
 CATALOGUE = ["lic", "sup", "old"]  # `old` is archived
 FIELDS = [
     {
@@ -73,32 +72,18 @@ async def env(db):
     await create_relation(db, type_key=REL, source_id=erp.id, target_id=db1.id)
     await create_relation(db, type_key=REL, source_id=retired.id, target_id=db1.id)
 
-    await _costs(db, erp, CUR - 1, lic=(10, p1.id), sup=(5, p2.id))
-    await _costs(db, erp, CUR, lic=(100, p1.id), sup=(50, p2.id))
-    await _costs(db, erp, CUR + 1, lic=(120, p1.id), sup=(60, p2.id))
-    await _costs(db, crm, CUR - 1, lic=(7, p1.id))
-    await _costs(db, crm, CUR, lic=(30, p1.id), old=(4, None))
-    await _costs(db, crm, CUR + 1, sup=(9, None))
-    await _costs(db, legacy, CUR - 3, lic=(40, None))
-    await _costs(db, retired, CUR, lic=(1000, None))
-    await _costs(db, db1, CUR - 1, sup=(3, None))
-    await _costs(db, db1, CUR, lic=(11, p2.id), sup=(22, None))
-    await _costs(db, db1, CUR + 1, lic=(1, None))
+    await add_costs(db, erp, CUR - 1, lic=10, sup=5, providers={"lic": p1.id, "sup": p2.id})
+    await add_costs(db, erp, CUR, lic=100, sup=50, providers={"lic": p1.id, "sup": p2.id})
+    await add_costs(db, erp, CUR + 1, lic=120, sup=60, providers={"lic": p1.id, "sup": p2.id})
+    await add_costs(db, crm, CUR - 1, lic=7, providers={"lic": p1.id})
+    await add_costs(db, crm, CUR, lic=30, old=4, providers={"lic": p1.id})
+    await add_costs(db, crm, CUR + 1, sup=9)
+    await add_costs(db, legacy, CUR - 3, lic=40)
+    await add_costs(db, retired, CUR, lic=1000)
+    await add_costs(db, db1, CUR - 1, sup=3)
+    await add_costs(db, db1, CUR, lic=11, sup=22, providers={"lic": p2.id})
+    await add_costs(db, db1, CUR + 1, lic=1)
     return admin
-
-
-async def _costs(db, card, year, **items):
-    db.add(
-        CardCost(
-            card_id=card.id,
-            fiscal_year=year,
-            items={
-                k: {"amount": a, "renewal_date": None, **({"provider_id": str(p)} if p else {})}
-                for k, (a, p) in items.items()
-            },
-        )
-    )
-    await db.flush()
 
 
 async def _get(client, admin, report, **params):

@@ -42,8 +42,12 @@ export default function CostTrendChart({
   refreshVersion?: number;
   getReport?: typeof api.get;
 }) {
-  // One Sankey answer per year; components, selection and scope derive the rows locally, without a refetch.
-  const [fetched, setFetched] = useState<{ fiscalYear: number; sankey: TrendSankey }[]>([]);
+  // One Sankey answer per year, with the grouping it was asked under (the answers' shape depends on it);
+  // components, selection and scope derive the rows locally, without a refetch.
+  const [fetched, setFetched] = useState<{
+    byProvider: boolean;
+    years: { fiscalYear: number; sankey: TrendSankey }[];
+  }>({ byProvider: false, years: [] });
   const chrome = useEChartsTheme();
   const { fmt } = useCurrency();
 
@@ -59,18 +63,18 @@ export default function CostTrendChart({
           return { fiscalYear: year, sankey };
         }),
       );
-      if (isCurrent()) setFetched(results);
+      if (isCurrent()) setFetched({ byProvider: groupBy === "provider", years: results });
     },
     [typeParam, years, currentFiscalYear, groupBy, cardFilters, refreshVersion, getReport],
   );
 
   const rows = useMemo<CostTrendRow[]>(
     () =>
-      fetched.map(({ fiscalYear, sankey }) => ({
+      fetched.years.map(({ fiscalYear, sankey }) => ({
         fiscalYear,
-        ...costTrendValues(sankey, components, { byProvider: groupBy === "provider", selection, scopeIds }),
+        ...costTrendValues(sankey, components, { byProvider: fetched.byProvider, selection, scopeIds }),
       })),
-    [fetched, components, groupBy, selection, scopeIds],
+    [fetched, components, selection, scopeIds],
   );
 
   const option = useMemo(

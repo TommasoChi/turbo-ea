@@ -581,6 +581,7 @@
   "dependency.createDiagramError": "Could not create the diagram. Please try again.",
   "dependency.openInReport": "Open in Dependencies report",
   "cost.refresh": "Refresh",
+  "cost.reloadError": "The report could not be reloaded. The figures shown may be out of date.",
   "cost.permissionDeniedTitle": "Cost data restricted",
   "cost.permissionDeniedBody": "You don't have permission to view cost reports. Ask an administrator to grant you the «costs.view» permission.",
   "portfolio.viewInInventory": "View in inventory",
