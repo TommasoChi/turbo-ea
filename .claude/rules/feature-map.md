@@ -124,6 +124,7 @@ One row per directed coupling, verified in code on 2026-12-04. Kind: *data* (sha
 | 8 | Data quality & flags | 5 | Stakeholders | data | The score counts required stakeholder roles | required-role definition changes |
 | 8 | Data quality & flags | 3 | Metamodel admin | data | Per-field and per-slot weights come from the card type | `fields_schema` weight keys change |
 | 9 | Global search | 1 | Cards & inventory | calls | Global search queries the card list search and opens the card or the inventory | `/cards?search=` contract changes |
+| 10 | Costs | 2 | Card page | embeds | The Running costs report opens a card in the side panel and reloads its figures when the panel closes | the side panel's close callback changes |
 | 10 | Costs | 32 | Web portals | calls | The cost report's card filters and the Provider hierarchy walk reuse the web-portal card-filter evaluator | portal filter semantics or helpers change |
 | 10 | Costs | 11 | Licensing | calls | The cost import reuses the licence import's xlsx size and row limits; both share the yearly-rows and item-catalogue helpers | licence import limits or shared helpers change |
 | 10 | Costs | 36 | Workspace transfer | calls | The cost import reuses the workspace bundle's declared-size (zip-bomb) check | the bundle checker changes |
