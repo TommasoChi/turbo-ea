@@ -510,6 +510,7 @@ async function resolveCostsLicensesSurvey(
         },
       });
       if (r.ok()) return { costsLicenses: answered, costsLicensesOpen: open };
+      if (r.status() !== 404) throw new Error(`${r.status()} ${await r.text()}`);
       await page.waitForTimeout(500);
     }
     throw new Error("the survey response was never created");

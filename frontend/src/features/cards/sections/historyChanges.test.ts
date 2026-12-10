@@ -496,6 +496,20 @@ describe("eventSurvey (#1257)", () => {
     ).toEqual({ id: "s1", name: null, respondentName: null });
   });
 
+  it("names the survey on a cost event that keeps its own source", () => {
+    const data = { source: "card_costs", changes: {} };
+    expect(
+      eventSurvey("card.costs_updated", {
+        ...data,
+        survey_id: "s1",
+        response_id: "r1",
+        respondent_name: "Ada",
+        survey_name: "Q3 review",
+      }),
+    ).toEqual({ id: "s1", name: "Q3 review", respondentName: "Ada" });
+    expect(eventSurvey("card.costs_updated", data)).toBeNull();
+  });
+
   it("is null for anything that did not come from a survey", () => {
     expect(eventSurvey("card.updated", { changes: {} })).toBeNull();
     expect(eventSurvey("card.updated", { source: "import" })).toBeNull();
