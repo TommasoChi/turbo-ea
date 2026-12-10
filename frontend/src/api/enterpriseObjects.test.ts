@@ -11,6 +11,7 @@ import {
   updateEnterpriseObject,
   addCardMapping,
   removeCardMapping,
+  subscribeArchimateLdvScopes,
 } from "./enterpriseObjects";
 import type { EnterpriseObject } from "@/types";
 
@@ -41,6 +42,17 @@ describe("enterpriseObjects api client", () => {
     mockPost.mockReset();
     mockPatch.mockReset();
     mockDelete.mockReset();
+  });
+
+  it("invalidates viewer scopes after a mapping add, removal or object visibility change", async () => {
+    const changed = vi.fn();
+    const unsubscribe = subscribeArchimateLdvScopes(changed);
+    try {
+      await addCardMapping("Device", "Hardware", null);
+      await removeCardMapping("Device", "m1");
+      await updateEnterpriseObject("Device", { is_hidden: true });
+      expect(changed).toHaveBeenCalledTimes(3);
+    } finally { unsubscribe(); }
   });
 
   it("listEnterpriseObjects calls GET /metamodel/enterprise-objects", async () => {

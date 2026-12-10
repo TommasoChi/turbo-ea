@@ -102,3 +102,11 @@ condition = "AND"
 paths = ['''^backend/tests/conftest\.py$''']
 regexTarget = "secret"
 regexes = ['''^regional_application_owner_for_emea_and_apac_zone1$''']
+
+# Two revisions of the ArchiMate plan use this phrase for an excluded relation.
+[[allowlists]]
+description = "ArchiMate LDV plan — exclusion wording"
+condition = "AND"
+paths = ['''^docs/superpowers/plans/2026-12-09-archimate-dependency-view\.md$''']
+regexTarget = "secret"
+regexes = ['''^reason/acknowledgement$''']
