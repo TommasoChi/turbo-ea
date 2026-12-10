@@ -12,4 +12,4 @@ def test_replaying_routes_are_rate_limited(handler):
     """The suite switches the limiter off, so the registered route limit is what is checked.
     Each of these replays ops under the card's row lock, so the limit is kept low."""
     name = f"{handler.__module__}.{handler.__name__}"
-    assert [str(lim.limit) for lim in limiter._route_limits[name]] == ["30 per 1 minute"]
+    assert [str(lim.limit) for lim in limiter._route_limits[name]] == ["60 per 1 minute"]

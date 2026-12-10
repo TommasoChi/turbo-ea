@@ -1087,7 +1087,7 @@ async def _proposal_to_store(
 
 
 @router.post("/{survey_id}/respond/{card_id}")
-@limiter.limit("30/minute")
+@limiter.limit("60/minute")
 async def submit_response(
     request: Request,
     survey_id: str,
@@ -1191,7 +1191,7 @@ async def _card_to_preview(
 
 
 @router.post("/{survey_id}/respond/{card_id}/costs/preview", response_model=CardCostsOut)
-@limiter.limit("30/minute")
+@limiter.limit("60/minute")
 async def preview_cost_proposal(
     request: Request,
     survey_id: str,
@@ -1214,7 +1214,7 @@ async def preview_cost_proposal(
 
 
 @router.post("/{survey_id}/respond/{card_id}/licenses/preview", response_model=CardLicensesOut)
-@limiter.limit("30/minute")
+@limiter.limit("60/minute")
 async def preview_license_proposal(
     request: Request,
     survey_id: str,
