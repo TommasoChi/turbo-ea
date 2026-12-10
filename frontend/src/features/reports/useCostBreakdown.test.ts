@@ -97,6 +97,38 @@ describe("useCostBreakdown", () => {
     });
   });
 
+  describe("when the principal changes", () => {
+    // The page hands a new getReport with a new cache context.
+    const asUser = (principalKey: string) =>
+      args({ principalKey, getReport: ((...a: Parameters<typeof api.get>) => api.get(...a)) as typeof api.get });
+    it("clears the map while the new answer loads, then shows the new map", async () => {
+      const { result, rerender } = renderHook((p) => useCostBreakdown(p), {
+        initialProps: asUser("u1"),
+      });
+      await waitFor(() => expect(result.current.breakdown).not.toBeNull());
+      const pending: ((v: unknown) => void)[] = [];
+      vi.mocked(api.get).mockImplementation(() => new Promise((r) => pending.push(r)) as never);
+      rerender(asUser("u2"));
+      await waitFor(() => expect(result.current.breakdown).toBeNull());
+      await act(async () => {
+        pending[0]({ ...RESPONSE, nodes: [{ id: "z", name: "Z", type: "Application", cost: 1, costs: {} }] });
+      });
+      expect([...result.current.breakdown!.keys()]).toEqual(["z"]);
+    });
+
+    it("leaves an empty map, not the previous principal's, when the request fails", async () => {
+      const { result, rerender } = renderHook((p) => useCostBreakdown(p), {
+        initialProps: asUser("u1"),
+      });
+      await waitFor(() => expect(result.current.breakdown).not.toBeNull());
+      expect(result.current.breakdown!.size).toBe(2);
+      vi.mocked(api.get).mockRejectedValue(new Error("boom"));
+      rerender(asUser("u2"));
+      await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(result.current.breakdown?.size).toBe(0));
+    });
+  });
+
   it.each([
     ["typeParam", { typeParam: "ITComponent" }],
     ["fiscalYear", { fiscalYear: 2027 }],

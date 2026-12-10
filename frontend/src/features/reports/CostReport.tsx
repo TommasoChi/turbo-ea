@@ -962,6 +962,7 @@ export default function CostReport() {
     fiscalYear: fiscalYearParam,
     cardFilters: cardFiltersParam,
     refreshVersion,
+    principalKey: JSON.stringify(user),
     groupBy: effectiveGroupBy,
     getReport,
   });
