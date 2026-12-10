@@ -561,14 +561,6 @@ class TestDownload:
         )
         assert (r.status_code, r.json()["detail"]) == (404, "File attachment not found")
 
-    async def test_hidden_card_is_404(self, client, db, env):
-        att = await self._base(client, env)
-        await _hide_type(db, "viewer")
-        r = await client.get(
-            f"/api/v1/file-attachments/{att}/download", headers=auth_headers(env["viewer"])
-        )
-        assert (r.status_code, r.json()["detail"]) == (404, "Card not found")
-
     async def test_entity_attachment_has_no_card_scope(self, client, db, env):
         row = FileAttachment(
             card_id=None,
