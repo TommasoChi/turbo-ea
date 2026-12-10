@@ -487,7 +487,14 @@ class TestApply:
             assert result == {
                 "applied": 1,
                 "errors": [],
-                "skipped": [{"response_id": rid, "card_id": str(card.id), "phases": ["endOfLife"]}],
+                "skipped": [
+                    {
+                        "response_id": rid,
+                        "card_id": str(card.id),
+                        "phases": ["endOfLife"],
+                        "fields": [],
+                    }
+                ],
             }
             await db.refresh(card)
             assert card.lifecycle == {"plan": "2023-01-01", "endOfLife": "2029-01-01"}

@@ -66,6 +66,7 @@ def output_patterns(changes, output):
         (".claude/skills/translate/SKILL.md", "backend-test-unit"),
         (".codex/agents/e2e-tester.toml", "backend-test-unit"),
         ("scripts/docs/docker-docs.sh", "backend-test-unit"),
+        ("scripts/e2e/docker-e2e.sh", "backend-test-unit"),
         (".github/workflows/ci.yml", "tooling-tests"),
         *((path, "tooling-tests") for path, _ in TOOLING_INPUTS),
     ],

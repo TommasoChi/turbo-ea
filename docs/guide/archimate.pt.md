@@ -65,6 +65,8 @@ Os objetos empresariais não podem ser eliminados: oculte-os. Um objeto oculto s
 
 Os **mapeamentos de fichas** ligam tipos de ficha a objetos. Em **Admin → Metamodelo → Architecture Studio → Mapeamento de fichas**, abra uma linha com **Editar mapeamentos de fichas**, acrescente um **Tipo de ficha** e, se quiser, um dos seus subtipos (**Todos os subtipos** se não escolher nenhum), e remova um mapeamento com o respetivo botão. O seletor de ligações do editor só oferece as fichas cujo tipo de ficha corresponde ao elemento. Um objeto bloqueado não tem controlo de mapeamento.
 
+Para a [Layered Dependency View](reports.md#layered-dependency-view-vista-de-dependencias-em-camadas), abra **Editar mapeamentos de fichas**, escolha **Forma predefinida** junto ao tipo ou subtipo de card, selecione um objeto e clique em **Guardar predefinição**. Um único objeto elegível é utilizado automaticamente. Se vários objetos corresponderem, escolher uma predefinição mantém os outros mapeamentos disponíveis. Se vários objetos corresponderem e guardar **Sem predefinição**, o card mantém a notação padrão até um administrador escolher uma forma. Um mapeamento exato do subtipo prevalece sobre o de todos os subtipos, mesmo quando os seus objetos estão ocultos.
+
 !!! note "Objetos personalizados num ficheiro Exchange"
     Um objeto empresarial personalizado é guardado no ficheiro Exchange como uma **Nota** (um Label), por isso regressa como uma simples nota com o seu nome. O seu tipo, ícone e cor não são preservados. Veja [Limitações conhecidas](#known-limits).
 

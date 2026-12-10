@@ -1,4 +1,6 @@
 {
+  "surveyField.costItems": "成本",
+  "surveyField.licenses": "许可",
   "actions.save": "保存",
   "actions.cancel": "取消",
   "actions.delete": "删除",

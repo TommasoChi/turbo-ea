@@ -30,6 +30,7 @@ import type {
   YearLicenses,
 } from "@/types";
 import LicensingSection from "./LicensingSection";
+import type { LicensesSource } from "./yearlySource";
 
 const FY = 2026;
 const BAR = "Licensed and actual counts per license type";
@@ -268,6 +269,16 @@ describe("LicensingSection", () => {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith("/cards/c1/licenses/2027/confirm"));
   });
 
+  it("an unconfirmed current year with no earlier row says so, without naming a year to fall back to", async () => {
+    await mockGet(
+      response({ years: [year(FY, { confirmed: false, fallback_from: null, status: null })] }),
+    );
+    render(<LicensingSection cardId="c1" />);
+    expect(
+      await screen.findByText("No license counts entered for FY26 yet. This year is not confirmed."),
+    ).toBeInTheDocument();
+  });
+
   it("offers no Confirm, Add or Edit without edit rights", async () => {
     await mockGet(response({ can_edit: false }));
     render(<LicensingSection cardId="c1" />);
@@ -436,5 +447,66 @@ describe("LicensingSection", () => {
     render(<LicensingSection cardId="c1" />);
     await screen.findByTestId("license-block-installations");
     expect(screen.queryByRole("button", { name: "+ Add license" })).toBeNull();
+  });
+
+  describe("with a source", () => {
+    const sourceOf = (over: Partial<LicensesSource> = {}): LicensesSource => ({
+      data: response(),
+      error: null,
+      reload: vi.fn(),
+      setCell: vi.fn().mockResolvedValue(undefined),
+      removeCell: vi.fn().mockResolvedValue(undefined),
+      confirmYear: vi.fn().mockResolvedValue(undefined),
+      copyToForecast: vi.fn().mockResolvedValue(undefined),
+      ...over,
+    });
+
+    it("renders from a passed source and never calls the card API", async () => {
+      await mockGet(response());
+      vi.mocked(api.get).mockClear();
+      const source = sourceOf();
+      const user = userEvent.setup();
+      render(<LicensingSection cardId="c1" source={source} />);
+      await screen.findByTestId("license-block-installations");
+      clickBar("Users", 1);
+      await user.click(await screen.findByRole("button", { name: "Edit" }));
+      await user.click(await screen.findByRole("button", { name: "Save" }));
+      await waitFor(() =>
+        expect(source.setCell).toHaveBeenCalledWith(2026, "users", "dev", {
+          licensed: 10,
+          actual: 12,
+        }),
+      );
+      await waitFor(() => expect(source.reload).toHaveBeenCalled());
+      expect(api.put).not.toHaveBeenCalled();
+      expect(
+        vi.mocked(api.get).mock.calls.filter(([p]) => String(p).startsWith("/cards/")),
+      ).toEqual([]);
+    });
+
+    it("disables add and edit while source.busy", async () => {
+      await mockGet(response());
+      const open = response({
+        years: YEARS.map((y) =>
+          y.fiscal_year === FY ? { ...y, metrics: [y.metrics[0]] } : y,
+        ),
+      });
+      render(<LicensingSection cardId="c1" source={sourceOf({ busy: true, data: open })} />);
+      await screen.findByTestId("license-block-users");
+      expect(screen.getByRole("button", { name: "+ Add license" })).toBeDisabled();
+      clickBar("Users", 1);
+      expect(await screen.findByRole("button", { name: "Edit" })).toBeDisabled();
+    });
+  });
+
+  it("disables confirm while it is pending", async () => {
+    await mockGet(response());
+    vi.mocked(api.post).mockReturnValue(new Promise(() => {}) as never);
+    const user = userEvent.setup();
+    render(<LicensingSection cardId="c1" />);
+    await goTo(2027);
+    const confirm = await screen.findByRole("button", { name: /^Confirm/ });
+    await user.click(confirm);
+    await waitFor(() => expect(confirm).toBeDisabled());
   });
 });

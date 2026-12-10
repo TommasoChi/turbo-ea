@@ -978,6 +978,7 @@
   "licensing.loadFailed": "Не удалось загрузить лицензии этой карточки.",
   "licensing.addItem": "Добавить лицензию",
   "licensing.confirm": "Подтвердить {{year}}",
+  "licensing.unconfirmedBanner": "Количества лицензий за {{year}} ещё не введены. Этот год не подтверждён.",
   "licensing.fallbackBanner": "Количества лицензий за {{year}} ещё не введены. Показаны лицензированные количества за {{from}}, не подтверждённые.",
   "licensing.confirmFailed": "Не удалось подтвердить год.",
   "licensing.noLicense": "нет лицензии",

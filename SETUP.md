@@ -663,9 +663,12 @@ at a time. For backend changes, refresh the checkout's venv as described above a
 
 For changed pages, run the named `e2e-tester` before the review chain. The agent owns the
 Playwright specs and reports product bugs to the calling session. It uses
-`scripts/e2e/docker-e2e.sh all <specs>` on the disposable `tea-e2e` stack at
-`127.0.0.1:18930`. Pass the specific specs covering the changed pages. See the
-[browser test guide](scripts/e2e/README.md).
+`scripts/e2e/docker-e2e.sh all <specs>` on the branch's own disposable stack: compose project
+`tea-e2e-<branch slug>`, on a loopback port computed from the checkout path and branch name
+(19000 to 19499, printed on the script's first line), so two branches, or two clones on one
+branch, can run at once. Pass the specific specs
+covering the changed pages. The run removes its containers, volumes and images when it ends;
+`scripts/e2e/docker-e2e.sh list` and `prune` clean up after a run that was killed. See the [browser test guide](scripts/e2e/README.md).
 
 GitHub Actions runs the affected full suites and mutation gate. Read the PR mutation jobs
 for the score on changed lines and the module floors. The nightly reports suite and module

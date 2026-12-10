@@ -69,6 +69,7 @@ from app.models.stakeholder import Stakeholder
 from app.models.survey import Survey, SurveyResponse
 from app.models.todo import Todo
 from app.models.turbolens import TurboLensAnalysisRun, TurboLensComplianceFinding
+from app.models.user_favorite import UserFavorite
 from app.models.web_portal import WebPortal
 from app.services import custom_locale_store
 from app.services.workspace_io import remap
@@ -83,6 +84,15 @@ SHEET_BOOKMARK_SHARES = "BookmarkShares"
 
 ENTITY_SECTIONS: tuple[EntitySection, ...] = (
     # --- Card context ----------------------------------------------------
+    EntitySection(
+        "CardFavorites",
+        UserFavorite,
+        card_fk_columns=("card_id",),
+        user_fk_columns=("user_id",),
+        natural_key=("user_id", "card_id"),
+        carry_timestamps=("created_at",),
+        keep_natural_match=True,
+    ),
     EntitySection(
         "Stakeholders", Stakeholder, card_fk_columns=("card_id",), user_fk_columns=("user_id",)
     ),

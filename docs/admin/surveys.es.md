@@ -70,6 +70,26 @@ Dos tablas más en el paso **Campos** permiten preguntar por cosas que no son at
 
 Cada uno de estos campos puede ser **Mantener** o **Confirmar**, como cualquier otro.
 
+### Costes y licencias
+
+En **Aplicaciones** y **Componentes de TI**, el paso **Campos** tiene un grupo llamado **Costes y licencias** con dos filas: **Costes** y **Licencias**. Otros tipos de ficha no las ofrecen.
+
+- **Las mismas secciones que la ficha.** La persona que responde ve las secciones Costes y Licencias de la propia ficha, con sus datos actuales. Funcionan como en la ficha: añadir, cambiar o eliminar un elemento, confirmar un año, copiar un año a Forecast.
+- **A quién se pregunta.** Solo las personas que pueden ver los costes de la ficha reciben la pregunta de costes, y solo quienes pueden ver sus licencias reciben la de licencias. Los demás responden el resto de la encuesta sin ellas.
+- **Una propuesta, no un cambio.** Lo que hace la persona que responde se guarda en su respuesta a la encuesta. Un recuadro amarillo bajo la sección cuenta los cambios y tiene el botón **Deshacer mis cambios**. Nada cambia en la ficha hasta que aplique la respuesta.
+- **Aplicar requiere el derecho de edición.** Para aplicar esa parte necesita el derecho a editar los costes o las licencias de la ficha. Sin él, esa parte se omite, el resto de la respuesta sí se aplica y la parte omitida no puede aplicarse después. La página de resultados avisa cuando ocurre.
+- **Confirmar el año.** Si el año en curso aún no está confirmado, el primer cambio en él lo confirma.
+- **Sin proveedor.** La persona que responde no puede proponer el proveedor de un elemento de coste. El proveedor guardado se mantiene.
+- **Resultados.** La página de resultados enumera cada propuesta con palabras, una línea por cambio.
+
+![Resultados de la encuesta con los cambios de costes y licencias propuestos en una respuesta](../assets/img/es/115_admin_resultados_encuesta_costes_licencias.png)
+
+!!! warning "Revertir no deshace los costes ni las licencias"
+
+    Revertir una aplicación en **Admin → Configuración → Registro de auditoría** no deshace los cambios de costes y licencias que escribió. Corríjalos en la ficha.
+
+Para estos dos tipos de ficha, el constructor ya no ofrece **Coste anual total** como pregunta. Se calcula a partir de los elementos de coste.
+
 ### Acciones Automáticas
 
 Configure reglas que actualicen automáticamente los atributos de las fichas en función de las respuestas de la encuesta. Por ejemplo, si un encuestado selecciona «Misión Crítica» para la criticidad de negocio, el campo `businessCriticality` de la ficha puede actualizarse automáticamente.
@@ -87,7 +107,7 @@ Una vez que su encuesta está en estado **Activa**:
 
     Una tarjeta solo se incluye en la encuesta si al menos una persona ostenta en ella uno de los **roles de parte interesada seleccionados**. Las tarjetas que coinciden con sus filtros pero carecen de esa parte interesada se omiten; el paso **Vista previa y envío** indica cuántas son, para que pueda asignar responsables.
 
-Una encuesta también puede ser creada y enviada por una extensión instalada — por ejemplo, una regla programada que pide a los responsables de cada tarjeta que cumple una condición que la completen. Esa encuesta no muestra autor, sus campos son los que define el tipo de tarjeta y se comporta como cualquier otra: aquí la cierra y aplica sus respuestas. Revertir la ejecución de la extensión en **Admin → Registro de auditoría** cierra la encuesta y retira las solicitudes que nadie había respondido todavía.
+Una encuesta también puede ser creada y enviada por una extensión instalada — por ejemplo, una regla programada que pide a los responsables de cada tarjeta que cumple una condición que la completen. Esa encuesta no muestra autor, sus campos son los que define el tipo de tarjeta y se comporta como cualquier otra: aquí la cierra y aplica sus respuestas. Revertir la ejecución de la extensión en **Admin → Configuración → Registro de auditoría** cierra la encuesta y retira las solicitudes que nadie había respondido todavía.
 
 ## Visualización de Resultados
 
@@ -97,7 +117,7 @@ Navegue a **Administrador > Encuestas > [Nombre de la Encuesta] > Resultados** p
 - Respuestas individuales con las respuestas por pregunta
 - Una acción **Aplicar** para ejecutar las reglas de acción automática sobre los atributos de las fichas
 
-Aplicar una respuesta pasa por las mismas comprobaciones que una edición hecha en la propia ficha. Un valor que la ficha rechaza — por ejemplo, una opción que ya no existe — se notifica para esa respuesta y no se aplica nada de ella, mientras que las demás respuestas se aplican igualmente. Cada cambio aparece en la pestaña **Historial** de la ficha bajo el administrador que lo aplicó, con una marca **mediante la encuesta** que nombra la encuesta; al pasar el ratón por encima se muestra quién respondió. Toda la aplicación es una sola entrada en **Admin → Registro de auditoría**, por lo que puede revertirse desde allí.
+Aplicar una respuesta pasa por las mismas comprobaciones que una edición hecha en la propia ficha. Un valor que la ficha rechaza — por ejemplo, una opción que ya no existe — se notifica para esa respuesta y no se aplica nada de ella, mientras que las demás respuestas se aplican igualmente. Cada cambio aparece en la pestaña **Historial** de la ficha bajo el administrador que lo aplicó, con una marca **mediante la encuesta** que nombra la encuesta; al pasar el ratón por encima se muestra quién respondió. Toda la aplicación es una sola entrada en **Admin → Configuración → Registro de auditoría**, por lo que puede revertirse desde allí.
 
 Una respuesta para una fecha del ciclo de vida que una extensión instalada establece automáticamente (véase [Fechas del ciclo de vida establecidas por una extensión](extensions.md#lifecycle-dates-set-by-an-extension)) no se aplica — tampoco una fecha borrada — y se conserva la fecha almacenada; el resto de esa respuesta sí se aplica. Una advertencia sobre los resultados indica cuántas respuestas se omitieron, nombrando cada ficha y sus fases del ciclo de vida.
 

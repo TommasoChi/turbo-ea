@@ -1,4 +1,6 @@
 {
+  "surveyField.costItems": "التكاليف",
+  "surveyField.licenses": "التراخيص",
   "actions.save": "حفظ",
   "actions.cancel": "إلغاء",
   "actions.delete": "حذف",

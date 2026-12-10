@@ -1,14 +1,15 @@
 # Override for scripts/e2e/docker-e2e.sh: the working tree's own images, never the registry ones,
 # so the browser suite drives the UI and API of the branch under test.
-# Project name, ports, secrets and SEED_DEMO come from the script's environment.
+# Project name, image prefix (one set of images per branch), ports, secrets and SEED_DEMO come from
+# the script's environment.
 services:
   db:
-    image: turboea-e2e-db:local
+    image: ${E2E_IMAGE_PREFIX:?set by scripts/e2e/docker-e2e.sh}-db:local
   backend:
-    image: turboea-e2e-backend:local
+    image: ${E2E_IMAGE_PREFIX:?set by scripts/e2e/docker-e2e.sh}-backend:local
   frontend:
-    image: turboea-e2e-frontend:local
+    image: ${E2E_IMAGE_PREFIX:?set by scripts/e2e/docker-e2e.sh}-frontend:local
   mcp-server:
-    image: turboea-e2e-mcp-server:local
+    image: ${E2E_IMAGE_PREFIX:?set by scripts/e2e/docker-e2e.sh}-mcp-server:local
   nginx:
-    image: turboea-e2e-nginx:local
+    image: ${E2E_IMAGE_PREFIX:?set by scripts/e2e/docker-e2e.sh}-nginx:local

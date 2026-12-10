@@ -38,6 +38,7 @@ from app.services.cost_field_filter import (
     cost_field_keys_from_relation_schema,
     keep_stored_cost_values,
 )
+from app.services.cost_redaction import relation_cost_redaction as _relation_cost_redaction
 from app.services.data_quality import calc_data_quality
 from app.services.lifecycle import lifecycle_in_effect_sql
 from app.services.permission_service import PermissionService
@@ -100,42 +101,6 @@ def _rel_to_response(
         lifecycle=dict(r.lifecycle or {}),
         created_at=r.created_at,
     )
-
-
-async def _relation_cost_redaction(
-    db: AsyncSession, user: User, rels: list[Relation]
-) -> dict[uuid.UUID, frozenset[str]]:
-    """Map relation_id → cost field keys to strip, based on the user's access
-    to the source card (we treat the source card as the authoritative owner
-    for cost visibility — most cost-bearing relation attributes describe the
-    source card's costs, e.g. relAppToITC.costTotalAnnual)."""
-    if not rels:
-        return {}
-    type_keys = {r.type for r in rels if r.type}
-    if not type_keys:
-        return {}
-    rt_rows = await db.execute(
-        select(RelationType.key, RelationType.attributes_schema).where(
-            RelationType.key.in_(type_keys)
-        )
-    )
-    cost_keys_per_rt: dict[str, frozenset[str]] = {}
-    for k, schema in rt_rows.all():
-        keys = cost_field_keys_from_relation_schema(schema)
-        if keys:
-            cost_keys_per_rt[k] = keys
-    if not cost_keys_per_rt:
-        return {}
-    candidate_source_ids = [r.source_id for r in rels if r.type in cost_keys_per_rt]
-    if not candidate_source_ids:
-        return {}
-    allowed = await PermissionService.card_ids_with_cost_access(db, user, candidate_source_ids)
-    redact: dict[uuid.UUID, frozenset[str]] = {}
-    for r in rels:
-        cost_keys = cost_keys_per_rt.get(r.type)
-        if cost_keys and r.source_id not in allowed:
-            redact[r.id] = cost_keys
-    return redact
 
 
 async def _relation_readable(db: AsyncSession, user: User, rel: Relation) -> bool:

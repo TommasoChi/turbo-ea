@@ -1,5 +1,6 @@
 import { useEffect, useState, useMemo, useCallback, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import TextField from "@mui/material/TextField";
 import MenuItem from "@mui/material/MenuItem";
@@ -8,6 +9,9 @@ import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import Checkbox from "@mui/material/Checkbox";
 import ListItemText from "@mui/material/ListItemText";
 import CircularProgress from "@mui/material/CircularProgress";
+import IconButton from "@mui/material/IconButton";
+import LinearProgress from "@mui/material/LinearProgress";
+import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
 import Paper from "@mui/material/Paper";
 import Table from "@mui/material/Table";
@@ -29,7 +33,7 @@ import {
 } from "./costTreemapOption";
 import { buildCostSankeyOption, chartSankeyNodeHeight } from "./costSankeyOption";
 import SaveReportDialog from "./SaveReportDialog";
-import CostTrendChart, { type TrendSelection } from "./CostTrendChart";
+import CostTrendChart from "./CostTrendChart";
 import CostDrillBar from "./CostDrillBar";
 import CostFilters from "./CostFilters";
 import { restoreCardFilters } from "./cardFilters";
@@ -73,6 +77,7 @@ import {
 import CardDetailSidePanel from "@/components/CardDetailSidePanel";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { useAbortableEffect } from "@/hooks/useLatestRequest";
+import { isAbortError } from "@/api/client";
 import { resolveFacetField } from "@/lib/fieldFacets";
 import {
   COMBINED_KEY,
@@ -90,12 +95,11 @@ import { formatFieldValue, EMPTY_VALUE, type FieldMeta } from "@/lib/cardDisplay
 import { costValue } from "@/lib/costValue";
 import { costItemColorOf, isCostItemType } from "@/lib/costItems";
 import { useApiQuery } from "@/hooks/useApiQuery";
+import { rawGroup, type TrendSelection } from "./costTrendRows";
 import type { CostItemType, FieldDef, TranslationMap } from "@/types";
 
 const COST_REPORT_TYPE_KEYS = ["Application", "ITComponent"] as const;
 type CostView = "chart" | "sankey" | "table";
-/** A Sankey group node's id is `group:<raw group value>`. */
-const rawGroup = (n: { id: string }) => n.id.replace(/^group:/, "");
 
 interface CostItem {
   id: string;
@@ -116,8 +120,6 @@ interface CostTreemapResponse {
   total: number;
   /** Grouped by provider: `{providerId: name}`. */
   group_names?: Record<string, string>;
-  /** Technical keys of the cost fields that add up to the total. */
-  components?: string[];
   /** Catalogue cost items by key: the labels of the components that are cost items. */
   item_labels?: ReportItemLabels;
   /** The fiscal year the figures are for (the one requested). */
@@ -132,8 +134,6 @@ const OTHER_ITEM_ID = `item:${OTHER_GROUP}`;
 
 /** A catalogue cost item as the report sends it (`translations` is `{locale: label}`). */
 type ReportItemLabels = Record<string, { label: string; translations?: TranslationMap }>;
-
-const EMPTY_COMPONENTS: string[] = [];
 
 interface SankeyNode {
   id: string;
@@ -358,6 +358,9 @@ export default function CostReport() {
   const { t } = useTranslation(["reports", "common"]);
   const [importOpen, setImportOpen] = useState(false);
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const [reloading, setReloading] = useState(false);
+  const [reloadFailed, setReloadFailed] = useState(false);
+  const reload = useCallback(() => setRefreshVersion((v) => v + 1), []);
   const { types, relationTypes, loading: ml } = useMetamodel();
   // Report type pickers offer only the types the user may see.
   const readableTypes = useReadableCardTypes("module");
@@ -402,14 +405,6 @@ export default function CostReport() {
   const [groupBy, setGroupBy] = useState("");
   const [rawItems, setRawItems] = useState<CostItem[] | null>(null);
   const [providerNames, setProviderNames] = useState<Record<string, string>>({});
-  // The cost field keys that add up to the total, from the treemap response.
-  // Tagged with the type and field they answer, so a stale list never meets a new selection.
-  const [componentsFor, setComponentsFor] = useState<{ key: string; list: string[] }>({
-    key: "",
-    list: [],
-  });
-  const components =
-    componentsFor.key === `${cardTypeKey}|${costField}` ? componentsFor.list : EMPTY_COMPONENTS;
   // Current-year baseline, fetched only when a past fiscal year is selected —
   // the treemap delta badge diffs against it (id -> cost).
   const [baselineCosts, setBaselineCosts] = useState<Map<string, number>>(
@@ -654,56 +649,65 @@ export default function CostReport() {
     (it: { id: string; group?: string }) => costRowKey(it.id, it.group, byProvider),
     [byProvider],
   );
+  // Every request carries its own cost field and year in the URL, so those two are not part of the context.
   const getReport = useCostReportCache(JSON.stringify([
-    cardTypeKey, costField, effectiveGroupBy, fiscalYearParam, cardFiltersParam, refreshVersion, user,
+    cardTypeKey, effectiveGroupBy, cardFiltersParam, refreshVersion, user,
   ]));
 
   useAbortableEffect(
     async ({ signal, isCurrent }) => {
-      if (!canViewCostsGlobally) {
-        // Nothing loaded: a later grant shows the spinner, not an empty report.
-        setRawItems(null);
-        setSankeyData(null);
-        return;
-      }
-      if (view === "sankey") {
-        const p = new URLSearchParams({
-          type: typeParam(cardTypeKey),
-          cost_field: costField,
-        });
-        if (effectiveGroupBy) p.set("group_by", effectiveGroupBy);
-        if (fiscalYearParam != null) p.set("fiscal_year", String(fiscalYearParam));
-        if (cardFiltersParam) p.set("card_filters", cardFiltersParam);
-        const r = await getReport<CostSankeyResponse>(
-          `/reports/cost-sankey?${p}`,
-          { signal },
-        );
-        if (!isCurrent()) return;
-        setSankeyData(r);
-        setItemLabels(r.item_labels ?? {});
-        setRawItems(null);
-        setFiscalYear((prev) => fiscalYearOf(r) ?? prev);
-        adoptCurrentFiscalYear(r.current_fiscal_year);
-      } else {
-        const p = new URLSearchParams({
-          type: typeParam(cardTypeKey),
-          cost_field: costField,
-        });
-        if (effectiveGroupBy) p.set("group_by", effectiveGroupBy);
-        if (fiscalYearParam != null) p.set("fiscal_year", String(fiscalYearParam));
-        if (cardFiltersParam) p.set("card_filters", cardFiltersParam);
-        const r = await getReport<CostTreemapResponse>(
-          `/reports/cost-treemap?${p}`,
-          { signal },
-        );
-        if (!isCurrent()) return;
-        setRawItems(r.items);
-        setProviderNames(r.group_names ?? {});
-        setItemLabels(r.item_labels ?? {});
-        setComponentsFor({ key: `${cardTypeKey}|${costField}`, list: r.components ?? [] });
-        setSankeyData(null);
-        setFiscalYear((prev) => fiscalYearOf(r) ?? prev);
-        adoptCurrentFiscalYear(r.current_fiscal_year);
+      setReloading(true);
+      try {
+        if (!canViewCostsGlobally) {
+          // Nothing loaded: a later grant shows the spinner, not an empty report.
+          setRawItems(null);
+          setSankeyData(null);
+          return;
+        }
+        if (view === "sankey") {
+          const p = new URLSearchParams({
+            type: typeParam(cardTypeKey),
+            cost_field: costField,
+          });
+          if (effectiveGroupBy) p.set("group_by", effectiveGroupBy);
+          if (fiscalYearParam != null) p.set("fiscal_year", String(fiscalYearParam));
+          if (cardFiltersParam) p.set("card_filters", cardFiltersParam);
+          const r = await getReport<CostSankeyResponse>(
+            `/reports/cost-sankey?${p}`,
+            { signal },
+          );
+          if (!isCurrent()) return;
+          setSankeyData(r);
+          setItemLabels(r.item_labels ?? {});
+          setRawItems(null);
+          setFiscalYear((prev) => fiscalYearOf(r) ?? prev);
+          adoptCurrentFiscalYear(r.current_fiscal_year);
+        } else {
+          const p = new URLSearchParams({
+            type: typeParam(cardTypeKey),
+            cost_field: costField,
+          });
+          if (effectiveGroupBy) p.set("group_by", effectiveGroupBy);
+          if (fiscalYearParam != null) p.set("fiscal_year", String(fiscalYearParam));
+          if (cardFiltersParam) p.set("card_filters", cardFiltersParam);
+          const r = await getReport<CostTreemapResponse>(
+            `/reports/cost-treemap?${p}`,
+            { signal },
+          );
+          if (!isCurrent()) return;
+          setRawItems(r.items);
+          setProviderNames(r.group_names ?? {});
+          setItemLabels(r.item_labels ?? {});
+          setSankeyData(null);
+          setFiscalYear((prev) => fiscalYearOf(r) ?? prev);
+          adoptCurrentFiscalYear(r.current_fiscal_year);
+        }
+        setReloadFailed(false);
+      } catch (err) {
+        if (!isAbortError(err) && isCurrent()) setReloadFailed(true);
+        throw err;
+      } finally {
+        if (isCurrent()) setReloading(false);
       }
     },
     [cardTypeKey, costField, effectiveGroupBy, view, canViewCostsGlobally, fiscalYearParam, cardFiltersParam, refreshVersion, getReport],
@@ -939,16 +943,10 @@ export default function CostReport() {
     },
     [knownItemLabel, catalogue, fieldLabel],
   );
-  // A cost-item type stacks the catalogue's items (archived included) in sort order, so the trend
-  // also renders in the Sankey view, where the treemap `components` are not loaded.
+  // The trend stacks the catalogue's items (archived included) in sort order for TCO, else the one item.
   const trendComponents = useMemo(
-    () =>
-      allCostItemTypes
-        ? costField === "costTotalAnnual"
-          ? (sortedCatalogue?.map((c) => c.key) ?? [])
-          : [costField]
-        : components,
-    [sortedCatalogue, allCostItemTypes, costField, components],
+    () => (costField === "costTotalAnnual" ? (sortedCatalogue?.map((c) => c.key) ?? []) : [costField]),
+    [sortedCatalogue, costField],
   );
   const [drill, setDrill] = useState<Drill>({});
   // A drill names ids that exist only under the current selection.
@@ -964,6 +962,7 @@ export default function CostReport() {
     fiscalYear: fiscalYearParam,
     cardFilters: cardFiltersParam,
     refreshVersion,
+    principalKey: JSON.stringify(user),
     groupBy: effectiveGroupBy,
     getReport,
   });
@@ -1021,10 +1020,9 @@ export default function CostReport() {
       <Box sx={{ mb: 3 }}>
         <CostTrendChart
           typeParam={typeParam(cardTypeKey)}
-          costField={costField}
           components={trendComponents}
           labelOf={trendLabelOf}
-          colorOf={allCostItemTypes ? itemColorOf : undefined}
+          colorOf={itemColorOf}
           years={trendYears}
           currentFiscalYear={currentFiscalYear}
           groupBy={effectiveGroupBy}
@@ -1502,7 +1500,16 @@ export default function CostReport() {
       onReset={handleReset}
       printParams={printParams}
       actions={
+        <>
+        <Tooltip title={t("cost.refresh")}>
+          <span>
+            <IconButton size="small" aria-label={t("cost.refresh")} disabled={reloading} onClick={reload}>
+              <MaterialSymbol icon="refresh" size={20} />
+            </IconButton>
+          </span>
+        </Tooltip>
         <Button size="small" variant="outlined" startIcon={<MaterialSymbol icon="upload_file" size={18} />} title={t("cost.import.title")} aria-label={t("cost.import.title")} onClick={() => setImportOpen(true)}>{t("cost.import.title")}</Button>
+        </>
       }
       toolbar={
         <>
@@ -1613,6 +1620,12 @@ export default function CostReport() {
         </>
       }
     >
+      {reloading && (rawItems !== null || sankeyData !== null) && (
+        <LinearProgress aria-label={t("common:labels.loading")} sx={{ "@media print": { display: "none" } }} />
+      )}
+      {reloadFailed && (
+        <Alert severity="error" sx={{ "@media print": { display: "none" } }}>{t("cost.reloadError")}</Alert>
+      )}
       {fiscalYear && (
         // Hidden in print, like the toolbar it used to sit in: the year is in the print parameters.
         <Box sx={{ "@media print": { display: "none" } }}>
@@ -1842,10 +1855,13 @@ export default function CostReport() {
       <CardDetailSidePanel
         cardId={sidePanelCardId}
         open={!!sidePanelCardId}
-        onClose={() => setSidePanelCardId(null)}
+        onClose={() => {
+          setSidePanelCardId(null);
+          reload();
+        }}
         container={drawerContainer}
       />
-      <CostImportDialog open={importOpen} onClose={() => setImportOpen(false)} onApplied={() => setRefreshVersion((v) => v + 1)} />
+      <CostImportDialog open={importOpen} onClose={() => setImportOpen(false)} onApplied={reload} />
       <SaveReportDialog
         open={saved.saveDialogOpen}
         onClose={() => saved.setSaveDialogOpen(false)}

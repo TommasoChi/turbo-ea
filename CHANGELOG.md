@@ -5,6 +5,55 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.241.0] - 2026-12-10
+
+### Added
+
+- Surveys on Applications and IT Components can ask for the card's costs and licenses: the respondent works in the card's own Costs and Licensing sections and the changes are applied with the response.
+
+### Changed
+
+- The survey builder no longer offers Total Annual Cost for Applications and IT Components (it is calculated from the cost items).
+
+### Fixed
+
+- The Licensing section of a card with no license counts no longer shows a notice with a missing year.
+
+## [2.240.0] - 2026-12-10
+
+### Added
+
+- Running costs: a Refresh button reloads the report, and the report also reloads when a card's side panel closes. The figures on screen stay visible while the new ones load, and a message says so when a reload fails.
+
+### Changed
+
+- Running costs: the history chart loads with one request per year instead of one per year and cost item, and changing the cost item or the fiscal year no longer reloads data already shown.
+
+## [2.239.1] - 2026-12-10
+
+### Security
+
+- Adding, editing or deleting a document link on a hidden card, and downloading a file attachment of one, now answer exactly as if the card or the item did not exist. Before, the answer could reveal that it was there.
+- Deleting several resources at once no longer deletes or reveals files and links of a hidden card: they are skipped like items that do not exist.
+
+## [2.239.0] - 2026-12-09
+
+### Added
+
+- The Dependencies report and each card's Dependencies section offer ArchiMate notation when Architecture Studio is enabled. Administrators can choose a default shape for a card type or subtype in Card Mapping.
+
+## [2.238.5] - 2026-12-09
+
+### Fixed
+
+- Workspace transfer now carries each user's card favorites to the matching account on the destination. Favorites of archived cards are included only when archived cards are exported.
+
+## [2.238.4] - 2026-12-09
+
+### Security
+
+- Bulk edit no longer touches or names a card the person cannot see: a hidden card in the selection is skipped like one that does not exist, and a hidden card cannot be chosen as the new parent. The AI assistant's bulk update now reports the number of cards actually updated.
+
 ## [2.238.3] - 2026-12-09
 
 ### Security

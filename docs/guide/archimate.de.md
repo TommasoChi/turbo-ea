@@ -65,6 +65,8 @@ Enterprise-Objekte können nicht gelöscht werden: Blenden Sie sie aus. Ein ausg
 
 **Kartenzuordnungen** verbinden Kartentypen mit Objekten. Unter **Admin → Metamodell → Architecture Studio → Kartenzuordnung** öffnen Sie eine Zeile mit **Kartenzuordnungen bearbeiten**, fügen einen **Kartentyp** hinzu und optional einen seiner Untertypen (**Alle Subtypen**, wenn keiner gewählt ist), und entfernen eine Zuordnung über ihre Entfernen-Schaltfläche. Die Verknüpfungsauswahl im Editor bietet nur die Karten an, deren Kartentyp dem Element zugeordnet ist. Ein gesperrtes Objekt hat kein Zuordnungsfeld.
 
+Öffnen Sie für die [Layered Dependency View](reports.md#layered-dependency-view-geschichtete-abhangigkeitsansicht) **Kartenzuordnungen bearbeiten**, wählen Sie neben dem Kartentyp oder Untertyp **Standardform**, wählen Sie ein Objekt und klicken Sie auf **Standard speichern**. Ein einzelnes geeignetes Objekt wird automatisch verwendet. Wenn mehrere Objekte passen, bleiben die anderen Zuordnungen bei der Wahl eines Standards verfügbar. Speichern Sie bei mehreren passenden Objekten **Kein Standard**, bleibt die Karte in der Standardnotation, bis ein Administrator eine Form auswählt. Eine genaue Untertypzuordnung hat Vorrang vor der Zuordnung für alle Untertypen, auch wenn ihre Objekte ausgeblendet sind.
+
 !!! note "Benutzerdefinierte Objekte in einer Exchange-Datei"
     Ein benutzerdefiniertes Enterprise-Objekt wird in der Exchange-Datei als **Notiz** (Label) gespeichert und kommt daher als einfache Notiz mit seinem Namen zurück. Sein Typ, sein Symbol und seine Farbe bleiben nicht erhalten. Siehe [Bekannte Einschränkungen](#known-limits).
 

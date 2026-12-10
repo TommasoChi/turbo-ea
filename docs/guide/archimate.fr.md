@@ -65,6 +65,8 @@ Les objets d'entreprise ne peuvent pas être supprimés : masquez-les. Un objet 
 
 Les **correspondances de fiches** relient les types de fiche aux objets. Dans **Admin → Métamodèle → Architecture Studio → Mappage des fiches**, ouvrez une ligne avec **Modifier les mappages de fiches**, ajoutez un **Type de fiche** et, si vous le souhaitez, l'un de ses sous-types (**Tous les sous-types** si aucun n'est choisi), puis retirez une correspondance avec son bouton de suppression. Le sélecteur de liens de l'éditeur ne propose que les fiches dont le type correspond à l'élément. Un objet verrouillé n'a pas de commande de correspondance.
 
+Pour la [Layered Dependency View](reports.md#layered-dependency-view-vue-de-dependances-par-couches), ouvrez **Modifier les mappages de fiches**, choisissez **Forme par défaut** à côté du type ou du sous-type de fiche, sélectionnez un objet puis cliquez sur **Enregistrer la valeur par défaut**. Un seul objet admissible est utilisé automatiquement. Si plusieurs objets correspondent, le choix d’une valeur par défaut laisse les autres correspondances disponibles. Si plusieurs objets correspondent, enregistrer **Aucune par défaut** laisse la fiche en notation standard jusqu’à ce qu’un administrateur choisisse une forme. Une correspondance exacte du sous-type prévaut sur celle de tous les sous-types, même lorsque ses objets sont masqués.
+
 !!! note "Objets personnalisés dans un fichier Exchange"
     Un objet d'entreprise personnalisé est enregistré dans le fichier Exchange comme une **Note** (un Label) ; il revient donc sous la forme d'une simple note portant son nom. Son type, son icône et sa couleur ne sont pas conservés. Voir [Limites connues](#known-limits).
 

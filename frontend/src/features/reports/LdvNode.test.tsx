@@ -46,6 +46,18 @@ function renderNode(overrides: Partial<LdvNodeData> = {}) {
   return render(<LdvNode {...props} />);
 }
 
+it("draws native Device notation while preserving the accessible card name", () => {
+  const { container } = renderNode({ archimateElement: "Device" });
+  expect(container.querySelector('[data-archimate-element="Device"]')).toBeTruthy();
+  expect(screen.getByRole("button", { name: "NexaCore ERP" })).toBeInTheDocument();
+});
+
+it("keeps unresolved cards ordinary and exposes the resolution reason", () => {
+  const { container } = renderNode({ archimateReason: "ambiguous" });
+  expect(container.querySelector("[data-archimate-element]")).toBeNull();
+  expect(screen.getByRole("button").getAttribute("aria-label")).toContain("Several ArchiMate shapes");
+});
+
 const GAINED = '[title="Gains a connection here"]';
 const LOST = '[title="Loses a connection here"]';
 const marks = (sel: string) => Array.from(document.querySelectorAll(sel));

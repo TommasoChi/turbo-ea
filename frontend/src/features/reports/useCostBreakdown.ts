@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api, isAbortError } from "@/api/client";
 import { useAbortableEffect } from "@/hooks/useLatestRequest";
 
@@ -23,15 +23,24 @@ export function useCostBreakdown(args: {
   /** The `card_filters` query value of the report's field and relation filters. */
   cardFilters?: string;
   refreshVersion?: number;
+  /** Who is asking (the page's user): a change of principal never keeps the previous map. */
+  principalKey?: string;
   groupBy?: string;
   getReport?: typeof api.get;
 }): { breakdown: Map<string, CardBreakdown> | null } {
-  const { enabled, typeParam, fiscalYear, cardFilters, refreshVersion, groupBy, getReport = api.get } = args;
+  const { enabled, typeParam, fiscalYear, cardFilters, refreshVersion, principalKey, groupBy, getReport = api.get } = args;
   const [breakdown, setBreakdown] = useState<Map<string, CardBreakdown> | null>(null);
+
+  // A reload (refreshVersion alone) keeps the map on screen; any other change of the key, the principal included, clears it.
+  const keyRef = useRef("");
 
   useAbortableEffect(
     async ({ signal, isCurrent }) => {
-      setBreakdown(null);
+      const key = JSON.stringify([enabled, principalKey, typeParam, fiscalYear, cardFilters, groupBy]);
+      if (key !== keyRef.current) {
+        keyRef.current = key;
+        setBreakdown(null);
+      }
       if (!enabled) return;
       const p = new URLSearchParams({ type: typeParam, cost_field: "costTotalAnnual" });
       if (fiscalYear != null) p.set("fiscal_year", String(fiscalYear));
@@ -41,8 +50,8 @@ export function useCostBreakdown(args: {
       try {
         r = await getReport<SankeyBreakdownResponse>(`/reports/cost-sankey?${p}`, { signal });
       } catch (err) {
-        // An empty map ends the loading state; a superseded request stays silent.
-        if (isCurrent() && !isAbortError(err)) setBreakdown(new Map());
+        // An empty map ends the loading state (a failed reload keeps the map it has); a superseded request stays silent.
+        if (isCurrent() && !isAbortError(err)) setBreakdown((prev) => prev ?? new Map());
         return;
       }
       if (!isCurrent()) return;

@@ -7271,6 +7271,54 @@
         "title": "ConnectionUpdate",
         "type": "object"
       },
+      "CostConfirmOp": {
+        "properties": {
+          "op": {
+            "const": "confirm",
+            "title": "Op",
+            "type": "string"
+          },
+          "year": {
+            "maximum": 2200.0,
+            "minimum": 1900.0,
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "op",
+          "year"
+        ],
+        "title": "CostConfirmOp",
+        "type": "object"
+      },
+      "CostCopyOp": {
+        "properties": {
+          "key": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+            "title": "Key",
+            "type": "string"
+          },
+          "op": {
+            "const": "copy_to_forecast",
+            "title": "Op",
+            "type": "string"
+          },
+          "year": {
+            "maximum": 2200.0,
+            "minimum": 1900.0,
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "op",
+          "year",
+          "key"
+        ],
+        "title": "CostCopyOp",
+        "type": "object"
+      },
       "CostFilterOptionsOut": {
         "description": "What the cost report's relation filters offer; the page reads nothing else.",
         "properties": {
@@ -7621,6 +7669,69 @@
         "title": "CostLineOut",
         "type": "object"
       },
+      "CostOpsBody": {
+        "properties": {
+          "ops": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "confirm": "#/components/schemas/CostConfirmOp",
+                  "copy_to_forecast": "#/components/schemas/CostCopyOp",
+                  "remove": "#/components/schemas/CostRemoveOp",
+                  "set": "#/components/schemas/CostSetOp"
+                },
+                "propertyName": "op"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/CostSetOp"
+                },
+                {
+                  "$ref": "#/components/schemas/CostRemoveOp"
+                },
+                {
+                  "$ref": "#/components/schemas/CostConfirmOp"
+                },
+                {
+                  "$ref": "#/components/schemas/CostCopyOp"
+                }
+              ]
+            },
+            "maxItems": 200,
+            "title": "Ops",
+            "type": "array"
+          }
+        },
+        "title": "CostOpsBody",
+        "type": "object"
+      },
+      "CostRemoveOp": {
+        "properties": {
+          "key": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+            "title": "Key",
+            "type": "string"
+          },
+          "op": {
+            "const": "remove",
+            "title": "Op",
+            "type": "string"
+          },
+          "year": {
+            "maximum": 2200.0,
+            "minimum": 1900.0,
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "op",
+          "year",
+          "key"
+        ],
+        "title": "CostRemoveOp",
+        "type": "object"
+      },
       "CostReportNode": {
         "additionalProperties": true,
         "properties": {
@@ -7738,6 +7849,52 @@
           "total"
         ],
         "title": "CostScopeResponse",
+        "type": "object"
+      },
+      "CostSetOp": {
+        "properties": {
+          "amount": {
+            "maximum": 1000000000000000.0,
+            "minimum": 0.0,
+            "title": "Amount",
+            "type": "number"
+          },
+          "key": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+            "title": "Key",
+            "type": "string"
+          },
+          "op": {
+            "const": "set",
+            "title": "Op",
+            "type": "string"
+          },
+          "renewal_date": {
+            "anyOf": [
+              {
+                "format": "date",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Renewal Date"
+          },
+          "year": {
+            "maximum": 2200.0,
+            "minimum": 1900.0,
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "op",
+          "year",
+          "key",
+          "amount"
+        ],
+        "title": "CostSetOp",
         "type": "object"
       },
       "CostTreemapResponse": {
@@ -8271,6 +8428,210 @@
           }
         },
         "title": "DateFormatPayload",
+        "type": "object"
+      },
+      "DependencyEdge": {
+        "properties": {
+          "attributes": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attributes"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "lifecycle": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lifecycle"
+          },
+          "records": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/DependencyRelationRecord"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Records"
+          },
+          "reverse_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reverse Label"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source",
+          "target",
+          "type",
+          "label",
+          "reverse_label",
+          "description",
+          "attributes"
+        ],
+        "title": "DependencyEdge",
+        "type": "object"
+      },
+      "DependencyGraphResponse": {
+        "properties": {
+          "edges": {
+            "items": {
+              "$ref": "#/components/schemas/DependencyEdge"
+            },
+            "title": "Edges",
+            "type": "array"
+          },
+          "nodes": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Nodes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "nodes",
+          "edges"
+        ],
+        "title": "DependencyGraphResponse",
+        "type": "object"
+      },
+      "DependencyRelationRecord": {
+        "properties": {
+          "attributes": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attributes"
+          },
+          "crudCreate": {
+            "default": false,
+            "title": "Crudcreate",
+            "type": "boolean"
+          },
+          "crudDelete": {
+            "default": false,
+            "title": "Cruddelete",
+            "type": "boolean"
+          },
+          "crudRead": {
+            "default": false,
+            "title": "Crudread",
+            "type": "boolean"
+          },
+          "crudUpdate": {
+            "default": false,
+            "title": "Crudupdate",
+            "type": "boolean"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "lifecycle": {
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "title": "Lifecycle",
+            "type": "object"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          },
+          "type": {
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "target",
+          "type",
+          "description",
+          "attributes",
+          "lifecycle"
+        ],
+        "title": "DependencyRelationRecord",
         "type": "object"
       },
       "DescendantRelationRow": {
@@ -11059,6 +11420,124 @@
         "title": "InstanceOut",
         "type": "object"
       },
+      "LdvCandidate": {
+        "properties": {
+          "element_type": {
+            "title": "Element Type",
+            "type": "string"
+          },
+          "mapping_id": {
+            "title": "Mapping Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mapping_id",
+          "element_type"
+        ],
+        "title": "LdvCandidate",
+        "type": "object"
+      },
+      "LdvDefaultUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "card_subtype_key": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Subtype Key"
+          },
+          "card_type_key": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Card Type Key",
+            "type": "string"
+          },
+          "expected_mapping_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Mapping Id"
+          },
+          "mapping_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Mapping Id"
+          }
+        },
+        "required": [
+          "card_type_key",
+          "card_subtype_key",
+          "mapping_id",
+          "expected_mapping_id"
+        ],
+        "title": "LdvDefaultUpdate",
+        "type": "object"
+      },
+      "LdvScope": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/LdvCandidate"
+            },
+            "title": "Candidates",
+            "type": "array"
+          },
+          "card_subtype_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Subtype Key"
+          },
+          "card_type_key": {
+            "title": "Card Type Key",
+            "type": "string"
+          },
+          "default_mapping_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Mapping Id"
+          }
+        },
+        "required": [
+          "card_type_key",
+          "card_subtype_key",
+          "candidates",
+          "default_mapping_id"
+        ],
+        "title": "LdvScope",
+        "type": "object"
+      },
       "LeaderboardResponse": {
         "description": "The ``top`` ranked people; ``total_people`` is how many reach\n``min_cards`` before ``top`` cuts the list.",
         "properties": {
@@ -11191,6 +11670,60 @@
           "licensed"
         ],
         "title": "LicenseCellWrite",
+        "type": "object"
+      },
+      "LicenseConfirmOp": {
+        "properties": {
+          "op": {
+            "const": "confirm",
+            "title": "Op",
+            "type": "string"
+          },
+          "year": {
+            "maximum": 2200.0,
+            "minimum": 1900.0,
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "op",
+          "year"
+        ],
+        "title": "LicenseConfirmOp",
+        "type": "object"
+      },
+      "LicenseCopyOp": {
+        "properties": {
+          "key": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+            "title": "Key",
+            "type": "string"
+          },
+          "metric": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+            "title": "Metric",
+            "type": "string"
+          },
+          "op": {
+            "const": "copy_to_forecast",
+            "title": "Op",
+            "type": "string"
+          },
+          "year": {
+            "maximum": 2200.0,
+            "minimum": 1900.0,
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "op",
+          "year",
+          "metric",
+          "key"
+        ],
+        "title": "LicenseCopyOp",
         "type": "object"
       },
       "LicenseIn": {
@@ -11353,6 +11886,42 @@
         "title": "LicenseMetricUpdate",
         "type": "object"
       },
+      "LicenseOpsBody": {
+        "properties": {
+          "ops": {
+            "items": {
+              "discriminator": {
+                "mapping": {
+                  "confirm": "#/components/schemas/LicenseConfirmOp",
+                  "copy_to_forecast": "#/components/schemas/LicenseCopyOp",
+                  "remove": "#/components/schemas/LicenseRemoveOp",
+                  "set": "#/components/schemas/LicenseSetOp"
+                },
+                "propertyName": "op"
+              },
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/LicenseSetOp"
+                },
+                {
+                  "$ref": "#/components/schemas/LicenseRemoveOp"
+                },
+                {
+                  "$ref": "#/components/schemas/LicenseConfirmOp"
+                },
+                {
+                  "$ref": "#/components/schemas/LicenseCopyOp"
+                }
+              ]
+            },
+            "maxItems": 200,
+            "title": "Ops",
+            "type": "array"
+          }
+        },
+        "title": "LicenseOpsBody",
+        "type": "object"
+      },
       "LicenseOut": {
         "properties": {
           "customer_id": {
@@ -11430,6 +11999,39 @@
         "title": "LicenseOut",
         "type": "object"
       },
+      "LicenseRemoveOp": {
+        "properties": {
+          "key": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+            "title": "Key",
+            "type": "string"
+          },
+          "metric": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+            "title": "Metric",
+            "type": "string"
+          },
+          "op": {
+            "const": "remove",
+            "title": "Op",
+            "type": "string"
+          },
+          "year": {
+            "maximum": 2200.0,
+            "minimum": 1900.0,
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "op",
+          "year",
+          "metric",
+          "key"
+        ],
+        "title": "LicenseRemoveOp",
+        "type": "object"
+      },
       "LicenseReportOut": {
         "properties": {
           "aggregate": {
@@ -11494,6 +12096,59 @@
           "types_in_year"
         ],
         "title": "LicenseReportOut",
+        "type": "object"
+      },
+      "LicenseSetOp": {
+        "properties": {
+          "actual": {
+            "anyOf": [
+              {
+                "maximum": 1000000000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Actual"
+          },
+          "key": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+            "title": "Key",
+            "type": "string"
+          },
+          "licensed": {
+            "maximum": 1000000000.0,
+            "minimum": 0.0,
+            "title": "Licensed",
+            "type": "integer"
+          },
+          "metric": {
+            "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$",
+            "title": "Metric",
+            "type": "string"
+          },
+          "op": {
+            "const": "set",
+            "title": "Op",
+            "type": "string"
+          },
+          "year": {
+            "maximum": 2200.0,
+            "minimum": 1900.0,
+            "title": "Year",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "op",
+          "year",
+          "metric",
+          "key",
+          "licensed"
+        ],
+        "title": "LicenseSetOp",
         "type": "object"
       },
       "LicenseTypeCreate": {
@@ -42588,6 +43243,72 @@
         ]
       }
     },
+    "/api/v1/metamodel/archimate-ldv/default": {
+      "put": {
+        "operationId": "put_archimate_ldv_default_api_v1_metamodel_archimate_ldv_default_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LdvDefaultUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LdvScope"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Put Archimate Ldv Default",
+        "tags": [
+          "metamodel"
+        ]
+      }
+    },
+    "/api/v1/metamodel/archimate-ldv/scopes": {
+      "get": {
+        "operationId": "get_archimate_ldv_scopes_api_v1_metamodel_archimate_ldv_scopes_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LdvScope"
+                  },
+                  "title": "Response Get Archimate Ldv Scopes Api V1 Metamodel Archimate Ldv Scopes Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Get Archimate Ldv Scopes",
+        "tags": [
+          "metamodel"
+        ]
+      }
+    },
     "/api/v1/metamodel/card-type-archimate-mapping": {
       "get": {
         "description": "Every card type's (and subtype's) current ArchiMate element type\nmapping, resolved from the EnterpriseObjectCardMapping bridge table --\nthe n:m replacement for the old single ``CardType.archimate_type``\ncolumn. Consumed by the MCP server's ``get_archimate_mapping`` tool.\n\nAuthenticated read, like ``GET /enterprise-objects`` \u2014 no\n``admin.metamodel`` gate, since this only reports the live mapping.\nExcludes hidden/soft-deleted types and orders by ``sort_order``, same as\n``GET /metamodel/types`` (the endpoint this one is meant to sit beside\nfor the MCP tool, which should not see a type a `DELETE /types/{key}`\nsoft-delete hid from everywhere else).",
@@ -50514,6 +51235,16 @@
         "parameters": [
           {
             "in": "query",
+            "name": "include_relation_records",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Include Relation Records",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
             "name": "center_id",
             "required": false,
             "schema": {
@@ -50573,7 +51304,9 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "$ref": "#/components/schemas/DependencyGraphResponse"
+                }
               }
             },
             "description": "Successful Response"
@@ -58876,6 +59609,130 @@
           }
         },
         "summary": "Submit Response",
+        "tags": [
+          "surveys"
+        ]
+      }
+    },
+    "/api/v1/surveys/{survey_id}/respond/{card_id}/costs/preview": {
+      "post": {
+        "description": "The card's Costs window as it would be after the respondent's draft; writes nothing.",
+        "operationId": "preview_cost_proposal_api_v1_surveys__survey_id__respond__card_id__costs_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "survey_id",
+            "required": true,
+            "schema": {
+              "title": "Survey Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostOpsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardCostsOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview Cost Proposal",
+        "tags": [
+          "surveys"
+        ]
+      }
+    },
+    "/api/v1/surveys/{survey_id}/respond/{card_id}/licenses/preview": {
+      "post": {
+        "description": "The card's Licensing window as it would be after the respondent's draft; writes nothing.",
+        "operationId": "preview_license_proposal_api_v1_surveys__survey_id__respond__card_id__licenses_preview_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "survey_id",
+            "required": true,
+            "schema": {
+              "title": "Survey Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "card_id",
+            "required": true,
+            "schema": {
+              "title": "Card Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LicenseOpsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CardLicensesOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview License Proposal",
         "tags": [
           "surveys"
         ]

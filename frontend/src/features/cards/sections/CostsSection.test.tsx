@@ -33,6 +33,7 @@ import { alpha } from "@mui/material/styles";
 import { toIsoDate } from "@/lib/dates";
 import type { CardCostsResponse, YearCosts } from "@/types";
 import CostsSection from "./CostsSection";
+import type { CostsSource } from "./yearlySource";
 
 const inDays = (n: number) => {
   const d = new Date();
@@ -416,5 +417,67 @@ describe("CostsSection", () => {
     } finally {
       await i18n.changeLanguage("en");
     }
+  });
+
+  describe("with a source", () => {
+    const sourceOf = (over: Partial<CostsSource> = {}): CostsSource => ({
+      data: response(),
+      error: null,
+      providers: true,
+      reload: vi.fn(),
+      setItem: vi.fn().mockResolvedValue(undefined),
+      removeItem: vi.fn().mockResolvedValue(undefined),
+      confirmYear: vi.fn().mockResolvedValue(undefined),
+      copyToForecast: vi.fn().mockResolvedValue(undefined),
+      ...over,
+    });
+
+    it("renders from a passed source and never calls the card API", async () => {
+      const source = sourceOf({ providers: false });
+      const user = userEvent.setup();
+      render(<CostsSection cardId="c1" source={source} />);
+      expect(await screen.findByText("EUR 180")).toBeInTheDocument();
+      await user.click(screen.getByTestId("cost-tile-sup"));
+      await user.click(await screen.findByRole("button", { name: "Save" }));
+      await waitFor(() =>
+        expect(source.setItem).toHaveBeenCalledWith(2026, "sup", {
+          amount: 50,
+          renewal_date: inDays(300),
+        }),
+      );
+      await waitFor(() => expect(source.reload).toHaveBeenCalled());
+      expect(
+        vi.mocked(api.get).mock.calls.filter(([p]) => String(p).startsWith("/cards/")),
+      ).toEqual([]);
+      expect(api.put).not.toHaveBeenCalled();
+    });
+
+    it("hides the provider field when source.providers is false", async () => {
+      const user = userEvent.setup();
+      render(<CostsSection cardId="c1" source={sourceOf({ providers: false })} />);
+      await user.click(await screen.findByTestId("cost-tile-sup"));
+      const dialog = await screen.findByRole("dialog");
+      expect(within(dialog).queryByRole("combobox", { name: "Provider" })).toBeNull();
+      expect(api.get).not.toHaveBeenCalled();
+    });
+
+    it("disables add and edit while source.busy", async () => {
+      render(<CostsSection cardId="c1" source={sourceOf({ busy: true })} />);
+      await screen.findByText("EUR 180");
+      expect(screen.getByRole("button", { name: "+ Add item" })).toBeDisabled();
+      expect(screen.getByTestId("cost-tile-sup")).toBeDisabled();
+    });
+  });
+
+  it("disables confirm while it is pending", async () => {
+    mockGet(response());
+    vi.mocked(api.post).mockReturnValue(new Promise(() => {}) as never);
+    const user = userEvent.setup();
+    renderSection();
+    await screen.findByRole("slider");
+    await goTo(2027);
+    const confirm = screen.getByRole("button", { name: /^Confirm/ });
+    await user.click(confirm);
+    await waitFor(() => expect(confirm).toBeDisabled());
   });
 });

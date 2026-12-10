@@ -1,4 +1,25 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+import type { DiagramNotation } from "@/types";
+
+function readNotation(userId: string | undefined): DiagramNotation {
+  if (!userId) return "standard";
+  try {
+    return localStorage.getItem(`tea.ldv.notation.v1:${userId}`) === "archimate" ? "archimate" : "standard";
+  } catch {
+    return "standard";
+  }
+}
+
+export function useLdvNotation(userId: string | undefined): [DiagramNotation, (next: DiagramNotation) => void] {
+  const [stored, setStored] = useState(() => ({ userId, notation: readNotation(userId) }));
+  const notation = stored.userId === userId ? stored.notation : readNotation(userId);
+  const update = useCallback((next: DiagramNotation) => {
+    setStored({ userId, notation: next });
+    if (!userId) return;
+    try { localStorage.setItem(`tea.ldv.notation.v1:${userId}`, next); } catch { /* storage unavailable */ }
+  }, [userId]);
+  return [notation, update];
+}
 
 import type { CardLabelSettings } from "@/lib/cardDisplayFields";
 import type { LdvEdgeLineStyle } from "./ldvLineStyle";

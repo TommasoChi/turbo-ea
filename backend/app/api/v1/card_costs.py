@@ -42,7 +42,7 @@ router = APIRouter(tags=["card-costs"])
 
 _KEY = Path(pattern=KEY_PATTERN)
 _FY = Path(ge=MIN_FISCAL_YEAR, le=MAX_FISCAL_YEAR)
-_STATUS = {"archived_item": 409, "invalid_provider": 400}
+COST_ERROR_STATUS = {"archived_item": 409, "invalid_provider": 400}
 
 
 @router.post("/costs/import", response_model=CostImportResultOut)
@@ -144,7 +144,7 @@ async def _load_for_read(db: AsyncSession, user: User, card_id: str) -> tuple[uu
     return card_uuid, can_edit
 
 
-async def _outs(db: AsyncSession, user: User, years: list[YearCosts]) -> list[YearCostsOut]:
+async def years_out(db: AsyncSession, user: User, years: list[YearCosts]) -> list[YearCostsOut]:
     """Shape the years; a provider the reader cannot see is shown as no provider."""
     outs = [YearCostsOut.model_validate(y, from_attributes=True) for y in years]
     ids = {
@@ -164,6 +164,19 @@ async def _outs(db: AsyncSession, user: User, years: list[YearCosts]) -> list[Ye
     return outs
 
 
+async def costs_payload(
+    db: AsyncSession, user: User, years: list[YearCosts], can_edit: bool
+) -> CardCostsOut:
+    return CardCostsOut(
+        can_edit=can_edit,
+        years=await years_out(db, user, years),
+        catalogue=[
+            CostItemTypeOut(**cost_item_types.serialize(r))
+            for r in await cost_item_types.list_items(db)
+        ],
+    )
+
+
 async def _write(
     db: AsyncSession,
     user: User,
@@ -178,11 +191,11 @@ async def _write(
             db, card, user.id, fiscal_year, lambda: op(card.id), deferred_messages=deferred_messages
         )
     except CostError as e:
-        raise HTTPException(_STATUS.get(e.code, 422), e.code) from e
+        raise HTTPException(COST_ERROR_STATUS.get(e.code, 422), e.code) from e
     await db.commit()
     for message in deferred_messages:
         event_bus.fanout(message)
-    return (await _outs(db, user, [new]))[0]
+    return (await years_out(db, user, [new]))[0]
 
 
 @router.get("/cards/{card_id}/costs", response_model=CardCostsOut)
@@ -193,14 +206,7 @@ async def get_card_costs(
 ):
     card_uuid, can_edit = await _load_for_read(db, user, card_id)
     years = await card_costs.get_window(db, card_uuid, await get_fiscal_year_start(db))
-    return CardCostsOut(
-        can_edit=can_edit,
-        years=await _outs(db, user, years),
-        catalogue=[
-            CostItemTypeOut(**cost_item_types.serialize(r))
-            for r in await cost_item_types.list_items(db)
-        ],
-    )
+    return await costs_payload(db, user, years, can_edit)
 
 
 @router.get("/cards/{card_id}/cost-providers", response_model=list[ProviderCandidateOut])
@@ -225,7 +231,7 @@ async def get_card_costs_year(
     card_uuid, can_edit = await _load_for_read(db, user, card_id)
     row = await card_costs.get_year_row(db, card_uuid, fiscal_year, await get_fiscal_year_start(db))
     return YearCostsDetailOut(
-        **(await _outs(db, user, [row]))[0].model_dump(),
+        **(await years_out(db, user, [row]))[0].model_dump(),
         can_edit=can_edit,
     )
 

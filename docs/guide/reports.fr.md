@@ -160,6 +160,10 @@ La fiche que vous placez au centre détermine ce que vous voyez : le sélecteur 
 
 Basculez vers la **Layered Dependency View** à l'aide des boutons de mode d'affichage dans la barre d'outils. Il s'agit de la notation maison de Turbo EA pour représenter les dépendances entre fiches selon les quatre couches EA — inspirée du principe de stratification d'ArchiMate et de la philosophie « bons défauts » du modèle C4, mais distincte des deux. La même vue est réutilisée sur la page de détail de fiche (montrant le voisinage de dépendances immédiat de la fiche) et dans l'assistant [TurboLens Architect](turbolens.md#architecture-ai), afin que les dépendances apparaissent de la même manière partout.
 
+Quand Architecture Studio est activé, ouvrez **Options d’affichage → Notation** dans le rapport Dépendances ou la section Dépendances d’une fiche pour passer de **Standard** à **ArchiMate**. Votre choix est mémorisé dans ce navigateur pour votre compte. Le changement conserve le centre, les filtres, le zoom et la position des fiches.
+
+Les formes ArchiMate suivent d’abord la correspondance du sous-type de la fiche, puis celle de son type. Si plusieurs formes sont admissibles, l’administrateur peut [choisir une forme par défaut dans les correspondances des fiches](archimate.md#enterprise-objects). Une fiche sans forme déterminée reste visible avec une explication. Les lignes détaillées représentent les relations individuelles de l’inventaire en vigueur à la date choisie, y compris les relations distinctes entre les deux mêmes fiches. Une ligne dont la correspondance n’est pas prise en charge conserve son libellé habituel. Les nombres des groupes et les lignes hiérarchiques conservent leur sens habituel.
+
 **Lire le diagramme**
 
 - **Couloirs par couche** — Les fiches sont regroupées par couche architecturale (Stratégie & Transformation, Architecture Métier, Application & Données, Architecture Technique) dans des rectangles de périmètre en pointillés, dans un ordre fixe.
@@ -226,6 +230,8 @@ Toutes les vues partagent la même barre d'outils, les mêmes filtres, le même 
 **Tableau** — La première colonne affiche le badge puis le nom de la fiche. Les autres colonnes affichent les postes de coûts, le **TCO** et les champs sélectionnés. Le tri par type de coût sélectionné place les plus coûteuses en premier. Les en-têtes de groupe et le pied de tableau affichent les totaux. Faites un clic droit sur une ligne pour l'explorer, ou cliquez dessus pour ouvrir la fiche.
 
 **Plein écran** — Utilisez le bouton plein écran du treemap, du Sankey ou du tableau. Le fil d'Ariane reste disponible ; dans le treemap, le clic droit permet d'explorer sans fermer le plein écran. Dans le tableau, faites défiler les lignes tandis que les en-têtes de colonnes restent visibles.
+
+**Actualiser** — Le bouton Actualiser de la barre d'outils recharge les chiffres du rapport ; le rapport se recharge aussi automatiquement lorsque vous fermez le panneau latéral d'une fiche. Les chiffres affichés restent visibles pendant le chargement des nouveaux.
 
 ### Importer des coûts depuis Excel {#import-costs-from-excel}
 

@@ -160,6 +160,10 @@ Welche Karte Sie ins Zentrum stellen, entscheidet, wie viel Sie sehen — die Au
 
 Wechseln Sie über die Ansichtsmodus-Schaltflächen in der Symbolleiste zur **Layered Dependency View**. Dies ist die hauseigene Notation von Turbo EA, um Abhängigkeiten zwischen Karten über die vier EA-Ebenen hinweg darzustellen — inspiriert vom Schichtenprinzip von ArchiMate und der „Good Defaults"-Philosophie des C4-Modells, aber von beiden zu unterscheiden. Dieselbe Ansicht wird auf der Kartendetailseite (zeigt die unmittelbare Abhängigkeits-Nachbarschaft der Karte) und im [TurboLens-Architect](turbolens.md#architecture-ai)-Wizard wiederverwendet, sodass Abhängigkeiten überall gleich aussehen.
 
+Wenn Architecture Studio aktiviert ist, öffnen Sie im Abhängigkeitsbericht oder im Abhängigkeitsabschnitt einer Karte **Ansichtsoptionen → Notation**, um zwischen **Standard** und **ArchiMate** zu wechseln. Ihre Wahl wird in diesem Browser für Ihr Konto gespeichert. Beim Wechsel bleiben Mittelpunkt, Filter, Zoom und Kartenpositionen erhalten.
+
+ArchiMate-Formen folgen zuerst der Untertypzuordnung der Karte, dann ihrer Typzuordnung. Sind mehrere Formen geeignet, kann der Administrator [in der Kartenzuordnung einen Standard auswählen](archimate.md#enterprise-objects). Eine Karte ohne ermittelte Form bleibt mit einer Erklärung sichtbar. Detaillierte Linien stehen für einzelne am gewählten Datum gültige Inventarbeziehungen, einschließlich verschiedener Beziehungen zwischen denselben zwei Karten. Eine Linie ohne unterstützte Zuordnung behält ihre normale Beschriftung. Gruppenzahlen und Hierarchielinien behalten ihre übliche Bedeutung.
+
 **Das Diagramm lesen**
 
 - **Geschichtete Swimlanes** — Karten werden nach Architekturebene (Strategie & Transformation, Geschäftsarchitektur, Anwendung & Daten, Technische Architektur) in gestrichelten Grenzrechtecken in fester Reihenfolge gruppiert.
@@ -226,6 +230,8 @@ Alle Ansichten teilen sich dieselbe Werkzeugleiste, dieselben Filter, dasselbe G
 **Tabelle** — Die erste Spalte zeigt Symbol und Kartenname. Die übrigen Spalten zeigen Kostenelemente, **TCO** und ausgewählte Felder. Nach der ausgewählten Kostenart sortiert stehen die teuersten zuerst. Gruppen und Fußzeile zeigen die Summen. Rechtsklick auf eine Zeile führt in die Detailansicht; ein Klick öffnet die Karte.
 
 **Vollbild** — Verwenden Sie die Vollbildschaltfläche in Treemap, Sankey oder Tabelle. Der Breadcrumb bleibt verfügbar. In der Treemap führt ein Rechtsklick tiefer, ohne den Vollbildmodus zu schließen. In der Tabelle können Sie die Zeilen scrollen, während die Spaltenüberschriften sichtbar bleiben.
+
+**Aktualisieren** — Die Schaltfläche Aktualisieren in der Symbolleiste lädt die Zahlen des Berichts neu; der Bericht wird außerdem automatisch neu geladen, wenn Sie das Seitenpanel einer Karte schließen. Die angezeigten Zahlen bleiben sichtbar, während die neuen geladen werden.
 
 ### Kosten aus Excel importieren {#import-costs-from-excel}
 

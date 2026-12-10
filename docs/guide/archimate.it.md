@@ -65,6 +65,8 @@ Gli oggetti aziendali non si possono eliminare: nascondili. Un oggetto nascosto 
 
 Le **mappature delle schede** collegano i tipi di scheda agli oggetti. In **Admin → Metamodello → Architecture Studio → Mappatura delle schede**, apri una riga con **Modifica mappature delle schede**, aggiungi un **Tipo di scheda** e, se vuoi, uno dei suoi sottotipi (**Tutti i sottotipi** se non ne scegli nessuno), e rimuovi una mappatura con il suo pulsante di rimozione. Il selettore di collegamento dell'editor propone solo le schede il cui tipo di scheda corrisponde all'elemento. Un oggetto bloccato non ha il controllo di mappatura.
 
+Per la [Layered Dependency View](reports.md#layered-dependency-view-vista-delle-dipendenze-a-livelli), apri **Modifica mappature delle schede**, scegli **Forma predefinita** accanto al tipo di scheda o al sottotipo, seleziona un oggetto e fai clic su **Salva predefinita**. Se un solo oggetto è idoneo, viene usato automaticamente. Se corrispondono più oggetti, scegliere una forma predefinita mantiene disponibili le altre mappature. Se corrispondono più oggetti, salvare **Nessuna predefinita** lascia la scheda nella notazione standard finché un amministratore non sceglie una forma. Una mappatura del sottotipo esatto prevale su quella per tutti i sottotipi, anche quando i suoi oggetti sono nascosti.
+
 !!! note "Oggetti personalizzati in un file Exchange"
     Un oggetto aziendale personalizzato viene salvato nel file Exchange come **Nota** (un Label), quindi torna come semplice nota con il suo nome. Il suo tipo, la sua icona e il suo colore non vengono conservati. Vedi [Limiti noti](#known-limits).
 

@@ -160,6 +160,10 @@ La ficha que sitúe en el centro determina cuánto verá: por eso el selector en
 
 Cambie a la **Layered Dependency View** utilizando los botones de modo de vista en la barra de herramientas. Es la notación propia de Turbo EA para mostrar dependencias entre fichas a través de las cuatro capas EA — inspirada en el principio de estratificación de ArchiMate y en la filosofía de «buenos valores por defecto» del modelo C4, pero distinta de ambos. La misma vista se reutiliza en la página de detalle de la ficha (mostrando el vecindario inmediato de dependencias de la ficha) y en el asistente [TurboLens Architect](turbolens.md#architecture-ai), de modo que las dependencias se ven igual en todas partes.
 
+Cuando Architecture Studio está habilitado, abra **Opciones de vista → Notación** en el informe Dependencias o en la sección Dependencias de una ficha para cambiar entre **Estándar** y **ArchiMate**. Su elección se recuerda en este navegador para su cuenta. Al cambiar se conservan el centro, los filtros, el zoom y las posiciones de las fichas.
+
+Las formas ArchiMate siguen primero la asignación del subtipo de la ficha y después la de su tipo. Si hay varias formas válidas, el administrador puede [elegir una predeterminada en Asignación de fichas](archimate.md#enterprise-objects). Una ficha sin forma determinada sigue visible con una explicación. Las líneas detalladas representan relaciones individuales del inventario vigentes en la fecha seleccionada, incluidas relaciones distintas entre las mismas dos fichas. Una línea con una asignación no compatible conserva su etiqueta habitual. Los recuentos de grupos y las líneas jerárquicas conservan su significado habitual.
+
 **Leer el diagrama**
 
 - **Carriles por capa** — Las fichas se agrupan por capa arquitectónica (Estrategia y Transformación, Arquitectura de Negocio, Aplicación y Datos, Arquitectura Técnica) dentro de rectángulos de contorno punteados, en orden fijo.
@@ -226,6 +230,8 @@ Todas las vistas comparten la misma barra de herramientas, los mismos filtros, e
 **Tabla** — La primera columna muestra la insignia y el nombre de la tarjeta. Las demás muestran partidas de coste, **TCO** y los campos seleccionados. Ordenar por el tipo de coste seleccionado sitúa primero las más costosas. Las cabeceras de grupo y el pie muestran los totales. Haga clic derecho en una fila para profundizar o clic para abrir la tarjeta.
 
 **Pantalla completa** — Use el botón de pantalla completa en el mapa de árbol, Sankey o tabla. La ruta de navegación sigue disponible. En el mapa, el clic derecho profundiza sin cerrar la pantalla completa. En la tabla puede desplazarse por las filas mientras las cabeceras permanecen visibles.
+
+**Actualizar** — El botón Actualizar de la barra de herramientas vuelve a cargar las cifras del informe; el informe también se recarga solo al cerrar el panel lateral de una tarjeta. Las cifras en pantalla siguen visibles mientras se cargan las nuevas.
 
 ### Importar costes desde Excel {#import-costs-from-excel}
 

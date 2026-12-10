@@ -124,6 +124,7 @@ One row per directed coupling, verified in code on 2026-12-04. Kind: *data* (sha
 | 8 | Data quality & flags | 5 | Stakeholders | data | The score counts required stakeholder roles | required-role definition changes |
 | 8 | Data quality & flags | 3 | Metamodel admin | data | Per-field and per-slot weights come from the card type | `fields_schema` weight keys change |
 | 9 | Global search | 1 | Cards & inventory | calls | Global search queries the card list search and opens the card or the inventory | `/cards?search=` contract changes |
+| 10 | Costs | 2 | Card page | embeds | The Running costs report opens a card in the side panel and reloads its figures when the panel closes | the side panel's close callback changes |
 | 10 | Costs | 32 | Web portals | calls | The cost report's card filters and the Provider hierarchy walk reuse the web-portal card-filter evaluator | portal filter semantics or helpers change |
 | 10 | Costs | 11 | Licensing | calls | The cost import reuses the licence import's xlsx size and row limits; both share the yearly-rows and item-catalogue helpers | licence import limits or shared helpers change |
 | 10 | Costs | 36 | Workspace transfer | calls | The cost import reuses the workspace bundle's declared-size (zip-bomb) check | the bundle checker changes |
@@ -193,7 +194,8 @@ One row per directed coupling, verified in code on 2026-12-04. Kind: *data* (sha
 | 27 | Calculations | 35 | Audit & history | data | A fill run is a mutation batch; a stored calculation switched off for a forbidden formula leaves an admin-log entry | batch service changes |
 | 28 | Surveys & Todos | 5 | Stakeholders | calls | Surveys target and apply by stakeholder role | stakeholder service changes |
 | 28 | Surveys & Todos | 1 | Cards & inventory | calls | Applying a survey answer writes the card, reruns calculations when the change concerns one, and orients relations | write path changes |
-| 28 | Surveys & Todos | 10 | Costs | data | Applying a survey answer filters cost fields | cost field filter changes |
+| 28 | Surveys & Todos | 10 | Costs | calls | A survey embeds the card's Costs widget, previews the respondent's draft and, on apply, writes cost items through the cost services; plain cost fields in an answer are still filtered | cost item services, the cost routes' payload, the widget's source interface or the cost view/edit rule change |
+| 28 | Surveys & Todos | 11 | Licensing | calls | A survey embeds the card's Licensing widget, previews a draft and, on apply, writes cells through the licence services | licence services, the licence routes' payload, the widget's source interface or the licence view/edit rule change |
 | 28 | Surveys & Todos | 8 | Data quality & flags | calls | Surveys can target cards not updated recently (stale flag) | stale definition changes |
 | 28 | Surveys & Todos | 29 | Notifications | calls | `todo_assigned`, `survey_request` | type keys change |
 | 29 | Notifications | 42 | Extensions | calls | Extension notification channels and declared types | channel API changes |
@@ -284,7 +286,7 @@ The rule files in `.claude/rules/` that govern each feature: read them before pl
 | 25 | TurboLens & Compliance | `turbolens-grc.md`, `ai-and-integrations.md` |
 | 26 | EOL | `card-flags-eol.md` |
 | 27 | Calculations | `calculations.md` |
-| 28 | Surveys & Todos | `card-read-scope.md`, `extensions-sdk-bridges.md` |
+| 28 | Surveys & Todos | `surveys.md`, `card-read-scope.md`, `cost-items.md`, `licensing-items.md`, `extensions-sdk-bridges.md` |
 | 29 | Notifications, comments, subscriptions | `db-sessions-events-audit.md`, `extensions-ui.md` |
 | 30 | Live updates | `db-sessions-events-audit.md`, `extensions-ui.md`, `ppm.md`, `public-access.md` |
 | 31 | Documents, attachments, resources | `uploads.md` |

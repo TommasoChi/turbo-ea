@@ -11,6 +11,7 @@ from app.config import settings
 from app.core.security import decode_access_token
 from app.database import get_db
 from app.models.user import User
+from app.services.card_read_scope import require_card_readable
 
 
 def parse_uuid(value: str, *, detail: str = "Not found") -> uuid.UUID:
@@ -26,6 +27,24 @@ def parse_uuid(value: str, *, detail: str = "Not found") -> uuid.UUID:
         return uuid.UUID(value)
     except (ValueError, AttributeError, TypeError):
         raise HTTPException(status_code=404, detail=detail) from None
+
+
+async def require_row_card_readable(
+    db: AsyncSession, user: User, card_id: uuid.UUID | None, *, not_found: str
+) -> None:
+    """404 ``not_found`` when the card a row hangs off is hidden from the caller.
+
+    A row on a hidden card answers exactly like an unknown id; a row with no card
+    (an entity attachment or document) has no card scope.
+    """
+    if card_id is None:
+        return
+    try:
+        await require_card_readable(db, user, card_id, mode="module")
+    except HTTPException as exc:
+        if exc.status_code != 404:
+            raise
+        raise HTTPException(404, not_found) from exc
 
 
 def uuid_or_400(value: str, name: str) -> uuid.UUID:

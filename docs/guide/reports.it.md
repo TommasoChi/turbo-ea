@@ -160,6 +160,10 @@ La scheda che mettete al centro determina quanto vedete: per questo il selettore
 
 Passate alla **Layered Dependency View** usando i pulsanti di modalità di visualizzazione nella barra degli strumenti. È la notazione interna di Turbo EA per mostrare le dipendenze tra le schede sui quattro livelli EA — ispirata al principio di stratificazione di ArchiMate e alla filosofia dei «buoni valori predefiniti» del modello C4, ma distinta da entrambi. La stessa vista viene riutilizzata nella pagina di dettaglio della scheda (mostrando il vicinato di dipendenze immediato della scheda) e nell'assistente [TurboLens Architect](turbolens.md#architecture-ai), così le dipendenze appaiono uguali ovunque.
 
+Quando Architecture Studio è abilitato, aprite **Opzioni di visualizzazione → Notazione** nel report Dipendenze o nella sezione Dipendenze di una scheda per passare da **Standard** ad **ArchiMate**. La scelta viene ricordata in questo browser per il vostro account. Il cambio mantiene il centro, i filtri, lo zoom e le posizioni delle schede correnti.
+
+Le forme ArchiMate seguono prima la mappatura del sottotipo della scheda e poi quella del suo tipo. Se sono idonee più forme, l’amministratore può [scegliere una forma predefinita nella Mappatura delle schede](archimate.md#enterprise-objects). Una scheda senza una forma determinata resta visibile con una spiegazione. Le linee dettagliate rappresentano le singole relazioni dell’inventario in vigore alla data selezionata, incluse relazioni distinte tra le stesse due schede. Una linea con una mappatura non supportata mantiene la propria etichetta ordinaria. I conteggi dei gruppi e le linee gerarchiche mantengono il significato abituale.
+
 **Leggere il diagramma**
 
 - **Corsie per livello** — Le schede sono raggruppate per livello architetturale (Strategia e Trasformazione, Architettura di Business, Applicazione e Dati, Architettura Tecnica) all'interno di rettangoli di confine tratteggiati, in ordine fisso.
@@ -226,6 +230,8 @@ Tutte le viste condividono la stessa barra degli strumenti, gli stessi filtri, l
 **Tabella** — La prima colonna mostra il badge seguito dal nome della scheda. Le altre mostrano voci di costo, **TCO** e campi selezionati. Ordinando per il tipo di costo selezionato, i costi maggiori vengono prima. Intestazioni dei gruppi e piè di tabella mostrano i totali. Fai clic destro su una riga per approfondire, oppure fai clic per aprire la scheda.
 
 **Schermo intero** — Usa il pulsante a schermo intero in treemap, Sankey o tabella. Il breadcrumb resta disponibile; nel treemap il clic destro approfondisce senza chiudere lo schermo intero. Nella tabella puoi scorrere le righe mentre le intestazioni delle colonne restano visibili.
+
+**Aggiorna** — Il pulsante Aggiorna nella barra degli strumenti ricarica i valori del report; il report si ricarica anche da solo quando chiudi il pannello laterale di una scheda. I valori visualizzati restano visibili mentre vengono caricati quelli nuovi.
 
 ### Importare costi da Excel {#import-costs-from-excel}
 

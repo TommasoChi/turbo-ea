@@ -878,6 +878,7 @@
   "licensing.loadFailed": "No se pudieron cargar las licencias de esta ficha.",
   "licensing.addItem": "Añadir licencia",
   "licensing.confirm": "Confirmar {{year}}",
+  "licensing.unconfirmedBanner": "Aún no hay cantidades de licencias introducidas para {{year}}. Este año no está confirmado.",
   "licensing.fallbackBanner": "Aún no hay cantidades de licencias introducidas para {{year}}. Se muestran las cantidades licenciadas de {{from}}, sin confirmar.",
   "licensing.confirmFailed": "No se pudo confirmar el año.",
   "licensing.noLicense": "sin licencia",

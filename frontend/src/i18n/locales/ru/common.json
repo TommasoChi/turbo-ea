@@ -1,4 +1,6 @@
 {
+  "surveyField.costItems": "Затраты",
+  "surveyField.licenses": "Лицензирование",
   "actions.save": "Сохранить",
   "actions.cancel": "Отмена",
   "actions.delete": "Удалить",

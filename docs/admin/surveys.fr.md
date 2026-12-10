@@ -70,6 +70,26 @@ Deux tableaux supplémentaires à l'étape **Champs** permettent d'interroger su
 
 Chacun de ces champs peut être en **Maintenir** ou **Confirmer**, comme les autres.
 
+### Coûts et licences
+
+Sur les **Applications** et les **Composants IT**, l'étape **Champs** comporte un groupe appelé **Coûts et licences**, avec deux lignes : **Coûts** et **Licences**. Les autres types de fiches ne les proposent pas.
+
+- **Mêmes sections que la fiche.** La personne qui répond voit les sections Coûts et Licences de la fiche elle-même, remplies avec ses données actuelles. Elles fonctionnent comme sur la fiche : ajouter, modifier ou supprimer un poste, confirmer une année, copier une année vers Forecast.
+- **Qui est interrogé.** Seules les personnes qui peuvent voir les coûts de la fiche reçoivent la question sur les coûts, et seules celles qui peuvent voir ses licences reçoivent la question sur les licences. Les autres répondent au reste de l'enquête sans ces questions.
+- **Une proposition, pas une modification.** Ce que fait la personne qui répond est conservé dans sa réponse à l'enquête. Un encadré jaune sous la section compte les modifications et propose le bouton **Annuler mes modifications**. Rien ne change sur la fiche tant que vous n'avez pas appliqué la réponse.
+- **Appliquer exige le droit de modification.** Pour appliquer cette partie, il faut le droit de modifier les coûts ou les licences de la fiche. Sans ce droit, cette partie est ignorée, le reste de la réponse est tout de même appliqué, et la partie ignorée ne peut pas être appliquée plus tard. La page des résultats avertit dans ce cas.
+- **Confirmation de l'année.** Si l'année en cours n'a pas encore été confirmée, la première modification la confirme.
+- **Pas de fournisseur.** La personne qui répond ne peut pas proposer le fournisseur d'un poste de coût. Le fournisseur enregistré reste inchangé.
+- **Résultats.** La page des résultats décrit chaque proposition en toutes lettres, une ligne par modification.
+
+![Résultats de l'enquête avec les modifications de coûts et de licences proposées dans une réponse](../assets/img/fr/115_admin_resultats_enquete_couts_licences.png)
+
+!!! warning "Annuler une application ne défait pas les coûts et licences"
+
+    Annuler une application dans **Admin → Paramètres → Journal d'audit** ne défait pas les modifications de coûts et de licences qu'elle a écrites. Corrigez-les sur la fiche.
+
+Pour ces deux types de fiches, le constructeur d'enquêtes ne propose plus **Coût annuel total** comme question. Il est calculé à partir des postes de coûts.
+
 ### Actions automatiques
 
 Configurez des règles qui mettent automatiquement à jour les attributs des fiches en fonction des réponses à l'enquête. Par exemple, si un répondant sélectionne « Mission critique » pour la criticité métier, le champ `businessCriticality` de la fiche peut être mis à jour automatiquement.
@@ -87,7 +107,7 @@ Une fois votre enquête en statut **Active** :
 
     Une fiche n'est incluse dans l'enquête que si au moins une personne y détient l'un des **rôles de partie prenante ciblés**. Les fiches qui correspondent à vos filtres sans une telle partie prenante sont ignorées ; l'étape **Aperçu et envoi** en indique le nombre, afin que vous puissiez affecter des responsables.
 
-Une enquête peut aussi être créée et envoyée par une extension installée — par exemple une règle planifiée qui demande aux responsables de chaque fiche remplissant une condition de la compléter. Une telle enquête n'affiche aucun auteur, ses champs sont ceux que définit le type de fiche, et elle se comporte comme toute autre : c'est ici que vous la clôturez et appliquez ses réponses. Annuler l'exécution de l'extension dans **Admin → Journal d'audit** clôt l'enquête et retire les demandes auxquelles personne n'avait encore répondu.
+Une enquête peut aussi être créée et envoyée par une extension installée — par exemple une règle planifiée qui demande aux responsables de chaque fiche remplissant une condition de la compléter. Une telle enquête n'affiche aucun auteur, ses champs sont ceux que définit le type de fiche, et elle se comporte comme toute autre : c'est ici que vous la clôturez et appliquez ses réponses. Annuler l'exécution de l'extension dans **Admin → Paramètres → Journal d'audit** clôt l'enquête et retire les demandes auxquelles personne n'avait encore répondu.
 
 ## Consultation des résultats
 
@@ -97,7 +117,7 @@ Naviguez vers **Admin > Enquêtes > [Nom de l'enquête] > Résultats** pour voir
 - Réponses individuelles avec les réponses par question
 - Une action **Appliquer** pour valider les règles d'action automatique sur les attributs des fiches
 
-Appliquer une réponse passe par les mêmes contrôles qu'une modification faite directement sur la fiche. Une valeur que la fiche refuse — une option qui n'existe plus, par exemple — est signalée pour cette réponse et rien n'en est appliqué, tandis que les autres réponses sont tout de même appliquées. Chaque modification apparaît dans l'onglet **Historique** de la fiche sous l'administrateur qui l'a appliquée, avec un repère **via l'enquête** qui nomme l'enquête ; le survoler indique qui a répondu. L'application entière constitue une seule entrée dans **Admin → Journal d'audit** et peut donc y être annulée.
+Appliquer une réponse passe par les mêmes contrôles qu'une modification faite directement sur la fiche. Une valeur que la fiche refuse — une option qui n'existe plus, par exemple — est signalée pour cette réponse et rien n'en est appliqué, tandis que les autres réponses sont tout de même appliquées. Chaque modification apparaît dans l'onglet **Historique** de la fiche sous l'administrateur qui l'a appliquée, avec un repère **via l'enquête** qui nomme l'enquête ; le survoler indique qui a répondu. L'application entière constitue une seule entrée dans **Admin → Paramètres → Journal d'audit** et peut donc y être annulée.
 
 Une réponse portant sur une date de cycle de vie qu'une extension installée définit automatiquement (voir [Dates de cycle de vie définies par une extension](extensions.md#lifecycle-dates-set-by-an-extension)) n'est pas appliquée — y compris une date effacée — et la date enregistrée reste ; le reste de cette réponse est appliqué. Un avertissement au-dessus des résultats indique combien de réponses ont été ignorées, en nommant chaque fiche et ses phases de cycle de vie.
 

@@ -5,6 +5,7 @@ These tests require a PostgreSQL test database and an HTTP test client.
 
 from __future__ import annotations
 
+import pytest
 from sqlalchemy import select
 
 from app.models.card_type import CardType
@@ -454,3 +455,200 @@ async def test_remove_card_mapping_row_wrong_enterprise_object_returns_404(clien
         select(EnterpriseObjectCardMapping).where(EnterpriseObjectCardMapping.id == mapping_id)
     )
     assert result.scalar_one_or_none() is not None
+
+
+async def test_ldv_defaults_replace_clear_and_stale(client, db, admin_user, viewer_user):
+    await seed.seed_metamodel(db)
+    from tests.conftest import create_card_type
+
+    await create_card_type(db, key="LdvHardware")
+    rows = [
+        EnterpriseObjectCardMapping(enterprise_object_key=k, card_type_key="LdvHardware")
+        for k in ("Device", "Node")
+    ]
+    db.add_all(rows)
+    await db.flush()
+    key = rows[0].card_type_key
+    body = dict(
+        card_type_key=key,
+        card_subtype_key=None,
+        mapping_id=str(rows[0].id),
+        expected_mapping_id=None,
+    )
+    url = "/api/v1/metamodel/archimate-ldv/default"
+    assert (await client.put(url, json=body, headers=auth_headers(viewer_user))).status_code == 403
+    response = await client.put(url, json=body, headers=auth_headers(admin_user))
+    assert response.status_code == 200
+    assert response.json()["default_mapping_id"] == str(rows[0].id)
+    stale = await client.put(
+        url, json={**body, "mapping_id": None}, headers=auth_headers(admin_user)
+    )
+    assert stale.status_code == 409
+    assert stale.json()["detail"] == response.json()
+    replacement = await client.put(
+        url,
+        json={**body, "mapping_id": str(rows[1].id), "expected_mapping_id": str(rows[0].id)},
+        headers=auth_headers(admin_user),
+    )
+    assert replacement.status_code == 200
+    assert replacement.json()["default_mapping_id"] == str(rows[1].id)
+    assert {c["mapping_id"] for c in replacement.json()["candidates"]} == {str(r.id) for r in rows}
+    cleared = await client.put(
+        url,
+        json={**body, "mapping_id": None, "expected_mapping_id": str(rows[1].id)},
+        headers=auth_headers(admin_user),
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["default_mapping_id"] is None
+    invalid = await client.put(
+        url,
+        json={**body, "mapping_id": "00000000-0000-0000-0000-000000000001"},
+        headers=auth_headers(admin_user),
+    )
+    assert invalid.status_code == 422
+    scopes = await client.get(
+        "/api/v1/metamodel/archimate-ldv/scopes", headers=auth_headers(viewer_user)
+    )
+    assert scopes.status_code == 200
+    assert any(s["card_type_key"] == key for s in scopes.json())
+
+
+@pytest.mark.parametrize("kind", ["hidden", "custom", "junction"])
+async def test_ldv_hidden_exact_scope_keeps_tier_without_identity(
+    client, db, admin_user, viewer_user, kind
+):
+    from tests.conftest import create_card_type
+
+    await seed.seed_metamodel(db)
+    await create_card_type(
+        db, key="LdvHidden", subtypes=[{"key": "server", "label": "Server hardware"}]
+    )
+    object_key = {"hidden": "Device", "custom": "CustomLdv", "junction": "AndJunction"}[kind]
+    if kind == "custom":
+        obj = EnterpriseObject(key=object_key, name="Custom LDV")
+        db.add(obj)
+        await db.flush()
+    else:
+        obj = await db.scalar(select(EnterpriseObject).where(EnterpriseObject.key == object_key))
+    obj.is_hidden = kind == "hidden"
+    mapping = EnterpriseObjectCardMapping(
+        enterprise_object_key=object_key,
+        card_type_key="LdvHidden",
+        card_subtype_key="server",
+        is_ldv_default=True,
+    )
+    db.add(mapping)
+    await db.flush()
+    response = await client.get(
+        "/api/v1/metamodel/archimate-ldv/scopes", headers=auth_headers(viewer_user)
+    )
+    scope = next(s for s in response.json() if s["card_type_key"] == "LdvHidden")
+    assert scope == dict(
+        card_type_key="LdvHidden", card_subtype_key="server", candidates=[], default_mapping_id=None
+    )
+    assert str(mapping.id) not in response.text
+    manager_scopes = await client.get(
+        "/api/v1/metamodel/archimate-ldv/scopes", headers=auth_headers(admin_user)
+    )
+    manager_scope = next(s for s in manager_scopes.json() if s["card_type_key"] == "LdvHidden")
+    assert manager_scope["default_mapping_id"] == str(mapping.id)
+    for reader, expected_default in ((viewer_user, False), (admin_user, True)):
+        registry = await client.get(
+            "/api/v1/metamodel/enterprise-objects?include_hidden=true", headers=auth_headers(reader)
+        )
+        entry = next(o for o in registry.json() if o["key"] == object_key)
+        entry_mapping = next(m for m in entry["card_mappings"] if m["id"] == str(mapping.id))
+        assert entry_mapping["is_ldv_default"] is expected_default
+    rejected = await client.put(
+        "/api/v1/metamodel/archimate-ldv/default",
+        json=dict(
+            card_type_key="LdvHidden",
+            card_subtype_key="server",
+            mapping_id=str(mapping.id),
+            expected_mapping_id=str(mapping.id),
+        ),
+        headers=auth_headers(admin_user),
+    )
+    assert rejected.status_code == 422
+    cleared = await client.put(
+        "/api/v1/metamodel/archimate-ldv/default",
+        json=dict(
+            card_type_key="LdvHidden",
+            card_subtype_key="server",
+            mapping_id=None,
+            expected_mapping_id=str(mapping.id),
+        ),
+        headers=auth_headers(admin_user),
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["default_mapping_id"] is None
+
+
+@pytest.mark.parametrize("subtype", [None, "server"])
+async def test_ldv_clear_ineligible_default_audits_labels(client, db, admin_user, subtype):
+    from app.models.audit_log import AuditLogEntry
+    from tests.conftest import create_card_type
+
+    await create_card_type(
+        db,
+        key="AuditLdv",
+        label="Hardware",
+        subtypes=[{"key": "server", "label": "Server hardware"}],
+    )
+    obj = EnterpriseObject(key="AuditCustom", name="Custom hardware", is_hidden=True)
+    db.add(obj)
+    await db.flush()
+    mapping = EnterpriseObjectCardMapping(
+        enterprise_object_key=obj.key,
+        card_type_key="AuditLdv",
+        card_subtype_key=subtype,
+        is_ldv_default=True,
+    )
+    db.add(mapping)
+    await db.flush()
+    response = await client.put(
+        "/api/v1/metamodel/archimate-ldv/default",
+        headers=auth_headers(admin_user),
+        json=dict(
+            card_type_key="AuditLdv",
+            card_subtype_key=subtype,
+            mapping_id=None,
+            expected_mapping_id=str(mapping.id),
+        ),
+    )
+    assert response.status_code == 200
+    entry = await db.scalar(
+        select(AuditLogEntry).where(
+            AuditLogEntry.action == "admin.metamodel.enterprise_object.ldv_default_changed"
+        )
+    )
+    assert entry.details["changes"] == {
+        "dependency_view_default": {"old": "Custom hardware", "new": None}
+    }
+    assert entry.details.get("context", {}) == ({"subtype": "Server hardware"} if subtype else {})
+
+
+async def test_ldv_unchanged_default_does_not_audit(client, db, admin_user):
+    from app.models.audit_log import AuditLogEntry
+    from tests.conftest import create_card_type
+
+    await create_card_type(db, key="NoopLdv")
+    response = await client.put(
+        "/api/v1/metamodel/archimate-ldv/default",
+        headers=auth_headers(admin_user),
+        json=dict(
+            card_type_key="NoopLdv",
+            card_subtype_key=None,
+            mapping_id=None,
+            expected_mapping_id=None,
+        ),
+    )
+    assert response.status_code == 200
+    assert (
+        await db.scalar(
+            select(AuditLogEntry.id).where(
+                AuditLogEntry.action == "admin.metamodel.enterprise_object.ldv_default_changed"
+            )
+        )
+        is None
+    )

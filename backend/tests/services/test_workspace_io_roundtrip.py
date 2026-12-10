@@ -5903,3 +5903,35 @@ async def test_a_new_active_calculation_without_a_formula_fails_as_before(db):
     # the check itself must not raise first (no formula to read).
     with pytest.raises(IntegrityError, match="formula"):
         await apply_bundle(db, parse_bundle(raw), user)
+
+
+async def test_workspace_omits_registry_and_preserves_destination_ldv_default(db):
+    from app.models.enterprise_object import EnterpriseObject, EnterpriseObjectCardMapping
+
+    actor = await create_user(db)
+    await create_card_type(db)
+    db.add(EnterpriseObject(key="Device", name="Device"))
+    await db.flush()
+    mapping = EnterpriseObjectCardMapping(
+        enterprise_object_key="Device", card_type_key="Application", is_ldv_default=True
+    )
+    db.add(mapping)
+    await db.flush()
+    with parse_bundle(await build_bundle(db)) as exported:
+        serialized = json.dumps(exported.sheets)
+        for forbidden in (
+            "EnterpriseObjects",
+            "EnterpriseObjectCardMappings",
+            "enterprise_object_key",
+            "is_ldv_default",
+            str(mapping.id),
+        ):
+            assert forbidden not in serialized
+        result = await apply_bundle(db, exported, actor, commit=False)
+        assert result.total_failed == 0
+    await db.refresh(mapping)
+    assert mapping.is_ldv_default is True
+    assert (
+        await db.scalar(select(EnterpriseObject.key).where(EnterpriseObject.key == "Device"))
+        == "Device"
+    )

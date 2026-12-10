@@ -4,6 +4,9 @@ import userEvent from "@testing-library/user-event";
 import type { CardType, EnterpriseObject } from "@/types";
 import CardMappingRowEditor from "./CardMappingRowEditor";
 
+vi.mock("./LdvMappingDefaultEditor", () => ({ default: ({ cardSubtypeKey }: { cardSubtypeKey: string | null }) =>
+  <div data-testid="ldv-default-editor">{cardSubtypeKey ?? "all"}</div> }));
+
 vi.mock("@/api/enterpriseObjects", () => ({
   addCardMapping: vi.fn(),
   removeCardMapping: vi.fn(),
@@ -169,5 +172,17 @@ describe("CardMappingRowEditor", () => {
     await userEvent.click(screen.getByLabelText("Remove mapping"));
 
     expect(onChanged).toHaveBeenCalled();
+  });
+
+  test("opens the preference for an existing all-subtypes mapping without removing it", async () => {
+    render(<CardMappingRowEditor object={sampleWithOneMapping} types={TYPES} onChanged={vi.fn()} canEdit />);
+    await userEvent.click(screen.getByRole("button", { name: "Default shape" }));
+    expect(await screen.findByTestId("ldv-default-editor")).toHaveTextContent("all");
+    expect(removeCardMapping).not.toHaveBeenCalled();
+  });
+
+  test("does not offer preference edits without metamodel permission", () => {
+    render(<CardMappingRowEditor object={sampleWithOneMapping} types={TYPES} onChanged={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Default shape" })).not.toBeInTheDocument();
   });
 });

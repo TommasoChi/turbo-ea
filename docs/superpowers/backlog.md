@@ -10,27 +10,11 @@ Things noticed while working on `fix/cost-report` that are out of scope for it. 
 
 **Size.** Believed very high: touches the metamodel, relation validation, every relation writer (`relation_orientation.py`), the metamodel editor, importers, workspace transfer and the UI pickers. Needs its own brainstorm and spec before any estimate.
 
-## Cost report: load once, compute in the browser, with a Refresh button
-
-**What.** Today every change of card type, cost field, group-by, fiscal year or view asks the server again (`CostReport.tsx`, the request effect). Instead, one request per card-type selection would return, per card, the cost of every cost field for every fiscal year (current − 4 … Forecast), the "does it count in that year" decision already applied by the server (`is_live_in_fiscal_year` stays the single definition), the attributes, and the names of the linked cards usable as a group (relations with at most one link per card). Year, cost field, group-by, view and scope then change in the browser with no request; only changing the card type reloads. A **Refresh** button in the report reloads the data (there is none in the cost report today).
-
-**Why it matters.** The history chart on Forecast sends one full treemap request per year per cost field (4 fields = 24 requests, each with every card's attributes) and the Sankey rereads all cards once per cost item. With thousands of cards the report is slow and loads the backend. The same payload would also give the Sankey the true per-item values after the scope filter, which it estimates today.
-
-**Size.** Medium: a new response shape, so a new route (OpenAPI regeneration, VAPT), then a frontend rewrite of how `CostReport.tsx`, `CostTrendChart.tsx` and the Sankey read their data. `GET /reports/cost-treemap` stays for the MCP tool. Estimated payload under 1 MB for 2,000 cards × 4 fields × 6 years (not measured). Needs its own spec and plan.
-
-## Check card visibility before document write permissions
-
-The create, update and delete handlers in `backend/app/api/v1/documents.py` check document management permissions before card readability. For card-linked documents, check readability first so a hidden card returns 404 even when the caller also lacks write permission. Keep 403 for readable cards without write permission and preserve permission checks for documents without a card.
-
-Extend `backend/tests/api/test_attachment_document_write_scope.py` to cover that ordering for the three document writes. Its current hidden-document tests grant the stakeholder write permission, so they reach the visibility check in either order. For document PATCH and DELETE, also require the same 404 body for a missing document and one on a hidden card.
-
-The attachment download endpoint has a related read-side discrepancy: both cases return 404, but the error detail differs. Cover it separately with a response-parity test.
-
 ## A malformed card id is a 500, not a 404 or 422
 
 **What.** Many route handlers start with `uuid.UUID(card_id)`, which raises `ValueError` on a malformed id, and no global handler turns it into a client error, so the answer is 500. `parse_uuid` (in `app/api/`) already does the conversion properly and is the helper to use everywhere.
 
-**Why it matters.** Robustness, not security: noisy 500s in the logs and a wrong status for the client. Seen in `list_file_attachments` and `upload_file_attachment`; the same pattern is across `app/api/v1/`.
+**Why it matters.** Robustness, not security: noisy 500s in the logs and a wrong status for the client. Seen in `list_file_attachments` and `upload_file_attachment`; the same pattern is across `app/api/v1/`. The survey VAPT of 2026-12-10 saw the same 500 on a malformed id, and on a very deeply nested JSON body.
 
 **Size.** Medium and mechanical: grep `uuid.UUID(` in `app/api/v1/`, switch to `parse_uuid`, one regression test per file (or a guard test that forbids the bare call), in one dedicated PR.
 
@@ -57,3 +41,11 @@ The attachment download endpoint has a related read-side discrepancy: both cases
 **Why it matters.** Both are Low (found by the licensing VAPT): the first needs an old row to exist, the second shows a picture of numbers the caller cannot open.
 
 **Size.** (1) one line and a test in `card_costs.py`. (2) Small-medium, in its own pull request: in the saved-reports list, withhold `thumbnail` and `config` of reports whose type needs a permission the caller lacks, and drop card ids that `CardReadScope` hides; one test per report type that carries a card id.
+
+## Agent instructions still name the old browser e2e stack
+
+**What.** Since the browser e2e stack is one per branch ([TommasoChi/turbo-ea#142](https://github.com/TommasoChi/turbo-ea/pull/142)), the fixed names `tea-e2e` and `127.0.0.1:18930` are out of date in `CLAUDE.md` and `AGENTS.md` (step 3a), `.claude/rules/testing-ci.md`, `.claude/rules/ppm.md` and `.claude/agents/e2e-tester.md`.
+
+**Why it matters.** Agents execute these files: one that follows the old names looks for a stack that is not there.
+
+**Size.** Small, docs only. Each of these files is edited only after the owner's yes for that file.
