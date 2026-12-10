@@ -1,5 +1,7 @@
 # Surveys ask for a card's cost items and licenses
 
+**Shipped:** [TommasoChi/turbo-ea#144](https://github.com/TommasoChi/turbo-ea/pull/144)
+
 **Status:** approved, second design (2026-12-09). The first design (a survey-only form for two years) was dropped by the owner: the survey must show the card's own Costs and Licensing widgets. Choices marked *owner* were made by the owner on 2026-12-09; the rest are under "Agent's calls". Builder check of this design done on 2026-12-09 and folded in. **Approved by the owner on 2026-12-09** ("Sì, approvo").
 **Baseline:** `bf3488028`, version 2.238.0. Branch `feat/survey-cost-items-licenses`.
 
