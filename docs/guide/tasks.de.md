@@ -81,4 +81,6 @@ Der Kartenname oben im Antwortformular öffnet die Karte in einem Seitenbereich.
 
 Eine Umfrage zu einer Anwendung oder IT-Komponente kann die Abschnitte **Kosten** und **Lizenzierung** der Karte zeigen. Sie funktionieren wie auf der Karte. Auf der Karte ändert sich nichts, bis der Eigentümer der Umfrage Ihre Antwort anwendet, und **Meine Änderungen rückgängig machen** unter einem Abschnitt verwirft Ihren Vorschlag.
 
+![Umfrageformular mit Vorschlägen zu Kosten und Lizenzen](../assets/img/de/114_umfrage_kosten_lizenzen.png)
+
 Datumsfelder werden im regionalen Format Ihres Browsers eingegeben, genau wie auf der Karte selbst; alle sonst im Formular angezeigten Daten folgen dem unter **Admin → Einstellungen** festgelegten Datumsformat des Arbeitsbereichs.

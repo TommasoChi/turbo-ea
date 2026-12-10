@@ -82,6 +82,8 @@ Nas **Aplicações** e nos **Componentes de TI**, o passo **Campos** tem um grup
 - **Sem fornecedor.** A pessoa que responde não pode propor o fornecedor de um item de custo. O fornecedor guardado mantém-se.
 - **Resultados.** A página de resultados indica cada proposta por extenso, uma linha por alteração.
 
+![Resultados da pesquisa com as alterações de custos e licenças propostas numa resposta](../assets/img/pt/115_admin_resultados_pesquisa_custos_licencas.png)
+
 !!! warning "Reverter não anula custos nem licenças"
 
     Reverter uma aplicação em **Admin → Configurações → Registro de auditoria** não anula as alterações de custos e licenças que escreveu. Corrija-as no card.

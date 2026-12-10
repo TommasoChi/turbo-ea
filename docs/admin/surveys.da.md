@@ -82,6 +82,8 @@ På **Applikationer** og **IT-komponenter** har trinnet **Felter** en gruppe kal
 - **Ingen leverandør.** Den svarende kan ikke foreslå en omkostningspostes leverandør. Den gemte leverandør forbliver uændret.
 - **Resultater.** Resultatsiden lister hvert forslag med ord, én linje pr. ændring.
 
+![Undersøgelsesresultater med et svars foreslåede ændringer af omkostninger og licenser](../assets/img/da/115_admin_survey_results_costs_licenses.png)
+
 !!! warning "Tilbagerulning fjerner ikke omkostninger og licenser"
 
     Tilbagerulning af en anvendelse under **Admin → Indstillinger → Revisionslog** fortryder ikke de omkostnings- og licensændringer, den skrev. Ret dem på kortet.

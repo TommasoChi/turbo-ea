@@ -81,4 +81,6 @@ Il nome della scheda in cima al modulo di risposta apre la scheda in un pannello
 
 Un sondaggio su un'Applicazione o un Componente IT può mostrare le sezioni **Costi** e **Licenze** della scheda. Funzionano come sulla scheda. Sulla scheda non cambia nulla finché il titolare del sondaggio non applica la tua risposta, e **Annulla le mie modifiche** sotto una sezione elimina ciò che hai proposto.
 
+![Modulo di risposta al sondaggio con proposte di costi e licenze](../assets/img/it/114_sondaggio_costi_licenze.png)
+
 I campi data si inseriscono nel formato regionale del tuo browser, come sulla scheda stessa; le date mostrate altrove nel modulo seguono il formato data dell'area di lavoro impostato in **Amministrazione → Impostazioni**.

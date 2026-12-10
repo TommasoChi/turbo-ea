@@ -82,6 +82,8 @@ On **Applications** and **IT Components**, the **Fields** step has a group calle
 - **No Provider.** A respondent cannot propose a cost item's Provider. The stored Provider stays as it is.
 - **Results.** The results page lists each proposal in words, one line per change.
 
+![Survey results with the proposed cost and license changes of a response](../assets/img/en/115_admin_survey_results_costs_licenses.png)
+
 !!! warning "Rolling back does not undo costs and licenses"
 
     Rolling back an apply in **Admin → Settings → Audit log** does not undo the cost and license changes it wrote. Correct them on the card.

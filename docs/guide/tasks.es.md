@@ -81,4 +81,6 @@ El nombre de la ficha en la parte superior del formulario de respuesta abre la f
 
 Una encuesta sobre una Aplicación o un Componente de TI puede mostrar las secciones **Costes** y **Licencias** de la ficha. Funcionan como en la ficha. Nada cambia en la ficha hasta que el responsable de la encuesta aplica su respuesta, y **Deshacer mis cambios** bajo una sección descarta lo que propuso.
 
+![Formulario de respuesta de la encuesta con propuestas de costes y licencias](../assets/img/es/114_encuesta_costes_licencias.png)
+
 Los campos de fecha se introducen en el formato regional de su navegador, igual que en la propia ficha; las fechas que se muestran en el resto del formulario siguen el formato de fecha del espacio de trabajo definido en **Administración → Configuración**.

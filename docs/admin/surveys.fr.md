@@ -82,6 +82,8 @@ Sur les **Applications** et les **Composants IT**, l'étape **Champs** comporte 
 - **Pas de fournisseur.** La personne qui répond ne peut pas proposer le fournisseur d'un poste de coût. Le fournisseur enregistré reste inchangé.
 - **Résultats.** La page des résultats décrit chaque proposition en toutes lettres, une ligne par modification.
 
+![Résultats de l'enquête avec les modifications de coûts et de licences proposées dans une réponse](../assets/img/fr/115_admin_resultats_enquete_couts_licences.png)
+
 !!! warning "Annuler une application ne défait pas les coûts et licences"
 
     Annuler une application dans **Admin → Paramètres → Journal d'audit** ne défait pas les modifications de coûts et de licences qu'elle a écrites. Corrigez-les sur la fiche.

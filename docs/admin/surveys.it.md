@@ -82,6 +82,8 @@ Per **Applicazioni** e **Componenti IT**, il passo **Campi** contiene un gruppo 
 - **Nessun fornitore.** Chi risponde non può proporre il fornitore di una voce di costo. Il fornitore salvato resta invariato.
 - **Risultati.** La pagina dei risultati elenca ogni proposta in parole, una riga per modifica.
 
+![Risultati del sondaggio con le modifiche a costi e licenze proposte in una risposta](../assets/img/it/115_admin_risultati_sondaggio_costi_licenze.png)
+
 !!! warning "Il rollback non annulla costi e licenze"
 
     Annullare un'applicazione in **Admin → Impostazioni → Registro di audit** non annulla le modifiche a costi e licenze che ha scritto. Correggile sulla scheda.

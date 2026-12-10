@@ -82,6 +82,8 @@ En **Aplicaciones** y **Componentes de TI**, el paso **Campos** tiene un grupo l
 - **Sin proveedor.** La persona que responde no puede proponer el proveedor de un elemento de coste. El proveedor guardado se mantiene.
 - **Resultados.** La página de resultados enumera cada propuesta con palabras, una línea por cambio.
 
+![Resultados de la encuesta con los cambios de costes y licencias propuestos en una respuesta](../assets/img/es/115_admin_resultados_encuesta_costes_licencias.png)
+
 !!! warning "Revertir no deshace los costes ni las licencias"
 
     Revertir una aplicación en **Admin → Configuración → Registro de auditoría** no deshace los cambios de costes y licencias que escribió. Corríjalos en la ficha.

@@ -82,6 +82,8 @@ Bei **Anwendungen** und **IT-Komponenten** enthält der Schritt **Felder** eine 
 - **Kein Anbieter.** Eine antwortende Person kann den Anbieter eines Kostenpostens nicht vorschlagen. Der gespeicherte Anbieter bleibt unverändert.
 - **Ergebnisse.** Die Ergebnisseite listet jeden Vorschlag in Worten auf, eine Zeile pro Änderung.
 
+![Umfrageergebnisse mit den vorgeschlagenen Kosten- und Lizenzänderungen einer Antwort](../assets/img/de/115_admin_umfrage_ergebnisse_kosten_lizenzen.png)
+
 !!! warning "Zurückrollen entfernt keine Kosten und Lizenzen"
 
     Das Zurückrollen einer Anwendung unter **Admin → Einstellungen → Audit-Log** macht die dabei geschriebenen Kosten- und Lizenzänderungen nicht rückgängig. Korrigieren Sie sie auf der Karte.

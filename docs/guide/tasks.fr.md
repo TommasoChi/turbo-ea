@@ -81,4 +81,6 @@ Le nom de la fiche en haut du formulaire de réponse ouvre la fiche dans un pann
 
 Une enquête sur une Application ou un Composant IT peut afficher les sections **Coûts** et **Licences** de la fiche. Elles fonctionnent comme sur la fiche. Rien ne change sur la fiche tant que le responsable de l'enquête n'a pas appliqué votre réponse, et **Annuler mes modifications** sous une section annule ce que vous avez proposé.
 
+![Formulaire de réponse à une enquête avec propositions de coûts et de licences](../assets/img/fr/114_enquete_couts_licences.png)
+
 Les champs de date se saisissent dans le format régional de votre navigateur, comme sur la fiche elle-même ; les dates affichées ailleurs dans le formulaire suivent le format de date de l'espace de travail défini dans **Admin → Paramètres**.
