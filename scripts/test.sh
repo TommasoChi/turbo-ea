@@ -17,7 +17,15 @@ PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 BACKEND_DIR="$PROJECT_ROOT/backend"
 VENV_DIR="$BACKEND_DIR/venv"
 COMPOSE_FILE="$PROJECT_ROOT/test/docker-compose.test.yml"
-COMPOSE_PROJECT="turboea-test"
+# One database per checkout: its own Compose project and host port, both derived
+# from the checkout's path, so sessions in other checkouts or worktrees never
+# stop this one's database. TEST_DB_PORT overrides the port.
+CHECKOUT_ID="$(printf '%s' "$PROJECT_ROOT" | cksum | cut -d' ' -f1)"
+COMPOSE_PROJECT="turboea-test-$CHECKOUT_ID"
+export TEST_DB_PORT="${TEST_DB_PORT:-$((5440 + CHECKOUT_ID % 100))}"
+case "$TEST_DB_PORT" in
+    '' | *[!0-9]*) echo "TEST_DB_PORT must be a port number, got '$TEST_DB_PORT'" >&2; exit 1 ;;
+esac
 
 # Parse our custom flags; pass everything else to pytest
 UNIT_ONLY=false
@@ -104,16 +112,18 @@ cleanup() {
 }
 trap cleanup EXIT
 
-echo "==> Starting test database..."
+echo "==> Starting test database ($COMPOSE_PROJECT, port $TEST_DB_PORT)..."
 docker compose -p "$COMPOSE_PROJECT" -f "$COMPOSE_FILE" up -d --wait
 
 echo "==> Running tests..."
 cd "$BACKEND_DIR"
 
-export POSTGRES_HOST=localhost
-export POSTGRES_PORT=5433
+export POSTGRES_HOST=127.0.0.1
+export POSTGRES_PORT="$TEST_DB_PORT"
 export POSTGRES_USER=turboea
 export POSTGRES_PASSWORD=turboea
 export TEST_POSTGRES_DB=turboea_test
+# This path always starts a database: without one the tests must fail, not skip.
+export TEST_DB_REQUIRED=1
 
 python -m pytest "${PYTEST_ARGS[@]}"

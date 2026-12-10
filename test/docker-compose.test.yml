@@ -9,7 +9,8 @@ services:
       POSTGRES_USER: turboea
       POSTGRES_PASSWORD: turboea
     ports:
-      - "5433:5432"
+      # scripts/test.sh sets TEST_DB_PORT, one port per checkout.
+      - "127.0.0.1:${TEST_DB_PORT:-5433}:5432"
     tmpfs:
       - /var/lib/postgresql/data
     healthcheck:

@@ -89,7 +89,7 @@ the result on its first line, for example:
   overrides the image and prints a warning.
 
 It does not touch your instance (`turbo-ea-aruba-*`, `:8920`), the VAPT stack (`:8930`), the test
-database (`:5433`), the docs stack (`tea-docs`, `:18920`) or another branch's e2e stack. The demo admin is `admin@turboea.demo`
+databases (`:5433`, and `:5440` to `:5539`, one per checkout), the docs stack (`tea-docs`, `:18920`) or another branch's e2e stack. The demo admin is `admin@turboea.demo`
 (public password), which is why the ports are bound to loopback.
 
 ## Add a spec
