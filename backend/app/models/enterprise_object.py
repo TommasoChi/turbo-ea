@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy import Boolean, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, ForeignKey, Index, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, TimestampMixin, UUIDMixin
@@ -49,6 +49,11 @@ class EnterpriseObjectCardMapping(Base, UUIDMixin, TimestampMixin):
         ),
     )
 
+    # Registry mappings and their preferences are instance-local, excluded from workspace bundles.
+    is_ldv_default: Mapped[bool] = mapped_column(
+        Boolean, default=False, server_default="false", nullable=False
+    )
+
     enterprise_object_key: Mapped[str] = mapped_column(
         String(64), ForeignKey("enterprise_objects.key"), nullable=False
     )
@@ -57,3 +62,13 @@ class EnterpriseObjectCardMapping(Base, UUIDMixin, TimestampMixin):
     )
     # NULL = applies to all subtypes of card_type_key.
     card_subtype_key: Mapped[str | None] = mapped_column(String(100), nullable=True)
+
+
+Index(
+    "uq_enterprise_object_ldv_default",
+    EnterpriseObjectCardMapping.card_type_key,
+    EnterpriseObjectCardMapping.card_subtype_key,
+    unique=True,
+    postgresql_where=EnterpriseObjectCardMapping.is_ldv_default.is_(True),
+    postgresql_nulls_not_distinct=True,
+)

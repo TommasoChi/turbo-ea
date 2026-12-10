@@ -160,6 +160,10 @@ La fiche que vous placez au centre détermine ce que vous voyez : le sélecteur 
 
 Basculez vers la **Layered Dependency View** à l'aide des boutons de mode d'affichage dans la barre d'outils. Il s'agit de la notation maison de Turbo EA pour représenter les dépendances entre fiches selon les quatre couches EA — inspirée du principe de stratification d'ArchiMate et de la philosophie « bons défauts » du modèle C4, mais distincte des deux. La même vue est réutilisée sur la page de détail de fiche (montrant le voisinage de dépendances immédiat de la fiche) et dans l'assistant [TurboLens Architect](turbolens.md#architecture-ai), afin que les dépendances apparaissent de la même manière partout.
 
+Quand Architecture Studio est activé, ouvrez **Options d’affichage → Notation** dans le rapport Dépendances ou la section Dépendances d’une fiche pour passer de **Standard** à **ArchiMate**. Votre choix est mémorisé dans ce navigateur pour votre compte. Le changement conserve le centre, les filtres, le zoom et la position des fiches.
+
+Les formes ArchiMate suivent d’abord la correspondance du sous-type de la fiche, puis celle de son type. Si plusieurs formes sont admissibles, l’administrateur peut [choisir une forme par défaut dans les correspondances des fiches](archimate.md#enterprise-objects). Une fiche sans forme déterminée reste visible avec une explication. Les lignes détaillées représentent les relations individuelles de l’inventaire en vigueur à la date choisie, y compris les relations distinctes entre les deux mêmes fiches. Une ligne dont la correspondance n’est pas prise en charge conserve son libellé habituel. Les nombres des groupes et les lignes hiérarchiques conservent leur sens habituel.
+
 **Lire le diagramme**
 
 - **Couloirs par couche** — Les fiches sont regroupées par couche architecturale (Stratégie & Transformation, Architecture Métier, Application & Données, Architecture Technique) dans des rectangles de périmètre en pointillés, dans un ordre fixe.

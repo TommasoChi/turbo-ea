@@ -160,6 +160,11 @@ The card you centre on decides how much you see, so the picker lists each type's
 
 Toggle to the **Layered Dependency View** using the view-mode buttons in the toolbar. This is Turbo EA's house notation for showing dependencies between cards across the four EA layers — inspired by ArchiMate's layering and the C4 Model's "good defaults" philosophy, but distinct from both. The same view is reused on the Card Detail page (showing the card's immediate dependency neighbourhood) and in the [TurboLens Architect](turbolens.md#architecture-ai) wizard, so dependencies look the same everywhere.
 
+When Architecture Studio is enabled, open **View options → Notation** in the Dependencies report or a card's Dependencies section to switch between **Standard** and **ArchiMate**. Your choice is remembered in this browser for your account. Switching keeps the current centre, filters, zoom and card positions.
+
+ArchiMate shapes follow the card's subtype mapping first, then its type mapping. If several shapes are eligible, the administrator can [choose a default in Card Mapping](archimate.md#enterprise-objects). A card without a resolved shape stays visible with an explanation. Detailed lines represent individual inventory relations in effect at the selected date, including distinct relations between the same two cards. A line with an unsupported mapping keeps its ordinary label. Group counts and hierarchy lines keep their usual meaning.
+
+
 **Reading the diagram**
 
 - **Layered swim lanes** — Cards are grouped by architectural layer (Strategy & Transformation, Business Architecture, Application & Data, Technical Architecture) inside dashed boundary rectangles, in fixed order.

@@ -65,6 +65,8 @@ Enterprise Objects kan ikke slettes: skjul dem i stedet. Et skjult objekt forsvi
 
 **Kortmapninger** forbinder korttyper med objekter. Under **Admin → Metamodel → Architecture Studio → Kortmapping** åbnes en række med **Rediger kortkoblinger**, en **Korttype** tilføjes og eventuelt en af dens undertyper (**Alle undertyper**, hvis ingen vælges), og en mapning fjernes med dens fjernknap. Linkvælgeren i editoren tilbyder kun de kort, hvis korttype er mappet til elementet. Et låst objekt har ingen mappingkontrol.
 
+For [Layered Dependency View](reports.md#lagdelt-afhngighedsvisning) skal du åbne **Rediger kortkoblinger**, vælge **Standardform** ud for korttypen eller undertypen, vælge et objekt og klikke på **Gem standard**. Et enkelt egnet objekt bruges automatisk. Når flere objekter matcher, forbliver de andre tilknytninger tilgængelige, hvis du vælger en standard. Hvis flere objekter matcher, og du gemmer **Ingen standard**, forbliver kortet i standardnotation, indtil en administrator vælger en form. En præcis undertypetilknytning har forrang for tilknytningen til alle undertyper, også når dens objekter er skjult.
+
 !!! note "Brugerdefinerede objekter i en Exchange-fil"
     Et brugerdefineret Enterprise Object gemmes i Exchange-filen som en **Note** (en Label), så det kommer tilbage som en almindelig note med sit navn. Dets type, ikon og farve bevares ikke. Se [Kendte begrænsninger](#known-limits).
 

@@ -702,14 +702,18 @@ def _entity_section(sheet: str):
     return next(s for s in ENTITY_SECTIONS if s.sheet == sheet)
 
 
-def test_only_the_discussion_and_the_timeline_carry_a_timestamp():
+def test_only_favorites_discussions_and_the_timeline_carry_a_timestamp():
     from app.services.workspace_io.sections import ENTITY_SECTIONS
 
     carried = {s.sheet: s.carry_timestamps for s in ENTITY_SECTIONS if s.carry_timestamps}
     assert carried == {
+        "CardFavorites": ("created_at",),
         "DocumentComments": ("created_at",),
         "DocumentHistory": ("created_at",),
     }
+    favorites = _entity_section("CardFavorites")
+    assert "created_at" in favorites.value_columns()
+    assert "updated_at" not in favorites.value_columns()
     comments = _entity_section("DocumentComments")
     assert "created_at" in comments.value_columns()
     assert "updated_at" not in comments.value_columns()

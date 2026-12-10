@@ -8,6 +8,11 @@ import DependencyReport from "./DependencyReport";
 // Mocks
 // ---------------------------------------------------------------------------
 
+const moduleFlag = vi.hoisted(() => ({ enabled: false }));
+vi.mock("@/hooks/useArchimateEnabled", () => ({
+  useArchimateEnabled: () => ({ archimateLoaded: true, archimateEnabled: moduleFlag.enabled }),
+}));
+
 vi.mock("@/api/client", async () => {
   const actual = await vi.importActual<typeof import("@/api/client")>("@/api/client");
   return { ...actual, api: { get: vi.fn(), post: vi.fn() } };
@@ -31,7 +36,7 @@ vi.mock("@/hooks/useTimeline", () => ({
 
 vi.mock("@/hooks/AuthContext", () => ({
   useOptionalAuthUser: () => null,
-  useAuthContext: () => ({ user: { permissions: { "*": true } } }),
+  useAuthContext: () => ({ user: { id: "ldv-reader", permissions: { "*": true } } }),
 }));
 
 vi.mock("./SaveReportDialog", () => ({
@@ -60,7 +65,7 @@ vi.mock("@/components/TimelineSlider", () => ({
 // Props are captured so the spotlight data path can be asserted at the
 // boundary — whether the pulse reaches the canvas is a CSS question, whether
 // it is handed over is this report's job.
-type LdvProps = { pulseCards?: Record<string, "live" | "retire">; nodes?: { id: string }[] };
+type LdvProps = { archimate?: { onNotationChange: (notation: "archimate" | "standard") => void }; edges?: { id?: string }[]; pulseCards?: Record<string, "live" | "retire">; nodes?: { id: string }[] };
 const ldvProps: LdvProps[] = [];
 vi.mock("./LayeredDependencyView", () => ({
   default: (props: LdvProps) => {
@@ -130,6 +135,8 @@ const GRAPH = {
 };
 
 beforeEach(() => {
+  moduleFlag.enabled = false;
+  localStorage.removeItem("tea.ldv.notation.v1:ldv-reader");
   vi.clearAllMocks();
   sliderProps.length = 0;
   ldvProps.length = 0;
@@ -1223,4 +1230,21 @@ describe("DependencyReport time travel — a relation's own dates", () => {
       await waitFor(() => expect(treeCard("Billing")?.textContent).toContain("RETIRED"));
     });
   });
+});
+
+it("shows both live relation IDs in ArchiMate and the representative again in Standard", async () => {
+  moduleFlag.enabled = true;
+  const edge = GRAPH.edges[1];
+  const graph = { nodes: GRAPH.nodes, edges: [{ ...edge, records: [
+    { ...edge, id: "outgoing" },
+    { source: edge.target, target: edge.source, type: edge.type, id: "incoming" },
+  ] }] };
+  vi.mocked(api.get).mockImplementation(async path => path.startsWith("/reports/") ? graph : []);
+  renderReport("/reports/dependencies?center=portal");
+  await screen.findByTestId("ldv");
+  act(() => ldvProps.at(-1)!.archimate!.onNotationChange("archimate"));
+  await waitFor(() => expect(ldvProps.at(-1)?.edges?.map(e => e.id)).toEqual(["outgoing", "incoming"]));
+  act(() => ldvProps.at(-1)!.archimate!.onNotationChange("standard"));
+  expect(ldvProps.at(-1)?.edges).toHaveLength(1);
+  expect(vi.mocked(api.get).mock.calls.filter(([path]) => path.startsWith("/reports/"))).toHaveLength(1);
 });

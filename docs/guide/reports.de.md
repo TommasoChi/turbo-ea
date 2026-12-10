@@ -160,6 +160,10 @@ Welche Karte Sie ins Zentrum stellen, entscheidet, wie viel Sie sehen — die Au
 
 Wechseln Sie über die Ansichtsmodus-Schaltflächen in der Symbolleiste zur **Layered Dependency View**. Dies ist die hauseigene Notation von Turbo EA, um Abhängigkeiten zwischen Karten über die vier EA-Ebenen hinweg darzustellen — inspiriert vom Schichtenprinzip von ArchiMate und der „Good Defaults"-Philosophie des C4-Modells, aber von beiden zu unterscheiden. Dieselbe Ansicht wird auf der Kartendetailseite (zeigt die unmittelbare Abhängigkeits-Nachbarschaft der Karte) und im [TurboLens-Architect](turbolens.md#architecture-ai)-Wizard wiederverwendet, sodass Abhängigkeiten überall gleich aussehen.
 
+Wenn Architecture Studio aktiviert ist, öffnen Sie im Abhängigkeitsbericht oder im Abhängigkeitsabschnitt einer Karte **Ansichtsoptionen → Notation**, um zwischen **Standard** und **ArchiMate** zu wechseln. Ihre Wahl wird in diesem Browser für Ihr Konto gespeichert. Beim Wechsel bleiben Mittelpunkt, Filter, Zoom und Kartenpositionen erhalten.
+
+ArchiMate-Formen folgen zuerst der Untertypzuordnung der Karte, dann ihrer Typzuordnung. Sind mehrere Formen geeignet, kann der Administrator [in der Kartenzuordnung einen Standard auswählen](archimate.md#enterprise-objects). Eine Karte ohne ermittelte Form bleibt mit einer Erklärung sichtbar. Detaillierte Linien stehen für einzelne am gewählten Datum gültige Inventarbeziehungen, einschließlich verschiedener Beziehungen zwischen denselben zwei Karten. Eine Linie ohne unterstützte Zuordnung behält ihre normale Beschriftung. Gruppenzahlen und Hierarchielinien behalten ihre übliche Bedeutung.
+
 **Das Diagramm lesen**
 
 - **Geschichtete Swimlanes** — Karten werden nach Architekturebene (Strategie & Transformation, Geschäftsarchitektur, Anwendung & Daten, Technische Architektur) in gestrichelten Grenzrechtecken in fester Reihenfolge gruppiert.
