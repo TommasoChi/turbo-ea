@@ -1,8 +1,9 @@
 # Browser e2e in an isolated stack
 
 `docker-e2e.sh` runs the Playwright suite (`frontend/e2e/`) against a Turbo EA stack built from the
-working tree, in a compose project of its own for each branch, with a throwaway database seeded with
-the demo data. Two branches (two worktrees, two sessions) can run it at the same time. It
+working tree, in a compose project of its own for each checkout and branch, with a throwaway database
+seeded with the demo data. Two branches (two worktrees, two sessions), or two clones on the same
+branch, can run it at the same time. It
 exists for specs that write data (the Initiative pages, `pml-financials`), which must never run
 against your own instance. The CI job (`Frontend E2E`) does not use it: CI runs the read-mostly
 suite against `vite preview` and a backend on `:8000` (`make e2e`).
@@ -35,12 +36,12 @@ the result on its first line, for example:
 ```
 
 - **Slug**: the branch name in lower case with every character outside `[a-z0-9]` turned into `-`,
-  cut at 32 characters. Whenever that changed the name (a `/`, an upper-case letter, a cut), 8 hex
-  digits of the name's checksum (`cksum`) are appended, so `feat/x` and `feat-x` stay apart. A
-  detached HEAD is named `detached-<short commit>`.
+  cut at 32 characters, then 8 hex digits of the checksum (`cksum`) of the checkout's path and the
+  branch name. So `feat/x` and `feat-x` stay apart, and so do two clones of the repository on the
+  same branch. A detached HEAD is named `detached-<short commit>`.
 - **Ports**: HTTP is `19000 + checksum % 500` (19000 to 19499) and TLS is HTTP + 500 (19500 to
-  19999). The same branch always gets the same ports. `E2E_HOST_PORT` / `E2E_TLS_PORT` force them.
-- **A port already taken**: two branch names can land on the same port (500 slots), and another
+  19999), from the same checksum. The same branch in the same checkout always gets the same ports. `E2E_HOST_PORT` / `E2E_TLS_PORT` force them.
+- **A port already taken**: two checksums can land on the same port (500 slots), and another
   program may hold it. `up` then stops and asks for `E2E_HOST_PORT` (or `E2E_TLS_PORT`); it never
   picks another port by itself. Pass the same variable to `test` and `down`.
 - **Disk**: a stack is five images (about 1.8 GB) and an npm cache volume. `down`, and so the end
@@ -58,7 +59,7 @@ the result on its first line, for example:
 |------|-------|
 | Compose project | `tea-e2e-<slug>`, one per branch (`docker compose -p` with that name only) |
 | Images | `turboea-e2e-<slug>-{db,backend,frontend,nginx,mcp-server}:local`, built with `docker build --target` |
-| Ports | loopback only, computed from the branch name: HTTP 19000 to 19499, TLS 19500 to 19999; `E2E_HOST_PORT` / `E2E_TLS_PORT` override, validated (below) |
+| Ports | loopback only, computed from the checkout path and branch name: HTTP 19000 to 19499, TLS 19500 to 19999; `E2E_HOST_PORT` / `E2E_TLS_PORT` override, validated (below) |
 | Secrets, `SEED_DEMO=true` | `e2e.env`, passed with `--env-file`; the repository `.env` is never read |
 | Allowed origins, public and MCP URLs | derived from `E2E_HOST_PORT` by the script, so a port override stays consistent |
 | Environment | compose runs under `env -u` for every variable the compose files interpolate (derived by grep) and `COMPOSE_*`, so an exported `SMTP_*`, `AI_PROVIDER_URL`, `NVD_API_KEY`, `TURBO_EA_PROXY_AUTH_*` or `TURBO_EA_TAG` never reaches the stack: compose prefers an exported variable to `--env-file` |

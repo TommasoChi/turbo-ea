@@ -2,8 +2,9 @@
 
 Two sessions on two branches once shared the fixed project ``tea-e2e``: each build overwrote the
 other's images and each ``all`` tore the other's stack down. The script now derives the compose
-project, the image names and the default ports from the branch name. ``info`` prints them without
-reaching docker, which is what these tests read, each from a throwaway repository on its own branch.
+project, the image names and the default ports from the checkout path and the branch name.
+``info`` prints them without reaching docker, which is what these tests read, each from a
+throwaway repository on its own branch.
 """
 
 from __future__ import annotations
@@ -27,39 +28,41 @@ _INFO = re.compile(
 def _run(
     tmp_path: Path, branch: str | None, *mode: str, docker_exit: int = 97, **env: str
 ) -> subprocess.CompletedProcess[str]:
-    """Run ``mode`` (default ``info``) from a copy of the script in a fresh repo on ``branch``.
+    """Run ``mode`` (default ``info``) from a copy of the script in a repo on ``branch``.
 
-    ``branch`` None is a detached HEAD. ``docker`` is a stub that appends its arguments to
-    ``docker-called`` and exits ``docker_exit``; it exits 1 on a call starting with ``STUB_FAIL``
-    and prints ``STUB_PS`` for ``docker ps -q``.
+    The repo is created under ``tmp_path`` on the first call and reused after, so two calls with
+    one ``tmp_path`` are one checkout. ``branch`` None is a detached HEAD.
+    ``docker`` is a stub that appends its arguments to ``docker-called`` and exits
+    ``docker_exit``; it exits 1 on a call starting with ``STUB_FAIL`` and prints ``STUB_PS``
+    for ``docker ps -q``.
     """
     bash = shutil.which("bash")
     assert bash is not None, "bash is required to run docker-e2e.sh"
     repo = tmp_path / "repo"
-    (repo / "scripts" / "e2e").mkdir(parents=True)
-    (repo / "frontend").mkdir()
-    shutil.copy(_SCRIPT, repo / "scripts" / "e2e" / "docker-e2e.sh")
-    shutil.copy(_SCRIPT.with_name("docker-compose.e2e.yml"), repo / "scripts" / "e2e")
-    (repo / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
-    (repo / "frontend" / "package-lock.json").write_text(
-        '"node_modules/@playwright/test": {\n"version": "1.63.0",\n', encoding="utf-8"
-    )
-    git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.com"]
-    subprocess.run([*git, "init", "-q", "-b", branch or "main"], check=True)
-    if branch is None:
-        subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
-        subprocess.run([*git, "checkout", "-q", "--detach"], check=True)
     stub_dir = tmp_path / "bin"
-    stub_dir.mkdir()
-    stub = stub_dir / "docker"
+    if not repo.exists():
+        (repo / "scripts" / "e2e").mkdir(parents=True)
+        (repo / "frontend").mkdir()
+        shutil.copy(_SCRIPT, repo / "scripts" / "e2e" / "docker-e2e.sh")
+        shutil.copy(_SCRIPT.with_name("docker-compose.e2e.yml"), repo / "scripts" / "e2e")
+        (repo / "docker-compose.yml").write_text("services: {}\n", encoding="utf-8")
+        (repo / "frontend" / "package-lock.json").write_text(
+            '"node_modules/@playwright/test": {\n"version": "1.63.0",\n', encoding="utf-8"
+        )
+        git = ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@example.com"]
+        subprocess.run([*git, "init", "-q", "-b", branch or "main"], check=True)
+        if branch is None:
+            subprocess.run([*git, "commit", "-q", "--allow-empty", "-m", "x"], check=True)
+            subprocess.run([*git, "checkout", "-q", "--detach"], check=True)
+        stub_dir.mkdir()
     log = (tmp_path / "docker-called").as_posix()
-    stub.write_text(
+    (stub_dir / "docker").write_text(
         f"#!/bin/sh\necho \"$*\" >> '{log}'\n"
         'case "$*" in "${STUB_FAIL:-no such call}"*) exit 1 ;; esac\n'
         'case "$*" in "ps -q "*) printf "%s" "${STUB_PS:-}" ;; esac\n'
         f"exit {docker_exit}\n"
     )
-    stub.chmod(0o755)
+    (stub_dir / "docker").chmod(0o755)
     clean = {k: v for k, v in os.environ.items() if k not in ("E2E_HOST_PORT", "E2E_TLS_PORT")}
     return subprocess.run(
         [bash, str(repo / "scripts" / "e2e" / "docker-e2e.sh"), *(mode or ("info",))],
@@ -89,15 +92,18 @@ def test_two_branches_get_different_projects_and_ports(tmp_path: Path):
         assert tls == http + 500
 
 
-def test_the_same_branch_always_gets_the_same_stack(tmp_path: Path):
-    assert _info(tmp_path / "a", "feat/x") == _info(tmp_path / "b", "feat/x")
+def test_the_same_checkout_and_branch_always_get_the_same_stack(tmp_path: Path):
+    assert _info(tmp_path, "feat/x") == _info(tmp_path, "feat/x")
 
 
-def test_a_plain_name_is_used_as_is(tmp_path: Path):
-    assert _info(tmp_path, "plain-1")[0] == "tea-e2e-plain-1"
+def test_two_clones_on_the_same_branch_get_different_stacks(tmp_path: Path):
+    a = _info(tmp_path / "a", "main")
+    b = _info(tmp_path / "b", "main")
+    assert a[0] != b[0]
+    assert re.fullmatch(r"tea-e2e-main-[0-9a-f]{8}", a[0]), a[0]
 
 
-def test_slashes_and_upper_case_are_sanitised_with_a_hash(tmp_path: Path):
+def test_slashes_and_upper_case_are_sanitised(tmp_path: Path):
     project, branch, _, _ = _info(tmp_path, "Feat/Some_Thing")
     assert branch == "Feat/Some_Thing"
     assert re.fullmatch(r"tea-e2e-feat-some-thing-[0-9a-f]{8}", project), project
@@ -114,7 +120,7 @@ def test_a_long_name_is_cut_and_hashed(tmp_path: Path):
 
 def test_a_detached_head_is_named_after_its_commit(tmp_path: Path):
     project = _info(tmp_path, None)[0]
-    assert re.fullmatch(r"tea-e2e-detached-[0-9a-f]{4,}", project), project
+    assert re.fullmatch(r"tea-e2e-detached-[0-9a-f]{4,}-[0-9a-f]{8}", project), project
 
 
 def test_forced_ports_win(tmp_path: Path):
@@ -133,18 +139,7 @@ def test_a_forbidden_port_is_refused_before_docker(tmp_path: Path, var: str, val
     assert not (tmp_path / "docker-called").exists(), "docker was reached before the port check"
 
 
-def test_down_removes_the_containers_volumes_and_images_of_this_branch_only(tmp_path: Path):
-    result = _run(tmp_path, "plain-1", "down", docker_exit=0)
-    assert result.returncode == 0, result.stdout + result.stderr
-    calls = (tmp_path / "docker-called").read_text(encoding="utf-8").splitlines()
-    assert any(re.fullmatch(r"compose -p tea-e2e-plain-1 .* down -v", c) for c in calls), calls
-    assert "volume rm tea-e2e-plain-1-nm" in calls
-    removed = sorted(c.removeprefix("image rm ") for c in calls if c.startswith("image rm "))
-    assert removed == sorted(
-        f"turboea-e2e-plain-1-{svc}:local"
-        for svc in ("db", "backend", "frontend", "nginx", "mcp-server")
-    )
-    assert not any("prune" in c for c in calls), "down must not prune what other branches own"
+_SERVICES = ("db", "backend", "frontend", "nginx", "mcp-server")
 
 
 def _calls(tmp_path: Path) -> list[str]:
@@ -152,25 +147,32 @@ def _calls(tmp_path: Path) -> list[str]:
     return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
 
 
-_IMAGES = sorted(
-    f"turboea-e2e-plain-1-{svc}:local"
-    for svc in ("db", "backend", "frontend", "nginx", "mcp-server")
-)
+def _assert_own_stack_removed(tmp_path: Path, project: str) -> None:
+    calls = _calls(tmp_path)
+    assert any(re.fullmatch(rf"compose -p {project} .* down -v", c) for c in calls), calls
+    assert f"volume rm {project}-nm" in calls
+    slug = project.removeprefix("tea-e2e-")
+    removed = sorted(c.removeprefix("image rm ") for c in calls if c.startswith("image rm "))
+    assert removed == sorted(f"turboea-e2e-{slug}-{svc}:local" for svc in _SERVICES)
+    assert not any("prune" in c for c in calls), "must not prune what other branches own"
+
+
+def test_down_removes_the_containers_volumes_and_images_of_this_branch_only(tmp_path: Path):
+    project = _info(tmp_path, "plain-1")[0]
+    result = _run(tmp_path, "plain-1", "down", docker_exit=0)
+    assert result.returncode == 0, result.stdout + result.stderr
+    _assert_own_stack_removed(tmp_path, project)
 
 
 def test_all_removes_everything_even_when_the_run_fails(tmp_path: Path):
+    project = _info(tmp_path, "plain-1")[0]
     result = _run(tmp_path, "plain-1", "all", docker_exit=0, STUB_FAIL="build")
     assert result.returncode != 0
-    calls = _calls(tmp_path)
-    assert any(re.fullmatch(r"compose -p tea-e2e-plain-1 .* down -v", c) for c in calls), calls
-    assert "volume rm tea-e2e-plain-1-nm" in calls
-    assert (
-        sorted(c.removeprefix("image rm ") for c in calls if c.startswith("image rm ")) == _IMAGES
-    )
+    _assert_own_stack_removed(tmp_path, project)
 
 
 def test_up_refuses_a_port_something_else_listens_on(tmp_path: Path):
-    port = _info(tmp_path / "probe", "plain-1")[2]
+    port = _info(tmp_path, "plain-1")[2]
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", port))
         listener.listen()
@@ -204,8 +206,5 @@ def test_prune_removes_only_what_the_named_project_owns(tmp_path: Path):
     removals = [c for c in _calls(tmp_path) if " rm " in f" {c} "]
     assert removals == [
         "volume rm tea-e2e-other-nm",
-        *(
-            f"image rm turboea-e2e-other-{svc}:local"
-            for svc in ("db", "backend", "frontend", "nginx", "mcp-server")
-        ),
+        *(f"image rm turboea-e2e-other-{svc}:local" for svc in _SERVICES),
     ]

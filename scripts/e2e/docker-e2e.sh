@@ -15,22 +15,23 @@
 #   scripts/e2e/docker-e2e.sh prune PROJECT.. the same removal for the named tea-e2e-<slug> projects of
 #                                             other branches (refused while one is running)
 #
-# One stack per branch, so two branches can run at the same time. The script reads the branch of the
-# working tree it lives in (a linked worktree included; "detached-<short commit>" on a detached
-# HEAD) and makes a slug of it: lower case, [a-z0-9-], at most 32 characters, plus 8 hex digits of
-# the name's checksum whenever the name was changed or cut, so two branches never share a slug. The
+# One stack per checkout and branch, so two branches, or two clones on the same branch, can run at
+# the same time. The script reads the branch of the working tree it lives in (a linked worktree
+# included; "detached-<short commit>" on a detached HEAD) and makes a slug of it: lower case,
+# [a-z0-9-], at most 32 characters, plus 8 hex digits of the checksum of the checkout's path and
+# the branch name, so two branches, and two checkouts of one branch, never share a slug. The
 # slug names the compose project (tea-e2e-<slug>), the images (turboea-e2e-<slug>-<svc>:local, built
 # from the working tree) and the node_modules volume (tea-e2e-<slug>-nm).
 # What it isolates: that project, a throwaway database seeded with the demo data (SEED_DEMO=true),
 # and values from e2e.env: the repository .env is never read. It touches no container of your own
 # instance (turbo-ea-aruba-*, 8920), the VAPT stack (8930), the test database (5433), the docs
 # stack (tea-docs, 18920) or another branch's e2e stack.
-# Ports, bound to loopback only (the demo admin password is public), follow the branch name:
+# Ports, bound to loopback only (the demo admin password is public), follow the same checksum:
 # HTTP = 19000 + checksum % 500 (19000 to 19499), TLS = HTTP + 500 (19500 to 19999). E2E_HOST_PORT /
 # E2E_TLS_PORT force them. Both are validated and normalised to decimal ("08920" is 8920) before
 # any docker or curl call: a number from 1024 to 65535 that is not a port of another instance or of
 # the dev servers (FORBIDDEN_PORTS). `up` refuses a port something other than this branch's stack
-# already listens on (two branch names can land on the same port: set E2E_HOST_PORT then). `test`
+# already listens on (two checksums can land on the same port: set E2E_HOST_PORT then). `test`
 # also requires this project's nginx container to publish exactly the chosen port, so a port that
 # merely answers /api/health is never driven.
 # Compose prefers an exported shell variable to --env-file, so stack() runs compose under `env -u`
@@ -54,15 +55,16 @@ export MSYS_NO_PATHCONV=1
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 HOST_REPO="$(cd "$REPO" && (pwd -W 2>/dev/null || pwd))"
 
-# The branch of this working tree names the stack; its checksum picks the default ports.
+# The branch of this working tree names the stack; the checksum of checkout path and branch keeps
+# two clones on one branch apart and picks the default ports.
 BRANCH="$(git -C "$HOST_REPO" branch --show-current 2>/dev/null || true)"
 [ -n "$BRANCH" ] || BRANCH="detached-$(git -C "$HOST_REPO" rev-parse --short HEAD 2>/dev/null || echo nogit)"
-BRANCH_SUM="$(printf '%s' "$BRANCH" | cksum | cut -d' ' -f1)"
+BRANCH_SUM="$(printf '%s' "$HOST_REPO:$BRANCH" | cksum | cut -d' ' -f1)"
 SLUG="$(printf '%s' "$BRANCH" | LC_ALL=C tr 'A-Z' 'a-z' | LC_ALL=C tr -cs 'a-z0-9' '-')"
 SLUG="${SLUG#-}"
 SLUG="${SLUG:0:32}"
 SLUG="${SLUG%-}"
-[ "$SLUG" = "$BRANCH" ] || SLUG="${SLUG:+$SLUG-}$(printf '%08x' "$BRANCH_SUM")"
+SLUG="${SLUG:+$SLUG-}$(printf '%08x' "$BRANCH_SUM")"
 PROJECT="tea-e2e-$SLUG"
 IMAGE_PREFIX="turboea-e2e-$SLUG"
 NM_VOLUME="$PROJECT-nm"
