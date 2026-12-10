@@ -113,6 +113,13 @@ def test_names_that_sanitise_alike_stay_apart(tmp_path: Path):
     assert _info(tmp_path / "a", "feat/x")[0] != _info(tmp_path / "b", "feat-x")[0]
 
 
+def test_shell_metacharacters_in_a_branch_name_are_never_run(tmp_path: Path):
+    project, branch, _, _ = _info(tmp_path, "feat/$(touch${IFS}pwned);x")
+    assert branch == "feat/$(touch${IFS}pwned);x"
+    assert re.fullmatch(r"tea-e2e-feat-touch-ifs-pwned-x-[0-9a-f]{8}", project), project
+    assert not list(tmp_path.rglob("pwned"))
+
+
 def test_a_long_name_is_cut_and_hashed(tmp_path: Path):
     project = _info(tmp_path, "a" * 80)[0]
     assert re.fullmatch(r"tea-e2e-a{32}-[0-9a-f]{8}", project), project
