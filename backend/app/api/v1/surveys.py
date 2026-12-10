@@ -795,8 +795,13 @@ async def apply_responses(
             )
 
         if card.id not in can_edit_costs:
-            can_edit_costs[card.id] = await PermissionService.can_edit_costs(db, user, card.id)
-            can_edit_licenses[card.id] = await PermissionService.can_edit_licenses(
+            readable = await is_card_readable(
+                db, user, card.id, mode="module", type_key=card.type, subtype=card.subtype
+            )
+            can_edit_costs[card.id] = readable and await PermissionService.can_edit_costs(
+                db, user, card.id
+            )
+            can_edit_licenses[card.id] = readable and await PermissionService.can_edit_licenses(
                 db, user, card.id
             )
 

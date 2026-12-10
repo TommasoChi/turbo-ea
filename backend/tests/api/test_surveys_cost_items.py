@@ -383,6 +383,43 @@ async def test_apply_without_edit_right_skips_and_applies_the_rest(client, db, e
     assert (await stored(db, survey)).applied is True
 
 
+async def test_apply_skips_the_costs_of_a_card_the_applier_cannot_read(client, db, env):
+    await create_role(
+        db,
+        key="stk_applier",
+        label="Stk applier",
+        permissions={"surveys.manage": True, "inventory.view": True},
+    )
+    applier = await create_user(db, email="sk@sv-x.com", role="stk_applier")
+    await create_stakeholder_role_def(
+        db,
+        card_type_key="Application",
+        key="finance",
+        label="Finance",
+        permissions={"card.view_costs": True, "card.edit_costs": True},
+    )
+    db.add(Stakeholder(card_id=env["card"].id, user_id=applier.id, role="finance"))
+    survey = await make_survey(db, env, COST_FIELD)
+    await submit(client, env, survey, KEY, proposal([op()]))
+    resp = await stored(db, survey)
+    ct = (await db.execute(select(CardType).where(CardType.key == "Application"))).scalar_one()
+    ct.role_permissions = {"stk_applier": {"inventory.view": False}}
+    await db.flush()
+    PermissionService.invalidate_srd_cache()
+    PermissionService.invalidate_type_permission_cache()
+    result = await apply(client, applier, survey, [resp.id])
+    assert result["errors"] == []
+    assert result["skipped"] == [
+        {
+            "response_id": str(resp.id),
+            "card_id": str(env["card"].id),
+            "phases": [],
+            "fields": [KEY],
+        }
+    ]
+    assert await _rows(db, env["card"]) == {}
+
+
 async def test_apply_proposal_only_counts_as_applied(client, db, env):
     from app.services import survey_apply
 
