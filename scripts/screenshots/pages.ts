@@ -28,6 +28,8 @@ export type ScreenshotAction =
   // Type text into a field one key at a time (via pressSequentially) so
   // keystroke-driven widgets like MUI Autocomplete open their option popup.
   | { type: "type"; selector: string; text: string }
+  // Replace a field's value (Playwright `fill`) — `type` appends to what is there.
+  | { type: "fill"; selector: string; text: string }
   // Wait until any of the comma-separated selectors is visible — for state
   // that takes an unpredictable time to appear (an LLM answer, DrawIO booting
   // inside its iframe). A timeout only warns, like the page-level `waitFor`.
@@ -3309,6 +3311,54 @@ export const DOC_PAGES: PageDef[] = [
       pt: "101_mapa_fluxo_de_valor",
       zh: "101_value_stream_map",
       ru: "101_value_stream_map",
+    },
+  },
+
+  // ── Survey cost and licence proposal ────────────────────────────────────
+  // {{surveyId:costsLicenses}} is a survey the capture creates, sends and answers on
+  // the demo stack, {{surveyId:costsLicensesOpen}} one it leaves unanswered (capture.ts, resolveCostsLicensesSurvey).
+  {
+    id: "114_survey_respond_costs_licenses",
+    // The unanswered survey: the respondent changes an amount, which leaves the yellow box.
+    route: "/surveys/{{surveyId:costsLicensesOpen}}/respond/{{cardId:sampleApp}}",
+    waitFor: "[data-testid='cost-tile-softwareLicensingCost']",
+    actions: [
+      { type: "click", selector: "[data-testid='cost-tile-softwareLicensingCost']" },
+      { type: "fill", selector: "[role='dialog'] input[type='number']", text: "15000" },
+      { type: "click", selector: "[role='dialog'] button.MuiButton-contained" },
+      { type: "waitFor", selector: "[role='status']" },
+      { type: "wait", ms: 800 },
+    ],
+    viewport: { width: 1280, height: 1360 },
+    filenames: {
+      en: "114_survey_respond_costs_licenses",
+      de: "114_umfrage_kosten_lizenzen",
+      fr: "114_enquete_couts_licences",
+      es: "114_encuesta_costes_licencias",
+      it: "114_sondaggio_costi_licenze",
+      pt: "114_pesquisa_custos_licencas",
+      zh: "114_survey_respond_costs_licenses",
+      ru: "114_survey_respond_costs_licenses",
+    },
+  },
+  {
+    id: "115_admin_survey_results_costs_licenses",
+    route: "/admin/surveys/{{surveyId:costsLicenses}}/results",
+    waitFor: "table tbody tr",
+    actions: [
+      { type: "click", selector: "table tbody button:has-text('visibility')" },
+      { type: "waitFor", selector: "[data-testid='survey-yearly-line']" },
+      { type: "wait", ms: 600 },
+    ],
+    filenames: {
+      en: "115_admin_survey_results_costs_licenses",
+      de: "115_admin_umfrage_ergebnisse_kosten_lizenzen",
+      fr: "115_admin_resultats_enquete_couts_licences",
+      es: "115_admin_resultados_encuesta_costes_licencias",
+      it: "115_admin_risultati_sondaggio_costi_licenze",
+      pt: "115_admin_resultados_pesquisa_custos_licencas",
+      zh: "115_admin_survey_results_costs_licenses",
+      ru: "115_admin_survey_results_costs_licenses",
     },
   },
 

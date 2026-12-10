@@ -53,7 +53,7 @@ Read the rule file of the area before you change it; each loads on its own when 
 - Platform migration importer / exporter → `.claude/rules/platform-migration.md`
 - **Workspace transfer — any DB schema change may be one; the checklist is mandatory on every model or migration edit** → `.claude/rules/workspace-transfer.md`
 - Extension Store → `.claude/rules/extensions-backend.md`, `.claude/rules/extensions-sdk-bridges.md`, `.claude/rules/extensions-ui.md`
-- BPM → `.claude/rules/bpm.md` · PPM → `.claude/rules/ppm.md` · TurboLens + compliance → `.claude/rules/turbolens-grc.md` · Risk Register → `.claude/rules/risk-register.md` · AI + ServiceNow → `.claude/rules/ai-and-integrations.md`
+- BPM → `.claude/rules/bpm.md` · PPM → `.claude/rules/ppm.md` · TurboLens + compliance → `.claude/rules/turbolens-grc.md` · Risk Register → `.claude/rules/risk-register.md` · AI + ServiceNow → `.claude/rules/ai-and-integrations.md` · Surveys → `.claude/rules/surveys.md`
 - ArchiMate → `.claude/rules/archimate.md` · Value Chain → `.claude/rules/value-chain.md` · Data Modeller → `.claude/rules/data-modeller.md`
 - Specs and plans under `docs/superpowers/` → `.claude/rules/spec-and-plan-review.md`
 - Helm, Docker images, signing → `.claude/rules/deploy.md` · Dashboards → `.claude/rules/dashboards.md`

@@ -1,4 +1,6 @@
 {
+  "surveyField.costItems": "Omkostninger",
+  "surveyField.licenses": "Licensering",
   "actions.save": "Gem",
   "actions.cancel": "Annullér",
   "actions.delete": "Slet",

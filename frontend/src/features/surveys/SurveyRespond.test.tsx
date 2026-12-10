@@ -1,8 +1,13 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { useNavigate } from "react-router";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
 vi.mock("@/hooks/useMetamodel", () => import("@/test/hooks").then((m) => m.useMetamodelModule()));
+vi.mock("@/components/charts/EChart", () => import("@/test/echartMock").then((m) => m.echartModule()));
+vi.mock("@/hooks/useCurrency", () => ({
+  useCurrency: () => ({ fmt: { format: (v: number) => `EUR ${v}` }, symbol: "EUR" }),
+}));
 // The card side panel drags the whole card-detail graph in; a probe is enough
 // to see which card it was asked to show.
 vi.mock("@/components/CardDetailSidePanel", () => ({
@@ -14,7 +19,9 @@ vi.mock("@/components/CardDetailSidePanel", () => ({
     ) : null,
 }));
 
+import { ApiError } from "@/api/client";
 import i18n from "@/i18n";
+import { installResizeObserver } from "@/test/dom";
 import { mockApi } from "@/test/apiMock";
 import {
   CARD_IDS,
@@ -27,7 +34,7 @@ import {
 } from "@/test/fixtures/metamodel";
 import { withMetamodel } from "@/test/hooks";
 import { renderWithProviders } from "@/test/render";
-import type { SurveyRespondForm } from "@/types";
+import type { CardCostsResponse, CardLicensesResponse, SurveyCostOp, SurveyRespondForm } from "@/types";
 
 import SurveyRespond from "./SurveyRespond";
 
@@ -883,5 +890,330 @@ describe("SurveyRespond — stakeholder fields (#1257)", () => {
     await user.click(submitButton());
     await waitFor(() => expect(mockApi.callsOf("post", RESPOND_PATH)).toHaveLength(1));
     expect(postedResponses()["sh:observer"]).toEqual({ confirmed: true, new_value: null });
+  });
+});
+
+// ── Costs and Licensing as survey answers ────────────────────────────────
+const COSTS_PREVIEW = `${RESPOND_PATH}/costs/preview`;
+const LICENSES_PREVIEW = `${RESPOND_PATH}/licenses/preview`;
+const FY = 2026;
+
+const COSTS_FIELD: FormField = {
+  key: "costs:items",
+  section: "",
+  label: "Costs",
+  type: "cost_items",
+  kind: "cost_items",
+  action: "maintain",
+  current_value: null,
+};
+const LICENSES_FIELD: FormField = {
+  key: "licenses:items",
+  section: "",
+  label: "Licensing",
+  type: "licenses",
+  kind: "licenses",
+  action: "maintain",
+  current_value: null,
+};
+
+const costsPreview = (): CardCostsResponse => ({
+  can_edit: true,
+  catalogue: [
+    { id: "1", key: "lic", label: "Licences", sort_order: 1, archived: false, translations: {} },
+    { id: "2", key: "sup", label: "Support", sort_order: 2, archived: false, translations: {} },
+  ],
+  years: [2022, 2023, 2024, 2025, 2026, 2027].map((fy) => ({
+    fiscal_year: fy,
+    is_current: fy === FY,
+    is_forecast: fy === FY + 1,
+    confirmed: true,
+    fallback_from: null,
+    items:
+      fy === FY
+        ? [
+            { key: "lic", amount: 100, renewal_date: null, archived: false },
+            { key: "sup", amount: 50, renewal_date: null, archived: false },
+          ]
+        : [],
+    tco: fy === FY ? 150 : 0,
+  })),
+});
+const licensesPreview = (): CardLicensesResponse => ({
+  can_edit: true,
+  years: [2022, 2023, 2024, 2025, 2026, 2027].map((fy) => ({
+    fiscal_year: fy,
+    is_current: fy === FY,
+    is_forecast: fy === FY + 1,
+    confirmed: true,
+    fallback_from: null,
+    metrics: [],
+    status: null,
+  })),
+});
+
+/** The form of card c1, the one the route names: the widgets preview against the form's own card. */
+const yearlyForm = (fields: FormField[], overrides: Partial<SurveyRespondForm> = {}) =>
+  formWith(fields, { card: { id: "c1", name: "ERP Core", type: "Application" }, ...overrides });
+
+const SET_SUP: SurveyCostOp = { op: "set", year: FY, key: "sup", amount: 50, renewal_date: null };
+
+/** Change the Support line through the widget's own dialog (amount kept, so the op is a set of 50). */
+async function saveSupport(user: ReturnType<typeof renderPage>["user"]) {
+  await user.click(await screen.findByTestId("cost-tile-sup"));
+  await user.click(await screen.findByRole("button", { name: tc("actions.save") }));
+}
+const pendingLine = (count: number) => t("surveys.respond.yearly.pending", { count });
+const undoButton = () => screen.queryByRole("button", { name: t("surveys.respond.yearly.undo") });
+const submitted = () =>
+  (mockApi.callsOf("post", RESPOND_PATH).at(-1)?.body as { responses: Record<string, unknown> })
+    .responses;
+
+describe("SurveyRespond — Costs and Licensing answers", () => {
+  let restoreRo: ReturnType<typeof installResizeObserver>;
+  beforeEach(() => {
+    restoreRo = installResizeObserver();
+    mockApi.on("post", COSTS_PREVIEW, costsPreview());
+    mockApi.on("post", LICENSES_PREVIEW, licensesPreview());
+    mockApi.on("get", "/metamodel/license-metrics", []);
+  });
+  afterEach(() => restoreRo());
+
+  it("renders the Costs widget for a cost_items field, filled from the preview", async () => {
+    mockApi.on("get", RESPOND_PATH, yearlyForm([COSTS_FIELD]));
+    renderPage();
+
+    expect(await screen.findByText("Costs")).toBeInTheDocument();
+    expect(await screen.findByText("EUR 150")).toBeInTheDocument();
+    expect(screen.queryByText(t("surveys.respond.noChangeNeeded"))).not.toBeInTheDocument();
+    expect(mockApi.callsOf("post", COSTS_PREVIEW)[0].body).toEqual({ ops: [] });
+    expect(mockApi.callsOf("get").some((c) => c.path.startsWith("/cards/"))).toBe(false);
+  });
+
+  it("renders the Licensing widget for a licenses field", async () => {
+    mockApi.on("get", RESPOND_PATH, yearlyForm([LICENSES_FIELD]));
+    renderPage();
+
+    expect(await screen.findByText("Licensing")).toBeInTheDocument();
+    await waitFor(() => expect(mockApi.callsOf("post", LICENSES_PREVIEW)).toHaveLength(1));
+    expect(mockApi.callsOf("post", COSTS_PREVIEW)).toHaveLength(0);
+  });
+
+  it("submits { ops } for the field after a change", async () => {
+    mockApi.on("get", RESPOND_PATH, yearlyForm([COSTS_FIELD]));
+    const { user } = renderPage();
+    await saveSupport(user);
+
+    expect(await screen.findByText(pendingLine(1))).toBeInTheDocument();
+    await user.click(submitButton());
+
+    await waitFor(() => expect(mockApi.callsOf("post", RESPOND_PATH)).toHaveLength(1));
+    expect(submitted()["costs:items"]).toEqual({ confirmed: false, new_value: { ops: [SET_SUP] } });
+  });
+
+  it("submits null when nothing was changed", async () => {
+    mockApi.on("get", RESPOND_PATH, yearlyForm([COSTS_FIELD]));
+    const { user } = renderPage();
+    await screen.findByText("EUR 150");
+
+    await user.click(submitButton());
+
+    await waitFor(() => expect(mockApi.callsOf("post", RESPOND_PATH)).toHaveLength(1));
+    expect(submitted()["costs:items"]).toEqual({ confirmed: false, new_value: null });
+  });
+
+  it("shows Undo only after a change, and Undo clears the ops and reloads the card's data", async () => {
+    mockApi.on("get", RESPOND_PATH, yearlyForm([COSTS_FIELD]));
+    const { user } = renderPage();
+    await screen.findByText("EUR 150");
+    expect(undoButton()).not.toBeInTheDocument();
+    expect(screen.queryByText(pendingLine(1))).not.toBeInTheDocument();
+
+    await saveSupport(user);
+    await screen.findByText(pendingLine(1));
+    await user.click(undoButton() as HTMLElement);
+
+    await waitFor(() => expect(screen.queryByText(pendingLine(1))).not.toBeInTheDocument());
+    expect(undoButton()).not.toBeInTheDocument();
+    await waitFor(() =>
+      expect(mockApi.callsOf("post", COSTS_PREVIEW).at(-1)?.body).toEqual({ ops: [] }),
+    );
+    await user.click(submitButton());
+    await waitFor(() => expect(mockApi.callsOf("post", RESPOND_PATH)).toHaveLength(1));
+    expect(submitted()["costs:items"]).toEqual({ confirmed: false, new_value: null });
+  });
+
+  it("counts several changes with the plural form", async () => {
+    mockApi.on(
+      "get",
+      RESPOND_PATH,
+      yearlyForm([COSTS_FIELD], {
+        existing_responses: {
+          "costs:items": {
+            current_value: null,
+            new_value: { ops: [SET_SUP, { op: "confirm", year: FY }] },
+            confirmed: false,
+          },
+        },
+      }),
+    );
+    renderPage();
+
+    expect(await screen.findByText(pendingLine(2))).toBeInTheDocument();
+  });
+
+  it("a field the server left out renders nothing", async () => {
+    mockApi.on("get", RESPOND_PATH, formWith([ALIAS]));
+    renderPage();
+    await screen.findByText("Alias");
+
+    expect(screen.queryByText("Costs")).not.toBeInTheDocument();
+    expect(mockApi.callsOf("post", COSTS_PREVIEW)).toHaveLength(0);
+    expect(mockApi.callsOf("post", LICENSES_PREVIEW)).toHaveLength(0);
+  });
+
+  it("starts from the ops an existing response holds", async () => {
+    mockApi.on(
+      "get",
+      RESPOND_PATH,
+      yearlyForm([COSTS_FIELD], {
+        existing_responses: {
+          "costs:items": { current_value: null, new_value: { ops: [SET_SUP] }, confirmed: false },
+        },
+      }),
+    );
+    const { user } = renderPage();
+
+    expect(await screen.findByText(pendingLine(1))).toBeInTheDocument();
+    expect(mockApi.callsOf("post", COSTS_PREVIEW)[0].body).toEqual({ ops: [SET_SUP] });
+    await user.click(submitButton());
+    await waitFor(() => expect(mockApi.callsOf("post", RESPOND_PATH)).toHaveLength(1));
+    expect(submitted()["costs:items"]).toEqual({ confirmed: false, new_value: { ops: [SET_SUP] } });
+  });
+
+  it("disables submit while a write is pending", async () => {
+    mockApi.on("get", RESPOND_PATH, yearlyForm([COSTS_FIELD]));
+    let release!: () => void;
+    const held = new Promise<void>((res) => {
+      release = res;
+    });
+    mockApi.on("post", COSTS_PREVIEW, async (_p, body) => {
+      if ((body as { ops: unknown[] }).ops.length > 0) await held;
+      return costsPreview();
+    });
+    const { user } = renderPage();
+
+    await saveSupport(user);
+    // The widget's dialog is open meanwhile, so the page sits behind it for the accessibility tree.
+    const submit = () =>
+      screen.getByRole("button", { hidden: true, name: (n) => n.includes(t("surveys.respond.submit")) });
+    await waitFor(() => expect(submit()).toBeDisabled());
+    release();
+    await waitFor(() => expect(submit()).toBeEnabled());
+  });
+
+  it("a form with no fields shows the nothing-to-answer line and can be submitted", async () => {
+    mockApi.on("get", RESPOND_PATH, formWith([]));
+    const { user } = renderPage();
+
+    expect(await screen.findByText(t("surveys.respond.nothingToAnswer"))).toBeInTheDocument();
+    expect(submitButton()).toBeEnabled();
+    await user.click(submitButton());
+    await waitFor(() => expect(mockApi.callsOf("post", RESPOND_PATH)).toHaveLength(1));
+  });
+
+  it("shows the refusal text when submit is refused with a code and an index", async () => {
+    mockApi.on("get", RESPOND_PATH, yearlyForm([COSTS_FIELD]));
+    mockApi.fail("post", RESPOND_PATH, 422, { code: "unknown_item", index: 0 });
+    const { user } = renderPage();
+    await screen.findByText("EUR 150");
+
+    await user.click(submitButton());
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(t("surveys.respond.yearly.refused"));
+  });
+
+  it("shows the pending line as a warning alert with Undo beside it", async () => {
+    mockApi.on(
+      "get",
+      RESPOND_PATH,
+      yearlyForm([COSTS_FIELD], {
+        existing_responses: {
+          "costs:items": { current_value: null, new_value: { ops: [SET_SUP] }, confirmed: false },
+        },
+      }),
+    );
+    renderPage();
+
+    const alert = await screen.findByRole("status");
+    expect(alert).toHaveClass("MuiAlert-colorWarning");
+    expect(alert).toHaveTextContent(pendingLine(1));
+    expect(within(alert).getByRole("button", { name: t("surveys.respond.yearly.undo") })).toBeEnabled();
+  });
+
+  it("a refused preview after Save shows the route's error in the dialog and adds no pending line", async () => {
+    mockApi.on("get", RESPOND_PATH, yearlyForm([COSTS_FIELD]));
+    const { user } = renderPage();
+    await screen.findByText("EUR 150");
+    // The preview route sends the service's status and a plain string code, which the dialog shows as is.
+    mockApi.on("post", COSTS_PREVIEW, () => {
+      throw new ApiError("archived_item", 409, "archived_item");
+    });
+
+    await saveSupport(user);
+
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByText("archived_item")).toBeInTheDocument();
+    expect(screen.queryByText(pendingLine(1))).not.toBeInTheDocument();
+    expect(undoButton()).not.toBeInTheDocument();
+  });
+
+  it("a draft held for card A never reaches card B when the route changes", async () => {
+    const OTHER_PATH = "/surveys/s1/respond/c2";
+    const OTHER_PREVIEW = `${OTHER_PATH}/costs/preview`;
+    let release!: () => void;
+    const held = new Promise<void>((res) => {
+      release = res;
+    });
+    mockApi.on("get", RESPOND_PATH, yearlyForm([COSTS_FIELD]));
+    mockApi.on(
+      "get",
+      OTHER_PATH,
+      yearlyForm([COSTS_FIELD], { card: { id: "c2", name: "CRM Core", type: "Application" } }),
+    );
+    mockApi.on("post", OTHER_PATH, {});
+    mockApi.on("post", OTHER_PREVIEW, costsPreview());
+    mockApi.on("post", COSTS_PREVIEW, async (_p, body) => {
+      if ((body as { ops: unknown[] }).ops.length > 0) await held;
+      return costsPreview();
+    });
+    function GoToOther() {
+      const navigate = useNavigate();
+      return <button onClick={() => navigate(OTHER_PATH)}>go to c2</button>;
+    }
+    const { user } = renderWithProviders(
+      <>
+        <SurveyRespond />
+        <GoToOther />
+      </>,
+      {
+        route: RESPOND_PATH,
+        routes: [{ path: "/surveys/:surveyId/respond/:cardId" }],
+      },
+    );
+
+    await saveSupport(user);
+    fireEvent.click(screen.getByRole("button", { hidden: true, name: "go to c2" }));
+    expect(await screen.findByText("CRM Core")).toBeInTheDocument();
+    release();
+    await screen.findByText("EUR 150");
+    await user.click(submitButton());
+
+    await waitFor(() => expect(mockApi.callsOf("post", OTHER_PATH)).toHaveLength(1));
+    const body = mockApi.callsOf("post", OTHER_PATH)[0].body as { responses: Record<string, unknown> };
+    expect(body.responses["costs:items"]).toEqual({ confirmed: false, new_value: null });
+    for (const call of mockApi.callsOf("post", OTHER_PREVIEW)) {
+      expect(call.body).toEqual({ ops: [] });
+    }
   });
 });

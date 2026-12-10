@@ -61,6 +61,8 @@ export function useSurveyFieldLabel(roleLabel?: (roleKey: string) => string | un
   return useCallback(
     (field: SurveyField): string => {
       if (field.kind === "relation") return relationLabel(field);
+      if (field.kind === "cost_items") return t("surveyField.costItems");
+      if (field.kind === "licenses") return t("surveyField.licenses");
       if (field.kind === "lifecycle" && field.phase) {
         return getPhaseLabels(t)[field.phase] || field.label;
       }

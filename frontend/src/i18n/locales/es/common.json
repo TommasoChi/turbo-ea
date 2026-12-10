@@ -1,4 +1,6 @@
 {
+  "surveyField.costItems": "Costes",
+  "surveyField.licenses": "Licencias",
   "actions.save": "Guardar",
   "actions.cancel": "Cancelar",
   "actions.delete": "Eliminar",

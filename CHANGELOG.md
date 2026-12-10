@@ -5,6 +5,20 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.241.0] - 2026-12-10
+
+### Added
+
+- Surveys on Applications and IT Components can ask for the card's costs and licenses: the respondent works in the card's own Costs and Licensing sections and the changes are applied with the response.
+
+### Changed
+
+- The survey builder no longer offers Total Annual Cost for Applications and IT Components (it is calculated from the cost items).
+
+### Fixed
+
+- The Licensing section of a card with no license counts no longer shows a notice with a missing year.
+
 ## [2.240.0] - 2026-12-10
 
 ### Added

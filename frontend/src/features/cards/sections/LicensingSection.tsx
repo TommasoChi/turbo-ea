@@ -8,7 +8,7 @@ import Button from "@mui/material/Button";
 import Chip from "@mui/material/Chip";
 import Typography from "@mui/material/Typography";
 import { useTranslation } from "react-i18next";
-import { api, ApiError, apiErrorMessage } from "@/api/client";
+import { ApiError, apiErrorMessage } from "@/api/client";
 import { useEChartsTheme } from "@/components/charts/echartsTheme";
 import FiscalYearTimeTravel from "@/components/FiscalYearTimeTravel";
 import PairBars from "@/components/licensing/PairBars";
@@ -20,15 +20,14 @@ import {
   pairName,
 } from "@/components/licensing/licensePairs";
 import MaterialSymbol from "@/components/MaterialSymbol";
-import { useApiQuery } from "@/hooks/useApiQuery";
 import { useLicenseCatalogue } from "@/hooks/useLicenseCatalogue";
 import { useSyncedExpanded } from "@/hooks/useSyncedExpanded";
 import { shortFiscalYear } from "@/lib/costItems";
 import { addableCatalogue, pairKey, statusColor } from "@/lib/licenses";
 import { SECTION_SCROLL_MARGIN, sectionAnchor } from "@/features/cards/dataQualityJump";
 import { CHART_OTHER } from "@/theme/tokens";
-import type { CardLicensesResponse } from "@/types";
 import LicenseItemDialog, { type LicenseCell } from "./LicenseItemDialog";
+import { type LicensesSource, useCardLicensesSource } from "./yearlySource";
 
 interface Props {
   cardId: string;
@@ -38,6 +37,8 @@ interface Props {
   refreshKey?: number;
   /** After an edit, confirm or delete went through. */
   onChanged?: () => void;
+  /** Where the widget reads and writes; the card API when absent. */
+  source?: LicensesSource;
 }
 
 type DialogState = { cell: LicenseCell | null } | null;
@@ -54,16 +55,17 @@ export default function LicensingSection({
   expandOn,
   refreshKey = 0,
   onChanged,
+  source,
 }: Props) {
   const { t, i18n } = useTranslation("cards");
   const locale = i18n.language;
   const chrome = useEChartsTheme();
   const { metrics: catalogue, loading, failed } = useLicenseCatalogue();
   const [expanded, setExpanded] = useSyncedExpanded(initialExpanded, expandOn);
-  const [version, setVersion] = useState(0);
-  const { data, error } = useApiQuery<CardLicensesResponse>(`/cards/${cardId}/licenses`, {
-    refetchKey: version + refreshKey,
-  });
+  const own = useCardLicensesSource(source ? null : cardId, refreshKey);
+  const src = source ?? own;
+  const { data, error } = src;
+  const [confirming, setConfirming] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
   const [selected, setSelected] = useState<Pair | null>(null);
   const [dialog, setDialog] = useState<DialogState>(null);
@@ -94,7 +96,7 @@ export default function LicensingSection({
   const forecast = year.is_forecast;
   const editable = data.can_edit;
   const reload = () => {
-    setVersion((v) => v + 1);
+    src.reload();
     onChanged?.();
   };
 
@@ -122,11 +124,14 @@ export default function LicensingSection({
 
   const confirmYear = async () => {
     setActionError(null);
+    setConfirming(true);
     try {
-      await api.post(`/cards/${cardId}/licenses/${year.fiscal_year}/confirm`);
+      await src.confirmYear(year.fiscal_year);
       reload();
     } catch (e) {
       setActionError(apiErrorMessage(e, t("licensing.confirmFailed")));
+    } finally {
+      setConfirming(false);
     }
   };
 
@@ -147,6 +152,7 @@ export default function LicensingSection({
         {editable && cell && (
           <Button
             size="small"
+            disabled={src.busy}
             onClick={() =>
               setDialog({
                 cell: { metric: p.metric, key: p.key, licensed: cell.licensed, actual: cell.actual },
@@ -190,16 +196,23 @@ export default function LicensingSection({
             sx={{ my: 1 }}
             action={
               editable ? (
-                <Button color="inherit" size="small" onClick={confirmYear}>
+                <Button
+                  color="inherit"
+                  size="small"
+                  onClick={confirmYear}
+                  disabled={confirming || src.busy}
+                >
                   {t("licensing.confirm", { year: shortFiscalYear(year.fiscal_year) })}
                 </Button>
               ) : undefined
             }
           >
-            {t("licensing.fallbackBanner", {
-              year: shortFiscalYear(year.fiscal_year),
-              from: year.fallback_from != null ? shortFiscalYear(year.fallback_from) : "",
-            })}
+            {year.fallback_from != null
+              ? t("licensing.fallbackBanner", {
+                  year: shortFiscalYear(year.fiscal_year),
+                  from: shortFiscalYear(year.fallback_from),
+                })
+              : t("licensing.unconfirmedBanner", { year: shortFiscalYear(year.fiscal_year) })}
           </Alert>
         )}
         {actionError && (
@@ -219,7 +232,12 @@ export default function LicensingSection({
             )}
           </Box>
           {editable && canAdd && (
-            <Button size="small" variant="outlined" onClick={() => setDialog({ cell: null })}>
+            <Button
+              size="small"
+              variant="outlined"
+              disabled={src.busy}
+              onClick={() => setDialog({ cell: null })}
+            >
               {`+ ${t("licensing.addItem")}`}
             </Button>
           )}
@@ -241,7 +259,7 @@ export default function LicensingSection({
 
         {dialog && (
           <LicenseItemDialog
-            cardId={cardId}
+            source={src}
             fiscalYear={year.fiscal_year}
             forecastYear={forecastFy}
             cell={dialog.cell}

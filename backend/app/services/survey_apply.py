@@ -1,6 +1,6 @@
 """What a survey field reads from a card and what applying an answer writes.
 
-A survey field row in ``Survey.fields`` is one of four kinds:
+A survey field row in ``Survey.fields`` is one of six kinds:
 
 * **attribute** (no ``kind``, or ``"attribute"``) — a key in ``card.attributes``;
 * **relation** (``kind="relation"``) — the set of cards linked through one
@@ -8,7 +8,9 @@ A survey field row in ``Survey.fields`` is one of four kinds:
 * **lifecycle** (``kind="lifecycle"``, ``phase``) — one phase date in
   ``card.lifecycle``;
 * **stakeholder** (``kind="stakeholder"``, ``role``) — the people holding one
-  stakeholder role on the card.
+  stakeholder role on the card;
+* **cost_items** / **licenses** (``key`` ``costs:items`` / ``licenses:items``) — a
+  proposal of operations on the card's yearly items, replayed at apply time.
 
 Applying a response routes every attribute and lifecycle answer through
 ``card_write_service.update_card`` — the write path ``PATCH /cards/{id}`` uses —
@@ -29,6 +31,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from fastapi import HTTPException
+from pydantic import ValidationError
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,14 +42,24 @@ from app.models.relation_type import RelationType
 from app.models.stakeholder import Stakeholder
 from app.models.survey import Survey, SurveyResponse
 from app.models.user import User
-from app.services import stakeholder_service
+from app.schemas.survey_yearly_items import CostOpsBody, LicenseOpsBody
+from app.services import stakeholder_service, survey_yearly_items
 from app.services.bo_relationship_constants import ER_RELATION
+from app.services.card_costs import COST_ITEM_TYPES, CostError
+from app.services.card_licenses import LICENSE_TYPES, LicenseError
 from app.services.card_read_scope import require_card_readable
 from app.services.cost_field_filter import cost_field_keys_from_card_schema, keep_stored_cost_values
 from app.services.lifecycle import PHASE_CHRONOLOGICAL, parse_lifecycle_date
 from app.services.relation_orientation import direction_for
 
-FIELD_KINDS = ("attribute", "relation", "lifecycle", "stakeholder")
+FIELD_KINDS = ("attribute", "relation", "lifecycle", "stakeholder", "cost_items", "licenses")
+COST_ITEMS_KEY = "costs:items"
+LICENSES_KEY = "licenses:items"
+# kind -> (the one key its row may carry, the card types that can hold the items)
+_YEARLY_KINDS = {
+    "cost_items": (COST_ITEMS_KEY, COST_ITEM_TYPES),
+    "licenses": (LICENSES_KEY, LICENSE_TYPES),
+}
 
 
 class SurveyFieldError(ValueError):
@@ -93,6 +106,24 @@ def is_stakeholder_field(field_def: object) -> bool:
     )
 
 
+def is_cost_items_field(field_def: object) -> bool:
+    """The card's cost items as a proposal: ``kind == "cost_items"`` on its one key."""
+    return (
+        isinstance(field_def, dict)
+        and field_def.get("kind") == "cost_items"
+        and field_def.get("key") == COST_ITEMS_KEY
+    )
+
+
+def is_licenses_field(field_def: object) -> bool:
+    """The card's licenses as a proposal: ``kind == "licenses"`` on its one key."""
+    return (
+        isinstance(field_def, dict)
+        and field_def.get("kind") == "licenses"
+        and field_def.get("key") == LICENSES_KEY
+    )
+
+
 async def validate_field_rows(db: AsyncSession, target_type_key: str, fields: list) -> None:
     """Refuse a field row whose ``kind`` the survey could not read or apply.
 
@@ -103,6 +134,7 @@ async def validate_field_rows(db: AsyncSession, target_type_key: str, fields: li
     would collect answers no apply could ever write.
     """
     role_keys: set[str] | None = None
+    yearly_seen: set[str] = set()
     for row in fields or []:
         if not isinstance(row, dict):
             raise SurveyFieldError("Each survey field must be an object")
@@ -111,6 +143,15 @@ async def validate_field_rows(db: AsyncSession, target_type_key: str, fields: li
             raise SurveyFieldError(f"Unknown survey field kind: {kind}")
         if kind == "lifecycle" and not is_lifecycle_field(row):
             raise SurveyFieldError(f"Unknown lifecycle phase: {row.get('phase')}")
+        if kind in _YEARLY_KINDS:
+            key, types = _YEARLY_KINDS[kind]
+            if row.get("key") != key:
+                raise SurveyFieldError(f"A {kind} field must use the key {key}")
+            if target_type_key not in types:
+                raise SurveyFieldError(f"{target_type_key} cards have no {kind} to ask for")
+            if kind in yearly_seen:
+                raise SurveyFieldError(f"A survey may ask for {kind} only once")
+            yearly_seen.add(kind)
         if kind == "stakeholder":
             if role_keys is None:
                 role_keys = {
@@ -625,9 +666,12 @@ async def apply_response(
     *,
     can_manage_stakeholders: bool = True,
     can_edit_costs: bool,
+    can_edit_licenses: bool = False,
     deferred_notifications: list[dict] | None = None,
+    deferred_messages: list[dict] | None = None,
     users_locked: bool = False,
     skipped_phases: list[str] | None = None,
+    skipped_fields: list[str] | None = None,
 ) -> bool:
     """Write one completed response onto its card. Flushes, never commits.
 
@@ -656,6 +700,13 @@ async def apply_response(
     (``lifecycle_gate``) is skipped — the stored date stays, the rest of the
     response still lands — and the phase is appended to ``skipped_phases``
     when the caller passes a list, so it can report it.
+
+    A cost-items / licenses answer is a proposal, never an attribute: it is
+    replayed through the card services at the end, and only when the applier may
+    edit that domain (``can_edit_costs`` / ``can_edit_licenses``). Otherwise its
+    key is appended to ``skipped_fields`` and the rest still lands. The live
+    messages of those writes go to ``deferred_messages`` for the caller to send
+    after its commit; a proposal to write with no list is a ``ValueError``.
     """
     from app.services.card_write_service import WriteActor, update_card
     from app.services.extensions import lifecycle_gate
@@ -670,6 +721,7 @@ async def apply_response(
     extra = provenance(survey, resp, respondent)
 
     attr_updates: dict[str, object] = {}
+    proposals: dict[str, object] = {}
     lifecycle_updates: dict[str, str] = {}
     changed = False
 
@@ -712,6 +764,9 @@ async def apply_response(
             answer = normalise_lifecycle_answer(new_value)
             if answer is not None:
                 lifecycle_updates[field_def["phase"]] = answer
+        elif field_key in (COST_ITEMS_KEY, LICENSES_KEY):
+            if is_cost_items_field(field_def) or is_licenses_field(field_def):
+                proposals[field_key] = new_value
         else:
             attr_updates[field_key] = new_value
 
@@ -754,4 +809,56 @@ async def apply_response(
             event_extra=extra,
             deferred_notifications=deferred_notifications,
         )
+    for key, value in proposals.items():
+        changed |= await _apply_proposal(
+            db,
+            card,
+            actor.id,
+            key,
+            value,
+            allowed=can_edit_costs if key == COST_ITEMS_KEY else can_edit_licenses,
+            messages=deferred_messages,
+            skipped_fields=skipped_fields,
+            event_extra=extra,
+        )
     return changed
+
+
+async def _apply_proposal(
+    db: AsyncSession,
+    card: Card,
+    actor_id: uuid.UUID,
+    key: str,
+    value: object,
+    *,
+    allowed: bool,
+    messages: list[dict] | None,
+    skipped_fields: list[str] | None,
+    event_extra: dict,
+) -> bool:
+    """Replay one stored proposal; refuse the response when a service refuses an operation."""
+    costs = key == COST_ITEMS_KEY
+    try:
+        body = (CostOpsBody if costs else LicenseOpsBody).model_validate(value)
+    except ValidationError:
+        raise SurveyFieldError("Malformed proposal") from None
+    if not body.ops:
+        return False
+    if not allowed:
+        if skipped_fields is not None:
+            skipped_fields.append(key)
+        return False
+    if messages is None:
+        raise ValueError("deferred_messages is required to write a cost or license proposal")
+    apply = survey_yearly_items.apply_costs if costs else survey_yearly_items.apply_licenses
+    try:
+        return await apply(
+            db,
+            card,
+            actor_id,
+            body.ops,  # type: ignore[arg-type]
+            deferred_messages=messages,
+            event_extra=event_extra,
+        )
+    except (CostError, LicenseError) as e:
+        raise SurveyFieldError(str(e)) from e

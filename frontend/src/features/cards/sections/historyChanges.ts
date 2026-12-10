@@ -170,7 +170,10 @@ export function eventSurvey(
 ): EventSurvey | null {
   if (!data) return null;
   const sent = eventType === "survey.sent";
-  if (!sent && data.source !== "survey_response") return null;
+  // Cost / licence applies keep their own `source` and carry the survey keys.
+  if (!sent && data.source !== "survey_response" && typeof data.response_id !== "string") {
+    return null;
+  }
   return {
     id: asText(data.survey_id),
     name: asText(data.survey_name) ?? (sent ? asText(data.name) : null),

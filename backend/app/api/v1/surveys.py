@@ -4,14 +4,17 @@ import logging
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
 from pydantic import BaseModel
 from sqlalchemy import delete as sa_delete
 from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from app.api.deps import get_current_user
+from app.api.deps import get_current_user, parse_uuid
+from app.api.v1.card_costs import COST_ERROR_STATUS, costs_payload
+from app.api.v1.card_licenses import LICENSE_ERROR_STATUS, licenses_payload
+from app.core.rate_limit import limiter
 from app.database import get_db
 from app.models.card import Card
 from app.models.card_type import CardType
@@ -19,6 +22,9 @@ from app.models.event import Event
 from app.models.mutation_batch import MutationBatch
 from app.models.survey import Survey, SurveyResponse
 from app.models.user import User
+from app.schemas.cost_items import CardCostsOut
+from app.schemas.licenses import CardLicensesOut
+from app.schemas.survey_yearly_items import CostOpsBody, LicenseOpsBody
 from app.services import (
     audit_labels,
     audit_log,
@@ -26,7 +32,11 @@ from app.services import (
     stakeholder_service,
     survey_apply,
     survey_service,
+    survey_yearly_items,
 )
+from app.services.card_costs import COST_ITEM_TYPES
+from app.services.card_licenses import LICENSE_TYPES
+from app.services.card_read_scope import is_card_readable, require_card_readable
 from app.services.cost_field_filter import cost_field_keys_from_card_schema
 from app.services.event_bus import event_bus, request_batch_id
 from app.services.permission_service import PermissionService
@@ -93,6 +103,24 @@ def _survey_to_dict(s: Survey, stats: dict | None = None) -> dict:
     return d
 
 
+_YEARLY_KEYS = frozenset({survey_apply.COST_ITEMS_KEY, survey_apply.LICENSES_KEY})
+
+
+async def _may_propose(db: AsyncSession, user: User, card: Card, field_def: dict) -> bool:
+    """Seeing a card's costs (or licenses) is what lets a respondent propose changes to them."""
+    if survey_apply.is_cost_items_field(field_def):
+        types, can_view = COST_ITEM_TYPES, PermissionService.can_view_costs
+    elif survey_apply.is_licenses_field(field_def):
+        types, can_view = LICENSE_TYPES, PermissionService.can_view_licenses
+    else:
+        return True
+    return (
+        card.type in types
+        and await is_card_readable(db, user, card.id, mode="module", type_key=card.type)
+        and await can_view(db, user, card.id)
+    )
+
+
 def _survey_cost_keys(fields_schema: object, survey_fields: list[dict] | None) -> frozenset[str]:
     keys = set(cost_field_keys_from_card_schema(fields_schema))
     keys.update(f["key"] for f in survey_fields or [] if f.get("type") == "cost")
@@ -126,8 +154,26 @@ def _without_cost_snapshots(
         if isinstance(out[key], dict):
             blanked = {**out[key], "current_value": None}
             if not keep_new_value:
+                if key in _YEARLY_KEYS and out[key].get("new_value") is not None:
+                    blanked["withheld"] = True
                 blanked["new_value"] = None
             out[key] = blanked
+    return out
+
+
+def _without_old_figures(responses: dict, keys: frozenset[str]) -> dict:
+    """A respondent's own proposals with each op's stored ``old`` (the card's figures at the
+    time) dropped, for a respondent who may no longer see them."""
+    out = dict(responses)
+    for key in keys & out.keys():
+        entry = out[key]
+        proposal = entry.get("new_value") if isinstance(entry, dict) else None
+        if isinstance(proposal, dict) and isinstance(proposal.get("ops"), list):
+            ops = [
+                {k: v for k, v in o.items() if k != "old"} if isinstance(o, dict) else o
+                for o in proposal["ops"]
+            ]
+            out[key] = {**entry, "new_value": {**proposal, "ops": ops}}
     return out
 
 
@@ -612,16 +658,31 @@ async def list_responses(
                 select(CardType.fields_schema).where(CardType.key == survey.target_type_key)
             )
         ).scalar_one_or_none()
-    cost_keys = _survey_cost_keys(type_schema, survey.fields if survey else None)
+    survey_fields = survey.fields if survey else None
+    cost_keys = _survey_cost_keys(type_schema, survey_fields)
+    asks_costs = any(survey_apply.is_cost_items_field(f) for f in survey_fields or [])
+    asks_licenses = any(survey_apply.is_licenses_field(f) for f in survey_fields or [])
     responses = result.scalars().all()
-    visible = (
-        await PermissionService.card_ids_with_cost_access(db, user, {r.card_id for r in responses})
-        if cost_keys
+    card_ids = {r.card_id for r in responses}
+    cost_visible = (
+        await PermissionService.card_ids_with_cost_access(db, user, card_ids)
+        if cost_keys or asks_costs
         else set()
     )
-    return [
-        _response_to_dict(r, frozenset() if r.card_id in visible else cost_keys) for r in responses
-    ]
+    license_visible = (
+        await PermissionService.card_ids_with_license_access(db, user, card_ids)
+        if asks_licenses
+        else set()
+    )
+    out = []
+    for r in responses:
+        withheld: set[str] = set()
+        if r.card_id not in cost_visible:
+            withheld |= cost_keys | ({survey_apply.COST_ITEMS_KEY} if asks_costs else set())
+        if asks_licenses and r.card_id not in license_visible:
+            withheld.add(survey_apply.LICENSES_KEY)
+        out.append(_response_to_dict(r, frozenset(withheld)))
+    return out
 
 
 # What the results page shows for a response that failed for a reason the
@@ -679,6 +740,10 @@ async def apply_responses(
     # not grant it, so the applier's stakeholder authority is asked once per card.
     can_manage_stakeholders: dict[uuid.UUID, bool] = {}
     can_edit_costs: dict[uuid.UUID, bool] = {}
+    can_edit_licenses: dict[uuid.UUID, bool] = {}
+    # Live messages of cost / licence writes, sent after the commit: a response
+    # that rolls back must announce nothing.
+    pending_messages: list[dict] = []
 
     # Open the request's audit batch before the per-response savepoints: one
     # created lazily by the first event inside a savepoint that then rolls
@@ -730,7 +795,15 @@ async def apply_responses(
             )
 
         if card.id not in can_edit_costs:
-            can_edit_costs[card.id] = await PermissionService.can_edit_costs(db, user, card.id)
+            readable = await is_card_readable(
+                db, user, card.id, mode="module", type_key=card.type, subtype=card.subtype
+            )
+            can_edit_costs[card.id] = readable and await PermissionService.can_edit_costs(
+                db, user, card.id
+            )
+            can_edit_licenses[card.id] = readable and await PermissionService.can_edit_licenses(
+                db, user, card.id
+            )
 
         # One savepoint per response: an answer the card refuses (a required
         # field cleared, an unknown option, a malformed list of people) rolls
@@ -741,7 +814,9 @@ async def apply_responses(
         # logged in full and reported to the client only generically.
         savepoint = await db.begin_nested()
         mine: list[dict] = []
+        messages: list[dict] = []
         skipped_phases: list[str] = []
+        skipped_fields: list[str] = []
         try:
             await survey_apply.apply_response(
                 db,
@@ -751,9 +826,12 @@ async def apply_responses(
                 user,
                 can_manage_stakeholders=can_manage_stakeholders[card.id],
                 can_edit_costs=can_edit_costs[card.id],
+                can_edit_licenses=can_edit_licenses[card.id],
                 deferred_notifications=mine,
+                deferred_messages=messages,
                 users_locked=True,
                 skipped_phases=skipped_phases,
+                skipped_fields=skipped_fields,
             )
             resp.applied = True
             resp.applied_at = datetime.now(timezone.utc)
@@ -774,10 +852,16 @@ async def apply_responses(
             continue
         await savepoint.commit()
         pending_notifications.extend(mine)
+        pending_messages.extend(messages)
         applied_count += 1
-        if skipped_phases:
+        if skipped_phases or skipped_fields:
             skipped.append(
-                {"response_id": rid_str, "card_id": str(card.id), "phases": skipped_phases}
+                {
+                    "response_id": rid_str,
+                    "card_id": str(card.id),
+                    "phases": skipped_phases,
+                    "fields": skipped_fields,
+                }
             )
 
     if opened_batch and not await db.scalar(select(exists().where(Event.batch_id == opened_batch))):
@@ -788,6 +872,9 @@ async def apply_responses(
         request_batch_id.set(None)
 
     await db.commit()
+
+    for message in pending_messages:
+        event_bus.fanout(message)
 
     by_type: dict[str, list[dict]] = {}
     for row in pending_notifications:
@@ -864,7 +951,15 @@ async def get_response_form(
     )
     role_defs: dict[str, dict] | None = None
     fields_with_values = []
+    unseen_proposals: set[str] = set()
     for field_def in survey.fields or []:
+        # A proposal field carries no value: the form shows the card's own widget.
+        if survey_apply.is_cost_items_field(field_def) or survey_apply.is_licenses_field(field_def):
+            if await _may_propose(db, user, card, field_def):
+                fields_with_values.append({**field_def, "current_value": None})
+            else:
+                unseen_proposals.add(field_def["key"])
+            continue
         # Relation and lifecycle fields carry their live value and need no
         # metamodel field/option enrichment.
         if _is_relation_field(field_def) or survey_apply.is_lifecycle_field(field_def):
@@ -974,14 +1069,32 @@ async def get_response_form(
             "subtype_translations": subtype_translations,
         },
         "fields": fields_with_values,
-        "existing_responses": _without_cost_snapshots(
-            resp.responses, withheld_costs, keep_new_value=True
+        "existing_responses": _without_old_figures(
+            _without_cost_snapshots(resp.responses, withheld_costs, keep_new_value=True),
+            frozenset(unseen_proposals),
         ),
     }
 
 
+async def _proposal_to_store(
+    db: AsyncSession, user: User, card: Card, field_def: dict, new_value: object
+) -> dict | None:
+    """What a respondent's proposal is stored as: None when they may not propose or proposed
+    nothing; a refused proposal is a 422."""
+    if not await _may_propose(db, user, card, field_def):
+        return None
+    try:
+        return await survey_yearly_items.proposal_to_store(db, card, field_def["kind"], new_value)
+    except survey_yearly_items.MalformedProposalError as e:
+        raise HTTPException(422, "Malformed proposal") from e
+    except survey_yearly_items.ReplayError as e:
+        raise HTTPException(422, {"code": e.code, "index": e.index}) from e
+
+
 @router.post("/{survey_id}/respond/{card_id}")
+@limiter.limit("60/minute")
 async def submit_response(
+    request: Request,
     survey_id: str,
     card_id: str,
     body: SubmitResponse,
@@ -1014,13 +1127,20 @@ async def submit_response(
         raise HTTPException(404, "Card not found")
 
     # Build full response data with current values
-    full_responses = {}
+    full_responses: dict[str, dict] = {}
     for field_def in survey.fields or []:
         key = field_def["key"]
         submitted = body.responses.get(key, {})
         if not isinstance(submitted, dict):
             submitted = {}
         new_value = submitted.get("new_value")
+        if survey_apply.is_cost_items_field(field_def) or survey_apply.is_licenses_field(field_def):
+            full_responses[key] = {
+                "current_value": None,
+                "new_value": await _proposal_to_store(db, user, card, field_def, new_value),
+                "confirmed": False,
+            }
+            continue
         try:
             if survey_apply.is_lifecycle_field(field_def):
                 new_value = survey_apply.normalise_lifecycle_answer(new_value)
@@ -1046,3 +1166,76 @@ async def submit_response(
     await db.commit()
 
     return {"status": "completed", "response_id": str(resp.id)}
+
+
+async def _card_to_preview(
+    db: AsyncSession, user: User, survey_id: str, card_id: str, field_key: str
+) -> Card:
+    """The respondent's card for a draft preview: they answer this survey, it asks for
+    ``field_key``, is active, and the card is readable. Viewing rights are the caller's job."""
+    await PermissionService.require_permission(db, user, "surveys.respond")
+    survey_uuid, card_uuid = parse_uuid(survey_id), parse_uuid(card_id)
+    resp = (
+        await db.execute(
+            select(SurveyResponse.id).where(
+                SurveyResponse.survey_id == survey_uuid,
+                SurveyResponse.card_id == card_uuid,
+                SurveyResponse.user_id == user.id,
+            )
+        )
+    ).scalar_one_or_none()
+    survey = await db.get(Survey, survey_uuid)
+    if resp is None or survey is None:
+        raise HTTPException(404, "Survey response not found for this user")
+    if not any(f.get("key") == field_key for f in survey.fields or []):
+        raise HTTPException(404, "This survey does not ask for it")
+    if survey.status != "active":
+        raise HTTPException(400, "This survey is no longer active")
+    await require_card_readable(db, user, card_uuid, mode="module")
+    return (await db.execute(select(Card).where(Card.id == card_uuid))).scalar_one()
+
+
+@router.post("/{survey_id}/respond/{card_id}/costs/preview", response_model=CardCostsOut)
+@limiter.limit("60/minute")
+async def preview_cost_proposal(
+    request: Request,
+    survey_id: str,
+    card_id: str,
+    body: CostOpsBody,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """The card's Costs window as it would be after the respondent's draft; writes nothing."""
+    card = await _card_to_preview(db, user, survey_id, card_id, "costs:items")
+    if not await PermissionService.can_view_costs(db, user, card.id):
+        raise HTTPException(403, "Not enough permissions")
+    if card.type not in COST_ITEM_TYPES:
+        raise HTTPException(404, "Card not found")
+    try:
+        years, _ = await survey_yearly_items.preview_costs(db, card, body.ops)
+    except survey_yearly_items.ReplayError as e:
+        raise HTTPException(COST_ERROR_STATUS.get(e.code, 422), e.code) from e
+    return await costs_payload(db, user, years, can_edit=True)
+
+
+@router.post("/{survey_id}/respond/{card_id}/licenses/preview", response_model=CardLicensesOut)
+@limiter.limit("60/minute")
+async def preview_license_proposal(
+    request: Request,
+    survey_id: str,
+    card_id: str,
+    body: LicenseOpsBody,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """The card's Licensing window as it would be after the respondent's draft; writes nothing."""
+    card = await _card_to_preview(db, user, survey_id, card_id, "licenses:items")
+    if not await PermissionService.can_view_licenses(db, user, card.id):
+        raise HTTPException(403, "Not enough permissions")
+    if card.type not in LICENSE_TYPES:
+        raise HTTPException(404, "Card not found")
+    try:
+        years, _ = await survey_yearly_items.preview_licenses(db, card, body.ops)
+    except survey_yearly_items.ReplayError as e:
+        raise HTTPException(LICENSE_ERROR_STATUS.get(e.code, 422), e.code) from e
+    return licenses_payload(years, can_edit=True)

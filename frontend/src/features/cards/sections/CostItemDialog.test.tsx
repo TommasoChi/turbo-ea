@@ -11,6 +11,14 @@ vi.mock("@/hooks/useCurrency", () => ({ useCurrency: () => ({ symbol: "EUR" }) }
 import { api } from "@/api/client";
 import type { CostItemType, CostLine } from "@/types";
 import CostItemDialog from "./CostItemDialog";
+import { useCardCostsSource } from "./yearlySource";
+
+type DialogProps = React.ComponentProps<typeof CostItemDialog>;
+
+function Harness({ source, ...props }: Omit<DialogProps, "source"> & { source?: DialogProps["source"] }) {
+  const own = useCardCostsSource(props.cardId);
+  return <CostItemDialog {...props} source={source ?? own} />;
+}
 
 const line: CostLine = { key: "lic", amount: 100, renewal_date: "2026-03-01", archived: false };
 const options: CostItemType[] = [
@@ -19,11 +27,11 @@ const options: CostItemType[] = [
 const labels: Record<string, string> = { lic: "Licences", cloud: "Cloud" };
 const AMOUNT = "Annual amount (EUR)";
 
-function setup(over: Partial<React.ComponentProps<typeof CostItemDialog>> = {}) {
+function setup(over: Partial<React.ComponentProps<typeof Harness>> = {}) {
   const onChanged = vi.fn();
   const onClose = vi.fn();
   render(
-    <CostItemDialog
+    <Harness
       cardId="c1"
       fiscalYear={2026}
       forecastYear={2027}
@@ -202,5 +210,22 @@ describe("CostItemDialog", () => {
       expect(onChanged).not.toHaveBeenCalled();
       expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
     });
+  });
+
+  it("disables Save and Delete while the source is busy", () => {
+    const source = {
+      data: undefined,
+      error: null,
+      providers: false,
+      busy: true,
+      reload: vi.fn(),
+      setItem: vi.fn(),
+      removeItem: vi.fn(),
+      confirmYear: vi.fn(),
+      copyToForecast: vi.fn(),
+    };
+    setup({ source });
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: /Delete/ })).toBeDisabled();
   });
 });

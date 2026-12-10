@@ -2044,7 +2044,7 @@ export interface SurveyField {
   // "lifecycle": one lifecycle phase date (`phase`); the value is an ISO date.
   // "stakeholder": the people holding one stakeholder role (`role`); the value
   // is a list of SurveyPersonRef.
-  kind?: "attribute" | "relation" | "lifecycle" | "stakeholder";
+  kind?: "attribute" | "relation" | "lifecycle" | "stakeholder" | "cost_items" | "licenses";
   relation_type_key?: string;
   direction?: "outgoing" | "incoming";
   related_type_key?: string;
@@ -2107,7 +2107,7 @@ export interface Survey {
 export interface SurveyApplyResult {
   applied: number;
   errors: { response_id: string; error: string }[];
-  skipped?: { response_id: string; card_id: string; phases: string[] }[];
+  skipped?: { response_id: string; card_id: string; phases: string[]; fields: string[] }[];
 }
 
 export interface SurveyResponseDetail {
@@ -2120,7 +2120,16 @@ export interface SurveyResponseDetail {
   user_display_name?: string;
   user_email?: string | null;
   status: "pending" | "completed";
-  responses: Record<string, { current_value: unknown; new_value: unknown; confirmed: boolean }>;
+  responses: Record<
+    string,
+    {
+      current_value: unknown;
+      new_value: unknown;
+      confirmed: boolean;
+      /** A cost / license proposal the reader may not see (no view right on the card). */
+      withheld?: boolean;
+    }
+  >;
   applied: boolean;
   responded_at?: string;
   applied_at?: string;
@@ -2168,6 +2177,20 @@ export interface MySurveyItem {
   pending_count: number;
   items: { response_id: string; card_id: string; card_name: string }[];
 }
+
+/** One step of a survey answer on a card's cost items; sent on submit, never written to the card. */
+export type SurveyCostOp =
+  | { op: "set"; year: number; key: string; amount: number; renewal_date: string | null; old?: { amount: number; renewal_date: string | null } | null }
+  | { op: "remove"; year: number; key: string; old?: { amount: number; renewal_date: string | null } | null }
+  | { op: "confirm"; year: number }
+  | { op: "copy_to_forecast"; year: number; key: string; old?: { amount: number; renewal_date: string | null } | null };
+
+/** The same four steps on a card's licenses. */
+export type SurveyLicenseOp =
+  | { op: "set"; year: number; metric: string; key: string; licensed: number; actual: number | null; old?: { licensed: number; actual: number | null } | null }
+  | { op: "remove"; year: number; metric: string; key: string; old?: { licensed: number; actual: number | null } | null }
+  | { op: "confirm"; year: number }
+  | { op: "copy_to_forecast"; year: number; metric: string; key: string; old?: { licensed: number; actual: number | null } | null };
 
 export interface SurveyRespondForm {
   response_id: string;

@@ -878,6 +878,7 @@
   "licensing.loadFailed": "Die Lizenzen dieser Karte konnten nicht geladen werden.",
   "licensing.addItem": "Lizenz hinzufügen",
   "licensing.confirm": "{{year}} bestätigen",
+  "licensing.unconfirmedBanner": "Für {{year}} wurden noch keine Lizenzmengen erfasst. Dieses Jahr ist nicht bestätigt.",
   "licensing.fallbackBanner": "Für {{year}} wurden noch keine Lizenzmengen erfasst. Angezeigt werden die lizenzierten Mengen von {{from}}, nicht bestätigt.",
   "licensing.confirmFailed": "Das Jahr konnte nicht bestätigt werden.",
   "licensing.noLicense": "keine Lizenz",

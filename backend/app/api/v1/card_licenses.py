@@ -41,7 +41,7 @@ router = APIRouter(tags=["card-licenses"])
 _KEY = Path(pattern=KEY_PATTERN)
 _METRIC = Path(pattern=KEY_PATTERN)  # the catalogue decides which metric keys exist
 _FY = Path(ge=MIN_FISCAL_YEAR, le=MAX_FISCAL_YEAR)
-_STATUS = {"archived_type": 409, "archived_metric": 409}
+LICENSE_ERROR_STATUS = {"archived_type": 409, "archived_metric": 409}
 
 
 async def _load_card(db: AsyncSession, card_uuid: uuid.UUID) -> Card:
@@ -74,6 +74,10 @@ def _out(yl: YearLicenses) -> YearLicensesOut:
     return YearLicensesOut.model_validate(yl, from_attributes=True)
 
 
+def licenses_payload(years: list[YearLicenses], can_edit: bool) -> CardLicensesOut:
+    return CardLicensesOut(can_edit=can_edit, years=[_out(y) for y in years])
+
+
 async def _write(
     db: AsyncSession,
     user: User,
@@ -93,7 +97,7 @@ async def _write(
             deferred_messages=deferred_messages,
         )
     except LicenseError as e:
-        raise HTTPException(_STATUS.get(e.code, 422), e.code) from e
+        raise HTTPException(LICENSE_ERROR_STATUS.get(e.code, 422), e.code) from e
     await db.commit()
     for message in deferred_messages:
         event_bus.fanout(message)
@@ -108,10 +112,7 @@ async def get_card_licenses(
 ):
     card, can_edit = await _load_for_read(db, user, card_id)
     years = await card_licenses.get_window(db, card, await get_fiscal_year_start(db))
-    return CardLicensesOut(
-        can_edit=can_edit,
-        years=[_out(y) for y in years],
-    )
+    return licenses_payload(years, can_edit)
 
 
 @router.get("/cards/{card_id}/licenses/{fiscal_year}", response_model=YearLicensesDetailOut)

@@ -9,12 +9,11 @@ import ButtonBase from "@mui/material/ButtonBase";
 import { alpha } from "@mui/material/styles";
 import Typography from "@mui/material/Typography";
 import { useTranslation } from "react-i18next";
-import { api, ApiError, apiErrorMessage } from "@/api/client";
+import { ApiError, apiErrorMessage } from "@/api/client";
 import EChart from "@/components/charts/EChart";
 import { useEChartsTheme } from "@/components/charts/echartsTheme";
 import FiscalYearTimeTravel from "@/components/FiscalYearTimeTravel";
 import MaterialSymbol from "@/components/MaterialSymbol";
-import { useApiQuery } from "@/hooks/useApiQuery";
 import { useCurrency } from "@/hooks/useCurrency";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import { useFieldLabel } from "@/hooks/useResolveLabel";
@@ -23,9 +22,10 @@ import { todayIsoDate } from "@/lib/dates";
 import { costItemColorOf, isRenewalNear, shortFiscalYear } from "@/lib/costItems";
 import { SECTION_SCROLL_MARGIN, sectionAnchor } from "@/features/cards/dataQualityJump";
 import { EOL_WARNING_COLOR, RAG_COLORS } from "@/theme/tokens";
-import type { CardCostsResponse, CostItemType, CostLine } from "@/types";
+import type { CostItemType, CostLine } from "@/types";
 import CostItemDialog from "./CostItemDialog";
 import { buildCostsYearBarsOption, type CostYearBar } from "./costsYearBarsOption";
+import { type CostsSource, useCardCostsSource } from "./yearlySource";
 
 interface Props {
   cardId: string;
@@ -35,6 +35,8 @@ interface Props {
   refreshKey?: number;
   /** After an edit, confirm or delete went through (the card's derived total changed). */
   onChanged?: () => void;
+  /** Where the widget reads and writes; the card API when absent. */
+  source?: CostsSource;
 }
 
 type DialogState = { line: CostLine | null } | null;
@@ -49,6 +51,7 @@ export default function CostsSection({
   expandOn,
   refreshKey = 0,
   onChanged,
+  source,
 }: Props) {
   const { t } = useTranslation("cards");
   const { fmt } = useCurrency();
@@ -56,10 +59,10 @@ export default function CostsSection({
   const chrome = useEChartsTheme();
   const fieldLabel = useFieldLabel();
   const [expanded, setExpanded] = useSyncedExpanded(initialExpanded, expandOn);
-  const [version, setVersion] = useState(0);
-  const { data, error } = useApiQuery<CardCostsResponse>(`/cards/${cardId}/costs`, {
-    refetchKey: version + refreshKey,
-  });
+  const own = useCardCostsSource(source ? null : cardId, refreshKey);
+  const src = source ?? own;
+  const { data, error } = src;
+  const [confirming, setConfirming] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
   const [dialog, setDialog] = useState<DialogState>(null);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -91,17 +94,20 @@ export default function CostsSection({
   const present = new Set(year.items.map((i) => i.key));
   const addable: CostItemType[] = data.catalogue.filter((c) => !c.archived && !present.has(c.key));
   const reload = () => {
-    setVersion((v) => v + 1);
+    src.reload();
     onChanged?.();
   };
 
   const confirmYear = async () => {
     setActionError(null);
+    setConfirming(true);
     try {
-      await api.post(`/cards/${cardId}/costs/${year.fiscal_year}/confirm`);
+      await src.confirmYear(year.fiscal_year);
       reload();
     } catch (e) {
       setActionError(apiErrorMessage(e, t("costs.confirmFailed")));
+    } finally {
+      setConfirming(false);
     }
   };
 
@@ -160,7 +166,12 @@ export default function CostsSection({
             sx={{ my: 1 }}
             action={
               editable ? (
-                <Button color="inherit" size="small" onClick={confirmYear}>
+                <Button
+                  color="inherit"
+                  size="small"
+                  onClick={confirmYear}
+                  disabled={confirming || src.busy}
+                >
                   {t("costs.confirm", { year: shortFiscalYear(year.fiscal_year) })}
                 </Button>
               ) : undefined
@@ -212,7 +223,7 @@ export default function CostsSection({
               return (
                 <ButtonBase
                   key={line.key}
-                  disabled={!editable}
+                  disabled={!editable || src.busy}
                   onClick={() => setDialog({ line })}
                   data-testid={`cost-tile-${line.key}`}
                   sx={{
@@ -269,6 +280,7 @@ export default function CostsSection({
             variant="outlined"
             sx={{ mt: 1.5, borderStyle: "dashed" }}
             onClick={() => setDialog({ line: null })}
+            disabled={src.busy}
           >
             {`+ ${t("costs.addItem")}`}
           </Button>
@@ -277,6 +289,7 @@ export default function CostsSection({
         {dialog && (
           <CostItemDialog
             cardId={cardId}
+            source={src}
             fiscalYear={year.fiscal_year}
             forecastYear={forecastFy}
             line={dialog.line}

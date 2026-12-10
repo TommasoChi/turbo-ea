@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Surveys: cost items and licenses - mockups</title>
+<style>
+  body { font: 14px/1.45 system-ui, sans-serif; background: #f2f3f5; color: #222; margin: 0; padding: 24px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 34px 0 4px; }
+  p.note { color: #666; margin: 0 0 14px; max-width: 860px; }
+  .screen { background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 18px; max-width: 860px; }
+  .panel { border: 1px solid #ddd; border-radius: 8px; padding: 16px; margin-top: 14px; }
+  .head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+  .head strong { font-size: 16px; }
+  .muted { color: #777; }
+  .small { font-size: 12px; }
+  .chip { display: inline-block; border: 1px solid #2e7d32; color: #2e7d32; border-radius: 12px; padding: 0 9px; font-size: 12px; }
+  .chip.grey { border-color: #999; color: #444; }
+  .btn { display: inline-block; border: 1px solid #1976d2; color: #1976d2; background: #fff; border-radius: 4px; padding: 4px 12px; font-size: 12px; text-transform: uppercase; letter-spacing: .03em; }
+  .btn.solid { background: #1976d2; color: #fff; }
+  .btn.text { border-color: transparent; }
+  .btn.off { border-color: #ccc; color: #aaa; }
+  .tt { display: flex; align-items: center; gap: 10px; margin: 6px 0 14px; }
+  .tt .arrow { border: 1px solid #a5d6a7; background: #e8f5e9; color: #2e7d32; border-radius: 4px; padding: 1px 8px; }
+  .tt .line { flex: 1; display: flex; justify-content: space-between; border-top: 3px solid #c8e6c9; padding-top: 4px; font-size: 11px; font-weight: 600; }
+  .tt .line span.on { color: #2e7d32; }
+  .ttl { color: #2e7d32; font-weight: 600; font-size: 13px; }
+  .tco { font-size: 24px; font-weight: 700; }
+  .tco small { font-size: 12px; color: #777; font-weight: 400; margin-left: 6px; }
+  .years { display: grid; grid-template-columns: 40px 1fr 80px; gap: 5px 8px; align-items: center; margin: 10px 0 12px; font-size: 12px; }
+  .bar { display: flex; height: 14px; border-radius: 3px; overflow: hidden; }
+  .dim { opacity: .45; }
+  .sel { background: #eef4fb; outline: 6px solid #eef4fb; }
+  .tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .tile { border: 1px solid #ddd; border-radius: 6px; padding: 9px; }
+  .tile .name { font-size: 11px; }
+  .tile .amt { font-weight: 600; font-size: 15px; }
+  .tile .ren { font-size: 11px; color: #777; }
+  .add { margin-top: 10px; border: 1px dashed #90caf9; border-radius: 6px; padding: 7px; text-align: center; color: #1976d2; font-size: 12px; text-transform: uppercase; }
+  .lic { display: grid; grid-template-columns: 70px 1fr 130px; gap: 6px 8px; align-items: center; font-size: 12px; margin: 6px 0; }
+  .lbar { display: flex; height: 16px; }
+  .draft { background: #fff8e1; border: 1px solid #ffe082; border-radius: 6px; padding: 8px 10px; margin-top: 10px; display: flex; justify-content: space-between; align-items: center; font-size: 12px; }
+  .q { border-top: 1px solid #eee; padding: 12px 0; display: flex; justify-content: space-between; align-items: center; }
+  .field { border: 1px solid #bbb; border-radius: 4px; padding: 5px 10px; min-width: 220px; }
+  .check { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+  .box { width: 14px; height: 14px; border: 2px solid #777; border-radius: 3px; display: inline-block; }
+  .box.on { background: #1976d2; border-color: #1976d2; }
+  .group { font-size: 12px; font-weight: 600; color: #555; text-transform: uppercase; letter-spacing: .04em; margin: 14px 0 4px; }
+  .new { background: #e3f2fd; border-radius: 4px; padding: 2px 6px; }
+  .gone { text-decoration: line-through; color: #999; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid #eee; vertical-align: top; }
+  th { color: #666; font-weight: 600; font-size: 12px; }
+  .alert { border-radius: 6px; padding: 8px 12px; font-size: 13px; margin-bottom: 10px; }
+  .alert.ok { background: #e8f5e9; color: #1b5e20; }
+  .alert.warn { background: #fff3e0; color: #8a4b00; }
+  .hidden { color: #888; font-style: italic; }
+  .legend { color: #555; font-size: 12px; max-width: 860px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<h1>Surveys: the card's Costs and Licensing widgets as a proposal</h1>
+<p class="note">Indicative mockups for <code>../2026-12-09-survey-cost-items-licenses-design.md</code> and its plan
+<code>../../plans/2026-12-09-survey-cost-items-licenses.md</code>. Example card: Application "SAP S/4HANA". Where a mockup
+and the spec differ, the spec wins. The two widgets are the card page's own components: what is new is marked
+<span class="new">in blue</span>.</p>
+
+<h2>1. Survey builder: the two new questions (plan Task 7)</h2>
+<p class="note">Shown only when the target type is Application or IT Component. A checkbox only: no Maintain / Confirm choice.
+"Total Annual Cost" is no longer in the field list for these types.</p>
+<div class="screen">
+  <div class="head"><strong>New survey</strong><span class="muted small">Step 2 of 4 &middot; Fields</span></div>
+  <div class="muted small">Target type: Application</div>
+  <div class="group">Application Information</div>
+  <div class="check"><span class="box on"></span> Hosting Type <span class="muted small">&middot; Maintain</span></div>
+  <div class="check"><span class="box"></span> Commercial Application</div>
+  <div class="group">Lifecycle</div>
+  <div class="check"><span class="box"></span> Active</div>
+  <div class="check"><span class="box"></span> End of life</div>
+  <div class="group"><span class="new">Costs &amp; licensing</span></div>
+  <div class="check"><span class="box on"></span> <span class="new">Costs</span> <span class="muted small">&middot; the card's Costs section, as a proposal</span></div>
+  <div class="check"><span class="box on"></span> <span class="new">Licensing</span> <span class="muted small">&middot; the card's Licensing section, as a proposal</span></div>
+  <div class="group">Stakeholders</div>
+  <div class="check"><span class="box"></span> Application Owner</div>
+</div>
+
+<h2>2. Respond page: the Costs widget (plan Tasks 5 and 6)</h2>
+<p class="note">Same widget as the card page: time travel over the fiscal years, one stacked bar per year, the TCO and the
+tiles of the selected year, the same Add / edit dialog. It opens on the card's current data. Every change is kept in the
+answer and reaches the card only when the survey is applied. New here: the yellow line under the widget.</p>
+<div class="screen">
+  <div class="head"><strong>Yearly application review</strong><span class="muted small">SAP S/4HANA &middot; Application</span></div>
+  <div class="q"><span>Hosting Type</span><span class="field">Cloud (SaaS)</span></div>
+
+  <div class="panel">
+    <div class="head"><strong>Costs</strong><span class="muted">&#9650;</span></div>
+    <div class="ttl">&#9889; Time Travel <span class="muted" style="font-weight:400">FY26 - Current</span></div>
+    <div class="tt"><span class="arrow">&lsaquo;</span>
+      <div class="line"><span>FY22</span><span>FY23</span><span>FY24</span><span>FY25</span><span class="on">&#9679; FY26</span><span>FY27</span></div>
+      <span class="arrow">&rsaquo;</span></div>
+    <div><span class="tco">$1,260,000<small>TCO FY26</small></span></div>
+    <div class="years">
+      <span class="dim">FY27</span><div class="bar dim"><div style="width:20%;background:#1565c0"></div><div style="width:48%;background:#42a5f5"></div><div style="width:28%;background:#90caf9"></div></div><span class="dim">$1,200,000</span>
+      <b>FY26</b><div class="bar sel"><div style="width:25%;background:#1565c0"></div><div style="width:48%;background:#42a5f5"></div><div style="width:27%;background:#90caf9"></div></div><b>$1,260,000</b>
+      <span class="dim">FY25</span><div class="bar dim"><div style="width:19%;background:#1565c0"></div><div style="width:45%;background:#42a5f5"></div><div style="width:26%;background:#90caf9"></div></div><span class="dim">$1,150,000</span>
+      <span class="dim">FY24</span><div class="bar dim"><div style="width:18%;background:#1565c0"></div><div style="width:42%;background:#42a5f5"></div><div style="width:24%;background:#90caf9"></div></div><span class="dim">$1,080,000</span>
+    </div>
+    <div class="tiles">
+      <div class="tile"><div class="name" style="color:#1565c0">&#9679; Software licensing</div><div class="amt">$300,000 <span class="muted small gone">$240,000</span></div><div class="ren">renewal 31/12/2026</div></div>
+      <div class="tile"><div class="name" style="color:#42a5f5">&#9679; Infrastructure</div><div class="amt">$600,000</div><div class="ren">renewal 01/03/2027</div></div>
+      <div class="tile"><div class="name" style="color:#90caf9">&#9679; Application management</div><div class="amt">$360,000</div><div class="ren">no renewal date</div></div>
+    </div>
+    <div class="add">+ Add item</div>
+    <div class="draft"><span class="new">1 change in your answer. Nothing changes on the card until this survey is applied.</span><span class="btn text">Undo my changes</span></div>
+  </div>
+  <p class="legend">The struck amount is only here to show what changed in the mockup; the widget shows the draft value, as the card
+  would after the change. In the edit dialog the Provider is shown but cannot be changed from a survey.</p>
+</div>
+
+<h2>3. Respond page: the Licensing widget (plan Tasks 5 and 6)</h2>
+<p class="note">Same as the card page: time travel, status, one bar per license type grouped by metric, Add license, the same
+dialog. The status shown is the one the card would have after the proposed changes.</p>
+<div class="screen">
+  <div class="panel" style="margin-top:0">
+    <div class="head"><strong>Licensing</strong><span class="muted">&#9650;</span></div>
+    <div class="ttl">&#9889; Time Travel <span class="muted" style="font-weight:400">FY26 - Current</span></div>
+    <div class="tt"><span class="arrow">&lsaquo;</span>
+      <div class="line"><span>FY22</span><span>FY23</span><span>FY24</span><span>FY25</span><span class="on">&#9679; FY26</span><span>FY27</span></div>
+      <span class="arrow">&rsaquo;</span></div>
+    <div class="head"><span class="chip">Compliant</span><span class="btn">+ Add license</span></div>
+    <div><b>Users</b> <span class="chip">Compliant</span></div>
+    <div class="lic"><span>Business</span><div class="lbar"><div style="width:58%;background:#1976d2"></div><div style="width:42%;background:#bbdefb"></div></div><span class="muted">350 / 600 (58 %)</span></div>
+    <div class="lic"><span>Admin</span><div class="lbar"><div style="width:6%;background:#e8622c"></div><div style="width:4%;background:#f8c9b6"></div></div><span class="muted">30 / 50 (60 %)</span></div>
+    <div style="margin-top:8px"><b>Installations</b> <span class="chip">Compliant</span></div>
+    <div class="lic"><span>Prod</span><div class="lbar"><div style="width:55%;background:#1976d2"></div><div style="width:45%;background:#bbdefb"></div></div><span class="muted">22 / 40 (55 %)</span></div>
+    <div class="draft"><span class="new">1 change in your answer. Nothing changes on the card until this survey is applied.</span><span class="btn text">Undo my changes</span></div>
+  </div>
+  <div style="text-align:right;margin-top:14px"><span class="btn solid">Submit</span></div>
+  <p class="legend">Someone who may not see this card's costs (or licenses) does not get that widget at all: the page shows only the
+  other questions. If no question is left: "There is nothing for you to answer on this card."</p>
+</div>
+
+<h2>4. Results page: proposals in words, and what an apply reports (plan Tasks 4 and 8)</h2>
+<p class="note">Each change is one line, in the order the respondent made it. The survey owner ticks the responses and applies them;
+costs and licenses are written only if the person applying may edit them on that card.</p>
+<div class="screen">
+  <div class="head"><strong>Yearly application review &middot; Responses</strong><span class="btn solid">Apply selected</span></div>
+  <div class="alert ok">2 responses applied.</div>
+  <div class="alert warn"><span class="new">The costs or licenses of 1 card were not applied because you may not edit them.</span></div>
+  <table>
+    <tr><th></th><th>Card</th><th>Respondent</th><th>Field</th><th>Proposed change</th></tr>
+    <tr><td><span class="box on"></span></td><td>SAP S/4HANA</td><td>Maria Rossi</td><td>Hosting Type</td><td>On-premise &rarr; Cloud (SaaS)</td></tr>
+    <tr><td></td><td></td><td></td><td><span class="new">Costs</span></td><td><span class="new">FY26 &middot; Software licensing: $240,000 &rarr; $300,000</span><br><span class="new">FY26 &middot; Legacy support: removed (was $8,000)</span><br><span class="new">FY26 &middot; Software licensing: copied to Forecast</span></td></tr>
+    <tr><td></td><td></td><td></td><td><span class="new">Licensing</span></td><td><span class="new">FY26 &middot; Users: Business: 500 / 300 &rarr; 600 / 350</span><br><span class="new">FY26: year confirmed</span></td></tr>
+    <tr><td><span class="box"></span></td><td>Salesforce CRM</td><td>Luca Bianchi</td><td><span class="new">Costs</span></td><td><span class="hidden new">Hidden: you cannot see this card's costs or licenses</span></td></tr>
+  </table>
+  <p class="legend">Licenses are written "licensed / actual". The last row is what a survey owner without the right to see that card's
+  costs gets: the answer exists, its content is hidden.</p>
+</div>
+</body>
+</html>

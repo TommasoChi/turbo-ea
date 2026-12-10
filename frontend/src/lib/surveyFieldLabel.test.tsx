@@ -112,6 +112,16 @@ describe("useSurveyFieldLabel (#1257)", () => {
     expect(result.current(field({ kind: "lifecycle", type: "date" }))).toBe("stale label");
   });
 
+  it("names the costs and licensing fields by their translated names, not the stored label", () => {
+    const { result } = renderHook(() => useSurveyFieldLabel());
+    expect(
+      result.current(field({ kind: "cost_items", key: "costs:items", type: "cost_items" })),
+    ).toBe(i18n.t("common:surveyField.costItems"));
+    expect(
+      result.current(field({ kind: "licenses", key: "licenses:items", type: "licenses" })),
+    ).toBe(i18n.t("common:surveyField.licenses"));
+  });
+
   it("names a stakeholder field by the live role label when the caller knows it", () => {
     const roles: Record<string, string> = { observer: "Watcher" };
     const { result } = renderHook(() => useSurveyFieldLabel((k) => roles[k]));
