@@ -70,6 +70,26 @@ Due tabelle aggiuntive nel passaggio **Campi** consentono di chiedere informazio
 
 Ciascuno di questi campi può essere **Mantieni** o **Conferma**, come gli altri.
 
+### Costi e licenze
+
+Per **Applicazioni** e **Componenti IT**, il passo **Campi** contiene un gruppo chiamato **Costi e licenze** con due righe: **Costi** e **Licenze**. Gli altri tipi di scheda non le offrono.
+
+- **Stesse sezioni della scheda.** Chi risponde vede le sezioni Costi e Licenze della scheda stessa, con i dati attuali. Funzionano come sulla scheda: aggiungere, modificare o rimuovere una voce, confermare un anno, copiare un anno in Forecast.
+- **Chi viene interpellato.** Solo chi può vedere i costi della scheda riceve la domanda sui costi, e solo chi può vedere le sue licenze riceve quella sulle licenze. Tutti gli altri rispondono al resto del sondaggio senza queste domande.
+- **Una proposta, non una modifica.** Ciò che fa chi risponde viene conservato nella risposta al sondaggio. Un riquadro giallo sotto la sezione conta le modifiche e ha il pulsante **Annulla le mie modifiche**. Sulla scheda non cambia nulla finché la risposta non viene applicata.
+- **Applicare richiede il diritto di modifica.** Per applicare quella parte serve il diritto di modificare costi o licenze della scheda. Senza, quella parte viene saltata, il resto della risposta viene comunque applicato e la parte saltata non può essere applicata in seguito. La pagina dei risultati avvisa in questo caso.
+- **Conferma dell'anno.** Se l'anno corrente non è ancora stato confermato, la prima modifica a quell'anno lo conferma.
+- **Nessun fornitore.** Chi risponde non può proporre il fornitore di una voce di costo. Il fornitore salvato resta invariato.
+- **Risultati.** La pagina dei risultati elenca ogni proposta in parole, una riga per modifica.
+
+![Risultati del sondaggio con le modifiche a costi e licenze proposte in una risposta](../assets/img/it/115_admin_risultati_sondaggio_costi_licenze.png)
+
+!!! warning "Il rollback non annulla costi e licenze"
+
+    Annullare un'applicazione in **Admin → Impostazioni → Registro di audit** non annulla le modifiche a costi e licenze che ha scritto. Correggile sulla scheda.
+
+Per questi due tipi di scheda il builder non propone più **Costo annuale totale** come domanda. Viene calcolato dalle voci di costo.
+
 ### Auto-azioni
 
 Configurate regole che aggiornano automaticamente gli attributi della card in base alle risposte del sondaggio. Ad esempio, se un rispondente seleziona "Mission Critical" per la criticità aziendale, il campo `businessCriticality` della card può essere aggiornato automaticamente.
@@ -87,7 +107,7 @@ Una volta che il vostro sondaggio è in stato **Active**:
 
     Una scheda viene inclusa nell'indagine solo se almeno una persona vi ricopre uno dei **ruoli di stakeholder selezionati**. Le schede che corrispondono ai filtri ma non hanno tale stakeholder vengono saltate; il passaggio **Anteprima e invio** ne riporta il numero, così potete assegnare i responsabili.
 
-Un'indagine può anche essere creata e inviata da un'estensione installata — per esempio una regola pianificata che chiede ai responsabili di ogni scheda che soddisfa una condizione di completarla. Un'indagine del genere non mostra alcun autore, i suoi campi sono quelli definiti dal tipo di scheda e si comporta come tutte le altre: la chiudete e ne applicate le risposte qui. Annullare l'esecuzione dell'estensione in **Admin → Registro di audit** chiude l'indagine e ritira le richieste a cui nessuno aveva ancora risposto.
+Un'indagine può anche essere creata e inviata da un'estensione installata — per esempio una regola pianificata che chiede ai responsabili di ogni scheda che soddisfa una condizione di completarla. Un'indagine del genere non mostra alcun autore, i suoi campi sono quelli definiti dal tipo di scheda e si comporta come tutte le altre: la chiudete e ne applicate le risposte qui. Annullare l'esecuzione dell'estensione in **Admin → Impostazioni → Registro di audit** chiude l'indagine e ritira le richieste a cui nessuno aveva ancora risposto.
 
 ## Visualizzazione dei risultati
 
@@ -97,7 +117,7 @@ Navigate su **Admin > Sondaggi > [Nome sondaggio] > Risultati** per vedere:
 - Risposte individuali con risposte per ogni domanda
 - Un'azione **Applica** per applicare le regole di auto-azione agli attributi della card
 
-Applicare una risposta passa per gli stessi controlli di una modifica fatta direttamente sulla scheda. Un valore che la scheda rifiuta — ad esempio un'opzione che non esiste più — viene segnalato per quella risposta e nulla di essa viene applicato, mentre le altre risposte vengono comunque applicate. Ogni modifica compare nella scheda **Cronologia** della scheda sotto l'amministratore che l'ha applicata, con un indicatore **tramite il sondaggio** che nomina il sondaggio; passandoci sopra si vede chi ha risposto. L'intera applicazione è una sola voce in **Admin → Registro di audit**, quindi può essere annullata da lì.
+Applicare una risposta passa per gli stessi controlli di una modifica fatta direttamente sulla scheda. Un valore che la scheda rifiuta — ad esempio un'opzione che non esiste più — viene segnalato per quella risposta e nulla di essa viene applicato, mentre le altre risposte vengono comunque applicate. Ogni modifica compare nella scheda **Cronologia** della scheda sotto l'amministratore che l'ha applicata, con un indicatore **tramite il sondaggio** che nomina il sondaggio; passandoci sopra si vede chi ha risposto. L'intera applicazione è una sola voce in **Admin → Impostazioni → Registro di audit**, quindi può essere annullata da lì.
 
 Una risposta per una data del ciclo di vita che un'estensione installata imposta automaticamente (vedi [Date del ciclo di vita impostate da un'estensione](extensions.md#lifecycle-dates-set-by-an-extension)) non viene applicata — nemmeno una data cancellata — e la data memorizzata resta; il resto di quella risposta viene comunque applicato. Un avviso sopra i risultati indica quante risposte sono state saltate, con ogni scheda e le sue fasi del ciclo di vita.
 

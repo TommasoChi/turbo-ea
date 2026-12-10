@@ -11,12 +11,13 @@ import FormControlLabel from "@mui/material/FormControlLabel";
 import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import { useTranslation } from "react-i18next";
-import { api, apiErrorMessage } from "@/api/client";
+import { apiErrorMessage } from "@/api/client";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { useFieldLabel } from "@/hooks/useResolveLabel";
 import { shortFiscalYear } from "@/lib/costItems";
 import { addableCatalogue } from "@/lib/licenses";
 import type { LicenseMetricItem } from "@/types";
+import type { LicensesSource } from "./yearlySource";
 
 export interface LicenseCell {
   metric: string;
@@ -26,7 +27,8 @@ export interface LicenseCell {
 }
 
 interface Props {
-  cardId: string;
+  /** Where a save, delete or copy goes. */
+  source: LicensesSource;
   fiscalYear: number;
   forecastYear: number;
   /** The cell being edited; `null` adds a new one (metric, then type, are chosen). */
@@ -54,7 +56,7 @@ const ERROR_CODES = [
 const isCount = (s: string) => /^\d+$/.test(s) && Number(s) <= MAX_COUNT;
 
 export default function LicenseItemDialog({
-  cardId,
+  source,
   fiscalYear,
   forecastYear,
   cell,
@@ -81,10 +83,9 @@ export default function LicenseItemDialog({
   const cellMetric = catalogue.find((m) => m.key === cell?.metric);
   const cellType = cellMetric?.types.find((x) => x.key === cell?.key);
   const isForecast = fiscalYear === forecastYear;
-  const base = `/cards/${cardId}/licenses/${fiscalYear}/items/${metric}/${key}`;
   const licensedValid = isCount(licensed.trim());
   const actualValid = isForecast || actual.trim() === "" || isCount(actual.trim());
-  const canSave = !busy && metric !== "" && key !== "" && licensedValid && actualValid;
+  const canSave = !busy && !source.busy && metric !== "" && key !== "" && licensedValid && actualValid;
 
   const failure = (e: unknown, fallback: string): string => {
     const msg = apiErrorMessage(e, fallback);
@@ -96,7 +97,7 @@ export default function LicenseItemDialog({
     setError(null);
     setCopyError(null);
     try {
-      await api.put(base, {
+      await source.setCell(fiscalYear, metric, key, {
         licensed: Number(licensed),
         actual: isForecast || actual.trim() === "" ? null : Number(actual),
       });
@@ -107,7 +108,7 @@ export default function LicenseItemDialog({
     }
     if (!copy) return onChanged();
     try {
-      await api.post(`${base}/copy-to-forecast`);
+      await source.copyToForecast(fiscalYear, metric, key);
       onChanged();
     } catch (e) {
       // The counts are stored: reload the section behind, keep the dialog to say the copy failed.
@@ -121,7 +122,7 @@ export default function LicenseItemDialog({
     setBusy(true);
     setError(null);
     try {
-      await api.delete(base);
+      await source.removeCell(fiscalYear, metric, key);
       onChanged();
     } catch (e) {
       setError(failure(e, t("licensing.dialog.deleteFailed")));
@@ -235,7 +236,7 @@ export default function LicenseItemDialog({
           <Button
             color="error"
             onClick={remove}
-            disabled={busy}
+            disabled={busy || source.busy}
             startIcon={<MaterialSymbol icon="delete" size={18} />}
           >
             {tc("actions.delete")}

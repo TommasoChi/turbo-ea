@@ -289,6 +289,7 @@ async def publish_change(
     start_month: int,
     catalogue: LicenseCatalogue | None = None,
     deferred_messages: list[dict] | None = None,
+    event_extra: dict | None = None,
 ) -> YearLicenses:
     """Read the new year and publish the event. Flush only.
 
@@ -300,6 +301,7 @@ async def publish_change(
     await event_bus.publish(
         LICENSE_EVENT,
         {
+            **(event_extra or {}),
             "id": str(card.id),
             "source": "card_licenses",
             "fiscal_year": fiscal_year,
@@ -321,6 +323,7 @@ async def apply_write(
     op: Callable[[LicenseCatalogue], Awaitable[object]],
     *,
     deferred_messages: list[dict] | None = None,
+    event_extra: dict | None = None,
 ) -> YearLicenses:
     """Run ``op(catalogue)`` and publish the event; a no-op write (``False``) publishes nothing."""
     sm = await get_fiscal_year_start(db)
@@ -337,4 +340,5 @@ async def apply_write(
         start_month=sm,
         catalogue=catalogue,
         deferred_messages=deferred_messages,
+        event_extra=event_extra,
     )

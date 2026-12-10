@@ -1,3 +1,5 @@
+**Shipped:** [TommasoChi/turbo-ea#143](https://github.com/TommasoChi/turbo-ea/pull/143)
+
 # Running costs report: fewer requests and a Refresh button — design
 
 Short design (small change). Status: draft until the owner approves it. Builder check done by a

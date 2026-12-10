@@ -878,6 +878,7 @@
   "licensing.loadFailed": "Could not load the licenses of this card.",
   "licensing.addItem": "Add license",
   "licensing.confirm": "Confirm {{year}}",
+  "licensing.unconfirmedBanner": "No license counts entered for {{year}} yet. This year is not confirmed.",
   "licensing.fallbackBanner": "No license counts entered for {{year}} yet. Showing the licensed counts of {{from}}, not confirmed.",
   "licensing.confirmFailed": "Could not confirm the year.",
   "licensing.noLicense": "no license",

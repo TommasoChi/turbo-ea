@@ -79,4 +79,8 @@ The survey response form presents questions configured by the admin. Your answer
 
 The card's name at the top of the response form opens the card in a side panel, so you can check its current details before answering without leaving the form or losing what you have typed. The panel's **Open full page** button takes you to the card itself. The link appears when you are allowed to view the card.
 
+A survey on an Application or IT Component may show the card's **Costs** and **Licensing** sections. They work as they do on the card. Nothing changes on the card until the survey's owner applies your answer, and **Undo my changes** under a section drops what you proposed.
+
+![Survey response form with Costs and Licensing proposals](../assets/img/en/114_survey_respond_costs_licenses.png)
+
 Date fields are entered in your browser's regional format, the same as on the card itself, while dates shown elsewhere in the form follow the workspace date format set under **Admin → Settings**.

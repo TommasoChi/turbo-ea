@@ -11,16 +11,19 @@ import FormControlLabel from "@mui/material/FormControlLabel";
 import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import { useTranslation } from "react-i18next";
-import { api, apiErrorMessage } from "@/api/client";
+import { apiErrorMessage } from "@/api/client";
 import { useApiQuery } from "@/hooks/useApiQuery";
 import { DateField } from "@/components/DateField";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { useCurrency } from "@/hooks/useCurrency";
 import { shortFiscalYear } from "@/lib/costItems";
 import type { CostItemType, CostLine } from "@/types";
+import type { CostsSource } from "./yearlySource";
 
 interface Props {
   cardId: string;
+  /** Where a save, delete or copy goes. */
+  source: CostsSource;
   fiscalYear: number;
   forecastYear: number;
   /** The line being edited; `null` adds a new one (the item is then chosen). */
@@ -36,6 +39,7 @@ interface Props {
 
 export default function CostItemDialog({
   cardId,
+  source,
   fiscalYear,
   forecastYear,
   line,
@@ -58,7 +62,7 @@ export default function CostItemDialog({
   const [copyError, setCopyError] = useState<string | null>(null);
 
   const { data: candidates } = useApiQuery<{ id: string; name: string }[]>(
-    `/cards/${cardId}/cost-providers`,
+    source.providers ? `/cards/${cardId}/cost-providers` : null,
   );
   const providerOptions = [...(candidates ?? [])];
   if (line?.provider_id && !providerOptions.some((c) => c.id === line.provider_id)) {
@@ -66,10 +70,9 @@ export default function CostItemDialog({
   }
 
   const editing = line !== null;
-  const base = `/cards/${cardId}/costs/${fiscalYear}/items/${key}`;
   const amountNumber = amount.trim() === "" ? NaN : Number(amount);
   const amountValid = Number.isFinite(amountNumber) && amountNumber >= 0;
-  const canSave = !busy && key !== "" && amountValid;
+  const canSave = !busy && !source.busy && key !== "" && amountValid;
 
   const run = async (action: () => Promise<unknown>, failure: string) => {
     setBusy(true);
@@ -88,7 +91,7 @@ export default function CostItemDialog({
     setError(null);
     setCopyError(null);
     try {
-      await api.put(base, {
+      await source.setItem(fiscalYear, key, {
         amount: amountNumber,
         renewal_date: renewal || null,
         // Untouched: omitted, so a stored provider the caller cannot see is never overwritten.
@@ -106,7 +109,7 @@ export default function CostItemDialog({
     }
     if (!copy) return onChanged();
     try {
-      await api.post(`${base}/copy-to-forecast`);
+      await source.copyToForecast(fiscalYear, key);
       onChanged();
     } catch (e) {
       // The amount is stored: reload the section behind, keep the dialog to say the copy failed.
@@ -116,7 +119,7 @@ export default function CostItemDialog({
     }
   };
 
-  const remove = () => run(() => api.delete(base), t("costs.dialog.deleteFailed"));
+  const remove = () => run(() => source.removeItem(fiscalYear, key), t("costs.dialog.deleteFailed"));
 
   return (
     <Dialog open onClose={busy ? undefined : onClose} maxWidth="xs" fullWidth>
@@ -174,23 +177,25 @@ export default function CostItemDialog({
           onChange={setRenewal}
           size="small"
         />
-        <TextField
-          select
-          label={t("costs.dialog.provider")}
-          value={provider}
-          onChange={(e) => {
-            setProvider(e.target.value);
-            setProviderTouched(true);
-          }}
-          size="small"
-        >
-          <MenuItem value="">{t("costs.dialog.providerNone")}</MenuItem>
-          {providerOptions.map((c) => (
-            <MenuItem key={c.id} value={c.id}>
-              {c.name}
-            </MenuItem>
-          ))}
-        </TextField>
+        {source.providers && (
+          <TextField
+            select
+            label={t("costs.dialog.provider")}
+            value={provider}
+            onChange={(e) => {
+              setProvider(e.target.value);
+              setProviderTouched(true);
+            }}
+            size="small"
+          >
+            <MenuItem value="">{t("costs.dialog.providerNone")}</MenuItem>
+            {providerOptions.map((c) => (
+              <MenuItem key={c.id} value={c.id}>
+                {c.name}
+              </MenuItem>
+            ))}
+          </TextField>
+        )}
         {fiscalYear < forecastYear && (
           <FormControlLabel
             control={<Checkbox checked={copy} onChange={(e) => setCopy(e.target.checked)} />}
@@ -203,7 +208,7 @@ export default function CostItemDialog({
           <Button
             color="error"
             onClick={remove}
-            disabled={busy}
+            disabled={busy || source.busy}
             startIcon={<MaterialSymbol icon="delete" size={18} />}
           >
             {tc("actions.delete")}

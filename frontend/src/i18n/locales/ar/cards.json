@@ -1078,6 +1078,7 @@
   "licensing.loadFailed": "تعذّر تحميل تراخيص هذه البطاقة.",
   "licensing.addItem": "إضافة ترخيص",
   "licensing.confirm": "تأكيد {{year}}",
+  "licensing.unconfirmedBanner": "لم تُدخل أي أعداد تراخيص لعام {{year}} بعد. لم يتم تأكيد هذا العام.",
   "licensing.fallbackBanner": "لم تُدخل أي أعداد تراخيص لسنة {{year}} بعد. تُعرض الأعداد المرخّصة لسنة {{from}}، غير مؤكدة.",
   "licensing.confirmFailed": "تعذّر تأكيد السنة.",
   "licensing.noLicense": "بلا ترخيص",

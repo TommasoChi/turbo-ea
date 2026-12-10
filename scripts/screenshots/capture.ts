@@ -430,6 +430,97 @@ async function resolveNamedIds(
 }
 
 // ---------------------------------------------------------------------------
+// Survey that proposes cost and licence changes
+// ---------------------------------------------------------------------------
+
+/**
+ * Resolve `{{surveyId:costsLicenses}}` (answered) and `{{surveyId:costsLicensesOpen}}` (not answered): two surveys that ask
+ * the Application `cardId` for its costs and licences, as the demo admin. The
+ * answer proposes a new amount and a licence, so the respond page shows its
+ * pending-changes boxes and the results page lists the changes. Demo stack only.
+ */
+async function resolveCostsLicensesSurvey(
+  page: Page,
+  config: Config,
+  token: string,
+  cardId: string,
+  userId: string,
+  pageDefs: PageDef[]
+): Promise<Record<string, string>> {
+  if (!pageDefs.some((d) => d.route.includes("{{surveyId:costsLicenses"))) return {};
+  const headers = { Authorization: `Bearer ${token}` };
+  const api = `${config.baseUrl}/api/v1`;
+  const get = async (url: string) => {
+    const r = await page.request.get(`${api}${url}`, { headers });
+    if (!r.ok()) throw new Error(`GET ${url}: ${r.status()}`);
+    return r.json();
+  };
+  const send = async (method: "post" | "put", url: string, data: unknown, okStatuses: number[] = []) => {
+    const r = await page.request[method](`${api}${url}`, { headers, data });
+    if (!r.ok() && !okStatuses.includes(r.status())) {
+      throw new Error(`${method.toUpperCase()} ${url}: ${r.status()} ${await r.text()}`);
+    }
+    return r.ok() ? r.json() : undefined;
+  };
+
+  try {
+    const costKey = "softwareLicensingCost";
+    const fy = (await get("/reports/licensing")).current_fiscal_year;
+    const role = (await get("/metamodel/types/Application/stakeholder-roles"))[0];
+    const metrics = await get("/metamodel/license-metrics");
+    const metric = metrics.find(
+      (m: { archived: boolean; types: { archived: boolean }[] }) =>
+        !m.archived && m.types.some((x) => !x.archived)
+    );
+    const licenseType = metric.types.find((x: { archived: boolean }) => !x.archived);
+
+    await send("put", `/cards/${cardId}/costs/${fy}/items/${costKey}`, { amount: 12000 });
+    // 409 when the admin already holds a role on the card: the survey still reaches them.
+    await send("post", `/cards/${cardId}/stakeholders`, { user_id: userId, role: role.key }, [409]);
+    const create = async (name: string) => {
+      const survey = await send("post", "/surveys", {
+        name,
+        message: "Please check the costs and licenses of your application.",
+        target_type_key: "Application",
+        target_filters: { card_ids: [cardId] },
+        target_roles: [role.key],
+        fields: [
+          { key: "costs:items", section: "", label: "Costs", type: "cost_items", kind: "cost_items", action: "maintain" },
+          { key: "licenses:items", section: "", label: "Licensing", type: "licenses", kind: "licenses", action: "maintain" },
+        ],
+      });
+      await send("post", `/surveys/${survey.id}/send`, {});
+      return survey.id as string;
+    };
+    const open = await create("Quarterly costs and licenses check");
+    const answered = await create("Annual costs and licenses review");
+    // The responses are created in the background after the send.
+    for (let i = 0; i < 20; i++) {
+      const r = await page.request.post(`${api}/surveys/${answered}/respond/${cardId}`, {
+        headers,
+        data: {
+          responses: {
+            "costs:items": { new_value: { ops: [{ op: "set", year: fy, key: costKey, amount: 15000 }] } },
+            "licenses:items": {
+              new_value: {
+                ops: [{ op: "set", year: fy, metric: metric.key, key: licenseType.key, licensed: 25 }],
+              },
+            },
+          },
+        },
+      });
+      if (r.ok()) return { costsLicenses: answered, costsLicensesOpen: open };
+      if (r.status() !== 404) throw new Error(`${r.status()} ${await r.text()}`);
+      await page.waitForTimeout(500);
+    }
+    throw new Error("the survey response was never created");
+  } catch (e) {
+    console.warn(`  WARNING: could not set up the costs and licenses survey: ${e}`);
+    return {};
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Route interpolation
 // ---------------------------------------------------------------------------
 
@@ -440,6 +531,7 @@ function interpolateRoute(
   namedIds: Record<string, string> = {}
 ): string | null {
   return route
+    .replace(/\{\{surveyId:(\w+)\}\}/g, (_match, key) => namedIds[`surveyId:${key}`] || "__MISSING__")
     .replace(/\{\{cardId:(\w+)\}\}/g, (_match, key) => cardIds[key] || "__MISSING__")
     .replace(/\{\{draftId:(\w+)\}\}/g, (_match, key) => draftIds[key] || "__MISSING__")
     .replace(
@@ -542,6 +634,14 @@ async function executeActions(
           await input.pressSequentially(action.text, { timeout: 3000 });
         } catch (e) {
           console.warn(`    WARNING: Type failed for "${action.selector}": ${e}`);
+        }
+        break;
+
+      case "fill":
+        try {
+          await page.locator(action.selector).first().fill(action.text, { timeout: 3000 });
+        } catch (e) {
+          console.warn(`    WARNING: Fill failed for "${action.selector}": ${e}`);
         }
         break;
 
@@ -781,6 +881,10 @@ async function main(): Promise<void> {
     // Draft flows for the editor shots (only touched when a route asks).
     const draftIds = await resolveDraftIds(page, config, token, cardIds, selected);
     const namedIds = await resolveNamedIds(page, config, token, selected);
+    if (cardIds.sampleApp) {
+      const surveys = await resolveCostsLicensesSurvey(page, config, token, cardIds.sampleApp, userId, selected);
+      for (const [key, id] of Object.entries(surveys)) namedIds[`surveyId:${key}`] = id;
+    }
 
     let captured = 0;
     let skipped = 0;
