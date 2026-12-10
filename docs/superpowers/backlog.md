@@ -14,7 +14,7 @@ Things noticed while working on `fix/cost-report` that are out of scope for it. 
 
 **What.** Many route handlers start with `uuid.UUID(card_id)`, which raises `ValueError` on a malformed id, and no global handler turns it into a client error, so the answer is 500. `parse_uuid` (in `app/api/`) already does the conversion properly and is the helper to use everywhere.
 
-**Why it matters.** Robustness, not security: noisy 500s in the logs and a wrong status for the client. Seen in `list_file_attachments` and `upload_file_attachment`; the same pattern is across `app/api/v1/`.
+**Why it matters.** Robustness, not security: noisy 500s in the logs and a wrong status for the client. Seen in `list_file_attachments` and `upload_file_attachment`; the same pattern is across `app/api/v1/`. The survey VAPT of 2026-12-10 saw the same 500 on a malformed id, and on a JSON body nested 5000 levels deep.
 
 **Size.** Medium and mechanical: grep `uuid.UUID(` in `app/api/v1/`, switch to `parse_uuid`, one regression test per file (or a guard test that forbids the bare call), in one dedicated PR.
 
@@ -34,10 +34,18 @@ Things noticed while working on `fix/cost-report` that are out of scope for it. 
 
 **Size.** Small, with the "Cost year window reads one year at a time" item above: point those tests at `strip_change_keys`, `fiscal_year.FISCAL_YEAR_LOOKBACK` and `yearly_rows.row` / `fallback_row`, then delete the shims and the hook parameters.
 
-## Cost delete ignores the write window; saved reports leak past their permission
+## Saved reports leak past their permission
 
-**What.** (1) `card_costs.delete_item` has no `in_window` check, so `DELETE /cards/{id}/costs/{fy}/items/{key}` can erase a year that PUT refuses (the licensing twin was fixed in the licensing branch). (2) `GET /saved-reports` returns `thumbnail` and `config` of public reports of any type without checking the permission that type needs: a viewer without `licenses.view` (or `costs.view`) receives the thumbnail, a picture of the figures, and a role that cannot read a card type receives the hidden card's id in `config.cardId` / `pickedCardId`. Creating a report is correctly gated.
+**What.** `GET /saved-reports` returns `thumbnail` and `config` of public reports of any type without checking the permission that type needs: a viewer without `licenses.view` (or `costs.view`) receives the thumbnail, a picture of the figures, and a role that cannot read a card type receives the hidden card's id in `config.cardId` / `pickedCardId`. Creating a report is correctly gated.
 
-**Why it matters.** Both are Low (found by the licensing VAPT): the first needs an old row to exist, the second shows a picture of numbers the caller cannot open.
+**Why it matters.** Low (found by the licensing VAPT): it shows a picture of numbers the caller cannot open. The other half of this entry, the cost delete outside the write window, is closed: `card_costs.delete_item` now calls `_check_window`.
 
-**Size.** (1) one line and a test in `card_costs.py`. (2) Small-medium, in its own pull request: in the saved-reports list, withhold `thumbnail` and `config` of reports whose type needs a permission the caller lacks, and drop card ids that `CardReadScope` hides; one test per report type that carries a card id.
+**Size.** Small-medium, in its own pull request: in the saved-reports list, withhold `thumbnail` and `config` of reports whose type needs a permission the caller lacks, and drop card ids that `CardReadScope` hides; one test per report type that carries a card id.
+
+## Agent instructions still name the old browser e2e stack
+
+**What.** Since the browser e2e stack is one per branch ([TommasoChi/turbo-ea#142](https://github.com/TommasoChi/turbo-ea/pull/142)), the fixed names `tea-e2e` and `127.0.0.1:18930` are out of date in `CLAUDE.md` and `AGENTS.md` (step 3a), `.claude/rules/testing-ci.md`, `.claude/rules/ppm.md` and `.claude/agents/e2e-tester.md`.
+
+**Why it matters.** Agents execute these files: one that follows the old names looks for a stack that is not there.
+
+**Size.** Small, docs only. Each of these files is edited only after the owner's yes for that file.
