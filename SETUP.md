@@ -374,7 +374,7 @@ from the repository root in Git Bash. Pass paths relative to `backend/`.
 
 The runner provisions Postgres in a temporary Compose project of its own for each checkout
 (`turboea-test-<id>`, on a port between 5440 and 5539, both derived from the checkout's path; set
-`TEST_DB_PROJECT` / `TEST_DB_PORT` to choose them). Check the number of
+`TEST_DB_PORT` to choose the port). Check the number of
 collected tests, especially when passing a path. For the runner's built-in unit-only selection, use
 `./scripts/test.sh --unit`. If dependency setup fails under Git Bash, complete the PowerShell venv setup
 above first, then rerun the selected tests.
