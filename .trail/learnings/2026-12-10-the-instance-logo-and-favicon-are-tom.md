@@ -3,22 +3,15 @@ title: "The instance logo and favicon are checked by their bytes at upload and b
 author: Tom
 date: 2026-12-10
 branch: docs/uploads-rule-instance-logo
-cost: { minutes: 398, tokens: 2218372 }
 id: l-1137a92f
 scope: repo
 status: active
 src: agent
 touches:
-  - docs/superpowers/backlog.md
-  - docs/superpowers/specs/2026-12-09-cost-report-fewer-requests-design.md
-  - CHANGELOG.md
-  - VERSION
-  - backend/tests/api/test_reports_cost_trend_parity.py
-  - backend/tests/cost_item_helpers.py
-  - docs/assets/img/ar/34_report_cost.png
-  - docs/assets/img/da/34_report_cost.png
-  - docs/assets/img/de/34_bericht_kosten.png
-  - docs/assets/img/en/34_report_cost.png
+  - backend/app/api/v1/settings.py
+  - backend/app/services/attachment_validation.py
+  - backend/app/services/workspace_io/applier.py
+  - backend/tests/api/test_settings_extended.py
 ---
 
 ## Decided
