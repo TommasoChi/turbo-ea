@@ -8,7 +8,9 @@ scope: repo
 status: active
 src: agent
 touches:
-  - scripts/test.sh
+  - scripts/e2e/docker-e2e.sh
+  - scripts/docs/docker-docs.sh
+  - scripts/mutation/docker-mutate.sh
 ---
 
 ## Watch out
@@ -18,4 +20,4 @@ touches:
 - Prefix such a command with `MSYS_NO_PATHCONV=1`. `docker compose` with a compose file is not affected, which is why `scripts/test.sh` works: prefer it to a hand-written `docker run`.
 - When a throwaway database is started by hand, check it is up (`docker ps`) before trusting a test result, and run pytest with `TEST_DB_REQUIRED=1` so a missing database is a failure, not a skip.
 
-In the code: `scripts/test.sh`, `test/docker-compose.test.yml` (the `tmpfs` mount), `backend/tests/conftest.py` (`TEST_DB_REQUIRED`).
+In the code: `export MSYS_NO_PATHCONV=1` in `scripts/e2e/docker-e2e.sh`, `scripts/docs/docker-docs.sh` and `scripts/mutation/docker-mutate.sh`; `test/docker-compose.test.yml` (the `tmpfs` mount); `backend/tests/conftest.py` (`TEST_DB_REQUIRED`, which `scripts/test.sh` now sets).

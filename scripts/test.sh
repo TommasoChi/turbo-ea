@@ -120,5 +120,7 @@ export POSTGRES_PORT="$TEST_DB_PORT"
 export POSTGRES_USER=turboea
 export POSTGRES_PASSWORD=turboea
 export TEST_POSTGRES_DB=turboea_test
+# This path always starts a database: without one the tests must fail, not skip.
+export TEST_DB_REQUIRED=1
 
 python -m pytest "${PYTEST_ARGS[@]}"

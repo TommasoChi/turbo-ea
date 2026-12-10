@@ -24,7 +24,8 @@
 # from the working tree) and the node_modules volume (tea-e2e-<slug>-nm).
 # What it isolates: that project, a throwaway database seeded with the demo data (SEED_DEMO=true),
 # and values from e2e.env: the repository .env is never read. It touches no container of your own
-# instance (turbo-ea-aruba-*, 8920), the VAPT stack (8930), the test database (5433), the docs
+# instance (turbo-ea-aruba-*, 8920), the VAPT stack (8930), the test databases (5433, and 5440 to
+# 5539, one per checkout), the docs
 # stack (tea-docs, 18920) or another branch's e2e stack.
 # Ports, bound to loopback only (the demo admin password is public), follow the same checksum:
 # HTTP = 19000 + checksum % 500 (19000 to 19499), TLS = HTTP + 500 (19500 to 19999). E2E_HOST_PORT /
