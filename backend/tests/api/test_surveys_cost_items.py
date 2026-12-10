@@ -238,9 +238,22 @@ async def test_form_existing_response_keeps_own_ops_without_withheld_flag(client
     assert [o["key"] for o in entry["new_value"]["ops"]] == ["lic"]
 
 
-async def test_form_existing_response_keeps_own_ops_when_view_is_lost(client, db, env):
+async def _seed_cost_and_answer(client, db, env):
+    db.add(
+        CardCost(
+            card_id=env["card"].id,
+            fiscal_year=CUR,
+            items={"lic": {"amount": 1200, "renewal_date": None}},
+        )
+    )
+    await db.flush()
     survey = await make_survey(db, env, COST_FIELD)
-    await submit(client, env, survey, KEY, proposal([op()]))
+    await submit(client, env, survey, KEY, proposal([op(amount=1500)]))
+    return survey
+
+
+async def test_form_existing_response_keeps_own_ops_when_view_is_lost(client, db, env):
+    survey = await _seed_cost_and_answer(client, db, env)
     await db.execute(
         update(Role)
         .where(Role.key == "viewer")
@@ -252,8 +265,17 @@ async def test_form_existing_response_keeps_own_ops_when_view_is_lost(client, db
     assert data["fields"] == []
     entry = data["existing_responses"][KEY]
     assert entry["current_value"] is None
-    assert entry["new_value"] is not None
+    ops = entry["new_value"]["ops"]
+    assert [(o["op"], o["key"], o["amount"]) for o in ops] == [("set", "lic", 1500.0)]
     assert "withheld" not in entry
+    assert "old" not in ops[0]
+    assert "1200" not in str(entry)
+
+
+async def test_form_existing_response_keeps_old_while_view_is_held(client, db, env):
+    survey = await _seed_cost_and_answer(client, db, env)
+    entry = (await form(client, env, survey))["existing_responses"][KEY]
+    assert entry["new_value"]["ops"][0]["old"] == {"amount": 1200.0, "renewal_date": None}
 
 
 @pytest.mark.parametrize("bad", [[], "", 0, [1]])

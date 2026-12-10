@@ -161,6 +161,22 @@ def _without_cost_snapshots(
     return out
 
 
+def _without_old_figures(responses: dict, keys: frozenset[str]) -> dict:
+    """A respondent's own proposals with each op's stored ``old`` (the card's figures at the
+    time) dropped, for a respondent who may no longer see them."""
+    out = dict(responses)
+    for key in keys & out.keys():
+        entry = out[key]
+        proposal = entry.get("new_value") if isinstance(entry, dict) else None
+        if isinstance(proposal, dict) and isinstance(proposal.get("ops"), list):
+            ops = [
+                {k: v for k, v in o.items() if k != "old"} if isinstance(o, dict) else o
+                for o in proposal["ops"]
+            ]
+            out[key] = {**entry, "new_value": {**proposal, "ops": ops}}
+    return out
+
+
 def _response_to_dict(r: SurveyResponse, withheld: frozenset[str] = frozenset()) -> dict:
     return {
         "id": str(r.id),
@@ -930,11 +946,14 @@ async def get_response_form(
     )
     role_defs: dict[str, dict] | None = None
     fields_with_values = []
+    unseen_proposals: set[str] = set()
     for field_def in survey.fields or []:
         # A proposal field carries no value: the form shows the card's own widget.
         if survey_apply.is_cost_items_field(field_def) or survey_apply.is_licenses_field(field_def):
             if await _may_propose(db, user, card, field_def):
                 fields_with_values.append({**field_def, "current_value": None})
+            else:
+                unseen_proposals.add(field_def["key"])
             continue
         # Relation and lifecycle fields carry their live value and need no
         # metamodel field/option enrichment.
@@ -1045,8 +1064,9 @@ async def get_response_form(
             "subtype_translations": subtype_translations,
         },
         "fields": fields_with_values,
-        "existing_responses": _without_cost_snapshots(
-            resp.responses, withheld_costs, keep_new_value=True
+        "existing_responses": _without_old_figures(
+            _without_cost_snapshots(resp.responses, withheld_costs, keep_new_value=True),
+            frozenset(unseen_proposals),
         ),
     }
 
@@ -1067,7 +1087,7 @@ async def _proposal_to_store(
 
 
 @router.post("/{survey_id}/respond/{card_id}")
-@limiter.limit("120/minute")
+@limiter.limit("30/minute")
 async def submit_response(
     request: Request,
     survey_id: str,
@@ -1171,7 +1191,7 @@ async def _card_to_preview(
 
 
 @router.post("/{survey_id}/respond/{card_id}/costs/preview", response_model=CardCostsOut)
-@limiter.limit("120/minute")
+@limiter.limit("30/minute")
 async def preview_cost_proposal(
     request: Request,
     survey_id: str,
@@ -1194,7 +1214,7 @@ async def preview_cost_proposal(
 
 
 @router.post("/{survey_id}/respond/{card_id}/licenses/preview", response_model=CardLicensesOut)
-@limiter.limit("120/minute")
+@limiter.limit("30/minute")
 async def preview_license_proposal(
     request: Request,
     survey_id: str,
