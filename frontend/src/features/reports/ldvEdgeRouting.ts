@@ -33,6 +33,7 @@ import {
 } from "./ldvChannels";
 import type { Node } from "@xyflow/react";
 import { edgeLabelRouteWidth } from "./ldvEdgeLabel";
+import { effectiveCenterY } from "./ldvEdgeGeometry";
 
 export interface XY {
   x: number;
@@ -1035,15 +1036,16 @@ export function exportRoute(input: ExportRouteInput): ExportRoute {
   if (input.waypoints?.length) {
     return { exit, entry, waypoints: input.waypoints.map((p) => ({ ...p })) };
   }
-  if (input.centerY !== undefined) {
+  const centerY = effectiveCenterY(input.centerY, sy, ty);
+  if (centerY !== undefined) {
     // The smoothstep shape is an orthogonal two-bend path; naming its corners
     // is what lets the diagram reproduce it.
     return {
       exit,
       entry,
       waypoints: [
-        { x: sx, y: input.centerY },
-        { x: tx, y: input.centerY },
+        { x: sx, y: centerY },
+        { x: tx, y: centerY },
       ],
     };
   }

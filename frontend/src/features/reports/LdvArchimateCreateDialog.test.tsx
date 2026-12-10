@@ -5,6 +5,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { ApiError, api } from "@/api/client";
 import type { ArchimateLdvScope, RelationType, User } from "@/types";
 import LdvArchimateCreateDialog from "./LdvArchimateCreateDialog";
+import * as snapshotHelpers from "./ldvArchimateSnapshot";
 import { captureLdvArchimateSnapshot } from "./ldvArchimateSnapshot";
 
 vi.mock("@/api/client", async (original) => ({
@@ -63,6 +64,7 @@ function show(overrides: Partial<ComponentProps<typeof LdvArchimateCreateDialog>
   );
 }
 beforeEach(() => {
+  vi.restoreAllMocks();
   vi.clearAllMocks();
   Object.assign(mappingState, { scopes: null, error: false, loading: false });
   authState.user = { id: "reader", permissions: {} } as User;
@@ -133,6 +135,99 @@ it("cancels without submitting", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
   expect(onClose).toHaveBeenCalledOnce();
   expect(api.post).not.toHaveBeenCalled();
+});
+
+it("caps the default name and blocks an overlong edited name until corrected", async () => {
+  show({ defaultName: "a".repeat(201) });
+  const input = await screen.findByLabelText("Diagram name");
+  expect(input).toHaveValue("a".repeat(200));
+  fireEvent.change(input, { target: { value: "b".repeat(201) } });
+  expect(screen.getByText("Use a diagram name of at most 200 characters.")).toBeInTheDocument();
+  const confirm = screen.getByRole("button", { name: "Create and open" });
+  expect(confirm).toBeDisabled();
+  fireEvent.change(input, { target: { value: "b".repeat(200) } });
+  expect(confirm).toBeEnabled();
+});
+
+it.each(["cards", "relations"] as const)(
+  "blocks too many %s including excluded rows",
+  async (kind) => {
+    const snapshot = parallelSnapshot();
+    if (kind === "cards") {
+      snapshot.cards = Array.from({ length: 1001 }, (_, index) => ({
+        ...snapshot.cards[0],
+        id: `c${index}`,
+        type: "Unmapped",
+      }));
+      snapshot.relations = [];
+    } else {
+      snapshot.relations = Array.from({ length: 3001 }, (_, index) => ({
+        ...snapshot.relations[0],
+        id: `r${index}`,
+      }));
+    }
+    const review = snapshotHelpers.reviewLdvArchimateSnapshot;
+    const reviewSpy = vi
+      .spyOn(snapshotHelpers, "reviewLdvArchimateSnapshot")
+      .mockImplementation((source, ...args) =>
+        review(
+          { ...source, cards: source.cards.slice(0, 2), relations: source.relations.slice(0, 2) },
+          ...args,
+        ),
+      );
+    const rendered = show({ snapshot });
+    expect(
+      await screen.findByText(
+        /Reduce the visible selection to at most 1000 cards and 3000 relations/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Create and open" })).toBeDisabled();
+    expect(api.post).not.toHaveBeenCalled();
+    rendered.unmount();
+    if (kind === "cards") snapshot.cards.pop();
+    else snapshot.relations.pop();
+    show({ snapshot });
+    expect(await screen.findByLabelText("Diagram name")).toBeInTheDocument();
+    expect(screen.queryByText(/Reduce the visible selection/)).not.toBeInTheDocument();
+    reviewSpy.mockRestore();
+  },
+);
+
+it("blocks an unchanged validation failure until the review is edited", async () => {
+  vi.mocked(api.post).mockRejectedValue(new ApiError("private validation", 422));
+  show();
+  const confirm = await screen.findByRole("button", { name: "Create and open" });
+  fireEvent.click(confirm);
+  await screen.findByText(/This selection could not be validated/);
+  expect(confirm).toBeDisabled();
+  expect(screen.queryByText("private validation")).not.toBeInTheDocument();
+  fireEvent.click(confirm);
+  expect(api.post).toHaveBeenCalledOnce();
+  fireEvent.change(screen.getByLabelText("Diagram name"), { target: { value: "Corrected" } });
+  expect(confirm).toBeEnabled();
+});
+
+it("keeps a failed asynchronous refresh blocked and retryable", async () => {
+  let rejectRefresh!: (reason: Error) => void;
+  onRefresh.mockImplementationOnce(
+    () =>
+      new Promise<void>((_resolve, reject) => {
+        rejectRefresh = reject;
+      }),
+  );
+  vi.mocked(api.post).mockRejectedValue(new ApiError("stale", 409));
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "Create and open" }));
+  const refresh = await screen.findByRole("button", { name: "Refresh review" });
+  fireEvent.click(refresh);
+  expect(refresh).toBeDisabled();
+  fireEvent.click(refresh);
+  expect(onRefresh).toHaveBeenCalledOnce();
+  await act(async () => rejectRefresh(new Error("offline")));
+  expect(refresh).toBeEnabled();
+  expect(screen.getByRole("button", { name: "Create and open" })).toBeDisabled();
+  fireEvent.click(refresh);
+  await waitFor(() => expect(onRefresh).toHaveBeenCalledTimes(2));
 });
 
 it("keeps creation disabled without an eligible card and offers authorized users Card Mapping", async () => {

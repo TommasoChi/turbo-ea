@@ -41,6 +41,8 @@ import { mockApi } from "@/test/apiMock";
 import { withMetamodel } from "@/test/hooks";
 import { CARD_TYPES, RELATION_TYPES } from "@/test/fixtures/metamodel";
 import { createTheme } from "@mui/material/styles";
+import { invalidateCache } from "@/hooks/useMetamodel";
+import type { RelationType } from "@/types";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
 vi.mock("@/hooks/useMetamodel", () => import("@/test/hooks").then((m) => m.useMetamodelModule()));
@@ -263,6 +265,7 @@ const nothingCalled = (h: ReturnType<typeof renderView>) => {
 };
 
 beforeEach(() => {
+  vi.mocked(invalidateCache).mockClear();
   mockApi.reset();
   withMetamodel(CARD_TYPES, RELATION_TYPES);
   localStorage.clear();
@@ -310,6 +313,32 @@ it("omits hidden relation types between otherwise visible cards from the native 
   fireEvent.click(within(dialog).getByRole("button", { name: "Create and open" }));
   await waitFor(() => expect(mockApi.callsOf("post", "/archimate/dependency-view/diagrams")).toHaveLength(1));
   expect((mockApi.callsOf("post", "/archimate/dependency-view/diagrams")[0].body as { relations: { id: string }[] }).relations.map((relation) => relation.id)).toEqual(["visible"]);
+});
+
+it("refreshes cached relation mappings before reopening a stale native review", async () => {
+  const mapped = { key: "legacy", label: "serves", source_type_key: "Application", target_type_key: "Application", archimate_type: "Serving" } as RelationType;
+  withMetamodel(CARD_TYPES, [{ ...mapped, archimate_type: null }]);
+  mockApi.on("get", "/archimate/dependency-view/viewpoints", [{ key: "all", name: "All", allowed_object_keys: ["ApplicationComponent"] }]);
+  mockApi.fail("post", "/archimate/dependency-view/diagrams", 409, "review_stale");
+  const onRefresh = vi.fn();
+  renderView({ nodes: [APP, { ...APP, id: "second", name: "Second" }], edges: [{ id: "r", source: APP.id, target: "second", type: mapped.key }], nativeCreation: { context: nativeContext, onRefresh } });
+  fireEvent.click(await screen.findByRole("button", { name: "Create native ArchiMate diagram" }));
+  fireEvent.click(await screen.findByRole("checkbox"));
+  fireEvent.click(screen.getByRole("button", { name: "Create and open" }));
+  const refresh = await screen.findByRole("button", { name: "Refresh review" });
+  vi.mocked(invalidateCache).mockImplementationOnce(async () => { withMetamodel(CARD_TYPES, [mapped]); });
+  fireEvent.click(refresh);
+  await waitFor(() => expect(invalidateCache).toHaveBeenCalledOnce());
+  await waitFor(() => expect(onRefresh).toHaveBeenCalledOnce());
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Create native ArchiMate diagram" })).not.toBeInTheDocument());
+  mockApi.on("post", "/archimate/dependency-view/diagrams", { id: "fresh", kind: "archimate" });
+  fireEvent.click(await screen.findByRole("button", { name: "Create native ArchiMate diagram" }));
+  const submit = await screen.findByRole("button", { name: "Create and open" });
+  expect(submit).toBeEnabled();
+  expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+  fireEvent.click(submit);
+  await waitFor(() => expect(mockApi.callsOf("post", "/archimate/dependency-view/diagrams")).toHaveLength(2));
+  expect(mockApi.callsOf("post", "/archimate/dependency-view/diagrams")[1].body).toMatchObject({ relations: [{ relationship_type: "Serving" }] });
 });
 
 /* ------------------------------------------------------------------ */

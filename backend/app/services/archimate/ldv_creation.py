@@ -5,10 +5,10 @@ from __future__ import annotations
 import hashlib
 import json
 import uuid
+from dataclasses import dataclass
 from typing import NoReturn
 
 from fastapi import HTTPException
-from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import literal, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -251,7 +251,7 @@ async def validate_snapshot(
     db: AsyncSession, user: User, body: LdvDiagramCreate, viewpoint: LdvCreationViewpoint
 ) -> None:
     scope = await CardReadScope.load(db, user, fresh=True)
-    query = select(Card).where(Card.id.in_([c.id for c in body.cards]))
+    query = select(Card).where(Card.id.in_([c.id for c in body.cards]), Card.status == "ACTIVE")
     predicate = scope.clause(Card, mode="module")
     if predicate is not None:
         query = query.where(predicate)
@@ -298,11 +298,101 @@ async def validate_snapshot(
         validate_relation(relation_review, row, types.get(row.type), cards, shapes, excluded)
 
 
-async def create_ldv_diagram(db: AsyncSession, user: User, body: LdvDiagramCreate) -> Diagram:
-    await require_module(db)
-    fingerprint = hashlib.sha256(
+def submission_fingerprint(body: LdvDiagramCreate) -> str:
+    return hashlib.sha256(
         json.dumps(body.model_dump(mode="json"), sort_keys=True, separators=(",", ":")).encode()
     ).hexdigest()
+
+
+def require_creation_viewpoint(
+    key: str,
+    catalogue: list[LdvCreationViewpoint],
+    tabs: dict[str, set[str]],
+    permissions: dict,
+) -> LdvCreationViewpoint:
+    viewpoint = next((vp for vp in catalogue if vp.key == key), None)
+    if viewpoint is None:
+        raise HTTPException(404, "unavailable")
+    if not all(viewpoint_granted(tabs[key], permissions, action) for action in ("view", "manage")):
+        raise HTTPException(403, "Insufficient permissions")
+    return viewpoint
+
+
+async def replay_submission(
+    db: AsyncSession,
+    receipt: ArchimateLdvSubmission,
+    fingerprint: str,
+    tabs: dict[str, set[str]],
+    permissions: dict,
+) -> Diagram:
+    if receipt.fingerprint != fingerprint:
+        raise HTTPException(409, "submission_conflict")
+    diagram = await db.get(Diagram, receipt.diagram_id) if receipt.diagram_id else None
+    if (
+        diagram is None
+        or diagram.viewpoint_key not in tabs
+        or not viewpoint_granted(tabs[diagram.viewpoint_key], permissions, "view")
+    ):
+        raise HTTPException(404, "unavailable")
+    return diagram
+
+
+async def check_ldv_submission(
+    db: AsyncSession,
+    user: User,
+    body: LdvDiagramCreate,
+) -> Diagram | None:
+    """Authorize before preparation; an existing receipt bypasses preparation entirely."""
+    await require_module(db)
+    receipt = await db.scalar(
+        select(ArchimateLdvSubmission)
+        .where(
+            ArchimateLdvSubmission.actor_id == user.id,
+            ArchimateLdvSubmission.submission_uuid == body.submission_uuid,
+        )
+        .execution_options(populate_existing=True)
+    )
+    catalogue, tabs, permissions = await viewpoint_catalogue(
+        db, user, include_hidden=receipt is not None
+    )
+    if receipt is not None:
+        return await replay_submission(db, receipt, submission_fingerprint(body), tabs, permissions)
+    require_creation_viewpoint(body.viewpoint_key, catalogue, tabs, permissions)
+    return None
+
+
+@dataclass(frozen=True)
+class PreparedLdvDocument:
+    xml: str
+    card_ids: list[str]
+
+
+def prepare_ldv_document(body: LdvDiagramCreate) -> PreparedLdvDocument:
+    """CPU-only phase: call on a worker with no database transaction held."""
+    included = {card.id for card in body.cards if card.decision != "exclude"}
+    if any(card.element_type is None for card in body.cards if card.decision != "exclude"):
+        raise HTTPException(422, "Invalid reviewed structure")
+    for relation in body.relations:
+        if relation.decision == "include" and (
+            relation.native_source not in included
+            or relation.native_target not in included
+            or relation.relationship_type is None
+        ):
+            raise HTTPException(422, "Invalid reviewed structure")
+    xml = build_ldv_exchange(body.name, body.cards, body.relations)
+    if validate_exchange(xml):
+        raise HTTPException(422, "Invalid native model")
+    return PreparedLdvDocument(xml=xml, card_ids=[str(cid) for cid in linked_ldv_card_ids(xml)])
+
+
+async def create_ldv_diagram(
+    db: AsyncSession,
+    user: User,
+    body: LdvDiagramCreate,
+    document: PreparedLdvDocument,
+) -> Diagram:
+    await require_module(db)
+    fingerprint = submission_fingerprint(body)
     async with db.begin_nested():
         inserted = await db.scalar(
             insert(ArchimateLdvSubmission)
@@ -331,34 +421,16 @@ async def create_ldv_diagram(db: AsyncSession, user: User, body: LdvDiagramCreat
         if receipt.fingerprint != fingerprint:
             raise HTTPException(409, "submission_conflict")
         if inserted is None:
-            diagram = await db.get(Diagram, receipt.diagram_id) if receipt.diagram_id else None
-            if (
-                diagram is None
-                or diagram.viewpoint_key not in tabs
-                or not viewpoint_granted(tabs[diagram.viewpoint_key], permissions, "view")
-            ):
-                raise HTTPException(404, "unavailable")
-            return diagram
-        viewpoint = next((vp for vp in catalogue if vp.key == body.viewpoint_key), None)
-        if viewpoint is None:
-            raise HTTPException(404, "unavailable")
-        if not all(
-            viewpoint_granted(tabs[viewpoint.key], permissions, action)
-            for action in ("view", "manage")
-        ):
-            raise HTTPException(403, "Insufficient permissions")
+            return await replay_submission(db, receipt, fingerprint, tabs, permissions)
+        viewpoint = require_creation_viewpoint(body.viewpoint_key, catalogue, tabs, permissions)
         await validate_snapshot(db, user, body, viewpoint)
-        xml = await run_in_threadpool(build_ldv_exchange, body.name, body.cards, body.relations)
-        issues = await run_in_threadpool(validate_exchange, xml)
-        if issues:
-            raise HTTPException(422, "Invalid native model")
-        card_ids = [str(cid) for cid in linked_ldv_card_ids(xml)]
+        card_ids = document.card_ids
         diagram = await persist_diagram(
             db,
             user,
             name=body.name,
             kind="archimate",
-            data={"format": "archimate-exchange-3.1", "xml": xml},
+            data={"format": "archimate-exchange-3.1", "xml": document.xml},
             viewpoint_key=body.viewpoint_key,
             card_ids=card_ids,
         )

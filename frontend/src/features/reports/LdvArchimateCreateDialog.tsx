@@ -42,23 +42,30 @@ type Props = {
   viewpoints: ArchimateLdvCreationViewpoint[];
   defaultName: string;
   onClose: () => void;
-  onRefresh: () => void;
+  onRefresh: () => void | Promise<void>;
   onCreated: (id: string) => void;
   container?: HTMLElement | null;
 };
 
-function creationError(error: unknown): "stale" | "unavailable" | "failed" {
+const MAX_NAME_LENGTH = 200;
+const MAX_CARDS = 1000;
+const MAX_RELATIONS = 3000;
+
+function creationError(error: unknown): "stale" | "unavailable" | "failed" | "invalid" {
   if (!(error instanceof ApiError)) return "failed";
   if (error.status === 409) return "stale";
+  if (error.status === 422) return "invalid";
   return [403, 404].includes(error.status) ? "unavailable" : "failed";
 }
 
 function CreationError({
   error,
   onRefresh,
+  busy,
 }: {
   error: ReturnType<typeof creationError> | null;
   onRefresh: () => void;
+  busy: boolean;
 }) {
   const { t } = useTranslation("reports");
   if (!error) return null;
@@ -66,9 +73,11 @@ function CreationError({
     <Alert
       severity="warning"
       action={
-        error === "failed" ? undefined : (
-          <Button onClick={onRefresh}>{t("dependency.nativeCreate.refresh")}</Button>
-        )
+        error === "stale" || error === "unavailable" ? (
+          <Button onClick={onRefresh} disabled={busy}>
+            {t("dependency.nativeCreate.refresh")}
+          </Button>
+        ) : undefined
       }
     >
       {t(`dependency.nativeCreate.${error}`)}
@@ -77,7 +86,7 @@ function CreationError({
 }
 
 export default function LdvArchimateCreateDialog(props: Props) {
-  const { onRefresh } = props;
+  const { onClose } = props;
   const { t } = useTranslation(["reports", "common"]);
   const { user } = useAuthContext();
   const viewer = authReadScope(user);
@@ -89,9 +98,30 @@ export default function LdvArchimateCreateDialog(props: Props) {
       setFrozenScopes(structuredClone(mapping.scopes));
   }, [frozenScopes, mapping.loading, mapping.error, mapping.scopes]);
   useEffect(() => {
-    if (initialViewer.current !== viewer) onRefresh();
-  }, [viewer, onRefresh]);
+    if (initialViewer.current !== viewer) onClose();
+  }, [viewer, onClose]);
   if (initialViewer.current !== viewer) return null;
+  if (props.snapshot.cards.length > MAX_CARDS || props.snapshot.relations.length > MAX_RELATIONS) {
+    return (
+      <Dialog open fullWidth onClose={onClose} container={props.container} disableRestoreFocus>
+        <DialogTitle>{t("dependency.nativeCreate.title")}</DialogTitle>
+        <DialogContent>
+          <Alert severity="warning">
+            {t("dependency.nativeCreate.selectionTooLarge", {
+              cards: props.snapshot.cards.length,
+              relations: props.snapshot.relations.length,
+              maxCards: MAX_CARDS,
+              maxRelations: MAX_RELATIONS,
+            })}
+          </Alert>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={onClose}>{t("common:actions.cancel")}</Button>
+          <Button disabled>{t("dependency.nativeCreate.submit")}</Button>
+        </DialogActions>
+      </Dialog>
+    );
+  }
   if (frozenScopes !== null) return <LoadedReview {...props} scopes={frozenScopes} />;
   return (
     <Dialog open fullWidth onClose={props.onClose} container={props.container} disableRestoreFocus>
@@ -138,13 +168,13 @@ function LoadedReview({
       relationLabel(relationTypes.get(relation.type)) || relation.label || "",
     ]),
   );
-  const [name, setName] = useState(defaultName);
+  const [name, setName] = useState(() => defaultName.slice(0, MAX_NAME_LENGTH));
   const [viewpointKey, setViewpointKey] = useState(viewpoints[0]?.key ?? "");
   const [choices, setChoices] = useState<LdvArchimateChoices>({});
   const [acknowledged, setAcknowledged] = useState<Set<string>>(new Set());
   const [pendingExclude, setPendingExclude] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<"failed" | "stale" | "unavailable" | null>(null);
+  const [error, setError] = useState<ReturnType<typeof creationError> | null>(null);
   const submission = useRef<ArchimateLdvCreateBody | null>(null);
   const inFlight = useRef(false);
   const mounted = useRef(true);
@@ -166,7 +196,22 @@ function LoadedReview({
     (r) => r.source === pendingExclude || r.target === pendingExclude,
   );
   const blocked = error === "stale" || error === "unavailable";
-  const canSubmit = review.ready && !!name.trim() && !blocked;
+  const nameTooLong = name.trim().length > MAX_NAME_LENGTH;
+  const canSubmit =
+    review.ready && !!name.trim() && !nameTooLong && !blocked && error !== "invalid";
+  const refresh = async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      await onRefresh();
+    } catch {
+      // Keep the stale review blocked so refresh can be retried.
+    } finally {
+      inFlight.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  };
   const edited = () => {
     submission.current = null;
     setError(null);
@@ -224,10 +269,12 @@ function LoadedReview({
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
             <Typography color="text.secondary">{t("dependency.nativeCreate.hint")}</Typography>
-            <CreationError error={error} onRefresh={onRefresh} />
+            <CreationError error={error} onRefresh={refresh} busy={busy} />
             <TextField
               label={t("dependency.nativeCreate.name")}
               value={name}
+              error={nameTooLong}
+              helperText={t("dependency.nativeCreate.nameTooLong", { max: MAX_NAME_LENGTH })}
               disabled={busy || blocked}
               onChange={(event) => {
                 edited();

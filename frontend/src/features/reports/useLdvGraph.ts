@@ -59,6 +59,7 @@ export function useLdvGraph(userId: string | undefined, showLdv: boolean) {
   return {
     nodes: graph?.nodes ?? EMPTY_NODES,
     edges,
+    summaryEdges: summaries,
     recordEdges,
     refresh: query.refetch,
     loading: !archimateLoaded || query.loading,

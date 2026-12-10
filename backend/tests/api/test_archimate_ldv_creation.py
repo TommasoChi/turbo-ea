@@ -394,3 +394,155 @@ async def test_retry_uses_stored_diagram_access_when_viewpoint_is_later_hidden(c
     retry = await client.post(URL + "/diagrams", json=body, headers=auth_headers(actor))
     assert retry.status_code == 201
     assert retry.json() == created.json()
+
+
+@pytest.mark.parametrize("host", ["report", "card"])
+async def test_archive_while_review_is_open_makes_first_submission_unavailable(
+    client, db, env, host
+):
+    actor, card, body = env
+    body["host_context"]["host"] = host
+    card.status = "ARCHIVED"
+    await db.flush()
+    response = await client.post(URL + "/diagrams", json=body, headers=auth_headers(actor))
+    assert response.status_code == 404
+    assert response.json() == {"detail": "unavailable"}
+    assert not (await db.scalars(select(Diagram))).all()
+    assert not (await db.scalars(select(ArchimateLdvSubmission))).all()
+
+
+async def test_archive_after_success_does_not_change_successful_retry(client, db, env):
+    actor, card, body = env
+    created = await client.post(URL + "/diagrams", json=body, headers=auth_headers(actor))
+    assert created.status_code == 201
+    card.status = "ARCHIVED"
+    await db.flush()
+    retry = await client.post(URL + "/diagrams", json=body, headers=auth_headers(actor))
+    assert retry.status_code == 201
+    assert retry.json() == created.json()
+    assert len((await db.scalars(select(Diagram))).all()) == 1
+
+
+async def test_xml_preparation_releases_transaction_and_runs_all_parsing_off_loop(
+    client, db, env, monkeypatch
+):
+    import threading
+
+    from app.services.archimate import ldv_creation
+
+    actor, _, body = env
+    main_thread = threading.get_ident()
+    observations = []
+
+    def observe(name):
+        original = getattr(ldv_creation, name)
+
+        def call(*args):
+            observations.append((name, threading.get_ident(), db.in_transaction()))
+            return original(*args)
+
+        return call
+
+    for name in ("build_ldv_exchange", "validate_exchange", "linked_ldv_card_ids"):
+        monkeypatch.setattr(ldv_creation, name, observe(name))
+    response = await client.post(URL + "/diagrams", json=body, headers=auth_headers(actor))
+    assert response.status_code == 201, response.text
+    assert [name for name, _, _ in observations] == [
+        "build_ldv_exchange",
+        "validate_exchange",
+        "linked_ldv_card_ids",
+    ]
+    assert all(thread != main_thread and not transaction for _, thread, transaction in observations)
+
+
+@pytest.mark.parametrize("change,expected", [("archive", 404), ("module", 403), ("default", 409)])
+async def test_live_state_is_rechecked_after_worker_preparation(
+    client, db, env, monkeypatch, change, expected
+):
+    from app.api.v1 import archimate
+
+    actor, card, body = env
+    original = archimate.run_in_threadpool
+
+    async def prepare_then_change(func, *args):
+        document = await original(func, *args)
+        if change == "archive":
+            card.status = "ARCHIVED"
+        elif change == "module":
+            settings = await db.get(AppSettings, "default")
+            settings.general_settings = {"archimateEnabled": False}
+        else:
+            await db.execute(EnterpriseObjectCardMapping.__table__.delete())
+        await db.flush()
+        return document
+
+    monkeypatch.setattr(archimate, "run_in_threadpool", prepare_then_change)
+    response = await client.post(URL + "/diagrams", json=body, headers=auth_headers(actor))
+    assert response.status_code == expected
+    assert not (await db.scalars(select(Diagram))).all()
+    assert not (await db.scalars(select(ArchimateLdvSubmission))).all()
+
+
+@pytest.mark.parametrize("malformed", ["shape", "native_endpoint", "relationship_type"])
+async def test_malformed_included_rows_are_rejected_without_builder_errors(
+    client, db, env, malformed
+):
+    actor, card, body = env
+    await relation_snapshot(db, card, body)
+    if malformed == "shape":
+        body["cards"][0]["element_type"] = None
+    elif malformed == "native_endpoint":
+        body["relations"][0]["native_source"] = str(uuid.uuid4())
+    else:
+        body["relations"][0]["relationship_type"] = None
+    response = await client.post(URL + "/diagrams", json=body, headers=auth_headers(actor))
+    assert response.status_code == 422
+    assert response.json() == {"detail": "Invalid reviewed structure"}
+
+
+async def test_create_permission_is_checked_before_preparation(client, db, env, monkeypatch):
+    from app.api.v1 import archimate
+
+    _, _, body = env
+    await create_role(
+        db, key="manager_only", permissions={"archimatediagrams.application.manage": True}
+    )
+    actor = await create_user(db, role="manager_only")
+
+    def unexpected_preparation(*args):
+        pytest.fail("Unauthorised request reached the worker")
+
+    monkeypatch.setattr(archimate, "prepare_ldv_document", unexpected_preparation)
+    response = await client.post(URL + "/diagrams", json=body, headers=auth_headers(actor))
+    assert response.status_code == 403
+
+
+@pytest.mark.parametrize("revocation,expected", [("role", 403), ("inactive", 401)])
+async def test_actor_is_reauthenticated_after_preparation(
+    client, db, env, monkeypatch, revocation, expected
+):
+    from sqlalchemy import update
+
+    from app.api.v1 import archimate
+    from app.models.user import User
+
+    actor, _, body = env
+    await create_role(db, key="revoked", permissions={})
+    original = archimate.run_in_threadpool
+
+    async def prepare_then_revoke(func, *args):
+        document = await original(func, *args)
+        values = {"role": "revoked"} if revocation == "role" else {"is_active": False}
+        await db.execute(
+            update(User)
+            .where(User.id == actor.id)
+            .values(**values)
+            .execution_options(synchronize_session=False)
+        )
+        return document
+
+    monkeypatch.setattr(archimate, "run_in_threadpool", prepare_then_revoke)
+    response = await client.post(URL + "/diagrams", json=body, headers=auth_headers(actor))
+    assert response.status_code == expected
+    assert not (await db.scalars(select(Diagram))).all()
+    assert not (await db.scalars(select(ArchimateLdvSubmission))).all()

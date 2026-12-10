@@ -3,6 +3,8 @@ import { resolveLdvShape } from "@/features/archimate/mapping/resolveLdvShape";
 import { orientedEnds, resolveRelation } from "@/features/archimate/mapping/resolveMapping";
 import { isRelationshipAllowed } from "@/features/archimate/taxonomy/relationships";
 import { runsAgainstType } from "@/lib/relationSort";
+import { isRelationInEffect, todayLifecycleMs } from "@/lib/relationLifecycle";
+import { parseDate } from "@/lib/lifecycleAtDate";
 import type {
   ArchimateLdvCreationViewpoint,
   ArchimateLdvHostContext,
@@ -25,22 +27,36 @@ import { boxSize } from "./ldvLaneSizing";
 export type LdvArchimateSnapshot = ReturnType<typeof captureLdvArchimateSnapshot>;
 export type LdvArchimateChoices = Record<string, string>;
 
-export function summarizeLdvRelations(edges: GEdge[]): GEdge[] {
-  const grouped = new Map<string, GEdge>();
+const relationPairKey = (edge: GEdge) => JSON.stringify([edge.type, ...[edge.source, edge.target].sort()]);
+const representativeKey = (edge: GEdge) => JSON.stringify([edge.source, edge.target, edge.description ?? null, edge.lifecycle ?? {}, edge.attributes ?? {}]);
+
+function lifecycleBreadth(edge: GEdge, dateMs: number): [number, number] {
+  if (!edge.lifecycle || Object.keys(edge.lifecycle).length === 0) return [2, Infinity];
+  return [isRelationInEffect(edge.lifecycle, dateMs) ? 1 : 0, parseDate(edge.lifecycle.endOfLife) ?? Infinity];
+}
+
+function broaderRelation(candidate: GEdge, current: GEdge, dateMs: number): GEdge {
+  const [rank, end] = lifecycleBreadth(candidate, dateMs);
+  const [heldRank, heldEnd] = lifecycleBreadth(current, dateMs);
+  if (rank !== heldRank) return rank > heldRank ? candidate : current;
+  if (end !== heldEnd) return end > heldEnd ? candidate : current;
+  return (candidate.id ?? "") < (current.id ?? "") ? candidate : current;
+}
+
+export function summarizeLdvRelations(edges: GEdge[], representatives: readonly GEdge[] = [], dateMs = todayLifecycleMs()): GEdge[] {
+  const originals = new Map(representatives.map((edge) => [relationPairKey(edge), representativeKey(edge)]));
+  const grouped = new Map<string, GEdge[]>();
   for (const edge of edges) {
-    const key = JSON.stringify([edge.type, ...[edge.source, edge.target].sort()]);
-    const existing = grouped.get(key);
-    if (existing) {
-      if (edge.id) existing.records?.push({ ...edge, id: edge.id });
-    } else {
-      grouped.set(key, {
-        ...edge,
-        id: undefined,
-        records: edge.id ? [{ ...edge, id: edge.id }] : edge.records,
-      });
-    }
+    const key = relationPairKey(edge);
+    const rows = grouped.get(key);
+    if (rows) rows.push(edge);
+    else grouped.set(key, [edge]);
   }
-  return [...grouped.values()];
+  return [...grouped].map(([key, rows]) => {
+    const original = rows.find((row) => representativeKey(row) === originals.get(key));
+    const selected = original ?? rows.reduce((held, candidate) => broaderRelation(candidate, held, dateMs));
+    return { ...selected, id: undefined, records: rows.flatMap((row) => row.id ? [{ ...row, id: row.id }] : row.records ?? []) };
+  });
 }
 
 export function expandLdvRelationRecords(edges: readonly GEdge[]): GEdge[] {

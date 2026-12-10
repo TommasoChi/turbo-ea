@@ -30,10 +30,11 @@ async def test_two_transactions_share_one_snapshot_and_deleted_result_stays_dele
         actor, card, data = await setup_ldv_snapshot(setup)
         body = LdvDiagramCreate.model_validate(data)
         await setup.commit()
+    document = ldv_creation.prepare_ldv_document(body)
 
     try:
         async with sessions() as first, sessions() as second:
-            original = await ldv_creation.create_ldv_diagram(first, actor, body)
+            original = await ldv_creation.create_ldv_diagram(first, actor, body, document)
             inserting = asyncio.Event()
             connection = await second.connection()
 
@@ -43,7 +44,9 @@ async def test_two_transactions_share_one_snapshot_and_deleted_result_stays_dele
                     inserting.set()
 
             async with asyncio.TaskGroup() as tasks:
-                retry = tasks.create_task(ldv_creation.create_ldv_diagram(second, actor, body))
+                retry = tasks.create_task(
+                    ldv_creation.create_ldv_diagram(second, actor, body, document)
+                )
                 await asyncio.wait_for(inserting.wait(), timeout=10)
                 await first.commit()
             assert retry.result().id == original.id
@@ -61,7 +64,7 @@ async def test_two_transactions_share_one_snapshot_and_deleted_result_stays_dele
             await verify.execute(delete(Diagram).where(Diagram.id == original.id))
         async with sessions() as replay:
             with pytest.raises(HTTPException) as unavailable:
-                await ldv_creation.create_ldv_diagram(replay, actor, body)
+                await ldv_creation.create_ldv_diagram(replay, actor, body, document)
             assert unavailable.value.status_code == 404
             assert (
                 await replay.scalar(select(Diagram.id).where(Diagram.created_by == actor.id))
@@ -95,6 +98,7 @@ async def test_two_transactions_share_one_snapshot_and_deleted_result_stays_dele
 async def test_failed_write_rolls_back_diagram_links_and_receipt(db, monkeypatch):
     actor, _, data = await setup_ldv_snapshot(db)
     body = LdvDiagramCreate.model_validate(data)
+    document = ldv_creation.prepare_ldv_document(body)
 
     async def fail_event(*_args):
         raise RuntimeError("event persistence failed")
@@ -102,11 +106,11 @@ async def test_failed_write_rolls_back_diagram_links_and_receipt(db, monkeypatch
     with monkeypatch.context() as patch:
         patch.setattr(ldv_creation, "publish_diagram_created", fail_event)
         with pytest.raises(RuntimeError, match="event persistence failed"):
-            await ldv_creation.create_ldv_diagram(db, actor, body)
+            await ldv_creation.create_ldv_diagram(db, actor, body, document)
 
     assert await db.scalar(select(ArchimateLdvSubmission.id)) is None
     assert await db.scalar(select(Diagram.id)) is None
-    result = await ldv_creation.create_ldv_diagram(db, actor, body)
+    result = await ldv_creation.create_ldv_diagram(db, actor, body, document)
     assert await db.scalar(select(ArchimateLdvSubmission.diagram_id)) == result.id
 
 

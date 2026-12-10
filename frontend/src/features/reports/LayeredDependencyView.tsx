@@ -1496,7 +1496,7 @@ function LayeredDependencyInner({
     };
   }, [rawNodes, selectedDisplayKeySignature, cardTypeByKey]);
 
-  const { relationTypes } = useMetamodel();
+  const { relationTypes, invalidateCache } = useMetamodel();
   const relTypeByKey = useMemo(
     () => new Map(relationTypes.map((rt) => [rt.key, rt])),
     [relationTypes],
@@ -2863,7 +2863,7 @@ function LayeredDependencyInner({
         {nativeSnapshot && nativeCreation && <LdvArchimateCreateDialog snapshot={nativeSnapshot} viewpoints={nativeViewpoints.data ?? []}
           defaultName={t("dependency.createDiagramDefaultName", { name: centerName || t("dependency.title") })}
           onClose={() => setNativeSnapshot(null)} onCreated={(id) => { setNativeSnapshot(null); navigate(`/admin/architectureStudio/${id}`); }}
-          onRefresh={() => { setNativeSnapshot(null); nativeCreation.onRefresh(); nativeViewpoints.refetch(); archimate?.onRetry?.(); }}
+          onRefresh={async () => { await invalidateCache(); setNativeSnapshot(null); nativeCreation.onRefresh(); nativeViewpoints.refetch(); archimate?.onRetry?.(); }}
           container={isFullscreen ? containerRef.current : undefined} />}
         <LdvExportAggregatedDialog
           open={createConfirmOpen}

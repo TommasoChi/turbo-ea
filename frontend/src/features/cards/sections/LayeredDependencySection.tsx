@@ -32,7 +32,7 @@ export default function LayeredDependencySection({ cardId }: Props) {
   const canCreateDiagram =
     !!user?.permissions?.["*"] || !!user?.permissions?.["diagrams.manage"];
 
-  const { nodes, edges: summaryEdges, recordEdges, refresh: refreshGraph, loading, error, archimate } = useLdvGraph(user?.id, true);
+  const { nodes, summaryEdges, recordEdges, refresh: refreshGraph, loading, error, archimate } = useLdvGraph(user?.id, true);
   const allEdges = archimate ? recordEdges : summaryEdges;
   const [snapshotDate] = useState(todayLifecycleMs);
   const edges = useMemo(
@@ -235,8 +235,8 @@ export default function LayeredDependencySection({ cardId }: Props) {
   ]);
 
   const summarizeLdv = !!archimate && archimate.effectiveNotation !== "archimate";
-  const ldvEdges = useMemo(() => summarizeLdv ? summarizeLdvRelations(ldvVisible.edges) : ldvVisible.edges,
-    [summarizeLdv, ldvVisible.edges]);
+  const ldvEdges = useMemo(() => summarizeLdv ? summarizeLdvRelations(ldvVisible.edges, summaryEdges) : ldvVisible.edges,
+    [summarizeLdv, ldvVisible.edges, summaryEdges]);
   const hasData = ldvVisible.nodes.length > 0;
 
   return (

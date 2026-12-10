@@ -217,6 +217,30 @@ describe("native dependency snapshot", () => {
     ).toHaveLength(2);
   });
 
+  it("keeps the original server representative when it survives host filtering", () => {
+    const original = { ...records[1], id: "z", description: "Server representative", lifecycle: { active: "2020-01-01" }, attributes: { flowDirection: "reverse" } };
+    const earlier = { ...records[0], id: "a", description: "Other live row", lifecycle: { active: "2020-01-01" } };
+    const summary = { ...original, id: undefined };
+    expect(summarizeLdvRelations([earlier, original], [summary], Date.UTC(2026, 11, 10))[0]).toMatchObject({ description: original.description, source: original.source, attributes: original.attributes });
+  });
+
+  it.each<[Record<string, string>, Record<string, string>]>([
+    [{ active: "2000-01-01", endOfLife: "2020-01-01" }, { active: "2020-01-01" }],
+    [{ active: "2000-01-01", endOfLife: "2020-01-01" }, { active: "2000-01-01", endOfLife: "2024-01-01" }],
+    [{ active: "2000-01-01", endOfLife: "2030-01-01" }, {}],
+    [{ active: "2000-01-01", endOfLife: "2030-01-01" }, { active: "2000-01-01" }],
+  ])("selects a fallback by backend lifecycle breadth before UUID: %j / %j", (first, second) => {
+    const rows = [{ ...records[0], id: "a", description: "old", lifecycle: first }, { ...records[1], id: "z", description: "live", lifecycle: second }];
+    const removed = { ...records[0], description: "Filtered original", lifecycle: { active: "2099-01-01" } };
+    expect(summarizeLdvRelations(rows, [removed], Date.UTC(2026, 11, 10))[0].description).toBe("live");
+    expect(summarizeLdvRelations(rows.slice(0, 1), [removed], Date.UTC(2026, 11, 10))[0].description).toBe("old");
+  });
+
+  it("breaks equally broad fallback ties by the smallest UUID regardless of row order", () => {
+    const rows = [{ ...records[0], id: "z", description: "Later ID" }, { ...records[1], id: "a", description: "First ID" }];
+    expect(summarizeLdvRelations(rows)[0].description).toBe("First ID");
+  });
+
   it("keeps off-screen cards while dropping collapsed or hidden cards and their incident records", () => {
     const visible = structuredClone(live);
     visible[1].position.x = 100000;
