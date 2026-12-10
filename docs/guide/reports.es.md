@@ -231,6 +231,8 @@ Todas las vistas comparten la misma barra de herramientas, los mismos filtros, e
 
 **Pantalla completa** — Use el botón de pantalla completa en el mapa de árbol, Sankey o tabla. La ruta de navegación sigue disponible. En el mapa, el clic derecho profundiza sin cerrar la pantalla completa. En la tabla puede desplazarse por las filas mientras las cabeceras permanecen visibles.
 
+**Actualizar** — El botón Actualizar de la barra de herramientas vuelve a cargar las cifras del informe; el informe también se recarga solo al cerrar el panel lateral de una tarjeta. Las cifras en pantalla siguen visibles mientras se cargan las nuevas.
+
 ### Importar costes desde Excel {#import-costs-from-excel}
 
 1. Abra **Importar costes desde Excel** en la barra de Costos recurrentes y elija **Descargar plantilla de Excel**. La hoja **Cost Items** contiene las claves y etiquetas disponibles para nuevas entradas. Si cambió el catálogo, descargue una plantilla nueva.

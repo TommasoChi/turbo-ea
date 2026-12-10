@@ -7,29 +7,11 @@ import { useAbortableEffect } from "@/hooks/useLatestRequest";
 import { useCurrency } from "@/hooks/useCurrency";
 import { costFiscalYearName } from "@/lib/fiscalYear";
 import { buildCostTrendOption, type CostTrendRow } from "./costTrendOption";
-
-export type TrendSelection = { kind: "card"; id: string } | { kind: "group"; keys: string[] };
-
-interface TrendResponse {
-  total: number;
-  items?: { id: string; cost: number; group?: string }[];
-}
-
-/** One component's value for a year: the response total, or the sum of the items that pass scope and selection. */
-function rowValue(r: TrendResponse, selection?: TrendSelection, scopeIds?: Set<string> | null): number {
-  if (!selection && !scopeIds) return r.total;
-  return (r.items ?? []).reduce((sum, it) => {
-    if (scopeIds && !scopeIds.has(it.id)) return sum;
-    if (selection?.kind === "card" && it.id !== selection.id) return sum;
-    if (selection?.kind === "group" && !selection.keys.includes(it.group ?? "")) return sum;
-    return sum + it.cost;
-  }, 0);
-}
+import { costTrendValues, type TrendSankey, type TrendSelection } from "./costTrendRows";
 
 /** Stacked history of the cost field's components (the keys of its calculation), one bar per year. */
 export default function CostTrendChart({
   typeParam,
-  costField,
   components,
   labelOf,
   colorOf,
@@ -43,7 +25,6 @@ export default function CostTrendChart({
   getReport = api.get,
 }: {
   typeParam: string;
-  costField: string;
   components: string[];
   /** A component's display label; the key itself when omitted. */
   labelOf?: (component: string) => string;
@@ -61,44 +42,39 @@ export default function CostTrendChart({
   refreshVersion?: number;
   getReport?: typeof api.get;
 }) {
-  // Per year, each component's response; selection and scope filter it locally, without a refetch.
-  const [fetched, setFetched] = useState<{ fiscalYear: number; byComponent: [string, TrendResponse][] }[]>([]);
+  // One Sankey answer per year, with the grouping it was asked under (the answers' shape depends on it);
+  // components, selection and scope derive the rows locally, without a refetch.
+  const [fetched, setFetched] = useState<{
+    byProvider: boolean;
+    years: { fiscalYear: number; sankey: TrendSankey }[];
+  }>({ byProvider: false, years: [] });
   const chrome = useEChartsTheme();
   const { fmt } = useCurrency();
 
   useAbortableEffect(
     async ({ signal, isCurrent }) => {
       const results = await Promise.all(
-        years.map((year) =>
-          Promise.all(
-            components.map((component) =>
-              getReport<TrendResponse>(
-                `/reports/cost-treemap?type=${typeParam}&cost_field=${component}&fiscal_year=${year}${
-                  groupBy ? `&group_by=${encodeURIComponent(groupBy)}` : ""
-                }${cardFilters ? `&card_filters=${encodeURIComponent(cardFilters)}` : ""}`,
-                { signal },
-              ),
-            ),
-          ).then((responses) => ({
-            fiscalYear: year,
-            byComponent: components.map((c, i): [string, TrendResponse] => [c, responses[i]]),
-          })),
-        ),
+        years.map(async (year) => {
+          const params = new URLSearchParams({ type: typeParam, cost_field: "costTotalAnnual" });
+          if (year !== currentFiscalYear) params.set("fiscal_year", String(year));
+          if (cardFilters) params.set("card_filters", cardFilters);
+          if (groupBy) params.set("group_by", groupBy);
+          const sankey = await getReport<TrendSankey>(`/reports/cost-sankey?${params}`, { signal });
+          return { fiscalYear: year, sankey };
+        }),
       );
-      if (isCurrent()) setFetched(results);
+      if (isCurrent()) setFetched({ byProvider: groupBy === "provider", years: results });
     },
-    // costField: a new field can keep the same components yet must not show the old rows.
-    [typeParam, costField, components.join(","), years, groupBy, cardFilters, refreshVersion, getReport],
+    [typeParam, years, currentFiscalYear, groupBy, cardFilters, refreshVersion, getReport],
   );
 
   const rows = useMemo<CostTrendRow[]>(
     () =>
-      fetched.map(({ fiscalYear, byComponent }) => {
-        const row: CostTrendRow = { fiscalYear };
-        for (const [c, r] of byComponent) row[c] = rowValue(r, selection, scopeIds);
-        return row;
-      }),
-    [fetched, selection, scopeIds],
+      fetched.years.map(({ fiscalYear, sankey }) => ({
+        fiscalYear,
+        ...costTrendValues(sankey, components, { byProvider: fetched.byProvider, selection, scopeIds }),
+      })),
+    [fetched, components, selection, scopeIds],
   );
 
   const option = useMemo(

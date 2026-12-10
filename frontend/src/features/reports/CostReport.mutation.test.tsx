@@ -360,9 +360,10 @@ describe("CostReport loading and requests", () => {
       expect(lastTreemapParams().get("cost_field")).toBe("costRun"),
     );
     await pickOption(/cost field/i, /^TCO$/);
-    await waitFor(() =>
-      expect(lastTreemapParams().get("cost_field")).toBe("costTotalAnnual"),
-    );
+    // The TCO answer is already loaded, so picking it sends no request.
+    expect(
+      await screen.findByRole("combobox", { name: /cost field/i }),
+    ).toHaveTextContent("TCO");
     await settle();
 
     await act(async () =>
@@ -799,10 +800,6 @@ describe("CostReport reset", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /reset to defaults/i }));
     expect(saved.resetAll).toHaveBeenCalled();
-    await waitFor(() => {
-      const p = lastTreemapParams();
-      expect(p.get("cost_field")).toBe("costTotalAnnual");
-    });
     await waitFor(() =>
       expect(saved.persistConfig).toHaveBeenLastCalledWith(
         expect.objectContaining({

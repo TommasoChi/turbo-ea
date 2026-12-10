@@ -628,6 +628,8 @@
   "dependency.createDiagramSubmit": "Создать",
   "dependency.createDiagramError": "Не удалось создать диаграмму. Повторите попытку.",
   "dependency.openInReport": "Открыть в отчёте «Зависимости»",
+  "cost.refresh": "Обновить",
+  "cost.reloadError": "Не удалось перезагрузить отчёт. Показанные показатели могут быть устаревшими.",
   "cost.permissionDeniedTitle": "Доступ к данным о расходах ограничен",
   "cost.permissionDeniedBody": "У вас нет прав на просмотр отчётов о расходах. Попросите администратора предоставить вам разрешение «costs.view».",
   "portfolio.viewInInventory": "Показать в инвентаре",

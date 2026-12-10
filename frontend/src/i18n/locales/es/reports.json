@@ -592,6 +592,8 @@
   "dependency.createDiagramSubmit": "Crear",
   "dependency.createDiagramError": "No se pudo crear el diagrama. Inténtalo de nuevo.",
   "dependency.openInReport": "Abrir en el informe de dependencias",
+  "cost.refresh": "Actualizar",
+  "cost.reloadError": "No se pudo recargar el informe. Es posible que las cifras mostradas estén desactualizadas.",
   "cost.permissionDeniedTitle": "Datos de costos restringidos",
   "cost.permissionDeniedBody": "No tiene permiso para ver los informes de costos. Solicite a un administrador que le conceda el permiso «costs.view».",
   "portfolio.viewInInventory": "Ver en el inventario",
