@@ -878,6 +878,7 @@
   "licensing.loadFailed": "Licenserne på dette kort kunne ikke indlæses.",
   "licensing.addItem": "Tilføj licens",
   "licensing.confirm": "Bekræft {{year}}",
+  "licensing.unconfirmedBanner": "Ingen licensantal indtastet for {{year}} endnu. Dette år er ikke bekræftet.",
   "licensing.fallbackBanner": "Ingen licensantal indtastet for {{year}} endnu. Viser de licenserede antal fra {{from}}, ikke bekræftet.",
   "licensing.confirmFailed": "Året kunne ikke bekræftes.",
   "licensing.noLicense": "ingen licens",

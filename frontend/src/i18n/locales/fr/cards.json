@@ -878,6 +878,7 @@
   "licensing.loadFailed": "Impossible de charger les licences de cette fiche.",
   "licensing.addItem": "Ajouter une licence",
   "licensing.confirm": "Confirmer {{year}}",
+  "licensing.unconfirmedBanner": "Aucune quantité de licences saisie pour {{year}} pour l’instant. Cette année n’est pas confirmée.",
   "licensing.fallbackBanner": "Aucune quantité de licences saisie pour {{year}} pour l'instant. Affichage des quantités sous licence de {{from}}, non confirmées.",
   "licensing.confirmFailed": "Impossible de confirmer l'exercice.",
   "licensing.noLicense": "aucune licence",
