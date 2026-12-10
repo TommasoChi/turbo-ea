@@ -581,6 +581,7 @@
   "dependency.createDiagramError": "Impossible de créer le diagramme. Veuillez réessayer.",
   "dependency.openInReport": "Ouvrir dans le rapport Dépendances",
   "cost.refresh": "Actualiser",
+  "cost.reloadError": "Le rapport n'a pas pu être rechargé. Les chiffres affichés sont peut-être périmés.",
   "cost.permissionDeniedTitle": "Données de coût restreintes",
   "cost.permissionDeniedBody": "Vous n'avez pas l'autorisation de consulter les rapports de coûts. Demandez à un administrateur de vous accorder l'autorisation «costs.view».",
   "portfolio.viewInInventory": "Voir dans l'inventaire",

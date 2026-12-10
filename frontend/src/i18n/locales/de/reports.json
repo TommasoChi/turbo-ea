@@ -581,6 +581,7 @@
   "dependency.createDiagramError": "Diagramm konnte nicht erstellt werden. Bitte versuchen Sie es erneut.",
   "dependency.openInReport": "Im Abhängigkeitsbericht öffnen",
   "cost.refresh": "Aktualisieren",
+  "cost.reloadError": "Der Bericht konnte nicht neu geladen werden. Die angezeigten Zahlen sind möglicherweise veraltet.",
   "cost.permissionDeniedTitle": "Kostendaten eingeschränkt",
   "cost.permissionDeniedBody": "Sie sind nicht berechtigt, Kostenberichte einzusehen. Bitten Sie einen Administrator, Ihnen die Berechtigung «costs.view» zu erteilen.",
   "portfolio.viewInInventory": "Im Inventar anzeigen",
