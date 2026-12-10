@@ -231,6 +231,8 @@ Alle visninger deler samme værktøjslinje, filtre, regnskabsår og omkostningst
 
 **Fuld skærm** — Brug fuldskærmsknappen i treemap, Sankey eller tabellen. Brødkrummen er stadig tilgængelig. I treemap borer et højreklik ned uden at lukke fuld skærm. I tabellen kan du rulle gennem rækkerne, mens kolonneoverskrifterne forbliver synlige.
 
+**Opdater** — Knappen Opdater i værktøjslinjen genindlæser rapportens tal; rapporten genindlæses også automatisk, når du lukker et korts sidepanel. Tallene på skærmen forbliver synlige, mens de nye hentes.
+
 ### Importér omkostninger fra Excel {#import-costs-from-excel}
 
 1. Åbn **Importér omkostninger fra Excel** i værktøjslinjen i Løbende omkostninger, og vælg **Download Excel-skabelon**. Arket **Cost Items** viser de aktuelle nøgler og etiketter til nye poster. Download en ny skabelon, hvis kataloget er ændret.

@@ -5,7 +5,7 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
-## [2.240.0] - 2026-12-10
+## [2.241.0] - 2026-12-10
 
 ### Added
 
@@ -18,6 +18,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - The Licensing section of a card with no license counts no longer shows a notice with a missing year.
+
+## [2.240.0] - 2026-12-10
+
+### Added
+
+- Running costs: a Refresh button reloads the report, and the report also reloads when a card's side panel closes. The figures on screen stay visible while the new ones load, and a message says so when a reload fails.
+
+### Changed
+
+- Running costs: the history chart loads with one request per year instead of one per year and cost item, and changing the cost item or the fiscal year no longer reloads data already shown.
 
 ## [2.239.1] - 2026-12-10
 

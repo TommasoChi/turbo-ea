@@ -9,12 +9,14 @@
 #                                                  data, retake screenshots (ARGS go to capture.ts,
 #                                                  e.g. --only 26,27 for affected IDs in all ten locales), then check
 #   scripts/docs/docker-docs.sh all                check + images
-#   scripts/docs/docker-docs.sh down               remove the capture stack and its volumes (capture
-#                                                  already does it when it ends)
+#   scripts/docs/docker-docs.sh down               remove the capture stack, its volumes and its
+#                                                  images (capture already does it when it ends)
 #
 # The capture stack is its own compose project (tea-docs) on its own ports, with a throwaway
 # database seeded with the demo data (SEED_DEMO=true): it never touches your own instance, and no
 # real data is ever in a screenshot. Screenshots are written into docs/assets/img/.
+# Nothing is left in Docker when a run ends: no named volume is used (the pip, npm and browser
+# downloads live in the containers and go with them), and capture removes its stack and images.
 #
 # Anonymising an instance that holds real data is deliberately not done here: capture only the demo
 # stack. If a shot ever has to come from a real instance, rewrite names in the page with
@@ -33,7 +35,8 @@ TLS_PORT_DOCS="${DOCS_TLS_PORT:-18443}"
 
 # Ports first: nothing below may reach a docker daemon or a port before they are accepted. The list
 # mirrors FORBIDDEN_PORTS in scripts/e2e/docker-e2e.sh, minus this stack's own defaults and plus
-# the e2e stack's (18930, 18444).
+# the e2e stacks': their per-branch range (19000 to 19999, refused below) and the fixed pair they
+# used before it (18930, 18444), which a branch not yet rebased still binds.
 FORBIDDEN_PORTS=" 8920 8930 5433 9443 9444 18930 18444 8000 8001 4173 5173 "
 # Rewrites the variable $1 (reported as $2) to the port in decimal ("08920" is 8920, which docker would publish).
 check_port() {
@@ -42,6 +45,9 @@ check_port() {
         echo "$name=$value: must be a number between 1024 and 65535" >&2; exit 1
     fi
     value=$((10#$value))
+    if [ "$value" -ge 19000 ] && [ "$value" -le 19999 ]; then
+        echo "$name=$value: refused, 19000 to 19999 belong to the per-branch e2e stacks" >&2; exit 1
+    fi
     case "$FORBIDDEN_PORTS" in
         *" $value "*) echo "$name=$value: refused, that port belongs to another instance or the dev servers" >&2; exit 1 ;;
     esac
@@ -50,7 +56,7 @@ check_port() {
 check_port HOST_PORT_DOCS DOCS_HOST_PORT
 check_port TLS_PORT_DOCS DOCS_TLS_PORT
 
-usage() { sed -n '3,19p' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-1}"; }
+usage() { sed -n '3,/^set -euo/{/^set -euo/!p}' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-1}"; }
 [ $# -ge 1 ] || usage
 MODE="$1"
 shift
@@ -78,7 +84,7 @@ stack() {
 
 run_check() {
     echo "==> mkdocs build --strict ($PY_IMAGE)"
-    docker run --rm -v "$HOST_REPO:/src:ro" -v tea-docs-pip:/root/.cache/pip "$PY_IMAGE" bash -c '
+    docker run --rm -v "$HOST_REPO:/src:ro" "$PY_IMAGE" bash -c '
         set -e
         pip install --quiet -r /src/requirements-docs.txt
         cd /src && mkdocs build --strict -d /tmp/site'
@@ -89,12 +95,20 @@ run_images() {
     docker run --rm -v "$HOST_REPO:/src:ro" "$PY_IMAGE" python /src/scripts/docs/check_doc_images.py
 }
 
+run_down() {
+    local svc
+    stack down -v
+    for svc in db backend frontend nginx mcp-server; do
+        docker image rm "turboea-docs-$svc:local" >/dev/null 2>&1 || true
+    done
+}
+
 run_capture() {
+    trap 'run_down >/dev/null 2>&1 || true' EXIT
     for svc in db backend frontend nginx mcp-server; do
         echo "==> docker build --target $svc"
         docker build -q --target "$svc" -t "turboea-docs-$svc:local" "$HOST_REPO"
     done
-    trap 'stack down -v >/dev/null 2>&1 || true' EXIT
     echo "==> Starting the isolated stack on 127.0.0.1:$HOST_PORT_DOCS (demo data)"
     stack up -d
     echo "==> Waiting for the backend"
@@ -105,8 +119,7 @@ run_capture() {
     curl -fsS "http://localhost:$HOST_PORT_DOCS/api/health" >/dev/null || { echo "stack did not become healthy"; stack logs --tail 50 backend; exit 1; }
     echo "==> Capturing"
     docker run --rm -v "$HOST_REPO:/work" \
-        -v tea-docs-shots-nm:/work/scripts/screenshots/node_modules \
-        -v tea-docs-pw:/root/.cache/ms-playwright \
+        -v /work/scripts/screenshots/node_modules \
         -e BASE_URL="http://host.docker.internal:$HOST_PORT_DOCS" \
         --add-host=host.docker.internal:host-gateway \
         "$NODE_IMAGE" bash -c '
@@ -128,6 +141,6 @@ case "$MODE" in
         run_images || rc=1
         exit "$rc"
         ;;
-    down) stack down -v ;;
+    down) run_down ;;
     *) usage ;;
 esac

@@ -51,12 +51,18 @@ vi.mock("@/hooks/useCurrency", () => ({
 vi.mock("@/components/charts/EChart", () => import("@/test/echartMock").then((m) => m.echartModule()));
 vi.mock("./SaveReportDialog", () => ({ default: () => null }));
 // The report hides everything behind `costs.view`.
+let authPermissions: Record<string, boolean> = { "costs.view": true };
 vi.mock("@/hooks/useAuth", () => ({
-  useAuth: () => ({ user: { permissions: { "costs.view": true } } }),
+  useAuth: () => ({ user: { permissions: authPermissions } }),
 }));
 vi.mock("@/components/CardDetailSidePanel", () => ({
-  default: ({ cardId, open, container }: { cardId: string | null; open: boolean; container?: HTMLElement | null }) =>
-    open ? <div data-testid="side-panel" data-container={container ? "fullscreen" : "body"}>{cardId}</div> : null,
+  default: ({ cardId, open, container, onClose }: { cardId: string | null; open: boolean; container?: HTMLElement | null; onClose: () => void }) =>
+    open ? (
+      <div data-testid="side-panel" data-container={container ? "fullscreen" : "body"}>
+        {cardId}
+        <button type="button" onClick={onClose}>close panel</button>
+      </div>
+    ) : null,
 }));
 // The trend chart's own fetching is tested in CostTrendChart.test.tsx; here only the years it is given.
 const trendYearsSeen: number[][] = []; // every `years` array the stub was rendered with
@@ -65,7 +71,6 @@ vi.mock("./CostTrendChart", () => ({
     years,
     currentFiscalYear,
     typeParam,
-    costField,
     components,
     labelOf,
     groupBy,
@@ -78,7 +83,6 @@ vi.mock("./CostTrendChart", () => ({
     years: number[];
     currentFiscalYear: number;
     typeParam: string;
-    costField: string;
     components: string[];
     labelOf?: (key: string) => string;
     groupBy?: string;
@@ -94,7 +98,6 @@ vi.mock("./CostTrendChart", () => ({
         data-years={years.join(",")}
         data-current={currentFiscalYear}
         data-type={typeParam}
-        data-field={costField}
         data-group-by={groupBy ?? ""}
         data-card-filters={cardFilters ?? ""}
         data-components={components.join(",")}
@@ -208,6 +211,7 @@ beforeEach(async () => {
   echartState.reset();
   consumedConfig = { view: "table" };
   fyStart = 1;
+  authPermissions = { "costs.view": true };
 
   vi.mocked(api.get).mockImplementation((path: string) => {
     if (path.startsWith("/reports/cost-treemap")) {
@@ -513,9 +517,9 @@ describe("CostReport fiscal year", () => {
     await prevYear();
     await waitFor(() => expect(treemapPaths().some(hasYear("2025"))).toBe(true));
     vi.mocked(api.get).mockClear();
-    await nextYear(); // back on the current year
-    await waitFor(() => expect(treemapPaths().length).toBeGreaterThan(0));
-    for (const path of treemapPaths()) expect(path).not.toContain("fiscal_year");
+    await nextYear(); // back on the current year, whose answer is loaded
+    await waitFor(() => expect(screen.getByRole("slider", { name: "Fiscal year" })).toHaveAttribute("aria-valuenow", "2026"));
+    expect(treemapPaths()).toHaveLength(0);
     await nextYear(); // the forecast year
     await waitFor(() => expect(treemapPaths().some(hasYear("2027"))).toBe(true));
   });
@@ -528,11 +532,13 @@ describe("CostReport fiscal year", () => {
     slider.focus();
     fireEvent.keyDown(slider, { key: "ArrowLeft" });
     await waitFor(() => expect(slider).toHaveAttribute("aria-valuenow", "2024"));
+    await waitFor(() => expect(treemapPaths().some(hasYear("2024"))).toBe(true));
+    const loaded = treemapPaths().length;
     fireEvent.keyDown(slider, { key: "ArrowRight" });
     fireEvent.keyDown(slider, { key: "ArrowRight" });
-    // Two steps right of 2024 is the current year: no fiscal_year on the last request.
+    // Two steps right of 2024 is the current year, whose answer is loaded: no request.
     await waitFor(() => expect(slider).toHaveAttribute("aria-valuenow", "2026"));
-    expect(treemapPaths().at(-1)).not.toContain("fiscal_year");
+    expect(treemapPaths()).toHaveLength(loaded);
   });
 
   it("keeps the steps anchored on the current year after picking a past year", async () => {
@@ -559,8 +565,7 @@ describe("CostReport fiscal year", () => {
     renderCost();
     const slider = await yearSlider();
     await waitFor(() => expect(slider).toHaveAttribute("aria-valuenow", "2026"));
-    await waitFor(() => expect(treemapPaths().length).toBeGreaterThan(1));
-    expect(treemapPaths().at(-1)).not.toContain("fiscal_year");
+    expect(treemapPaths().some((p) => !p.includes("fiscal_year"))).toBe(true);
   });
 
   it("a saved year older than the steps falls back to current", async () => {
@@ -568,7 +573,7 @@ describe("CostReport fiscal year", () => {
     renderCost();
     const slider = await yearSlider();
     await waitFor(() => expect(slider).toHaveAttribute("aria-valuenow", "2026"));
-    expect(treemapPaths().at(-1)).not.toContain("fiscal_year");
+    expect(treemapPaths().some((p) => !p.includes("fiscal_year"))).toBe(true);
   });
 
   it("the forecast year shows the forecast banner as before", async () => {
@@ -899,7 +904,6 @@ describe("CostReport trend chart", () => {
     expect(trend).toHaveAttribute("data-current", "2026");
     // A cost-item type stacks the catalogue's items in sort_order, archived ones included.
     expect(trend).toHaveAttribute("data-components", "licenses,support");
-    expect(trend).toHaveAttribute("data-field", "costTotalAnnual");
   });
 
   it.each([
@@ -1365,9 +1369,7 @@ describe("CostReport reuses data between views", () => {
     renderCost();
     await screen.findByTestId("cost-trend-chart");
     await waitFor(() => expect(within(chart()).getAllByText("ERP").length).toBeGreaterThan(0));
-    const calls = vi.mocked(api.get).mock.calls;
-    const forecastStart = calls.findIndex(([path]) => String(path).startsWith("/reports/cost-treemap?") && String(path).includes(`fiscal_year=${serverYear + 1}`));
-    const currentReads = () => vi.mocked(api.get).mock.calls.slice(forecastStart).filter(([path]) => {
+    const currentReads = () => vi.mocked(api.get).mock.calls.filter(([path]) => {
       const url = new URL(String(path), "http://test");
       return url.pathname === "/reports/cost-treemap" && (url.searchParams.get("fiscal_year") ?? String(serverYear)) === String(serverYear);
     });
@@ -2735,5 +2737,268 @@ describe("CostReport field and relation filters", () => {
     await waitFor(() => expect(param(treemapPaths().at(-1)!)).toBe(ACME_PARAM));
     await userEvent.click(await screen.findByRole("button", { name: /reset/i }));
     await waitFor(() => expect(param(treemapPaths().at(-1)!)).toBeNull());
+  });
+});
+
+describe("CostReport keeps the answers it loaded", () => {
+  const reportPaths = () =>
+    vi.mocked(api.get).mock.calls.map(([p]) => String(p)).filter((p) => /^\/reports\/cost-(treemap|sankey)/.test(p));
+  const costFieldOf = (p: string) => new URL(p, "http://x").searchParams.get("cost_field");
+  const pickItem = async (name: string) => {
+    await userEvent.click(screen.getByLabelText("Cost Field"));
+    await userEvent.click(await screen.findByRole("option", { name }));
+  };
+  const forecast = (view: string) => {
+    consumedConfig = { view, cardTypeKey: "Application", fiscalYearParam: 2027 };
+  };
+  /** Picks the item and returns the report requests that went out once its own main request is in. */
+  const newRequestsAfterPicking = async (name: string, field: string) => {
+    const before = reportPaths().length;
+    await pickItem(name);
+    await waitFor(() => expect(reportPaths().slice(before).some((p) => costFieldOf(p) === field)).toBe(true));
+    return reportPaths().slice(before);
+  };
+
+  it("sends one request for a new cost item in the Sankey view", async () => {
+    forecast("sankey");
+    renderCost();
+    await screen.findByTestId("cost-sankey-panel");
+    const sent = await newRequestsAfterPicking("Licenses", "licenses");
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatch(/^\/reports\/cost-sankey\?/);
+    expect(sent[0]).toContain("fiscal_year=2027");
+  });
+
+  it("sends the main request and the baseline for a new cost item in the treemap view", async () => {
+    forecast("chart");
+    renderCost();
+    await screen.findByRole("img", { name: "Running costs" });
+    await waitFor(() => expect(reportPaths()).toHaveLength(2));
+    const sent = await newRequestsAfterPicking("Licenses", "licenses");
+    expect(sent.filter((p) => p.startsWith("/reports/cost-treemap"))).toHaveLength(2);
+    expect(sent.filter((p) => p.includes("fiscal_year=2027"))).toHaveLength(1);
+    expect(sent.filter((p) => !p.includes("fiscal_year"))).toHaveLength(1);
+    expect(sent).toHaveLength(2);
+  });
+
+  it("sends the main request and the previous year for a new cost item in the table view", async () => {
+    forecast("table");
+    renderCost();
+    await screen.findByRole("table");
+    await waitFor(() => expect(within(chart()).getAllByText("ERP").length).toBeGreaterThan(0));
+    const sent = await newRequestsAfterPicking("Licenses", "licenses");
+    expect(sent.filter((p) => p.includes("fiscal_year=2027"))).toHaveLength(1);
+    expect(sent.filter((p) => !p.includes("fiscal_year"))).toHaveLength(1);
+    expect(sent).toHaveLength(2);
+  });
+
+  it("sends nothing when the cost item is one already shown", async () => {
+    forecast("chart");
+    renderCost();
+    await screen.findByRole("img", { name: "Running costs" });
+    await newRequestsAfterPicking("Licenses", "licenses");
+    const before = reportPaths().length;
+    await pickItem("TCO");
+    await waitFor(() => expect(echartState.byName("Running costs")).toBeDefined());
+    expect(reportPaths()).toHaveLength(before);
+  });
+
+  it("sends nothing when going to a fiscal year already shown and back", async () => {
+    forecast("chart");
+    renderCost();
+    await screen.findByRole("img", { name: "Running costs" });
+    await waitFor(() => expect(reportPaths()).toHaveLength(2));
+    await yearSlider();
+    await prevYear();
+    await waitFor(() => expect(screen.getByRole("slider", { name: "Fiscal year" })).toHaveAttribute("aria-valuenow", "2026"));
+    await nextYear();
+    await waitFor(() => expect(screen.getByRole("slider", { name: "Fiscal year" })).toHaveAttribute("aria-valuenow", "2027"));
+    expect(reportPaths()).toHaveLength(2);
+  });
+
+  it("still requests again for another card type", async () => {
+    forecast("chart");
+    renderCost();
+    await screen.findByRole("img", { name: "Running costs" });
+    const before = reportPaths().length;
+    await userEvent.click(typeButton("IT Component"));
+    await waitFor(() => expect(reportPaths().slice(before).some((p) => p.includes("ITComponent"))).toBe(true));
+  });
+
+  it("still requests again for another group-by", async () => {
+    mockTierMetamodel();
+    forecast("chart");
+    renderCost();
+    await screen.findByRole("img", { name: "Running costs" });
+    const before = reportPaths().length;
+    await userEvent.click(screen.getByLabelText("Group By"));
+    await userEvent.click(await screen.findByRole("option", { name: "Tier" }));
+    await waitFor(() => expect(reportPaths().slice(before).some((p) => p.includes("group_by=field%3Atier"))).toBe(true));
+  });
+
+  it("still requests again for another filter", async () => {
+    forecast("chart");
+    renderCost();
+    await screen.findByRole("img", { name: "Running costs" });
+    const before = reportPaths().length;
+    const [provider] = await screen.findAllByRole("combobox", { name: "Provider" });
+    fireEvent.mouseDown(provider);
+    fireEvent.click(within(screen.getByRole("listbox")).getByText("Acme"));
+    await waitFor(() => expect(reportPaths().slice(before).some((p) => p.includes("card_filters="))).toBe(true));
+  });
+});
+
+describe("CostReport reload", () => {
+  const treemapCalls = () => vi.mocked(api.get).mock.calls.filter(([p]) => String(p).startsWith("/reports/cost-treemap")).length;
+  const treemapAnswer = (cost: number) => ({
+    items: [{ id: "erp", name: "ERP", cost, attributes: {} }],
+    total: cost,
+    components: [],
+    fiscal_year: 2026,
+    current_fiscal_year: 2026,
+    fiscal_year_start: 1,
+  });
+  /** From now on every main request waits for the test; returns the resolvers in call order. */
+  const holdTreemap = () => {
+    const held: { resolve: (v: unknown) => void; reject: (e: Error) => void }[] = [];
+    const defaultGet = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation((path: string, ...args: unknown[]) =>
+      path.startsWith("/reports/cost-treemap")
+        ? (new Promise((resolve, reject) => held.push({ resolve, reject })) as never)
+        : (defaultGet(path, ...args as []) as never),
+    );
+    return { held, defaultGet };
+  };
+  const refreshButton = () => screen.getByRole("button", { name: "Refresh" });
+  const loaded = async () => {
+    renderCost();
+    await screen.findByRole("table");
+    await waitFor(() => expect(screen.getAllByText("ERP").length).toBeGreaterThan(0));
+  };
+  const openErpInChartView = async () => {
+    consumedConfig = { view: "chart" };
+    renderCost();
+    await screen.findByRole("img", { name: "Running costs" });
+    act(() => echartState.byName("Running costs").onClick!({ data: { id: "erp" } }));
+    await screen.findByTestId("side-panel");
+  };
+
+  it("offers a Refresh button among the shell's actions, which print.css hides in print", async () => {
+    await loaded();
+    expect(refreshButton().closest(".report-actions")).not.toBeNull();
+  });
+
+  it("re-sends the main request when Refresh is pressed", async () => {
+    await loaded();
+    const before = treemapCalls();
+    await userEvent.click(refreshButton());
+    await waitFor(() => expect(treemapCalls()).toBe(before + 1));
+  });
+
+  it("keeps the old figures, shows progress and disables Refresh while it reloads", async () => {
+    await loaded();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    const { held } = holdTreemap();
+    await userEvent.click(refreshButton());
+    await waitFor(() => expect(held).toHaveLength(1));
+    expect(await screen.findByRole("progressbar")).toBeInTheDocument();
+    expect(refreshButton()).toBeDisabled();
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.getAllByText("ERP").length).toBeGreaterThan(0);
+    await act(async () => held[0].resolve(treemapAnswer(777)));
+    await waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument());
+    expect(refreshButton()).toBeEnabled();
+    expect(screen.getAllByText("$777").length).toBeGreaterThan(0);
+  });
+
+  it("names the reload progress bar for assistive technology", async () => {
+    await loaded();
+    const { held } = holdTreemap();
+    await userEvent.click(refreshButton());
+    await waitFor(() => expect(held).toHaveLength(1));
+    expect(await screen.findByRole("progressbar", { name: "Loading..." })).toBeInTheDocument();
+    await act(async () => held[0].resolve(treemapAnswer(500)));
+  });
+
+  it("reloads when the card side panel is closed, the old figures staying on screen", async () => {
+    await openErpInChartView();
+    const before = treemapCalls();
+    const { held } = holdTreemap();
+    await userEvent.click(screen.getByRole("button", { name: "close panel" }));
+    expect(screen.queryByTestId("side-panel")).not.toBeInTheDocument();
+    await waitFor(() => expect(held).toHaveLength(1));
+    expect(treemapCalls()).toBe(before + 1);
+    expect(screen.getByRole("img", { name: "Running costs" })).toBeInTheDocument();
+    expect(await screen.findByRole("progressbar")).toBeInTheDocument();
+    await act(async () => held[0].resolve(treemapAnswer(500)));
+    await waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument());
+    expect(JSON.stringify(echartState.byName("Running costs").option)).toContain("500");
+  });
+
+  it("ends the progress and re-enables Refresh when a reload fails, the old figures staying", async () => {
+    await loaded();
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { held } = holdTreemap();
+    await userEvent.click(refreshButton());
+    await waitFor(() => expect(held).toHaveLength(1));
+    expect(await screen.findByRole("progressbar")).toBeInTheDocument();
+    await act(async () => held[0].reject(new Error("offline")));
+    await waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument());
+    expect(refreshButton()).toBeEnabled();
+    expect(screen.getByRole("table")).toBeInTheDocument();
+    expect(screen.getAllByText("ERP").length).toBeGreaterThan(0);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The report could not be reloaded. The figures shown may be out of date.",
+    );
+    quiet.mockRestore();
+  });
+
+  it("removes the reload alert when a later Refresh succeeds", async () => {
+    await loaded();
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { held } = holdTreemap();
+    await userEvent.click(refreshButton());
+    await waitFor(() => expect(held).toHaveLength(1));
+    await act(async () => held[0].reject(new Error("offline")));
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    await userEvent.click(refreshButton());
+    await waitFor(() => expect(held).toHaveLength(2));
+    await act(async () => held[1].resolve(treemapAnswer(500)));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+    quiet.mockRestore();
+  });
+
+  it("does not leave the progress on when costs.view is lost during a reload and granted again", async () => {
+    const view = renderCost();
+    await screen.findByRole("table");
+    const { held, defaultGet } = holdTreemap();
+    await userEvent.click(refreshButton());
+    await waitFor(() => expect(held).toHaveLength(1));
+    authPermissions = {};
+    view.rerender(<MemoryRouter><CostReport /></MemoryRouter>);
+    expect(await screen.findByText("Cost data restricted")).toBeInTheDocument();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+    authPermissions = { "costs.view": true };
+    vi.mocked(api.get).mockImplementation(defaultGet);
+    view.rerender(<MemoryRouter><CostReport /></MemoryRouter>);
+    await screen.findByRole("table");
+    await waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument());
+    expect(refreshButton()).toBeEnabled();
+  });
+
+  it("shows the last answer and ends the progress when the panel closes during a Refresh", async () => {
+    await openErpInChartView();
+    const { held } = holdTreemap();
+    await userEvent.click(refreshButton());
+    await waitFor(() => expect(held).toHaveLength(1));
+    await userEvent.click(screen.getByRole("button", { name: "close panel" }));
+    await waitFor(() => expect(held).toHaveLength(2));
+    await act(async () => held[1].resolve(treemapAnswer(777)));
+    await act(async () => held[0].resolve(treemapAnswer(111)));
+    await waitFor(() => expect(screen.queryByRole("progressbar")).not.toBeInTheDocument());
+    expect(refreshButton()).toBeEnabled();
+    const drawn = JSON.stringify(echartState.byName("Running costs").option);
+    expect(drawn).toContain("777");
+    expect(drawn).not.toContain("111");
   });
 });

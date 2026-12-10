@@ -64,6 +64,91 @@ describe("useCostBreakdown", () => {
     expect(result.current.breakdown).toBeNull();
   });
 
+  describe("when only refreshVersion changes", () => {
+    const deferred = () => {
+      const pending: ((v: unknown) => void)[] = [];
+      vi.mocked(api.get).mockImplementation(() => new Promise((r) => pending.push(r)) as never);
+      return pending;
+    };
+
+    it("keeps the previous map until the new answer lands, then replaces it", async () => {
+      const { result, rerender } = renderHook((p) => useCostBreakdown(p), { initialProps: args({ refreshVersion: 0 }) });
+      await waitFor(() => expect(result.current.breakdown).not.toBeNull());
+      const first = result.current.breakdown;
+      const pending = deferred();
+      rerender(args({ refreshVersion: 1 }));
+      await waitFor(() => expect(pending).toHaveLength(1));
+      expect(result.current.breakdown).toBe(first);
+      await act(async () => {
+        pending[0]({ ...RESPONSE, nodes: [{ id: "z", name: "Z", type: "Application", cost: 1, costs: {} }] });
+      });
+      expect([...result.current.breakdown!.keys()]).toEqual(["z"]);
+    });
+
+    it("keeps the previous map when the reload fails", async () => {
+      const { result, rerender } = renderHook((p) => useCostBreakdown(p), { initialProps: args({ refreshVersion: 0 }) });
+      await waitFor(() => expect(result.current.breakdown).not.toBeNull());
+      const first = result.current.breakdown;
+      vi.mocked(api.get).mockRejectedValue(new Error("boom"));
+      rerender(args({ refreshVersion: 1 }));
+      await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+      await act(async () => {});
+      expect(result.current.breakdown).toBe(first);
+    });
+  });
+
+  describe("when the principal changes", () => {
+    // The page hands a new getReport with a new cache context.
+    const asUser = (principalKey: string) =>
+      args({ principalKey, getReport: ((...a: Parameters<typeof api.get>) => api.get(...a)) as typeof api.get });
+    it("clears the map while the new answer loads, then shows the new map", async () => {
+      const { result, rerender } = renderHook((p) => useCostBreakdown(p), {
+        initialProps: asUser("u1"),
+      });
+      await waitFor(() => expect(result.current.breakdown).not.toBeNull());
+      const pending: ((v: unknown) => void)[] = [];
+      vi.mocked(api.get).mockImplementation(() => new Promise((r) => pending.push(r)) as never);
+      rerender(asUser("u2"));
+      await waitFor(() => expect(result.current.breakdown).toBeNull());
+      await act(async () => {
+        pending[0]({ ...RESPONSE, nodes: [{ id: "z", name: "Z", type: "Application", cost: 1, costs: {} }] });
+      });
+      expect([...result.current.breakdown!.keys()]).toEqual(["z"]);
+    });
+
+    it("leaves an empty map, not the previous principal's, when the request fails", async () => {
+      const { result, rerender } = renderHook((p) => useCostBreakdown(p), {
+        initialProps: asUser("u1"),
+      });
+      await waitFor(() => expect(result.current.breakdown).not.toBeNull());
+      expect(result.current.breakdown!.size).toBe(2);
+      vi.mocked(api.get).mockRejectedValue(new Error("boom"));
+      rerender(asUser("u2"));
+      await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(result.current.breakdown?.size).toBe(0));
+    });
+  });
+
+  it.each([
+    ["typeParam", { typeParam: "ITComponent" }],
+    ["fiscalYear", { fiscalYear: 2027 }],
+    ["cardFilters", { cardFilters: "{}" }],
+    ["groupBy", { groupBy: "field:tier" }],
+  ])("clears the map first when %s changes", async (_name, change) => {
+    const { result, rerender } = renderHook((p) => useCostBreakdown(p), { initialProps: args() });
+    await waitFor(() => expect(result.current.breakdown).not.toBeNull());
+    vi.mocked(api.get).mockImplementation(() => new Promise(() => {}) as never);
+    rerender(args(change));
+    await waitFor(() => expect(result.current.breakdown).toBeNull());
+  });
+
+  it("clears the map when it is disabled", async () => {
+    const { result, rerender } = renderHook((p) => useCostBreakdown(p), { initialProps: args() });
+    await waitFor(() => expect(result.current.breakdown).not.toBeNull());
+    rerender(args({ enabled: false }));
+    await waitFor(() => expect(result.current.breakdown).toBeNull());
+  });
+
   it("drops a stale response when the arguments change", async () => {
     const pending: ((v: unknown) => void)[] = [];
     vi.mocked(api.get).mockImplementation(() => new Promise((r) => pending.push(r)) as never);

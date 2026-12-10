@@ -231,6 +231,8 @@ Alle Ansichten teilen sich dieselbe Werkzeugleiste, dieselben Filter, dasselbe G
 
 **Vollbild** — Verwenden Sie die Vollbildschaltfläche in Treemap, Sankey oder Tabelle. Der Breadcrumb bleibt verfügbar. In der Treemap führt ein Rechtsklick tiefer, ohne den Vollbildmodus zu schließen. In der Tabelle können Sie die Zeilen scrollen, während die Spaltenüberschriften sichtbar bleiben.
 
+**Aktualisieren** — Die Schaltfläche Aktualisieren in der Symbolleiste lädt die Zahlen des Berichts neu; der Bericht wird außerdem automatisch neu geladen, wenn Sie das Seitenpanel einer Karte schließen. Die angezeigten Zahlen bleiben sichtbar, während die neuen geladen werden.
+
 ### Kosten aus Excel importieren {#import-costs-from-excel}
 
 1. Öffnen Sie **Kosten aus Excel importieren** in der Werkzeugleiste von Laufende Kosten und wählen Sie **Excel-Vorlage herunterladen**. Das Blatt **Cost Items** enthält die aktuell verfügbaren Schlüssel und Bezeichnungen für neue Einträge. Hat sich der Katalog geändert, laden Sie eine neue Vorlage herunter.

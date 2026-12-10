@@ -231,6 +231,8 @@ Tutte le viste condividono la stessa barra degli strumenti, gli stessi filtri, l
 
 **Schermo intero** — Usa il pulsante a schermo intero in treemap, Sankey o tabella. Il breadcrumb resta disponibile; nel treemap il clic destro approfondisce senza chiudere lo schermo intero. Nella tabella puoi scorrere le righe mentre le intestazioni delle colonne restano visibili.
 
+**Aggiorna** — Il pulsante Aggiorna nella barra degli strumenti ricarica i valori del report; il report si ricarica anche da solo quando chiudi il pannello laterale di una scheda. I valori visualizzati restano visibili mentre vengono caricati quelli nuovi.
+
 ### Importare costi da Excel {#import-costs-from-excel}
 
 1. Apri **Importare costi da Excel** nella barra degli strumenti di Costi correnti e scegli **Scarica modello Excel**. Il foglio **Cost Items** elenca chiavi ed etichette disponibili per i nuovi inserimenti. Se il catalogo è cambiato, scarica un nuovo modello.

@@ -232,6 +232,8 @@ All views share the same toolbar, filters, fiscal year and cost field, so switch
 
 **Fullscreen** — Use the fullscreen button in Treemap, Sankey or Table. The breadcrumb stays available, and a right-click in Treemap drills down while keeping fullscreen open. In Table, you can scroll the rows while the column headers stay visible.
 
+**Refresh** — The refresh button in the toolbar reloads the report's figures; the report also reloads by itself when you close a card's side panel. The figures on screen stay visible while the new ones load.
+
 ### Import costs from Excel
 
 1. Open **Import costs from Excel** in the Running costs toolbar and choose **Download Excel template**. The **Cost Items** sheet lists the keys and labels currently available for new entries. If the catalogue has changed, download a fresh copy.

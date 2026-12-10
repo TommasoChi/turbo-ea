@@ -130,8 +130,9 @@ Run these examples from the repository root. On Windows, use Git Bash and start 
 (cd frontend && npm run lint && npm run lint:biome && npm run build)
 (cd frontend && npm run test:run -- src/lib/searchRank.test.ts)
 
-# Pre-PR browser test: build the isolated tea-e2e stack, run the selected spec
-# in the Playwright container, then remove the stack.
+# Pre-PR browser test: build this branch's isolated stack (tea-e2e-<branch slug>, on a
+# port of its own), run the selected spec in the Playwright
+# container, then remove the stack.
 ./scripts/e2e/docker-e2e.sh all e2e/login.spec.ts
 
 # Docs (if you changed anything in docs/ or mkdocs.yml)
