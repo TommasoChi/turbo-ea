@@ -5,6 +5,13 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.239.1] - 2026-12-10
+
+### Security
+
+- Adding, editing or deleting a document link on a hidden card, and downloading a file attachment of one, now answer exactly as if the card or the item did not exist. Before, the answer could reveal that it was there.
+- Deleting several resources at once no longer deletes or reveals files and links of a hidden card: they are skipped like items that do not exist.
+
 ## [2.239.0] - 2026-12-09
 
 ### Added

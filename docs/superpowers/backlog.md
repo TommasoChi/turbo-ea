@@ -18,14 +18,6 @@ Things noticed while working on `fix/cost-report` that are out of scope for it. 
 
 **Size.** Medium: a new response shape, so a new route (OpenAPI regeneration, VAPT), then a frontend rewrite of how `CostReport.tsx`, `CostTrendChart.tsx` and the Sankey read their data. `GET /reports/cost-treemap` stays for the MCP tool. Estimated payload under 1 MB for 2,000 cards × 4 fields × 6 years (not measured). Needs its own spec and plan.
 
-## Check card visibility before document write permissions
-
-The create, update and delete handlers in `backend/app/api/v1/documents.py` check document management permissions before card readability. For card-linked documents, check readability first so a hidden card returns 404 even when the caller also lacks write permission. Keep 403 for readable cards without write permission and preserve permission checks for documents without a card.
-
-Extend `backend/tests/api/test_attachment_document_write_scope.py` to cover that ordering for the three document writes. Its current hidden-document tests grant the stakeholder write permission, so they reach the visibility check in either order. For document PATCH and DELETE, also require the same 404 body for a missing document and one on a hidden card.
-
-The attachment download endpoint has a related read-side discrepancy: both cases return 404, but the error detail differs. Cover it separately with a response-parity test.
-
 ## A malformed card id is a 500, not a 404 or 422
 
 **What.** Many route handlers start with `uuid.UUID(card_id)`, which raises `ValueError` on a malformed id, and no global handler turns it into a client error, so the answer is 500. `parse_uuid` (in `app/api/`) already does the conversion properly and is the helper to use everywhere.
