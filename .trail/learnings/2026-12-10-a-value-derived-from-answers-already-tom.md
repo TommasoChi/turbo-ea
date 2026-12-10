@@ -30,7 +30,7 @@ Using the shared helper in the provider-grouping tests too: one of them needs a 
 ## Watch out
 This holds for any chart that keeps the old data on screen during a reload: the derivation must use the parameters of the data it is reading, not the ones of the request in flight.
 
-In the code: `frontend/src/features/reports/CostTrendChart.tsx` (`fetched = { byProvider, years }`), `costTrendRows.ts`; test "rows keep the previous grouping until the new answers land" in `CostTrendChart.test.tsx`.
+In the code: `frontend/src/features/reports/CostTrendChart.tsx` (`fetched = { byProvider, years }`), `costTrendRows.ts`; test "keeps the rows of the previous grouping until the answers of the new one land" in `CostTrendChart.test.tsx`.
 A test that needs an uncatalogued cost item must insert its rows itself.
 
 In the code: `backend/tests/cost_item_helpers.py::add_costs`, `backend/tests/api/test_reports_cost_provider_group.py::_costs`.
