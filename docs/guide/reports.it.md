@@ -164,6 +164,8 @@ Quando Architecture Studio è abilitato, aprite **Opzioni di visualizzazione →
 
 Le forme ArchiMate seguono prima la mappatura del sottotipo della scheda e poi quella del suo tipo. Se sono idonee più forme, l’amministratore può [scegliere una forma predefinita nella Mappatura delle schede](archimate.md#enterprise-objects). Una scheda senza una forma determinata resta visibile con una spiegazione. Le linee dettagliate rappresentano le singole relazioni dell’inventario in vigore alla data selezionata, incluse relazioni distinte tra le stesse due schede. Una linea con una mappatura non supportata mantiene la propria etichetta ordinaria. I conteggi dei gruppi e le linee gerarchiche mantengono il significato abituale.
 
+Per conservare la disposizione corrente come diagramma modificabile, apri la vista dettagliata e scegli **Crea diagramma ArchiMate nativo**. Il comando compare quando puoi creare e aprire un diagramma per almeno un punto di vista. Scegli un nome e un punto di vista, risolvi le forme ambigue e verifica le schede e le relazioni da escludere. Conferma per aprire il risultato nell’[editor ArchiMate](archimate.md). Puoi farlo da entrambe le notazioni nel report o nella sezione Dipendenze di una scheda.
+
 **Leggere il diagramma**
 
 - **Corsie per livello** — Le schede sono raggruppate per livello architetturale (Strategia e Trasformazione, Architettura di Business, Applicazione e Dati, Architettura Tecnica) all'interno di rettangoli di confine tratteggiati, in ordine fisso.

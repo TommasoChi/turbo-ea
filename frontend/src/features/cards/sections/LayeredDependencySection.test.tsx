@@ -223,7 +223,7 @@ describe("LayeredDependencySection — a card reached only through relations not
   });
 });
 
-it("uses each source relation's dates when the card switches notation", async () => {
+it("filters each source relation before summarizing in Standard, then reuses it in ArchiMate", async () => {
   moduleFlag.enabled = true;
   const edge = GRAPH.edges[0];
   const lifecycle = { endOfLife: "2001-01-01" };
@@ -236,7 +236,8 @@ it("uses each source relation's dates when the card switches notation", async ()
   };
   vi.mocked(api.get).mockImplementation(async path => path.startsWith("/reports/") ? graph : []);
   await renderSection();
-  expect(latest().nodes?.map(n => n.id)).toEqual(["erp"]);
+  expect(latest().nodes?.map(n => n.id)).toEqual(["erp", "portal"]);
+  expect(latest().edges).toMatchObject([{ records: [{ id: "live" }] }]);
   act(() => latest().archimate!.onNotationChange("archimate"));
   await waitFor(() => expect(latest().edges).toMatchObject([{ id: "live", source: "portal", target: "erp" }]));
   expect(vi.mocked(api.get).mock.calls.filter(([path]) => path.startsWith("/reports/"))).toHaveLength(1);

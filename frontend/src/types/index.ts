@@ -4804,3 +4804,47 @@ export type LiveListKey = "relations" | "hierarchy" | "successors";
  */
 export type ReportLiveList = (key: LiveListKey, signature: string, trigger?: number) => void;
 export type DiagramNotation = "standard" | "archimate";
+export interface ArchimateLdvHostContext {
+  host: "report" | "card";
+  effective_date: string;
+  preview_planned: boolean;
+  persist_retired: boolean;
+  timeline_span: { start: string; end: string } | null;
+}
+
+export interface ArchimateLdvCreationViewpoint {
+  key: string;
+  name: string;
+  allowed_object_keys: string[];
+}
+
+export interface ArchimateLdvReviewedCard {
+  id: string;
+  label: string;
+  element_type: string | null;
+  decision: "auto" | "explicit" | "exclude";
+  bounds: { x: number; y: number; width: number; height: number };
+}
+
+export interface ArchimateLdvReviewedRelation {
+  id: string;
+  source: string;
+  target: string;
+  native_source: string | null;
+  native_target: string | null;
+  relationship_type: string | null;
+  access_type: "Access" | "Read" | "Write" | "ReadWrite" | null;
+  decision: "include" | "exclude";
+  reason: string | null;
+  acknowledged: boolean;
+  bendpoints: { x: number; y: number }[];
+}
+
+export interface ArchimateLdvCreateBody {
+  name: string;
+  viewpoint_key: string;
+  submission_uuid: string;
+  host_context: ArchimateLdvHostContext;
+  cards: ArchimateLdvReviewedCard[];
+  relations: ArchimateLdvReviewedRelation[];
+}

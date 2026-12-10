@@ -5,6 +5,12 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.241.0] - 2026-12-10
+
+### Added
+
+- Create an editable native ArchiMate diagram from the Dependencies report or a card's Dependencies section. Choose a viewpoint, review the mapped shapes and relationships, and keep the layout from the dependency view.
+
 ## [2.240.0] - 2026-12-10
 
 ### Added

@@ -11263,6 +11263,43 @@
         "title": "InstanceOut",
         "type": "object"
       },
+      "LdvBounds": {
+        "additionalProperties": false,
+        "properties": {
+          "height": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100000.0,
+            "title": "Height",
+            "type": "number"
+          },
+          "width": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 100000.0,
+            "title": "Width",
+            "type": "number"
+          },
+          "x": {
+            "maximum": 1000000.0,
+            "minimum": -1000000.0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "maximum": 1000000.0,
+            "minimum": -1000000.0,
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "title": "LdvBounds",
+        "type": "object"
+      },
       "LdvCandidate": {
         "properties": {
           "element_type": {
@@ -11279,6 +11316,199 @@
           "element_type"
         ],
         "title": "LdvCandidate",
+        "type": "object"
+      },
+      "LdvCreationCard": {
+        "additionalProperties": false,
+        "properties": {
+          "bounds": {
+            "$ref": "#/components/schemas/LdvBounds"
+          },
+          "decision": {
+            "enum": [
+              "auto",
+              "explicit",
+              "exclude"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "element_type": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Element Type"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "decision",
+          "bounds"
+        ],
+        "title": "LdvCreationCard",
+        "type": "object"
+      },
+      "LdvCreationRelation": {
+        "additionalProperties": false,
+        "properties": {
+          "access_type": {
+            "anyOf": [
+              {
+                "enum": [
+                  "Access",
+                  "Read",
+                  "Write",
+                  "ReadWrite"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Access Type"
+          },
+          "acknowledged": {
+            "default": false,
+            "title": "Acknowledged",
+            "type": "boolean"
+          },
+          "bendpoints": {
+            "items": {
+              "$ref": "#/components/schemas/LdvPoint"
+            },
+            "maxItems": 100,
+            "title": "Bendpoints",
+            "type": "array"
+          },
+          "decision": {
+            "enum": [
+              "include",
+              "exclude"
+            ],
+            "title": "Decision",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "native_source": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Native Source"
+          },
+          "native_target": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Native Target"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "excluded_endpoint",
+                  "unmapped_relationship",
+                  "unresolved_endpoint",
+                  "invalid_relationship"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "relationship_type": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relationship Type"
+          },
+          "source": {
+            "format": "uuid",
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "format": "uuid",
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "target",
+          "decision"
+        ],
+        "title": "LdvCreationRelation",
+        "type": "object"
+      },
+      "LdvCreationViewpoint": {
+        "properties": {
+          "allowed_object_keys": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Allowed Object Keys",
+            "type": "array"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "allowed_object_keys"
+        ],
+        "title": "LdvCreationViewpoint",
         "type": "object"
       },
       "LdvDefaultUpdate": {
@@ -11336,6 +11566,144 @@
         "title": "LdvDefaultUpdate",
         "type": "object"
       },
+      "LdvDiagramCreate": {
+        "additionalProperties": false,
+        "properties": {
+          "cards": {
+            "items": {
+              "$ref": "#/components/schemas/LdvCreationCard"
+            },
+            "maxItems": 1000,
+            "minItems": 1,
+            "title": "Cards",
+            "type": "array"
+          },
+          "host_context": {
+            "$ref": "#/components/schemas/LdvHostContext"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "relations": {
+            "items": {
+              "$ref": "#/components/schemas/LdvCreationRelation"
+            },
+            "maxItems": 3000,
+            "title": "Relations",
+            "type": "array"
+          },
+          "submission_uuid": {
+            "format": "uuid",
+            "title": "Submission Uuid",
+            "type": "string"
+          },
+          "viewpoint_key": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Viewpoint Key",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "viewpoint_key",
+          "submission_uuid",
+          "host_context",
+          "cards"
+        ],
+        "title": "LdvDiagramCreate",
+        "type": "object"
+      },
+      "LdvDiagramCreated": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "const": "archimate",
+            "default": "archimate",
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "title": "LdvDiagramCreated",
+        "type": "object"
+      },
+      "LdvHostContext": {
+        "additionalProperties": false,
+        "properties": {
+          "effective_date": {
+            "format": "date",
+            "title": "Effective Date",
+            "type": "string"
+          },
+          "host": {
+            "enum": [
+              "report",
+              "card"
+            ],
+            "title": "Host",
+            "type": "string"
+          },
+          "persist_retired": {
+            "title": "Persist Retired",
+            "type": "boolean"
+          },
+          "preview_planned": {
+            "title": "Preview Planned",
+            "type": "boolean"
+          },
+          "timeline_span": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LdvTimelineSpan"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "host",
+          "effective_date",
+          "preview_planned",
+          "persist_retired"
+        ],
+        "title": "LdvHostContext",
+        "type": "object"
+      },
+      "LdvPoint": {
+        "additionalProperties": false,
+        "properties": {
+          "x": {
+            "maximum": 1000000.0,
+            "minimum": -1000000.0,
+            "title": "X",
+            "type": "number"
+          },
+          "y": {
+            "maximum": 1000000.0,
+            "minimum": -1000000.0,
+            "title": "Y",
+            "type": "number"
+          }
+        },
+        "required": [
+          "x",
+          "y"
+        ],
+        "title": "LdvPoint",
+        "type": "object"
+      },
       "LdvScope": {
         "properties": {
           "candidates": {
@@ -11379,6 +11747,27 @@
           "default_mapping_id"
         ],
         "title": "LdvScope",
+        "type": "object"
+      },
+      "LdvTimelineSpan": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "format": "date",
+            "title": "End",
+            "type": "string"
+          },
+          "start": {
+            "format": "date",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "title": "LdvTimelineSpan",
         "type": "object"
       },
       "LeaderboardResponse": {
@@ -30624,6 +31013,72 @@
         "summary": "Suggest Eol Product",
         "tags": [
           "AI Suggestions"
+        ]
+      }
+    },
+    "/api/v1/archimate/dependency-view/diagrams": {
+      "post": {
+        "operationId": "create_dependency_view_diagram_api_v1_archimate_dependency_view_diagrams_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LdvDiagramCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LdvDiagramCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Create Dependency View Diagram",
+        "tags": [
+          "archimate"
+        ]
+      }
+    },
+    "/api/v1/archimate/dependency-view/viewpoints": {
+      "get": {
+        "operationId": "dependency_view_viewpoints_api_v1_archimate_dependency_view_viewpoints_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/LdvCreationViewpoint"
+                  },
+                  "title": "Response Dependency View Viewpoints Api V1 Archimate Dependency View Viewpoints Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Dependency View Viewpoints",
+        "tags": [
+          "archimate"
         ]
       }
     },

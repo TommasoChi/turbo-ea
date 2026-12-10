@@ -115,7 +115,9 @@ class PermissionService:
         return overrides
 
     @staticmethod
-    async def load_all_type_role_permissions(db: AsyncSession) -> dict[str, dict]:
+    async def load_all_type_role_permissions(
+        db: AsyncSession, *, fresh: bool = False
+    ) -> dict[str, dict]:
         """Every card type's per-role overrides, ``{type_key: {role_key: cells}}``.
 
         One query, cached like the per-type map. Types with no overrides are
@@ -124,7 +126,7 @@ class PermissionService:
         """
         now = time.time()
         cached = PermissionService._all_type_perm_cache
-        if cached and (now - cached[1]) < PermissionService.CACHE_TTL:
+        if not fresh and cached and (now - cached[1]) < PermissionService.CACHE_TTL:
             return cached[0]
         rows = await db.execute(select(CardType.key, CardType.role_permissions))
         out = {key: dict(overrides or {}) for key, overrides in rows.all()}

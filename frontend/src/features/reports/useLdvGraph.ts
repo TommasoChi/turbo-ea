@@ -7,6 +7,7 @@ import { authReadScope } from "@/lib/authReadScope";
 import type { ArchimateLdvScope, DiagramNotation } from "@/types";
 import type { GEdge, GNode } from "./layeredDependencyLayout";
 import { useLdvNotation } from "./ldvDisplaySettings";
+import { expandLdvRelationRecords } from "./ldvArchimateSnapshot";
 
 const EMPTY_NODES: GNode[] = [];
 const EMPTY_EDGES: GEdge[] = [];
@@ -37,22 +38,8 @@ export function useLdvGraph(userId: string | undefined, showLdv: boolean) {
   const graph = query.data?.viewer === readScope ? query.data : undefined;
   const detailed = nativeRequested && !mappingLoading && !error;
   const summaries = graph?.edges ?? EMPTY_EDGES;
-  const edges = useMemo(
-    () =>
-      detailed
-        ? summaries.flatMap((edge) =>
-            edge.records?.length
-              ? edge.records.map((record) => ({
-                  label: edge.label,
-                  reverse_label: edge.reverse_label,
-                  ...record,
-                  description: record.description ?? undefined,
-                }))
-              : [edge],
-          )
-        : summaries,
-    [detailed, summaries],
-  );
+  const recordEdges = useMemo(() => expandLdvRelationRecords(summaries), [summaries]);
+  const edges = detailed ? recordEdges : summaries;
   const effectiveNotation: DiagramNotation = detailed ? "archimate" : "standard";
   const visibleScopes = detailed ? scopes : EMPTY_SCOPES;
   const archimate = useMemo(
@@ -72,6 +59,8 @@ export function useLdvGraph(userId: string | undefined, showLdv: boolean) {
   return {
     nodes: graph?.nodes ?? EMPTY_NODES,
     edges,
+    recordEdges,
+    refresh: query.refetch,
     loading: !archimateLoaded || query.loading,
     error: query.error,
     archimate,

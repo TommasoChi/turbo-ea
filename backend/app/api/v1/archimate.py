@@ -13,9 +13,31 @@ from app.api.deps import get_current_user
 from app.api.v1.diagrams import require_archimate_permission
 from app.database import get_db
 from app.models.user import User
+from app.schemas.archimate_ldv import LdvCreationViewpoint, LdvDiagramCreate, LdvDiagramCreated
+from app.services.archimate.ldv_creation import create_ldv_diagram, creation_viewpoints
 from app.services.archimate.validate import validate_exchange
 
 router = APIRouter(prefix="/archimate", tags=["archimate"])
+
+
+@router.get("/dependency-view/viewpoints", response_model=list[LdvCreationViewpoint])
+async def dependency_view_viewpoints(
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    return await creation_viewpoints(db, user)
+
+
+@router.post("/dependency-view/diagrams", response_model=LdvDiagramCreated, status_code=201)
+async def create_dependency_view_diagram(
+    body: LdvDiagramCreate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    diagram = await create_ldv_diagram(db, user, body)
+    result = LdvDiagramCreated(id=diagram.id)
+    await db.commit()
+    return result
 
 
 class ValidateBody(BaseModel):

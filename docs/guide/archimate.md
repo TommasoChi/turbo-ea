@@ -20,6 +20,8 @@ While the module is on, ArchiMate diagrams are created and opened from the **Dia
 
 ## Your first diagram
 
+To start from an existing landscape, open the [Dependencies report](reports.md#dependencies-report) or a card's Dependencies section. **Create native ArchiMate diagram** takes the cards and relationships you review and opens them in the editor at their positions in the dependency view. A shape you choose during creation applies to this diagram only. Later mapping changes leave its saved shapes and relationships intact.
+
 1. In the sandbox, use **New ArchiMate diagram**, type a **Name**, then pick a **Viewpoint** (see [Viewpoints](#viewpoints)). Choose the **blank** starter or one of the viewpoint's examples: the diagram is created and the editor opens.
 2. **Drop elements.** The palette lists the element types grouped by layer (Strategy, Business, Application, Technology, Physical, Motivation, Implementation & Migration, Other). Drag an entry onto the canvas, or use the keyboard: move to an entry and press **Enter** or **Space** to drop the element at the centre of the visible area. A new element opens its name for editing straight away.
 3. **Draw a relationship.** Select an element: the context pad around it offers **Draw** *relationship* entries. Pick one, then click the target element. Only the pairs the ArchiMate relationship table allows can be connected: an entry is offered only if the language allows that relationship from this element to some element type, and a target the table does not allow is refused. Select a connection to change its **access type** (for Access) or its direction (for Association).

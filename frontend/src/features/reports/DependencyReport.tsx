@@ -78,6 +78,8 @@ import { useDateFormat } from "@/hooks/useDateFormat";
 import { useTypeLabel, typeLabel as resolveTypeLabel } from "@/hooks/useResolveLabel";
 import CardDetailSidePanel from "@/components/CardDetailSidePanel";
 import { useLdvGraph } from "./useLdvGraph";
+import { summarizeLdvRelations } from "./ldvArchimateSnapshot";
+import { isoOf } from "@/lib/calendarGrid";
 import type { CardType } from "@/types";
 import { compareByRank, searchRank } from "@/lib/searchRank";
 
@@ -540,9 +542,10 @@ export default function DependencyReport() {
   // chartMode value "c4" is a stable identifier persisted in saved reports —
   // do not rename. The view it selects is the Layered Dependency View (LDV).
   const [chartMode, setChartMode] = useState<"tree" | "c4">("c4");
-  const { nodes: rawNodes, edges: rawEdges, loading, archimate } = useLdvGraph(
+  const { nodes: rawNodes, edges: summaryEdges, recordEdges, refresh: refreshGraph, loading, archimate } = useLdvGraph(
     user?.id, view === "chart" && chartMode === "c4" && !!center,
   );
+  const rawEdges = archimate ? recordEdges : summaryEdges;
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [hovered, setHovered] = useState<string | null>(null);
   const [hoveredConn, setHoveredConn] = useState<{
@@ -1143,6 +1146,9 @@ export default function DependencyReport() {
   }, [hovered, layout]);
 
   // Legend: types present on the displayed graph
+  const summarizeLdv = !!archimate && archimate.effectiveNotation !== "archimate";
+  const ldvEdges = useMemo(() => summarizeLdv ? summarizeLdvRelations(ldvData.edges) : ldvData.edges,
+    [summarizeLdv, ldvData.edges]);
   const usedTypes = useMemo(() => [...new Set(nodes.map((n) => n.type))], [nodes]);
 
   // Picker chips: types within the dropdown scope (all, when no type is picked).
@@ -1537,8 +1543,13 @@ export default function DependencyReport() {
           <Box sx={{ height: 600 }}>
             <LayeredDependencyView
               archimate={archimate}
+              nativeCreation={archimate ? {
+                context: { host: "report", effective_date: isoOf(new Date(timelineFilterDate)), preview_planned: previewPlanned, persist_retired: persistRetired,
+                  timeline_span: span ? { start: isoOf(new Date(span.from)), end: isoOf(new Date(span.to)) } : null },
+                onRefresh: refreshGraph,
+              } : undefined}
               nodes={ldvData.nodes}
-              edges={ldvData.edges}
+              edges={ldvEdges}
               types={types}
               onNodeClick={setSidePanelCardId}
               onNodeShiftClick={navigateToLdv}

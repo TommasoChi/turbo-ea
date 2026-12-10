@@ -46,6 +46,8 @@ vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientMo
 vi.mock("@/hooks/useMetamodel", () => import("@/test/hooks").then((m) => m.useMetamodelModule()));
 vi.mock("html-to-image", () => ({ toBlob: vi.fn(), toSvg: vi.fn() }));
 vi.mock("file-saver", () => ({ saveAs: vi.fn() }));
+vi.mock("@/hooks/AuthContext", () => ({ useAuthContext: () => ({ user: { id: "reader", permissions: {} } }) }));
+vi.mock("@/hooks/useArchimateLdvScopes", () => ({ useArchimateLdvScopes: () => ({ scopes: [{ card_type_key: "Application", card_subtype_key: null, default_mapping_id: null, candidates: [{ mapping_id: "m", element_type: "ApplicationComponent" }] }, { card_type_key: "BusinessCapability", card_subtype_key: null, default_mapping_id: null, candidates: [{ mapping_id: "cap", element_type: "Capability" }] }], loading: false, error: false }) }));
 
 /** The props each `<Background>` render received, newest last. */
 const backgroundProps = vi.hoisted(() => [] as Array<{ variant?: string; color?: string }>);
@@ -265,6 +267,49 @@ beforeEach(() => {
   withMetamodel(CARD_TYPES, RELATION_TYPES);
   localStorage.clear();
   setLdvSettings({ ...LDV_DEFAULT_SETTINGS, hiddenTypeKeys: [], extraFields: [] });
+});
+
+const nativeContext = { host: "report" as const, effective_date: "2026-12-10", preview_planned: false, persist_retired: true, timeline_span: null };
+it("creates a native diagram from Standard independently of DrawIO permissions and navigates only on success", async () => {
+  mockApi.on("get", "/archimate/dependency-view/viewpoints", [{ key: "all", name: "All", allowed_object_keys: ["ApplicationComponent"] }]);
+  mockApi.on("post", "/archimate/dependency-view/diagrams", { id: "native-1", kind: "archimate" });
+  renderView({ nodes: [APP], edges: [], canCreateDiagram: false, nativeCreation: { context: nativeContext, onRefresh: vi.fn() } });
+  fireEvent.click(await screen.findByRole("button", { name: "Create native ArchiMate diagram" }));
+  expect(screen.getByTestId("location")).toHaveTextContent("/reports/dependencies");
+  const dialog = await screen.findByRole("dialog", { name: "Create native ArchiMate diagram" });
+  expect(await within(dialog).findByLabelText("Shape for NexaCore ERP")).toHaveTextContent("Application Component");
+  fireEvent.click(within(dialog).getByRole("button", { name: "Create and open" }));
+  await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/admin/architectureStudio/native-1"));
+});
+
+it("hides native creation when the catalogue has no viewpoint the reader can manage and view", async () => {
+  mockApi.on("get", "/archimate/dependency-view/viewpoints", []);
+  renderView({ nativeCreation: { context: nativeContext, onRefresh: vi.fn() } });
+  await waitFor(() => expect(mockApi.calls.some((call) => call.path === "/archimate/dependency-view/viewpoints")).toBe(true));
+  expect(screen.queryByRole("button", { name: "Create native ArchiMate diagram" })).not.toBeInTheDocument();
+});
+
+it("requires detailed mode when native creation would conceal aggregate members", async () => {
+  mockApi.on("get", "/archimate/dependency-view/viewpoints", [{ key: "all", name: "All", allowed_object_keys: ["ApplicationComponent"] }]);
+  setLdvSettings({ ...LDV_DEFAULT_SETTINGS, aggregateBy: "type" });
+  renderView({ nativeCreation: { context: nativeContext, onRefresh: vi.fn() } });
+  expect(await screen.findByRole("button", { name: "Create native ArchiMate diagram" })).toBeDisabled();
+});
+
+it("omits hidden relation types between otherwise visible cards from the native submission", async () => {
+  mockApi.on("get", "/archimate/dependency-view/viewpoints", [{ key: "all", name: "All", allowed_object_keys: ["ApplicationComponent", "Capability"] }]);
+  mockApi.on("post", "/archimate/dependency-view/diagrams", { id: "filtered-native", kind: "archimate" });
+  setLdvSettings({ ...LDV_DEFAULT_SETTINGS, hiddenRelationTypeKeys: ["hidden"] });
+  const visible = { ...EDGES[1], id: "visible" };
+  renderView({ nodes: [APP, BC], edges: [visible, { ...visible, id: "hidden", type: "hidden" }], nativeCreation: { context: nativeContext, onRefresh: vi.fn() } });
+  fireEvent.click(await screen.findByRole("button", { name: "Create native ArchiMate diagram" }));
+  const dialog = await screen.findByRole("dialog", { name: "Create native ArchiMate diagram" });
+  const acknowledge = await within(dialog).findByRole("checkbox");
+  expect(within(dialog).getAllByRole("checkbox")).toHaveLength(1);
+  fireEvent.click(acknowledge);
+  fireEvent.click(within(dialog).getByRole("button", { name: "Create and open" }));
+  await waitFor(() => expect(mockApi.callsOf("post", "/archimate/dependency-view/diagrams")).toHaveLength(1));
+  expect((mockApi.callsOf("post", "/archimate/dependency-view/diagrams")[0].body as { relations: { id: string }[] }).relations.map((relation) => relation.id)).toEqual(["visible"]);
 });
 
 /* ------------------------------------------------------------------ */

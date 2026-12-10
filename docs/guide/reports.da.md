@@ -164,6 +164,8 @@ Når Architecture Studio er aktiveret, skal du åbne **Visningsindstillinger →
 
 ArchiMate-former følger først kortets undertypetilknytning og derefter dets typetilknytning. Hvis flere former er egnede, kan administratoren [vælge en standard i korttilknytning](archimate.md#enterprise-objects). Et kort uden en bestemt form forbliver synligt med en forklaring. Detaljerede linjer repræsenterer individuelle relationer i beholdningen, der gælder på den valgte dato, herunder forskellige relationer mellem de samme to kort. En linje med en ikke-understøttet tilknytning beholder sin almindelige etiket. Gruppetal og hierarkilinjer beholder deres sædvanlige betydning.
 
+For at bevare det aktuelle layout som et redigerbart diagram skal du åbne den detaljerede visning og vælge **Opret indbygget ArchiMate-diagram**. Kommandoen vises, når du kan oprette og åbne et diagram for mindst én synsvinkel. Vælg et navn og en synsvinkel, afklar tvetydige former, og gennemgå de kort og relationer, der skal udelades. Bekræft for at åbne resultatet i [ArchiMate-editoren](archimate.md). Det kan gøres fra begge notationer i rapporten eller fra et korts afsnit Afhængigheder.
+
 **Læsning af diagrammet**
 
 - **Lagdelte svømmebaner** — Kort er grupperet efter arkitekturlag (Strategy & Transformation, Business Architecture, Application & Data, Technical Architecture) inden i stiplede grænse-rektangler, i fast rækkefølge.

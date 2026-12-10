@@ -20,6 +20,8 @@ Enquanto o módulo estiver ativado, os diagramas ArchiMate são criados e aberto
 
 ## O seu primeiro diagrama
 
+Para partir de uma paisagem existente, abra o [relatório de dependências](reports.md) ou a secção Dependências de um card. **Criar diagrama ArchiMate nativo** utiliza os cards e relacionamentos revistos e abre-os no editor nas posições da vista de dependências. Uma forma escolhida durante a criação aplica-se apenas a este diagrama. Alterações posteriores dos mapeamentos mantêm intactas as formas e os relacionamentos guardados.
+
 1. Na sandbox, escreva um **Nome** em **Novo diagrama ArchiMate**, escolha um **Ponto de vista** (veja [Pontos de vista](#viewpoints)) e depois o modelo **em branco** ou um dos exemplos do ponto de vista. O diagrama é criado e o editor abre-se.
 2. **Largue elementos.** A paleta lista os tipos de elemento agrupados por camada (Estratégia, Negócio, Aplicação, Tecnologia, Física, Motivação, Implementação e migração, Outros). Arraste uma entrada para a área de desenho ou use o teclado: posicione-se numa entrada e prima **Enter** ou **Space** para largar o elemento no centro da área visível. Um elemento novo abre logo o seu nome para edição.
 3. **Desenhe uma relação.** Selecione um elemento: o painel de contexto à volta dele oferece entradas **Desenhar** *relação*. Escolha uma e clique no elemento de destino. Só podem ser ligados os pares que a tabela de relações do ArchiMate permite: uma entrada só é oferecida se a linguagem admitir essa relação a partir deste elemento para pelo menos um tipo de elemento, e um destino que a tabela não permita é recusado. Selecione uma ligação para alterar o seu **tipo de acesso** (em Access) ou a sua direção (em Association).

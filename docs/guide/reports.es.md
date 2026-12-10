@@ -164,6 +164,8 @@ Cuando Architecture Studio está habilitado, abra **Opciones de vista → Notaci
 
 Las formas ArchiMate siguen primero la asignación del subtipo de la ficha y después la de su tipo. Si hay varias formas válidas, el administrador puede [elegir una predeterminada en Asignación de fichas](archimate.md#enterprise-objects). Una ficha sin forma determinada sigue visible con una explicación. Las líneas detalladas representan relaciones individuales del inventario vigentes en la fecha seleccionada, incluidas relaciones distintas entre las mismas dos fichas. Una línea con una asignación no compatible conserva su etiqueta habitual. Los recuentos de grupos y las líneas jerárquicas conservan su significado habitual.
 
+Para conservar la disposición actual como un diagrama editable, abre la vista detallada y elige **Crear diagrama ArchiMate nativo**. El comando aparece cuando puedes crear y abrir un diagrama para al menos un punto de vista. Elige un nombre y un punto de vista, resuelve las formas ambiguas y revisa las tarjetas y relaciones que deseas excluir. Confirma para abrir el resultado en el [editor ArchiMate](archimate.md). Puedes hacerlo desde cualquiera de las dos notaciones del informe o desde la sección Dependencias de una tarjeta.
+
 **Leer el diagrama**
 
 - **Carriles por capa** — Las fichas se agrupan por capa arquitectónica (Estrategia y Transformación, Arquitectura de Negocio, Aplicación y Datos, Arquitectura Técnica) dentro de rectángulos de contorno punteados, en orden fijo.

@@ -129,6 +129,7 @@ class CardReadScope:
         *,
         include_subtype_denials: bool = True,
         include_stakeholders: bool = True,
+        fresh: bool = False,
     ) -> CardReadScope:
         """Resolve the user's scope.
 
@@ -139,7 +140,7 @@ class CardReadScope:
         or lacks the global grant.
         """
         role_key = effective_role_key(user)
-        role_data = await PermissionService.load_role(db, role_key)
+        role_data = await PermissionService.load_role(db, role_key, fresh=fresh)
         perms = (role_data or {}).get("permissions") or {}
         if perms.get("*"):
             return cls.everything()
@@ -148,7 +149,7 @@ class CardReadScope:
         denied: set[str] = set()
         allowed: set[str] = set()
         subtype_denials: dict[str, frozenset[str]] = {}
-        all_overrides = await PermissionService.load_all_type_role_permissions(db)
+        all_overrides = await PermissionService.load_all_type_role_permissions(db, fresh=fresh)
         for type_key, overrides in all_overrides.items():
             cell = ((overrides or {}).get(role_key) or {}).get(VIEW_PERMISSION)
             decision = resolve_cell(cell)

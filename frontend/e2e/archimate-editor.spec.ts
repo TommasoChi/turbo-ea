@@ -7,6 +7,8 @@
  */
 import { expect, gotoApp, test, BASE_URL, STORAGE_STATE } from "./fixtures";
 import { t } from "./i18n";
+import { createReviewedDependency, exchangeContents, exportExchange, nativeDependencyGraph, reimportExchange } from "./native-dependency-support";
+import { requireDisposableStack } from "./ppm-support";
 
 test.describe.configure({ mode: "serial" });
 
@@ -15,6 +17,7 @@ test.describe("ArchiMate editor", () => {
   let diagramId: string | null = null;
 
   test.beforeAll(async ({ playwright }) => {
+    requireDisposableStack();
     const api = await playwright.request.newContext({ baseURL: BASE_URL, storageState: STORAGE_STATE });
     const current = await api.get("/api/v1/settings/archimate-enabled");
     expect(current.ok(), `GET /settings/archimate-enabled answered ${current.status()}`).toBeTruthy();
@@ -35,6 +38,21 @@ test.describe("ArchiMate editor", () => {
     if (diagramId) await api.delete(`/api/v1/diagrams/${diagramId}`);
     await api.patch("/api/v1/settings/archimate-enabled", { data: { enabled: wasEnabled } });
     await api.dispose();
+  });
+
+  test("a reviewed report snapshot exports and reimports native types, layout, connections and real card links", async ({ page, request }) => {
+    test.setTimeout(120_000);
+    const graph = await nativeDependencyGraph(request);
+    try {
+      await gotoApp(page, `/reports/dependencies?center=${graph.hardwareId}`);
+      const saved = await createReviewedDependency(page, request, graph, `E2E report snapshot ${Date.now().toString(36)}`);
+      const exported = await exportExchange(page);
+      expect(await exchangeContents(page, exported)).toEqual(saved.contents);
+      await reimportExchange(page, exported);
+      expect(await exchangeContents(page, await exportExchange(page))).toEqual(saved.contents);
+    } finally {
+      await graph.dispose();
+    }
   });
 
   test("creates a diagram, drops a Business Actor, saves, reloads and deletes it", async ({ page }) => {
