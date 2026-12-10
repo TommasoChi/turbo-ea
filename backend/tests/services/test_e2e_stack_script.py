@@ -69,6 +69,7 @@ def _run(
         capture_output=True,
         text=True,
         timeout=60,
+        cwd=tmp_path,
         env={**clean, "PATH": os.pathsep.join([str(stub_dir), os.environ["PATH"]]), **env},
     )
 
