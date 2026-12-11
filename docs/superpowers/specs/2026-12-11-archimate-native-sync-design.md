@@ -1,8 +1,10 @@
 # Native ArchiMate diagram synchronization
 
-**Status** Independent builder review completed on 2026-12-11. Technical findings are being resolved. Awaiting approval of the design.
+**Status** Independent builder review and closure check completed on 2026-12-11. All 14 findings are resolved, with no remaining blocking or Minor findings. Awaiting approval of the design.
 **Baseline** Fork main `470fd3f5cc9af7711792735155e71af6075af112`. Upstream main `282eaa57192195e50bb53c94fd711e8f4817dd47`, fetched on 2026-12-11. The relevant DrawIO synchronization helpers are unchanged since the earlier upstream comparison.
 **Related delivery** [Dependency-view design and mockups](2026-12-09-archimate-dependency-view-design.md), implemented by [#138](https://github.com/TommasoChi/turbo-ea/pull/138) and [#149](https://github.com/TommasoChi/turbo-ea/pull/149).
+
+**Review evidence** The same independent spec-plan-reviewer used gpt-5.6-luna at high effort in a verified read-only session. It reviewed the complete design, referenced code/tests and rule coverage, then checked the corrections. Its sandbox could not execute historical Git lookups. The calling chat verified the pinned upstream references, the existing endpoint lock query and the reviewed file against commit `683f09bb0`, allowing for Windows line endings. Trail and a checkout Graphify graph were unavailable. Runtime verification belongs to implementation.
 
 ## User outcome
 
