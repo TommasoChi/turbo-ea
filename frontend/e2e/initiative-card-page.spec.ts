@@ -365,9 +365,11 @@ test("marks each active risk on the heat map and leaves the closed one off", asy
   await expect(map.locator('[data-row="5"][data-col="5"]')).not.toHaveText("1");
 });
 
-test("opens the Manage popup on the Risks tab with the initiative's risks", async ({ page }) => {
+test("opens the Manage risks popup from the keyboard with the initiative's risks", async ({ page }) => {
   await openCard(page, shared.id);
-  await page.getByRole("button", { name: t("ppm:riskSummaryManage") }).click();
+  const manage = page.getByRole("button", { name: t("ppm:riskSummaryManage") });
+  await expect(manage).toBeVisible();
+  await manage.press("Enter");
   const dialog = page.getByRole("dialog", { name: t("ppm:riskManagement") });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText("E2E high risk")).toBeVisible();
