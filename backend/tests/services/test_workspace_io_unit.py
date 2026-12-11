@@ -864,3 +864,53 @@ def test_excluded_organization_visibility_is_counted_as_local():
     )
     assert settings.general_settings == {}
     assert result.skip_reasons == {"instance_local": 1}
+
+
+@_pytest.mark.parametrize(
+    ("key", "invalid"),
+    [
+        ("portfolioInsightsEnabled", "false"),
+        ("portfolioInsightsEnabled", 1),
+        ("portfolioInsightsEnabled", None),
+        ("enabledTypes", 7),
+        ("enabledTypes", "Application"),
+        ("enabledTypes", ["Application", 7]),
+    ],
+)
+def test_invalid_ai_preference_preserves_local_value_and_valid_sibling(key, invalid):
+    from app.services.workspace_io import applier
+
+    incoming = {"ai": {key: invalid}, "currency": "USD"}
+    assert portable_general_settings(incoming) == {"currency": "USD"}
+    settings = SimpleNamespace(
+        general_settings={
+            "ai": {
+                "enabledTypes": ["Application"],
+                "portfolioInsightsEnabled": False,
+                "providerUrl": "https://local.example",
+            },
+            "currency": "EUR",
+        }
+    )
+    result = applier.SectionResult(sheet=schema.SHEET_SETTINGS)
+    applier._apply_general_setting(settings, incoming, result, set())
+    assert settings.general_settings == {
+        "ai": {
+            "enabledTypes": ["Application"],
+            "portfolioInsightsEnabled": False,
+            "providerUrl": "https://local.example",
+        },
+        "currency": "USD",
+    }
+    assert incoming == {"ai": {key: invalid}, "currency": "USD"}
+
+
+@_pytest.mark.parametrize(
+    "preferences",
+    [
+        {"portfolioInsightsEnabled": False, "enabledTypes": []},
+        {"portfolioInsightsEnabled": True, "enabledTypes": ["Application", "ITComponent"]},
+    ],
+)
+def test_valid_ai_preference_types_remain_portable(preferences):
+    assert portable_general_settings({"ai": preferences}) == {"ai": preferences}

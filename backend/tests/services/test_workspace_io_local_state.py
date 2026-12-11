@@ -222,3 +222,47 @@ async def test_ignored_local_overflow_does_not_block_valid_row(
     assert (portable.created, portable.updated, portable.conflict, portable.failed) == (1, 0, 0, 0)
     stored = await db.scalar(select(TagGroup).where(TagGroup.name == "Portable"))
     assert (stored is None) is dry_run
+
+
+@pytest.mark.parametrize("from_path", [False, True], ids=["bytes", "path"])
+@pytest.mark.parametrize("dry_run", [False, True], ids=["apply", "preview"])
+async def test_unknown_setting_overflow_does_not_block_portable_settings(
+    db, tmp_path, from_path, dry_run
+):
+    from app.models.app_settings import AppSettings
+
+    actor = await create_user(db)
+    workbook = Workbook(write_only=True)
+    token = bundle_io.OVERFLOW_PREFIX + "overflow/unknown-setting.txt"
+    bundle_io.write_sheet(
+        workbook,
+        "Settings",
+        ["key", "value"],
+        [
+            {"key": "future_local_settings", "value": token},
+            {"key": "general_settings", "value": '{"currency":"USD"}'},
+        ],
+    )
+    output = io.BytesIO()
+    workbook.save(output)
+    raw = bundle_io.pack(
+        {"format_version": "1"}, output.getvalue(), {"overflow/unknown-setting.txt": b"\xff\xfe"}
+    )
+    source = raw
+    if from_path:
+        source = tmp_path / "unknown-setting.zip"
+        source.write_bytes(raw)
+    with parse_bundle(source) as bundle:
+        assert bundle.rows("Settings")[0]["value"] == token
+        result = await applier.apply_selected(
+            db, bundle, actor, sheets={"Settings"}, dry_run=dry_run
+        )
+    settings_result = next(section for section in result.sections if section.sheet == "Settings")
+    assert settings_result.skip_reasons == {"instance_local": 1}
+    assert settings_result.updated == 1
+    assert settings_result.failed == 0
+    assert settings_result.conflict == 0
+    settings = await db.get(AppSettings, "default")
+    assert (settings is None) is dry_run
+    if settings is not None:
+        assert settings.general_settings["currency"] == "USD"

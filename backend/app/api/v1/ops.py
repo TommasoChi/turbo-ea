@@ -250,8 +250,10 @@ async def revoke_rescue_access(body: RescueAccessRevoke, db: AsyncSession = Depe
 async def ops_export(db: AsyncSession = Depends(get_db)):
     """Stream the same filtered workspace-transfer ZIP as Admin export with archived cards excluded.
 
-    Instance settings and connections, secrets, favorites, private reports and private inventory
-    views are excluded. Public and shared reports and views travel as content for private copies;
+    SSO, mail, AI and ServiceNow connections, MCP settings, self-registration, credentials,
+    favorites, private reports and private inventory views are excluded. The extension licensing
+    ID (general_settings.instanceId) travels with the workspace. Public and shared reports and
+    views travel as content for private copies;
     visibility, recipients, edit rights, default views and OData publication remain local.
     Existing destination items retain their local content and access choices.
 

@@ -156,7 +156,15 @@ def portable_general_settings(general_settings: dict[str, Any] | None) -> dict[s
     }
     ai = general.pop(AI_BLOCK, None)
     if isinstance(ai, dict):
-        portable = _scrub_encrypted({k: v for k, v in ai.items() if k in AI_PORTABLE_KEYS})
+        portable = {k: v for k, v in ai.items() if k in AI_PORTABLE_KEYS}
+        if not isinstance(portable.get("portfolioInsightsEnabled"), bool):
+            portable.pop("portfolioInsightsEnabled", None)
+        enabled_types = portable.get("enabledTypes")
+        if not isinstance(enabled_types, list) or not all(
+            isinstance(card_type, str) for card_type in enabled_types
+        ):
+            portable.pop("enabledTypes", None)
+        portable = _scrub_encrypted(portable)
         if portable:
             general[AI_BLOCK] = portable
 

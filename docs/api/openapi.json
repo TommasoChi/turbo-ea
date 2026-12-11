@@ -29002,7 +29002,7 @@
     },
     "/api/v1/admin/workspace/export": {
       "get": {
-        "description": "Stream a filtered workspace-transfer ZIP, equivalent to Ops export for the same options.\n\nInstance settings and connections, secrets, favorites, private reports and private inventory\nviews are excluded. Public and shared reports and views travel as content for private copies;\nvisibility, recipients, edit rights, default views and OData publication remain local.\nExisting destination items retain their local content and access choices.\n\nThis ZIP is not a complete backup. Full recovery requires a database backup and a backup\nof the backend_data volume and any separately stored deployment files.",
+        "description": "Stream a filtered workspace-transfer ZIP, equivalent to Ops export for the same options.\n\nSSO, mail, AI and ServiceNow connections, MCP settings, self-registration, credentials,\nfavorites, private reports and private inventory views are excluded. The extension licensing\nID (general_settings.instanceId) travels with the workspace. Public and shared reports and\nviews travel as content for private copies;\nvisibility, recipients, edit rights, default views and OData publication remain local.\nExisting destination items retain their local content and access choices.\n\nThis ZIP is not a complete backup. Full recovery requires a database backup and a backup\nof the backend_data volume and any separately stored deployment files.",
         "operationId": "export_workspace_api_v1_admin_workspace_export_get",
         "parameters": [
           {
@@ -48344,7 +48344,7 @@
     },
     "/api/v1/ops/export": {
       "get": {
-        "description": "Stream the same filtered workspace-transfer ZIP as Admin export with archived cards excluded.\n\nInstance settings and connections, secrets, favorites, private reports and private inventory\nviews are excluded. Public and shared reports and views travel as content for private copies;\nvisibility, recipients, edit rights, default views and OData publication remain local.\nExisting destination items retain their local content and access choices.\n\nThis ZIP is not a complete backup. Full recovery requires a database backup and a backup\nof the backend_data volume and any separately stored deployment files.",
+        "description": "Stream the same filtered workspace-transfer ZIP as Admin export with archived cards excluded.\n\nSSO, mail, AI and ServiceNow connections, MCP settings, self-registration, credentials,\nfavorites, private reports and private inventory views are excluded. The extension licensing\nID (general_settings.instanceId) travels with the workspace. Public and shared reports and\nviews travel as content for private copies;\nvisibility, recipients, edit rights, default views and OData publication remain local.\nExisting destination items retain their local content and access choices.\n\nThis ZIP is not a complete backup. Full recovery requires a database backup and a backup\nof the backend_data volume and any separately stored deployment files.",
         "operationId": "ops_export_api_v1_ops_export_get",
         "responses": {
           "200": {

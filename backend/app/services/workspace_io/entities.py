@@ -512,7 +512,9 @@ def _natural(section: EntitySection, row: dict[str, Any]) -> tuple[Any, ...]:
     return tuple(row.get(column) for column in section.natural_key)
 
 
-async def _content_owners(db: AsyncSession) -> dict[str, uuid_mod.UUID | None]:
+async def _content_owners(
+    db: AsyncSession, bundle: WorkspaceBundle
+) -> dict[str, uuid_mod.UUID | None]:
     """Do not collapse case-distinct accounts into an arbitrary owner."""
     from app.models.user import User
 
@@ -520,6 +522,14 @@ async def _content_owners(db: AsyncSession) -> dict[str, uuid_mod.UUID | None]:
     for identifier, email in (await db.execute(sa.select(User.id, User.email))).all():
         key = email.lower()
         owners[key] = None if key in owners else identifier
+    source_emails = Counter(
+        source_email.strip().lower()
+        for row in bundle.rows(schema.SHEET_USERS)
+        if isinstance(source_email := row.get("email"), str)
+    )
+    for email, count in source_emails.items():
+        if count > 1:
+            owners[email] = None
     return owners
 
 
@@ -674,7 +684,7 @@ async def apply_entity_section(
     content_owners = (
         content_owner_ids
         if content_owner_ids is not None
-        else (await _content_owners(db) if content else {})
+        else (await _content_owners(db, bundle) if content else {})
     )
 
     # An empty-text column no row carries is absent from the sheet (a bundle

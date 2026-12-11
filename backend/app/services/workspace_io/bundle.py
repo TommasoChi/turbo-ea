@@ -375,6 +375,7 @@ def unpack(raw: bytes) -> tuple[dict[str, Any], bytes, dict[str, bytes]]:
 
 CONTENT_SHEETS = frozenset({"SavedReports", "Bookmarks"})
 CONTENT_ACCESS_COLUMNS = frozenset({"visibility", "is_default", "odata_enabled"})
+PORTABLE_SETTINGS_KEYS = frozenset({"general_settings", "custom_logo_mime", "custom_favicon_mime"})
 
 
 def portable_content_row(row: dict[str, Any]) -> bool:
@@ -392,9 +393,9 @@ def needs_overflow(sheet: str, row: dict[str, Any], key: str) -> bool:
             and key not in CONTENT_ACCESS_COLUMNS
             and key != "workspace_content"
         )
-    return sheet not in INSTANCE_LOCAL_SHEETS and not (
-        sheet == SHEET_SETTINGS and row.get("key") == "email_settings"
-    )
+    if sheet == SHEET_SETTINGS:
+        return row.get("key") in PORTABLE_SETTINGS_KEYS
+    return sheet not in INSTANCE_LOCAL_SHEETS
 
 
 def parse_bundle(src: bytes | str | os.PathLike[str]) -> WorkspaceBundle:

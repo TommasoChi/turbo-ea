@@ -540,6 +540,47 @@ async def test_full_transfer_maps_report_and_view_to_new_inactive_owner(db):
     assert (await db.execute(select(saved_report_shares))).all() == []
 
 
+@pytest.mark.parametrize("dry_run", [True, False], ids=["preview", "apply"])
+@pytest.mark.parametrize("include_users", [True, False], ids=["with-users", "content-only"])
+async def test_source_owners_with_case_distinct_emails_remain_ambiguous(
+    db, section, dry_run, include_users
+):
+    from types import SimpleNamespace
+
+    await create_role(db)
+    actor = await create_user(db)
+    destination_owner = await create_user(db, email="Owner@example.com")
+    source_owners = [
+        SimpleNamespace(email="Owner@example.com"),
+        SimpleNamespace(email="owner@example.com"),
+    ]
+    ambiguous_rows = [_row(section, owner) for owner in source_owners]
+    good = _row(section, actor, name="Unambiguous sibling")
+    source = _bundle(section, [*ambiguous_rows, good])
+    source.sheets[schema.SHEET_USERS] = [
+        {"source_id": str(uuid.uuid4()), "email": owner.email, "role": "admin"}
+        for owner in source_owners
+    ]
+    selected = {section.sheet}
+    if include_users:
+        selected.add(schema.SHEET_USERS)
+    result = await applier.apply_selected(db, source, actor, sheets=selected, dry_run=dry_run)
+    sr = next(part for part in result.sections if part.sheet == section.sheet)
+    assert (sr.conflict, sr.created, sr.failed) == (2, 1, 0)
+    assert len(sr.errors) == 2
+    assert all("missing or ambiguous" in error for error in sr.errors)
+    matching_users = await db.scalars(select(User.id).where(User.email.ilike("owner@example.com")))
+    assert matching_users.all() == [destination_owner.id]
+    for row in ambiguous_rows:
+        assert await _stored(db, section, row["id"]) is None
+    stored = await _stored(db, section, good["id"])
+    if dry_run:
+        assert stored is None
+    else:
+        assert getattr(stored, _owner_column(section)) == actor.id
+        assert stored.visibility == "private"
+
+
 async def test_existing_content_locks_in_globally_ordered_bounded_batches(db):
     await create_role(db)
     owner = await create_user(db)

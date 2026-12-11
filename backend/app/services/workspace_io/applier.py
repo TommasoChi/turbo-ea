@@ -97,6 +97,7 @@ from app.services.workspace_io import remap as rm
 from app.services.workspace_io.bundle import (
     CONTENT_SHEETS,
     INSTANCE_LOCAL_SHEETS,
+    PORTABLE_SETTINGS_KEYS,
     WorkspaceBundle,
     from_cell,
 )
@@ -415,9 +416,9 @@ def _normalize_legacy_initiative_dates(
         try:
             general = copy.deepcopy(from_cell(row.get("value"), is_json=True))
         except (ValueError, TypeError):
-            continue
+            break
         if not isinstance(general, dict):
-            continue
+            break
         if isinstance(general.get("pml.timeline"), dict):
             mapping = general["pml.timeline"]
             if mapping.get("actual_end_key") == "ActualEnd":
@@ -425,6 +426,7 @@ def _normalize_legacy_initiative_dates(
                     mapping["actual_end_key"] = "actualEnd"
                 has_legacy_date = True
         row["value"] = general
+        break
     if settings_selected:
         sheets[schema.SHEET_SETTINGS] = settings_rows
     card_rows = [dict(row) for row in bundle.rows(schema.SHEET_CARDS)] if cards_selected else []
@@ -961,7 +963,7 @@ async def _run(
         # sections below them.
         matched: dict[str, dict] = {}
         content_owner_ids = (
-            await _content_owners(db)
+            await _content_owners(db, bundle)
             if any(
                 ent.sheet in CONTENT_SHEETS and bundle.rows(ent.sheet)
                 for ent in wanted_entity_sections
@@ -2292,7 +2294,7 @@ async def _apply_settings(
     seen: set[str] = set()
     for row in bundle.rows(schema.SHEET_SETTINGS):
         key = row.get("key")
-        if key == "email_settings" or key not in {"general_settings", *branding}:
+        if key not in PORTABLE_SETTINGS_KEYS:
             sr.skip("instance_local")
             continue
         if key in seen:

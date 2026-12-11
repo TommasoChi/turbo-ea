@@ -1733,6 +1733,36 @@ async def test_duplicate_settings_row_is_counted_without_overwriting(db):
     assert (await settings_row(db)).general_settings == {"currency": "EUR"}
 
 
+@pytest.mark.parametrize("first_value", ['{"currency":"EUR"}', "{bad"])
+def test_duplicate_settings_do_not_trigger_legacy_date_normalization(first_value):
+    source = WorkspaceBundle(
+        manifest={},
+        sheets={
+            schema.SHEET_SETTINGS: [
+                {"key": "general_settings", "value": first_value},
+                {
+                    "key": "general_settings",
+                    "value": {"pml.timeline": {"actual_end_key": "ActualEnd"}},
+                },
+            ],
+            schema.SHEET_CARDS: [
+                {"type": "Initiative", "attributes": {"ActualEnd": "Custom milestone"}}
+            ],
+            schema.SHEET_CALCULATIONS: [
+                {
+                    "target_type_key": "Initiative",
+                    "target_field_key": "ActualEnd",
+                    "formula": "card.ActualEnd",
+                }
+            ],
+        },
+    )
+    normalized = applier._normalize_legacy_initiative_dates(source, None)
+    assert normalized.rows(schema.SHEET_CARDS) == source.rows(schema.SHEET_CARDS)
+    assert normalized.rows(schema.SHEET_CALCULATIONS) == source.rows(schema.SHEET_CALCULATIONS)
+    assert normalized.rows(schema.SHEET_SETTINGS)[1] == source.rows(schema.SHEET_SETTINGS)[1]
+
+
 @pytest.mark.parametrize("kind", ["logo", "favicon"])
 @pytest.mark.parametrize("value", ["17", "{bad"])
 async def test_rejected_branding_row_keeps_previous_asset(db, kind, value):

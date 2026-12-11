@@ -150,8 +150,10 @@ async def export_workspace(
 ):
     """Stream a filtered workspace-transfer ZIP, equivalent to Ops export for the same options.
 
-    Instance settings and connections, secrets, favorites, private reports and private inventory
-    views are excluded. Public and shared reports and views travel as content for private copies;
+    SSO, mail, AI and ServiceNow connections, MCP settings, self-registration, credentials,
+    favorites, private reports and private inventory views are excluded. The extension licensing
+    ID (general_settings.instanceId) travels with the workspace. Public and shared reports and
+    views travel as content for private copies;
     visibility, recipients, edit rights, default views and OData publication remain local.
     Existing destination items retain their local content and access choices.
 
