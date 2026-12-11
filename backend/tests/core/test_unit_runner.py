@@ -73,11 +73,11 @@ def _run_first_install(tmp_path, with_cygpath):
         b'  if [ "$1" = "-c" ]; then return 1; fi\n'
         b"  return 0\n"
         b"}\n"
-        b'pip() { printf "%s\\n" "$*" > "$PIP_ARGS_FILE"; }\n'
+        b'pip() { printf "%s\\n" "$@" > "$PIP_ARGS_FILE"; }\n'
     )
     if with_cygpath:
         cygpath = stubs / "cygpath"
-        cygpath.write_text('#!/bin/sh\n[ "$1" = "-m" ] && echo "C:/converted$2"\n')
+        cygpath.write_bytes(b'#!/bin/sh\n[ "$1" = "-m" ] && echo "C:/converted$2"\n')
         cygpath.chmod(0o755)
     pip_args = tmp_path / "pip_args"
     result = subprocess.run(
@@ -94,15 +94,15 @@ def _run_first_install(tmp_path, with_cygpath):
     )
     output = f"stdout:\n{result.stdout}\nstderr:\n{result.stderr}"
     assert pip_args.exists(), output
-    return pip_args.read_text().split()[2], root, output
+    return pip_args.read_text().splitlines()[2], output
 
 
 def test_first_run_install_converts_backend_path_with_cygpath(tmp_path):
-    target, _, output = _run_first_install(tmp_path, with_cygpath=True)
+    target, output = _run_first_install(tmp_path, with_cygpath=True)
     assert target.startswith("C:/converted") and target.endswith("/backend[dev]"), output
 
 
 @pytest.mark.skipif(shutil.which("cygpath") is not None, reason="cygpath exists on this host")
 def test_first_run_install_keeps_plain_backend_path_without_cygpath(tmp_path):
-    target, _, output = _run_first_install(tmp_path, with_cygpath=False)
+    target, output = _run_first_install(tmp_path, with_cygpath=False)
     assert target.endswith("/backend[dev]") and "converted" not in target, output
