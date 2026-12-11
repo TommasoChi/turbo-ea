@@ -502,10 +502,11 @@ async def test_combined_choice_reuses_concurrent_association(test_engine):
             assert mappings[0].is_ldv_default is True
 
 
-async def test_generic_mapping_insert_during_combined_write(test_engine):
+async def test_generic_mapping_insert_during_combined_write(test_engine, monkeypatch):
     import asyncio
 
-    from sqlalchemy import delete, event, select
+    from sqlalchemy import delete, select
+    from sqlalchemy.sql.dml import Insert
 
     from app.models.card_type import CardType
     from app.models.enterprise_object import EnterpriseObjectCardMapping
@@ -520,6 +521,7 @@ async def test_generic_mapping_insert_during_combined_write(test_engine):
             )
             await setup.commit()
         insertion_started = asyncio.Event()
+        combined_insert_started = asyncio.Event()
         async with sessions() as combined:
             actor = await combined.get(User, actor_id)
             # Match the common lock used by both explicit-default entry points.
@@ -527,24 +529,27 @@ async def test_generic_mapping_insert_during_combined_write(test_engine):
                 select(CardType).where(CardType.key == key).with_for_update(key_share=True)
             )
 
+            scalar = combined.scalar
+
+            async def observe_combined_insert(statement, *args, **kwargs):
+                if isinstance(statement, Insert):
+                    combined_insert_started.set()
+                return await scalar(statement, *args, **kwargs)
+
+            monkeypatch.setattr(combined, "scalar", observe_combined_insert)
+
             async def generic_writer():
                 async with sessions() as generic:
-                    connection = await generic.connection()
-
-                    def capture(conn, cursor, statement, parameters, context, executemany):
-                        if statement.startswith("INSERT INTO enterprise_object_card_mappings"):
-                            insertion_started.set()
-
-                    event.listen(connection.sync_connection, "before_cursor_execute", capture)
-                    try:
-                        row = EnterpriseObjectCardMapping(
-                            enterprise_object_key="Device", card_type_key=key
-                        )
-                        generic.add(row)
-                        await generic.commit()
-                        return row.id
-                    finally:
-                        event.remove(connection.sync_connection, "before_cursor_execute", capture)
+                    row = EnterpriseObjectCardMapping(
+                        enterprise_object_key="Device", card_type_key=key
+                    )
+                    generic.add(row)
+                    await generic.flush()
+                    insertion_started.set()
+                    # Keep the inserted row uncommitted until the competing insert.
+                    await combined_insert_started.wait()
+                    await generic.commit()
+                    return row.id
 
             async def choose():
                 await insertion_started.wait()
