@@ -1,6 +1,6 @@
 # Software quality: zero lint warnings, one rule at a time
 
-**Status:** draft; six decisions taken by the owner on 2026-12-11, third review applied; the document as a whole is not yet approved.
+**Status:** approved by the owner on 2026-12-11.
 **Branch of the first PR:** `fix/software-quality-1`.
 
 ## Intent and why
