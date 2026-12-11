@@ -1405,8 +1405,13 @@ async def get_display_attributes(
     if not set(requested).issubset(allowed):
         raise HTTPException(422, "Display attributes must be declared by the Card type")
 
+    stripped = (await _cost_redaction_map(db, user, [card])).get(card.id, frozenset())
     attributes = dict(card.attributes or {})
-    return {"attributes": {key: attributes[key] for key in requested if key in attributes}}
+    return {
+        "attributes": {
+            key: attributes[key] for key in requested if key in attributes and key not in stripped
+        }
+    }
 
 
 @router.get("/{card_id}/hierarchy")
