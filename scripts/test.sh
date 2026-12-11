@@ -71,7 +71,10 @@ fi
 
 if ! python -c "import pytest" 2>/dev/null; then
     echo "==> Installing dev dependencies (first run, may take a moment)..."
-    pip install -e "$BACKEND_DIR[dev]" --quiet --quiet 2>&1 | tail -5
+    # Git Bash leaves a POSIX path unconverted when "[dev]" is appended; native Windows pip needs C:/...
+    pkg_dir="$BACKEND_DIR"
+    if command -v cygpath >/dev/null 2>&1; then pkg_dir="$(cygpath -m "$BACKEND_DIR")"; fi
+    pip install -e "${pkg_dir}[dev]" --quiet --quiet 2>&1 | tail -5
 fi
 
 # Windows Python defaults to the ANSI code page; the repo's text files are UTF-8.

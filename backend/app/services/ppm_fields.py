@@ -408,7 +408,7 @@ def _validate_expression(expression: str, aliases: set[str]) -> ast.Expression:
             if literal is None:
                 raise ValueError("Invalid numeric literal")
             # The parser represents fractional literals as floats. Keep their source digits.
-            setattr(node, "decimal_value", Decimal(literal.replace("_", "")))
+            node.decimal_value = Decimal(literal.replace("_", ""))  # type: ignore[attr-defined]
     return tree
 
 

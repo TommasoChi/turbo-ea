@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import Generic, TypeVar
+from typing import TypeVar
 
 from app.services.bpmn_parser import ARTEFACT_TYPES, is_lane_type
 
@@ -26,7 +26,7 @@ T = TypeVar("T")
 
 
 @dataclass(frozen=True)
-class Inherited(Generic[T]):
+class Inherited[T]:
     """What one step inherits, and the container it comes from."""
 
     from_element_id: str

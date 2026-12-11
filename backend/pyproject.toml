@@ -3,7 +3,7 @@ name = "turbo-ea-backend"
 version = "0.0.0"  # Placeholder — real version read from /VERSION at runtime
 description = "Turbo EA - Enterprise Architecture Management API"
 license = "FSL-1.1-MIT"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
     # 0.136.3 silently added an undocumented `fastar` dependency to the
     # [standard] extra (MAL-2026-4750 — supply-chain / typosquat-shaped
@@ -72,7 +72,8 @@ dev = [
     # its `results` / `show` output, so a bump is a deliberate, tested change.
     "mutmut==3.8.1",
     "httpx>=0.28.0",
-    "ruff>=0.8.0",
+    # Pinned exactly: bump ci.yml and .pre-commit-config.yaml together.
+    "ruff==0.17.6",
     # Dead-code scan ([tool.vulture] below). Pinned exactly: the Backend Lint
     # job in .github/workflows/ci.yml installs this same version without the
     # rest of the dev extras, so bump both together.
@@ -108,14 +109,17 @@ target-version = "py312"
 line-length = 100
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "N", "W", "RET501", "S110", "S112", "S107"]
+select = [
+    "E", "F", "I", "N", "W", "RET501", "S110", "S112", "S107",
+    "UP007", "UP045", "S106", "B010", "UP046",
+]
 
 [tool.ruff.lint.per-file-ignores]
 "app/services/seed*.py" = ["E501"]
 "app/services/turbolens_*.py" = ["E501"]
-"alembic/versions/*.py" = ["E501", "S110", "S112"]  # historical migrations are not edited
-# Tests use fake credentials as default arguments.
-"tests/**" = ["S107"]
+"alembic/versions/*.py" = ["E501", "S110", "S112", "UP007", "UP045"]  # historical migrations are not edited
+# Tests use fake credentials as arguments and defaults.
+"tests/**" = ["S105", "S106", "S107"]
 
 [tool.vulture]
 # Run from backend/ as plain `vulture`. Findings below 80% confidence are the
