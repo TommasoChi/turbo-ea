@@ -55,6 +55,38 @@ describe("WorkspaceTransferAdmin", () => {
     });
   });
 
+  it("explains exclusions and private copies before download", () => {
+    render(<WorkspaceTransferAdmin />);
+
+    const help = screen.getByText(/Download a \.zip bundle/);
+    expect(help).toHaveTextContent(/card and diagram favorites/i);
+    expect(help).toHaveTextContent(/private reports and inventory views are omitted/i);
+    expect(help).toHaveTextContent(/public and shared reports and inventory views become private copies/i);
+    expect(help).toHaveTextContent(/recipients, edit permissions, default views and OData publication stay local/i);
+    expect(help).toHaveTextContent(/SSO, email, AI provider, MCP and self-registration/i);
+    expect(help).toHaveTextContent(/database and backend_data backup/i);
+    expect(screen.getByRole("button", { name: /Export bundle/ })).toBeEnabled();
+  });
+
+  it("explains the same limits before applying an older bundle", async () => {
+    await previewWith({ skipped: 4, skip_reasons: { instance_local: 4 } });
+
+    expect(await screen.findByRole("button", { name: /Apply import/ })).toBeEnabled();
+    const warning = screen.getByRole("alert");
+    expect(warning).toHaveTextContent(/older bundles/i);
+    expect(warning).toHaveTextContent(/card and diagram favorites, private reports and inventory views are ignored/i);
+    expect(warning).toHaveTextContent(/new copies of public and shared reports and inventory views are private/i);
+    expect(warning).toHaveTextContent(/existing reports and Inventory views keep their content, visibility, recipients, edit permissions, default-view choices and OData publication unchanged/i);
+    expect(screen.getByText(/Skipped rows include/)).toHaveTextContent(
+      /items already present and data that stays local\. Open a section to see the reasons\./i,
+    );
+    await userEvent.click(screen.getByLabelText("Toggle details"));
+    expect(screen.getByText(/Excluded instance-local data/)).toHaveTextContent(
+      /connections, credentials, favorites, private items and access settings.*× 4/i,
+    );
+    expect(screen.queryByText("instance_local × 4")).not.toBeInTheDocument();
+  });
+
   it("uploads a bundle and renders the dry-run preview", async () => {
     (api.upload as ReturnType<typeof vi.fn>).mockResolvedValue({
       id: "t1",
@@ -201,7 +233,7 @@ describe("WorkspaceTransferAdmin", () => {
 
     // Skipped legend + expandable skip-reason breakdown.
     expect(
-      screen.getAllByText(/already exists on this instance/).length,
+      screen.getAllByText(/items already present and data that stays local/).length,
     ).toBeGreaterThan(0);
     await userEvent.click(screen.getByLabelText("Toggle details"));
     expect(screen.getByText(/Already present — identical/)).toBeInTheDocument();

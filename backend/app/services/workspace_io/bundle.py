@@ -14,6 +14,7 @@ import os
 import re
 import uuid
 import zipfile
+from collections import Counter
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -25,6 +26,7 @@ from openpyxl.cell import WriteOnlyCell
 from app.services.workspace_io.schema import (
     ASSETS_DIR,
     MANIFEST_NAME,
+    SHEET_SETTINGS,
     WORKBOOK_NAME,
 )
 
@@ -35,6 +37,7 @@ from app.services.workspace_io.schema import (
 # appliers see it.
 CELL_OVERFLOW_LIMIT = 30000
 OVERFLOW_PREFIX = "@@WSIO_OVERFLOW@@:"
+INSTANCE_LOCAL_SHEETS = ("CardFavorites", "DiagramFavorites", "BookmarkShares", "SavedReportShares")
 
 
 # A bundle is imported from disk and its assets are read one at a time, so
@@ -250,7 +253,10 @@ def read_workbook(raw: bytes) -> dict[str, list[dict[str, Any]]]:
         for raw_row in rows_iter:
             if raw_row is None or all(v is None for v in raw_row):
                 continue
-            sheet_rows.append({cols[i]: raw_row[i] for i in range(len(cols)) if i < len(raw_row)})
+            row = {cols[i]: raw_row[i] for i in range(len(cols)) if i < len(raw_row)}
+            if ws.title in CONTENT_SHEETS and "workspace_content" in cols:
+                row.setdefault("workspace_content", None)
+            sheet_rows.append(row)
         out[ws.title] = sheet_rows
     wb.close()
     return out
@@ -367,6 +373,31 @@ def unpack(raw: bytes) -> tuple[dict[str, Any], bytes, dict[str, bytes]]:
     return manifest, workbook_bytes, assets
 
 
+CONTENT_SHEETS = frozenset({"SavedReports", "Bookmarks"})
+CONTENT_ACCESS_COLUMNS = frozenset({"visibility", "is_default", "odata_enabled"})
+PORTABLE_SETTINGS_KEYS = frozenset({"general_settings", "custom_logo_mime", "custom_favicon_mime"})
+
+
+def portable_content_row(row: dict[str, Any]) -> bool:
+    """Accept sanitized copies or explicitly eligible legacy content."""
+    if "workspace_content" in row:
+        return row["workspace_content"] is True and row.get("visibility") == "private"
+    return row.get("visibility") in ("public", "shared")
+
+
+def needs_overflow(sheet: str, row: dict[str, Any], key: str) -> bool:
+    """Instance-local rows must not dereference or decode their payload assets."""
+    if sheet in CONTENT_SHEETS:
+        return (
+            portable_content_row(row)
+            and key not in CONTENT_ACCESS_COLUMNS
+            and key != "workspace_content"
+        )
+    if sheet == SHEET_SETTINGS:
+        return row.get("key") in PORTABLE_SETTINGS_KEYS
+    return sheet not in INSTANCE_LOCAL_SHEETS
+
+
 def parse_bundle(src: bytes | str | os.PathLike[str]) -> WorkspaceBundle:
     """Read a bundle into a :class:`WorkspaceBundle`.
 
@@ -377,18 +408,38 @@ def parse_bundle(src: bytes | str | os.PathLike[str]) -> WorkspaceBundle:
     bundle:``) or call ``close()`` when the apply is done. Bytes are still
     accepted, and then nothing needs closing.
 
-    Overflow tokens written by :func:`write_sheet` are resolved back to their
-    full string value from the ``overflow/`` assets, so callers never see a
-    truncated cell.
+    Restore overflow tokens in portable rows from the ``overflow/`` assets.
+    Ignored rows retain their tokens so the importer can count those rows
+    without reading excluded payloads.
     """
+    from app.services.workspace_io.remap import canonical_uuid
+
     zf, manifest, workbook_bytes = open_bundle(src)
     try:
         assets: AssetStore = ZipAssetStore(zf)
         sheets = read_workbook(workbook_bytes)
-        for sheet_rows in sheets.values():
+        for sheet, sheet_rows in sheets.items():
+            ids = (
+                Counter(canonical_uuid(row.get("id")) for row in sheet_rows)
+                if sheet in CONTENT_SHEETS
+                else {}
+            )
+            seen_settings: set[str] = set()
             for row in sheet_rows:
+                if sheet == SHEET_SETTINGS and row.get("key") in PORTABLE_SETTINGS_KEYS:
+                    setting_key = row["key"]
+                    if setting_key in seen_settings:
+                        continue
+                    seen_settings.add(setting_key)
+                identifier = canonical_uuid(row.get("id")) if ids else None
+                if sheet in CONTENT_SHEETS and (identifier is None or ids[identifier] > 1):
+                    continue
                 for key, value in row.items():
-                    if isinstance(value, str) and value.startswith(OVERFLOW_PREFIX):
+                    if (
+                        needs_overflow(sheet, row, key)
+                        and isinstance(value, str)
+                        and value.startswith(OVERFLOW_PREFIX)
+                    ):
                         path = value[len(OVERFLOW_PREFIX) :]
                         blob = assets.get(path)
                         if blob is not None:

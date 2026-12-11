@@ -1,10 +1,9 @@
 """Push stored email settings into the runtime config singleton.
 
 Single source of truth for "load the ``app_settings.email_settings`` JSONB into
-the ``settings`` singleton" — used by app startup, ``PATCH /settings/email``,
-and the workspace-transfer importer. Keeping one implementation prevents the
-three call sites from drifting (a stale startup copy once silently dropped the
-OAuth fields on restart).
+the ``settings`` singleton" — used by app startup and ``PATCH /settings/email``.
+Keeping one implementation prevents the call sites from drifting (a stale
+startup copy once silently dropped the OAuth fields on restart).
 """
 
 from __future__ import annotations

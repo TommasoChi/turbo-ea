@@ -107,6 +107,8 @@ Passen Sie Benutzer- und Datenbanknamen an, falls Sie `POSTGRES_USER` / `POSTGRE
 
 Sichern Sie außerdem das Volume **`backend_data`** — es enthält Dateianhänge, installierte Erweiterungen und Workspace-Transfer-Bundles, die nicht in PostgreSQL liegen.
 
+Bewahren Sie auch die für die Wiederherstellung erforderlichen Bereitstellungsdateien und die Konfiguration auf. Das ZIP von Workspace Transfer oder der Ops-API enthält übertragbare Workspace-Daten. Instanzeinstellungen, Favoriten, private Berichte und Ansichten sowie deren Zugriffseinstellungen erfordern ein vollständiges Backup.
+
 Zwei weitere Punkte zur Wiederherstellungsstrategie:
 
 - **Testen Sie Ihre Restores regelmäßig.** Ein Backup, das nie wiederhergestellt wurde, ist eine Hoffnung, kein Plan.
@@ -227,7 +229,7 @@ Für die meisten Organisationen reichen **zwei Umgebungen** (Staging + Produktio
 
 Zwei gute Wege, realistische Daten nach Staging zu bringen:
 
-- **[Workspace Transfer](workspace-transfer.md)**: Exportieren Sie den Produktions-Workspace als `.zip`-Bundle und importieren Sie ihn in Staging. Geheimnisse (SMTP-, SSO-, KI-, ServiceNow-Zugangsdaten) werden konzeptbedingt entfernt und verlassen die Instanz nie.
+- Verwenden Sie [Workspace Transfer](workspace-transfer.md), um übertragbare Produktionsdaten nach Staging zu bringen. Der Import erhält die Verbindungen und Zugriffseinstellungen für Berichte und Ansichten der Staging-Instanz. Neue gespeicherte Berichte und Ansichten sind privat und OData ist deaktiviert.
 - **Datenbank-Restore**: Stellen Sie einen Produktions-`pg_dump` in der Staging-Datenbank wieder her (bei einem verwalteten Dienst eignet sich auch ein Klon oder Point-in-Time-Restore der Produktionsinstanz). Verschlüsselte Geheimnisse in der Datenbank sind vom `SECRET_KEY` abgeleitet, daher braucht Staging entweder denselben `SECRET_KEY`, oder Sie geben die Integrations-Zugangsdaten dort neu ein.
 
 Zur Governance:
