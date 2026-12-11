@@ -393,6 +393,7 @@ ENTITY_SECTIONS: tuple[EntitySection, ...] = (
     EntitySection(
         "SavedReports",
         SavedReport,
+        export_where=SavedReport.visibility.in_(("public", "shared")),
         user_fk_columns=("owner_id",),
         rewrite=remap.rewrite_saved_report_row,
         id_bearing_columns=("config",),
@@ -400,6 +401,7 @@ ENTITY_SECTIONS: tuple[EntitySection, ...] = (
     EntitySection(
         "Bookmarks",
         Bookmark,
+        export_where=Bookmark.visibility.in_(("public", "shared")),
         user_fk_columns=("user_id",),
         rewrite=remap.rewrite_bookmark_row,
         id_bearing_columns=("filters", "query"),

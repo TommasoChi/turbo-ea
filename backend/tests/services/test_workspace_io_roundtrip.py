@@ -2140,6 +2140,7 @@ async def test_bookmark_column_state_roundtrips(db):
     bm = Bookmark(
         user_id=user.id,
         name="Layout View",
+        visibility="shared",
         card_type="Application",
         filters={"types": ["Application"]},
         columns=["core_name", "core_type"],
@@ -2181,6 +2182,7 @@ async def test_bookmark_query_and_provenance_roundtrip(db):
     bm = Bookmark(
         user_id=user.id,
         name="Query View",
+        visibility="shared",
         card_type="Organization",
         filters={"types": ["Organization"]},
         query=query,
@@ -2222,6 +2224,7 @@ async def test_bookmark_query_tags_follow_the_tag_and_an_unknown_one_is_dropped(
     bm = Bookmark(
         user_id=user.id,
         name="Tagged Query View",
+        visibility="shared",
         card_type="Organization",
         filters={"types": ["Organization"]},
         query={
@@ -2286,6 +2289,7 @@ async def test_bookmark_query_cards_follow_the_card_and_an_unknown_one_is_droppe
     bm = Bookmark(
         user_id=user.id,
         name="Picked Query View",
+        visibility="shared",
         card_type="Organization",
         filters={"types": ["Organization"]},
         query={
@@ -2351,6 +2355,7 @@ async def test_a_stacked_bookmark_query_follows_the_cards_on_every_line(db):
     bm = Bookmark(
         user_id=user.id,
         name="Stacked Query View",
+        visibility="shared",
         card_type=None,
         filters={"types": ["Application", "Organization"]},
         query={
@@ -2680,6 +2685,7 @@ async def test_unresolved_required_user_fk_is_conflict(db):
         "id": "8a1c2f34-0000-4000-8000-000000000001",
         "name": "Ghost View",
         "visibility": "private",
+        "workspace_content": True,
         "is_default": False,
         "odata_enabled": False,
         "user_id__email": "ghost@nowhere.example",  # no Users sheet → unresolvable

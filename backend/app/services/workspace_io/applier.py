@@ -94,8 +94,13 @@ from app.services.retired_application_fields import (
 from app.services.workspace_io import exporter as exp
 from app.services.workspace_io import license_compat, schema
 from app.services.workspace_io import remap as rm
-from app.services.workspace_io.bundle import INSTANCE_LOCAL_SHEETS, WorkspaceBundle, from_cell
-from app.services.workspace_io.entities import _nullable, apply_entity_section
+from app.services.workspace_io.bundle import (
+    CONTENT_SHEETS,
+    INSTANCE_LOCAL_SHEETS,
+    WorkspaceBundle,
+    from_cell,
+)
+from app.services.workspace_io.entities import _content_owners, _nullable, apply_entity_section
 from app.services.workspace_io.secrets import (
     GENERAL_SECRET_PATHS,
     portable_general_settings,
@@ -955,6 +960,14 @@ async def _run(
         # Rows matched by natural key (and refused rows), by sheet, for the
         # sections below them.
         matched: dict[str, dict] = {}
+        content_owner_ids = (
+            await _content_owners(db)
+            if any(
+                ent.sheet in CONTENT_SHEETS and bundle.rows(ent.sheet)
+                for ent in wanted_entity_sections
+            )
+            else {}
+        )
         for ent in wanted_entity_sections:
             sr = SectionResult(sheet=ent.sheet)
             result.sections.append(sr)
@@ -985,6 +998,7 @@ async def _run(
                     matched,
                     actor=user,
                     stakeholder_scoring_card_ids=scoring_card_ids if collect_stakeholders else None,
+                    content_owner_ids=content_owner_ids,
                 )
             if collect_stakeholders and sr.created:
                 scoring_cards_locked = True
