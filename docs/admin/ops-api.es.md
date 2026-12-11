@@ -32,4 +32,6 @@ El acceso de operador por tiempo limitado («acceso de rescate») está diseñad
 
 ## Exportación del espacio de trabajo
 
-`GET /api/v1/ops/export` devuelve el mismo paquete que **Administrador → Configuración → Migración → Transferencia del espacio de trabajo → Exportar**: el espacio de trabajo completo sin secretos. El plano de control lo utiliza para las exportaciones de datos solicitadas por los clientes (portabilidad de datos del RGPD) y para copias de seguridad de seguridad antes de actualizaciones o eliminaciones.
+`GET /api/v1/ops/export` devuelve el mismo paquete filtrado que la exportación predeterminada en **Administración → Configuración → Migración → Transferencia de workspace**. El plano de control puede usarlo para proporcionar una copia de los datos portables. El paquete excluye ajustes de la instancia, credenciales, favoritos, informes y vistas privados y ajustes de acceso a informes y vistas guardados.
+
+Antes de actualizar o eliminar un entorno, siga el [procedimiento de copia de seguridad](operations.md#copias-de-seguridad) si necesita una recuperación completa. Cubre la base de datos, los archivos de despliegue y los volúmenes. Consulte [Transferencia de workspace](workspace-transfer.md#what-moves-and-what-stays-local) para conocer el contenido del ZIP.

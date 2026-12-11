@@ -107,6 +107,8 @@ Ajuste o usuário e o nome do banco se você alterou `POSTGRES_USER` / `POSTGRES
 
 Faça backup também do volume **`backend_data`** — ele guarda os anexos de arquivo, as extensões instaladas e os bundles de transferência de espaço de trabalho que não residem no PostgreSQL.
 
+Guarde os ficheiros de implementação e a configuração necessários para restaurar a instância. O ZIP produzido pelo Workspace Transfer ou pela API Ops contém os dados portáveis do workspace. As definições da instância, favoritos, relatórios e vistas privados e respetivas definições de acesso exigem um backup completo.
+
 Mais dois pontos sobre a postura de recuperação:
 
 - **Teste as suas restaurações periodicamente.** Um backup que nunca foi restaurado é uma esperança, não um plano.
@@ -227,7 +229,7 @@ Para a maioria das organizações, **dois ambientes** (Staging + Produção) bas
 
 Duas boas formas de levar dados realistas para o staging:
 
-- **[Transferência de espaço de trabalho](workspace-transfer.md)**: exporte o espaço de trabalho de produção como um bundle `.zip` e importe-o no staging. Os segredos (credenciais SMTP, SSO, IA, ServiceNow) são removidos por concepção e nunca saem da instância.
+- Use a [Transferência de espaço de trabalho](workspace-transfer.md) para levar os dados portáveis de produção para staging. A importação mantém as ligações e definições de acesso a relatórios e vistas próprias do staging. Os novos relatórios e vistas guardados são privados, com OData desativado.
 - **Restauração de banco de dados**: restaure um `pg_dump` de produção no banco de staging (em um serviço gerenciado, um clone ou uma restauração a um ponto no tempo da instância de produção também funciona bem). Os segredos criptografados no banco derivam do `SECRET_KEY`, então o staging precisa do mesmo `SECRET_KEY`, ou você reinsere lá as credenciais de integração.
 
 Quanto à governança:

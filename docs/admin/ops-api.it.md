@@ -32,4 +32,6 @@ L’accesso operatore a tempo limitato («accesso di soccorso») è progettato p
 
 ## Esportazione dello spazio di lavoro
 
-`GET /api/v1/ops/export` restituisce lo stesso pacchetto di **Admin → Impostazioni → Migrazione → Trasferimento dello spazio di lavoro → Esporta**: l’intero spazio di lavoro con tutti i segreti rimossi. Il piano di controllo lo usa per le esportazioni di dati richieste dai clienti (portabilità dei dati GDPR) e per i backup di sicurezza prima di aggiornamenti o eliminazioni.
+`GET /api/v1/ops/export` restituisce lo stesso bundle filtrato dell’esportazione predefinita in **Admin → Impostazioni → Migrazione → Trasferimento dello spazio di lavoro**. Il piano di controllo può usarlo per fornire una copia dei dati portabili del workspace. Il bundle esclude impostazioni dell’istanza, credenziali, preferiti, report e viste privati e impostazioni di accesso a report e viste salvati.
+
+Prima di aggiornare o eliminare un ambiente, seguite la [procedura di backup](operations.md#backup) se occorre un ripristino completo. Comprende database, file di deployment e volumi. Per il contenuto dello ZIP consultate [Trasferimento dello spazio di lavoro](workspace-transfer.md#what-moves-and-what-stays-local).
