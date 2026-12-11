@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - Administrators can preview native ArchiMate shapes for card types and subtypes, and review layer colours before applying them.
 
+## [2.242.2] - 2026-12-11
+
+### Fixed
+
+- Workspace transfers preserve each environment's connections, favorites, private reports and views, and report and view access settings. New copies of shared content start private with OData disabled.
+
 ## [2.242.1] - 2026-12-11
 
 ### Security
