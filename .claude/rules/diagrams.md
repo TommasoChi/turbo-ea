@@ -1,5 +1,10 @@
 ---
 paths:
+  - "frontend/src/features/reports/ArchimateNodeShape*"
+  - "frontend/src/features/reports/LdvArchimate*"
+  - "frontend/src/features/reports/LdvNotationSelect*"
+  - "frontend/src/features/reports/useLdvGraph*"
+  - "frontend/src/features/reports/DependencyReport*"
   - "frontend/src/features/diagrams/**"
   - "frontend/src/features/reports/LayeredDependency*"
   - "frontend/src/features/reports/layeredDependency*"
@@ -20,6 +25,8 @@ paths:
 > Loaded when you touch `frontend/src/features/diagrams/**`, `frontend/src/features/reports/LayeredDependency*`, `frontend/src/features/reports/layeredDependency*`, `frontend/src/features/reports/ldv*`, … (full list in the frontmatter). Moved verbatim from `CLAUDE.md`; edit it here.
 
 - **Dependency diagrams — Layered Dependency View (LDV)**: The Dependencies Report, Card Detail dependency section and TurboLens Architect target architecture use the **Layered Dependency View**. Turbo EA's house notation is the default. When ArchiMate is enabled, the report and the Card Detail dependency section also offer ArchiMate notation. In the default notation, cards are grouped into the four EA layers (Strategy & Transformation → Business Architecture → Application & Data → Technical Architecture) as swim lanes; nodes are colored by card type; edges follow metamodel `relation_type` direction with the forward label; proposed/uncommitted cards have a dashed border + green "NEW" badge. Inspired by ArchiMate's layering and the C4 Model's "good defaults" philosophy, but distinct from both — do **not** describe it as "C4" in user-facing strings or documentation. The renderer is `frontend/src/features/reports/LayeredDependencyView.tsx` + `layeredDependencyLayout.ts` (card-detail wrapper: `features/cards/sections/LayeredDependencySection.tsx`); reuse it for any new dependency view. The only surviving `c4` identifier is the toggle-button / saved-report `chartMode` value `"c4"`, kept so existing saved reports keep resolving — do not rename it, and do not reintroduce `C4*` names anywhere else. See `frontend/UI_GUIDELINES.md` § 3.10 for the full spec.
+
+- **Notation and native creation are independent.** The report and card dependency section start in Standard notation and remember the choice per signed-in user. Switching notation preserves filters, selection, layout and viewport. Shared `useLdvGraph` loads scoped relation records in bulk. The view offers Retry when ArchiMate mapping discovery fails. Hosts enable native notation and creation explicitly. The toolbar provides separate DrawIO and native creation commands. Native creation works in either notation, requires a viewpoint the caller can view and manage, and is disabled in aggregate mode. Native rendering and reviewed creation rules live in `archimate.md`.
 - **A diagram view must never clobber formatting the user applied by hand.** The perspective picker recolours card cells, so it has to be able to tell *its own* colours apart from a fill the user chose. `applyViewToGraph` stamps the pre-view `fillColor`/`strokeColor` onto each cell it takes over (`turboBaseFill` / `turboBaseStroke`, `-` sentinel when there was none) and `resetViewColors` restores **only** stamped cells, leaving everything else untouched. Rewriting every card cell to its card-type colour — the old behaviour — destroyed manual formatting on every save, because `saveDiagram` calls `setDiagram` and the view effect re-ran (#905, fixed in 2.38.2). That effect is now keyed on the diagram **id**, not the diagram object, so a save never re-runs the view or its `/cards?ids=` round-trip. Same principle for anything else that bulk-rewrites cell styles: stamp what you take over, restore what you stamped.
 
 - **Cards by id list: see `.claude/rules/frontend-patterns.md`** (the rule applies to every page, diagrams included).

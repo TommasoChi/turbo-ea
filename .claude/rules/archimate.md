@@ -1,5 +1,18 @@
 ---
 paths:
+  - "backend/app/schemas/archimate_ldv.py"
+  - "backend/app/models/archimate_ldv_submission.py"
+  - "backend/app/api/v1/metamodel.py"
+  - "frontend/src/api/enterpriseObjects.ts"
+  - "frontend/src/hooks/useArchimateLdvScopes.ts"
+  - "frontend/src/features/admin/metamodel/LdvMappingDefaultEditor*"
+  - "frontend/src/features/reports/*Archimate*"
+  - "frontend/src/features/reports/LdvNotationSelect*"
+  - "frontend/src/features/reports/ldvNativeGeometry*"
+  - "frontend/src/features/reports/useLdvGraph*"
+  - "frontend/src/features/reports/LayeredDependency*"
+  - "frontend/src/features/reports/DependencyReport*"
+  - "frontend/src/features/cards/sections/LayeredDependency*"
   - "backend/app/services/archimate/**"
   - "backend/app/api/v1/archimate.py"
   - "backend/app/api/v1/diagrams.py"
@@ -114,4 +127,8 @@ paths:
 - **Connector routing and the dot grid are shared with the Data Modeller, not ArchiMate's own.** A right click on a connection opens `components/ConnectorRoutingMenu.tsx`; the choice (`straight` / `orthogonal`, type `ConnectorRouting` in `lib/connectorRouting.ts`, which also owns `orthogonalWaypoints`) goes through `ArchimateEngine.setConnectionRouting` → `ArchimateModeling.setConnectionRouting`; `ModelSync.ts` keeps the flag on the connection (`RoutedConnection.orthogonal`) and squares an orthogonal connection again whenever its waypoints are updated (`connection.updateWaypoints`), keeping the bends drawn by hand. `connectionRouting(id)` answers `undefined` for a hand-bent line (more than two waypoints and not orthogonal): never coerce it to one of the two. The grid toggle is `useDiagramDotGrid("archimate.<diagramId>")`, a per-diagram browser preference (`localStorage`, on by default), never saved with the model. → `.claude/rules/data-modeller.md`
 - **`ArchimateSandboxPage` (`/admin/architectureStudio`) is the admin list of ArchiMate diagrams** (create / open / delete), behind `ModuleGate module="archimate"`; its route permissions are `ARCHIMATE_STUDIO_LIST` for the list and `ARCHIMATE_MANAGE_ANY_LAYER` for `/:id`, declared in `ROUTE_PERMISSIONS`. `features/application-architecture/ComingSoonPage.tsx` is the placeholder for a nav entry whose feature does not exist yet (today only `dataFlow`): it shows the `nav` label it is given and nothing else.
 - **A card reaches its ArchiMate diagrams from its Resources tab, and an ArchiMate diagram's card links come from its model, never from the link endpoints.** `ResourcesTab.tsx` lists diagrams with `kind=all`; an ArchiMate row opens `/admin/architectureStudio/:id` and is inert without `ARCHIMATE_MANAGE_ANY_LAYER`, with no unlink button. `POST` and `DELETE /diagrams/{id}/cards/{card_id}` answer 409 (`_refuse_archimate_links`, "An ArchiMate diagram's card links come from its model") for an ArchiMate diagram, after `_diagram_for(..., "manage")` and `require_card_readable(..., mode="module")` as for any diagram. The editor's Back (`ArchimateEditorPage.tsx`) goes `navigate(-1)` when `window.history.state.idx > 0` (the user came from a card or the list) and otherwise to `/diagrams` or `/admin/architectureStudio`, whichever `canAccessPath` allows; the Settings button that opened the list is gone. Guard test: `tests/api/test_diagrams_archimate_kind.py`.
-- **Native creation from Dependencies.** The report and card use the same reviewed snapshot: the chosen viewpoint, card shapes, individual inventory relations, positions and bends become an editable Exchange diagram. Later mapping edits leave the saved diagram intact. Before writing, `services/archimate/ldv_creation.py` checks the module flag, the actor's current viewpoint permissions, card visibility and the reviewed relations. A retry of the same payload uses the same submission UUID: the actor's receipt returns the existing diagram after the access check. Reusing the UUID with a different payload yields a conflict.
+
+- **LDV mapping uses the exact subtype before the type-wide scope.** `ldv_mapping.py` and `mapping/resolveLdvShape.ts` share this resolution. An existing exact scope with only hidden or unsupported objects stays unresolved. One eligible native element resolves automatically; several need the administrator's scoped default (`is_ldv_default`, migration 222). Only `admin.metamodel` changes defaults. Preserve alternative mappings and the types saved in existing diagrams.
+- **Notation uses the native renderer and keeps the graph's layout.** The report and card dependency section share native shapes, markers and relationship validation. Unresolved cards and relations stay visible with accessible reasons. Aggregates and hierarchy decorations remain report constructs.
+- **Creating a native diagram is a separate reviewed action in either notation.** Require the enabled module and a viewpoint the caller can view and manage. Disable creation while aggregating. Freeze the filtered graph, including off-screen inventory cards, stored relation IDs, host date/filter context, absolute bounds and bends. Review shape choices and exclusions. The backend builds Exchange XML off-thread outside the read transaction, reauthenticates, then revalidates visibility, permissions and the snapshot before saving. A stale review returns 409. Save the reviewed native types and XML-derived card links.
+- **Native creation retries replay an actor-scoped receipt.** Migration 223 atomically stores `(actor_id, submission_uuid)`, the request fingerprint and diagram. An unchanged retry returns the saved diagram under current module/view access without remapping or another creation event. A changed payload returns 409; a deleted or inaccessible diagram returns 404. See `ldv_creation.py` and `ldv_exchange.py`.

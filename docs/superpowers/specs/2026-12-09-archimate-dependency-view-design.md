@@ -1,6 +1,6 @@
 # ArchiMate notation in the dependency view and native diagram creation
 
-**Shipped:** [#138 — notation and default shapes](https://github.com/TommasoChi/turbo-ea/pull/138) and [#149 — native diagram creation from report and card](https://github.com/TommasoChi/turbo-ea/pull/149).
+**Shipped:** [#138](https://github.com/TommasoChi/turbo-ea/pull/138) (mapping defaults and notation) and [#149](https://github.com/TommasoChi/turbo-ea/pull/149) (reviewed native creation).
 
 **Status:** The user accepted the design and mockups on 2026-12-09. The implementation clarifications below follow the fork's existing dependency report, native editor and permission rules.
 **Baseline:** The design was drafted on fork main `bf3488028`. Step 0 uses the updated fork main `a1807772a` for the upstream comparison. Intended readers are report users, architects and metamodel administrators.
