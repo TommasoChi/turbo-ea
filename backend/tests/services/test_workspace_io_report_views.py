@@ -582,6 +582,11 @@ async def test_content_owner_lookup_is_skipped_when_no_selected_content(db, monk
             "Bookmarks": [],
         },
     )
+    if selected == {schema.SHEET_SETTINGS}:
+        report_section = next(
+            section for section in ENTITY_SECTIONS if section.sheet == "SavedReports"
+        )
+        source.sheets["SavedReports"] = [_row(report_section, owner)]
     owner_lookup = AsyncMock(wraps=applier._content_owners)
     monkeypatch.setattr(applier, "_content_owners", owner_lookup)
     monkeypatch.setattr(entities, "_content_owners", owner_lookup)

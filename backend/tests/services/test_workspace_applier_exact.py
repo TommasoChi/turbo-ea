@@ -2028,9 +2028,10 @@ async def test_general_settings_only_does_not_fetch_branding_bytes(db, monkeypat
     branding_reads = []
 
     async def record_execute(statement, *args, **kwargs):
-        selected = getattr(statement, "selected_columns", None)
-        if selected is not None and set(selected.keys()) == {"custom_logo", "custom_favicon"}:
-            branding_reads.append(statement)
+        if statement.is_select:
+            projected = {column.keyname for column in statement.compile()._result_columns}
+            if projected & {"custom_logo", "custom_favicon"}:
+                branding_reads.append(statement)
         return await execute(statement, *args, **kwargs)
 
     monkeypatch.setattr(db, "execute", record_execute)
