@@ -12,15 +12,19 @@ every one of those rules to zero and makes CI and the hook refuse a new finding.
 
 ## Goals
 
-- Zero findings for every rule listed under *Epics*, over the whole of `backend/` and of
-  `frontend/src`, `frontend/e2e`, `frontend/scripts`.
+- Zero findings for every rule listed under *Epics*, over the whole of `backend/`, of `mcp-server/`
+  (Ruff rules; see *Constraints*) and of `frontend/src`, `frontend/e2e`, `frontend/scripts` and the
+  `*.ts` configuration files at the root of `frontend/`.
 - Each rule, once at zero, is enforced by CI and reported by the hook as an error, so it stays at zero.
 - The backlog board (artifact "Board Backlog turbo-ea") shows the state: the item of a rule is closed
   by the PR that brings it to zero.
 
 ## Non-goals
 
-- No change of product behaviour. A PR that needs one stops and asks the owner.
+- No change of product behaviour for its own sake. The one exception is a real bug a rule uncovers
+  (E20, E21, E31 can): that PR fixes it as `CLAUDE.md` asks of any bug fix, with a regression test
+  that fails before the fix, a patch bump of `/VERSION` and a `CHANGELOG.md` entry, and names the
+  feature it touched in its description. Any other behaviour change stops and asks the owner.
 - SonarQube itself: nothing in the repository configures it and no report is available. What it finds
   beyond these rules is a later piece of work.
 - New lint rules beyond the ones the hook already reports.
@@ -52,8 +56,23 @@ every one of those rules to zero and makes CI and the hook refuse a new finding.
   (`select = ["E","F","I","N","W","RET501","S110","S112","S107"]`). `npm run lint:biome`
   (`frontend/package.json`) runs Biome with five `--only=` a11y rules.
 - **pre-commit** (`.pre-commit-config.yaml`) reads `pyproject.toml`.
-- **The tests of the hook scripts** (`scripts/quality/*.test.cjs`) are not run by CI.
-- **Agents.** `.claude/agents/backend-dev.md` (lines 79-84) and `frontend-dev.md` (lines 72-77) tell
+- **The tests of the hook scripts** (`scripts/quality/*.test.cjs`) are not run by CI. They copy the
+  real `backend/pyproject.toml` and `frontend/biome.json`, and need Ruff and the frontend
+  `node_modules` (Biome, ESLint, typescript-eslint).
+- **Ruff is not pinned.** CI installs `ruff>=0.8.0` (`ci.yml:280`), the dev extras of
+  `backend/pyproject.toml` and `mcp-server/pyproject.toml` say the same, and pre-commit is pinned to
+  `v0.8.6`, which does not know the newer rule codes. The counts here are of 0.17.6.
+- **`mcp-server` mirrors `backend`.** `mcp-server/tests/test_vulture_gate.py:63-66` fails when the
+  `select` of `mcp-server/pyproject.toml` differs from the backend's, and the `mcp` CI filter covers
+  only `mcp-server/**`: a backend-only change of `select` passes and the next branch that touches
+  `mcp-server/` goes red. `mcp-server/pyproject.toml` targets `py311`.
+- **ESLint waivers.** The frontend holds about 150 `eslint-disable ... no-explicit-any` and about 90
+  `eslint-disable ... react-hooks/exhaustive-deps`. The hook honours the first kind
+  (`honorEslintWaivers` in `frontend-check.cjs`); `biome lint` in CI does not.
+- **`lint:biome` lints `src` only**, not `e2e` or `scripts`.
+- **The hook exempts S101 under `tests/**`** on its own command line
+  (`--extend-per-file-ignores`, `python-check.cjs:48`); `pyproject.toml` does not.
+- **Agents.** `.claude/agents/backend-dev.md` (lines 79-82) and `frontend-dev.md` (lines 72-75) tell
   the agent to "examine every warning"; `code-simplifier.md` (line 66) says to check with Ruff.
 
 ## Approaches
@@ -70,15 +89,16 @@ every one of those rules to zero and makes CI and the hook refuse a new finding.
 
 | Part | Ruff rule | Biome rule |
 |---|---|---|
-| Code | the rule at zero over `backend/` | the rule at zero over `frontend/src`, `e2e`, `scripts` |
-| Enforcement | the rule code added to `select` in `backend/pyproject.toml` | `--only=<group>/<rule>` added to `lint:biome` in `frontend/package.json` |
+| Code | the rule at zero over `backend/` and `mcp-server/` | the rule at zero over `frontend/src`, `e2e`, `scripts` and the root `*.ts` files |
+| Enforcement | the rule code added to `select` in `backend/pyproject.toml` **and** `mcp-server/pyproject.toml`, in the same PR | `--only=<group>/<rule>` added to `lint:biome` in `frontend/package.json` |
+| Waivers | - | the `eslint-disable` comments of the matching ESLint rule are removed with the finding they covered |
 | Hook | no change (see above) | no change |
 | Board | the rule's item moved to `DONE`, the note line updated | same |
-| Proof | `ruff check backend/` clean; the count for that rule is 0 | `npm run lint:biome` clean; count 0 |
+| Proof | `ruff check` clean in `backend/` and `mcp-server/`; the count for that rule is 0 | `npm run lint:biome` and `npm run lint` clean; count 0 |
 
 Each PR follows the repository's ordinary chain (tests of the touched files, `code-simplifier`,
-`code-reviewer`, `security-reviewer`) and takes no `/VERSION` bump and no changelog entry: it changes
-nothing a user can see.
+`code-reviewer`, `security-reviewer`) and takes no `/VERSION` bump and no changelog entry, because it
+changes nothing a user can see; the exception is the bug fix described under *Non-goals*.
 
 ## Epics
 
@@ -87,18 +107,18 @@ One epic is one rule and one PR, except E33 and E34. Counts are of 2026-12-11, R
 
 | # | Board | Rule | Findings | Kind of work |
 |---|---|---|---|---|
-| E01 | L21 | hook passes `py311`, project is `py312` | 2 | script: drop `--target-version`; add `node --test scripts/quality/*.test.cjs` to CI |
-| E02 | L1 | Ruff B008 | 1,574 | config: `flake8-bugbear.extend-immutable-calls` for the FastAPI markers; fix what is left |
+| E01 | L21 | hook passes `py311`, project is `py312` | 2 | see *E01* below |
+| E02 | L1 | Ruff B008 | 1,574 | config: `flake8-bugbear.extend-immutable-calls` for the FastAPI markers; fix what is left by hand. Never by moving a dependency into `Annotated[...]`: the route-permission guard reads default values (`backend/tests/app_source.py`) |
 | E03 | L3 | Ruff UP017 | 546 | safe autofix |
-| E04 | L2 | Ruff UP007 | 513 | safe autofix |
-| E05 | L5 | Ruff UP035 | 92 | safe autofix |
+| E04 | L2 | Ruff UP007 | 513, all in migrations | safe autofix; also `backend/alembic/script.py.mako`, or every new migration fails CI. Depends on open point 2 |
+| E05 | L5 | Ruff UP035 | 92, 82 in migrations | safe autofix; same template |
 | E06 | L13 | Ruff UP037 | 9 | safe autofix |
-| E07 | L16 | Ruff UP045 | 4 | safe autofix |
+| E07 | L16 | Ruff UP045 | 4, all in migrations | safe autofix |
 | E08 | L33 | Ruff UP041 | 2 | safe autofix |
 | E09 | L23 | Ruff B010 | 1 | safe autofix |
 | E10 | L24 | Ruff UP018, UP034, UP031 | 3 | autofix and by hand |
-| E11 | L31 | Biome noUnusedImports, noUnusedVariables | 5 | autofix; `make lint-frontend` also runs `npm run lint:biome` |
-| E12 | L19 | Ruff UP042 | 2 | by hand |
+| E11 | L31 | Biome noUnusedImports, noUnusedVariables | 5 | autofix; `lint:biome` lints `src e2e scripts` and the root `*.ts` files from here on; `make lint-frontend` also runs `npm run lint:biome`; the comment at `ci.yml:736-737` is corrected |
+| E12 | L19 | Ruff UP042 | 2 | by hand (`turbolens.py`): `StrEnum` changes what `str()` and an f-string give, so every use is read first |
 | E13 | L34 | Ruff UP046 | 1 | by hand |
 | E14 | L32 | Ruff UP047 | 16 | by hand |
 | E15 | L18 | Ruff B018 | 3 | by hand (`vulture_whitelist.py`) |
@@ -106,19 +126,19 @@ One epic is one rule and one PR, except E33 and E34. Counts are of 2026-12-11, R
 | E17 | L25 | Ruff B017 | 1 | by hand |
 | E18 | L26 | Ruff S108 | 1 | by hand |
 | E19 | L22 | Ruff S324 | 1 | by hand |
-| E20 | L20 | Ruff S314 | 2 | security: check the input, `defusedxml` if untrusted |
-| E21 | L17 | Ruff B023 | 4 | possible real bug: a regression test per case that is one |
+| E20 | L20 | Ruff S314 | 2 | security: `archimate/archi_native_import.py:130` parses an admin upload with the standard library; switch to `defusedxml`, already a dependency (`DefusedXmlException` is a `ValueError`, which the caller catches). Read `.claude/rules/archimate.md` first; its XXE paragraph may need the owner's yes to change |
+| E21 | L17 | Ruff B023 | 4 | each case read (`licensing_migration.py`, `document_collab.py`); a real bug is fixed as under *Non-goals* |
 | E22 | L11 | Ruff B904 | 13 | by hand |
 | E23 | L10 | Ruff B905 | 26 | by hand |
-| E24 | L9 | Ruff S101 | 30 | by hand; `python-check.test.cjs` uses S101 as its example warning and changes here |
-| E25 | L8 | Ruff S608 | 32 | security: each case read; ORM where input reaches the string |
-| E26 | L7 | Ruff S105 | 62 | security: the 5 in `app/` read one by one |
+| E24 | L9 | Ruff S101 | 30 in `app/` | by hand, preferring a type narrowing to a new unreachable branch (diff coverage counts it). The PR also writes `"tests/**" = ["S107", "S101"]` in both `pyproject.toml` files, or CI reports the 42,000 asserts of the tests. `python-check.test.cjs` uses S101 as its example warning and changes here |
+| E25 | L8 | Ruff S608 | 32 (12 in migrations, 18 in tests) | security: each case read; ORM where input reaches the string. Depends on open points 1 and 2 |
+| E26 | L7 | Ruff S105 | 62 | security: the 6 in `app/` read one by one; the rest are tests (open point 3) |
 | E27 | L6 | Ruff S106 | 63 | tests only |
 | E28 | L12 | Ruff S603 | 18 | tests only |
 | E29 | L14 | Ruff S607 | 8 | tests only |
-| E30 | L30 | Biome noDangerouslySetInnerHtml | 27 | each case goes through `sanitizeRichHtml`; `biome.json` `warn` to `error`; `frontend-check.test.cjs` uses it as its example warning and changes here |
-| E31 | L29 | Biome useExhaustiveDependencies | 362 | by hand, with tests: a wrong dependency list is a possible refresh bug |
-| E32 | L28 | Biome noExplicitAny | 580 (412 in tests) | by hand |
+| E30 | L30 | Biome noDangerouslySetInnerHtml | 27 | Biome flags the prop itself, and the sites are already sanitised or escaped (guards: `richHtml.sourceScan.test.ts`, `htmlInterpolation.test.ts`). Zero is reached only by a reasoned `biome-ignore` naming the sanitiser, or by removing the prop (`<Trans>` for i18n messages, which changes strings in ten locales). Depends on open point 1. Never by writing `innerHTML` through a ref: it escapes both Biome and the guards. `biome.json` `warn` to `error`; `frontend-check.test.cjs` uses this rule as its example warning and changes here |
+| E31 | L29 | Biome useExhaustiveDependencies | 362, plus about 90 ESLint waivers | by hand, with tests; a real refresh bug is fixed as under *Non-goals*. Depends on open point 1 for the waived sites |
+| E32 | L28 | Biome noExplicitAny | 580 (412 in tests), plus about 150 ESLint waivers (55 in `drawio-shapes.ts`) | by hand. Depends on open point 1 for the waived sites |
 | E33 | L4 | Ruff C901 (complexity over 10) | 262 | refactor; several PRs by area, the rule is switched on by the last one |
 | E34 | L27 | Biome noExcessiveCognitiveComplexity (over 10) | 1,233 | refactor; several PRs by area, `warn` to `error` and CI in the last one |
 | E35 | - | closing PR | - | see below |
@@ -127,26 +147,48 @@ Order: configuration and autofix first (small review, large count), then by-hand
 then the two React/TypeScript rules, the two complexity rules last because they are the only real
 refactors.
 
+### E01, the tooling PR
+
+- `scripts/quality/python-check.cjs`: drop `--target-version py311`.
+- **Pin Ruff to one exact version** (0.17.6 today) in `ci.yml:280`, in the dev extras of
+  `backend/pyproject.toml` and `mcp-server/pyproject.toml` (a test wants them equal) and in
+  `.pre-commit-config.yaml`. Without it a new Ruff release can turn every branch red once whole
+  families are selected, and pre-commit rejects rule codes its old version does not know.
+- **Run the hook-script tests in CI**: `node --test scripts/quality/*.test.cjs` in the tooling job,
+  with Python, the pinned Ruff and `npm ci` in `frontend/`, behind a path filter of
+  `scripts/quality/**`, `backend/pyproject.toml`, `frontend/biome.json`, `frontend/package.json`.
+  The guards that pin CI's filters move with it (`backend/tests/services/test_ci_path_gates.py`,
+  `tests/core/test_ci_verdicts.py`, `tests/services/test_ci_workflow_verdicts.py`).
+
 ### E35, the closing PR
 
 - `backend/pyproject.toml`: the single rule codes collapse to the families `B`, `S`, `C901`, `UP`, so
   a rule of those families that has no finding today is enforced too.
-- `scripts/quality/python-check.cjs`: the hard-coded `--extend-select B,S,C901,UP` and the
-  `Warning:` branch go; its test follows.
+- `backend/pyproject.toml` and `mcp-server/pyproject.toml` together, and the "Mirrors" comment of
+  the second.
+- `scripts/quality/python-check.cjs`: the hard-coded `--extend-select B,S,C901,UP`, the
+  `--extend-per-file-ignores` flag and the `Warning:` branch go. `python-check.test.cjs` follows
+  (lines 121-122 use B011 as a warning, which the family `B` turns into an error).
+- `scripts/quality/frontend-check.cjs`: the `Warning:` branch (no Biome rule is `warn` any more) and
+  `honorEslintWaivers` go, with their tests (`frontend-check.test.cjs:115-133`).
 - `frontend/package.json`: `lint:biome` stops listing `--only=` and reads all of `biome.json`.
 - `Makefile`: the description of `python-check` ("expanded Ruff rules").
 - `.claude/agents/backend-dev.md` lines 79-82 and `frontend-dev.md` lines 72-75: "examine every
   warning" becomes "the hook reports errors only; none may remain".
-- `SETUP.md` (the hook sections around lines 219-226, 346-351, 382): they describe warnings.
+- `SETUP.md` (the hook sections around lines 219-228, 346-351, 382): they describe warnings and the
+  ESLint waivers.
 - `CLAUDE.md`, `AGENTS.md`: the lines that list the Ruff rules of CI and the "five accessibility
   rules" of Biome. Edited only after the owner's yes, line by line, the same in both files.
 
 ### Files that do not change
 
-`.pre-commit-config.yaml` and `.github/workflows/ci.yml` (their commands read the configuration; the
-only CI edit is the new test step of E01), `.claude/agents/code-simplifier.md`, `CONTRIBUTING.md`,
-`.claude/rules/testing-ci.md`. `.codex/hooks.json` is never edited from this environment; it runs the
-same script and so follows it.
+`.claude/agents/code-simplifier.md`, `CONTRIBUTING.md`, `.claude/rules/testing-ci.md`. The lint
+commands of `ci.yml` and pre-commit read the configuration and stay as they are; their only edits are
+the pin and the test step of E01 and the comment of E11. `.codex/hooks.json` is never edited from
+this environment; it runs the same script and so follows it.
+
+Until E35, `CLAUDE.md` / `AGENTS.md` (line 98), `SETUP.md` and the Makefile description name fewer
+rules than CI enforces. That is accepted: they are corrected once, at the end.
 
 ## Constraints
 
@@ -158,8 +200,13 @@ same script and so follows it.
 - **CI gates on changed lines.** Diff coverage (80%) and the mutation gate judge every line a PR
   changes, also when the change is only of form. A survivor is answered with a test, never with a
   pragma to get green. If an autofix PR cannot pass for that reason, stop and tell the owner.
+- **`mcp-server` moves with `backend`.** Because of the mirror test, every Ruff epic brings its rule
+  to zero in `mcp-server/` too and edits both `select` lists in the same PR. Its findings are not
+  counted yet; E01 counts them (and decides with the owner whether its `py311` target stays).
 - **Guard Ratchet.** No PR of this work may need the `guard-change-approved` label; a PR that would
-  is redesigned.
+  is redesigned. The ratchet does not watch Ruff's `select` or `per-file-ignores`, nor `noqa` /
+  `biome-ignore`. It does watch the test count of guard files: a refactor (E33) never merges or
+  removes tests in one.
 - `CLAUDE.md`, `AGENTS.md` and `.claude/rules/*` are edited only after the owner's yes for each file.
 - The board is edited by the session that opens the PR, after the PR is merged.
 
@@ -169,24 +216,34 @@ same script and so follows it.
 2. No `/VERSION` bump and no changelog entry for any PR of this work.
 3. Rule codes are added one by one and collapsed to families only in E35.
 4. E33 and E34 are sliced by area (backend: `app/api/v1`, `app/services`, the rest; frontend: one
-   slice per `src/features/<name>` plus `components`, `lib`, `hooks`); the rule is enforced by the
-   last slice.
+   slice per `src/features/<name>`, then `components`, then a last slice that takes everything left:
+   `lib`, `hooks`, `api`, `test`, `theme`, `layouts`, `i18n`, the files at the root of `src`, `e2e`,
+   `scripts`, the root `*.ts` files); the rule is enforced by the last slice.
+5. `mcp-server/` is in scope for the Ruff rules: the mirror test leaves no other way to change
+   `select` without breaking someone else's branch.
+6. Ruff is pinned to an exact version in E01.
+7. A real bug found by a rule is fixed in that rule's PR, with test, patch bump and changelog.
+8. ESLint's own warnings are not a separate target: its one `warn` rule is `no-explicit-any`, which
+   E32 brings to zero.
 
 ## Open for the owner
 
-1. **Migrations (`backend/alembic/versions/`, 624 findings, 175 files).** `pyproject.toml` says
-   historical migrations are not edited. Autofix them (proposed: the fixes are typing syntax only), or
-   exempt the folder in the configuration?
-2. **Fake passwords in tests (S105/S106, 120 of the 125 findings).** Exempt `tests/**` in the
+1. **A justified suppression.** Is a suppression with its reason on the line (`# noqa: <rule>`,
+   `biome-ignore <rule>: <reason>`), listed in the PR, acceptable for a proven false positive? Three
+   epics cannot reach zero otherwise without a real rewrite: E30 (27 sites already sanitised; the
+   alternative is `<Trans>` and ten locales), the ESLint-waived sites of E31/E32 (about 240, of which
+   55 `any` in the DrawIO shape typings), and S608 where the string is built from constants.
+2. **Migrations (`backend/alembic/versions/`, 624 findings in 175 files: 599 typing-syntax autofixes,
+   12 S608, 11 C901, 2 others).** `pyproject.toml` says historical migrations are not edited. Either
+   exempt the folder in the configuration for the rules that hit it, or edit them (autofix for the
+   typing rules; S608 and C901 by hand, or by open point 1).
+3. **Fake passwords in tests (S105/S106, 119 of the 125 findings).** Exempt `tests/**` in the
    configuration, as S107 already is (proposed), or rewrite each test?
-3. **A justified suppression.** Where a finding is a proven false positive (for example a table name
-   from a constant in S608), is `# noqa: <rule>` with the reason on the line acceptable, listed in the
-   PR, or must the code be rewritten until the tool is silent?
 4. **Complexity threshold.** Ruff and Biome are set to 10. If the company's SonarQube profile uses
    another number (its default is 15), which one is the target? It decides the size of E33 and E34
    (1,495 functions at 10).
-5. **`mcp-server/` and `scripts/*.py`.** The hook does not look at them and they are not counted
-   here. In scope as further epics, or out?
+5. **`scripts/*.py`.** Not looked at by the hook and not counted. Bringing them in rewrites
+   `scripts/guard_ratchet.py`, which needs the `guard-change-approved` label. In or out?
 
 ## Left to the builder
 
@@ -196,15 +253,20 @@ same script and so follows it.
 
 ## Feature map coverage
 
-This work changes no feature's behaviour, data or API: it rewrites code in place under rules that
-forbid a behaviour change, and changes developer tooling. No relation of
-`.claude/rules/feature-map.md` §2a starts or ends at a changed feature. The platform rows it could
-touch:
+Most of this work changes no feature: it rewrites code in place and changes developer tooling. The
+rows below are the relations of `.claude/rules/feature-map.md` §2a at the features an epic can
+touch beyond form (E20: ArchiMate import; E21: Licensing, ADR & SoAW; E12: TurboLens).
 
 | Feature | Related feature | What changes, or why nothing |
 |---|---|---|
-| 39 REST API, OpenAPI | every `/api/v1` router | Nothing: B008 is closed by configuration, route signatures and the committed spec stay as they are; a PR whose `scripts/dump_openapi.py` output differs has changed behaviour and stops. |
-| 44 Deploy, images | backend / frontend build | Nothing: no dependency, image or environment variable changes (E20 may add `defusedxml`; if it does, that PR owns the dependency and the image check). |
-| 36 Workspace transfer | models and migrations | Nothing: no model or schema change; E04/E05 may reformat migration files only if the owner chooses so (open point 1). |
-| 42 Extensions | SDK surface (`TimelineSlider`, UI SDK 1.19 frozen) | Nothing: no exported signature changes; E32/E34 must not alter a type or component the SDK exposes. |
-| 45 User manual | `docs/` | Nothing: no UI or behaviour change. |
+| 16 ArchiMate | 3 Metamodel admin (3→16, 16→3) | E20: the Archi native import parses with `defusedxml`; a hostile upload is refused instead of parsed. Mapping and viewpoint editor unchanged. |
+| 16 ArchiMate | 18 Diagrams (16→18, 18→16) | Nothing: the diagram exchange import already uses `defusedxml`. |
+| 16 ArchiMate | 17 Data Modeller (17→16) | Nothing: only reused UI components. |
+| 16 ArchiMate | 21 Reports (21→16) | Nothing: shape mapping and viewpoint saving are not touched. |
+| 11 Licensing | 10 Costs (11→10, 10→11), 42 Extensions (11→42), 2 Card page (2→11), 21 Reports (21→11), 28 Surveys (28→11) | E21 reads `licensing_migration.py:185-187`; nothing changes unless the closure is a real bug, and then only the migration of extension data, fixed with a regression test. |
+| 23 ADR & SoAW | 2 Card page (2→23), 28 Todos, 29 Notifications, 18 Diagrams, 12 PPM (23→), 21 Reports (21→23), 25 TurboLens (25→23), 42 Extensions (42→23), 46 Demo data (46→23) | E21 reads `document_collab.py:183`; nothing changes unless it is a real bug, fixed with a regression test. |
+| 25 TurboLens & Compliance | 23, 1, 4, 15, 3, 41, 29, 21 (25→), 2 (2→25), 24 (24→25), 46 (46→25) | E12: two enums in `turbolens.py` become `StrEnum` only if no caller depends on the old `str()` form; otherwise nothing. |
+| 39 REST API, OpenAPI | (platform row, §2b) | Nothing: B008 is closed by configuration; a PR whose `scripts/dump_openapi.py` output differs has changed behaviour and stops. |
+| 42 Extensions | (platform row, §2b; SDK frozen) | Nothing: no exported signature or SDK component type changes in E31, E32, E34. |
+| 43 MCP server | (platform row, §2b) | Ruff rules reach `mcp-server/`; no tool, contract or guard-rail changes. |
+| 44 Deploy | (platform row, §2b) | Nothing: no new dependency, image or environment variable. |
