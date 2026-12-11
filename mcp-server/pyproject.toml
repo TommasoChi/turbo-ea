@@ -73,7 +73,14 @@ target-version = "py312"
 line-length = 100
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "N", "W", "RET501", "S110", "S112", "S107"]
+select = [
+    "E", "F", "I", "N", "W", "RET501", "S110", "S112", "S107",
+    "UP007", "UP045", "S106", "B010", "UP046",
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests use fake credentials as arguments and defaults.
+"tests/**" = ["S105", "S106", "S107"]
 
 [tool.vulture]
 # Run from mcp-server/ as plain `vulture`. Findings below 80% confidence are the
