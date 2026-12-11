@@ -4,6 +4,7 @@ import copy
 import io
 import json
 import uuid
+from unittest.mock import AsyncMock
 
 import pytest
 from openpyxl import Workbook
@@ -12,7 +13,7 @@ from sqlalchemy import event, select
 from app.models.bookmark import bookmark_shares
 from app.models.saved_report import saved_report_shares
 from app.models.user import User
-from app.services.workspace_io import applier, remap, schema
+from app.services.workspace_io import applier, entities, remap, schema
 from app.services.workspace_io import bundle as bundle_io
 from app.services.workspace_io.entities import apply_entity_section, export_entity_section
 from app.services.workspace_io.exporter import build_bundle
@@ -538,6 +539,62 @@ async def test_full_transfer_maps_report_and_view_to_new_inactive_owner(db):
             assert (stored.is_default, stored.odata_enabled) == (False, False)
     assert (await db.execute(select(bookmark_shares))).all() == []
     assert (await db.execute(select(saved_report_shares))).all() == []
+
+
+async def test_content_owner_mapping_is_shared_between_eligible_sections(db, monkeypatch):
+    await create_role(db)
+    owner = await create_user(db)
+    sections = [
+        section for section in ENTITY_SECTIONS if section.sheet in {"SavedReports", "Bookmarks"}
+    ]
+    rows = {section.sheet: _row(section, owner) for section in sections}
+    source = bundle_io.WorkspaceBundle(
+        manifest={},
+        sheets={sheet: [row] for sheet, row in rows.items()},
+    )
+    owner_lookup = AsyncMock(wraps=applier._content_owners)
+    monkeypatch.setattr(applier, "_content_owners", owner_lookup)
+    monkeypatch.setattr(entities, "_content_owners", owner_lookup)
+
+    result = await applier._run(db, source, owner, dry_run=False, sheets=set(rows), commit=False)
+
+    assert result.total_conflict == result.total_failed == 0
+    assert owner_lookup.await_count == 1
+    for section in sections:
+        stored = await _stored(db, section, rows[section.sheet]["id"])
+        assert getattr(stored, _owner_column(section)) == owner.id
+        assert stored.visibility == "private"
+
+
+@pytest.mark.parametrize(
+    "selected",
+    [{schema.SHEET_SETTINGS}, {"SavedReports"}, {"SavedReports", "Bookmarks"}],
+    ids=["settings-only", "empty-report", "empty-content"],
+)
+async def test_content_owner_lookup_is_skipped_when_no_selected_content(db, monkeypatch, selected):
+    await create_role(db)
+    owner = await create_user(db)
+    source = bundle_io.WorkspaceBundle(
+        manifest={},
+        sheets={
+            schema.SHEET_SETTINGS: [{"key": "general_settings", "value": {"currency": "CHF"}}],
+            "SavedReports": [],
+            "Bookmarks": [],
+        },
+    )
+    if selected == {schema.SHEET_SETTINGS}:
+        report_section = next(
+            section for section in ENTITY_SECTIONS if section.sheet == "SavedReports"
+        )
+        source.sheets["SavedReports"] = [_row(report_section, owner)]
+    owner_lookup = AsyncMock(wraps=applier._content_owners)
+    monkeypatch.setattr(applier, "_content_owners", owner_lookup)
+    monkeypatch.setattr(entities, "_content_owners", owner_lookup)
+
+    result = await applier._run(db, source, owner, dry_run=False, sheets=selected, commit=False)
+
+    assert result.total_conflict == result.total_failed == 0
+    owner_lookup.assert_not_awaited()
 
 
 @pytest.mark.parametrize("dry_run", [True, False], ids=["preview", "apply"])

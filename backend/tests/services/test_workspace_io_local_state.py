@@ -363,3 +363,151 @@ async def test_invalid_content_id_overflow_keeps_diagnostics_and_valid_sibling(
     assert (sibling.created, sibling.updated, sibling.conflict, sibling.failed) == (1, 0, 0, 0)
     stored = await db.scalar(select(TagGroup).where(TagGroup.name == "Valid sibling"))
     assert (stored is None) is dry_run
+
+
+@pytest.mark.parametrize("outcome_kind", ["conflict", "failed", "updated", "identical", "local"])
+def test_general_settings_row_counts_one_outcome_and_preserves_prior_results(outcome_kind):
+    target = applier.SectionResult(
+        "Settings",
+        created=2,
+        updated=3,
+        skipped=4,
+        conflict=5,
+        failed=6,
+        errors=["Previous row"],
+        skip_reasons={"already_present": 4},
+    )
+    outcome = applier.SectionResult("Settings", errors=["Current row"])
+    if outcome_kind == "conflict":
+        outcome.conflict = 2
+        outcome.failed = 3
+        outcome.updated = 4
+    elif outcome_kind == "failed":
+        outcome.failed = 3
+        outcome.updated = 4
+    elif outcome_kind == "updated":
+        outcome.updated = 4
+    else:
+        outcome.skip("identical" if outcome_kind == "identical" else "instance_local")
+    applier._count_general_settings_row(target, outcome)
+    assert (target.created, target.updated, target.skipped, target.conflict, target.failed) == (
+        2,
+        3 + int(outcome_kind == "updated"),
+        4 + int(outcome_kind in {"identical", "local"}),
+        5 + int(outcome_kind == "conflict"),
+        6 + int(outcome_kind == "failed"),
+    )
+    assert target.errors == ["Previous row", "Current row"]
+    expected_reasons = {"already_present": 4}
+    if outcome_kind in {"identical", "local"}:
+        expected_reasons["identical" if outcome_kind == "identical" else "instance_local"] = 1
+    assert target.skip_reasons == expected_reasons
+
+
+def test_general_settings_replaces_timeline_and_accumulates_updates():
+    from app.models.app_settings import AppSettings
+
+    settings = AppSettings(
+        general_settings={
+            "currency": "EUR",
+            "pml.timeline": {"actual_end_key": "oldEnd", "old_key": "obsolete"},
+            "sso": {"enabled": True, "client_id": "destination-client"},
+        }
+    )
+    result = applier.SectionResult("Settings", updated=3)
+    incoming = {"currency": "USD", "pml.timeline": {"actual_end_key": "actualEnd"}}
+    applier._apply_general_setting(settings, incoming, result, set())
+    assert settings.general_settings == {
+        "currency": "USD",
+        "pml.timeline": {"actual_end_key": "actualEnd"},
+        "sso": {"enabled": True, "client_id": "destination-client"},
+    }
+    assert (result.updated, result.skipped, result.conflict) == (4, 0, 0)
+    applier._apply_general_setting(settings, {"currency": "GBP"}, result, set())
+    assert settings.general_settings == {
+        "currency": "GBP",
+        "pml.timeline": {"actual_end_key": "actualEnd"},
+        "sso": {"enabled": True, "client_id": "destination-client"},
+    }
+    assert (result.updated, result.skipped, result.conflict) == (5, 0, 0)
+
+
+def test_workspace_general_settings_decodes_json_and_excludes_connections():
+    source = bundle_io.WorkspaceBundle(
+        manifest={},
+        sheets={
+            "Settings": [
+                {
+                    "key": "general_settings",
+                    "value": (
+                        '{"currency":"USD","sso":{"enabled":true},'
+                        '"ai":{"enabledTypes":["Application"]}}'
+                    ),
+                }
+            ]
+        },
+    )
+    assert applier._workspace_general_settings(source) == {
+        "currency": "USD",
+        "ai": {"enabledTypes": ["Application"]},
+    }
+
+
+def test_legacy_timeline_normalization_keeps_nested_source_settings_unchanged():
+    original = {"pml.timeline": {"actual_end_key": "ActualEnd"}, "currency": "EUR"}
+    source = bundle_io.WorkspaceBundle(
+        manifest={},
+        sheets={
+            "Settings": [
+                {
+                    "key": "general_settings",
+                    "value": original,
+                }
+            ]
+        },
+    )
+    normalized = applier._normalize_legacy_initiative_dates(source, {"Settings"})
+    assert normalized.rows("Settings")[0]["value"] == {
+        "pml.timeline": {"actual_end_key": "actualEnd"},
+        "currency": "EUR",
+    }
+    assert source.rows("Settings")[0]["value"] == {
+        "pml.timeline": {"actual_end_key": "ActualEnd"},
+        "currency": "EUR",
+    }
+
+
+async def test_duplicate_general_settings_keeps_later_portable_row(db):
+    from app.models.app_settings import AppSettings
+
+    source = bundle_io.WorkspaceBundle(
+        manifest={},
+        sheets={
+            "Settings": [
+                {"key": "general_settings", "value": {"currency": "USD"}},
+                {"key": "general_settings", "value": {"currency": "GBP"}},
+                {"key": "custom_logo_mime", "value": None},
+            ]
+        },
+    )
+    result = applier.SectionResult("Settings")
+    await applier._apply_settings(db, source, result, False)
+    assert (await db.get(AppSettings, "default")).general_settings == {"currency": "USD"}
+    assert (result.updated, result.skipped, result.conflict, result.failed) == (1, 2, 0, 0)
+    assert result.skip_reasons == {"duplicate_in_bundle": 1, "identical": 1}
+    assert result.errors == []
+
+
+async def test_invalid_general_settings_preserves_previous_conflict_count(db):
+    source = bundle_io.WorkspaceBundle(
+        manifest={},
+        sheets={
+            "Settings": [
+                {"key": "general_settings", "value": []},
+            ]
+        },
+    )
+    result = applier.SectionResult("Settings", conflict=2, errors=["Earlier setting conflict"])
+    await applier._apply_settings(db, source, result, False)
+    assert (result.updated, result.skipped, result.conflict, result.failed) == (0, 0, 3, 0)
+    assert result.errors == ["Earlier setting conflict", "Settings general_settings: invalid value"]

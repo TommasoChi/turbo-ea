@@ -921,3 +921,83 @@ async def test_general_row_counts_once_after_financial_settings(
     assert sr.conflict == int(rejected)
     await db.refresh(settings)
     assert settings.general_settings.get("currency") == (None if dry_run else "CHF")
+
+
+@pytest.mark.parametrize("rejected", [False, True])
+async def test_financial_finalization_uses_settings_section_without_general_result(
+    db, pml_workspace, rejected
+):
+    from app.services.workspace_io.remap import RemapContext
+
+    _, _, settings = pml_workspace
+    before = dict(settings.general_settings)
+    config = (
+        {"fields": "invalid"}
+        if rejected
+        else {"fields": [{"key": "note", "label": "Note", "kind": "text"}]}
+    )
+    other_result = applier.SectionResult(sheet=schema.SHEET_CARDS, created=2)
+    settings_result = applier.SectionResult(sheet=schema.SHEET_SETTINGS)
+    result = applier.ApplyResult(dry_run=False, sections=[other_result, settings_result])
+    context = RemapContext()
+    key = "pml.financial_fields.invoice"
+
+    await applier._finalize_pml_settings(db, {key: config}, context, result)
+
+    assert (
+        other_result.as_dict()
+        == applier.SectionResult(sheet=schema.SHEET_CARDS, created=2).as_dict()
+    )
+    assert (settings_result.updated, settings_result.conflict, settings_result.failed) == (
+        int(not rejected),
+        int(rejected),
+        0,
+    )
+    await db.refresh(settings)
+    if rejected:
+        assert settings.general_settings == before
+        assert len(settings_result.errors) == 1
+        assert settings_result.errors[0].startswith("PML invoice settings:")
+        assert context.pml_rejected_sections == {"invoice"}
+    else:
+        assert settings_result.errors == []
+        assert settings.general_settings[key]["fields"][0]["key"] == "note"
+        assert context.pml_configs["invoice"] == settings.general_settings[key]
+
+
+@pytest.mark.parametrize("dry_run", [True, False], ids=["preview", "apply"])
+async def test_timeline_conflict_keeps_exact_settings_diagnostic(db, pml_workspace, dry_run):
+    user, _, settings = pml_workspace
+    before = dict(settings.general_settings)
+    source = workspace(
+        {
+            schema.SHEET_SETTINGS: [
+                settings_row(
+                    {
+                        "pml.timeline": {
+                            "actual_start_key": "missingStart",
+                            "actual_end_key": "customEnd",
+                        }
+                    }
+                )
+            ]
+        }
+    )
+
+    result = await applier._run(
+        db, source, user, dry_run=dry_run, sheets={schema.SHEET_SETTINGS}, commit=False
+    )
+
+    settings_result = next(part for part in result.sections if part.sheet == schema.SHEET_SETTINGS)
+    assert (
+        settings_result.created,
+        settings_result.updated,
+        settings_result.skipped,
+        settings_result.conflict,
+        settings_result.failed,
+    ) == (0, 0, 0, 1, 0)
+    assert settings_result.errors == [
+        "PML Timeline mapping: Timeline field missingStart is unavailable or incompatible"
+    ]
+    await db.refresh(settings)
+    assert settings.general_settings == before
