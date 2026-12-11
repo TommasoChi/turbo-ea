@@ -1,6 +1,6 @@
 # Software quality: zero lint warnings, one rule at a time
 
-**Status:** draft (not yet approved by the owner).
+**Status:** draft; the five open points were decided by the owner on 2026-12-11, the document as a whole is not yet approved.
 **Branch of the first PR:** `fix/software-quality-1`.
 
 ## Intent and why
@@ -110,7 +110,7 @@ One epic is one rule and one PR, except E33 and E34. Counts are of 2026-12-11, R
 | E01 | L21 | hook passes `py311`, project is `py312` | 2 | see *E01* below |
 | E02 | L1 | Ruff B008 | 1,574 | config: `flake8-bugbear.extend-immutable-calls` for the FastAPI markers; fix what is left by hand. Never by moving a dependency into `Annotated[...]`: the route-permission guard reads default values (`backend/tests/app_source.py`) |
 | E03 | L3 | Ruff UP017 | 546 | safe autofix |
-| E04 | L2 | Ruff UP007 | 513, all in migrations | safe autofix; also `backend/alembic/script.py.mako`, or every new migration fails CI. Depends on open point 2 |
+| E04 | L2 | Ruff UP007 | 513, all in migrations | configuration only: the migrations folder is exempt (decision 2) |
 | E05 | L5 | Ruff UP035 | 92, 82 in migrations | safe autofix; same template |
 | E06 | L13 | Ruff UP037 | 9 | safe autofix |
 | E07 | L16 | Ruff UP045 | 4, all in migrations | safe autofix |
@@ -131,16 +131,16 @@ One epic is one rule and one PR, except E33 and E34. Counts are of 2026-12-11, R
 | E22 | L11 | Ruff B904 | 13 | by hand |
 | E23 | L10 | Ruff B905 | 26 | by hand |
 | E24 | L9 | Ruff S101 | 30 in `app/` | by hand, preferring a type narrowing to a new unreachable branch (diff coverage counts it). The PR also writes `"tests/**" = ["S107", "S101"]` in both `pyproject.toml` files, or CI reports the 42,000 asserts of the tests. `python-check.test.cjs` uses S101 as its example warning and changes here |
-| E25 | L8 | Ruff S608 | 32 (12 in migrations, 18 in tests) | security: each case read; ORM where input reaches the string. Depends on open points 1 and 2 |
-| E26 | L7 | Ruff S105 | 62 | security: the 6 in `app/` read one by one; the rest are tests (open point 3) |
+| E25 | L8 | Ruff S608 | 32 (12 in migrations, 18 in tests) | security: each case read; ORM where input reaches the string. See decisions 1 and 2 |
+| E26 | L7 | Ruff S105 | 62 | security: the 6 in `app/` read one by one; the rest are tests (exempt, decision 3) |
 | E27 | L6 | Ruff S106 | 63 | tests only |
 | E28 | L12 | Ruff S603 | 18 | tests only |
 | E29 | L14 | Ruff S607 | 8 | tests only |
-| E30 | L30 | Biome noDangerouslySetInnerHtml | 27 | Biome flags the prop itself, and the sites are already sanitised or escaped (guards: `richHtml.sourceScan.test.ts`, `htmlInterpolation.test.ts`). Zero is reached only by a reasoned `biome-ignore` naming the sanitiser, or by removing the prop (`<Trans>` for i18n messages, which changes strings in ten locales). Depends on open point 1. Never by writing `innerHTML` through a ref: it escapes both Biome and the guards. `biome.json` `warn` to `error`; `frontend-check.test.cjs` uses this rule as its example warning and changes here |
-| E31 | L29 | Biome useExhaustiveDependencies | 362, plus about 90 ESLint waivers | by hand, with tests; a real refresh bug is fixed as under *Non-goals*. Depends on open point 1 for the waived sites |
-| E32 | L28 | Biome noExplicitAny | 580 (412 in tests), plus about 150 ESLint waivers (55 in `drawio-shapes.ts`) | by hand. Depends on open point 1 for the waived sites |
-| E33 | L4 | Ruff C901 (complexity over 10) | 262 | refactor; several PRs by area, the rule is switched on by the last one |
-| E34 | L27 | Biome noExcessiveCognitiveComplexity (over 10) | 1,233 | refactor; several PRs by area, `warn` to `error` and CI in the last one |
+| E30 | L30 | Biome noDangerouslySetInnerHtml | 27 | Biome flags the prop itself, and the sites are already sanitised or escaped (guards: `richHtml.sourceScan.test.ts`, `htmlInterpolation.test.ts`). Zero is reached only by a reasoned `biome-ignore` naming the sanitiser, or by removing the prop (`<Trans>` for i18n messages, which changes strings in ten locales). See decision 1. Never by writing `innerHTML` through a ref: it escapes both Biome and the guards. `biome.json` `warn` to `error`; `frontend-check.test.cjs` uses this rule as its example warning and changes here |
+| E31 | L29 | Biome useExhaustiveDependencies | 362, plus about 90 ESLint waivers | by hand, with tests; a real refresh bug is fixed as under *Non-goals*. See decision 1 for the waived sites |
+| E32 | L28 | Biome noExplicitAny | 580 (412 in tests), plus about 150 ESLint waivers (55 in `drawio-shapes.ts`) | by hand. See decision 1 for the waived sites |
+| E33 | L4 | Ruff C901 (complexity over 15) | 115 (262 over 10) | refactor to 10 or less each function it touches; several PRs by area; the last one sets `max-complexity = 15`, adds the rule to `select` and makes the hook warn over 10 |
+| E34 | L27 | Biome noExcessiveCognitiveComplexity (over 15) | 683 (1,233 over 10) | refactor to 10 or less each function it touches; several PRs by area; the last one sets `maxAllowedComplexity: 15` at `error` in `biome.json`, adds it to CI and makes the hook warn over 10 |
 | E35 | - | closing PR | - | see below |
 
 Order: configuration and autofix first (small review, large count), then by-hand and security rules,
@@ -166,15 +166,18 @@ refactors.
   a rule of those families that has no finding today is enforced too.
 - `backend/pyproject.toml` and `mcp-server/pyproject.toml` together, and the "Mirrors" comment of
   the second.
-- `scripts/quality/python-check.cjs`: the hard-coded `--extend-select B,S,C901,UP`, the
-  `--extend-per-file-ignores` flag and the `Warning:` branch go. `python-check.test.cjs` follows
+- `scripts/quality/python-check.cjs`: the hard-coded `--extend-select B,S,C901,UP` and the
+  `--extend-per-file-ignores` flag go. The `Warning:` branch stays for one thing only, complexity
+  between 11 and 15 (owner's decision 4). `python-check.test.cjs` follows
   (lines 121-122 use B011 as a warning, which the family `B` turns into an error).
-- `scripts/quality/frontend-check.cjs`: the `Warning:` branch (no Biome rule is `warn` any more) and
-  `honorEslintWaivers` go, with their tests (`frontend-check.test.cjs:115-133`).
+- `scripts/quality/frontend-check.cjs`: `honorEslintWaivers` goes, with its tests
+  (`frontend-check.test.cjs:115-133`). The `Warning:` branch stays for complexity between 11 and 15
+  only.
 - `frontend/package.json`: `lint:biome` stops listing `--only=` and reads all of `biome.json`.
 - `Makefile`: the description of `python-check` ("expanded Ruff rules").
 - `.claude/agents/backend-dev.md` lines 79-82 and `frontend-dev.md` lines 72-75: "examine every
-  warning" becomes "the hook reports errors only; none may remain".
+  warning" becomes "the hook reports errors, none may remain, and one warning: a function of
+  complexity 11 to 15, which you bring to 10 or less when you are changing it".
 - `SETUP.md` (the hook sections around lines 219-228, 346-351, 382): they describe warnings and the
   ESLint waivers.
 - `CLAUDE.md`, `AGENTS.md`: the lines that list the Ruff rules of CI and the "five accessibility
@@ -226,28 +229,31 @@ rules than CI enforces. That is accepted: they are corrected once, at the end.
 8. ESLint's own warnings are not a separate target: its one `warn` rule is `no-explicit-any`, which
    E32 brings to zero.
 
-## Open for the owner
+## Decided by the owner (2026-12-11)
 
-1. **A justified suppression.** Is a suppression with its reason on the line (`# noqa: <rule>`,
-   `biome-ignore <rule>: <reason>`), listed in the PR, acceptable for a proven false positive? Three
-   epics cannot reach zero otherwise without a real rewrite: E30 (27 sites already sanitised; the
-   alternative is `<Trans>` and ten locales), the ESLint-waived sites of E31/E32 (about 240, of which
-   55 `any` in the DrawIO shape typings), and S608 where the string is built from constants.
-2. **Migrations (`backend/alembic/versions/`, 624 findings in 175 files: 599 typing-syntax autofixes,
-   12 S608, 11 C901, 2 others).** `pyproject.toml` says historical migrations are not edited. Either
-   exempt the folder in the configuration for the rules that hit it, or edit them (autofix for the
-   typing rules; S608 and C901 by hand, or by open point 1).
-3. **Fake passwords in tests (S105/S106, 119 of the 125 findings).** Exempt `tests/**` in the
-   configuration, as S107 already is (proposed), or rewrite each test?
-4. **Complexity threshold.** Ruff and Biome are set to 10. If the company's SonarQube profile uses
-   another number (its default is 15), which one is the target? It decides the size of E33 and E34
-   (1,495 functions at 10).
-5. **`scripts/*.py`.** Not looked at by the hook and not counted. Bringing them in rewrites
-   `scripts/guard_ratchet.py`, which needs the `guard-change-approved` label. In or out?
+1. **A justified suppression is accepted** for a proven false positive: `# noqa: <rule>` or
+   `biome-ignore <rule>: <reason>`, with the reason on the line, listed in the PR description. It
+   covers E30 (the 27 sites already sanitised), the ESLint-waived sites of E31/E32 and S608 built
+   from constants. It is never used to skip a real finding.
+2. **Migrations are exempt.** `backend/alembic/versions/**` is excluded in the configuration
+   (`per-file-ignores`) from every rule that hits it; no historical migration is edited. E04 and E07,
+   whose findings are all there, become configuration-only PRs; `alembic/script.py.mako` stays as it
+   is. The exemption covers new migrations too.
+3. **Fake passwords in tests are exempt**: `tests/**` ignores S105 and S106 in both `pyproject.toml`
+   files, as it does S107.
+4. **Complexity: over 15 is an error, over 10 is a warning.** CI and the configuration files enforce
+   15 (SonarQube's default). The post-edit hook also runs the rule at 10 and prints those findings as
+   warnings, so new code tends to 10. A function over 15 that E33/E34 refactor is brought to 10 or
+   less in the same pass, never left between 11 and 15. Warnings between 11 and 15 in code nobody
+   touches stay; "zero warnings" means zero in CI and at SonarQube's threshold. If the company's
+   SonarQube profile turns out to use another number, the owner says so.
+5. **`scripts/*.py` is out of scope.**
 
 ## Left to the builder
 
 - The exact `extend-immutable-calls` list for B008.
+- How the hook runs the second, lower complexity threshold (a second pass or an override on the
+  command line), with its tests in `scripts/quality/*.test.cjs`.
 - How each by-hand finding is fixed, and the slicing of E33 and E34 inside the areas named above.
 - The wording of the board items when they close.
 
