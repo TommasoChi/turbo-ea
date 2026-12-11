@@ -3,6 +3,7 @@ import { render, screen, waitFor, within, fireEvent } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import type { User } from "@/types";
 import CardMappingTabContent from "./CardMappingTabContent";
+import { invalidateEnterpriseObjectRegistry } from "@/api/enterpriseObjects";
 
 vi.mock("@/api/client", () => ({
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
@@ -70,6 +71,7 @@ const GROUPING = {
 describe("CardMappingTabContent", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    invalidateEnterpriseObjectRegistry();
     vi.mocked(api.get).mockResolvedValue([BUSINESS_OBJECT, DATA_OBJECT, GROUPING]);
     vi.mocked(useAuthContext).mockReturnValue({
       user: { id: "u1", permissions: { "*": true } } as unknown as User,

@@ -15,11 +15,12 @@ import {
   getCardId, isCustomEnterpriseObject, isNoteObject,
   type CustomEnterpriseObject, type ModelElement, type ModelRelationship, type NoteObject, type Rgb,
 } from "../exchange/exchangeModel";
-import { isElementType, layerOf } from "../taxonomy/elements";
+import { isElementType } from "../taxonomy/elements";
 import { isRelationshipType } from "../taxonomy/relationships";
 import { connectionStyle, markerSvg, type MarkerId } from "./connectionStyle";
 import { GLYPH_STROKE, glyphMarkup } from "./icons";
 import { NOTATION, bodyDetail, bodyPath, noteBodyDetail, noteBodyPath, translatePath } from "./notation";
+import { glyphOrigin, GROUPING_DASH, HEADER_HEIGHT, nativeElementColors, SHAPE_IS_THE_SYMBOL } from "./nativeAppearance";
 
 /** A note draws in the "other" layer's colour: it is explicitly not an ArchiMate element. */
 const NOTE_COLORS = ARCHIMATE_LAYER_COLORS.other;
@@ -33,9 +34,7 @@ const FONT_SIZE = 12;
 const LINE_HEIGHT = 14;
 const CHAR_WIDTH = 6; // average advance of the name font, for wrapping
 const MAX_LINES = 3;
-const HEADER_HEIGHT = 22;
 const GROUPING_TAB_HEIGHT = 18;
-const DASHED = "6 4";
 const LINK_BADGE_RADIUS = 4;
 
 /** Greedy word wrap into at most `maxLines` lines of `maxChars`; a longer word is cut, the overflow ends in "…". */
@@ -65,16 +64,6 @@ export function wrapText(text: string, maxChars: number, maxLines = MAX_LINES): 
 
 const hexOf = ({ r, g, b }: Rgb) =>
   `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
-
-/** Where the glyph sits: the top-right corner, pulled in on an ellipse or a cut corner so it stays inside. */
-function glyphOrigin(body: string, width: number): { x: number; y: number } {
-  if (body === "ellipse") return { x: width - 20 - Math.round(width * 0.22), y: 4 };
-  if (body === "chamfer") return { x: width - 22, y: 5 };
-  return { x: width - 20, y: 4 };
-}
-
-/** The shape of these bodies is their own symbol (a junction is also too small): no glyph on the canvas. */
-const SHAPE_IS_THE_SYMBOL = new Set(["circle", "cloud", "wave"]);
 
 export default class ArchimateRenderer extends BaseRenderer {
   static $inject = ["eventBus", "canvas", "enterpriseObjects"];
@@ -110,12 +99,8 @@ export default class ArchimateRenderer extends BaseRenderer {
     // fill/stroke from it when an admin actually changed it away from that
     // default, so an un-customized diagram still renders pixel-identical to
     // the hand-picked layer palette below.
-    const defaultColors = ARCHIMATE_LAYER_COLORS[layerOf(bo.type)];
     const eo = this.enterpriseObjects.find((o) => o.key === bo.type);
-    const colors =
-      eo?.color && eo.color !== defaultColors.stroke
-        ? { fill: tint(eo.color), stroke: eo.color }
-        : defaultColors;
+    const colors = nativeElementColors(bo.type, eo?.color);
     const style = (shape as { style?: { fillColor?: Rgb } }).style;
     const cardId = getCardId(bo);
     const card = cardId ? this.cards.get(cardId) : undefined;
@@ -125,7 +110,7 @@ export default class ArchimateRenderer extends BaseRenderer {
 
     const bodyEl = svgCreate("path");
     svgAttr(bodyEl, { class: "archimate-body", d: bodyPath(body, width, height), fill, stroke: colors.stroke, "stroke-width": 1.5 });
-    if (bo.type === "Grouping") svgAttr(bodyEl, { "stroke-dasharray": DASHED });
+    if (bo.type === "Grouping") svgAttr(bodyEl, { "stroke-dasharray": GROUPING_DASH });
     svgAppend(visuals, bodyEl);
 
     const detail = bodyDetail(body, width, height);

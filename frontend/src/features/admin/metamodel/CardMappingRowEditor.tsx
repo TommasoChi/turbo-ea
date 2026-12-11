@@ -13,6 +13,7 @@ import { addCardMapping, removeCardMapping } from "@/api/enterpriseObjects";
 import { useSubtypeLabel, useTypeLabel } from "@/hooks/useResolveLabel";
 import type { CardType, EnterpriseObject } from "@/types";
 import LdvMappingDefaultEditor from "./LdvMappingDefaultEditor";
+import { useArchimateEnabled } from "@/hooks/useArchimateEnabled";
 
 // Sentinel for the subtype <Select>'s "All subtypes" option. "" can never
 // collide with a real subtype key (KeyInput-validated, never empty).
@@ -44,6 +45,8 @@ export default function CardMappingRowEditor({ object, types, onChanged, objects
   const { t } = useTranslation(["admin", "common"]);
   const typeLabel = useTypeLabel();
   const subtypeLabel = useSubtypeLabel();
+  const { archimateLoaded, archimateEnabled } = useArchimateEnabled();
+  const canEditDefault = canEdit && archimateLoaded && archimateEnabled;
 
   const [typeKey, setTypeKey] = useState("");
   const [subtypeKey, setSubtypeKey] = useState(ALL_SUBTYPES);
@@ -84,7 +87,7 @@ export default function CardMappingRowEditor({ object, types, onChanged, objects
           <Typography variant="body2" sx={{ flex: 1 }}>
             {resolveTypeLabel(mapping.card_type_key)} — {resolveSubtypeLabel(mapping.card_type_key, mapping.card_subtype_key)}
           </Typography>
-          {canEdit && <Button size="small" onClick={() => setDefaultScope(mapping)}>{t("metamodel.ldvEditDefault")}</Button>}
+          {canEditDefault && <Button size="small" onClick={() => setDefaultScope(mapping)}>{t("metamodel.ldvEditDefault")}</Button>}
           <IconButton
             size="small"
             aria-label={t("metamodel.cardMappingRemoveLabel")}
@@ -95,8 +98,8 @@ export default function CardMappingRowEditor({ object, types, onChanged, objects
         </Box>
       ))}
 
-      {defaultScope && <LdvMappingDefaultEditor key={defaultScope.id} cardTypeKey={defaultScope.card_type_key}
-        cardSubtypeKey={defaultScope.card_subtype_key} objects={objects} />}
+      {canEditDefault && defaultScope && <LdvMappingDefaultEditor key={defaultScope.id} cardTypeKey={defaultScope.card_type_key}
+        cardSubtypeKey={defaultScope.card_subtype_key} objects={objects} onSaved={onChanged} />}
 
       <Box sx={{ display: "flex", alignItems: "center", gap: 1, pt: object.card_mappings.length > 0 ? 1 : 0 }}>
         <FormControl size="small" sx={{ minWidth: 180 }}>

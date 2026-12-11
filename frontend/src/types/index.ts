@@ -425,6 +425,38 @@ export interface ArchimateLdvCandidate {
   element_type: string;
 }
 
+export interface ArchimateShapeChoice {
+  subtype_key: string | null;
+  element_key: string | null;
+  expected_default_mapping_id: string | null;
+}
+
+export interface ArchimateElementOption {
+  key: string;
+  name: string;
+  layer: import("@/features/archimate/taxonomy/elements").ArchimateLayer;
+  eligible: boolean;
+  color?: string;
+}
+
+export interface ArchimateElementIconProps {
+  elementId: string | null | undefined;
+  size?: number;
+  alt?: string;
+  color?: string;
+}
+
+export interface ArchimateElementPickerProps {
+  value: string | null;
+  onChange: (value: string | null) => void;
+  label: string;
+  options: readonly ArchimateElementOption[];
+  placeholder?: string;
+  helperText?: React.ReactNode;
+  disabled?: boolean;
+  size?: "small" | "medium";
+}
+
 export interface ArchimateLdvScope {
   card_type_key: string;
   card_subtype_key: string | null;

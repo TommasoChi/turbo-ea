@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
 import Box from "@mui/material/Box";
@@ -30,6 +30,10 @@ import ResourceTypesAdmin from "@/features/admin/ResourceTypesAdmin";
 import TagsAdmin from "@/features/admin/TagsAdmin";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { api } from "@/api/client";
+import { archimateDefaultConflict, invalidateArchimateShapeData } from "@/api/enterpriseObjects";
+import { useArchimateShapeForm } from "@/hooks/useArchimateShapeForm";
+import { useLatestRequest } from "@/hooks/useLatestRequest";
+import ArchimateShapeField from "./metamodel/ArchimateShapeField";
 import type { CardType as FSType, RelationType as RType } from "@/types";
 import { TypeDetailDrawer, MetamodelGraph } from "./metamodel";
 import RelationsTabContent from "./metamodel/RelationsTabContent";
@@ -102,21 +106,39 @@ export default function MetamodelAdmin() {
   const [manageCostItemsOpen, setManageCostItemsOpen] = useState(false);
   const [manageLicenseTypesOpen, setManageLicenseTypesOpen] = useState(false);
   const [newType, setNewType] = useState<NewTypeDraft>(() => emptyNewType(null));
+  const shape = useArchimateShapeForm("", null, createTypeOpen);
+  const identity = shape.identity;
+  const identityRef = useRef({ key: identity });
+  if (identityRef.current.key !== identity) identityRef.current = { key: identity };
+  const [creating, setCreating] = useState(false);
+  const creatingRef = useRef(false);
+  const requests = useLatestRequest();
+  useEffect(() => {
+    if (identityRef.current.key !== identity) return;
+    setCreateTypeOpen(false);
+    setDrawerOpen(false);
+    setNewType(emptyNewType(null));
+    setTypes([]);
+    setRelationTypes([]);
+    setCreating(false);
+    creatingRef.current = false;
+  }, [identity]);
 
   /* ---- Data fetching ---- */
-  const fetchData = useCallback(async () => {
-    setLoading(true);
+  const fetchData = useCallback(() => requests.run(async ({ signal, isCurrent }) => {
+    if (!identity) return;
+    const markLoading = (value: boolean) => { if (isCurrent()) setLoading(value); };
+    markLoading(true);
     try {
       const [t, r] = await Promise.all([
-        api.get<FSType[]>("/metamodel/types?include_hidden=true"),
-        api.get<RType[]>("/metamodel/relation-types?include_hidden=true"),
+        api.get<FSType[]>("/metamodel/types?include_hidden=true", { signal }),
+        api.get<RType[]>("/metamodel/relation-types?include_hidden=true", { signal }),
       ]);
-      setTypes(t);
-      setRelationTypes(r);
+      if (isCurrent()) { setTypes(t); setRelationTypes(r); }
     } finally {
-      setLoading(false);
+      markLoading(false);
     }
-  }, []);
+  }), [identity, requests]);
 
   useEffect(() => {
     fetchData();
@@ -140,16 +162,36 @@ export default function MetamodelAdmin() {
   };
 
   const handleCreateType = async () => {
+    if (creatingRef.current || !shape.canEdit || shape.blocked) return;
+    const savedIdentity = identityRef.current;
+    creatingRef.current = true;
+    setCreating(true);
+    const finish = () => {
+      if (identityRef.current !== savedIdentity) return;
+      creatingRef.current = false;
+      setCreating(false);
+    };
+    const failed = (err: unknown) => {
+      if (identityRef.current !== savedIdentity) return;
+      if (shape.choice && archimateDefaultConflict(err)) { shape.conflict(); return; }
+      setCreateTypeError(categoryErrorMessage(err, t));
+    };
     try {
       await api.post("/metamodel/types", {
         ...newType,
         fields_schema: [],
         built_in: false,
+        ...(shape.choice ? { archimate_shape_choice: shape.choice } : {}),
       });
     } catch (err) {
-      setCreateTypeError(categoryErrorMessage(err, t));
+      failed(err);
       return;
+    } finally {
+      finish();
     }
+    if (identityRef.current !== savedIdentity) return;
+    invalidateArchimateShapeData();
+    shape.reset();
     refresh();
     setCreateTypeOpen(false);
     setNewType(emptyNewType(defaultCategory));
@@ -508,7 +550,7 @@ export default function MetamodelAdmin() {
       {/* ============================================================ */}
       <Dialog
         open={createTypeOpen}
-        onClose={() => setCreateTypeOpen(false)}
+        onClose={() => { if (!creatingRef.current) setCreateTypeOpen(false); }}
         maxWidth="sm"
         fullWidth
       >
@@ -558,6 +600,7 @@ export default function MetamodelAdmin() {
             />
           </Box>
           <Box sx={{ mb: 2 }}>
+            <ArchimateShapeField form={shape} disabled={creating} />
             <CategoryCombobox
               label={t("metamodel.category")}
               value={newType.category}
@@ -594,11 +637,11 @@ export default function MetamodelAdmin() {
           />
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setCreateTypeOpen(false)}>{t("common:actions.cancel")}</Button>
+          <Button disabled={creating} onClick={() => setCreateTypeOpen(false)}>{t("common:actions.cancel")}</Button>
           <Button
             variant="contained"
             onClick={handleCreateType}
-            disabled={!newType.key || !newType.label || !isValidKey(newType.key)}
+            disabled={creating || !shape.canEdit || shape.blocked || !newType.key || !newType.label || !isValidKey(newType.key)}
           >
             {t("common:actions.create")}
           </Button>

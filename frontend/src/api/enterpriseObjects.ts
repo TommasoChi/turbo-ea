@@ -1,5 +1,54 @@
-import { api } from "@/api/client";
+import { api, ApiError } from "@/api/client";
 import type { ArchimateLdvDefaultUpdate, ArchimateLdvScope, EnterpriseObject, EnterpriseObjectCardMapping } from "@/types";
+
+export function archimateDefaultConflict(error: unknown): ArchimateLdvScope | null {
+  if (!(error instanceof ApiError) || error.status !== 409) return null;
+  if (!error.detail || typeof error.detail !== "object" || !("candidates" in error.detail)) return null;
+  return error.detail as ArchimateLdvScope;
+}
+
+let registryIdentity: string | null = null;
+let registryCache: EnterpriseObject[] | null = null;
+let registryInflight: Promise<EnterpriseObject[]> | null = null;
+let registryGeneration = 0;
+const registryListeners = new Set<() => void>();
+
+export function invalidateEnterpriseObjectRegistry() {
+  registryGeneration += 1;
+  registryCache = null;
+  registryInflight = null;
+  registryListeners.forEach((listener) => listener());
+}
+
+export function subscribeEnterpriseObjectRegistry(listener: () => void) {
+  registryListeners.add(listener);
+  return () => { registryListeners.delete(listener); };
+}
+
+export function loadEnterpriseObjectRegistry(readScope: string | null): Promise<EnterpriseObject[]> {
+  if (registryIdentity !== readScope) {
+    registryIdentity = readScope;
+    registryGeneration += 1;
+    registryCache = null;
+    registryInflight = null;
+  }
+  if (!readScope) return Promise.resolve([]);
+  if (registryInflight) return registryInflight;
+  if (registryCache) return Promise.resolve(registryCache);
+  const generation = registryGeneration;
+  registryInflight = listEnterpriseObjects(true).then((objects) => {
+    if (generation === registryGeneration) registryCache = objects;
+    return objects;
+  }).finally(() => {
+    if (generation === registryGeneration) registryInflight = null;
+  });
+  return registryInflight;
+}
+
+export function invalidateArchimateShapeData() {
+  invalidateEnterpriseObjectRegistry();
+  invalidateArchimateLdvScopes();
+}
 
 let scopeIdentity: string | null = null;
 let scopeCache: ArchimateLdvScope[] | null = null;
@@ -42,7 +91,7 @@ export function loadArchimateLdvScopes(readScope: string | null, revalidate = fa
 
 export async function setArchimateLdvDefault(body: ArchimateLdvDefaultUpdate): Promise<ArchimateLdvScope> {
   const scope = await api.put<ArchimateLdvScope>("/metamodel/archimate-ldv/default", body);
-  invalidateArchimateLdvScopes();
+  invalidateArchimateShapeData();
   return scope;
 }
 
@@ -56,8 +105,10 @@ export function listEnterpriseObjects(includeHidden?: boolean): Promise<Enterpri
 
 /** Create a custom Enterprise Object. Always lands with `is_standard: false`
  *  and `is_locked: false` server-side regardless of what `body` sends. */
-export function createEnterpriseObject(body: Partial<EnterpriseObject>): Promise<EnterpriseObject> {
-  return api.post<EnterpriseObject>("/metamodel/enterprise-objects", body);
+export async function createEnterpriseObject(body: Partial<EnterpriseObject>): Promise<EnterpriseObject> {
+  const object = await api.post<EnterpriseObject>("/metamodel/enterprise-objects", body);
+  invalidateArchimateShapeData();
+  return object;
 }
 
 /** Update name/description/icon/color/layer/aspect/is_hidden/sort_order. 422s
@@ -68,7 +119,7 @@ export async function updateEnterpriseObject(
   body: Partial<EnterpriseObject>,
 ): Promise<EnterpriseObject> {
   const object = await api.patch<EnterpriseObject>(`/metamodel/enterprise-objects/${key}`, body);
-  invalidateArchimateLdvScopes();
+  invalidateArchimateShapeData();
   return object;
 }
 
@@ -82,12 +133,12 @@ export async function addCardMapping(
     card_type_key: cardTypeKey,
     card_subtype_key: cardSubtypeKey ?? null,
   });
-  invalidateArchimateLdvScopes();
+  invalidateArchimateShapeData();
   return mapping;
 }
 
 /** Remove a card-mapping row. 204 No Content. */
 export async function removeCardMapping(key: string, mappingId: string): Promise<void> {
   await api.delete<void>(`/metamodel/enterprise-objects/${key}/card-mappings/${mappingId}`);
-  invalidateArchimateLdvScopes();
+  invalidateArchimateShapeData();
 }
