@@ -266,3 +266,100 @@ async def test_unknown_setting_overflow_does_not_block_portable_settings(
     assert (settings is None) is dry_run
     if settings is not None:
         assert settings.general_settings["currency"] == "USD"
+
+
+@pytest.mark.parametrize("from_path", [False, True], ids=["bytes", "path"])
+@pytest.mark.parametrize("dry_run", [False, True], ids=["apply", "preview"])
+@pytest.mark.parametrize("first_value", ['{"currency":"USD"}', "[]"], ids=["valid", "rejected"])
+async def test_duplicate_setting_overflow_preserves_first_row(
+    db, tmp_path, from_path, dry_run, first_value
+):
+    from app.models.app_settings import AppSettings
+
+    actor = await create_user(db)
+    workbook = Workbook(write_only=True)
+    first_token = bundle_io.OVERFLOW_PREFIX + "overflow/first-settings.txt"
+    duplicate_token = bundle_io.OVERFLOW_PREFIX + "overflow/duplicate-settings.txt"
+    bundle_io.write_sheet(
+        workbook,
+        "Settings",
+        ["key", "value"],
+        [
+            {"key": "general_settings", "value": first_token},
+            {"key": "general_settings", "value": duplicate_token},
+        ],
+    )
+    output = io.BytesIO()
+    workbook.save(output)
+    raw = bundle_io.pack(
+        {"format_version": "1"},
+        output.getvalue(),
+        {
+            "overflow/first-settings.txt": first_value.encode("utf-8"),
+            "overflow/duplicate-settings.txt": b"\xff\xfe",
+        },
+    )
+    source = raw
+    if from_path:
+        source = tmp_path / "duplicate-setting.zip"
+        source.write_bytes(raw)
+    with parse_bundle(source) as bundle:
+        assert bundle.rows("Settings")[0]["value"] == first_value
+        assert bundle.rows("Settings")[1]["value"] == duplicate_token
+        result = await applier.apply_selected(
+            db, bundle, actor, sheets={"Settings"}, dry_run=dry_run
+        )
+    settings_result = next(section for section in result.sections if section.sheet == "Settings")
+    assert settings_result.skip_reasons == {"duplicate_in_bundle": 1}
+    rejected = first_value == "[]"
+    assert settings_result.updated == (0 if rejected else 1)
+    assert (settings_result.failed, settings_result.conflict) == (0, int(rejected))
+    assert settings_result.errors == (
+        ["Settings general_settings: invalid value"] if rejected else []
+    )
+    settings = await db.get(AppSettings, "default")
+    assert (settings is None) is dry_run
+    if settings is not None:
+        assert settings.general_settings.get("currency") == (None if rejected else "USD")
+
+
+@pytest.mark.parametrize("sheet", ["SavedReports", "Bookmarks"])
+@pytest.mark.parametrize("identifier", [None, "invalid-item-id"], ids=["missing-id", "invalid-id"])
+@pytest.mark.parametrize("from_path", [False, True], ids=["bytes", "path"])
+@pytest.mark.parametrize("dry_run", [False, True], ids=["apply", "preview"])
+async def test_invalid_content_id_overflow_keeps_diagnostics_and_valid_sibling(
+    db, tmp_path, sheet, identifier, from_path, dry_run
+):
+    actor = await create_user(db)
+    workbook = Workbook(write_only=True)
+    token = bundle_io.OVERFLOW_PREFIX + "overflow/invalid-content.txt"
+    bundle_io.write_sheet(
+        workbook,
+        sheet,
+        ["id", "visibility", "config"],
+        [{"id": identifier, "visibility": "shared", "config": token}],
+    )
+    bundle_io.write_sheet(
+        workbook, "TagGroups", ["name", "mode"], [{"name": "Valid sibling", "mode": "multi"}]
+    )
+    output = io.BytesIO()
+    workbook.save(output)
+    raw = bundle_io.pack(
+        {"format_version": "1"}, output.getvalue(), {"overflow/invalid-content.txt": b"\xff\xfe"}
+    )
+    source = raw
+    if from_path:
+        source = tmp_path / "invalid-content.zip"
+        source.write_bytes(raw)
+    with parse_bundle(source) as bundle:
+        assert bundle.rows(sheet)[0]["config"] == token
+        result = await applier.apply_selected(
+            db, bundle, actor, sheets={sheet, "TagGroups"}, dry_run=dry_run
+        )
+    invalid = next(section for section in result.sections if section.sheet == sheet)
+    assert (invalid.created, invalid.updated, invalid.conflict, invalid.failed) == (0, 0, 1, 0)
+    assert invalid.errors == [f"{sheet}: invalid item id — row skipped"]
+    sibling = next(section for section in result.sections if section.sheet == "TagGroups")
+    assert (sibling.created, sibling.updated, sibling.conflict, sibling.failed) == (1, 0, 0, 0)
+    stored = await db.scalar(select(TagGroup).where(TagGroup.name == "Valid sibling"))
+    assert (stored is None) is dry_run

@@ -38,6 +38,13 @@ from app.services.workspace_io.sections import (
 )
 from tests.conftest import create_card, create_card_type, create_role, create_user
 
+BRANDING_PNG = (
+    b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01"
+    b"\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1f\x15\xc4\x89"
+    b"\x00\x00\x00\nIDATx\x9cc\x00\x01\x00\x00\x05\x00\x01"
+    b"\r\n\xb4\x00\x00\x00\x00IEND\xaeB" + b"\x60\x82"
+)
+
 
 def bundle(sheet: str, rows: list[dict], assets: dict | None = None) -> WorkspaceBundle:
     return WorkspaceBundle(manifest={}, sheets={sheet: rows}, assets=assets or {})
@@ -786,18 +793,18 @@ async def test_settings_create_the_row_and_leave_the_mail_settings_alone(db, run
         {"key": "general_settings", "value": '{"theme": "dark"}'},
         {"key": "email_settings", "value": json.dumps(SOURCE_MAIL)},
         {"key": "custom_logo_mime", "value": '"image/png"'},
-        {"key": "custom_favicon_mime", "value": '"image/x-icon"'},
+        {"key": "custom_favicon_mime", "value": '"image/png"'},
         {"value": '{"ignored": true}'},
     ]
-    assets = {"branding/logo.png": b"LOGO", "branding/favicon.ico": b"FAV"}
+    assets = {"branding/logo.png": BRANDING_PNG, "branding/favicon.png": BRANDING_PNG}
     sr = section()
     await applier._apply_settings(db, bundle(schema.SHEET_SETTINGS, rows, assets), sr, False)
     row = await settings_row(db)
     assert row.general_settings == {"theme": "dark"}
     assert row.email_settings == {}
-    assert (row.custom_logo_mime, row.custom_favicon_mime) == ("image/png", "image/x-icon")
+    assert (row.custom_logo_mime, row.custom_favicon_mime) == ("image/png", "image/png")
     binaries = (await db.execute(select(AppSettings.custom_logo, AppSettings.custom_favicon))).one()
-    assert tuple(binaries) == (b"LOGO", b"FAV")
+    assert tuple(binaries) == (BRANDING_PNG, BRANDING_PNG)
     assert runtime() == before
     assert counts(sr) == (0, 3, 2, 0, 0)
 
@@ -1678,7 +1685,9 @@ async def test_every_settings_row_has_its_own_outcome(db):
         {"value": "{}"},
     ]
     sr = section()
-    await applier._apply_settings(db, bundle(schema.SHEET_SETTINGS, rows), sr, False)
+    await applier._apply_settings(
+        db, bundle(schema.SHEET_SETTINGS, rows, {"branding/logo.png": BRANDING_PNG}), sr, False
+    )
     assert sum(counts(sr)) == len(rows)
     assert counts(sr) == (0, 1, 4, 1, 0)
     assert sr.skip_reasons == {"instance_local": 3, "identical": 1}
@@ -1691,7 +1700,9 @@ async def test_bad_json_settings_does_not_stop_later_rows(db):
         {"key": "general_settings", "value": "{bad"},
         {"key": "custom_logo_mime", "value": '"image/png"'},
     ]
-    await applier._apply_settings(db, bundle(schema.SHEET_SETTINGS, rows), sr, False)
+    await applier._apply_settings(
+        db, bundle(schema.SHEET_SETTINGS, rows, {"branding/logo.png": BRANDING_PNG}), sr, False
+    )
     assert counts(sr) == (0, 1, 0, 1, 0)
 
 
@@ -1787,17 +1798,101 @@ async def test_rejected_branding_row_keeps_previous_asset(db, kind, value):
 
 @pytest.mark.parametrize("kind", ["logo", "favicon"])
 @pytest.mark.parametrize("has_mime_row", [False, True])
-async def test_branding_asset_applies_with_valid_or_absent_mime_row(db, kind, has_mime_row):
+@pytest.mark.parametrize("at_limit", [False, True], ids=["small", "exact-limit"])
+async def test_branding_asset_applies_with_valid_or_absent_mime_row(
+    db, kind, has_mime_row, at_limit
+):
     blob_key = f"custom_{kind}"
     mime_key = f"custom_{kind}_mime"
-    db.add(AppSettings(id="default", **{blob_key: b"PREVIOUS", mime_key: "image/png"}))
+    db.add(AppSettings(id="default", **{blob_key: b"PREVIOUS", mime_key: "image/gif"}))
     await db.flush()
-    rows = [{"key": mime_key, "value": '"image/webp"'}] if has_mime_row else []
+    rows = [{"key": mime_key, "value": '"image/png"'}] if has_mime_row else []
     sr = section()
-    source = bundle(schema.SHEET_SETTINGS, rows, {f"branding/{kind}.webp": b"REPLACEMENT"})
+    image = BRANDING_PNG
+    if at_limit:
+        image += b"\x00" * (2 * 1024 * 1024 - len(image))
+    source = bundle(schema.SHEET_SETTINGS, rows, {f"branding/{kind}.png": image})
     await applier._apply_settings(db, source, sr, False)
     stored = (
         await db.execute(select(getattr(AppSettings, blob_key), getattr(AppSettings, mime_key)))
     ).one()
-    assert tuple(stored) == (b"REPLACEMENT", "image/webp" if has_mime_row else "image/png")
-    assert counts(sr) == (0, int(has_mime_row), 0, 0, 0)
+    assert tuple(stored) == (image, "image/png")
+    assert counts(sr) == (0, 1, 0, 0, 0)
+
+
+@pytest.mark.parametrize("kind", ["logo", "favicon"])
+@pytest.mark.parametrize("dry_run", [True, False], ids=["preview", "apply"])
+@pytest.mark.parametrize("has_mime_row", [False, True])
+@pytest.mark.parametrize("invalid", ["content", "oversized", "mime"])
+async def test_invalid_branding_preserves_destination_and_imports_valid_siblings(
+    db, kind, dry_run, has_mime_row, invalid
+):
+    actor = await create_user(db, role="admin")
+    other_kind = "favicon" if kind == "logo" else "logo"
+    blob_key, mime_key = f"custom_{kind}", f"custom_{kind}_mime"
+    before = BRANDING_PNG + b"previous"
+    previous_other = BRANDING_PNG + b"other"
+    db.add(
+        AppSettings(
+            id="default",
+            general_settings={"theme": "light"},
+            **{
+                blob_key: before,
+                mime_key: "image/png",
+                f"custom_{other_kind}": previous_other,
+                f"custom_{other_kind}_mime": "image/png",
+            },
+        )
+    )
+    await db.flush()
+    if invalid == "content":
+        incoming = b"plain text fixture"
+    elif invalid == "oversized":
+        incoming = BRANDING_PNG + b"\x00" * (2 * 1024 * 1024)
+    else:
+        incoming = BRANDING_PNG
+    rows = [{"key": "general_settings", "value": {"theme": "dark"}}]
+    if has_mime_row or invalid == "mime":
+        rows.append(
+            {"key": mime_key, "value": '"image/jpeg"' if invalid == "mime" else '"image/png"'}
+        )
+    source = bundle(
+        schema.SHEET_SETTINGS,
+        rows,
+        {f"branding/{kind}.png": incoming, f"branding/{other_kind}.png": BRANDING_PNG},
+    )
+    result = await applier.apply_selected(
+        db, source, actor, sheets={schema.SHEET_SETTINGS}, dry_run=dry_run
+    )
+    sr = next(part for part in result.sections if part.sheet == schema.SHEET_SETTINGS)
+    assert (sr.conflict, sr.updated, sr.failed) == (1, 2, 0)
+    assert len(sr.errors) == 1 and mime_key in sr.errors[0]
+    stored = (
+        await db.execute(
+            select(
+                getattr(AppSettings, blob_key),
+                getattr(AppSettings, mime_key),
+                getattr(AppSettings, f"custom_{other_kind}"),
+                AppSettings.general_settings,
+            )
+        )
+    ).one()
+    assert stored[0:2] == (before, "image/png")
+    assert stored[2] == (previous_other if dry_run else BRANDING_PNG)
+    assert stored[3] == {"theme": "light" if dry_run else "dark"}
+
+
+@pytest.mark.parametrize("kind", ["logo", "favicon"])
+async def test_mime_only_branding_cannot_relabel_unverified_destination(db, kind):
+    blob_key, mime_key = f"custom_{kind}", f"custom_{kind}_mime"
+    before = b"previous unverified bytes"
+    db.add(AppSettings(id="default", **{blob_key: before, mime_key: "image/svg+xml"}))
+    await db.flush()
+    sr = section()
+    source = bundle(schema.SHEET_SETTINGS, [{"key": mime_key, "value": '"image/png"'}])
+    await applier._apply_settings(db, source, sr, False)
+    assert counts(sr) == (0, 0, 0, 1, 0)
+    stored = await db.execute(
+        select(getattr(AppSettings, blob_key), getattr(AppSettings, mime_key))
+    )
+    assert tuple(stored.one()) == (before, "image/svg+xml")

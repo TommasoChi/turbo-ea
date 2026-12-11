@@ -424,9 +424,15 @@ def parse_bundle(src: bytes | str | os.PathLike[str]) -> WorkspaceBundle:
                 if sheet in CONTENT_SHEETS
                 else {}
             )
+            seen_settings: set[str] = set()
             for row in sheet_rows:
+                if sheet == SHEET_SETTINGS and row.get("key") in PORTABLE_SETTINGS_KEYS:
+                    setting_key = row["key"]
+                    if setting_key in seen_settings:
+                        continue
+                    seen_settings.add(setting_key)
                 identifier = canonical_uuid(row.get("id")) if ids else None
-                if identifier is not None and ids[identifier] > 1:
+                if sheet in CONTENT_SHEETS and (identifier is None or ids[identifier] > 1):
                     continue
                 for key, value in row.items():
                     if (

@@ -70,6 +70,11 @@ from app.schemas.licenses import (
     LicenseTypeUpdate,
 )
 from app.services import card_reference, card_type_categories, decision_links_legacy
+from app.services.attachment_validation import (
+    MAX_BRANDING_IMAGE_BYTES,
+    SNIFF_BYTES,
+    sniff_raster_image,
+)
 from app.services.bo_relationship_constants import (
     APPLICATION_RELATION,
     APPLICATION_TYPE,
@@ -2279,7 +2284,9 @@ async def _apply_settings(
         "custom_favicon_mime": ("custom_favicon", _find_asset(bundle, "branding/favicon")),
     }
     stored_assets = {}
-    if any(asset is not None for _, asset in branding.values()):
+    if any(asset is not None for _, asset in branding.values()) or any(
+        row.get("key") in branding for row in bundle.rows(schema.SHEET_SETTINGS)
+    ):
         stored_assets = dict(
             (
                 await db.execute(
@@ -2316,7 +2323,11 @@ async def _apply_settings(
             outcome.errors.append(f"Settings {key}: invalid value")
     for key, (column, asset) in branding.items():
         if key not in seen and asset is not None:
-            setattr(row_obj, column, asset)
+            try:
+                _apply_branding_setting(row_obj, key, None, (column, asset), stored_assets, sr)
+            except (ValueError, TypeError):
+                sr.conflict += 1
+                sr.errors.append(f"Settings {key}: invalid value")
     await db.flush()
 
 
@@ -2331,9 +2342,17 @@ def _apply_branding_setting(
     if value is not None and not isinstance(value, str):
         raise ValueError("Branding MIME must be a string")
     column, asset = branding
-    changed = bool(value) and value != getattr(settings, key)
-    if value:
-        setattr(settings, key, value)
+    if asset is None and not value:
+        sr.skip("identical")
+        return
+    image = asset if asset is not None else stored_assets.get(column)
+    if image is None or len(image) > MAX_BRANDING_IMAGE_BYTES:
+        raise ValueError("Branding image is missing or exceeds the size limit")
+    mime = sniff_raster_image(image[:SNIFF_BYTES])
+    if mime is None or (value and value != mime):
+        raise ValueError("Branding image must match a supported raster MIME")
+    changed = mime != getattr(settings, key)
+    setattr(settings, key, mime)
     if asset is not None:
         changed = changed or asset != stored_assets.get(column)
         setattr(settings, column, asset)
