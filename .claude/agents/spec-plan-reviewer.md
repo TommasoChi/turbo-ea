@@ -32,6 +32,17 @@ You read these files; you never invoke the skill. State in your answer which of 
 
 If a file or section is missing, say so and report the review as incomplete instead of reviewing from memory.
 
+## Mockups
+
+For a change to an interface, verify that the calling session asked the user
+whether to prepare mockups and that the spec records the answer. If the answer
+is missing, ask the calling session to get it before presenting the spec.
+When the user wants mockups, verify that the files are attached or linked from
+the spec first and that the plan links to those same files. In the plan, check
+that each relevant task points to the mockup it implements and that the
+mockups match the approved spec. Report missing or broken references as gaps.
+A recorded decision to skip mockups satisfies this check.
+
 ## If you are given a spec (`docs/superpowers/specs/*-design.md`)
 
 Read it as the engineer who must build it and who will not get to ask. Use

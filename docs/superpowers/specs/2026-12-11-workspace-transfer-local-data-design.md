@@ -46,6 +46,9 @@ Reuse [upstream #1509](https://github.com/vincentmakes/turbo-ea/pull/1509) at `c
 
 ## User interface and documentation
 
+The owner declined mockups for this change. The existing screen and controls
+provide the context for the updated copy.
+
 Keep the existing controls. Explain the exclusions before download and before applying an older file. Include a localized skip reason. Update the transfer manual and screenshot, Ops and backup instructions, feature map entries 36 and 45, the workspace transfer rule and the project learning. The map and learning share the diagram above. Maintain the manual's supported languages.
 
 ## Acceptance examples
