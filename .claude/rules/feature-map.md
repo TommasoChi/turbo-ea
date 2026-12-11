@@ -103,7 +103,9 @@ One row per directed coupling, verified in code on 2026-12-04. Kind: *data* (sha
 | 2 | Card page | 42 | Extensions | embeds | Extension tabs and the card header slot | slot or `cardTabs` contribution API changes |
 | 3 | Metamodel admin | 16 | ArchiMate | calls | Metamodel admin hosts the card-type↔element mapping, the viewpoint editor and enterprise objects | ArchiMate taxonomy or mapping format changes |
 | 3 | Metamodel admin | 8 | Data quality & flags | calls | Saving a card type (fields, weights) rescores its cards | DQ scoring changes |
-| 3 | Metamodel admin | 12 | PPM / Initiatives | calls | Changing or deleting a field checks the PPM timeline mapping | the mapping changes |
+| 3 | Metamodel admin | 21 | Reports | data | A card type's **Hidden from filters** setting (`hideInFilters`) hides a section's fields by default in Portfolio, Flexible Portfolio, Capability Map and Lifecycle. Users can still select them with **Add filter** | section filter defaults change |
+| 3 | Metamodel admin | 12 | PPM / Initiatives | calls | Changing or deleting a field checks the PPM timeline mapping. The PPM board also uses `hideInFilters` to decide which filters to show by default | the timeline mapping or section filter defaults change |
+| 3 | Metamodel admin | 32 | Web portals | data | The portal configuration dialog uses `hideInFilters` to decide which filters to show by default | section filter defaults change |
 | 3 | Metamodel admin | 10 | Costs | calls | Type edits touch the cost fields of cost-bearing types | cost field keys change |
 | 3 | Metamodel admin | 15 | Catalogues & principles | data | EA principles and compliance regulations are edited and bulk-imported through metamodel routes | principle model changes |
 | 3 | Metamodel admin | 5 | Stakeholders | calls | Stakeholder role definitions (incl. required roles) are maintained here | stakeholder role semantics change |
