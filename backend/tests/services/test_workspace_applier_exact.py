@@ -1896,3 +1896,148 @@ async def test_mime_only_branding_cannot_relabel_unverified_destination(db, kind
         select(getattr(AppSettings, blob_key), getattr(AppSettings, mime_key))
     )
     assert tuple(stored.one()) == (before, "image/svg+xml")
+
+
+@pytest.mark.parametrize("kind", ["logo", "favicon"])
+@pytest.mark.parametrize(
+    "value,asset,stored_image,message",
+    [
+        (17, BRANDING_PNG, BRANDING_PNG, "Branding MIME must be a string"),
+        ("image/png", None, None, "Branding image is missing or exceeds the size limit"),
+        (
+            "image/png",
+            BRANDING_PNG + b"\x00" * (2 * 1024 * 1024),
+            BRANDING_PNG,
+            "Branding image is missing or exceeds the size limit",
+        ),
+        (
+            "image/png",
+            b"plain text fixture",
+            BRANDING_PNG,
+            "Branding image must match a supported raster MIME",
+        ),
+        (
+            "image/jpeg",
+            BRANDING_PNG,
+            BRANDING_PNG,
+            "Branding image must match a supported raster MIME",
+        ),
+    ],
+    ids=["invalid-mime-type", "missing-image", "oversized-image", "non-image", "mime-mismatch"],
+)
+def test_branding_validation_reports_the_reason_without_partial_updates(
+    kind, value, asset, stored_image, message
+):
+    blob_key, mime_key = f"custom_{kind}", f"custom_{kind}_mime"
+    previous = BRANDING_PNG + b"previous"
+    settings = AppSettings(**{blob_key: previous, mime_key: "image/png"})
+    sr = section(schema.SHEET_SETTINGS)
+    with pytest.raises(ValueError) as error:
+        applier._apply_branding_setting(
+            settings, mime_key, value, (blob_key, asset), {blob_key: stored_image}, sr
+        )
+    assert str(error.value) == message
+    assert getattr(settings, blob_key) == previous
+    assert getattr(settings, mime_key) == "image/png"
+    assert counts(sr) == (0, 0, 0, 0, 0)
+
+
+@pytest.mark.parametrize("kind", ["logo", "favicon"])
+@pytest.mark.parametrize("same_asset", [False, True], ids=["mime-only", "same-asset"])
+def test_identical_branding_preserves_the_image_and_reports_the_skip_reason(kind, same_asset):
+    blob_key, mime_key = f"custom_{kind}", f"custom_{kind}_mime"
+    settings = AppSettings(**{blob_key: BRANDING_PNG, mime_key: "image/png"})
+    sr = section(schema.SHEET_SETTINGS)
+    applier._apply_branding_setting(
+        settings,
+        mime_key,
+        "image/png",
+        (blob_key, BRANDING_PNG if same_asset else None),
+        {blob_key: BRANDING_PNG},
+        sr,
+    )
+    assert counts(sr) == (0, 0, 1, 0, 0)
+    assert sr.skip_reasons == {"identical": 1}
+    assert getattr(settings, blob_key) == BRANDING_PNG
+    assert getattr(settings, mime_key) == "image/png"
+
+
+@pytest.mark.parametrize("kind", ["logo", "favicon"])
+@pytest.mark.parametrize("previous_mime", ["image/png", "image/gif"])
+async def test_mime_only_branding_uses_stored_bytes_and_reimport_is_identical(
+    db, kind, previous_mime
+):
+    blob_key, mime_key = f"custom_{kind}", f"custom_{kind}_mime"
+    db.add(AppSettings(id="default", **{blob_key: BRANDING_PNG, mime_key: previous_mime}))
+    await db.flush()
+    source = bundle(schema.SHEET_SETTINGS, [{"key": mime_key, "value": '"image/png"'}])
+    sr = section(schema.SHEET_SETTINGS)
+    await applier._apply_settings(db, source, sr, False)
+    expected = (0, 0, 1, 0, 0) if previous_mime == "image/png" else (0, 1, 0, 0, 0)
+    assert counts(sr) == expected
+    assert sr.errors == []
+    stored = (
+        await db.execute(select(getattr(AppSettings, blob_key), getattr(AppSettings, mime_key)))
+    ).one()
+    assert tuple(stored) == (BRANDING_PNG, "image/png")
+    repeated = section(schema.SHEET_SETTINGS)
+    await applier._apply_settings(db, source, repeated, False)
+    assert counts(repeated) == (0, 0, 1, 0, 0)
+    assert repeated.skip_reasons == {"identical": 1}
+
+
+async def test_two_invalid_branding_assets_report_both_conflicts_and_keep_both_images(db):
+    previous = BRANDING_PNG + b"previous"
+    db.add(
+        AppSettings(
+            id="default",
+            custom_logo=previous,
+            custom_logo_mime="image/png",
+            custom_favicon=previous,
+            custom_favicon_mime="image/png",
+        )
+    )
+    await db.flush()
+    sr = section(schema.SHEET_SETTINGS)
+    source = bundle(
+        schema.SHEET_SETTINGS,
+        [],
+        {"branding/logo.png": b"invalid logo fixture", "branding/favicon.png": b"invalid favicon"},
+    )
+    await applier._apply_settings(db, source, sr, False)
+    assert counts(sr) == (0, 0, 0, 2, 0)
+    assert sr.errors == [
+        "Settings custom_logo_mime: invalid value",
+        "Settings custom_favicon_mime: invalid value",
+    ]
+    stored = (
+        await db.execute(
+            select(
+                AppSettings.custom_logo,
+                AppSettings.custom_logo_mime,
+                AppSettings.custom_favicon,
+                AppSettings.custom_favicon_mime,
+            )
+        )
+    ).one()
+    assert tuple(stored) == (previous, "image/png", previous, "image/png")
+
+
+async def test_general_settings_only_does_not_fetch_branding_bytes(db, monkeypatch):
+    execute = db.execute
+    branding_reads = []
+
+    async def record_execute(statement, *args, **kwargs):
+        selected = getattr(statement, "selected_columns", None)
+        if selected is not None and set(selected.keys()) == {"custom_logo", "custom_favicon"}:
+            branding_reads.append(statement)
+        return await execute(statement, *args, **kwargs)
+
+    monkeypatch.setattr(db, "execute", record_execute)
+    sr = section(schema.SHEET_SETTINGS)
+    source = bundle(
+        schema.SHEET_SETTINGS, [{"key": "general_settings", "value": {"currency": "EUR"}}]
+    )
+    await applier._apply_settings(db, source, sr, False)
+    assert counts(sr) == (0, 1, 0, 0, 0)
+    assert branding_reads == []
