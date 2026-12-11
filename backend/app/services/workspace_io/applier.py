@@ -595,8 +595,8 @@ async def _finalize_pml_settings(
             parsed = PmlSectionConfig.model_validate(incoming[f"pml.financial_fields.{kind}"])
             rewritten, _ = rm.rewrite_pml_field_configuration(parsed.model_dump(mode="json"), ctx)
             candidate = PmlSectionConfig.model_validate(rewritten)
-            for field in candidate.fields:
-                for card_id, card_type in _reference_pairs(candidate, field):
+            for field_config in candidate.fields:
+                for card_id, card_type in _reference_pairs(candidate, field_config):
                     if not await db.scalar(
                         select(Card.id).where(Card.id == card_id, Card.type == card_type)
                     ):
