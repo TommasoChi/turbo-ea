@@ -46,8 +46,22 @@ def test_vulture_is_pinned_exactly_and_to_the_backend_version():
     assert pin == _dev_pin("vulture", REPO / "backend")
 
 
-def test_ruff_has_the_backend_floor():
-    assert _dev_pin("ruff") == _dev_pin("ruff", REPO / "backend")
+def test_ruff_is_pinned_exactly_and_to_the_backend_version():
+    pin = _dev_pin("ruff")
+    assert re.fullmatch(r"ruff==\d+(\.\d+)+", pin)
+    assert pin == _dev_pin("ruff", REPO / "backend")
+
+
+def test_ci_and_pre_commit_install_the_pinned_ruff():
+    version = _dev_pin("ruff").removeprefix("ruff==")
+    assert f'"ruff=={version}"' in CI.read_text(encoding="utf-8")
+    assert f"rev: v{version}" in (REPO / ".pre-commit-config.yaml").read_text(encoding="utf-8")
+
+
+def test_both_projects_require_python_312():
+    for project in (_pyproject(), _pyproject(REPO / "backend")):
+        assert project["project"]["requires-python"] == ">=3.12"
+        assert project["tool"]["ruff"]["target-version"] == "py312"
 
 
 def test_mcp_job_installs_the_dev_extras_then_lints_before_testing():

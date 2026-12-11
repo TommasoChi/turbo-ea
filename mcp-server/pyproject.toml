@@ -7,7 +7,7 @@ name = "turbo-ea-mcp"
 version = "0.0.0"
 description = "MCP server for Turbo EA — AI tool access to EA data plus artifact upload (cards, relations, diagrams)"
 license = "FSL-1.1-MIT"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
     # Capped below 2.0: the SDK's 2.0 release deleted the whole
     # `mcp.server.fastmcp` subpackage, which `server.py` is built on. The
@@ -47,8 +47,8 @@ dev = [
     "pytest-cov>=5.0.0",
     # Mutation testing; pinned exactly for the reason given in backend/pyproject.toml.
     "mutmut==3.8.1",
-    # Lint and format ([tool.ruff] below); the same floor as backend/pyproject.toml.
-    "ruff>=0.8.0",
+    # Lint and format ([tool.ruff] below); the same pin as backend/pyproject.toml.
+    "ruff==0.17.6",
     # Dead-code scan ([tool.vulture] below). Pinned exactly, and to the same
     # version as backend/pyproject.toml: MCP Server Tests in
     # .github/workflows/ci.yml installs it through these extras, so this line is
@@ -69,7 +69,7 @@ testpaths = ["tests"]
 # Mirrors backend/pyproject.toml. MCP Server Tests runs `ruff format --check .`
 # and `ruff check .` from mcp-server/.
 [tool.ruff]
-target-version = "py311"
+target-version = "py312"
 line-length = 100
 
 [tool.ruff.lint]
