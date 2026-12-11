@@ -44,6 +44,14 @@ from app.models.stakeholder import Stakeholder
 from app.models.user import User
 from app.schemas.archimate_ldv import LdvDefaultUpdate, LdvScope
 from app.schemas.lifecycle_stages import LifecycleStagesResponse, LifecycleStagesUpdate
+from app.schemas.metamodel_type import (
+    MetamodelDefaultConflict,
+    MetamodelTypeConflict,
+    MetamodelTypeCreateRequest,
+    MetamodelTypePatchRequest,
+    MetamodelValidationError,
+    MetamodelWriteError,
+)
 from app.schemas.principle import (
     PrincipleImportRequest,
     PrincipleImportResponse,
@@ -62,7 +70,12 @@ from app.services import (
 from app.services.archimate import taxonomy
 from app.services.archimate.archi_native_import import convert_archi_native_to_exchange
 from app.services.archimate.card_type_mapping import get_card_type_mapping
-from app.services.archimate.ldv_mapping import load_ldv_scopes, replace_ldv_default
+from app.services.archimate.ldv_creation import require_module
+from app.services.archimate.ldv_mapping import (
+    apply_type_shape_choice,
+    load_ldv_scopes,
+    replace_ldv_default,
+)
 from app.services.archimate.taxonomy import TAB_LAYERS
 from app.services.archimate.validate import MAX_XML_BYTES, validate_exchange
 from app.services.card_costs import COST_ITEM_TYPES, DERIVED_KEY
@@ -1423,11 +1436,28 @@ def _strip_subtype_archimate_type(subtypes: object) -> list:
     return out
 
 
-@router.post("/types", status_code=201)
+@router.post(
+    "/types",
+    status_code=201,
+    responses={
+        400: {"model": MetamodelWriteError},
+        403: {"model": MetamodelWriteError},
+        409: {"model": MetamodelTypeConflict},
+        422: {"model": MetamodelValidationError},
+    },
+)
 async def create_type(
-    body: dict, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+    request: MetamodelTypeCreateRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
+    shape_choice = request.archimate_shape_choice
+    body = request.model_dump(
+        exclude_unset=True, exclude={"archimate_shape_choice", "expected_color"}
+    )
+    if shape_choice is not None:
+        await require_module(db)
     _validate_color(body)
     _validate_archimate(body)
     existing = await db.execute(select(CardType).where(CardType.key == body.get("key", "")))
@@ -1507,6 +1537,9 @@ async def create_type(
             "fields": sum(len(s.get("fields") or []) for s in t.fields_schema or []),
         },
     )
+    if shape_choice is not None:
+        for shape_audit in await apply_type_shape_choice(db, user, t, shape_choice):
+            await audit_log.record(db, **shape_audit)
     await db.commit()
     await db.refresh(t)
     # A lookup of this key before it existed cached "no overrides"; drop it so
@@ -1538,20 +1571,58 @@ def _guard_derived_cost_field(key: str, old: list | None, new: list | None) -> N
         raise HTTPException(400, "use_cost_items")
 
 
-@router.patch("/types/{key}")
+@router.patch(
+    "/types/{key}",
+    responses={
+        400: {"model": MetamodelWriteError},
+        403: {"model": MetamodelWriteError},
+        404: {"model": MetamodelWriteError},
+        409: {"model": MetamodelTypeConflict},
+        422: {"model": MetamodelValidationError},
+    },
+)
 async def update_type(
-    key: str, body: dict, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+    key: str,
+    request: MetamodelTypePatchRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
+    shape_choice = request.archimate_shape_choice
+    expected_color = request.expected_color
+    body = request.model_dump(
+        exclude_unset=True, exclude={"archimate_shape_choice", "expected_color"}
+    )
+    if shape_choice is not None:
+        await require_module(db)
     _validate_color(body)
     _validate_archimate(body)
+    timeline_fields_edit = key == "Initiative" and "fields_schema" in body
+    if timeline_fields_edit:
+        from app.models.app_settings import AppSettings
+
+        # Match the timeline settings writer: settings first, then the type.
+        await db.execute(
+            select(AppSettings.id).where(AppSettings.id == "default").with_for_update()
+        )
     query = select(CardType).where(CardType.key == key)
-    if key == "Organization" and "role_permissions" in body:
-        query = query.with_for_update().execution_options(populate_existing=True)
+    if (
+        timeline_fields_edit
+        or shape_choice is not None
+        or expected_color is not None
+        or (key == "Organization" and "role_permissions" in body)
+    ):
+        query = query.with_for_update(key_share=True).execution_options(populate_existing=True)
     result = await db.execute(query)
     t = result.scalar_one_or_none()
     if not t:
         raise HTTPException(404, "Type not found")
+
+    if expected_color is not None:
+        if (t.color or "").lower() != expected_color.lower():
+            raise HTTPException(409, "type_color_changed")
+        if body["color"].lower() == t.color.lower():
+            body["color"] = t.color
 
     # Prevent removing stakeholder roles that are in use
     if "stakeholder_roles" in body:
@@ -1593,25 +1664,13 @@ async def update_type(
     _guard_ext_contributions(body, t, contribution_guard.active_extension_keys())
 
     # Protect fields used by PML Timeline before any field cleanup runs.
-    if key == "Initiative" and "fields_schema" in body:
-        from app.models.app_settings import AppSettings
+    if timeline_fields_edit:
         from app.services.ppm_timeline import (
             TimelineValidationError,
             load_timeline_mapping,
             validate_timeline_mapping,
         )
 
-        await db.execute(
-            select(AppSettings.id).where(AppSettings.id == "default").with_for_update()
-        )
-        t = await db.scalar(
-            select(CardType)
-            .where(CardType.key == key)
-            .with_for_update()
-            .execution_options(populate_existing=True)
-        )
-        if t is None:
-            raise HTTPException(404, "Type not found")
         # Canonical dates remain protected even when the configured mapping uses
         # other fields. Existing installations without the fields are grandfathered
         # until their migration adds them.
@@ -1784,6 +1843,9 @@ async def update_type(
             changes=changes,
             items=items,
         )
+    if shape_choice is not None:
+        for shape_audit in await apply_type_shape_choice(db, user, t, shape_choice):
+            await audit_log.record(db, **shape_audit)
     await db.commit()
     await db.refresh(t)
 
@@ -3869,13 +3931,22 @@ async def get_archimate_ldv_scopes(
     return await load_ldv_scopes(db, include_ineligible_default=full)
 
 
-@router.put("/archimate-ldv/default", response_model=LdvScope)
+@router.put(
+    "/archimate-ldv/default",
+    response_model=LdvScope,
+    responses={
+        403: {"model": MetamodelWriteError},
+        409: {"model": MetamodelDefaultConflict},
+        422: {"model": MetamodelValidationError},
+    },
+)
 async def put_archimate_ldv_default(
     body: LdvDefaultUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
+    await require_module(db)
     scope, audit = await replace_ldv_default(db, user, body)
     if audit:
         await audit_log.record(db, **audit)

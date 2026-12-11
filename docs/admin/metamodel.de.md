@@ -45,7 +45,7 @@ Klicken Sie auf **+ Neuer Typ**, um einen benutzerdefinierten Kartentyp zu erste
 
 Klicken Sie auf einen beliebigen Typ, um die **Typ-Detail-Schublade** zu öffnen. Hier können Sie konfigurieren:
 
-#### Typfarbe
+#### Typfarbe { #type-color }
 
 Jeder Kartentyp — auch die vordefinierten — hat eine anpassbare Farbe, die im Inventar, in Berichten, Abhängigkeitsansichten und Diagrammen verwendet wird. So können Sie Turbo EA an die visuellen Konventionen Ihrer Organisation anpassen (z. B. TOGAF/ArchiMate-Paletten: Geschäftselemente in Gelb/Orange, Anwendungen in Blau).
 
@@ -53,6 +53,8 @@ Jeder Kartentyp — auch die vordefinierten — hat eine anpassbare Farbe, die i
 - Vordefinierte Typen zeigen neben dem Farbfeld eine **Zurücksetzen**-Schaltfläche, sobald die Farbe vom Turbo-EA-Standard abweicht — Sie können also jederzeit zur Standardpalette zurückkehren.
 - Text auf Typfarben (Chips, Diagrammformen) wechselt für die Lesbarkeit automatisch zwischen Schwarz und Weiß, sowohl im hellen als auch im dunklen Modus.
 - Der Farbwähler zeigt neben der Palette eine **Live-Vorschau**: Typname, Chip, Kartensymbol, Subtyp, Karten-ID-Pill und ein Abhängigkeitsdiagramm-Knoten, jeweils einmal im hellen und einmal im dunklen Modus, die sich bei der Auswahl live aktualisiert.
+
+Bei aktiviertem ArchiMate können Metamodell-Administratoren **Kartentypen → Mehr → ArchiMate-Farben anwenden** öffnen. Vergleichen Sie aktuelle und vorgeschlagene Farben vor der Bestätigung. Die Vorschau verwendet die Ebene der für **Alle** aufgelösten Form. Sie umfasst zugeordnete ausgeblendete Typen und überspringt Typen ohne aufgelöste Form für den gesamten Typ. Aktivieren Sie die Schattierung, um Typen derselben Ebene unterschiedliche Akzente zu geben. **Standardfarben wiederherstellen** zeigt Änderungen für Typen mit gespeichertem Standard vorab. Ändert sich eine Farbe während des Vorgangs, prüfen Sie die aktualisierte Liste und bestätigen Sie die verbleibenden Änderungen.
 
 #### Felder
 
@@ -337,6 +339,8 @@ Integrierte Werte (Eigentümer, Benutzer, Stakeholder, die Flussrichtungswerte �
 Damit der [ArchiMate-Editor](../guide/archimate.md) Diagramme mit Karten verknüpfen kann, ordnet das Metamodell Kartentypen und Beziehungstypen ArchiMate-3-Konzepten zu.
 
 **Kartentypen und Subtypen** werden unter **Architecture Studio → Kartenzuordnung** zugeordnet, über [Enterprise-Objekte](../guide/archimate.md#enterprise-objects). Ein Kartentyp kann mehreren Elementen zugeordnet werden. Eine Zuordnung kann für den ganzen Kartentyp oder für einen Subtyp gelten; eine Karte eines Subtyps kann mit den Elementen beider verknüpft werden. Eine Zuordnung zu einem benutzerdefinierten oder ausgeblendeten Enterprise-Objekt zählt beim Verknüpfen einer Karte nicht. Das ältere Feld `archimate_type` erscheint an Kartentypen weiterhin in der Metamodell-API (`/metamodel/types`), aber nichts liest es, und ein Schreibzugriff ignoriert es.
+
+Bei aktiviertem ArchiMate-Modul können Metamodell-Administratoren die Form der Abhängigkeitsansicht auch unter **Kartentypen** wählen. Öffnen Sie den Typ oder einen seiner Subtypen, prüfen Sie die Form in der Vorschau und speichern Sie. Beide Ansichten bearbeiten dieselbe Einstellung. Wählen Sie zum Beispiel **Node** für **Alle** und **Device** für **Hardware**. Ein Software-Subtyp ohne Zuordnungen erbt Node. Mit **Diese Form als Standard verwenden** legen Sie eine geerbte oder automatische Auswahl ausdrücklich fest. Das Löschen einer Einstellung erhält ihre Zuordnungen. Hat ein anderer Administrator die Einstellung zuerst geändert, prüfen Sie den aktualisierten Wert vor erneutem Speichern.
 
 **Beziehungstypen** tragen ihre Zuordnung selbst. Bearbeiten Sie sie unter **Beziehungen → Beziehungstypen** im Bearbeitungsdialog des Beziehungstyps:
 

@@ -525,3 +525,31 @@ class TestPermission:
         )
         assert resp.status_code == 403
         assert (await _stored(db)).fields_schema == stored_schema()
+
+
+async def test_shape_on_preserved_contributed_subtype(client, db, admin, gadget):
+    from app.models.app_settings import AppSettings
+    from app.models.enterprise_object import EnterpriseObject, EnterpriseObjectCardMapping
+
+    db.add(AppSettings(id="default", general_settings={"archimateEnabled": True}))
+    db.add(EnterpriseObject(key="Device", name="Device"))
+    await db.flush()
+    response = await _patch(
+        client,
+        admin,
+        dict(
+            subtypes=[],
+            archimate_shape_choice=dict(
+                subtype_key="contrib", element_key="Device", expected_default_mapping_id=None
+            ),
+        ),
+    )
+    subtype = next(s for s in response.json()["subtypes"] if s["key"] == "contrib")
+    assert subtype == {**SUBTYPES[1], "ext_protected": True}
+    mapping = await db.scalar(
+        select(EnterpriseObjectCardMapping).where(
+            EnterpriseObjectCardMapping.card_type_key == "Gadget"
+        )
+    )
+    assert mapping.card_subtype_key == "contrib"
+    assert mapping.is_ldv_default is True

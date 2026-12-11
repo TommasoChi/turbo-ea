@@ -1317,6 +1317,56 @@
         "title": "ArchimateEnabledPayload",
         "type": "object"
       },
+      "ArchimateShapeChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "element_key": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Element Key"
+          },
+          "expected_default_mapping_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Default Mapping Id"
+          },
+          "subtype_key": {
+            "anyOf": [
+              {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Subtype Key"
+          }
+        },
+        "required": [
+          "subtype_key",
+          "element_key",
+          "expected_default_mapping_id"
+        ],
+        "title": "ArchimateShapeChoice",
+        "type": "object"
+      },
       "ArchiveImpactCardRef": {
         "properties": {
           "id": {
@@ -13414,6 +13464,110 @@
           }
         },
         "title": "MessageFlowUpdate",
+        "type": "object"
+      },
+      "MetamodelDefaultConflict": {
+        "properties": {
+          "detail": {
+            "$ref": "#/components/schemas/LdvScope"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "MetamodelDefaultConflict",
+        "type": "object"
+      },
+      "MetamodelTypeConflict": {
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LdvScope"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Detail"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "MetamodelTypeConflict",
+        "type": "object"
+      },
+      "MetamodelTypeCreateRequest": {
+        "additionalProperties": true,
+        "not": {
+          "required": [
+            "expected_color"
+          ]
+        },
+        "properties": {
+          "archimate_shape_choice": {
+            "$ref": "#/components/schemas/ArchimateShapeChoice"
+          }
+        },
+        "title": "MetamodelTypeCreateRequest",
+        "type": "object"
+      },
+      "MetamodelTypePatchRequest": {
+        "additionalProperties": true,
+        "dependentRequired": {
+          "expected_color": [
+            "color"
+          ]
+        },
+        "properties": {
+          "archimate_shape_choice": {
+            "$ref": "#/components/schemas/ArchimateShapeChoice"
+          },
+          "expected_color": {
+            "pattern": "^#[0-9A-Fa-f]{6}$",
+            "title": "Expected Color",
+            "type": "string"
+          }
+        },
+        "title": "MetamodelTypePatchRequest",
+        "type": "object"
+      },
+      "MetamodelValidationError": {
+        "properties": {
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            ],
+            "title": "Detail"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "MetamodelValidationError",
+        "type": "object"
+      },
+      "MetamodelWriteError": {
+        "properties": {
+          "detail": {
+            "title": "Detail",
+            "type": "string"
+          }
+        },
+        "required": [
+          "detail"
+        ],
+        "title": "MetamodelWriteError",
         "type": "object"
       },
       "MetricResultOut": {
@@ -43723,15 +43877,35 @@
             },
             "description": "Successful Response"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetamodelWriteError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetamodelDefaultConflict"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/MetamodelValidationError"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Unprocessable Entity"
           }
         },
         "summary": "Put Archimate Ldv Default",
@@ -45453,9 +45627,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
-                "title": "Body",
-                "type": "object"
+                "$ref": "#/components/schemas/MetamodelTypeCreateRequest"
               }
             }
           },
@@ -45470,15 +45642,45 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetamodelWriteError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetamodelWriteError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetamodelTypeConflict"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/MetamodelValidationError"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Unprocessable Entity"
           }
         },
         "summary": "Create Type",
@@ -45593,9 +45795,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
-                "title": "Body",
-                "type": "object"
+                "$ref": "#/components/schemas/MetamodelTypePatchRequest"
               }
             }
           },
@@ -45610,15 +45810,55 @@
             },
             "description": "Successful Response"
           },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetamodelWriteError"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetamodelWriteError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetamodelWriteError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetamodelTypeConflict"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
           "422": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/MetamodelValidationError"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Unprocessable Entity"
           }
         },
         "summary": "Update Type",

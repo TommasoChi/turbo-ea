@@ -45,7 +45,7 @@ Klik på **+ Ny type** for at oprette en brugerdefineret korttype. Konfigurer:
 
 Klik på en hvilken som helst type for at åbne **Typedetaljepanelet**. Her kan du konfigurere:
 
-#### Typefarve
+#### Typefarve { #type-color }
 
 Hver korttype — inklusive de indbyggede — har en farve, der kan tilpasses, og som bruges i inventaret, rapporter, afhængighedsvisninger og diagrammer. Det gør det muligt at tilpasse Turbo EA til organisationens visuelle konventioner (for eksempel TOGAF/ArchiMate-paletter: forretningselementer i gul/orange, applikationer i blå).
 
@@ -53,6 +53,8 @@ Hver korttype — inklusive de indbyggede — har en farve, der kan tilpasses, o
 - Indbyggede typer viser en **nulstil**-knap ved siden af farveprøven, når farven afviger fra Turbo EA-standarden, så du altid kan vende tilbage til standardpaletten.
 - Tekst oven på typefarver (chips, diagramformer) skifter automatisk mellem sort og hvid for læsbarhed, både i lys og mørk tilstand.
 - Vælgeren viser en **live-forhåndsvisning** ved siden af paletten: typenavn, chip, kortikon, undertype, kort-ID-pille og en afhængighedsvisningsnode, gengivet én gang i lys og én gang i mørk tilstand, og opdateret mens du vælger.
+
+Når ArchiMate er aktiveret, kan en metamodeladministrator åbne **Korttyper → Mere → Anvend ArchiMate-farver**. Sammenlign de nuværende og foreslåede farver før bekræftelse. Forhåndsvisningen bruger laget for den form, der er fundet for **Alle**. Den medtager mappede skjulte typer og springer typer uden en afklaret form for hele typen over. Aktivér nuancer for at give typer i samme lag forskellige farvetoner. **Gendan standardfarver** viser ændringer for typer med en gemt standard. Hvis en farve ændres under handlingen, skal du gennemgå den opdaterede liste og bekræfte de resterende ændringer.
 
 #### Felter
 
@@ -337,6 +339,8 @@ Indbyggede værdier (Ejer, Bruger, Interessent, flowretningsværdierne …) er *
 For at [ArchiMate-editoren](../guide/archimate.md) kan knytte diagrammer til kort, knytter metamodellen korttyper og relationstyper til ArchiMate 3-begreber.
 
 **Korttyper og undertyper** mappes under **Architecture Studio → Kortmapping**, via [Enterprise Objects](../guide/archimate.md#enterprise-objects). En korttype kan mappes til flere elementer. En mapping kan gælde for hele korttypen eller for én undertype; et kort af en undertype kan knyttes til elementerne i begge. En mapping til et brugerdefineret eller skjult Enterprise Object tæller ikke, når et kort knyttes. Det ældre felt `archimate_type` vises stadig på korttyper i metamodel-API'et (`/metamodel/types`), men intet læser det, og en skrivning ignorerer det.
+
+Når ArchiMate-modulet er aktiveret, kan metamodeladministratorer også vælge formen i afhængighedsvisningen under **Korttyper**. Åbn typen eller en af dens undertyper, se formen, og gem. Begge skærmbilleder redigerer samme indstilling. Vælg for eksempel **Node** for **Alle** og **Device** for **Hardware**. En Software-undertype uden mappinger arver Node. Brug **Brug denne form som standard** for at gøre et arvet eller automatisk valg eksplicit. Rydning af en indstilling bevarer dens tilknytninger. Hvis en anden administrator ændrer indstillingen først, skal du kontrollere den opdaterede værdi før du gemmer igen.
 
 **Relationstyper** bærer selv deres mapping. Rediger den under **Relationer → Relationstyper** i relationstypens redigeringsdialog:
 

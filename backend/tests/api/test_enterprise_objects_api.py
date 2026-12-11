@@ -457,6 +457,15 @@ async def test_remove_card_mapping_row_wrong_enterprise_object_returns_404(clien
     assert result.scalar_one_or_none() is not None
 
 
+@pytest.fixture
+async def enable_ldv_default_module(db):
+    from app.models.app_settings import AppSettings
+
+    db.add(AppSettings(id="default", general_settings={"archimateEnabled": True}))
+    await db.flush()
+
+
+@pytest.mark.usefixtures("enable_ldv_default_module")
 async def test_ldv_defaults_replace_clear_and_stale(client, db, admin_user, viewer_user):
     await seed.seed_metamodel(db)
     from tests.conftest import create_card_type
@@ -514,6 +523,7 @@ async def test_ldv_defaults_replace_clear_and_stale(client, db, admin_user, view
 
 
 @pytest.mark.parametrize("kind", ["hidden", "custom", "junction"])
+@pytest.mark.usefixtures("enable_ldv_default_module")
 async def test_ldv_hidden_exact_scope_keeps_tier_without_identity(
     client, db, admin_user, viewer_user, kind
 ):
@@ -585,6 +595,7 @@ async def test_ldv_hidden_exact_scope_keeps_tier_without_identity(
 
 
 @pytest.mark.parametrize("subtype", [None, "server"])
+@pytest.mark.usefixtures("enable_ldv_default_module")
 async def test_ldv_clear_ineligible_default_audits_labels(client, db, admin_user, subtype):
     from app.models.audit_log import AuditLogEntry
     from tests.conftest import create_card_type
@@ -628,6 +639,7 @@ async def test_ldv_clear_ineligible_default_audits_labels(client, db, admin_user
     assert entry.details.get("context", {}) == ({"subtype": "Server hardware"} if subtype else {})
 
 
+@pytest.mark.usefixtures("enable_ldv_default_module")
 async def test_ldv_unchanged_default_does_not_audit(client, db, admin_user):
     from app.models.audit_log import AuditLogEntry
     from tests.conftest import create_card_type

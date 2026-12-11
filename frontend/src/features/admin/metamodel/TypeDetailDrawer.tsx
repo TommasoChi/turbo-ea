@@ -26,6 +26,9 @@ import IconPicker from "@/components/IconPicker";
 import KeyInput, { isValidKey } from "@/components/KeyInput";
 import CardLayoutEditor from "@/features/admin/CardLayoutEditor";
 import { api } from "@/api/client";
+import { archimateDefaultConflict, invalidateArchimateShapeData } from "@/api/enterpriseObjects";
+import { useArchimateShapeForm } from "@/hooks/useArchimateShapeForm";
+import ArchimateShapeField from "./ArchimateShapeField";
 import { LOCALE_LABELS } from "@/i18n";
 import type {
   CardType as FSType,
@@ -149,6 +152,22 @@ export default function TypeDetailDrawer({
 
   /* --- Subtype template editor --- */
   const [editingSubtypeKey, setEditingSubtypeKey] = useState<string | null>(null);
+  const headerShape = useArchimateShapeForm(typeKey ?? "", null, open && !!typeKey);
+  const newSubtypeShape = useArchimateShapeForm(typeKey ?? "", "__new_subtype_draft__", open && addSubOpen);
+  const subtypeShape = useArchimateShapeForm(typeKey ?? "", editingSubtypeKey, open && !!editingSubtypeKey);
+  const requestSession = JSON.stringify([headerShape.identity, typeKey, open]);
+  const requestSessionRef = useRef({ key: requestSession });
+  if (requestSessionRef.current.key !== requestSession) requestSessionRef.current = { key: requestSession };
+  useEffect(() => {
+    if (requestSessionRef.current.key !== requestSession) return;
+    setSaving(false);
+    setMutating(false);
+    mutatingRef.current = false;
+    setAddSubOpen(false);
+    setNewSubKey("");
+    setNewSubLabel("");
+    setEditingSubtypeKey(null);
+  }, [requestSession]);
   // A failed template save shows inside the dialog, not behind the modal on
   // the drawer.
   const [subtypeError, setSubtypeError] = useState<string | null>(null);
@@ -168,7 +187,7 @@ export default function TypeDetailDrawer({
   // object-identity churn from onRefresh (which would kick the user out of the
   // current tab on every slider change).
   useEffect(() => {
-    setTab("main");
+    if (typeKey !== null) setTab("main");
   }, [typeKey]);
 
   /* --- Field editor --- */
@@ -263,30 +282,55 @@ export default function TypeDetailDrawer({
     onFailure: (message: string) => void,
     fallbackMessageKey: string,
   ): Promise<boolean> => {
-    if (mutatingRef.current) return false;
+    if (mutatingRef.current || !headerShape.canEdit || !open) return false;
+    const session = requestSessionRef.current;
     mutatingRef.current = true;
     setMutating(true);
+    const finish = () => {
+      if (requestSessionRef.current !== session) return;
+      mutatingRef.current = false;
+      setMutating(false);
+    };
+    const shapeConflict = (e: unknown) => body.archimate_shape_choice && archimateDefaultConflict(e);
+    const shapeForm = addSubOpen ? newSubtypeShape : subtypeShape;
+    const failed = (e: unknown): false => {
+      if (requestSessionRef.current !== session) return false;
+      if (shapeConflict(e)) {
+        shapeForm.conflict();
+        return false;
+      }
+      onFailure(e instanceof Error ? e.message : t(fallbackMessageKey));
+      return false;
+    };
     try {
       await api.patch(`/metamodel/types/${cardTypeKey.key}`, body);
+      if (requestSessionRef.current !== session) return false;
+      invalidateArchimateShapeData();
       onRefresh();
       return true;
     } catch (e: unknown) {
-      onFailure(e instanceof Error ? e.message : t(fallbackMessageKey));
-      return false;
+      return failed(e);
     } finally {
-      mutatingRef.current = false;
-      setMutating(false);
+      finish();
     }
   };
 
   /* --- Save header --- */
   const handleSaveHeader = async () => {
+    if (mutatingRef.current || !headerShape.canEdit || !open || headerShape.blocked) return;
+    const session = requestSessionRef.current;
+    mutatingRef.current = true;
     setSaving(true);
+    const finish = () => {
+      if (requestSessionRef.current !== session) return;
+      mutatingRef.current = false;
+      setSaving(false);
+    };
     try {
       // `false` means the role form is invalid or its save failed; its error is
       // already on screen and the form stays open, so the type is not saved.
       const rolesSaved = await panelRef.current?.savePendingForm();
-      if (rolesSaved === false) return;
+      if (rolesSaved === false || requestSessionRef.current !== session) return;
       const mergedTranslations = {
         ...cardTypeKey.translations,
         label: { ...cardTypeKey.translations?.label, [locale]: label },
@@ -307,11 +351,17 @@ export default function TypeDetailDrawer({
           ? { mode: "auto", prefix: idPrefix, start: idStart, padding: idPadding }
           : { mode: "off" },
         translations: mergedTranslations,
+        ...(headerShape.choice ? { archimate_shape_choice: headerShape.choice } : {}),
       });
+      if (requestSessionRef.current !== session) return;
+      invalidateArchimateShapeData();
+      headerShape.reset();
       onRefresh();
       setError(null);
       setSnack(t("metamodel.typeDrawer.typeSaved"));
     } catch (e: unknown) {
+      if (requestSessionRef.current !== session) return;
+      if (headerShape.choice && archimateDefaultConflict(e)) { headerShape.conflict(); return; }
       setError(
         categoryErrorCode(e)
           ? categoryErrorMessage(e, t)
@@ -320,7 +370,7 @@ export default function TypeDetailDrawer({
             : t("metamodel.typeDrawer.failedToSave"),
       );
     } finally {
-      setSaving(false);
+      finish();
     }
   };
 
@@ -353,12 +403,13 @@ export default function TypeDetailDrawer({
 
   /* --- Subtypes --- */
   const handleAddSubtype = async () => {
-    if (!newSubKey || !newSubLabel) return;
+    if (!newSubKey || !newSubLabel || newSubtypeShape.blocked) return;
     const updated = [
       ...(cardTypeKey.subtypes || []),
       { key: newSubKey, label: newSubLabel, hidden_fields: [] },
     ];
-    if (await runTypePatch({ subtypes: updated }, setError, "metamodel.typeDrawer.failedToAddSubtype")) {
+    if (await runTypePatch({ subtypes: updated, ...(newSubtypeShape.choice ? { archimate_shape_choice: { ...newSubtypeShape.choice, subtype_key: newSubKey } } : {}) }, setError, "metamodel.typeDrawer.failedToAddSubtype")) {
+      newSubtypeShape.reset();
       setNewSubKey("");
       setNewSubLabel("");
       setAddSubOpen(false);
@@ -465,7 +516,7 @@ export default function TypeDetailDrawer({
   };
 
   const handleSaveSubtypeTemplate = async () => {
-    if (!editingSubtypeKey || mutatingRef.current) return;
+    if (!editingSubtypeKey || mutatingRef.current || subtypeShape.blocked) return;
     const subtypes = (cardTypeKey.subtypes || []).map((s) => {
       if (s.key !== editingSubtypeKey) return s;
       // A side ticked earlier whose relation is no longer mandatory is kept
@@ -477,7 +528,8 @@ export default function TypeDetailDrawer({
       };
     });
     setSubtypeError(null);
-    if (await runTypePatch({ subtypes }, setSubtypeError, "metamodel.typeDrawer.failedToSave")) {
+    if (await runTypePatch({ subtypes, ...(subtypeShape.choice ? { archimate_shape_choice: subtypeShape.choice } : {}) }, setSubtypeError, "metamodel.typeDrawer.failedToSave")) {
+      subtypeShape.reset();
       setEditingSubtypeKey(null);
     }
   };
@@ -718,7 +770,7 @@ export default function TypeDetailDrawer({
             variant="contained"
             size="small"
             onClick={handleSaveHeader}
-            disabled={saving || mutating}
+            disabled={saving || mutating || !headerShape.canEdit || headerShape.blocked}
           >
             {saving ? t("metamodel.typeDrawer.saving") : t("common:actions.save")}
           </Button>
@@ -818,6 +870,7 @@ export default function TypeDetailDrawer({
                   </Tooltip>
                 )}
             </Box>
+            <ArchimateShapeField form={headerShape} disabled={saving || mutating} />
             <FormControlLabel
               control={<Switch checked={hasHierarchy} onChange={(e) => setHasHierarchy(e.target.checked)} />}
               label={t("metamodel.typeDrawer.supportsHierarchy")}
@@ -1084,7 +1137,7 @@ export default function TypeDetailDrawer({
               </Typography>
             )}
             {addSubOpen ? (
-              <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start" }}>
+              <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start", flexWrap: "wrap" }}>
                 <KeyInput
                   size="small"
                   label={t("metamodel.typeDrawer.key")}
@@ -1101,12 +1154,13 @@ export default function TypeDetailDrawer({
                   sx={{ flex: 1 }}
                   error={!newSubLabel.trim()}
                 />
-                <Button size="small" variant="contained" onClick={handleAddSubtype} disabled={mutating || !newSubKey || !newSubLabel || !isValidKey(newSubKey)} sx={{ mt: "8px" }}>
+                <Button size="small" variant="contained" onClick={handleAddSubtype} disabled={mutating || !headerShape.canEdit || newSubtypeShape.blocked || !newSubKey || !newSubLabel || !isValidKey(newSubKey)} sx={{ mt: "8px" }}>
                   {mutating ? t("metamodel.typeDrawer.saving") : t("common:actions.add")}
                 </Button>
-                <IconButton size="small" onClick={() => { setAddSubOpen(false); setNewSubKey(""); setNewSubLabel(""); }} sx={{ mt: "8px" }}>
+                <IconButton size="small" disabled={mutating || saving} onClick={() => { setAddSubOpen(false); setNewSubKey(""); setNewSubLabel(""); }} sx={{ mt: "8px" }}>
                   <MaterialSymbol icon="close" size={18} />
                 </IconButton>
+                <Box sx={{ flexBasis: "100%" }}><ArchimateShapeField form={newSubtypeShape} disabled={mutating} /></Box>
               </Box>
             ) : (
               <Button size="small" startIcon={<MaterialSymbol icon="add" size={16} />} onClick={() => setAddSubOpen(true)}>
@@ -1349,6 +1403,7 @@ export default function TypeDetailDrawer({
               {subtypeError}
             </Alert>
           )}
+          <ArchimateShapeField form={subtypeShape} disabled={mutating} />
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
             {t("metamodel.typeDrawer.subtypeTemplateHelp")}
           </Typography>
@@ -1430,7 +1485,7 @@ export default function TypeDetailDrawer({
           <Button onClick={() => setEditingSubtypeKey(null)} disabled={mutating}>
             {t("common:actions.cancel")}
           </Button>
-          <Button variant="contained" onClick={handleSaveSubtypeTemplate} disabled={mutating}>
+          <Button variant="contained" onClick={handleSaveSubtypeTemplate} disabled={mutating || !headerShape.canEdit || subtypeShape.blocked}>
             {mutating ? t("metamodel.typeDrawer.saving") : t("common:actions.save")}
           </Button>
         </DialogActions>

@@ -357,3 +357,316 @@ async def test_competing_writers_cleanup_preserves_preexisting_native_objects(te
                 delete(EnterpriseObject).where(EnterpriseObject.key.in_(inserted_keys))
             )
             await cleanup.commit()
+
+
+@pytest.mark.parametrize("subtype", [None, "server"])
+@pytest.mark.parametrize("second_writer", ["combined", "default"])
+async def test_two_writers_one_scope(test_engine, subtype, second_writer):
+    import asyncio
+
+    from fastapi import HTTPException
+    from sqlalchemy import select
+
+    from app.models.card_type import CardType
+    from app.models.enterprise_object import EnterpriseObjectCardMapping
+    from app.models.user import User
+    from app.schemas.archimate_ldv import LdvDefaultUpdate
+    from app.schemas.metamodel_type import ArchimateShapeChoice
+    from app.services.archimate.ldv_mapping import apply_type_shape_choice, replace_ldv_default
+
+    async with _committed_scope(test_engine, subtype) as (sessions, actor_id, key, ids):
+        async with sessions() as setup:
+            card_type = await setup.scalar(select(CardType).where(CardType.key == key))
+            card_type.subtypes = [{"key": "server", "label": "Server"}]
+            await setup.commit()
+
+        async def writer(element):
+            async with sessions() as session:
+                actor = await session.get(User, actor_id)
+                card_type = await session.scalar(
+                    select(CardType).where(CardType.key == key).with_for_update()
+                )
+                try:
+                    if element == "Node" and second_writer == "default":
+                        await replace_ldv_default(
+                            session,
+                            actor,
+                            LdvDefaultUpdate(
+                                card_type_key=key,
+                                card_subtype_key=subtype,
+                                mapping_id=ids[1],
+                                expected_mapping_id=None,
+                            ),
+                        )
+                    else:
+                        await apply_type_shape_choice(
+                            session,
+                            actor,
+                            card_type,
+                            ArchimateShapeChoice(
+                                subtype_key=subtype,
+                                element_key=element,
+                                expected_default_mapping_id=None,
+                            ),
+                        )
+                    await session.commit()
+                    return element
+                except HTTPException as error:
+                    assert error.status_code == 409
+                    assert error.detail["card_type_key"] == key
+                    assert error.detail["card_subtype_key"] == subtype
+                    assert error.detail["default_mapping_id"] in {str(i) for i in ids}
+                    await session.rollback()
+                    return "stale"
+
+        results = await asyncio.wait_for(
+            asyncio.gather(writer("Device"), writer("Node")), timeout=15
+        )
+        assert results.count("stale") == 1
+        async with sessions() as check:
+            mappings = (
+                await check.scalars(
+                    select(EnterpriseObjectCardMapping).where(
+                        EnterpriseObjectCardMapping.card_type_key == key
+                    )
+                )
+            ).all()
+            assert len(mappings) == 2
+            assert sum(m.is_ldv_default for m in mappings) == 1
+
+
+async def test_combined_choice_reuses_concurrent_association(test_engine):
+    import asyncio
+
+    from sqlalchemy import delete, select
+
+    from app.models.card_type import CardType
+    from app.models.enterprise_object import EnterpriseObjectCardMapping
+    from app.models.user import User
+    from app.schemas.metamodel_type import ArchimateShapeChoice
+    from app.services.archimate.ldv_mapping import apply_type_shape_choice
+
+    async with _committed_scope(test_engine) as (sessions, actor_id, key, ids):
+        async with sessions() as setup:
+            await setup.execute(
+                delete(EnterpriseObjectCardMapping).where(EnterpriseObjectCardMapping.id == ids[0])
+            )
+            await setup.commit()
+        inserted = asyncio.Event()
+        ready = asyncio.Event()
+
+        async def association_writer():
+            async with sessions() as session:
+                row = EnterpriseObjectCardMapping(enterprise_object_key="Device", card_type_key=key)
+                session.add(row)
+                await session.flush()
+                inserted.set()
+                await ready.wait()
+                await session.commit()
+                return row.id
+
+        async def combined_writer():
+            await inserted.wait()
+            async with sessions() as session:
+                actor = await session.get(User, actor_id)
+                # Announce the competing transaction before requesting its type lock.
+                ready.set()
+                card_type = await session.scalar(
+                    select(CardType).where(CardType.key == key).with_for_update()
+                )
+                audits = await apply_type_shape_choice(
+                    session,
+                    actor,
+                    card_type,
+                    ArchimateShapeChoice(
+                        subtype_key=None, element_key="Device", expected_default_mapping_id=None
+                    ),
+                )
+                assert len(audits) == 1
+                await session.commit()
+
+        mapping_id, _ = await asyncio.wait_for(
+            asyncio.gather(association_writer(), combined_writer()), timeout=15
+        )
+        async with sessions() as check:
+            mappings = (
+                await check.scalars(
+                    select(EnterpriseObjectCardMapping).where(
+                        EnterpriseObjectCardMapping.card_type_key == key,
+                        EnterpriseObjectCardMapping.enterprise_object_key == "Device",
+                    )
+                )
+            ).all()
+            assert len(mappings) == 1
+            assert mappings[0].id == mapping_id
+            assert mappings[0].is_ldv_default is True
+
+
+async def test_generic_mapping_insert_during_combined_write(test_engine, monkeypatch):
+    import asyncio
+
+    from sqlalchemy import delete, select
+    from sqlalchemy.sql.dml import Insert
+
+    from app.models.card_type import CardType
+    from app.models.enterprise_object import EnterpriseObjectCardMapping
+    from app.models.user import User
+    from app.schemas.metamodel_type import ArchimateShapeChoice
+    from app.services.archimate.ldv_mapping import apply_type_shape_choice
+
+    async with _committed_scope(test_engine) as (sessions, actor_id, key, ids):
+        async with sessions() as setup:
+            await setup.execute(
+                delete(EnterpriseObjectCardMapping).where(EnterpriseObjectCardMapping.id == ids[0])
+            )
+            await setup.commit()
+        insertion_started = asyncio.Event()
+        combined_insert_started = asyncio.Event()
+        async with sessions() as combined:
+            actor = await combined.get(User, actor_id)
+            # Match the common lock used by both explicit-default entry points.
+            card_type = await combined.scalar(
+                select(CardType).where(CardType.key == key).with_for_update(key_share=True)
+            )
+
+            scalar = combined.scalar
+
+            async def observe_combined_insert(statement, *args, **kwargs):
+                if isinstance(statement, Insert):
+                    combined_insert_started.set()
+                return await scalar(statement, *args, **kwargs)
+
+            monkeypatch.setattr(combined, "scalar", observe_combined_insert)
+
+            async def generic_writer():
+                async with sessions() as generic:
+                    row = EnterpriseObjectCardMapping(
+                        enterprise_object_key="Device", card_type_key=key
+                    )
+                    generic.add(row)
+                    await generic.flush()
+                    insertion_started.set()
+                    # Keep the inserted row uncommitted until the competing insert.
+                    await combined_insert_started.wait()
+                    await generic.commit()
+                    return row.id
+
+            async def choose():
+                await insertion_started.wait()
+                await apply_type_shape_choice(
+                    combined,
+                    actor,
+                    card_type,
+                    ArchimateShapeChoice(
+                        subtype_key=None, element_key="Device", expected_default_mapping_id=None
+                    ),
+                )
+                await combined.commit()
+
+            mapping_id, _ = await asyncio.wait_for(
+                asyncio.gather(generic_writer(), choose()), timeout=15
+            )
+        async with sessions() as check:
+            row = await check.get(EnterpriseObjectCardMapping, mapping_id)
+            assert row.is_ldv_default is True
+
+
+@pytest.mark.parametrize("command", ["shape", "color", "fields"])
+async def test_initiative_combined_edit_serializes_with_timeline_settings(
+    test_engine, monkeypatch, command
+):
+    import asyncio
+
+    from sqlalchemy import delete, select
+
+    from app.api.v1.metamodel import update_type
+    from app.models.app_settings import AppSettings
+    from app.models.card_type import CardType
+    from app.models.enterprise_object import EnterpriseObjectCardMapping
+    from app.models.user import User
+    from app.schemas.metamodel_type import MetamodelTypePatchRequest
+    from app.schemas.ppm_timeline import PmlTimelineUpdate
+    from app.services.ppm_timeline import save_timeline_mapping
+    from tests.conftest import create_card_type
+
+    fields = [
+        {
+            "section": "Timeline",
+            "fields": [
+                {"key": key, "type": "date", "label": key} for key in ("actualStart", "actualEnd")
+            ],
+        }
+    ]
+    async with _committed_scope(test_engine) as (sessions, actor_id, key, ids):
+        async with sessions() as setup:
+            await create_card_type(setup, key="Initiative", fields_schema=fields, color="#aabbcc")
+            setup.add(AppSettings(id="default", general_settings={"archimateEnabled": True}))
+            await setup.commit()
+        try:
+            async with sessions() as timeline, sessions() as combined:
+                actor = await combined.get(User, actor_id)
+                await timeline.execute(
+                    select(AppSettings.id).where(AppSettings.id == "default").with_for_update()
+                )
+                settings_requested = asyncio.Event()
+                execute = combined.execute
+
+                async def observe_settings_lock(statement, *args, **kwargs):
+                    if "app_settings" in str(statement) and "FOR UPDATE" in str(statement):
+                        settings_requested.set()
+                    return await execute(statement, *args, **kwargs)
+
+                monkeypatch.setattr(combined, "execute", observe_settings_lock)
+                body = {"fields_schema": fields}
+                if command == "shape":
+                    body["archimate_shape_choice"] = dict(
+                        subtype_key=None, element_key="Device", expected_default_mapping_id=None
+                    )
+                elif command == "color":
+                    body.update(color="#112233", expected_color="#aabbcc")
+
+                async def settings_writer():
+                    await settings_requested.wait()
+                    await save_timeline_mapping(
+                        timeline,
+                        PmlTimelineUpdate(
+                            actual_start_key="actualStart", actual_end_key="actualEnd"
+                        ),
+                    )
+                    await timeline.commit()
+
+                result, timeline_result = await asyncio.wait_for(
+                    asyncio.gather(
+                        update_type(
+                            "Initiative",
+                            MetamodelTypePatchRequest.model_validate(body),
+                            combined,
+                            actor,
+                        ),
+                        settings_writer(),
+                        return_exceptions=True,
+                    ),
+                    timeout=15,
+                )
+                assert timeline_result is None, repr(timeline_result)
+                assert not isinstance(result, BaseException), repr(result)
+                assert result["key"] == "Initiative"
+                if command == "color":
+                    assert result["color"] == "#112233"
+                elif command == "shape":
+                    mapping = await combined.scalar(
+                        select(EnterpriseObjectCardMapping).where(
+                            EnterpriseObjectCardMapping.card_type_key == "Initiative"
+                        )
+                    )
+                    assert mapping.is_ldv_default is True
+        finally:
+            async with sessions() as cleanup:
+                await cleanup.execute(
+                    delete(EnterpriseObjectCardMapping).where(
+                        EnterpriseObjectCardMapping.card_type_key == "Initiative"
+                    )
+                )
+                await cleanup.execute(delete(CardType).where(CardType.key == "Initiative"))
+                await cleanup.execute(delete(AppSettings).where(AppSettings.id == "default"))
+                await cleanup.commit()

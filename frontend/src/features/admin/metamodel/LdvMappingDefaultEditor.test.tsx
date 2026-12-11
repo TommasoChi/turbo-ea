@@ -5,12 +5,13 @@ import { ApiError, api } from "@/api/client";
 import { invalidateArchimateLdvScopes } from "@/hooks/useArchimateLdvScopes";
 import type { EnterpriseObject } from "@/types";
 import LdvMappingDefaultEditor from "./LdvMappingDefaultEditor";
+import { invalidateArchimateEnabled } from "@/hooks/useArchimateEnabled";
 
 vi.mock("@/api/client", async (original) => ({
   ...(await original<typeof import("@/api/client")>()),
   api: { get: vi.fn(), put: vi.fn() },
 }));
-vi.mock("@/hooks/AuthContext", () => ({ useAuthContext: () => ({ user: { id: "admin" } }) }));
+vi.mock("@/hooks/AuthContext", () => ({ useAuthContext: () => ({ user: { id: "admin", permissions: { "*": true } } }) }));
 const scope = {
   card_type_key: "Hardware",
   card_subtype_key: null,
@@ -24,6 +25,7 @@ const scope = {
 describe("LdvMappingDefaultEditor", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    invalidateArchimateEnabled(true);
     invalidateArchimateLdvScopes();
     vi.mocked(api.get).mockResolvedValue([scope]);
   });
@@ -65,13 +67,14 @@ describe("LdvMappingDefaultEditor", () => {
     render(<LdvMappingDefaultEditor cardTypeKey="Hardware" cardSubtypeKey={null} objects={[]} />);
     await user.click(await screen.findByLabelText("Default ArchiMate shape"));
     await user.click(screen.getByRole("option", { name: "No default" }));
+    vi.mocked(api.get).mockResolvedValue([{ ...scope, default_mapping_id: "node" }]);
     await user.click(screen.getByRole("button", { name: "Save default" }));
     expect(await screen.findByRole("alert")).toHaveClass("MuiAlert-standardWarning");
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Another administrator changed this default",
     );
-    expect(screen.getByLabelText("Default ArchiMate shape")).toHaveTextContent("Node");
-    expect(screen.getByRole("button", { name: "Save default" })).toBeDisabled();
+    expect(screen.getByLabelText("Default ArchiMate shape")).toHaveTextContent("No default");
+    expect(screen.getByRole("button", { name: "Save default" })).toBeEnabled();
     await user.click(screen.getByLabelText("Default ArchiMate shape"));
     await user.click(screen.getByRole("option", { name: "Device" }));
     vi.mocked(api.put).mockResolvedValue({ ...scope, default_mapping_id: "device" });
