@@ -118,7 +118,7 @@ This design covers the Dependencies report and the dependency section of a card.
 
 ## Feature map coverage
 
-The five product entry points changed in the [feature map](https://github.com/TommasoChi/turbo-ea/blob/a1807772a/.claude/rules/feature-map.md) are Card page (2, dependency section), Metamodel admin (3), ArchiMate (16), Diagrams (18, native creation) and Reports (21). The first 46 rows match the existing directed relationships in §2a. The explicitly marked new Reports → ArchiMate link is a proposed addition for implementation. The remaining rows check the platform coverage in §2b, including existing consumers, API contracts, audit, translations and documentation. No change to the protected feature-map file is part of this design document.
+The five product entry points are Card page (2, dependency section), Metamodel admin (3), ArchiMate (16), Diagrams (18, native creation) and Reports (21). The first 46 rows reflect the [design baseline](https://github.com/TommasoChi/turbo-ea/blob/a1807772a/.claude/rules/feature-map.md). The [current feature map](https://github.com/TommasoChi/turbo-ea/blob/main/.claude/rules/feature-map.md) also records Reports → ArchiMate. The remaining rows cover platform consumers, API contracts, audit, translations and documentation.
 
 | Feature | Related feature | What changes, or why nothing |
 |---|---|---|

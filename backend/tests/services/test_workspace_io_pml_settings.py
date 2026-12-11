@@ -891,3 +891,33 @@ async def test_combined_portal_restore_does_not_publish_retained_destination_dat
     records = body if isinstance(body, list) else body["items"]
     shown = next(row for row in records if row["id"] == str(retained.id))
     assert shown["attributes"].get("actualEnd") is None
+
+
+@pytest.mark.parametrize("rejected", [False, True])
+@pytest.mark.parametrize("dry_run", [False, True])
+async def test_general_row_counts_once_after_financial_settings(
+    db, pml_workspace, rejected, dry_run
+):
+    user, _, settings = pml_workspace
+    config = {"fields": []} if not rejected else {"fields": "invalid"}
+    source = workspace(
+        {
+            schema.SHEET_SETTINGS: [
+                settings_row(
+                    {
+                        "currency": "CHF",
+                        "pml.financial_fields.budget": config,
+                        "pml.financial_fields.cost_item": config,
+                    }
+                )
+            ]
+        }
+    )
+    result = await applier._run(
+        db, source, user, dry_run=dry_run, sheets={schema.SHEET_SETTINGS}, commit=False
+    )
+    sr = next(part for part in result.sections if part.sheet == schema.SHEET_SETTINGS)
+    assert sr.created + sr.updated + sr.skipped + sr.conflict + sr.failed == 1
+    assert sr.conflict == int(rejected)
+    await db.refresh(settings)
+    assert settings.general_settings.get("currency") == (None if dry_run else "CHF")

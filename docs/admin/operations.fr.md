@@ -107,6 +107,8 @@ Ajustez l'utilisateur et le nom de la base si vous avez modifié `POSTGRES_USER`
 
 Sauvegardez également le volume **`backend_data`** — il contient les pièces jointes, les extensions installées et les bundles de transfert d'espace de travail qui ne résident pas dans PostgreSQL.
 
+Conservez les fichiers de déploiement et la configuration nécessaires à la restauration de l’instance. Le ZIP produit par Workspace Transfer ou l’API Ops couvre les données portables de l’espace de travail. Les paramètres de l’instance, favoris, rapports et vues privés et leurs paramètres d’accès nécessitent une sauvegarde complète.
+
 Deux points supplémentaires sur la posture de reprise :
 
 - **Testez vos restaurations périodiquement.** Une sauvegarde jamais restaurée est un espoir, pas un plan.
@@ -227,7 +229,7 @@ Pour la plupart des organisations, **deux environnements** (Staging + Production
 
 Deux bonnes façons d'amener des données réalistes en staging :
 
-- **[Transfert d'espace de travail](workspace-transfer.md)** : exportez l'espace de travail de production sous forme de bundle `.zip` et importez-le en staging. Les secrets (identifiants SMTP, SSO, IA, ServiceNow) sont retirés par conception et ne quittent jamais l'instance.
+- Utilisez le [transfert d’espace de travail](workspace-transfer.md) pour importer les données portables de production en préproduction. L’import conserve les connexions et les paramètres d’accès aux rapports et aux vues propres à la préproduction. Les nouveaux rapports et vues enregistrés sont privés, avec OData désactivé.
 - **Restauration de base de données** : restaurez un `pg_dump` de production dans la base de staging (sur un service managé, un clone ou une restauration à un instant donné de l'instance de production convient très bien). Les secrets chiffrés en base sont dérivés de `SECRET_KEY` ; le staging a donc besoin du même `SECRET_KEY`, sinon vous y ressaisissez les identifiants d'intégration.
 
 Côté gouvernance :

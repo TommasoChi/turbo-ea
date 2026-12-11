@@ -1553,7 +1553,8 @@ async def test_export_roundtrip_is_idempotent(db):
 
 
 async def test_export_excludes_secrets(db):
-    """Encrypted secrets must never appear anywhere in the exported bundle."""
+    """Encrypted secrets must never appear anywhere in the exported bundle, and
+    since #1507 neither do the settings they belong to."""
     row = AppSettings(
         id="default",
         general_settings={
@@ -1561,13 +1562,26 @@ async def test_export_excludes_secrets(db):
             "sso": {
                 "enabled": True,
                 "client_id": "pub",
+                "issuer_url": "https://idp.source.example",
                 "client_secret": encrypt_value("TOPSECRET"),
             },
-            "ai": {"enabled": True, "model": "gpt", "apiKey": encrypt_value("APIKEY123")},
+            "ai": {
+                "enabled": True,
+                "model": "gpt",
+                "providerUrl": "https://llm.source.example",
+                "apiKey": encrypt_value("APIKEY123"),
+                "enabledTypes": ["Application"],
+            },
+            "mcp": {"enabled": True},
+            "registrationEnabled": True,
         },
-        email_settings={"smtp_host": "mail", "smtp_password": encrypt_value("MAILPW")},
+        email_settings={
+            "smtp_host": "mail.source.example",
+            "app_base_url": "https://ea.source.example",
+            "smtp_password": encrypt_value("MAILPW"),
+        },
     )
-    await db.merge(row)
+    db.add(row)
     await db.flush()
 
     raw = await build_bundle(db)
@@ -1584,17 +1598,18 @@ async def test_export_excludes_secrets(db):
     assert "apiKey" not in haystack
     assert "smtp_password" not in haystack
     assert "enc:" not in haystack
+    # Nor does anything that says how the source signs in, reaches its AI
+    # provider or sends mail.
+    assert "source.example" not in haystack
 
-    # The non-secret settings still made it across.
+    # The Settings sheet holds the general settings that travel and the two
+    # branding MIME types: no row for the mail settings.
     settings_rows = {r["key"]: r["value"] for r in bundle.rows(schema.SHEET_SETTINGS)}
-    general = json.loads(settings_rows["general_settings"])
-    assert general["currency"] == "EUR"
-    assert general["sso"]["client_id"] == "pub"
-    assert "client_secret" not in general["sso"]
-    assert "apiKey" not in general["ai"]
-    email = json.loads(settings_rows["email_settings"])
-    assert email["smtp_host"] == "mail"
-    assert "smtp_password" not in email
+    assert set(settings_rows) == {"general_settings", "custom_logo_mime", "custom_favicon_mime"}
+    assert json.loads(settings_rows["general_settings"]) == {
+        "currency": "EUR",
+        "ai": {"enabledTypes": ["Application"]},
+    }
 
 
 async def test_the_relation_sweep_marker_is_instance_local(db):
@@ -1635,44 +1650,61 @@ async def test_the_relation_sweep_marker_is_instance_local(db):
     assert row.general_settings == {"currency": "CHF", MARKER_KEY: "2026-06-01"}
 
 
-async def test_the_sso_role_map_survives_export_and_import(db):
-    """The directory role map travels with the rest of ``sso.*`` (only the client
-    secret is stripped), so a cloned instance signs users in with the same roles."""
+async def test_the_sso_configuration_stays_on_its_instance(db):
+    """#1507: no part of ``sso.*`` travels, the directory role map included. It
+    names the source directory's groups, and an import skips the checks the
+    settings route runs on it, so a target keeps the one it was given there."""
     import json
 
     user = await create_user(db, email="rolemap@test.com", role="admin")
-    mapping = {
+    source = {
+        "enabled": True,
+        "provider": "okta",
+        "client_id": "source-client",
+        "domain": "source.okta.example",
         "role_claim": "groups",
-        "role_map": [
-            {"value": "EA-Admins", "role": "admin"},
-            {"value": "Readers", "role": "viewer"},
-        ],
+        "role_map": [{"value": "Everyone", "role": "admin"}],
         "extra_scopes": "groups offline_access",
     }
     db.add(
         AppSettings(
             id="default",
-            general_settings={
-                "sso": {"enabled": True, "provider": "okta", "client_id": "pub", **mapping}
-            },
-            email_settings={},
+            general_settings={"currency": "CHF", "sso": source},
+            email_settings={"smtp_host": "mail.source.example"},
         )
     )
     await db.flush()
 
     bundle = parse_bundle(await build_bundle(db))
     settings_rows = {r["key"]: r for r in bundle.rows(schema.SHEET_SETTINGS)}
-    exported = json.loads(settings_rows["general_settings"]["value"])["sso"]
-    assert {key: exported[key] for key in mapping} == mapping
+    assert json.loads(settings_rows["general_settings"]["value"]) == {"currency": "CHF"}
+    assert "email_settings" not in settings_rows
 
+    # The same database now plays the target, with a configuration of its own.
+    target = {
+        "enabled": False,
+        "provider": "microsoft",
+        "client_id": "target-client",
+        "client_secret": "enc:target",
+        "tenant_id": "target-tenant",
+        "role_claim": "roles",
+        "role_map": [{"value": "EA-Admins", "role": "admin"}],
+    }
     row = (await db.execute(select(AppSettings).where(AppSettings.id == "default"))).scalar_one()
-    row.general_settings = {"sso": {"enabled": True, "provider": "okta", "client_id": "pub"}}
+    row.general_settings = {"currency": "EUR", "sso": dict(target)}
+    row.email_settings = {"smtp_host": "mail.target.example"}
     await db.flush()
+
+    preview = await diff_bundle(db, bundle, user)
+    assert preview.total_failed == 0, preview.as_dict()
+    await db.refresh(row)
+    assert row.general_settings == {"currency": "EUR", "sso": target}  # a preview writes nothing
+
     result = await apply_bundle(db, bundle, user)
     assert result.total_failed == 0, result.as_dict()
     await db.refresh(row)
-    imported = row.general_settings["sso"]
-    assert {key: imported.get(key) for key in mapping} == mapping
+    assert row.general_settings == {"currency": "CHF", "sso": target}
+    assert row.email_settings == {"smtp_host": "mail.target.example"}
 
 
 async def test_module_entities_roundtrip_and_recreate(db):
@@ -1969,9 +2001,8 @@ async def test_card_logo_roundtrips(db):
     assert ct.allow_card_logo is True, "the per-type switch must transfer too"
 
 
-async def test_diagram_groups_and_favorites_roundtrip(db):
-    """Diagram groups, their membership, and per-user favorites survive
-    export → delete → re-import."""
+async def test_diagram_groups_roundtrip_without_favorites(db):
+    """Diagram groups and membership survive export → delete → re-import."""
     from app.models.diagram import Diagram
     from app.models.diagram_favorite import DiagramFavorite
     from app.models.diagram_group import DiagramGroup, diagram_group_members
@@ -1987,6 +2018,9 @@ async def test_diagram_groups_and_favorites_roundtrip(db):
     await db.flush()
 
     raw = await build_bundle(db)
+    with parse_bundle(raw) as bundle:
+        assert "DiagramFavorites" not in bundle.sheets
+        assert "DiagramFavorites" not in bundle.manifest["sections"]
 
     await db.execute(delete(diagram_group_members))
     await db.execute(delete(DiagramFavorite))
@@ -2002,12 +2036,13 @@ async def test_diagram_groups_and_favorites_roundtrip(db):
     ).scalar_one()
     assert restored_group.name == "Domain A"
     assert restored_group.color == "#60a5fa"
+    assert restored_group.created_by == user.id
 
     members = (await db.execute(select(diagram_group_members))).all()
     assert any(m.diagram_id == diag_id and m.group_id == group_id for m in members)
 
     favs = (await db.execute(select(DiagramFavorite))).scalars().all()
-    assert any(f.user_id == user.id and f.diagram_id == diag_id for f in favs)
+    assert favs == []
 
 
 async def test_bo_diagram_transfers_without_generic_associations(db):
@@ -2051,7 +2086,8 @@ async def test_bo_diagram_transfers_without_generic_associations(db):
 
     bundle = parse_bundle(await build_bundle(db))
     assert any(row["kind"] == BO_RELATIONSHIP_KIND for row in bundle.rows("Diagrams"))
-    for sheet in ("DiagramFavorites", "DiagramCards", "DiagramGroupMembers"):
+    assert "DiagramFavorites" not in bundle.sheets
+    for sheet in ("DiagramCards", "DiagramGroupMembers"):
         assert not bundle.rows(sheet)
 
     await db.execute(delete(DiagramFavorite))
@@ -2076,6 +2112,9 @@ async def test_bo_diagram_transfers_without_generic_associations(db):
         dry_run=False,
     )
     assert next(section for section in result.sections if section.sheet == "Diagrams").updated == 1
+    favorites = next(section for section in result.sections if section.sheet == "DiagramFavorites")
+    assert favorites.skip_reasons == {"instance_local": 1}
+    assert favorites.conflict == favorites.failed == 0
     await db.refresh(diagram)
     assert diagram.data["snapshot_revision"]
     assert diagram.data["snapshot_revision"] != saved_data["snapshot_revision"]
@@ -2101,6 +2140,7 @@ async def test_bookmark_column_state_roundtrips(db):
     bm = Bookmark(
         user_id=user.id,
         name="Layout View",
+        visibility="shared",
         card_type="Application",
         filters={"types": ["Application"]},
         columns=["core_name", "core_type"],
@@ -2142,6 +2182,7 @@ async def test_bookmark_query_and_provenance_roundtrip(db):
     bm = Bookmark(
         user_id=user.id,
         name="Query View",
+        visibility="shared",
         card_type="Organization",
         filters={"types": ["Organization"]},
         query=query,
@@ -2183,6 +2224,7 @@ async def test_bookmark_query_tags_follow_the_tag_and_an_unknown_one_is_dropped(
     bm = Bookmark(
         user_id=user.id,
         name="Tagged Query View",
+        visibility="shared",
         card_type="Organization",
         filters={"types": ["Organization"]},
         query={
@@ -2247,6 +2289,7 @@ async def test_bookmark_query_cards_follow_the_card_and_an_unknown_one_is_droppe
     bm = Bookmark(
         user_id=user.id,
         name="Picked Query View",
+        visibility="shared",
         card_type="Organization",
         filters={"types": ["Organization"]},
         query={
@@ -2312,6 +2355,7 @@ async def test_a_stacked_bookmark_query_follows_the_cards_on_every_line(db):
     bm = Bookmark(
         user_id=user.id,
         name="Stacked Query View",
+        visibility="shared",
         card_type=None,
         filters={"types": ["Application", "Organization"]},
         query={
@@ -2641,6 +2685,7 @@ async def test_unresolved_required_user_fk_is_conflict(db):
         "id": "8a1c2f34-0000-4000-8000-000000000001",
         "name": "Ghost View",
         "visibility": "private",
+        "workspace_content": True,
         "is_default": False,
         "odata_enabled": False,
         "user_id__email": "ghost@nowhere.example",  # no Users sheet → unresolvable
@@ -2713,11 +2758,9 @@ async def test_process_flow_withdrawal_roundtrips(db):
     assert v.approved_by == user.id
 
 
-async def test_bookmark_shares_roundtrip(db):
-    """A saved view shared with another user keeps its share (and can_edit
-    flag) across export → delete → re-import; re-apply skips."""
+async def test_bookmark_shares_stay_local_across_reimports(db):
+    """A workspace ZIP neither removes existing grants nor restores deleted grants."""
     from app.models.bookmark import Bookmark, bookmark_shares
-    from app.services.workspace_io.sections import SHEET_BOOKMARK_SHARES
 
     owner = await create_user(db, email="owner-bm@test.com", role="admin")
     peer = await create_user(db, email="peer-bm@test.com", role="member")
@@ -2730,24 +2773,23 @@ async def test_bookmark_shares_roundtrip(db):
     await db.flush()
 
     raw = await build_bundle(db)
-    bundle = parse_bundle(raw)
-    share_rows = bundle.rows(SHEET_BOOKMARK_SHARES)
-    assert share_rows == [
-        {"bookmark_id": str(bm.id), "user_email": "peer-bm@test.com", "can_edit": True}
-    ]
+    with parse_bundle(raw) as bundle:
+        assert "BookmarkShares" not in bundle.sheets
+        assert "BookmarkShares" not in bundle.manifest["sections"]
+        result = await apply_bundle(db, bundle, owner)
+    assert result.total_failed == 0, result.as_dict()
+    existing = (await db.execute(select(bookmark_shares))).all()
+    assert [(r.bookmark_id, r.user_id, r.can_edit) for r in existing] == [(bm.id, peer.id, True)]
 
     await db.execute(delete(bookmark_shares))
     await db.flush()
 
-    result = await apply_bundle(db, parse_bundle(raw), owner)
-    assert result.total_failed == 0, result.as_dict()
-    restored = (await db.execute(select(bookmark_shares))).all()
-    assert [(r.bookmark_id, r.user_id, r.can_edit) for r in restored] == [(bm.id, peer.id, True)]
-
-    result2 = await apply_bundle(db, parse_bundle(raw), owner)
-    shares_section = next(s for s in result2.sections if s.sheet == SHEET_BOOKMARK_SHARES)
-    assert shares_section.created == 0 and shares_section.skipped == 1
-    assert shares_section.skip_reasons == {"already_present": 1}
+    for _ in range(2):
+        with parse_bundle(raw) as bundle:
+            result = await apply_bundle(db, bundle, owner)
+        assert result.total_failed == 0, result.as_dict()
+        assert not any(s.sheet == "BookmarkShares" for s in result.sections)
+        assert (await db.execute(select(bookmark_shares))).all() == []
 
 
 async def test_transfer_out_exposes_source_app_version():
@@ -5935,3 +5977,165 @@ async def test_workspace_omits_registry_and_preserves_destination_ldv_default(db
         await db.scalar(select(EnterpriseObject.key).where(EnterpriseObject.key == "Device"))
         == "Device"
     )
+
+
+@pytest.mark.parametrize("configured", [False, True])
+@pytest.mark.parametrize("dry_run", [False, True])
+@pytest.mark.parametrize("selective", [False, True])
+@pytest.mark.parametrize("payload", ["legacy", "edited", "mixed"])
+async def test_local_settings_survive_every_import(
+    db, monkeypatch, configured, dry_run, selective, payload
+):
+    import copy
+
+    from app.services.email_backends import runtime as mail_runtime
+    from app.services.workspace_io import applier
+
+    user = await create_user(db, role="admin")
+    local = (
+        {
+            "currency": "EUR",
+            "sso": {"enabled": False, "role_map": [{"value": "Local", "role": "admin"}]},
+            "ai": {"providerUrl": "local", "apiKey": "enc:local", "enabledTypes": []},
+            "mcp": {"enabled": False},
+            "registrationEnabled": False,
+            "updateCheck": {"latestVersion": "local"},
+            "extensionStoreCheck": {"knownKeys": ["local"]},
+            "lastAnnouncedVersion": "local",
+            "announcedFromVersion": "older-local",
+            "relationLifecycleSweptThrough": "2026-01-01",
+            "calculationDailySweptThrough": "2026-01-02",
+            "ext.jira.secret.token": "enc:local",
+        }
+        if configured
+        else {}
+    )
+    email = {"smtp_host": "local", "smtp_password": "enc:local"} if configured else {}
+    row = AppSettings(
+        id="default", general_settings=copy.deepcopy(local), email_settings=dict(email)
+    )
+    db.add(row)
+    await db.flush()
+    runtime_calls = []
+    monkeypatch.setattr(mail_runtime, "apply_email_settings_to_runtime", runtime_calls.append)
+    monkeypatch.setattr(
+        applier, "apply_email_settings_to_runtime", runtime_calls.append, raising=False
+    )
+    incoming = {
+        "sso": {"enabled": True, "role_map": [{"value": "Source", "role": "admin"}]},
+        "ai": {"enabled": True, "providerUrl": "source", "apiKey": "plain"},
+        "mcp": {"enabled": True},
+        "registrationEnabled": True,
+        "updateCheck": {"latestVersion": "source"},
+        "extensionStoreCheck": {"knownKeys": ["source"]},
+        "lastAnnouncedVersion": "source",
+        "announcedFromVersion": "older-source",
+        "relationLifecycleSweptThrough": "2027-01-01",
+        "calculationDailySweptThrough": "2027-01-02",
+        "ext.jira.secret.token": "plain",
+    }
+    if payload != "legacy":
+        incoming["ai"] = "edited scalar"
+    expected = copy.deepcopy(local)
+    if payload == "mixed":
+        incoming.update(currency="CHF", nested=[1, ["enc:hidden", 2]])
+        incoming["ai"] = {
+            "providerUrl": "source",
+            "enabledTypes": ["Application"],
+            "portfolioInsightsEnabled": True,
+        }
+        expected.update(currency="CHF", nested=[1, [2]])
+        expected["ai"] = {
+            **local.get("ai", {}),
+            "enabledTypes": ["Application"],
+            "portfolioInsightsEnabled": True,
+        }
+    bundle = bundle_io.WorkspaceBundle(
+        manifest={},
+        sheets={
+            schema.SHEET_SETTINGS: [
+                {"key": "email_settings", "value": "invalid JSON intentionally ignored"},
+                {"key": "general_settings", "value": json.dumps(incoming)},
+            ]
+        },
+        assets={},
+    )
+    original = copy.deepcopy(bundle.sheets)
+    if selective:
+        result = await apply_selected(
+            db, bundle, user, sheets={schema.SHEET_SETTINGS}, dry_run=dry_run
+        )
+    elif dry_run:
+        result = await diff_bundle(db, bundle, user)
+    else:
+        result = await apply_bundle(db, bundle, user)
+    await db.refresh(row)
+    assert row.general_settings == (local if dry_run else expected)
+    assert row.email_settings == email
+    assert runtime_calls == []
+    assert bundle.sheets == original
+    sr = next(section for section in result.sections if section.sheet == schema.SHEET_SETTINGS)
+    assert sr.updated + sr.skipped == 2
+    assert sr.skip_reasons.get("instance_local") == (1 if payload == "mixed" else 2)
+    assert sr.conflict == 0
+
+
+@pytest.mark.parametrize("as_path", [False, True])
+@pytest.mark.parametrize("dry_run", [False, True])
+async def test_excluded_mail_overflow_is_never_decoded(db, tmp_path, monkeypatch, as_path, dry_run):
+    import openpyxl
+
+    from app.services.email_backends import runtime as mail_runtime
+    from app.services.workspace_io import applier
+
+    user = await create_user(db, role="admin")
+    runtime_calls = []
+    monkeypatch.setattr(mail_runtime, "apply_email_settings_to_runtime", runtime_calls.append)
+    monkeypatch.setattr(
+        applier, "apply_email_settings_to_runtime", runtime_calls.append, raising=False
+    )
+    wb = openpyxl.Workbook(write_only=True)
+    bundle_io.write_sheet(
+        wb,
+        schema.SHEET_SETTINGS,
+        ["key", "value"],
+        [
+            {"key": "email_settings", "value": bundle_io.OVERFLOW_PREFIX + "overflow/mail.txt"},
+            {"key": "general_settings", "value": json.dumps({"currency": "CHF"})},
+        ],
+    )
+    output = io.BytesIO()
+    wb.save(output)
+    raw = bundle_io.pack(
+        {"format_version": "1"}, output.getvalue(), {"overflow/mail.txt": b"\xff\xfe"}
+    )
+    path = tmp_path / "legacy.zip"
+    path.write_bytes(raw)
+    with parse_bundle(path if as_path else raw) as bundle:
+        result = await apply_selected(
+            db, bundle, user, sheets={schema.SHEET_SETTINGS}, dry_run=dry_run
+        )
+    sr = next(section for section in result.sections if section.sheet == schema.SHEET_SETTINGS)
+    assert (sr.updated, sr.skipped, sr.conflict) == (1, 1, 0)
+    assert sr.skip_reasons == {"instance_local": 1}
+    assert runtime_calls == []
+    stored = (await db.execute(select(AppSettings))).scalar_one_or_none()
+    if dry_run:
+        assert stored is None
+    else:
+        assert stored.general_settings == {"currency": "CHF"}
+        assert stored.email_settings == {}
+
+
+async def test_encrypted_ai_preference_not_exported(db):
+    db.add(
+        AppSettings(
+            id="default", general_settings={"ai": {"enabledTypes": "enc:x"}}, email_settings={}
+        )
+    )
+    await db.flush()
+    with parse_bundle(await build_bundle(db)) as source:
+        general = next(
+            row for row in source.rows(schema.SHEET_SETTINGS) if row["key"] == "general_settings"
+        )
+        assert json.loads(general["value"]) == {}

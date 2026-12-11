@@ -32,4 +32,6 @@ L’accès opérateur à durée limitée (« accès de secours ») est conçu po
 
 ## Export de l’espace de travail
 
-`GET /api/v1/ops/export` renvoie le même paquet que **Admin → Paramètres → Migration → Transfert de l’espace de travail → Exporter** : l’espace de travail complet avec tous les secrets supprimés. Le plan de contrôle l’utilise pour les exports de données demandés par les clients (portabilité des données au titre du RGPD) et pour les sauvegardes de sécurité avant les mises à niveau ou suppressions.
+`GET /api/v1/ops/export` renvoie le même bundle filtré que l’export par défaut sous **Admin → Paramètres → Migration → Transfert de workspace**. Le plan de contrôle peut l’utiliser pour fournir une copie des données portables. Le bundle exclut les paramètres de l’instance, identifiants, favoris, rapports et vues privés et paramètres d’accès des rapports et vues enregistrés.
+
+Avant une mise à niveau ou la suppression d’un environnement, suivez la [procédure de sauvegarde](operations.md#sauvegardes) pour une restauration complète. Elle couvre la base de données, les fichiers de déploiement et les volumes. Consultez [Transfert de workspace](workspace-transfer.md#what-moves-and-what-stays-local) pour le contenu du ZIP.

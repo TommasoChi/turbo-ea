@@ -95,7 +95,7 @@ Inden for en major-versionslinje forbliver migrationerne additive og bagudkompat
 
 I stedet for at holde øje med repositoriet kan instansen sige det selv: Turbo EA tjekker dagligt for en nyere udgivelse og giver administratorer besked i notifikationsklokken med versionsnummer og udgivelsesnoterne. Den henter og installerer aldrig noget — trin 1 ovenfor begynder fortsat med at læse changeloggen. Tjekket er slået til som standard og kan slås fra under [Administration → Indstillinger → Generelt](settings.md#update-notifications), hvilket også fjerner den udgående forespørgsel på air-gapped installationer. Når opgraderingen er gennemført, får alle brugere besked i notifikationsklokken om, at appen er opdateret, og kan læse changeloggen for de versioner, den krydsede. Hver notifikation bliver ved med at vise den udgivelse, den annoncerede — noterne kommer fra den changelog, der følger med imaget — så en gammel besked aldrig besvares med den nyeste udgivelses noter.
 
-## Backup
+## Backup { #backups }
 
 Tag en backup **før hver opgradering**, og automatiser under alle omstændigheder en natlig:
 
@@ -106,6 +106,8 @@ docker compose exec db pg_dump -U turboea turboea > backup-$(date +%F).sql
 Justér bruger- og databasenavnet, hvis du har ændret `POSTGRES_USER` / `POSTGRES_DB`. Et snapshot af volumen `postgres_data` er et ligeværdigt alternativ. På en [administreret PostgreSQL-tjeneste](#administreret-postgresql) bør I foretrække udbyderens automatiske backup og punkt-i-tid-gendannelse frem for håndlavede dumps — et lejlighedsvist `pg_dump` er stadig værd at have som en portabel kopi uafhængig af udbyderen.
 
 Tag også backup af volumen **`backend_data`** — den rummer filvedhæftninger, installerede udvidelser og workspace-transfer-bundter, som ikke ligger i PostgreSQL.
+
+Gem også de installationsfiler og den konfiguration, der er nødvendige for at gendanne instansen. ZIP-filen fra Workspace Transfer eller Ops API indeholder flytbare arbejdsområdedata. Instansindstillinger, favoritter, private rapporter og visninger samt deres adgangsindstillinger kræver en fuld sikkerhedskopi.
 
 To punkter mere om beredskabet:
 
@@ -227,7 +229,7 @@ For de fleste organisationer er **to miljøer** (staging + produktion) nok, ford
 
 To gode måder at få realistiske data ind i staging:
 
-- **[Workspace-overførsel](workspace-transfer.md)**: eksportér produktionsarbejdsområdet som et `.zip`-bundt og importér det i staging. Hemmeligheder (SMTP-, SSO-, AI-, ServiceNow-legitimationsoplysninger) fjernes by design og forlader aldrig instansen.
+- Brug [Workspace Transfer](workspace-transfer.md) til at overføre flytbare produktionsdata til staging. Importen bevarer staginginstansens egne forbindelser og adgangsindstillinger for rapporter og visninger. Nye gemte rapporter og visninger er private med OData slået fra.
 - **Databasegendannelse**: gendan et produktions-`pg_dump` i staging-databasen (på en administreret tjeneste fungerer en klon eller punkt-i-tid-gendannelse af produktionsinstansen også fint). Krypterede hemmeligheder i databasen er afledt af `SECRET_KEY`, så staging skal enten bruge samme `SECRET_KEY`, eller også skal integrationslegitimationsoplysningerne indtastes igen dér.
 
 Hvad angår styring:

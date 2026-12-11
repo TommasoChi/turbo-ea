@@ -49,7 +49,6 @@ from app.core.permissions import (
 from app.models.app_settings import AppSettings
 from app.models.architecture_decision import ArchitectureDecision
 from app.models.architecture_decision_link import ArchitectureDecisionLink
-from app.models.bookmark import Bookmark, bookmark_shares
 from app.models.calculation import Calculation
 from app.models.card import Card
 from app.models.card_type import CardType
@@ -71,6 +70,11 @@ from app.schemas.licenses import (
     LicenseTypeUpdate,
 )
 from app.services import card_reference, card_type_categories, decision_links_legacy
+from app.services.attachment_validation import (
+    MAX_BRANDING_IMAGE_BYTES,
+    SNIFF_BYTES,
+    sniff_raster_image,
+)
 from app.services.bo_relationship_constants import (
     APPLICATION_RELATION,
     APPLICATION_TYPE,
@@ -83,7 +87,6 @@ from app.services.bo_relationship_constants import (
 from app.services.calculation_needs import formula_error
 from app.services.card_resolver import CardResolver
 from app.services.card_write_service import lock_bo_relation_writes
-from app.services.email_backends.runtime import apply_email_settings_to_runtime
 from app.services.licensing_migration import LICENSING_TYPES, MODEL_KEY, without_model_field
 from app.services.lifecycle import normalize_relation_lifecycle
 from app.services.organization_cones import ORGANIZATION_CONES_SETTING
@@ -96,16 +99,20 @@ from app.services.retired_application_fields import (
 from app.services.workspace_io import exporter as exp
 from app.services.workspace_io import license_compat, schema
 from app.services.workspace_io import remap as rm
-from app.services.workspace_io.bundle import WorkspaceBundle, from_cell
-from app.services.workspace_io.entities import _nullable, apply_entity_section
+from app.services.workspace_io.bundle import (
+    CONTENT_SHEETS,
+    INSTANCE_LOCAL_SHEETS,
+    PORTABLE_SETTINGS_KEYS,
+    WorkspaceBundle,
+    from_cell,
+)
+from app.services.workspace_io.entities import _content_owners, _nullable, apply_entity_section
 from app.services.workspace_io.secrets import (
-    EMAIL_SECRET_PATHS,
     GENERAL_SECRET_PATHS,
-    strip_secrets,
+    portable_general_settings,
 )
 from app.services.workspace_io.sections import (
     ENTITY_SECTIONS,
-    SHEET_BOOKMARK_SHARES,
     SHEET_DIAGRAM_CARDS,
     SHEET_DIAGRAM_GROUP_MEMBERS,
 )
@@ -411,14 +418,20 @@ def _normalize_legacy_initiative_dates(
     for row in settings_rows:
         if incompatible or row.get("key") != "general_settings":
             continue
-        general = copy.deepcopy(from_cell(row.get("value"), is_json=True))
-        if isinstance(general, dict) and isinstance(general.get("pml.timeline"), dict):
+        try:
+            general = copy.deepcopy(from_cell(row.get("value"), is_json=True))
+        except (ValueError, TypeError):
+            break
+        if not isinstance(general, dict):
+            break
+        if isinstance(general.get("pml.timeline"), dict):
             mapping = general["pml.timeline"]
             if mapping.get("actual_end_key") == "ActualEnd":
                 if not protect_legacy:
                     mapping["actual_end_key"] = "actualEnd"
                 has_legacy_date = True
         row["value"] = general
+        break
     if settings_selected:
         sheets[schema.SHEET_SETTINGS] = settings_rows
     card_rows = [dict(row) for row in bundle.rows(schema.SHEET_CARDS)] if cards_selected else []
@@ -513,9 +526,12 @@ def _normalize_legacy_initiative_dates(
 def _workspace_general_settings(bundle: WorkspaceBundle) -> dict[str, Any]:
     for row in bundle.rows(schema.SHEET_SETTINGS):
         if row.get("key") == "general_settings":
-            value = from_cell(row.get("value"), is_json=True)
+            try:
+                value = from_cell(row.get("value"), is_json=True)
+            except (ValueError, TypeError):
+                return {}
             if isinstance(value, dict):
-                cleaned, _ = strip_secrets(value, None)
+                cleaned = portable_general_settings(value)
                 return cleaned
             return {}
     return {}
@@ -566,12 +582,21 @@ async def _timeline_import_conflict(
 
 
 async def _finalize_pml_settings(
-    db, incoming: dict[str, Any], ctx: rm.RemapContext, result: ApplyResult
+    db,
+    incoming: dict[str, Any],
+    ctx: rm.RemapContext,
+    result: ApplyResult,
+    *,
+    general_result: SectionResult | None = None,
 ) -> None:
     from app.api.v1.ppm_field_settings import _reference_pairs, _validate, load_section
     from app.schemas.ppm_fields import PmlRowKind, PmlSectionConfig
 
-    sr = next((part for part in result.sections if part.sheet == schema.SHEET_SETTINGS), None)
+    sr = (
+        general_result
+        if general_result is not None
+        else next((part for part in result.sections if part.sheet == schema.SHEET_SETTINGS), None)
+    )
     await db.execute(
         insert(AppSettings)
         .values(id="default", general_settings={}, email_settings={})
@@ -766,6 +791,7 @@ async def _run(
     )
 
     timeline_state = {"type_rejected": False}
+    general_result = SectionResult(sheet=schema.SHEET_SETTINGS)
     sections = [
         # Categories first: the card types name them, and a built-in one on the
         # target must win over whatever the bundle carries.
@@ -790,7 +816,11 @@ async def _run(
         (schema.SHEET_USERS, functools.partial(_apply_users, id_map=id_map)),
         (
             schema.SHEET_SETTINGS,
-            functools.partial(_apply_settings, excluded_general_keys=excluded_settings),
+            functools.partial(
+                _apply_settings,
+                excluded_general_keys=excluded_settings,
+                general_result=general_result,
+            ),
         ),
         (
             schema.SHEET_CARDS,
@@ -861,8 +891,8 @@ async def _run(
                 and sheet == schema.SHEET_SETTINGS
                 and "pml.timeline" in incoming_general
             ):
-                sr.conflict += 1
-                sr.errors.append(f"PML Timeline mapping: {timeline_conflict}")
+                general_result.conflict += 1
+                general_result.errors.append(f"PML Timeline mapping: {timeline_conflict}")
         if lock_imported_users and locked_user_map is None:
             locked_user_map = await _lock_stakeholder_import_users(db, bundle)
         # The license catalogue also runs for a CardLicenses-only import: it is what drops the
@@ -904,7 +934,7 @@ async def _run(
         )
         # Only these sections read the card resolver and the email map, so
         # nothing is loaded for a run that applies none of them.
-        if needs_resolver or _wanted(SHEET_BOOKMARK_SHARES):
+        if needs_resolver:
             ent_resolver, email_to_id = await _load_entity_context(db)
         remap_ctx = None
         if wanted_entity_sections or (financial_keys & incoming_general.keys()):
@@ -921,7 +951,14 @@ async def _run(
                 ),
             )
         if remap_ctx is not None:
-            await _finalize_pml_settings(db, incoming_general, remap_ctx, result)
+            await _finalize_pml_settings(
+                db, incoming_general, remap_ctx, result, general_result=general_result
+            )
+        settings_result = next(
+            (part for part in result.sections if part.sheet == schema.SHEET_SETTINGS), None
+        )
+        if settings_result is not None:
+            _count_general_settings_row(settings_result, general_result)
         # An older bundle's decisions carry ``related_decisions``: note which
         # decisions exist before the entity pass, so only the ones it creates
         # are given their links and dates afterwards.
@@ -930,6 +967,14 @@ async def _run(
         # Rows matched by natural key (and refused rows), by sheet, for the
         # sections below them.
         matched: dict[str, dict] = {}
+        content_owner_ids = (
+            await _content_owners(db, bundle)
+            if any(
+                ent.sheet in CONTENT_SHEETS and bundle.rows(ent.sheet)
+                for ent in wanted_entity_sections
+            )
+            else {}
+        )
         for ent in wanted_entity_sections:
             sr = SectionResult(sheet=ent.sheet)
             result.sections.append(sr)
@@ -960,6 +1005,7 @@ async def _run(
                     matched,
                     actor=user,
                     stakeholder_scoring_card_ids=scoring_card_ids if collect_stakeholders else None,
+                    content_owner_ids=content_owner_ids,
                 )
             if collect_stakeholders and sr.created:
                 scoring_cards_locked = True
@@ -976,10 +1022,13 @@ async def _run(
             result.sections.append(sr)
             await _apply_diagram_group_members(db, bundle, sr)
 
-        if _wanted(SHEET_BOOKMARK_SHARES):
-            sr = SectionResult(sheet=SHEET_BOOKMARK_SHARES)
+        for sheet in INSTANCE_LOCAL_SHEETS:
+            if sheet not in bundle.sheets or not _wanted(sheet):
+                continue
+            sr = SectionResult(sheet=sheet)
             result.sections.append(sr)
-            await _apply_bookmark_shares(db, bundle, sr, email_to_id)
+            for _ in bundle.rows(sheet):
+                sr.skip("instance_local")
 
         # --- Final calculation + data-quality pass --------------------------
         # Re-run calculated fields and rescore every active card, now that
@@ -1410,44 +1459,6 @@ async def _apply_diagram_group_members(db, bundle: WorkspaceBundle, sr: SectionR
             continue
         await db.execute(
             diagram_group_members.insert().values(diagram_id=diag_uuid, group_id=grp_uuid)
-        )
-        existing.add(pair)
-        sr.created += 1
-
-
-async def _apply_bookmark_shares(
-    db, bundle: WorkspaceBundle, sr: SectionResult, email_to_id: dict[str, Any]
-) -> None:
-    """Bespoke Bookmark↔User share — preserved bookmark PK + email-matched user."""
-    rows = bundle.rows(SHEET_BOOKMARK_SHARES)
-    if not rows:
-        return
-    existing = {
-        (r.bookmark_id, r.user_id) for r in (await db.execute(select(bookmark_shares))).all()
-    }
-    existing_bookmarks = set((await db.execute(select(Bookmark.id))).scalars().all())
-    for row in rows:
-        bookmark_id = row.get("bookmark_id")
-        email = row.get("user_email")
-        if not bookmark_id or not email:
-            sr.failed += 1
-            continue
-        bm_uuid = uuid.UUID(str(bookmark_id))
-        user_id = email_to_id.get(str(email).lower())
-        if bm_uuid not in existing_bookmarks or user_id is None:
-            sr.conflict += 1
-            sr.errors.append(
-                f"bookmark share: bookmark {bookmark_id!r} or user {email!r} not found — skipped"
-            )
-            continue
-        pair = (bm_uuid, user_id)
-        if pair in existing:
-            sr.skip("already_present")
-            continue
-        await db.execute(
-            bookmark_shares.insert().values(
-                bookmark_id=bm_uuid, user_id=user_id, can_edit=bool(row.get("can_edit"))
-            )
         )
         existing.add(pair)
         sr.created += 1
@@ -2215,6 +2226,34 @@ async def _apply_users(
 # ---------------------------------------------------------------------------
 
 
+def _count_general_settings_row(target: SectionResult, outcome: SectionResult) -> None:
+    """PML validates separate keys, but they belong to one workbook row."""
+    target.errors.extend(outcome.errors)
+    if outcome.conflict:
+        target.conflict += 1
+    elif outcome.failed:
+        target.failed += 1
+    elif outcome.updated:
+        target.updated += 1
+    elif outcome.skipped:
+        target.skip("identical" if "identical" in outcome.skip_reasons else "instance_local")
+
+
+def _apply_general_setting(
+    settings: AppSettings, value: dict[str, Any], sr: SectionResult, excluded: set[str]
+) -> None:
+    portable = portable_general_settings(value)
+    clean = {k: v for k, v in portable.items() if k not in excluded}
+    merged = _merge_settings(dict(settings.general_settings or {}), clean, GENERAL_SECRET_PATHS)
+    if "pml.timeline" in clean:
+        merged["pml.timeline"] = clean["pml.timeline"]
+    if merged != (settings.general_settings or {}):
+        settings.general_settings = merged
+        sr.updated += 1
+    else:
+        sr.skip("identical" if clean or not value else "instance_local")
+
+
 async def _apply_settings(
     db,
     bundle: WorkspaceBundle,
@@ -2222,6 +2261,7 @@ async def _apply_settings(
     dry_run: bool,
     *,
     excluded_general_keys: set[str] | None = None,
+    general_result: SectionResult | None = None,
 ) -> None:
     await db.execute(
         insert(AppSettings)
@@ -2237,60 +2277,89 @@ async def _apply_settings(
         )
     ).scalar_one_or_none()
     if row_obj is None:
-        row_obj = AppSettings()  # the singleton: its id and both blobs take their defaults
+        row_obj = AppSettings()
         db.add(row_obj)
-
-    # The exporter serialises every Settings ``value`` cell as JSON (dicts for
-    # general/email, plain strings for the MIME types), so parse them all the
-    # same way.
-    incoming: dict[str, Any] = {}
+    branding = {
+        "custom_logo_mime": ("custom_logo", _find_asset(bundle, "branding/logo")),
+        "custom_favicon_mime": ("custom_favicon", _find_asset(bundle, "branding/favicon")),
+    }
+    stored_assets = {}
+    if any(asset is not None for _, asset in branding.values()) or any(
+        row.get("key") in branding for row in bundle.rows(schema.SHEET_SETTINGS)
+    ):
+        stored_assets = dict(
+            (
+                await db.execute(
+                    select(AppSettings.custom_logo, AppSettings.custom_favicon).where(
+                        AppSettings.id == "default"
+                    )
+                )
+            )
+            .mappings()
+            .one()
+        )
+    seen: set[str] = set()
     for row in bundle.rows(schema.SHEET_SETTINGS):
         key = row.get("key")
-        if key:
-            incoming[key] = from_cell(row.get("value"), is_json=True)
-
-    # Every secret goes before the merge — the exporter's own definition, so a
-    # hand-edited bundle cannot plant a credential in plain text or another
-    # instance's undecryptable ``enc:`` token. The target keeps its own.
-    if "general_settings" in incoming and isinstance(incoming["general_settings"], dict):
-        general = dict(row_obj.general_settings or {})
-        clean_general, _ = strip_secrets(incoming["general_settings"], None)
-        excluded_keys = {ORGANIZATION_CONES_SETTING, *(excluded_general_keys or set())}
-        clean_general = {k: v for k, v in clean_general.items() if k not in excluded_keys}
-        merged = _merge_settings(general, clean_general, GENERAL_SECRET_PATHS)
-        if "pml.timeline" in clean_general:
-            merged["pml.timeline"] = clean_general["pml.timeline"]
-        if merged != (row_obj.general_settings or {}):
-            row_obj.general_settings = merged
-            sr.updated += 1
-        else:
-            sr.skip("identical")
-    if "email_settings" in incoming and isinstance(incoming["email_settings"], dict):
-        email = dict(row_obj.email_settings or {})
-        _, clean_email = strip_secrets(None, incoming["email_settings"])
-        merged_email = _merge_settings(email, clean_email, EMAIL_SECRET_PATHS)
-        if merged_email != (row_obj.email_settings or {}):
-            row_obj.email_settings = merged_email
-            sr.updated += 1
-            # Mirror the imported settings into the runtime singleton so the
-            # new method/transport takes effect without a restart. Never on a
-            # dry run: the rollback restores the row, not this in-memory state.
-            if not dry_run:
-                apply_email_settings_to_runtime(merged_email)
-        else:
-            sr.skip("identical")
-    if incoming.get("custom_logo_mime"):
-        row_obj.custom_logo_mime = incoming["custom_logo_mime"]
-    if incoming.get("custom_favicon_mime"):
-        row_obj.custom_favicon_mime = incoming["custom_favicon_mime"]
-    # Branding binaries live in assets/branding/logo.<ext> / favicon.<ext>.
-    logo = _find_asset(bundle, "branding/logo")
-    if logo is not None:
-        row_obj.custom_logo = logo
-    favicon = _find_asset(bundle, "branding/favicon")
-    if favicon is not None:
-        row_obj.custom_favicon = favicon
+        if key not in PORTABLE_SETTINGS_KEYS:
+            sr.skip("instance_local")
+            continue
+        if key in seen:
+            sr.skip("duplicate_in_bundle")
+            continue
+        seen.add(key)
+        outcome = general_result if key == "general_settings" and general_result is not None else sr
+        try:
+            value = from_cell(row.get("value"), is_json=True)
+            if key == "general_settings":
+                if not isinstance(value, dict):
+                    raise ValueError("general_settings must be an object")
+                excluded = {ORGANIZATION_CONES_SETTING, *(excluded_general_keys or set())}
+                _apply_general_setting(row_obj, value, outcome, excluded)
+            else:
+                _apply_branding_setting(row_obj, key, value, branding[key], stored_assets, outcome)
+        except (ValueError, TypeError):
+            outcome.conflict += 1
+            outcome.errors.append(f"Settings {key}: invalid value")
+    for key, (column, asset) in branding.items():
+        if key not in seen and asset is not None:
+            try:
+                _apply_branding_setting(row_obj, key, None, (column, asset), stored_assets, sr)
+            except (ValueError, TypeError):
+                sr.conflict += 1
+                sr.errors.append(f"Settings {key}: invalid value")
     await db.flush()
+
+
+def _apply_branding_setting(
+    settings: AppSettings,
+    key: str,
+    value: Any,
+    branding: tuple[str, bytes | None],
+    stored_assets: dict[str, Any],
+    sr: SectionResult,
+) -> None:
+    if value is not None and not isinstance(value, str):
+        raise ValueError("Branding MIME must be a string")
+    column, asset = branding
+    if asset is None and not value:
+        sr.skip("identical")
+        return
+    image = asset if asset is not None else stored_assets.get(column)
+    if image is None or len(image) > MAX_BRANDING_IMAGE_BYTES:
+        raise ValueError("Branding image is missing or exceeds the size limit")
+    mime = sniff_raster_image(image[:SNIFF_BYTES])
+    if mime is None or (value and value != mime):
+        raise ValueError("Branding image must match a supported raster MIME")
+    changed = mime != getattr(settings, key)
+    setattr(settings, key, mime)
+    if asset is not None:
+        changed = changed or asset != stored_assets.get(column)
+        setattr(settings, column, asset)
+    if changed:
+        sr.updated += 1
+    else:
+        sr.skip("identical")
 
 
 def _find_asset(bundle: WorkspaceBundle, prefix: str) -> bytes | None:

@@ -39,6 +39,7 @@ from __future__ import annotations
 import copy
 import json
 import uuid as uuid_mod
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -52,12 +53,18 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.services.bo_relationship_constants import BO_RELATIONSHIP_DIAGRAM_ID, BO_RELATIONSHIP_KIND
 from app.services.card_resolver import CardResolver
 from app.services.workspace_io import schema
-from app.services.workspace_io.bundle import WorkspaceBundle
+from app.services.workspace_io.bundle import (
+    CONTENT_ACCESS_COLUMNS,
+    CONTENT_SHEETS,
+    WorkspaceBundle,
+    portable_content_row,
+)
 from app.services.workspace_io.remap import (
     CARDS,
     RemapContext,
     RewriteTally,
     RowRewriter,
+    canonical_uuid,
 )
 
 _TIMESTAMP_COLUMNS = frozenset({"created_at", "updated_at"})
@@ -160,6 +167,8 @@ class EntitySection:
 
     def header(self) -> list[str]:
         cols = list(self.value_columns())
+        if self.sheet in CONTENT_SHEETS:
+            cols.append("workspace_content")
         for c in self.card_fk_columns:
             cols += [f"{c}__ref", f"{c}__type", f"{c}__id"]
         for c in self.user_fk_columns:
@@ -291,15 +300,6 @@ async def export_entity_section(
     if section.export_order_by:
         stmt = stmt.order_by(*section.export_order_by)
     objs: list[Any] = list((await db.execute(stmt)).scalars().all())
-    private_diagrams: set[Any] = set()
-    if section.sheet == "DiagramFavorites":
-        from app.models.diagram import Diagram
-
-        private_diagrams = set(
-            (
-                await db.execute(sa.select(Diagram.id).where(Diagram.kind == BO_RELATIONSHIP_KIND))
-            ).scalars()
-        )
     value_cols = section.value_columns()
     pk0 = section.pk_columns()[0]
     pml_budget_map = {}
@@ -325,14 +325,16 @@ async def export_entity_section(
             provider_type = await db.scalar(sa.select(CardType).where(CardType.key == "Provider"))
     rows: list[dict[str, Any]] = []
     for obj in objs:
-        if section.sheet == "DiagramFavorites" and obj.diagram_id in private_diagrams:
-            continue
         if section.sheet == "Diagrams" and obj.kind == BO_RELATIONSHIP_KIND:
             if not (obj.data or {}).get("snapshot_revision"):
                 continue
         out: dict[str, Any] = {}
         for col in value_cols:
             out[col] = _to_cell(getattr(obj, col), _kind(section.model, col))
+        if section.sheet in CONTENT_SHEETS:
+            out.update(workspace_content=True, visibility="private")
+            if section.sheet == "Bookmarks":
+                out.update(is_default=False, odata_enabled=False)
         if section.sheet == "PpmInvoices":
             out["amount"] = str(obj.amount)
         if pml_config is not None:
@@ -510,6 +512,43 @@ def _natural(section: EntitySection, row: dict[str, Any]) -> tuple[Any, ...]:
     return tuple(row.get(column) for column in section.natural_key)
 
 
+async def _content_owners(
+    db: AsyncSession, bundle: WorkspaceBundle
+) -> dict[str, uuid_mod.UUID | None]:
+    """Do not collapse case-distinct accounts into an arbitrary owner."""
+    from app.models.user import User
+
+    owners: dict[str, uuid_mod.UUID | None] = {}
+    for identifier, email in (await db.execute(sa.select(User.id, User.email))).all():
+        key = email.lower()
+        owners[key] = None if key in owners else identifier
+    source_emails = Counter(
+        source_email.strip().lower()
+        for row in bundle.rows(schema.SHEET_USERS)
+        if isinstance(source_email := row.get("email"), str)
+    )
+    for email, count in source_emails.items():
+        if count > 1:
+            owners[email] = None
+    return owners
+
+
+def _unchanged_content(
+    section: EntitySection, row: dict[str, Any], decoded: dict[str, Any], current: Any
+) -> bool:
+    columns = set(section.value_columns()) - CONTENT_ACCESS_COLUMNS - {"id"}
+    for col in columns:
+        if col not in row:
+            return False
+        local, incoming = getattr(current, col), decoded.get(col)
+        if _kind(section.model, col) == "json":
+            local = json.dumps(local, sort_keys=True)
+            incoming = json.dumps(incoming, sort_keys=True)
+        if local != incoming:
+            return False
+    return True
+
+
 def _rewrite_parents(
     section: EntitySection, kwargs: dict[str, Any], matched: dict[str, dict[Any, Any]]
 ) -> str | None:
@@ -537,6 +576,7 @@ async def apply_entity_section(
     *,
     actor: Any = None,
     stakeholder_scoring_card_ids: set[uuid_mod.UUID] | None = None,
+    content_owner_ids: dict[str, uuid_mod.UUID | None] | None = None,
 ) -> None:
     """Create rows for a section, preserving PKs and resolving card/user FKs.
 
@@ -612,21 +652,40 @@ async def apply_entity_section(
 
     existing_by_pk: dict[tuple, Any] = {}
     existing_by_natural: dict[tuple, Any] = {}
-    existing_objs: list[Any] = list((await db.execute(sa.select(model))).scalars().all())
-    private_diagrams: set[Any] = set()
-    if section.sheet == "DiagramFavorites":
-        from app.models.diagram import Diagram
-
-        private_diagrams = set(
-            (
-                await db.execute(sa.select(Diagram.id).where(Diagram.kind == BO_RELATIONSHIP_KIND))
-            ).scalars()
+    content = section.sheet in CONTENT_SHEETS
+    duplicate_ids = Counter(canonical_uuid(row.get("id")) for row in rows) if content else {}
+    existing_objs: list[Any] = []
+    if content:
+        eligible_ids = sorted(
+            {
+                uuid_mod.UUID(identifier)
+                for row in rows
+                if portable_content_row(row)
+                and (identifier := canonical_uuid(row.get("id"))) is not None
+                and duplicate_ids[identifier] == 1
+            }
         )
+        for start in range(0, len(eligible_ids), 500):
+            existing_stmt = (
+                sa.select(model)
+                .where(model.id.in_(eligible_ids[start : start + 500]))
+                .order_by(model.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+            existing_objs.extend((await db.execute(existing_stmt)).scalars().all())
+    else:
+        existing_objs = list((await db.execute(sa.select(model))).scalars().all())
     for obj in existing_objs:
         existing_by_pk[tuple(getattr(obj, c) for c in pk_cols)] = obj
         if section.natural_key:
             existing_by_natural[tuple(getattr(obj, c) for c in section.natural_key)] = obj
     own_matches = matched.setdefault(section.sheet, {})
+    content_owners = (
+        content_owner_ids
+        if content_owner_ids is not None
+        else (await _content_owners(db, bundle) if content else {})
+    )
 
     # An empty-text column no row carries is absent from the sheet (a bundle
     # older than the column): it takes its default rather than ``""``.
@@ -634,12 +693,49 @@ async def apply_entity_section(
     absent_text = empty_text - carried
 
     for row in _topo_rows(rows, section):
+        content_id = None
+        if content:
+            identifier = canonical_uuid(row.get("id"))
+            if identifier is not None and duplicate_ids[identifier] > 1:
+                sr.conflict += 1
+                sr.errors.append(f"{section.sheet}: duplicate item id — row skipped")
+                continue
+            if not portable_content_row(row):
+                sr.skip("instance_local")
+                continue
+            if identifier is None:
+                sr.conflict += 1
+                sr.errors.append(f"{section.sheet}: invalid item id — row skipped")
+                continue
+            content_id = uuid_mod.UUID(identifier)
+            email = row.get(f"{section.user_fk_columns[0]}__email")
+            owner_id = content_owners.get(email.lower()) if isinstance(email, str) else None
+            current_content = existing_by_pk.get((content_id,))
+            if current_content is not None:
+                if (
+                    current_content.visibility not in ("public", "shared")
+                    or getattr(current_content, section.user_fk_columns[0]) != owner_id
+                ):
+                    sr.skip("already_present")
+                    continue
+            elif owner_id is None:
+                sr.conflict += 1
+                sr.errors.append(
+                    f"{section.sheet}: required owner {email!r} "
+                    "is missing or ambiguous — row skipped"
+                )
+                continue
         # Build the full row first — a PK column can itself be a card FK (the
         # association tables RiskCard / AdrCard), so the PK isn't knowable until
         # the card reference is resolved.
         kwargs: dict[str, Any] = {}
         try:
             for col in value_cols:
+                if content and col == "id":
+                    kwargs[col] = content_id
+                    continue
+                if content and col in CONTENT_ACCESS_COLUMNS:
+                    continue
                 if col in absent_text:
                     continue
                 kwargs[col] = import_value(model, col, row.get(col), empty_text)
@@ -681,6 +777,12 @@ async def apply_entity_section(
                 missing_user = f"{col} = {email!r}"
                 break
             kwargs[col] = uid
+        if content:
+            kwargs[section.user_fk_columns[0]] = owner_id
+            missing_user = None
+            kwargs["visibility"] = "private"
+            if section.sheet == "Bookmarks":
+                kwargs.update(is_default=False, odata_enabled=False)
         if missing_user:
             sr.conflict += 1
             sr.errors.append(
@@ -749,10 +851,6 @@ async def apply_entity_section(
                 sr.conflict += 1
                 sr.errors.append("Diagrams: reserved BO diagram id")
                 continue
-
-        if section.sheet == "DiagramFavorites" and kwargs.get("diagram_id") in private_diagrams:
-            sr.skip("unresolved")
-            continue
 
         if pml_kind:
             if kwargs.get("field_values") is None:
@@ -901,6 +999,9 @@ async def apply_entity_section(
                     sr.skip("already_present")
                 continue
         if current is not None:
+            if content and not _unchanged_content(section, row, kwargs, current):
+                sr.skip("already_present")
+                continue
             if rewrite is not None and remap is not None:
                 original = {c: copy.deepcopy(kwargs.get(c)) for c in section.id_bearing_columns}
                 tally = rewrite(kwargs, remap)
