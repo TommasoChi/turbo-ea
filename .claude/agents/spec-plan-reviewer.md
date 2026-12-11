@@ -32,7 +32,7 @@ You read these files; you never invoke the skill. State in your answer which of 
 
 If a file or section is missing, say so and report the review as incomplete instead of reviewing from memory.
 
-## Mockups
+## Mockups and diagrams
 
 For a change to an interface, verify that the calling session asked the user
 whether to prepare mockups and that the spec records the answer. If the answer
@@ -42,6 +42,9 @@ the spec first and that the plan links to those same files. In the plan, check
 that each relevant task points to the mockup it implements and that the
 mockups match the approved spec. Report missing or broken references as gaps.
 A recorded decision to skip mockups satisfies this check.
+
+For diagrams that explain the design, check that the source is saved in or
+linked from the spec and that the plan points to the same diagram.
 
 ## If you are given a spec (`docs/superpowers/specs/*-design.md`)
 

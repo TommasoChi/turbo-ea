@@ -12,6 +12,8 @@
 
 **Mockups:** The spec records the owner's decision to use the existing screen as the reference.
 
+**Transfer diagram:** [Data that moves and data that stays local](../specs/2026-12-11-workspace-transfer-local-data-design.md#what-travels).
+
 ## Global Constraints
 
 - Read the spec and `.claude/rules/` files `workspace-transfer.md`, `feature-map.md` (36 and 45), `api-contracts.md`, `card-read-scope.md`, `docs.md`, `frontend-patterns.md`, `i18n-locales.md`, `testing-ci.md`, `vapt.md` and `spec-and-plan-review.md`. Preserve the existing card scope, ZIP size checks, module-specific import protections and content-pack allowlist.
