@@ -376,8 +376,8 @@ The runner provisions Postgres in a temporary Compose project of its own for eac
 (`turboea-test-<id>`, on a port between 5440 and 5539, both derived from the checkout's path; set
 `TEST_DB_PORT` to choose the port). Check the number of
 collected tests, especially when passing a path. For the runner's built-in unit-only selection, use
-`./scripts/test.sh --unit`. If dependency setup fails under Git Bash, complete the PowerShell venv setup
-above first, then rerun the selected tests.
+`./scripts/test.sh --unit`. On its first run in a checkout the runner creates `backend/venv` and
+installs the dev dependencies itself, in Git Bash too.
 
 The repository-wide Ruff check still uses the standard rule set. Run it from `backend/` before
 committing.
