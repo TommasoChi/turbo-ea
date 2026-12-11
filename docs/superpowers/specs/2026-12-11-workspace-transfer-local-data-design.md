@@ -46,7 +46,7 @@ Use the approved, automatic two-way policy. Reuse [upstream #1509](https://githu
 
 ## User interface and documentation
 
-Keep the current export, preview and apply controls. State what stays local before download and before applying an older file. Translate the explanation and skip reason into all supported languages. Update the manual and its workspace-transfer screenshot, the [feature map](../../../.claude/rules/feature-map.md#workspace-transfer-36), the [transfer rule](../../../.claude/rules/workspace-transfer.md) and the project learning. The map and learning share the diagram above.
+Keep the current export, preview and apply controls. State what stays local before download and before applying an older file. Translate the explanation and skip reason into all supported languages. Update the manual and its workspace-transfer screenshot, `.claude/rules/feature-map.md` (feature 36), `.claude/rules/workspace-transfer.md` and the project learning. The map and learning share the diagram above.
 
 ## Acceptance examples
 
