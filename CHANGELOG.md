@@ -5,6 +5,12 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.242.2] - 2026-12-11
+
+### Fixed
+
+- Workspace transfers preserve each environment's connections, favorites, private reports and views, and report and view access settings. New copies of shared content start private with OData disabled.
+
 ## [2.242.1] - 2026-12-11
 
 ### Security

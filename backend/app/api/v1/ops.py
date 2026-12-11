@@ -248,8 +248,18 @@ async def revoke_rescue_access(body: RescueAccessRevoke, db: AsyncSession = Depe
 
 @router.get("/export")
 async def ops_export(db: AsyncSession = Depends(get_db)):
-    """Stream the full secret-stripped workspace bundle (same content as
-    Admin → Workspace export) for control-plane backups and GDPR data exports."""
+    """Stream the same filtered workspace-transfer ZIP as Admin export with archived cards excluded.
+
+    SSO, mail, AI and ServiceNow connections, MCP settings, self-registration, credentials,
+    favorites, private reports and private inventory views are excluded. The extension licensing
+    ID (general_settings.instanceId) travels with the workspace. Public and shared reports and
+    views travel as content for private copies;
+    visibility, recipients, edit rights, default views and OData publication remain local.
+    Existing destination items retain their local content and access choices.
+
+    This ZIP is not a complete backup. Full recovery requires a database backup and a backup
+    of the backend_data volume and any separately stored deployment files.
+    """
     from app.services.workspace_io import build_bundle
 
     payload = await build_bundle(db)

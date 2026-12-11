@@ -227,7 +227,7 @@ export default function WorkspaceTransferAdmin() {
       <Typography variant="body2" color="text.secondary">
         {t(
           "workspaceTransfer.intro",
-          "Move an entire workspace — metamodel, configuration, settings, users, and inventory — between instances as a single bundle. Secrets (SMTP, SSO, and AI credentials) are never included and must be re-entered on the target.",
+          "Transfer inventory, metamodel, workspace configuration, and public or shared reports and views between instances.",
         )}
       </Typography>
 
@@ -240,7 +240,7 @@ export default function WorkspaceTransferAdmin() {
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
             {t(
               "workspaceTransfer.export.help",
-              "Download the current workspace as a .zip bundle you can import into another instance.",
+              "Download a .zip bundle. Card and diagram favorites, private reports and inventory views are omitted. Public and shared reports and inventory views become private copies for their mapped owners. Recipients, edit permissions, default views and OData publication stay local. Credentials and SSO, email, AI provider, MCP and self-registration settings stay local too. For complete recovery, use a database and backend_data backup.",
             )}
           </Typography>
           <FormControlLabel
@@ -285,7 +285,7 @@ export default function WorkspaceTransferAdmin() {
           <Alert severity="warning" sx={{ mb: 2 }}>
             {t(
               "workspaceTransfer.import.warning",
-              "Importing upserts metamodel, configuration, and settings by key, and creates any missing cards and relations. Review the preview before applying.",
+              "Review the preview before applying, including older bundles. Connections, credentials, card and diagram favorites, private reports and inventory views are ignored. New copies of public and shared reports and inventory views are private to their mapped owners, with OData and default view off. Existing reports and Inventory views keep their content, visibility, recipients, edit permissions, default-view choices and OData publication unchanged.",
             )}
           </Alert>
 
@@ -438,7 +438,7 @@ function ReportTable({ report, t }: { report: TransferReport; t: Translate }) {
       <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 1 }}>
         {t(
           "workspaceTransfer.report.skippedHint",
-          "Skipped means the item already exists on this instance — no action was needed.",
+          "Skipped rows include items already present and data that stays local. Open a section to see the reasons.",
         )}
       </Typography>
       <Table size="small">
@@ -452,7 +452,7 @@ function ReportTable({ report, t }: { report: TransferReport; t: Translate }) {
               <Tooltip
                 title={t(
                   "workspaceTransfer.report.skippedHint",
-                  "Skipped means the item already exists on this instance — no action was needed.",
+                  "Skipped rows include items already present and data that stays local. Open a section to see the reasons.",
                 )}
               >
                 <span>{t("workspaceTransfer.report.skipped", "Skipped")}</span>
