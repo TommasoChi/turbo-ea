@@ -569,11 +569,13 @@ Skeleton loaders are not used today — that's a deliberate choice. If introduce
 
 ### 3.10 Layered Dependency View
 
-The **Layered Dependency View (LDV)** is Turbo EA's house notation for showing dependencies between cards. It is used in:
+The **Layered Dependency View (LDV)** shows dependencies between cards. Standard is the default notation in all three hosts:
 
 - The **Dependencies Report** (`/reports/dependencies`)
 - The **Card Detail** dependency section (the immediate neighbourhood of one card)
 - The **TurboLens Architect** target architecture (existing + proposed cards)
+
+With Architecture Studio enabled, the report and the card section also offer **View options → Notation → ArchiMate**. Switching notation keeps the current layout. In the detailed view, **Create native ArchiMate diagram** opens the viewpoint and mapping review before saving. See the [ArchiMate guide](../docs/guide/archimate.md).
 
 It is implemented by `LayeredDependencyView` and `layeredDependencyLayout` (card-detail wrapper: `LayeredDependencySection`). The one remaining `c4` identifier is the toggle-button / saved-report `chartMode` value `"c4"`, kept so existing saved reports keep resolving — leave it alone, and don't reintroduce `C4*` names elsewhere.
 **Extension SDK contract (UI SDK 1.19+)**
@@ -672,7 +674,7 @@ These are presentation/interaction concerns layered in the component — they do
 
 - It **is** an opinionated, layered EA dependency view, inspired by ArchiMate's layering principle and the C4 Model's "good defaults, fewer choices" philosophy.
 - It **is not** the [C4 Model](https://c4model.com) (Context / Container / Component / Code zoom levels of one system).
-- It **is not** ArchiMate — there are no fixed stencils, formal relationship semantics, or viewpoints. Element vocabulary is driven by the admin-configurable metamodel.
+- In **Standard** notation, the metamodel supplies the card types and relation labels. In **ArchiMate** notation, mapped cards and relations use their native symbols. Cards with unresolved mappings stay visible.
 - It **is not** UML, BPMN, or a deployment diagram.
 
 **Rosetta stone**
