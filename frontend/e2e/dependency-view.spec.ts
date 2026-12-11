@@ -8,6 +8,7 @@ import { json, requireDisposableStack, Scratch } from "./ppm-support";
 import type { Page } from "@playwright/test";
 import type { ArchimateLdvScope } from "../src/types";
 import type { EnterpriseObject } from "../src/types";
+import { createReviewedDependency, exchangeContents, nativeDependencyGraph } from "./native-dependency-support";
 
 let archimateWasEnabled: boolean | undefined;
 test.beforeAll(async ({ request }) => {
@@ -211,6 +212,27 @@ test("an administrator's default shape changes the native report rendering", asy
   } finally {
     await scratch.dispose();
     if (created) expect((await request.delete(`/api/v1/metamodel/types/${key}?delete_cards=true`)).ok()).toBeTruthy();
+  }
+});
+
+test("card dependencies create a reviewed native snapshot that later mapping defaults cannot rewrite", async ({ page, request }) => {
+  test.setTimeout(120_000);
+  const graph = await nativeDependencyGraph(request);
+  try {
+    await gotoApp(page, `/cards/${graph.hardwareId}`);
+    await notation(page, t("reports:dependency.createDiagramArchimate"));
+    const saved = await createReviewedDependency(page, request, graph, `E2E card snapshot ${Date.now().toString(36)}`);
+    await graph.changeHardwareDefault();
+    await gotoApp(page, `/reports/dependencies?center=${graph.hardwareId}`);
+    const hardware = page.getByRole("button", { name: new RegExp(graph.hardwareName) });
+    await expect(hardware).toBeVisible();
+    await expect.poll(() => hardware.evaluate((element) => element.querySelector("[data-archimate-element]")?.getAttribute("data-archimate-element"))).toBe("Node");
+    await gotoApp(page, `/admin/architectureStudio/${saved.id}`);
+    await expect(page.getByRole("button", { name: t("archimate:toolbar.exportXml"), exact: true })).toBeVisible();
+    const stored = await json<{ data: { xml: string } }>(await request.get(`/api/v1/diagrams/${saved.id}`));
+    expect(await exchangeContents(page, stored.data.xml)).toEqual(saved.contents);
+  } finally {
+    await graph.dispose();
   }
 });
 

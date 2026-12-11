@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router";
 import MetamodelAdmin from "./MetamodelAdmin";
 
 // ---------------------------------------------------------------------------
@@ -211,8 +212,8 @@ beforeEach(() => {
 // Helpers
 // ---------------------------------------------------------------------------
 
-function renderMetamodel() {
-  return render(<MetamodelAdmin />);
+function renderMetamodel(entry = "/admin/metamodel") {
+  return render(<MemoryRouter initialEntries={[entry]}><MetamodelAdmin /></MemoryRouter>);
 }
 
 // ---------------------------------------------------------------------------
@@ -409,6 +410,12 @@ describe("MetamodelAdmin", () => {
     await waitFor(() => {
       expect(screen.getByTestId("architecture-studio-tab")).toBeInTheDocument();
     });
+  });
+
+  it("opens Card Mapping directly when a dependency review links to Architecture Studio", async () => {
+    renderMetamodel("/admin/metamodel?tab=architectureStudio");
+    expect(await screen.findByTestId("architecture-studio-tab")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /architecture studio/i })).toHaveAttribute("aria-selected", "true");
   });
 
   it("switches to Calculations tab", async () => {
@@ -624,7 +631,7 @@ describe("MetamodelAdmin — locale-aware relation verbs (#912)", () => {
       if (path.includes("/metamodel/relation-types")) return Promise.resolve(DRIFTED);
       return Promise.resolve({});
     });
-    return render(<MetamodelAdmin />);
+    return renderMetamodel();
   }
 
   async function openEditDialog(user: ReturnType<typeof userEvent.setup>) {
@@ -683,7 +690,7 @@ describe("MetamodelAdmin — locale-aware relation verbs (#912)", () => {
   it("never sends translations: null (the column is NOT NULL)", async () => {
     const user = userEvent.setup();
     vi.mocked(api.patch).mockResolvedValueOnce({});
-    render(<MetamodelAdmin />); // stock mock — no translations at all
+    renderMetamodel(); // stock mock — no translations at all
 
     await user.click(screen.getByRole("tab", { name: /^relations$/i }));
     await user.click(await screen.findByRole("button", { name: "Edit" }));

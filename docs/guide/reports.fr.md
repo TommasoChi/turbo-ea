@@ -164,6 +164,8 @@ Quand Architecture Studio est activé, ouvrez **Options d’affichage → Notati
 
 Les formes ArchiMate suivent d’abord la correspondance du sous-type de la fiche, puis celle de son type. Si plusieurs formes sont admissibles, l’administrateur peut [choisir une forme par défaut dans les correspondances des fiches](archimate.md#enterprise-objects). Une fiche sans forme déterminée reste visible avec une explication. Les lignes détaillées représentent les relations individuelles de l’inventaire en vigueur à la date choisie, y compris les relations distinctes entre les deux mêmes fiches. Une ligne dont la correspondance n’est pas prise en charge conserve son libellé habituel. Les nombres des groupes et les lignes hiérarchiques conservent leur sens habituel.
 
+Pour conserver la disposition actuelle dans un diagramme modifiable, ouvrez la vue détaillée et choisissez **Créer un diagramme ArchiMate natif**. La commande apparaît si vous pouvez créer et ouvrir un diagramme pour au moins un point de vue. Choisissez un nom et un point de vue, résolvez les formes ambiguës et vérifiez les fiches et relations à exclure. Confirmez pour ouvrir le résultat dans l’[éditeur ArchiMate](archimate.md). Cela fonctionne avec les deux notations du rapport ou dans la section Dépendances d’une fiche.
+
 **Lire le diagramme**
 
 - **Couloirs par couche** — Les fiches sont regroupées par couche architecturale (Stratégie & Transformation, Architecture Métier, Application & Données, Architecture Technique) dans des rectangles de périmètre en pointillés, dans un ordre fixe.

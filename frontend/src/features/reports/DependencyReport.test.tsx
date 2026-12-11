@@ -927,7 +927,7 @@ describe("DependencyReport time travel — a relation's own dates", () => {
 
   function renderChart(
     dateMs: number,
-    cfg: { persistRetired?: boolean; previewPlanned?: boolean; chartMode?: "c4" | "tree" } = {},
+    cfg: { persistRetired?: boolean; previewPlanned?: boolean; chartMode?: "c4" | "tree"; view?: "table" | "chart" } = {},
     graph: unknown = DATED_GRAPH,
   ) {
     vi.mocked(api.get).mockResolvedValue(graph);
@@ -1173,6 +1173,18 @@ describe("DependencyReport time travel — a relation's own dates", () => {
   });
 
   describe("tree mode", () => {
+    it.each(["table", "tree"] as const)("keeps the original representative in %s mode when ArchiMate is enabled", async (mode) => {
+      const graph = { ...DATED_GRAPH, edges: DATED_GRAPH.edges.map((edge) => edge.source === "portal" ? { ...edge, records: [{ ...edge, id: "planned" }, { ...edge, id: "live", lifecycle: { active: "2020-01-01" } }] } : edge) };
+      const config = { view: mode === "table" ? "table" as const : "chart" as const, chartMode: "tree" as const, persistRetired: true, previewPlanned: true };
+      const ordinary = renderChart(FUTURE, config, graph);
+      await screen.findByText("ERP Core");
+      const text = ordinary.container.textContent;
+      ordinary.unmount();
+      moduleFlag.enabled = true;
+      const enabled = renderChart(FUTURE, config, graph);
+      await screen.findByText("ERP Core");
+      expect(enabled.container.textContent).toBe(text);
+    });
     /** The tree card carrying `name`, or null when the tree does not draw it. */
     const treeCard = (name: string) =>
       (screen.queryAllByText(name)[0]?.closest(".MuiPaper-root") as HTMLElement | null) ?? null;

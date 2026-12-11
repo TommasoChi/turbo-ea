@@ -1,6 +1,10 @@
 import { api } from "@/api/client";
 import { listViewpoints } from "@/api/archimateViewpoints";
-import type { ArchimateViewpointForPicker } from "@/types";
+import type { ArchimateViewpointForPicker, ArchimateLdvCreateBody } from "@/types";
+
+export function createArchimateDependencyDiagram(body: ArchimateLdvCreateBody): Promise<{ id: string; kind: "archimate" }> {
+  return api.post("/archimate/dependency-view/diagrams", body);
+}
 
 export type ViewpointTab = "business" | "application" | "technology";
 

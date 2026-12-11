@@ -164,6 +164,8 @@ When Architecture Studio is enabled, open **View options → Notation** in the D
 
 ArchiMate shapes follow the card's subtype mapping first, then its type mapping. If several shapes are eligible, the administrator can [choose a default in Card Mapping](archimate.md#enterprise-objects). A card without a resolved shape stays visible with an explanation. Detailed lines represent individual inventory relations in effect at the selected date, including distinct relations between the same two cards. A line with an unsupported mapping keeps its ordinary label. Group counts and hierarchy lines keep their usual meaning.
 
+To keep the current layout as an editable diagram, open the detailed view and choose **Create native ArchiMate diagram**. The command appears when you can create and open a diagram for at least one viewpoint. Choose a name and viewpoint, resolve any ambiguous shapes, and review the cards and relationships to exclude. Confirm to open the result in the [ArchiMate editor](archimate.md). You can do this from either notation in the report or in a card's Dependencies section.
+
 
 **Reading the diagram**
 

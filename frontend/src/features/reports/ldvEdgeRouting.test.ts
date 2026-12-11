@@ -780,6 +780,11 @@ describe("exportRoute", () => {
     ]);
   });
 
+  it("drops an unanchored centerY that is outside the live dragged handle span", () => {
+    expect(exportRoute({ ...base, anchors: undefined, sourceCentre: { x: 0, y: 300 }, centerY: 200 }).waypoints).toBeUndefined();
+    expect(exportRoute({ ...base, anchors: undefined, sourceCentre: { x: 0, y: 100 }, centerY: 200 }).waypoints).toEqual([{ x: 0, y: 200 }, { x: 0, y: 200 }]);
+  });
+
   it("contributes anchors only when the edge has no stored route", () => {
     const route = exportRoute(base);
     expect(route.waypoints).toBeUndefined();

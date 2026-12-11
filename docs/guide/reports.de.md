@@ -164,6 +164,8 @@ Wenn Architecture Studio aktiviert ist, öffnen Sie im Abhängigkeitsbericht ode
 
 ArchiMate-Formen folgen zuerst der Untertypzuordnung der Karte, dann ihrer Typzuordnung. Sind mehrere Formen geeignet, kann der Administrator [in der Kartenzuordnung einen Standard auswählen](archimate.md#enterprise-objects). Eine Karte ohne ermittelte Form bleibt mit einer Erklärung sichtbar. Detaillierte Linien stehen für einzelne am gewählten Datum gültige Inventarbeziehungen, einschließlich verschiedener Beziehungen zwischen denselben zwei Karten. Eine Linie ohne unterstützte Zuordnung behält ihre normale Beschriftung. Gruppenzahlen und Hierarchielinien behalten ihre übliche Bedeutung.
 
+Um das aktuelle Layout als bearbeitbares Diagramm zu behalten, öffnen Sie die Detailansicht und wählen **Natives ArchiMate-Diagramm erstellen**. Der Befehl erscheint, wenn Sie für mindestens eine Sichtweise ein Diagramm erstellen und öffnen können. Wählen Sie Name und Sichtweise, klären Sie mehrdeutige Formen und prüfen Sie die auszuschließenden Karten und Beziehungen. Bestätigen Sie, um das Ergebnis im [ArchiMate-Editor](archimate.md) zu öffnen. Dies ist in beiden Notationen im Bericht oder im Abschnitt Abhängigkeiten einer Karte möglich.
+
 **Das Diagramm lesen**
 
 - **Geschichtete Swimlanes** — Karten werden nach Architekturebene (Strategie & Transformation, Geschäftsarchitektur, Anwendung & Daten, Technische Architektur) in gestrichelten Grenzrechtecken in fester Reihenfolge gruppiert.

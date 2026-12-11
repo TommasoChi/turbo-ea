@@ -11,7 +11,9 @@ import LayeredDependencyView from "@/features/reports/LayeredDependencyView";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useAuthContext } from "@/hooks/AuthContext";
 import { useLdvGraph } from "@/features/reports/useLdvGraph";
-import { isRelationInEffect } from "@/lib/relationLifecycle";
+import { summarizeLdvRelations } from "@/features/reports/ldvArchimateSnapshot";
+import { isoOf } from "@/lib/calendarGrid";
+import { isRelationInEffect, todayLifecycleMs } from "@/lib/relationLifecycle";
 import {
   HIERARCHY_EDGE_TYPE,
   resolveRevealIds,
@@ -30,10 +32,12 @@ export default function LayeredDependencySection({ cardId }: Props) {
   const canCreateDiagram =
     !!user?.permissions?.["*"] || !!user?.permissions?.["diagrams.manage"];
 
-  const { nodes, edges: allEdges, loading, error, archimate } = useLdvGraph(user?.id, true);
+  const { nodes, summaryEdges, recordEdges, refresh: refreshGraph, loading, error, archimate } = useLdvGraph(user?.id, true);
+  const allEdges = archimate ? recordEdges : summaryEdges;
+  const [snapshotDate] = useState(todayLifecycleMs);
   const edges = useMemo(
-    () => allEdges.filter((edge) => isRelationInEffect(edge.lifecycle)),
-    [allEdges],
+    () => allEdges.filter((edge) => isRelationInEffect(edge.lifecycle, snapshotDate)),
+    [allEdges, snapshotDate],
   );
 
   // Current center for navigation (starts as the card itself)
@@ -230,6 +234,9 @@ export default function LayeredDependencySection({ cardId }: Props) {
     t,
   ]);
 
+  const summarizeLdv = !!archimate && archimate.effectiveNotation !== "archimate";
+  const ldvEdges = useMemo(() => summarizeLdv ? summarizeLdvRelations(ldvVisible.edges, summaryEdges) : ldvVisible.edges,
+    [summarizeLdv, ldvVisible.edges, summaryEdges]);
   const hasData = ldvVisible.nodes.length > 0;
 
   return (
@@ -265,8 +272,10 @@ export default function LayeredDependencySection({ cardId }: Props) {
           <Box sx={{ height: 600 }}>
             <LayeredDependencyView
               archimate={archimate}
+              asOfMs={snapshotDate}
+              nativeCreation={archimate ? { context: { host: "card", effective_date: isoOf(new Date(snapshotDate)), preview_planned: false, persist_retired: false, timeline_span: null }, onRefresh: refreshGraph } : undefined}
               nodes={ldvVisible.nodes}
-              edges={ldvVisible.edges}
+              edges={ldvEdges}
               types={types}
               onNodeClick={handleNodeClick}
               onNodeShiftClick={navigateTo}

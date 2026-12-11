@@ -20,6 +20,8 @@ Mens modulet er slået til, oprettes og åbnes ArchiMate-diagrammer fra siden **
 
 ## Dit første diagram
 
+Åbn [afhængighedsrapporten](reports.md) eller et korts afsnit Afhængigheder for at tage udgangspunkt i et eksisterende landskab. **Opret indbygget ArchiMate-diagram** tager de gennemgåede kort og relationer og åbner dem i editoren på deres positioner fra afhængighedsvisningen. En form, du vælger under oprettelsen, gælder kun dette diagram. Senere ændringer i tilknytningerne ændrer ikke de gemte former og relationer.
+
 1. Skriv i sandkassen et **Navn** under **Nyt ArchiMate-diagram**, vælg en **Synsvinkel** (se [Synsvinkler](#viewpoints)), og vælg derefter den **tomme** startskabelon eller et af synsvinklens eksempler. Diagrammet oprettes, og editoren åbnes.
 2. **Placér elementer.** Paletten viser elementtyperne grupperet efter lag (Strategi, Forretning, Applikation, Teknologi, Fysisk, Motivation, Implementering og migrering, Andet). Træk en post hen på lærredet, eller brug tastaturet: gå til en post, og tryk på **Enter** eller **Space** for at placere elementet midt i det synlige område. Et nyt element åbner straks sit navn til redigering.
 3. **Tegn en relation.** Markér et element: kontekstpanelet omkring det tilbyder poster af typen **Tegn** *relation*. Vælg en, og klik derefter på målelementet. Kun de par, som ArchiMate-relationstabellen tillader, kan forbindes: en post tilbydes kun, hvis sproget tillader den relation fra dette element til mindst én elementtype, og et mål, som tabellen ikke tillader, afvises. Markér en forbindelse for at ændre dens **adgangstype** (for Access) eller retning (for Association).

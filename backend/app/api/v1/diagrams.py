@@ -36,6 +36,7 @@ from app.services import audit_log
 from app.services.archimate.taxonomy import TAB_LAYERS
 from app.services.archimate.validate import validate_exchange
 from app.services.card_read_scope import CardReadScope, require_card_readable
+from app.services.diagram_creation import persist_diagram, publish_diagram_created
 from app.services.diagram_legend import build_public_legend
 from app.services.drawio_refs import extract_card_refs
 from app.services.event_bus import event_bus
@@ -628,18 +629,16 @@ async def create_diagram(
     # Dry-run isolation — the same savepoint pattern as `bpm.save_diagram`.
     dry_run_savepoint = await db.begin_nested() if body.dry_run else None
     try:
-        d = Diagram(
+        d = await persist_diagram(
+            db,
+            user,
             name=body.name,
             kind=body.kind,
             description=body.description,
             data=body.data or {},
-            created_by=user.id,
             viewpoint_key=body.viewpoint_key,
+            card_ids=card_ids,
         )
-        db.add(d)
-        await db.flush()  # get d.id
-        if card_ids:
-            await _set_card_ids(db, d.id, card_ids)
     except BaseException:
         await _discard_dry_run(dry_run_savepoint)
         raise
@@ -659,13 +658,7 @@ async def create_diagram(
         return preview
 
     # Never the XML itself in an event: a canvas can be megabytes.
-    await event_bus.publish(
-        "diagram.created",
-        {"id": str(d.id), "name": d.name, "card_ids": card_ids},
-        db=db,
-        card_id=None,
-        user_id=user.id,
-    )
+    await publish_diagram_created(db, user, d, card_ids)
     await db.commit()
     await db.refresh(d)
     return {

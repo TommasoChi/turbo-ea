@@ -164,6 +164,8 @@ Quando o Architecture Studio está ativo, abra **Opções de vista → Notação
 
 As formas ArchiMate seguem primeiro o mapeamento do subtipo do card e depois o do seu tipo. Se várias formas forem elegíveis, o administrador pode [escolher uma predefinição em Mapeamento de cards](archimate.md#enterprise-objects). Um card sem forma determinada continua visível com uma explicação. As linhas detalhadas representam relações individuais do inventário em vigor na data selecionada, incluindo relações distintas entre os mesmos dois cards. Uma linha com um mapeamento não suportado mantém o seu rótulo habitual. As contagens de grupos e as linhas hierárquicas mantêm o significado habitual.
 
+Para manter a disposição atual como diagrama editável, abra a vista detalhada e escolha **Criar diagrama ArchiMate nativo**. O comando aparece quando pode criar e abrir um diagrama para pelo menos um ponto de vista. Escolha um nome e um ponto de vista, resolva as formas ambíguas e reveja os cards e relacionamentos a excluir. Confirme para abrir o resultado no [editor ArchiMate](archimate.md). Pode fazê-lo em qualquer uma das notações do relatório ou na secção Dependências de um card.
+
 **Lendo o diagrama**
 
 - **Faixas por camada** — Os cartões são agrupados por camada arquitetural (Estratégia e Transformação, Arquitetura de Negócio, Aplicação e Dados, Arquitetura Técnica) dentro de retângulos de contorno tracejados, em ordem fixa.

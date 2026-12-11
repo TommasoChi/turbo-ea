@@ -89,7 +89,10 @@ import { useTypeLabel, useFieldLabel } from "@/hooks/useResolveLabel";
 import { useCardSubtypeLabel } from "@/hooks/useCardSubtypeLabel";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useLdvSettings, toCardLabels } from "./ldvDisplaySettings";
-import type { ArchimateLdvScope, CardType, DiagramNotation } from "@/types";
+import type { ArchimateLdvScope, ArchimateLdvHostContext, ArchimateLdvCreationViewpoint, CardType, DiagramNotation } from "@/types";
+import { useApiQuery } from "@/hooks/useApiQuery";
+import { captureLdvArchimateSnapshot, storedLdvRelationRecords, type LdvArchimateSnapshot } from "./ldvArchimateSnapshot";
+import LdvArchimateCreateDialog from "./LdvArchimateCreateDialog";
 import { useCardTypeCategories } from "@/hooks/useCardTypeCategories";
 import { buildLdvDiagramXml } from "@/features/diagrams/drawio-shapes";
 import { collectDiagramInputs } from "./ldvDiagramExport";
@@ -1266,6 +1269,7 @@ const edgeTypes = {
 /* ------------------------------------------------------------------ */
 
 interface Props {
+  nativeCreation?: { context: ArchimateLdvHostContext; onRefresh: () => void };
   archimate?: {
     notation: DiagramNotation;
     effectiveNotation?: DiagramNotation;
@@ -1381,6 +1385,7 @@ export function visibleCardDetailFieldKeys(
 /* ------------------------------------------------------------------ */
 
 function LayeredDependencyInner({
+  nativeCreation,
   archimate,
   nodes: rawNodes,
   edges: rawEdges,
@@ -1412,6 +1417,10 @@ function LayeredDependencyInner({
   const fieldLabel = useFieldLabel();
   const subtypeLabel = useCardSubtypeLabel();
   const navigate = useNavigate();
+  const nativeViewpoints = useApiQuery<ArchimateLdvCreationViewpoint[]>(nativeCreation ? "/archimate/dependency-view/viewpoints" : null, { keepPreviousData: false });
+  const [nativeSnapshot, setNativeSnapshot] = useState<LdvArchimateSnapshot | null>(null);
+  const nativeCreationEnabled = !!nativeCreation;
+  useEffect(() => { if (!nativeCreationEnabled) setNativeSnapshot(null); }, [nativeCreationEnabled]);
   const { fitView, getNodes, zoomIn, zoomOut } = useReactFlow();
   const updateNodeInternals = useUpdateNodeInternals();
 
@@ -1487,7 +1496,7 @@ function LayeredDependencyInner({
     };
   }, [rawNodes, selectedDisplayKeySignature, cardTypeByKey]);
 
-  const { relationTypes } = useMetamodel();
+  const { relationTypes, invalidateCache } = useMetamodel();
   const relTypeByKey = useMemo(
     () => new Map(relationTypes.map((rt) => [rt.key, rt])),
     [relationTypes],
@@ -2590,6 +2599,14 @@ function LayeredDependencyInner({
                 </IconButton>
               </Tooltip>
             )}
+            {nativeCreation && Array.isArray(nativeViewpoints.data) && nativeViewpoints.data.length > 0 && (
+              <Tooltip title={settings.aggregateBy !== "none" ? t("dependency.nativeCreate.detailedRequired") : t("dependency.nativeCreate.action")} arrow>
+                <span><IconButton size="small" aria-label={t("dependency.nativeCreate.action")} disabled={settings.aggregateBy !== "none"}
+                  onClick={() => setNativeSnapshot(captureLdvArchimateSnapshot(getNodes(), rfEdges, nodes, storedLdvRelationRecords(rawEdges, edges), relationTypes, nativeCreation.context))}>
+                  <MaterialSymbol icon="account_tree" size={19} />
+                </IconButton></span>
+              </Tooltip>
+            )}
             {openInReportHref && (
               <Tooltip title={t("dependency.openInReport")} arrow>
                 {/* A real anchor, not window.open: middle-click, cmd-click and
@@ -2843,6 +2860,11 @@ function LayeredDependencyInner({
         </Menu>
 
         {/* Create-diagram: the aggregated-view caveat, then the name */}
+        {nativeSnapshot && nativeCreation && <LdvArchimateCreateDialog snapshot={nativeSnapshot} viewpoints={nativeViewpoints.data ?? []}
+          defaultName={t("dependency.createDiagramDefaultName", { name: centerName || t("dependency.title") })}
+          onClose={() => setNativeSnapshot(null)} onCreated={(id) => { setNativeSnapshot(null); navigate(`/admin/architectureStudio/${id}`); }}
+          onRefresh={async () => { await invalidateCache(); setNativeSnapshot(null); nativeCreation.onRefresh(); nativeViewpoints.refetch(); archimate?.onRetry?.(); }}
+          container={isFullscreen ? containerRef.current : undefined} />}
         <LdvExportAggregatedDialog
           open={createConfirmOpen}
           onClose={() => setCreateConfirmOpen(false)}
