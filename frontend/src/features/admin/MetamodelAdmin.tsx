@@ -1,3 +1,14 @@
+import Menu from "@mui/material/Menu";
+import MenuItem from "@mui/material/MenuItem";
+import { resolveLdvShape } from "@/features/archimate/mapping/resolveLdvShape";
+import {
+  type ArchimateLayer,
+  ELEMENT_INFO,
+  isElementType,
+} from "@/features/archimate/taxonomy/elements";
+import { useArchimateLdvScopes } from "@/hooks/useArchimateLdvScopes";
+import { useEnterpriseObjectRegistry } from "@/hooks/useEnterpriseObjectRegistry";
+import PalettePresetDialog, { type PalettePreset } from "./metamodel/PalettePresetDialog";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useSearchParams } from "react-router";
@@ -93,6 +104,7 @@ export default function MetamodelAdmin() {
   const [types, setTypes] = useState<FSType[]>([]);
   const [relationTypes, setRelationTypes] = useState<RType[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [showHidden, setShowHidden] = useState(false);
 
   /* --- Drawer state --- */
@@ -107,6 +119,19 @@ export default function MetamodelAdmin() {
   const [manageLicenseTypesOpen, setManageLicenseTypesOpen] = useState(false);
   const [newType, setNewType] = useState<NewTypeDraft>(() => emptyNewType(null));
   const shape = useArchimateShapeForm("", null, createTypeOpen);
+  const [palettePreset, setPalettePreset] = useState<PalettePreset | null>(null);
+  const [paletteMenu, setPaletteMenu] = useState<HTMLElement | null>(null);
+  const paletteScopes = useArchimateLdvScopes(shape.visible);
+  const paletteRegistry = useEnterpriseObjectRegistry(shape.visible);
+  const layerByTypeKey = useMemo(() => {
+    const layers = new Map<string, ArchimateLayer>();
+    for (const type of types) {
+      const resolved = resolveLdvShape(type.key, null, paletteScopes.scopes);
+      if (isElementType(resolved.element_type))
+        layers.set(type.key, ELEMENT_INFO[resolved.element_type].layer);
+    }
+    return layers;
+  }, [types, paletteScopes.scopes]);
   const identity = shape.identity;
   const identityRef = useRef({ key: identity });
   if (identityRef.current.key !== identity) identityRef.current = { key: identity };
@@ -116,6 +141,8 @@ export default function MetamodelAdmin() {
   useEffect(() => {
     if (identityRef.current.key !== identity) return;
     setCreateTypeOpen(false);
+    setPalettePreset(null);
+    setPaletteMenu(null);
     setDrawerOpen(false);
     setNewType(emptyNewType(null));
     setTypes([]);
@@ -129,24 +156,28 @@ export default function MetamodelAdmin() {
     if (!identity) return;
     const markLoading = (value: boolean) => { if (isCurrent()) setLoading(value); };
     markLoading(true);
+    if (isCurrent()) setLoadError(false);
     try {
       const [t, r] = await Promise.all([
         api.get<FSType[]>("/metamodel/types?include_hidden=true", { signal }),
         api.get<RType[]>("/metamodel/relation-types?include_hidden=true", { signal }),
       ]);
       if (isCurrent()) { setTypes(t); setRelationTypes(r); }
+    } catch (error) {
+      if (isCurrent()) setLoadError(true);
+      throw error;
     } finally {
       markLoading(false);
     }
   }), [identity, requests]);
 
   useEffect(() => {
-    fetchData();
+    void fetchData().catch(() => undefined);
   }, [fetchData]);
 
   const refresh = useCallback(() => {
     invalidateCache();
-    fetchData();
+    void fetchData().catch(() => undefined);
   }, [invalidateCache, fetchData]);
 
   /* ---- Derived ---- */
@@ -260,6 +291,39 @@ export default function MetamodelAdmin() {
               label={t("metamodel.showHiddenTypes")}
             />
             <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+              {shape.visible && (
+                <>
+                  <Button
+                    variant="outlined"
+                    onClick={(event) => setPaletteMenu(event.currentTarget)}
+                    startIcon={<MaterialSymbol icon="more_horiz" size={18} />}
+                  >
+                    {t("metamodel.archimate.more")}
+                  </Button>
+                  <Menu
+                    anchorEl={paletteMenu}
+                    open={!!paletteMenu}
+                    onClose={() => setPaletteMenu(null)}
+                  >
+                    <MenuItem
+                      onClick={() => {
+                        setPaletteMenu(null);
+                        setPalettePreset("archimate");
+                      }}
+                    >
+                      {t("metamodel.archimate.applyColours")}
+                    </MenuItem>
+                    <MenuItem
+                      onClick={() => {
+                        setPaletteMenu(null);
+                        setPalettePreset("default");
+                      }}
+                    >
+                      {t("metamodel.archimate.restoreColours")}
+                    </MenuItem>
+                  </Menu>
+                </>
+              )}
               <Button
                 variant="outlined"
                 startIcon={<MaterialSymbol icon="layers" size={18} />}
@@ -548,6 +612,24 @@ export default function MetamodelAdmin() {
       {/* ============================================================ */}
       {/*  Create Type Dialog                                          */}
       {/* ============================================================ */}
+      {shape.visible && (
+        <PalettePresetDialog
+          key={identity}
+          preset={palettePreset}
+          types={types}
+          layerByTypeKey={layerByTypeKey}
+          skipped={types.length - layerByTypeKey.size}
+          loading={loading || paletteScopes.loading || paletteRegistry.loading}
+          error={loadError || paletteScopes.error || paletteRegistry.error}
+          onRetry={() => { invalidateArchimateShapeData(); void fetchData().catch(() => undefined); }}
+          onClose={() => setPalettePreset(null)}
+          onApplied={async () => {
+            invalidateCache();
+            invalidateArchimateShapeData();
+            await fetchData();
+          }}
+        />
+      )}
       <Dialog
         open={createTypeOpen}
         onClose={() => { if (!creatingRef.current) setCreateTypeOpen(false); }}

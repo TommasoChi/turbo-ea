@@ -45,7 +45,7 @@ Clique em **+ Novo Tipo** para criar um tipo de card personalizado. Configure:
 
 Clique em qualquer tipo para abrir o **Painel de Detalhe do Tipo**. Aqui você pode configurar:
 
-#### Cor do tipo
+#### Cor do tipo { #type-color }
 
 Cada tipo de cartão — incluindo os nativos — tem uma cor personalizável usada no inventário, nos relatórios, nas vistas de dependências e nos diagramas. Isso permite alinhar o Turbo EA às convenções visuais da sua organização (por exemplo, paletas TOGAF/ArchiMate: elementos de negócio em amarelo/laranja, aplicações em azul).
 
@@ -53,6 +53,8 @@ Cada tipo de cartão — incluindo os nativos — tem uma cor personalizável us
 - Os tipos nativos mostram um botão de **redefinir** ao lado da amostra de cor sempre que a cor difere do padrão do Turbo EA, para que seja sempre possível voltar à paleta padrão.
 - O texto exibido sobre as cores do tipo (chips, formas de diagrama) alterna automaticamente entre preto e branco para manter a legibilidade, tanto no modo claro quanto no escuro.
 - O seletor mostra uma **pré-visualização ao vivo** ao lado da paleta: o nome do tipo, o chip, o ícone do cartão, o subtipo, a pílula de ID do cartão e um nó da vista de dependências, renderizados uma vez no modo claro e outra no modo escuro, atualizando-se durante a escolha.
+
+Com o ArchiMate ativo, um administrador do metamodelo pode abrir **Tipos de cartão → Mais → Aplicar cores ArchiMate**. Compare as cores atuais e propostas antes de confirmar. A pré-visualização usa a camada da forma resolvida para **Todos**. Inclui os tipos ocultos mapeados e ignora os tipos sem forma resolvida para todo o tipo. Ative as tonalidades para diferenciar os tipos da mesma camada. **Repor cores predefinidas** pré-visualiza as alterações para tipos com uma predefinição guardada. Se uma cor mudar durante a operação, reveja a lista atualizada e confirme as alterações restantes.
 
 #### Campos
 
@@ -337,6 +339,8 @@ Os valores integrados (Proprietário, Utilizador, Parte interessada, os valores 
 Para que o [editor ArchiMate](../guide/archimate.md) possa associar diagramas a cards, o metamodelo associa tipos de card e tipos de relacionamento a conceitos do ArchiMate 3.
 
 **Os tipos de card e os subtipos** são mapeados em **Architecture Studio → Mapeamento de fichas**, através de [Objetos empresariais](../guide/archimate.md#enterprise-objects). Um tipo de card pode ser mapeado para vários elementos. Um mapeamento pode aplicar-se ao tipo de card inteiro ou a um subtipo; um card de um subtipo pode ser associado aos elementos de ambos. Um mapeamento para um Objeto empresarial personalizado ou oculto não conta quando um card é associado. O campo antigo `archimate_type` ainda aparece nos tipos de card da API do metamodelo (`/metamodel/types`), mas nada o lê e uma gravação o ignora.
+
+Com o módulo ArchiMate ativo, os administradores do metamodelo também podem escolher a forma da vista de dependências em **Tipos de cartão**. Abra o tipo ou um dos seus subtipos, pré-visualize a forma e guarde. Ambos os ecrãs editam a mesma preferência. Por exemplo, escolha **Node** para **Todos** e **Device** para **Hardware**. Um subtipo Software sem mapeamentos herda Node. Use **Usar esta forma como predefinição** para tornar explícita uma escolha herdada ou automática. Remover uma preferência mantém as suas associações. Se outro administrador alterar primeiro a preferência, verifique o valor atualizado antes de voltar a guardar.
 
 **Os tipos de relacionamento** trazem o seu próprio mapeamento. Edite-o em **Relações → Tipos de relação**, no diálogo de edição do tipo de relacionamento:
 

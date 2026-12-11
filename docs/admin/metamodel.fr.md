@@ -45,7 +45,7 @@ Cliquez sur **+ Nouveau type** pour créer un type de fiche personnalisé. Confi
 
 Cliquez sur n'importe quel type pour ouvrir le **Tiroir de détail du type**. Vous pouvez y configurer :
 
-#### Couleur du type
+#### Couleur du type { #type-color }
 
 Chaque type de fiche — y compris les types intégrés — possède une couleur personnalisable utilisée dans l'inventaire, les rapports, les vues de dépendances et les diagrammes. Vous pouvez ainsi aligner Turbo EA sur les conventions visuelles de votre organisation (par exemple les palettes TOGAF/ArchiMate : éléments métier en jaune/orange, applications en bleu).
 
@@ -53,6 +53,8 @@ Chaque type de fiche — y compris les types intégrés — possède une couleur
 - Les types intégrés affichent un bouton de **réinitialisation** à côté de la pastille dès que la couleur diffère de la valeur par défaut de Turbo EA, afin de toujours pouvoir revenir à la palette standard.
 - Le texte affiché sur les couleurs de type (puces, formes de diagramme) bascule automatiquement entre noir et blanc pour rester lisible, en mode clair comme en mode sombre.
 - Le sélecteur affiche un **aperçu en direct** à côté de la palette : nom du type, puce, icône de fiche, sous-type, pastille d'ID de fiche et nœud de vue de dépendances, rendus une fois en mode clair et une fois en mode sombre, mis à jour au fil de la sélection.
+
+Lorsque ArchiMate est activé, un administrateur du métamodèle peut ouvrir **Types de fiche → Plus → Appliquer les couleurs ArchiMate**. Comparez les couleurs actuelles et proposées avant de confirmer. L’aperçu utilise la couche de la forme résolue pour **Tous**. Il inclut les types masqués associés et ignore les types sans forme résolue pour l’ensemble du type. Activez les nuances pour différencier les types d’une même couche. **Rétablir les couleurs par défaut** présente les changements pour les types ayant une valeur par défaut enregistrée. Si une couleur change pendant l’opération, vérifiez la liste actualisée et confirmez les changements restants.
 
 #### Champs
 
@@ -337,6 +339,8 @@ Les valeurs intégrées (Propriétaire, Utilisateur, Partie prenante, les valeur
 Pour que l’[éditeur ArchiMate](../guide/archimate.md) puisse lier les diagrammes aux fiches, le métamodèle associe les types de fiche et les types de relation aux concepts ArchiMate 3.
 
 **Les types de fiche et les sous-types** se mappent dans **Architecture Studio → Mappage des fiches**, via les [Objets d’entreprise](../guide/archimate.md#enterprise-objects). Un type de fiche peut être associé à plusieurs éléments. Une correspondance peut porter sur tout le type de fiche ou sur un seul sous-type ; une fiche d’un sous-type peut être liée aux éléments des deux. Une correspondance vers un Objet d’entreprise personnalisé ou masqué ne compte pas lorsqu’une fiche est liée. Le champ historique `archimate_type` apparaît encore sur les types de fiche dans l’API du métamodèle (`/metamodel/types`), mais rien ne le lit et une écriture l’ignore.
+
+Lorsque le module ArchiMate est activé, les administrateurs du métamodèle peuvent aussi choisir la forme de la vue de dépendances dans **Types de fiche**. Ouvrez le type ou l’un de ses sous-types, visualisez la forme et enregistrez. Les deux écrans modifient la même préférence. Par exemple, choisissez **Node** pour **Tous** et **Device** pour **Hardware**. Un sous-type Software sans correspondance hérite de Node. Utilisez **Utiliser cette forme par défaut** pour rendre explicite un choix hérité ou automatique. Supprimer une préférence conserve ses associations. Si un autre administrateur modifie d’abord la préférence, vérifiez la valeur actualisée avant de l’enregistrer à nouveau.
 
 **Les types de relation** portent eux-mêmes leur correspondance. Modifiez-la dans **Relations → Types de relations**, dans la boîte de dialogue de modification du type de relation :
 

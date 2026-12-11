@@ -1,3 +1,4 @@
+import * as archimateFlag from "@/hooks/useArchimateEnabled";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, render, screen, waitFor, fireEvent, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -119,7 +120,22 @@ vi.mock("@/features/admin/ResourceTypesAdmin", () => ({
 }));
 
 vi.mock("@/components/ColorPicker", () => ({
-  default: () => <div data-testid="color-picker" />,
+  default: ({
+    value,
+    onChange,
+    label,
+  }: {
+    value: string;
+    onChange: (value: string) => void;
+    label: string;
+  }) => (
+    <input
+      data-testid="color-picker"
+      aria-label={label}
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+    />
+  ),
 }));
 
 vi.mock("@/components/KeyInput", () => {
@@ -795,4 +811,136 @@ describe("MetamodelAdmin — locale-aware relation verbs (#912)", () => {
     const body = vi.mocked(api.patch).mock.calls[0][1] as { translations: unknown };
     expect(body.translations).not.toBeNull();
   });
+});
+
+describe("MetamodelAdmin — palette availability", () => {
+  it.each([
+    { name: "unresolved module flag", archimateLoaded: false, archimateEnabled: false },
+    { name: "failed module flag fetch", archimateLoaded: true, archimateEnabled: false },
+    { name: "loaded false module flag", archimateLoaded: true, archimateEnabled: false },
+  ])("hides presets and shape commands with $name, keeps ordinary colour editing", async (flag) => {
+    const spy = vi
+      .spyOn(archimateFlag, "useArchimateEnabled")
+      .mockReturnValue({ ...flag, invalidateArchimate: vi.fn() });
+    try {
+      const user = userEvent.setup();
+      renderMetamodel();
+      await screen.findByText("Application");
+      expect(screen.queryByRole("button", { name: /More$/ })).not.toBeInTheDocument();
+      expect(screen.queryByText("Apply ArchiMate colours")).not.toBeInTheDocument();
+      expect(screen.queryByText("Restore default colours")).not.toBeInTheDocument();
+      await user.click(screen.getByRole("button", { name: /New Type/i }));
+      const dialog = await screen.findByRole("dialog");
+      expect(
+        within(dialog).queryByRole("combobox", { name: "ArchiMate shape" }),
+      ).not.toBeInTheDocument();
+      fireEvent.change(within(dialog).getByTestId("color-picker"), {
+        target: { value: "#456789" },
+      });
+      await user.type(within(dialog).getByTestId("key-input"), "widget");
+      await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Widget");
+      await user.click(within(dialog).getByRole("button", { name: "Create" }));
+      await waitFor(() =>
+        expect(api.post).toHaveBeenCalledWith(
+          "/metamodel/types",
+          expect.objectContaining({ color: "#456789" }),
+        ),
+      );
+      expect(vi.mocked(api.post).mock.calls[0][1]).not.toHaveProperty("archimate_shape_choice");
+    } finally {
+      spy.mockRestore();
+    }
+  });
+  it.each(["registry", "scopes"])(
+    "requires retry after failed %s read instead of offering an empty batch",
+    async (failure) => {
+      invalidateArchimateEnabled(true);
+      vi.mocked(api.get).mockImplementation((path) =>
+        path.includes(failure === "registry" ? "enterprise-objects" : "archimate-ldv/scopes")
+          ? Promise.reject(new Error("offline"))
+          : serveNativeTypeCreate(path),
+      );
+      const user = userEvent.setup();
+      renderMetamodel();
+      await user.click(await screen.findByRole("button", { name: /More$/ }));
+      await user.click(screen.getByRole("menuitem", { name: "Apply ArchiMate colours" }));
+      expect(
+        await screen.findByText(
+          "Unable to refresh current types and shape mappings. Retry before applying colours.",
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Apply to 0 types" })).toBeDisabled();
+      expect(screen.queryByText("All types already use these colours.")).not.toBeInTheDocument();
+      expect(api.patch).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: "Retry" })).toBeEnabled();
+    },
+  );
+  it("resolves native type-wide scopes, includes hidden types and skips subtype-only, ambiguous and unmapped rows", async () => {
+    invalidateArchimateEnabled(true);
+    const types = [
+      ...MOCK_TYPES,
+      { ...MOCK_TYPES[0], key: "Hidden", label: "Hidden widget", is_hidden: true },
+      { ...MOCK_TYPES[0], key: "Ambiguous", label: "Ambiguous widget" },
+      { ...MOCK_TYPES[0], key: "NoMapping", label: "No mapping" },
+    ];
+    const scope = (key: string, subtype: string | null, elements: string[]) => ({
+      card_type_key: key,
+      card_subtype_key: subtype,
+      default_mapping_id: null,
+      candidates: elements.map((element_type, index) => ({
+        mapping_id: `${key}-${index}`,
+        element_type,
+      })),
+    });
+    const scopes = [
+      scope("Application", null, ["Equipment"]),
+      scope("Hidden", null, ["Location"]),
+      scope("Objective", "only-subtype", ["Goal"]),
+      scope("Ambiguous", null, ["Device", "Node"]),
+    ];
+    vi.mocked(api.get).mockImplementation((path) => {
+      if (path.includes("/metamodel/types")) return Promise.resolve(types);
+      if (path.includes("archimate-ldv/scopes")) return Promise.resolve(scopes);
+      return serveNativeTypeCreate(path);
+    });
+    const user = userEvent.setup();
+    renderMetamodel();
+    await user.click(await screen.findByRole("button", { name: /More$/ }));
+    await user.click(screen.getByRole("menuitem", { name: "Apply ArchiMate colours" }));
+    const list = await screen.findByRole("list", { name: "Colour changes" });
+    expect(within(list).getAllByRole("listitem")).toHaveLength(2);
+    expect(within(list).getByText("Hidden widget")).toBeInTheDocument();
+    expect(within(list).getByText("Hidden")).toBeInTheDocument();
+    expect(within(list).getByText("Physical → Technology")).toBeInTheDocument();
+    expect(screen.getByText("3 types skipped: no resolved type-wide shape.")).toBeInTheDocument();
+    expect(api.patch).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+});
+
+it.each(["/metamodel/types", "/metamodel/relation-types"])("blocks palette after initial %s failure and retries all metamodel reads",async(failure)=>{
+ invalidateArchimateEnabled(true);
+ let fail=true;
+ vi.mocked(api.get).mockImplementation(path=>{
+  if(fail&&path.startsWith(failure)) return Promise.reject(new Error("offline"));
+  if(path.includes("archimate-ldv/scopes")) return Promise.resolve([{card_type_key:"Application",card_subtype_key:null,default_mapping_id:null,candidates:[{mapping_id:"app",element_type:"DataObject"}]}]);
+  return serveNativeTypeCreate(path);
+ });
+ const user=userEvent.setup();renderMetamodel();
+ await user.click(await screen.findByRole("button",{name:/More$/}));
+ await user.click(screen.getByRole("menuitem",{name:"Apply ArchiMate colours"}));
+ expect(await screen.findByText("Unable to refresh current types and shape mappings. Retry before applying colours.")).toBeInTheDocument();
+ expect(screen.queryByText("Nothing to change: every card type already has this colour.")).not.toBeInTheDocument();
+ expect(screen.getByRole("button",{name:"Apply to 0 types"})).toBeDisabled();
+ fail=false;
+ const beforeTypes=vi.mocked(api.get).mock.calls.filter(([path])=>path.startsWith("/metamodel/types")).length;
+ const beforeRelations=vi.mocked(api.get).mock.calls.filter(([path])=>path.startsWith("/metamodel/relation-types")).length;
+ await user.click(screen.getByRole("button",{name:"Retry"}));
+ const list=await screen.findByRole("list",{name:"Colour changes"});
+ expect(within(list).getByRole("img", { name: "Application: current colour" })).toHaveAttribute("title", "#0f7eb5");
+ expect(vi.mocked(api.get).mock.calls.filter(([path])=>path.startsWith("/metamodel/types"))).toHaveLength(beforeTypes+1);
+ expect(vi.mocked(api.get).mock.calls.filter(([path])=>path.startsWith("/metamodel/relation-types"))).toHaveLength(beforeRelations+1);
+ expect(screen.getByRole("button",{name:"Apply to 1 type"})).toBeEnabled();
+ expect(api.patch).not.toHaveBeenCalled();
 });

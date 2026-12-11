@@ -45,7 +45,7 @@ Haga clic en **+ Nuevo Tipo** para crear un tipo de ficha personalizado. Configu
 
 Haga clic en cualquier tipo para abrir el **Panel de Detalle del Tipo**. Aquí puede configurar:
 
-#### Color del tipo
+#### Color del tipo { #type-color }
 
 Cada tipo de tarjeta — incluidos los integrados — tiene un color personalizable que se usa en el inventario, los informes, las vistas de dependencias y los diagramas. Esto permite alinear Turbo EA con las convenciones visuales de su organización (por ejemplo, paletas TOGAF/ArchiMate: elementos de negocio en amarillo/naranja, aplicaciones en azul).
 
@@ -53,6 +53,8 @@ Cada tipo de tarjeta — incluidos los integrados — tiene un color personaliza
 - Los tipos integrados muestran un botón de **restablecer** junto a la muestra de color cuando el color difiere del predeterminado de Turbo EA, para poder volver siempre a la paleta estándar.
 - El texto mostrado sobre los colores de tipo (chips, formas de diagrama) cambia automáticamente entre negro y blanco para mantener la legibilidad, tanto en modo claro como oscuro.
 - El selector muestra una **vista previa en vivo** junto a la paleta: el nombre del tipo, el chip, el icono de la tarjeta, el subtipo, la píldora de ID de tarjeta y un nodo de la vista de dependencias, renderizados una vez en modo claro y otra en modo oscuro, actualizándose mientras elige.
+
+Con ArchiMate activado, un administrador del metamodelo puede abrir **Tipos de ficha → Más → Aplicar colores ArchiMate**. Compare los colores actuales y propuestos antes de confirmar. La vista previa usa la capa de la forma resuelta para **Todos**. Incluye los tipos ocultos asignados y omite los tipos sin una forma resuelta para todo el tipo. Active los matices para diferenciar los tipos de una misma capa. **Restaurar colores predeterminados** muestra los cambios de los tipos con un valor predeterminado guardado. Si un color cambia durante la operación, revise la lista actualizada y confirme los cambios restantes.
 
 #### Campos
 
@@ -337,6 +339,8 @@ Los valores integrados (Propietario, Usuario, Parte interesada, los valores de d
 Para que el [editor ArchiMate](../guide/archimate.md) pueda vincular diagramas a fichas, el metamodelo asigna tipos de ficha y tipos de relación a conceptos de ArchiMate 3.
 
 **Los tipos de ficha y los subtipos** se asignan en **Architecture Studio → Mapeo de fichas**, mediante [Objetos empresariales](../guide/archimate.md#enterprise-objects). Un tipo de ficha puede asignarse a varios elementos. Una asignación puede aplicarse a todo el tipo de ficha o a un subtipo; una ficha de un subtipo puede vincularse a los elementos de ambos. Una asignación a un Objeto empresarial personalizado u oculto no cuenta al vincular una ficha. El campo antiguo `archimate_type` sigue apareciendo en los tipos de ficha de la API del metamodelo (`/metamodel/types`), pero nada lo lee y una escritura lo ignora.
+
+Con el módulo ArchiMate activado, los administradores del metamodelo también pueden elegir la forma de la vista de dependencias en **Tipos de ficha**. Abra el tipo o uno de sus subtipos, previsualice la forma y guarde. Ambas pantallas editan la misma preferencia. Por ejemplo, elija **Node** para **Todos** y **Device** para **Hardware**. Un subtipo Software sin asignaciones hereda Node. Use **Usar esta forma como predeterminada** para hacer explícita una elección heredada o automática. Borrar una preferencia conserva sus asociaciones. Si otro administrador cambia primero la preferencia, compruebe el valor actualizado antes de volver a guardar.
 
 **Los tipos de relación** llevan su propia asignación. Edítela en **Relaciones → Tipos de relación**, en el diálogo de edición del tipo de relación:
 

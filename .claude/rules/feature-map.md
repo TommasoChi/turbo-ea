@@ -101,7 +101,7 @@ One row per directed coupling, verified in code on 2026-12-04. Kind: *data* (sha
 | 2 | Card page | 30 | Live updates | events | The open card refreshes and names who changed what | stream message shape changes |
 | 2 | Card page | 4/5/7/28/29/31/35 | Relations, Stakeholders, Tags, Todos, Comments, Resources, History | embeds | One tab or section per feature | each feature's API or component changes |
 | 2 | Card page | 42 | Extensions | embeds | Extension tabs and the card header slot | slot or `cardTabs` contribution API changes |
-| 3 | Metamodel admin | 16 | ArchiMate | calls | Metamodel admin hosts the card-type↔element mapping, the viewpoint editor and enterprise objects | ArchiMate taxonomy or mapping format changes |
+| 3 | Metamodel admin | 16 | ArchiMate | calls | Card Types and Card Mapping share the preferred shape for All or an individual subtype. Metamodel admin also hosts the viewpoint editor and Enterprise Objects | ArchiMate taxonomy or mapping format changes |
 | 3 | Metamodel admin | 8 | Data quality & flags | calls | Saving a card type (fields, weights) rescores its cards | DQ scoring changes |
 | 3 | Metamodel admin | 12 | PPM / Initiatives | calls | Changing or deleting a field checks the PPM timeline mapping | the mapping changes |
 | 3 | Metamodel admin | 10 | Costs | calls | Type edits touch the cost fields of cost-bearing types | cost field keys change |
@@ -152,7 +152,7 @@ One row per directed coupling, verified in code on 2026-12-04. Kind: *data* (sha
 | 14 | Value chain | 21 | Reports | embeds | Uses the report shell, legend and export | report shell changes |
 | 15 | Catalogues & principles | 1 | Cards & inventory | calls | Importing catalogue entries creates cards through the single write path (catalogue selection, not Excel) | the write path changes |
 | 16 | ArchiMate | 18 | Diagrams | data | ArchiMate diagrams are rows of the diagrams table carrying a viewpoint key; the editor reuses the diagram viewpoint picker and colour-by | diagram model or picker changes |
-| 16 | ArchiMate | 3 | Metamodel admin | data | Card types map to ArchiMate elements in the metamodel | card types or relation types change |
+| 16 | ArchiMate | 3 | Metamodel admin | data | Card types map to ArchiMate elements in the metamodel. The layer of the shape resolved for All determines the proposed type colour | card types or relation types change |
 | 17 | Data Modeller | 4 | Relations | data | Business-object relationships are relations with attributes (one Master per BO) | relation attributes change |
 | 17 | Data Modeller | 1 | Cards & inventory | calls | Data Modeller writes cards through the single write path and searches cards | write path or search changes |
 | 17 | Data Modeller | 16 | ArchiMate | embeds | Reuses ArchiMate shortcuts dialog and download | those components change |

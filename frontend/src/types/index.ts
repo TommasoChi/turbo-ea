@@ -4903,3 +4903,26 @@ export interface ArchimateLdvCreateBody {
   cards: ArchimateLdvReviewedCard[];
   relations: ArchimateLdvReviewedRelation[];
 }
+
+export interface PaletteChange {
+  key: string;
+  type: CardType;
+  from: string;
+  to: string;
+}
+export interface PalettePresetDialogProps {
+  preset: "archimate" | "default" | null;
+  types: CardType[];
+  layerByTypeKey: ReadonlyMap<
+    string,
+    import("@/features/archimate/taxonomy/elements").ArchimateLayer
+  >;
+  skipped?: number;
+  loading?: boolean;
+  error?: boolean;
+  onRetry?: () => void;
+  onClose: () => void;
+  onApplied: () => void | Promise<void>;
+}
+
+export interface PaletteFailure { key: string; label: string; message: string; }
