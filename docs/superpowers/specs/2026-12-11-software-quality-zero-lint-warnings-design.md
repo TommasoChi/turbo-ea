@@ -149,39 +149,31 @@ One epic is one rule and one PR, except E33 and E34. Counts are of 2026-12-11, R
 Simplest and least impact first. The epic codes above stay as names; this table is the order of the
 PRs. "Places to touch" is what is left after the owner's decisions (migrations exempt, S105/S106
 exempt under `tests/**`, FastAPI markers declared immutable for B008), counted on 2026-12-11 with
-Ruff 0.17.6; frontend counts do not subtract the ESLint-waived sites. The owner merged the first ten
-rules into two PRs.
+Ruff 0.17.6; frontend counts do not subtract the ESLint-waived sites. The owner merged the first
+twenty rules into four PRs.
 
 | PR | Epics | Rules | Backend | MCP | Frontend | Places to touch | Risk |
 |---|---|---|---|---|---|---|---|
 | 1 | E04, E07, E27, E09, E13 | UP007, UP045, S106, B010, UP046 | 2 | 0 | - | 2 (the first three are configuration only) | none to minimal |
 | 2 | E17, E18, E19, E08, E10 | B017, S108, S324, UP041, UP018/UP034/UP031 | 8 | 0 | - | 8 | minimal |
-| 3 | E15 | B018 | 3 | 1 | - | 4 | low |
-| 4 | E36 | S104 | 0 | 4 | - | 4 | low |
-| 5 | E11 | Biome unused imports and variables | - | - | 5 | 5 | low |
-| 6 | E16 | B007 | 5 | 0 | - | 5 | low |
-| 7 | E29 | S607 | 8 | 0 | - | 8 | low |
-| 8 | E06 | UP037 | 9 | 0 | - | 9 | low |
-| 9 | E26 | S105 | 6 | 3 | - | 9 | low |
-| 10 | E05 | UP035 | 10 | 1 | - | 11 | low |
-| 11 | E22 | B904 | 13 | 0 | - | 13 | low |
-| 12 | E14 | UP047 | 15 | 0 | - | 15 | low |
-| 13 | E01 | tooling | - | - | - | a few CI and configuration files | none on the product; touches everyone's CI |
-| 14 | E28 | S603 | 18 | 0 | - | 18 | medium |
-| 15 | E25 | S608 | 20 | 0 | - | 20 | medium |
-| 16 | E02 | B008 | 23 | 0 | - | 23 | medium |
-| 17 | E23 | B905 | 26 | 0 | - | 26 | medium |
-| 18 | E30 | Biome noDangerouslySetInnerHtml | - | - | 27 | 27 | medium |
-| 19 | E24 | S101 | 30 | 0 | - | 30 | medium |
-| 20 | E12 | UP042 | 2 | 0 | - | 2 | medium: may change a printed text |
-| 21 | E20 | S314 | 2 | 0 | - | 2 | high: changes the ArchiMate import |
-| 22 | E21 | B023 | 4 | 0 | - | 4 | high: possible real bug |
-| 23 | E33 | C901 over 15 | 112 | 9 | - | 121 functions, several PRs | high |
-| 24 | E31 | Biome useExhaustiveDependencies | - | - | 362 | 362 | high |
-| 25 | E03 | UP017 | 545 | 1 | - | 546 in 208 files | high for conflicts |
-| 26 | E32 | Biome noExplicitAny | - | - | 580 | 580 | high |
-| 27 | E34 | Biome complexity over 15 | - | - | 683 | 683 functions, several PRs | high |
-| 28 | E35 | closing | - | - | - | configuration, scripts, documents | needs the owner's yes for `CLAUDE.md` / `AGENTS.md` |
+| 3 | E15, E36, E11, E16, E29 | B018, S104, Biome unused imports and variables, B007, S607 | 16 | 5 | 5 | 26 | low |
+| 4 | E06, E26, E05, E22, E14 | UP037, S105, UP035, B904, UP047 | 53 | 4 | - | 57 | low |
+| 5 | E01 | tooling | - | - | - | a few CI and configuration files | none on the product; touches everyone's CI |
+| 6 | E28 | S603 | 18 | 0 | - | 18 | medium |
+| 7 | E25 | S608 | 20 | 0 | - | 20 | medium |
+| 8 | E02 | B008 | 23 | 0 | - | 23 | medium |
+| 9 | E23 | B905 | 26 | 0 | - | 26 | medium |
+| 10 | E30 | Biome noDangerouslySetInnerHtml | - | - | 27 | 27 | medium |
+| 11 | E24 | S101 | 30 | 0 | - | 30 | medium |
+| 12 | E12 | UP042 | 2 | 0 | - | 2 | medium: may change a printed text |
+| 13 | E20 | S314 | 2 | 0 | - | 2 | high: changes the ArchiMate import |
+| 14 | E21 | B023 | 4 | 0 | - | 4 | high: possible real bug |
+| 15 | E33 | C901 over 15 | 112 | 9 | - | 121 functions, several PRs | high |
+| 16 | E31 | Biome useExhaustiveDependencies | - | - | 362 | 362 | high |
+| 17 | E03 | UP017 | 545 | 1 | - | 546 in 208 files | high for conflicts |
+| 18 | E32 | Biome noExplicitAny | - | - | 580 | 580 | high |
+| 19 | E34 | Biome complexity over 15 | - | - | 683 | 683 functions, several PRs | high |
+| 20 | E35 | closing | - | - | - | configuration, scripts, documents | needs the owner's yes for `CLAUDE.md` / `AGENTS.md` |
 
 Open: the agent proposes to move E01 (it pins Ruff) to the front; the owner has not decided.
 
