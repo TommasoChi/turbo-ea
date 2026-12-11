@@ -44,7 +44,7 @@ from app.models.user_favorite import UserFavorite
 from app.services.organization_cones import ORGANIZATION_CONES_SETTING
 from app.services.workspace_io import bundle as bundle_io
 from app.services.workspace_io import entities, schema
-from app.services.workspace_io.secrets import strip_secrets
+from app.services.workspace_io.secrets import portable_general_settings
 from app.services.workspace_io.sections import (
     ENTITY_SECTIONS,
     SHEET_BOOKMARK_SHARES,
@@ -297,14 +297,10 @@ async def build_bundle(db: AsyncSession, *, include_archived: bool = False) -> b
             .options(undefer(AppSettings.custom_logo), undefer(AppSettings.custom_favicon))
         )
     ).scalar_one_or_none()
-    general_clean, email_clean = strip_secrets(
-        settings_row.general_settings if settings_row else {},
-        settings_row.email_settings if settings_row else {},
-    )
+    general_clean = portable_general_settings(settings_row.general_settings if settings_row else {})
     general_clean.pop(ORGANIZATION_CONES_SETTING, None)
     settings_records: list[dict] = [
         {"key": "general_settings", "value": general_clean},
-        {"key": "email_settings", "value": email_clean},
         {
             "key": "custom_logo_mime",
             "value": settings_row.custom_logo_mime if settings_row else None,

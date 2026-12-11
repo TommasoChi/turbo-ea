@@ -25,6 +25,7 @@ from openpyxl.cell import WriteOnlyCell
 from app.services.workspace_io.schema import (
     ASSETS_DIR,
     MANIFEST_NAME,
+    SHEET_SETTINGS,
     WORKBOOK_NAME,
 )
 
@@ -367,6 +368,11 @@ def unpack(raw: bytes) -> tuple[dict[str, Any], bytes, dict[str, bytes]]:
     return manifest, workbook_bytes, assets
 
 
+def needs_overflow(sheet: str, row: dict[str, Any], key: str) -> bool:
+    """Excluded settings must not dereference or decode their payload assets."""
+    return not (sheet == SHEET_SETTINGS and row.get("key") == "email_settings")
+
+
 def parse_bundle(src: bytes | str | os.PathLike[str]) -> WorkspaceBundle:
     """Read a bundle into a :class:`WorkspaceBundle`.
 
@@ -385,10 +391,14 @@ def parse_bundle(src: bytes | str | os.PathLike[str]) -> WorkspaceBundle:
     try:
         assets: AssetStore = ZipAssetStore(zf)
         sheets = read_workbook(workbook_bytes)
-        for sheet_rows in sheets.values():
+        for sheet, sheet_rows in sheets.items():
             for row in sheet_rows:
                 for key, value in row.items():
-                    if isinstance(value, str) and value.startswith(OVERFLOW_PREFIX):
+                    if (
+                        needs_overflow(sheet, row, key)
+                        and isinstance(value, str)
+                        and value.startswith(OVERFLOW_PREFIX)
+                    ):
                         path = value[len(OVERFLOW_PREFIX) :]
                         blob = assets.get(path)
                         if blob is not None:

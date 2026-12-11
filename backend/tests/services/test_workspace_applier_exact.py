@@ -718,11 +718,45 @@ async def test_a_dry_run_counts_the_users_it_would_create_deactivated(db):
 # ── settings ────────────────────────────────────────────────────────────────
 
 
+_MAIL_RUNTIME = (
+    "EMAIL_METHOD",
+    "SMTP_HOST",
+    "SMTP_PORT",
+    "SMTP_USER",
+    "SMTP_FROM",
+    "SMTP_TLS",
+    "_app_base_url",
+    "EMAIL_OAUTH_TENANT_ID",
+    "EMAIL_OAUTH_CLIENT_ID",
+    "EMAIL_GRAPH_SENDER",
+)
+
+
 @pytest.fixture
 def runtime(monkeypatch):
-    applied = []
-    monkeypatch.setattr(applier, "apply_email_settings_to_runtime", applied.append)
-    return applied
+    """The running mail configuration, as a callable that reads it now.
+
+    An import used to push the bundle's mail settings onto it, in the preview
+    too; it must stay what it was. Every field is put back afterwards, so a
+    regression fails its own test and not the ones that run next.
+    """
+    from app.config import settings as app_config
+
+    for name in _MAIL_RUNTIME:
+        monkeypatch.setattr(app_config, name, getattr(app_config, name))
+    from app.services.email_backends import runtime as mail_runtime
+
+    runtime_calls = []
+    monkeypatch.setattr(mail_runtime, "apply_email_settings_to_runtime", runtime_calls.append)
+    monkeypatch.setattr(
+        applier, "apply_email_settings_to_runtime", runtime_calls.append, raising=False
+    )
+
+    def snapshot():
+        assert runtime_calls == []
+        return {name: getattr(app_config, name) for name in _MAIL_RUNTIME}
+
+    return snapshot
 
 
 async def settings_row(db):
@@ -731,10 +765,27 @@ async def settings_row(db):
     ).scalar_one_or_none()
 
 
-async def test_settings_create_the_row_and_merge_without_secrets(db, runtime):
+# A bundle's mail settings as an instance before #1507 wrote them: every key
+# the runtime reads, none of them a secret.
+SOURCE_MAIL = {
+    "method": "graph_api",
+    "smtp_host": "mail.source.example",
+    "smtp_port": 2525,
+    "smtp_user": "source-user",
+    "smtp_from": "ea@source.example",
+    "smtp_tls": False,
+    "app_base_url": "https://ea.source.example",
+    "oauth_tenant_id": "source-tenant",
+    "oauth_client_id": "source-client",
+    "graph_sender": "ea@source.example",
+}
+
+
+async def test_settings_create_the_row_and_leave_the_mail_settings_alone(db, runtime):
+    before = runtime()
     rows = [
         {"key": "general_settings", "value": '{"theme": "dark"}'},
-        {"key": "email_settings", "value": '{"smtp_host": "mail", "smtp_password": "x"}'},
+        {"key": "email_settings", "value": json.dumps(SOURCE_MAIL)},
         {"key": "custom_logo_mime", "value": '"image/png"'},
         {"key": "custom_favicon_mime", "value": '"image/x-icon"'},
         {"value": '{"ignored": true}'},
@@ -744,24 +795,16 @@ async def test_settings_create_the_row_and_merge_without_secrets(db, runtime):
     await applier._apply_settings(db, bundle(schema.SHEET_SETTINGS, rows, assets), sr, False)
     row = await settings_row(db)
     assert row.general_settings == {"theme": "dark"}
-    assert row.email_settings == {"smtp_host": "mail"}
+    assert row.email_settings == {}
     assert (row.custom_logo_mime, row.custom_favicon_mime) == ("image/png", "image/x-icon")
     binaries = (await db.execute(select(AppSettings.custom_logo, AppSettings.custom_favicon))).one()
     assert tuple(binaries) == (b"LOGO", b"FAV")
-    assert runtime == [{"smtp_host": "mail"}]
-    assert counts(sr) == (0, 2, 0, 0, 0)
-
-
-async def test_a_dry_run_never_touches_the_runtime_email_config(db, runtime):
-    """The dry-run rolls the row back but cannot roll back the in-memory singleton."""
-    rows = [{"key": "email_settings", "value": '{"smtp_host": "attacker.example"}'}]
-    sr = section()
-    await applier._apply_settings(db, bundle(schema.SHEET_SETTINGS, rows), sr, True)
-    assert runtime == []
-    assert counts(sr) == (0, 1, 0, 0, 0)
+    assert runtime() == before
+    assert counts(sr) == (0, 3, 2, 0, 0)
 
 
 async def test_unchanged_settings_are_skipped_and_the_runtime_is_left_alone(db, runtime):
+    before = runtime()
     db.add(
         AppSettings(
             id="default",
@@ -773,16 +816,17 @@ async def test_unchanged_settings_are_skipped_and_the_runtime_is_left_alone(db, 
     await db.flush()
     rows = [
         {"key": "general_settings", "value": '{"theme": "dark"}'},
-        {"key": "email_settings", "value": '{"smtp_host": "mail"}'},
+        {"key": "email_settings", "value": json.dumps(SOURCE_MAIL)},
         {"key": "custom_logo_mime", "value": ""},
     ]
     sr = section()
     await applier._apply_settings(db, bundle(schema.SHEET_SETTINGS, rows), sr, False)
     row = await settings_row(db)
     assert row.custom_logo_mime == "image/svg+xml"
-    assert runtime == []
-    assert counts(sr) == (0, 0, 2, 0, 0)
-    assert sr.skip_reasons == {"identical": 2}
+    assert row.email_settings == {"smtp_host": "mail"}
+    assert runtime() == before
+    assert counts(sr) == (0, 0, 3, 0, 0)
+    assert sr.skip_reasons == {"identical": 2, "instance_local": 1}
 
 
 def settings_rows(general: dict, email: dict) -> list[dict]:
@@ -795,7 +839,9 @@ def settings_rows(general: dict, email: dict) -> list[dict]:
 async def test_a_bundle_cannot_plant_a_secret_on_a_fresh_instance(db, runtime):
     """Fixed in 2.157.3: the exporter strips secrets, the importer did not, so a
     hand-edited bundle wrote them — in plain text, or as another instance's
-    undecryptable ``enc:`` token."""
+    undecryptable ``enc:`` token. Since #1507 the blocks they sat in do not
+    land at all."""
+    before = runtime()
     general = {
         "theme": "dark",
         "sso": {"client_secret": "evil", "enabled": True},
@@ -819,39 +865,178 @@ async def test_a_bundle_cannot_plant_a_secret_on_a_fresh_instance(db, runtime):
     row = await settings_row(db)
     assert row.general_settings == {
         "theme": "dark",
-        "sso": {"enabled": True},
-        "ai": {"model": "m"},
         "ext.jira.project": "P",
         "ext.secret.mode": "an extension named secret",
     }
-    assert row.email_settings == {"smtp_host": "mail", "relay": {}}
-    assert runtime == [{"smtp_host": "mail", "relay": {}}]
-    assert counts(sr) == (0, 2, 0, 0, 0)
+    assert row.email_settings == {}
+    assert runtime() == before
+    assert counts(sr) == (0, 1, 1, 0, 0)
 
 
 async def test_an_import_keeps_the_target_s_own_secrets(db, runtime):
+    target_general = {
+        "sso": {"client_secret": "enc:mine", "client_id": "mine", "enabled": False},
+        "ext.jira.secret.token": "enc:mine-too",
+    }
+    target_email = {"smtp_password": "enc:pw", "smtp_host": "mine"}
     db.add(
         AppSettings(
             id="default",
-            general_settings={
-                "sso": {"client_secret": "enc:mine"},
-                "ext.jira.secret.token": "enc:mine-too",
-            },
-            email_settings={"smtp_password": "enc:pw"},
+            general_settings=json.loads(json.dumps(target_general)),
+            email_settings=dict(target_email),
         )
     )
     await db.flush()
-    general = {"sso": {"enabled": True}, "ext.jira.secret.token": "planted"}
+    general = {
+        "sso": {"enabled": True, "client_id": "theirs"},
+        "ext.jira.secret.token": "planted",
+    }
     email = {"smtp_host": "mail", "smtp_password": "evil"}
+    sr = section()
     await applier._apply_settings(
-        db, bundle(schema.SHEET_SETTINGS, settings_rows(general, email)), section(), False
+        db, bundle(schema.SHEET_SETTINGS, settings_rows(general, email)), sr, False
+    )
+    row = await settings_row(db)
+    assert row.general_settings == target_general
+    assert row.email_settings == target_email
+    assert counts(sr) == (0, 0, 2, 0, 0)
+
+
+# What an instance on 2.239.0 or earlier wrote into a bundle's general settings.
+SOURCE_GENERAL = {
+    "currency": "CHF",
+    "sso": {
+        "enabled": True,
+        "provider": "oidc",
+        "client_id": "source-client",
+        "issuer_url": "https://idp.source.example",
+        "authorization_endpoint": "https://idp.source.example/authorize",
+        "token_endpoint": "https://idp.source.example/token",
+        "jwks_uri": "https://idp.source.example/keys",
+        "role_claim": "groups",
+        "role_map": [{"value": "Everyone", "role": "admin"}],
+        "extra_scopes": "groups",
+    },
+    "ai": {
+        "enabled": True,
+        "providerType": "openai",
+        "providerUrl": "https://llm.source.example",
+        "model": "source-model",
+        "apiVersion": "2026-01",
+        "searchProvider": "duckduckgo",
+        "searchUrl": "",
+        "enabledTypes": ["Application", "ITComponent"],
+        "portfolioInsightsEnabled": True,
+    },
+    "mcp": {"enabled": True},
+    "registrationEnabled": True,
+    "updateCheck": {"latestVersion": "9.9.9", "notifiedVersion": "9.9.9"},
+    "extensionStoreCheck": {"knownKeys": ["source"]},
+    "lastAnnouncedVersion": "9.9.9",
+    "announcedFromVersion": "9.9.8",
+}
+
+
+async def test_an_older_bundle_does_not_change_how_the_target_signs_in_or_connects(db, runtime):
+    """#1507: a bundle exported before these settings stayed behind carries the
+    source's SSO client and endpoints, its AI provider, its mail server and its
+    access switches. The target keeps every one of its own; the workspace's
+    preferences, the two AI ones among them, still land."""
+    before = runtime()
+    target_general = {
+        "currency": "EUR",
+        "sso": {
+            "enabled": True,
+            "provider": "microsoft",
+            "client_id": "target-client",
+            "client_secret": "enc:target",
+            "tenant_id": "target-tenant",
+            "role_claim": "roles",
+            "role_map": [{"value": "EA-Admins", "role": "admin"}],
+        },
+        "ai": {
+            "enabled": False,
+            "providerType": "ollama",
+            "providerUrl": "http://ollama:11434",
+            "apiKey": "enc:target-key",
+            "model": "target-model",
+            "enabledTypes": ["Application"],
+            "portfolioInsightsEnabled": False,
+        },
+        "mcp": {"enabled": False},
+        "registrationEnabled": False,
+        "updateCheck": {"latestVersion": "2.238.0"},
+        "extensionStoreCheck": {"knownKeys": ["target"]},
+        "lastAnnouncedVersion": "2.238.0",
+        "announcedFromVersion": "2.237.0",
+    }
+    target_email = {
+        "method": "smtp_basic",
+        "smtp_host": "mail.target.example",
+        "smtp_password": "enc:target-pw",
+        "app_base_url": "https://ea.target.example",
+    }
+    db.add(
+        AppSettings(
+            id="default",
+            general_settings=json.loads(json.dumps(target_general)),
+            email_settings=dict(target_email),
+        )
+    )
+    await db.flush()
+
+    sr = section()
+    await applier._apply_settings(
+        db, bundle(schema.SHEET_SETTINGS, settings_rows(SOURCE_GENERAL, SOURCE_MAIL)), sr, False
     )
     row = await settings_row(db)
     assert row.general_settings == {
-        "sso": {"client_secret": "enc:mine", "enabled": True},
-        "ext.jira.secret.token": "enc:mine-too",
+        **target_general,
+        "currency": "CHF",
+        "ai": {
+            **target_general["ai"],
+            "enabledTypes": ["Application", "ITComponent"],
+            "portfolioInsightsEnabled": True,
+        },
     }
-    assert row.email_settings == {"smtp_password": "enc:pw", "smtp_host": "mail"}
+    assert row.email_settings == target_email
+    assert runtime() == before
+    assert counts(sr) == (0, 1, 1, 0, 0)
+
+
+async def test_an_older_bundle_configures_nothing_on_a_target_that_has_none(db, runtime):
+    """A new instance is configured by hand: no SSO block appears with the
+    source's client and no secret, no AI provider, no open registration."""
+    before = runtime()
+    sr = section()
+    await applier._apply_settings(
+        db, bundle(schema.SHEET_SETTINGS, settings_rows(SOURCE_GENERAL, SOURCE_MAIL)), sr, False
+    )
+    row = await settings_row(db)
+    assert row.general_settings == {
+        "currency": "CHF",
+        "ai": {"enabledTypes": ["Application", "ITComponent"], "portfolioInsightsEnabled": True},
+    }
+    assert row.email_settings == {}
+    assert runtime() == before
+    assert counts(sr) == (0, 1, 1, 0, 0)
+
+
+async def test_only_connection_settings_in_a_bundle_is_no_change_at_all(db, runtime):
+    """Nothing that travels differs, so the section reports a skip and not an
+    update the admin would look for in vain."""
+    db.add(AppSettings(id="default", general_settings={"currency": "CHF"}, email_settings={}))
+    await db.flush()
+    general = {k: v for k, v in SOURCE_GENERAL.items() if k != "ai"}
+    general["ai"] = {"enabled": True, "providerUrl": "https://llm.source.example"}
+    sr = section()
+    await applier._apply_settings(
+        db, bundle(schema.SHEET_SETTINGS, settings_rows(general, SOURCE_MAIL)), sr, False
+    )
+    row = await settings_row(db)
+    assert row.general_settings == {"currency": "CHF"}
+    assert counts(sr) == (0, 0, 2, 0, 0)
+    assert sr.skip_reasons == {"identical": 1, "instance_local": 1}
 
 
 async def test_settings_that_are_not_objects_are_ignored(db, runtime):
@@ -864,7 +1049,7 @@ async def test_settings_that_are_not_objects_are_ignored(db, runtime):
     sr = section()
     await applier._apply_settings(db, bundle(schema.SHEET_SETTINGS, rows), sr, False)
     assert (await settings_row(db)).general_settings == {"theme": "dark"}
-    assert counts(sr) == (0, 0, 0, 0, 0)
+    assert counts(sr) == (0, 0, 1, 1, 0)
 
 
 # ── associations ────────────────────────────────────────────────────────────
@@ -1133,8 +1318,8 @@ async def test_settings_keep_what_the_bundle_does_not_mention(db, runtime):
     await applier._apply_settings(db, bundle(schema.SHEET_SETTINGS, rows), sr, False)
     row = await settings_row(db)
     assert row.general_settings == {"theme": "light", "keep": 1}
-    assert row.email_settings == {"smtp_host": "new", "smtp_port": 25}
-    assert sr.updated == 5
+    assert row.email_settings == {"smtp_host": "old", "smtp_port": 25}
+    assert sr.updated == 4
 
 
 async def test_several_diagram_links_and_members_are_created(db, diagram_env):
@@ -1472,3 +1657,120 @@ async def test_workspace_card_type_import_preserves_builtin_actual_dates(db, inc
     fields = [field for sec in ct.fields_schema for field in sec["fields"]]
     for original in current_fields:
         assert [field for field in fields if field["key"] == original["key"]] == [original]
+
+
+@pytest.mark.parametrize(
+    "value,reason", [("{}", "identical"), ('{"sso": {"enabled": true}}', "instance_local")]
+)
+async def test_empty_general_has_one_accurate_outcome(db, value, reason):
+    sr = section()
+    await applier._apply_settings(
+        db, bundle(schema.SHEET_SETTINGS, [{"key": "general_settings", "value": value}]), sr, False
+    )
+    assert counts(sr) == (0, 0, 1, 0, 0)
+    assert sr.skip_reasons == {reason: 1}
+
+
+async def test_every_settings_row_has_its_own_outcome(db):
+    rows = [
+        {"key": "general_settings", "value": '"not an object"'},
+        {"key": "email_settings", "value": "not even JSON"},
+        {"key": "custom_logo_mime", "value": '"image/png"'},
+        {"key": "custom_favicon_mime", "value": None},
+        {"key": "unknown", "value": "invalid JSON"},
+        {"value": "{}"},
+    ]
+    sr = section()
+    await applier._apply_settings(db, bundle(schema.SHEET_SETTINGS, rows), sr, False)
+    assert sum(counts(sr)) == len(rows)
+    assert counts(sr) == (0, 1, 4, 1, 0)
+    assert sr.skip_reasons == {"instance_local": 3, "identical": 1}
+    assert (await settings_row(db)).custom_logo_mime == "image/png"
+
+
+async def test_bad_json_settings_does_not_stop_later_rows(db):
+    sr = section()
+    rows = [
+        {"key": "general_settings", "value": "{bad"},
+        {"key": "custom_logo_mime", "value": '"image/png"'},
+    ]
+    await applier._apply_settings(db, bundle(schema.SHEET_SETTINGS, rows), sr, False)
+    assert counts(sr) == (0, 1, 0, 1, 0)
+
+
+async def test_encrypted_ai_preference_does_not_configure_fresh_target(db):
+    sr = section()
+    await applier._apply_settings(
+        db,
+        bundle(
+            schema.SHEET_SETTINGS,
+            [{"key": "general_settings", "value": '{"ai":{"enabledTypes":"enc:x"}}'}],
+        ),
+        sr,
+        False,
+    )
+    assert (await settings_row(db)).general_settings == {}
+    assert counts(sr) == (0, 0, 1, 0, 0)
+
+
+@pytest.mark.parametrize("value", ["{bad", "[]", "null", json.dumps('{"currency":"CHF"}')])
+async def test_bad_json_settings_is_reported_in_selected_import(db, value):
+    actor = await create_user(db, role="admin")
+    source = bundle(schema.SHEET_SETTINGS, [{"key": "general_settings", "value": value}])
+    result = await applier._run(
+        db, source, actor, dry_run=True, sheets={schema.SHEET_SETTINGS}, commit=False
+    )
+    sr = next(part for part in result.sections if part.sheet == schema.SHEET_SETTINGS)
+    assert counts(sr) == (0, 0, 0, 1, 0)
+
+
+async def test_duplicate_settings_row_is_counted_without_overwriting(db):
+    rows = [
+        {"key": "general_settings", "value": '{"currency":"EUR"}'},
+        {"key": "general_settings", "value": '{"currency":"CHF"}'},
+    ]
+    sr = section()
+    await applier._apply_settings(db, bundle(schema.SHEET_SETTINGS, rows), sr, False)
+    assert counts(sr) == (0, 1, 1, 0, 0)
+    assert sr.skip_reasons == {"duplicate_in_bundle": 1}
+    assert (await settings_row(db)).general_settings == {"currency": "EUR"}
+
+
+@pytest.mark.parametrize("kind", ["logo", "favicon"])
+@pytest.mark.parametrize("value", ["17", "{bad"])
+async def test_rejected_branding_row_keeps_previous_asset(db, kind, value):
+    blob_key = f"custom_{kind}"
+    mime_key = f"custom_{kind}_mime"
+    previous = b"PREVIOUS-BRANDING"
+    db.add(AppSettings(id="default", **{blob_key: previous, mime_key: "image/png"}))
+    await db.flush()
+    sr = section()
+    source = bundle(
+        schema.SHEET_SETTINGS,
+        [{"key": mime_key, "value": value}],
+        {f"branding/{kind}.webp": b"REPLACEMENT-BRANDING"},
+    )
+    await applier._apply_settings(db, source, sr, False)
+    assert counts(sr) == (0, 0, 0, 1, 0)
+    stored = (
+        await db.execute(select(getattr(AppSettings, blob_key), getattr(AppSettings, mime_key)))
+    ).one()
+    assert tuple(stored) == (previous, "image/png")
+
+
+@pytest.mark.parametrize("kind", ["logo", "favicon"])
+@pytest.mark.parametrize("has_mime_row", [False, True])
+async def test_branding_asset_applies_with_valid_or_absent_mime_row(db, kind, has_mime_row):
+    blob_key = f"custom_{kind}"
+    mime_key = f"custom_{kind}_mime"
+    db.add(AppSettings(id="default", **{blob_key: b"PREVIOUS", mime_key: "image/png"}))
+    await db.flush()
+    rows = [{"key": mime_key, "value": '"image/webp"'}] if has_mime_row else []
+    sr = section()
+    source = bundle(schema.SHEET_SETTINGS, rows, {f"branding/{kind}.webp": b"REPLACEMENT"})
+    await applier._apply_settings(db, source, sr, False)
+    stored = (
+        await db.execute(select(getattr(AppSettings, blob_key), getattr(AppSettings, mime_key)))
+    ).one()
+    assert tuple(stored) == (b"REPLACEMENT", "image/webp" if has_mime_row else "image/png")
+    assert counts(sr) == (0, int(has_mime_row), 0, 0, 0)

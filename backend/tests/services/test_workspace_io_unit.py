@@ -11,7 +11,7 @@ import openpyxl
 from app.services.workspace_io import bundle as bundle_io
 from app.services.workspace_io import entities, schema
 from app.services.workspace_io import exporter as exp
-from app.services.workspace_io.secrets import strip_secrets
+from app.services.workspace_io.secrets import portable_general_settings
 
 # ---------------------------------------------------------------------------
 # Reference encoding (the round-trip risk)
@@ -46,41 +46,119 @@ def test_empty_path():
 
 
 # ---------------------------------------------------------------------------
-# Secret stripping
+# What travels: secrets, connection settings and instance state stay behind
 # ---------------------------------------------------------------------------
 
+# One instance's settings with every kind of key in them. The values are
+# plain text on purpose: the ``enc:`` scrub must not be what removes them.
+_INSTANCE_SETTINGS = {
+    "currency": "EUR",
+    "bpmEnabled": True,
+    "instanceId": "TEA-AAAA-BBBB-CCCC",
+    "demoSeeded": {"base": True},
+    "ext.jira.projectKey": "PROJ",
+    "sso": {
+        "enabled": True,
+        "provider": "oidc",
+        "client_id": "source-client",
+        "client_secret": "plain-secret",
+        "issuer_url": "https://idp.source.example",
+        "role_claim": "groups",
+        "role_map": [{"value": "EA-Admins", "role": "admin"}],
+        "extra_scopes": "groups",
+    },
+    "ai": {
+        "enabled": True,
+        "providerType": "openai",
+        "providerUrl": "https://llm.source.example",
+        "apiKey": "plain-key",
+        "model": "gpt",
+        "apiVersion": "2026-01",
+        "searchProvider": "duckduckgo",
+        "searchUrl": "",
+        "enabledTypes": ["Application"],
+        "portfolioInsightsEnabled": True,
+    },
+    "mcp": {"enabled": True},
+    "registrationEnabled": True,
+    "updateCheck": {"latestVersion": "9.9.9"},
+    "extensionStoreCheck": {"knownKeys": ["a"]},
+    "lastAnnouncedVersion": "2.238.0",
+    "announcedFromVersion": "2.237.0",
+}
 
-def test_strip_secrets_removes_known_credentials():
-    general = {
+
+def test_connection_settings_and_secrets_stay_behind():
+    """#1507: the SSO block, the AI provider connection, the access switches and
+    this instance's notice state are not part of what travels. The workspace's
+    own preferences, the two AI preferences among them, are."""
+    assert portable_general_settings(_INSTANCE_SETTINGS) == {
         "currency": "EUR",
-        "sso": {"enabled": True, "client_id": "abc", "client_secret": "enc:SHHH"},
-        "ai": {"enabled": True, "model": "gpt", "apiKey": "enc:KEY"},
+        "bpmEnabled": True,
+        "instanceId": "TEA-AAAA-BBBB-CCCC",
+        "demoSeeded": {"base": True},
+        "ext.jira.projectKey": "PROJ",
+        "ai": {"enabledTypes": ["Application"], "portfolioInsightsEnabled": True},
     }
-    email = {
-        "smtp_host": "mail",
-        "smtp_user": "u",
-        "smtp_password": "enc:PW",
-        "method": "graph_api",
-        "oauth_client_id": "client-1",
-        "oauth_client_secret": "enc:CS",
-        "service_account_json": "enc:SA",
-    }
-    g, e = strip_secrets(general, email)
-    assert g["currency"] == "EUR"
-    assert "client_secret" not in g["sso"]
-    assert g["sso"]["client_id"] == "abc"
-    assert "apiKey" not in g["ai"]
-    assert g["ai"]["model"] == "gpt"
-    assert "smtp_password" not in e
-    # New OAuth email secrets are stripped; non-secret fields survive.
-    assert "oauth_client_secret" not in e
-    assert "service_account_json" not in e
-    assert e["smtp_host"] == "mail"
-    assert e["method"] == "graph_api"
-    assert e["oauth_client_id"] == "client-1"
 
 
-def test_strip_secrets_drops_instance_local_state():
+def test_the_instance_local_keys_are_exactly_these():
+    """The whole list, so a key cannot leave it unnoticed."""
+    from app.services.workspace_io.secrets import AI_PORTABLE_KEYS, INSTANCE_LOCAL_GENERAL_KEYS
+
+    assert INSTANCE_LOCAL_GENERAL_KEYS == {
+        "relationLifecycleSweptThrough",
+        "calculationDailySweptThrough",
+        "updateCheck",
+        "extensionStoreCheck",
+        "lastAnnouncedVersion",
+        "announcedFromVersion",
+        "sso",
+        "mcp",
+        "registrationEnabled",
+    }
+    assert AI_PORTABLE_KEYS == {"enabledTypes", "portfolioInsightsEnabled"}
+
+
+def test_an_ai_block_with_only_a_connection_is_left_out():
+    """No empty block: it would be written to a target that has none, and the
+    preview would count a settings update where nothing changed."""
+    general = {"ai": {"enabled": True, "providerUrl": "https://llm", "model": "m", "apiKey": "k"}}
+    assert portable_general_settings(general) == {}
+    assert portable_general_settings({"ai": {}, "currency": "EUR"}) == {"currency": "EUR"}
+
+
+def test_one_ai_preference_is_enough_to_keep_the_block():
+    assert portable_general_settings({"ai": {"enabled": True, "enabledTypes": []}}) == {
+        "ai": {"enabledTypes": []}
+    }
+
+
+def test_an_ai_block_that_is_not_an_object_is_dropped():
+    """A hand-edited bundle: a scalar would otherwise replace the target's
+    whole AI configuration in the merge."""
+    assert portable_general_settings({"ai": "off", "currency": "EUR"}) == {"currency": "EUR"}
+    assert portable_general_settings({"ai": None}) == {}
+    assert portable_general_settings({"ai": ["enabledTypes"]}) == {}
+
+
+def test_the_ai_key_is_dropped_by_path_whatever_the_allowlist_says(monkeypatch):
+    """``GENERAL_SECRET_PATHS`` is applied before the allowlist: widening the
+    allowlist by mistake must not be what lets a credential out."""
+    from app.services.workspace_io import secrets
+
+    monkeypatch.setattr(secrets, "AI_PORTABLE_KEYS", secrets.AI_PORTABLE_KEYS | {"apiKey", "model"})
+    assert portable_general_settings({"ai": {"apiKey": "plain", "model": "m"}}) == {
+        "ai": {"model": "m"}
+    }
+
+
+def test_no_settings_at_all_is_an_empty_blob():
+    assert portable_general_settings(None) == {}
+    assert portable_general_settings({}) == {}
+
+
+def test_the_relation_sweeps_day_stays_behind():
     """The relation sweep's last swept day is this instance's own state: a
     bundle exported after the source swept must not make the target skip the
     days it has not swept yet."""
@@ -89,21 +167,20 @@ def test_strip_secrets_drops_instance_local_state():
 
     assert MARKER_KEY in INSTANCE_LOCAL_GENERAL_KEYS
     general = {MARKER_KEY: "2026-06-15", "currency": "EUR"}
-    g, _ = strip_secrets(general, {})
-    assert g == {"currency": "EUR"}
+    assert portable_general_settings(general) == {"currency": "EUR"}
     assert general[MARKER_KEY] == "2026-06-15"  # the input is not mutated
 
 
-def test_strip_secrets_drops_the_nightly_calculation_runs_day():
+def test_the_nightly_calculation_runs_day_stays_behind():
     """Likewise the day of the last nightly calculation run: carried over, it
     would make the target skip tonight's run."""
     from app.services.calculation_daily_sweep import MARKER_KEY
     from app.services.workspace_io.secrets import INSTANCE_LOCAL_GENERAL_KEYS
 
     assert MARKER_KEY in INSTANCE_LOCAL_GENERAL_KEYS
-    assert len(INSTANCE_LOCAL_GENERAL_KEYS) == 2
-    g, _ = strip_secrets({MARKER_KEY: "2026-12-01", "currency": "EUR"}, {})
-    assert g == {"currency": "EUR"}
+    assert portable_general_settings({MARKER_KEY: "2026-12-01", "currency": "EUR"}) == {
+        "currency": "EUR"
+    }
 
 
 def test_a_calculations_switches_are_carried():
@@ -117,14 +194,12 @@ def test_a_calculations_switches_are_carried():
     assert not {"last_run_at", "last_error", "created_by"} & set(section.columns)
 
 
-def test_strip_secrets_scrubs_arbitrary_encrypted_value():
+def test_an_encrypted_value_anywhere_is_scrubbed():
     general = {"nested": {"weird_secret": "enc:LEAK", "ok": "plain"}}
-    g, _ = strip_secrets(general, {})
-    assert "weird_secret" not in g["nested"]
-    assert g["nested"]["ok"] == "plain"
+    assert portable_general_settings(general) == {"nested": {"ok": "plain"}}
 
 
-def test_strip_secrets_drops_extension_secrets_by_key():
+def test_extension_secrets_are_dropped_by_key():
     """``ctx.set_secret`` stores under ``ext.<key>.secret.<name>``. The key is
     what marks it, so an empty or plain-text value goes too — not only one the
     ``enc:`` scrub would catch."""
@@ -137,8 +212,7 @@ def test_strip_secrets_drops_extension_secrets_by_key():
         "ext.jira.project": "P",
         "extra.jira.secret.x": 2,
     }
-    g, _ = strip_secrets(general, {})
-    assert g == {
+    assert portable_general_settings(general) == {
         "ext.jira.secret": "a setting named secret",
         "ext.jira.secretive.x": 1,
         "ext.secret.mode": "an extension named secret",
@@ -147,10 +221,12 @@ def test_strip_secrets_drops_extension_secrets_by_key():
     }
 
 
-def test_strip_secrets_does_not_mutate_input():
-    general = {"sso": {"client_secret": "enc:x"}}
-    strip_secrets(general, {})
-    assert general["sso"]["client_secret"] == "enc:x"
+def test_the_input_is_not_mutated():
+    import copy
+
+    general = copy.deepcopy(_INSTANCE_SETTINGS)
+    portable_general_settings(general)
+    assert general == _INSTANCE_SETTINGS
 
 
 # ---------------------------------------------------------------------------
@@ -582,7 +658,7 @@ class TestScrubEncrypted:
         assert _sec._scrub_encrypted(node) == {
             "keep": "plain",
             "nested": {"keep": 1, "deeper": {"k": [1]}},
-            "items": [{"keep": "a"}, "enc:list-item-kept-as-element", 3],
+            "items": [{"keep": "a"}, 3],
         }
 
     def test_only_string_values_with_the_prefix_are_removed(self):
@@ -595,7 +671,7 @@ class TestScrubEncrypted:
             "mid": "x enc:abc",
             "nonstr": ["enc:a"],
         }
-        assert _sec._scrub_encrypted(node) == node
+        assert _sec._scrub_encrypted(node) == {**node, "nonstr": []}
 
     def test_scalars_pass_through_and_input_is_not_mutated(self):
         assert _sec._scrub_encrypted("enc:top") == "enc:top"
@@ -607,76 +683,61 @@ class TestScrubEncrypted:
         assert node == before
 
 
-class TestStripSecretsContract:
-    def test_none_inputs_give_two_empty_dicts(self):
-        general, email = _sec.strip_secrets(None, None)
-        assert general == {} and email == {}
-        assert isinstance(general, dict) and isinstance(email, dict)
-        general["x"] = 1  # fresh dicts, not shared
-        assert _sec.strip_secrets(None, None)[0] == {}
+class TestPortableSettingsContract:
+    def test_none_inputs_give_fresh_empty_dicts(self):
+        general = _sec.portable_general_settings(None)
+        assert general == {}
+        general["x"] = 1
+        assert _sec.portable_general_settings(None) == {}
 
-    def test_each_known_credential_path_is_removed_and_siblings_kept(self):
+    def test_known_connection_blocks_are_removed(self):
         general = {
             "sso": {"client_secret": "plain-secret", "client_id": "id", "enabled": True},
             "ai": {"apiKey": "k", "model": "m"},
             "theme": "dark",
         }
-        email = {
-            "smtp_password": "p",
-            "oauth_client_secret": "o",
-            "service_account_json": "{}",
-            "smtp_host": "h",
-            "from": "a@b.c",
+        assert _sec.portable_general_settings(general) == {"theme": "dark"}
+
+    def test_audit_email_paths_remain_complete(self):
+        assert set(_sec.EMAIL_SECRET_PATHS) == {
+            ("smtp_password",),
+            ("oauth_client_secret",),
+            ("service_account_json",),
         }
-        clean_general, clean_email = _sec.strip_secrets(general, email)
-        assert clean_general == {
-            "sso": {"client_id": "id", "enabled": True},
-            "ai": {"model": "m"},
-            "theme": "dark",
-        }
-        assert clean_email == {"smtp_host": "h", "from": "a@b.c"}
 
-    def test_each_email_path_is_independent(self):
-        for key in ("smtp_password", "oauth_client_secret", "service_account_json"):
-            _, clean = _sec.strip_secrets(None, {key: "v", "keep": 1})
-            assert clean == {"keep": 1}
+    def test_secret_paths_are_applied_to_their_named_blob(self):
+        assert _sec.portable_general_settings(
+            {"smtp_password": "x", "sso": {"client_secret": "y"}}
+        ) == {"smtp_password": "x"}
 
-    def test_credential_paths_are_not_cross_applied_between_blobs(self):
-        general, email = _sec.strip_secrets(
-            {"smtp_password": "x", "sso": {"client_secret": "y"}},
-            {"sso": {"client_secret": "z"}, "ai": {"apiKey": "k"}},
-        )
-        assert general == {"smtp_password": "x", "sso": {}}
-        assert email == {"sso": {"client_secret": "z"}, "ai": {"apiKey": "k"}}
-
-    def test_extension_secrets_dropped_from_general_only(self):
+    def test_extension_secrets_dropped_by_key(self):
         general = {
             "ext.a.secret.token": "plain-text-planted",
             "ext.a.secret.empty": "",
             "ext.a.setting.x": 1,
             "ext.secret.mode": "on",
         }
-        email = {"ext.a.secret.token": "kept-in-email"}
-        clean_general, clean_email = _sec.strip_secrets(general, email)
-        assert clean_general == {"ext.a.setting.x": 1, "ext.secret.mode": "on"}
-        assert clean_email == email
+        assert _sec.portable_general_settings(general) == {
+            "ext.a.setting.x": 1,
+            "ext.secret.mode": "on",
+        }
 
-    def test_remaining_enc_values_are_scrubbed_in_both_blobs(self):
-        general, email = _sec.strip_secrets(
-            {"future": {"secret": "enc:g", "ok": 1}, "list": [{"t": "enc:h"}]},
-            {"nested": {"x": "enc:e", "y": "fine"}},
-        )
-        assert general == {"future": {"ok": 1}, "list": [{}]}
-        assert email == {"nested": {"y": "fine"}}
+    def test_remaining_encrypted_values_are_scrubbed(self):
+        general = {"future": {"secret": "enc:g", "ok": 1}, "list": [{"t": "enc:h"}, "enc:i"]}
+        assert _sec.portable_general_settings(general) == {"future": {"ok": 1}, "list": [{}]}
 
     def test_inputs_are_never_mutated(self):
-        general = {"sso": {"client_secret": "s", "k": [1]}, "ext.a.secret.t": "v", "e": "enc:1"}
-        email = {"smtp_password": "p", "n": {"x": "enc:2"}}
-        g0, e0 = _copy.deepcopy(general), _copy.deepcopy(email)
-        out_g, _ = _sec.strip_secrets(general, email)
-        assert general == g0 and email == e0
-        out_g["sso"]["k"].append(2)
-        assert general["sso"]["k"] == [1]
+        general = {
+            "sso": {"client_secret": "s"},
+            "nested": {"k": [1]},
+            "ext.a.secret.t": "v",
+            "e": "enc:1",
+        }
+        before = _copy.deepcopy(general)
+        cleaned = _sec.portable_general_settings(general)
+        assert general == before
+        cleaned["nested"]["k"].append(2)
+        assert general["nested"]["k"] == [1]
 
 
 def test_is_secret_settings_key_selects_the_right_table():
@@ -780,3 +841,29 @@ def test_invoice_ids_starting_equals_roundtrip_as_literal_text():
     assert [row["invoice_id"] for row in rows] == ["=00038", "00038"]
     reopened = load_workbook(io.BytesIO(output.getvalue()), data_only=False)
     assert reopened["PpmInvoices"]["A2"].data_type == "s"
+
+
+def test_nested_credentials():
+    from app.services.workspace_io.secrets import _scrub_encrypted
+
+    original = [1, ["enc:x", 2], {"list": ["enc:y", "safe"]}]
+    assert _scrub_encrypted(original) == [1, [2], {"list": ["safe"]}]
+    assert original == [1, ["enc:x", 2], {"list": ["enc:y", "safe"]}]
+
+
+def test_encrypted_ai_preference_leaves_no_empty_block():
+    original = {"ai": {"enabledTypes": "enc:x"}}
+    assert portable_general_settings(original) == {}
+    assert original == {"ai": {"enabledTypes": "enc:x"}}
+
+
+def test_excluded_organization_visibility_is_counted_as_local():
+    from app.services.workspace_io import applier
+
+    settings = SimpleNamespace(general_settings={})
+    result = applier.SectionResult(sheet=schema.SHEET_SETTINGS)
+    applier._apply_general_setting(
+        settings, {"organizationVisibilityCones": True}, result, {"organizationVisibilityCones"}
+    )
+    assert settings.general_settings == {}
+    assert result.skip_reasons == {"instance_local": 1}
