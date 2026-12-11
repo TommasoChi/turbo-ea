@@ -291,15 +291,6 @@ async def export_entity_section(
     if section.export_order_by:
         stmt = stmt.order_by(*section.export_order_by)
     objs: list[Any] = list((await db.execute(stmt)).scalars().all())
-    private_diagrams: set[Any] = set()
-    if section.sheet == "DiagramFavorites":
-        from app.models.diagram import Diagram
-
-        private_diagrams = set(
-            (
-                await db.execute(sa.select(Diagram.id).where(Diagram.kind == BO_RELATIONSHIP_KIND))
-            ).scalars()
-        )
     value_cols = section.value_columns()
     pk0 = section.pk_columns()[0]
     pml_budget_map = {}
@@ -325,8 +316,6 @@ async def export_entity_section(
             provider_type = await db.scalar(sa.select(CardType).where(CardType.key == "Provider"))
     rows: list[dict[str, Any]] = []
     for obj in objs:
-        if section.sheet == "DiagramFavorites" and obj.diagram_id in private_diagrams:
-            continue
         if section.sheet == "Diagrams" and obj.kind == BO_RELATIONSHIP_KIND:
             if not (obj.data or {}).get("snapshot_revision"):
                 continue
@@ -613,15 +602,6 @@ async def apply_entity_section(
     existing_by_pk: dict[tuple, Any] = {}
     existing_by_natural: dict[tuple, Any] = {}
     existing_objs: list[Any] = list((await db.execute(sa.select(model))).scalars().all())
-    private_diagrams: set[Any] = set()
-    if section.sheet == "DiagramFavorites":
-        from app.models.diagram import Diagram
-
-        private_diagrams = set(
-            (
-                await db.execute(sa.select(Diagram.id).where(Diagram.kind == BO_RELATIONSHIP_KIND))
-            ).scalars()
-        )
     for obj in existing_objs:
         existing_by_pk[tuple(getattr(obj, c) for c in pk_cols)] = obj
         if section.natural_key:
@@ -749,10 +729,6 @@ async def apply_entity_section(
                 sr.conflict += 1
                 sr.errors.append("Diagrams: reserved BO diagram id")
                 continue
-
-        if section.sheet == "DiagramFavorites" and kwargs.get("diagram_id") in private_diagrams:
-            sr.skip("unresolved")
-            continue
 
         if pml_kind:
             if kwargs.get("field_values") is None:

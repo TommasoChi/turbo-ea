@@ -36,6 +36,7 @@ from app.services.workspace_io.schema import (
 # appliers see it.
 CELL_OVERFLOW_LIMIT = 30000
 OVERFLOW_PREFIX = "@@WSIO_OVERFLOW@@:"
+INSTANCE_LOCAL_SHEETS = ("CardFavorites", "DiagramFavorites", "BookmarkShares", "SavedReportShares")
 
 
 # A bundle is imported from disk and its assets are read one at a time, so
@@ -369,8 +370,10 @@ def unpack(raw: bytes) -> tuple[dict[str, Any], bytes, dict[str, bytes]]:
 
 
 def needs_overflow(sheet: str, row: dict[str, Any], key: str) -> bool:
-    """Excluded settings must not dereference or decode their payload assets."""
-    return not (sheet == SHEET_SETTINGS and row.get("key") == "email_settings")
+    """Instance-local rows must not dereference or decode their payload assets."""
+    return sheet not in INSTANCE_LOCAL_SHEETS and not (
+        sheet == SHEET_SETTINGS and row.get("key") == "email_settings"
+    )
 
 
 def parse_bundle(src: bytes | str | os.PathLike[str]) -> WorkspaceBundle:
@@ -383,9 +386,9 @@ def parse_bundle(src: bytes | str | os.PathLike[str]) -> WorkspaceBundle:
     bundle:``) or call ``close()`` when the apply is done. Bytes are still
     accepted, and then nothing needs closing.
 
-    Overflow tokens written by :func:`write_sheet` are resolved back to their
-    full string value from the ``overflow/`` assets, so callers never see a
-    truncated cell.
+    Restore overflow tokens in portable rows from the ``overflow/`` assets.
+    Ignored rows retain their tokens so the importer can count those rows
+    without reading excluded payloads.
     """
     zf, manifest, workbook_bytes = open_bundle(src)
     try:

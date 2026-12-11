@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import io
 import os
-from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any
 
@@ -31,7 +30,6 @@ from sqlalchemy.orm import undefer
 
 from app.config import APP_VERSION
 from app.models.app_settings import AppSettings
-from app.models.bookmark import bookmark_shares
 from app.models.card import Card
 from app.models.card_type import CardType
 from app.models.diagram import diagram_cards
@@ -40,14 +38,12 @@ from app.models.relation import Relation
 from app.models.relation_type import RelationType
 from app.models.tag import CardTag, Tag, TagGroup
 from app.models.user import User
-from app.models.user_favorite import UserFavorite
 from app.services.organization_cones import ORGANIZATION_CONES_SETTING
 from app.services.workspace_io import bundle as bundle_io
 from app.services.workspace_io import entities, schema
 from app.services.workspace_io.secrets import portable_general_settings
 from app.services.workspace_io.sections import (
     ENTITY_SECTIONS,
-    SHEET_BOOKMARK_SHARES,
     SHEET_DIAGRAM_CARDS,
     SHEET_DIAGRAM_GROUP_MEMBERS,
 )
@@ -371,11 +367,6 @@ async def build_bundle(db: AsyncSession, *, include_archived: bool = False) -> b
     full_card_map = {c.id: c for c in (await db.execute(select(Card))).scalars().all()}
     user_email = {u.id: u.email for u in users}
     for ent_sec in ENTITY_SECTIONS:
-        if ent_sec.sheet == "CardFavorites":
-            ent_sec = replace(
-                ent_sec,
-                export_where=UserFavorite.card_id.in_(card_query.with_only_columns(Card.id)),
-            )
         header, rows = await entities.export_entity_section(
             db, ent_sec, full_card_map, user_email, assets
         )
@@ -422,22 +413,6 @@ async def build_bundle(db: AsyncSession, *, include_archived: bool = False) -> b
         wb, SHEET_DIAGRAM_GROUP_MEMBERS, ["diagram_id", "group_id"], gm_rows, assets
     )
     section_counts[SHEET_DIAGRAM_GROUP_MEMBERS] = len(gm_rows)
-
-    # Bookmark↔user shares (bespoke association; bookmark PK preserved, user
-    # matched by email on import — instance-local user UUIDs never travel).
-    bs_rows = [
-        {
-            "bookmark_id": str(row.bookmark_id),
-            "user_email": user_email.get(row.user_id),
-            "can_edit": bool(row.can_edit),
-        }
-        for row in (await db.execute(select(bookmark_shares))).all()
-        if user_email.get(row.user_id)
-    ]
-    bundle_io.write_sheet(
-        wb, SHEET_BOOKMARK_SHARES, ["bookmark_id", "user_email", "can_edit"], bs_rows, assets
-    )
-    section_counts[SHEET_BOOKMARK_SHARES] = len(bs_rows)
 
     # Branding binaries → assets/branding/ with a real extension from the MIME.
     if settings_row and settings_row.custom_logo:

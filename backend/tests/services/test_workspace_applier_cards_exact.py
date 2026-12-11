@@ -26,7 +26,6 @@ from app.services.workspace_io import applier, schema
 from app.services.workspace_io.bundle import WorkspaceBundle
 from app.services.workspace_io.sections import (
     ENTITY_SECTIONS,
-    SHEET_BOOKMARK_SHARES,
     SHEET_DIAGRAM_CARDS,
     SHEET_DIAGRAM_GROUP_MEMBERS,
 )
@@ -583,8 +582,11 @@ def invalidated(monkeypatch):
     return calls
 
 
-async def test_a_full_run_walks_every_section_in_dependency_order(db, env, finalized):
-    result = await applier.diff_bundle(db, bundle({}), env.user)
+@pytest.mark.parametrize("with_legacy", [False, True], ids=["current", "legacy"])
+async def test_a_full_run_walks_every_section_in_dependency_order(db, env, finalized, with_legacy):
+    legacy_sheets = ("CardFavorites", "DiagramFavorites", "BookmarkShares", "SavedReportShares")
+    rows = {sheet: [{"id": "ignored"}] for sheet in reversed(legacy_sheets)} if with_legacy else {}
+    result = await applier.diff_bundle(db, bundle(rows), env.user)
     sheets = [s.sheet for s in result.sections]
     assert sheets == [
         # Categories first: card types name them, and the target's built-in
@@ -615,8 +617,19 @@ async def test_a_full_run_walks_every_section_in_dependency_order(db, env, final
         *(ent.sheet for ent in ENTITY_SECTIONS),
         SHEET_DIAGRAM_CARDS,
         SHEET_DIAGRAM_GROUP_MEMBERS,
-        SHEET_BOOKMARK_SHARES,
+        *(legacy_sheets if with_legacy else ()),
     ]
+    if with_legacy:
+        for section in result.sections[-4:]:
+            assert (
+                section.created,
+                section.updated,
+                section.skipped,
+                section.conflict,
+                section.failed,
+            ) == (0, 0, 1, 0, 0)
+            assert section.skip_reasons == {"instance_local": 1}
+            assert section.errors == []
     assert result.dry_run is True
     assert finalized == [(db, True)]
 
@@ -691,20 +704,38 @@ async def test_apply_bundle_commits_and_refreshes_the_permission_caches(
     assert len(invalidated) == 3
 
 
-async def test_bookmark_shares_alone_still_load_the_user_directory(db, env, finalized):
+@pytest.mark.parametrize("dry_run", [False, True], ids=["apply", "preview"])
+async def test_legacy_shares_only_leave_existing_grants_local(db, env, finalized, dry_run):
     from app.models.bookmark import Bookmark, bookmark_shares
 
     friend = await create_user(db, email="friend@test.com")
     bm = Bookmark(user_id=env.user.id, name="View")
     db.add(bm)
     await db.flush()
-    rows = {SHEET_BOOKMARK_SHARES: [{"bookmark_id": str(bm.id), "user_email": "friend@test.com"}]}
-    result = await applier.apply_selected(
-        db, bundle(rows), env.user, sheets={SHEET_BOOKMARK_SHARES}, dry_run=False
+    await db.execute(
+        bookmark_shares.insert().values(bookmark_id=bm.id, user_id=friend.id, can_edit=False)
     )
-    assert [s.sheet for s in result.sections] == [SHEET_BOOKMARK_SHARES]
-    assert result.sections[0].created == 1
-    assert [r.user_id for r in (await db.execute(select(bookmark_shares))).all()] == [friend.id]
+    before = set((await db.execute(select(bookmark_shares))).all())
+    rows = {
+        "BookmarkShares": [
+            {"bookmark_id": str(bm.id), "user_email": "friend@test.com", "can_edit": True},
+            {"bookmark_id": str(bm.id), "user_email": "unknown@test.com", "can_edit": "invalid"},
+        ],
+        "SavedReportShares": [{"saved_report_id": "invalid", "user_email": "unknown@test.com"}],
+    }
+    result = await applier.apply_selected(
+        db, bundle(rows), env.user, sheets=set(rows), dry_run=dry_run
+    )
+    assert [s.sheet for s in result.sections] == ["BookmarkShares", "SavedReportShares"]
+    assert [s.skipped for s in result.sections] == [2, 1]
+    assert [s.skip_reasons for s in result.sections] == [
+        {"instance_local": 2},
+        {"instance_local": 1},
+    ]
+    assert all(s.created == s.updated == s.conflict == s.failed == 0 for s in result.sections)
+    assert all(s.errors == [] for s in result.sections)
+    assert set((await db.execute(select(bookmark_shares))).all()) == before
+    assert finalized == []
 
 
 async def test_diagram_cards_alone_load_the_card_resolver(db, env, finalized):

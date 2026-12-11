@@ -33,7 +33,6 @@ from app.services.workspace_io import applier, schema
 from app.services.workspace_io.bundle import WorkspaceBundle
 from app.services.workspace_io.secrets import EMAIL_SECRET_PATHS, GENERAL_SECRET_PATHS
 from app.services.workspace_io.sections import (
-    SHEET_BOOKMARK_SHARES,
     SHEET_DIAGRAM_CARDS,
     SHEET_DIAGRAM_GROUP_MEMBERS,
 )
@@ -1101,7 +1100,6 @@ async def test_no_diagram_card_rows_touch_nothing(db, monkeypatch):
     sr = section()
     await applier._apply_diagram_cards(db, bundle(SHEET_DIAGRAM_CARDS, []), sr, None)
     await applier._apply_diagram_group_members(db, bundle(SHEET_DIAGRAM_GROUP_MEMBERS, []), sr)
-    await applier._apply_bookmark_shares(db, bundle(SHEET_BOOKMARK_SHARES, []), sr, {})
     assert counts(sr) == (0, 0, 0, 0, 0)
 
 
@@ -1165,14 +1163,13 @@ async def test_import_does_not_attach_cards_or_groups_to_the_private_bo_diagram(
     ]
 
 
-async def test_bookmark_shares_match_the_user_by_email(db):
+async def test_legacy_bookmark_shares_never_add_grants(db):
     owner = await create_user(db, email="owner@test.com")
-    friend = await create_user(db, email="friend@test.com")
-    other = await create_user(db, email="other@test.com")
+    await create_user(db, email="friend@test.com")
+    await create_user(db, email="other@test.com")
     bm = Bookmark(user_id=owner.id, name="My view")
     db.add(bm)
     await db.flush()
-    emails = {"friend@test.com": friend.id, "other@test.com": other.id}
     b = str(bm.id)
     rows = [
         {"bookmark_id": b, "user_email": "Friend@Test.com", "can_edit": 1},
@@ -1183,16 +1180,16 @@ async def test_bookmark_shares_match_the_user_by_email(db):
         {"bookmark_id": b},
         {"user_email": "friend@test.com"},
     ]
-    sr = section()
-    await applier._apply_bookmark_shares(db, bundle(SHEET_BOOKMARK_SHARES, rows), sr, emails)
-    shares = {(s.user_id, s.can_edit) for s in (await db.execute(select(bookmark_shares))).all()}
-    assert shares == {(friend.id, True), (other.id, False)}
-    assert counts(sr) == (2, 0, 1, 2, 2)
-    assert sr.skip_reasons == {"already_present": 1}
-    assert sr.errors[0] == (
-        f"bookmark share: bookmark {b!r} or user 'ghost@test.com' not found — skipped"
+    result = await applier.apply_selected(
+        db, bundle("BookmarkShares", rows), owner, sheets={"BookmarkShares"}, dry_run=False
     )
-    assert len(sr.errors) == 2
+    assert [s.sheet for s in result.sections] == ["BookmarkShares"]
+    sr = result.sections[0]
+    shares = {(s.user_id, s.can_edit) for s in (await db.execute(select(bookmark_shares))).all()}
+    assert shares == set()
+    assert counts(sr) == (0, 0, 7, 0, 0)
+    assert sr.skip_reasons == {"instance_local": 7}
+    assert sr.errors == []
 
 
 # ── counters accumulate, and a refused row never ends a section ─────────────

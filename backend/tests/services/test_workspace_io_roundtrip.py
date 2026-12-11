@@ -2001,9 +2001,8 @@ async def test_card_logo_roundtrips(db):
     assert ct.allow_card_logo is True, "the per-type switch must transfer too"
 
 
-async def test_diagram_groups_and_favorites_roundtrip(db):
-    """Diagram groups, their membership, and per-user favorites survive
-    export → delete → re-import."""
+async def test_diagram_groups_roundtrip_without_favorites(db):
+    """Diagram groups and membership survive export → delete → re-import."""
     from app.models.diagram import Diagram
     from app.models.diagram_favorite import DiagramFavorite
     from app.models.diagram_group import DiagramGroup, diagram_group_members
@@ -2019,6 +2018,9 @@ async def test_diagram_groups_and_favorites_roundtrip(db):
     await db.flush()
 
     raw = await build_bundle(db)
+    with parse_bundle(raw) as bundle:
+        assert "DiagramFavorites" not in bundle.sheets
+        assert "DiagramFavorites" not in bundle.manifest["sections"]
 
     await db.execute(delete(diagram_group_members))
     await db.execute(delete(DiagramFavorite))
@@ -2034,12 +2036,13 @@ async def test_diagram_groups_and_favorites_roundtrip(db):
     ).scalar_one()
     assert restored_group.name == "Domain A"
     assert restored_group.color == "#60a5fa"
+    assert restored_group.created_by == user.id
 
     members = (await db.execute(select(diagram_group_members))).all()
     assert any(m.diagram_id == diag_id and m.group_id == group_id for m in members)
 
     favs = (await db.execute(select(DiagramFavorite))).scalars().all()
-    assert any(f.user_id == user.id and f.diagram_id == diag_id for f in favs)
+    assert favs == []
 
 
 async def test_bo_diagram_transfers_without_generic_associations(db):
@@ -2083,7 +2086,8 @@ async def test_bo_diagram_transfers_without_generic_associations(db):
 
     bundle = parse_bundle(await build_bundle(db))
     assert any(row["kind"] == BO_RELATIONSHIP_KIND for row in bundle.rows("Diagrams"))
-    for sheet in ("DiagramFavorites", "DiagramCards", "DiagramGroupMembers"):
+    assert "DiagramFavorites" not in bundle.sheets
+    for sheet in ("DiagramCards", "DiagramGroupMembers"):
         assert not bundle.rows(sheet)
 
     await db.execute(delete(DiagramFavorite))
@@ -2108,6 +2112,9 @@ async def test_bo_diagram_transfers_without_generic_associations(db):
         dry_run=False,
     )
     assert next(section for section in result.sections if section.sheet == "Diagrams").updated == 1
+    favorites = next(section for section in result.sections if section.sheet == "DiagramFavorites")
+    assert favorites.skip_reasons == {"instance_local": 1}
+    assert favorites.conflict == favorites.failed == 0
     await db.refresh(diagram)
     assert diagram.data["snapshot_revision"]
     assert diagram.data["snapshot_revision"] != saved_data["snapshot_revision"]
@@ -2745,11 +2752,9 @@ async def test_process_flow_withdrawal_roundtrips(db):
     assert v.approved_by == user.id
 
 
-async def test_bookmark_shares_roundtrip(db):
-    """A saved view shared with another user keeps its share (and can_edit
-    flag) across export → delete → re-import; re-apply skips."""
+async def test_bookmark_shares_stay_local_across_reimports(db):
+    """A workspace ZIP neither removes existing grants nor restores deleted grants."""
     from app.models.bookmark import Bookmark, bookmark_shares
-    from app.services.workspace_io.sections import SHEET_BOOKMARK_SHARES
 
     owner = await create_user(db, email="owner-bm@test.com", role="admin")
     peer = await create_user(db, email="peer-bm@test.com", role="member")
@@ -2762,24 +2767,23 @@ async def test_bookmark_shares_roundtrip(db):
     await db.flush()
 
     raw = await build_bundle(db)
-    bundle = parse_bundle(raw)
-    share_rows = bundle.rows(SHEET_BOOKMARK_SHARES)
-    assert share_rows == [
-        {"bookmark_id": str(bm.id), "user_email": "peer-bm@test.com", "can_edit": True}
-    ]
+    with parse_bundle(raw) as bundle:
+        assert "BookmarkShares" not in bundle.sheets
+        assert "BookmarkShares" not in bundle.manifest["sections"]
+        result = await apply_bundle(db, bundle, owner)
+    assert result.total_failed == 0, result.as_dict()
+    existing = (await db.execute(select(bookmark_shares))).all()
+    assert [(r.bookmark_id, r.user_id, r.can_edit) for r in existing] == [(bm.id, peer.id, True)]
 
     await db.execute(delete(bookmark_shares))
     await db.flush()
 
-    result = await apply_bundle(db, parse_bundle(raw), owner)
-    assert result.total_failed == 0, result.as_dict()
-    restored = (await db.execute(select(bookmark_shares))).all()
-    assert [(r.bookmark_id, r.user_id, r.can_edit) for r in restored] == [(bm.id, peer.id, True)]
-
-    result2 = await apply_bundle(db, parse_bundle(raw), owner)
-    shares_section = next(s for s in result2.sections if s.sheet == SHEET_BOOKMARK_SHARES)
-    assert shares_section.created == 0 and shares_section.skipped == 1
-    assert shares_section.skip_reasons == {"already_present": 1}
+    for _ in range(2):
+        with parse_bundle(raw) as bundle:
+            result = await apply_bundle(db, bundle, owner)
+        assert result.total_failed == 0, result.as_dict()
+        assert not any(s.sheet == "BookmarkShares" for s in result.sections)
+        assert (await db.execute(select(bookmark_shares))).all() == []
 
 
 async def test_transfer_out_exposes_source_app_version():

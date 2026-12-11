@@ -49,7 +49,6 @@ from app.core.permissions import (
 from app.models.app_settings import AppSettings
 from app.models.architecture_decision import ArchitectureDecision
 from app.models.architecture_decision_link import ArchitectureDecisionLink
-from app.models.bookmark import Bookmark, bookmark_shares
 from app.models.calculation import Calculation
 from app.models.card import Card
 from app.models.card_type import CardType
@@ -95,7 +94,7 @@ from app.services.retired_application_fields import (
 from app.services.workspace_io import exporter as exp
 from app.services.workspace_io import license_compat, schema
 from app.services.workspace_io import remap as rm
-from app.services.workspace_io.bundle import WorkspaceBundle, from_cell
+from app.services.workspace_io.bundle import INSTANCE_LOCAL_SHEETS, WorkspaceBundle, from_cell
 from app.services.workspace_io.entities import _nullable, apply_entity_section
 from app.services.workspace_io.secrets import (
     GENERAL_SECRET_PATHS,
@@ -103,7 +102,6 @@ from app.services.workspace_io.secrets import (
 )
 from app.services.workspace_io.sections import (
     ENTITY_SECTIONS,
-    SHEET_BOOKMARK_SHARES,
     SHEET_DIAGRAM_CARDS,
     SHEET_DIAGRAM_GROUP_MEMBERS,
 )
@@ -924,7 +922,7 @@ async def _run(
         )
         # Only these sections read the card resolver and the email map, so
         # nothing is loaded for a run that applies none of them.
-        if needs_resolver or _wanted(SHEET_BOOKMARK_SHARES):
+        if needs_resolver:
             ent_resolver, email_to_id = await _load_entity_context(db)
         remap_ctx = None
         if wanted_entity_sections or (financial_keys & incoming_general.keys()):
@@ -1003,10 +1001,13 @@ async def _run(
             result.sections.append(sr)
             await _apply_diagram_group_members(db, bundle, sr)
 
-        if _wanted(SHEET_BOOKMARK_SHARES):
-            sr = SectionResult(sheet=SHEET_BOOKMARK_SHARES)
+        for sheet in INSTANCE_LOCAL_SHEETS:
+            if sheet not in bundle.sheets or not _wanted(sheet):
+                continue
+            sr = SectionResult(sheet=sheet)
             result.sections.append(sr)
-            await _apply_bookmark_shares(db, bundle, sr, email_to_id)
+            for _ in bundle.rows(sheet):
+                sr.skip("instance_local")
 
         # --- Final calculation + data-quality pass --------------------------
         # Re-run calculated fields and rescore every active card, now that
@@ -1437,44 +1438,6 @@ async def _apply_diagram_group_members(db, bundle: WorkspaceBundle, sr: SectionR
             continue
         await db.execute(
             diagram_group_members.insert().values(diagram_id=diag_uuid, group_id=grp_uuid)
-        )
-        existing.add(pair)
-        sr.created += 1
-
-
-async def _apply_bookmark_shares(
-    db, bundle: WorkspaceBundle, sr: SectionResult, email_to_id: dict[str, Any]
-) -> None:
-    """Bespoke Bookmark↔User share — preserved bookmark PK + email-matched user."""
-    rows = bundle.rows(SHEET_BOOKMARK_SHARES)
-    if not rows:
-        return
-    existing = {
-        (r.bookmark_id, r.user_id) for r in (await db.execute(select(bookmark_shares))).all()
-    }
-    existing_bookmarks = set((await db.execute(select(Bookmark.id))).scalars().all())
-    for row in rows:
-        bookmark_id = row.get("bookmark_id")
-        email = row.get("user_email")
-        if not bookmark_id or not email:
-            sr.failed += 1
-            continue
-        bm_uuid = uuid.UUID(str(bookmark_id))
-        user_id = email_to_id.get(str(email).lower())
-        if bm_uuid not in existing_bookmarks or user_id is None:
-            sr.conflict += 1
-            sr.errors.append(
-                f"bookmark share: bookmark {bookmark_id!r} or user {email!r} not found — skipped"
-            )
-            continue
-        pair = (bm_uuid, user_id)
-        if pair in existing:
-            sr.skip("already_present")
-            continue
-        await db.execute(
-            bookmark_shares.insert().values(
-                bookmark_id=bm_uuid, user_id=user_id, can_edit=bool(row.get("can_edit"))
-            )
         )
         existing.add(pair)
         sr.created += 1
