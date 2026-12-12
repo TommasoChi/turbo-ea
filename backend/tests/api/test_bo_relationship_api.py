@@ -1633,7 +1633,7 @@ async def test_concurrent_master_transfers_and_layout_saves(test_engine):
             await asyncio.wait_for(second_writer, timeout=10)
         async with AsyncSession(test_engine) as verify:
             relations = list(
-                (await verify.scalars(select(Relation).where(Relation.target_id == a.id)))
+                await verify.scalars(select(Relation).where(Relation.target_id == a.id))
             )
             assert sum(rel.attributes.get("dataOwnership") == "master" for rel in relations) == 1
             diagram = await verify.scalar(

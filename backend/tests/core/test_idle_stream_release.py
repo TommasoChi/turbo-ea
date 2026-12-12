@@ -124,7 +124,7 @@ async def test_a_closed_idle_stream_is_released_without_any_event(http_impl):
         server.should_exit = True
         try:
             await asyncio.wait_for(serving, timeout=RELEASE_TIMEOUT_S)
-        except (asyncio.TimeoutError, asyncio.CancelledError):
+        except (TimeoutError, asyncio.CancelledError):
             serving.cancel()
 
 
@@ -228,5 +228,5 @@ async def test_a_stream_whose_client_stops_reading_is_released(http_impl, monkey
         server.should_exit = True
         try:
             await asyncio.wait_for(serving, timeout=RELEASE_TIMEOUT_S)
-        except (asyncio.TimeoutError, asyncio.CancelledError):
+        except (TimeoutError, asyncio.CancelledError):
             serving.cancel()

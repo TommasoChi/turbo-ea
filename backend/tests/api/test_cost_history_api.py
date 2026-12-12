@@ -147,13 +147,15 @@ async def test_a_value_that_is_negative_or_not_finite_is_rejected(client, db, en
     """json.dumps cannot spell these, so send the body as text, the way a hostile client would."""
     admin = env["admin"]
     card = await create_card(db, card_type="Provider", name="ERP", user_id=admin.id)
-    body = '{"fiscal_year": %d, "field_key": "costTotalAnnual", "value": %s}' % (YEAR, raw_value)
+    body = f'{{"fiscal_year": {YEAR}, "field_key": "costTotalAnnual", "value": {raw_value}}}'
     resp = await client.put(
         f"/api/v1/cards/{card.id}/cost-history",
         content=body,
         headers={**auth_headers(admin), "Content-Type": "application/json"},
     )
     assert resp.status_code == 422
+    # A malformed body is a 422 too; the refusal must be about the value.
+    assert "json_invalid" not in resp.text
     rows = await client.get(f"/api/v1/cards/{card.id}/cost-history", headers=auth_headers(admin))
     assert rows.json()["rows"] == []
 

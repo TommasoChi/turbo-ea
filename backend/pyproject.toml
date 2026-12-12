@@ -112,6 +112,7 @@ line-length = 100
 select = [
     "E", "F", "I", "N", "W", "RET501", "S110", "S112", "S107",
     "UP007", "UP045", "S106", "B010", "UP046",
+    "B017", "S108", "S324", "UP041", "UP018", "UP034", "UP031",
 ]
 
 [tool.ruff.lint.per-file-ignores]
