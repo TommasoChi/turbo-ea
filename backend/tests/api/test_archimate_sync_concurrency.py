@@ -618,12 +618,15 @@ async def test_access_remap_locks_existing_semantics(concurrent_env, monkeypatch
         completed, _ = await asyncio.wait(
             [ordinary, watcher], timeout=10, return_when=asyncio.FIRST_COMPLETED
         )
+        if watcher in completed:
+            watcher.result()
         was_blocked = watcher in completed
     finally:
         resume.set()
         if not watcher.done():
             watcher.cancel()
         await asyncio.gather(watcher, return_exceptions=True)
+        await asyncio.wait_for(asyncio.gather(sync_task, ordinary, return_exceptions=True), 10)
     result = await asyncio.wait_for(sync_task, 10)
     await asyncio.wait_for(ordinary, 10)
     assert was_blocked, "Existing Access semantics were not locked during final planning"
