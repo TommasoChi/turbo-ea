@@ -224,7 +224,8 @@ The formatter aims for lines of about 100 columns. This setting does not affect 
 A clean result produces no Biome feedback. On both new and edited files the agent sees one line
 per remaining error or warning. Warnings are prefixed with `Warning:` and appear even when Biome
 exits successfully. A warning alone does not fail CI. The CI command `npm run lint:biome` checks
-the five selected accessibility rules. The hook and the manual check honor existing ESLint waivers for the matching
+the five selected accessibility rules and the unused imports and variables rules on `src`, `e2e`,
+`scripts` and the root config files. The hook and the manual check honor existing ESLint waivers for the matching
 `no-explicit-any` location. An `any` outside those waivers still produces an error.
 See [project hook approval](#review-project-hooks).
 

@@ -10270,7 +10270,7 @@ def _start_refresh_thread() -> threading.Thread:
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Turbo EA MCP Server")
-    parser.add_argument("--host", default="0.0.0.0", help="Bind host")  # noqa: S104 -- the container needs all interfaces; the Dockerfile passes --host
+    parser.add_argument("--host", default="0.0.0.0", help="Bind host")  # noqa: S104 -- historic default kept for bare runs; the Dockerfile passes --host explicitly
     parser.add_argument("--port", type=int, default=MCP_PORT, help="Bind port")
     parser.add_argument(
         "--stdio",
