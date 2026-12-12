@@ -2,6 +2,7 @@
 
 import fnmatch
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
@@ -169,3 +170,12 @@ def test_tooling_suite_runs_only_for_its_inputs(command, output):
     step = next((item for item in steps if command in item), None)
     assert step is not None, f"{command} is missing from tooling-tests"
     assert f"needs.changes.outputs.{output} == 'true'" in step
+
+
+def test_ci_installs_the_backend_ruff_pin():
+    # Runs with the backend suite, so a Ruff bump in backend/pyproject.toml alone is caught.
+    project = tomllib.loads((CI.parents[2] / "backend" / "pyproject.toml").read_text())
+    pins = [d for d in project["project"]["optional-dependencies"]["dev"] if d.startswith("ruff==")]
+    installed = re.findall(r'"ruff==([^"]+)"', CI.read_text(encoding="utf-8"))
+    assert len(pins) == 1 and len(installed) >= 2
+    assert set(installed) == {pins[0].removeprefix("ruff==")}

@@ -249,6 +249,8 @@ jobs:
         if: needs.changes.outputs.review_hooks == 'true' || needs.changes.outputs.trail_bootstrap == 'true' || needs.changes.outputs.screenshot_tool == 'true' || needs.changes.outputs.quality_hooks == 'true'
         with:
           node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
       - name: Test PR review receipts
         if: needs.changes.outputs.review_hooks == 'true'
         run: python scripts/security/test_security_review_hooks.py
