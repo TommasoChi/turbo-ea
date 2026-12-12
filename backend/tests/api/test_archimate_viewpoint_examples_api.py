@@ -47,6 +47,7 @@ async def test_upload_rejects_a_native_model_with_a_dtd(client, db, admin_user):
         headers=headers,
     )
     assert resp.status_code == 422
+    assert "dtd_forbidden" in {i["code"] for i in resp.json()["detail"]["issues"]}
     resp2 = await client.get("/api/v1/metamodel/viewpoints/organization", headers=headers)
     assert "With a DTD" not in {e["name"] for e in resp2.json().get("examples", [])}
 
