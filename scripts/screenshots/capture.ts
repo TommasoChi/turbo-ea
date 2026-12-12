@@ -546,10 +546,18 @@ function interpolateRoute(
 
 async function executeActions(
   page: Page,
-  actions: ScreenshotAction[]
+  actions: ScreenshotAction[],
+  baseUrl: string
 ): Promise<void> {
   for (const action of actions) {
     switch (action.type) {
+      case "openCardType": {
+        const response = await page.request.get(`${baseUrl}/api/v1/metamodel/types/${encodeURIComponent(action.key)}`, { maxRedirects: 0 });
+        if (!response.ok()) throw new Error(`Card type lookup failed: ${response.status()}`);
+        const type = await response.json() as { label: string };
+        await page.locator("main .MuiCard-root").filter({ has: page.getByText(type.label, { exact: true }) }).first().click({ timeout: 15000 });
+        break;
+      }
       case "scroll":
         if (typeof action.pixels === "number") {
           // Absolute pixel scroll — use when neither "bottom" nor a selector
@@ -755,7 +763,7 @@ async function capturePage(
 
   // Execute actions
   if (pageDef.actions) {
-    await executeActions(page, pageDef.actions);
+    await executeActions(page, pageDef.actions, config.baseUrl);
   }
 
   // Baseline settling wait — guarantees at least 2s between the page reaching
@@ -846,6 +854,21 @@ async function main(): Promise<void> {
     return;
   }
 
+  // Validate before login or any fixture request so a bad marker cannot contact another stack.
+  const fixtureIds = new Set(["archimate_type_shape_picker", "archimate_shared_card_mapping", "archimate_type_colour_preview"]);
+  const fixtureOrigin = selected.some((p) => fixtureIds.has(p.id))
+    ? process.env.TURBOEA_DOCS_FIXTURE_ORIGIN
+    : undefined;
+  if (fixtureOrigin) {
+    const origin = new URL(fixtureOrigin);
+    const port = Number(origin.port);
+    // Keep in sync with scripts/docs/docker-docs.sh: owner, VAPT, dev and E2E ports.
+    const forbidden = new Set([8920, 8930, 5433, 9443, 9444, 18930, 18444, 8000, 8001, 4173, 5173]);
+    if (origin.protocol !== "http:" || origin.hostname !== "host.docker.internal" || origin.origin !== fixtureOrigin || config.baseUrl !== fixtureOrigin || !origin.port || port < 1024 || port > 65535 || forbidden.has(port) || (port >= 19000 && port <= 19999)) {
+      throw new Error("Docs fixture origin does not match the isolated docs stack");
+    }
+  }
+
   // Launch browser.
   //
   // `PLAYWRIGHT_EXECUTABLE_PATH` points at an already-present Chromium instead
@@ -874,6 +897,22 @@ async function main(): Promise<void> {
     // Login
     const { token, userId } = await login(page, config);
 
+
+    // Only the isolated docs runner supplies this origin. Never prepare demo data
+    // for ordinary captures, even when they request one of these screenshots.
+    if (fixtureOrigin) {
+      const enabled = await page.request.patch(`${fixtureOrigin}/api/v1/settings/archimate-enabled`, { data: { enabled: true }, maxRedirects: 0 });
+      if (!enabled.ok()) throw new Error(`Docs module setup failed: ${enabled.status()} ${await enabled.text()}`);
+      const response = await page.request.get(`${fixtureOrigin}/api/v1/metamodel/archimate-ldv/scopes`, { maxRedirects: 0 });
+      if (!response.ok()) throw new Error(`Docs scope lookup failed: ${response.status()}`);
+      const scopes = await response.json() as Array<{ card_type_key: string; card_subtype_key: string | null; default_mapping_id: string | null }>;
+      const scope = scopes.find((s) => s.card_type_key === "ITComponent" && s.card_subtype_key === "hardware");
+      const setup = await page.request.patch(`${fixtureOrigin}/api/v1/metamodel/types/ITComponent`, {
+        data: { archimate_shape_choice: { subtype_key: "hardware", element_key: "Device", expected_default_mapping_id: scope?.default_mapping_id ?? null } },
+        maxRedirects: 0,
+      });
+      if (!setup.ok()) throw new Error(`Docs shape setup failed: ${setup.status()} ${await setup.text()}`);
+    }
 
     // Resolve card IDs from demo data
     const cardIds = await resolveCardIds(page, config, token);

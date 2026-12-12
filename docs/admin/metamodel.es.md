@@ -56,6 +56,8 @@ Cada tipo de tarjeta — incluidos los integrados — tiene un color personaliza
 
 Con ArchiMate activado, un administrador del metamodelo puede abrir **Tipos de ficha → Más → Aplicar colores ArchiMate**. Compare los colores actuales y propuestos antes de confirmar. La vista previa usa la capa de la forma resuelta para **Todos**. Incluye los tipos ocultos asignados y omite los tipos sin una forma resuelta para todo el tipo. Active los matices para diferenciar los tipos de una misma capa. **Restaurar colores predeterminados** muestra los cambios de los tipos con un valor predeterminado guardado. Si un color cambia durante la operación, revise la lista actualizada y confirme los cambios restantes.
 
+![Vista previa de colores ArchiMate](../assets/img/es/archimate_vista_previa_colores_tipo.png)
+
 #### Campos
 
 Los campos definen los atributos personalizados disponibles en fichas de este tipo. Cada campo tiene:
@@ -341,6 +343,10 @@ Para que el [editor ArchiMate](../guide/archimate.md) pueda vincular diagramas a
 **Los tipos de ficha y los subtipos** se asignan en **Architecture Studio → Mapeo de fichas**, mediante [Objetos empresariales](../guide/archimate.md#enterprise-objects). Un tipo de ficha puede asignarse a varios elementos. Una asignación puede aplicarse a todo el tipo de ficha o a un subtipo; una ficha de un subtipo puede vincularse a los elementos de ambos. Una asignación a un Objeto empresarial personalizado u oculto no cuenta al vincular una ficha. El campo antiguo `archimate_type` sigue apareciendo en los tipos de ficha de la API del metamodelo (`/metamodel/types`), pero nada lo lee y una escritura lo ignora.
 
 Con el módulo ArchiMate activado, los administradores del metamodelo también pueden elegir la forma de la vista de dependencias en **Tipos de ficha**. Abra el tipo o uno de sus subtipos, previsualice la forma y guarde. Ambas pantallas editan la misma preferencia. Por ejemplo, elija **Node** para **Todos** y **Device** para **Hardware**. Un subtipo Software sin asignaciones hereda Node. Use **Usar esta forma como predeterminada** para hacer explícita una elección heredada o automática. Borrar una preferencia conserva sus asociaciones. Si otro administrador cambia primero la preferencia, compruebe el valor actualizado antes de volver a guardar.
+
+![Selector de forma para Hardware](../assets/img/es/archimate_selector_forma_tipo.png)
+
+![El mismo valor predeterminado en el mapeo de fichas](../assets/img/es/archimate_mapeo_ficha_compartido.png)
 
 **Los tipos de relación** llevan su propia asignación. Edítela en **Relaciones → Tipos de relación**, en el diálogo de edición del tipo de relación:
 

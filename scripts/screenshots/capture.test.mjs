@@ -20,6 +20,7 @@ function fixture(t) {
     export const DOC_PAGES = [
       { id: "01_ok", route: "/ok", filenames: { de: "01_gut" } },
       { id: "02_missing", route: "/cards/{{cardId:absent}}", filenames: {} },
+      { id: "archimate_type_shape_picker", route: "/shape", filenames: {} },
     ];
     export const MARKETING_PAGES = [], CARD_LOOKUPS = {}, DIAGRAM_LOOKUPS = {},
       RISK_LOOKUPS = {}, BOOKMARK_LOOKUPS = {};
@@ -28,13 +29,14 @@ function fixture(t) {
   mkdirSync(lib, { recursive: true });
   writeFileSync(join(lib, "package.json"), '{"type":"module","main":"index.js"}');
   writeFileSync(join(lib, "index.js"), `
-    import { writeFileSync } from "node:fs";
+    import { writeFileSync, appendFileSync } from "node:fs";
+    const record = (method, url, options) => { if (url.includes("archimate-enabled") || url.includes("archimate-ldv/scopes") || url.includes("metamodel/types/ITComponent")) appendFileSync("fixture.log", JSON.stringify({ method, url, options }) + "\\n"); };
     const ok = { ok: () => true };
     const page = {
       request: {
         post: () => ({ ...ok, json: () => ({ access_token: "test" }) }),
-        get: () => ({ ...ok, json: () => ({ id: "user" }) }),
-        patch: () => ok,
+        get: (url, options) => { record("get", url, options); return { ...ok, json: () => url.includes("archimate-ldv/scopes") ? [{ card_type_key: "ITComponent", card_subtype_key: "hardware", default_mapping_id: "old" }] : ({ id: "user" }) }; },
+        patch: (url, options) => { record("patch", url, options); return ok; },
       },
       goto() {}, evaluate() {}, setViewportSize() {}, waitForTimeout() {},
       screenshot: ({ path }) => writeFileSync(path, "fresh"),
@@ -43,13 +45,14 @@ function fixture(t) {
       newContext: () => ({ newPage: () => page }), close() {},
     }) };
   `);
-  function run(...args) {
+  function runWithEnv(env, ...args) {
     const result = spawnSync(process.execPath, ["--import", import.meta.resolve("tsx"), "capture.ts", ...args],
-      { cwd: root, encoding: "utf8" });
+      { cwd: root, encoding: "utf8", env: { ...process.env, ...env } });
     assert.ifError(result.error);
     return { status: result.status, log: result.stdout + result.stderr };
   }
-  return { run, image: (locale, name) => join(root, "docs", "assets", "img", locale, name + ".png") };
+  const run = (...args) => runWithEnv({}, ...args);
+  return { run, runWithEnv, root, image: (locale, name) => join(root, "docs", "assets", "img", locale, name + ".png") };
 }
 
 test("a targeted capture writes the selected screenshot in all ten locales", (t) => {
@@ -80,4 +83,33 @@ test("empty or unmatched ID prefixes fail before capture", (t) => {
     assert.equal(status, 1, `filter ${JSON.stringify(filter)}\n${log}`);
     assert.match(log, /--only/);
   }
+});
+
+
+test("shape fixture writes only for the matching isolated runner origin", (t) => {
+  const { runWithEnv, root } = fixture(t);
+  const args = ["--only", "archimate_type_shape_picker", "--locale", "en"];
+  let result = runWithEnv({ TURBOEA_DOCS_FIXTURE_ORIGIN: "http://host.docker.internal:18920", BASE_URL: "http://host.docker.internal:18920" }, "--only", "01", "--locale", "en");
+  assert.equal(result.status, 0, result.log);
+  assert.throws(() => readFileSync(join(root, "fixture.log")));
+  result = runWithEnv({ TURBOEA_DOCS_FIXTURE_ORIGIN: "http://localhost:8920", BASE_URL: "http://localhost:8920" }, ...args);
+  assert.equal(result.status, 1, result.log);
+  assert.throws(() => readFileSync(join(root, "fixture.log")));
+  result = runWithEnv({ TURBOEA_DOCS_FIXTURE_ORIGIN: "" }, ...args);
+  assert.equal(result.status, 0, result.log);
+  assert.throws(() => readFileSync(join(root, "fixture.log")));
+  result = runWithEnv({ TURBOEA_DOCS_FIXTURE_ORIGIN: "http://host.docker.internal:18920", BASE_URL: "http://host.docker.internal:18921" }, ...args);
+  assert.equal(result.status, 1, result.log);
+  assert.throws(() => readFileSync(join(root, "fixture.log")));
+  for (const origin of ["http://host.docker.internal", "http://host.docker.internal:8920", "http://host.docker.internal:8930", "http://host.docker.internal:5433", "http://host.docker.internal:9443", "http://host.docker.internal:9444", "http://host.docker.internal:18930", "http://host.docker.internal:18444", "http://host.docker.internal:8000", "http://host.docker.internal:8001", "http://host.docker.internal:4173", "http://host.docker.internal:5173", "http://host.docker.internal:19000", "http://host.docker.internal:19999", "http://host.docker.internal:1023"]) {
+    result = runWithEnv({ TURBOEA_DOCS_FIXTURE_ORIGIN: origin, BASE_URL: origin }, ...args);
+    assert.equal(result.status, 1, `${origin}\n${result.log}`);
+    assert.throws(() => readFileSync(join(root, "fixture.log")));
+  }
+  result = runWithEnv({ TURBOEA_DOCS_FIXTURE_ORIGIN: "http://host.docker.internal:18920", BASE_URL: "http://host.docker.internal:18920" }, ...args);
+  assert.equal(result.status, 0, result.log);
+  const calls = readFileSync(join(root, "fixture.log"), "utf8").trim().split("\n").map(JSON.parse);
+  assert.equal(calls.length, 3);
+  assert.ok(calls.every((call) => call.options.maxRedirects === 0));
+  assert.equal(calls[2].options.data.archimate_shape_choice.expected_default_mapping_id, "old");
 });

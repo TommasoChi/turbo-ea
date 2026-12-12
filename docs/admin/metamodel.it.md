@@ -56,6 +56,8 @@ Ogni tipo di scheda — inclusi quelli predefiniti — ha un colore personalizza
 
 Con ArchiMate attivo, un amministratore del metamodello può aprire **Tipi di card → Altro → Applica colori ArchiMate**. Confronta i colori attuali e proposti prima di confermare. L’anteprima usa il livello della forma risolta per **Tutti**. Include i tipi nascosti mappati e ignora quelli senza una forma risolta per l’intero tipo. Attiva le sfumature per differenziare i tipi dello stesso livello. **Ripristina colori predefiniti** mostra in anteprima le modifiche ai tipi con un valore predefinito salvato. Se un colore cambia durante l’operazione, verifica l’elenco aggiornato e conferma le modifiche rimanenti.
 
+![Anteprima dei colori ArchiMate](../assets/img/it/archimate_anteprima_colori_tipo.png)
+
 #### Campi
 
 I campi definiscono gli attributi personalizzati disponibili sulle card di questo tipo. Ogni campo ha:
@@ -341,6 +343,10 @@ Perché l'[editor ArchiMate](../guide/archimate.md) possa collegare i diagrammi 
 **I tipi di card e i sottotipi** si mappano in **Architecture Studio → Mappatura delle schede**, tramite [Oggetti aziendali](../guide/archimate.md#enterprise-objects). Un tipo di card può essere associato a più elementi. Una mappatura può valere per l'intero tipo di card o per un solo sottotipo; una card di un sottotipo può essere collegata agli elementi di entrambi. Una mappatura verso un Oggetto aziendale personalizzato o nascosto non conta quando si collega una card. Il campo precedente `archimate_type` compare ancora sui tipi di card nell'API del metamodello (`/metamodel/types`), ma nulla lo legge e una scrittura lo ignora.
 
 Con il modulo ArchiMate attivo, gli amministratori del metamodello possono anche scegliere la forma della vista delle dipendenze in **Tipi di card**. Apri il tipo o uno dei suoi sottotipi, visualizza l’anteprima della forma e salva. Entrambe le schermate modificano la stessa preferenza. Per esempio, scegli **Node** per **Tutti** e **Device** per **Hardware**. Un sottotipo Software senza mappature eredita Node. Usa **Usa questa forma come predefinita** per rendere esplicita una scelta ereditata o automatica. La rimozione di una preferenza conserva le associazioni. Se un altro amministratore modifica prima la preferenza, verifica il valore aggiornato prima di salvare di nuovo.
+
+![Selettore della forma per Hardware](../assets/img/it/archimate_selettore_forma_tipo.png)
+
+![La stessa impostazione predefinita nella mappatura delle card](../assets/img/it/archimate_mappatura_card_condivisa.png)
 
 **I tipi di relazione** portano da sé la propria mappatura. Modificatela in **Relazioni → Tipi di relazione**, nella finestra di modifica del tipo di relazione:
 

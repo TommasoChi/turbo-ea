@@ -56,6 +56,8 @@ Hver korttype — inklusive de indbyggede — har en farve, der kan tilpasses, o
 
 Når ArchiMate er aktiveret, kan en metamodeladministrator åbne **Korttyper → Mere → Anvend ArchiMate-farver**. Sammenlign de nuværende og foreslåede farver før bekræftelse. Forhåndsvisningen bruger laget for den form, der er fundet for **Alle**. Den medtager mappede skjulte typer og springer typer uden en afklaret form for hele typen over. Aktivér nuancer for at give typer i samme lag forskellige farvetoner. **Gendan standardfarver** viser ændringer for typer med en gemt standard. Hvis en farve ændres under handlingen, skal du gennemgå den opdaterede liste og bekræfte de resterende ændringer.
 
+![Forhåndsvisning af ArchiMate-farver](../assets/img/da/archimate_type_colour_preview.png)
+
 #### Felter
 
 Felter definerer de brugerdefinerede egenskaber, der er tilgængelige på kort af denne type. Hvert felt har:
@@ -341,6 +343,10 @@ For at [ArchiMate-editoren](../guide/archimate.md) kan knytte diagrammer til kor
 **Korttyper og undertyper** mappes under **Architecture Studio → Kortmapping**, via [Enterprise Objects](../guide/archimate.md#enterprise-objects). En korttype kan mappes til flere elementer. En mapping kan gælde for hele korttypen eller for én undertype; et kort af en undertype kan knyttes til elementerne i begge. En mapping til et brugerdefineret eller skjult Enterprise Object tæller ikke, når et kort knyttes. Det ældre felt `archimate_type` vises stadig på korttyper i metamodel-API'et (`/metamodel/types`), men intet læser det, og en skrivning ignorerer det.
 
 Når ArchiMate-modulet er aktiveret, kan metamodeladministratorer også vælge formen i afhængighedsvisningen under **Korttyper**. Åbn typen eller en af dens undertyper, se formen, og gem. Begge skærmbilleder redigerer samme indstilling. Vælg for eksempel **Node** for **Alle** og **Device** for **Hardware**. En Software-undertype uden mappinger arver Node. Brug **Brug denne form som standard** for at gøre et arvet eller automatisk valg eksplicit. Rydning af en indstilling bevarer dens tilknytninger. Hvis en anden administrator ændrer indstillingen først, skal du kontrollere den opdaterede værdi før du gemmer igen.
+
+![Formvælger for Hardware](../assets/img/da/archimate_type_shape_picker.png)
+
+![Samme standard i kortmapping](../assets/img/da/archimate_shared_card_mapping.png)
 
 **Relationstyper** bærer selv deres mapping. Rediger den under **Relationer → Relationstyper** i relationstypens redigeringsdialog:
 

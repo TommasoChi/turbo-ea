@@ -1,6 +1,6 @@
 # Choose native ArchiMate shapes and apply their layer colours
 
-**Status:** Design for owner review. **Baseline:** fork `470fd3f5c`, upstream [`624b9d0a2`](https://github.com/vincentmakes/turbo-ea/tree/624b9d0a2afadca2ca2fc4ce492685e8694e8b73).
+**Shipped:** [TommasoChi/turbo-ea#154](https://github.com/TommasoChi/turbo-ea/pull/154). **Baseline:** fork `470fd3f5c`, upstream [`624b9d0a2`](https://github.com/vincentmakes/turbo-ea/tree/624b9d0a2afadca2ca2fc4ce492685e8694e8b73).
 
 ## What the administrator sees
 

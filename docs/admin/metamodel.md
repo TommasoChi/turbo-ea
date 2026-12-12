@@ -56,6 +56,8 @@ Every card type — including the built-in ones — has a customizable color use
 
 With ArchiMate enabled, a metamodel administrator can open **Card Types → More → Apply ArchiMate colours**. Compare the current and proposed colours before confirming. The preview uses the layer of the shape resolved for **All**. It includes mapped hidden types and skips types with no resolved type-wide shape. Turn on shading to give types in the same layer different accents. **Restore default colours** previews changes for types with a stored default. If a colour changes during the operation, review the refreshed list and confirm the remaining changes.
 
+![ArchiMate colour preview](../assets/img/en/archimate_type_colour_preview.png)
+
 #### Fields
 
 Fields define the custom attributes available on cards of this type. Each field has:
@@ -343,6 +345,10 @@ To let the [ArchiMate editor](../guide/archimate.md) link diagrams to cards, the
 **Card types and subtypes** are mapped in **Architecture Studio → Card Mapping**, through [Enterprise Objects](../guide/archimate.md#enterprise-objects). A card type can be mapped to several elements. A mapping can apply to the whole card type or to one subtype; a card of a subtype can be linked to the elements of both. A mapping to a custom or hidden Enterprise Object does not count when a card is linked. The older `archimate_type` field still appears on card types in the metamodel API (`/metamodel/types`), but nothing reads it and a write ignores it.
 
 With the ArchiMate module enabled, metamodel administrators can also choose the dependency-view shape in **Card Types**. Open the type or one of its subtypes, preview the shape and save. Both screens edit the same preference. For example, choose **Node** for **All** and **Device** for **Hardware**. A Software subtype with no mappings inherits Node. Use **Use this shape as default** to make an inherited or automatic choice explicit. Clearing a preference keeps its associations. If another administrator changes the preference first, check the refreshed value before saving again.
+
+![Hardware shape picker](../assets/img/en/archimate_type_shape_picker.png)
+
+![The same default in Card Mapping](../assets/img/en/archimate_shared_card_mapping.png)
 
 **Relation types** carry their mapping themselves. Edit it in **Relations → Relation types**, in the relation type's edit dialog:
 

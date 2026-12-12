@@ -56,6 +56,8 @@ Cada tipo de cartão — incluindo os nativos — tem uma cor personalizável us
 
 Com o ArchiMate ativo, um administrador do metamodelo pode abrir **Tipos de cartão → Mais → Aplicar cores ArchiMate**. Compare as cores atuais e propostas antes de confirmar. A pré-visualização usa a camada da forma resolvida para **Todos**. Inclui os tipos ocultos mapeados e ignora os tipos sem forma resolvida para todo o tipo. Ative as tonalidades para diferenciar os tipos da mesma camada. **Repor cores predefinidas** pré-visualiza as alterações para tipos com uma predefinição guardada. Se uma cor mudar durante a operação, reveja a lista atualizada e confirme as alterações restantes.
 
+![Pré-visualização das cores ArchiMate](../assets/img/pt/archimate_previsualizacao_cores_tipo.png)
+
 #### Campos
 
 Campos definem os atributos personalizados disponíveis nos cards deste tipo. Cada campo possui:
@@ -341,6 +343,10 @@ Para que o [editor ArchiMate](../guide/archimate.md) possa associar diagramas a 
 **Os tipos de card e os subtipos** são mapeados em **Architecture Studio → Mapeamento de fichas**, através de [Objetos empresariais](../guide/archimate.md#enterprise-objects). Um tipo de card pode ser mapeado para vários elementos. Um mapeamento pode aplicar-se ao tipo de card inteiro ou a um subtipo; um card de um subtipo pode ser associado aos elementos de ambos. Um mapeamento para um Objeto empresarial personalizado ou oculto não conta quando um card é associado. O campo antigo `archimate_type` ainda aparece nos tipos de card da API do metamodelo (`/metamodel/types`), mas nada o lê e uma gravação o ignora.
 
 Com o módulo ArchiMate ativo, os administradores do metamodelo também podem escolher a forma da vista de dependências em **Tipos de cartão**. Abra o tipo ou um dos seus subtipos, pré-visualize a forma e guarde. Ambos os ecrãs editam a mesma preferência. Por exemplo, escolha **Node** para **Todos** e **Device** para **Hardware**. Um subtipo Software sem mapeamentos herda Node. Use **Usar esta forma como predefinição** para tornar explícita uma escolha herdada ou automática. Remover uma preferência mantém as suas associações. Se outro administrador alterar primeiro a preferência, verifique o valor atualizado antes de voltar a guardar.
+
+![Seletor de forma para Hardware](../assets/img/pt/archimate_seletor_forma_tipo.png)
+
+![A mesma predefinição no mapeamento de cartões](../assets/img/pt/archimate_mapeamento_cartao_partilhado.png)
 
 **Os tipos de relacionamento** trazem o seu próprio mapeamento. Edite-o em **Relações → Tipos de relação**, no diálogo de edição do tipo de relacionamento:
 

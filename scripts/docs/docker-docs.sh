@@ -121,6 +121,7 @@ run_capture() {
     docker run --rm -v "$HOST_REPO:/work" \
         -v /work/scripts/screenshots/node_modules \
         -e BASE_URL="http://host.docker.internal:$HOST_PORT_DOCS" \
+        -e TURBOEA_DOCS_FIXTURE_ORIGIN="http://host.docker.internal:$HOST_PORT_DOCS" \
         --add-host=host.docker.internal:host-gateway \
         "$NODE_IMAGE" bash -c '
             set -e
