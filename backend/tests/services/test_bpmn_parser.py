@@ -10,6 +10,7 @@ import pathlib
 import pytest
 
 from app.services.bpmn_parser import (
+    BPMN_PARSE_ERRORS,
     LANE_TYPES,
     TURBO_NS,
     is_lane_type,
@@ -361,7 +362,7 @@ class TestEdgeCases:
         assert elements[0].name is None
 
     def test_malformed_xml_raises(self):
-        with pytest.raises(Exception):
+        with pytest.raises(BPMN_PARSE_ERRORS):
             parse_bpmn_xml("this is not xml")
 
     def test_subprocess_extracted(self):

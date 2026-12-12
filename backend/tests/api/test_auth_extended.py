@@ -196,7 +196,7 @@ class TestMeEdgeCases:
 
         # Create a token that expired 1 hour ago
         payload = {
-            "sub": str("00000000-0000-0000-0000-000000000001"),
+            "sub": "00000000-0000-0000-0000-000000000001",
             "role": "admin",
             "iat": datetime.now(timezone.utc) - timedelta(hours=2),
             "exp": datetime.now(timezone.utc) - timedelta(hours=1),
