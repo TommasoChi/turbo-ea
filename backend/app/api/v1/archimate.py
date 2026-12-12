@@ -3,26 +3,64 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
-from app.api.v1.diagrams import require_archimate_permission
 from app.database import get_db
 from app.models.user import User
 from app.schemas.archimate_ldv import LdvCreationViewpoint, LdvDiagramCreate, LdvDiagramCreated
+from app.schemas.archimate_sync import ArchimateSyncPreviewRequest, ArchimateSyncPreviewResponse
 from app.services.archimate.ldv_creation import (
     check_ldv_submission,
     create_ldv_diagram,
     creation_viewpoints,
     prepare_ldv_document,
 )
+from app.services.archimate.permissions import require_archimate_permission
+from app.services.archimate.sync_preview import (
+    SyncReadChangedError,
+    parse_review_document,
+    read_sync_document,
+)
+from app.services.archimate.sync_preview import preview_archimate_diagram_sync as preview_sync
 from app.services.archimate.validate import validate_exchange
 
 router = APIRouter(prefix="/archimate", tags=["archimate"])
+
+
+@router.post(
+    "/diagrams/{diagram_id}/sync/preview",
+    response_model=ArchimateSyncPreviewResponse,
+    operation_id="preview_archimate_diagram_sync",
+    responses={
+        401: {"description": "Authentication required"},
+        403: {"description": "Native diagram or module permission denied"},
+        404: {"description": "Diagram or referenced inventory unavailable"},
+        409: {"description": "Saved diagram revision changed"},
+        422: {"description": "Invalid snapshot, selection or review limits exceeded"},
+        503: {"description": "Diagram changed repeatedly; retry the review"},
+    },
+)
+async def preview_archimate_diagram_sync(
+    diagram_id: UUID,
+    body: ArchimateSyncPreviewRequest,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    for _attempt in range(3):
+        document = await read_sync_document(db, user, diagram_id)
+        await db.commit()
+        prepared = await run_in_threadpool(parse_review_document, document, body)
+        try:
+            return await preview_sync(db, user, diagram_id, body, prepared)
+        except SyncReadChangedError:
+            continue
+    raise HTTPException(503, "sync_retry_later")
 
 
 @router.get("/dependency-view/viewpoints", response_model=list[LdvCreationViewpoint])
