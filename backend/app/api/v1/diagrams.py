@@ -32,7 +32,17 @@ from app.models.diagram_favorite import DiagramFavorite
 from app.models.diagram_group import diagram_group_members
 from app.models.enterprise_object import EnterpriseObject, EnterpriseObjectCardMapping
 from app.models.user import User
+from app.schemas.diagrams import DiagramUpdate
 from app.services import audit_log
+from app.services.archimate.permissions import require_archimate_permission, viewpoint_tabs
+from app.services.archimate.sync_access import acquire_diagram_lock, authorize_snapshot
+from app.services.archimate.sync_exchange import parse_sync_snapshot
+from app.services.archimate.sync_revision import content_digest
+from app.services.archimate.sync_save import (
+    native_card_ids,
+    parse_save_snapshots,
+    validate_locked_save,
+)
 from app.services.archimate.taxonomy import TAB_LAYERS
 from app.services.archimate.validate import validate_exchange
 from app.services.card_read_scope import CardReadScope, require_card_readable
@@ -150,38 +160,6 @@ ARCHIMATE_FORMAT = "archimate-exchange-3.1"
 DIAGRAM_KINDS = ("drawio", "archimate")
 
 
-async def viewpoint_tabs(db: AsyncSession, viewpoint_key: str) -> set[str]:
-    """The ``TAB_LAYERS`` tabs a viewpoint spans: every tab whose layer set holds
-    at least one of its allowed objects' ``EnterpriseObject.layer`` -- the same
-    rule ``list_viewpoints_for_tab`` uses to place it in a tab's picker."""
-    rows = await db.execute(
-        select(EnterpriseObject.layer)
-        .join(
-            ArchimateViewpointObject,
-            ArchimateViewpointObject.enterprise_object_key == EnterpriseObject.key,
-        )
-        .where(ArchimateViewpointObject.viewpoint_key == viewpoint_key)
-    )
-    layers = {layer for layer in rows.scalars().all() if layer}
-    return {tab for tab, tab_layers in TAB_LAYERS.items() if tab_layers & layers}
-
-
-async def require_archimate_permission(
-    db: AsyncSession, user: User, viewpoint_key: str | None, action: str | tuple[str, ...]
-) -> None:
-    """403 unless ``user`` holds ``archimatediagrams.<tab>.<action>`` (any of the given
-    actions) on at least one tab the viewpoint spans. No viewpoint, or one spanning no
-    tab (e.g. the implementation-layer ones), needs it on any tab -- the unscoped
-    entry point."""
-    actions = (action,) if isinstance(action, str) else action
-    tabs = await viewpoint_tabs(db, viewpoint_key) if viewpoint_key else set()
-    for tab in sorted(tabs or TAB_LAYERS):
-        for a in actions:
-            if await PermissionService.has_app_permission(db, user, f"archimatediagrams.{tab}.{a}"):
-                return
-    raise HTTPException(403, "Insufficient permissions")
-
-
 def check_kind_data(kind: str, data: dict | None) -> None:
     """422 unless ``data`` has the shape its ``kind`` stores."""
     is_archimate = isinstance(data, dict) and data.get("format") == ARCHIMATE_FORMAT
@@ -222,15 +200,6 @@ class DiagramCreate(BaseModel):
     viewpoint_key: str | None = None
     # Validate everything (permission, card ids, read scope), then roll back:
     # the MCP `create_diagram` preview is verified by the backend, not guessed.
-    dry_run: bool = False
-
-
-class DiagramUpdate(BaseModel):
-    name: str | None = None
-    description: str | None = None
-    data: dict | None = None
-    card_ids: list[str] | None = None
-    kind: str | None = None
     dry_run: bool = False
 
 
@@ -614,11 +583,20 @@ async def create_diagram(
     if body.kind == "archimate":
         await require_archimate_permission(db, user, body.viewpoint_key, "manage")
     check_kind_data(body.kind, body.data)
+    if body.kind == "archimate":
+        # XML parsing does not need a pooled connection.
+        await db.commit()
     await ensure_valid_archimate(body.kind, body.data)
     # Validate first, write second: a hidden card 404s before anything is
     # added to the session, dry run or not.
     card_ids: list[str] = []
-    if body.card_ids:
+    if body.kind == "archimate":
+        snapshot = await run_in_threadpool(parse_sync_snapshot, _xml_of(body.data))
+        wanted = await authorize_snapshot(db, user, snapshot)
+        if body.card_ids is not None and set(body.card_ids) != {str(c) for c in wanted}:
+            raise HTTPException(422, "sync_invalid_reference")
+        card_ids = sorted(str(c) for c in wanted)
+    elif body.card_ids:
         read_scope = await CardReadScope.load(db, user)
         wanted = {uuid.UUID(c) for c in body.card_ids}
         if await read_scope.hidden_card_ids(db, wanted, mode="module"):
@@ -668,6 +646,11 @@ async def create_diagram(
         "card_ids": card_ids,
         "created_via": d.created_via,
         "updated_via": d.updated_via,
+        **(
+            {"content_digest": content_digest(d, {uuid.UUID(c) for c in card_ids})}
+            if d.kind == "archimate"
+            else {}
+        ),
     }
 
 
@@ -936,7 +919,8 @@ async def get_diagram(
     user: User = Depends(get_current_user),
 ):
     d = await _diagram_for(db, user, diagram_id, "view")
-    linked_card_ids = await _readable_card_ids(db, user, await _get_card_ids(db, d.id))
+    all_card_ids = await native_card_ids(db, d.id)
+    linked_card_ids = await _readable_card_ids(db, user, [str(c) for c in all_card_ids])
     group_result = await db.execute(
         select(diagram_group_members.c.group_id).where(diagram_group_members.c.diagram_id == d.id)
     )
@@ -961,6 +945,7 @@ async def get_diagram(
         "created_at": d.created_at.isoformat() if d.created_at else None,
         "updated_at": d.updated_at.isoformat() if d.updated_at else None,
         **_publish_state(d),
+        **({"content_digest": content_digest(d, all_card_ids)} if d.kind == "archimate" else {}),
     }
 
 
@@ -976,14 +961,51 @@ async def update_diagram(
         raise HTTPException(422, "kind cannot be changed")
     if body.data is not None:
         check_kind_data(d.kind, body.data)
-        await ensure_valid_archimate(d.kind, body.data)
+    native_state = None
+    if d.kind == "archimate":
+        native_id = d.id
+        stale_save = False
+        for _attempt in range(3):
+            prepared_digest = content_digest(d, await native_card_ids(db, d.id))
+            stored_xml = _xml_of(d.data)
+            proposed_xml = (
+                _xml_of(body.data) if body.data is not None and not stale_save else stored_xml
+            )
+            await db.commit()
+            if not stale_save:
+                await ensure_valid_archimate("archimate", body.data)
+            stored, proposed = await run_in_threadpool(
+                parse_save_snapshots, stored_xml, proposed_xml
+            )
+            d = await acquire_diagram_lock(db, native_id)
+            await require_archimate_permission(db, user, d.viewpoint_key, "manage")
+            if content_digest(d, await native_card_ids(db, d.id)) != prepared_digest:
+                stale_save = True
+                continue
+            if stale_save:
+                await authorize_snapshot(db, user, stored)
+                raise HTTPException(409, "diagram_changed")
+            native_state = await validate_locked_save(
+                db,
+                user,
+                d,
+                prepared_digest=prepared_digest,
+                stored=stored,
+                proposed=proposed,
+                body=body,
+            )
+            break
+        else:
+            raise HTTPException(503, "sync_retry_later")
     # Validate first, write second: a hidden card 404s before the diagram is
     # touched, dry run or not.
     wanted: set[uuid.UUID] | None = None
     read_scope = None
     old_ids = set(await _get_card_ids(db, d.id))
     current = {uuid.UUID(c) for c in old_ids}
-    if body.card_ids is not None:
+    if native_state is not None:
+        read_scope, current, wanted = native_state
+    elif body.card_ids is not None:
         read_scope = await CardReadScope.load(db, user)
         wanted = {uuid.UUID(c) for c in body.card_ids}
         # Only a NEW link to a card the saver cannot see is refused: a link that
@@ -1075,6 +1097,11 @@ async def update_diagram(
         "card_ids": linked_card_ids,
         "created_via": d.created_via,
         "updated_via": d.updated_via,
+        **(
+            {"content_digest": content_digest(d, await native_card_ids(db, d.id))}
+            if d.kind == "archimate"
+            else {}
+        ),
     }
 
 
@@ -1085,6 +1112,21 @@ async def delete_diagram(
     user: User = Depends(get_current_user),
 ):
     d = await _diagram_for(db, user, diagram_id, "manage")
+    if d.kind == "archimate":
+        native_id = d.id
+        for _attempt in range(3):
+            digest = content_digest(d, await native_card_ids(db, d.id))
+            xml = _xml_of(d.data)
+            await db.commit()
+            snapshot = await run_in_threadpool(parse_sync_snapshot, xml)
+            d = await acquire_diagram_lock(db, native_id)
+            await require_archimate_permission(db, user, d.viewpoint_key, "manage")
+            if content_digest(d, await native_card_ids(db, d.id)) != digest:
+                continue
+            await authorize_snapshot(db, user, snapshot)
+            break
+        else:
+            raise HTTPException(503, "sync_retry_later")
     deleted = {"id": str(d.id), "name": d.name}
     await db.delete(d)
     await event_bus.publish("diagram.deleted", deleted, db=db, card_id=None, user_id=user.id)

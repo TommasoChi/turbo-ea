@@ -1752,3 +1752,88 @@ async def test_organization_links_skip_a_relation_not_in_effect(db, lifecycle):
     cards = {link.card.id for link in result.links}
     assert env["app"].id not in cards
     assert {env["process"].id, env["data_obj"].id} <= cards
+
+
+async def test_native_gateway_rename_requires_digest_and_native_gate(db):
+    from app.models.diagram import Diagram
+    from app.services.archimate.sync_revision import content_digest
+
+    await create_role(db, key="admin", permissions={"*": True})
+    actor = await create_user(db, role="admin")
+    data = {
+        "format": "archimate-exchange-3.1",
+        "xml": '<model xmlns="http://www.opengroup.org/xsd/archimate/3.0/" identifier="m"/>',
+    }
+    diagram = Diagram(name="Native", kind="archimate", data=data, archimate_sync_enabled=True)
+    db.add(diagram)
+    await db.flush()
+    gateway = build_request_context("technology-what-if", db, actor).diagrams
+    ref = await gateway.get_diagram(diagram.id)
+    assert ref.content_digest == content_digest(diagram, [])
+    with pytest.raises(HTTPException) as exc:
+        await gateway.rename_diagram(diagram.id, "Changed", expected_digest="stale")
+    assert exc.value.status_code == 409 and exc.value.detail == "diagram_changed"
+    await db.refresh(diagram)
+    assert diagram.name == "Native"
+    renamed = await gateway.rename_diagram(
+        diagram.id, "Changed", expected_digest=ref.content_digest
+    )
+    assert renamed.name == "Changed"
+    assert renamed.content_digest != ref.content_digest
+
+
+async def test_native_gateway_preserves_generic_grant_and_requires_native_permission(db):
+    from app.models.diagram import Diagram
+
+    await create_role(db, key="draw_only", permissions={"diagrams.manage": True})
+    actor = await create_user(db, role="draw_only")
+    diagram = Diagram(
+        name="Native",
+        kind="archimate",
+        data={
+            "format": "archimate-exchange-3.1",
+            "xml": '<model xmlns="http://www.opengroup.org/xsd/archimate/3.0/" identifier="m"/>',
+        },
+    )
+    db.add(diagram)
+    await db.flush()
+    gateway = build_request_context("technology-what-if", db, actor).diagrams
+    with pytest.raises(HTTPException) as exc:
+        await gateway.rename_diagram(diagram.id, "Changed")
+    assert exc.value.status_code == 403
+    await db.refresh(diagram)
+    assert diagram.name == "Native"
+
+
+async def test_native_gateway_delete_refuses_restricted_complete_model(db):
+    from app.models.diagram import Diagram
+    from tests.api.test_diagrams_archimate_kind import AM, linked_xml
+
+    await create_role(
+        db,
+        key="limited_native",
+        permissions={
+            "diagrams.manage": True,
+            "archimatediagrams.business.manage": True,
+        },
+    )
+    actor = await create_user(db, role="limited_native")
+    await create_card_type(
+        db,
+        key="Private",
+        role_permissions={
+            "limited_native": {
+                "inventory.view": False,
+                "inventory.edit": False,
+            }
+        },
+    )
+    hidden = await create_card(db, card_type="Private")
+    diagram = Diagram(name="Native", kind="archimate", data=AM | {"xml": linked_xml(hidden.id)})
+    db.add(diagram)
+    await db.flush()
+    gateway = build_request_context("technology-what-if", db, actor).diagrams
+    with pytest.raises(HTTPException) as exc:
+        await gateway.delete_diagram(diagram.id)
+    assert exc.value.status_code == 404
+    assert await db.get(Diagram, diagram.id) is not None

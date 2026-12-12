@@ -7,6 +7,7 @@ from typing import Any, Sequence
 from uuid import UUID
 
 from fastapi import HTTPException
+from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -24,6 +25,12 @@ from app.models.relation_type import RelationType
 from app.models.stakeholder import Stakeholder
 from app.models.user import User
 from app.schemas.common import DocumentCreate
+from app.schemas.diagrams import DiagramUpdate
+from app.services.archimate.permissions import require_archimate_permission
+from app.services.archimate.sync_access import acquire_diagram_lock, authorize_snapshot
+from app.services.archimate.sync_exchange import parse_sync_snapshot
+from app.services.archimate.sync_revision import content_digest
+from app.services.archimate.sync_save import native_card_ids, validate_locked_save
 from app.services.card_logo_service import logo_updated_map
 from app.services.event_bus import event_bus
 from app.services.extensions.sdk import (
@@ -1560,6 +1567,14 @@ class _DiagramArtifactBridge(DiagramArtifactGateway):
         return DiagramGroupRef(id=group.id, name=group.name)
 
     async def _diagram_ref(self, diagram: Diagram) -> DiagramRef:
+        if diagram.kind == "archimate":
+            await require_archimate_permission(
+                self._db, self._user, diagram.viewpoint_key, ("view", "manage")
+            )
+            snapshot = await run_in_threadpool(
+                parse_sync_snapshot, (diagram.data or {}).get("xml", "")
+            )
+            await authorize_snapshot(self._db, self._user, snapshot)
         cards = await self._db.execute(
             select(diagram_cards.c.card_id).where(diagram_cards.c.diagram_id == diagram.id)
         )
@@ -1568,11 +1583,22 @@ class _DiagramArtifactBridge(DiagramArtifactGateway):
                 diagram_group_members.c.diagram_id == diagram.id
             )
         )
+        all_card_ids = tuple(row[0] for row in cards.all())
+        visible_ids = all_card_ids
+        if diagram.kind == "archimate":
+            from app.services.card_read_scope import CardReadScope
+
+            scope = await CardReadScope.load(self._db, self._user)
+            readable = await scope.readable_card_ids(self._db, all_card_ids, mode="module")
+            visible_ids = tuple(card_id for card_id in all_card_ids if card_id in readable)
         return DiagramRef(
             id=diagram.id,
             name=diagram.name,
-            card_ids=tuple(row[0] for row in cards.all()),
+            card_ids=visible_ids,
             group_ids=tuple(row[0] for row in groups.all()),
+            content_digest=(
+                content_digest(diagram, all_card_ids) if diagram.kind == "archimate" else None
+            ),
         )
 
     async def get_group(self, group_id: UUID) -> DiagramGroupRef | None:
@@ -1657,7 +1683,9 @@ class _DiagramArtifactBridge(DiagramArtifactGateway):
         )
         return await self._diagram_ref(diagram)
 
-    async def rename_diagram(self, diagram_id: UUID, name: str) -> DiagramRef:
+    async def rename_diagram(
+        self, diagram_id: UUID, name: str, *, expected_digest: str | None = None
+    ) -> DiagramRef:
         await self._require_manage()
         normalized = name.strip()
         if not normalized:
@@ -1665,6 +1693,24 @@ class _DiagramArtifactBridge(DiagramArtifactGateway):
         diagram = await self._db.get(Diagram, diagram_id)
         if diagram is None or diagram.kind == "boRelationship":
             raise ExtensionBridgeError("diagram_not_found", "Diagram was not found")
+        if diagram.kind == "archimate":
+            prepared_digest = content_digest(diagram, await native_card_ids(self._db, diagram.id))
+            snapshot = await run_in_threadpool(
+                parse_sync_snapshot, (diagram.data or {}).get("xml", "")
+            )
+            diagram = await acquire_diagram_lock(self._db, diagram.id)
+            await require_archimate_permission(
+                self._db, self._user, diagram.viewpoint_key, "manage"
+            )
+            await validate_locked_save(
+                self._db,
+                self._user,
+                diagram,
+                prepared_digest=prepared_digest,
+                stored=snapshot,
+                proposed=snapshot,
+                body=DiagramUpdate(name=normalized, expected_digest=expected_digest),
+            )
         diagram.name = normalized
         await self._db.flush()
         return await self._diagram_ref(diagram)
@@ -1674,6 +1720,18 @@ class _DiagramArtifactBridge(DiagramArtifactGateway):
         diagram = await self._db.get(Diagram, diagram_id)
         if diagram is None or diagram.kind == "boRelationship":
             return False
+        if diagram.kind == "archimate":
+            digest = content_digest(diagram, await native_card_ids(self._db, diagram.id))
+            snapshot = await run_in_threadpool(
+                parse_sync_snapshot, (diagram.data or {}).get("xml", "")
+            )
+            diagram = await acquire_diagram_lock(self._db, diagram.id)
+            await require_archimate_permission(
+                self._db, self._user, diagram.viewpoint_key, "manage"
+            )
+            if content_digest(diagram, await native_card_ids(self._db, diagram.id)) != digest:
+                raise HTTPException(409, "diagram_changed")
+            await authorize_snapshot(self._db, self._user, snapshot)
         await self._db.delete(diagram)
         await self._db.flush()
         return True

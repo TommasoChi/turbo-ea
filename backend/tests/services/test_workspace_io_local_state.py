@@ -511,3 +511,47 @@ async def test_invalid_general_settings_preserves_previous_conflict_count(db):
     await applier._apply_settings(db, source, result, False)
     assert (result.updated, result.skipped, result.conflict, result.failed) == (0, 0, 3, 0)
     assert result.errors == ["Earlier setting conflict", "Settings general_settings: invalid value"]
+
+
+def test_native_sync_authority_is_excluded_from_workspace_columns():
+    from app.services.workspace_io.sections import ENTITY_SECTIONS
+
+    section = next(s for s in ENTITY_SECTIONS if s.sheet == "Diagrams")
+    assert "archimate_sync_enabled" not in section.value_columns()
+    assert not any(s.model.__tablename__ == "archimate_sync_submissions" for s in ENTITY_SECTIONS)
+
+
+async def test_incoming_sync_authority_is_ignored_and_existing_flag_stays_local(db):
+    from app.models.diagram import Diagram
+
+    actor = await create_user(db)
+    existing = await create_diagram(db, user_id=actor.id)
+    existing.archimate_sync_enabled = True
+    incoming_id = uuid.uuid4()
+    source = bundle_io.WorkspaceBundle(
+        manifest={},
+        assets={},
+        sheets={
+            "Diagrams": [
+                {
+                    "id": str(existing.id),
+                    "name": "existing",
+                    "kind": "drawio",
+                    "archimate_sync_enabled": False,
+                },
+                {
+                    "id": str(incoming_id),
+                    "name": "incoming",
+                    "kind": "drawio",
+                    "archimate_sync_enabled": True,
+                },
+            ]
+        },
+    )
+    result = await applier.apply_selected(db, source, actor, sheets={"Diagrams"}, dry_run=False)
+    assert result.total_failed == 0, result.as_dict()
+    await db.refresh(existing)
+    assert existing.archimate_sync_enabled is True
+    imported = await db.get(Diagram, incoming_id)
+    assert imported is not None
+    assert imported.archimate_sync_enabled is False

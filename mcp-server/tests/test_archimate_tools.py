@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 from unittest.mock import AsyncMock, patch
 
+import httpx
 import pytest
 
 from turbo_ea_mcp import server
@@ -178,6 +179,17 @@ class TestGetArchimateMapping:
 
 class TestCreateArchimateDiagram:
     @pytest.mark.asyncio
+    async def test_create_leaves_omitted_links_to_the_xml_and_returns_digest(self, fake_token):
+        created = {"id": "d1", "content_digest": "a" * 64}
+        post, calls = _routed_post({"/diagrams": created})
+        with patch.object(server.TurboEAClient, "post", post):
+            out = json.loads(
+                await server.create_archimate_diagram("A", XML, "layered", dry_run=False)
+            )
+        assert "card_ids" not in calls[0][1]
+        assert out["content_digest"] == created["content_digest"]
+
+    @pytest.mark.asyncio
     async def test_dry_run_validates_and_never_creates(self, fake_token):
         verdict = {
             "valid": False,
@@ -241,10 +253,12 @@ class TestCreateArchimateDiagram:
         assert out == {"id": "d1", "batch_id": "B-001"}
 
     @pytest.mark.asyncio
-    async def test_commit_without_description_or_links_sends_null_and_empty(self, fake_token):
+    async def test_commit_without_description_and_explicit_empty_links(self, fake_token):
         post, calls = _routed_post({"/diagrams": {"id": "d1"}})
         with patch.object(server.TurboEAClient, "post", post):
-            await server.create_archimate_diagram("A", XML, "layered", dry_run=False)
+            await server.create_archimate_diagram(
+                "A", XML, "layered", linked_card_ids=[], dry_run=False
+            )
         body = calls[0][1]
         assert body["description"] is None and body["card_ids"] == []
         assert body["viewpoint_key"] == "layered"
@@ -309,12 +323,38 @@ class TestListViewpoints:
 
 class TestUpdateArchimateDiagram:
     @pytest.mark.asyncio
+    async def test_stale_digest_is_forwarded_without_retry(self, fake_token):
+        reviewed = "a" * 64
+        get = AsyncMock(return_value={"kind": "archimate", "content_digest": "b" * 64})
+        post, _ = _routed_post({})
+        conflict = httpx.HTTPStatusError(
+            "diagram_changed",
+            request=httpx.Request("PATCH", "https://example.test/diagrams/d1"),
+            response=httpx.Response(409),
+        )
+        update = AsyncMock(side_effect=conflict)
+        with (
+            patch.object(server.TurboEAClient, "get", get),
+            patch.object(server.TurboEAClient, "post", post),
+            patch.object(server.TurboEAClient, "patch", update),
+            pytest.raises(httpx.HTTPStatusError, match="diagram_changed"),
+        ):
+            await server.update_archimate_diagram(
+                "d1", name="B", expected_digest=reviewed, dry_run=False
+            )
+        get.assert_awaited_once_with("/diagrams/d1")
+        update.assert_awaited_once_with(
+            "/diagrams/d1", json={"name": "B", "expected_digest": reviewed}
+        )
+
+    @pytest.mark.asyncio
     async def test_update_dry_run_previews_without_patching(self, fake_token):
         get = AsyncMock(
             return_value={
                 "kind": "archimate",
                 "name": "A",
                 "description": "d",
+                "content_digest": "c" * 64,
                 "data": {"format": "archimate-exchange-3.1", "xml": XML},
                 "card_ids": ["c1"],
             }
@@ -343,6 +383,7 @@ class TestUpdateArchimateDiagram:
             "description": "d",
             "card_ids": ["c1"],
             "xml_chars": len(XML),
+            "content_digest": "c" * 64,
         }
 
     @pytest.mark.asyncio
@@ -393,7 +434,9 @@ class TestUpdateArchimateDiagram:
 
     @pytest.mark.asyncio
     async def test_commit_patches_inside_a_mutation_batch_without_kind(self, fake_token):
-        post, patch_, post_calls, patch_calls = _route_writes_through_batch({"id": "d1"})
+        post, patch_, post_calls, patch_calls = _route_writes_through_batch(
+            {"id": "d1", "content_digest": "b" * 64}
+        )
         with (
             patch.object(server.TurboEAClient, "get", _GET_ARCHIMATE),
             patch.object(server.TurboEAClient, "post", AsyncMock(side_effect=post)),
@@ -421,6 +464,7 @@ class TestUpdateArchimateDiagram:
             )
         ]
         assert out["batch_id"] == "B-001" and out["id"] == "d1"
+        assert out["content_digest"] == "b" * 64
         assert post_calls[0][0].startswith("/mutation-batches")
         assert post_calls[0][1]["tool_name"] == "update_archimate_diagram"
         assert all(path != "/archimate/validate" for path, _ in post_calls)
@@ -474,11 +518,13 @@ class TestDiagramReads:
         diagram = {
             "id": "d1",
             "kind": "archimate",
+            "content_digest": "a" * 64,
             "data": {"format": "archimate-exchange-3.1", "xml": XML},
         }
         with patch.object(server.TurboEAClient, "get", AsyncMock(return_value=diagram)):
             out = json.loads(await server.get_diagram("d1"))
         assert out["kind"] == "archimate" and out["data"]["xml"] == XML
+        assert out["content_digest"] == diagram["content_digest"]
 
     def test_the_read_docstrings_say_which_kinds_they_cover(self):
         tools = server.mcp._tool_manager._tools

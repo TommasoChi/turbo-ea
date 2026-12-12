@@ -114,15 +114,22 @@ async def test_card_linked_listing_hides_archimate_diagrams_by_default(client, e
         await _create(client, env, name="draw", data={"xml": "<m/>"}, card_ids=[str(card.id)])
     ).json()["id"]
     a = (
-        await _create(client, env, name="arch", kind="archimate", data=AM, card_ids=[str(card.id)])
+        await _create(
+            client,
+            env,
+            name="arch",
+            kind="archimate",
+            data=AM | {"xml": linked_xml(card.id)},
+            card_ids=[str(card.id)],
+        )
     ).json()["id"]
     url = f"/api/v1/diagrams?card_id={card.id}"
     assert {x["id"] for x in (await client.get(url, headers=h)).json()} == {d}
     assert {x["id"] for x in (await client.get(url + "&kind=all", headers=h)).json()} == {d, a}
-    # card_ids sync works as for DrawIO: explicit, replaced on PATCH.
+    # Native associations follow the model even when the explicit list is omitted.
     got = (await client.get(f"/api/v1/diagrams/{a}", headers=h)).json()
     assert got["card_ids"] == [str(card.id)]
-    r = await client.patch(f"/api/v1/diagrams/{a}", json={"card_ids": []}, headers=h)
+    r = await client.patch(f"/api/v1/diagrams/{a}", json={"data": AM, "card_ids": []}, headers=h)
     assert r.status_code == 200 and r.json()["card_ids"] == []
 
 
@@ -394,3 +401,240 @@ async def test_link_and_unlink_a_readable_card_still_work(client, cards_env):
     assert (await client.delete(f"{url}/{app}", headers=h)).status_code == 204
     r = await client.delete(f"{url}/{app}", headers=h)
     assert r.status_code == 404 and r.json()["detail"] == "Link not found"
+
+
+def linked_xml(*card_ids):
+    elements = "".join(
+        f'<element identifier="e{i}" xsi:type="ApplicationComponent"><name>Local</name>'
+        '<properties><property propertyDefinitionRef="propid-turboea-cardId">'
+        f"<value>{card_id}</value></property></properties></element>"
+        for i, card_id in enumerate(card_ids)
+    )
+    return (
+        '<model xmlns="http://www.opengroup.org/xsd/archimate/3.0/" '
+        'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" identifier="m">'
+        f"<elements>{elements}</elements><propertyDefinitions>"
+        '<propertyDefinition identifier="propid-turboea-cardId" type="string">'
+        "<name>Card</name></propertyDefinition></propertyDefinitions></model>"
+    )
+
+
+async def test_native_digest_is_returned_and_guards_all_protected_saves(client, env, db):
+    from app.models.diagram import Diagram
+
+    created = await _create(client, env, name="native", kind="archimate", data=AM)
+    assert created.status_code == 201
+    assert len(created.json()["content_digest"]) == 64
+    diagram_id = created.json()["id"]
+    row = await db.get(Diagram, uuid.UUID(diagram_id))
+    row.archimate_sync_enabled = True
+    await db.commit()
+    headers = auth_headers(env["admin"])
+    detail = (await client.get(f"/api/v1/diagrams/{diagram_id}", headers=headers)).json()
+    token = detail["content_digest"]
+    for payload in ({"name": "next"}, {"description": "next"}, {"data": AM | {"zoom": 2}}):
+        response = await client.patch(
+            f"/api/v1/diagrams/{diagram_id}", json=payload, headers=headers
+        )
+        assert response.status_code == 409
+        assert response.json()["detail"] == "diagram_revision_required"
+    stale = await client.patch(
+        f"/api/v1/diagrams/{diagram_id}",
+        headers=headers,
+        json={"name": "next", "expected_digest": "stale"},
+    )
+    assert stale.status_code == 409 and stale.json()["detail"] == "diagram_changed"
+    saved = await client.patch(
+        f"/api/v1/diagrams/{diagram_id}",
+        headers=headers,
+        json={"name": "next", "expected_digest": token},
+    )
+    assert saved.status_code == 200
+    assert saved.json()["content_digest"] != token
+
+
+async def test_native_save_derives_associations_without_client_ids_and_rejects_extras(
+    client, env, db
+):
+    from sqlalchemy import select
+
+    from app.models.diagram import diagram_cards
+
+    await create_card_type(db)
+    card = await create_card(db, name="Referenced")
+    extra = await create_card(db, name="Extra")
+    created = await _create(client, env, name="native", kind="archimate", data=AM)
+    diagram_id = created.json()["id"]
+    headers = auth_headers(env["admin"])
+    data = AM | {"xml": linked_xml(card.id)}
+    saved = await client.patch(
+        f"/api/v1/diagrams/{diagram_id}", headers=headers, json={"data": data}
+    )
+    assert saved.status_code == 200
+    assert saved.json()["card_ids"] == [str(card.id)]
+    rejected = await client.patch(
+        f"/api/v1/diagrams/{diagram_id}",
+        headers=headers,
+        json={"data": data, "card_ids": [str(extra.id)]},
+    )
+    assert rejected.status_code == 422
+    assert set(
+        await db.scalars(
+            select(diagram_cards.c.card_id).where(
+                diagram_cards.c.diagram_id == uuid.UUID(diagram_id)
+            )
+        )
+    ) == {card.id}
+
+
+async def test_native_save_authorizes_stored_xml_before_removing_restricted_element(
+    client, env, db
+):
+    from app.models.diagram import Diagram
+
+    await create_role(
+        db,
+        key="restricted_writer",
+        permissions={
+            "archimatediagrams.business.manage": True,
+        },
+    )
+    writer = await create_user(db, role="restricted_writer")
+    await create_card_type(
+        db,
+        key="Private",
+        role_permissions={
+            "restricted_writer": {"inventory.view": False},
+        },
+    )
+    hidden = await create_card(db, card_type="Private", name="Secret")
+    row = Diagram(name="Native", kind="archimate", data=AM | {"xml": linked_xml(hidden.id)})
+    db.add(row)
+    await db.flush()
+    response = await client.patch(
+        f"/api/v1/diagrams/{row.id}", headers=auth_headers(writer), json={"data": AM}
+    )
+    assert response.status_code == 404
+    await db.refresh(row)
+    assert str(hidden.id) in row.data["xml"]
+
+
+async def test_native_save_preserves_hidden_database_only_association(client, env, db):
+    from sqlalchemy import insert, select
+
+    from app.models.diagram import Diagram, diagram_cards
+
+    await create_role(
+        db,
+        key="restricted_writer",
+        permissions={
+            "archimatediagrams.business.manage": True,
+        },
+    )
+    writer = await create_user(db, role="restricted_writer")
+    await create_card_type(
+        db,
+        key="Private",
+        role_permissions={
+            "restricted_writer": {"inventory.view": False, "inventory.edit": False},
+        },
+    )
+    hidden = await create_card(db, card_type="Private", name="Secret")
+    row = Diagram(name="Native", kind="archimate", data=AM)
+    db.add(row)
+    await db.flush()
+    await db.execute(insert(diagram_cards).values(diagram_id=row.id, card_id=hidden.id))
+    response = await client.patch(
+        f"/api/v1/diagrams/{row.id}",
+        headers=auth_headers(writer),
+        json={"data": AM, "card_ids": []},
+    )
+    assert response.status_code == 200
+    assert response.json()["card_ids"] == []
+    assert (
+        await db.scalar(select(diagram_cards.c.card_id).where(diagram_cards.c.diagram_id == row.id))
+        == hidden.id
+    )
+
+
+async def test_scope_revocation_during_parse_precedes_stale_save_conflict(
+    client, env, db, monkeypatch
+):
+    from app.api.v1 import diagrams as controller
+    from app.models.diagram import Diagram
+
+    await create_role(
+        db,
+        key="restricted_writer",
+        permissions={
+            "archimatediagrams.business.manage": True,
+        },
+    )
+    writer = await create_user(db, role="restricted_writer")
+    await create_card_type(
+        db,
+        key="Private",
+        role_permissions={
+            "restricted_writer": {"inventory.view": False, "inventory.edit": False},
+        },
+    )
+    hidden = await create_card(db, card_type="Private", name="Secret")
+    row = Diagram(name="Native", kind="archimate", data=AM)
+    db.add(row)
+    await db.flush()
+    original = controller.run_in_threadpool
+    changed = False
+
+    async def concurrent_parse(function, *args, **kwargs):
+        nonlocal changed
+        result = await original(function, *args, **kwargs)
+        if function.__name__ == "parse_save_snapshots" and not changed:
+            changed = True
+            row.data = AM | {"xml": linked_xml(hidden.id)}
+            await db.commit()
+        return result
+
+    monkeypatch.setattr(controller, "run_in_threadpool", concurrent_parse)
+    response = await client.patch(
+        f"/api/v1/diagrams/{row.id}",
+        headers=auth_headers(writer),
+        json={"name": "attempt", "expected_digest": "stale"},
+    )
+    assert response.status_code == 404
+    await db.refresh(row)
+    assert row.name == "Native"
+    assert str(hidden.id) in row.data["xml"]
+
+
+@pytest.mark.parametrize("action", ["delete", "propose_hidden"])
+async def test_native_mutations_refuse_restricted_complete_model(client, env, db, action):
+    from app.models.diagram import Diagram
+
+    await create_role(
+        db,
+        key="restricted_writer",
+        permissions={
+            "archimatediagrams.business.manage": True,
+        },
+    )
+    writer = await create_user(db, role="restricted_writer")
+    await create_card_type(
+        db,
+        key="Private",
+        role_permissions={
+            "restricted_writer": {"inventory.view": False, "inventory.edit": False},
+        },
+    )
+    hidden = await create_card(db, card_type="Private", name="Secret")
+    data = AM | {"xml": linked_xml(hidden.id)}
+    row = Diagram(name="Native", kind="archimate", data=data if action == "delete" else AM)
+    db.add(row)
+    await db.flush()
+    if action == "delete":
+        response = await client.delete(f"/api/v1/diagrams/{row.id}", headers=auth_headers(writer))
+    else:
+        response = await client.patch(
+            f"/api/v1/diagrams/{row.id}", headers=auth_headers(writer), json={"data": data}
+        )
+    assert response.status_code == 404
+    assert await db.get(Diagram, row.id) is not None

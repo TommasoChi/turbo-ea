@@ -680,6 +680,7 @@ class DiagramRef:
     name: str
     card_ids: tuple[UUID, ...]
     group_ids: tuple[UUID, ...]
+    content_digest: str | None = None
 
 
 @runtime_checkable
@@ -697,7 +698,9 @@ class DiagramArtifactGateway(Protocol):
         card_ids: tuple[UUID, ...],
         group_id: UUID,
     ) -> DiagramRef: ...
-    async def rename_diagram(self, diagram_id: UUID, name: str) -> DiagramRef: ...
+    async def rename_diagram(
+        self, diagram_id: UUID, name: str, *, expected_digest: str | None = None
+    ) -> DiagramRef: ...
     async def delete_diagram(self, diagram_id: UUID) -> bool: ...
 
 
