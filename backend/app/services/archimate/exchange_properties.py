@@ -33,11 +33,25 @@ def localized_text(subject: Element, tag: str) -> str:
 
 
 def property_values(subject: Element, ref: str) -> list[str]:
-    return [
-        prop.findtext(f"{NS}value", default="")
-        for prop in subject.findall(f"{NS}properties/{NS}property")
-        if prop.get("propertyDefinitionRef") == ref
-    ]
+    properties = _properties(subject)
+    if properties is None:
+        return []
+    result = []
+    for prop in properties.findall(f"{NS}property"):
+        if prop.get("propertyDefinitionRef") != ref:
+            continue
+        values = prop.findall(f"{NS}value")
+        if len(values) != 1 or len(values[0]):
+            raise ValueError("Property must have one plain string value")
+        result.append(values[0].text or "")
+    return result
+
+
+def _properties(subject: Element) -> Element | None:
+    containers = subject.findall(f"{NS}properties")
+    if len(containers) > 1:
+        raise ValueError("Duplicate properties containers")
+    return containers[0] if containers else None
 
 
 def reserved_property_errors(
@@ -92,12 +106,15 @@ def _value_errors(
             yield "Reserved property must have one plain string value"
     for subject in subjects:
         for ref in definitions:
-            if len(property_values(subject, ref)) > 1:
-                yield "Duplicate reserved property value"
+            try:
+                if len(property_values(subject, ref)) > 1:
+                    yield "Duplicate reserved property value"
+            except ValueError:
+                yield "Invalid reserved property value"
 
 
 def replace_properties(root: Element, subject: Element, values: Mapping[str, str | None]) -> None:
-    properties = subject.find(f"{NS}properties")
+    properties = _properties(subject)
     if properties is not None:
         for prop in list(properties):
             if prop.get("propertyDefinitionRef") in values:

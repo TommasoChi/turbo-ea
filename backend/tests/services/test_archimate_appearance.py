@@ -200,3 +200,31 @@ def test_invalid_appearance_is_rejected_before_persistence(payload):
     assert "invalid_view_appearance" in {
         issue.code for issue in validate_exchange(appearance_xml(payload))
     }
+
+
+@pytest.mark.parametrize("kind", ["container", "unreferenced-connection"])
+def test_appearance_cannot_target_occurrences_discarded_by_reader(kind):
+    if kind == "container":
+        payload = {"v": 1, "views": {"id-multi-v1": {"nodes": {"unsupported": {"font": "Arial"}}}}}
+        occurrence = '<node identifier="unsupported" xsi:type="Container"/>'
+    else:
+        payload = {"v": 1, "views": {"id-multi-v1": {"connections": {"unsupported": {"dx": 10}}}}}
+        occurrence = (
+            '<connection identifier="unsupported" source="id-multi-n1" target="id-multi-n2"/>'
+        )
+    xml = appearance_xml(json.dumps(payload)).replace(
+        '<name xml:lang="en">First</name>',
+        '<name xml:lang="en">First</name>' + occurrence,
+    )
+    assert "invalid_view_appearance" in {issue.code for issue in validate_exchange(xml)}
+
+
+def test_appearance_rejects_duplicate_model_properties_containers():
+    payload = {"v": 1, "views": {"id-multi-v1": {"nodes": {"id-multi-n1": {"size": 12}}}}}
+    xml = appearance_xml(json.dumps(payload)).replace(
+        '<properties><property propertyDefinitionRef="propid-turboea-viewAppearance">',
+        '<properties><property propertyDefinitionRef="unrelated"><value>Keep</value>'
+        "</property></properties><properties>"
+        '<property propertyDefinitionRef="propid-turboea-viewAppearance">',
+    )
+    assert "duplicate_properties" in {issue.code for issue in validate_exchange(xml)}

@@ -127,8 +127,16 @@ def _check_membership(root: Element, appearance: Appearance) -> None:
         view = views.get(view_id)
         if view is None:
             raise ValueError("Appearance references an unknown view")
-        nodes = {node.get("identifier"): node for node in view.iter(f"{NS}node")}
-        connections = {item.get("identifier") for item in view.iter(f"{NS}connection")}
+        nodes = {
+            node.get("identifier"): node
+            for node in view.iter(f"{NS}node")
+            if node.get("elementRef") is not None or node.get(XSI) == "Label"
+        }
+        connections = {
+            item.get("identifier")
+            for item in view.iter(f"{NS}connection")
+            if item.get("relationshipRef") is not None
+        }
         for ident, style in value.nodes.items():
             node = nodes.get(ident)
             if node is None:

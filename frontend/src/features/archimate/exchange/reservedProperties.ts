@@ -4,6 +4,7 @@ import {
   isSyncProperty,
   readSyncLink,
   SYNC_PROPERTY_DEFINITIONS,
+  type ExchangeProperty,
 } from "./exchangeModel";
 import {
   readViewAppearance,
@@ -41,20 +42,32 @@ function validateDefinitions(model: ArchimateModel): void {
 
 export function validateReservedProperties(model: ArchimateModel): void {
   validateDefinitions(model);
+  validateUniqueReservedValues(model.properties);
   if (model.properties.some((p) => isSyncProperty(p.ref)))
     throw new Error("Misplaced sync property");
   for (const element of model.elements) {
+    validateUniqueReservedValues(element.properties);
     if (
       element.properties.some((p) => isSyncProperty(p.ref) || p.ref === VIEW_APPEARANCE_DEFINITION)
     )
       throw new Error("Misplaced native property");
   }
   for (const relation of model.relationships) {
+    validateUniqueReservedValues(relation.properties);
     if (relation.properties.some((p) => p.ref === VIEW_APPEARANCE_DEFINITION))
       throw new Error("Misplaced view appearance");
     readSyncLink(relation);
   }
   readViewAppearance(model);
+}
+
+function validateUniqueReservedValues(properties: ExchangeProperty[]): void {
+  const seen = new Set<string>();
+  for (const { ref } of properties) {
+    if (!isReservedProperty(ref)) continue;
+    if (seen.has(ref)) throw new Error("Duplicate reserved property value");
+    seen.add(ref);
+  }
 }
 
 export function withReservedDefinitions(model: ArchimateModel): ArchimateModel {

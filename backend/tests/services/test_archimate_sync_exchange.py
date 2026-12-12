@@ -14,6 +14,61 @@ CARD = "12345678-1234-1234-1234-123456789abc"
 RELATION = "abcdef01-1234-1234-1234-123456789abc"
 
 
+@pytest.mark.parametrize(
+    "value_xml",
+    [
+        f"<value>{CARD}</value><value>{RELATION}</value>",
+        f"<value>{CARD}<payload>{RELATION}</payload></value>",
+        "",
+    ],
+)
+def test_undrawn_card_property_rejects_ambiguous_value_payload(value_xml):
+    from app.services.archimate.sync_exchange import parse_sync_snapshot
+    from app.services.archimate.validate import validate_exchange
+
+    xml = MULTIVIEW.read_text(encoding="utf-8").replace(
+        "</elements>",
+        '<element identifier="undrawn" xsi:type="BusinessActor"><properties>'
+        '<property propertyDefinitionRef="propid-turboea-cardId">'
+        f"{value_xml}</property></properties></element></elements>",
+    )
+    assert "invalid_card_property" in {issue.code for issue in validate_exchange(xml)}
+    with pytest.raises(ValueError):
+        parse_sync_snapshot(xml)
+    valid = (
+        xml.replace(value_xml, f"<value>{CARD}</value>")
+        if value_xml
+        else xml.replace(
+            'propertyDefinitionRef="propid-turboea-cardId">',
+            f'propertyDefinitionRef="propid-turboea-cardId"><value>{CARD}</value>',
+        )
+    )
+    assert validate_exchange(valid) == []
+    snapshot = parse_sync_snapshot(valid)
+    assert snapshot.card_ids == {UUID(CARD)}
+    assert "undrawn" not in snapshot.first_view_element_ids
+
+
+def test_duplicate_properties_containers_cannot_hide_sync_intent():
+    from app.services.archimate.sync_exchange import SyncLink, parse_sync_snapshot, with_sync_link
+    from app.services.archimate.validate import validate_exchange
+
+    linked = with_sync_link(
+        parse_sync_snapshot(MULTIVIEW.read_text(encoding="utf-8")),
+        "id-multi-r1",
+        SyncLink("diagram-only"),
+    )
+    xml = linked.replace(
+        "<ns0:properties>",
+        '<ns0:properties><ns0:property propertyDefinitionRef="unrelated">'
+        "<ns0:value>Keep</ns0:value></ns0:property></ns0:properties><ns0:properties>",
+        1,
+    )
+    assert "duplicate_properties" in {issue.code for issue in validate_exchange(xml)}
+    with pytest.raises(ValueError):
+        parse_sync_snapshot(xml)
+
+
 def test_sync_link_round_trip():
     from app.services.archimate.sync_exchange import (
         SyncLink,

@@ -10,6 +10,55 @@ import {
 import { writeExchange } from "./writeExchange";
 
 describe("view appearance boundary", () => {
+  it("keeps occurrence indexing bounded and skips shared labels for style-only metadata", () => {
+    const model = structuredClone(MODEL);
+    let idReads = 0;
+    const nodes = Array.from({ length: 1000 }, (_, i) => {
+      const node = { ...model.views[0].nodes[0], id: `indexed-${i}` };
+      Object.defineProperty(node, "id", { get: () => { idReads++; return `indexed-${i}`; } });
+      return node;
+    });
+    model.views[0].nodes = nodes;
+    model.views[0].connections = [];
+    for (const element of model.elements) Object.defineProperty(element, "name", { get: () => { throw new Error("Unneeded shared label read"); } });
+    const appearance = { v: 1 as const, views: { "id-view": { nodes: Object.fromEntries(nodes.map((n) => [n.id, { size: 20 }])) } } };
+    idReads = 0;
+    expect(Object.keys(readViewAppearance(withViewAppearance(model, appearance)).views["id-view"].nodes!)).toHaveLength(1000);
+    expect(idReads).toBeLessThan(10000);
+  });
+
+  it.each(["container", "untyped-connection"])("rejects appearance on a discarded %s occurrence", (kind) => {
+    const appearance = kind === "container"
+      ? { nodes: { "id-g1": { size: 20 } } }
+      : { connections: { "id-c1": { dx: 20 } } };
+    const xml = writeExchange(withViewAppearance(MODEL, { v: 1, views: { "id-view": appearance } }));
+    const discarded = kind === "container"
+      ? xml.replace('identifier="id-g1" xsi:type="Element" elementRef="id-group"', 'identifier="id-g1" xsi:type="Container"')
+      : xml.replace(' relationshipRef="id-rel-access"', "");
+    expect(() => readExchange(discarded)).toThrow();
+  });
+
+  it.each([
+    '<property propertyDefinitionRef="propid-turboea-cardId"><value>c2</value></property>',
+    '<property propertyDefinitionRef="propid-turboea-cardId"><value>c1</value></property>',
+  ])("rejects duplicate reserved card values: %s", (duplicate) => {
+    const xml = writeExchange(MODEL).replace('</properties>', `${duplicate}</properties>`);
+    expect(() => readExchange(xml)).toThrow();
+  });
+
+  it("refuses to write an ambiguous card link", () => {
+    const model = structuredClone(MODEL);
+    model.elements[0].properties.push({ ...model.elements[0].properties[0] });
+    expect(() => writeExchange(model)).toThrow();
+  });
+
+  it("rejects nested card values and duplicate property containers around reserved fields", () => {
+    const xml = writeExchange(MODEL);
+    expect(() => readExchange(xml.replace('>c1</value>', '>c1<name/></value>'))).toThrow();
+    expect(() => readExchange(xml.replace('</properties>', '</properties><properties/>'))).toThrow();
+    expect(() => readExchange(xml.replace('<elements>', '<properties/><properties/><elements>'))).toThrow();
+  });
+
   it("keeps an untouched second view while editing one occurrence", () => {
     const model = readExchange(multiview);
     const second = model.views[1];

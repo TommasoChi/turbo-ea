@@ -279,6 +279,7 @@ function readViews(root: Element, elementIds: Set<string>, relationshipEnds: Map
 }
 
 function checkReservedXmlProperties(root: Element): void {
+  checkPropertyContainers(root);
   const definitions = new Set(at(root, "propertyDefinitions", "propertyDefinition").map((d) => d.getAttribute("identifier")));
   for (const property of Array.from(root.getElementsByTagNameNS(EXCHANGE_NS, "property"))) {
     const ref = property.getAttribute("propertyDefinitionRef") ?? "";
@@ -286,6 +287,15 @@ function checkReservedXmlProperties(root: Element): void {
     checkReservedOwner(property, ref, root);
     checkReservedValue(property);
     if ((isSyncProperty(ref) || ref === VIEW_APPEARANCE_DEFINITION) && !definitions.has(ref)) throw new ExchangeParseError("xml_invalid", "Reserved property has no definition");
+  }
+}
+
+function checkPropertyContainers(root: Element): void {
+  const owners = new Set<Element>();
+  for (const properties of Array.from(root.getElementsByTagNameNS(EXCHANGE_NS, "properties"))) {
+    const owner = properties.parentElement;
+    if (!owner || owners.has(owner)) throw new ExchangeParseError("xml_invalid", "Duplicate properties container");
+    owners.add(owner);
   }
 }
 

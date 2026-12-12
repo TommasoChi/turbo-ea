@@ -1,5 +1,5 @@
 import type { NativeViewAppearance, ViewAppearance } from "@/types";
-import type { ArchimateModel, ModelView } from "./exchangeModel";
+import type { ArchimateModel, ModelElement, ModelView } from "./exchangeModel";
 
 export const VIEW_APPEARANCE_DEFINITION = "propid-turboea-viewAppearance";
 export const VIEW_APPEARANCE_PROPERTY_NAME = "turboea:viewAppearance";
@@ -105,13 +105,16 @@ function connection(value: Record<string, unknown>): void {
 function validateView(view: ModelView, raw: unknown): void {
   const entries = object(raw);
   keys(entries, ["nodes", "connections"]);
+  const labels = new Set(view.notes.map((note) => note.id));
+  const nodes = new Set(view.nodes.map((node) => node.id));
+  const connections = new Set(view.connections.map((connection) => connection.id));
   for (const [id, appearance] of groupEntries(entries.nodes)) {
-    const label = view.notes.some((n) => n.id === id);
-    if (!label && !view.nodes.some((n) => n.id === id)) invalid();
+    const label = labels.has(id);
+    if (!label && !nodes.has(id)) invalid();
     node(object(appearance), label);
   }
   for (const [id, appearance] of groupEntries(entries.connections)) {
-    if (!view.connections.some((c) => c.id === id)) invalid();
+    if (!connections.has(id)) invalid();
     connection(object(appearance));
   }
 }
@@ -125,8 +128,9 @@ function validate(model: ArchimateModel, input: unknown): ViewAppearance {
   keys(root, ["v", "views"]);
   if (root.v !== 1) invalid();
   const views = object(root.views);
+  const byId = new Map(model.views.map((view) => [view.id, view]));
   for (const [viewId, raw] of Object.entries(views)) {
-    const view = model.views.find((v) => v.id === viewId);
+    const view = byId.get(viewId);
     if (!view) invalid();
     validateView(view, raw);
   }
@@ -150,14 +154,14 @@ function compactEntries<T extends object>(
 }
 
 function clearRedundantNames(
-  model: ArchimateModel,
-  viewId: string,
+  nodes: ReadonlyMap<string, string>,
+  elements: ReadonlyMap<string, ModelElement>,
   view: NativeViewAppearance,
 ): void {
-  const nodes = model.views.find((v) => v.id === viewId)!.nodes;
   for (const [id, appearance] of Object.entries(view.nodes ?? {})) {
-    const ref = nodes.find((n) => n.id === id)?.elementRef;
-    if (ref && appearance.localName === model.elements.find((e) => e.id === ref)?.name)
+    if (appearance.localName === undefined) continue;
+    const ref = nodes.get(id);
+    if (ref && appearance.localName === elements.get(ref)?.name)
       delete appearance.localName;
   }
 }
@@ -165,8 +169,10 @@ function clearRedundantNames(
 function compact(model: ArchimateModel, input: ViewAppearance): ViewAppearance {
   validate(model, input);
   const result = structuredClone(input);
+  const nodesByView = new Map(model.views.map((view) => [view.id, new Map(view.nodes.map((node) => [node.id, node.elementRef]))]));
+  const elements = new Map(model.elements.map((element) => [element.id, element]));
   for (const [viewId, view] of Object.entries(result.views)) {
-    clearRedundantNames(model, viewId, view);
+    clearRedundantNames(nodesByView.get(viewId)!, elements, view);
     const nodes = compactEntries(view.nodes);
     const connections = compactEntries(view.connections);
     delete view.nodes;
