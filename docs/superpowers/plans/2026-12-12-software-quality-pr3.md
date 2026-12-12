@@ -37,21 +37,23 @@
 
 - [ ] **Step 1:** Add two tests.
   - `test_comment_id_digest_is_stable`: `_synth_comment_id("fs-app-1", datetime(2024, 5, 1, 9, 30, tzinfo=UTC), "Ada", "Looks good", 2) == "fs-app-1:2024-05-01T09:30:00+00:00:msg:a29f5595cbe6"` and `_synth_comment_id("fs-app-1", None, "", "A", 3, reply=True) == "fs-app-1:na:reply:e76689408543"` (values computed from the code before the change).
-  - `test_comment_id_hash_is_not_for_security`: `monkeypatch` `hashlib.md5` in the module with a wrapper that records its kwargs and delegates; assert `usedforsecurity is False`.
+  - `test_comment_id_hash_is_not_for_security`: keep `real = hashlib.md5`, then `monkeypatch.setattr(xlsx_parser.hashlib, "md5", wrapper)` where `wrapper(*a, **kw)` records `kw` and returns `real(*a, **kw)`; call `_synth_comment_id(...)`; assert the recorded `usedforsecurity is False`.
 - [ ] **Step 2:** Run both: the first PASSES, the second FAILS (no kwarg).
 - [ ] **Step 3:** `hashlib.md5(digest_input.encode("utf-8"), usedforsecurity=False)`; add one line to the docstring: the hash only builds an id.
 - [ ] **Step 4:** `./scripts/test.sh tests/services/test_migration_leanix_xlsx_parser_exact.py tests/services/test_migration_leanix_xlsx_parser.py` → PASS.
+- [ ] **Step 5:** `ruff format` and `ruff check` on the two files; commit "Mark the LeanIX comment-id hash as not for security".
 
 ### Task 2: the seven test findings
 
 **Files:**
-- `backend/tests/services/test_bpmn_parser.py:364` (B017): `pytest.raises(ET.ParseError)`, `ET` from `xml.etree.ElementTree`.
+- `backend/tests/services/test_bpmn_parser.py:364` (B017): `pytest.raises(BPMN_PARSE_ERRORS)`, added to the file's existing import from `app.services.bpmn_parser` (no `import … as ET`: N817).
 - `backend/tests/services/test_seams.py:153` (S108): `src.parse(str(tmp_path / "x.json"))`, `tmp_path` fixture added to the test.
 - `backend/tests/api/test_auth_extended.py:199` (UP018), `backend/tests/api/test_bo_relationship_api.py:1636` (UP034), `backend/tests/core/test_idle_stream_release.py:127,231` (UP041 ×2): `ruff check --select UP018,UP034,UP041 --fix` on the three files; read the diff.
-- `backend/tests/api/test_cost_history_api.py:150` (UP031): an f-string with doubled braces, same text.
+- `backend/tests/api/test_cost_history_api.py:150` (UP031): an f-string with doubled braces, same text. The test also asserts `"json_invalid" not in resp.text`, so a broken body can no longer pass as the expected 422.
 
-- [ ] **Step 1:** Apply the fixes.
+- [ ] **Step 1:** Apply the fixes, then `ruff format` on the six files.
 - [ ] **Step 2:** `./scripts/test.sh tests/services/test_bpmn_parser.py tests/services/test_seams.py tests/api/test_auth_extended.py tests/api/test_bo_relationship_api.py tests/core/test_idle_stream_release.py tests/api/test_cost_history_api.py` → PASS.
+- [ ] **Step 3:** Commit "Fix the B017, S108 and UP findings in the backend tests".
 
 ### Task 3: enforce
 
@@ -59,7 +61,7 @@
 
 - [ ] **Step 1:** Add `"B017", "S108", "S324", "UP041", "UP018", "UP034", "UP031"` to both `select` lists.
 - [ ] **Step 2:** `ruff format --check . && ruff check .` in `backend/` and `mcp-server/` → clean; `cd mcp-server && venv/Scripts/python -m pytest tests/test_vulture_gate.py -q` → PASS (mirror).
-- [ ] **Step 3:** One commit per task, in order: "Mark the LeanIX comment-id hash as not for security", "Fix the B017, S108 and UP findings in the backend tests", "Enforce B017, S108, S324, UP041, UP018, UP034 and UP031".
+- [ ] **Step 3:** Commit "Enforce B017, S108, S324, UP041, UP018, UP034 and UP031".
 
 ## Feature map coverage
 
@@ -69,7 +71,10 @@
 | 37 Platform migration | 12 PPM / Initiatives | Nothing: the timeline mapping is not touched | 1 |
 | 37 Platform migration (comments) | identity map | Same digest, pinned by a test, so `source_id` of every comment is unchanged | 1 |
 | Tests of 10, 13, 17, 30, 33, 37 | - | Test code only; no product behaviour moves | 2 |
-| Ruff configuration | - | Seven codes enforced in both projects | 3 |
+| 43 MCP server | (platform row, §2b) | Ruff rules reach `mcp-server/` (0 findings); no tool, contract or guard-rail changes | 3 |
+| 39 REST API, OpenAPI | (platform row, §2b) | Nothing: no route or schema changes | 3 |
+| 44 Deploy | (platform row, §2b) | Nothing: no new dependency, image or environment variable | 3 |
+| 16, 11, 23, 25, 42 | (spec rows) | Not in this PR: they belong to E20, E21, E12, E31/E32/E34 (later PRs) | - |
 
 Rule files read: `platform-migration.md`, `testing-ci.md`.
 
@@ -77,4 +82,5 @@ Rule files read: `platform-migration.md`, `testing-ci.md`.
 
 - S324 is fixed with `usedforsecurity=False`, not by changing the hash: a new hash would change every stored comment `source_id`.
 - The mutation-killing test patches `hashlib.md5`: it is the only way to see the kwarg on a non-FIPS runner.
-- B017 names `ParseError` from the standard library: defusedxml re-raises the stdlib class.
+- B017 uses `BPMN_PARSE_ERRORS`, the parser's own tuple, instead of a new stdlib import.
+- FIPS: with OpenSSL in FIPS mode, `hashlib.md5()` without the flag raises; with it, it works. On every supported install (Alpine images, CI) FIPS is off and the output is identical, so no version bump.
