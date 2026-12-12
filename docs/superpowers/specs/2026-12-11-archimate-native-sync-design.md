@@ -1,10 +1,10 @@
 # Native ArchiMate diagram synchronization
 
-**Status** Independent builder review and closure check completed on 2026-12-11. All 14 findings are resolved, with no remaining blocking or Minor findings. Awaiting approval of the design.
-**Baseline** Fork main `470fd3f5cc9af7711792735155e71af6075af112`. Upstream main `282eaa57192195e50bb53c94fd711e8f4817dd47`, fetched on 2026-12-11. The relevant DrawIO synchronization helpers are unchanged since the earlier upstream comparison.
+**Status** Draft revised on 2026-12-12 after the shape and palette delivery. The earlier review closed 14 findings on the previous baseline. The revised design awaits independent review and owner approval.
+**Baseline** Fork main `8bb70b91e8af5b268e4f0378235caca2de9ae491` through #157. Upstream main `624b9d0a2afadca2ca2fc4ce492685e8694e8b73`. The upstream files listed in Step 0 are unchanged since `282eaa571`.
 **Related delivery** [Dependency-view design and mockups](2026-12-09-archimate-dependency-view-design.md), implemented by [#138](https://github.com/TommasoChi/turbo-ea/pull/138) and [#149](https://github.com/TommasoChi/turbo-ea/pull/149).
 
-**Review evidence** The same independent spec-plan-reviewer used gpt-5.6-luna at high effort in a verified read-only session. It reviewed the complete design, referenced code/tests and rule coverage, then checked the corrections. Its sandbox could not execute historical Git lookups. The calling chat verified the pinned upstream references, the existing endpoint lock query and the reviewed file against commit `683f09bb0`, allowing for Windows line endings. Trail and a checkout Graphify graph were unavailable. Runtime verification belongs to implementation.
+**Shared shape configuration** [#154](https://github.com/TommasoChi/turbo-ea/pull/154) delivered the [picker, shared defaults and palette](https://github.com/TommasoChi/turbo-ea/blob/c69234b67/docs/superpowers/specs/2026-12-11-archimate-colors-shape-preview-design.md). The separate T4 acceptance work adds browser coverage and manual screenshots. Sync consumes the shipped configuration and does not depend on test fixtures.
 
 ## User outcome
 
@@ -20,7 +20,7 @@ Extend the existing native editor and its Sync button. Reuse upstream's pure pay
 
 The alternative of embedding upstream's mxGraph-based Sync implementation would require a second drawing model inside the native editor. Individually posting relations and saving the diagram afterward leaves a failure window with inventory writes and a diagram that still claims they are pending. The chosen design applies the confirmed relation writes and diagram changes in one backend transaction.
 
-Colors on card types, the shape picker and versioned ArchiMate 4 support have separate designs. This feature uses the native taxonomy and Exchange format already supported by the fork.
+Sync uses the native taxonomy and Exchange format already supported by the fork. Versioned ArchiMate 4 support and DrawIO conversion are separate work.
 
 ## Step 0 — Upstream reuse
 
@@ -32,6 +32,8 @@ Use Git objects at the pinned upstream commit as the reference. Before implement
 | `frontend/src/features/diagrams/staleCheck.ts` | Reuse batched inventory reads, missing-versus-withheld distinctions and comparison behavior where applicable. Native comparisons retain model identifiers. | Port renamed, archived, deleted, hidden and flow-change cases from `staleCheck.test.ts`. |
 | `frontend/src/features/diagrams/DiagramSyncPanel.tsx` | Reuse visual grouping, per-row review and explicit confirmation patterns. Supply native rows through an adapter. Keep DrawIO callers compatible. | Adapt relevant `DiagramSyncPanel.test.tsx` interactions and accessible names. |
 | `frontend/src/features/diagrams/notation.ts` and `drawio-shapes.ts` | Reuse the intent of explicit remapping and half-opacity pending states. Use native renderer and commands for their implementation. | Port semantic stability and pending/synced transitions from notation and shape tests. |
+
+Compare the two pinned trees before copying files. The fork already has the payload, stale-state and panel helpers. Keep its `storedRelationReversed` regression, Data Object subtype guard and `fetchRelationsByCardIds` batching. Reuse the unchanged `staleCheck.test.ts` cases. Adapt upstream's `drawnEdgeIncoming` behavior only for compatible directional comparisons. Use `notation.test.ts` and `drawio-shapes.archimateLines.test.ts` as behavior references for native renderer tests. The native editor must load without mxGraph or DrawIO.
 
 Reuse these fork components and services directly.
 
@@ -106,7 +108,9 @@ Retain positions, dimensions, nesting, bends, notes, text styles and manual fill
 
 Only an explicit selected mapping-update row changes native types or relationship semantics.
 
-- Resolve preferred shapes using the same exact-subtype-before-type rule as the dependency view.
+- Read the same Enterprise Object scopes as Card Types, Card Mapping and the dependency view. Use the exact subtype scope when it exists. Only an absent subtype scope inherits All. An existing scope with no eligible candidates blocks remapping and leaves the drawing intact.
+- A single eligible candidate resolves automatically. For several candidates use the eligible explicit default or ask the author to choose for this diagram. Clearing a default in either admin surface retains the candidate associations. A diagram choice never writes back to the shared default.
+- Reuse `nativeAppearance.ts` for preview colours. Applying or restoring a type palette alone creates no semantic proposal and leaves manual diagram fills intact. Revalidate the chosen scope, candidates and resolved shape on Apply. A concurrent change that affects the reviewed meaning requires a fresh preview.
 - Offer the current preferred shape as a proposal. A valid diagram-local alternative stays valid and can be kept.
 - Where the winning scope is ambiguous, ask for a shape from the eligible mapped candidates. Hidden or unsupported choices cannot become a new type.
 - Check every proposed element against its viewpoint and every affected relationship against the native relationship matrix.
@@ -274,6 +278,8 @@ Reuse the native diagram XML size limit and cap each review at 1,000 candidate c
 | Missing/hidden/archived card, denied subtype, Organization restriction, revoked grant or module disabled | Same established permission outcomes with no hidden inventory details or partial writes. |
 | Diagram-only remapping by a diagram manager lacking relations.manage | Allowed when authorized for the diagram and valid in its viewpoint. Relation creation remains denied. |
 | Mapping refresh changes shape, Access or direction | Explicit selected changes preserve layout and bends. Invalid incident proposals block. |
+| Change Hardware in Card Types and then in Card Mapping, clear its default, remove its final association | Both surfaces feed the same preview. Two eligible choices without a default require selection. An ineligible-only scope blocks remapping. Removing the scope restores All. Software and the saved XML stay unchanged until their own reviewed edits. |
+| Apply type colours or change the Hardware default during review | Palette changes alone leave the proposal and manual fills intact. A different proposed Hardware shape returns 409 on stale confirmation without changing the model or inventory. |
 | Save in progress, failed save and another tab/MCP saving concurrently | Review starts from a saved snapshot, conflicting writes return 409 and stale autosaves cannot overwrite a committed sync. |
 | Relation service failure, XML validation failure or diagram write failure | All selected writes roll back, no success event and retry remains possible. |
 | Undo and redo after successful sync | Inventory relation persists, drawing semantics follow normal undo and reapplication creates no duplicate. |
@@ -308,7 +314,7 @@ Product features changed are Relations (4), ArchiMate (16) and Diagrams (18), wi
 | Cards & inventory | Audit & history | Existing card events remain unchanged; Sync uses the same relation-created history and batch conventions. |
 | Card page | Relations, Stakeholders, Tags, Todos, Comments, Resources, History | Created relations appear through the existing relation/card events and card tabs. |
 | Card page | Extensions | This integration keeps its existing public contract; changes are confined to native Sync and its explicit adapters. |
-| Metamodel admin | ArchiMate | Read current mapping and viewpoint configuration during review and apply. |
+| Metamodel admin | ArchiMate | Read the shared All/subtype preference and selected viewpoint on preview and apply. Preserve alternative associations. |
 | Metamodel admin | Extensions | This integration keeps its existing public contract; changes are confined to native Sync and its explicit adapters. |
 | Relations | Calculations | New relations rerun dependent calculations through the existing shared service. |
 | Relations | Data quality & flags | New relations rescore their endpoints through the shared service. |
@@ -321,7 +327,7 @@ Product features changed are Relations (4), ArchiMate (16) and Diagrams (18), wi
 | PPM / Initiatives | Relations | Existing relation writers keep their shared service behavior. |
 | BPM | Relations | Existing BPM relation creation retains its entry point and data contracts. |
 | ArchiMate | Diagrams | Persist reviewed XML, native properties and inventory relation links in the same transaction. |
-| ArchiMate | Metamodel admin | Resolve current mappings without redefining them from the drawing. |
+| ArchiMate | Metamodel admin | A diagram-local choice preserves the shared mapping and the All-based palette. |
 | Data Modeller | Relations | Reuse business-object guards when a compatible relation is selected. |
 | Data Modeller | ArchiMate | Shared shortcuts and download remain compatible and gain no Sync actions. |
 | Diagrams | ArchiMate | Validate complete Exchange content and preserve other views. |
