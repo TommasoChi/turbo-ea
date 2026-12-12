@@ -20,7 +20,7 @@ import type { ConnectorRouting } from "@/lib/connectorRouting";
 import { bindBendpointContextMenu } from "@/lib/diagramBendpointContextMenu";
 import type { EnterpriseObject } from "@/types";
 import {
-  CARD_ID_DEFINITION, getCardId, isCustomEnterpriseObject, isNoteObject, newIdentifier,
+  getCardId, isCustomEnterpriseObject, isNoteObject, newIdentifier,
   type ArchimateModel, type ExchangeProperty, type ModelElement, type NodeStyle, type Rgb,
 } from "../exchange/exchangeModel";
 import type { ElementType } from "../taxonomy/elements";
@@ -32,6 +32,8 @@ import { ARCHIMATE_MODULES } from "./modules";
 import { archimateOrthogonalWaypoints, cropConnection, type RoutedConnection } from "./ModelSync";
 import { reconcileModel } from "./reconcile";
 import { extractEdited, importView, type ViewServices } from "./viewIO";
+import { withEditedViewAppearance } from "../exchange/viewAppearance";
+import { isReservedProperty, isReservedPropertyName } from "../exchange/reservedProperties";
 
 /** Neither carries an ArchiMate type, a card, documentation or properties: a Note's free text and
  *  a custom Enterprise Object's instance name are the only things either one has of its own. */
@@ -138,7 +140,8 @@ export class ArchimateEngine {
 
   toModel(): ArchimateModel {
     if (!this.base) throw new Error("ArchimateEngine.toModel() before load()");
-    const model = reconcileModel(this.base, extractEdited(this.services(), this.base.views[0]));
+    const edited = extractEdited(this.services(), this.base.views[0]);
+    const model = withEditedViewAppearance(reconcileModel(this.base, edited), this.base, edited.view);
     const ids = orthogonalIds(this.base);
     for (const { id } of this.base.views[0].connections) ids.delete(id);
     const routed = this.get<ElementRegistry>("elementRegistry").filter((element) =>
@@ -219,12 +222,12 @@ export class ArchimateEngine {
     const base = this.base;
     if (!item || !base || isFreeText(item.businessObject)) return;
     const byName = new Map<string, string>();
-    for (const { name, value } of props) if (name.trim()) byName.set(name.trim(), value);
+    for (const { name, value } of props) if (name.trim() && !isReservedPropertyName(name.trim())) byName.set(name.trim(), value);
     const wanted = [...byName].map(([name, value]) => ({ name, value }));
     if (JSON.stringify(wanted) === JSON.stringify(this.userProperties(item.businessObject))) return;
-    const kept = (item.businessObject.properties as ExchangeProperty[]).filter((p) => p.ref === CARD_ID_DEFINITION);
+    const kept = (item.businessObject.properties as ExchangeProperty[]).filter((p) => isReservedProperty(p.ref));
     const next: ExchangeProperty[] = wanted.map(({ name, value }) => {
-      let def = base.propertyDefinitions.find((d) => d.id !== CARD_ID_DEFINITION && d.name === name);
+      let def = base.propertyDefinitions.find((d) => !isReservedProperty(d.id) && d.name === name);
       if (!def) {
         def = { id: `propid-${newIdentifier().slice(3)}`, name, type: "string" };
         base.propertyDefinitions.push(def);
@@ -250,7 +253,7 @@ export class ArchimateEngine {
   private userProperties(bo: { properties: ExchangeProperty[] }): UserProperty[] {
     const defs = this.base?.propertyDefinitions ?? [];
     return bo.properties
-      .filter((p) => p.ref !== CARD_ID_DEFINITION)
+      .filter((p) => !isReservedProperty(p.ref))
       .map((p) => ({ name: defs.find((d) => d.id === p.ref)?.name ?? p.ref, value: p.value }));
   }
 
@@ -301,12 +304,12 @@ export class ArchimateEngine {
     const base = this.base;
     if (!base) return;
     const byName = new Map<string, string>();
-    for (const { name, value } of props) if (name.trim()) byName.set(name.trim(), value);
+    for (const { name, value } of props) if (name.trim() && !isReservedPropertyName(name.trim())) byName.set(name.trim(), value);
     const wanted = [...byName].map(([name, value]) => ({ name, value }));
     if (JSON.stringify(wanted) === JSON.stringify(this.modelProperties())) return;
-    const routingProperties = base.properties.filter(({ ref }) => ref === ROUTING_DEFINITION);
+    const routingProperties = base.properties.filter(({ ref }) => isReservedProperty(ref));
     base.properties = [...wanted.map(({ name, value }) => {
-      let def = base.propertyDefinitions.find((d) => d.id !== CARD_ID_DEFINITION && d.id !== ROUTING_DEFINITION && d.name === name);
+      let def = base.propertyDefinitions.find((d) => !isReservedProperty(d.id) && d.name === name);
       if (!def) {
         def = { id: `propid-${newIdentifier().slice(3)}`, name, type: "string" };
         base.propertyDefinitions.push(def);

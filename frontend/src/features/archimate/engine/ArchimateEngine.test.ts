@@ -11,6 +11,8 @@ import { installSvgStubs } from "@/test/svgStubs";
 import { CARD_ID_DEFINITION, getCardId, type ArchimateModel } from "../exchange/exchangeModel";
 import { readExchange } from "../exchange/readExchange";
 import { writeExchange } from "../exchange/writeExchange";
+import { withViewAppearance, readViewAppearance } from "../exchange/viewAppearance";
+import { withSyncLink, readSyncLink } from "../exchange/exchangeModel";
 import { ArchimateEngine } from "./ArchimateEngine";
 
 beforeAll(installSvgStubs);
@@ -31,6 +33,41 @@ function setup() {
 }
 
 describe("ArchimateEngine", () => {
+  it("drops deleted occurrence metadata, restores it on undo and keeps names on fill reset", () => {
+    const { engine, get } = setup();
+    const model = withViewAppearance(structuredClone(MODEL), { v: 1, views: { "id-view": {
+      nodes: { "id-n1": { localName: "Local" } }, connections: { "id-c1": { dx: -10, dy: 20 } },
+    } } });
+    engine.load(model);
+    engine.setStyle(["id-n1"], { r: 1, g: 2, b: 3 });
+    engine.setStyle(["id-n1"], null);
+    expect(readViewAppearance(engine.toModel()).views["id-view"].nodes?.["id-n1"].localName).toBe("Local");
+    const registry = get<ElementRegistry>("elementRegistry");
+    get<Modeling>("modeling").removeShape(registry.get("id-n1") as Shape);
+    expect(readViewAppearance(engine.toModel())).toEqual({ v: 1, views: {} });
+    engine.undo();
+    expect(readViewAppearance(readExchange(writeExchange(engine.toModel())))).toEqual({ v: 1, views: { "id-view": {
+      nodes: { "id-n1": { localName: "Local" } }, connections: { "id-c1": { dx: -10, dy: 20 } },
+    } } });
+    engine.destroy();
+  });
+
+  it("hides reserved metadata and preserves it when editing generic properties", () => {
+    const { engine } = setup();
+    const model = withViewAppearance(structuredClone(MODEL), { v: 1, views: { "id-view": { nodes: { "id-n1": { localName: "Local" } } } } });
+    model.relationships[1] = withSyncLink(model.relationships[1], { intent: "diagram-only" });
+    engine.load(model);
+    expect(engine.modelProperties()).toEqual([]);
+    expect(engine.itemInfo("id-c1")?.properties).toEqual([]);
+    engine.setModelProperties([{ name: "ordinary", value: "keep" }]);
+    engine.setUserProperties("id-c1", [{ name: "ordinary", value: "line" }]);
+    const result = engine.toModel();
+    expect(readViewAppearance(result).views["id-view"].nodes?.["id-n1"].localName).toBe("Local");
+    expect(readSyncLink(result.relationships[1])).toEqual({ intent: "diagram-only" });
+    expect(engine.modelProperties()).toEqual([{ name: "ordinary", value: "keep" }]);
+    engine.destroy();
+  });
+
   const manualBends = [{ x: 80, y: -60 }, { x: 180, y: -60 }];
 
   it("opens the connection menu from an orthogonal segment handle", () => {

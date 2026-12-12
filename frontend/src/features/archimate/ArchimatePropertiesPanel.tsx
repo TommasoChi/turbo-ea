@@ -34,6 +34,7 @@ import { useFieldLabel, useTypeLabel } from "@/hooks/useResolveLabel";
 import { ARCHIMATE_LAYER_COLORS, ARCHIMATE_TEXT_COLOR } from "@/theme/tokens";
 import type { Card, FieldDef } from "@/types";
 import type { Rgb } from "./exchange/exchangeModel";
+import { isReservedPropertyName } from "./exchange/reservedProperties";
 import type { ItemInfo, UserProperty } from "./engine/ArchimateEngine";
 import type { EditorLabels } from "./engine/EditorBridge";
 import { isElementType, layerOf } from "./taxonomy/elements";
@@ -406,7 +407,7 @@ export default function ArchimatePropertiesPanel({
             </Section>
             <Section title={t("panel.properties")}>
               <Box key={itemKey}>
-                <PropertyRows properties={info.properties} onChange={(p) => onProperties(info.id, p)} />
+                <PropertyRows properties={info.properties.filter((p) => !isReservedPropertyName(p.name))} onChange={(p) => onProperties(info.id, p)} />
               </Box>
             </Section>
           </>
@@ -427,7 +428,7 @@ export default function ArchimatePropertiesPanel({
             </Box>
           </Section>
           <Section title={t("panel.properties")}>
-            <PropertyRows properties={diagramProperties} onChange={onDiagramProperties} />
+            <PropertyRows properties={diagramProperties.filter((p) => !isReservedPropertyName(p.name))} onChange={onDiagramProperties} />
           </Section>
         </>
       )}

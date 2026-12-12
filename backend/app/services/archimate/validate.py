@@ -14,6 +14,8 @@ from xml.etree.ElementTree import Element, ParseError
 from defusedxml import ElementTree as SafeET
 from defusedxml.common import DefusedXmlException
 
+from app.services.archimate.appearance import read_appearance
+from app.services.archimate.sync_exchange import sync_property_errors
 from app.services.archimate.taxonomy import (
     ACCESS_TYPES,
     ALL_ELEMENT_TYPES,
@@ -159,6 +161,15 @@ def _check_duplicates(root: Element) -> Iterator[ValidationIssue]:
             seen.add(ident)
 
 
+def _check_reserved_properties(root: Element) -> Iterator[ValidationIssue]:
+    for error in sync_property_errors(root):
+        yield _issue("invalid_sync_property", error)
+    try:
+        read_appearance(root)
+    except (ValueError, TypeError):
+        yield _issue("invalid_view_appearance", "Malformed per-view appearance")
+
+
 def validate_exchange(xml: str) -> list[ValidationIssue]:
     """Validate Exchange XML given as str (a non-str argument is a caller bug).
 
@@ -184,6 +195,7 @@ def validate_exchange(xml: str) -> list[ValidationIssue]:
                 _check_duplicates(root),
                 _check_relationships(root, elements, rels),
                 _check_views(root, elements, rels),
+                _check_reserved_properties(root),
             ),
             MAX_ISSUES,
         )

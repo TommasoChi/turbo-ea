@@ -4926,3 +4926,34 @@ export interface PalettePresetDialogProps {
 }
 
 export interface PaletteFailure { key: string; label: string; message: string; }
+export type SyncLink =
+  | { intent: "inventory"; relationId: string; relationType: string }
+  | { intent: "diagram-only" };
+
+export type AppearanceRgb = [number, number, number];
+export interface NativeTextAppearance {
+  font?: "Arial" | "Georgia" | "Verdana" | "Courier New";
+  size?: number;
+  color?: AppearanceRgb;
+}
+export interface NativeNodeAppearance extends NativeTextAppearance {
+  horizontal?: "left" | "center" | "right";
+  vertical?: "top" | "middle" | "bottom";
+  localName?: string;
+  /** Label occurrences only: standard nodes use Exchange style. */
+  border?: AppearanceRgb;
+  fill?: AppearanceRgb;
+}
+export interface NativeConnectionAppearance {
+  dx?: number;
+  dy?: number;
+  orientation?: "horizontal" | "vertical";
+}
+export interface NativeViewAppearance {
+  nodes?: Record<string, NativeNodeAppearance>;
+  connections?: Record<string, NativeConnectionAppearance>;
+}
+export interface ViewAppearance {
+  v: 1;
+  views: Record<string, NativeViewAppearance>;
+}

@@ -50,6 +50,19 @@ function setup(over: Partial<ArchimatePropertiesPanelProps> = {}) {
 }
 
 describe("ArchimatePropertiesPanel", () => {
+  it("keeps native reserved metadata out of generic property inputs", () => {
+    setup({ info: { ...RELATIONSHIP, properties: [
+      { name: "turboea:relationId", value: "private-link" },
+      { name: "turboea:relationType", value: "private-type" },
+      { name: "turboea:syncIntent", value: "diagram-only" },
+      { name: "owner", value: "Visible owner" },
+    ] } });
+    expect(screen.queryByDisplayValue("private-link")).toBeNull();
+    expect(screen.queryByDisplayValue("private-type")).toBeNull();
+    expect(screen.queryByDisplayValue("diagram-only")).toBeNull();
+    expect(screen.getByDisplayValue("Visible owner")).toBeVisible();
+  });
+
   it("shows the diagram's own name, documentation and parameters when nothing is selected, plus a View placeholder", () => {
     setup({
       info: null, selectedCount: 0, diagramName: "My diagram", diagramDescription: "Landscape overview",

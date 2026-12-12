@@ -23,6 +23,9 @@ import {
 } from "./exchangeModel";
 import { isElementType } from "../taxonomy/elements";
 import { ACCESS_TYPES, isRelationshipType, type AccessType } from "../taxonomy/relationships";
+import { validateReservedProperties, isReservedProperty, isReservedPropertyName } from "./reservedProperties";
+import { isSyncProperty } from "./exchangeModel";
+import { VIEW_APPEARANCE_DEFINITION } from "./viewAppearance";
 
 export const EXCHANGE_ERROR_CODES = [
   "dtd_forbidden", "xml_invalid", "wrong_root", "too_large", "no_view", "unknown_element_type",
@@ -164,11 +167,14 @@ function readRelationships(root: Element, endpoints: Set<string>): ModelRelation
 }
 
 function readPropertyDefinitions(root: Element): PropertyDefinition[] {
-  return at(root, "propertyDefinitions", "propertyDefinition").map((d) => ({
-    id: identifierOf(d, "Property definition"),
-    name: localized(d, "name") ?? "",
-    type: "string" as const,
-  }));
+  return at(root, "propertyDefinitions", "propertyDefinition").map((d) => {
+    const id = identifierOf(d, "Property definition");
+    const name = localized(d, "name") ?? "";
+    if ((isReservedProperty(id) || isReservedPropertyName(name)) && d.getAttribute("type") !== "string") {
+      throw new ExchangeParseError("xml_invalid", "Reserved property definition must be a string");
+    }
+    return { id, name, type: "string" as const };
+  });
 }
 
 function readColor(e: Element, owner: string): Rgb {
@@ -251,7 +257,8 @@ function readConnections(
       throw new ExchangeParseError("dangling_reference", `Connection ends do not match relationship ${relationshipRef.slice(0, MAX_ECHO)}`, id);
     }
     const bendpoints = kids(c, "bendpoint").map((b) => ({ x: intAttr(b, "x", id), y: intAttr(b, "y", id) }));
-    return { id, relationshipRef, source, target, bendpoints };
+    const style = readStyle(c, id);
+    return { id, relationshipRef, source, target, bendpoints, ...(style?.lineColor ? { style: { lineColor: style.lineColor } } : {}) };
   });
 }
 
@@ -267,9 +274,34 @@ function readViews(root: Element, elementIds: Set<string>, relationshipEnds: Map
   });
 }
 
+function checkReservedXmlProperties(root: Element): void {
+  const definitions = new Set(at(root, "propertyDefinitions", "propertyDefinition").map((d) => d.getAttribute("identifier")));
+  for (const property of Array.from(root.getElementsByTagNameNS(EXCHANGE_NS, "property"))) {
+    const ref = property.getAttribute("propertyDefinitionRef") ?? "";
+    if (!isReservedProperty(ref)) continue;
+    checkReservedOwner(property, ref, root);
+    checkReservedValue(property);
+    if ((isSyncProperty(ref) || ref === VIEW_APPEARANCE_DEFINITION) && !definitions.has(ref)) throw new ExchangeParseError("xml_invalid", "Reserved property has no definition");
+  }
+}
+
+function checkReservedValue(property: Element): void {
+  const values = kids(property, "value");
+  if (values.length !== 1 || values[0].children.length) throw new ExchangeParseError("xml_invalid", "Invalid reserved property value");
+}
+
+function checkReservedOwner(property: Element, ref: string, root: Element): void {
+  if (property.parentElement?.localName !== "properties") throw new ExchangeParseError("xml_invalid", "Misplaced reserved property");
+  const owner = property.parentElement?.parentElement;
+  const relationship = owner?.localName === "relationship" && owner.parentElement?.localName === "relationships" && owner.parentElement.parentElement === root;
+  if ((isSyncProperty(ref) && !relationship) ||
+    (ref === VIEW_APPEARANCE_DEFINITION && owner !== root)) throw new ExchangeParseError("xml_invalid", "Misplaced reserved property");
+}
+
 function read(xml: string): ArchimateModel {
   const root = parseRoot(xml);
   checkUnique(root);
+  checkReservedXmlProperties(root);
   const id = identifierOf(root, "Model");
   const elements = readElements(root);
   const elementIds = new Set(elements.map((e) => e.id));
@@ -288,6 +320,7 @@ function read(xml: string): ArchimateModel {
   };
   const documentation = localized(root, "documentation");
   if (documentation !== undefined) model.documentation = documentation;
+  validateReservedProperties(model);
   return model;
 }
 
