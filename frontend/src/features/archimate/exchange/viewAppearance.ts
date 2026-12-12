@@ -14,7 +14,7 @@ function object(value: unknown): Record<string, unknown> {
 function keys(value: Record<string, unknown>, allowed: string[]): void {
   if (Object.keys(value).some((key) => !allowed.includes(key))) invalid();
 }
-function rgb(value: unknown): void {
+function validateRgbChannels(value: unknown): void {
   if (
     !Array.isArray(value) ||
     value.length !== 3 ||
@@ -54,7 +54,7 @@ function text(value: Record<string, unknown>): void {
     (!Number.isInteger(value.size) || Number(value.size) < 8 || Number(value.size) > 48)
   )
     invalid();
-  if (value.color !== undefined) rgb(value.color);
+  if (value.color !== undefined) validateRgbChannels(value.color);
 }
 
 function plainText(value: unknown): void {
@@ -84,8 +84,8 @@ function node(value: Record<string, unknown>, label: boolean): void {
   member(value.horizontal, ["left", "center", "right"]);
   member(value.vertical, ["top", "middle", "bottom"]);
   if (value.localName !== undefined) plainText(value.localName);
-  if (value.border !== undefined) rgb(value.border);
-  if (value.fill !== undefined) rgb(value.fill);
+  if (value.border !== undefined) validateRgbChannels(value.border);
+  if (value.fill !== undefined) validateRgbChannels(value.fill);
 }
 
 function connection(value: Record<string, unknown>): void {

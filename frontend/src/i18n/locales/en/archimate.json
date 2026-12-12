@@ -1,5 +1,14 @@
 {
   "title": "ArchiMate",
+  "restricted": {
+    "title": "Restricted diagram",
+    "notice": "Read-only view. Some content is unavailable with your current permissions.",
+    "empty": "No visible content is available in this diagram.",
+    "checking": "Checking diagram access…",
+    "verifyFailed": "Could not verify diagram access.",
+    "conflict": "This diagram changed while you were editing. Reload to continue.",
+    "reload": "Reload"
+  },
   "trademark": "ArchiMate® is a registered trademark of The Open Group. Turbo EA draws the ArchiMate notation and is not certified by The Open Group.",
   "layers": {
     "strategy": "Strategy",

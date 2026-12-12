@@ -1,6 +1,12 @@
 import { api } from "@/api/client";
 import { listViewpoints } from "@/api/archimateViewpoints";
 import type { ArchimateViewpointForPicker, ArchimateLdvCreateBody } from "@/types";
+import type { NativeDiagramDetail } from "@/types";
+import type { GetOptions } from "@/api/client";
+
+export function getNativeDiagram(id: string, options?: GetOptions): Promise<NativeDiagramDetail> {
+  return api.get<NativeDiagramDetail>(`/diagrams/${id}`, options);
+}
 
 export function createArchimateDependencyDiagram(body: ArchimateLdvCreateBody): Promise<{ id: string; kind: "archimate" }> {
   return api.post("/archimate/dependency-view/diagrams", body);

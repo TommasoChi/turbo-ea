@@ -11,6 +11,7 @@ vi.mock("react-router", async () => {
   return { ...actual, useNavigate: () => mockNavigate };
 });
 vi.mock("@/api/client", () => ({
+  isAbortError: (error: unknown) => error instanceof Error && error.name === "AbortError",
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn(), put: vi.fn() },
 }));
 vi.mock("@/hooks/useMetamodel", () => ({
@@ -163,6 +164,33 @@ beforeEach(() => {
 });
 
 describe("DiagramsPage", () => {
+  it.each(["restored", "denied"])("dismisses a stale filtered row on %s detail and refreshes the list", async (outcome) => {
+    setupApi([{ ...diagrams[0], kind: "archimate", native_access: "filtered", name: "Restricted diagram", viewpoint_key: "vp-biz" }]);
+    const old = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation((path, options) => {
+      if (path === "/diagrams/d1") return outcome === "denied" ? Promise.reject(new Error("denied")) : Promise.resolve({ native_access: "full", kind: "archimate" }) as never;
+      return old(path, options);
+    });
+    renderPage({ "archimatediagrams.business.view": true }, "business");
+    await userEvent.click(await screen.findByText("Restricted diagram"));
+    await waitFor(() => expect(vi.mocked(api.get).mock.calls.filter(([path]) => path.startsWith("/diagrams?"))).toHaveLength(2));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(mockNavigate).not.toHaveBeenCalled();
+  });
+  it.each(["business", "application", "technology"] as const)("opens a filtered %s row in a read-only dialog for a Viewer", async (layer) => {
+    const row = { ...diagrams[0], kind: "archimate", native_access: "filtered", name: "Restricted diagram", viewpoint_key: layer === "technology" ? "vp-tech" : "vp-biz" };
+    setupApi([row]);
+    const old = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation((path, options) => path === "/diagrams/d1"
+      ? Promise.resolve({ ...row, filtered_view: { nodes: [], connections: [] } }) as never
+      : old(path, options));
+    renderPage({ [`archimatediagrams.${layer}.view`]: true }, layer);
+    await userEvent.click(await screen.findByText("Restricted diagram"));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(await screen.findByText("No visible content is available in this diagram.")).toBeInTheDocument();
+    expect(mockNavigate).not.toHaveBeenCalled();
+    expect(api.patch).not.toHaveBeenCalled();
+  });
   it("shows page title and diagram count", async () => {
     renderPage();
     expect(screen.getByText("Diagrams")).toBeInTheDocument();

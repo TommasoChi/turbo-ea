@@ -8,7 +8,7 @@ import { ApiError } from "@/api/client";
 import i18n from "@/i18n";
 import { mockApi } from "@/test/apiMock";
 import { MODEL } from "@/test/archimateModel";
-import { renderWithProviders, wrapWithProviders } from "@/test/render";
+import { makeUser, renderWithProviders, wrapWithProviders } from "@/test/render";
 import { itSourceScan } from "@/test/sourceScan";
 import { installSvgStubs } from "@/test/svgStubs";
 import type { CardType } from "@/types";
@@ -76,6 +76,8 @@ const APP_SHAPE = "id-n1";
 const doc = (model: ArchimateModel | string = UNLINKED, over: Record<string, unknown> = {}) => ({
   id: "d1",
   kind: "archimate",
+  native_access: "full",
+  content_digest: "revision-one",
   name: "A",
   data: { format: ARCHIMATE_FORMAT, xml: typeof model === "string" ? model : writeExchange(model) },
   card_ids: [],
@@ -167,6 +169,103 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("loading", () => {
+  it("resumes dirty saves after a same-revision recheck supersedes a stalled thumbnail", async () => {
+    await mount();
+    let svg!: (value: string) => void;
+    vi.spyOn(engine(), "exportSvg").mockImplementationOnce(() => new Promise((resolve) => { svg = resolve; }));
+    act(() => engine().setName(APP_SHAPE, "Local edit"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent(document, new Event("visibilitychange"));
+    expect(await screen.findByRole("button", { name: "Save" })).toBeVisible();
+    await act(async () => svg("<svg/>"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
+    expect(lastPatchBody()).toHaveProperty("expected_digest", "revision-one");
+    expect(readExchange(lastPatchBody().data.xml).elements[0].name).toBe("Local edit");
+  });
+  it("revalidates once when the same user's effective permissions change", async () => {
+    const view = await mount();
+    const before = mockApi.callsOf("get", "/diagrams/d1").length;
+    mockApi.on("get", "/diagrams/d1", { id: "d1", kind: "archimate", native_access: "filtered", name: "Restricted diagram", filtered_view: { nodes: [], connections: [] } });
+    view.rerender(wrapWithProviders(tree(), { theme: true, user: makeUser({ type_permissions: { Application: { "inventory.view": false } } }) }));
+    expect(await screen.findByText("No visible content is available in this diagram.")).toBeInTheDocument();
+    expect(mockApi.callsOf("get", "/diagrams/d1")).toHaveLength(before + 1);
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+    expect(downloadText).not.toHaveBeenCalled();
+  });
+
+  it("rechecks a native denial before permitting any further edit or export", async () => {
+    await mount();
+    mockApi.fail("patch", "/diagrams/d1", 404);
+    mockApi.on("get", "/diagrams/d1", { id: "d1", kind: "archimate", native_access: "filtered", name: "Restricted diagram", filtered_view: { nodes: [], connections: [] } });
+    act(() => engine().setName(APP_SHAPE, "Unsaved"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("No visible content is available in this diagram.")).toBeInTheDocument();
+    expect(mockApi.callsOf("patch")).toHaveLength(1);
+    expect(downloadText).not.toHaveBeenCalled();
+    mockApi.on("get", "/diagrams/d1", doc(UNLINKED, { content_digest: "restored" }));
+    fireEvent(document, new Event("visibilitychange"));
+    expect(await screen.findByRole("button", { name: "Save" })).toBeVisible();
+    expect(engine().toModel().elements[0].name).not.toBe("Unsaved");
+  });
+
+  it("does not submit a full document whose thumbnail completed after restriction", async () => {
+    await mount();
+    let svg!: (value: string) => void;
+    vi.spyOn(engine(), "exportSvg").mockImplementation(() => new Promise((resolve) => { svg = resolve; }));
+    act(() => engine().setName(APP_SHAPE, "Unsaved"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    mockApi.on("get", "/diagrams/d1", { id: "d1", kind: "archimate", native_access: "filtered", name: "Restricted diagram", filtered_view: { nodes: [], connections: [] } });
+    fireEvent(document, new Event("visibilitychange"));
+    expect(await screen.findByText("No visible content is available in this diagram.")).toBeInTheDocument();
+    await act(async () => svg("<svg/>"));
+    expect(mockApi.callsOf("patch")).toHaveLength(0);
+  });
+  it("branches before mounting the engine for a restricted document", async () => {
+    mockApi.on("get", "/diagrams/d1", { id: "d1", kind: "archimate", native_access: "filtered", name: "Restricted diagram", filtered_view: { nodes: [], connections: [] } });
+    renderWithProviders(tree(), { theme: true });
+    expect(await screen.findByText("No visible content is available in this diagram.")).toBeInTheDocument();
+    expect(handle).toBeNull();
+    expect(mockApi.callsOf("patch")).toHaveLength(0);
+    expect(downloadText).not.toHaveBeenCalled();
+  });
+
+  it("masks a mounted dirty model during access revalidation and blocks a changed revision", async () => {
+    await mount();
+    act(() => engine().setName(APP_SHAPE, "Local edit"));
+    let answer!: (value: unknown) => void;
+    mockApi.on("get", "/diagrams/d1", () => new Promise((resolve) => { answer = resolve; }));
+    fireEvent(document, new Event("visibilitychange"));
+    expect(screen.getByText("Checking diagram access…")).toBeInTheDocument();
+    await act(async () => answer(doc(UNLINKED, { content_digest: "revision-two" })));
+    expect(await screen.findByText("This diagram changed while you were editing. Reload to continue.")).toBeInTheDocument();
+    expect(engine().toModel().elements[0].name).toBe("Local edit");
+    await new Promise((resolve) => setTimeout(resolve, 3100));
+    expect(mockApi.callsOf("patch")).toHaveLength(0);
+  });
+
+  it("ignores an older full response after a newer filtered access result", async () => {
+    await mount();
+    let answer!: (value: unknown) => void;
+    mockApi.on("get", "/diagrams/d1", () => new Promise((resolve) => { answer = resolve; }));
+    fireEvent(document, new Event("visibilitychange"));
+    mockApi.on("get", "/diagrams/d1", { id: "d1", kind: "archimate", native_access: "filtered", name: "Restricted diagram", filtered_view: { nodes: [], connections: [] } });
+    fireEvent(document, new Event("visibilitychange"));
+    expect(await screen.findByText("No visible content is available in this diagram.")).toBeInTheDocument();
+    await act(async () => answer(doc()));
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+    expect(mockApi.callsOf("patch")).toHaveLength(0);
+  });
+
+  it("keeps protected content masked on a network error and retries the access read", async () => {
+    await mount();
+    mockApi.fail("get", "/diagrams/d1", 503);
+    fireEvent(document, new Event("visibilitychange"));
+    expect(await screen.findByText("Could not verify diagram access.")).toBeInTheDocument();
+    mockApi.on("get", "/diagrams/d1", doc());
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("button", { name: "Save" })).toBeVisible();
+  });
   it("puts the diagram title and inventory controls above the canvas toolbar", async () => {
     const back = vi.fn();
     await mount(doc(), { onBack: back });
@@ -340,7 +439,8 @@ describe("autosave", () => {
     expect(mockApi.callsOf("patch")).toHaveLength(0);
     await advance(1);
     expect(mockApi.callsOf("patch")).toHaveLength(1);
-    expect(Object.keys(lastPatchBody()).sort()).toEqual(["card_ids", "data"]);
+    expect(Object.keys(lastPatchBody()).sort()).toEqual(["card_ids", "data", "expected_digest"]);
+    expect(lastPatchBody()).toHaveProperty("expected_digest", "revision-one");
     expect(lastPatchBody().data.format).toBe(ARCHIMATE_FORMAT);
     expect(Object.keys(lastPatchBody().data).sort()).toEqual(["format", "thumbnail", "xml"]);
     const saved = readExchange(lastPatchBody().data.xml);
@@ -1137,7 +1237,7 @@ describe("properties panel", () => {
     const name = (await screen.findAllByLabelText("Name"))[0];
     await user.clear(name);
     await user.type(name, "Renamed{Enter}");
-    await waitFor(() => expect(mockApi.callsOf("patch").at(-1)?.body).toEqual({ name: "Renamed" }));
+    await waitFor(() => expect(mockApi.callsOf("patch").at(-1)?.body).toEqual({ name: "Renamed", expected_digest: "revision-one" }));
     expect(screen.getByRole("heading", { name: "Renamed", level: 1 })).toBeInTheDocument();
     expect(within(screen.getByRole("complementary", { name: "Properties" })).getByRole("heading", { name: "Renamed" })).toBeInTheDocument();
     const doc2 = screen.getByLabelText("Documentation");
@@ -1145,7 +1245,7 @@ describe("properties panel", () => {
     await user.clear(doc2);
     await user.type(doc2, "New description");
     await user.tab();
-    await waitFor(() => expect(mockApi.callsOf("patch").at(-1)?.body).toEqual({ description: "New description" }));
+    await waitFor(() => expect(mockApi.callsOf("patch").at(-1)?.body).toEqual({ description: "New description", expected_digest: "revision-one" }));
     // Neither touches the autosaved Exchange XML.
     expect(mockApi.callsOf("patch").every((c) => !("data" in (c.body as object)))).toBe(true);
   });

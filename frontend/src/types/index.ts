@@ -2392,6 +2392,7 @@ export interface DiagramSummary {
   name: string;
   /** Absent on a backend that predates ArchiMate diagrams: those are all "drawio". */
   kind?: "drawio" | "archimate";
+  native_access?: "full" | "filtered";
   /** Set only for an `archimate` row. */
   viewpoint_key?: string | null;
   description?: string;
@@ -2408,6 +2409,79 @@ export interface DiagramSummary {
   updated_via?: string | null;
   updated_at?: string;
 }
+
+export interface NativeFilteredDiagramSummary {
+  id: string;
+  kind: "archimate";
+  native_access: "filtered";
+  name: string;
+  viewpoint_key?: string | null;
+  is_favorite?: boolean;
+}
+
+/** Gallery reads also include restricted rows, whose associations and counts are omitted. */
+export type DiagramGalleryRow = Omit<DiagramSummary, "card_ids" | "card_count"> & {
+  card_ids?: string[];
+  card_count?: number;
+};
+
+export type FilteredArchimateRgb = [number, number, number];
+export interface FilteredArchimateNode {
+  id: string;
+  parent_id?: string | null;
+  element_type: string;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  fill?: FilteredArchimateRgb | null;
+  border?: FilteredArchimateRgb | null;
+  text?: {
+    font?: "Arial" | "Georgia" | "Verdana" | "Courier New" | null;
+    size?: number | null;
+    color?: FilteredArchimateRgb | null;
+    horizontal?: "left" | "center" | "right" | null;
+    vertical?: "top" | "middle" | "bottom" | null;
+  } | null;
+}
+export interface FilteredArchimateConnection {
+  id: string;
+  source_id: string;
+  target_id: string;
+  relationship_type: "Composition" | "Aggregation" | "Assignment" | "Realization" | "Serving" | "Access" | "Influence" | "Triggering" | "Flow" | "Specialization" | "Association";
+  access_type?: "Access" | "Read" | "Write" | "ReadWrite" | null;
+  is_directed?: boolean | null;
+  label: string;
+  bendpoints: { x: number; y: number }[];
+  line_color?: FilteredArchimateRgb | null;
+  label_dx?: number | null;
+  label_dy?: number | null;
+  label_orientation?: "horizontal" | "vertical" | null;
+}
+export interface FilteredArchimateView {
+  nodes: FilteredArchimateNode[];
+  connections: FilteredArchimateConnection[];
+}
+export interface NativeFilteredDiagram {
+  id: string;
+  kind: "archimate";
+  native_access: "filtered";
+  name: string;
+  viewpoint_key?: string | null;
+  filtered_view: FilteredArchimateView;
+}
+export interface NativeFullDiagram {
+  id: string;
+  kind: "archimate";
+  native_access: "full";
+  name: string;
+  description?: string | null;
+  viewpoint_key?: string | null;
+  content_digest: string;
+  data: { format?: string; xml: string };
+}
+export type NativeDiagramDetail = NativeFullDiagram | NativeFilteredDiagram;
 
 export interface DiagramGroup {
   id: string;

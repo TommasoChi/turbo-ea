@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useNavigate } from "react-router";
 import { Trans, useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
@@ -36,11 +36,14 @@ import { useMetamodel } from "@/hooks/useMetamodel";
 import { useTypeLabel } from "@/hooks/useResolveLabel";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import { api } from "@/api/client";
+import { getNativeDiagram } from "@/api/diagrams";
+import { useLatestRequest } from "@/hooks/useLatestRequest";
+import FilteredArchimateView from "@/features/archimate/FilteredArchimateView";
 import { listViewpoints } from "@/api/archimateViewpoints";
 import type { ViewpointTab } from "@/api/diagrams";
 import { hasPermission } from "@/components/RequirePermission";
 import { ARCHIMATE_STUDIO_LIST } from "@/lib/routePermissions";
-import type { ArchimateViewpoint, Card, DiagramSummary, DiagramGroup } from "@/types";
+import type { ArchimateViewpoint, Card, DiagramSummary, DiagramGalleryRow, DiagramGroup, FilteredArchimateView as Projection } from "@/types";
 import CreateDiagramDialog from "./CreateDiagramDialog";
 import ManageGroupsDialog from "./ManageGroupsDialog";
 import AssignGroupsDialog from "./AssignGroupsDialog";
@@ -76,15 +79,19 @@ interface Props {
 }
 
 export default function DiagramsPage({ initialLayer }: Props) {
-  const { t } = useTranslation(["diagrams", "nav", "common"]);
+  const { t } = useTranslation(["diagrams", "nav", "common", "archimate"]);
   const navigate = useNavigate();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("md"));
   const { formatDate } = useDateFormat();
   const { types: metamodelTypes } = useMetamodel();
   const typeLabel = useTypeLabel();
-  const [diagrams, setDiagrams] = useState<DiagramSummary[]>([]);
+  const [diagrams, setDiagrams] = useState<DiagramGalleryRow[]>([]);
   const [groups, setGroups] = useState<DiagramGroup[]>([]);
+  const [viewerId, setViewerId] = useState<string | null>(null);
+  const [projection, setProjection] = useState<{ view: Projection; identity: string } | null>(null);
+  const { run: runViewer, cancel: cancelViewer } = useLatestRequest();
+  const { run: runList } = useLatestRequest();
 
   // Filter sidebar: temporary drawer on mobile, inline collapsible rail on desktop
   // (mirrors the inventory sidebar). Collapse state + width persist across visits.
@@ -135,16 +142,16 @@ export default function DiagramsPage({ initialLayer }: Props) {
   const [assignDiagram, setAssignDiagram] = useState<DiagramSummary | null>(null);
 
   const [editOpen, setEditOpen] = useState(false);
-  const [editDiagram, setEditDiagram] = useState<DiagramSummary | null>(null);
+  const [editDiagram, setEditDiagram] = useState<DiagramGalleryRow | null>(null);
   const [editName, setEditName] = useState("");
   const [editDesc, setEditDesc] = useState("");
   const [editCardIds, setEditCardIds] = useState<string[]>([]);
 
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [deleteDiagram, setDeleteDiagram] = useState<DiagramSummary | null>(null);
+  const [deleteDiagram, setDeleteDiagram] = useState<DiagramGalleryRow | null>(null);
 
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
-  const [menuDiagram, setMenuDiagram] = useState<DiagramSummary | null>(null);
+  const [menuDiagram, setMenuDiagram] = useState<DiagramGalleryRow | null>(null);
   const [shareTarget, setShareTarget] = useState<{
     id: string;
     name: string;
@@ -183,11 +190,45 @@ export default function DiagramsPage({ initialLayer }: Props) {
     if (search) params.set("search", search);
     params.set("sort_by", sortBy);
     const qs = params.toString();
-    api
-      .get<DiagramSummary[]>(`/diagrams${qs ? `?${qs}` : ""}`)
-      .then(setDiagrams)
-      .catch(() => setDiagrams([]));
-  }, [scope, typeFilter, search, sortBy]);
+    void runList(async ({ signal, isCurrent }) => {
+      const rows = await api.get<DiagramGalleryRow[]>(`/diagrams?${qs}`, { signal }).catch(() => []);
+      if (isCurrent()) setDiagrams(rows);
+    });
+  }, [scope, typeFilter, search, sortBy, runList]);
+
+  const closeViewer = () => {
+    cancelViewer();
+    setViewerId(null);
+    setProjection(null);
+  };
+  const openFiltered = (id: string) => {
+    setViewerId(id);
+    setProjection(null);
+    void runViewer(async ({ signal, isCurrent }) => {
+      const detail = await getNativeDiagram(id, { signal }).catch(() => null);
+      if (!isCurrent()) return;
+      if (detail?.kind === "archimate" && detail.native_access === "filtered") {
+        setProjection({ view: detail.filtered_view, identity: permissionIdentity });
+        return;
+      }
+      closeViewer();
+      loadDiagrams();
+    });
+  };
+  const viewerRecheck = useRef(() => {});
+  viewerRecheck.current = () => { if (viewerId) openFiltered(viewerId); };
+  const permissionIdentity = JSON.stringify([user?.id, user?.role, user?.impersonated_role, user?.permissions, user?.type_permissions]);
+  const previousViewerIdentity = useRef(permissionIdentity);
+  useEffect(() => {
+    if (previousViewerIdentity.current === permissionIdentity) return;
+    previousViewerIdentity.current = permissionIdentity;
+    viewerRecheck.current();
+  }, [permissionIdentity]);
+  useEffect(() => {
+    const visible = () => { if (document.visibilityState === "visible") viewerRecheck.current(); };
+    document.addEventListener("visibilitychange", visible);
+    return () => document.removeEventListener("visibilitychange", visible);
+  }, []);
 
   const loadGroups = useCallback(() => {
     api
@@ -218,7 +259,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
   }, [showArchimateFilter]);
 
   const toggleFavorite = useCallback(
-    async (d: DiagramSummary, e: React.MouseEvent) => {
+    async (d: DiagramGalleryRow, e: React.MouseEvent) => {
       e.stopPropagation();
       const next = !d.is_favorite;
       // Optimistic update
@@ -241,7 +282,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
     [scope, loadDiagrams],
   );
 
-  const openEdit = (d: DiagramSummary) => {
+  const openEdit = (d: DiagramGalleryRow) => {
     setEditDiagram(d);
     setEditName(d.name);
     setEditDesc(d.description || "");
@@ -262,7 +303,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
     loadDiagrams();
   };
 
-  const openDelete = (d: DiagramSummary) => {
+  const openDelete = (d: DiagramGalleryRow) => {
     setDeleteDiagram(d);
     setDeleteOpen(true);
     setMenuAnchor(null);
@@ -276,13 +317,14 @@ export default function DiagramsPage({ initialLayer }: Props) {
     loadDiagrams();
   };
 
-  const openAssign = (d: DiagramSummary) => {
-    setAssignDiagram(d);
+  const openAssign = (d: DiagramGalleryRow) => {
+    if (d.native_access === "filtered" || !d.card_ids || d.card_count === undefined) return;
+    setAssignDiagram({ ...d, card_ids: d.card_ids, card_count: d.card_count });
     setAssignOpen(true);
     setMenuAnchor(null);
   };
 
-  const openMenu = (e: React.MouseEvent<HTMLElement>, d: DiagramSummary) => {
+  const openMenu = (e: React.MouseEvent<HTMLElement>, d: DiagramGalleryRow) => {
     e.stopPropagation();
     setMenuAnchor(e.currentTarget);
     setMenuDiagram(d);
@@ -323,7 +365,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
   // Group diagrams by group for the grouped view (only when not filtered to a
   // single group). Multi-group diagrams appear under each of their groups.
   const grouped = useMemo(() => {
-    const out: { key: string; label: string; color?: string | null; items: DiagramSummary[] }[] =
+    const out: { key: string; label: string; color?: string | null; items: DiagramGalleryRow[] }[] =
       [];
     for (const g of groups) {
       const items = visibleDiagrams.filter((d) => (d.group_ids || []).includes(g.id));
@@ -335,10 +377,15 @@ export default function DiagramsPage({ initialLayer }: Props) {
     return out;
   }, [visibleDiagrams, groups, t]);
 
-  const openDiagram = (d: DiagramSummary) =>
+  const openDiagram = (d: DiagramGalleryRow) => {
+    if (d.kind === "archimate" && d.native_access === "filtered") {
+      openFiltered(d.id);
+      return;
+    }
     navigate(d.kind === "archimate" ? `/admin/architectureStudio/${d.id}` : `/diagrams/${d.id}`);
+  };
 
-  const renderCard = (d: DiagramSummary) => (
+  const renderCard = (d: DiagramGalleryRow) => (
     <MuiCard key={d.id} sx={{ position: "relative" }}>
       <CardActionArea onClick={() => openDiagram(d)}>
         {/* Thumbnail */}
@@ -434,7 +481,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
       </Tooltip>
 
       {/* More menu */}
-      <IconButton
+      {d.native_access !== "filtered" && <IconButton
         size="small"
         sx={{
           position: "absolute",
@@ -446,11 +493,11 @@ export default function DiagramsPage({ initialLayer }: Props) {
         onClick={(e) => openMenu(e, d)}
       >
         <MaterialSymbol icon="more_vert" size={16} />
-      </IconButton>
+      </IconButton>}
     </MuiCard>
   );
 
-  const cardGrid = (items: DiagramSummary[]) => (
+  const cardGrid = (items: DiagramGalleryRow[]) => (
     <Box
       sx={{
         display: "grid",
@@ -748,6 +795,11 @@ export default function DiagramsPage({ initialLayer }: Props) {
       />
 
       {/* Edit Dialog */}
+      <Dialog open={viewerId !== null} onClose={closeViewer} maxWidth="lg" fullWidth>
+        <DialogTitle>{t("archimate:restricted.title")}</DialogTitle>
+        <DialogContent>{projection?.identity === permissionIdentity && <FilteredArchimateView view={projection.view} />}</DialogContent>
+        <DialogActions><Button onClick={closeViewer}>{t("common:actions.close")}</Button></DialogActions>
+      </Dialog>
       <Dialog open={editOpen} onClose={() => setEditOpen(false)} maxWidth="xs" fullWidth>
         <DialogTitle>{t("gallery.editDiagram")}</DialogTitle>
         <DialogContent>
