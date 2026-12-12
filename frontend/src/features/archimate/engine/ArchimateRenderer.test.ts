@@ -50,6 +50,46 @@ const css = (el: Element | null | undefined, name: string): string | undefined =
 const NAME_LINES = (g: Element) => [...g.querySelectorAll("text.archimate-name tspan")].map((t) => t.textContent);
 
 describe("ArchimateRenderer: shapes", () => {
+  it("preserves plain note and custom-name wrapping when no text override exists", () => {
+    const { addNote, addCustom, gfx, diagram } = setup();
+    const name = "abcdefghijabcdefghijabcdefghijabcdefghij";
+    expect(NAME_LINES(gfx(addNote(name)))).toEqual([name.slice(0, 20), name.slice(20)]);
+    expect(NAME_LINES(gfx(addCustom("custom", name)))).toEqual([name.slice(0, 20), name.slice(20)]);
+    diagram.destroy();
+  });
+  it("renders independent outline and measured name formatting, including Label overrides", () => {
+    const { add, addNote, gfx, diagram } = setup();
+    const appearance = { font: "Georgia", size: 28, color: [90, 20, 120], horizontal: "right", vertical: "bottom" };
+    const shape = add("ApplicationComponent", { style: { lineColor: { r: 12, g: 34, b: 56 } }, appearance }, "Full accessible long name");
+    expect(css(gfx(shape).querySelector(".archimate-body"), "stroke")).toBe("#0c2238");
+    const text = gfx(shape).querySelector(".archimate-name")!;
+    expect(css(text, "font-family")).toBe("Georgia, sans-serif");
+    expect(css(text, "font-size")).toBe("28px");
+    expect(css(text, "text-anchor")).toBe("end");
+    expect(gfx(shape).textContent).toContain("Full accessible long name");
+    const note = addNote("Plain");
+    note.appearance = { ...appearance, fill: [10, 20, 30], border: [30, 20, 10] };
+    diagram.get<GraphicsFactory>("graphicsFactory").update("shape", note, gfx(note));
+    expect(css(gfx(note).querySelector(".archimate-body"), "fill")).toBe("#0a141e");
+    expect(css(gfx(note).querySelector(".archimate-body"), "stroke")).toBe("#1e140a");
+    diagram.destroy();
+  });
+
+  it("keeps marker colours isolated and applies the same name offset and rotation to SVG", () => {
+    const { add, modeling, gfx, diagram, container } = setup();
+    const a = add("BusinessActor"), b = add("BusinessActor");
+    const first = modeling.connect(a, b, { relationship: "Serving", style: { lineColor: { r: 12, g: 34, b: 56 } }, appearance: { dx: 20, dy: -6, orientation: "vertical" } }) as Connection;
+    modeling.updateProperties(first, { name: "serves" });
+    const second = modeling.connect(a, b, { relationship: "Serving", style: { lineColor: { r: 90, g: 80, b: 70 } } }) as Connection;
+    const path = gfx(first).querySelector(".archimate-line");
+    const other = gfx(second).querySelector(".archimate-line");
+    expect(css(path, "stroke")).toBe("#0c2238");
+    expect(css(path, "marker-end")).not.toBe(css(other, "marker-end"));
+    expect(container.querySelector("defs")?.innerHTML).toContain("#0c2238");
+    expect(gfx(first).querySelector(".archimate-name")?.getAttribute("transform")).toContain("rotate(-90");
+    expect(css(gfx(first).querySelector(".archimate-name"), "pointer-events")).toBe("all");
+    diagram.destroy();
+  });
   it("keeps pending body, line and markers at half opacity while text and manual fill remain intact", () => {
     const { add, modeling, gfx, diagram, container } = setup();
     const a = add("BusinessActor", { appearance: { localName: "Local" }, style: { fillColor: { r: 12, g: 34, b: 56 } } }, "Shared");

@@ -21,7 +21,7 @@ import { bindBendpointContextMenu } from "@/lib/diagramBendpointContextMenu";
 import type { EnterpriseObject } from "@/types";
 import {
   getCardId, isCustomEnterpriseObject, isNoteObject, newIdentifier,
-  type ArchimateModel, type ExchangeProperty, type ModelElement, type NodeStyle, type Rgb,
+  type ArchimateModel, type ExchangeProperty, type ModelElement, type Rgb,
 } from "../exchange/exchangeModel";
 import type { ElementType } from "../taxonomy/elements";
 import type { RelationshipType } from "../taxonomy/relationships";
@@ -38,6 +38,7 @@ import { isReservedProperty, isReservedPropertyName } from "../exchange/reserved
 import { assertSyncStructure } from "./ApplySyncHandler";
 import { writeExchange } from "../exchange/writeExchange";
 import type { SyncStatus } from "@/types";
+import type { NativeAppearancePatch, NativeNodeAppearance, NativeConnectionAppearance } from "@/types";
 
 /** Neither carries an ArchiMate type, a card, documentation or properties: a Note's free text and
  *  a custom Enterprise Object's instance name are the only things either one has of its own. */
@@ -84,6 +85,15 @@ export interface ItemInfo {
   properties: UserProperty[];
   /** The fill color override (`null` = none, the layer default applies); only an element has one. */
   fillColor?: Rgb | null;
+  lineColor?: Rgb | null;
+  appearance?: NativeNodeAppearance & NativeConnectionAppearance;
+}
+
+function appearanceInfo(item: Element) {
+  const channelsOf = (value: [number, number, number] | undefined) => value && ({ r: value[0], g: value[1], b: value[2] });
+  const fillColor = channelsOf(item.appearance?.fill);
+  const lineColor = item.style?.lineColor ?? channelsOf(item.appearance?.border);
+  return { ...(item.appearance ? { appearance: item.appearance } : {}), ...(fillColor ? { fillColor } : {}), ...(lineColor ? { lineColor } : {}) };
 }
 
 export class ArchimateEngine {
@@ -92,6 +102,7 @@ export class ArchimateEngine {
   /** The last loaded model (a private copy): what `toModel` reconciles the edited view into. */
   private base: ArchimateModel | null = null;
   private destroyed = false;
+  private formattingEnabled = true;
   /** Also fired by `setModelProperties`, which bypasses the command stack (nothing to render). */
   private readonly onChange: (() => void) | undefined;
 
@@ -105,6 +116,7 @@ export class ArchimateEngine {
         { bridge: ["value", opts.bridge] },
         { enterpriseObjects: ["value", opts.enterpriseObjects] },
         { viewpointObjectKeys: ["value", opts.viewpointObjectKeys ?? null] },
+        { canFormat: ["value", () => this.formattingEnabled] },
       ],
     });
     // A clear (on load) is not a change; every executed, undone or redone command is.
@@ -297,13 +309,21 @@ export class ArchimateEngine {
    *  undoable command -- a relationship or an unknown id is silently skipped (only an element has
    *  a fill), and already-matching shapes are left out of the command entirely. */
   setStyle(ids: string[], fillColor: Rgb | null): void {
-    const same = (a?: Rgb, b?: Rgb | null) => (a?.r ?? null) === (b?.r ?? null) && (a?.g ?? null) === (b?.g ?? null) && (a?.b ?? null) === (b?.b ?? null);
-    const shapes = ids
-      .map((id) => this.shape(id))
-      .filter((s): s is Shape & { style?: NodeStyle } => !!s)
-      .filter((s) => !same(s.style?.fillColor, fillColor));
-    if (!shapes.length) return;
-    this.get<ArchimateModeling>("modeling").setStyle(shapes, fillColor);
+    this.setAppearance(ids, { fillColor });
+  }
+
+  setAppearance(ids: string[], patch: NativeAppearancePatch, reset = false): void {
+    if (!this.formattingEnabled) return;
+    const elements = ids.map(id => this.item(id)).filter((e): e is Element => !!e);
+    if (elements.length) this.get<ArchimateModeling>("modeling").setAppearance(elements, patch, reset);
+  }
+
+  resetAppearance(ids: string[]): void {
+    this.setAppearance(ids, {}, true);
+  }
+
+  setFormattingEnabled(enabled: boolean): void {
+    this.formattingEnabled = enabled;
   }
 
   private userProperties(bo: { properties: ExchangeProperty[] }): UserProperty[] {
@@ -329,7 +349,7 @@ export class ArchimateEngine {
     if (isFreeText(item.businessObject)) {
       return {
         id, kind: "note", type: "Note", name: item.businessObject.name,
-        documentation: "", cardId: null, properties: [],
+        documentation: "", cardId: null, properties: [], ...appearanceInfo(item),
       };
     }
     const bo = item.businessObject as {
@@ -343,7 +363,8 @@ export class ArchimateEngine {
       documentation: bo.documentation ?? "",
       cardId: item.waypoints ? null : getCardId(bo),
       properties: this.userProperties(bo),
-      fillColor: item.waypoints ? undefined : ((item as Shape & { style?: NodeStyle }).style?.fillColor ?? null),
+      ...appearanceInfo(item),
+      fillColor: item.waypoints ? undefined : (item.style?.fillColor ?? null),
     };
   }
 

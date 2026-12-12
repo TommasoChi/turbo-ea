@@ -45,6 +45,7 @@ import ArchimateRules from "./ArchimateRules";
 import ModelSync, { ArchimateLayouter } from "./ModelSync";
 import { ArchimateKeyboardBindings } from "./keyboardConfig";
 import { RelationshipTool } from "./RelationshipTool";
+import { RelationshipNameGestures } from "./relationshipLabel";
 
 /** Overrides diagram-js's own factory, modeling and layouter: it must load after ModelingModule. */
 const ArchimateCoreModule: ModuleDeclaration = {
@@ -96,7 +97,9 @@ copyBusinessObject.$inject = ["eventBus"];
 /** Name editing, keyboard shortcuts (bound to the canvas) and copy/paste. */
 const ArchimateEditingModule: ModuleDeclaration = {
   __depends__: [DirectEditingModule, CopyPasteModule, EditorActionsModule, KeyboardModule, KeyboardMoveSelectionModule],
-  __init__: ["archimateLabelEditing", "archimateKeyboardBindings", copyBusinessObject],
+  __init__: ["archimateLabelEditing", "archimateKeyboardBindings", "relationshipNameGestures", copyBusinessObject],
+  relationshipNameGestures: ["type", RelationshipNameGestures],
+  canFormat: ["value", () => true],
   archimateLabelEditing: ["type", ArchimateLabelEditing],
   archimateKeyboardBindings: ["type", ArchimateKeyboardBindings],
 };

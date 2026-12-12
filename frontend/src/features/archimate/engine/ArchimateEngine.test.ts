@@ -33,6 +33,57 @@ function setup() {
 }
 
 describe("ArchimateEngine", () => {
+  it("keeps a bent relationship name stable after reversal, endpoint move, save and reopen", () => {
+    const { engine, get, container } = setup();
+    engine.setAppearance(["id-c1"], { dx: -25, dy: 17, orientation: "vertical", lineColor: { r: 12, g: 34, b: 56 } });
+    const reversed = structuredClone(engine.toModel());
+    const relation = reversed.relationships.find(item => item.id === "id-rel-access")!;
+    [relation.source, relation.target] = [relation.target, relation.source];
+    const occurrence = reversed.views[0].connections[0];
+    [occurrence.source, occurrence.target] = [occurrence.target, occurrence.source];
+    occurrence.bendpoints.reverse();
+    engine.applySync(reversed);
+    const registry = get<ElementRegistry>("elementRegistry");
+    get<Modeling>("modeling").moveShape(registry.get("id-n1") as Shape, { x: 30, y: -20 });
+    const name = () => container.querySelector('[data-relationship-name="id-c1"]')!;
+    const transform = name().getAttribute("transform");
+    const appearance = engine.itemInfo("id-c1")?.appearance;
+    engine.load(readExchange(writeExchange(engine.toModel())));
+    expect(engine.itemInfo("id-c1")?.appearance).toEqual(appearance);
+    expect(name().getAttribute("transform")).toBe(transform);
+    engine.destroy();
+  });
+  it("rejects invalid appearance before changing the canvas or history", () => {
+    const { engine, onChange } = setup();
+    const before = engine.toModel();
+    onChange.mockClear();
+    expect(() => engine.setAppearance(["id-c1"], { dx: 100001 })).toThrow();
+    expect(() => engine.setAppearance(["id-n1"], { size: 12.5 })).toThrow();
+    expect(() => engine.setAppearance(["id-n1"], { lineColor: { r: -1, g: 0, b: 0 } })).toThrow();
+    expect(engine.toModel()).toEqual(before);
+    expect(onChange).not.toHaveBeenCalled();
+    engine.destroy();
+  });
+  it("patches occurrence formatting independently, clears one field and resets without losing names or routing", () => {
+    const { engine, onChange } = setup();
+    engine.setConnectionRouting("id-c1", "orthogonal");
+    engine.setAppearance(["id-n1"], { lineColor: { r: 1, g: 2, b: 3 }, font: "Georgia", size: 28, horizontal: "right", vertical: "bottom" });
+    engine.setAppearance(["id-n1"], { size: null });
+    const node = engine.toModel().views[0].nodes[0];
+    expect(node.style?.lineColor).toEqual({ r: 1, g: 2, b: 3 });
+    expect(node.appearance).toEqual({ font: "Georgia", horizontal: "right", vertical: "bottom" });
+    onChange.mockClear();
+    engine.setAppearance(["id-n1"], { font: "Georgia" });
+    expect(onChange).not.toHaveBeenCalled();
+    engine.setAppearance(["id-c1"], { dx: 20, dy: -6, orientation: "vertical", lineColor: { r: 20, g: 30, b: 40 } });
+    const bends = engine.toModel().views[0].connections[0].bendpoints;
+    engine.resetAppearance(["id-c1"]);
+    expect(engine.connectionRouting("id-c1")).toBe("orthogonal");
+    expect(engine.toModel().views[0].connections[0]).toMatchObject({ bendpoints: bends });
+    engine.undo();
+    expect(engine.itemInfo("id-c1")?.appearance).toEqual({ dx: 20, dy: -6, orientation: "vertical" });
+    engine.destroy();
+  });
   it("drops deleted occurrence metadata, restores it on undo and keeps names on fill reset", () => {
     const { engine, get } = setup();
     const model = withViewAppearance(structuredClone(MODEL), { v: 1, views: { "id-view": {

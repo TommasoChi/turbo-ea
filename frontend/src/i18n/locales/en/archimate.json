@@ -211,5 +211,29 @@
     "createFailed": "The diagram could not be created: {{reason}}",
     "loadFailed": "The diagrams could not be loaded.",
     "updated": "Updated {{date}}"
+  },
+  "format": {
+    "relationshipName": "Relationship name",
+    "horizontal": "Horizontal",
+    "vertical": "Vertical",
+    "recenter": "Recenter name",
+    "openMenu": "Open relationship menu",
+    "lineColor": "Line colour",
+    "borderColor": "Border colour",
+    "text": "Text",
+    "font": "Font",
+    "size": "Size (px)",
+    "textColor": "Text colour",
+    "horizontalAlign": "Horizontal alignment",
+    "verticalAlign": "Vertical alignment",
+    "left": "Left",
+    "center": "Centre",
+    "right": "Right",
+    "top": "Top",
+    "middle": "Middle",
+    "bottom": "Bottom",
+    "default": "Default",
+    "resetStyle": "Reset style",
+    "resetField": "Reset {{field}}"
   }
 }

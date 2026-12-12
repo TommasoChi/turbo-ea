@@ -39,6 +39,8 @@ import type { ItemInfo, UserProperty } from "./engine/ArchimateEngine";
 import type { EditorLabels } from "./engine/EditorBridge";
 import { isElementType, layerOf } from "./taxonomy/elements";
 import { isRelationshipType } from "./taxonomy/relationships";
+import AppearanceControls from "./AppearanceControls";
+import type { NativeAppearancePatch } from "@/types";
 
 const channel = (n: number) => Math.max(0, Math.min(255, Math.round(n)));
 const toHex = (c: Rgb | null): string =>
@@ -77,6 +79,7 @@ export interface ArchimatePropertiesPanelProps {
   selectedCount: number;
   /** Every selected shape id, for the fill color control in a multi-selection. */
   selectedIds: string[];
+  selectedItems?: ItemInfo[];
   diagramName: string;
   diagramDescription: string;
   diagramProperties: UserProperty[];
@@ -92,6 +95,10 @@ export interface ArchimatePropertiesPanelProps {
   onProperties: (id: string, properties: UserProperty[]) => void;
   /** `null` clears the override, falling back to the layer's default fill. */
   onStyle: (ids: string[], fillColor: Rgb | null) => void;
+  onAppearance?: (ids: string[], patch: NativeAppearancePatch) => void;
+  onResetAppearance?: (ids: string[]) => void;
+  onConnectionMenu?: (id: string, anchor: { left: number; top: number }) => void;
+  formattingDisabled?: boolean;
   onDiagramName: (name: string) => void;
   onDiagramDocumentation: (text: string) => void;
   onDiagramProperties: (properties: UserProperty[]) => void;
@@ -301,10 +308,19 @@ function ViewRow({ label }: { label: string }) {
   );
 }
 
+function Formatting({ info, selectedCount, selectedIds, selectedItems, onStyle, onAppearance, onResetAppearance, onConnectionMenu, formattingDisabled }: Pick<ArchimatePropertiesPanelProps, "info" | "selectedCount" | "selectedIds" | "selectedItems" | "onStyle" | "onAppearance" | "onResetAppearance" | "onConnectionMenu" | "formattingDisabled">) {
+  const { t } = useTranslation("archimate");
+  const showFill = info?.kind === "element" || (info?.kind === "note" && !!onAppearance) || (!info && selectedCount > 1);
+  return <>
+    {showFill && <Box component="fieldset" disabled={formattingDisabled} sx={{ border: 0, m: 0, p: 0 }}><FillColorControl ids={selectedIds} value={info?.fillColor ?? null} onStyle={onStyle} label={t("panel.fillColor")} resetLabel={t("panel.resetColor")} /></Box>}
+    {onAppearance && selectedCount > 0 && <AppearanceControls info={info} items={selectedItems} ids={selectedIds} onPatch={onAppearance} onReset={onResetAppearance} onMenu={selectedCount === 1 ? onConnectionMenu : undefined} disabled={formattingDisabled} />}
+  </>;
+}
+
 export default function ArchimatePropertiesPanel({
-  info, selectedCount, selectedIds, diagramName, diagramDescription, diagramProperties, viewpointName, labels,
+  info, selectedCount, selectedIds, selectedItems, diagramName, diagramDescription, diagramProperties, viewpointName, labels,
   cardName, linkedCard, linkedCardLoading, onName, onDocumentation, onProperties, onStyle, onDiagramName,
-  onDiagramDocumentation, onDiagramProperties, onOpenCardSheet,
+  onDiagramDocumentation, onDiagramProperties, onOpenCardSheet, onAppearance, onResetAppearance, onConnectionMenu, formattingDisabled,
 }: ArchimatePropertiesPanelProps) {
   const { t } = useTranslation("archimate");
 
@@ -351,18 +367,7 @@ export default function ArchimatePropertiesPanel({
           {heading}
         </Typography>
         {chip && <Box sx={{ mt: 0.5 }}>{chip}</Box>}
-        {info?.kind === "element" && (
-          <FillColorControl
-            ids={[info.id]} value={info.fillColor ?? null} onStyle={onStyle}
-            label={t("panel.fillColor")} resetLabel={t("panel.resetColor")}
-          />
-        )}
-        {!info && selectedCount > 1 && (
-          <FillColorControl
-            ids={selectedIds} value={null} onStyle={onStyle}
-            label={t("panel.fillColor")} resetLabel={t("panel.resetColor")}
-          />
-        )}
+        <Formatting info={info} selectedItems={selectedItems} selectedCount={selectedCount} selectedIds={selectedIds} onStyle={onStyle} onAppearance={onAppearance} onResetAppearance={onResetAppearance} onConnectionMenu={onConnectionMenu} formattingDisabled={formattingDisabled} />
       </Box>
 
       {info ? (

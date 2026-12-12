@@ -5024,6 +5024,9 @@ export interface NativeConnectionAppearance {
   dy?: number;
   orientation?: "horizontal" | "vertical";
 }
+export type NativeAppearancePatch = {
+  [K in keyof (NativeNodeAppearance & NativeConnectionAppearance)]?: (NativeNodeAppearance & NativeConnectionAppearance)[K] | null;
+} & { fillColor?: { r: number; g: number; b: number } | null; lineColor?: { r: number; g: number; b: number } | null };
 export interface NativeViewAppearance {
   nodes?: Record<string, NativeNodeAppearance>;
   connections?: Record<string, NativeConnectionAppearance>;

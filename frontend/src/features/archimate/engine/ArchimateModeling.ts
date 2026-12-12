@@ -6,11 +6,12 @@ import type { Connection, Element, Shape } from "diagram-js/lib/model/Types";
 import type { NodeStyle, Rgb } from "../exchange/exchangeModel";
 import type ArchimateElementFactory from "./ArchimateElementFactory";
 import UpdatePropertiesHandler, { type ElementUpdate, type RelationshipUpdate } from "./UpdatePropertiesHandler";
-import UpdateStyleHandler from "./UpdateStyleHandler";
+import UpdateStyleHandler, { patchedStyle } from "./UpdateStyleHandler";
 import ApplySyncHandler from "./ApplySyncHandler";
 import { UpdateRoutingHandler, type RoutedConnection } from "./ModelSync";
 import type { ConnectorRouting } from "@/lib/connectorRouting";
 import type { Point } from "diagram-js/lib/util/Types";
+import type { NativeAppearancePatch } from "@/types";
 
 export default class ArchimateModeling extends Modeling {
   static $inject = ["eventBus", "elementFactory", "commandStack"];
@@ -40,6 +41,11 @@ export default class ArchimateModeling extends Modeling {
   /** One undoable command for every shape at once, even across a multi-selection. */
   setStyle(elements: (Shape & { style?: NodeStyle })[], fillColor: Rgb | null): void {
     this.stack.execute("element.updateStyle", { elements, fillColor });
+  }
+
+  setAppearance(elements: Element[], patch: NativeAppearancePatch, reset = false): void {
+    const changed = elements.filter(element => JSON.stringify({ style: element.style, appearance: element.appearance }) !== JSON.stringify(patchedStyle(element, patch, reset)));
+    if (changed.length) this.stack.execute("element.updateStyle", { elements: changed, patch, reset });
   }
 
   setConnectionRouting(connection: RoutedConnection, routing: ConnectorRouting, waypoints: Point[]): void {

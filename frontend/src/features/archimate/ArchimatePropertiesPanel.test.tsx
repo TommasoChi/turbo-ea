@@ -50,6 +50,19 @@ function setup(over: Partial<ArchimatePropertiesPanelProps> = {}) {
 }
 
 describe("ArchimatePropertiesPanel", () => {
+  it("edits outline and text independently and exposes the same relationship-name orientation", async () => {
+    const onAppearance = vi.fn();
+    const { user, rerender } = setup({ onAppearance });
+    fireEvent.change(screen.getByLabelText("Border colour"), { target: { value: "#123456" } });
+    expect(onAppearance).toHaveBeenLastCalledWith(["s1"], { lineColor: { r: 18, g: 52, b: 86 } });
+    await user.click(screen.getByRole("button", { name: "Right" }));
+    expect(onAppearance).toHaveBeenLastCalledWith(["s1"], { horizontal: "right" });
+    // A named relation offers orientation without needing a context click.
+    rerender(<ArchimatePropertiesPanel info={{ ...RELATIONSHIP, name: "serves", appearance: { orientation: "vertical" } }} selectedCount={1} selectedIds={["r1"]} diagramName="" diagramDescription="" diagramProperties={[]} labels={labels} cardName={() => undefined} linkedCard={null} linkedCardLoading={false} onName={vi.fn()} onDocumentation={vi.fn()} onProperties={vi.fn()} onStyle={vi.fn()} onAppearance={onAppearance} onDiagramName={vi.fn()} onDiagramDocumentation={vi.fn()} onDiagramProperties={vi.fn()} onOpenCardSheet={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Vertical" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: "Horizontal" }));
+    expect(onAppearance).toHaveBeenLastCalledWith(["r1"], { orientation: "horizontal" });
+  });
   it("keeps native reserved metadata out of generic property inputs", () => {
     setup({ info: { ...RELATIONSHIP, properties: [
       { name: "turboea:relationId", value: "private-link" },

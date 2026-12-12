@@ -15,6 +15,8 @@ import {
   getCardId, isCustomEnterpriseObject, isNoteObject,
   type CustomEnterpriseObject, type ModelElement, type ModelRelationship, type NoteObject, type Rgb,
 } from "../exchange/exchangeModel";
+import { relationshipLabelPlacement } from "./relationshipLabel";
+import { measuredName } from "./nativeText";
 import { isElementType } from "../taxonomy/elements";
 import { isRelationshipType } from "../taxonomy/relationships";
 import { connectionStyle, markerSvg, type MarkerId } from "./connectionStyle";
@@ -64,6 +66,15 @@ export function wrapText(text: string, maxChars: number, maxLines = MAX_LINES): 
 
 const hexOf = ({ r, g, b }: Rgb) =>
   `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+
+const hexOfTuple = ([r, g, b]: [number, number, number]) => hexOf({ r, g, b });
+
+function shapeFill(type: string, manual: Rgb | undefined, card: string | undefined, fallback: string): string {
+  if (type === "AndJunction") return ARCHIMATE_TEXT_COLOR;
+  if (type === "OrJunction") return "white";
+  if (manual) return hexOf(manual);
+  return card ? tint(card) : fallback;
+}
 
 const occurrenceName = (element: Element): string => element.appearance?.localName ?? element.businessObject.name ?? "";
 
@@ -122,29 +133,29 @@ export default class ArchimateRenderer extends BaseRenderer {
     // the hand-picked layer palette below.
     const eo = this.enterpriseObjects.find((o) => o.key === bo.type);
     const colors = nativeElementColors(bo.type, eo?.color);
-    const style = (shape as { style?: { fillColor?: Rgb } }).style;
+    const style = shape.style;
+    const stroke = style?.lineColor ? hexOf(style.lineColor) : colors.stroke;
     const cardId = getCardId(bo);
     const card = cardId ? this.cards.get(cardId) : undefined;
-    let fill = style?.fillColor ? hexOf(style.fillColor) : card?.color ? tint(card.color) : colors.fill;
-    if (bo.type === "AndJunction") fill = ARCHIMATE_TEXT_COLOR;
-    else if (bo.type === "OrJunction") fill = "white";
+    const caption = Boolean(this.showLinkedName && card?.name && card.name !== name && height >= 52);
+    const fill = shapeFill(bo.type, style?.fillColor, card?.color, colors.fill);
 
     const bodyEl = svgCreate("path");
-    svgAttr(bodyEl, { class: "archimate-body", d: bodyPath(body, width, height), fill, stroke: colors.stroke, "stroke-width": 1.5, opacity });
+    svgAttr(bodyEl, { class: "archimate-body", d: bodyPath(body, width, height), fill, stroke, "stroke-width": 1.5, opacity });
     if (bo.type === "Grouping") svgAttr(bodyEl, { "stroke-dasharray": GROUPING_DASH });
     svgAppend(visuals, bodyEl);
 
     const detail = bodyDetail(body, width, height);
     if (detail) {
       const el = svgCreate("path");
-      svgAttr(el, { class: "archimate-detail", d: detail, fill: "none", stroke: colors.stroke, "stroke-width": 1.5, opacity });
+      svgAttr(el, { class: "archimate-detail", d: detail, fill: "none", stroke, "stroke-width": 1.5, opacity });
       svgAppend(visuals, el);
     }
     if (header) {
       const band = svgCreate("rect");
       svgAttr(band, {
         class: "archimate-header", x: 0, y: 0, width, height: HEADER_HEIGHT,
-        fill: colors.stroke, "fill-opacity": 0.3, stroke: colors.stroke, "stroke-width": 1.5, opacity,
+        fill: stroke, "fill-opacity": 0.3, stroke, "stroke-width": 1.5, opacity,
       });
       svgAppend(visuals, band);
     }
@@ -158,15 +169,10 @@ export default class ArchimateRenderer extends BaseRenderer {
     }
     if (name) {
       const top = header ? HEADER_HEIGHT : body === "grouping" ? GROUPING_TAB_HEIGHT : 0;
-      const lines = wrapText(name, Math.floor((width - 16) / CHAR_WIDTH));
-      // Anchored just below the header/tab, never centred across the full height: a composite
-      // element (e.g. a BusinessProcess nesting other processes via Composition) can be much
-      // taller than one text line, and centring would put the name right where its children are
-      // drawn on top of it, hiding it completely.
       const first = top + (body === "grouping" ? 4 : 2) + FONT_SIZE - 1;
-      svgAppend(visuals, this.text(lines, width / 2, first));
+      svgAppend(visuals, SHAPE_IS_THE_SYMBOL.has(body) ? this.text(wrapText(name, Math.floor((width - 16) / CHAR_WIDTH)), width / 2, first) : measuredName(visuals, shape, name, { top, first, horizontal: "center", caption }));
     }
-    if (this.showLinkedName && card?.name && card.name !== name && height >= 52) {
+    if (caption && card) {
       const lines = wrapText(card.name, Math.floor((width - 24) / CHAR_WIDTH), 1);
       const name = this.text(lines, width / 2, height - 6);
       svgAttr(name, { class: "archimate-linked-name", "font-size": 10 });
@@ -189,27 +195,14 @@ export default class ArchimateRenderer extends BaseRenderer {
     const bodyEl = svgCreate("path");
     svgAttr(bodyEl, {
       class: "archimate-body", d: noteBodyPath(width, height),
-      fill: NOTE_COLORS.fill, stroke: NOTE_COLORS.stroke, "stroke-width": 1.5,
+      fill: shape.appearance?.fill ? hexOfTuple(shape.appearance.fill) : NOTE_COLORS.fill, stroke: shape.appearance?.border ? hexOfTuple(shape.appearance.border) : NOTE_COLORS.stroke, "stroke-width": 1.5,
     });
     svgAppend(visuals, bodyEl);
     const fold = svgCreate("path");
-    svgAttr(fold, { class: "archimate-detail", d: noteBodyDetail(width, height), fill: "none", stroke: NOTE_COLORS.stroke, "stroke-width": 1.5 });
+    svgAttr(fold, { class: "archimate-detail", d: noteBodyDetail(width, height), fill: "none", stroke: shape.appearance?.border ? hexOfTuple(shape.appearance.border) : NOTE_COLORS.stroke, "stroke-width": 1.5 });
     svgAppend(visuals, fold);
-    if (bo.name) {
-      const lines = wrapText(bo.name, Math.floor((width - 16) / CHAR_WIDTH));
-      const text = svgCreate("text");
-      svgAttr(text, {
-        class: "archimate-name", x: 8, y: 8 + FONT_SIZE - 1, "text-anchor": "start", "font-size": FONT_SIZE,
-        "font-family": "Arial, sans-serif", fill: ARCHIMATE_TEXT_COLOR,
-      });
-      lines.forEach((line, i) => {
-        const span = svgCreate("tspan");
-        svgAttr(span, { x: 8, y: 8 + FONT_SIZE - 1 + i * LINE_HEIGHT });
-        span.textContent = line;
-        svgAppend(text, span);
-      });
-      svgAppend(visuals, text);
-    }
+    this.status(visuals, shape.id, bo.name);
+    if (bo.name) svgAppend(visuals, this.noteName(visuals, shape, bo.name));
     return bodyEl;
   }
 
@@ -223,11 +216,11 @@ export default class ArchimateRenderer extends BaseRenderer {
     const bodyEl = svgCreate("path");
     svgAttr(bodyEl, {
       class: "archimate-body", d: noteBodyPath(width, height),
-      fill: tint(color), stroke: color, "stroke-width": 1.5,
+      fill: shape.appearance?.fill ? hexOfTuple(shape.appearance.fill) : tint(color), stroke: shape.appearance?.border ? hexOfTuple(shape.appearance.border) : color, "stroke-width": 1.5,
     });
     svgAppend(visuals, bodyEl);
     const fold = svgCreate("path");
-    svgAttr(fold, { class: "archimate-detail", d: noteBodyDetail(width, height), fill: "none", stroke: color, "stroke-width": 1.5 });
+    svgAttr(fold, { class: "archimate-detail", d: noteBodyDetail(width, height), fill: "none", stroke: shape.appearance?.border ? hexOfTuple(shape.appearance.border) : color, "stroke-width": 1.5 });
     svgAppend(visuals, fold);
     if (eo?.icon) {
       const icon = svgCreate("text");
@@ -238,21 +231,8 @@ export default class ArchimateRenderer extends BaseRenderer {
       icon.textContent = eo.icon;
       svgAppend(visuals, icon);
     }
-    if (bo.name) {
-      const lines = wrapText(bo.name, Math.floor((width - 16) / CHAR_WIDTH));
-      const text = svgCreate("text");
-      svgAttr(text, {
-        class: "archimate-name", x: 8, y: 8 + FONT_SIZE - 1, "text-anchor": "start", "font-size": FONT_SIZE,
-        "font-family": "Arial, sans-serif", fill: ARCHIMATE_TEXT_COLOR,
-      });
-      lines.forEach((line, i) => {
-        const span = svgCreate("tspan");
-        svgAttr(span, { x: 8, y: 8 + FONT_SIZE - 1 + i * LINE_HEIGHT });
-        span.textContent = line;
-        svgAppend(text, span);
-      });
-      svgAppend(visuals, text);
-    }
+    this.status(visuals, shape.id, bo.name);
+    if (bo.name) svgAppend(visuals, this.noteName(visuals, shape, bo.name));
     return bodyEl;
   }
 
@@ -263,21 +243,23 @@ export default class ArchimateRenderer extends BaseRenderer {
       // the XSD default of a missing accessType is Write; drawing only, the model keeps it absent
       accessType: bo.accessType ?? (bo.type === "Access" ? "Write" : undefined), isDirected: bo.isDirected,
     });
+    const color = connection.style?.lineColor ? hexOf(connection.style.lineColor) : ARCHIMATE_TEXT_COLOR;
     const line = svgCreate("path");
     svgAttr(line, {
       class: "archimate-line",
       d: connection.waypoints.map((p, i) => `${i ? "L" : "M"}${p.x} ${p.y}`).join(""),
-      fill: "none", stroke: ARCHIMATE_TEXT_COLOR, "stroke-width": 1.5, "stroke-linejoin": "round", opacity,
+      fill: "none", stroke: color, "stroke-width": 1.5, "stroke-linejoin": "round", opacity,
     });
     if (dashArray) svgAttr(line, { "stroke-dasharray": dashArray });
-    if (sourceMarker) svgAttr(line, { "marker-start": `url(#${this.marker(sourceMarker)})` });
-    if (targetMarker) svgAttr(line, { "marker-end": `url(#${this.marker(targetMarker)})` });
+    if (sourceMarker) svgAttr(line, { "marker-start": `url(#${this.marker(sourceMarker, color)})` });
+    if (targetMarker) svgAttr(line, { "marker-end": `url(#${this.marker(targetMarker, color)})` });
     svgAppend(visuals, line);
 
     if (bo.name) {
-      const mid = midpoint(connection.waypoints);
+      const appearance = connection.appearance;
+      const mid = relationshipLabelPlacement(connection.waypoints, appearance?.dx, appearance?.dy, appearance?.orientation);
       const text = this.text([bo.name], mid.x, mid.y);
-      svgAttr(text, { dy: -4 });
+      svgAttr(text, { dy: -4, transform: `rotate(${mid.rotation} ${mid.x} ${mid.y})`, tabindex: 0, "data-relationship-name": connection.id, "pointer-events": "all", cursor: "grab" });
       svgAppend(visuals, text);
     }
     return line;
@@ -288,6 +270,14 @@ export default class ArchimateRenderer extends BaseRenderer {
       return translatePath(noteBodyPath(shape.width, shape.height), shape.x, shape.y);
     const { body } = NOTATION[(shape.businessObject as ModelElement).type];
     return translatePath(bodyPath(body, shape.width, shape.height), shape.x, shape.y);
+  }
+
+  private noteName(visuals: SVGElement, shape: Shape, name: string): SVGTextElement {
+    if (["font", "size", "color", "horizontal", "vertical"].some(key => shape.appearance?.[key] !== undefined))
+      return measuredName(visuals, shape, name, { top: 8, first: 8 + FONT_SIZE - 1, horizontal: "left" });
+    const text = this.text(wrapText(name, Math.floor((shape.width - 16) / CHAR_WIDTH)), 8, 8 + FONT_SIZE - 1);
+    svgAttr(text, { "text-anchor": "start" });
+    return text;
   }
 
   private text(lines: string[], x: number, firstBaseline: number): SVGTextElement {
@@ -306,8 +296,8 @@ export default class ArchimateRenderer extends BaseRenderer {
   }
 
   /** The marker's id; the marker is added to the diagram's `<defs>` the first time it is used. */
-  private marker(id: MarkerId): string {
-    const domId = `archimate-marker-${id}`;
+  private marker(id: MarkerId, color: string): string {
+    const domId = `archimate-marker-${id}${color === ARCHIMATE_TEXT_COLOR ? "" : `-${color.replace("#", "")}`}`;
     const svg = (this.canvas as unknown as { _svg: SVGElement })._svg;
     let defs = svg.querySelector("defs.archimate-defs");
     if (!defs) {
@@ -317,26 +307,9 @@ export default class ArchimateRenderer extends BaseRenderer {
     }
     if (!defs.querySelector(`[id="${domId}"]`)) {
       const holder = svgCreate("g");
-      innerSVG(holder, markerSvg(id, domId));
+      innerSVG(holder, markerSvg(id, domId, color));
       svgAppend(defs as SVGElement, holder.firstChild as SVGElement);
     }
     return domId;
   }
-}
-
-/** The point halfway along the polyline. */
-function midpoint(points: { x: number; y: number }[]): { x: number; y: number } {
-  const lengths = points.slice(1).map((p, i) => Math.hypot(p.x - points[i].x, p.y - points[i].y));
-  let left = lengths.reduce((a, b) => a + b, 0) / 2;
-  for (let i = 0; i < lengths.length; i++) {
-    if (left <= lengths[i] || i === lengths.length - 1) {
-      const t = lengths[i] ? left / lengths[i] : 0;
-      return {
-        x: Math.round((points[i].x + (points[i + 1].x - points[i].x) * t) * 100) / 100,
-        y: Math.round((points[i].y + (points[i + 1].y - points[i].y) * t) * 100) / 100,
-      };
-    }
-    left -= lengths[i];
-  }
-  return points[0];
 }

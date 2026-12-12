@@ -680,6 +680,11 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     markChanged();
   };
 
+  useEffect(() => {
+    if (!model) return;
+    engineRef.current?.setFormattingEnabled(access === "full" && verifiedIdentity === identity && !syncing && writeCapability.current);
+  }, [access, verifiedIdentity, identity, syncing, model]);
+
   // ── Dialog results ──────────────────────────────────────────────────────
   const shapeInfo = (shapeId: string | null) =>
     shapeId ? (engineRef.current?.elementInfo(shapeId) ?? null) : null;
@@ -709,6 +714,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
 
   // ── Render ──────────────────────────────────────────────────────────────
   const masked = access !== "full" || verifiedIdentity !== identity;
+  const formattingDisabled = masked || syncing;
   const renderAccessNotice = () => {
     const message = {
       checking: "archimate:restricted.checking",
@@ -875,6 +881,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
             info={selected}
             selectedCount={engineRef.current?.selection().length ?? 0}
             selectedIds={engineRef.current?.selection() ?? []}
+            selectedItems={engineRef.current?.selection().flatMap(id => { const info = engineRef.current?.itemInfo(id); return info ? [info] : []; })}
             diagramName={name}
             diagramDescription={description}
             diagramProperties={diagramProperties}
@@ -887,6 +894,10 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
             onDocumentation={(id, v) => engineRef.current?.setDocumentation(id, v)}
             onProperties={(id, p) => engineRef.current?.setUserProperties(id, p)}
             onStyle={(ids, c) => engineRef.current?.setStyle(ids, c)}
+            onAppearance={(ids, patch) => { if (!masked && !syncing) engineRef.current?.setAppearance(ids, patch); }}
+            onResetAppearance={ids => { if (!masked && !syncing) engineRef.current?.resetAppearance(ids); }}
+            onConnectionMenu={(id, anchor) => setRouteMenu({ id, ...anchor })}
+            formattingDisabled={formattingDisabled}
             onDiagramName={onDiagramName}
             onDiagramDocumentation={onDiagramDocumentation}
             onDiagramProperties={onDiagramProperties}
@@ -930,10 +941,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
       )}
       {issues && <ValidationDialog open issues={issues} onClose={() => setIssues(null)} />}
       <ShortcutsDialog open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
-      <ConnectorRoutingMenu anchor={routeMenu}
-        routing={routeMenu ? engineRef.current?.connectionRouting(routeMenu.id) : undefined}
-        onSelect={(routing) => { if (routeMenu) engineRef.current?.setConnectionRouting(routeMenu.id, routing); }}
-        onClose={() => setRouteMenu(null)} />
+      <NativeConnectionMenu menu={routeMenu} engine={engineRef.current} disabled={formattingDisabled} onClose={() => setRouteMenu(null)} />
 
       <Dialog open={!!pendingImport} onClose={() => setPendingImport(null)}>
         <DialogTitle>{t("archimate:import.confirmTitle")}</DialogTitle>
@@ -962,4 +970,17 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     </Box>
     </Box>
   );
+}
+
+function NativeConnectionMenu({ menu, engine, disabled, onClose }: {
+  menu: { id: string; left: number; top: number } | null; engine: ArchimateEngine | null; disabled: boolean; onClose: () => void;
+}) {
+  if (!menu) return null;
+  const info = engine?.itemInfo(menu.id);
+  return <ConnectorRoutingMenu anchor={menu} routing={engine?.connectionRouting(menu.id)}
+    onSelect={routing => { if (!disabled) engine?.setConnectionRouting(menu.id, routing); }} onClose={onClose}
+    nameActions={{ orientation: info?.appearance?.orientation ?? "horizontal", disabled: disabled || !info?.name,
+      onOrientation: orientation => { if (!disabled) engine?.setAppearance([menu.id], { orientation }); },
+      onRecenter: () => { if (!disabled) engine?.setAppearance([menu.id], { dx: null, dy: null }); },
+    }} />;
 }

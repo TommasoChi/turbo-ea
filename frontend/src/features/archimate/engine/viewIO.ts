@@ -107,12 +107,20 @@ function presentation(element: Element) {
   return { ...(element.style ? { style: element.style as NodeStyle } : {}), ...(element.appearance ? { appearance: element.appearance } : {}) };
 }
 
+function labelAppearance(shape: Shape) {
+  const appearance = { ...shape.appearance };
+  const { fillColor, lineColor } = shape.style ?? {};
+  if (fillColor) appearance.fill = [fillColor.r, fillColor.g, fillColor.b];
+  if (lineColor) appearance.border = [lineColor.r, lineColor.g, lineColor.b];
+  return Object.keys(appearance).length ? { appearance } : {};
+}
+
 function extractShape(shape: Shape, root: ReturnType<Canvas["getRootElement"]>, nodes: ViewNode[], notes: ViewNote[], elements: Map<string, ModelElement>): void {
   const parent = shape.parent && shape.parent !== root ? shape.parent.id : null;
   // Custom registry objects keep the existing Exchange Label representation.
   if (isNoteObject(shape.businessObject) || isCustomEnterpriseObject(shape.businessObject)) {
     notes.push({ id: shape.id, text: shape.businessObject.name, ...bounds(shape), parent,
-      ...(shape.appearance ? { appearance: shape.appearance } : {}),
+      ...labelAppearance(shape),
     });
     return;
   }

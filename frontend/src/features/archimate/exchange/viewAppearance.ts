@@ -14,7 +14,7 @@ function object(value: unknown): Record<string, unknown> {
 function keys(value: Record<string, unknown>, allowed: string[]): void {
   if (Object.keys(value).some((key) => !allowed.includes(key))) invalid();
 }
-function validateRgbChannels(value: unknown): void {
+export function validateRgbChannels(value: unknown): void {
   if (
     !Array.isArray(value) ||
     value.length !== 3 ||
@@ -71,7 +71,7 @@ function plainText(value: unknown): void {
   }
 }
 
-function node(value: Record<string, unknown>, label: boolean): void {
+export function validateNodeAppearance(value: Record<string, unknown>, label: boolean): void {
   keys(value, [
     "font",
     "size",
@@ -88,7 +88,7 @@ function node(value: Record<string, unknown>, label: boolean): void {
   if (value.fill !== undefined) validateRgbChannels(value.fill);
 }
 
-function connection(value: Record<string, unknown>): void {
+export function validateConnectionAppearance(value: Record<string, unknown>): void {
   keys(value, ["dx", "dy", "orientation"]);
   for (const key of ["dx", "dy"]) {
     if (
@@ -111,11 +111,11 @@ function validateView(view: ModelView, raw: unknown): void {
   for (const [id, appearance] of groupEntries(entries.nodes)) {
     const label = labels.has(id);
     if (!label && !nodes.has(id)) invalid();
-    node(object(appearance), label);
+    validateNodeAppearance(object(appearance), label);
   }
   for (const [id, appearance] of groupEntries(entries.connections)) {
     if (!connections.has(id)) invalid();
-    connection(object(appearance));
+    validateConnectionAppearance(object(appearance));
   }
 }
 

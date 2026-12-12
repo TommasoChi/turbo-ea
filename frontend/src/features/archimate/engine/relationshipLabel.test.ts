@@ -1,5 +1,59 @@
 import { describe, expect, it } from "vitest";
 import { relationshipLabelPlacement } from "./relationshipLabel";
+import { fireEvent } from "@testing-library/react";
+import type Canvas from "diagram-js/lib/core/Canvas";
+import type Dragging from "diagram-js/lib/features/dragging/Dragging";
+import type DirectEditing from "diagram-js-direct-editing/lib/DirectEditing";
+import { installSvgStubs } from "@/test/svgStubs";
+import { MODEL } from "@/test/archimateModel";
+import { makeBridge } from "@/test/archimateBridge";
+import { ArchimateEngine } from "./ArchimateEngine";
+
+beforeAll(installSvgStubs);
+
+it("drags a name in canvas units at zoom 2, cancels and nudges without moving the route", () => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => container.querySelector("svg") });
+  const engine = new ArchimateEngine({ container, bridge: makeBridge(), enterpriseObjects: [] });
+  engine.load(MODEL);
+  const get = <T,>(key: string) => (engine as unknown as { diagram: { get(key: string): T } }).diagram.get(key);
+  get<Canvas>("canvas").zoom(2);
+  const route = structuredClone(engine.toModel().views[0].connections[0].bendpoints);
+  const name = () => container.querySelector('[data-relationship-name="id-c1"]')!;
+  fireEvent.click(name());
+  expect(engine.selection()).toEqual(["id-c1"]);
+  expect(engine.itemInfo("id-c1")?.appearance).toBeUndefined();
+  fireEvent.doubleClick(name());
+  expect(get<DirectEditing>("directEditing").isActive()).toBe(true);
+  get<DirectEditing>("directEditing").cancel();
+  fireEvent.mouseDown(name(), { button: 0, clientX: 100, clientY: 100 });
+  expect(get<Dragging>("dragging").context()).toBeDefined();
+  get<Dragging>("dragging").move(new MouseEvent("mousemove", { clientX: 140, clientY: 88 }));
+  expect(engine.itemInfo("id-c1")?.appearance).toBeUndefined();
+  expect(engine.toModel().views[0].connections[0].appearance).toBeUndefined();
+  get<Dragging>("dragging").end(new MouseEvent("mouseup", { clientX: 140, clientY: 88 }));
+  expect(engine.itemInfo("id-c1")?.appearance).toMatchObject({ dx: 20, dy: -6 });
+  expect(engine.toModel().views[0].connections[0].bendpoints).toEqual(route);
+  engine.undo();
+  expect(engine.itemInfo("id-c1")?.appearance).toBeUndefined();
+  engine.redo();
+  fireEvent.mouseDown(name(), { button: 0, clientX: 100, clientY: 100 });
+  get<Dragging>("dragging").move(new MouseEvent("mousemove", { clientX: 180, clientY: 100 }));
+  fireEvent.keyUp(document, { key: "Escape", code: "Escape", keyCode: 27 });
+  expect(engine.itemInfo("id-c1")?.appearance).toMatchObject({ dx: 20, dy: -6 });
+  fireEvent.keyDown(name(), { key: "ArrowRight" });
+  expect(engine.itemInfo("id-c1")?.appearance).toMatchObject({ dx: 21, dy: -6 });
+  engine.setAppearance(["id-c1"], { dx: 100000, dy: -100000 });
+  fireEvent.keyDown(name(), { key: "ArrowRight" });
+  fireEvent.keyDown(name(), { key: "ArrowUp" });
+  expect(engine.itemInfo("id-c1")?.appearance).toMatchObject({ dx: 100000, dy: -100000 });
+  engine.setFormattingEnabled(false);
+  fireEvent.keyDown(name(), { key: "ArrowLeft" });
+  expect(engine.itemInfo("id-c1")?.appearance?.dx).toBe(100000);
+  engine.destroy();
+  container.remove();
+});
 
 describe("relationship label placement", () => {
   const route = [

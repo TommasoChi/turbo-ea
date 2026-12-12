@@ -1273,6 +1273,29 @@ describe("custom Enterprise Objects on the canvas", () => {
 });
 
 describe("properties panel", () => {
+  it("keeps panel and target-bound context menu orientation in agreement without rerouting", async () => {
+    await mount();
+    const user = userEvent.setup();
+    const registry = services<{ get(id: string): unknown }>("elementRegistry");
+    act(() => services<{ select(e: unknown): void }>("selection").select(registry.get("id-c1")));
+    const panel = screen.getByRole("complementary");
+    const line = document.querySelector('.djs-connection[data-element-id="id-c1"]')!;
+    const route = structuredClone(handle!.engine.toModel().views[0].connections[0].bendpoints);
+    expect(await within(panel).findByRole("button", { name: "Horizontal" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(within(panel).getByRole("button", { name: "Vertical" }));
+    fireEvent.contextMenu(line, { button: 2, clientX: 100, clientY: 40 });
+    expect(screen.getByRole("menuitemradio", { name: "Vertical" })).toHaveAttribute("aria-checked", "true");
+    await user.click(screen.getByRole("menuitemradio", { name: "Horizontal" }));
+    expect(within(panel).getByRole("button", { name: "Horizontal" })).toHaveAttribute("aria-pressed", "true");
+    expect(handle!.engine.toModel().views[0].connections[0].bendpoints).toEqual(route);
+    act(() => handle!.engine.setAppearance(["id-c1"], { dx: 20, dy: -6, orientation: "vertical" }));
+    await user.click(within(panel).getByRole("button", { name: "Recenter name" }));
+    expect(handle!.engine.itemInfo("id-c1")?.appearance).toEqual({ orientation: "vertical" });
+    await user.click(within(panel).getByRole("button", { name: "Open relationship menu" }));
+    await user.click(screen.getByRole("menuitemradio", { name: "Orthogonal" }));
+    expect(handle!.engine.connectionRouting("id-c1")).toBe("orthogonal");
+    expect(handle!.engine.itemInfo("id-c1")?.appearance?.orientation).toBe("vertical");
+  });
   const toggle = () => screen.getByRole("button", { name: "Show or hide the properties panel" });
   const select = (shapeId: string) =>
     act(() => {
