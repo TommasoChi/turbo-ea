@@ -50,16 +50,11 @@ async def redact_cost_events(
     access. One access query per domain for the whole list (the license one only when a payload
     names a license key). The event stays; only the values go.
     """
-    payloads = await scrub_event_costs(
-        db,
-        user,
-        [(event.card_id, payload) for event, payload in zip(events, payloads, strict=True)],
-    )
-    return await scrub_license_values(
-        db,
-        user,
-        [(event.card_id, payload) for event, payload in zip(events, payloads, strict=True)],
-    )
+    ids = [event.card_id for event in events]
+    pairs = list(zip(ids, payloads, strict=True))  # pragma: no mutate, equal lengths
+    payloads = await scrub_event_costs(db, user, pairs)
+    pairs = list(zip(ids, payloads, strict=True))  # pragma: no mutate, equal lengths
+    return await scrub_license_values(db, user, pairs)
 
 
 async def reader_drop_keys(db: AsyncSession, user: User) -> frozenset[str]:
@@ -91,8 +86,7 @@ async def add_cost_summaries(
         ]
         if not idx:
             continue
-        for i, text in zip(
-            idx, await summarise(db, card_name, [payloads[i] for i in idx]), strict=True
-        ):
+        texts = await summarise(db, card_name, [payloads[i] for i in idx])
+        for i, text in zip(idx, texts, strict=True):  # pragma: no mutate, equal lengths
             out[i] = {**(payloads[i] or {}), "summary": text}
     return out

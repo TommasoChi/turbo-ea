@@ -437,6 +437,14 @@ async def test_proposal_to_store_costs_keeps_each_old_value(db):
     }
 
 
+async def test_proposal_to_store_keeps_a_renewal_date_as_json_text(db):
+    # Stored in a JSONB column: a date object would not serialise.
+    card = await _cost_card(db)
+    op = {"op": "set", "year": CUR, "key": "A", "amount": 5, "renewal_date": "2026-03-31"}
+    stored = await svc.proposal_to_store(db, card, "cost_items", {"ops": [op]})
+    assert stored == {"ops": [{**op, "old": None}]}
+
+
 async def test_proposal_to_store_licenses_keeps_each_old_value(db):
     card = await _license_card(db)
     op = {"op": "set", "year": CUR, "metric": "users", "key": "admin", "licensed": 12}

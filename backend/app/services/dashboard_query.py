@@ -1359,7 +1359,8 @@ async def _card_records(
             if not is_live_in_fiscal_year(lc, fiscal_year, start_month):
                 continue
         keys: list[str | None] = []
-        for dimension, raw in zip(dims, (raw_1, raw_2), strict=True):
+        raws = zip(dims, (raw_1, raw_2), strict=True)  # pragma: no mutate, equal lengths
+        for dimension, raw in raws:
             keys.append(
                 dimension_key(
                     dimension,
@@ -1371,12 +1372,15 @@ async def _card_records(
                 if dimension
                 else None
             )
-        if any(d and k is None for d, k in zip(dims, keys, strict=True)):
+        dim_keys = zip(dims, keys, strict=True)  # pragma: no mutate, equal lengths
+        if any(d and k is None for d, k in dim_keys):
             continue
         metric = measure_value(q.metric_field, raw_metric, window.today)
         out.records.append((keys[0], keys[1], metric))
         per_card.setdefault(card_id, (None, None, metric))
-        for dimension, raw, name in zip(dims, (raw_1, raw_2), (name_1, name_2), strict=True):
+        sides = ((raw_1, name_1), (raw_2, name_2))
+        named = zip(dims, sides, strict=True)  # pragma: no mutate, equal lengths
+        for dimension, (raw, name) in named:
             if is_card_keyed(dimension) and raw is not None:
                 out.labels[str(raw)] = name
     if any(related_spec(d) is not None for d in dims):

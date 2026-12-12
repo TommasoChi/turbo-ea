@@ -427,7 +427,7 @@ def _line_up(
     final_of: dict[int, int] = {}  # id(section) -> final custom index
     body_index = 0
     final_index = 0
-    for section, origin in zip(items, origins, strict=True):
+    for section, origin in zip(items, origins, strict=True):  # pragma: no mutate, equal lengths
         if not is_custom_section(section):
             continue
         final_of[id(section)] = final_index

@@ -149,7 +149,8 @@ async def fetch_cycles_for_products(products: set[str]) -> dict[str, list[dict]]
     async with httpx.AsyncClient(timeout=15.0) as client:
         ordered = list(products)
         results = await asyncio.gather(*(fetch_product_cycles(client, p) for p in ordered))
-        for product, cycles in zip(ordered, results, strict=True):
+        pairs = zip(ordered, results, strict=True)  # pragma: no mutate, equal lengths
+        for product, cycles in pairs:
             if cycles is not None:
                 out[product] = cycles
     return out
