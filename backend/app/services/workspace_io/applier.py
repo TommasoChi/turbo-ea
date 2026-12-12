@@ -187,6 +187,7 @@ class SectionResult:
 class ApplyResult:
     dry_run: bool
     sections: list[SectionResult] = field(default_factory=list)
+    native_revisions: dict[str, str] = field(default_factory=dict, repr=False)
 
     @property
     def total_failed(self) -> int:
@@ -250,11 +251,18 @@ def _update_if_changed(current: Any, data: dict[str, Any], cols, sr: SectionResu
 
 
 async def apply_bundle(
-    db: AsyncSession, bundle: WorkspaceBundle, user: User, *, commit: bool = True
+    db: AsyncSession,
+    bundle: WorkspaceBundle,
+    user: User,
+    *,
+    commit: bool = True,
+    native_revisions: dict[str, str] | None = None,
 ) -> ApplyResult:
     """Apply every sheet. Changes ``bundle``: its ``CardLicenses`` rows are replaced by the
     rows without the cells of an unknown metric or type (``_apply_license_catalogue``)."""
-    return await _run(db, bundle, user, dry_run=False, commit=commit)
+    return await _run(
+        db, bundle, user, dry_run=False, commit=commit, native_revisions=native_revisions
+    )
 
 
 async def diff_bundle(db: AsyncSession, bundle: WorkspaceBundle, user: User) -> ApplyResult:
@@ -679,13 +687,34 @@ async def _run(
     dry_run: bool,
     sheets: set[str] | None = None,
     commit: bool = True,
+    native_revisions: dict[str, str] | None = None,
 ) -> ApplyResult:
+    from app.services.workspace_io.native import (
+        check_preview,
+        configuration_errors,
+        destination_revisions,
+    )
+
+    result = ApplyResult(dry_run=dry_run)
+    if sheets is None or "Diagrams" in sheets:
+        result.native_revisions = await destination_revisions(db, bundle, user, lock=not dry_run)
+        errors = await configuration_errors(db, bundle)
+        if errors:
+            if not dry_run:
+                raise ValueError(
+                    "Native destination configuration is incompatible; run a new preview"
+                )
+            result.sections.append(
+                SectionResult(sheet="Diagrams", failed=len(errors), errors=errors)
+            )
+            return result
+        if not dry_run:
+            check_preview(result.native_revisions, native_revisions)
     if not dry_run:
         from app.services.permission_service import effective_role_key
 
         if effective_role_key(user) != "admin":
             await _run(db, bundle, user, dry_run=True, sheets=sheets, commit=False)
-    result = ApplyResult(dry_run=dry_run)
     # Any existing portal can distinguish the two date keys on card, detail,
     # or implicit display paths. Keep both values until that policy is edited.
     from app.models.web_portal import WebPortal
@@ -1006,6 +1035,7 @@ async def _run(
                     actor=user,
                     stakeholder_scoring_card_ids=scoring_card_ids if collect_stakeholders else None,
                     content_owner_ids=content_owner_ids,
+                    native_revisions=result.native_revisions,
                 )
             if collect_stakeholders and sr.created:
                 scoring_cards_locked = True
