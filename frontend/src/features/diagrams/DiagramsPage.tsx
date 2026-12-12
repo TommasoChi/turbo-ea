@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useNavigate } from "react-router";
 import { Trans, useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
+import Alert from "@mui/material/Alert";
 import Typography from "@mui/material/Typography";
 import MuiCard from "@mui/material/Card";
 import CardContent from "@mui/material/CardContent";
@@ -35,7 +36,7 @@ import { useAuthContext } from "@/hooks/AuthContext";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useTypeLabel } from "@/hooks/useResolveLabel";
 import { useDateFormat } from "@/hooks/useDateFormat";
-import { api } from "@/api/client";
+import { api, ApiError } from "@/api/client";
 import { getNativeDiagram } from "@/api/diagrams";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import FilteredArchimateView from "@/features/archimate/FilteredArchimateView";
@@ -90,6 +91,8 @@ export default function DiagramsPage({ initialLayer }: Props) {
   const [groups, setGroups] = useState<DiagramGroup[]>([]);
   const [viewerId, setViewerId] = useState<string | null>(null);
   const [projection, setProjection] = useState<{ view: Projection; identity: string } | null>(null);
+  const [viewerError, setViewerError] = useState(false);
+  const [verifiedList, setVerifiedList] = useState<string | null>(null);
   const { run: runViewer, cancel: cancelViewer } = useLatestRequest();
   const { run: runList } = useLatestRequest();
 
@@ -161,6 +164,12 @@ export default function DiagramsPage({ initialLayer }: Props) {
     allowed_email_domains: string[];
   } | null>(null);
   const { user } = useAuthContext();
+  const permissionIdentity = JSON.stringify([user?.id, user?.role, user?.impersonated_role, user?.permissions, user?.type_permissions]);
+  const permissionIdentityRef = useRef(permissionIdentity);
+  permissionIdentityRef.current = permissionIdentity;
+  const listKey = JSON.stringify([permissionIdentity, scope, typeFilter, search, sortBy]);
+  const listKeyRef = useRef(listKey);
+  listKeyRef.current = listKey;
   // Publishing is its own authority — a user who may edit diagrams is not
   // thereby allowed to expose one outside the instance.
   const canPublish = Boolean(
@@ -179,6 +188,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
   }, [searchInput]);
 
   const loadDiagrams = useCallback(() => {
+    setVerifiedList(null);
     const params = new URLSearchParams();
     if (scope.kind === "mine") params.set("mine", "true");
     if (scope.kind === "favorites") params.set("favorites", "true");
@@ -192,32 +202,55 @@ export default function DiagramsPage({ initialLayer }: Props) {
     const qs = params.toString();
     void runList(async ({ signal, isCurrent }) => {
       const rows = await api.get<DiagramGalleryRow[]>(`/diagrams?${qs}`, { signal }).catch(() => []);
-      if (isCurrent()) setDiagrams(rows);
+      if (!isCurrent() || listKey !== listKeyRef.current) return;
+      setDiagrams(rows);
+      setVerifiedList(listKey);
     });
-  }, [scope, typeFilter, search, sortBy, runList]);
+  }, [scope, typeFilter, search, sortBy, runList, listKey]);
 
   const closeViewer = () => {
     cancelViewer();
     setViewerId(null);
     setProjection(null);
+    setViewerError(false);
   };
-  const openFiltered = (id: string) => {
+  const dismissStaleViewer = (refresh: boolean) => {
+    closeViewer();
+    if (refresh) loadDiagrams();
+  };
+  const viewerFailure = (error: unknown, isCurrent: () => boolean, refresh: boolean) => {
+    if (!isCurrent()) return;
+    if (error instanceof ApiError && [403, 404].includes(error.status)) {
+      dismissStaleViewer(refresh);
+      return;
+    }
+    setViewerError(true);
+  };
+  const openFiltered = (id: string, refreshListOnExit = true) => {
     setViewerId(id);
     setProjection(null);
+    setViewerError(false);
     void runViewer(async ({ signal, isCurrent }) => {
-      const detail = await getNativeDiagram(id, { signal }).catch(() => null);
-      if (!isCurrent()) return;
+      const current = () => isCurrent() && permissionIdentity === permissionIdentityRef.current;
+      let detail;
+      try {
+        detail = await getNativeDiagram(id, { signal });
+      } catch (error) {
+        viewerFailure(error, current, refreshListOnExit);
+        return;
+      }
+      if (!current()) return;
       if (detail?.kind === "archimate" && detail.native_access === "filtered") {
         setProjection({ view: detail.filtered_view, identity: permissionIdentity });
         return;
       }
-      closeViewer();
-      loadDiagrams();
+      dismissStaleViewer(refreshListOnExit);
     });
   };
   const viewerRecheck = useRef(() => {});
-  viewerRecheck.current = () => { if (viewerId) openFiltered(viewerId); };
-  const permissionIdentity = JSON.stringify([user?.id, user?.role, user?.impersonated_role, user?.permissions, user?.type_permissions]);
+  viewerRecheck.current = () => { if (viewerId) openFiltered(viewerId, false); };
+  const listRecheck = useRef(loadDiagrams);
+  listRecheck.current = loadDiagrams;
   const previousViewerIdentity = useRef(permissionIdentity);
   useEffect(() => {
     if (previousViewerIdentity.current === permissionIdentity) return;
@@ -225,7 +258,11 @@ export default function DiagramsPage({ initialLayer }: Props) {
     viewerRecheck.current();
   }, [permissionIdentity]);
   useEffect(() => {
-    const visible = () => { if (document.visibilityState === "visible") viewerRecheck.current(); };
+    const visible = () => {
+      if (document.visibilityState !== "visible") return;
+      listRecheck.current();
+      viewerRecheck.current();
+    };
     document.addEventListener("visibilitychange", visible);
     return () => document.removeEventListener("visibilitychange", visible);
   }, []);
@@ -344,8 +381,8 @@ export default function DiagramsPage({ initialLayer }: Props) {
   // from) -- both are applied here, client-side, against the viewpoint catalog. Skipped once a
   // specific viewpoint is chosen (the server already scoped `diagrams` to exactly that one).
   const visibleDiagrams = useMemo(() => {
-    if (typeFilter.kind !== "archimate" || typeFilter.viewpointKey) return diagrams;
-    let result = diagrams;
+    let result = diagrams.filter((d) => d.kind !== "archimate" || verifiedList === listKey);
+    if (typeFilter.kind !== "archimate" || typeFilter.viewpointKey) return result;
     if (initialLayer) {
       // The page's own permanent scope: every tab a viewpoint is tagged under (`domains`), not
       // just its single `layer` classification -- a viewpoint can genuinely belong to more than
@@ -360,7 +397,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
       result = result.filter((d) => layerByViewpoint.get(d.viewpoint_key ?? "") === typeFilter.layer);
     }
     return result;
-  }, [diagrams, viewpoints, typeFilter, initialLayer]);
+  }, [diagrams, viewpoints, typeFilter, initialLayer, verifiedList, listKey]);
 
   // Group diagrams by group for the grouped view (only when not filtered to a
   // single group). Multi-group diagrams appear under each of their groups.
@@ -797,7 +834,10 @@ export default function DiagramsPage({ initialLayer }: Props) {
       {/* Edit Dialog */}
       <Dialog open={viewerId !== null} onClose={closeViewer} maxWidth="lg" fullWidth>
         <DialogTitle>{t("archimate:restricted.title")}</DialogTitle>
-        <DialogContent>{projection?.identity === permissionIdentity && <FilteredArchimateView view={projection.view} />}</DialogContent>
+        <DialogContent>
+          {viewerError && <Alert severity="warning" action={<Button color="inherit" onClick={() => { if (viewerId) openFiltered(viewerId); }}>{t("archimate:errors.retry")}</Button>}>{t("archimate:restricted.verifyFailed")}</Alert>}
+          {projection?.identity === permissionIdentity && <FilteredArchimateView view={projection.view} />}
+        </DialogContent>
         <DialogActions><Button onClick={closeViewer}>{t("common:actions.close")}</Button></DialogActions>
       </Dialog>
       <Dialog open={editOpen} onClose={() => setEditOpen(false)} maxWidth="xs" fullWidth>

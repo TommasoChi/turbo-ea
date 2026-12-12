@@ -97,8 +97,11 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
   const verifiedIdentityRef = useRef(identity);
   const identityRef = useRef(identity);
   identityRef.current = identity;
-  const [access, setAccess] = useState<"checking" | "full" | "filtered" | "error" | "conflict">("checking");
+  const [access, setAccess] = useState<"checking" | "full" | "filtered" | "error" | "conflict" | "readonly" | "writeDenied">("checking");
   const accessRef = useRef(access);
+  const writeCapability = useRef(false);
+  const deniedWrite = useRef(false);
+  const automaticWritesSuspended = useRef(false);
   const baseDigest = useRef<string | null>(null);
   const observedDigest = useRef<string | null>(null);
   const dirtyRef = useRef(false);
@@ -200,6 +203,9 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
   const discardProtected = useCallback(() => {
     baseDigest.current = null;
     observedDigest.current = null;
+    writeCapability.current = false;
+    deniedWrite.current = false;
+    automaticWritesSuspended.current = false;
     setName("");
     setDescription("");
     setCards([]);
@@ -219,14 +225,23 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     accessRef.current = "full";
     setAccess("full");
   };
+  const permitEditing = () => {
+    if (!writeCapability.current || deniedWrite.current) {
+      const next = writeCapability.current ? "writeDenied" : "readonly";
+      accessRef.current = next;
+      setAccess(next);
+      return false;
+    }
+    grantFullAccess();
+    return true;
+  };
   const retainDirtyModel = (doc: NativeFullDiagram, initial: boolean) => {
     if (initial || !dirtyRef.current) return false;
     if (baseDigest.current !== doc.content_digest) {
       accessRef.current = "conflict";
       setAccess("conflict");
     } else {
-      grantFullAccess();
-      arm();
+      if (permitEditing()) arm();
     }
     return true;
   };
@@ -242,10 +257,19 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
       if (current()) setViewpointObjectKeys(null);
     }
   };
-  const acceptFullDocument = async (doc: NativeFullDiagram, initial: boolean, current: () => boolean) => {
+  const observeFullDocument = (doc: NativeFullDiagram, recoverWrites: boolean) => {
     if (doc.native_access !== "full" || !doc.content_digest) throw new Error("Unverified native access");
     observedDigest.current = doc.content_digest;
+    writeCapability.current = doc.native_can_write === true;
+    if (recoverWrites && writeCapability.current) deniedWrite.current = false;
+  };
+  const acceptFullDocument = async (doc: NativeFullDiagram, initial: boolean, current: () => boolean, recoverWrites: boolean) => {
+    observeFullDocument(doc, recoverWrites);
     if (retainDirtyModel(doc, initial)) return;
+    if (!writeCapability.current || deniedWrite.current) {
+      permitEditing();
+      return;
+    }
     const parsed = parse(doc.data?.xml ?? "");
     baseDigest.current = doc.content_digest;
     setName(doc.name);
@@ -260,7 +284,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     setViewpointLoaded(true);
     grantFullAccess();
   };
-  const acceptDocument = async (doc: NativeDiagramDetail, initial: boolean, current: () => boolean, requestedIdentity: string) => {
+  const acceptDocument = async (doc: NativeDiagramDetail, initial: boolean, current: () => boolean, requestedIdentity: string, recoverWrites: boolean) => {
     if (doc.kind !== "archimate") {
       discardProtected();
       setLoad({ status: "error", kind: "notArchimate" });
@@ -275,7 +299,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
       setAccess("filtered");
       return;
     }
-    await acceptFullDocument(doc, initial, current);
+    await acceptFullDocument(doc, initial, current, recoverWrites);
   };
   const rejectAccessRead = (error: unknown, initial: boolean) => {
     if (isNativeDenial(error)) {
@@ -289,14 +313,14 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     accessRef.current = "error";
     setAccess("error");
   };
-  const readAccess = (initial = false, id = diagramId) => {
+  const readAccess = (initial = false, id = diagramId, recoverWrites = false) => {
     suspend();
     const requestedIdentity = identityRef.current;
     return runAccess(async ({ signal, isCurrent }) => {
       const current = () => isCurrent() && requestedIdentity === identityRef.current;
       try {
         const doc = await getNativeDiagram(id, { signal });
-        if (current()) await acceptDocument(doc, initial, current, requestedIdentity);
+        if (current()) await acceptDocument(doc, initial, current, requestedIdentity, recoverWrites);
       } catch (error) {
         if (current()) rejectAccessRead(error, initial);
       }
@@ -323,11 +347,15 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
   }, [diagramId, resetLoad, cancelAccess]);
 
   const previousIdentity = useRef(identity);
+  const previousPrincipal = useRef(user?.id);
   useEffect(() => {
     if (previousIdentity.current === identity) return;
     previousIdentity.current = identity;
-    void readAccessRef.current();
-  }, [identity]);
+    const changedPrincipal = previousPrincipal.current !== user?.id;
+    previousPrincipal.current = user?.id;
+    if (changedPrincipal) resetLoad();
+    void readAccessRef.current(changedPrincipal);
+  }, [identity, user?.id, resetLoad]);
   useEffect(() => {
     const onVisible = () => {
       if (document.visibilityState === "visible") void readAccessRef.current();
@@ -335,7 +363,22 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
-  const mayWrite = () => accessRef.current === "full" && verifiedIdentityRef.current === identityRef.current && Boolean(baseDigest.current);
+  const mayWrite = () => accessRef.current === "full" && writeCapability.current && !deniedWrite.current && verifiedIdentityRef.current === identityRef.current && Boolean(baseDigest.current);
+  const operationCurrent = () => {
+    const epoch = epochRef.current;
+    const requestedIdentity = identityRef.current;
+    return () => !unmountedRef.current && epoch === epochRef.current && requestedIdentity === identityRef.current && mayWrite();
+  };
+  async function runOperation<T>(work: () => Promise<T>, commit: (value: T) => void, failed: (error: unknown) => void) {
+    if (!mayWrite()) return;
+    const current = operationCurrent();
+    try {
+      const value = await work();
+      if (current()) commit(value);
+    } catch (error) {
+      if (current()) failed(error);
+    }
+  }
 
   // ── Save ────────────────────────────────────────────────────────────────
   const clearTimer = () => {
@@ -346,7 +389,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
   const saveRef = useRef<() => Promise<void>>(async () => undefined);
   const arm = () => {
     clearTimer();
-    if (!mayWrite()) return;
+    if (!mayWrite() || automaticWritesSuspended.current) return;
     timerRef.current = setTimeout(() => void saveRef.current(), AUTOSAVE_MS);
   };
 
@@ -383,6 +426,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
         card_ids: linkedCardIds(model),
       });
       if (!current()) return;
+      automaticWritesSuspended.current = false;
       if (saved.content_digest) {
         baseDigest.current = saved.content_digest;
         observedDigest.current = saved.content_digest;
@@ -391,6 +435,8 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
       if (seq === changeSeqRef.current) setDirty(false);
     } catch (e) {
       if (current() && isNativeDenial(e)) {
+        deniedWrite.current = true;
+        automaticWritesSuspended.current = true;
         void readAccessRef.current();
         return;
       }
@@ -553,6 +599,8 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     } catch (e) {
       if (epoch !== epochRef.current) return;
       if (isNativeDenial(e)) {
+        deniedWrite.current = true;
+        automaticWritesSuspended.current = true;
         void readAccessRef.current();
         return;
       }
@@ -569,17 +617,16 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
   const onDiagramProperties = (props: UserProperty[]) => engineRef.current?.setModelProperties(props);
 
   // ── Toolbar actions ─────────────────────────────────────────────────────
-  const validate = async () => {
+  const validate = () => {
     const engine = engineRef.current;
     if (!engine) return;
-    try {
-      const res = await api.post<{ valid: boolean; issues: ValidationIssue[] }>("/archimate/validate", {
+    return runOperation(
+      () => api.post<{ valid: boolean; issues: ValidationIssue[] }>("/archimate/validate", {
         xml: writeExchange(engine.toModel()),
-      });
-      setIssues(res.issues ?? []);
-    } catch (e) {
-      setSnack(reason(e));
-    }
+      }),
+      (res) => setIssues(res.issues ?? []),
+      (error) => setSnack(reason(error)),
+    );
   };
 
   const exportXml = () => {
@@ -588,20 +635,17 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     if (engine) downloadText(`${fileName(name)}.xml`, writeExchange(engine.toModel()), "application/xml");
   };
 
-  const exportSvg = async () => {
-    if (!mayWrite()) return;
-    const epoch = epochRef.current;
+  const exportSvg = () => {
     const engine = engineRef.current;
     if (!engine) return;
-    try {
-      const svg = await engine.exportSvg();
-      if (epoch === epochRef.current && mayWrite()) downloadText(`${fileName(name)}.svg`, svg, "image/svg+xml");
-    } catch (e) {
-      setSnack(reason(e));
-    }
+    return runOperation(
+      () => engine.exportSvg(),
+      (svg) => downloadText(`${fileName(name)}.svg`, svg, "image/svg+xml"),
+      (error) => setSnack(reason(error)),
+    );
   };
 
-  const onFileChosen = async (file: File | undefined) => {
+  const onFileChosen = (file: File | undefined) => {
     if (!mayWrite()) return;
     if (!file) return;
     setImportError(null);
@@ -610,11 +654,11 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
       setImportError(t("archimate:errors.importFailed", { reason: t("archimate:errors.exchange.too_large", { ref: "" }) }));
       return;
     }
-    try {
-      setPendingImport(parse(await file.text()));
-    } catch (e) {
-      setImportError(t("archimate:errors.importFailed", { reason: parseFailure(e) }));
-    }
+    return runOperation(
+      () => file.text(),
+      (xml) => setPendingImport(parse(xml)),
+      (error) => setImportError(t("archimate:errors.importFailed", { reason: parseFailure(error) })),
+    );
   };
 
   const confirmImport = () => {
@@ -636,8 +680,10 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
   // No card type maps to this element: CardPicker would offer ALL types, so offer nothing.
   const linkTypes = linkInfo ? bridge.cardTypesFor(linkInfo.type) : [];
   const createInfo = shapeInfo(createShapeId);
+  const portalCurrent = operationCurrent();
 
   const pickCard = (card: { id: string; name: string }) => {
+    if (!portalCurrent()) return;
     const engine = engineRef.current;
     if (engine && linkShapeId) {
       engine.setCardId(linkShapeId, card.id);
@@ -648,6 +694,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
   };
 
   const cardCreated = (card: { id: string; name: string }) => {
+    if (!portalCurrent()) return;
     if (createShapeId) engineRef.current?.setCardId(createShapeId, card.id);
     rememberCards([card]);
     closeDialogs();
@@ -664,14 +711,14 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
   const accessNotice = <Box sx={{ p: 2 }} role="status">
     <Alert severity={access === "checking" ? "info" : "warning"} action={access !== "checking" && <Button color="inherit" onClick={() => {
       if (access === "conflict") reloadAccess();
-      else void readAccessRef.current();
+      else void readAccessRef.current(false, diagramId, true);
     }}>{t(access === "conflict" ? "archimate:restricted.reload" : "archimate:errors.retry")}</Button>}>
-      {t(access === "checking" ? "archimate:restricted.checking" : access === "conflict" ? "archimate:restricted.conflict" : "archimate:restricted.verifyFailed")}
+      {t(access === "checking" ? "archimate:restricted.checking" : access === "conflict" ? "archimate:restricted.conflict" : access === "readonly" ? "archimate:restricted.readOnly" : access === "writeDenied" ? "archimate:restricted.writeDenied" : "archimate:restricted.verifyFailed")}
     </Alert>
   </Box>;
   if (load.status === "filtered") return accessNotice;
   if (load.status === "loading") {
-    if (access === "error") return accessNotice;
+    if (access !== "checking") return accessNotice;
     return (
       <Box sx={{ display: "flex", justifyContent: "center", p: 6 }}>
         <CircularProgress />
@@ -825,6 +872,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
         )}
       </Box>
 
+      {!masked && <>
       <CardDetailSidePanel cardId={cardSheetId} open={!!cardSheetId} onClose={() => setCardSheetId(null)} />
 
       <Typography variant="caption" color="text.secondary" sx={{ px: 2, py: 0.5 }}>
@@ -887,6 +935,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
           {snack}
         </Alert>
       </Snackbar>
+      </>}
     </Box>
     </Box>
   );

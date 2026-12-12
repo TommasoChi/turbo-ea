@@ -32,6 +32,7 @@ from app.models.diagram_favorite import DiagramFavorite
 from app.models.diagram_group import diagram_group_members
 from app.models.enterprise_object import EnterpriseObject, EnterpriseObjectCardMapping
 from app.models.user import User
+from app.schemas.archimate_view import NativeFullDetailAccess
 from app.schemas.diagrams import DiagramUpdate
 from app.services import audit_log
 from app.services.archimate.filtered_view import (
@@ -40,7 +41,10 @@ from app.services.archimate.filtered_view import (
     classify_native_reads,
     filtered_projection,
 )
-from app.services.archimate.permissions import require_archimate_permission
+from app.services.archimate.permissions import (
+    has_archimate_permission,
+    require_archimate_permission,
+)
 from app.services.archimate.sync_access import acquire_diagram_lock, authorize_snapshot
 from app.services.archimate.sync_revision import content_digest
 from app.services.archimate.sync_save import (
@@ -1030,7 +1034,12 @@ async def get_diagram(
         "updated_at": d.updated_at.isoformat() if d.updated_at else None,
         **_publish_state(d),
         **(
-            {"native_access": "full", "content_digest": content_digest(d, all_card_ids)}
+            NativeFullDetailAccess(
+                native_can_write=await has_archimate_permission(
+                    db, user, d.viewpoint_key, "manage"
+                ),
+                content_digest=content_digest(d, all_card_ids),
+            ).model_dump()
             if d.kind == "archimate"
             else {}
         ),

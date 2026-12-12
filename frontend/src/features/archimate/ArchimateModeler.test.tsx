@@ -77,6 +77,7 @@ const doc = (model: ArchimateModel | string = UNLINKED, over: Record<string, unk
   id: "d1",
   kind: "archimate",
   native_access: "full",
+  native_can_write: true,
   content_digest: "revision-one",
   name: "A",
   data: { format: ARCHIMATE_FORMAT, xml: typeof model === "string" ? model : writeExchange(model) },
@@ -169,6 +170,103 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("loading", () => {
+  it.each([403, 404])("does not automatically retry a denied %s PATCH after a full same-digest read", async (status) => {
+    await mount();
+    vi.useFakeTimers();
+    mockApi.fail("patch", "/diagrams/d1", status);
+    act(() => engine().setName(APP_SHAPE, "Preserved local edit"));
+    await advance(3000);
+    await advance(12000);
+    expect(mockApi.callsOf("patch")).toHaveLength(1);
+    expect(engine().toModel().elements[0].name).toBe("Preserved local edit");
+  });
+
+  it.each([false, undefined])("keeps full view access separate from write capability %s", async (capability) => {
+    mockApi.on("get", "/diagrams/d1", doc(UNLINKED, { native_can_write: capability }));
+    renderWithProviders(tree(), { theme: true });
+    expect(await screen.findByText("Editing is not permitted with your current access.")).toBeInTheDocument();
+    expect(handle).toBeNull();
+    expect(mockApi.callsOf("patch")).toHaveLength(0);
+  });
+
+  it("requires explicit recovery after a denied write and preserves the local document", async () => {
+    await mount();
+    mockApi.fail("patch", "/diagrams/d1", 403);
+    act(() => engine().setName(APP_SHAPE, "Recoverable edit"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Saving was denied. Your edits are preserved. Recheck access before trying again.")).toBeInTheDocument();
+    mockApi.on("patch", "/diagrams/d1", {});
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(2));
+    expect(readExchange(lastPatchBody().data.xml).elements[0].name).toBe("Recoverable edit");
+  });
+
+  it("keeps autosave suspended after explicit recovery until a manual save succeeds", async () => {
+    await mount();
+    vi.useFakeTimers();
+    mockApi.fail("patch", "/diagrams/d1", 404);
+    act(() => engine().setName(APP_SHAPE, "Local link rejected"));
+    await advance(3000);
+    mockApi.on("patch", "/diagrams/d1", {});
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await advance(0);
+    act(() => engine().setName(APP_SHAPE, "Corrected local document"));
+    await advance(15000);
+    expect(mockApi.callsOf("patch")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await advance(0);
+    expect(mockApi.callsOf("patch")).toHaveLength(2);
+    act(() => engine().setName(APP_SHAPE, "Next authorized edit"));
+    await advance(3000);
+    expect(mockApi.callsOf("patch")).toHaveLength(3);
+  });
+
+  it("discards the previous user's dirty document before loading another user's full response", async () => {
+    const view = await mount();
+    act(() => engine().setName(APP_SHAPE, "Previous user's edit"));
+    view.rerender(wrapWithProviders(tree(), { theme: true, user: makeUser({ id: "other-user" }) }));
+    await waitFor(() => expect(engine().toModel().elements[0].name).not.toBe("Previous user's edit"));
+    expect(mockApi.callsOf("patch")).toHaveLength(0);
+  });
+
+  it.each(["success", "error"])("ignores a stale validation %s across masking and restoration", async (outcome) => {
+    await mount();
+    let finish!: (value: unknown) => void;
+    let fail!: (error: Error) => void;
+    mockApi.on("post", "/archimate/validate", () => new Promise((resolve, reject) => { finish = resolve; fail = reject; }));
+    fireEvent.click(screen.getByRole("button", { name: "Check the model" }));
+    fireEvent(document, new Event("visibilitychange"));
+    await screen.findByRole("button", { name: "Save" });
+    await act(async () => outcome === "success" ? finish({ issues: [{ code: "private_issue", message: "Old protected validation" }] }) : fail(new Error("Old protected validation")));
+    expect(screen.queryByText("Old protected validation")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Model check" })).not.toBeInTheDocument();
+  });
+
+  it.each(["success", "error"])("ignores a stale file read %s across masking and restoration", async (outcome) => {
+    await mount();
+    let finish!: (value: string) => void;
+    let fail!: (error: Error) => void;
+    const file = new File(["pending"], "pending.xml", { type: "text/xml" });
+    Object.defineProperty(file, "text", { value: () => new Promise<string>((resolve, reject) => { finish = resolve; fail = reject; }) });
+    fireEvent.change(screen.getByTestId("archimate-import-input"), { target: { files: [file] } });
+    fireEvent(document, new Event("visibilitychange"));
+    await screen.findByRole("button", { name: "Save" });
+    await act(async () => outcome === "success" ? finish(writeExchange(UNLINKED)) : fail(new Error("Old protected file")));
+    expect(screen.queryByRole("dialog", { name: "Replace the diagram?" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Old protected file/)).not.toBeInTheDocument();
+  });
+
+  it("unmounts external dialogs while access is unconfirmed", async () => {
+    mockApi.on("post", "/archimate/validate", { issues: [{ code: "private_issue", message: "Private validation" }] });
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Check the model" }));
+    expect(await screen.findByRole("dialog", { name: "Model check" })).toBeInTheDocument();
+    mockApi.on("get", "/diagrams/d1", () => new Promise(() => {}));
+    fireEvent(document, new Event("visibilitychange"));
+    expect(screen.queryByText("Private validation")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Model check" })).not.toBeInTheDocument();
+  });
   it("resumes dirty saves after a same-revision recheck supersedes a stalled thumbnail", async () => {
     await mount();
     let svg!: (value: string) => void;
@@ -956,6 +1054,20 @@ describe("link dialog", () => {
 });
 
 describe("create-card dialog", () => {
+  it("does not link a late portal result into a restored editor", async () => {
+    await mount();
+    let finish!: (value: unknown) => void;
+    mockApi.on("post", "/cards", () => new Promise((resolve) => { finish = resolve; }));
+    act(() => handle!.bridge.openCreateCard(APP_SHAPE));
+    const dialog = await screen.findByRole("dialog", { name: "Create a card" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create and link" }));
+    fireEvent(document, new Event("visibilitychange"));
+    expect(screen.queryByRole("dialog", { name: "Create a card" })).not.toBeInTheDocument();
+    await screen.findByRole("button", { name: "Save" });
+    await act(async () => finish({ id: "old-scope-card", name: "Old scope result" }));
+    expect(getCardId(engine().toModel().elements[0])).toBeNull();
+    expect(mockApi.callsOf("patch")).toHaveLength(0);
+  });
   const open = () => act(() => handle!.bridge.openCreateCard(APP_SHAPE));
 
   it("creates and links a mapped Data Object only after a declared subtype is chosen", async () => {

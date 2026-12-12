@@ -13,6 +13,12 @@ class _Projection(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class NativeFullDetailAccess(_Projection):
+    native_access: Literal["full"] = "full"
+    native_can_write: bool
+    content_digest: str
+
+
 class FilteredTextStyle(_Projection):
     font: Literal["Arial", "Georgia", "Verdana", "Courier New"] | None = None
     size: Annotated[int, Field(strict=True, ge=8, le=48)] | None = None

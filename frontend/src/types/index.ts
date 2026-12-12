@@ -2475,6 +2475,7 @@ export interface NativeFullDiagram {
   id: string;
   kind: "archimate";
   native_access: "full";
+  native_can_write: boolean;
   name: string;
   description?: string | null;
   viewpoint_key?: string | null;

@@ -7,7 +7,9 @@
     "checking": "Checking diagram access…",
     "verifyFailed": "Could not verify diagram access.",
     "conflict": "This diagram changed while you were editing. Reload to continue.",
-    "reload": "Reload"
+    "reload": "Reload",
+    "readOnly": "Editing is not permitted with your current access.",
+    "writeDenied": "Saving was denied. Your edits are preserved. Recheck access before trying again."
   },
   "trademark": "ArchiMate® is a registered trademark of The Open Group. Turbo EA draws the ArchiMate notation and is not certified by The Open Group.",
   "layers": {
