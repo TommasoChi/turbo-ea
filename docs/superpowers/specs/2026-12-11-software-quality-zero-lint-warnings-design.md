@@ -141,7 +141,7 @@ take several PRs each. Counts are of 2026-12-11, Ruff 0.17.6 with `--target-vers
 | E30 | L30 | Biome noDangerouslySetInnerHtml | 27 | Biome flags the prop itself, and the sites are already sanitised or escaped (guards: `richHtml.sourceScan.test.ts`, `htmlInterpolation.test.ts`). Zero is reached only by a reasoned `biome-ignore` naming the sanitiser, or by removing the prop (`<Trans>` for i18n messages, which changes strings in ten locales). See decision 1. Never by writing `innerHTML` through a ref: it escapes both Biome and the guards. `biome.json` `warn` to `error`; `frontend-check.test.cjs` uses this rule as its example warning and changes here |
 | E31 | L29 | Biome useExhaustiveDependencies | 362, plus about 90 ESLint waivers | by hand, with tests; a real refresh bug is fixed as under *Non-goals*. See decision 1 for the waived sites |
 | E32 | L28 | Biome noExplicitAny | 580 (412 in tests), plus about 150 ESLint waivers (55 in `drawio-shapes.ts`) | by hand. See decision 1 for the waived sites |
-| E33 | L4 | Ruff C901 (complexity over 15) | 115 (262 over 10) | refactor to 10 or less each function it touches; several PRs by area; the last one sets `max-complexity = 15`, adds the rule to `select` and makes the hook warn over 10 |
+| E33 | L4 | Ruff C901 (complexity over 15) | 121 outside migrations: 112 backend, 9 MCP (115 backend with the 3 in migrations; 262 over 10) | refactor to 10 or less each function it touches; several PRs by area; the last one sets `max-complexity = 15`, adds the rule to `select` and makes the hook warn over 10 |
 | E34 | L27 | Biome noExcessiveCognitiveComplexity (over 15) | 683 (1,233 over 10) | refactor to 10 or less each function it touches; several PRs by area; the last one sets `maxAllowedComplexity: 15` at `error` in `biome.json`, adds it to CI and makes the hook warn over 10 |
 | E35 | - | closing PR | - | see below |
 | E36 | not on the Board yet | Ruff S104 | 4, all in `mcp-server/`: 3 in tests, 1 the `--host "0.0.0.0"` default (`server.py:10273`) | `noqa` with the reason: changing the default changes how the server starts without `--host` (the Dockerfile passes it). Found on 2026-12-11 |
@@ -152,33 +152,28 @@ Simplest and least impact first. The epic codes above stay as names; this table 
 PRs. "Places to touch" is what is left after the owner's decisions (migrations exempt, S105/S106
 exempt under `tests/**`, FastAPI markers declared immutable for B008), counted on 2026-12-11 with
 Ruff 0.17.6; frontend counts do not subtract the ESLint-waived sites. The owner merged the first
-twenty rules into four PRs.
+twenty rules into four PRs. Regrouped by the owner on 2026-12-12 (decision 7): PRs 4-8 each hold at
+most 50 places; an epic over 50 is a PR (or several) of its own. Twenty PRs become fourteen.
 
 | PR | Epics | Rules | Backend | MCP | Frontend | Places to touch | Risk |
 |---|---|---|---|---|---|---|---|
-| 1 | E01 part 1, E04, E07, E27, E09, E13 | Ruff pinned, Python 3.12, hook without `py311`; UP007, UP045, S106, B010, UP046 | 2 | 0 | - | 2, plus configuration and `ci.yml:280` | low: the pin is what lets UP045/UP046 run everywhere |
-| 2 | E01 part 2 | hook-script tests in CI | - | - | - | CI filters and their guard tests | medium: touches everyone's CI |
+| 1 (#155) | E01 part 1, E04, E07, E27, E09, E13 | Ruff pinned, Python 3.12, hook without `py311`; UP007, UP045, S106, B010, UP046 | 2 | 0 | - | 2, plus configuration and `ci.yml:280` | low: the pin is what lets UP045/UP046 run everywhere |
+| 2 (#157) | E01 part 2 | hook-script tests in CI | - | - | - | CI filters and their guard tests | medium: touches everyone's CI |
 | 3 | E17, E18, E19, E08, E10 | B017, S108, S324, UP041, UP018/UP034/UP031 | 8 | 0 | - | 8 | minimal |
-| 4 | E15, E36, E11, E16 | B018, S104, Biome unused imports and variables, B007 | 8 | 5 | 5 | 18 | low |
-| 5 | E06, E26, E05, E22, E14 | UP037, S105, UP035, B904, UP047 | 53 | 5 | - | 58 | low |
-| 6 | E28, E29 | S603, S607 (same lines) | 26 | 0 | - | 26 | medium |
-| 7 | E25 | S608 | 20 | 0 | - | 20 | medium |
-| 8 | E02 | B008 | 23 | 0 | - | 23 | medium |
-| 9 | E23 | B905 | 26 | 0 | - | 26 | medium |
-| 10 | E30 | Biome noDangerouslySetInnerHtml | - | - | 27 | 27 | medium |
-| 11 | E24 | S101 | 30 | 0 | - | 30 | medium |
-| 12 | E12 | UP042 | 2 | 0 | - | 2 | medium: may change a printed text |
-| 13 | E20 | S314 | 2 | 0 | - | 2 | high: changes the ArchiMate import |
-| 14 | E21 | B023 | 4 | 0 | - | 4 | high: possible real bug |
-| 15 | E33 | C901 over 15 | 112 | 9 | - | 121 functions, several PRs | high |
-| 16 | E31 | Biome useExhaustiveDependencies | - | - | 362 | 362 | high |
-| 17 | E03 | UP017 | 545 | 1 | - | 546 in 208 files | high for conflicts |
-| 18 | E32 | Biome noExplicitAny | - | - | 580 | 580 | high |
-| 19 | E34 | Biome complexity over 15 | - | - | 683 | 683 functions, several PRs | high |
-| 20 | E35 | closing | - | - | - | configuration, scripts, documents | needs the owner's yes for `CLAUDE.md` / `AGENTS.md` |
+| 4 | E15, E36, E11, E16, E05, E06, E12 | B018, S104, Biome unused imports and variables, B007, UP035, UP037, UP042 | 29 | 6 | 5 | 40 | low; UP042 may change a printed text |
+| 5 | E14, E23, E20, E21 | UP047, B905, S314, B023 | 47 | 1 | - | 48 | high: S314 changes the ArchiMate import, B023 a possible real bug, B905 can turn a truncation into an error |
+| 6 | E22, E28, E29, E26 | B904, S603, S607 (same lines), S105 | 45 | 3 | - | 48 | medium |
+| 7 | E24, E25 | S101, S608 | 50 | 0 | - | 50 | medium |
+| 8 | E02, E30 | B008, Biome noDangerouslySetInnerHtml | 23 | 0 | 27 | 50 | medium |
+| 9 | E33 | C901 over 15 | 112 | 9 | - | 121 functions, several PRs | high |
+| 10 | E31 | Biome useExhaustiveDependencies | - | - | 362 | 362 | high |
+| 11 | E03 | UP017 | 545 | 1 | - | 546 in 208 files | high for conflicts |
+| 12 | E32 | Biome noExplicitAny | - | - | 580 | 580 | high |
+| 13 | E34 | Biome complexity over 15 | - | - | 683 | 683 functions, several PRs | high |
+| 14 | E35 | closing | - | - | - | configuration, scripts, documents | needs the owner's yes for `CLAUDE.md` / `AGENTS.md` |
 
-The migrations exemption (decision 2) grows with the rules: PR 1 lists UP007 and UP045, PR 5 adds
-UP035 and UP047, PR 7 S608, PR 15 C901, PR 17 UP017.
+The migrations exemption (decision 2) grows with the rules: PR 1 lists UP007 and UP045, PR 4 adds
+UP035, PR 5 UP047, PR 7 S608, PR 9 C901, PR 11 UP017.
 
 PR 4 lists the root files of `frontend/` in `lint:biome` by name, not as `*.ts`: npm does not expand
 a glob on Windows.
@@ -206,7 +201,7 @@ Part 2, PR 2, right after:
   `scripts/quality/**`, `backend/pyproject.toml`, `frontend/biome.json`, `frontend/package.json`.
   The guards that pin CI's filters move with it (`backend/tests/services/test_ci_path_gates.py`,
   `tests/core/test_ci_verdicts.py`, `tests/services/test_ci_workflow_verdicts.py`). The tests have
-  never run on Linux: expect a first red run. It lands before PR 11, which changes
+  never run on Linux: expect a first red run. It lands before PR 7, which changes
   `python-check.test.cjs`.
 
 ### E35, the closing PR
@@ -300,6 +295,8 @@ rules than CI enforces. That is accepted: they are corrected once, at the end.
    SonarQube profile turns out to use another number, the owner says so.
 5. **`scripts/*.py` is out of scope.**
 6. **Python 3.12 is the minimum**, for `backend/` and `mcp-server/`, from PR 1.
+7. **At most 50 places per PR** (2026-12-12), migrations and exempt test sites not counted. Epics are
+   grouped up to 50; an epic over 50 goes alone. *Order of work* follows this rule.
 
 ## Left to the builder
 

@@ -150,7 +150,7 @@ class TestMigrationHelpers:
         assert src.type_mapping["Server"] == "Server"
         assert src.relation_mapping["relAppToBC"] == "relAppToBC"
         assert src.validate_payload(b"anything")
-        assert src.parse("/tmp/x.json") is src.snapshot
+        assert src.parse("x.json") is src.snapshot
         assert src.map_subscription_role("Owner", "RESPONSIBLE") == "responsible"
         assert src.map_subscription_role("Watcher", "OBSERVER") == "observer"
         assert src.map_subscription_role("Lead", None) == "responsible"

@@ -16,7 +16,7 @@
 - `requires-python = ">=3.12"` in both `pyproject.toml`; `target-version = "py312"` in both `[tool.ruff]`.
 - The `select` lists of the two `pyproject.toml` stay identical (`mcp-server/tests/test_vulture_gate.py::test_ruff_config_mirrors_the_backend`).
 - Migrations are never edited: `alembic/versions/*.py` gains the rules that hit it in `per-file-ignores` (decision 2).
-- Fake credentials in tests are exempt: `tests/**` ignores S105, S106 and S107 in both files (decision 3; S105 has no effect until PR 5 selects it).
+- Fake credentials in tests are exempt: `tests/**` ignores S105, S106 and S107 in both files (decision 3; S105 has no effect until PR 6 selects it (PR 5 before the 2026-12-12 regrouping)).
 - No `/VERSION` bump, no `CHANGELOG.md` entry: nothing a user can see changes.
 - No change to `CLAUDE.md`, `AGENTS.md`, `.claude/rules/*`, `.codex/*`.
 - Commits are made by the calling session, never by a subagent (`CLAUDE.md`).
