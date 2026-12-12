@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
+import pytest
 from openpyxl import Workbook  # type: ignore[import-untyped]
 
 from app.services.migration.snapshot import Document, Tag
@@ -268,7 +269,7 @@ def test_an_unresolved_comment_is_reported_and_skipped() -> None:
     assert "comment: unresolved endpoint ('Nowhere', 'Application')" in snap.parse_errors
 
 
-def test_comment_id_digest_is_stable():
+def test_comment_id_digest_is_stable() -> None:
     # The id is the comment's identity-map key: a new digest would duplicate comments on re-upload.
     created = datetime(2024, 5, 1, 9, 30, tzinfo=UTC)
     assert (
@@ -281,9 +282,9 @@ def test_comment_id_digest_is_stable():
     )
 
 
-def test_comment_id_hash_is_not_for_security(monkeypatch):
+def test_comment_id_hash_is_not_for_security(monkeypatch: pytest.MonkeyPatch) -> None:
     real = xlsx_parser.hashlib.md5
-    calls = []
+    calls: list[dict[str, object]] = []
 
     def recording_md5(*args, **kwargs):
         calls.append(kwargs)
