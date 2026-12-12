@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.card import Card
@@ -20,6 +20,7 @@ from app.services.card_read_scope import CardReadScope
 class NativeReferences:
     cards: dict[UUID, Card]
     relations: dict[UUID, Relation]
+    relation_state_query: Select | None = None
 
     @property
     def card_ids(self) -> set[UUID]:
@@ -27,18 +28,21 @@ class NativeReferences:
 
 
 async def load_snapshot_references(
-    db: AsyncSession, snapshots: Collection[SyncSnapshot]
+    db: AsyncSession,
+    snapshots: Collection[SyncSnapshot],
+    *,
+    extra_relation_ids: Collection[UUID] = (),
+    lock_relations: bool = False,
+    include_state_query: bool = False,
 ) -> NativeReferences:
-    relation_ids = {rid for snapshot in snapshots for rid in snapshot.inventory_relation_ids}
+    relation_ids = {rid for snapshot in snapshots for rid in snapshot.inventory_relation_ids} | set(
+        extra_relation_ids
+    )
+    query = select(Relation).where(Relation.id.in_(relation_ids))
+    if lock_relations:
+        query = query.order_by(Relation.id).with_for_update()
     relations = (
-        {
-            row.id: row
-            for row in await db.scalars(
-                select(Relation)
-                .where(Relation.id.in_(relation_ids))
-                .execution_options(populate_existing=True)
-            )
-        }
+        {row.id: row for row in await db.scalars(query.execution_options(populate_existing=True))}
         if relation_ids
         else {}
     )
@@ -55,7 +59,14 @@ async def load_snapshot_references(
         if card_ids
         else {}
     )
-    return NativeReferences(cards, relations)
+    state_query = (
+        select(
+            Relation.id, Relation.type, Relation.source_id, Relation.target_id, Relation.lifecycle
+        ).where(Relation.id.in_(relation_ids))
+        if include_state_query
+        else None
+    )
+    return NativeReferences(cards, relations, state_query)
 
 
 def snapshot_readable(

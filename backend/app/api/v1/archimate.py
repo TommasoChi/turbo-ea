@@ -11,10 +11,15 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
-from app.database import get_db
+from app.database import async_session, get_db
 from app.models.user import User
 from app.schemas.archimate_ldv import LdvCreationViewpoint, LdvDiagramCreate, LdvDiagramCreated
-from app.schemas.archimate_sync import ArchimateSyncPreviewRequest, ArchimateSyncPreviewResponse
+from app.schemas.archimate_sync import (
+    ArchimateSyncApplyRequest,
+    ArchimateSyncApplyResponse,
+    ArchimateSyncPreviewRequest,
+    ArchimateSyncPreviewResponse,
+)
 from app.services.archimate.ldv_creation import (
     check_ldv_submission,
     create_ldv_diagram,
@@ -22,6 +27,7 @@ from app.services.archimate.ldv_creation import (
     prepare_ldv_document,
 )
 from app.services.archimate.permissions import require_archimate_permission
+from app.services.archimate.sync_apply import apply_sync, read_apply_preflight
 from app.services.archimate.sync_preview import (
     SyncReadChangedError,
     parse_review_document,
@@ -31,6 +37,37 @@ from app.services.archimate.sync_preview import preview_archimate_diagram_sync a
 from app.services.archimate.validate import validate_exchange
 
 router = APIRouter(prefix="/archimate", tags=["archimate"])
+
+
+def get_sync_session_factory():
+    return async_session
+
+
+@router.post(
+    "/diagrams/{diagram_id}/sync/apply",
+    response_model=ArchimateSyncApplyResponse,
+    operation_id="apply_archimate_diagram_sync",
+    responses={
+        401: {"description": "Authentication required"},
+        403: {"description": "Native diagram, module or relation permission denied"},
+        404: {"description": "Diagram or referenced inventory unavailable"},
+        409: {"description": "Review, submission or result changed"},
+        422: {"description": "Invalid snapshot, selection or review limits exceeded"},
+        503: {"description": "Transaction rolled back; retry the identical submission"},
+    },
+)
+async def apply_archimate_diagram_sync(
+    request: Request,
+    diagram_id: UUID,
+    body: ArchimateSyncApplyRequest,
+    session_factory=Depends(get_sync_session_factory),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    preflight = await read_apply_preflight(db, user, diagram_id, body)
+    await db.commit()
+    await db.close()
+    return await apply_sync(session_factory, request, diagram_id, body, preflight=preflight)
 
 
 @router.post(

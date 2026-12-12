@@ -27,6 +27,378 @@ from tests.services.test_archimate_sync_preview import CARD, XML, relation_env
 
 
 @pytest.fixture
+def sync_sessions(app, db):
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    from app.api.v1.archimate import get_sync_session_factory
+
+    def factory():
+        return AsyncSession(
+            bind=db.bind, expire_on_commit=False, join_transaction_mode="create_savepoint"
+        )
+
+    app.dependency_overrides[get_sync_session_factory] = lambda: factory
+    from app.database import get_db
+
+    async def route_db():
+        async with factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = route_db
+    return factory
+
+
+async def apply_body(client, env, choices=None):
+    from uuid import uuid4
+
+    choices = choices or [{"subject_id": "n", "action": "refresh_name"}]
+    reviewed = await preview(client, env, choices=choices)
+    assert reviewed.status_code == 200, reviewed.text
+    review = reviewed.json()
+    return request(env[1], choices=choices) | {
+        "submission_uuid": str(uuid4()),
+        "review_fingerprint": review["review_fingerprint"],
+        "selected_operation_ids": [
+            op["operation_id"] for op in review["operations"] if op["selected"]
+        ],
+    }
+
+
+async def apply_request(client, env, body):
+    return await client.post(
+        f"/api/v1/archimate/diagrams/{env[1].id}/sync/apply",
+        headers=auth_headers(env[0]),
+        json=body,
+    )
+
+
+async def test_confirm_subset(client, db, preview_env, sync_sessions, card_update_sql):
+    from app.services.archimate.sync_exchange import parse_sync_snapshot
+
+    body = await apply_body(client, preview_env)
+    response = await apply_request(client, preview_env, body)
+    assert response.status_code == 200, response.text
+    result = response.json()
+    parsed = parse_sync_snapshot(result["data"]["xml"])
+    assert parsed.elements["e"].name == "Old"
+    assert parsed.appearance["views"]["v"]["nodes"]["n"]["localName"] == "Current"
+    assert "n2" not in parsed.appearance["views"]["v"]["nodes"]
+    await db.refresh(preview_env[2])
+    assert preview_env[2].name == "Current"
+    assert card_update_sql.statements == []
+    assert list(await db.scalars(select(Event).where(Event.card_id.is_not(None)))) == []
+    assert len(list(await db.scalars(select(ArchimateSyncSubmission)))) == 1
+    assert not result["replayed"]
+
+
+async def test_replay_after_timeout(client, db, preview_env, sync_sessions):
+    body = await apply_body(client, preview_env)
+    first = await apply_request(client, preview_env, body)
+    assert first.status_code == 200, first.text
+    retry = await apply_request(client, preview_env, body)
+    assert retry.status_code == 200, retry.text
+    assert retry.json() == first.json() | {"replayed": True}
+    assert len(list(await db.scalars(select(ArchimateSyncSubmission)))) == 1
+    assert len(list(await db.scalars(select(Event)))) == 1
+
+
+async def test_apply_module_revocation_and_retry(client, db, preview_env, sync_sessions):
+    body = await apply_body(client, preview_env)
+    settings = await db.get(AppSettings, "default")
+    settings.general_settings = {"archimateEnabled": False}
+    await db.flush()
+    response = await apply_request(client, preview_env, body)
+    assert response.status_code == 403
+    assert list(await db.scalars(select(ArchimateSyncSubmission))) == []
+    settings.general_settings = {"archimateEnabled": True}
+    await db.flush()
+    assert (await apply_request(client, preview_env, body)).status_code == 200
+    settings.general_settings = {"archimateEnabled": False}
+    await db.flush()
+    response = await apply_request(client, preview_env, body)
+    assert response.status_code == 403
+    assert "xml" not in response.text
+    assert len(list(await db.scalars(select(Event)))) == 1
+
+
+@pytest.fixture
+async def apply_relation_env(db, preview_env):
+    user, diagram, card = preview_env
+    target = await create_card(db, card_type="ITComponent", name="Target")
+    rt = await create_relation_type(
+        db, key="uses", source_type_key="ITComponent", target_type_key="ITComponent"
+    )
+    rt.archimate_type = "Serving"
+    rt.archimate_reversed = True
+    snapshot, _ = relation_env(reversed=True)
+    diagram.data = diagram.data | {
+        "xml": snapshot.to_xml()
+        .replace(str(CARD), str(card.id))
+        .replace(str(UUID(int=22)), str(target.id)),
+        "zoom": 1.5,
+    }
+    await db.flush()
+    return user, diagram, card, target, rt
+
+
+def relation_choices(*subjects):
+    return [
+        {"subject_id": subject, "action": "create_relation", "relation_type_key": "uses"}
+        for subject in subjects or ("r",)
+    ]
+
+
+async def test_inverse_relation_creation(client, db, apply_relation_env, sync_sessions):
+    env = apply_relation_env[:3]
+    body = await apply_body(client, env, relation_choices())
+    response = await apply_request(client, env, body)
+    assert response.status_code == 200, response.text
+    row = (await db.scalars(select(Relation))).one()
+    assert (row.source_id, row.target_id) == (apply_relation_env[3].id, env[2].id)
+    assert response.json()["operations"][0]["relation_id"] == str(row.id)
+    assert response.json()["summary"]["creations"] == 1
+    assert response.json()["data"]["zoom"] == 1.5
+    assert (
+        len(
+            list(
+                await db.scalars(
+                    select(Event).where(
+                        Event.event_type == "relation.created", Event.card_id == row.source_id
+                    )
+                )
+            )
+        )
+        == 1
+    )
+    assert len(list(await db.scalars(select(ArchimateSyncSubmission)))) == 1
+    assert "Device" in response.json()["data"]["xml"]
+
+
+async def test_two_lines_one_tuple(client, db, apply_relation_env, sync_sessions):
+    from app.services.archimate.exchange_properties import NS
+    from app.services.archimate.sync_exchange import parse_sync_snapshot
+
+    env = apply_relation_env[:3]
+    diagram = env[1]
+    parsed = parse_sync_snapshot(diagram.data["xml"])
+    relationship = deepcopy(parsed.relationships["r"].xml)
+    relationship.set("identifier", "r2")
+    parsed.root.find(f"{NS}relationships").append(relationship)
+    connection = deepcopy(parsed.connections["c"].xml)
+    connection.set("identifier", "c2")
+    connection.set("relationshipRef", "r2")
+    parsed.views["v"].append(connection)
+    diagram.data = diagram.data | {"xml": parsed.to_xml()}
+    await db.flush()
+    body = await apply_body(client, env, relation_choices("r", "r2"))
+    response = await apply_request(client, env, body)
+    assert response.status_code == 200, response.text
+    assert len(list(await db.scalars(select(Relation)))) == 1
+    ids = {op["relation_id"] for op in response.json()["operations"]}
+    assert len(ids) == 1
+    assert response.json()["summary"]["creations"] == 1
+
+
+@pytest.mark.parametrize("phase", ["xml", "persistence", "wrong_id", "reused"])
+async def test_apply_rollback(client, db, apply_relation_env, sync_sessions, monkeypatch, phase):
+    from app.models.audit_log import AuditLogEntry
+    from app.models.mutation_batch import MutationBatch
+    from app.services.archimate import sync_apply
+    from app.services.event_bus import event_bus
+
+    env = apply_relation_env[:3]
+    body = await apply_body(client, env, relation_choices())
+    original = deepcopy(env[1].data)
+    emitted = []
+    monkeypatch.setattr(event_bus, "fanout", emitted.append)
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("Injected failure")
+
+    if phase == "xml":
+        monkeypatch.setattr(sync_apply, "prepare_output", fail)
+    elif phase == "persistence":
+        monkeypatch.setattr(sync_apply, "replace_native_card_ids", fail)
+    else:
+        upsert = sync_apply.writer.upsert_relation
+
+        async def broken(*args, **kwargs):
+            from uuid import uuid4
+
+            row, reused, changed = await upsert(*args, **kwargs)
+            if phase == "wrong_id":
+                row.id = uuid4()
+            return row, phase == "reused", changed
+
+        monkeypatch.setattr(sync_apply.writer, "upsert_relation", broken)
+    if phase in ("xml", "persistence"):
+        with pytest.raises(RuntimeError, match="Injected failure"):
+            await apply_request(client, env, body)
+    else:
+        response = await apply_request(client, env, body)
+        assert response.status_code == 409, response.text
+    await db.refresh(env[1])
+    assert env[1].data == original
+    assert not env[1].archimate_sync_enabled
+    for model in (Relation, Event, ArchimateSyncSubmission, MutationBatch, AuditLogEntry):
+        assert list(await db.scalars(select(model))) == []
+    assert emitted == []
+
+
+async def test_noop_receipt(client, db, preview_env, sync_sessions):
+    from app.models.mutation_batch import MutationBatch
+
+    diagram = preview_env[1]
+    diagram.data = diagram.data | {
+        "xml": diagram.data["xml"].replace("<name>Old</name>", "<name>Current</name>")
+    }
+    await db.flush()
+    body = await apply_body(client, preview_env)
+    original = deepcopy(diagram.data)
+    response = await apply_request(client, preview_env, body)
+    assert response.status_code == 200, response.text
+    await db.refresh(diagram)
+    assert diagram.data == original
+    assert not diagram.archimate_sync_enabled
+    assert len(list(await db.scalars(select(ArchimateSyncSubmission)))) == 1
+    for model in (Event, MutationBatch):
+        assert list(await db.scalars(select(model))) == []
+
+
+async def test_read_only_card_accepts_occurrence_rename(
+    client, db, preview_env, sync_sessions, card_update_sql
+):
+    await create_role(
+        db,
+        key="rename_only",
+        permissions={
+            "archimatediagrams.business.view": True,
+            "archimatediagrams.business.manage": True,
+        },
+    )
+    user = await create_user(db, role="rename_only")
+    env = (user, *preview_env[1:])
+    body = await apply_body(client, env)
+    response = await apply_request(client, env, body)
+    assert response.status_code == 200, response.text
+    assert card_update_sql.statements == []
+    assert list(await db.scalars(select(Event).where(Event.card_id.is_not(None)))) == []
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"choices": []},
+        {"selected_operation_ids": []},
+        {"selected_operation_ids": ["forged"]},
+        {"choices": [{"subject_id": "e", "action": "refresh_name"}]},
+        {"choices": [{"subject_id": "n", "action": "refresh_name", "name": "Injected"}]},
+    ],
+)
+async def test_apply_invalid_selection(client, preview_env, sync_sessions, changes):
+    body = await apply_body(client, preview_env)
+    response = await apply_request(client, preview_env, body | changes)
+    assert response.status_code == 422, response.text
+
+
+async def test_adopt_on_link(client, db, apply_relation_env, sync_sessions, card_update_sql):
+    from app.services.archimate.sync_exchange import parse_sync_snapshot
+
+    env = apply_relation_env[:3]
+    diagram, source, target, rt = apply_relation_env[1:]
+    rt.archimate_type, rt.archimate_access, rt.archimate_reversed = "Access", "Read", False
+    snapshot, _ = relation_env(kind="Access", access="ReadWrite")
+    diagram.data = diagram.data | {
+        "xml": snapshot.to_xml()
+        .replace(str(CARD), str(source.id))
+        .replace(str(UUID(int=22)), str(target.id))
+    }
+    row = await create_relation(
+        db,
+        type_key="uses",
+        source_id=source.id,
+        target_id=target.id,
+        attributes={"stored": "unchanged"},
+        description="Original",
+    )
+    await db.flush()
+    original = deepcopy(row.attributes), deepcopy(row.lifecycle), row.description
+    body = await apply_body(
+        client, env, [{"subject_id": "r", "action": "link_existing", "relation_type_key": "uses"}]
+    )
+    response = await apply_request(client, env, body)
+    assert response.status_code == 200, response.text
+    parsed = parse_sync_snapshot(response.json()["data"]["xml"])
+    assert parsed.relationships["r"].access_type == "Read"
+    assert parsed.relationships["r"].relation_id == row.id
+    await db.refresh(row)
+    assert (row.attributes, row.lifecycle, row.description) == original
+    assert response.json()["summary"]["links"] == 1
+    assert response.json()["summary"]["creations"] == 0
+    assert list(await db.scalars(select(Event).where(Event.card_id.is_not(None)))) == []
+    assert card_update_sql.statements == []
+
+
+async def test_apply_limit_and_wrong_view_rename(client, db, preview_env, sync_sessions):
+    from uuid import uuid4
+
+    diagram = preview_env[1]
+    xml = diagram.data["xml"].replace(
+        "</elements>",
+        "</elements><relationships>"
+        + "".join(
+            f'<relationship identifier="extra{i}" xsi:type="Association" source="e" target="e"/>'
+            for i in range(3001)
+        )
+        + "</relationships>",
+    )
+    diagram.data = diagram.data | {"xml": xml}
+    await db.flush()
+    body = request(diagram, choices=[{"subject_id": "n", "action": "refresh_name"}]) | {
+        "review_fingerprint": "0" * 64,
+        "selected_operation_ids": ["0" * 64],
+        "submission_uuid": str(uuid4()),
+    }
+    response = await apply_request(client, preview_env, body)
+    assert response.status_code == 422, response.text
+    assert response.json()["detail"]["code"] == "sync_limit_exceeded"
+    assert list(await db.scalars(select(ArchimateSyncSubmission))) == []
+
+
+async def test_retryable_abort_rolls_back_before_same_body_retry(
+    client, db, apply_relation_env, sync_sessions, monkeypatch
+):
+    from sqlalchemy.exc import DBAPIError
+
+    from app.services.archimate import sync_apply
+    from app.services.event_bus import event_bus
+
+    env = apply_relation_env[:3]
+    body = await apply_body(client, env, relation_choices())
+    original = sync_apply.replace_native_card_ids
+    messages = []
+    monkeypatch.setattr(event_bus, "fanout", messages.append)
+
+    class SerializationAbortError(Exception):
+        sqlstate = "40001"
+
+    async def abort(*args):
+        raise DBAPIError(None, None, SerializationAbortError())
+
+    monkeypatch.setattr(sync_apply, "replace_native_card_ids", abort)
+    response = await apply_request(client, env, body)
+    assert response.status_code == 503
+    assert response.json()["detail"] == "sync_retry_later"
+    assert messages == []
+    assert list(await db.scalars(select(Relation))) == []
+    assert list(await db.scalars(select(ArchimateSyncSubmission))) == []
+    monkeypatch.setattr(sync_apply, "replace_native_card_ids", original)
+    response = await apply_request(client, env, body)
+    assert response.status_code == 200, response.text
+    assert len(list(await db.scalars(select(Relation)))) == 1
+
+
+@pytest.fixture
 async def preview_env(db, admin_user):
     db.add(AppSettings(id="default", general_settings={"archimateEnabled": True}))
     await create_card_type(db, key="ITComponent")
