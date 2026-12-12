@@ -114,12 +114,13 @@ select = [
     "UP007", "UP045", "S106", "B010", "UP046",
     "B017", "S108", "S324", "UP041", "UP018", "UP034", "UP031",
     "B018", "S104", "B007", "UP035", "UP037", "UP042",
+    "UP047", "B905", "S314", "B023",
 ]
 
 [tool.ruff.lint.per-file-ignores]
 "app/services/seed*.py" = ["E501"]
 "app/services/turbolens_*.py" = ["E501"]
-"alembic/versions/*.py" = ["E501", "S110", "S112", "UP007", "UP045", "UP035"]  # historical migrations are not edited
+"alembic/versions/*.py" = ["E501", "S110", "S112", "UP007", "UP045", "UP035", "UP047"]  # historical migrations are not edited
 # Tests use fake credentials as arguments and defaults.
 "tests/**" = ["S105", "S106", "S107"]
 # vulture counts a bare name as a use; that is the file's purpose.

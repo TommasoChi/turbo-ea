@@ -41,6 +41,7 @@ relation types, subtypes, sections, fields, options), else the column.
 from __future__ import annotations
 
 import copy
+import itertools
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -514,7 +515,7 @@ def _write_slot(obj: Any, slot: Slot, code: str, value: str | None) -> bool:
     if data is None:
         data = {}
     node: Any = data
-    for part, following in zip(slot.path, (*slot.path[1:], None)):
+    for part, following in itertools.pairwise((*slot.path, None)):
         if isinstance(part, int) or isinstance(following, int):
             # A list element, or the list holding it (a section's ``fields``,
             # a field's ``options``): it exists, the slot was built from it.

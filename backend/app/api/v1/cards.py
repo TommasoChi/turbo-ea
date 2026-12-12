@@ -3508,7 +3508,7 @@ async def get_history(
             "user_display_name": e.user.display_name if e.user else None,
             "created_at": e.created_at.isoformat() if e.created_at else None,
         }
-        for e, data in zip(events, payloads)
+        for e, data in zip(events, payloads, strict=True)
     ]
 
 

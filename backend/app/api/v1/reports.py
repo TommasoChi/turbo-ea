@@ -279,7 +279,7 @@ async def dashboard(db: AsyncSession = Depends(get_db), user: User = Depends(get
             "user_display_name": e.user.display_name if e.user else None,
             "created_at": e.created_at.isoformat() if e.created_at else None,
         }
-        for e, data in zip(events_list, payloads)
+        for e, data in zip(events_list, payloads, strict=True)
     ]
 
     # Trend indicators vs ~30 days ago (cold-start safe — returns nulls when
@@ -691,7 +691,7 @@ async def admin_dashboard_summary(
             "user_display_name": e.user.display_name if e.user else None,
             "created_at": e.created_at.isoformat() if e.created_at else None,
         }
-        for e, data in zip(sys_events_list, sys_payloads)
+        for e, data in zip(sys_events_list, sys_payloads, strict=True)
     ]
 
     # ---- Unassigned + oldest overdue todos -------------------------------

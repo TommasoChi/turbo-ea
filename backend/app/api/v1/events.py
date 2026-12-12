@@ -440,7 +440,7 @@ async def list_my_card_events(
             "user_display_name": e.user.display_name if e.user else None,
             "created_at": e.created_at.isoformat() if e.created_at else None,
         }
-        for e, data in zip(events_list, payloads)
+        for e, data in zip(events_list, payloads, strict=True)
     ]
 
 
@@ -473,5 +473,5 @@ async def list_events(
             "user_display_name": e.user.display_name if e.user else None,
             "created_at": e.created_at.isoformat() if e.created_at else None,
         }
-        for e, data in zip(rows, payloads)
+        for e, data in zip(rows, payloads, strict=True)
     ]

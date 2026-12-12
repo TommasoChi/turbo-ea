@@ -18,11 +18,8 @@ from __future__ import annotations
 
 from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from typing import TypeVar
 
 from app.services.bpmn_parser import ARTEFACT_TYPES, is_lane_type
-
-T = TypeVar("T")
 
 
 @dataclass(frozen=True)
@@ -33,7 +30,7 @@ class Inherited[T]:
     organizations: list[T]
 
 
-def nearest_linked_container(
+def nearest_linked_container[T](
     start: str | None,
     containers: Mapping[str, str | None],
     orgs_of: Mapping[str, Sequence[T]],
@@ -55,11 +52,11 @@ def nearest_linked_container(
     return None
 
 
-def _identity(value: T) -> Hashable:
+def _identity[T](value: T) -> Hashable:
     return value  # type: ignore[return-value]
 
 
-def inherited_organizations(
+def inherited_organizations[T](
     rows: Iterable[tuple[str, str, str | None]],
     orgs_of: Mapping[str, Sequence[T]],
     *,

@@ -3272,8 +3272,10 @@ def _exchange_xml_from_upload(xml: str) -> str:
 
     Detection reuses ``convert_archi_native_to_exchange``'s own root-tag check
     (the ``archimatetool.com`` namespace vs. the Exchange XSD root): a
-    ``ValueError`` from it means the root wasn't ``archimate:model``. A
-    ``ParseError`` means the XML was malformed before that check even ran.
+    ``ValueError`` from it means the root wasn't ``archimate:model``, or that
+    defusedxml refused a DTD or entities (``validate_exchange`` then reports
+    ``dtd_forbidden``). A ``ParseError`` means the XML was malformed before
+    that check even ran.
     Those are the only two exceptions that function raises today -- caught
     narrowly here, not a bare ``Exception``, so a genuine bug introduced
     into the converter later surfaces as a clear failure instead of being

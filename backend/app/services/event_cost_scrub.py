@@ -323,7 +323,7 @@ async def scrub_operation_costs(db: AsyncSession, user: User, operations: Any) -
         return operations
     pairs = [(None, op) for op in operations]
     payloads = await scrub_event_costs(db, user, pairs)
-    return await scrub_license_values(db, user, list(zip((None for _ in payloads), payloads)))
+    return await scrub_license_values(db, user, [(None, p) for p in payloads])
 
 
 # Where a mutation batch's summary, a rollback preview and a rollback result
