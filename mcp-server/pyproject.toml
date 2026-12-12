@@ -82,6 +82,8 @@ select = [
 [tool.ruff.lint.per-file-ignores]
 # Tests use fake credentials as arguments and defaults.
 "tests/**" = ["S105", "S106", "S107"]
+# vulture counts a bare name as a use; that is the file's purpose.
+"vulture_whitelist.py" = ["B018"]
 
 [tool.vulture]
 # Run from mcp-server/ as plain `vulture`. Findings below 80% confidence are the
