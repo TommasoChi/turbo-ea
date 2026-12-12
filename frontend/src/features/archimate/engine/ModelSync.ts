@@ -16,7 +16,7 @@ import type { Connection, ShapeLike } from "diagram-js/lib/model/Types";
 import type { Point } from "diagram-js/lib/util/Types";
 import type CommandHandler from "diagram-js/lib/command/CommandHandler";
 import { orthogonalWaypoints, type ConnectorRouting } from "@/lib/connectorRouting";
-import { withSyncLink, type ExchangeProperty } from "../exchange/exchangeModel";
+import { readSyncLink, withSyncLink, type ExchangeProperty } from "../exchange/exchangeModel";
 
 interface ConnectionContext { connection: Connection; cropped?: boolean }
 export type RoutedConnection = Connection & { orthogonal?: boolean };
@@ -177,6 +177,7 @@ export default class ModelSync extends CommandInterceptor {
       const sourceChanged = context.oldSource && context.oldSource.businessObject.id !== connection.source?.businessObject.id;
       const targetChanged = context.oldTarget && context.oldTarget.businessObject.id !== connection.target?.businessObject.id;
       if (!sourceChanged && !targetChanged) return;
+      if (readSyncLink(connection.businessObject)?.intent !== "inventory") return;
       if (context.oldSyncProperties === undefined) context.oldSyncProperties = connection.businessObject.properties;
       connection.businessObject.properties = withSyncLink(connection.businessObject, null).properties;
     }, true);

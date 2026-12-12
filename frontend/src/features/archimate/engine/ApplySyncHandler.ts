@@ -6,6 +6,7 @@ import type {
   ArchimateModel,
   ModelElement,
   ModelRelationship,
+  ModelView,
   ViewConnection,
   ViewNode,
 } from "../exchange/exchangeModel";
@@ -106,17 +107,22 @@ function semantics(object: ModelElement | ModelRelationship): string {
 function identities(model: ArchimateModel): unknown {
   return [
     model.id,
-    model.elements.map((object) => object.id),
-    model.relationships.map((object) => object.id),
-    model.views[0].nodes.map((node) => [node.id, node.elementRef]),
-    model.views[0].connections.map((connection) => [connection.id, connection.relationshipRef]),
+    model.views[0].id,
+    model.elements.map((object) => object.id).sort(),
+    model.relationships.map((object) => object.id).sort(),
+    model.views[0].nodes.map((node) => [node.id, node.elementRef]).sort(([a], [b]) => a.localeCompare(b)),
+    model.views[0].connections.map((connection) => [connection.id, connection.relationshipRef]).sort(([a], [b]) => a.localeCompare(b)),
   ];
+}
+function normalizedViews(views: ModelView[]): unknown {
+  const ordered = <T extends { id: string }>(items: T[]) => [...items].sort((a, b) => a.id.localeCompare(b.id));
+  return ordered(views).map(view => ({ ...view, nodes: ordered(view.nodes), connections: ordered(view.connections), notes: ordered(view.notes) }));
 }
 export function assertSyncStructure(before: ArchimateModel, after: ArchimateModel): void {
   if (JSON.stringify(identities(before)) !== JSON.stringify(identities(after)))
     throw new Error("Sync must preserve native identities");
   const otherViews = before.views.slice(1);
-  if (JSON.stringify(otherViews) !== JSON.stringify(after.views.slice(1)))
+  if (JSON.stringify(normalizedViews(otherViews)) !== JSON.stringify(normalizedViews(after.views.slice(1))))
     throw new Error("Sync must preserve other views");
   const shared = new Set(
     otherViews.flatMap((view) => [

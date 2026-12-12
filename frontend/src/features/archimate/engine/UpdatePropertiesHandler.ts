@@ -1,5 +1,6 @@
 /** Changes the business object and, when present, the occurrence's name override. */
 import type CommandHandler from "diagram-js/lib/command/CommandHandler";
+import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import type { Element } from "diagram-js/lib/model/Types";
 import { withCardId, type ModelElement, type ModelRelationship } from "../exchange/exchangeModel";
 
@@ -11,6 +12,8 @@ export interface UpdatePropertiesContext {
   properties: PropertyUpdate;
   oldProperties?: Record<string, unknown>;
   oldAppearance?: unknown;
+  linkedAppearances?: { element: Element; appearance: unknown }[];
+  otherNames?: { viewId: string; nodeId: string; name: string }[];
 }
 
 function assignFields(target: Record<string, unknown>, fields: Record<string, unknown>): void {
@@ -41,21 +44,27 @@ function cardLink(element: Element, fields: Record<string, unknown>): void {
 }
 
 export default class UpdatePropertiesHandler implements CommandHandler {
+  static $inject = ["elementRegistry"];
+  constructor(private readonly registry: ElementRegistry) {}
+
   execute(context: UpdatePropertiesContext): Element[] {
     const { element, properties } = context;
     const bo = element.businessObject as Record<string, unknown>;
     const fields: Record<string, unknown> = { ...properties };
     context.oldAppearance = element.appearance;
+    context.linkedAppearances = "cardId" in properties ? this.registry.filter(candidate => candidate !== element && candidate.businessObject === bo).map(candidate => ({ element: candidate as Element, appearance: candidate.appearance })) : [];
+    for (const target of context.linkedAppearances) cardLink(target.element, { ...properties });
     localName(element, fields);
     cardLink(element, fields);
     context.oldProperties = Object.fromEntries(Object.keys(fields).map(key => [key, bo[key]]));
     assignFields(bo, fields);
-    return [element];
+    return [element, ...context.linkedAppearances.map(target => target.element)];
   }
 
   revert(context: UpdatePropertiesContext): Element[] {
     context.element.appearance = context.oldAppearance;
+    for (const target of context.linkedAppearances ?? []) target.element.appearance = target.appearance;
     assignFields(context.element.businessObject, context.oldProperties ?? {});
-    return [context.element];
+    return [context.element, ...(context.linkedAppearances ?? []).map(target => target.element)];
   }
 }

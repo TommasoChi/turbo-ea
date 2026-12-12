@@ -32,7 +32,8 @@ import { ARCHIMATE_MODULES } from "./modules";
 import { archimateOrthogonalWaypoints, cropConnection, type RoutedConnection } from "./ModelSync";
 import { reconcileModel } from "./reconcile";
 import { extractEdited, importView, type ViewServices } from "./viewIO";
-import { withEditedViewAppearance } from "../exchange/viewAppearance";
+import { readViewAppearance, withViewAppearance, withEditedViewAppearance } from "../exchange/viewAppearance";
+import type { UpdatePropertiesContext } from "./UpdatePropertiesHandler";
 import { isReservedProperty, isReservedPropertyName } from "../exchange/reservedProperties";
 import { assertSyncStructure } from "./ApplySyncHandler";
 import { writeExchange } from "../exchange/writeExchange";
@@ -111,6 +112,12 @@ export class ArchimateEngine {
       if (e.trigger !== "clear") this.onChange?.();
     });
     this.get<EventBus>("eventBus").on("selection.changed", () => opts.onSelect?.());
+    this.get<EventBus>("eventBus").on("commandStack.element.updateProperties.executed", ({ context }: { context: UpdatePropertiesContext }) => {
+      if (this.base && "cardId" in context.properties) this.relinkOtherNames(context, false);
+    });
+    this.get<EventBus>("eventBus").on("commandStack.element.updateProperties.reverted", ({ context }: { context: UpdatePropertiesContext }) => {
+      if (this.base && "cardId" in context.properties) this.relinkOtherNames(context, true);
+    });
     if (opts.onConnectionContextMenu) bindBendpointContextMenu(this.diagram);
     this.get<EventBus>("eventBus").on("element.contextmenu", ({ element, originalEvent }: { element: Element; originalEvent: MouseEvent }) => {
       if (!opts.onConnectionContextMenu || !element.waypoints) return;
@@ -121,6 +128,30 @@ export class ArchimateEngine {
 
   private get<T>(name: string): T {
     return this.diagram.get<T>(name);
+  }
+
+  private relinkOtherNames(context: UpdatePropertiesContext, revert: boolean): void {
+    const base = this.base!;
+    const appearance = readViewAppearance(base);
+    if (revert) {
+      for (const { viewId, nodeId, name } of context.otherNames ?? []) {
+        const view = appearance.views[viewId] ??= {};
+        const nodes = view.nodes ??= {};
+        nodes[nodeId] = { ...nodes[nodeId], localName: name };
+      }
+    } else {
+      context.otherNames = [];
+      const occurrences = base.views.slice(1).flatMap(view => view.nodes.filter(node => node.elementRef === context.element.businessObject.id).map(node => ({ viewId: view.id, nodeId: node.id })));
+      for (const { viewId, nodeId } of occurrences) {
+        const entry = appearance.views[viewId]?.nodes?.[nodeId];
+        if (entry?.localName === undefined) continue;
+        context.otherNames.push({ viewId, nodeId, name: entry.localName });
+        delete entry.localName;
+      }
+    }
+    const next = withViewAppearance(base, appearance);
+    base.properties = next.properties;
+    base.propertyDefinitions = next.propertyDefinitions;
   }
 
   private services(): ViewServices {
@@ -166,7 +197,14 @@ export class ArchimateEngine {
     assertSyncStructure(before, after);
     if (writeExchange(before) === writeExchange(after)) return;
     this.get<CommandStack>("commandStack").execute("archimate.applySync", {
-      before, after, setBase: (base: ArchimateModel) => { this.base = structuredClone(base); },
+      before, after, setBase: (base: ArchimateModel) => {
+        const next = structuredClone(base);
+        if (this.base) {
+          next.properties = [...this.base.properties.filter(property => !isReservedProperty(property.ref)), ...next.properties.filter(property => isReservedProperty(property.ref))];
+          next.propertyDefinitions = [...this.base.propertyDefinitions.filter(definition => !isReservedProperty(definition.id)), ...next.propertyDefinitions.filter(definition => isReservedProperty(definition.id))];
+        }
+        this.base = next;
+      },
     });
   }
 

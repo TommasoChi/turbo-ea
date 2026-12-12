@@ -9,6 +9,13 @@ import { installSvgStubs } from "@/test/svgStubs";
 import type ArchimateElementFactory from "./ArchimateElementFactory";
 import type ArchimateModeling from "./ArchimateModeling";
 import { readSyncLink, withSyncLink } from "../exchange/exchangeModel";
+import { ArchimateEngine } from "./ArchimateEngine";
+import { makeBridge } from "@/test/archimateBridge";
+import { MODEL } from "@/test/archimateModel";
+import { withCardId } from "../exchange/exchangeModel";
+import { readExchange } from "../exchange/readExchange";
+import { writeExchange } from "../exchange/writeExchange";
+import { syncStatus } from "../sync/status";
 
 beforeAll(installSvgStubs);
 
@@ -22,6 +29,7 @@ function setup() {
     modeling.createShape(factory.createShape({ elementType }), { x, y: 100 }, root) as Shape;
   return {
     modeling, add, a: add(100), b: add(400), c: add(700),
+    factory, root,
     registry: diagram.get<ElementRegistry>("elementRegistry"),
     commandStack: diagram.get<CommandStack>("commandStack"),
   };
@@ -29,14 +37,44 @@ function setup() {
 
 describe("ModelSync", () => {
   it("keeps linkage when reconnecting to another occurrence of the same model endpoint", () => {
-    const { modeling, a, b, commandStack } = setup();
+    const { modeling, a, b, commandStack, factory, root } = setup();
+    const other = modeling.createShape(factory.createShape({ businessObject: b.businessObject, fromModel: true }), { x: 1000, y: 100 }, root) as Shape;
     const conn = modeling.connect(a, b, { relationship: "Assignment" }) as Connection;
     const link = { intent: "inventory" as const, relationId: "11111111-1111-4111-8111-111111111111", relationType: "assigned" };
     Object.assign(conn.businessObject, withSyncLink(conn.businessObject, link));
-    modeling.reconnectEnd(conn, b, { x: 460, y: 120 });
+    modeling.reconnectEnd(conn, other, { x: 1060, y: 120 });
+    expect(conn.target).toBe(other);
     expect(readSyncLink(conn.businessObject)).toEqual(link);
     commandStack.undo();
     expect(readSyncLink(conn.businessObject)).toEqual(link);
+  });
+
+  it.each(["inventory", "diagram-only"] as const)("persists reconnect semantics for %s through undo, redo and Exchange reopen", intent => {
+    const engine = new ArchimateEngine({ container: document.createElement("div"), bridge: makeBridge(), enterpriseObjects: [] });
+    const model = structuredClone(MODEL);
+    model.elements[1] = withCardId(model.elements[1], "c3");
+    model.elements[2] = withCardId(model.elements[2], "c2");
+    model.views[0].nodes.push({ id: "third", elementRef: "id-node", x: 500, y: 100, width: 120, height: 55, parent: null });
+    const link = intent === "inventory" ? { intent, relationId: "11111111-1111-4111-8111-111111111111", relationType: "uses" } : { intent };
+    model.relationships[1] = withSyncLink(model.relationships[1], link);
+    engine.load(model);
+    const diagram = (engine as unknown as { diagram: { get<T>(name: string): T } }).diagram;
+    const registry = diagram.get<ElementRegistry>("elementRegistry");
+    const connection = registry.get("id-c1") as Connection;
+    diagram.get<ArchimateModeling>("modeling").reconnectEnd(connection, registry.get("third") as Shape, { x: 500, y: 120 });
+    const expected = intent === "inventory" ? null : link;
+    expect(readSyncLink(connection.businessObject)).toEqual(expected);
+    engine.undo();
+    expect(connection.businessObject.target).toBe("id-data");
+    expect(readSyncLink(connection.businessObject)).toEqual(link);
+    engine.redo();
+    const reopened = readExchange(writeExchange(engine.toModel()));
+    expect(reopened.relationships[1].target).toBe("id-node");
+    expect(readSyncLink(reopened.relationships[1])).toEqual(expected);
+    expect(syncStatus(reopened, null).get("id-rel-access")).toBe(intent === "inventory" ? "pending" : "diagram-only");
+    engine.load(reopened);
+    expect(engine.toModel().relationships[1].target).toBe("id-node");
+    engine.destroy();
   });
   it("clears the exact inventory link on reconnect and restores it with the ends on undo", () => {
     const { modeling, a, b, c, commandStack } = setup();

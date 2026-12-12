@@ -34,12 +34,35 @@ it("distinguishes unknown, current, unlinked, pending, diagram-only and unavaila
   model.elements[2] = withCardId(model.elements[2], null);
   expect(syncStatus(model, inventory).get("id-n2")).toBe("unlinked");
   model.relationships[1] = withSyncLink(model.relationships[1], null);
+  expect(syncStatus(model, inventory).get("id-rel-access")).toBe("diagram-only");
+  model.elements[2] = withCardId(model.elements[2], "c2");
   expect(syncStatus(model, inventory).get("id-rel-access")).toBe("pending");
   model.relationships[1] = withSyncLink(model.relationships[1], { intent: "diagram-only" });
   expect(syncStatus(model, null).get("id-rel-access")).toBe("diagram-only");
   inventory.cardById.clear();
   expect(syncStatus(model, inventory).get("id-n1")).toBe("unavailable");
   expect(syncStatus(model, null).get("id-n1")).toBe("unknown");
+});
+
+it("keeps an optional detach current while remaps and unavailable references affect status", () => {
+  const { model, inventory } = fixture();
+  const review = { operations: [{ subject_id: "id-rel-access", action: "detach_reference", before: {} }] } as ArchimateSyncPreviewResponse;
+  expect(syncStatus(model, inventory, review).get("id-rel-access")).toBe("current");
+  review.operations.push({ ...review.operations[0], action: "remap_relationship" });
+  expect(syncStatus(model, inventory, review).get("id-rel-access")).toBe("pending");
+  review.operations = [{ ...review.operations[0], before: { status: "unavailable" } }];
+  expect(syncStatus(model, inventory, review).get("id-rel-access")).toBe("unavailable");
+});
+
+it("keeps unlinked lines outside card-to-card semantics diagram-only", () => {
+  const { model, inventory } = fixture();
+  const line = model.relationships[1];
+  model.relationships[1] = withSyncLink(line, null);
+  model.elements[0].type = "AndJunction";
+  expect(syncStatus(model, inventory).get(line.id)).toBe("diagram-only");
+  model.elements[0].type = "ApplicationComponent";
+  model.relationships[1].source = model.relationships[0].id;
+  expect(syncStatus(model, inventory).get(line.id)).toBe("diagram-only");
 });
 it("compares local names by occurrence and applies native review differences", () => {
   const { model, inventory } = fixture();
