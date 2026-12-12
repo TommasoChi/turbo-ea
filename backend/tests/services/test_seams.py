@@ -145,12 +145,12 @@ class TestSessionSeams:
 
 
 class TestMigrationHelpers:
-    def test_in_memory_source_defaults_to_identity_mappings(self, tmp_path):
+    def test_in_memory_source_defaults_to_identity_mappings(self):
         src = InMemorySource(sample_snapshot())
         assert src.type_mapping["Server"] == "Server"
         assert src.relation_mapping["relAppToBC"] == "relAppToBC"
         assert src.validate_payload(b"anything")
-        assert src.parse(str(tmp_path / "x.json")) is src.snapshot
+        assert src.parse("x.json") is src.snapshot
         assert src.map_subscription_role("Owner", "RESPONSIBLE") == "responsible"
         assert src.map_subscription_role("Watcher", "OBSERVER") == "observer"
         assert src.map_subscription_role("Lead", None) == "responsible"
