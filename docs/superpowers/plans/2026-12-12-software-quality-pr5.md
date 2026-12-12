@@ -18,13 +18,13 @@
 - A suppression carries its reason on the line and is listed in the PR description (owner's decision 1).
 - SDK versions are frozen (`SDK_VERSION` 1.5, `UI_SDK_VERSION` 1.19): no exported signature of `app/services/extensions/` changes (`contribution_guard.py` and `cron.py` are internal).
 - Only E20 changes behaviour. It gets a regression test that fails before the fix, a patch bump of `/VERSION` (2.243.0 → 2.243.1) and a `CHANGELOG.md` `### Security` line (spec, Non-goals). Any other behaviour change stops and asks the owner.
-- A mutation survivor is answered with a test. A `strict=True` mutated to `False` where the lengths are equal by construction cannot be killed: if the gate reports one, it gets `# pragma: no mutate, lengths equal by construction`, listed in the Test Plan (testing-ci.md, third outcome).
+- A mutation survivor is answered with a test, never with a pragma to get green (spec, Constraints). A `strict=True` mutated to `False` cannot be killed where the lengths match by construction, so Task 3 drops the `zip` wherever a plain loop says the same. If the gate still reports such a survivor: stop and ask the owner (open question: a pragma with the reason, as testing-ci.md allows for an equivalent mutant, or not).
 - Proof: `ruff format --check . && ruff check .` clean in `backend/` and `mcp-server/`; mypy clean.
 - Board after the merge: L32, L10, L20 and L17 move to `DONE`.
 
 ## Review Focus
 
-1. S314: a hostile native upload must not become a 500. `defusedxml` raises `DTDForbidden` / `EntitiesForbidden`, which are `ValueError`s. `_exchange_xml_from_upload` (`metamodel.py:3285-3288`) catches `ValueError` and hands the text to `validate_exchange`, which reports it as an issue. The Step 1 test pins the converter; Step 4 runs the route tests that cover the upload.
+1. S314: a hostile native upload must become a 422, never a 500 nor a saved example. `defusedxml` raises `DTDForbidden` / `EntitiesForbidden`, which are `ValueError`s. `_exchange_xml_from_upload` (`metamodel.py:3285-3288`) catches `ValueError` and hands the text to `validate_exchange`, which refuses it. Today the same file is expanded, validates and is saved (201). Task 1 pins both the converter and the route.
 2. B905 `strict=True` on a line where the two sides can differ turns a silent truncation into a `ValueError`. Every `strict=True` below cites why the lengths match. The one place where they can differ, the LeanIX sheet row against its headers, stays `strict=False`.
 3. B023 rewrites must keep the same values: `problem()` in `licensing_migration.py` reports the `field`, `category` and `value` of the entry being read; `settle_markup` in `document_collab.py` sees the `allowed` set as it is after the pass's `|=`.
 4. UP047 with a bounded `TypeVar` keeps the bound (`def f[T: Base](…)`). A `TypeVar` left unused is deleted. `cast("T | None", …)` still type-checks (Task 4, mypy step).
@@ -37,13 +37,15 @@
 **Files:**
 - `backend/app/services/archimate/archi_native_import.py:21,130`
 - `backend/tests/services/test_archi_native_import.py` (new test)
+- `backend/tests/api/test_archimate_viewpoint_examples_api.py` (new test)
 - `backend/tests/services/test_archimate_viewpoint_example_seed.py:76` (trusted repo fixtures: same parser, no `noqa`)
 - `VERSION`, `CHANGELOG.md`
 
-- [ ] **Step 1:** Write `test_a_native_model_with_a_dtd_is_refused` in `test_archi_native_import.py`: a minimal `archimate:model` (the file's `NATIVE_MINI` namespace) preceded by `<!DOCTYPE model [<!ENTITY x "y">]>`; `with pytest.raises(DefusedXmlException): convert_archi_native_to_exchange(xml)` (`from defusedxml import DefusedXmlException`).
-- [ ] **Step 2:** `./scripts/test.sh tests/services/test_archi_native_import.py` → the new test FAILS (the stdlib parses the DTD and returns XML).
+- [ ] **Step 1:** Write `test_a_native_model_with_a_dtd_is_refused` in `test_archi_native_import.py`: `NATIVE_MINI` preceded by `<!DOCTYPE model>` (a DTD with no entity, so only `forbid_dtd` can refuse it and its mutant dies); `with pytest.raises(DTDForbidden): convert_archi_native_to_exchange(xml)` (`from defusedxml import DTDForbidden`).
+- [ ] **Step 1b:** Write `test_upload_rejects_a_native_model_with_a_dtd` in `tests/api/test_archimate_viewpoint_examples_api.py`, on the pattern of `test_upload_rejects_invalid_xml`: post the same Archi-native model with `<!DOCTYPE model [<!ENTITY x "y">]>` → 422; the example's name is not in the list the viewpoint returns afterwards.
+- [ ] **Step 2:** `./scripts/test.sh tests/services/test_archi_native_import.py tests/api/test_archimate_viewpoint_examples_api.py` → both new tests FAIL (the stdlib parses the DTD; the route saves the example).
 - [ ] **Step 3:** In `archi_native_import.py`, parse with `from defusedxml.ElementTree import fromstring` and call `fromstring(native_xml, forbid_dtd=True)`, as in `validate.py`. Keep `Element, SubElement, indent, tostring` from `xml.etree.ElementTree`: they build output and parse nothing. In `test_archimate_viewpoint_example_seed.py`, import `fromstring` from `defusedxml.ElementTree`.
-- [ ] **Step 4:** `./scripts/test.sh tests/services/test_archi_native_import.py tests/services/test_archimate_viewpoint_example_seed.py tests/api/test_archimate_api.py` → PASS.
+- [ ] **Step 4:** `./scripts/test.sh tests/services/test_archi_native_import.py tests/services/test_archimate_viewpoint_example_seed.py tests/api/test_archimate_viewpoint_examples_api.py` → PASS.
 - [ ] **Step 5:** `VERSION` → `2.243.1`. In `CHANGELOG.md`, add `## [2.243.1] - <merge date>` with `### Security` and the line: "The Archi-native ArchiMate import refuses a file with a DTD or entities instead of expanding it."
 - [ ] **Step 6:** Commit "Parse the Archi-native ArchiMate import with defusedxml".
 
@@ -64,22 +66,23 @@ Each line was read on 2026-12-12. The comment column says why the lengths match.
 
 | File:line | `strict=` | Why |
 |---|---|---|
-| `api/v1/cards.py:3511`, `api/v1/events.py:443,476`, `api/v1/mutation_batches.py:433`, `api/v1/reports.py:282,694` | True | `payloads` is the scrub of the same event list, one per event |
+| `api/v1/cards.py:3511`, `api/v1/events.py:443,476`, `api/v1/mutation_batches.py:433`, `api/v1/reports.py:282,694` | True | `payloads` comes from the same event list, one per event (scrub, `redact_cost_events`, `add_cost_summaries` each return one payload per input) |
 | `api/v1/mutation_batches.py:673` | True | `payloads` scrubs `[event.data for event in all_events]` |
 | `services/audit_labels.py:154` | True | `keysets` gets one entry per payload in the loop above |
 | `services/cost_event_redaction.py:54,57` | True | docstring: `payloads` is parallel to `events` |
 | `services/cost_event_redaction.py:90` | True | `summarise` returns one text per payload it gets |
 | `services/dashboard_query.py:1362,1374,1379` | True | `dims` and the raw/name tuples have two items each; `keys` gets one per dimension |
 | `services/eol_service.py:152` | True | `asyncio.gather` returns one result per awaitable |
-| `services/event_cost_scrub.py:326` | True | the generator yields one `None` per payload |
+| `services/event_cost_scrub.py:326` | — | `[(None, p) for p in payloads]`, the shape of line 322; no zip |
 | `services/extensions/contribution_guard.py:430` | True | `origins` starts at `len(items)` and every insert into `items` inserts into `origins` (lines 298-315, 356) |
 | `services/extensions/cron.py:108` | True | five fields, checked just above |
-| `services/metamodel_strings.py:517` | True | `(*slot.path[1:], None)` has the length of `slot.path` |
+| `services/metamodel_strings.py:517` | — | `itertools.pairwise((*slot.path, None))`: same pairs, and right for the empty path of a flat slot (`flat_slot`, line 292), where `strict=True` would raise and break every category, dashboard, regulation and resource translation |
 | `services/ppm_fields.py:699` | True | an `ast.Compare` has one comparator per operator |
 | `services/seed.py:6565` | True | `new_opts` is a comprehension over `options` |
 | `services/survey_yearly_items.py:206` | True | `preview_*` returns one old value per op (`step` per op) |
 | `services/migration/sources/leanix/xlsx_parser.py:628` | False | a LeanIX row can be shorter or longer than its header row; extra cells are dropped by design |
-| `tests/api/test_ppm_build_cost.py:401`, `tests/services/test_data_quality.py:1077` | True | two literals of three items; a range and the cards built from it |
+| `tests/api/test_ppm_build_cost.py:401` | True | two literals of three items |
+| `tests/services/test_data_quality.py:1077` | — | `enumerate(cards, start)`; no zip |
 | `tests/services/test_seed_demo.py:169` | — | `itertools.pairwise(dated)` instead of `zip(dated, dated[1:])` |
 
 - [ ] **Step 1:** Apply the table. Add a short comment on the `strict=False` line: `# a row may be shorter or longer than the headers`.
@@ -93,7 +96,7 @@ Each line was read on 2026-12-12. The comment column says why the lengths match.
 
 - [ ] **Step 0:** Add `"UP047"` to the migrations entry of `backend/pyproject.toml` (`"alembic/versions/*.py" = [...]`).
 - [ ] **Step 1:** In each function: `def f[T](…)` (`def f[T: Bound](…)` when the `TypeVar` has a bound; constraints become `[T: (A, B)]`). Delete each module's `TypeVar` and its import when nothing else uses it. Keep `cast("T | None", …)` as it is.
-- [ ] **Step 2:** `ruff format . && ruff check .` in `backend/` and `mcp-server/` → no UP047, no F401.
+- [ ] **Step 2:** `ruff format . && ruff check --select UP047,F401 .` in `backend/` and `mcp-server/` → no findings. `bo_relationship.py`: the nested `apply` (lines 765-766) also uses `SnapshotItem`; give it its own `[SnapshotItem: BaseModel]` parameter too, then delete the `TypeVar`.
 - [ ] **Step 3:** From `backend/`: `python -m pip install -e ".[dev]" --upgrade --upgrade-strategy eager`, then `python -m mypy app/` → no new error.
 - [ ] **Step 4:** `./scripts/test.sh tests/api/test_bo_relationship_api.py tests/services/test_card_type_categories.py tests/api/test_card_type_categories.py tests/services/test_item_catalogue.py tests/services/test_lifecycle.py tests/services/test_relation_lifecycle_readers.py tests/services/test_ppm_gantt_move.py tests/services/test_process_lane_orgs.py tests/services/test_relation_orientation.py tests/services/test_yearly_rows.py`; `cd mcp-server && venv/Scripts/python -m pytest -q` → PASS (apart from `test_document_tools.py::TestHtmlToText::test_unclosed_and_stray_tags_do_not_fail`, which also fails on `main`).
 - [ ] **Step 5:** Commit "Use type parameters for the generic functions".
@@ -102,7 +105,8 @@ Each line was read on 2026-12-12. The comment column says why the lengths match.
 
 - [ ] **Step 1:** Add `"UP047", "B905", "S314", "B023",` to both `select` lists, after `"UP042",`.
 - [ ] **Step 2:** `ruff format --check . && ruff check .` in `backend/` and `mcp-server/` → clean; `cd mcp-server && venv/Scripts/python -m pytest tests/test_vulture_gate.py -q` → PASS.
-- [ ] **Step 3:** Commit "Enforce UP047, B905, S314 and B023".
+- [ ] **Step 3:** In the spec's PR table, `| 4 |` → `| 4 (#160) |`.
+- [ ] **Step 4:** Commit "Enforce UP047, B905, S314 and B023".
 
 ### Task 6: instruction files (only with the owner's yes, one file at a time)
 
@@ -111,7 +115,6 @@ Each line was read on 2026-12-12. The comment column says why the lengths match.
 
 Without a yes, nothing: the spec leaves line 82 to E35.
 
-The spec's PR table says `4` without the PR number: corrected to `4 (#160)` in Task 5's commit.
 
 ## Feature map coverage
 
@@ -130,7 +133,7 @@ One row per touched feature. The Related column names every §2a relation that s
 | 22 Dashboards | →8, →10, →1; 21→ | `dashboard_query.py` zips over two dimensions; same records | 3 |
 | 26 EOL | →8, →32, →35; 2→, 21→ | `eol_service.py` zip over `gather` results; same cycles | 3 |
 | 42 Extensions | →1, →36, →23, →24, →28, →18, →43; 1→, 2→, 3→, 11→, 29→, 31→, 34→, 41→ | `contribution_guard.py`, `cron.py` internal zips; no exported signature, SDK frozen | 3 |
-| 40 Custom locales | →3, →41; 33→ | `metamodel_strings.py` path walk; same slots | 3 |
+| 40 Custom locales | →3, →41; 33→ | `metamodel_strings.py` path walk with `pairwise`; same slots, flat slots included | 3 |
 | 37 Platform migration | →10, →12 | `xlsx_parser.py` keeps truncating a ragged row (`strict=False`) | 3 |
 | 12 PPM / Initiatives | →10, →32, →27, →4, →1, →28, →29, →2, →24, →21, →34; 1→, 2→, 3→, 23→, 27→, 32→, 37→, 41→ | `ppm_fields.py` compare zip; `ppm_gantt_move.py` signature only | 3, 4 |
 | 28 Surveys & Todos | →5, →1, →10, →11, →8, →29; 12→, 13→, 23→, 24→, 42→ | `survey_yearly_items.py` preview zip; same preview | 3 |
@@ -140,9 +143,9 @@ One row per touched feature. The Related column names every §2a relation that s
 | 17 Data Modeller | →4, →1, →16; 1→, 4→, 30→ | `bo_relationship.py` signature only | 4 |
 | 46 Demo data | →25, →23, →13 | Test only (`test_seed_demo.py`, `pairwise`) | 3 |
 | 43 MCP server | 30→, 42→ | `chunked` signature only; no tool or contract changes | 4 |
-| 39 REST API, OpenAPI | (platform row) | Nothing: no route or schema changes | - |
+| 44 Deploy | 30→ | Nothing: `defusedxml` is already a backend dependency; no image or variable changes | 1 |
 
-Rule files read before the change (§3): `archimate.md` (16); `licensing-items.md`, `cost-items.md`, `cost-fiscal-year.md` (10, 11); `db-sessions-events-audit.md`, `uploads.md`, `extensions-backend.md` (23, 35, 30); `card-read-scope.md`, `relations.md`, `frontend-grids.md` (1, 4); `card-flags-eol.md` (21, 26); `dashboards.md` (22); `extensions-sdk-bridges.md`, `extensions-ui.md` (42); `custom-locales.md`, `i18n-locales.md` (40); `platform-migration.md` (37); `ppm.md` (12); `surveys.md` (28); `settings-and-seed.md` (3, 46); `bpm.md` (13); `data-modeller.md` (17); `mcp-server.md` (43); `testing-ci.md`.
+Rule files read before the change (§3): `archimate.md` (16); `licensing-items.md`, `cost-items.md`, `cost-fiscal-year.md` (10, 11); `db-sessions-events-audit.md`, `uploads.md`, `extensions-backend.md` (23, 35, 30); `card-read-scope.md`, `relations.md`, `frontend-grids.md` (1, 4); `card-flags-eol.md` (21, 26); `dashboards.md` (22); `extensions-sdk-bridges.md`, `extensions-ui.md` (42); `custom-locales.md`, `i18n-locales.md` (40); `platform-migration.md` (37); `ppm.md` (12); `surveys.md` (28); `settings-and-seed.md` (3, 46); `bpm.md` (13); `data-modeller.md` (17); `mcp-server.md` (43); `diagrams.md` (4, 21); `public-access.md` (30); `deploy.md` (44); `testing-ci.md`.
 
 ## Agent's calls
 
@@ -150,4 +153,5 @@ Rule files read before the change (§3): `archimate.md` (16); `licensing-items.m
 - The test file's `fromstring` also moves to `defusedxml` (no `noqa`): one parser for ArchiMate XML in the repo.
 - B023 is rewritten rather than suppressed. The licensing closure becomes a module function; the document one binds `allowed` as a default argument (Ruff's own suggestion), since a helper would need four arguments for one call.
 - `strict=False` only in the LeanIX parser. Everywhere else the lengths match by construction, so `strict=True` changes no behaviour and catches a future mismatch.
-- `itertools.pairwise` in the one test where the two sides differ by one on purpose.
+- `itertools.pairwise` where the two sides are one list and its tail (`metamodel_strings.py`, `test_seed_demo.py`); a plain loop or `enumerate` where a zip only pairs a list with what it was built from.
+- Task 6 proposes the line 82 change now, with the owner's yes, instead of waiting for E35 as the spec's line 238 says.
