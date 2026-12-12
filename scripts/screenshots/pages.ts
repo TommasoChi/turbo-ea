@@ -21,6 +21,7 @@ export type ScreenshotAction =
   // (just under the app bar) instead of wherever scrollIntoViewIfNeeded lands.
   | { type: "scroll"; target: "bottom" | "top" | string; pixels?: number; align?: "start" }
   | { type: "click"; selector: string; nth?: number }
+  | { type: "openCardType"; key: string }
   // Right-click (context menu) — used to capture the grid cell menu.
   | { type: "rightClick"; selector: string; nth?: number }
   | { type: "wait"; ms: number }
@@ -982,6 +983,74 @@ export const DOC_PAGES: PageDef[] = [
   },
 
   // ── Admin pages ────────────────────────────────────────────────────────
+  // These shots share the explicit IT Component / hardware → Device default
+  // prepared on the throwaway docs stack by the isolated docs runner.
+  {
+    id: "archimate_type_shape_picker",
+    route: "/admin/metamodel",
+    actions: [
+      { type: "openCardType", key: "ITComponent" },
+      { type: "waitFor", selector: '.MuiChip-root:has-text("(hardware)")' },
+      { type: "click", selector: '.MuiChip-root:has-text("(hardware)")' },
+      { type: "waitFor", selector: i18nLabels("admin:metamodel.archimateShape.label").map((label) => `.MuiDialog-root .MuiFormControl-root:has(label:text-is("${hasTextArg(label)}")) input[role="combobox"]:not([disabled])`).join(", "), timeout: 15000 },
+      { type: "click", selector: i18nLabels("admin:metamodel.archimateShape.label").map((label) => `.MuiDialog-root .MuiFormControl-root:has(label:text-is("${hasTextArg(label)}")) input[role="combobox"]`).join(", "), nth: 1 },
+      { type: "waitFor", selector: '[role="listbox"] [role="option"]' },
+    ],
+    filenames: {
+      en: "archimate_type_shape_picker",
+      de: "archimate_formauswahl_typ",
+      fr: "archimate_selecteur_forme_type",
+      es: "archimate_selector_forma_tipo",
+      it: "archimate_selettore_forma_tipo",
+      pt: "archimate_seletor_forma_tipo",
+      zh: "archimate_leixing_xingzhuang_xuanze",
+      ru: "archimate_vybor_formy_tipa",
+    },
+  },
+  {
+    id: "archimate_shared_card_mapping",
+    route: "/admin/metamodel?tab=architectureStudio",
+    actions: [
+      { type: "waitFor", selector: '[data-testid="eo-row-Device"]', timeout: 15000 },
+      { type: "click", selector: '[data-testid="eo-row-Device"] td:nth-child(7) button' },
+      { type: "waitFor", selector: '[data-testid="eo-row-Device"] + tr button' },
+      { type: "click", selector: '[data-testid="eo-row-Device"] + tr button' },
+      { type: "waitFor", selector: '#ldv-default-ITComponent-hardware', timeout: 15000 },
+      { type: "scroll", target: '[data-testid="eo-row-Device"]', align: "start" },
+      { type: "waitFor", selector: '[aria-labelledby="ldv-default-ITComponent-hardware"]:has-text("Device")' },
+    ],
+    filenames: {
+      en: "archimate_shared_card_mapping",
+      de: "archimate_gemeinsame_kartenzuordnung",
+      fr: "archimate_mappage_fiche_partage",
+      es: "archimate_mapeo_ficha_compartido",
+      it: "archimate_mappatura_card_condivisa",
+      pt: "archimate_mapeamento_cartao_partilhado",
+      zh: "archimate_gongxiang_kapian_yingshe",
+      ru: "archimate_obshchee_sopostavlenie_kartochek",
+    },
+  },
+  {
+    id: "archimate_type_colour_preview",
+    route: "/admin/metamodel",
+    actions: [
+      { type: "waitFor", selector: i18nLabels("admin:metamodel.archimate.more").map((label) => `main button:has-text("${hasTextArg(label)}")`).join(", "), timeout: 15000 },
+      { type: "click", selector: i18nLabels("admin:metamodel.archimate.more").map((label) => `main button:has-text("${hasTextArg(label)}")`).join(", ") },
+      { type: "click", selector: i18nLabels("admin:metamodel.archimate.applyColours").map((label) => `[role="menuitem"]:has-text("${hasTextArg(label)}")`).join(", ") },
+      { type: "waitFor", selector: '.MuiDialog-root ul li [role="img"]', timeout: 15000 },
+    ],
+    filenames: {
+      en: "archimate_type_colour_preview",
+      de: "archimate_typ_farbenvorschau",
+      fr: "archimate_apercu_couleurs_type",
+      es: "archimate_vista_previa_colores_tipo",
+      it: "archimate_anteprima_colori_tipo",
+      pt: "archimate_previsualizacao_cores_tipo",
+      zh: "archimate_leixing_yanse_yulan",
+      ru: "archimate_predprosmotr_tsvetov_tipa",
+    },
+  },
+
   {
     id: "20_admin_metamodel",
     route: "/admin/metamodel",
