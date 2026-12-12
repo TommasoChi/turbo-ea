@@ -18,7 +18,7 @@
 - A suppression carries its reason on the line and is listed in the PR description (owner's decision 1).
 - SDK versions are frozen (`SDK_VERSION` 1.5, `UI_SDK_VERSION` 1.19): no exported signature of `app/services/extensions/` changes (`contribution_guard.py` and `cron.py` are internal).
 - Only E20 changes behaviour. It gets a regression test that fails before the fix, a patch bump of `/VERSION` (2.243.0 → 2.243.1) and a `CHANGELOG.md` `### Security` line (spec, Non-goals). Any other behaviour change stops and asks the owner.
-- A mutation survivor is answered with a test, never with a pragma to get green (spec, Constraints). A `strict=True` mutated to `False` cannot be killed where the lengths match by construction, so Task 3 drops the `zip` wherever a plain loop says the same. If the gate still reports such a survivor: stop and ask the owner (open question: a pragma with the reason, as testing-ci.md allows for an equivalent mutant, or not).
+- A mutation survivor is answered with a test, never with a pragma to get green (spec, Constraints). A `strict=True` mutated to `False` cannot be killed where the lengths match by construction, so Task 3 drops the `zip` wherever a plain loop says the same. If the gate still reports such a survivor, it gets `# pragma: no mutate, lengths equal by construction`, listed in the Test Plan (owner's decision, 2026-12-12; testing-ci.md, equivalent mutant). Any other survivor gets a test.
 - Proof: `ruff format --check . && ruff check .` clean in `backend/` and `mcp-server/`; mypy clean.
 - Board after the merge: L32, L10, L20 and L17 move to `DONE`.
 
