@@ -32,6 +32,30 @@ The Italian prototype is local and uses illustrative data. Open it with no selec
 
 The prototype demonstrates formatting on *Billing Cloud* and the *Serving* connection. It uses example data and resets on reload. The filtered screen illustrates the result of a restricted read. Neither mockup contacts the product.
 
+### Five independent formatting examples
+
+[Open the interactive comparisons](2026-12-11-archimate-native-sync-design-assets/compare.html). Each tab isolates one requirement. The left drawing is the reference and the right drawing responds to the controls. The fourth tab supports dragging and keyboard nudges. Use the [full diagram](2026-12-11-archimate-native-sync-design-assets/format.html) to combine changes and try the context menu. The examples demonstrate proposed interactions, with no storage or inventory calls.
+
+**1. [Object border](2026-12-11-archimate-native-sync-design-assets/compare.html#bordo)** — Change only the border. Compare the fill, glyph and label.
+
+![Object border before and after](2026-12-11-archimate-native-sync-design-assets/compare-bordo.png)
+
+**2. [Relationship line](2026-12-11-archimate-native-sync-design-assets/compare.html#linea)** — Change stroke and arrow colour together. Compare endpoints, route and label.
+
+![Relationship line before and after](2026-12-11-archimate-native-sync-design-assets/compare-linea.png)
+
+**3. [Object text](2026-12-11-archimate-native-sync-design-assets/compare.html#testo)** — Choose Georgia, 28 px, purple, bottom right. Exercise all nine combinations of the two alignment controls.
+
+![Object text before and after](2026-12-11-archimate-native-sync-design-assets/compare-testo.png)
+
+**4. [Relationship name position](2026-12-11-archimate-native-sync-design-assets/compare.html#posizione)** — Drag Serving away from the midpoint without rotating it. Check the same connection, then recenter.
+
+![Relationship name position before and after](2026-12-11-archimate-native-sync-design-assets/compare-posizione.png)
+
+**5. [Relationship name orientation](2026-12-11-archimate-native-sync-design-assets/compare.html#orientamento)** — Select with the left button and choose Vertical in the properties panel. Verify the same value in the right-click menu and switch back without rerouting.
+
+![Relationship name orientation before and after](2026-12-11-archimate-native-sync-design-assets/compare-orientamento.png)
+
 ## Native formatting
 
 Use DrawIO as a visual reference for the properties panel and movable labels. Reuse the fork's native properties panel, diagram-js command stack, renderer and routing menu. These edits change just the selected appearance in the current view, including when a second occurrence refers to the same model object. No changes to the card, inventory relation, shared shape mapping, global palette, relationship type or direction.
@@ -44,7 +68,7 @@ Use DrawIO as a visual reference for the properties panel and movable labels. Re
 | Relationship name | Drag the existing text freely with the left button. A plain left click still selects. Double-click still edits the name. A drag moves only the name, never the line, its bends or endpoints. Escape cancels the gesture. |
 | Right-click on the line, its handle or its name | Keep **Straight** and **Orthogonal** together. In a separate **Relationship name** group choose **Horizontal** or **Vertical**. **Recenter** clears only the name offset. Changing the route never rotates the name. With an empty name disable name actions until named. |
 
-Expose the same menu to keyboard users from the relation properties panel. Permit arrow-key nudges on the focused name, in diagram units, without moving the connection. Preserve selection and direct editing on a click without dragging. Use the existing drag threshold. Show the current values, handle mixed selections of the same kind without overwriting untouched fields, and retain existing behaviour for mixed kinds. A style reset clears only that appearance's overrides. Resetting the relationship leaves its routing intact.
+A left click selects the relation. In its properties panel offer **Horizontal** and **Vertical** directly, backed by the same state and command as the context menu. Left-clicking the canvas label never rotates it. Disable both controls when the name is empty. Expose the same menu to keyboard users from the relation properties panel. Permit arrow-key nudges on the focused name, in diagram units, without moving the connection. Preserve selection and direct editing on a click without dragging. Use the existing drag threshold. Show the current values, handle mixed selections of the same kind without overwriting untouched fields, and retain existing behaviour for mixed kinds. A style reset clears only that appearance's overrides. Resetting the relationship leaves its routing intact.
 
 Use the current native defaults when no override exists, including current alignment below the header for nested shapes. Use a short local list (Arial, Georgia, Verdana, Courier New), fallback to sans-serif and accept integer sizes 8–48 px. Measure wrapped text using the actual font. Reserve space for the glyph, header, linked caption and children. If space runs out, truncate within the available area and expose the full accessible name, without resizing or changing the stored string. Preserve the user's explicit alignment where space permits. A pending shape or line keeps its chosen colours under the transient opacity. Text stays fully opaque.
 

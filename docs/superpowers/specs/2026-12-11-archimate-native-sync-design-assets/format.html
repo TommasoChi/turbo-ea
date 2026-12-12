@@ -34,7 +34,7 @@ aside{width:374px;padding:24px;gap:14px;overflow:auto}aside h2{margin:8px 0 0}as
 <span>Allineamento verticale</span><div id="y" class="group"><button>Alto</button><button>Centro</button><button>Basso</button></div>
 <button id="clearShape">Ripristina stile oggetto</button></div>
 <div id="edge" class="col" hidden><h1>Serving</h1><p>Billing Cloud → Vendite</p><hr><label>Colore della linea<input type="color" id="stroke" value="#7950be"></label><p class="muted">Il colore si applica anche alla freccia.</p><hr>
-<h2>Nome della relazione</h2><p id="state"></p><p class="help">Il clic sinistro seleziona la relazione. Il clic destro apre il menu per il percorso e l’orientamento del nome.</p><button class="primary" id="openMenu">Apri menu della relazione</button><button id="reset">Ricentra nome</button><button id="clearEdge">Ripristina stile relazione</button></div>
+<h2>Nome della relazione</h2><p id="state"></p><div class="group" aria-label="Orientamento del nome"><button id="panelHor">Orizzontale</button><button id="panelVert">Verticale</button></div><p class="help">Il clic sinistro seleziona la relazione. Il clic destro apre il menu per il percorso e l’orientamento del nome.</p><button class="primary" id="openMenu">Apri menu della relazione</button><button id="reset">Ricentra nome</button><button id="clearEdge">Ripristina stile relazione</button></div>
 </aside></main>
 <div id="menu" hidden><span class="k">PERCORSO</span><button id="straight">╱　 Straight</button><button id="ortho">└　 Orthogonal</button><hr><span class="k">NOME DELLA RELAZIONE</span><button id="hor">Orizzontale</button><button id="vert">Verticale</button><button id="home">Ricentra nome</button></div>
 <script>
@@ -54,7 +54,7 @@ function draw(){
  $('box').style.stroke=selected?'#2682dc':'none';
  $('label').setAttribute('transform','translate('+(459.5+offset.x)+' '+(300+offset.y)+') rotate('+(vertical?-90:0)+')');
  $('state').textContent=(vertical?'Verticale':'Orizzontale')+' · '+(offset.x||offset.y?'Posizione personalizzata':'Al centro');
- for(const [id,b] of [['straight',!orthogonal],['ortho',orthogonal],['hor',!vertical],['vert',vertical]])press($(id),b)
+ for(const [id,b] of [['straight',!orthogonal],['ortho',orthogonal],['hor',!vertical],['vert',vertical],['panelHor',!vertical],['panelVert',vertical]])press($(id),b)
 }
 function select(isEdge){selected=isEdge;$('menu').hidden=true;draw()}
 for(const id of ['shapeTab','obj'])$(id).onclick=()=>select(false);
@@ -71,6 +71,7 @@ $('label').onpointerdown=e=>{if(e.button!==0)return;select(true);drag={p:point(e
 $('label').onpointermove=e=>{if(!drag)return;const p=point(e);let dx=p.x-drag.p.x,dy=p.y-drag.p.y;if(Math.hypot(dx,dy)>4){offset={x:drag.original.x+dx,y:drag.original.y+dy};draw()}};
 $('label').onpointerup=()=>drag=null;$('label').onpointercancel=()=>{if(drag)offset=drag.original;drag=null;draw()};
 for(const id of ['straight','ortho','hor','vert','home'])$(id).onclick=()=>{if(id==='home')offset={x:0,y:0};else if(id==='hor'||id==='vert')vertical=id==='vert';else orthogonal=id==='ortho';select(true)};
+$('panelHor').onclick=$('hor').onclick;$('panelVert').onclick=$('vert').onclick;
 $('reset').onclick=$('home').onclick;
 $('clearEdge').onclick=()=>{vertical=false;offset={x:0,y:0};$('stroke').value='#1b3047';draw()};
 $('clearShape').onclick=()=>{x=1;y=0;$('font').value='Arial';$('size').value=12;$('ink').value='#1b3047';$('fill').value='#b5ffff';$('border').value='#35adad';draw()};draw();
