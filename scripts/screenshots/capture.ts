@@ -2,19 +2,8 @@
 /**
  * Screenshot capture automation for Turbo EA documentation and marketing site.
  *
- * Prerequisites:
- *   1. App running with SEED_DEMO=true (deterministic data)
- *   2. npm install && npm run install-browsers  (inside scripts/screenshots/)
- *
- * Usage:
- *   npx tsx capture.ts                     # All doc screenshots, all locales
- *   npx tsx capture.ts --locale en         # English only
- *   npx tsx capture.ts --locale es         # Spanish only
- *   npx tsx capture.ts --marketing         # Marketing site screenshots
- *   npx tsx capture.ts --marketing --docs  # Both
- *   npx tsx capture.ts --only 01,03,10     # Only specific IDs (prefix match)
- *   npx tsx capture.ts --base-url http://localhost:5173
- *   npx tsx capture.ts --dry-run           # Print what would be captured
+ * Capture from the repository root with scripts/docs/docker-docs.sh capture.
+ * Only --dry-run and --help work outside the isolated docs runner.
  */
 
 import { chromium, type Browser, type Page } from "playwright";
@@ -49,8 +38,10 @@ interface Config {
   viewport: { width: number; height: number };
 }
 
+const DOCS_ORIGIN = "http://tea-docs-nginx:8080";
+
 const DEFAULT_CONFIG: Config = {
-  baseUrl: process.env.BASE_URL || "http://localhost:8920",
+  baseUrl: DOCS_ORIGIN,
   email: process.env.SCREENSHOT_EMAIL || "admin@turboea.demo",
   password: process.env.SCREENSHOT_PASSWORD || "TurboEA!2025",
   locales: [...LOCALES],
@@ -67,13 +58,13 @@ const DEFAULT_CONFIG: Config = {
 
 function parseArgs(): Config {
   const args = process.argv.slice(2);
+  if (args.some((arg) => arg === "--base-url" || arg.startsWith("--base-url="))) {
+    throw new Error("Capture refuses --base-url. Use scripts/docs/docker-docs.sh capture.");
+  }
   const config = { ...DEFAULT_CONFIG };
 
   for (let i = 0; i < args.length; i++) {
     switch (args[i]) {
-      case "--base-url":
-        config.baseUrl = args[++i];
-        break;
       case "--email":
         config.email = args[++i];
         break;
@@ -119,10 +110,9 @@ function printUsage(): void {
   console.log(`
 Turbo EA Screenshot Capture
 
-Usage: npx tsx capture.ts [options]
+Usage: scripts/docs/docker-docs.sh capture [options]
 
 Options:
-  --base-url <url>     App base URL (default: http://localhost:8920)
   --email <email>      Login email (default: admin@turboea.demo)
   --password <pw>      Login password (default: TurboEA!2025)
   --locale <code>      Capture only this locale (default: all 10 supported)
@@ -134,7 +124,6 @@ Options:
   --help               Show this help
 
 Environment variables:
-  BASE_URL             Same as --base-url
   SCREENSHOT_EMAIL     Same as --email
   SCREENSHOT_PASSWORD  Same as --password
 `);
@@ -165,6 +154,7 @@ async function login(
   console.log(`  Logging in as ${config.email}...`);
 
   const resp = await page.request.post(`${config.baseUrl}/api/v1/auth/login`, {
+    maxRedirects: 0,
     data: {
       email: config.email,
       password: config.password,
@@ -183,6 +173,7 @@ async function login(
 
   // Fetch user ID via /auth/me (needed for locale switching)
   const meResp = await page.request.get(`${config.baseUrl}/api/v1/auth/me`, {
+    maxRedirects: 0,
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!meResp.ok()) throw new Error("Failed to fetch user profile");
@@ -231,6 +222,7 @@ async function switchLocale(
   const resp = await page.request.patch(
     `${config.baseUrl}/api/v1/users/${userId}`,
     {
+      maxRedirects: 0,
       headers: { Authorization: `Bearer ${token}` },
       data: { locale },
     }
@@ -267,7 +259,7 @@ async function resolveCardIds(
 
     const resp = await page.request.get(
       `${config.baseUrl}/api/v1/cards?type=${lookup.type}&search=${encodeURIComponent(lookup.name)}&page_size=1`,
-      { headers: { Authorization: `Bearer ${token}` } }
+      { maxRedirects: 0, headers: { Authorization: `Bearer ${token}` } }
     );
 
     if (!resp.ok()) {
@@ -325,7 +317,7 @@ async function resolveDraftIds(
 
     const base = `${config.baseUrl}/api/v1/bpm/processes/${processId}/flow`;
 
-    const drafts = await page.request.get(`${base}/drafts`, { headers });
+    const drafts = await page.request.get(`${base}/drafts`, { headers, maxRedirects: 0 });
     if (drafts.ok()) {
       const rows = await drafts.json();
       if (Array.isArray(rows) && rows.length > 0) {
@@ -335,7 +327,7 @@ async function resolveDraftIds(
       }
     }
 
-    const published = await page.request.get(`${base}/published`, { headers });
+    const published = await page.request.get(`${base}/published`, { headers, maxRedirects: 0 });
     const publishedVersion = published.ok() ? await published.json() : null;
     if (!publishedVersion) {
       console.warn(`  WARNING: no published flow for "${key}" — draft shots will be skipped.`);
@@ -344,6 +336,7 @@ async function resolveDraftIds(
 
     // An empty `bpmn_xml` tells the backend to clone the base version's.
     const created = await page.request.post(`${base}/drafts`, {
+      maxRedirects: 0,
       headers,
       data: { bpmn_xml: "", based_on_id: publishedVersion.id },
     });
@@ -393,14 +386,14 @@ async function resolveNamedIds(
         const name = DIAGRAM_LOOKUPS[key as keyof typeof DIAGRAM_LOOKUPS];
         const res = await page.request.get(
           `${config.baseUrl}/api/v1/diagrams?search=${encodeURIComponent(name)}`,
-          { headers }
+          { headers, maxRedirects: 0 }
         );
         const rows = res.ok() ? await res.json() : [];
         const hit = Array.isArray(rows) ? rows.find((d) => d.name === name) : undefined;
         if (hit) resolved[ref] = hit.id;
       } else if (kind === "bookmarkId") {
         const name = BOOKMARK_LOOKUPS[key as keyof typeof BOOKMARK_LOOKUPS];
-        const res = await page.request.get(`${config.baseUrl}/api/v1/bookmarks`, { headers });
+        const res = await page.request.get(`${config.baseUrl}/api/v1/bookmarks`, { headers, maxRedirects: 0 });
         const rows = res.ok() ? await res.json() : [];
         const hit = Array.isArray(rows)
           ? rows.find((b: { name: string }) => b.name === name)
@@ -410,7 +403,7 @@ async function resolveNamedIds(
         const reference = RISK_LOOKUPS[key as keyof typeof RISK_LOOKUPS];
         const res = await page.request.get(
           `${config.baseUrl}/api/v1/risks?search=${encodeURIComponent(reference)}&page_size=20`,
-          { headers }
+          { headers, maxRedirects: 0 }
         );
         const data = res.ok() ? await res.json() : { items: [] };
         const hit = (data.items || []).find((r: { reference: string }) => r.reference === reference);
@@ -451,12 +444,12 @@ async function resolveCostsLicensesSurvey(
   const headers = { Authorization: `Bearer ${token}` };
   const api = `${config.baseUrl}/api/v1`;
   const get = async (url: string) => {
-    const r = await page.request.get(`${api}${url}`, { headers });
+    const r = await page.request.get(`${api}${url}`, { headers, maxRedirects: 0 });
     if (!r.ok()) throw new Error(`GET ${url}: ${r.status()}`);
     return r.json();
   };
   const send = async (method: "post" | "put", url: string, data: unknown, okStatuses: number[] = []) => {
-    const r = await page.request[method](`${api}${url}`, { headers, data });
+    const r = await page.request[method](`${api}${url}`, { headers, data, maxRedirects: 0 });
     if (!r.ok() && !okStatuses.includes(r.status())) {
       throw new Error(`${method.toUpperCase()} ${url}: ${r.status()} ${await r.text()}`);
     }
@@ -497,6 +490,7 @@ async function resolveCostsLicensesSurvey(
     // The responses are created in the background after the send.
     for (let i = 0; i < 20; i++) {
       const r = await page.request.post(`${api}/surveys/${answered}/respond/${cardId}`, {
+        maxRedirects: 0,
         headers,
         data: {
           responses: {
@@ -701,7 +695,8 @@ async function capturePage(
     return false;
   }
 
-  const fullUrl = `${config.baseUrl}${route}`;
+  const fullUrl = new URL(route, DOCS_ORIGIN);
+  if (fullUrl.origin !== DOCS_ORIGIN) throw new Error("Screenshot route leaves the docs stack");
 
   // Set viewport
   const vp = pageDef.viewport || config.viewport;
@@ -743,7 +738,7 @@ async function capturePage(
   // Navigate
   // Use "domcontentloaded" instead of "networkidle" because the app opens an
   // SSE connection (/events/stream) that keeps the network permanently active.
-  await page.goto(fullUrl, { waitUntil: "domcontentloaded", timeout: 30000 });
+  await page.goto(fullUrl.href, { waitUntil: "domcontentloaded", timeout: 30000 });
 
   // Wait for target element
   if (pageDef.waitFor) {
@@ -854,61 +849,47 @@ async function main(): Promise<void> {
     return;
   }
 
-  // Validate before login or any fixture request so a bad marker cannot contact another stack.
+  // Every real capture logs in and can change preferences, even without fixtures.
+  if (process.env.BASE_URL !== DOCS_ORIGIN || process.env.TURBOEA_DOCS_FIXTURE_ORIGIN !== DOCS_ORIGIN) {
+    throw new Error("Capture requires the isolated docs runner. Use scripts/docs/docker-docs.sh capture.");
+  }
   const fixtureIds = new Set(["archimate_type_shape_picker", "archimate_shared_card_mapping", "archimate_type_colour_preview"]);
   const needsFixture = selected.some((p) => fixtureIds.has(p.id));
-  const fixtureOrigin = needsFixture ? process.env.TURBOEA_DOCS_FIXTURE_ORIGIN : undefined;
-  if (needsFixture && !fixtureOrigin?.trim()) {
-    throw new Error("Docs fixture origin is required for protected screenshots");
-  }
-  if (fixtureOrigin) {
-    const origin = new URL(fixtureOrigin);
-    const port = Number(origin.port);
-    // Keep in sync with scripts/docs/docker-docs.sh: owner, VAPT, dev and E2E ports.
-    const forbidden = new Set([8920, 8930, 5433, 9443, 9444, 18930, 18444, 8000, 8001, 4173, 5173]);
-    if (origin.protocol !== "http:" || origin.hostname !== "host.docker.internal" || origin.origin !== fixtureOrigin || config.baseUrl !== fixtureOrigin || !origin.port || port < 1024 || port > 65535 || forbidden.has(port) || (port >= 19000 && port <= 19999)) {
-      throw new Error("Docs fixture origin does not match the isolated docs stack");
-    }
-  }
-
-  // Launch browser.
-  //
-  // `PLAYWRIGHT_EXECUTABLE_PATH` points at an already-present Chromium instead
-  // of the build this Playwright version would download — needed on images
-  // that ship a pinned browser (e.g. /opt/pw-browsers/chromium) whose revision
-  // does not match the npm dependency. Unset everywhere else, so the normal
-  // `npm run install-browsers` flow is unchanged.
-  const executablePath = process.env.PLAYWRIGHT_EXECUTABLE_PATH || undefined;
-  //
-  // `SCREENSHOT_BROWSER_ARGS` appends extra Chromium flags (space-separated),
-  // for sandboxes whose only way out is an HTTP proxy — e.g.
-  // `--proxy-server=http://127.0.0.1:3128 --ignore-certificate-errors-spki-list=<hash>`.
-  // The Inter and Material Symbols webfonts come from Google Fonts; if they
-  // cannot load, every icon renders as its ligature name and the capture is
-  // useless. Chromium never proxies loopback, so the app is still reached directly.
-  const extraArgs = (process.env.SCREENSHOT_BROWSER_ARGS || "").split(/\s+/).filter(Boolean);
-  const browser: Browser = await chromium.launch({ headless: true, executablePath, args: extraArgs });
+  const browser: Browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({
     viewport: config.viewport,
     deviceScaleFactor: 2, // Retina-quality screenshots
     colorScheme: "light",
+    serviceWorkers: "block",
   });
-  const page = await context.newPage();
-
   try {
+    // The only off-stack assets used by the manual are the two Google Fonts hosts.
+    const allowedOrigins = new Set([DOCS_ORIGIN, "https://fonts.googleapis.com", "https://fonts.gstatic.com"]);
+    await context.route("**/*", (route) =>
+      allowedOrigins.has(new URL(route.request().url()).origin) ? route.continue() : route.abort()
+    );
+    const page = await context.newPage();
+    // Playwright routing sees only the first URL in a redirect chain.
+    const cdp = await context.newCDPSession(page);
+    cdp.on("Fetch.requestPaused", ({ requestId }) => {
+      void cdp.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" });
+    });
+    await cdp.send("Fetch.enable", {
+      patterns: [{ urlPattern: "*:8920/*" }, { urlPattern: "*:9443/*" }],
+    });
+
     // Login
     const { token, userId } = await login(page, config);
 
-
-    // Only the isolated docs runner supplies this origin for protected screenshots.
-    if (fixtureOrigin) {
-      const enabled = await page.request.patch(`${fixtureOrigin}/api/v1/settings/archimate-enabled`, { data: { enabled: true }, maxRedirects: 0 });
+    // Only the three metamodel screenshots need the ArchiMate setup.
+    if (needsFixture) {
+      const enabled = await page.request.patch(`${DOCS_ORIGIN}/api/v1/settings/archimate-enabled`, { data: { enabled: true }, maxRedirects: 0 });
       if (!enabled.ok()) throw new Error(`Docs module setup failed: ${enabled.status()} ${await enabled.text()}`);
-      const response = await page.request.get(`${fixtureOrigin}/api/v1/metamodel/archimate-ldv/scopes`, { maxRedirects: 0 });
+      const response = await page.request.get(`${DOCS_ORIGIN}/api/v1/metamodel/archimate-ldv/scopes`, { maxRedirects: 0 });
       if (!response.ok()) throw new Error(`Docs scope lookup failed: ${response.status()}`);
       const scopes = await response.json() as Array<{ card_type_key: string; card_subtype_key: string | null; default_mapping_id: string | null }>;
       const scope = scopes.find((s) => s.card_type_key === "ITComponent" && s.card_subtype_key === "hardware");
-      const setup = await page.request.patch(`${fixtureOrigin}/api/v1/metamodel/types/ITComponent`, {
+      const setup = await page.request.patch(`${DOCS_ORIGIN}/api/v1/metamodel/types/ITComponent`, {
         data: { archimate_shape_choice: { subtype_key: "hardware", element_key: "Device", expected_default_mapping_id: scope?.default_mapping_id ?? null } },
         maxRedirects: 0,
       });

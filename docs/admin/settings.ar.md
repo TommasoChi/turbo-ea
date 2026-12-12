@@ -185,34 +185,15 @@
 
 تستمر صيغ PML الحالية باستخدام المقيّم الأصلي. لتحويل صيغة، اختر **محرك الصيغ ← الحسابات الأساسية**. اعرض الصيغة المحدّثة قبل حفظها. تظل **القواعد المرتبة** متاحة.
 
-مثلًا، لتصنيف بند تكلفة، أضف ثوابت Provider بالأسماء `arubaSpa` و`arubaPec` و`actalis` و`external`، واختر بطاقة Provider المطابقة لكل منها. في هذا المثال، معرّف الخيار **Licenze** في `otherServiceType` هو `licencing`. استخدم السطرين التاليين:
-
-```text
-internal = data.providerEffective == arubaSpa or data.providerEffective == arubaPec or data.providerEffective == actalis
-IF(data.providerEffective == None, None, IF(internal, "Servizi interni", IF(data.otherServiceType == "licencing", "Licenze", IF(data.providerEffective == external, "Servizi Esterni", "Servizi Intercompany"))))
-```
-
-تظل نتيجة البنود التي لا تملك Provider فارغة. يُصنّف Aruba Spa وAruba PEC وActalis ضمن الخدمات الداخلية حتى عند شراء ترخيص. أما مع بقية Provider، فيُستخدم نوع الخدمة للتمييز بين التراخيص. وتظل ثوابت Provider مرتبطة بالبطاقات المحددة عند إعادة تسميتها أو نقلها مع مساحة العمل.
-
 يقيّد مرجع البطاقة الاختيار بنوع محدّد. اختر علاقة متوافقة عند الحاجة إلى ربط البطاقة المشار إليها بالمبادرة. اختر في بنود التكلفة حقل الموفّر في الميزانية، واسمح اختياريًا باختيار موفّر فرعي مباشر. للفواتير المسجّلة حقولها الخاصة، ويُضبط الموفّر في الميزانية وبنودها.
 
-#### مثال ضبط Aruba
+#### مثال ضبط
 
 | القسم | اسم الحقل ومفتاحه كمثال | الضبط |
 |---|---|---|
 | الميزانية المخططة | **Origine Costi** (`origineCosti`) | مرجع بطاقة من النوع Provider. اختر علاقة الدعم المتوافقة ثم عيّن الحقل مصدرًا للموفّر في بنود التكلفة، مع السماح بالفروع المباشرة عند الحاجة. |
-| بنود التكلفة | **Gestione intercompany** (`gestioneIntercompany`) | قائمة اختيار واحدة تضم **Plafond** و**Canone** و**Progetto** و**N.A.**. |
 | بنود التكلفة | **OdA — Ordine d’acquisto** (`ordineAcquisto`) | نص، مثل `ODA-000427`. |
 | بنود التكلفة | **Origine Costi Aggregato** (`origineCostiAggregato`) | حقل محسوب بناتج نصي، يستخدم الموفّر الفعلي وموفّر الميزانية ونوع الشراء عند الحاجة. |
-
-يمكن لحقل **Tipo di spesa** الاختياري تمييز **Licenze** و**Servizi esterni** لدى الموفّر نفسه. أضف القواعد بهذا الترتيب.
-
-1. شراء ترخيص يعطي **Licenze**.
-2. خدمة خارجية أو موفّر مصنّف كذلك يعطي **Servizi Esterni**.
-3. يعطي **Aruba Spa** أو **Aruba PEC** أو **Actalis** القيمة **Servizi interni**.
-4. يعطي **Aruba Software** أو **Aruba System** أو **Aruba Cybersecurity** أو **Aruba Marketing** أو **Aruba Service Desk** أو **Aruba Enterprise** أو **Aruba DC&Infra** القيمة **Servizi Intercompany**.
-
-اختر بطاقات الموفّرين الفعلية للشروط. يمكن الرجوع إلى موفّر الميزانية عندما لا يكون للموفّر الفرعي تصنيف، وترك النتيجة الاحتياطية فارغة عند نقص المعلومات. مثلًا، يرث بند تكلفة **Aruba Software** من الميزانية أو يختار **Aruba Software / Licensing** ويسجّل `Canone` و`ODA-000427`. هذه تعريفات مثال للمثيل.
 
 ### ضبط الجدول الزمني { #pml-timeline }
 

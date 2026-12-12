@@ -122,6 +122,8 @@ jobs:
               - 'scripts/docs/**'
               # Read by backend/tests/services/test_e2e_stack_script.py.
               - 'scripts/e2e/**'
+              # Exercised with a simulated Docker CLI by test_release_local.py.
+              - 'scripts/release-local.py'
               # The English UI strings: custom languages diff, validate and
               # export against them, and backend tests read them.
               - 'frontend/src/i18n/locales/en/**'

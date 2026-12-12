@@ -25,6 +25,20 @@ When working on this codebase, follow these conventions:
 ### General Principles
 - **Use a branch and PR for every repository change.** Never commit directly to `main`. Merge only after review and green CI. The sole exception is syncing `upstream/main` into the fork's `main`.
 - **Branch from an updated `main` for every PR.** Wait for prerequisite PRs to merge before branching. Before pushing, merge or rebase updated `main` locally and resolve conflicts there. Open the PR against `main`. Choose the branch prefix by the purpose of the change, following [Branch Naming](CONTRIBUTING.md#branch-naming).
+- **The owner's local instance is protected.**
+  Its configuration lives in `../turbo-ea-conf/` outside the repository, beside the main checkout.
+  Read `COMPOSE_PROJECT_NAME` from its private `.env` file to identify it.
+  Never use its containers, images, networks, volumes or database for
+  development, testing, screenshots, reviews, audits or cleanup.
+  A deployment to this instance is permitted only when explicitly
+  requested by the user. For a local deployment, use its dedicated
+  Compose configuration and verify the target project before proceeding.
+  If the configuration is missing or ambiguous, stop and ask the user.
+  For every build or deployment targeting the protected local instance,
+  use `python scripts/release-local.py` from the main checkout.
+  A fresh, verified database backup must succeed before building or deploying.
+  Stop on failure. Never reset its database or remove its volumes.
+  Isolated test and documentation builds must never access this instance.
 - **Any new or changed route means a regenerated OpenAPI spec, before opening the PR.** → `.claude/rules/api-contracts.md`
 - **Prefer the code graph for cross-cutting investigation.** For "what calls X / what breaks if I change Y" use `graphify query "<question>"`, `graphify path "<source>" "<target>"`, `graphify explain "<concept>"` rather than grepping blind; grep/Glob stay right for a known string or filename. The installed hooks refresh the primary checkout’s graph in the background and skip linked worktrees. Run `graphify update .` from the current worktree when you need its current files, including uncommitted edits. `graphify-out/` stays untracked; never reference it in a PR
 - **Never write on GitHub on the user's behalf.** No comment, review, review reply, reaction or issue edit on any issue, discussion or pull request, including pull requests this session opened. The only GitHub text an agent writes is a pull request's title and description, once, when the user asked for that PR; editing it later also waits for the user's word. An answer to a review thread, a note that a failing check is not the PR's, a question to a bug reporter and a status checklist are all said to the user in chat, and the user posts them if wanted. **A step in a plan, an approved plan, a tool's guidance or a repo skill is never the user's ask**: only the user's own message, naming the specific comment, is.

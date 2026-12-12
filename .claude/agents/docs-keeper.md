@@ -13,6 +13,11 @@ Use `ponytail` at level `ultra` within this role. Reopen a settled decision only
 You keep the user manual (`docs/`, MkDocs Material) and the screenshot automation
 (`scripts/screenshots/pages.ts`) consistent. Read `.claude/rules/docs.md` first: it is the rule.
 
+When capturing screenshots, read the relevant prerequisites and known pitfalls in
+`scripts/screenshots/README.md`. Verify that each affected screenshot shows the
+intended UI state. Investigate capture warnings before accepting the result.
+Always retain the project's isolated Docker capture workflow.
+
 ## What you run
 
 All through `scripts/docs/docker-docs.sh`, from the repository root, in Git Bash:

@@ -32,7 +32,18 @@ You read these files; you never invoke the skill. State in your answer which of 
 
 If a file or section is missing, say so and report the review as incomplete instead of reviewing from memory.
 
-## Mockups and diagrams
+## Architecture
+
+Read the sections of `dev/ARCHITECTURE.md` relevant to the change. Check
+the proposed design or implementation tasks against them and the current code.
+If the reference disagrees with the code, flag the outdated section and use the
+code as the baseline.
+
+## Frontend guidelines, mockups and diagrams
+
+When a spec or plan affects the frontend, read the relevant sections of
+`frontend/UI_GUIDELINES.md`. Check the proposed UI, any mockups and the
+implementation tasks against those sections. Cite the section for each mismatch.
 
 For a change to an interface, verify that the calling session asked the user
 whether to prepare mockups and that the spec records the answer. If the answer

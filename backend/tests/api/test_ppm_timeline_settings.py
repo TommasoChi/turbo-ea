@@ -35,7 +35,7 @@ async def timeline_env(db):
     return admin, settings_only, viewer, initiative
 
 
-async def test_map_existing_aruba_fields_without_new_fields(client, db, timeline_env):
+async def test_map_existing_custom_fields_without_new_fields(client, db, timeline_env):
     admin, _, _, initiative = timeline_env
     before = list(initiative.fields_schema)
     response = await client.put(

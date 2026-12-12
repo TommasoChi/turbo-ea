@@ -185,34 +185,15 @@ The **Formula** mode uses the editor and formula language from **Metamodel → C
 
 Existing PML formulas keep their original evaluator. To convert one, choose **Formula engine → Core calculations**. Preview the updated formula before saving. **Ordered rules** remain available.
 
-For example, to classify a Cost Item, add Provider constants named `arubaSpa`, `arubaPec`, `actalis` and `external`. Select the corresponding Provider card for each. In this example, the choice **Licenze** in `otherServiceType` has option ID `licencing`. Use these two lines:
-
-```text
-internal = data.providerEffective == arubaSpa or data.providerEffective == arubaPec or data.providerEffective == actalis
-IF(data.providerEffective == None, None, IF(internal, "Servizi interni", IF(data.otherServiceType == "licencing", "Licenze", IF(data.providerEffective == external, "Servizi Esterni", "Servizi Intercompany"))))
-```
-
-The formula leaves items without a Provider empty. Aruba Spa, Aruba PEC and Actalis are classified as internal even for a licence purchase. Other Provider cards use the service type to distinguish licences. Provider constants follow the selected cards when they are renamed or transferred with the workspace.
-
 A **Card reference** selects a card of the configured type. You can select a compatible relation to link the referenced card to the Initiative. On **Cost Items**, choose a **Provider field on Planned Budget** to inherit the Provider and optionally enable **Allow direct child Providers on Cost Items**. Use **Actual Invoiced** for its own text, list, date, reference or calculated fields. The Provider belongs to the budget and its Cost Items.
 
-#### Example configuration for Aruba
+#### Example configuration
 
 | Section | Field label and example key | Setup |
 |---------|-----------------------------|-------|
 | Planned Budget | **Origine Costi** (`origineCosti`) | **Card reference** to **Provider**. Choose the existing **Supports** relation to link Providers to the Initiative. On **Cost Items**, select this budget field as the Provider source and enable direct children when needed. |
-| Cost Items | **Gestione intercompany** (`gestioneIntercompany`) | **Single select** with **Plafond**, **Canone**, **Progetto** and **N.A.** |
 | Cost Items | **OdA — Ordine d’acquisto** (`ordineAcquisto`) | **Text**, for example `ODA-000427`. |
 | Cost Items | **Origine Costi Aggregato** (`origineCostiAggregato`) | **Calculated**, result type **Text**. Add inputs for the effective Provider and, optionally, the budget Provider and the purchase type. |
-
-For **Origine Costi Aggregato**, an optional **Tipo di spesa** single select can distinguish **Licenze** and **Servizi esterni** even when two Cost Items use the same Provider. Add rules in this order.
-
-1. A licence purchase yields **Licenze**.
-2. An external service or a Provider configured as an external service source yields **Servizi Esterni**.
-3. **Aruba Spa**, **Aruba PEC** or **Actalis** yields **Servizi interni**.
-4. **Aruba Software**, **Aruba System**, **Aruba Cybersecurity**, **Aruba Marketing**, **Aruba Service Desk**, **Aruba Enterprise** or **Aruba DC&Infra** yields **Servizi Intercompany**.
-
-Choose the actual Provider cards when building comparisons. You can add rules that check the budget Provider when the effective child has no classification. Leave the fallback empty until there is enough information to classify the row. For example, a budget can use **Aruba Software** and a Cost Item can select its direct child **Aruba Software / Licensing** and record `Canone` and `ODA-000427`. These field keys, labels, choices and rules are example instance configuration.
 
 ### Configure Timeline { #pml-timeline }
 

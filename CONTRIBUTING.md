@@ -143,7 +143,7 @@ python scripts/dump_openapi.py
 git diff --stat docs/api/openapi.json   # commit this if it changed
 ```
 
-For the backend runner's database-free unit selection, use `./scripts/test.sh --unit`. The separate `make e2e` smoke suite expects GNU Make and a demo backend on port 8000. See the [isolated browser test guide](scripts/e2e/README.md) for pre-PR runs.
+For the backend runner's database-free unit selection, use `./scripts/test.sh --unit`. The separate `make e2e` smoke suite uses the isolated Docker stack for this checkout and branch. See the [isolated browser test guide](scripts/e2e/README.md) for pre-PR runs.
 
 ### Mutation testing
 

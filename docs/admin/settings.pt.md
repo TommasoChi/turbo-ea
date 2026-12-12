@@ -185,34 +185,15 @@ O modo **Fórmula** utiliza o editor e a linguagem de fórmulas de **Metamodelo 
 
 As fórmulas PML existentes mantêm o avaliador original. Para converter uma fórmula, escolha **Mecanismo de fórmulas → Cálculos principais**. Pré-visualize a fórmula atualizada antes de guardar. As **Regras ordenadas** continuam disponíveis.
 
-Por exemplo, para classificar um item de custo, adicione as constantes Provider `arubaSpa`, `arubaPec`, `actalis` e `external`, selecionando o cartão Provider correspondente para cada uma. Neste exemplo, a opção **Licenze** em `otherServiceType` tem o ID `licencing`. Use estas duas linhas:
-
-```text
-internal = data.providerEffective == arubaSpa or data.providerEffective == arubaPec or data.providerEffective == actalis
-IF(data.providerEffective == None, None, IF(internal, "Servizi interni", IF(data.otherServiceType == "licencing", "Licenze", IF(data.providerEffective == external, "Servizi Esterni", "Servizi Intercompany"))))
-```
-
-Os itens sem Provider ficam sem resultado. Aruba Spa, Aruba PEC e Actalis são classificados como internos mesmo quando se compra uma licença. Para os outros Provider, o tipo de serviço distingue as licenças. As constantes Provider acompanham os cartões selecionados quando estes são renomeados ou transferidos com o workspace.
-
 Uma referência para cartão limita a escolha ao tipo indicado. Configure uma relação compatível para associar o cartão à iniciativa. Em Itens de custo, selecione o campo do fornecedor no orçamento e, se necessário, permita filhos diretos. A faturação tem campos próprios.
 
-#### Exemplo de configuração Aruba
+#### Exemplo de configuração
 
 | Secção | Campo e chave de exemplo | Configuração |
 |---|---|---|
 | Orçamento planeado | **Origine Costi** (`origineCosti`) | Referência a um cartão Provider. Use a relação existente Suporta e escolha este campo como origem nos itens de custo. Permita filhos diretos quando necessário. |
-| Itens de custo | **Gestione intercompany** (`gestioneIntercompany`) | Seleção única com Plafond, Canone, Progetto e N.A. |
 | Itens de custo | **OdA — Ordine d’acquisto** (`ordineAcquisto`) | Texto, por exemplo `ODA-000427`. |
 | Itens de custo | **Origine Costi Aggregato** (`origineCostiAggregato`) | Cálculo com resultado textual. Use o fornecedor efetivo e, opcionalmente, o fornecedor do orçamento e o tipo de despesa. |
-
-O campo opcional **Tipo di spesa** distingue **Licenze** e **Servizi esterni** para o mesmo fornecedor. Introduza as regras nesta ordem.
-
-1. Uma compra de licença resulta em **Licenze**.
-2. Um serviço externo ou um fornecedor classificado como externo resulta em **Servizi Esterni**.
-3. **Aruba Spa**, **Aruba PEC** ou **Actalis** resultam em **Servizi interni**.
-4. **Aruba Software**, **Aruba System**, **Aruba Cybersecurity**, **Aruba Marketing**, **Aruba Service Desk**, **Aruba Enterprise** ou **Aruba DC&Infra** resultam em **Servizi Intercompany**.
-
-Selecione os cartões de fornecedores reais nas comparações. Se o filho não tiver classificação, pode consultar o fornecedor do orçamento e deixar o valor alternativo vazio quando faltarem dados. Um item de **Aruba Software / Licensing**, filho de **Aruba Software**, pode ter `Canone` e `ODA-000427`. As definições são exemplos de configuração da instância.
 
 ### Configurar o cronograma { #pml-timeline }
 

@@ -1,16 +1,18 @@
-# .trail
+# Shared Trail learnings
 
-What coding sessions on this repo worked out, kept next to the code so the
-next session, yours or a teammate's, starts from it instead of digging again.
+[learnings/](learnings/) contains one Markdown file per approved learning.
+Record decisions, approaches that were ruled out and pitfalls to avoid.
+Keep each note short and commit it with the change it describes.
 
-- learnings/   one file per learning someone asked their agent to save: what
-               was decided, what was tried and ruled out, and what to watch
-               out for, plus what it took to work out
-- hook.cjs     what Claude Code runs at session start (`.claude/settings.json`).
-               It loads Trail from the project's `node_modules`. If that copy
-               is missing, it lists the available learnings from this folder.
+## Session start
 
-Commit this folder and `.claude/settings.json` once. After that, commit new
-learnings with the change they came from. Learnings are short summaries, never
-transcripts, and plain markdown without trail installed. What
-`.trail/.gitignore` lists stays on each machine.
+[Claude Code](../.claude/settings.json) and [Codex](../.codex/hooks.json) both
+run [hook.cjs](hook.cjs) at session start. For this event, the hook looks
+only for the project's copy of Trail in the root `node_modules/` directory.
+
+If the local Trail entry point is missing, the hook lists up to 12 active
+learnings in reverse filename order. It skips held, retired and superseded
+notes. If none qualify, it shows nothing. You can still read the Markdown
+files directly without installing Trail.
+
+The local cache stays on each machine. See [.gitignore](.gitignore).

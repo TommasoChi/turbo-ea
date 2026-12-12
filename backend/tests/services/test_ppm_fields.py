@@ -557,8 +557,8 @@ def test_core_formula_reads_select_and_provider_without_helper_fields():
             "aggregate",
             {},
             formula_engine="core",
-            provider_constants={"arubaSpa": "00000000-0000-4000-8000-000000000001"},
-            expression="internal = data.providerEffective == arubaSpa\n"
+            provider_constants={"internalProvider": "00000000-0000-4000-8000-000000000001"},
+            expression="internal = data.providerEffective == internalProvider\n"
             'IF(internal, "Servizi interni", IF(data.otherServiceType == "licencing", '
             '"Licenze", "Servizi Intercompany"))',
         ),

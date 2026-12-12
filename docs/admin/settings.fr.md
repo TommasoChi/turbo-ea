@@ -185,34 +185,15 @@ Le mode **Formule** utilise l’éditeur et le langage de formule de **Métamod�
 
 Les formules PML existantes conservent leur évaluateur d’origine. Pour convertir une formule, choisissez **Moteur de formule → Calculs du métamodèle**. Prévisualisez la formule mise à jour avant de l’enregistrer. Les **Règles ordonnées** restent disponibles.
 
-Par exemple, pour classer un poste de coût, ajoutez les constantes Provider `arubaSpa`, `arubaPec`, `actalis` et `external`, puis sélectionnez la fiche Provider correspondante pour chacune. Dans cet exemple, l’option **Licenze** de `otherServiceType` porte l’identifiant `licencing`. Utilisez ces deux lignes :
-
-```text
-internal = data.providerEffective == arubaSpa or data.providerEffective == arubaPec or data.providerEffective == actalis
-IF(data.providerEffective == None, None, IF(internal, "Servizi interni", IF(data.otherServiceType == "licencing", "Licenze", IF(data.providerEffective == external, "Servizi Esterni", "Servizi Intercompany"))))
-```
-
-Le résultat reste vide pour les postes sans Provider. Aruba Spa, Aruba PEC et Actalis sont classés comme fournisseurs internes, même pour un achat de licence. Pour les autres Providers, le type de service permet de distinguer les licences. Les constantes Provider restent liées aux fiches sélectionnées si celles-ci sont renommées ou transférées avec l’espace de travail.
-
 Une référence à une fiche limite le choix à un type. Une relation compatible peut relier cette fiche à l'initiative. Dans **Postes de coût**, sélectionnez le champ fournisseur du budget et autorisez, si nécessaire, les enfants directs. Le facturé réel a ses propres champs.
 
-#### Exemple de configuration Aruba
+#### Exemple de configuration
 
 | Section | Champ et exemple de clé | Configuration |
 |---|---|---|
 | Budget prévisionnel | **Origine Costi** (`origineCosti`) | Référence à une fiche Provider. Choisissez la relation existante Prend en charge, puis sélectionnez le champ comme source des postes de coût. Autorisez les enfants directs si nécessaire. |
-| Postes de coût | **Gestione intercompany** (`gestioneIntercompany`) | Choix unique avec Plafond, Canone, Progetto et N.A. |
 | Postes de coût | **OdA — Ordine d’acquisto** (`ordineAcquisto`) | Texte, par exemple `ODA-000427`. |
 | Postes de coût | **Origine Costi Aggregato** (`origineCostiAggregato`) | Calcul donnant du texte. Utilisez le fournisseur effectif et, au besoin, le fournisseur du budget et le type d'achat. |
-
-Le champ facultatif **Tipo di spesa** distingue **Licenze** et **Servizi esterni** pour un même fournisseur. Ajoutez les règles dans cet ordre.
-
-1. Un achat de licence donne **Licenze**.
-2. Un service externe ou un fournisseur classé externe donne **Servizi Esterni**.
-3. **Aruba Spa**, **Aruba PEC** ou **Actalis** donnent **Servizi interni**.
-4. **Aruba Software**, **Aruba System**, **Aruba Cybersecurity**, **Aruba Marketing**, **Aruba Service Desk**, **Aruba Enterprise** ou **Aruba DC&Infra** donnent **Servizi Intercompany**.
-
-Comparez les fiches des fournisseurs réels. Si l'enfant n'est pas classé, vous pouvez vérifier le fournisseur du budget ou laisser la valeur de repli vide. Un poste pour **Aruba Software / Licensing**, enfant de **Aruba Software**, peut par exemple porter `Canone` et `ODA-000427`. Ces définitions sont des exemples de configuration.
 
 ### Configurer le calendrier { #pml-timeline }
 

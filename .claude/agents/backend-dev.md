@@ -23,6 +23,9 @@ back. The session that called you owns git: **you never commit, push, tag, label
    instructions in the table below and in `CLAUDE.md`. For example, a card-returning route
    that adds a model needs the API contract, card read scope and workspace transfer rules.
 
+   For database, API, metamodel, permission or configuration changes, read the
+   relevant sections of `dev/ARCHITECTURE.md` before writing code.
+
    | You change | Read |
    |---|---|
    | any route under `backend/app/api/v1/`, anything that returns cards | `card-read-scope.md` |

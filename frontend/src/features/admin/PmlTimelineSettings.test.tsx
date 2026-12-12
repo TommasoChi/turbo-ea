@@ -13,7 +13,7 @@ const state = vi.hoisted(() => ({
     { key: "endDate", label: "End Date", type: "date" },
     { key: "actualStart", label: "Actual Start", type: "date" },
     { key: "actualEnd", label: "Actual End", type: "date" },
-    { key: "ActualEnd", label: "Aruba End", type: "date" },
+    { key: "ActualEnd", label: "Custom End", type: "date" },
     { key: "locked", label: "Locked", type: "date", readonly: true },
   ],
 }));
@@ -56,7 +56,7 @@ describe("PmlTimelineSettings", () => {
       "aria-disabled",
       "true",
     );
-    await user.click(screen.getByRole("option", { name: "Aruba End" }));
+    await user.click(screen.getByRole("option", { name: "Custom End" }));
     await user.click(screen.getByRole("button", { name: /save/i }));
     await waitFor(() =>
       expect(mockApi.callsOf("put", "/settings/pml/timeline")[0].body).toEqual({

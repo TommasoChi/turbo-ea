@@ -185,34 +185,15 @@ La modalità **Formula** usa l'editor e il linguaggio delle formule di **Metamod
 
 Le formule PML esistenti mantengono il valutatore originale. Per convertirne una, scegli **Motore delle formule → Calcoli principali**. Prima di salvare, controlla la formula aggiornata con l'anteprima. Le **Regole ordinate** restano disponibili.
 
-Per esempio, per classificare un Cost Item, aggiungi le costanti Provider `arubaSpa`, `arubaPec`, `actalis` ed `external`, selezionando per ciascuna la scheda Provider corrispondente. In questo esempio, l'opzione **Licenze** di `otherServiceType` ha ID `licencing`. Usa queste due righe:
-
-```text
-internal = data.providerEffective == arubaSpa or data.providerEffective == arubaPec or data.providerEffective == actalis
-IF(data.providerEffective == None, None, IF(internal, "Servizi interni", IF(data.otherServiceType == "licencing", "Licenze", IF(data.providerEffective == external, "Servizi Esterni", "Servizi Intercompany"))))
-```
-
-Le voci senza Provider non restituiscono un risultato. Aruba Spa, Aruba PEC e Actalis sono classificati come interni anche per l'acquisto di una licenza. Per gli altri Provider, il tipo di servizio distingue le licenze. Le costanti Provider seguono le schede selezionate quando vengono rinominate o trasferite con il workspace.
-
 Un riferimento a scheda limita la scelta al tipo indicato. Puoi selezionare una relazione compatibile per collegare la scheda all'iniziativa. In **Voci di costo**, indica il campo Provider sul budget e scegli se consentire i figli diretti. Il fatturato ha campi propri.
 
-#### Configurazione di esempio per Aruba
+#### Configurazione di esempio
 
 | Sezione | Campo e chiave d'esempio | Configurazione |
 |---|---|---|
 | Budget pianificato | **Origine Costi** (`origineCosti`) | Riferimento a una scheda Provider. Usa la relazione esistente Supporta e indica questo campo come fonte sulle voci di costo. Abilita i figli diretti se necessario. |
-| Voci di costo | **Gestione intercompany** (`gestioneIntercompany`) | Selezione singola con Plafond, Canone, Progetto e N.A. |
 | Voci di costo | **OdA — Ordine d’acquisto** (`ordineAcquisto`) | Testo, per esempio `ODA-000427`. |
 | Voci di costo | **Origine Costi Aggregato** (`origineCostiAggregato`) | Calcolato con risultato testuale. Usa il Provider effettivo e, se necessario, il Provider di budget e il tipo di spesa. |
-
-Il campo facoltativo **Tipo di spesa** distingue **Licenze** e **Servizi esterni** presso lo stesso Provider. Inserisci le regole in quest'ordine.
-
-1. Un acquisto di licenza restituisce **Licenze**.
-2. Un servizio esterno o un Provider classificato come esterno restituisce **Servizi Esterni**.
-3. **Aruba Spa**, **Aruba PEC** o **Actalis** restituiscono **Servizi interni**.
-4. **Aruba Software**, **Aruba System**, **Aruba Cybersecurity**, **Aruba Marketing**, **Aruba Service Desk**, **Aruba Enterprise** o **Aruba DC&Infra** restituiscono **Servizi Intercompany**.
-
-Confronta le schede Provider effettive. Se il figlio non è classificato, puoi verificare il Provider di budget e lasciare vuoto il fallback in caso di dati insufficienti. Per esempio, una voce per **Aruba Software / Licensing**, figlio del Provider di budget **Aruba Software**, può registrare `Canone` e `ODA-000427`. Le definizioni sono esempi di configurazione dell'istanza.
 
 ### Configurare la timeline { #pml-timeline }
 

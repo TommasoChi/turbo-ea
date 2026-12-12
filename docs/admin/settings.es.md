@@ -185,34 +185,15 @@ El modo **Fórmula** utiliza el editor y el lenguaje de fórmulas de **Metamodel
 
 Las fórmulas PML existentes mantienen su evaluador original. Para convertir una, elija **Motor de fórmulas → Cálculos principales**. Use la vista previa para comprobar la fórmula actualizada antes de guardarla. **Reglas ordenadas** sigue disponible.
 
-Por ejemplo, para clasificar una partida de coste, añada las constantes Provider `arubaSpa`, `arubaPec`, `actalis` y `external`, y seleccione la tarjeta Provider correspondiente para cada una. En este ejemplo, la opción **Licenze** de `otherServiceType` tiene el ID `licencing`. Use estas dos líneas:
-
-```text
-internal = data.providerEffective == arubaSpa or data.providerEffective == arubaPec or data.providerEffective == actalis
-IF(data.providerEffective == None, None, IF(internal, "Servizi interni", IF(data.otherServiceType == "licencing", "Licenze", IF(data.providerEffective == external, "Servizi Esterni", "Servizi Intercompany"))))
-```
-
-Las partidas sin Provider quedan sin resultado. Aruba Spa, Aruba PEC y Actalis se clasifican como internos incluso cuando se compra una licencia. Para los demás Provider, el tipo de servicio distingue las licencias. Las constantes Provider siguen las tarjetas seleccionadas si se renombran o se transfieren con el espacio de trabajo.
-
 Una referencia a tarjeta limita el tipo elegido. Puede configurar una relación compatible para vincular la tarjeta a la iniciativa. En Partidas de coste, elija el campo de proveedor del presupuesto y permita opcionalmente hijos directos. La facturación tiene campos propios.
 
-#### Ejemplo de configuración para Aruba
+#### Ejemplo de configuración
 
 | Sección | Campo y clave de ejemplo | Configuración |
 |---|---|---|
 | Presupuesto planificado | **Origine Costi** (`origineCosti`) | Referencia a una tarjeta Provider. Use la relación existente Da soporte y elija el campo de presupuesto como fuente del proveedor en las partidas. Permita hijos directos si procede. |
-| Partidas de coste | **Gestione intercompany** (`gestioneIntercompany`) | Selección única con Plafond, Canone, Progetto y N.A. |
 | Partidas de coste | **OdA — Ordine d’acquisto** (`ordineAcquisto`) | Texto, por ejemplo `ODA-000427`. |
 | Partidas de coste | **Origine Costi Aggregato** (`origineCostiAggregato`) | Cálculo de texto. Use el proveedor efectivo y, opcionalmente, el proveedor de presupuesto y el tipo de gasto. |
-
-Un campo opcional **Tipo di spesa** distingue **Licenze** y **Servizi esterni** de un mismo proveedor. Añada las reglas en este orden.
-
-1. Una compra de licencia devuelve **Licenze**.
-2. Un servicio externo o un proveedor clasificado como externo devuelve **Servizi Esterni**.
-3. **Aruba Spa**, **Aruba PEC** o **Actalis** devuelven **Servizi interni**.
-4. **Aruba Software**, **Aruba System**, **Aruba Cybersecurity**, **Aruba Marketing**, **Aruba Service Desk**, **Aruba Enterprise** o **Aruba DC&Infra** devuelven **Servizi Intercompany**.
-
-Seleccione las tarjetas de proveedor reales. Si un hijo no está clasificado, puede consultar el proveedor de presupuesto y dejar vacío el resultado alternativo si falta información. Una partida para **Aruba Software / Licensing**, hijo de **Aruba Software**, puede llevar `Canone` y `ODA-000427`. Los campos son ejemplos de configuración de una instancia.
 
 ### Configurar el cronograma { #pml-timeline }
 

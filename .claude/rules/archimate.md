@@ -115,6 +115,9 @@ paths:
 - **`relation_table.json` (backend) and `taxonomy/relationTable.generated.ts` (frontend) are both
   generated**, from Archi's own published `relationships.xml`, by
   `scripts/archimate/generate_taxonomy.py` — never hand-edit either file; regenerate instead.
+- When regenerating the ArchiMate relationship matrix or adding or updating Viewpoint Catalog
+  examples, read `scripts/archimate/README.md` and follow the relevant generation and registration
+  procedures.
 - **MCP tools** (`create_archimate_diagram`, `update_archimate_diagram`, `get_archimate_mapping`,
   `list_viewpoints` — the Viewpoint catalog from `GET /metamodel/viewpoints`, read before a create)
   live alongside every other tool in `mcp-server/turbo_ea_mcp/server.py` — see

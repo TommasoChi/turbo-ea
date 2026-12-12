@@ -22,6 +22,9 @@ back. The session that called you owns git: **you never commit, push, tag, label
    matching rule. Also follow the subject-specific instructions in the table below and in
    `CLAUDE.md`. For example, a translated grid can require both grid and i18n rules.
 
+   For changes to API contracts, authentication, the metamodel or integrations,
+   read the relevant sections of `dev/ARCHITECTURE.md` before writing code.
+
    | You change | Read |
    |---|---|
    | grids, filter sidebars | `frontend-grids.md` |

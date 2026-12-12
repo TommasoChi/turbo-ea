@@ -499,7 +499,7 @@ describe("Initiative summary layout", () => {
     section: "Cost & Timeline",
     fields: [
       { key: "startDate", type: "date", label: "Start Date" },
-      { key: "ActualEnd", type: "date", label: "Aruba Actual End", group: "Delivery" },
+      { key: "ActualEnd", type: "date", label: "Custom Actual End", group: "Delivery" },
       { key: "costActual", type: "cost", label: "Actual Cost" },
     ],
   };

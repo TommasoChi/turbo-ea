@@ -4,18 +4,17 @@ This folder contains the local-development compose delta.
 
 ## Why this file exists
 
-The root [docker-compose.yml](../docker-compose.yml) is production-oriented and pulls
-published GHCR images only. Local source builds are intentionally kept separate so
-production and development do not share the same compose behavior.
+The root [docker-compose.yml](../docker-compose.yml) pulls published images.
+Turbo EA services use GHCR images. Ollama uses the official `ollama/ollama`
+image in both production and development.
 
-The file [docker-compose.dev.yml](./docker-compose.dev.yml) adds `build:` to the
-stack services so you can run the full deployment from local source:
+The development file [docker-compose.dev.yml](./docker-compose.dev.yml) adds
+local builds for these services:
 
 - `db`
 - `backend`
 - `frontend`
 - `nginx`
-- `ollama`
 - `mcp-server`
 
 ## How to use it

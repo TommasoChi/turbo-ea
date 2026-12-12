@@ -153,11 +153,46 @@ dependencies and reviewing the project hooks.
 
 ### Folders outside the repository
 
-Keep the local test instance in `../turbo-ea-conf` and the isolated VAPT stack in
+Keep the owner's protected local instance in `../turbo-ea-conf` and the isolated VAPT stack in
 `../turbo-ea-vapt`. Their environment files, Compose configuration, backups and reports stay
 in those sibling directories. The scripted Pytest database is a separate temporary Compose
 project per checkout, named `turboea-test-<id>` with its own port, so two checkouts can run tests
 at the same time.
+
+### Protected local releases
+
+Run only the operation explicitly requested for the owner's instance, from the main checkout.
+For a database backup alone, use the following command. It stops after verifying the archive
+and leaves all containers running as they were.
+
+```powershell
+python scripts/release-local.py --backup-only
+```
+
+For a build or deployment, check the branch, working tree and `VERSION` first. The build
+includes local changes.
+
+| Requested operation | Command |
+|---|---|
+| Back up, verify and build the five local images | `python scripts/release-local.py --build-only` |
+| Back up, verify, build and deploy | `python scripts/release-local.py` |
+
+Each run requires a running database and creates a fresh backup. A previous manual backup
+never replaces the pre-build check. All three commands use the private sibling directory
+`../turbo-ea-conf/` with its `.env` (one literal `COMPOSE_PROJECT_NAME`),
+`docker-compose.yml` and `docker-compose.override.yml`.
+The script checks the local Docker context, project, database and persistent volume before
+writing a PostgreSQL custom archive under `../turbo-ea-conf/backups/`. Its name includes
+the checkout version, UTC timestamp and a unique suffix. Existing archives are retained.
+The script reads the entire dump with `pg_restore` without connecting to a destination database.
+A failed check stops the release. Preserve the archive if a build or health check fails.
+
+This is a database backup. Keep the private configuration, certificates and application files
+in `backend_data` backed up separately. A verified archive still needs periodic restore testing
+on a separate recovery instance. Never reset the protected database or remove its volumes.
+Reserve `make backup` for generic Compose projects. It backs up the `db` service selected by
+Compose in the repository and does not check the protected instance. Test and documentation
+builds stay isolated.
 
 ---
 
@@ -824,7 +859,7 @@ In Codex, open **Settings → Hooks** for Turbo EA and approve the `PreToolUse` 
 Trail reads the project's shared notes and builds a map of the code.
 The project's `package-lock.json` pins `@trailhq/trail-code` (0.30.5) and its dependencies for both local and web installs. Trail runs from `node_modules/` at the root of Turbo EA. [Official source and documentation](https://github.com/trailhq/Trail-Code#readme).
 
-The `.trail/` folder already comes with the repository: `learnings/` holds the shared notes,
+The [`.trail/`](.trail/README.md) folder already comes with the repository: `learnings/` holds the shared notes,
 `hook.cjs` is the entry point shared by Claude and Codex, and
 `.gitignore` excludes the local cache. The hook finds the package in the
 `node_modules/` at the project root.

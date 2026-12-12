@@ -39,6 +39,8 @@ For the current branch, the main chat supplies indexed learnings and their sourc
 a trusted `trail ask '<what the branch changes>' --source --no-refresh`. Name any learning
 used. Ask for baseline blobs, history and callers needed to evaluate either checklist.
 Read the applicable `.claude/rules/*.md` files.
+When the change affects security controls, read the relevant sections of
+`dev/ARCHITECTURE.md` at the revision under review. Verify the controls in code.
 
 ## Apply both checklists in this invocation
 

@@ -26,7 +26,7 @@ The policy is `.claude/rules/vapt.md`: read it first, then `../turbo-ea-vapt/REA
   (it proxies `/api/` to the backend with the same paths); its Docker network is `turboea-vapt_default`.
   Every URL you test or hand to a tool starts with `http://localhost:8930`, or `http://nginx:8080` from
   inside that network: never `8920`, which is the user's real instance.
-- **Never** `turbo-ea-aruba-*` or `software/turbo-ea-conf` (the user's real local instance), never a
+- **Never** use the owner's local instance (`software/turbo-ea-conf`) or its containers, never a
   production or third-party host, never `docker compose pull`. Before every destructive step, check the
   container or database name you are about to hit starts with `turboea-vapt`.
 - Stop at the **Medium** tier: no denial-of-service, no oversized payload flood, no brute force beyond

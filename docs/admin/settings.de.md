@@ -185,34 +185,15 @@ Der Modus **Formel** verwendet den Editor und die Formelsprache aus **Metamodell
 
 Bestehende PML-Formeln behalten ihren bisherigen Auswerter. Um eine Formel umzustellen, wählen Sie **Formel-Engine → Kernberechnungen**. Prüfen Sie die aktualisierte Formel vor dem Speichern in der Vorschau. **Geordnete Regeln** bleiben verfügbar.
 
-Um beispielsweise eine Kostenposition zu klassifizieren, legen Sie Provider-Konstanten namens `arubaSpa`, `arubaPec`, `actalis` und `external` an. Wählen Sie für jede die entsprechende Provider-Karte aus. In diesem Beispiel hat die Auswahl **Licenze** in `otherServiceType` die Options-ID `licencing`. Verwenden Sie diese zwei Zeilen:
-
-```text
-internal = data.providerEffective == arubaSpa or data.providerEffective == arubaPec or data.providerEffective == actalis
-IF(data.providerEffective == None, None, IF(internal, "Servizi interni", IF(data.otherServiceType == "licencing", "Licenze", IF(data.providerEffective == external, "Servizi Esterni", "Servizi Intercompany"))))
-```
-
-Bei Kostenpositionen ohne Provider bleibt das Ergebnis leer. Aruba Spa, Aruba PEC und Actalis werden auch bei einem Lizenzkauf als intern eingestuft. Bei anderen Providern unterscheidet der Leistungstyp zwischen Lizenzen und anderen Kosten. Die Provider-Konstanten folgen den ausgewählten Karten, wenn diese umbenannt oder mit dem Workspace übertragen werden.
-
 Ein Kartenverweis beschränkt die Auswahl auf einen Kartentyp. Eine kompatible Beziehung kann die ausgewählte Karte mit der Initiative verbinden. Unter Kostenpositionen wählen Sie das Anbieterfeld des Budgets und erlauben bei Bedarf direkt untergeordnete Anbieter. Rechnungen haben eigene Felder.
 
-#### Konfigurationsbeispiel für Aruba
+#### Konfigurationsbeispiel
 
 | Abschnitt | Feld und Beispielschlüssel | Konfiguration |
 |---|---|---|
 | Geplantes Budget | **Origine Costi** (`origineCosti`) | Kartenverweis auf Provider. Wählen Sie die vorhandene Beziehung Unterstützt. Legen Sie das Budgetfeld als Quelle für Kostenpositionen fest und erlauben Sie bei Bedarf direkte Unteranbieter. |
-| Kostenpositionen | **Gestione intercompany** (`gestioneIntercompany`) | Einfachauswahl mit Plafond, Canone, Progetto und N.A. |
 | Kostenpositionen | **OdA — Ordine d’acquisto** (`ordineAcquisto`) | Text, zum Beispiel `ODA-000427`. |
 | Kostenpositionen | **Origine Costi Aggregato** (`origineCostiAggregato`) | Berechneter Text mit effektivem Anbieter und optional dem Budgetanbieter und der Beschaffungsart als Eingaben. |
-
-Ein optionales Auswahlfeld **Tipo di spesa** kann **Licenze** und **Servizi esterni** beim selben Anbieter unterscheiden. Legen Sie die Regeln in dieser Reihenfolge an.
-
-1. Ein Lizenzkauf ergibt **Licenze**.
-2. Eine externe Leistung oder ein als extern klassifizierter Anbieter ergibt **Servizi Esterni**.
-3. **Aruba Spa**, **Aruba PEC** oder **Actalis** ergeben **Servizi interni**.
-4. **Aruba Software**, **Aruba System**, **Aruba Cybersecurity**, **Aruba Marketing**, **Aruba Service Desk**, **Aruba Enterprise** oder **Aruba DC&Infra** ergeben **Servizi Intercompany**.
-
-Wählen Sie für Vergleiche die tatsächlichen Anbieterkarten. Fehlt die Klassifizierung eines Unteranbieters, können Sie den Budgetanbieter prüfen und den Ersatzwert bei unzureichenden Daten leer lassen. Eine Kostenposition für **Aruba Software / Licensing** unter **Aruba Software** kann `Canone` und `ODA-000427` enthalten. Die Definitionen sind Beispiele für eine Instanz.
 
 ### Zeitachse konfigurieren { #pml-timeline }
 

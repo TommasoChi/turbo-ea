@@ -4,10 +4,10 @@
   "type": "module",
   "scripts": {
     "test": "node --test capture.test.mjs",
-    "capture": "npx tsx capture.ts",
-    "capture:en": "npx tsx capture.ts --locale en",
-    "capture:es": "npx tsx capture.ts --locale es",
-    "capture:marketing": "npx tsx capture.ts --marketing",
+    "capture": "bash ../docs/docker-docs.sh capture",
+    "capture:en": "bash ../docs/docker-docs.sh capture --locale en",
+    "capture:es": "bash ../docs/docker-docs.sh capture --locale es",
+    "capture:marketing": "bash ../docs/docker-docs.sh capture --marketing",
     "install-browsers": "npx playwright install chromium"
   },
   "devDependencies": {

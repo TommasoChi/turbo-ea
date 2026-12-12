@@ -185,34 +185,15 @@ Tilstanden **Formel** bruger editoren og formelsproget fra **Metamodel → Bereg
 
 Eksisterende PML-formler beholder deres oprindelige beregner. Vælg **Formelmotor → Kerneberegninger** for at konvertere en formel. Forhåndsvis den opdaterede formel, før du gemmer. **Ord­nede regler** er stadig tilgængelige.
 
-Hvis du for eksempel vil klassificere en omkostningspost, skal du tilføje Provider-konstanter med navnene `arubaSpa`, `arubaPec`, `actalis` og `external` og vælge det tilsvarende Provider-kort for hver. I dette eksempel har valget **Licenze** i `otherServiceType` ID'et `licencing`. Brug disse to linjer:
-
-```text
-internal = data.providerEffective == arubaSpa or data.providerEffective == arubaPec or data.providerEffective == actalis
-IF(data.providerEffective == None, None, IF(internal, "Servizi interni", IF(data.otherServiceType == "licencing", "Licenze", IF(data.providerEffective == external, "Servizi Esterni", "Servizi Intercompany"))))
-```
-
-Poster uden Provider får intet resultat. Aruba Spa, Aruba PEC og Actalis klassificeres som interne, også ved køb af en licens. For andre Provider skelner servicetypen mellem licenser og andet. Provider-konstanterne følger de valgte kort, hvis de omdøbes eller overføres sammen med arbejdsområdet.
-
 En kortreference begrænser valget til en korttype. Vælg en kompatibel relation for at knytte referencekortet til initiativet. Vælg leverandørfeltet på budgettet under **Omkostningsposter**, og tillad eventuelt direkte underleverandører. Fakturaregistreringer har egne felter; leverandøren hører til budgettet og omkostningsposterne.
 
-#### Eksempel på Aruba-konfiguration
+#### Eksempel på konfiguration
 
 | Sektion | Feltnavn og eksempelnøgle | Opsætning |
 |---|---|---|
 | Planlagt budget | **Origine Costi** (`origineCosti`) | Kortreference til typen Provider. Vælg den eksisterende understøtter-relation, og brug budgetfeltet som leverandørkilde på omkostningsposter. Tillad direkte underleverandører efter behov. |
-| Omkostningsposter | **Gestione intercompany** (`gestioneIntercompany`) | Enkeltvalg med **Plafond**, **Canone**, **Progetto** og **N.A.**. |
 | Omkostningsposter | **OdA — Ordine d’acquisto** (`ordineAcquisto`) | Tekst, f.eks. `ODA-000427`. |
 | Omkostningsposter | **Origine Costi Aggregato** (`origineCostiAggregato`) | Beregnet tekstfelt med den effektive leverandør og eventuelt budgetleverandøren og indkøbstypen som input. |
-
-Et valgfrit enkeltvalgsfelt **Tipo di spesa** kan skelne **Licenze** fra **Servizi esterni** hos samme leverandør. Tilføj reglerne i denne rækkefølge.
-
-1. Et licensindkøb giver **Licenze**.
-2. En ekstern ydelse eller en leverandør klassificeret som ekstern giver **Servizi Esterni**.
-3. **Aruba Spa**, **Aruba PEC** eller **Actalis** giver **Servizi interni**.
-4. **Aruba Software**, **Aruba System**, **Aruba Cybersecurity**, **Aruba Marketing**, **Aruba Service Desk**, **Aruba Enterprise** eller **Aruba DC&Infra** giver **Servizi Intercompany**.
-
-Vælg de konkrete leverandørkort i sammenligningerne. Brug eventuelt budgetleverandøren, hvis en underleverandør mangler klassificering, og lad standardresultatet være tomt, hvis data mangler. Et budget kan f.eks. bruge **Aruba Software**, mens en omkostningspost vælger **Aruba Software / Licensing** og registrerer `Canone` og `ODA-000427`. Felter og regler er eksempler på lokal konfiguration.
 
 ### Konfigurér tidslinjen { #pml-timeline }
 

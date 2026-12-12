@@ -185,34 +185,15 @@ Turbo EA 会发送邀请邮件、调查通知、密码重置以及其他系统�
 
 现有 PML 公式继续使用原有的求值器。要转换公式，请选择**公式引擎 → 核心计算**。保存前先预览更新后的公式。仍可使用**有序规则**。
 
-例如，要对成本项分类，请添加名为 `arubaSpa`、`arubaPec`、`actalis` 和 `external` 的 Provider 常量，并为每个常量选择对应的 Provider 卡片。本例中，`otherServiceType` 中的 **Licenze** 选项 ID 为 `licencing`。使用以下两行：
-
-```text
-internal = data.providerEffective == arubaSpa or data.providerEffective == arubaPec or data.providerEffective == actalis
-IF(data.providerEffective == None, None, IF(internal, "Servizi interni", IF(data.otherServiceType == "licencing", "Licenze", IF(data.providerEffective == external, "Servizi Esterni", "Servizi Intercompany"))))
-```
-
-未设置 Provider 的项目结果为空。即使购买许可证，Aruba Spa、Aruba PEC 和 Actalis 仍归为内部服务。对于其他 Provider，服务类型用于区分许可证。重命名 Provider 卡片或将其随工作区迁移时，常量仍指向所选卡片。
-
 卡片引用可限制卡片类型。选择兼容的关系可以把所引用的卡片关联到举措。在成本项设置中选择预算上的提供方字段，并可允许选择其直接下级。开票记录有自己的字段，提供方配置属于预算和成本项。
 
-#### Aruba 配置示例
+#### 配置示例
 
 | 部分 | 标签和示例键 | 设置 |
 |---|---|---|
 | 计划预算 | **Origine Costi** (`origineCosti`) | 引用 Provider 类型的卡片。选择现有的支持关系，再在成本项中把该预算字段设为提供方来源；按需允许选择直接下级。 |
-| 成本项 | **Gestione intercompany** (`gestioneIntercompany`) | 单选列表，选项为 **Plafond**、**Canone**、**Progetto** 和 **N.A.**。 |
 | 成本项 | **OdA — Ordine d’acquisto** (`ordineAcquisto`) | 文本，例如 `ODA-000427`。 |
 | 成本项 | **Origine Costi Aggregato** (`origineCostiAggregato`) | 计算文本字段。输入可包括实际提供方、预算提供方和采购类型。 |
-
-可选的单选字段 **Tipo di spesa** 能区分同一提供方的 **Licenze** 和 **Servizi esterni**。按以下顺序添加规则。
-
-1. 许可证采购返回 **Licenze**。
-2. 外部服务或分类为外部服务的提供方对应 **Servizi Esterni**。
-3. **Aruba Spa**、**Aruba PEC** 或 **Actalis** 对应 **Servizi interni**。
-4. **Aruba Software**、**Aruba System**、**Aruba Cybersecurity**、**Aruba Marketing**、**Aruba Service Desk**、**Aruba Enterprise** 或 **Aruba DC&Infra** 对应 **Servizi Intercompany**。
-
-构建比较条件时选择真实的提供方卡片。下级未分类时可以检查预算提供方，信息不足时可留空回退结果。例如预算选择 **Aruba Software**，成本项选择 **Aruba Software / Licensing**，并记录 `Canone` 和 `ODA-000427`。这些字段键和规则是实例配置示例。
 
 ### 配置时间线 { #pml-timeline }
 

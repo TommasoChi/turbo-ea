@@ -57,20 +57,16 @@ test-frontend: ## Run frontend tests
 e2e-drawio: ## Install the bundled DrawIO editor into frontend/dist for the browser smoke suite
 	scripts/e2e/install-drawio.sh frontend/dist/drawio
 
-e2e: ## Run the browser smoke suite against a backend on :8000 (start it with SEED_DEMO=true make dev-backend)
-	cd frontend && npm run build
-	$(MAKE) e2e-drawio
-	cd frontend && npx playwright test
+e2e: ## Run the whole browser suite in this branch's isolated stack, or select specs with ARGS
+	bash scripts/e2e/docker-e2e.sh all $(or $(ARGS),e2e/)
 
 e2e-stack: ## Build this tree, start this branch's isolated demo stack (tea-e2e-<branch>, on its own port) and run the PPM browser specs in docker, then remove it (ARGS="e2e/x.spec.ts" to pick specs)
 	bash scripts/e2e/docker-e2e.sh all $(ARGS)
 
-e2e-coverage: ## Run the browser smoke suite with V8 coverage and write frontend/coverage-e2e/lcov.info (backend on :8000 as for e2e)
+e2e-coverage: ## Collect V8 coverage from the same isolated build the browser runs
 	rm -rf frontend/.e2e-coverage frontend/coverage-e2e
-	cd frontend && npm run build
-	$(MAKE) e2e-drawio
-	cd frontend && E2E_COVERAGE=1 npx playwright test
-	cd frontend && node scripts/e2e-coverage.mjs
+	E2E_COVERAGE=1 bash scripts/e2e/docker-e2e.sh all $(or $(ARGS),e2e/)
+	cd frontend && node scripts/e2e-coverage.mjs --dist .e2e-coverage
 
 # ── Mutation testing (scripts/mutation/README.md) ───────────────────────
 # BASE is what a change is compared with; the backend targets need the test

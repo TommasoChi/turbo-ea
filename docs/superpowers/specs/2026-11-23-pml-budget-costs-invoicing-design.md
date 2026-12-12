@@ -6,7 +6,7 @@
 
 Rename the user-facing PPM module to **Project Master List (PML)**. On an initiative, a project manager can trace a planned budget to the costs recorded against it and the invoices recorded against each cost. **Actual Invoiced** is an internal tracker for existing invoices. It records their date, document reference and net amount against a Cost Item and totals those entries. The **Initiative card** displays the initiative's own **Actual Invoiced** total.
 
-Administrators can configure financial row fields and calculated columns independently for **Planned Budget**, **Cost Items** and **Actual Invoiced**. An Aruba administrator can reproduce the agreed classifications and provider relationship using that configuration. Provider names, intercompany options, the purchase-order field and classification rules are instance data.
+Administrators can configure financial row fields and calculated columns independently for **Planned Budget**, **Cost Items** and **Actual Invoiced**. Each installation defines its own Provider references, purchase-order fields and classification rules.
 
 The Initiative card groups **Financials** under **Cost** and the initiative planning diagram under **Timeline**, both within **Cost & Timeline**. The Initiative's planned and actual dates are shown together on both the card summary and the internal PML plan.
 
@@ -22,7 +22,7 @@ PPM already stores budget and cost lines separately against an Initiative. Plann
 |---|---|
 | **Extend the existing initiative financial tables** | Selected. Keep the existing budget and cost domain, add typed links and invoice rows, and give the three row types a shared field editor. This lets standard financial totals and configurable fields use the same views while preserving the financial history already recorded in PPM. |
 | Model each financial row as a card | Standard card custom fields would be available, but budgets, costs and invoices would become inventory cards, with different access and lifecycle semantics and a larger migration of existing financial data. |
-| Add an Aruba-specific schema or extension | Could ship the four fields quickly. Future fields and formulas would depend on changes to that schema or extension, where the agreed workflow puts those decisions in instance administration. |
+| Add a deployment-specific schema or extension | Each new field or formula would require a schema or extension change. Administrators need to manage both in the instance settings. |
 
 Release scope covers the module rename, initiative financial tables, the Initiative card's invoiced total and Cost & Timeline presentation, printable project financials, admin configuration, financial links and calculations, and workspace transfer. Issuing invoices, tax calculation, credit notes, payment tracking, ERP synchronization, invoice attachments and financial spreadsheet import are outside this release.
 
@@ -35,17 +35,17 @@ In the initiative's **Budget & Costs** tab, present one expandable hierarchy. Th
 ```text
 Budget & Costs                  Actual Invoiced · Total 6,500
 └─ Planned Budget · FY 2026                       + Add budget line
-   └─ Platform FY26 · Aruba Software [budget Provider] · Planned 12,000
+   └─ Platform FY26 · Contoso Development [budget Provider] · Planned 12,000
       Cost Items 10,000
       Invoiced 6,500 · To invoice 3,500              + Add cost item
       ├─ Cost Item · Renewal · Cost 8,000
-      │  Origin Aruba Software / Licensing [selected child Provider]
+      │  Origin Contoso Development / Licensing [selected child Provider]
       │  Invoiced 6,500 · To invoice 1,500           + Add invoice
       │  └─ Actual Invoiced
       │     ├─ 2026-10-14 · INV-00018 · 4,000
       │     └─ 2026-11-10 · INV-00051 · 2,500
       └─ Cost Item · Support · Cost 2,000
-         Origin Aruba Software / Licensing [same child Provider]
+         Origin Contoso Development / Licensing [same child Provider]
          Invoiced 0 · To invoice 2,000               + Add invoice
 ```
 
@@ -59,7 +59,7 @@ In form context and move choices, identify budget lines by description when avai
 - One budget line can have zero or more Cost Items. Each linked Cost Item contributes its full recorded cost to exactly one budget line. Splitting one Cost Item over multiple budget lines is outside this release.
 - Show **Total Cost Items**, **Total Invoiced** and **Remaining to Invoice** on each budget line. Subtotals inside the budget hierarchy use the budget line's fiscal year and, for the CapEx and OpEx breakdown, the budget line's category. Use that grouping even when the linked cost has a different category or a linked invoice has a date in another year. In the existing cost charts and Actual totals by category, each Cost Item uses its own category.
 - A budget line can be created before costs are known. Its linked-cost summaries start at zero.
-- In the Aruba configuration, choose **Origine Costi** from the Provider picker on the budget line. This sets the default Provider and the scope of permitted child Provider selections on its Cost Items.
+- In this example, choose **Origine Costi** from the Provider picker on the budget line. This sets the default Provider and the scope of permitted child Provider selections on its Cost Items.
 
 ### Cost Items
 
@@ -142,7 +142,7 @@ Where the embedded **Financials** comparison displays existing descendant-derive
 
 Today, the card's `startDate` and `endDate` feed the authenticated Portfolio response's existing `start_date` and `end_date`. The Portfolio's **Plan** column, quarter range and planned bar use those dates. The PML project's Overview and printable Timeline also read the card's existing fields. Use those same fields for the planned dates. Resolve the actual dates from the Initiative Metamodel through an explicit PML Timeline field mapping and expose separate fields in the internal Portfolio response.
 
-Initiative includes the optional, built-in date fields **Actual Start** (`actualStart`) and **Actual End** (`actualEnd`). Users can edit their values. Administrators can change their labels or move them in the layout, while the field keys and date type are protected. The upgrade normalizes Aruba's legacy `ActualEnd` spelling and carries across its existing label, placement and values.
+Initiative includes the optional, built-in date fields **Actual Start** (`actualStart`) and **Actual End** (`actualEnd`). Users can edit their values. Administrators can change their labels or move them in the layout, while the field keys and date type are protected. The upgrade normalizes the legacy `ActualEnd` spelling and carries across its existing label, placement and values.
 
 The built-in fields are the default sources for the private Timeline. In **Administration → Settings → PML → Timeline**, an administrator can map other distinct editable Initiative date fields. An existing compatible custom mapping is retained. Start Date and End Date are reserved for Plan. An alternative field in an active mapping must be remapped or cleared before it can be removed or changed to an incompatible type.
 
@@ -208,7 +208,7 @@ Use a single editor across all three sections. It has inputs for a label, result
 
 ### Automatic Provider relationship
 
-The Aruba Provider Metamodel already has **Supports Hierarchy (Parent / Child)** enabled and the **supports** relation from Provider to Initiative, as read via the Turbo EA connector. The built-in Provider type starts with hierarchy disabled on a fresh installation. Aruba configures **Origine Costi** as a Planned Budget card-reference field for **Provider**, with that existing relation. When creating or editing a budget line, the picker shows readable Provider cards. A Cost Item defaults to that Provider and can optionally select one of its direct Provider children in the existing card hierarchy. When a child is selected, connect it to the Initiative using the same relation type. Store the selected budget Provider and optional child by ID.
+The built-in Provider type starts with hierarchy disabled on a fresh installation. To allow direct-child selection, enable **Supports Hierarchy (Parent / Child)** on Provider. In this example, configure **Origine Costi** as a Planned Budget card-reference field for **Provider** and select an existing **supports** relation from Provider to Initiative. When creating or editing a budget line, the picker shows readable Provider cards. A Cost Item defaults to that Provider and can optionally select one of its direct Provider children in the existing card hierarchy. When a child is selected, connect it to the Initiative using the same relation type. Store the selected budget Provider and optional child by ID.
 
 Apply card read scope to both Provider selectors. Require the budget Provider itself to be readable before looking up or counting its children. A hidden parent yields an empty choice list even if one of its children is readable elsewhere. List active eligible children and check the actual parent relationship on new assignment, reassignment and ordinary import. A stored child reference continues to identify that child if the Provider taxonomy is later reorganized or its hierarchy is disabled. Disable new child selection while the hierarchy is disabled. A subsequent move or Provider reassignment must satisfy the destination budget's selection rule. Use the existing relation writer in the same transaction as the budget or Cost Item change. An editor needs `relations.manage` to create a missing relation. Reuse preserves the existing relation's attributes and description. A denied creation leaves the financial change unapplied and gives an actionable error. Retain established relations when a financial row is edited or removed, including when other budgets or costs use them.
 
@@ -218,30 +218,17 @@ Apply card read scope to both Provider selectors. Require the budget Provider it
 - Apply the same Provider rules to all Cost Items. Enabling inheritance displays the configured budget default for linked costs without a child selection. Preserve explicit selections as described above, along with unavailable references. Provider edits, reconfiguration and Cost Item moves have no invoice-dependent conditions.
 - For individual Cost Item deletion, check invoice read access before consulting linked invoice rows. Return the same denial to an unauthorized editor whether the cost has invoices or not. Authorized editors receive a dependency message when invoices are linked.
 
-### Aruba configuration example
+### Configuration example
 
-Configure **Origine Costi** on the Planned Budget tab, then expose it on Cost Items with direct-child selection and configure the other three fields there. An installation with empty field configuration has the standard financial fields and system calculations.
+Configure **Origine Costi** on the Planned Budget tab, then expose it on Cost Items with direct-child selection. An installation with empty field configuration has the standard financial fields and system calculations.
 
 | Field | Scope | Setup |
 |---|---|---|
 | **Origine Costi** | Planned Budget, Cost Items | Choose the default Provider on Planned Budget. A Cost Item inherits it or selects a direct child. |
-| **Gestione intercompany** | Cost Items | Single select with `Plafond`, `Canone`, `Progetto` and `N.A.`. |
-| **Origine Costi Aggregato** | Cost Items | Calculated text using the ordered classification below and the effective Provider. The budget Provider can provide a fallback for an unclassified child. |
+| **Origine Costi Aggregato** | Cost Items | Calculate a text value from the effective Provider. The budget Provider can provide a fallback for an unclassified child. |
 | **OdA — Ordine d’acquisto** | Cost Items | Text. Example value `ODA-000427`. |
 
-For example, choose **Aruba Software** on a Planned Budget line. One Cost Item keeps **Aruba Software**. Another can choose a child such as **Aruba Software / Licensing** if that Provider exists. The second Cost Item can carry `Canone` and purchase order `ODA-000427`. **Actual Invoiced** can receive its own row-local field definitions in administration, such as a calculated **Invoice year**.
-
-For a Provider that supplies different kinds of purchases, Aruba can configure an optional **Tipo di spesa** single select to make the classification explicit on the Cost Item. It can be hidden from the main table while remaining available in the form. For example, two rows for the same external Provider can select `Licenze` and `Servizi esterni` and produce different aggregates. The rule setup chooses real Provider cards. The values **Licenze** and **Fornitore Esterno** from the original workbook describe the purchase category or provider classification.
-
-| Order | Rule | Calculated value |
-|---:|---|---|
-| 1 | The row identifies a licence purchase. | **Licenze** |
-| 2 | The row identifies an external service or uses the configured default for an external-service Provider. | **Servizi Esterni** |
-| 3 | The effective Provider is Aruba Spa, Aruba PEC or Actalis, or an unclassified child uses that classification from the budget Provider. | **Servizi interni** |
-| 4 | The effective Provider is Aruba Software, Aruba System, Aruba Cybersecurity, Aruba Marketing, Aruba Service Desk, Aruba Enterprise or Aruba DC&Infra, or an unclassified child uses that classification from the budget Provider. | **Servizi Intercompany** |
-| 5 | No rule matches. | Empty until the administrator adds a matching rule or the user completes the row. |
-
-The first two rules allow two Cost Items under the same budget and Provider to yield **Licenze** on a renewal and **Servizi Esterni** on a support purchase. Provider defaults are expressed through the selected Provider identities in the rules. The product does not require hard-coded Aruba identities or names.
+**Actual Invoiced** can receive its own row-local field definitions in administration, such as a calculated **Invoice year**.
 
 ## Permissions, storage and transfer
 
@@ -278,7 +265,7 @@ The first two rules allow two Cost Items under the same budget and Provider to y
 | Map Actual End on an Initiative with an existing public card portal | The existing visibility setting is honored. A date already shown remains visible and a hidden date stays hidden. The portal has no private PML schedule or invoiced data. |
 | Open a program with descendant plans | The diagram marks a plan derived from readable descendants when both own planned dates are blank. The actual track uses only the program's own recorded actual dates. |
 | Open a card after upgrading a customized metamodel | Existing labels, hidden fields and subtype overrides are respected. The diagram and its axis do not expose dates hidden in that layout. |
-| Upgrade the existing Aruba Metamodel | The built-in date fields use `actualStart` and `actualEnd`. The upgrade carries existing labels, values and portal visibility across the case change. The Metamodel protects both built-in date fields from removal. |
+| Upgrade a Metamodel with legacy date fields | The built-in date fields use `actualStart` and `actualEnd`. The upgrade carries existing labels, values and portal visibility across the case change. The Metamodel protects both built-in date fields from removal. |
 | Transfer a workspace with mapped actual dates | The full restore preserves `actualStart`, `actualEnd`, their mapping and their stored date values. A partial import with incompatible target fields reports the conflict and leaves the destination Timeline mapping intact. |
 | Configure Timeline with one existing actual date field | The existing editable date can be mapped while the administrator creates the missing side. Plan fields and non-editable values are unavailable as Actual sources. Removing an active source is rejected with a dependency message. |
 | Open or print a budget hierarchy | Expanding a budget reveals only its Cost Items. Expanding a Cost Item reveals only its invoices. Unassigned legacy Cost Items and their invoices sit in their own group. Print shows the hierarchy fully expanded. |
@@ -287,14 +274,14 @@ The first two rules allow two Cost Items under the same budget and Provider to y
 | Configure fields on all three tabs | Each tab can store, display, hide and reorder its own fields. Adding a definition to one tab does not alter the others. |
 | Configure a card reference on Actual Invoiced | The editor and the shared settings validation allow compatible card types other than Provider. Saving, previewing or importing a Provider definition or reference is rejected. |
 | Configure formulas and rules | Preview and saved values agree. Updating an input recomputes the result. Invalid expressions, types and dependency cycles cannot be saved. A row editor cannot override a computed value. |
-| Configure Aruba's fields on a clean instance | Choose the Provider on Planned Budget. A Cost Item uses it by default or can select an eligible direct child. Each Provider relation appears once per initiative and OdA retains leading zeros. |
+| Configure Provider and purchase-order fields on a clean instance | Choose the Provider on Planned Budget. A Cost Item uses it by default or can select an eligible direct child. Each Provider relation appears once per initiative and OdA retains leading zeros. |
 | Restore a Cost Item after Provider hierarchy changes | If its recorded child Provider has been reparented, the transfer preserves the explicit historical association and reports it. A newly selected child outside the destination budget Provider's hierarchy is rejected. |
 | Change the Provider of a cost with invoices | A permitted budget or Cost Item edit follows the ordinary Provider hierarchy and relation authorization rules. Each existing invoice keeps its cost link and its recorded date, amount and document ID. |
 | Move an invoice within an initiative | The permitted editor can select a target Cost Item with a different Provider. The former and destination cost totals update, and the Initiative total is stable. A foreign Initiative target is rejected. |
 | Attempt to delete a Cost Item without invoice read access | A user with ordinary PML write access receives the same denial with or without dependent invoice rows. Provider changes continue to use their own permissions. |
 | Compare net amounts | A Cost Item entered at 1,000 and an invoice entered at 700 display a 300 residual. The stored and displayed amounts exclude VAT and match what the user entered. |
 | Change the configuration of an inherited Provider | Hiding its source budget column is allowed. Deactivating or replacing the source with an incompatible type while the inherited definition is active is rejected with a dependency message. |
-| Configure Tipo di spesa for a mixed Provider | Two Cost Items under the same external Provider's budget with values `Licenze` and `Servizi esterni` produce **Licenze** and **Servizi Esterni** respectively. |
+| Classify two purchases from the same Provider | Two Cost Items under one budget can return different calculated values when their purchase types differ. |
 | Read or write as a restricted role | Initiative, Provider and configuration permissions are enforced at API boundaries. An unrelated edit preserves a saved unreadable Provider, even if the field is required. A denied operation cannot create a relation or leak a hidden Provider identity through a calculated value. |
 | Read or attempt to edit Actual Invoiced on the Initiative card | The same initiative, PML and cost read access rules apply to the card total and to invoice details, totals and residuals in the tab, API and print. The invoicing data is absent in anonymous output. A manual field edit cannot change the amount. |
 | Archive or delete a Provider used on Planned Budget | Archiving keeps existing readable references and removes the Provider from new selections. If a Provider is permanently deleted through the standard card lifecycle, the budget and its Cost Items are preserved and show the reference as unavailable. |
@@ -308,7 +295,7 @@ The first two rules allow two Cost Items under the same budget and Provider to y
 - Show the system totals as read-only columns, with the Cost Item's recorded amount excluding VAT as the basis for Remaining to Invoice. Retain signed residuals. Enter and store invoice amounts excluding VAT as decimal values.
 - Use one invoice row for one Cost Item's portion. The invoice reference is textual and may repeat for different allocations. Record nonnegative amounts in the first release. Credit notes and payment reconciliation are outside the feature.
 - Use explicit reassignment before deletion of a financial parent with dependants. Keep Provider relationships on the initiative when a financial row changes or is removed. When a Provider itself is deleted through the existing card lifecycle, preserve the financial row and mark its reference unavailable.
-- Treat custom field formulas as row-local and required summary totals as system calculations. The Initiative card uses the initiative's own invoices across all fiscal years. For Aruba, default to the budget Provider and offer direct-child selection on the Cost Item. Keep the optional per-row purchase classification and compare Providers by card identity. Unmatched rows can show a blank aggregate.
+- Treat custom field formulas as row-local and required summary totals as system calculations. The Initiative card uses the initiative's own invoices across all fiscal years. Default to the budget Provider and offer direct-child selection on the Cost Item. Keep the optional per-row purchase classification and compare Providers by card identity. Unmatched rows can show a blank aggregate.
 - Use the mapped optional Initiative dates for the Actual span or marker in the card and internal PML planning diagrams. The built-in defaults are `actualStart` and `actualEnd`. Show the same four dates in the PML Timeline summary and print.
 - Apply the same cost visibility to the new invoice tracking details and summaries on every surface.
 - Persist and transfer the instance schema. Use safe configuration evolution, including deactivation and stable field and option identities.

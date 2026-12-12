@@ -7,19 +7,17 @@ Automated screenshot capture for Turbo EA documentation and marketing site using
 > DrawIO ready selector. `scripts/e2e/install-drawio.sh` fetches the DrawIO build the
 > image ships so the suite can run against `vite preview` without Docker.
 
-## Prerequisites
+## Capture on the isolated demo stack
 
-1. **Turbo EA running** with demo data:
-   ```bash
-   SEED_DEMO=true docker compose up --build -d
-   ```
+Use Bash or Git Bash from the repository root with Docker running. The wrapper builds
+the current checkout, starts the `tea-docs` project with demo data, runs Playwright
+on its Docker network and removes the stack and its volumes on exit. Run one
+capture at a time across checkouts. Each run starts with a fresh demo database.
 
-2. **Install dependencies** (one-time):
-   ```bash
-   cd scripts/screenshots
-   npm install
-   npm run install-browsers
-   ```
+The browser uses only `http://tea-docs-nginx:8080` for Turbo EA. The wrapper
+supplies the origin and clears inherited Compose and database settings.
+A direct capture without the runner environment fails before browser launch.
+Custom URLs are refused. Never use an existing installation for screenshots.
 
 ### Screenshot 27 needs an AI provider
 
@@ -28,8 +26,8 @@ renders once `GET /ai/status` reports **both** `enabled` and `configured` —
 i.e. the workspace has an AI provider URL *and* a model set. Without one the
 click is a silent `WARNING` and the capture falls through to plain card
 detail, which is how that file once shipped byte-identical to
-`04_card_detail.png`. Configure a provider on the capture instance before a
-full run, and check the captured file actually differs from `04`. The entry
+`04_card_detail.png`. Configure a provider only on the disposable demo stack,
+and check the captured file actually differs from `04`. The entry
 waits up to two minutes for the answer, so a small local model on CPU
 (e.g. Ollama with `gemma3:1b`) is enough.
 
@@ -37,85 +35,35 @@ waits up to two minutes for the answer, so a small local model on CPU
 
 `99_diagram_editor`, `99a_diagram_sync_drawer` and `99b_diagram_viewer_legend`
 open the DrawIO editor, which the app loads same-origin from `/drawio/`. The
-Docker images serve it; the Vite dev server does not. Without Docker, build the
-frontend, copy DrawIO's `src/main/webapp` (the tag the root `Dockerfile` clones)
-into `frontend/dist/drawio/` together with `frontend/drawio-config/*.js`, and
-capture against `npx vite preview`, which proxies `/api` like the dev server.
-
-`99b` saves a colour view onto the demo diagram — view mode only has a legend
-to show once one is saved — so it writes to the database. Run it once before a
-full refresh, so `16_diagrams` and the other diagram shots show the same saved
-state in every locale:
-
-```bash
-npx tsx capture.ts --locale en --only 99b
-```
-
-### Capturing from a sandbox
-
-`PLAYWRIGHT_EXECUTABLE_PATH` points Playwright at an already-installed Chromium
-whose revision differs from the npm package's. `SCREENSHOT_BROWSER_ARGS` passes
-extra Chromium flags — needed where the only way out is an HTTP proxy, because
-the Inter and Material Symbols webfonts come from Google Fonts and without them
-every icon renders as its ligature name:
-
-```bash
-PLAYWRIGHT_EXECUTABLE_PATH=/opt/pw-browsers/chromium \
-SCREENSHOT_BROWSER_ARGS="--proxy-server=$HTTPS_PROXY --ignore-certificate-errors-spki-list=<proxy CA SPKI hash>" \
-npx tsx capture.ts --base-url http://127.0.0.1:4173 --locale en
-```
-
-Chromium never sends loopback traffic through a proxy, so the app itself is
-still reached directly. Compare the first capture with the committed image
-before starting a full run.
+demo stack serves it. Screenshot `99b` saves a colour view on the demo diagram
+to display its legend. The change lasts only for that capture run.
 
 ## Usage
 
 ```bash
-cd scripts/screenshots
+# All documentation screenshots in all ten languages
+./scripts/docs/docker-docs.sh capture
 
-# Capture all doc screenshots (all 10 locales)
-npm run capture
+# English only, selected IDs
+./scripts/docs/docker-docs.sh capture --locale en --only 01,03,10
 
-# Single locale (--locale takes ONE code, not a list)
-npm run capture:en
-npm run capture:es
-npx tsx capture.ts --locale da
+# Diagram legend
+./scripts/docs/docker-docs.sh capture --locale en --only 99b
 
-# One locale at a time — preferred for a full refresh, because a navigation
-# timeout is fatal to the whole run, so this limits the blast radius to one locale
-for L in en de fr es it pt zh ru da ar; do npx tsx capture.ts --locale "$L"; done
-
-# Marketing site screenshots
-npm run capture:marketing
-
-# Both docs and marketing
-npx tsx capture.ts --all
-
-# Only specific screenshots (by ID prefix)
-npx tsx capture.ts --only 01,03,10
-
-# Preview what would be captured
-npx tsx capture.ts --dry-run
-
-# Custom app URL
-npx tsx capture.ts --base-url http://localhost:5173
+# Marketing only, or both sets
+./scripts/docs/docker-docs.sh capture --marketing
+./scripts/docs/docker-docs.sh capture --all
 ```
 
-## Configuration
+The `npm run capture` shortcuts in `scripts/screenshots/` use the same wrapper.
+To list planned screenshots without starting Docker or a browser, run the
+following from the repository root.
 
-| Option | Env Var | Default | Description |
-|--------|---------|---------|-------------|
-| `--base-url` | `BASE_URL` | `http://localhost:8920` | Running app URL |
-| `--email` | `SCREENSHOT_EMAIL` | `admin@turboea.demo` | Login email |
-| `--password` | `SCREENSHOT_PASSWORD` | `TurboEA!2025` | Login password |
-| `--locale` | — | all 10 | Single locale to capture (repeat the command per locale) |
-| — | `PLAYWRIGHT_EXECUTABLE_PATH` | Playwright's own | Chromium binary to launch instead of the downloaded one |
-| — | `SCREENSHOT_BROWSER_ARGS` | *(none)* | Extra Chromium flags, space-separated (e.g. a proxy) |
-
-The credentials above are the demo admin created by the backend seeder when
-`SEED_DEMO`/`SEED_BPM`/`SEED_PPM` is set and no admin exists yet — the same pair
-published in the root `README.md`.
+```bash
+cd scripts/screenshots
+npm ci
+npx tsx capture.ts --dry-run --only 01
+```
 
 ## Output Locations
 
@@ -128,7 +76,7 @@ published in the root `README.md`.
 
 1. Add an entry to `pages.ts` in either `DOC_PAGES` or `MARKETING_PAGES`
 2. Provide `route`, `waitFor` selector, optional `actions`, and per-locale `filenames`
-3. Run `npx tsx capture.ts --only <id>` to test it
+3. Run `./scripts/docs/docker-docs.sh capture --only <id>` to test it
 4. Reference the image from the matching doc page in all 10 locale files
 
 Routes can carry ids looked up in the demo data at run time:
