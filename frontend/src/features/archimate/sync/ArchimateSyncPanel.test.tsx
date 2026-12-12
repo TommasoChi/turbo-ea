@@ -45,12 +45,13 @@ describe("native sync panel", () => {
     fireEvent.change(screen.getByLabelText(/Annual cost/), { target: { value: "" } });
     expect(changed).toHaveBeenLastCalledWith([{ subject_id: "r1", action: "create_relation", relation_type_key: "uses", attributes: { regions: ["west"], share: 12.5 } }]);
   });
-  it("renders native direction, Association flags, inventory verb and blocked reasons as labelled text", () => {
+  it.each([false, true])("renders only the reviewed inventory direction (selected=%s)", selected => {
     const operation = { ...op("link_existing", "r1"), before: { relationship_type: "Association", source: "native-a", target: "native-b", access_type: null, is_directed: true }, proposed: { relationship_type: "Association", source: "native-a", target: "native-b", is_directed: false, relation_type_key: "rel_technical_key", source_id: "b", target_id: "a", attributes: { inherited: true } }, blocked_reason: "shared_object", relation_candidates: [{ relation_type_key: "rel_technical_key", label: "serves", source_id: "a", target_id: "b", source_name: "Billing", target_name: "Sales", relation_id: "existing", attributes: { inherited: true }, attributes_schema: [{ key: "inherited", label: "Inherited", type: "boolean" }], meaning: { relationship_type: "Association", source: "native-a", target: "native-b", is_directed: false, access_type: null } }] };
-    renderWithProviders(<ArchimateSyncPanel subjectLabels={{ "native-a": "Local billing", "native-b": "Local sales" }} relationLabels={{ rel_technical_key: "Supports" }} review={{ ...response, operations: [operation] }} choices={[]} busy={false} canConfirm={false} uncertain={false} error={null} onChoose={vi.fn()} onConfirm={vi.fn()} onCancel={vi.fn()} onRetry={vi.fn()} />, { theme: true });
+    renderWithProviders(<ArchimateSyncPanel subjectLabels={{ "native-a": "Local billing", "native-b": "Local sales" }} relationLabels={{ rel_technical_key: "Supports" }} review={{ ...response, operations: [operation] }} choices={selected ? [{ subject_id: "r1", action: "link_existing", relation_type_key: "rel_technical_key" }] : []} busy={false} canConfirm={false} uncertain={false} error={null} onChoose={vi.fn()} onConfirm={vi.fn()} onCancel={vi.fn()} onRetry={vi.fn()} />, { theme: true });
     expect(screen.getAllByText(/Local billing.*Local sales/).length).toBeGreaterThan(0);
     expect(screen.getAllByText("Directed Association:")[0].closest("p")).toHaveTextContent("Directed Association: Yes");
     expect(screen.getAllByText(/Sales.*Supports.*Billing/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Billing.*Supports.*Sales/)).toBeNull();
     expect(screen.getAllByText("Inherited:")[0].closest("p")).toHaveTextContent("Inherited: Yes");
     expect(screen.getByText(/another view/)).toBeVisible();
     expect(screen.queryByText("shared object")).toBeNull();

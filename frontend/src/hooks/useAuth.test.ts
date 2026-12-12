@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, waitFor, act } from "@testing-library/react";
 
-vi.mock("@/api/client", () => ({
+vi.mock("@/api/client", async () => ({
+  ApiError: (await vi.importActual<typeof import("@/api/client")>("@/api/client")).ApiError,
   // `api` is consumed by loadUiExtensions(), which useAuth fires and forgets
   // after login; without this export the extension host's property access
   // rejects as an unhandled error and fails the whole vitest run.
@@ -21,7 +22,7 @@ vi.mock("@/api/client", () => ({
   setAuthenticated: vi.fn(),
 }));
 
-import { api, auth, setToken, clearToken, setAuthenticated } from "@/api/client";
+import { ApiError, api, auth, setToken, clearToken, setAuthenticated } from "@/api/client";
 import i18n from "@/i18n";
 import { registerExtension, getRegisteredExtensions } from "@/lib/extensionHost";
 import { cachedUserOptions, fetchUserOptions } from "@/components/UserMultiSelect";
@@ -34,6 +35,70 @@ beforeEach(() => {
 });
 
 describe("useAuth", () => {
+  it.each(["network", "503"])("keeps the identical pending Apply through an auth.me %s outage and same-identity return", async failure => {
+    const user = { id: "u1", display_name: "Alice", email: "a@b.com", role: "admin", permissions: { "relations.manage": true } };
+    vi.mocked(auth.me).mockResolvedValue(user);
+    const first = renderHook(() => useAuth());
+    await waitFor(() => expect(first.result.current.loading).toBe(false));
+    const key = "archimate-sync-pending:actor-role-d1";
+    const body = JSON.stringify({ submission_uuid: "11111111-1111-4111-8111-111111111111", body: { expected_digest: "a".repeat(64), snapshot_xml: "saved", choices: [] } });
+    sessionStorage.setItem(key, body);
+    first.unmount();
+    vi.mocked(auth.me).mockRejectedValueOnce(failure === "network" ? new Error("offline") : new ApiError("unavailable", 503, null));
+    const second = renderHook(() => useAuth());
+    await waitFor(() => expect(second.result.current.loading).toBe(false));
+    expect(second.result.current.user).toBeNull();
+    expect(setAuthenticated).toHaveBeenLastCalledWith(false);
+    expect(sessionStorage.getItem(key)).toBe(body);
+    await act(() => second.result.current.refreshUser());
+    expect(second.result.current.user?.id).toBe("u1");
+    expect(sessionStorage.getItem(key)).toBe(body);
+  });
+  it.each(["network", "503"])("keeps pending Apply after periodic refresh %s and verifies identity before reentry", async failure => {
+    const user = { id: "u1", display_name: "Alice", email: "a@b.com", role: "admin" };
+    vi.mocked(auth.me).mockResolvedValue(user);
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    vi.useFakeTimers();
+    try {
+      await act(() => result.current.refreshUser());
+      sessionStorage.setItem("archimate-sync-pending:refresh", "identical UUID and body");
+      vi.mocked(auth.refresh).mockRejectedValueOnce(failure === "network" ? new Error("offline") : new ApiError("unavailable", 503, null));
+      await act(async () => { await vi.advanceTimersByTimeAsync(10 * 60 * 1000); });
+      expect(result.current.user).toBeNull();
+      expect(setAuthenticated).toHaveBeenLastCalledWith(false);
+      expect(sessionStorage.getItem("archimate-sync-pending:refresh")).toBe("identical UUID and body");
+      await act(() => result.current.refreshUser());
+      expect(result.current.user?.id).toBe("u1");
+      expect(sessionStorage.getItem("archimate-sync-pending:refresh")).toBe("identical UUID and body");
+    } finally { vi.useRealTimers(); }
+  });
+  it("clears the pending Apply on a definitive auth.me 401", async () => {
+    vi.mocked(auth.me).mockResolvedValue({ id: "u1", display_name: "Alice", email: "a@b.com", role: "admin" });
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    sessionStorage.setItem("archimate-sync-pending:denied", "old UUID and body");
+    vi.mocked(auth.me).mockRejectedValueOnce(new ApiError("unauthorized", 401, null));
+    await act(() => result.current.refreshUser());
+    expect(result.current.user).toBeNull();
+    expect(sessionStorage.getItem("archimate-sync-pending:denied")).toBeNull();
+  });
+  it.each(["actor", "role", "permissions"])("clears a retained attempt when a different %s is confirmed after an outage", async change => {
+    const user = { id: "u1", display_name: "Alice", email: "a@b.com", role: "admin", permissions: { "relations.manage": true } };
+    vi.mocked(auth.me).mockResolvedValue(user);
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    sessionStorage.setItem("archimate-sync-pending:old-context", "old UUID and body");
+    vi.mocked(auth.me).mockRejectedValueOnce(new ApiError("unavailable", 503, null));
+    await act(() => result.current.refreshUser());
+    expect(result.current.user).toBeNull();
+    expect(sessionStorage.getItem("archimate-sync-pending:old-context")).toBe("old UUID and body");
+    const next = { actor: { ...user, id: "u2" }, role: { ...user, impersonated_role: "viewer" }, permissions: { ...user, permissions: { "relations.manage": false } } }[change];
+    vi.mocked(auth.me).mockResolvedValue(next!);
+    await act(() => result.current.refreshUser());
+    expect(sessionStorage.getItem("archimate-sync-pending:old-context")).toBeNull();
+  });
+
   it.each(["actor", "role", "permissions"])("clears queued native Apply attempts on %s changes even with no editor mounted", async change => {
     const user = { id: "u1", display_name: "Alice", email: "a@b.com", role: "admin", permissions: { "relations.manage": true } };
     vi.mocked(auth.me).mockResolvedValue(user);
@@ -64,7 +129,7 @@ describe("useAuth", () => {
     const { result } = renderHook(() => useAuth());
     await waitFor(() => expect(result.current.loading).toBe(false));
     sessionStorage.setItem("archimate-sync-pending:expired", "pending body");
-    vi.mocked(auth.refresh).mockRejectedValue(new Error("expired"));
+    vi.mocked(auth.refresh).mockRejectedValue(new ApiError("expired", 401, null));
     vi.useFakeTimers();
     // Restart the timer under the simulated clock.
     await act(() => result.current.refreshUser());

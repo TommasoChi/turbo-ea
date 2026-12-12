@@ -197,6 +197,7 @@ function OperationRow({
           sx={{ mt: 1 }}
           label={t("sync.relationType")}
           value={choice?.relation_type_key ?? ""}
+          slotProps={{ select: { renderValue: () => candidate && (verbs[candidate.relation_type_key] ?? candidate.label) } }}
           disabled={disabled}
           onChange={(event) => chooseCandidate(event.target.value)}
         >
@@ -207,7 +208,7 @@ function OperationRow({
           ))}
         </TextField>
       )}
-      {candidate && <Candidate candidate={candidate} verb={verbs[candidate.relation_type_key]} />}
+      {candidate && candidate.relation_type_key !== operation.proposed.relation_type_key && <Candidate candidate={candidate} verb={verbs[candidate.relation_type_key]} />}
       {candidate &&
         operation.action === "create_relation" &&
         candidate.attributes_schema.map((field) => (

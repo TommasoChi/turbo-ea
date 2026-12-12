@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { auth, setToken, clearToken, setAuthenticated } from "@/api/client";
+import { ApiError, auth, setToken, clearToken, setAuthenticated } from "@/api/client";
 import { primeBootstrap, resetBootstrap } from "@/api/bootstrap";
 import { stopEventStream } from "@/hooks/useEventStream";
 import { invalidateExtensionCapabilities } from "@/hooks/useExtensionCapabilities";
@@ -35,18 +35,25 @@ export function useAuth() {
     reconcileArchimateSession(next);
     setUser(next);
   }, []);
+  const rejectAuthentication = useCallback((failure: unknown) => {
+    setAuthenticated(false);
+    // An outage leaves the previous identity unverified. Keep its pending
+    // receipt until a definitive denial or the next successful identity check.
+    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      reconcileArchimateSession(null);
+    }
+    setUser(null);
+  }, []);
   const startRefreshTimer = useCallback(() => {
     if (refreshTimer.current) clearInterval(refreshTimer.current);
     refreshTimer.current = setInterval(async () => {
       try {
         await auth.refresh();
-      } catch {
-        // Token refresh failed — session expired
-        setAuthenticated(false);
-        acceptUser(null);
+      } catch (failure) {
+        rejectAuthentication(failure);
       }
     }, TOKEN_REFRESH_INTERVAL);
-  }, [acceptUser]);
+  }, [rejectAuthentication]);
 
   const stopRefreshTimer = useCallback(() => {
     if (refreshTimer.current) {
@@ -78,14 +85,13 @@ export function useAuth() {
       void setAppLanguage(u.locale);
       startRefreshTimer();
       return u as User;
-    } catch {
-      setAuthenticated(false);
-      acceptUser(null);
+    } catch (failure) {
+      rejectAuthentication(failure);
       return null;
     } finally {
       setLoading(false);
     }
-  }, [startRefreshTimer, acceptUser]);
+  }, [startRefreshTimer, acceptUser, rejectAuthentication]);
 
   const refreshUser = useCallback(async (): Promise<void> => {
     await loadUser();
