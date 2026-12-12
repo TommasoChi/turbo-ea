@@ -21,6 +21,8 @@ function fixture(t) {
       { id: "01_ok", route: "/ok", filenames: { de: "01_gut" } },
       { id: "02_missing", route: "/cards/{{cardId:absent}}", filenames: {} },
       { id: "archimate_type_shape_picker", route: "/shape", filenames: {} },
+      { id: "archimate_shared_card_mapping", route: "/mapping", filenames: {} },
+      { id: "archimate_type_colour_preview", route: "/colour", filenames: {} },
     ];
     export const MARKETING_PAGES = [], CARD_LOOKUPS = {}, DIAGRAM_LOOKUPS = {},
       RISK_LOOKUPS = {}, BOOKMARK_LOOKUPS = {};
@@ -34,14 +36,14 @@ function fixture(t) {
     const ok = { ok: () => true };
     const page = {
       request: {
-        post: () => ({ ...ok, json: () => ({ access_token: "test" }) }),
+        post: () => { appendFileSync("login.log", "login\\n"); return { ...ok, json: () => ({ access_token: "test" }) }; },
         get: (url, options) => { record("get", url, options); return { ...ok, json: () => url.includes("archimate-ldv/scopes") ? [{ card_type_key: "ITComponent", card_subtype_key: "hardware", default_mapping_id: "old" }] : ({ id: "user" }) }; },
         patch: (url, options) => { record("patch", url, options); return ok; },
       },
       goto() {}, evaluate() {}, setViewportSize() {}, waitForTimeout() {},
       screenshot: ({ path }) => writeFileSync(path, "fresh"),
     };
-    export const chromium = { launch: () => ({
+    export const chromium = { launch: () => (appendFileSync("launch.log", "launch\\n"), {
       newContext: () => ({ newPage: () => page }), close() {},
     }) };
   `);
@@ -86,6 +88,20 @@ test("empty or unmatched ID prefixes fail before capture", (t) => {
 });
 
 
+test("protected captures reject absent or blank fixture origins before browser launch", (t) => {
+  const { runWithEnv, root, image } = fixture(t);
+  for (const id of ["archimate_type_shape_picker", "archimate_shared_card_mapping", "archimate_type_colour_preview"]) {
+    for (const marker of [undefined, "", "   "]) {
+      const args = ["--only", id, "--locale", "en"];
+      const result = runWithEnv({ TURBOEA_DOCS_FIXTURE_ORIGIN: marker }, ...args);
+      assert.equal(result.status, 1, `${id} marker ${JSON.stringify(marker)}\n${result.log}`);
+      for (const file of ["launch.log", "login.log", "fixture.log"]) assert.throws(() => readFileSync(join(root, file)));
+      assert.throws(() => readFileSync(image("en", id)));
+      assert.equal(runWithEnv({ TURBOEA_DOCS_FIXTURE_ORIGIN: marker }, "--dry-run", ...args).status, 0);
+    }
+  }
+});
+
 test("shape fixture writes only for the matching isolated runner origin", (t) => {
   const { runWithEnv, root } = fixture(t);
   const args = ["--only", "archimate_type_shape_picker", "--locale", "en"];
@@ -94,9 +110,6 @@ test("shape fixture writes only for the matching isolated runner origin", (t) =>
   assert.throws(() => readFileSync(join(root, "fixture.log")));
   result = runWithEnv({ TURBOEA_DOCS_FIXTURE_ORIGIN: "http://localhost:8920", BASE_URL: "http://localhost:8920" }, ...args);
   assert.equal(result.status, 1, result.log);
-  assert.throws(() => readFileSync(join(root, "fixture.log")));
-  result = runWithEnv({ TURBOEA_DOCS_FIXTURE_ORIGIN: "" }, ...args);
-  assert.equal(result.status, 0, result.log);
   assert.throws(() => readFileSync(join(root, "fixture.log")));
   result = runWithEnv({ TURBOEA_DOCS_FIXTURE_ORIGIN: "http://host.docker.internal:18920", BASE_URL: "http://host.docker.internal:18921" }, ...args);
   assert.equal(result.status, 1, result.log);

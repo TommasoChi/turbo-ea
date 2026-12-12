@@ -856,9 +856,11 @@ async function main(): Promise<void> {
 
   // Validate before login or any fixture request so a bad marker cannot contact another stack.
   const fixtureIds = new Set(["archimate_type_shape_picker", "archimate_shared_card_mapping", "archimate_type_colour_preview"]);
-  const fixtureOrigin = selected.some((p) => fixtureIds.has(p.id))
-    ? process.env.TURBOEA_DOCS_FIXTURE_ORIGIN
-    : undefined;
+  const needsFixture = selected.some((p) => fixtureIds.has(p.id));
+  const fixtureOrigin = needsFixture ? process.env.TURBOEA_DOCS_FIXTURE_ORIGIN : undefined;
+  if (needsFixture && !fixtureOrigin?.trim()) {
+    throw new Error("Docs fixture origin is required for protected screenshots");
+  }
   if (fixtureOrigin) {
     const origin = new URL(fixtureOrigin);
     const port = Number(origin.port);
@@ -898,8 +900,7 @@ async function main(): Promise<void> {
     const { token, userId } = await login(page, config);
 
 
-    // Only the isolated docs runner supplies this origin. Never prepare demo data
-    // for ordinary captures, even when they request one of these screenshots.
+    // Only the isolated docs runner supplies this origin for protected screenshots.
     if (fixtureOrigin) {
       const enabled = await page.request.patch(`${fixtureOrigin}/api/v1/settings/archimate-enabled`, { data: { enabled: true }, maxRedirects: 0 });
       if (!enabled.ok()) throw new Error(`Docs module setup failed: ${enabled.status()} ${await enabled.text()}`);
