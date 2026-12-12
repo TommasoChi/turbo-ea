@@ -16,8 +16,9 @@ from __future__ import annotations
 
 import uuid
 from collections import defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any, Sequence
+from typing import TYPE_CHECKING, Any
 
 from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -96,7 +97,7 @@ class PortfolioScope:
     approval_statuses: tuple[str, ...] | None = None
 
     @classmethod
-    def from_portal_filters(cls, filters: dict | None) -> "PortfolioScope":
+    def from_portal_filters(cls, filters: dict | None) -> PortfolioScope:
         """Build a scope from a ``WebPortal.filters`` blob.
 
         Malformed values are ignored rather than raised — this feeds a public
@@ -915,7 +916,7 @@ class PpmPortalConfig:
     show_report_narrative: bool = True
 
     @classmethod
-    def from_card_config(cls, card_config: dict | None) -> "PpmPortalConfig":
+    def from_card_config(cls, card_config: dict | None) -> PpmPortalConfig:
         cfg = (card_config or {}).get("ppm") if isinstance(card_config, dict) else None
         if not isinstance(cfg, dict):
             return cls()
