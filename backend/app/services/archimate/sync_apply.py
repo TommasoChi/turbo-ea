@@ -58,6 +58,7 @@ from app.services.archimate.sync_preview import (
     SyncDocument,
     SyncPlan,
     SyncReadChangedError,
+    _diagram_change,
     build_review,
     canonical_hash,
     parse_review_document,
@@ -119,10 +120,13 @@ def _validate_plan(plan: SyncPlan, body: ArchimateSyncApplyRequest, *, stale: bo
         raise HTTPException(403, "Relation permission denied")
     if "sync_card_archived" in reasons:
         raise HTTPException(409, "sync_card_archived")
-    if stale and (plan.review_fingerprint != body.review_fingerprint or reasons):
-        raise HTTPException(409, "sync_review_stale")
     ids = {o.operation_id for o in plan.operations if o.selected}
-    if ids != set(body.selected_operation_ids) or reasons or plan.issues:
+    if ids != set(body.selected_operation_ids):
+        raise HTTPException(422, "sync_invalid_operation")
+    changed = plan.review_fingerprint != body.review_fingerprint
+    if (stale and (changed or reasons)) or (changed and "cardinality_exceeded" in reasons):
+        raise HTTPException(409, "sync_review_stale")
+    if reasons or plan.issues:
         raise HTTPException(422, "sync_invalid_operation")
     if plan.review_fingerprint != body.review_fingerprint:
         raise HTTPException(409, "sync_review_stale")
@@ -243,10 +247,7 @@ def _summary(operations: list[SyncOperationResult]) -> SyncSummary:
         selected=len(operations),
         creations=len({op.relation_id for op in operations if op.created}),
         links=sum(op.action == "link_existing" for op in operations),
-        diagram_changes=sum(
-            op.action not in ("create_relation", "link_existing") and op.before != op.proposed
-            for op in operations
-        ),
+        diagram_changes=sum(_diagram_change(op) for op in operations),
     )
 
 
@@ -372,6 +373,8 @@ class PreparedApply:
     ids: dict[str, UUID]
     actor_id: UUID
     role: str | None
+    conflict_code: str | None = None
+    xml_hashes: dict[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -423,6 +426,7 @@ async def _read(session_factory, request, diagram_id, body, preflight=None) -> P
             preflight = await read_apply_preflight(db, user, diagram_id, body)
     actor_id, role = preflight.actor_id, preflight.role
     document, has_receipt = preflight.document, preflight.has_receipt
+    conflict_code = None
     review = await run_in_threadpool(parse_review_document, document, body)
     async with session_factory() as db:
         user = await get_current_user(request, db)
@@ -445,6 +449,7 @@ async def _read(session_factory, request, diagram_id, body, preflight=None) -> P
             if exc.status_code != 409:
                 raise
             plan = None
+            conflict_code = str(exc.detail)
         ids: dict[str, UUID] = {}
         if plan:
             for relation in plan.relations:
@@ -455,7 +460,15 @@ async def _read(session_factory, request, diagram_id, body, preflight=None) -> P
         if plan
         else None
     )
-    return PreparedApply(review, plan, xml, ids, actor_id, role)
+    hashes = await run_in_threadpool(_xml_hashes, document.xml, xml) if xml is not None else None
+    return PreparedApply(review, plan, xml, ids, actor_id, role, conflict_code, hashes)
+
+
+def _xml_hashes(before: str, after: str) -> dict[str, str]:
+    return {
+        "old": hashlib.sha256(before.encode()).hexdigest(),
+        "new": hashlib.sha256(after.encode()).hexdigest(),
+    }
 
 
 async def _actor_lock(db, request, prepared):
@@ -524,6 +537,9 @@ async def _shape_replay_costs(db, user, operations, relations):
         row = relations.get(op.relation_id)
         if row is not None and row.source_id not in allowed:
             hidden = cost_field_keys_from_relation_schema(schemas.get(row.type))
+            for candidate in op.relation_candidates:
+                if candidate.relation_type_key == row.type:
+                    hidden |= cost_field_keys_from_relation_schema(candidate.attributes_schema)
             for value in (op.before, op.proposed):
                 if "attributes" in value:
                     value["attributes"] = {
@@ -542,13 +558,33 @@ async def _shape_replay_costs(db, user, operations, relations):
                 ]
 
 
-async def _lock_relations(db, relations):
-    tuples = [(p.type_key, p.source_id, p.target_id) for p in relations]
+def _semantic_relation_ids(prepared) -> set[UUID]:
+    if prepared.plan is None:
+        return set()
+    return {
+        native.relation_id
+        for op in prepared.plan.operations
+        if op.selected
+        and op.action == "remap_relationship"
+        and (native := prepared.review.snapshot.relationships.get(op.subject_id)) is not None
+        and native.relation_id is not None
+    }
+
+
+async def _lock_relations(db, relations, semantic_ids=()):
+    references = await load_snapshot_references(db, [], extra_relation_ids=semantic_ids)
+    tuples = sorted(
+        {(p.type_key, p.source_id, p.target_id) for p in relations}
+        | {(row.type, row.source_id, row.target_id) for row in references.relations.values()},
+        key=str,
+    )
     await writer.lock_bo_relation_writes(db, tuples)
     endpoints = {cid for _, source, target in tuples for cid in (source, target)}
     if await writer.lock_relation_endpoints(db, endpoints) != endpoints:
         raise HTTPException(404, "Diagram not found")
-    existing_ids = {p.existing_id for p in relations if p.existing_id is not None}
+    existing_ids = {p.existing_id for p in relations if p.existing_id is not None} | set(
+        semantic_ids
+    )
     if existing_ids:
         await load_snapshot_references(db, [], extra_relation_ids=existing_ids, lock_relations=True)
     return tuples
@@ -557,7 +593,9 @@ async def _lock_relations(db, relations):
 async def _write(db, request, diagram_id, body, prepared, messages) -> ArchimateSyncApplyResponse:
     user = await _actor_lock(db, request, prepared)
     actor = writer.WriteActor.from_user(user)
-    tuples = await _lock_relations(db, prepared.plan.relations if prepared.plan else ())
+    tuples = await _lock_relations(
+        db, prepared.plan.relations if prepared.plan else (), _semantic_relation_ids(prepared)
+    )
     diagram = await acquire_diagram_lock(db, diagram_id)
     # A PATCH or another submission can have changed every protected reference.
     before_vector = await _dependency_vector(db, user, prepared.review.stored, diagram)
@@ -584,7 +622,7 @@ async def _write(db, request, diagram_id, body, prepared, messages) -> Archimate
         from app.services.archimate.sync_revision import check_revision
 
         check_revision(diagram, document.digest, body.expected_digest)
-        raise HTTPException(409, "sync_review_stale")
+        raise HTTPException(409, prepared.conflict_code or "sync_review_stale")
     _, snapshot, _, plan = await _prepare_apply_review(db, user, diagram_id, body, prepared.review)
     _validate_plan(plan, body, stale=True)
     if plan != prepared.plan:
@@ -621,7 +659,8 @@ async def _persist(
     context = writer._RelationWriteLocks(
         frozenset(tuples),
         frozenset(cid for _, source, target in tuples for cid in (source, target)),
-        frozenset(p.existing_id for p in relations if p.existing_id is not None),
+        frozenset(p.existing_id for p in relations if p.existing_id is not None)
+        | _semantic_relation_ids(prepared),
     )
     lock_token = writer._relation_write_locks.set(context)
     try:
@@ -657,6 +696,7 @@ async def _persist(
                     name=diagram.name,
                     xml_changed=True,
                     xml_chars={"old": len(document.xml), "new": len(prepared.xml)},
+                    xml_sha256=prepared.xml_hashes,
                     added_card_ids=sorted(str(c) for c in wanted - current),
                     removed_card_ids=sorted(str(c) for c in current - wanted),
                 ),
@@ -674,7 +714,13 @@ async def _persist(
             )
         if batch:
             await mutation_batch_service.commit_batch(
-                db, batch, {"created": len({op.relation_id for op in operations if op.created})}
+                db,
+                batch,
+                {
+                    "created": len({op.relation_id for op in operations if op.created}),
+                    "diagram_id": str(diagram_id),
+                    "diagram_name": diagram.name,
+                },
             )
         digest = content_digest(diagram, await native_card_ids(db, diagram_id))
         db.add(
@@ -716,8 +762,9 @@ async def apply_sync(
     try:
         for _attempt in range(3):
             try:
-                prepared = await _read(session_factory, request, diagram_id, body, preflight)
+                initial = preflight
                 preflight = None
+                prepared = await _read(session_factory, request, diagram_id, body, initial)
                 messages: list[dict] = []
                 async with session_factory() as db:
                     result = await _write(db, request, diagram_id, body, prepared, messages)

@@ -515,3 +515,116 @@ async def test_two_diagrams_compete_for_one_tuple(concurrent_env, monkeypatch):
     async with env["factory"]() as db:
         assert len(list(await db.scalars(select(Relation)))) == 1
         assert len(list(await db.scalars(select(ArchimateSyncSubmission)))) == 1
+
+
+async def access_remap_env(env):
+    from app.services.archimate.sync_exchange import SyncLink, parse_sync_snapshot, with_sync_link
+
+    async with env["factory"]() as db:
+        rt = await db.scalar(
+            select(sync_apply.RelationType).where(sync_apply.RelationType.key == "uses")
+        )
+        rt.archimate_type, rt.archimate_access = "Access", "crud"
+        rt.attributes_schema = [
+            {"key": key, "label": key, "type": "boolean"} for key in ("crudRead", "crudUpdate")
+        ]
+        row = await create_relation(
+            db,
+            type_key="uses",
+            source_id=env["source_id"],
+            target_id=env["target_id"],
+            attributes={"crudRead": True, "crudUpdate": True},
+        )
+        diagram = await db.get(Diagram, env["diagram_id"])
+        snapshot, _ = relation_env(kind="Access", access="Read")
+        xml = (
+            snapshot.to_xml()
+            .replace(str(CARD), str(env["source_id"]))
+            .replace(str(UUID(int=22)), str(env["target_id"]))
+        )
+        diagram.data = diagram.data | {
+            "xml": with_sync_link(
+                parse_sync_snapshot(xml), "r", SyncLink("inventory", row.id, "uses")
+            )
+        }
+        await db.commit()
+        return row.id
+
+
+async def test_reference_vector_tracks_crud_semantics(concurrent_env):
+    from app.services.archimate.sync_exchange import parse_sync_snapshot
+
+    env = concurrent_env
+    relation_id = await access_remap_env(env)
+    async with env["factory"]() as db:
+        diagram = await db.get(Diagram, env["diagram_id"])
+        user = await db.get(User, env["user_id"])
+        snapshot = parse_sync_snapshot(diagram.data["xml"])
+        before = await sync_apply._dependency_vector(db, user, snapshot, diagram)
+    async with env["factory"]() as db:
+        from app.services.archimate.sync_access import load_snapshot_references
+
+        references = await load_snapshot_references(db, [], extra_relation_ids=[relation_id])
+        references.relations[relation_id].attributes = {"crudRead": True, "crudUpdate": False}
+        await db.commit()
+    async with env["factory"]() as db:
+        diagram = await db.get(Diagram, env["diagram_id"])
+        user = await db.get(User, env["user_id"])
+        after = await sync_apply._dependency_vector(db, user, snapshot, diagram)
+    assert before != after
+
+
+@pytest.mark.parametrize("writer_path", ["shared", "row_update"])
+async def test_access_remap_locks_existing_semantics(concurrent_env, monkeypatch, writer_path):
+    from app.services.archimate.sync_access import load_snapshot_references
+    from app.services.archimate.sync_exchange import parse_sync_snapshot
+    from app.services.card_write_service import lock_relation_for_write
+
+    env = concurrent_env
+    relation_id = await access_remap_env(env)
+    body = await reviewed(env, choices=[{"subject_id": "r", "action": "remap_relationship"}])
+    prepared = asyncio.Event()
+    resume = asyncio.Event()
+    planning = sync_apply._prepare_apply_review
+    calls = 0
+
+    async def pause(*args):
+        nonlocal calls
+        value = await planning(*args)
+        calls += 1
+        if calls == 2:
+            prepared.set()
+            await resume.wait()
+        return value
+
+    monkeypatch.setattr(sync_apply, "_prepare_apply_review", pause)
+    sync_task = asyncio.create_task(apply(env, body))
+    await asyncio.wait_for(prepared.wait(), 10)
+    pid = asyncio.Future()
+
+    async def ordinary_write():
+        async with env["factory"]() as db:
+            pid.set_result(await db.scalar(select(func.pg_backend_pid())))
+            references = await load_snapshot_references(db, [], extra_relation_ids=[relation_id])
+            row = references.relations[relation_id]
+            if writer_path == "shared":
+                row = await lock_relation_for_write(db, row)
+            row.attributes = {"crudRead": True, "crudUpdate": False}
+            await db.commit()
+
+    ordinary = asyncio.create_task(ordinary_write())
+    watcher = asyncio.create_task(wait_for_lock(env["factory"], await asyncio.wait_for(pid, 10)))
+    try:
+        completed, _ = await asyncio.wait(
+            [ordinary, watcher], timeout=10, return_when=asyncio.FIRST_COMPLETED
+        )
+        was_blocked = watcher in completed
+    finally:
+        resume.set()
+        if not watcher.done():
+            watcher.cancel()
+        await asyncio.gather(watcher, return_exceptions=True)
+    result = await asyncio.wait_for(sync_task, 10)
+    await asyncio.wait_for(ordinary, 10)
+    assert was_blocked, "Existing Access semantics were not locked during final planning"
+    assert parse_sync_snapshot(result.data["xml"]).relationships["r"].access_type == "ReadWrite"

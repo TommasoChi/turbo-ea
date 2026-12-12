@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import Select, select
+from sqlalchemy import Select, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.card import Card
@@ -61,7 +61,21 @@ async def load_snapshot_references(
     )
     state_query = (
         select(
-            Relation.id, Relation.type, Relation.source_id, Relation.target_id, Relation.lifecycle
+            Relation.id,
+            Relation.type,
+            Relation.source_id,
+            Relation.target_id,
+            Relation.lifecycle,
+            func.jsonb_build_object(
+                "crudRead",
+                Relation.attributes["crudRead"],
+                "crudCreate",
+                Relation.attributes["crudCreate"],
+                "crudUpdate",
+                Relation.attributes["crudUpdate"],
+                "crudDelete",
+                Relation.attributes["crudDelete"],
+            ).label("semantic_attributes"),
         ).where(Relation.id.in_(relation_ids))
         if include_state_query
         else None

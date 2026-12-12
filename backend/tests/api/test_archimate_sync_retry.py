@@ -2,6 +2,7 @@
 
 from copy import deepcopy
 
+import pytest
 from sqlalchemy import select
 
 from app.core.security import create_access_token
@@ -139,7 +140,10 @@ async def test_deleted_diagram_never_recreated(client, db, preview_env, sync_ses
     assert response.status_code == 404
 
 
-async def test_replay_shapes_costs_after_permission_loss(client, db, preview_env, sync_sessions):
+@pytest.mark.parametrize("schema_change", [None, "remove", "reclassify"])
+async def test_replay_shapes_costs_after_permission_loss(
+    client, db, preview_env, sync_sessions, schema_change
+):
     from uuid import UUID
 
     from tests.conftest import create_card, create_relation_type
@@ -187,6 +191,10 @@ async def test_replay_shapes_costs_after_permission_loss(client, db, preview_env
     first = await apply_request(client, env, body)
     assert first.status_code == 200, first.text
     role.permissions = grants | {"costs.view": False, "costs.edit": False}
+    if schema_change == "remove":
+        rt.attributes_schema = []
+    elif schema_change == "reclassify":
+        rt.attributes_schema = [{"key": "amount", "label": "Amount", "type": "number"}]
     await db.flush()
     response = await apply_request(client, env, body)
     assert response.status_code == 200, response.text
