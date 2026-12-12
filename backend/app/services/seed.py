@@ -6562,7 +6562,7 @@ def _fill_builtin_attribute_translations(stored: object, seed: list[dict]) -> li
                 filled(o, seed_opts.get(o.get("key"))) if isinstance(o, dict) else o
                 for o in options
             ]
-            if any(a is not b for a, b in zip(new_opts, options)):
+            if any(a is not b for a, b in zip(new_opts, options, strict=True)):
                 new_field = {**new_field, "options": new_opts}
         out.append(new_field)
     return out if changed else None

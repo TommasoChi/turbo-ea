@@ -29,8 +29,8 @@ python-check: private export TURBO_PYTHON_FILE := $(value FILE)
 python-check: ## Check one backend Python file with the expanded Ruff rules (FILE=backend/...)
 	@node scripts/quality/python-check.cjs
 
-lint-frontend: ## Lint frontend (eslint)
-	cd frontend && npm run lint
+lint-frontend: ## Lint frontend (eslint + biome)
+	cd frontend && npm run lint && npm run lint:biome
 
 frontend-check: private export TURBO_FRONTEND_FILE := $(value FILE)
 frontend-check: ## Check one frontend .ts or .tsx file with Biome (FILE=frontend/src/...)

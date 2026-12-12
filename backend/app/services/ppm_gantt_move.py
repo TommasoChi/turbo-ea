@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Sequence
-from typing import TypeVar
 
 from fastapi import HTTPException
 from sqlalchemy import func, select
@@ -18,8 +17,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.models.ppm_task import PpmTask
 from app.models.ppm_wbs import PpmWbs
 from app.schemas.ppm import PpmGanttMove
-
-Row = TypeVar("Row", PpmTask, PpmWbs)
 
 
 async def assert_no_wbs_cycle(db: AsyncSession, wbs_id: str, new_parent_id: str) -> None:
@@ -33,7 +30,9 @@ async def assert_no_wbs_cycle(db: AsyncSession, wbs_id: str, new_parent_id: str)
         cursor = str(row[0]) if row and row[0] else None
 
 
-def place_in_order(siblings: Sequence[Row], item: Row, position: int) -> list[Row]:
+def place_in_order[Row: (PpmTask, PpmWbs)](
+    siblings: Sequence[Row], item: Row, position: int
+) -> list[Row]:
     """``item`` inserted at ``position`` among ``siblings`` (a position past the
     end appends), and every row's ``sort_order`` rewritten to its index.
 

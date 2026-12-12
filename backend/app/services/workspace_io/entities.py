@@ -291,8 +291,8 @@ async def export_entity_section(
     # haul the bytes. Export is the one place that does want them, and reaching
     # them through a plain attribute access would emit a lazy load — illegal on
     # an async session. Ask for them up front instead.
-    for _col, _kind_, _ext in section.asset_columns:
-        attr = getattr(section.model, _col, None)
+    for col, _asset_kind, _ext in section.asset_columns:
+        attr = getattr(section.model, col, None)
         if attr is not None:
             stmt = stmt.options(sa.orm.undefer(attr))
     if section.export_where is not None:

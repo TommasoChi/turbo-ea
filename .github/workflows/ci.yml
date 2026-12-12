@@ -748,8 +748,9 @@ jobs:
         working-directory: frontend
       - run: npm run lint
         working-directory: frontend
-      # Biome enforces only the accessibility rules the code already meets
-      # (frontend/biome.json carries the same list); a rule joins both together.
+      # Biome enforces only the rules the code already meets: the five
+      # accessibility rules and the unused imports and variables (frontend/biome.json
+      # has them as errors); a rule joins when it is at zero.
       - run: npm run lint:biome
         working-directory: frontend
       - run: npm run knip

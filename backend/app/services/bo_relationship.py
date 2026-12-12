@@ -7,7 +7,7 @@ import json
 import uuid
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass, replace
-from typing import Literal, TypeVar, cast
+from typing import Literal, cast
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, ValidationError, ValidationInfo, field_validator
@@ -707,10 +707,7 @@ async def _er_delete_evidence(
     return proven
 
 
-SnapshotItem = TypeVar("SnapshotItem", bound=BaseModel)
-
-
-def _apply_inventory_item(
+def _apply_inventory_item[SnapshotItem: BaseModel](
     change: BoAcceptedInventoryChange,
     saved_items: dict[uuid.UUID, SnapshotItem],
     live_items: dict[uuid.UUID, SnapshotItem],
@@ -760,7 +757,7 @@ async def _apply_inventory_changes(
         )
     }
 
-    def apply(
+    def apply[SnapshotItem: BaseModel](
         change: BoAcceptedInventoryChange,
         saved_items: dict[uuid.UUID, SnapshotItem],
         live_items: dict[uuid.UUID, SnapshotItem],

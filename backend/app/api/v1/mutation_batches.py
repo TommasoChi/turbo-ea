@@ -430,7 +430,7 @@ async def get_batch_history(
                 user_display_name=e.user.display_name if e.user else None,
                 created_at=e.created_at,
             )
-            for e, data in zip(events, payloads)
+            for e, data in zip(events, payloads, strict=True)
         ],
     )
 
@@ -670,7 +670,7 @@ async def rollback(
     if visible_count != len(all_events):
         raise HTTPException(404, "Batch not found")
     payloads = await scrub_event_payloads(db, scope, [event.data for event in all_events])
-    if any(payload != event.data for payload, event in zip(payloads, all_events)):
+    if any(payload != event.data for payload, event in zip(payloads, all_events, strict=True)):
         raise HTTPException(404, "Batch not found")
     if body.dry_run:
         plan = await plan_rollback(db, batch, events=all_events)

@@ -15,6 +15,7 @@ from io import BytesIO
 from openpyxl import Workbook  # type: ignore[import-untyped]
 
 from app.services.migration.sources.leanix.xlsx_parser import (
+    _data_rows,
     is_xlsx_payload,
     parse_xlsx,
     parse_xlsx_path,
@@ -753,3 +754,17 @@ def test_the_ordinary_relation_has_no_lifecycle() -> None:
     snap = parse_xlsx(_to_stream(_minimal_workbook()))
     rel = next(r for r in snap.relations if r.type == "applicationBusinessCapabilityRelation")
     assert rel.lifecycle == {}
+
+
+class _RaggedSheet:
+    """A read-only sheet without stored dimensions yields rows of their own length."""
+
+    def iter_rows(self, values_only: bool = True):
+        return iter([("id", "name", "type"), ("a1", "Alpha"), ("b2", "Beta", "App", "extra")])
+
+
+def test_data_rows_keep_short_and_long_rows() -> None:
+    assert _data_rows(_RaggedSheet(), skip_label_row=False) == [
+        {"id": "a1", "name": "Alpha"},
+        {"id": "b2", "name": "Beta", "type": "App"},
+    ]

@@ -121,7 +121,7 @@ class _FakeCap:
         for k, v in kw.items():
             setattr(self, k, v)
 
-    def localized(self, lang: str, *, fallback: str = "en") -> "_FakeCap":
+    def localized(self, lang: str, *, fallback: str = "en") -> _FakeCap:
         if lang == "en" or lang not in _FAKE_AVAILABLE_LOCALES:
             return self
         overrides = _FAKE_FR.get(self.id, {}) if lang == "fr" else {}
@@ -763,7 +763,7 @@ class _FakeHttpClient:
     def __init__(self, route: Any, **_: Any) -> None:
         self._route = route
 
-    async def __aenter__(self) -> "_FakeHttpClient":
+    async def __aenter__(self) -> _FakeHttpClient:
         return self
 
     async def __aexit__(self, *_: Any) -> None:

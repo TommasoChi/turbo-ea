@@ -153,7 +153,7 @@ class TestCheckAddresses:
 
     @pytest.mark.parametrize(
         "address",
-        ["10.0.0.1", "127.0.0.1", "169.254.169.254", "224.0.0.1", "0.0.0.0", "::1", "ff02::1"],
+        ["10.0.0.1", "127.0.0.1", "169.254.169.254", "224.0.0.1", "0.0.0.0", "::1", "ff02::1"],  # noqa: S104 -- test data, nothing binds
     )
     def test_non_public_addresses_are_refused(self, monkeypatch, address):
         resolving_to(monkeypatch, address)

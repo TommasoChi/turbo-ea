@@ -856,7 +856,7 @@ class ExtensionJob:
 
     name: str
     interval_seconds: int | None
-    run: Callable[["ExtensionContext"], Awaitable[None]]
+    run: Callable[[ExtensionContext], Awaitable[None]]
     cron: str | None = None
 
 
@@ -1599,7 +1599,7 @@ class EventSubscription:
     """
 
     prefix: str
-    handler: Callable[["ExtensionContext", dict[str, Any]], Awaitable[None]]
+    handler: Callable[[ExtensionContext, dict[str, Any]], Awaitable[None]]
     include_self: bool = False
 
 
@@ -1660,7 +1660,7 @@ class NotificationChannel:
     """
 
     key: str
-    deliver: Callable[["ExtensionContext", NotificationDelivery], Awaitable[None]]
+    deliver: Callable[[ExtensionContext, NotificationDelivery], Awaitable[None]]
 
 
 class SupportsNotificationChannels(Protocol):

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Awaitable, Callable
-from typing import Any, TypeVar, cast
+from typing import Any, cast
 
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -15,7 +15,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.schemas.cost_items import INT32_MAX
 
-T = TypeVar("T")
 KEY_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]{0,63}$")
 
 
@@ -49,13 +48,13 @@ def serialize(row) -> dict:
     }
 
 
-async def get_item(db: AsyncSession, model: type[T], key: str, scope: Scope = None) -> T | None:
+async def get_item[T](db: AsyncSession, model: type[T], key: str, scope: Scope = None) -> T | None:
     m: Any = model
     stmt = _scoped(select(m).where(m.key == key), m, scope)
     return cast("T | None", (await db.execute(stmt)).scalar_one_or_none())
 
 
-async def list_items(
+async def list_items[T](
     db: AsyncSession, model: type[T], include_archived: bool = True, scope: Scope = None
 ) -> list[T]:
     m: Any = model
@@ -70,7 +69,7 @@ async def archived_keys(db: AsyncSession, model) -> dict[str, bool]:
     return {k: a for k, a in rows.all()}
 
 
-async def create_item(
+async def create_item[T](
     db: AsyncSession,
     model: type[T],
     key: str,
@@ -106,7 +105,7 @@ async def create_item(
     return cast("T", row)
 
 
-async def update_item(
+async def update_item[T](
     db: AsyncSession,
     model: type[T],
     key: str,

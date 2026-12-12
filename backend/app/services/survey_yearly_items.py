@@ -203,7 +203,8 @@ async def proposal_to_store(
         return None
     preview = preview_costs if costs else preview_licenses
     _, olds = await preview(db, card, body.ops)  # type: ignore[arg-type]
-    return {"ops": [op.model_dump(mode="json") | {"old": old} for op, old in zip(body.ops, olds)]}
+    pairs = zip(body.ops, olds, strict=True)  # pragma: no mutate, equal lengths
+    return {"ops": [op.model_dump(mode="json") | {"old": old} for op, old in pairs]}
 
 
 def _runs(ops: list[Any], start_month: int) -> list[tuple[int, list[Any]]]:

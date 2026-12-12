@@ -73,9 +73,9 @@ paths:
   ephemeral DB starts empty, so pytest does not catch it. A migration that backfills existing data
   must be tried on a real populated database, not just a green test run.
 - **XXE.** Uploaded ArchiMate XML (Exchange Format or Archi-native) is parsed only through
-  `defusedxml.ElementTree.fromstring(xml, forbid_dtd=True)` in `validate.py` — never the stdlib
-  `xml.etree.ElementTree` on untrusted input (`archi_native_import.py`'s own `fromstring` import is
-  for re-serializing already-validated content, not for parsing uploads). Guarded by
+  `defusedxml.ElementTree.fromstring(xml, forbid_dtd=True)`: in `validate.py` and, for an
+  Archi-native upload, in `archi_native_import.py`, which converts before validation. Never the
+  stdlib `xml.etree.ElementTree` parser on untrusted input. Guarded by
   `tests/fixtures/archimate/hostile_xxe.xml`.
 - **Exchange Format vs. Archi-native — two different XML dialects.** The Open Group **Exchange
   Format** (ArchiMate 3.1 XSD) is what Turbo EA stores, imports and exports per-diagram

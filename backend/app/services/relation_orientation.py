@@ -26,15 +26,13 @@ any module that constructs a ``Relation`` without going through this module
 from __future__ import annotations
 
 import uuid
-from typing import Protocol, TypeVar
+from typing import Protocol
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.card import Card
 from app.models.relation_type import RelationType
-
-_Id = TypeVar("_Id")
 
 
 class _TypedEnds(Protocol):
@@ -61,7 +59,7 @@ def runs_against_type(
     return source_type == rt.target_type_key and target_type == rt.source_type_key
 
 
-def oriented(
+def oriented[_Id](
     rt: _TypedEnds | None,
     source_id: _Id,
     target_id: _Id,

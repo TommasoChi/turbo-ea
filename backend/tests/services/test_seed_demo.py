@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import datetime as datetime_module
 import importlib.util
+import itertools
 from datetime import date
 from types import SimpleNamespace
 from typing import Self
@@ -166,7 +167,7 @@ def _phases_running_backwards(cards: list[dict]) -> list[str]:
     for c in cards:
         lc = {k: v for k, v in (c.get("lifecycle") or {}).items() if v}
         dated = [(p, lc[p]) for p in phases if p in lc]
-        for (p1, v1), (p2, v2) in zip(dated, dated[1:]):
+        for (p1, v1), (p2, v2) in itertools.pairwise(dated):
             if v2 < v1:
                 broken.append(f"{c['name']}: {p1}={v1} after {p2}={v2}")
     return broken

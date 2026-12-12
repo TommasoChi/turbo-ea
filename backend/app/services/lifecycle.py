@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from datetime import date, datetime, timezone
-from typing import Any, TypeVar
+from typing import Any
 
 from sqlalchemy import and_, case, cast, func, literal, not_, or_
 from sqlalchemy.dialects.postgresql import JSONB
@@ -41,9 +41,6 @@ def parse_lifecycle_date(value: object) -> date | None:
         return datetime.strptime(text, "%Y-%m-%d").date()
     except (ValueError, TypeError):
         return None
-
-
-K = TypeVar("K")
 
 
 def _utc_today() -> date:
@@ -210,7 +207,7 @@ def lifecycle_in_effect(lifecycle: dict | None, *, on: date | None = None) -> bo
     return started and not retired
 
 
-def link_keys_in_effect(
+def link_keys_in_effect[K](
     dated: Mapping[K, Sequence[dict]], undated: Iterable[K], *, on: date | None = None
 ) -> set[K]:
     """The keys of a link collapse that are in effect on ``on`` (default:

@@ -164,6 +164,11 @@ def _count(value: object) -> tuple[int | None, str | None]:
     return whole, None if whole == num else "rounded"
 
 
+def _problem(field: str, category: object, value: object, reason: str) -> dict:
+    """One skipped or rounded value of ``build_items``, for the migration report."""
+    return {"field": field, "category": str(category), "value": str(value)[:50], "reason": reason}
+
+
 def build_items(attrs: dict, keys: dict) -> tuple[dict, list[dict]]:
     """Core items from one card's attributes, and the values that were skipped or rounded.
 
@@ -178,25 +183,14 @@ def build_items(attrs: dict, keys: dict) -> tuple[dict, list[dict]]:
             if not isinstance(entry, dict) or entry.get("value") in (None, ""):
                 continue
             category, value = entry.get("category"), entry["value"]
-
-            def problem(reason: str) -> None:
-                problems.append(
-                    {
-                        "field": field,
-                        "category": str(category),
-                        "value": str(value)[:50],
-                        "reason": reason,
-                    }
-                )
-
             hit = keys.get(_norm(category)) if category is not None else None
             if hit is None:
-                problem("no_category")
+                problems.append(_problem(field, category, value, "no_category"))
                 continue
             key = hit[0]
             count, reason = _count(value)
             if reason:
-                problem(reason)
+                problems.append(_problem(field, category, value, reason))
             if count is None:
                 continue
             cell = cells.setdefault(metric, {}).setdefault(key, {"licensed": 0, "actual": None})

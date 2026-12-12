@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Awaitable, Callable
-from typing import Any, TypeVar, cast
+from typing import Any, cast
 
 from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
@@ -24,13 +24,12 @@ from app.services.fiscal_year import (
 
 WINDOW_PAST = 4  # the card section shows current-4 .. current+1
 
-T = TypeVar("T")
 Carry = Callable[[dict, int], dict]
 # Lookups a caller may substitute (card_costs keeps its own ``_row`` / ``_fallback_row`` names).
 RowFn = Callable[..., Awaitable[Any]]
 
 
-async def row(
+async def row[T](
     db: AsyncSession, model: type[T], card_id: uuid.UUID, fy: int, lock: bool = False
 ) -> T | None:
     m: Any = model
@@ -40,7 +39,9 @@ async def row(
     return cast("T | None", (await db.execute(stmt)).scalar_one_or_none())
 
 
-async def fallback_row(db: AsyncSession, model: type[T], card_id: uuid.UUID, fy: int) -> T | None:
+async def fallback_row[T](
+    db: AsyncSession, model: type[T], card_id: uuid.UUID, fy: int
+) -> T | None:
     m: Any = model
     return cast(
         "T | None",
@@ -102,7 +103,7 @@ def window_years(cur: int) -> range:
     return range(cur - WINDOW_PAST, cur + FISCAL_YEAR_LOOKAHEAD + 1)
 
 
-async def editable(
+async def editable[T](
     db: AsyncSession,
     model: type[T],
     card_id: uuid.UUID,

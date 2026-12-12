@@ -93,6 +93,20 @@ def test_build_items_accepts_numeric_text_and_skips_blank_category():
     assert [p["reason"] for p in problems] == ["no_category"]
 
 
+def test_build_items_reports_each_problem_with_its_field_category_and_value():
+    _, problems = build_items(
+        {
+            "licensedInstallations": [{"category": "  ", "value": 4}],
+            "actualUsers": [{"category": "Dev", "value": "x" * 60}],
+        },
+        KEYS,
+    )
+    assert problems == [
+        {"field": "licensedInstallations", "category": "  ", "value": "4", "reason": "no_category"},
+        {"field": "actualUsers", "category": "Dev", "value": "x" * 50, "reason": "not_numeric"},
+    ]
+
+
 def test_actual_without_licensed_gets_licensed_zero():
     items, _ = build_items({"actualUsers": [{"category": "Dev", "value": 3}]}, KEYS)
     assert items == {"users": {"dev": {"licensed": 0, "actual": 3}}}

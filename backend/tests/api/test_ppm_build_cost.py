@@ -398,7 +398,7 @@ class TestBuildCost:
     async def test_lifetime_map(self, client, db, bc):
         alpha = await create_card(db, card_type="Initiative", name="Alpha")
         beta = await create_card(db, card_type="Initiative", name="Beta")
-        for offset, (amount, actual) in zip((-2, -1, 0), ((10, 1), (20, 2), (30, 3))):
+        for offset, (amount, actual) in zip((-2, -1, 0), ((10, 1), (20, 2), (30, 3)), strict=True):
             await _budget(db, alpha, year=CUR + offset, amount=amount)
             await _cost(db, alpha, actual=actual, when=mid(CUR + offset))
         await _budget(db, beta)

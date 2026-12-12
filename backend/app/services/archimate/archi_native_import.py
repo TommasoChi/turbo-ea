@@ -18,7 +18,9 @@ element nested inside one is not lost.
 from __future__ import annotations
 
 import re
-from xml.etree.ElementTree import Element, SubElement, fromstring, indent, tostring
+from xml.etree.ElementTree import Element, SubElement, indent, tostring
+
+from defusedxml.ElementTree import fromstring
 
 ARCHI_NS = "{http://www.archimatetool.com/archimate}"
 XSI_TYPE = "{http://www.w3.org/2001/XMLSchema-instance}type"
@@ -127,7 +129,7 @@ def convert_archi_native_to_exchange(native_xml: str) -> str:
     The result is not re-validated here -- callers that hand it to Turbo EA
     should run it through ``POST /archimate/validate`` first.
     """
-    root = fromstring(native_xml)
+    root = fromstring(native_xml, forbid_dtd=True)
     if root.tag != f"{ARCHI_NS}model":
         raise ValueError("Not an Archi native model (root must be archimate:model)")
 

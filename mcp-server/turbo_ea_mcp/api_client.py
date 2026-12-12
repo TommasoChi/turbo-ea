@@ -6,7 +6,6 @@ import json as _json
 import logging
 import time
 from collections.abc import Iterable, Sequence
-from typing import TypeVar
 
 import httpx
 import jwt
@@ -16,7 +15,6 @@ from turbo_ea_mcp.config import MCP_SERVICE_PROOF_KEY, TURBO_EA_URL
 
 logger = logging.getLogger(__name__)
 
-T = TypeVar("T")
 
 # Ids per ``GET /cards?ids=`` request. A request line over 8 KB is refused with
 # 414 by an nginx on its default ``large_client_header_buffers 4 8k``, and
@@ -33,7 +31,7 @@ CARD_IDS_CHUNK = 200
 _CONTENT_TYPE = "content-type"
 
 
-def chunked(items: Sequence[T], size: int) -> list[list[T]]:
+def chunked[T](items: Sequence[T], size: int) -> list[list[T]]:
     """Split ``items`` into consecutive lists of at most ``size``."""
     if size < 1:
         raise ValueError("chunk size must be >= 1")

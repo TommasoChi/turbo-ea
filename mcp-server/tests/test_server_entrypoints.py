@@ -448,7 +448,7 @@ class TestMain:
                 "uvicorn",
                 "the-app",
                 {
-                    "host": "0.0.0.0",
+                    "host": "0.0.0.0",  # noqa: S104 -- test data, nothing binds
                     "port": 8001,
                     "log_level": "info",
                     "h11_max_incomplete_event_size": 65536,
@@ -486,7 +486,7 @@ class TestMain:
         assert parser.description == "Turbo EA MCP Server"
         helps = {a.dest: (a.default, a.help) for a in parser._actions if a.dest != "help"}
         assert helps == {
-            "host": ("0.0.0.0", "Bind host"),
+            "host": ("0.0.0.0", "Bind host"),  # noqa: S104 -- test data, nothing binds
             "port": (8001, "Bind port"),
             "stdio": (
                 False,

@@ -24,8 +24,9 @@ holding an id — and ids are handed out freely by other portals' maps.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Sequence
+from typing import TYPE_CHECKING
 
 from sqlalchemy import Select, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -93,7 +94,7 @@ class ProcessScope:
     approval_statuses: tuple[str, ...] | None = None
 
     @classmethod
-    def from_portal_filters(cls, filters: dict | None) -> "ProcessScope":
+    def from_portal_filters(cls, filters: dict | None) -> ProcessScope:
         """Build a scope from a ``WebPortal.filters`` blob.
 
         Malformed values are ignored rather than raised — this feeds a public
@@ -439,7 +440,7 @@ class BpmPortalConfig:
     show_element_links: bool = False
 
     @classmethod
-    def from_card_config(cls, card_config: dict | None) -> "BpmPortalConfig":
+    def from_card_config(cls, card_config: dict | None) -> BpmPortalConfig:
         cfg = (card_config or {}).get("bpm") if isinstance(card_config, dict) else None
         if not isinstance(cfg, dict):
             return cls()

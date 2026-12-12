@@ -5,6 +5,12 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.243.1] - 2026-12-12
+
+### Security
+
+- The Archi-native ArchiMate import refuses a file with a DTD or entities instead of expanding it.
+
 ## [2.243.0] - 2026-12-11
 
 ### Added

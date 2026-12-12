@@ -7,6 +7,9 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+from defusedxml import DTDForbidden
+
 from app.services.archimate.archi_native_import import convert_archi_native_to_exchange
 from app.services.archimate.validate import validate_exchange
 
@@ -70,6 +73,12 @@ def test_rejects_a_non_archi_root():
         assert "archimate:model" in str(exc)
     else:
         raise AssertionError("expected ValueError")
+
+
+def test_a_native_model_with_a_dtd_is_refused():
+    # A DTD with no entity: only forbid_dtd refuses it, not defusedxml's entity default.
+    with pytest.raises(DTDForbidden):
+        convert_archi_native_to_exchange(NATIVE_MINI.replace("?>\n", "?>\n<!DOCTYPE model>\n", 1))
 
 
 def test_real_archi_export_converts_to_a_valid_exchange_model():
