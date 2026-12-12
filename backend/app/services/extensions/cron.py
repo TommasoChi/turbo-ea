@@ -105,9 +105,7 @@ def _parse(expr: str) -> _CronSpec:
     if len(fields) != 5:
         raise CronError(f"cron expression must have 5 fields, got {len(fields)}: {expr!r}")
     parsed: list[tuple[frozenset[int], bool]] = []
-    for raw, (name, lo, hi) in zip(
-        fields, _FIELD_RANGES, strict=True
-    ):  # five of each, checked above
+    for raw, (name, lo, hi) in zip(fields, _FIELD_RANGES, strict=True):
         parsed.append(_parse_field(raw, name, lo, hi))
     (minutes, _), (hours, _), (dom, dom_r), (months, _), (dow_raw, dow_r) = parsed
     # Fold cron's Sunday=7 alias onto 0.
