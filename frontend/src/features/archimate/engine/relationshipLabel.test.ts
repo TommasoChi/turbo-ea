@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { relationshipLabelPlacement } from "./relationshipLabel";
 import { fireEvent } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type Canvas from "diagram-js/lib/core/Canvas";
 import type Dragging from "diagram-js/lib/features/dragging/Dragging";
 import type DirectEditing from "diagram-js-direct-editing/lib/DirectEditing";
@@ -10,8 +11,13 @@ import { makeBridge } from "@/test/archimateBridge";
 import { ArchimateEngine } from "./ArchimateEngine";
 
 beforeAll(installSvgStubs);
+const hitTestDescriptor = Object.getOwnPropertyDescriptor(document, "elementFromPoint");
+afterEach(() => {
+  if (hitTestDescriptor) Object.defineProperty(document, "elementFromPoint", hitTestDescriptor);
+  else Reflect.deleteProperty(document, "elementFromPoint");
+});
 
-it("drags a name in canvas units at zoom 2, cancels and nudges without moving the route", () => {
+it("drags a name in canvas units at zoom 2, cancels and nudges without moving the route", async () => {
   const container = document.createElement("div");
   document.body.append(container);
   Object.defineProperty(document, "elementFromPoint", { configurable: true, value: () => container.querySelector("svg") });
@@ -21,12 +27,20 @@ it("drags a name in canvas units at zoom 2, cancels and nudges without moving th
   get<Canvas>("canvas").zoom(2);
   const route = structuredClone(engine.toModel().views[0].connections[0].bendpoints);
   const name = () => container.querySelector('[data-relationship-name="id-c1"]')!;
-  fireEvent.click(name());
+  const user = userEvent.setup();
+  await user.click(name());
   expect(engine.selection()).toEqual(["id-c1"]);
   expect(engine.itemInfo("id-c1")?.appearance).toBeUndefined();
-  fireEvent.doubleClick(name());
+  await user.dblClick(name());
+  expect(engine.selection()).toEqual(["id-c1"]);
   expect(get<DirectEditing>("directEditing").isActive()).toBe(true);
   get<DirectEditing>("directEditing").cancel();
+  const unchanged = engine.toModel();
+  fireEvent.mouseDown(name(), { button: 0, clientX: 100, clientY: 100 });
+  get<Dragging>("dragging").move(new MouseEvent("mousemove", { clientX: 140, clientY: 88 }));
+  get<Dragging>("dragging").move(new MouseEvent("mousemove", { clientX: 100, clientY: 100 }));
+  get<Dragging>("dragging").end(new MouseEvent("mouseup", { clientX: 100, clientY: 100 }));
+  expect(engine.toModel()).toEqual(unchanged);
   fireEvent.mouseDown(name(), { button: 0, clientX: 100, clientY: 100 });
   expect(get<Dragging>("dragging").context()).toBeDefined();
   get<Dragging>("dragging").move(new MouseEvent("mousemove", { clientX: 140, clientY: 88 }));

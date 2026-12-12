@@ -56,6 +56,7 @@ const ArchimateCoreModule: ModuleDeclaration = {
   layouter: ["type", ArchimateLayouter],
   connectionDocking: ["type", CroppingConnectionDocking],
   modelSync: ["type", ModelSync],
+  enterpriseObjects: ["value", []],
 };
 
 /** Draws the notation; it also supplies the outlines connection cropping uses (priority above the default renderer). */

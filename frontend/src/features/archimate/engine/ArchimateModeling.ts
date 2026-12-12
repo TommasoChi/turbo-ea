@@ -12,11 +12,13 @@ import { UpdateRoutingHandler, type RoutedConnection } from "./ModelSync";
 import type { ConnectorRouting } from "@/lib/connectorRouting";
 import type { Point } from "diagram-js/lib/util/Types";
 import type { NativeAppearancePatch } from "@/types";
+import type { EnterpriseObject } from "@/types";
+import { changedAppearancePatch } from "./nativeAppearance";
 
 export default class ArchimateModeling extends Modeling {
-  static $inject = ["eventBus", "elementFactory", "commandStack"];
+  static $inject = ["eventBus", "elementFactory", "commandStack", "enterpriseObjects"];
 
-  constructor(eventBus: EventBus, elementFactory: ArchimateElementFactory, private readonly stack: CommandStack) {
+  constructor(eventBus: EventBus, elementFactory: ArchimateElementFactory, private readonly stack: CommandStack, private readonly registry: EnterpriseObject[] = []) {
     super(eventBus, elementFactory, stack);
   }
 
@@ -44,7 +46,7 @@ export default class ArchimateModeling extends Modeling {
   }
 
   setAppearance(elements: Element[], patch: NativeAppearancePatch, reset = false): void {
-    const changed = elements.filter(element => JSON.stringify({ style: element.style, appearance: element.appearance }) !== JSON.stringify(patchedStyle(element, patch, reset)));
+    const changed = elements.filter(element => JSON.stringify({ style: element.style, appearance: element.appearance }) !== JSON.stringify(patchedStyle(element, reset ? patch : changedAppearancePatch(element, patch, this.registry), reset)));
     if (changed.length) this.stack.execute("element.updateStyle", { elements: changed, patch, reset });
   }
 

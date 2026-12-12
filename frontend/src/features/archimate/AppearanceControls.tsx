@@ -15,6 +15,8 @@ import MaterialSymbol from "@/components/MaterialSymbol";
 import type { NativeAppearancePatch } from "@/types";
 import type { ItemInfo } from "./engine/ArchimateEngine";
 import type { Rgb } from "./exchange/exchangeModel";
+import { nativeFormatDefaults } from "./engine/nativeAppearance";
+import { ARCHIMATE_TEXT_COLOR } from "@/theme/tokens";
 import { isConnector } from "./taxonomy/elements";
 
 const hex = (color?: Rgb | null) =>
@@ -44,10 +46,15 @@ function Colour({
         component="input"
         type="color"
         aria-label={label}
-        value={hex(value)}
+        value={value ? hex(value) : ARCHIMATE_TEXT_COLOR}
+        data-mixed={value === null ? true : undefined}
         onChange={(e: React.ChangeEvent<HTMLInputElement>) => onChange(parseColor(e.target.value))}
-        sx={{ width: 32, height: 28, p: 0, border: 0 }}
+        sx={{ width: 32, height: 28, p: 0, border: 0,
+          "&::-webkit-color-swatch": { visibility: value === null ? "hidden" : "visible" },
+          "&::-moz-color-swatch": { visibility: value === null ? "hidden" : "visible" },
+        }}
       />
+      {value === null && <Typography variant="caption">{t("format.mixed")}</Typography>}
       <IconButton
         aria-label={t("format.resetField", { field: label })}
         size="small"
@@ -190,7 +197,7 @@ function ObjectText({
           patch({ font: (event.target.value as NativeAppearancePatch["font"]) || null })
         }
       >
-        <MenuItem value="">{t("format.default")}</MenuItem>
+        <MenuItem value="">{t(mixed.has("font") ? "format.mixed" : "format.default")}</MenuItem>
         {["Arial", "Georgia", "Verdana", "Courier New"].map((font) => (
           <MenuItem key={font} value={font}>
             {font}
@@ -222,8 +229,11 @@ function ObjectText({
 function FontSize({ value, onCommit }: { value?: number; onCommit: (size: number | null) => void }) {
   const { t } = useTranslation("archimate");
   const [draft, setDraft] = useState(value?.toString() ?? "");
+  const [edited, setEdited] = useState(false);
   return <TextField size="small" type="number" label={t("format.size")} value={draft} slotProps={{ htmlInput: { min: 8, max: 48, step: 1 } }}
-    onChange={event => setDraft(event.target.value)} onBlur={() => {
+    onChange={event => { setDraft(event.target.value); setEdited(true); }} onBlur={() => {
+      if (!edited) return;
+      setEdited(false);
       const size = Number(draft);
       if (!draft) onCommit(null);
       else if (Number.isInteger(size) && size >= 8 && size <= 48) onCommit(size);
@@ -233,7 +243,9 @@ function FontSize({ value, onCommit }: { value?: number; onCommit: (size: number
 
 function selectionAppearance(info: ItemInfo | null, items: ItemInfo[]) {
   const mixed = new Set<string>();
-  if (info || !items.length) return { info, mixed };
+  if (info) return { info: resolvedInfo(info), mixed };
+  if (!items.length) return { info, mixed };
+  items = items.map(resolvedInfo);
   const first = items[0];
   const appearance = { ...first.appearance };
   for (const key of ["font", "size", "color", "horizontal", "vertical", "orientation"] as const) {
@@ -242,5 +254,11 @@ function selectionAppearance(info: ItemInfo | null, items: ItemInfo[]) {
       delete appearance[key];
     }
   }
-  return { info: { ...first, appearance, name: items.every(item => !!item.name) ? first.name : "" }, mixed };
+  const lineMixed = items.some(item => JSON.stringify(item.lineColor) !== JSON.stringify(first.lineColor));
+  return { info: { ...first, appearance, lineColor: lineMixed ? null : first.lineColor, name: items.every(item => !!item.name) ? first.name : "" }, mixed };
+}
+
+function resolvedInfo(info: ItemInfo): ItemInfo {
+  const defaults = nativeFormatDefaults(info.type, info.defaultColor);
+  return { ...info, appearance: { ...defaults.appearance, ...info.appearance }, lineColor: info.lineColor ?? defaults.lineColor, fillColor: info.fillColor ?? defaults.fillColor };
 }

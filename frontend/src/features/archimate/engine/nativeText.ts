@@ -2,6 +2,11 @@ import type { Shape } from "diagram-js/lib/model/Types";
 import { append, attr, create } from "tiny-svg";
 import { ARCHIMATE_TEXT_COLOR } from "@/theme/tokens";
 import type { NativeNodeAppearance } from "@/types";
+import { isElementType } from "../taxonomy/elements";
+import { NOTATION } from "./notation";
+import { SHAPE_IS_THE_SYMBOL } from "./nativeAppearance";
+
+type NameDefaults = { top: number; first: number; horizontal: "left" | "center"; caption?: boolean };
 
 function splitWord(
   word: string,
@@ -41,7 +46,7 @@ export function measuredName(
   visuals: SVGElement,
   shape: Shape,
   name: string,
-  defaults: { top: number; first: number; horizontal: "left" | "center"; caption?: boolean },
+  defaults: NameDefaults,
 ) {
   const appearance: NativeNodeAppearance = shape.appearance ?? {};
   const size = appearance.size ?? 12;
@@ -58,30 +63,21 @@ export function measuredName(
     "text-anchor": ({ left: "start", center: "middle", right: "end" } as const)[horizontal],
   });
   append(visuals, text);
-  const glyph = shape.businessObject.type === "Grouping" ? 0 : 24;
-  const width = Math.max(1, shape.width - 16 - glyph);
+  const area = textArea(shape, defaults);
+  const width = Math.max(0, area.right - area.left);
   const measure = (value: string) => {
     text.textContent = value;
     return text.getComputedTextLength();
   };
-  const bottom = Math.min(usableBottom(shape), defaults.caption ? shape.height - 22 : shape.height);
-  const maxLines = Math.max(1, Math.floor((bottom - defaults.top) / lineHeight));
-  const all = fittedLines(name, width, measure);
+  const initial = Math.max(defaults.first + size - 12, area.top + size);
+  const descent = lineHeight - size;
+  const maxLines = Math.max(0, Math.floor((area.bottom - initial - descent) / lineHeight) + 1);
+  const all = width > 0 ? fittedLines(name, width, measure) : [];
   const lines = all.slice(0, maxLines);
   truncateLines(lines, all.length > maxLines, width, measure);
   text.textContent = "";
-  const x = ({ left: 8, center: shape.width / 2, right: shape.width - 8 - glyph } as const)[
-    horizontal
-  ];
-  const first = alignedBaseline(
-    appearance.vertical,
-    defaults.first + size - 12,
-    defaults.top,
-    bottom,
-    size,
-    lines.length,
-    lineHeight,
-  );
+  const x = ({ left: area.left, center: (area.left + area.right) / 2, right: area.right } as const)[horizontal];
+  const first = alignedBaseline(appearance.vertical, initial, area.top, area.bottom - descent, size, lines.length, lineHeight);
   attr(text, { x, y: first });
   lines.forEach((line, i) => {
     const span = create("tspan");
@@ -90,6 +86,20 @@ export function measuredName(
     append(text, span);
   });
   return text;
+}
+
+function textArea(shape: Shape, defaults: NameDefaults) {
+  const type = shape.businessObject.type;
+  const notation = isElementType(type) ? NOTATION[type] : undefined;
+  const glyph = notation?.glyph && !SHAPE_IS_THE_SYMBOL.has(notation.body);
+  const area = { left: 8, right: shape.width - (glyph ? 32 : 8), top: defaults.top,
+    bottom: Math.min(usableBottom(shape), defaults.caption ? shape.height - 22 : shape.height) };
+  if (notation?.body === "cloud") {
+    area.left = shape.width * 0.2; area.right = shape.width * 0.8;
+    area.top = Math.max(area.top, shape.height * 0.2); area.bottom = Math.min(area.bottom, shape.height * 0.8);
+  }
+  if (notation?.body === "wave") area.bottom = Math.min(area.bottom, shape.height - 16);
+  return area;
 }
 
 function usableBottom(shape: Shape): number {
@@ -121,7 +131,7 @@ function truncateLines(
   width: number,
   measure: (text: string) => number,
 ): void {
-  if (!overflow) return;
+  if (!overflow || !lines.length) return;
   let last = lines[lines.length - 1] ?? "";
   while (last && measure(`${last}…`) > width) last = last.slice(0, -1);
   lines[lines.length - 1] = `${last}…`;

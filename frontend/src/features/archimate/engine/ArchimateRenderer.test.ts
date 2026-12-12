@@ -50,6 +50,23 @@ const css = (el: Element | null | undefined, name: string): string | undefined =
 const NAME_LINES = (g: Element) => [...g.querySelectorAll("text.archimate-name tspan")].map((t) => t.textContent);
 
 describe("ArchimateRenderer: shapes", () => {
+  it("retains the full accessible name when no text line fits", () => {
+    const { add, gfx, diagram } = setup();
+    const shape = add("ApplicationComponent", { height: 24, appearance: { size: 48 } }, "Full accessible name");
+    expect(gfx(shape).querySelectorAll(".archimate-name tspan")).toHaveLength(0);
+    expect(gfx(shape).querySelector(".djs-visual")).toHaveAttribute("aria-label", "Full accessible name");
+    diagram.destroy();
+  });
+  it.each(["Meaning", "Representation", "Deliverable"] as const)("formats the name inside %s's body", type => {
+    const { add, gfx, diagram } = setup();
+    const shape = add(type, { width: 240, height: 140, appearance: { size: 28, color: [90, 20, 120], horizontal: "right", vertical: "bottom" } }, "Example");
+    const text = gfx(shape).querySelector(".archimate-name")!;
+    expect(css(text, "font-size")).toBe("28px");
+    expect(css(text, "fill")).toBe("#5a1478");
+    expect(css(text, "text-anchor")).toBe("end");
+    expect(Number(text.getAttribute("y"))).toBeGreaterThan(80);
+    diagram.destroy();
+  });
   it("preserves plain note and custom-name wrapping when no text override exists", () => {
     const { addNote, addCustom, gfx, diagram } = setup();
     const name = "abcdefghijabcdefghijabcdefghijabcdefghij";

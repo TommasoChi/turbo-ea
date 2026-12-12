@@ -33,6 +33,15 @@ function setup() {
 }
 
 describe("ArchimateEngine", () => {
+  it("does not add history when an action confirms the effective default appearance", () => {
+    const { engine, onChange } = setup();
+    onChange.mockClear();
+    engine.setAppearance(["id-c1"], { orientation: "horizontal", dx: 0, dy: 0 });
+    engine.setAppearance(["id-n1"], { font: "Arial", size: 12, horizontal: "center", vertical: "top" });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(engine.itemInfo("id-c1")?.appearance).toBeUndefined();
+    engine.destroy();
+  });
   it("keeps a bent relationship name stable after reversal, endpoint move, save and reopen", () => {
     const { engine, get, container } = setup();
     engine.setAppearance(["id-c1"], { dx: -25, dy: 17, orientation: "vertical", lineColor: { r: 12, g: 34, b: 56 } });
@@ -571,7 +580,7 @@ describe("ArchimateEngine: a custom Enterprise Object", () => {
     expect(() => get<Selection>("selection").select(shape)).not.toThrow();
     expect(() => engine.selectedItem()).not.toThrow();
     const info = engine.itemInfo(shape.id);
-    expect(info).toEqual({ id: shape.id, kind: "note", type: "Note", name: "", documentation: "", cardId: null, properties: [] });
+    expect(info).toEqual({ id: shape.id, kind: "note", type: "Note", name: "", documentation: "", cardId: null, properties: [], defaultColor: "#ab12cd" });
     engine.setName(shape.id, "Fraud Detector");
     expect(engine.itemInfo(shape.id)!.name).toBe("Fraud Detector");
   });

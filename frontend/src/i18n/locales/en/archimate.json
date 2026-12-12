@@ -214,6 +214,7 @@
   },
   "format": {
     "relationshipName": "Relationship name",
+    "mixed": "Mixed",
     "horizontal": "Horizontal",
     "vertical": "Vertical",
     "recenter": "Recenter name",

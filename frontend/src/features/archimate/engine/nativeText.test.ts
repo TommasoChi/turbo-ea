@@ -25,7 +25,7 @@ it.each(["left", "center", "right"] as const)(
         ({ left: "start", center: "middle", right: "end" } as const)[horizontal],
       );
       expect(Number(text.getAttribute("x"))).toBe(
-        ({ left: 8, center: 100, right: 168 } as const)[horizontal],
+        ({ left: 8, center: 88, right: 168 } as const)[horizontal],
       );
       y.push(Number(text.getAttribute("y")));
     }
@@ -84,5 +84,21 @@ it("keeps bottom-aligned text clear of a linked-card caption", () => {
     horizontal: "center",
     caption: true,
   });
-  expect(Number(text.getAttribute("y"))).toBe(78);
+  expect(Number(text.getAttribute("y"))).toBe(76);
+});
+
+it.each(["child", "caption"])("renders no overflowing line when a %s leaves less height than the font", blocker => {
+  const shape = { x: 0, y: 0, width: 200, height: 32, businessObject: { type: "ApplicationComponent" }, appearance: { size: 48 },
+    children: blocker === "child" ? [{ x: 8, y: 14, width: 80, height: 40 }] : [],
+  } as Shape;
+  const text = measuredName(create("g"), shape, "Example", { top: 0, first: 13, horizontal: "center", caption: blocker === "caption" });
+  expect(text.querySelectorAll("tspan")).toHaveLength(0);
+});
+
+it("keeps a full-width centered line within the usable rectangle before its glyph", () => {
+  const measure = vi.spyOn(SVGElement.prototype as SVGTextElement, "getComputedTextLength").mockImplementation(function(this: SVGTextElement) { return (this.textContent?.length ?? 0) * 10; });
+  const shape = { width: 200, height: 100, businessObject: { type: "ApplicationComponent" } } as Shape;
+  const text = measuredName(create("g"), shape, "abcdefghijklmnop", { top: 0, first: 13, horizontal: "center" });
+  expect(Number(text.getAttribute("x")) + 80).toBe(168);
+  measure.mockRestore();
 });

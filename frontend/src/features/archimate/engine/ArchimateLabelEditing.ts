@@ -27,7 +27,7 @@ const AFTER_CREATE = 500;
 
 /**
  * Where the edit box goes, in the canvas container's (viewport) coordinates: the shape's own bounds,
- * or a fixed box centred on a connection's middle (its middle waypoint, or its middle segment's midpoint).
+ * or a fixed box at the polyline's length midpoint plus the stored canvas offset.
  */
 export function getLabelBounds(canvas: Canvas, element: Element): Rect {
   const wps = (element as Connection).waypoints;

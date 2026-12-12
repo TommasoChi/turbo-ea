@@ -170,7 +170,7 @@ export default class ArchimateRenderer extends BaseRenderer {
     if (name) {
       const top = header ? HEADER_HEIGHT : body === "grouping" ? GROUPING_TAB_HEIGHT : 0;
       const first = top + (body === "grouping" ? 4 : 2) + FONT_SIZE - 1;
-      svgAppend(visuals, SHAPE_IS_THE_SYMBOL.has(body) ? this.text(wrapText(name, Math.floor((width - 16) / CHAR_WIDTH)), width / 2, first) : measuredName(visuals, shape, name, { top, first, horizontal: "center", caption }));
+      svgAppend(visuals, body === "circle" ? this.text(wrapText(name, Math.floor((width - 16) / CHAR_WIDTH)), width / 2, first) : measuredName(visuals, shape, name, { top, first, horizontal: "center", caption }));
     }
     if (caption && card) {
       const lines = wrapText(card.name, Math.floor((width - 24) / CHAR_WIDTH), 1);

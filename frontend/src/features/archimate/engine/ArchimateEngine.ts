@@ -86,14 +86,17 @@ export interface ItemInfo {
   /** The fill color override (`null` = none, the layer default applies); only an element has one. */
   fillColor?: Rgb | null;
   lineColor?: Rgb | null;
+  defaultColor?: string;
   appearance?: NativeNodeAppearance & NativeConnectionAppearance;
 }
 
-function appearanceInfo(item: Element) {
+function appearanceInfo(item: Element, registry: EnterpriseObject[]) {
   const channelsOf = (value: [number, number, number] | undefined) => value && ({ r: value[0], g: value[1], b: value[2] });
   const fillColor = channelsOf(item.appearance?.fill);
   const lineColor = item.style?.lineColor ?? channelsOf(item.appearance?.border);
-  return { ...(item.appearance ? { appearance: item.appearance } : {}), ...(fillColor ? { fillColor } : {}), ...(lineColor ? { lineColor } : {}) };
+  const key = item.businessObject.enterpriseObjectKey ?? item.businessObject.type;
+  const defaultColor = registry.find(entry => entry.key === key)?.color;
+  return { ...(item.appearance ? { appearance: item.appearance } : {}), ...(fillColor ? { fillColor } : {}), ...(lineColor ? { lineColor } : {}), ...(defaultColor ? { defaultColor } : {}) };
 }
 
 export class ArchimateEngine {
@@ -349,7 +352,7 @@ export class ArchimateEngine {
     if (isFreeText(item.businessObject)) {
       return {
         id, kind: "note", type: "Note", name: item.businessObject.name,
-        documentation: "", cardId: null, properties: [], ...appearanceInfo(item),
+        documentation: "", cardId: null, properties: [], ...appearanceInfo(item, this.get<EnterpriseObject[]>("enterpriseObjects")),
       };
     }
     const bo = item.businessObject as {
@@ -363,7 +366,7 @@ export class ArchimateEngine {
       documentation: bo.documentation ?? "",
       cardId: item.waypoints ? null : getCardId(bo),
       properties: this.userProperties(bo),
-      ...appearanceInfo(item),
+      ...appearanceInfo(item, this.get<EnterpriseObject[]>("enterpriseObjects")),
       fillColor: item.waypoints ? undefined : (item.style?.fillColor ?? null),
     };
   }

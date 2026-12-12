@@ -1,4 +1,5 @@
-import { readViewAppearance, withViewAppearance } from "./viewAppearance";
+import { CUSTOM_LABEL_APPEARANCE, CUSTOM_LABEL_XML } from "@/test/archimateCustomLabel";
+import { readViewAppearance } from "./viewAppearance";
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -452,14 +453,15 @@ describeSourceScan("server parity", () => {
   });
 });
 
- it("preserves a styled custom Label occurrence without inferring type or card identity", () => {
-   const model = structuredClone(MODEL);
-   model.views[0].notes.push({ id: "custom-label", text: "Custom", x: 10, y: 20, width: 140, height: 90, parent: null });
-   model.views[0].notes.push({ id: "plain-label", text: "Plain", x: 20, y: 30, width: 140, height: 90, parent: null });
-   const styled = withViewAppearance(model, { v: 1, views: { "id-view": { nodes: { "custom-label": { fill: [12, 34, 56], border: [65, 43, 21], font: "Georgia", size: 28, horizontal: "right", vertical: "bottom" } } } } });
-   const reopened = readExchange(writeExchange(styled));
-   expect(reopened.views[0].notes.map(note => note.id)).toEqual(["custom-label", "plain-label"]);
-   expect(reopened.elements).toEqual(model.elements);
-   expect(readViewAppearance(reopened)).toEqual(readViewAppearance(styled));
-   expect(readViewAppearance(reopened).views["id-view"].nodes?.["plain-label"]).toBeUndefined();
- });
+it("reads styled custom and independent plain Labels from known Exchange XML", () => {
+  const model = readExchange(CUSTOM_LABEL_XML);
+  expect(model.elements).toEqual([]);
+  expect(model.relationships).toEqual([]);
+  expect(model.views[0].nodes).toEqual([]);
+  expect(model.views[0].notes).toEqual([
+    { id: "custom-label", text: "Custom", x: 10, y: 20, width: 140, height: 90, parent: null },
+    { id: "plain-label", text: "Plain", x: 20, y: 30, width: 140, height: 90, parent: null },
+  ]);
+  expect(readViewAppearance(model)).toEqual(CUSTOM_LABEL_APPEARANCE);
+  expect(readViewAppearance(model).views["id-view"].nodes?.["plain-label"]).toBeUndefined();
+});

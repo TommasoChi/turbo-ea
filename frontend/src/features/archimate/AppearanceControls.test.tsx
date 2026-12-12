@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "@/test/render";
 import AppearanceControls from "./AppearanceControls";
 import type { ItemInfo } from "./engine/ArchimateEngine";
+import { ARCHIMATE_LAYER_COLORS, ARCHIMATE_TEXT_COLOR } from "@/theme/tokens";
 
 const object: ItemInfo = {
   id: "n",
@@ -13,6 +14,34 @@ const object: ItemInfo = {
   cardId: "card",
   properties: [],
 };
+
+it("shows effective note alignment and native default colours instead of black", () => {
+  renderWithProviders(<AppearanceControls info={{ ...object, kind: "note", type: "Note" }} ids={["n"]} onPatch={vi.fn()} />, { theme: true });
+  expect(screen.getByRole("button", { name: "Left" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByLabelText("Border colour")).toHaveValue(ARCHIMATE_LAYER_COLORS.other.stroke);
+  expect(screen.getByLabelText("Text colour")).toHaveValue(ARCHIMATE_TEXT_COLOR);
+});
+
+it("represents mixed line colours explicitly instead of showing the first selected colour", () => {
+  const items: ItemInfo[] = [
+    { ...object, id: "a", kind: "relationship", type: "Serving", lineColor: { r: 12, g: 34, b: 56 } },
+    { ...object, id: "b", kind: "relationship", type: "Serving", lineColor: { r: 65, g: 43, b: 21 } },
+  ];
+  renderWithProviders(<AppearanceControls info={null} items={items} ids={["a", "b"]} onPatch={vi.fn()} />, { theme: true });
+  expect(screen.getByLabelText("Line colour")).toHaveAttribute("data-mixed", "true");
+  expect(screen.getByLabelText("Line colour")).toBeVisible();
+  expect(screen.getByText("Mixed")).toBeVisible();
+});
+
+it("leaves different selected font sizes intact when their untouched field loses focus", async () => {
+  const onPatch = vi.fn();
+  const user = userEvent.setup();
+  const items = [{ ...object, id: "a", appearance: { size: 14 } }, { ...object, id: "b", appearance: { size: 28 } }];
+  renderWithProviders(<AppearanceControls info={null} items={items} ids={["a", "b"]} onPatch={onPatch} />, { theme: true });
+  await user.click(screen.getByRole("spinbutton"));
+  await user.tab();
+  expect(onPatch).not.toHaveBeenCalled();
+});
 
 it("shows mixed orientation for multiple relationships and applies only the chosen field", async () => {
   const onPatch = vi.fn();
@@ -51,7 +80,7 @@ it("patches one text control at a time, validates integer size and clears an ind
     onReset = vi.fn();
   const user = userEvent.setup();
   renderWithProviders(
-    <AppearanceControls info={object} ids={["n", "other"]} onPatch={onPatch} onReset={onReset} />,
+    <AppearanceControls info={{ ...object, appearance: { size: 14 } }} ids={["n", "other"]} onPatch={onPatch} onReset={onReset} />,
     { theme: true },
   );
   await user.click(screen.getByRole("combobox", { name: "Font" }));

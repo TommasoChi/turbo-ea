@@ -20,11 +20,13 @@ export class RelationshipNameGestures {
     eventBus.on("element.mousedown", 2000, ({ element, originalEvent }: { element: Element; originalEvent: MouseEvent }) => {
       if (!canFormat() || originalEvent.button !== 0 || !nameTarget(originalEvent.target)) return;
       if (!element.waypoints || !element.businessObject.name) return;
-      selection.select(element);
       dragging.init(originalEvent, "relationshipName", { keepSelection: true, cursor: "grabbing", data: {
         context: { connection: element, before: element.appearance },
       } });
       return false;
+    });
+    eventBus.on("relationshipName.start", ({ context }: { context: NameDrag }) => {
+      selection.select(context.connection);
     });
     eventBus.on("relationshipName.move", ({ context, dx, dy }: { context: NameDrag; dx: number; dy: number }) => {
       context.dx = boundedOffset((context.before?.dx ?? 0) + dx);

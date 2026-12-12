@@ -1273,6 +1273,44 @@ describe("custom Enterprise Objects on the canvas", () => {
 });
 
 describe("properties panel", () => {
+  it("targets right-clicked lines, names and handles independently of selection and opens the same menu by keyboard", async () => {
+    const model = structuredClone(UNLINKED);
+    model.views[0].connections.push({ ...model.views[0].connections[0], id: "id-other", bendpoints: [{ x: 90, y: 80 }] });
+    await mount(doc(model));
+    const user = userEvent.setup();
+    const registry = services<{ get(id: string): unknown }>("elementRegistry");
+    const select = (id: string) => act(() => services<{ select(e: unknown): void }>("selection").select(registry.get(id)));
+    select("id-other");
+    const other = structuredClone(handle!.engine.toModel().views[0].connections.find(item => item.id === "id-other"));
+    const line = () => document.querySelector('.djs-connection[data-element-id="id-c1"]')!;
+    fireEvent.contextMenu(line(), { button: 2, clientX: 100, clientY: 40 });
+    await user.click(screen.getByRole("menuitemradio", { name: "Straight" }));
+    expect(handle!.engine.connectionRouting("id-c1")).toBe("straight");
+    fireEvent.contextMenu(line().querySelector("[data-relationship-name]")!, { button: 2, clientX: 110, clientY: 45 });
+    await user.click(screen.getByRole("menuitemradio", { name: "Vertical" }));
+    expect(handle!.engine.itemInfo("id-c1")?.appearance?.orientation).toBe("vertical");
+    act(() => handle!.engine.setConnectionRouting("id-c1", "orthogonal"));
+    fireEvent.mouseOver(line());
+    const handleElement = document.querySelector('.djs-bendpoints[data-element-id="id-c1"] .djs-segment-dragger')!;
+    fireEvent.contextMenu(handleElement, { button: 2, clientX: 120, clientY: 50 });
+    await user.click(screen.getByRole("menuitemradio", { name: "Straight" }));
+    expect(handle!.engine.connectionRouting("id-c1")).toBe("straight");
+    expect(handle!.engine.selection()).toEqual(["id-other"]);
+    expect(handle!.engine.toModel().views[0].connections.find(item => item.id === "id-other")).toEqual(other);
+    select("id-c1");
+    const open = screen.getByRole("button", { name: "Open relationship menu" });
+    open.focus();
+    await user.keyboard("{Enter}");
+    await user.click(screen.getByRole("menuitemradio", { name: "Orthogonal" }));
+    expect(handle!.engine.connectionRouting("id-c1")).toBe("orthogonal");
+    act(() => handle!.engine.setName("id-c1", ""));
+    expect(screen.getByRole("button", { name: "Vertical" })).toBeDisabled();
+    open.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("menuitemradio", { name: "Vertical" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("menuitem", { name: "Recenter name" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("menuitemradio", { name: "Straight" })).not.toHaveAttribute("aria-disabled", "true");
+  });
   it("keeps panel and target-bound context menu orientation in agreement without rerouting", async () => {
     await mount();
     const user = userEvent.setup();
