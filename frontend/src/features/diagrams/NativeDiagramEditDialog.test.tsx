@@ -26,6 +26,18 @@ beforeEach(() => {
   vi.mocked(api.patch).mockResolvedValue(full);
 });
 describe("native gallery editing", () => {
+  it("keeps conflict locked when the explicit reconciliation read fails", async () => {
+    vi.mocked(api.patch).mockRejectedValueOnce(new ApiError("diagram_changed", 409, null));
+    renderWithProviders(<NativeDiagramEditDialog diagramId="d1" onClose={vi.fn()} onSaved={vi.fn()} onInvalidate={vi.fn()} />, { theme: true });
+    await screen.findByDisplayValue("Current title");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByRole("button", { name: "Review current revision" });
+    vi.mocked(api.get).mockRejectedValueOnce(new Error("offline"));
+    await userEvent.click(screen.getByRole("button", { name: "Review current revision" }));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeDisabled());
+    expect(await screen.findByRole("button", { name: "Review current revision" })).toBeEnabled();
+    expect(api.patch).toHaveBeenCalledTimes(1);
+  });
   it("loads full detail and capability, binds metadata to its revision, and derives links on the server", async () => {
     const saved = vi.fn();
     renderWithProviders(

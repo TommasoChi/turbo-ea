@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ArchimateSyncOperation, ArchimateSyncRelationCandidate } from "@/types";
-import { candidatePayload, operationChoice, selectedOperations } from "./review";
+import { candidatePayload, operationChoice, selectedOperations, replaceChoice, attributeInputValue } from "./review";
 
 const candidate: ArchimateSyncRelationCandidate = {
   relation_type_key: "uses",
@@ -34,6 +34,23 @@ const operation: ArchimateSyncOperation = {
 };
 
 describe("native reviewed choices", () => {
+  it("uses backend attribute types, including required numeric values and numeric clearing", () => {
+    expect(attributeInputValue("multiple_select", ["a", "b"])).toEqual(["a", "b"]);
+    for (const kind of ["number", "cost", "percentage"]) {
+      expect(attributeInputValue(kind, "12.5")).toBe(12.5);
+      expect(attributeInputValue(kind, "0")).toBe(0);
+      expect(attributeInputValue(kind, "")).toBeUndefined();
+    }
+    expect(operationChoice(operation, { candidate: { ...candidate, attributes_schema: [{ key: "cost", type: "cost", required: true }] }, attributes: { cost: attributeInputValue("cost", "") } }).attributes).toEqual({});
+  });
+  it("includes the server-proposed unambiguous relation type in the wire choice", () => {
+    expect(operationChoice({ ...operation, requires_choice: false, proposed: { relation_type_key: "uses" } })).toEqual({ subject_id: "r1", action: "create_relation", relation_type_key: "uses", attributes: {} });
+  });
+  it("makes every relationship action exclusive while allowing element rename and remap together", () => {
+    const old = [{ subject_id: "r1", action: "detach_reference" as const }, { subject_id: "node", action: "refresh_name" as const }];
+    expect(replaceChoice(old, { ...operation, action: "remap_relationship" }, { subject_id: "r1", action: "remap_relationship" })).toEqual([{ subject_id: "node", action: "refresh_name" }, { subject_id: "r1", action: "remap_relationship" }]);
+    expect(replaceChoice(old, { ...operation, subject_id: "node", action: "remap_element" }, { subject_id: "node", action: "remap_element", element_type: "Device" })).toHaveLength(3);
+  });
   it("uses server endpoint order even for reverse and self-type pairs and strips unauthorized attributes", () => {
     expect(candidatePayload(candidate, { access_type: "ReadWrite", secret: 17 })).toEqual({
       type: "uses",

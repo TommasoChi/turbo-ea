@@ -51,7 +51,7 @@ export default function NativeDiagramEditDialog({
   };
   const reportFailure = (failure: unknown) => {
     if (failure instanceof ApiError && [403, 404].includes(failure.status)) { deny(); return; }
-    setConflict(failure instanceof ApiError && failure.status === 409);
+    if (failure instanceof ApiError && failure.status === 409) setConflict(true);
     setError(true);
   };
   const read = (initial = false) => run(async ({ signal, isCurrent }) => {

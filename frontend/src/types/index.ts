@@ -2480,7 +2480,7 @@ export interface NativeFullDiagram {
   description?: string | null;
   viewpoint_key?: string | null;
   content_digest: string;
-  data: { format?: string; xml: string };
+  data: { format?: string; xml: string; [key: string]: unknown };
 }
 export type NativeDiagramDetail = NativeFullDiagram | NativeFilteredDiagram;
 

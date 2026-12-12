@@ -13,7 +13,7 @@ function permittedAttributes(
   attributes: Record<string, unknown>,
 ) {
   const keys = new Set(candidate.attributes_schema.map((field) => field.key));
-  return Object.fromEntries(Object.entries(attributes).filter(([key]) => keys.has(key)));
+  return Object.fromEntries(Object.entries(attributes).filter(([key, value]) => keys.has(key) && value !== undefined));
 }
 
 /** Display only: Apply always sends the reviewed choice, never endpoint IDs. */
@@ -46,16 +46,32 @@ export function operationChoice(
   };
   if (operation.action === "remap_element" && options.elementType)
     choice.element_type = options.elementType;
-  if (
-    options.candidate &&
-    (operation.action === "create_relation" || operation.action === "link_existing")
-  ) {
-    choice.relation_type_key = options.candidate.relation_type_key;
+  const candidate = options.candidate ?? operation.relation_candidates.find(entry => entry.relation_type_key === operation.proposed.relation_type_key);
+  if (candidate && (operation.action === "create_relation" || operation.action === "link_existing")) {
+    choice.relation_type_key = candidate.relation_type_key;
     if (operation.action === "create_relation")
       choice.attributes = permittedAttributes(
-        options.candidate,
-        options.attributes ?? options.candidate.attributes,
+        candidate,
+        options.attributes ?? candidate.attributes,
       );
   }
   return choice;
+}
+
+const relationshipAction = (action: ArchimateSyncChoice["action"]) => action !== "refresh_name" && action !== "remap_element";
+export function replaceChoice(choices: ArchimateSyncChoice[], operation: ArchimateSyncOperation, choice: ArchimateSyncChoice | null) {
+  const remaining = choices.filter(entry => {
+    if (entry.subject_id !== operation.subject_id) return true;
+    return !relationshipAction(operation.action) && entry.action !== operation.action;
+  });
+  return choice ? [...remaining, choice] : remaining;
+}
+
+export const numericAttribute = (kind: string) => ["number", "cost", "percentage"].includes(kind);
+export function attributeInputValue(kind: string, value: unknown): unknown {
+  if (kind === "multiple_select") return Array.isArray(value) ? value : String(value).split(",").filter(Boolean);
+  if (!numericAttribute(kind)) return value;
+  if (value === "") return undefined;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : undefined;
 }

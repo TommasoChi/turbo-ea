@@ -32,7 +32,7 @@ import ColorBySelector from "@/features/diagrams/ColorBySelector";
 import { buildColorMap, colorKeyForCard, type ViewSource } from "@/features/diagrams/viewSource";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useDiagramDotGrid } from "@/hooks/useDiagramDotGrid";
-import { useFieldLabel, useOptionLabel, useTypeLabel } from "@/hooks/useResolveLabel";
+import { useFieldLabel, useOptionLabel, useTypeLabel, useRelationLabel } from "@/hooks/useResolveLabel";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { fetchInventoryState } from "@/features/diagrams/staleCheck";
 import { getViewpoint } from "@/api/archimateViewpoints";
@@ -109,6 +109,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
   const deniedWrite = useRef(false);
   const automaticWritesSuspended = useRef(false);
   const baseDigest = useRef<string | null>(null);
+  const savedData = useRef<NativeFullDiagram["data"] | null>(null);
   const observedDigest = useRef<string | null>(null);
   const dirtyRef = useRef(false);
   const syncLocked = useRef(false);
@@ -120,13 +121,16 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
   const metadataDraft = useRef<{ name?: string; description?: string }>({});
   const appliedSubmissions = useRef(new Set<string>());
   const { run: runAccess, cancel: cancelAccess } = useLatestRequest();
-  const { types } = useMetamodel();
+  const { types, relationTypes } = useMetamodel();
+  const relationLabel = useRelationLabel();
+  const relationLabels = nativeRelationLabels(relationTypes, relationLabel);
   const typeLabel = useTypeLabel();
   const fieldLabel = useFieldLabel();
   const optionLabel = useOptionLabel();
   const [cardView, setCardView] = useState<ViewSource>({ kind: "card_type" });
   const [cards, setCards] = useState<Card[]>([]);
   const [inventory, setInventory] = useState<InventoryState | null>(null);
+  const [inventoryFailed, setInventoryFailed] = useState(false);
   const [showLinkedBadge, setShowLinkedBadge] = useState(true);
   const [showLinkedName, setShowLinkedName] = useState(false);
   const [showGrid, toggleGrid] = useDiagramDotGrid(`archimate.${diagramId}`);
@@ -218,6 +222,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
   };
   const discardProtected = useCallback(() => {
     baseDigest.current = null;
+    savedData.current = null;
     observedDigest.current = null;
     writeCapability.current = false;
     deniedWrite.current = false;
@@ -227,6 +232,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     setDescription("");
     setCards([]);
     setInventory(null);
+    setInventoryFailed(false);
     setLinkedCard(null);
     setCardSheetId(null);
     setPendingImport(null);
@@ -290,6 +296,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     }
     const parsed = parse(doc.data?.xml ?? "");
     baseDigest.current = doc.content_digest;
+    savedData.current = structuredClone(doc.data);
     setName(doc.name);
     setDescription(doc.description ?? "");
     setWarnings(parsed.warnings);
@@ -418,10 +425,11 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     timerRef.current = setTimeout(() => void saveRef.current(), AUTOSAVE_MS);
   };
 
-  const acceptSavedDigest = (saved: { content_digest?: string }) => {
+  const acceptSavedDigest = (saved: { content_digest?: string; data?: NativeFullDiagram["data"] }, fallback?: NativeFullDiagram["data"]) => {
     if (!saved.content_digest) return;
     baseDigest.current = saved.content_digest;
     observedDigest.current = saved.content_digest;
+    if (saved.data ?? fallback) savedData.current = structuredClone(saved.data ?? fallback!);
   };
   const suspendDeniedWrite = (error: unknown) => {
     if (!isNativeDenial(error)) return false;
@@ -444,6 +452,13 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     }
   };
 
+  const saveContextCurrent = (owner: { diagramId: string; identity: string; epoch: number }) => !unmountedRef.current && owner.diagramId === diagramIdRef.current && owner.identity === identityRef.current && owner.epoch === epochRef.current;
+  const recoverSaveConflict = (error: unknown, owner: { diagramId: string; identity: string; epoch: number }) => {
+    if (!saveContextCurrent(owner)) return;
+    if (!(error instanceof ApiError) || error.status !== 409) return;
+    automaticWritesSuspended.current = true;
+    void readAccessRef.current();
+  };
   const queue = useNativeSaveQueue({
     scope: `${identity}:${diagramId}:${epochRef.current}`,
     capture: () => {
@@ -452,14 +467,14 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
       if (stopAfterSave.current && !drainForReview.current) return null;
       const model = engine.toModel();
       return { diagramId, identity: identityRef.current, epoch: epochRef.current, seq: changeSeqRef.current,
-        digest: baseDigest.current, xml: writeExchange(model), cardIds: linkedCardIds(model), metadata: { ...metadataDraft.current } };
+        digest: baseDigest.current, data: { ...savedData.current, format: ARCHIMATE_FORMAT, xml: writeExchange(model) }, cardIds: linkedCardIds(model), metadata: { ...metadataDraft.current } };
     },
-    current: snapshot => snapshot.diagramId === diagramId && snapshot.identity === identityRef.current && snapshot.epoch === epochRef.current && snapshot.seq === changeSeqRef.current && snapshot.digest === baseDigest.current && mayWrite(),
+    current: snapshot => saveContextCurrent(snapshot) && snapshot.seq === changeSeqRef.current && snapshot.digest === baseDigest.current && mayWrite(),
     thumbnail: async () => engineRef.current ? exportThumbnail(engineRef.current) : undefined,
     write: (snapshot, thumbnail) => {
-      const request = api.patch<{ content_digest?: string }>(`/diagrams/${snapshot.diagramId}`, {
+      const request = api.patch<{ content_digest?: string; data?: NativeFullDiagram["data"] }>(`/diagrams/${snapshot.diagramId}`, {
         ...snapshot.metadata, expected_digest: snapshot.digest,
-        data: { format: ARCHIMATE_FORMAT, xml: snapshot.xml, ...(thumbnail ? { thumbnail } : {}) }, card_ids: snapshot.cardIds,
+        data: { ...snapshot.data, ...(thumbnail ? { thumbnail } : {}) }, card_ids: snapshot.cardIds,
       }).catch(error => {
         if (snapshot.diagramId === diagramIdRef.current && snapshot.identity === identityRef.current && isNativeDenial(error)) {
           deniedWrite.current = true;
@@ -472,7 +487,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     },
     committed: (snapshot, saved) => {
       if (snapshot.epoch !== epochRef.current || snapshot.identity !== identityRef.current) return;
-      acceptSavedDigest(saved);
+      acceptSavedDigest(saved, snapshot.data);
       stopAfterSave.current = true;
       automaticWritesSuspended.current = false;
       setSaveError(null);
@@ -498,10 +513,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     try { await queue.flush(); }
     catch (error) {
       reportSaveFailure(error, () => epoch === epochRef.current);
-      if (error instanceof ApiError && error.status === 409) {
-        automaticWritesSuspended.current = true;
-        void readAccessRef.current();
-      }
+      recoverSaveConflict(error, { diagramId, identity, epoch });
       throw error;
     } finally {
       finishSave(epoch, seq);
@@ -524,6 +536,11 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     if (!savingRef.current) arm();
     refreshPanel();
   };
+  const changeDisplay = (change: () => void) => {
+    if (syncLocked.current) return;
+    change();
+    markChanged();
+  };
   const markChangedRef = useRef(markChanged);
   markChangedRef.current = markChanged;
 
@@ -541,6 +558,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
   const refreshInventory = useCallback(
     (m: ArchimateModel, requested = false) => {
       if (requested) setSyncing(true);
+      setInventoryFailed(false);
       void runInventory(async ({ signal, isCurrent }) => {
         try {
           const inventory = await fetchInventoryState(linkedCardIds(m), signal);
@@ -556,7 +574,11 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
             setSnack(t("archimate:toolbar.inventoryRefreshed"));
           }
         } catch (e) {
-          if (isCurrent()) setSnack(reasonRef.current(e));
+          if (isCurrent()) {
+            setInventory(null);
+            setInventoryFailed(true);
+            setSnack(reasonRef.current(e));
+          }
         } finally {
           if (isCurrent()) setSyncing(false);
         }
@@ -574,7 +596,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
       drainForReview.current = true;
       try { await flushSave(); } finally { drainForReview.current = false; }
     },
-    snapshot: () => ({ expected_digest: baseDigest.current!, snapshot_xml: writeExchange(engineRef.current!.toModel()), choices: [] }),
+    snapshot: () => ({ expected_digest: baseDigest.current!, snapshot_xml: savedData.current!.xml, choices: [] }),
     applied: (response, document) => {
       const canonical = parse(String(response.data.xml)).model;
       const receiptKey = JSON.stringify([identity, diagramId, response.submission_uuid]);
@@ -657,6 +679,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     unmountedRef.current = false;
     return () => {
       unmountedRef.current = true;
+      epochRef.current += 1;
       if (timerRef.current) clearTimeout(timerRef.current);
     };
   }, []);
@@ -872,11 +895,13 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
       {masked && <Box sx={{ position: "absolute", inset: 0, zIndex: 1, bgcolor: "background.paper" }}>{accessNotice}</Box>}
     <Box inert={masked} sx={{ visibility: masked ? "hidden" : "visible", display: "flex", flexDirection: "column", height: "100%" }}>
       <DiagramEditorHeader title={name} onBack={onBack}>
-        <ColorBySelector activeTypeKeys={activeCardTypes} types={types} current={cardView} onChange={setCardView} />
+        <Box component="fieldset" disabled={sync.locked} sx={{ border: 0, m: 0, p: 0, display: "contents" }}>
+        <ColorBySelector activeTypeKeys={activeCardTypes} types={types} current={cardView} onChange={next => changeDisplay(() => setCardView(next))} />
         <DiagramDisplayMenu label={t("common:cardDisplay.showOnCard")} icon="label" options={[
-          { label: t("archimate:toolbar.linkedBadge"), checked: showLinkedBadge, onSelect: () => setShowLinkedBadge((v) => !v) },
-          { label: t("archimate:toolbar.linkedName"), checked: showLinkedName, onSelect: () => setShowLinkedName((v) => !v) },
+          { label: t("archimate:toolbar.linkedBadge"), checked: showLinkedBadge, onSelect: () => changeDisplay(() => setShowLinkedBadge((v) => !v)) },
+          { label: t("archimate:toolbar.linkedName"), checked: showLinkedName, onSelect: () => changeDisplay(() => setShowLinkedName((v) => !v)) },
         ]} />
+        </Box>
         <DiagramSyncButton disabled={syncing || sync.locked} onClick={() => {
           const current = engineRef.current;
           if (current) { refreshInventory(current.toModel(), true); void sync.open(); }
@@ -914,6 +939,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
         />
       </DiagramCanvasToolbar>
 
+      <InventoryNotice failed={inventoryFailed} onRetry={() => { const current = engineRef.current; if (current) refreshInventory(current.toModel(), true); }} />
       <SyncError error={sync.error} locked={sync.locked} />
       {saveError && (
         <Alert
@@ -980,7 +1006,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
         )}
       </Box>
 
-      <SyncHostPanel sync={sync} masked={masked} />
+      <SyncHostPanel sync={sync} masked={masked} engine={engineRef.current} relationLabels={relationLabels} />
       {!masked && <>
       <CardDetailSidePanel cardId={cardSheetId} open={!!cardSheetId} onClose={() => setCardSheetId(null)} />
 
@@ -1076,9 +1102,9 @@ function SyncError({ error, locked }: { error: unknown; locked: boolean }) {
   const { t } = useTranslation("archimate");
   return error && !locked ? <Alert severity="error">{t("sync.failed")}</Alert> : null;
 }
-function SyncHostPanel({ sync, masked }: { sync: ReturnType<typeof useArchimateSync>; masked: boolean }) {
+function SyncHostPanel({ sync, masked, engine, relationLabels }: { sync: ReturnType<typeof useArchimateSync>; masked: boolean; engine: ArchimateEngine | null; relationLabels: Record<string, string> }) {
   if (masked || !sync.locked) return null;
-  return <ArchimateSyncPanel review={sync.review} choices={sync.choices} busy={["opening", "previewing", "submitting"].includes(sync.phase)} uncertain={sync.phase === "uncertain"} submitting={sync.phase === "submitting"} canConfirm={sync.canConfirm} error={sync.error} onChoose={choices => void sync.choose(choices)} onConfirm={() => void sync.confirm()} onCancel={sync.cancel} onRetry={() => void sync.retry()} />;
+  return <ArchimateSyncPanel subjectLabels={nativeSubjectLabels(engine)} relationLabels={relationLabels} review={sync.review} choices={sync.choices} busy={["opening", "previewing", "submitting"].includes(sync.phase)} uncertain={sync.phase === "uncertain"} submitting={sync.phase === "submitting"} canConfirm={sync.canConfirm} error={sync.error} onChoose={choices => void sync.choose(choices)} onConfirm={() => void sync.confirm()} onCancel={sync.cancel} onRetry={() => void sync.retry()} />;
 }
 
 function syncActor(user: User | null) {
@@ -1099,4 +1125,24 @@ function NativeSaveTools({ saving, dirty, history, locked, onSave, onUndo, onRed
     <DiagramTool label={t("toolbar.redo")} icon="redo" onClick={onRedo} disabled={!history.redo || locked} />
     <Divider orientation="vertical" flexItem sx={{ mx: 0.5 }} />
   </>;
+}
+
+function nativeSubjectLabels(engine: ArchimateEngine | null) {
+  if (!engine) return {};
+  const model = engine.toModel();
+  const names = Object.fromEntries(model.elements.map(element => [element.id, element.name]));
+  for (const node of model.views[0]?.nodes ?? []) {
+    const name = engine.itemInfo(node.id)?.name;
+    if (name) { names[node.elementRef] = name; names[node.id] = name; }
+  }
+  return names;
+}
+function InventoryNotice({ failed, onRetry }: { failed: boolean; onRetry: () => void }) {
+  const { t } = useTranslation("archimate");
+  if (!failed) return null;
+  return <Alert severity="warning" action={<Button onClick={onRetry}>{t("sync.retryInventory")}</Button>}>{t("sync.status.unknown")}</Alert>;
+}
+
+function nativeRelationLabels(types: ReturnType<typeof useMetamodel>["relationTypes"], label: ReturnType<typeof useRelationLabel>) {
+  return Object.fromEntries((types ?? []).map(type => [type.key, label(type)]));
 }

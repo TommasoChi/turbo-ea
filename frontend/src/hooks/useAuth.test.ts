@@ -34,6 +34,45 @@ beforeEach(() => {
 });
 
 describe("useAuth", () => {
+  it.each(["actor", "role", "permissions"])("clears queued native Apply attempts on %s changes even with no editor mounted", async change => {
+    const user = { id: "u1", display_name: "Alice", email: "a@b.com", role: "admin", permissions: { "relations.manage": true } };
+    vi.mocked(auth.me).mockResolvedValue(user);
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    const key = "archimate-sync-pending:old-admin-d1";
+    sessionStorage.setItem(key, "pending body");
+    const next = { actor: { ...user, id: "u2" }, role: { ...user, impersonated_role: "viewer" }, permissions: { ...user, permissions: { "relations.manage": false } } }[change];
+    vi.mocked(auth.me).mockResolvedValue(next!);
+    await act(() => result.current.refreshUser());
+    expect(sessionStorage.getItem(key)).toBeNull();
+    vi.mocked(auth.me).mockResolvedValue(user);
+    await act(() => result.current.refreshUser());
+    expect(sessionStorage.getItem(key)).toBeNull();
+  });
+  it("preserves queued native attempts through a same-identity page reload", async () => {
+    vi.mocked(auth.me).mockResolvedValue({ id: "u1", display_name: "Alice", email: "a@b.com", role: "admin" });
+    const first = renderHook(() => useAuth());
+    await waitFor(() => expect(first.result.current.loading).toBe(false));
+    sessionStorage.setItem("archimate-sync-pending:same-actor-d1", "pending body");
+    first.unmount();
+    const second = renderHook(() => useAuth());
+    await waitFor(() => expect(second.result.current.loading).toBe(false));
+    expect(sessionStorage.getItem("archimate-sync-pending:same-actor-d1")).toBe("pending body");
+  });
+  it("clears native queued attempts when the periodic refresh expires", async () => {
+    vi.mocked(auth.me).mockResolvedValue({ id: "u1", display_name: "Alice", email: "a@b.com", role: "admin" });
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    sessionStorage.setItem("archimate-sync-pending:expired", "pending body");
+    vi.mocked(auth.refresh).mockRejectedValue(new Error("expired"));
+    vi.useFakeTimers();
+    // Restart the timer under the simulated clock.
+    await act(() => result.current.refreshUser());
+    await act(async () => { await vi.advanceTimersByTimeAsync(10 * 60 * 1000); });
+    expect(result.current.user).toBeNull();
+    expect(sessionStorage.getItem("archimate-sync-pending:expired")).toBeNull();
+    vi.useRealTimers();
+  });
   it("initial state has null user when cookie is missing", async () => {
     const { result } = renderHook(() => useAuth());
 

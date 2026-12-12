@@ -32,6 +32,7 @@ const preview = (fingerprint = "review"): ArchimateSyncPreviewResponse => ({
 const choice = {
   subject_id: "r1",
   action: "create_relation" as const,
+  relation_type_key: "uses",
   attributes: { access_type: "Read" },
 };
 const options = () => ({
@@ -58,6 +59,20 @@ beforeEach(() => {
 });
 
 describe("native sync review and recovery", () => {
+  it("a failed Preview keeps confirmation disabled and Cancel sends no Apply", async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(new ApiError("preview unavailable", 503, null));
+    const opts = options();
+    const { result } = renderHook(() => useArchimateSync(opts));
+    await act(() => result.current.open());
+    expect(opts.flush).toHaveBeenCalledOnce();
+    expect(result.current.phase).toBe("review");
+    expect(result.current.canConfirm).toBe(false);
+    await act(() => result.current.confirm());
+    act(() => result.current.cancel());
+    expect(api.post).toHaveBeenCalledTimes(1);
+    expect(result.current.locked).toBe(false);
+  });
+
   it("blocks the whole confirmation when one selected dependency is blocked", async () => {
     const response = preview();
     response.operations.push({
@@ -314,7 +329,7 @@ describe("native sync review and recovery", () => {
             finish = resolve;
           }),
       )
-      .mockResolvedValueOnce(preview("Write"));
+      .mockResolvedValueOnce({ ...preview("Write"), operations: preview("Write").operations.map(operation => ({ ...operation, operation_id: "write-operation", subject_id: "r2" })) });
     const { result } = renderHook(() => useArchimateSync(options()));
     await act(() => result.current.open());
     let older!: Promise<void>;
@@ -322,14 +337,17 @@ describe("native sync review and recovery", () => {
       older = result.current.choose([choice]);
     });
     expect(result.current.canConfirm).toBe(false);
-    await act(() => result.current.choose([{ ...choice, attributes: { access_type: "Write" } }]));
+    await act(() => result.current.choose([{ ...choice, subject_id: "r2", attributes: { access_type: "Write" } }]));
     await act(async () => {
-      finish(preview("Read"));
+      finish({ ...preview("Read"), operations: preview("Read").operations.map(operation => ({ ...operation, operation_id: "read-operation" })) });
       await older;
     });
     expect(result.current.review?.review_fingerprint).toBe("Write");
     expect(result.current.canConfirm).toBe(true);
     expect(result.current.choices[0].attributes).toEqual({ access_type: "Write" });
+    vi.mocked(api.post).mockImplementationOnce(async (_path, body) => ({ diagram_id: "d1", submission_uuid: (body as { submission_uuid: string }).submission_uuid, replayed: false, data: { xml: "canonical" }, content_digest: "digest", operations: [], summary: preview().summary }));
+    await act(() => result.current.confirm());
+    expect(vi.mocked(api.post).mock.calls[3][1]).toMatchObject({ review_fingerprint: "Write", selected_operation_ids: ["write-operation"], choices: [{ ...choice, subject_id: "r2", attributes: { access_type: "Write" } }] });
   });
 
   it("stores before writing, locks uncertain completion and retries 503 with the identical body", async () => {
@@ -355,7 +373,12 @@ describe("native sync review and recovery", () => {
     const { result } = renderHook(() => useArchimateSync(opts));
     await act(() => result.current.open());
     await act(() => result.current.choose([choice]));
-    await act(() => result.current.confirm());
+    await act(async () => {
+      const first = result.current.confirm();
+      await result.current.confirm();
+      await first;
+    });
+    expect(api.post).toHaveBeenCalledTimes(3);
     const body = vi.mocked(api.post).mock.calls[2][1];
     expect(result.current.locked).toBe(true);
     act(() => result.current.cancel());
@@ -407,12 +430,13 @@ describe("native sync review and recovery", () => {
       submitted = result.current.confirm();
     });
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(3));
+    expect(sessionStorage.getItem(archimateSubmissionKey("user:admin", "d1"))).not.toBeNull();
     rerender({ identity: "user:viewer" });
     await act(async () => {
       finish({ diagram_id: "d1", data: { xml: "private" }, content_digest: "private" });
       await submitted;
     });
     expect(opts.applied).not.toHaveBeenCalled();
-    expect(sessionStorage.getItem(archimateSubmissionKey("principal:user:role", "d1"))).toBeNull();
+    expect(sessionStorage.getItem(archimateSubmissionKey("user:admin", "d1"))).toBeNull();
   });
 });

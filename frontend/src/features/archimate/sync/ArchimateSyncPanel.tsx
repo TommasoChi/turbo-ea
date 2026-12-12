@@ -24,9 +24,11 @@ import type {
   ArchimateSyncPreviewResponse,
   ArchimateSyncRelationCandidate,
 } from "@/types";
-import { candidatePayload, operationChoice } from "./review";
+import { candidatePayload, operationChoice, replaceChoice, attributeInputValue, numericAttribute } from "./review";
 
 type Props = {
+  subjectLabels?: Record<string, string>;
+  relationLabels?: Record<string, string>;
   review: ArchimateSyncPreviewResponse | null;
   choices: ArchimateSyncChoice[];
   busy: boolean;
@@ -48,27 +50,54 @@ const group = (operation: ArchimateSyncOperation) => {
     return "mapping";
   return "relations";
 };
-function Meaning({ value }: { value: Record<string, unknown> }) {
-  return (
-    <Stack spacing={0.5}>
-      {Object.entries(value)
-        .filter(([key, text]) => !key.endsWith("_id") && text !== null)
-        .map(([key, text]) => (
-          <Typography variant="body2" key={key} sx={{ overflowWrap: "anywhere" }}>
-            <LinkifiedText text={typeof text === "object" ? JSON.stringify(text) : String(text)} />
-          </Typography>
-        ))}
-    </Stack>
-  );
-}
-function Candidate({ candidate }: { candidate: ArchimateSyncRelationCandidate }) {
+function ScalarMeaning({ value }: { value: Record<string, unknown> }) {
   const { t } = useTranslation("archimate");
-  const payload = candidatePayload(candidate, candidate.attributes);
+  const fields: Record<string, { label: string; render: (value: unknown) => string }> = {
+    name: { label: t("sync.fields.name"), render: String },
+    element_type: { label: t("sync.fields.elementType"), render: v => t(`elements.${v}`) },
+    relationship_type: { label: t("sync.fields.relationshipType"), render: v => t(`relationships.${v}`) },
+    access_type: { label: t("sync.fields.access"), render: v => t(`sync.access.${v}`) },
+    is_directed: { label: t("sync.fields.directed"), render: v => t(v ? "sync.yes" : "sync.no") },
+    intent: { label: t("sync.fields.intent"), render: () => t("sync.status.diagram-only") },
+    status: { label: t("sync.fields.status"), render: () => t("sync.status.unavailable") },
+  };
+  return <>{Object.entries(value).filter(([key, text]) => fields[key] && text !== null && (key !== "is_directed" || value.relationship_type === "Association")).map(([key, text]) => <Typography variant="body2" key={key}><strong>{fields[key].label}: </strong><LinkifiedText text={fields[key].render(text)} /></Typography>)}</>;
+}
+function NativeDirection({ value, names }: { value: Record<string, unknown>; names: Record<string, string> }) {
+  const { t } = useTranslation("archimate");
+  if (typeof value.source !== "string" || typeof value.target !== "string") return null;
+  return <Typography variant="body2"><LinkifiedText text={t("sync.nativeDirection", { source: names[value.source] ?? t("sync.sourceElement"), target: names[value.target] ?? t("sync.targetElement"), verb: t(`relationships.${value.relationship_type}`) })} /></Typography>;
+}
+function AttributeSummary({ schema, value }: { schema: Record<string, unknown>[]; value: Record<string, unknown> }) {
+  const { t } = useTranslation("archimate");
+  const fieldLabel = useFieldLabel();
+  const optionLabel = useOptionLabel();
+  const display = (field: Record<string, unknown>, item: unknown): string => {
+    if (typeof item === "boolean") return t(item ? "sync.yes" : "sync.no");
+    const options = Array.isArray(field.options) ? field.options : [];
+    const resolve = (entry: unknown) => { const option = options.find(option => option.key === entry); return option ? optionLabel(option) : String(entry ?? ""); };
+    return Array.isArray(item) ? item.map(resolve).join(", ") : resolve(item);
+  };
+  return <Stack>{schema.filter(field => Object.prototype.hasOwnProperty.call(value, String(field.key))).map(field => <Typography key={String(field.key)} variant="body2"><strong>{fieldLabel(field as unknown as InlineEntityLike)}: </strong><LinkifiedText text={display(field, value[String(field.key)])} /></Typography>)}</Stack>;
+}
+function Meaning({ value, operation, names, verbs }: { value: Record<string, unknown>; operation: ArchimateSyncOperation; names: Record<string, string>; verbs: Record<string, string> }) {
+  const { t } = useTranslation("archimate");
+  const candidate = operation.relation_candidates.find(entry => entry.relation_type_key === value.relation_type_key);
+  return <Stack spacing={0.5}>
+    <NativeDirection value={value} names={names} />
+    <ScalarMeaning value={value} />
+    {candidate && <Stack><Typography variant="caption">{t("sync.inInventory")}</Typography><Candidate candidate={candidate} verb={verbs[candidate.relation_type_key]} reviewed={value} /></Stack>}
+    {candidate && <AttributeSummary schema={candidate.attributes_schema} value={(value.attributes ?? {}) as Record<string, unknown>} />}
+  </Stack>;
+}
+function Candidate({ candidate, verb, reviewed }: { candidate: ArchimateSyncRelationCandidate; verb?: string; reviewed?: Record<string, unknown> }) {
+  const { t } = useTranslation("archimate");
+  const payload = reviewed ?? candidatePayload(candidate, candidate.attributes);
   const names = new Map([[candidate.source_id, candidate.source_name], [candidate.target_id, candidate.target_name]]);
   return (
     <Typography variant="body2">
       <LinkifiedText
-        text={`${names.get(String(payload.source_id))} → ${candidate.label} → ${names.get(String(payload.target_id))}`}
+        text={`${names.get(String(payload.source_id)) ?? t("sync.sourceElement")} → ${verb ?? candidate.label} → ${names.get(String(payload.target_id)) ?? t("sync.targetElement")}`}
       />{" "}
       · {t(candidate.relation_id ? "sync.existing" : "sync.new")}
     </Typography>
@@ -78,8 +107,9 @@ function OperationRow({
   operation,
   choice,
   disabled,
-  onChange,
+  onChange, names, verbs,
 }: {
+  names: Record<string, string>; verbs: Record<string, string>;
   operation: ArchimateSyncOperation;
   choice?: ArchimateSyncChoice;
   disabled: boolean;
@@ -117,25 +147,25 @@ function OperationRow({
         control={
           <Checkbox
             checked={!!choice}
-            disabled={disabled || !!operation.blocked_reason}
-            onChange={(_, checked) => onChange(checked ? operationChoice(operation) : null)}
+            disabled={selectionDisabled(disabled, operation, choice)}
+            onChange={(_, checked) => onChange(checked ? operationChoice(operation, { candidate }) : null)}
           />
         }
         label={t(`sync.actions.${operation.action}`)}
       />
-      <Typography variant="caption">{operation.subject_id}</Typography>
+      <Typography variant="caption">{names[operation.subject_id]}</Typography>
       <Typography variant="caption" component="p">
         {t("sync.drawn")}
       </Typography>
-      <Meaning value={operation.before} />
+      <Meaning value={operation.before} operation={operation} names={names} verbs={verbs} />
       <Typography variant="caption" component="p" sx={{ mt: 1 }}>
         {t("sync.proposed")}
       </Typography>
-      <Meaning value={operation.proposed} />
+      <Meaning value={operation.proposed} operation={operation} names={names} verbs={verbs} />
       {operation.blocked_reason && (
         <Alert severity="warning" sx={{ mt: 1 }}>
           {t(`sync.reasons.${operation.blocked_reason}`, {
-            defaultValue: operation.blocked_reason.replace(/_/g, " "),
+            defaultValue: t("sync.blocked"),
           })}
         </Alert>
       )}
@@ -172,12 +202,12 @@ function OperationRow({
         >
           {operation.relation_candidates.map((entry) => (
             <MenuItem key={entry.relation_type_key} value={entry.relation_type_key}>
-              <Candidate candidate={entry} />
+              <Candidate candidate={entry} verb={verbs[entry.relation_type_key]} />
             </MenuItem>
           ))}
         </TextField>
       )}
-      {candidate && <Candidate candidate={candidate} />}
+      {candidate && <Candidate candidate={candidate} verb={verbs[candidate.relation_type_key]} />}
       {candidate &&
         operation.action === "create_relation" &&
         candidate.attributes_schema.map((field) => (
@@ -189,7 +219,7 @@ function OperationRow({
             onChange={(value) => changeAttribute(String(field.key), value)}
           />
         ))}
-      {candidate?.relation_id && <Meaning value={candidate.attributes} />}
+      {candidate?.relation_id && <AttributeSummary schema={candidate.attributes_schema} value={candidate.attributes} />}
     </Box>
   );
 }
@@ -212,15 +242,15 @@ function Attribute({
     <TextField
       fullWidth
       size="small"
+      required={field.required === true}
       sx={{ mt: 1 }}
       select={values.length > 0}
       label={fieldLabel(field as unknown as InlineEntityLike)}
-      value={value}
+      value={field.type === "multiple_select" && !Array.isArray(value) ? [] : value}
       disabled={disabled}
-      type={field.type === "number" ? "number" : "text"}
-      onChange={(event) =>
-        onChange(field.type === "number" ? Number(event.target.value) : event.target.value)
-      }
+      slotProps={{ select: { multiple: field.type === "multiple_select" } }}
+      type={numericAttribute(String(field.type)) ? "number" : "text"}
+      onChange={event => onChange(attributeInputValue(String(field.type), event.target.value))}
     >
       {values.map((option) => (
         <MenuItem
@@ -238,12 +268,7 @@ export default function ArchimateSyncPanel(props: Props) {
   const { t } = useTranslation(["archimate", "common"]);
   const [confirming, setConfirming] = useState(false);
   const choose = (operation: ArchimateSyncOperation, choice: ArchimateSyncChoice | null) => {
-    const remaining = props.choices.filter(
-      (entry) =>
-        !same(entry, operation) &&
-        !(group(operation) === "relations" && entry.subject_id === operation.subject_id),
-    );
-    props.onChoose(choice ? [...remaining, choice] : remaining);
+    props.onChoose(replaceChoice(props.choices, operation, choice));
   };
   return (
     <Box
@@ -279,6 +304,7 @@ export default function ArchimateSyncPanel(props: Props) {
               .filter((operation) => group(operation) === key)
               .map((operation) => (
                 <OperationRow
+                  names={props.subjectLabels ?? {}} verbs={props.relationLabels ?? {}}
                   key={operation.operation_id}
                   operation={operation}
                   choice={props.choices.find((choice) => same(choice, operation))}
@@ -290,7 +316,7 @@ export default function ArchimateSyncPanel(props: Props) {
         ))}
         {props.review?.issues.map((issue) => (
           <Alert severity="warning" key={`${issue.code}:${issue.subject_ids.join()}`}>
-            {t(`sync.reasons.${issue.code}`, { defaultValue: issue.code.replace(/_/g, " ") })}
+            {t(`sync.reasons.${issue.code}`, { defaultValue: t("sync.blocked") })}
           </Alert>
         ))}
         <Alert severity="info" sx={{ mt: 2 }}>
@@ -331,6 +357,7 @@ export default function ArchimateSyncPanel(props: Props) {
       >
         <DialogTitle>{t("sync.confirmTitle")}</DialogTitle>
         <DialogContent>
+          {!!props.error && <Alert severity="error">{t("sync.storageFailed")}</Alert>}
           {(["diagram_changes", "links", "creations"] as const).map((key) => (
             <Stack key={key} direction="row" justifyContent="space-between" sx={{ my: 1 }}>
               <Typography>{t(`sync.counts.${key}`)}</Typography>
@@ -356,4 +383,8 @@ export default function ArchimateSyncPanel(props: Props) {
       </Dialog>
     </Box>
   );
+}
+
+function selectionDisabled(disabled: boolean, operation: ArchimateSyncOperation, choice: ArchimateSyncChoice | undefined) {
+  return disabled || (!!operation.blocked_reason && !choice);
 }

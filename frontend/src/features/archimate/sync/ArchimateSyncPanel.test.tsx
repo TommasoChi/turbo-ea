@@ -1,8 +1,9 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { renderWithProviders } from "@/test/render";
-import type { ArchimateSyncOperation, ArchimateSyncPreviewResponse } from "@/types";
+import { renderWithProviders, wrapWithProviders } from "@/test/render";
+import type { ArchimateSyncChoice, ArchimateSyncOperation, ArchimateSyncPreviewResponse } from "@/types";
 import ArchimateSyncPanel from "./ArchimateSyncPanel";
 
 const op = (action: ArchimateSyncOperation["action"], id: string): ArchimateSyncOperation => ({
@@ -27,6 +28,49 @@ const response: ArchimateSyncPreviewResponse = {
 };
 
 describe("native sync panel", () => {
+  it("edits required multiple-select, cost and percentage using the backend value types", async () => {
+    const changed = vi.fn();
+    const operation = { ...op("create_relation", "r1"), proposed: { relation_type_key: "uses" }, relation_candidates: [{ relation_type_key: "uses", label: "uses", source_id: "a", target_id: "c", source_name: "A", target_name: "C", relation_id: null, attributes: {}, attributes_schema: [{ key: "regions", label: "Regions", type: "multiple_select", required: true, options: [{ key: "west", label: "West" }] }, { key: "cost", label: "Annual cost", type: "cost", required: true }, { key: "share", label: "Share", type: "percentage", required: true }], meaning: { relationship_type: "Access", source: "native-a", target: "native-c", access_type: "Read", is_directed: false } }] };
+    function Editor() {
+      const [choices, setChoices] = useState<ArchimateSyncChoice[]>([{ subject_id: "r1", action: "create_relation", relation_type_key: "uses", attributes: { regions: [], cost: 5, share: 15 } }]);
+      return <ArchimateSyncPanel review={{ ...response, operations: [operation] }} choices={choices} busy={false} canConfirm={false} uncertain={false} error={null} onChoose={next => { changed(next); setChoices(next); }} onConfirm={vi.fn()} onCancel={vi.fn()} onRetry={vi.fn()} />;
+    }
+    renderWithProviders(<Editor />, { theme: true });
+    await userEvent.click(screen.getByRole("combobox", { name: /Regions/ }));
+    await userEvent.click(await screen.findByRole("option", { name: "West" }));
+    await userEvent.keyboard("{Escape}");
+    fireEvent.change(screen.getByLabelText(/Annual cost/), { target: { value: "1250.75" } });
+    fireEvent.change(screen.getByLabelText(/Share/), { target: { value: "12.5" } });
+    expect(changed).toHaveBeenLastCalledWith([{ subject_id: "r1", action: "create_relation", relation_type_key: "uses", attributes: { regions: ["west"], cost: 1250.75, share: 12.5 } }]);
+    fireEvent.change(screen.getByLabelText(/Annual cost/), { target: { value: "" } });
+    expect(changed).toHaveBeenLastCalledWith([{ subject_id: "r1", action: "create_relation", relation_type_key: "uses", attributes: { regions: ["west"], share: 12.5 } }]);
+  });
+  it("renders native direction, Association flags, inventory verb and blocked reasons as labelled text", () => {
+    const operation = { ...op("link_existing", "r1"), before: { relationship_type: "Association", source: "native-a", target: "native-b", access_type: null, is_directed: true }, proposed: { relationship_type: "Association", source: "native-a", target: "native-b", is_directed: false, relation_type_key: "rel_technical_key", source_id: "b", target_id: "a", attributes: { inherited: true } }, blocked_reason: "shared_object", relation_candidates: [{ relation_type_key: "rel_technical_key", label: "serves", source_id: "a", target_id: "b", source_name: "Billing", target_name: "Sales", relation_id: "existing", attributes: { inherited: true }, attributes_schema: [{ key: "inherited", label: "Inherited", type: "boolean" }], meaning: { relationship_type: "Association", source: "native-a", target: "native-b", is_directed: false, access_type: null } }] };
+    renderWithProviders(<ArchimateSyncPanel subjectLabels={{ "native-a": "Local billing", "native-b": "Local sales" }} relationLabels={{ rel_technical_key: "Supports" }} review={{ ...response, operations: [operation] }} choices={[]} busy={false} canConfirm={false} uncertain={false} error={null} onChoose={vi.fn()} onConfirm={vi.fn()} onCancel={vi.fn()} onRetry={vi.fn()} />, { theme: true });
+    expect(screen.getAllByText(/Local billing.*Local sales/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Directed Association:")[0].closest("p")).toHaveTextContent("Directed Association: Yes");
+    expect(screen.getAllByText(/Sales.*Supports.*Billing/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Inherited:")[0].closest("p")).toHaveTextContent("Inherited: Yes");
+    expect(screen.getByText(/another view/)).toBeVisible();
+    expect(screen.queryByText("shared object")).toBeNull();
+    expect(screen.queryByText("rel_technical_key")).toBeNull();
+    expect(screen.queryByText('{"inherited":true}')).toBeNull();
+  });
+  it("allows a selected blocked row to be deselected", async () => {
+    const choose = vi.fn();
+    renderWithProviders(<ArchimateSyncPanel review={{ ...response, operations: [{ ...op("remap_relationship", "r1"), selected: true, blocked_reason: "shared_object" }] }} choices={[{ subject_id: "r1", action: "remap_relationship" }]} busy={false} canConfirm={false} uncertain={false} error={null} onChoose={choose} onConfirm={vi.fn()} onCancel={vi.fn()} onRetry={vi.fn()} />, { theme: true });
+    await userEvent.click(screen.getByRole("checkbox", { name: "Update relationship mapping" }));
+    expect(choose).toHaveBeenLastCalledWith([]);
+  });
+  it("keeps storage failure visible inside the open confirmation with an enabled retry", async () => {
+    const props = { review: { ...response, operations: [{ ...op("refresh_name", "node1"), selected: true }] }, choices: [{ subject_id: "node1", action: "refresh_name" as const }], busy: false, canConfirm: true, uncertain: false, onChoose: vi.fn(), onConfirm: vi.fn(), onCancel: vi.fn(), onRetry: vi.fn() };
+    const view = renderWithProviders(<ArchimateSyncPanel {...props} error={null} />, { theme: true });
+    await userEvent.click(screen.getByRole("button", { name: "Summary" }));
+    view.rerender(wrapWithProviders(<ArchimateSyncPanel {...props} error={new Error("quota")} />, { theme: true }));
+    expect(within(screen.getByRole("dialog")).getByText(/could not store/)).toBeVisible();
+    expect(within(screen.getByRole("dialog")).getByRole("button", { name: "Confirm" })).toBeEnabled();
+  });
   it("resolves authorized attribute labels and sends only the selected candidate's schema fields", () => {
     const operation = {
       ...op("create_relation", "r1"),
@@ -174,7 +218,7 @@ describe("native sync panel", () => {
       <ArchimateSyncPanel
         review={{
           ...response,
-          operations: [{ ...op("create_relation", "r1"), blocked_reason: "card_archived" }],
+          operations: [{ ...op("create_relation", "r1"), blocked_reason: "sync_card_archived" }],
         }}
         choices={[]}
         busy={false}
@@ -191,6 +235,6 @@ describe("native sync panel", () => {
     expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
     expect(screen.getByRole("checkbox")).toBeDisabled();
     fireEvent.click(screen.getByRole("checkbox"));
-    expect(screen.getByText(/card.archived/i)).toBeVisible();
+    expect(screen.getByText(/card has been archived/i)).toBeVisible();
   });
 });
