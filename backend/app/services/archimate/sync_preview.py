@@ -208,8 +208,6 @@ def _attribute_value_valid(definition: dict, value: object) -> bool:
     if value is None or value == "" or value == []:
         return not definition.get("required", False)
     kind = definition.get("type")
-    if kind == "boolean":
-        return isinstance(value, bool)
     if kind in ("number", "cost", "percentage"):
         return (
             not isinstance(value, bool)
@@ -445,8 +443,6 @@ class _Review:
         candidate = self._linked_meaning(native, rt, linked) if rt and not rt.is_hidden else None
         blocked = None if candidate else "unmapped_relationship"
         proposed = candidate[0] if candidate else {}
-        if candidate and candidate[1] != (linked.source_id, linked.target_id):
-            blocked = "incompatible_reference"
         if not lifecycle_in_effect(linked.lifecycle, on=self.facts.reference_day):
             blocked = "relation_not_effective"
         if native.id in self.snapshot.other_view_relationship_ids and proposed != before:
@@ -473,29 +469,37 @@ class _Review:
         )
 
     def _linked_meaning(self, native: NativeRelationship, rt: RelationType, linked: RelationFact):
-        endpoints = {key: self.snapshot.elements.get(key) for key in (native.source, native.target)}
-        card_to_element = {el.card_id: key for key, el in endpoints.items() if el and el.card_id}
-        if sorted(
-            (el.card_id for el in endpoints.values() if el and el.card_id), key=str
-        ) != sorted(
-            (linked.source_id, linked.target_id),
-            key=str,
-        ):
+        refs = (native.source, native.target)
+        endpoints = [self.snapshot.elements.get(key) for key in refs]
+        ids = [element.card_id for element in endpoints if element and element.card_id]
+        if sorted(ids, key=str) != sorted((linked.source_id, linked.target_id), key=str):
             return None
-        shapes = {cid: self.shapes[key] for cid, key in card_to_element.items()}
-        reason, source, target, kind, access = relation_outcome(
+        shapes = {cid: self.shapes[ref] for cid, ref in zip(ids, refs, strict=True)}
+        _, source, target, kind, access = relation_outcome(
             rt,
             cast("Relation", linked),
             self.facts.cards,
             shapes,
         )
-        if reason:
+        # One card can back both subjects; their ordered native shapes remain distinct.
+        if source == target:
+            source_ref, target_ref = refs
+            if kind != "Access" and rt.archimate_reversed:
+                source_ref, target_ref = target_ref, source_ref
+        else:
+            source_ref = refs[0] if ids[0] == source else refs[1]
+            target_ref = refs[1] if ids[1] == target else refs[0]
+        if kind is None or not is_relationship_allowed(
+            self.shapes[source_ref],
+            self.shapes[target_ref],
+            kind,
+        ):
             return None
         return (
             dict(
                 relationship_type=kind,
-                source=card_to_element[source],
-                target=card_to_element[target],
+                source=source_ref,
+                target=target_ref,
                 access_type=access,
                 is_directed=False,
             ),
@@ -527,7 +531,6 @@ class _Review:
             elif rt.key == ER_RELATION:
                 _, source, target = _tuple_identity(rt.key, *ends)
                 axis = RelationFact(UUID(int=0), rt.key, source, target, {}, {})
-                attrs = orient_er_attributes(rt.key, cast("Relation", axis), ends[0], attrs) or {}
                 result = self._linked_meaning(native, rt, axis)
                 if result is None:
                     continue
