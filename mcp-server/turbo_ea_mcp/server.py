@@ -3914,6 +3914,8 @@ async def update_archimate_diagram(
     current = await TurboEAClient(token).get(f"/diagrams/{diagram_id}")
     if isinstance(current, dict) and current.get("kind") == "drawio":
         return f"Error: diagram {diagram_id} is a DrawIO diagram; use update_diagram."
+    if isinstance(current, dict) and current.get("native_access") == "filtered":
+        return "Error: Diagram not found"
     async with mutation_batch(
         token,
         tool_name="update_archimate_diagram",

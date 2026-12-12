@@ -332,6 +332,25 @@ class TestListViewpoints:
 
 class TestUpdateArchimateDiagram:
     @pytest.mark.asyncio
+    @pytest.mark.parametrize("dry_run", [True, False])
+    async def test_filtered_diagram_refuses_stale_update_before_batch(self, fake_token, dry_run):
+        get = AsyncMock(return_value={"kind": "archimate", "native_access": "filtered"})
+        post, _ = _routed_post({})
+        update = AsyncMock(return_value={})
+        with (
+            patch.object(server.TurboEAClient, "get", get),
+            patch.object(server.TurboEAClient, "post", post),
+            patch.object(server.TurboEAClient, "patch", update),
+        ):
+            result = await server.update_archimate_diagram(
+                "d1", name="Old name", expected_digest="a" * 64, dry_run=dry_run
+            )
+        assert result == "Error: Diagram not found"
+        get.assert_awaited_once_with("/diagrams/d1")
+        post.assert_not_awaited()
+        update.assert_not_awaited()
+
+    @pytest.mark.asyncio
     async def test_stale_digest_is_forwarded_without_retry(self, fake_token):
         reviewed = "a" * 64
         get = AsyncMock(return_value={"kind": "archimate", "content_digest": "b" * 64})
@@ -512,6 +531,16 @@ class TestUpdateArchimateDiagram:
 
 
 class TestDiagramReads:
+    @pytest.mark.asyncio
+    async def test_filtered_read_uses_only_the_scoped_server_projection(self, fake_token):
+        row = {"id": "d1", "kind": "archimate", "native_access": "filtered"}
+        detail = {**row, "filtered_view": {"nodes": [], "connections": []}}
+        get = AsyncMock(side_effect=[[row], detail])
+        with patch.object(server.TurboEAClient, "get", get):
+            assert json.loads(await server.list_diagrams(kind="archimate")) == [row]
+            assert json.loads(await server.get_diagram("d1")) == detail
+        assert get.await_count == 2
+
     @pytest.mark.asyncio
     async def test_list_diagrams_passes_the_kind(self, fake_token):
         get = AsyncMock(return_value=[])

@@ -2019,3 +2019,53 @@ async def test_native_gateway_ref_sorts_multiple_uuid_links(db):
     gateway = build_request_context("technology-what-if", db, actor).diagrams
     ref = await gateway.get_diagram(diagram.id)
     assert ref.card_ids == tuple(sorted((c.id for c in cards), key=str))
+
+
+async def test_native_gateway_revoked_inactive_view_blocks_read_and_old_digest_rename(db):
+    from app.models.card_type import CardType
+    from app.models.diagram import Diagram
+    from app.services.permission_service import PermissionService
+    from tests.api.test_diagrams_archimate_kind import AM, linked_xml
+
+    await create_role(
+        db,
+        key="native_reader",
+        permissions={
+            "diagrams.manage": True,
+            "archimatediagrams.business.manage": True,
+        },
+    )
+    actor = await create_user(db, role="native_reader")
+    await create_card_type(db)
+    private_type = await create_card_type(db, key="Private")
+    visible = await create_card(db)
+    private = await create_card(db, card_type="Private")
+    xml = linked_xml(visible.id, private.id).replace(
+        "</model>",
+        """
+      <views><diagrams><view identifier="v1" xsi:type="Diagram">
+      <node identifier="n1" xsi:type="Element" elementRef="e0" x="0" y="0" w="120" h="60"/>
+      </view><view identifier="v2" xsi:type="Diagram">
+      <node identifier="n2" xsi:type="Element" elementRef="e1" x="0" y="0" w="120" h="60"/>
+      </view></diagrams></views></model>""",
+    )
+    diagram = Diagram(
+        name="Native", kind="archimate", archimate_sync_enabled=True, data=AM | {"xml": xml}
+    )
+    db.add(diagram)
+    await db.flush()
+    gateway = build_request_context("technology-what-if", db, actor).diagrams
+    ref = await gateway.get_diagram(diagram.id)
+    ct = await db.get(CardType, private_type.id)
+    ct.role_permissions = {"native_reader": {"inventory.view": False}}
+    await db.flush()
+    PermissionService.invalidate_type_permission_cache()
+    for operation in (
+        gateway.get_diagram(diagram.id),
+        gateway.rename_diagram(diagram.id, "forged", expected_digest=ref.content_digest),
+    ):
+        with pytest.raises(HTTPException) as exc:
+            await operation
+        assert exc.value.status_code == 404
+    await db.refresh(diagram)
+    assert diagram.name == "Native"
