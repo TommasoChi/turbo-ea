@@ -33,6 +33,12 @@ TOOLING_INPUTS = [
     ("scripts/screenshots/capture.test.mjs", "screenshot_tool"),
     ("scripts/screenshots/package.json", "screenshot_tool"),
     ("scripts/screenshots/package-lock.json", "screenshot_tool"),
+    ("scripts/quality/python-check.cjs", "quality_hooks"),
+    ("scripts/quality/frontend-check.test.cjs", "quality_hooks"),
+    ("backend/pyproject.toml", "quality_hooks"),
+    ("frontend/biome.json", "quality_hooks"),
+    ("frontend/package.json", "quality_hooks"),
+    ("frontend/package-lock.json", "quality_hooks"),
 ]
 
 
@@ -116,7 +122,14 @@ def test_required_tooling_check_fails_when_change_detection_fails():
 
 @pytest.mark.parametrize(
     "output",
-    ["signature_docs", "review_hooks", "trail_bootstrap", "translation_tool", "screenshot_tool"],
+    [
+        "signature_docs",
+        "review_hooks",
+        "trail_bootstrap",
+        "translation_tool",
+        "screenshot_tool",
+        "quality_hooks",
+    ],
 )
 def test_ci_workflow_change_enables_each_tooling_step(output):
     workflow = CI.read_text(encoding="utf-8")
@@ -137,6 +150,9 @@ def test_ci_workflow_change_enables_each_tooling_step(output):
         ),
         ("npm ci --prefix scripts/screenshots", "screenshot_tool"),
         ("npm --prefix scripts/screenshots test", "screenshot_tool"),
+        ('pip install "ruff==', "quality_hooks"),
+        ("npm ci --prefix frontend", "quality_hooks"),
+        ("node --test scripts/quality/*.test.cjs", "quality_hooks"),
         (
             "python -m pytest --noconftest -q "
             "backend/tests/services/test_release_workflow_guards.py "
