@@ -327,3 +327,64 @@ async def test_preview_creation_needs_global_grant_even_with_endpoint_stakeholde
     assert response.status_code == 200, response.text
     op = next(o for o in response.json()["operations"] if o["selected"])
     assert op["blocked_reason"] == "relation_permission_denied"
+
+
+async def test_preview_reads_only_relevant_relation_details_and_narrow_external_slots(
+    client, db, preview_env
+):
+    _, diagram, source = preview_env
+    target, undrawn, external = [await create_card(db, card_type="ITComponent") for _ in range(3)]
+    snapshot, _ = relation_env()
+    xml = (
+        snapshot.to_xml()
+        .replace(str(CARD), str(source.id))
+        .replace(str(UUID(int=22)), str(target.id))
+    )
+    xml = xml.replace(
+        "</ns0:elements>",
+        '<ns0:element identifier="extra" xsi:type="Device">'
+        '<ns0:properties><ns0:property propertyDefinitionRef="propid-turboea-cardId">'
+        f"<ns0:value>{undrawn.id}</ns0:value></ns0:property></ns0:properties>"
+        "</ns0:element></ns0:elements>",
+    )
+    diagram.data = diagram.data | {"xml": xml}
+    rt = await create_relation_type(
+        db,
+        key="uses",
+        source_type_key="ITComponent",
+        target_type_key="ITComponent",
+        cardinality="1:n",
+    )
+    rt.archimate_type = "Serving"
+    unrelated = [
+        await create_relation(
+            db,
+            type_key="uses",
+            source_id=source.id,
+            target_id=c.id,
+            attributes={"large": "private" * 1000},
+        )
+        for c in (undrawn, external)
+    ]
+    ids = {row.id for row in unrelated}
+    for row in unrelated:
+        db.expunge(row)
+    loaded = set()
+
+    def record(session, instance):
+        if isinstance(instance, Relation):
+            loaded.add(instance.id)
+
+    event.listen(db.sync_session, "loaded_as_persistent", record)
+    try:
+        response = await preview(
+            client,
+            preview_env,
+            choices=[{"subject_id": "r", "action": "create_relation", "relation_type_key": "uses"}],
+        )
+    finally:
+        event.remove(db.sync_session, "loaded_as_persistent", record)
+    assert response.status_code == 200, response.text
+    assert loaded.isdisjoint(ids)
+    selected = next(o for o in response.json()["operations"] if o["selected"])
+    assert selected["blocked_reason"] == "cardinality_exceeded"

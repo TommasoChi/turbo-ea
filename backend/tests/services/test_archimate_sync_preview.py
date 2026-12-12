@@ -681,3 +681,220 @@ def test_preview_validates_configured_attribute_kinds(kind, value):
         ],
     )
     assert next(o for o in plan.operations if o.selected).blocked_reason == "invalid_attributes"
+
+
+@pytest.mark.parametrize("bad", ["type", "self_loop"])
+def test_review_rejects_mismatched_imported_link_with_detach_only(bad):
+    from app.services.archimate.sync_exchange import SyncLink, with_sync_link
+    from app.services.archimate.sync_preview import RelationFact, build_review
+
+    snapshot, f = relation_env()
+    rid = UUID(int=8)
+    snapshot = parse_sync_snapshot(
+        with_sync_link(
+            snapshot, "r", SyncLink("inventory", rid, "wrong" if bad == "type" else "uses")
+        )
+    )
+    f.relations[rid] = RelationFact(
+        rid, "uses", CARD, CARD if bad == "self_loop" else UUID(int=22), {}, {}
+    )
+    rows = [o for o in build_review(snapshot, f, []).operations if o.subject_id == "r"]
+    assert [o.action for o in rows] == ["detach_reference"]
+    assert rows[0].before == {"status": "unavailable"}
+
+
+@pytest.mark.parametrize("lifecycle", [{"active": "2099-01-01"}, {"endOfLife": "2020-01-01"}])
+def test_linked_ineffective_relationship_has_discovery_diagnosis(lifecycle):
+    from app.services.archimate.sync_exchange import SyncLink, with_sync_link
+    from app.services.archimate.sync_preview import RelationFact, build_review
+
+    snapshot, f = relation_env()
+    rid = UUID(int=8)
+    snapshot = parse_sync_snapshot(
+        with_sync_link(snapshot, "r", SyncLink("inventory", rid, "uses"))
+    )
+    f.relations[rid] = RelationFact(rid, "uses", CARD, UUID(int=22), {}, lifecycle)
+    rows = [o for o in build_review(snapshot, f, []).operations if o.subject_id == "r"]
+    assert any(o.blocked_reason == "relation_not_effective" for o in rows)
+
+
+def test_undrawn_model_relationship_blocks_invalid_element_remap():
+    from app.schemas.archimate_sync import SyncChoice
+    from app.services.archimate.sync_preview import build_review
+
+    snapshot, f = relation_env()
+    xml = snapshot.to_xml().replace('relationshipRef="r"', 'relationshipRef="r2"')
+    xml = xml.replace(
+        "</ns0:relationships>",
+        '<ns0:relationship identifier="r2" xsi:type="Association" '
+        'source="e" target="target"/></ns0:relationships>',
+    )
+    f.scopes[0].candidates = [LdvCandidate(mapping_id="a", element_type="Artifact")]
+    from dataclasses import replace
+
+    f = replace(f, allowed_element_types=frozenset({"Artifact"}))
+    plan = build_review(
+        parse_sync_snapshot(xml),
+        f,
+        [SyncChoice(subject_id="e", action="remap_element", element_type="Artifact")],
+    )
+    assert next(o for o in plan.operations if o.selected).blocked_reason == "dependent_relationship"
+
+
+@pytest.mark.parametrize(
+    "field,value", [("status", "ARCHIVED"), ("type", "Changed"), ("subtype", "Changed")]
+)
+def test_refresh_name_fingerprint_binds_current_authorized_card_state(field, value):
+    from app.schemas.archimate_sync import SyncChoice
+    from app.services.archimate.sync_preview import build_review
+
+    f = facts()
+    snapshot = parse_sync_snapshot(XML)
+    choices = [SyncChoice(subject_id="n", action="refresh_name")]
+    before = build_review(snapshot, f, choices).review_fingerprint
+    setattr(f.cards[CARD], field, value)
+    assert build_review(snapshot, f, choices).review_fingerprint != before
+
+
+def test_metadata_link_counts_once_without_diagram_change():
+    from app.schemas.archimate_sync import SyncChoice
+    from app.services.archimate.sync_preview import RelationFact, build_review
+
+    snapshot, f = relation_env()
+    f.relations[UUID(int=8)] = RelationFact(UUID(int=8), "uses", CARD, UUID(int=22), {}, {})
+    plan = build_review(
+        snapshot, f, [SyncChoice(subject_id="r", action="link_existing", relation_type_key="uses")]
+    )
+    assert (plan.summary.links, plan.summary.creations, plan.summary.diagram_changes) == (1, 0, 0)
+
+
+@pytest.mark.parametrize("value", [[], "", None, 0, 1])
+def test_optional_boolean_crud_must_be_boolean_when_supplied(value):
+    from app.schemas.archimate_sync import SyncChoice
+    from app.services.archimate.sync_preview import build_review
+
+    snapshot, f = relation_env(kind="Access", access="Read")
+    f.relation_types["uses"].archimate_access = "crud"
+    f.relation_types["uses"].attributes_schema = [{"key": "crudRead", "type": "boolean"}]
+    plan = build_review(
+        snapshot,
+        f,
+        [
+            SyncChoice(
+                subject_id="r",
+                action="create_relation",
+                relation_type_key="uses",
+                attributes={"crudRead": value},
+            )
+        ],
+    )
+    assert next(o for o in plan.operations if o.selected).blocked_reason == "invalid_attributes"
+
+
+def er_env():
+    from dataclasses import replace
+
+    from app.services.bo_relationship_constants import ER_RELATION
+
+    snapshot, f = relation_env(kind="Association")
+    rt = f.relation_types["uses"]
+    rt.key = ER_RELATION
+    rt.source_type_key = rt.target_type_key = "DataObject"
+    rt.attributes_schema = [
+        {
+            "key": "cardinality",
+            "type": "single_select",
+            "options": [{"key": key} for key in ("1:1", "1:n", "n:1", "n:m")],
+        }
+    ]
+    for card in f.cards.values():
+        card.type = "DataObject"
+    return snapshot, replace(f, relation_types={rt.key: rt})
+
+
+def test_er_reverse_existing_is_linked_without_creation_and_keeps_stored_axis():
+    from app.schemas.archimate_sync import SyncChoice
+    from app.services.archimate.sync_preview import RelationFact, build_review
+    from app.services.bo_relationship_constants import ER_RELATION
+
+    snapshot, f = er_env()
+    rid = UUID(int=8)
+    f.relations[rid] = RelationFact(
+        rid, ER_RELATION, UUID(int=22), CARD, {"cardinality": "1:n"}, {}
+    )
+    plan = build_review(
+        snapshot,
+        f,
+        [SyncChoice(subject_id="r", action="link_existing", relation_type_key=ER_RELATION)],
+    )
+    (row,) = plan.relations
+    assert (row.source_id, row.target_id, row.existing_id) == (UUID(int=22), CARD, rid)
+    assert row.attributes == {"cardinality": "1:n"}
+    assert plan.summary.creations == 0
+
+
+def test_er_opposite_creates_group_once_and_invert_descriptive_cardinality():
+    from app.schemas.archimate_sync import SyncChoice
+    from app.services.archimate.sync_preview import build_review
+    from app.services.bo_relationship_constants import ER_RELATION
+
+    snapshot, f = er_env()
+    xml = snapshot.to_xml().replace(
+        "</ns0:relationships>",
+        '<ns0:relationship identifier="r2" '
+        'xsi:type="Association" source="target" target="e"/></ns0:relationships>',
+    )
+    xml = xml.replace(
+        "</ns0:view>",
+        '<ns0:connection identifier="c2" xsi:type="Relationship" '
+        'relationshipRef="r2" source="nt" target="n"/></ns0:view>',
+    )
+    plan = build_review(
+        parse_sync_snapshot(xml),
+        f,
+        [
+            SyncChoice(
+                subject_id="r",
+                action="create_relation",
+                relation_type_key=ER_RELATION,
+                attributes={"cardinality": "1:n"},
+            ),
+            SyncChoice(
+                subject_id="r2",
+                action="create_relation",
+                relation_type_key=ER_RELATION,
+                attributes={"cardinality": "n:1"},
+            ),
+        ],
+    )
+    assert plan.issues == []
+    assert plan.summary.creations == 1
+    assert plan.relations[0].subject_ids == ("r", "r2")
+
+
+def test_review_builds_existing_tuple_index_once_for_multiple_lines():
+    from dataclasses import replace
+
+    from app.services.archimate.sync_preview import build_review
+
+    class CountedRelations(dict):
+        scans = 0
+
+        def values(self):
+            self.scans += 1
+            return super().values()
+
+    snapshot, f = relation_env()
+    xml = snapshot.to_xml().replace(
+        "</ns0:relationships>",
+        '<ns0:relationship identifier="r2" '
+        'xsi:type="Serving" source="e" target="target"/></ns0:relationships>',
+    )
+    xml = xml.replace(
+        "</ns0:view>",
+        '<ns0:connection identifier="c2" xsi:type="Relationship" '
+        'relationshipRef="r2" source="n" target="nt"/></ns0:view>',
+    )
+    relations = CountedRelations()
+    build_review(parse_sync_snapshot(xml), replace(f, relations=relations), [])
+    assert relations.scans == 1

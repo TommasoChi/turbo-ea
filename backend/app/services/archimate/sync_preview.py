@@ -15,7 +15,7 @@ from typing import NoReturn, cast
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import or_, select
+from sqlalchemy import and_, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.card import Card
@@ -54,13 +54,15 @@ from app.services.archimate.sync_exchange import (
 from app.services.archimate.sync_revision import check_revision, content_digest
 from app.services.archimate.sync_save import native_card_ids, parse_save_snapshots
 from app.services.archimate.taxonomy import is_relationship_allowed
+from app.services.bo_relationship_constants import ER_RELATION
 from app.services.card_read_scope import CardReadScope
 from app.services.card_write_service import (
+    orient_er_attributes,
     relation_attributes_for_write,
     validate_new_relation_endpoints,
 )
 from app.services.cost_field_filter import cost_field_keys_from_relation_schema
-from app.services.lifecycle import lifecycle_in_effect
+from app.services.lifecycle import lifecycle_in_effect, lifecycle_in_effect_sql
 from app.services.permission_service import PermissionService, effective_role_key
 from app.services.relation_attributes import public_relation_attributes
 from app.services.relation_cardinality import CapacityTuple, validate_capacity
@@ -201,6 +203,8 @@ def _select_value_valid(definition: dict, value: object) -> bool:
 
 
 def _attribute_value_valid(definition: dict, value: object) -> bool:
+    if definition.get("type") == "boolean" and value is not None:
+        return isinstance(value, bool)
     if value is None or value == "" or value == []:
         return not definition.get("required", False)
     kind = definition.get("type")
@@ -235,7 +239,12 @@ def _text_value_valid(kind: str, value: object) -> bool:
 def _validate_attributes(schema: list[dict], attributes: dict) -> bool:
     definitions = {f.get("key"): f for f in schema}
     return not (attributes.keys() - definitions.keys()) and all(
-        _attribute_value_valid(definition, attributes.get(key))
+        (
+            key not in attributes
+            or definition.get("type") != "boolean"
+            or isinstance(attributes[key], bool)
+        )
+        and _attribute_value_valid(definition, attributes.get(key))
         for key, definition in definitions.items()
     )
 
@@ -319,6 +328,15 @@ class _Review:
     operations: list[SyncOperation] = field(default_factory=list)
     shapes: dict[str, str] = field(default_factory=dict)
     tuples: dict[tuple[str, UUID, UUID], PlannedRelation] = field(default_factory=dict)
+    relation_index: dict[tuple[str, UUID, UUID], RelationFact] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        self.relation_index = {
+            _tuple_identity(row.type, row.source_id, row.target_id): row
+            for row in sorted(
+                self.facts.relations.values(), key=lambda row: str(row.id), reverse=True
+            )
+        }
 
     def _names(self) -> None:
         for node in sorted(self.snapshot.nodes.values(), key=lambda n: n.id):
@@ -408,6 +426,8 @@ class _Review:
 
     def _linked(self, native: NativeRelationship) -> None:
         linked = self.facts.relations.get(native.relation_id) if native.relation_id else None
+        if linked and not self._link_identity_matches(native, linked):
+            linked = None
         before = _meaning(native)
         self.operations.append(
             _operation(
@@ -431,7 +451,7 @@ class _Review:
             blocked = "relation_not_effective"
         if native.id in self.snapshot.other_view_relationship_ids and proposed != before:
             blocked = "shared_object"
-        if proposed != before or (native.id, "remap_relationship") in self.selected:
+        if blocked or proposed != before or (native.id, "remap_relationship") in self.selected:
             self.operations.append(
                 _operation(
                     self.facts,
@@ -444,10 +464,23 @@ class _Review:
                 )
             )
 
+    def _link_identity_matches(self, native: NativeRelationship, linked: RelationFact) -> bool:
+        endpoints = [self.snapshot.elements.get(key) for key in (native.source, native.target)]
+        ids = [el.card_id for el in endpoints if el and el.card_id]
+        return native.relation_type == linked.type and sorted(ids, key=str) == sorted(
+            (linked.source_id, linked.target_id),
+            key=str,
+        )
+
     def _linked_meaning(self, native: NativeRelationship, rt: RelationType, linked: RelationFact):
         endpoints = {key: self.snapshot.elements.get(key) for key in (native.source, native.target)}
         card_to_element = {el.card_id: key for key, el in endpoints.items() if el and el.card_id}
-        if not {linked.source_id, linked.target_id} <= card_to_element.keys():
+        if sorted(
+            (el.card_id for el in endpoints.values() if el and el.card_id), key=str
+        ) != sorted(
+            (linked.source_id, linked.target_id),
+            key=str,
+        ):
             return None
         shapes = {cid: self.shapes[key] for cid, key in card_to_element.items()}
         reason, source, target, kind, access = relation_outcome(
@@ -475,7 +508,6 @@ class _Review:
     def _options(self, native: NativeRelationship, choice: SyncChoice | None):
         candidates: list[dict] = []
         data = {}
-        by_tuple = {row.identity: row for row in self.facts.relations.values()}
         for rt in sorted(self.facts.relation_types.values(), key=lambda r: r.key):
             if rt.is_hidden:
                 continue
@@ -486,9 +518,17 @@ class _Review:
             if result is None:
                 continue
             meaning, ends = result
-            existing = by_tuple.get((rt.key, *ends))
+            existing = self.relation_index.get(_tuple_identity(rt.key, *ends))
             if existing is not None:
-                result = self._resolve(native, rt, existing.attributes)
+                result = self._linked_meaning(native, rt, existing)
+                if result is None:
+                    continue
+                meaning, ends = result
+            elif rt.key == ER_RELATION:
+                _, source, target = _tuple_identity(rt.key, *ends)
+                axis = RelationFact(UUID(int=0), rt.key, source, target, {}, {})
+                attrs = orient_er_attributes(rt.key, cast("Relation", axis), ends[0], attrs) or {}
+                result = self._linked_meaning(native, rt, axis)
                 if result is None:
                     continue
                 meaning, ends = result
@@ -571,6 +611,19 @@ class _Review:
                 if existing
                 else (choice.attributes or {} if choice else {}),
             )
+            if chosen == ER_RELATION and not existing:
+                drawn = self._resolve(native, self.facts.relation_types[chosen], {})
+                if drawn:
+                    axis = RelationFact(UUID(int=0), chosen, ends[0], ends[1], {}, {})
+                    proposed["attributes"] = (
+                        orient_er_attributes(
+                            chosen,
+                            cast("Relation", axis),
+                            drawn[1][0],
+                            proposed["attributes"],
+                        )
+                        or {}
+                    )
             blocked = self._relation_reason(native, chosen, data, proposed["attributes"])
         op = _operation(
             self.facts,
@@ -651,8 +704,6 @@ class _Review:
     def _dependencies(self) -> None:
         # A selected shape cannot silently invalidate an incident unselected line.
         for native in self.snapshot.relationships.values():
-            if native.id not in self.snapshot.first_view_relationship_ids:
-                continue
             rel_op = next(
                 (op for op in self.operations if op.subject_id == native.id and op.selected),
                 None,
@@ -764,6 +815,15 @@ class _Review:
                         mapping=scope.model_dump(mode="json") if scope else None,
                     )
                 )
+            elif card and choice.action == "refresh_name":
+                evidence.append(
+                    dict(
+                        card_id=str(card.id),
+                        type=card.type,
+                        subtype=card.subtype,
+                        status=card.status,
+                    )
+                )
             native = self.snapshot.relationships.get(subject)
             if native:
                 evidence.append(self._relationship_evidence(native, choice))
@@ -771,6 +831,8 @@ class _Review:
 
     def _relationship_evidence(self, native: NativeRelationship, choice: SyncChoice) -> dict:
         linked = self.facts.relations.get(native.relation_id) if native.relation_id else None
+        if linked and not self._link_identity_matches(native, linked):
+            linked = None
         key = choice.relation_type_key or (linked.type if linked else None)
         rt = self.facts.relation_types.get(key) if key else None
         endpoints = [self.snapshot.elements.get(e) for e in (native.source, native.target)]
@@ -818,11 +880,28 @@ def build_review(
 
 
 def _diagram_change(op: SyncOperation) -> bool:
-    if op.action == "create_relation":
+    if op.action in ("create_relation", "link_existing"):
         return False
     if op.action == "remap_element":
         return op.before.get("element_type") != op.proposed.get("element_type")
     return op.before != op.proposed
+
+
+def _tuple_identity(type_key: str, source: UUID, target: UUID) -> tuple[str, UUID, UUID]:
+    if type_key == ER_RELATION and str(source) > str(target):
+        return type_key, target, source
+    return type_key, source, target
+
+
+def _review_pairs(snapshot: SyncSnapshot) -> set[tuple[UUID, UUID]]:
+    pairs = set()
+    for key in snapshot.first_view_relationship_ids:
+        native = snapshot.relationships[key]
+        source, target = snapshot.elements.get(native.source), snapshot.elements.get(native.target)
+        if source and target and source.card_id and target.card_id:
+            pairs.add((source.card_id, target.card_id))
+            pairs.add((target.card_id, source.card_id))
+    return pairs
 
 
 async def load_sync_facts(
@@ -855,15 +934,43 @@ async def load_sync_facts(
     ids = set(cards)
     # All dates are evaluated against this one clock, including slot occupancy.
     today = datetime.now(UTC).date()
-    rows = list(
-        await db.scalars(
-            select(Relation)
-            .where(
-                or_(Relation.source_id.in_(ids), Relation.target_id.in_(ids)),
+    pairs = _review_pairs(snapshot)
+    rows = (
+        list(
+            await db.scalars(
+                select(Relation)
+                .where(
+                    Relation.source_id.in_(ids),
+                    Relation.target_id.in_(ids),
+                    or_(
+                        Relation.id.in_(snapshot.inventory_relation_ids),
+                        tuple_(Relation.source_id, Relation.target_id).in_(sorted(pairs, key=str)),
+                    ),
+                )
+                .execution_options(populate_existing=True)
             )
-            .execution_options(populate_existing=True)
         )
+        if pairs or snapshot.inventory_relation_ids
+        else []
     )
+    constrained = {rt.key for rt in types.values() if rt.cardinality in ("1:n", "1:1")}
+    target_constrained = {rt.key for rt in types.values() if rt.cardinality == "1:1"}
+    occupied = []
+    if constrained and ids:
+        slot_rows = await db.execute(
+            select(Relation.type, Relation.source_id, Relation.target_id).where(
+                Relation.type.in_(constrained),
+                lifecycle_in_effect_sql(Relation, today=today),
+                or_(
+                    Relation.source_id.in_(ids),
+                    and_(Relation.type.in_(target_constrained), Relation.target_id.in_(ids)),
+                ),
+            )
+        )
+        occupied = [
+            CapacityTuple(slot.type, slot.source_id, slot.target_id, types[slot.type].cardinality)
+            for slot in slot_rows
+        ]
     cost_read = await PermissionService.card_ids_with_cost_access(db, user, ids)
     cost_write = await PermissionService.card_ids_with_cost_edit_access(db, user, ids)
     manageable = await PermissionService.card_ids_with_permission(
@@ -876,13 +983,10 @@ async def load_sync_facts(
     if not await PermissionService.has_app_permission(db, user, "relations.manage", fresh=True):
         manageable = set()
     relations = {}
-    occupied = []
     for row in rows:
         rt = types.get(row.type)
         if rt is None:
             continue
-        if lifecycle_in_effect(row.lifecycle, on=today):
-            occupied.append(CapacityTuple(row.type, row.source_id, row.target_id, rt.cardinality))
         if {row.source_id, row.target_id} <= ids:
             hidden = (
                 cost_field_keys_from_relation_schema(rt.attributes_schema)
