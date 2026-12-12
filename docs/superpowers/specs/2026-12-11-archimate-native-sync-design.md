@@ -424,6 +424,8 @@ Product features changed are Relations (4), ArchiMate (16) and Diagrams (18), wi
 | Extensions | Surveys & Todos | This integration keeps its existing public contract; changes are confined to native Sync and its explicit adapters. |
 | Extensions | Diagrams | Pass expected_digest on native rename and preserve DrawIO and unsynced contracts. |
 | Extensions | MCP server | Core native tool token changes do not change extension-contributed tool schemas. |
+| MCP server | ArchiMate (platform coverage) | Return the revision on authorized native reads and creates. Propagate expected_digest on update and refuse unrepresentable restricted content. |
+| MCP server | Diagrams (platform coverage) | Cover list_diagrams and get_diagram, withheld previews and unchanged DrawIO tool behaviour. |
 | Demo data | TurboLens & Compliance | No TurboLens demo seeder changes; Sync uses separate isolated fixtures. |
 | Demo data | ADR & SoAW | No collaboration demo seeder changes; existing document links retain diagram IDs. |
 | Demo data | BPM | No BPM demo seeder changes; native Sync browser tests use their own fixtures. |
