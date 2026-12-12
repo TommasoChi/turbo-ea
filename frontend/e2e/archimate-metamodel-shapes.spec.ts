@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { APIRequestContext, Locator, Page, Response } from "@playwright/test";
+import { canCreateViewer } from "../scripts/disposable-target";
 import type { ArchimateLdvScope, CardType, EnterpriseObject } from "../src/types";
 import { expect, gotoApp, test, VIEWER_STORAGE_STATE, BASE_URL, STORAGE_STATE } from "./fixtures";
 import { t } from "./i18n";
@@ -60,13 +61,16 @@ async function archimateNotation(page: Page) {
 
 let wasEnabled: boolean | undefined;
 test.beforeAll(async ({ playwright }) => {
-  const request = await playwright.request.newContext({ baseURL: BASE_URL, storageState: STORAGE_STATE });
+  const disposable = canCreateViewer(process.env);
+  expect(disposable.ok, disposable.reason).toBeTruthy();
   requireDisposableStack();
+  const request = await playwright.request.newContext({ baseURL: BASE_URL, storageState: STORAGE_STATE });
   wasEnabled = (await json<{ enabled: boolean }>(await request.get("/api/v1/settings/archimate-enabled"))).enabled;
   await json(await request.patch("/api/v1/settings/archimate-enabled", { data: { enabled: true } }));
   await request.dispose();
 });
 test.afterAll(async ({ playwright }) => {
+  if (wasEnabled === undefined) return;
   const request = await playwright.request.newContext({ baseURL: BASE_URL, storageState: STORAGE_STATE });
   if (wasEnabled !== undefined) await json(await request.patch("/api/v1/settings/archimate-enabled", { data: { enabled: wasEnabled } }));
   await request.dispose();
