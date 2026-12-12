@@ -2,10 +2,9 @@
 
 The **ArchiMate** editor draws [ArchiMate 3](https://pubs.opengroup.org/architecture/archimate3-doc/) diagrams on top of your cards: you place elements from the standard notation (Business Process, Application Component, Node and so on), connect them with the relationships the language allows, and optionally link each element to a card of your inventory. A diagram is stored as an **ArchiMate Model Exchange File** (the Open Group XML format, version 3.1), so it can be exchanged with other ArchiMate tools.
 
-!!! warning "Release status"
-    This release ships the ArchiMate foundation as a **sandbox for administrators**. The module is off by default, the diagrams are not listed in the [Diagrams](diagrams.md) menu, and they cannot yet be published or embedded. See [Known limits](#known-limits).
+The module is off by default. When it is enabled, your permissions determine which diagrams you can open or edit. Publishing and embedding are unavailable.
 
-The top row shows the diagram name, **Card colors**, **Show on card** and **Sync**. Use **Sync** to refresh data from linked inventory cards. It preserves the ArchiMate element names. The row below holds the drawing tools, including zoom, SVG export and the properties panel. Use **Dot grid** to show or hide the dots behind the diagram. The browser remembers your choice for each diagram.
+The top row shows the diagram name, **Card colors**, **Show on card** and **Sync**. The second row holds the drawing tools, zoom, SVG export and the properties panel. **Dot grid** toggles the background grid. Your browser remembers that choice for each diagram.
 
 ## Turn the module on
 
@@ -13,7 +12,7 @@ The top row shows the diagram name, **Card colors**, **Show on card** and **Sync
 2. Switch it on. The card shows **ArchiMate is on**.
 3. Switch it off again at any time. Diagrams are kept; the pages are simply unreachable while the module is off, and anyone who follows a direct link sees the standard "module disabled" placeholder.
 
-## Open the sandbox
+## Open a diagram
 
 While the module is on, ArchiMate diagrams are created and opened from the **Diagrams** page, and from the **Resources** tab of any card they reference. `/admin/architectureStudio` is still the list of your ArchiMate diagrams, where you can create, open and delete them; it needs a permission on at least one ArchiMate layer and the module switched on. In the editor, **Back** returns to the page you came from.
 
@@ -22,7 +21,7 @@ While the module is on, ArchiMate diagrams are created and opened from the **Dia
 
 To start from an existing landscape, open the [Dependencies report](reports.md#dependencies-report) or a card's Dependencies section. **Create native ArchiMate diagram** takes the cards and relationships you review and opens them in the editor at their positions in the dependency view. A shape you choose during creation applies to this diagram only. Later mapping changes leave its saved shapes and relationships intact.
 
-1. In the sandbox, use **New ArchiMate diagram**, type a **Name**, then pick a **Viewpoint** (see [Viewpoints](#viewpoints)). Choose the **blank** starter or one of the viewpoint's examples: the diagram is created and the editor opens.
+1. In Architecture Studio, use **New ArchiMate diagram**, type a **Name**, then pick a **Viewpoint** (see [Viewpoints](#viewpoints)). Choose the **blank** starter or one of the viewpoint's examples: the diagram is created and the editor opens.
 2. **Drop elements.** The palette lists the element types grouped by layer (Strategy, Business, Application, Technology, Physical, Motivation, Implementation & Migration, Other). Drag an entry onto the canvas, or use the keyboard: move to an entry and press **Enter** or **Space** to drop the element at the centre of the visible area. A new element opens its name for editing straight away.
 3. **Draw a relationship.** Select an element: the context pad around it offers **Draw** *relationship* entries. Pick one, then click the target element. Only the pairs the ArchiMate relationship table allows can be connected: an entry is offered only if the language allows that relationship from this element to some element type, and a target the table does not allow is refused. Select a connection to change its **access type** (for Access) or its direction (for Association).
 4. **Link an element to a card.** Select the element and use the context pad:
@@ -35,6 +34,51 @@ To start from an existing landscape, open the [Dependencies report](reports.md#d
 
 !!! warning "A failed save stays on screen"
     If a save fails, the error remains visible with a **Try again** button, the diagram stays marked as unsaved and nothing is silently dropped. Leaving the page (closing the tab, using the browser's Back button or opening another page of the app) while there are unsaved or failed changes asks for confirmation first.
+
+## Format shapes and relationships
+
+Select a shape and open its properties. **Border colour** changes the outline independently of the fill. Under **Text**, choose a font, a size from 8 to 48 px and a text colour. Combine horizontal and vertical alignment to position the name. The editor keeps the full name when only part of it fits. Each occurrence of the same element can have its own style.
+
+![Object properties showing border, text colour and alignment](../assets/img/en/118_archimate_object_style.png)
+
+Select a relationship to set **Line colour**, including the arrowhead. Drag its name to move the text while keeping the line and its endpoints in place. Press **Esc** to cancel a drag. When the name has focus, use the arrow keys to move it in small steps. Double-click to edit it.
+
+Right-click the line or its name and choose **Horizontal** or **Vertical**. The same choices appear in the properties panel after a single click. An unnamed relationship needs a name first. **Recenter name** removes the offset while keeping the orientation. **Straight** and **Orthogonal** change only the route.
+
+![Relationship properties with a moved vertical name](../assets/img/en/119_archimate_relationship_name.png)
+
+When you select several shapes or several relationships, **Mixed** indicates different values. Only the settings you change apply to the selection. **Reset style** restores the default appearance while keeping the routing and local name.
+
+## Review inventory changes with Sync
+
+Use **Sync** to compare the saved diagram with inventory and current mappings. The editor saves pending changes first and pauses editing during review. A faded shape or line can indicate a missing link or a difference. If the inventory check fails, choose **Retry inventory check** before deciding what to change.
+
+The review opens with every proposal unchecked. Select the changes you want.
+
+| Group | What happens when you confirm |
+|---|---|
+| Inventory → diagram | **Refresh name** copies the current card name to the selected shape. The card and other occurrences keep their names. |
+| Mapping → diagram | Update a shape or relationship to match the current mapping. Choose a compatible type when prompted. A structural change shared with another view can be blocked. |
+| Diagram → inventory | Link a line to an existing relation or create a permitted relation between linked cards. Check the inventory direction and any required attributes. |
+
+![Sync review with separate proposals for the diagram and inventory](../assets/img/en/116_archimate_sync_review.png)
+
+**Detach reference** keeps the line in the diagram and leaves the inventory relation intact. **Keep diagram-only** excludes an unlinked line from Sync. To reconsider it later, select the line and choose **Include in Sync**.
+
+Choose **Summary** to check how many diagram changes, links and new inventory relations will be applied. **Back** keeps your selection. **Cancel** exits review before submission. **Confirm** applies the selection together. If another user has saved a different revision, review that revision before trying again.
+
+![Confirmation showing the number of changes, links and new relations](../assets/img/en/117_archimate_sync_confirm.png)
+
+!!! warning "Undo changes only the drawing"
+    Undo restores the previous diagram. Relations created in inventory remain there. If a submission loses its connection, editing stays locked until the result is known. Use **Retry** to check the same submission.
+
+### Card permissions
+
+The linked card summary is read-only. Choose **Open the linked card** to edit the card with your usual permissions. A diagram editor who can only read a card can still refresh the label on a shape. Creating an inventory relation requires separate permission.
+
+If a card referenced in the model becomes unavailable, the diagram opens as a filtered, read-only view. Hidden items and their connections are omitted. An association that exists only in the database, outside the model, does not by itself block editing.
+
+![Filtered diagram showing only the content available to the viewer](../assets/img/en/120_archimate_filtered_view.png)
 
 ## Viewpoints {#viewpoints}
 
@@ -78,7 +122,7 @@ For the [Layered Dependency View](reports.md#layered-dependency-view), open **Ed
 The **mapping** says which ArchiMate concept a Turbo EA card type, subtype or relation type corresponds to. The editor reads it to decide which cards can be linked to which element. Card types and subtypes reach an element through their [Enterprise Object](#enterprise-objects) card mappings. Each relation type carries an ArchiMate relationship; a relation also carries a **direction flag** (when set, the ArchiMate relationship is drawn from the target card to the source card, for example "Organization *uses* Application" is an ArchiMate *Serving* from the application to the organization) and, for Access, an **access type**.
 
 !!! note
-    The table shows the seeded mappings. In **Admin → Metamodel**, **Card Types** and **Architecture Studio → Card Mapping** share the same preferred shape for All or an individual subtype. See [ArchiMate Mapping](../admin/metamodel.md#archimate-mapping) for an example and [Type Color](../admin/metamodel.md#type-color) for the palette preview. Relation-type mappings are edited in **Admin → Metamodel → Relations**, in the relation type's edit dialog (see [ArchiMate Mapping](../admin/metamodel.md#archimate-mapping)). This release does not create or change card relations from a drawn relationship.
+    The table shows the seeded mappings. In **Admin → Metamodel**, **Card Types** and **Architecture Studio → Card Mapping** share the same preferred shape for All or an individual subtype. See [ArchiMate Mapping](../admin/metamodel.md#archimate-mapping) for an example and [Type Color](../admin/metamodel.md#type-color) for the palette preview. Relation-type mappings are edited in **Admin → Metamodel → Relations**, in the relation type's edit dialog (see [ArchiMate Mapping](../admin/metamodel.md#archimate-mapping)). Use **Sync** to review a drawn relationship before linking it to inventory or creating a relation.
 
 The element and relationship names are those of the Open Group exchange format. A card type whose element is empty (`—`) has no default mapping, so its cards cannot be linked until it is mapped. A card of a subtype can be linked to the elements mapped to its subtype and to those mapped to its card type.
 
@@ -182,7 +226,7 @@ The toolbar offers **Export as Exchange file** and **Import an Exchange file**, 
 - **Notes, groups and plain connections** from other tools: labels and containers without an element behind them, and connections without a relationship, are ignored.
 - **Property types other than string**: every property definition is read as a string.
 - **Other languages of a name**: only one name per element, relationship and view is kept.
-- Fonts and other styling beyond the basics are not kept.
+- Other tools may ignore Turbo EA's per-occurrence text settings, local names and relationship label positions. Turbo EA preserves them in its own Exchange files.
 
 ## Check the model
 
@@ -233,9 +277,9 @@ On the palette, `Enter` or `Space` on a focused entry drops that element.
 - **Relationships between relationships** (an Association, Aggregation or Composition that points at another relationship) are read and written, and the checker accepts them, but they are not drawn.
 - **Drawing a relationship needs the mouse.** The keyboard can drop elements, but not connect them.
 - **Keyboard drops stack.** Every element dropped with `Enter` or `Space` lands at the centre of the visible area, so successive drops overlap until you move them.
-- **No publishing yet.** ArchiMate diagrams cannot be published or embedded, and they do not appear in the **Diagrams** menu; reach them from the sandbox list or from the **Resources** tab of a card they reference.
+- **No publishing yet.** ArchiMate diagrams cannot be published or embedded, and you can open them from **Diagrams**, Architecture Studio or a linked card.
 - **Junctions have no label.** An And or Or junction is a bare dot.
-- Relation-type mappings are read-only (see [The mapping](#mapping)), folders are dropped on import (see [The Exchange file](#exchange-file)), and a custom Enterprise Object is saved as a plain note (see [Enterprise Objects](#enterprise-objects)).
+- Administrators edit [relation-type mappings](#mapping) in the metamodel. Folders are dropped on import (see [The Exchange file](#exchange-file)), and a custom Enterprise Object is saved as a plain note (see [Enterprise Objects](#enterprise-objects)).
 
 ---
 

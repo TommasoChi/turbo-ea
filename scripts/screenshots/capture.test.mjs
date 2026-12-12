@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 
 const locales = ["en", "de", "fr", "es", "it", "pt", "zh", "ru", "da", "ar"];
+const nativeShots = ["116_archimate_sync_review", "117_archimate_sync_confirm", "118_archimate_object_style", "119_archimate_relationship_name", "120_archimate_filtered_view"];
 
 // Drive the CLI with two demo pages and a local Playwright stand-in. Real output files
 // and process exit codes exercise the same contract as the isolated capture container.
@@ -23,6 +24,7 @@ function fixture(t) {
       { id: "archimate_type_shape_picker", route: "/shape", filenames: {} },
       { id: "archimate_shared_card_mapping", route: "/mapping", filenames: {} },
       { id: "archimate_type_colour_preview", route: "/colour", filenames: {} },
+      ...${JSON.stringify(nativeShots)}.map(id => ({ id, route: "/admin/architectureStudio/{{nativeId:" + (id.startsWith("120_") ? "filtered" : "sync") + "}}", filenames: {} })),
     ];
     export const MARKETING_PAGES = [], CARD_LOOKUPS = {}, DIAGRAM_LOOKUPS = {},
       RISK_LOOKUPS = {}, BOOKMARK_LOOKUPS = {};
@@ -32,11 +34,17 @@ function fixture(t) {
   writeFileSync(join(lib, "package.json"), '{"type":"module","main":"index.js"}');
   writeFileSync(join(lib, "index.js"), `
     import { writeFileSync, appendFileSync } from "node:fs";
-    const record = (method, url, options) => { if (url.includes("archimate-enabled") || url.includes("archimate-ldv/scopes") || url.includes("metamodel/types/ITComponent")) appendFileSync("fixture.log", JSON.stringify({ method, url, options }) + "\\n"); };
+    const record = (method, url, options) => { if (url.includes("archimate-enabled") || url.includes("archimate-ldv/scopes") || url.includes("metamodel/types/ITComponent") || url.endsWith("/diagrams") || url.includes("/cards")) appendFileSync("fixture.log", JSON.stringify({ method, url, options }) + "\\n"); };
     const ok = { ok: () => true };
     const page = {
       request: {
-        post: () => { appendFileSync("login.log", "login\\n"); return { ...ok, json: () => ({ access_token: "test" }) }; },
+        post: (url, options) => {
+          record("post", url, options);
+          if (url.endsWith("/cards") || url.endsWith("/diagrams")) return { ...ok, json: () => ({ id: "11111111-1111-4111-8111-111111111111", name: options.data.name }) };
+          appendFileSync("login.log", "login\\n");
+          return { ...ok, json: () => ({ access_token: "test" }) };
+        },
+        delete: (url, options) => { record("delete", url, options); return ok; },
         get: (url, options) => { record("get", url, options); return { ...ok, json: () => url.includes("archimate-ldv/scopes") ? [{ card_type_key: "ITComponent", card_subtype_key: "hardware", default_mapping_id: "old" }] : ({ id: "user" }) }; },
         patch: (url, options) => { record("patch", url, options); return ok; },
       },
@@ -102,6 +110,16 @@ test("protected captures reject absent or blank fixture origins before browser l
   }
 });
 
+test("native editor captures fail before login without the docs runner", (t) => {
+  const { runWithEnv, root } = fixture(t);
+  for (const id of nativeShots) {
+    const result = runWithEnv({ TURBOEA_DOCS_FIXTURE_ORIGIN: "" }, "--only", id, "--locale", "en");
+    assert.equal(result.status, 1, result.log);
+    assert.match(result.log, /fixture origin is required/);
+    assert.throws(() => readFileSync(join(root, "launch.log")));
+  }
+});
+
 test("shape fixture writes only for the matching isolated runner origin", (t) => {
   const { runWithEnv, root } = fixture(t);
   const args = ["--only", "archimate_type_shape_picker", "--locale", "en"];
@@ -125,4 +143,18 @@ test("shape fixture writes only for the matching isolated runner origin", (t) =>
   assert.equal(calls.length, 3);
   assert.ok(calls.every((call) => call.options.maxRedirects === 0));
   assert.equal(calls[2].options.data.archimate_shape_choice.expected_default_mapping_id, "old");
+});
+
+test("the filtered screenshot uses only its newly created card on the isolated stack", (t) => {
+  const { runWithEnv, root } = fixture(t);
+  const origin = "http://host.docker.internal:18920";
+  const result = runWithEnv({ TURBOEA_DOCS_FIXTURE_ORIGIN: origin, BASE_URL: origin }, "--only", "120_", "--locale", "en");
+  assert.equal(result.status, 0, result.log);
+  const calls = readFileSync(join(root, "fixture.log"), "utf8").trim().split("\n").map(JSON.parse);
+  assert.deepEqual(calls.map(c => [c.method, c.url.slice(origin.length)]), [
+    ["patch", "/api/v1/settings/archimate-enabled"], ["post", "/api/v1/cards"],
+    ["post", "/api/v1/diagrams"], ["delete", "/api/v1/cards/11111111-1111-4111-8111-111111111111"],
+  ]);
+  assert.ok(calls.every(c => c.url.startsWith(origin + "/") && c.options.maxRedirects === 0));
+  assert.match(calls[2].options.data.data.xml, /11111111-1111-4111-8111-111111111111/);
 });

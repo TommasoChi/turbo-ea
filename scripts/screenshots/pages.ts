@@ -17,6 +17,7 @@ import { fileURLToPath } from "url";
 // ---------------------------------------------------------------------------
 
 export type ScreenshotAction =
+  | { type: "requireVisible"; selector: string }
   // `align: "start"` puts the target element at the top of its scroll area
   // (just under the app bar) instead of wherever scrollIntoViewIfNeeded lands.
   | { type: "scroll"; target: "bottom" | "top" | string; pixels?: number; align?: "start" }
@@ -330,6 +331,15 @@ const COLOR_BY_CRITICALITY: ScreenshotAction[] = [
 // ---------------------------------------------------------------------------
 // Docs screenshots (docs/assets/img/{locale}/)
 // ---------------------------------------------------------------------------
+
+const nativeRoute = "/admin/architectureStudio/{{nativeId:sync}}";
+const syncButton = ariaSelector("button:enabled", ...i18nLabels("diagrams:editor.toolbar.sync"));
+const proposal = 'aside input[type="checkbox"]:enabled';
+const reviewSync: ScreenshotAction[] = [
+  { type: "requireVisible", selector: syncButton },
+  { type: "click", selector: syncButton },
+  { type: "requireVisible", selector: proposal },
+];
 
 export const DOC_PAGES: PageDef[] = [
   // ── Dashboard ──────────────────────────────────────────────────────────
@@ -3428,6 +3438,62 @@ export const DOC_PAGES: PageDef[] = [
       pt: "115_admin_resultados_pesquisa_custos_licencas",
       zh: "115_admin_survey_results_costs_licenses",
       ru: "115_admin_survey_results_costs_licenses",
+    },
+  },
+  {
+    id: "116_archimate_sync_review",
+    route: nativeRoute,
+    actions: reviewSync,
+    filenames: {
+      en: "116_archimate_sync_review",
+    },
+  },
+  {
+    id: "117_archimate_sync_confirm",
+    route: nativeRoute,
+    actions: [
+      ...reviewSync,
+      { type: "click", selector: proposal },
+      { type: "requireVisible", selector: "aside button.MuiButton-contained:enabled" },
+      { type: "click", selector: "aside button.MuiButton-contained:enabled" },
+      { type: "requireVisible", selector: '[role="dialog"] .MuiDialogTitle-root' },
+    ],
+    filenames: {
+      en: "117_archimate_sync_confirm",
+    },
+  },
+  {
+    id: "118_archimate_object_style",
+    route: nativeRoute,
+    actions: [
+      { type: "requireVisible", selector: '[data-element-id="id-n1"]' },
+      { type: "click", selector: '[data-element-id="id-n1"]' },
+      { type: "requireVisible", selector: 'aside input[type="number"]' },
+    ],
+    filenames: {
+      en: "118_archimate_object_style",
+    },
+  },
+  {
+    id: "119_archimate_relationship_name",
+    route: nativeRoute,
+    actions: [
+      { type: "requireVisible", selector: '[data-relationship-name="id-c1"]' },
+      { type: "click", selector: '[data-element-id="id-c1"] .djs-hit' },
+      { type: "requireVisible", selector: ariaSelector('aside button[aria-pressed="true"]', ...i18nLabels("archimate:format.vertical")) },
+    ],
+    filenames: {
+      en: "119_archimate_relationship_name",
+    },
+  },
+  {
+    id: "120_archimate_filtered_view",
+    route: "/admin/architectureStudio/{{nativeId:filtered}}",
+    actions: [
+      { type: "requireVisible", selector: ariaSelector('svg[role="img"]', ...i18nLabels("archimate:restricted.title")) },
+    ],
+    filenames: {
+      en: "120_archimate_filtered_view",
     },
   },
 
