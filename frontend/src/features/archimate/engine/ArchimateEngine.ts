@@ -34,6 +34,9 @@ import { reconcileModel } from "./reconcile";
 import { extractEdited, importView, type ViewServices } from "./viewIO";
 import { withEditedViewAppearance } from "../exchange/viewAppearance";
 import { isReservedProperty, isReservedPropertyName } from "../exchange/reservedProperties";
+import { assertSyncStructure } from "./ApplySyncHandler";
+import { writeExchange } from "../exchange/writeExchange";
+import type { SyncStatus } from "@/types";
 
 /** Neither carries an ArchiMate type, a card, documentation or properties: a Note's free text and
  *  a custom Enterprise Object's instance name are the only things either one has of its own. */
@@ -157,6 +160,21 @@ export class ArchimateEngine {
     return structuredClone(model);
   }
 
+  applySync(model: ArchimateModel): void {
+    const before = this.toModel();
+    const after = structuredClone(model);
+    assertSyncStructure(before, after);
+    if (writeExchange(before) === writeExchange(after)) return;
+    this.get<CommandStack>("commandStack").execute("archimate.applySync", {
+      before, after, setBase: (base: ArchimateModel) => { this.base = structuredClone(base); },
+    });
+  }
+
+  setSyncStatus(statuses: ReadonlyMap<string, SyncStatus>, label: (status: SyncStatus) => string): void {
+    this.get<ArchimateRenderer>("archimateRenderer").setSyncStatus(statuses, label);
+    this.get<EventBus>("eventBus").fire("elements.changed", { elements: this.get<ElementRegistry>("elementRegistry").filter(element => !!element.businessObject) });
+  }
+
   connectionRouting(id: string): ConnectorRouting | undefined {
     const connection = this.get<ElementRegistry>("elementRegistry").get(id) as RoutedConnection | undefined;
     if (!connection?.waypoints) return undefined;
@@ -201,7 +219,7 @@ export class ArchimateEngine {
     if (!item) return;
     // an element always has a name (possibly empty); a relationship's name is optional
     const next = item.waypoints && trimmed === "" ? undefined : trimmed;
-    if (item.businessObject.name === next) return;
+    if ((item.appearance?.localName ?? item.businessObject.name) === next) return;
     this.update(item, { name: next });
   }
 
@@ -283,7 +301,7 @@ export class ArchimateEngine {
       id,
       kind: item.waypoints ? "relationship" : "element",
       type: bo.type,
-      name: bo.name ?? "",
+      name: item.appearance?.localName ?? bo.name ?? "",
       documentation: bo.documentation ?? "",
       cardId: item.waypoints ? null : getCardId(bo),
       properties: this.userProperties(bo),

@@ -5,6 +5,7 @@
  */
 import type { ArchimateLayer, ElementType } from "../taxonomy/elements";
 import type { AccessType, RelationshipType } from "../taxonomy/relationships";
+import type { SyncStatus } from "@/types";
 
 export interface CardTypeOption { key: string; label: string }
 
@@ -25,6 +26,7 @@ export interface EditorLabels {
   tools: { hand: string; lasso: string; objectInfo: (name: string) => string };
   /** The "Other" layer's free-text annotation: its palette title and the panel's heading fallback. */
   note: string;
+  syncStatus?: (status: SyncStatus) => string;
 }
 
 export interface EditorBridge {

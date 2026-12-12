@@ -50,6 +50,33 @@ const css = (el: Element | null | undefined, name: string): string | undefined =
 const NAME_LINES = (g: Element) => [...g.querySelectorAll("text.archimate-name tspan")].map((t) => t.textContent);
 
 describe("ArchimateRenderer: shapes", () => {
+  it("keeps pending body, line and markers at half opacity while text and manual fill remain intact", () => {
+    const { add, modeling, gfx, diagram, container } = setup();
+    const a = add("BusinessActor", { appearance: { localName: "Local" }, style: { fillColor: { r: 12, g: 34, b: 56 } } }, "Shared");
+    const b = add("BusinessActor");
+    const line = modeling.connect(a, b, { relationship: "Serving", name: "serves" }) as Connection;
+    modeling.updateProperties(line, { name: "serves" });
+    const renderer = diagram.get<import("./ArchimateRenderer").default>("archimateRenderer");
+    modeling.updateProperties(a, { cardId: "linked" });
+    a.appearance = { localName: "Local" };
+    renderer.setCardAppearance(new Map([["linked", { name: "Inventory name", color: ARCHIMATE_LAYER_COLORS.technology.stroke }]]), true, true);
+    renderer.setSyncStatus(new Map([[a.id, "pending"], [line.businessObject.id, "pending"]]), status => `Status: ${status}`);
+    const graphics = diagram.get<GraphicsFactory>("graphicsFactory");
+    graphics.update("shape", a, gfx(a));
+    graphics.update("connection", line, gfx(line));
+    expect(css(gfx(a).querySelector(".archimate-body"), "opacity")).toBe("0.5");
+    expect(css(gfx(a).querySelector(".archimate-body"), "fill")).toBe("#0c2238");
+    expect(gfx(a).querySelector(".archimate-name")?.textContent).toBe("Local");
+    expect(css(gfx(a).querySelector(".archimate-name"), "opacity")).toBe("1");
+    expect(gfx(a).querySelector("title")?.textContent).toContain("Status: pending");
+    expect(css(gfx(line).querySelector(".archimate-line"), "opacity")).toBe("0.5");
+    expect(css(gfx(line).querySelector(".archimate-name"), "opacity")).toBe("1");
+    expect(container.querySelector("marker")).not.toBeNull();
+    renderer.setSyncStatus(new Map([[a.id, "diagram-only"]]), status => status);
+    graphics.update("shape", a, gfx(a));
+    expect(css(gfx(a).querySelector(".archimate-body"), "opacity")).toBe("1");
+    diagram.destroy();
+  });
   it("draws the body in the layer colours, the name and the glyph", () => {
     const { add, gfx } = setup();
     const shape = add("BusinessActor", {}, "Customer");

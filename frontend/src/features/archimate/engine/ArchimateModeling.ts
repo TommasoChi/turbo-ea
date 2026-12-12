@@ -7,6 +7,7 @@ import type { NodeStyle, Rgb } from "../exchange/exchangeModel";
 import type ArchimateElementFactory from "./ArchimateElementFactory";
 import UpdatePropertiesHandler, { type ElementUpdate, type RelationshipUpdate } from "./UpdatePropertiesHandler";
 import UpdateStyleHandler from "./UpdateStyleHandler";
+import ApplySyncHandler from "./ApplySyncHandler";
 import { UpdateRoutingHandler, type RoutedConnection } from "./ModelSync";
 import type { ConnectorRouting } from "@/lib/connectorRouting";
 import type { Point } from "diagram-js/lib/util/Types";
@@ -24,6 +25,7 @@ export default class ArchimateModeling extends Modeling {
       ...(super.getHandlers() as unknown as Record<string, unknown>),
       "element.updateProperties": UpdatePropertiesHandler,
       "element.updateStyle": UpdateStyleHandler,
+      "archimate.applySync": ApplySyncHandler,
       "connection.updateRouting": UpdateRoutingHandler,
     } as unknown as ReturnType<Modeling["getHandlers"]>;
   }

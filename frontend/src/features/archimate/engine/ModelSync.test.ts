@@ -8,6 +8,7 @@ import { withBridge } from "@/test/archimateBridge";
 import { installSvgStubs } from "@/test/svgStubs";
 import type ArchimateElementFactory from "./ArchimateElementFactory";
 import type ArchimateModeling from "./ArchimateModeling";
+import { readSyncLink, withSyncLink } from "../exchange/exchangeModel";
 
 beforeAll(installSvgStubs);
 
@@ -27,6 +28,32 @@ function setup() {
 }
 
 describe("ModelSync", () => {
+  it("keeps linkage when reconnecting to another occurrence of the same model endpoint", () => {
+    const { modeling, a, b, commandStack } = setup();
+    const conn = modeling.connect(a, b, { relationship: "Assignment" }) as Connection;
+    const link = { intent: "inventory" as const, relationId: "11111111-1111-4111-8111-111111111111", relationType: "assigned" };
+    Object.assign(conn.businessObject, withSyncLink(conn.businessObject, link));
+    modeling.reconnectEnd(conn, b, { x: 460, y: 120 });
+    expect(readSyncLink(conn.businessObject)).toEqual(link);
+    commandStack.undo();
+    expect(readSyncLink(conn.businessObject)).toEqual(link);
+  });
+  it("clears the exact inventory link on reconnect and restores it with the ends on undo", () => {
+    const { modeling, a, b, c, commandStack } = setup();
+    const conn = modeling.connect(a, b, { relationship: "Assignment" }) as Connection;
+    const link = { intent: "inventory" as const, relationId: "11111111-1111-4111-8111-111111111111", relationType: "assigned" };
+    Object.assign(conn.businessObject, withSyncLink(conn.businessObject, link));
+    modeling.updateWaypoints(conn, [{ x: 100, y: 100 }, { x: 200, y: 200 }, { x: 400, y: 100 }]);
+    expect(readSyncLink(conn.businessObject)).toEqual(link);
+    modeling.reconnectEnd(conn, c, { x: 760, y: 127 });
+    expect(readSyncLink(conn.businessObject)).toBeNull();
+    expect(conn.businessObject.target).toBe(c.businessObject.id);
+    commandStack.undo();
+    expect(readSyncLink(conn.businessObject)).toEqual(link);
+    expect(conn.businessObject.target).toBe(b.businessObject.id);
+    commandStack.redo();
+    expect(readSyncLink(conn.businessObject)).toBeNull();
+  });
   it("keeps the relationship endpoints equal to the connected elements", () => {
     const { modeling, a, b, c, commandStack } = setup();
     const conn = modeling.connect(a, b, { relationship: "Assignment" }) as Connection;

@@ -84,13 +84,13 @@ export default class ArchimateLabelEditing {
     if (!isModelled(element)) return null;
     const bo = element.businessObject as ModelElement | ModelRelationship | NoteObject;
     if (!isNoteObject(bo) && isConnector(bo.type)) return null;
-    return { text: bo.name ?? "", bounds: getLabelBounds(this.canvas, element), options: { autoResize: false } };
+    return { text: element.appearance?.localName ?? bo.name ?? "", bounds: getLabelBounds(this.canvas, element), options: { autoResize: false } };
   }
 
   update(element: Element, newText: string): void {
     const name = newText.trim();
     const bo = element.businessObject as ModelElement | ModelRelationship | NoteObject;
-    if (name === (bo.name ?? "")) return;
+    if (name === (element.appearance?.localName ?? bo.name ?? "")) return;
     if ((element as Connection).waypoints) this.modeling.updateProperties(element as Connection, { name });
     else this.modeling.updateProperties(element as Shape, { name });
   }

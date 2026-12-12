@@ -5032,3 +5032,74 @@ export interface ViewAppearance {
   v: 1;
   views: Record<string, NativeViewAppearance>;
 }
+
+export type SyncStatus = "unknown" | "unavailable" | "current" | "pending" | "unlinked" | "diagram-only";
+/** A successful scoped snapshot; a failed check is represented by null. */
+export interface InventoryState {
+  cardById: Map<string, Pick<Card, "id" | "name" | "archived_at">>;
+  relationById: Map<string, Pick<Relation, "id" | "type" | "source_id" | "target_id">>;
+  withheldCardIds?: Set<string>;
+}
+export type ArchimateSyncAction = "refresh_name" | "remap_element" | "remap_relationship" | "link_existing" | "create_relation" | "detach_reference" | "keep_diagram_only";
+export interface ArchimateSyncChoice {
+  subject_id: string;
+  action: ArchimateSyncAction;
+  element_type?: string | null;
+  relation_type_key?: string | null;
+  attributes?: Record<string, unknown> | null;
+}
+export interface ArchimateSyncRelationshipMeaning {
+  relationship_type: string;
+  source: string;
+  target: string;
+  access_type: string | null;
+  is_directed: boolean;
+}
+export interface ArchimateSyncRelationCandidate {
+  relation_type_key: string;
+  label: string;
+  source_id: string;
+  target_id: string;
+  source_name: string;
+  target_name: string;
+  attributes_schema: Record<string, unknown>[];
+  relation_id: string | null;
+  attributes: Record<string, unknown>;
+  meaning: ArchimateSyncRelationshipMeaning;
+}
+export interface ArchimateSyncOperation {
+  operation_id: string;
+  subject_id: string;
+  action: ArchimateSyncAction;
+  before: Record<string, unknown>;
+  proposed: Record<string, unknown>;
+  selected: boolean;
+  blocked_reason: string | null;
+  eligible_element_types: string[];
+  requires_choice: boolean;
+  relation_candidates: ArchimateSyncRelationCandidate[];
+}
+export interface ArchimateSyncSummary { selected: number; blocked: number; creations: number; links: number; diagram_changes: number }
+export interface ArchimateSyncPreviewRequest { expected_digest: string; snapshot_xml: string; choices: ArchimateSyncChoice[] }
+export interface ArchimateSyncPreviewResponse {
+  diagram_id: string;
+  expected_digest: string;
+  review_fingerprint: string;
+  operations: ArchimateSyncOperation[];
+  issues: { code: string; subject_ids: string[] }[];
+  summary: ArchimateSyncSummary;
+}
+export interface ArchimateSyncApplyRequest extends ArchimateSyncPreviewRequest {
+  review_fingerprint: string;
+  selected_operation_ids: string[];
+  submission_uuid: string;
+}
+export interface ArchimateSyncApplyResponse {
+  diagram_id: string;
+  submission_uuid: string;
+  replayed: boolean;
+  data: Record<string, unknown>;
+  content_digest: string;
+  operations: (ArchimateSyncOperation & { relation_id: string | null; created: boolean; reused: boolean })[];
+  summary: ArchimateSyncSummary;
+}

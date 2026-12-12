@@ -10,7 +10,7 @@ import type { Connection, Element, Shape } from "diagram-js/lib/model/Types";
 import { append as svgAppend, attr as svgAttr, create as svgCreate, innerSVG, prepend as svgPrepend } from "tiny-svg";
 import { ARCHIMATE_LAYER_COLORS, ARCHIMATE_TEXT_COLOR } from "@/theme/tokens";
 import { tint } from "@/lib/color";
-import type { EnterpriseObject } from "@/types";
+import type { EnterpriseObject, SyncStatus } from "@/types";
 import {
   getCardId, isCustomEnterpriseObject, isNoteObject,
   type CustomEnterpriseObject, type ModelElement, type ModelRelationship, type NoteObject, type Rgb,
@@ -65,6 +65,8 @@ export function wrapText(text: string, maxChars: number, maxLines = MAX_LINES): 
 const hexOf = ({ r, g, b }: Rgb) =>
   `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 
+const occurrenceName = (element: Element): string => element.appearance?.localName ?? element.businessObject.name ?? "";
+
 export default class ArchimateRenderer extends BaseRenderer {
   static $inject = ["eventBus", "canvas", "enterpriseObjects"];
 
@@ -75,6 +77,23 @@ export default class ArchimateRenderer extends BaseRenderer {
   private cards: ReadonlyMap<string, { name: string; color?: string }> = new Map();
   private showLinkedBadge = true;
   private showLinkedName = false;
+  private statuses: ReadonlyMap<string, SyncStatus> = new Map();
+  private statusLabel: (status: SyncStatus) => string = () => "";
+
+  setSyncStatus(statuses: ReadonlyMap<string, SyncStatus>, label: (status: SyncStatus) => string): void {
+    this.statuses = statuses;
+    this.statusLabel = label;
+  }
+
+  private status(visuals: SVGElement, id: string, name: string): number {
+    const status = this.statuses.get(id);
+    const label = status ? this.statusLabel(status) : "";
+    const title = svgCreate("title");
+    title.textContent = [name, label].filter(Boolean).join(" — ");
+    svgAppend(visuals, title);
+    svgAttr(visuals, { role: "img", "aria-label": title.textContent });
+    return status && ["pending", "unlinked", "unavailable"].includes(status) ? 0.5 : 1;
+  }
 
   setCardAppearance(cards: typeof this.cards, showLinkedBadge: boolean, showLinkedName: boolean): void {
     this.cards = cards;
@@ -92,6 +111,8 @@ export default class ArchimateRenderer extends BaseRenderer {
     if (isNoteObject(shape.businessObject)) return this.drawNote(visuals, shape, shape.businessObject);
     if (isCustomEnterpriseObject(shape.businessObject)) return this.drawCustomObject(visuals, shape, shape.businessObject);
     const bo = shape.businessObject as ModelElement;
+    const name = occurrenceName(shape);
+    const opacity = this.status(visuals, shape.id, name);
     const { width, height } = shape;
     const { body, header, glyph } = NOTATION[bo.type];
     // A standard element's EnterpriseObject row carries the same layer colour
@@ -104,26 +125,26 @@ export default class ArchimateRenderer extends BaseRenderer {
     const style = (shape as { style?: { fillColor?: Rgb } }).style;
     const cardId = getCardId(bo);
     const card = cardId ? this.cards.get(cardId) : undefined;
-    let fill = card?.color ? tint(card.color) : style?.fillColor ? hexOf(style.fillColor) : colors.fill;
+    let fill = style?.fillColor ? hexOf(style.fillColor) : card?.color ? tint(card.color) : colors.fill;
     if (bo.type === "AndJunction") fill = ARCHIMATE_TEXT_COLOR;
     else if (bo.type === "OrJunction") fill = "white";
 
     const bodyEl = svgCreate("path");
-    svgAttr(bodyEl, { class: "archimate-body", d: bodyPath(body, width, height), fill, stroke: colors.stroke, "stroke-width": 1.5 });
+    svgAttr(bodyEl, { class: "archimate-body", d: bodyPath(body, width, height), fill, stroke: colors.stroke, "stroke-width": 1.5, opacity });
     if (bo.type === "Grouping") svgAttr(bodyEl, { "stroke-dasharray": GROUPING_DASH });
     svgAppend(visuals, bodyEl);
 
     const detail = bodyDetail(body, width, height);
     if (detail) {
       const el = svgCreate("path");
-      svgAttr(el, { class: "archimate-detail", d: detail, fill: "none", stroke: colors.stroke, "stroke-width": 1.5 });
+      svgAttr(el, { class: "archimate-detail", d: detail, fill: "none", stroke: colors.stroke, "stroke-width": 1.5, opacity });
       svgAppend(visuals, el);
     }
     if (header) {
       const band = svgCreate("rect");
       svgAttr(band, {
         class: "archimate-header", x: 0, y: 0, width, height: HEADER_HEIGHT,
-        fill: colors.stroke, "fill-opacity": 0.3, stroke: colors.stroke, "stroke-width": 1.5,
+        fill: colors.stroke, "fill-opacity": 0.3, stroke: colors.stroke, "stroke-width": 1.5, opacity,
       });
       svgAppend(visuals, band);
     }
@@ -135,9 +156,9 @@ export default class ArchimateRenderer extends BaseRenderer {
       innerSVG(g, glyphMarkup(glyph));
       svgAppend(visuals, g);
     }
-    if (bo.name) {
+    if (name) {
       const top = header ? HEADER_HEIGHT : body === "grouping" ? GROUPING_TAB_HEIGHT : 0;
-      const lines = wrapText(bo.name, Math.floor((width - 16) / CHAR_WIDTH));
+      const lines = wrapText(name, Math.floor((width - 16) / CHAR_WIDTH));
       // Anchored just below the header/tab, never centred across the full height: a composite
       // element (e.g. a BusinessProcess nesting other processes via Composition) can be much
       // taller than one text line, and centring would put the name right where its children are
@@ -145,7 +166,7 @@ export default class ArchimateRenderer extends BaseRenderer {
       const first = top + (body === "grouping" ? 4 : 2) + FONT_SIZE - 1;
       svgAppend(visuals, this.text(lines, width / 2, first));
     }
-    if (this.showLinkedName && card?.name && card.name !== bo.name && height >= 52) {
+    if (this.showLinkedName && card?.name && card.name !== name && height >= 52) {
       const lines = wrapText(card.name, Math.floor((width - 24) / CHAR_WIDTH), 1);
       const name = this.text(lines, width / 2, height - 6);
       svgAttr(name, { class: "archimate-linked-name", "font-size": 10 });
@@ -237,6 +258,7 @@ export default class ArchimateRenderer extends BaseRenderer {
 
   drawConnection(visuals: SVGElement, connection: Connection): SVGElement {
     const bo = connection.businessObject as ModelRelationship;
+    const opacity = this.status(visuals, bo.id, bo.name ?? "");
     const { dashArray, sourceMarker, targetMarker } = connectionStyle(bo.type, {
       // the XSD default of a missing accessType is Write; drawing only, the model keeps it absent
       accessType: bo.accessType ?? (bo.type === "Access" ? "Write" : undefined), isDirected: bo.isDirected,
@@ -245,7 +267,7 @@ export default class ArchimateRenderer extends BaseRenderer {
     svgAttr(line, {
       class: "archimate-line",
       d: connection.waypoints.map((p, i) => `${i ? "L" : "M"}${p.x} ${p.y}`).join(""),
-      fill: "none", stroke: ARCHIMATE_TEXT_COLOR, "stroke-width": 1.5, "stroke-linejoin": "round",
+      fill: "none", stroke: ARCHIMATE_TEXT_COLOR, "stroke-width": 1.5, "stroke-linejoin": "round", opacity,
     });
     if (dashArray) svgAttr(line, { "stroke-dasharray": dashArray });
     if (sourceMarker) svgAttr(line, { "marker-start": `url(#${this.marker(sourceMarker)})` });
@@ -272,7 +294,7 @@ export default class ArchimateRenderer extends BaseRenderer {
     const text = svgCreate("text");
     svgAttr(text, {
       class: "archimate-name", x, y: firstBaseline, "text-anchor": "middle", "font-size": FONT_SIZE,
-      "font-family": "Arial, sans-serif", fill: ARCHIMATE_TEXT_COLOR,
+      "font-family": "Arial, sans-serif", fill: ARCHIMATE_TEXT_COLOR, opacity: 1,
     });
     lines.forEach((line, i) => {
       const span = svgCreate("tspan");

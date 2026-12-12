@@ -187,6 +187,16 @@
     "zoomOut": "Zoom out",
     "zoomFit": "Fit to screen"
   },
+  "sync": {
+    "status": {
+      "unknown": "Inventory status unknown. Retry the check.",
+      "unavailable": "Inventory reference unavailable",
+      "current": "Synchronized with inventory",
+      "pending": "Pending synchronization",
+      "unlinked": "Not linked to an inventory card",
+      "diagram-only": "Diagram-only content"
+    }
+  },
   "sandbox": {
     "title": "Architecture Studio",
     "intro": "Try Architecture Studio. Diagrams made here are stored as ArchiMate Exchange files and are not yet listed in the Diagrams menu.",
