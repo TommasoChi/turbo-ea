@@ -45,10 +45,11 @@
 
 ### Task 2: the autofixes (UP035, UP037)
 
-**Files:** UP035 in `app/api/v1/turbolens.py`, `app/services/event_bus.py`, `app/services/extensions/{bridges,content_pack,events}.py`, `app/services/ppm_portfolio_service.py`, `app/services/ppm_providers.py`, `app/services/process_map_service.py`, `app/services/stakeholder_service.py`, `tests/seams.py`, `mcp-server/turbo_ea_mcp/mcp_extensions.py`. UP037 in `app/services/extensions/sdk.py` (3), `ppm_portfolio_service.py` (2), `process_map_service.py` (2), `tests/services/test_capability_catalogue_service.py` (2); all four start with `from __future__ import annotations`, so nothing changes at runtime. `backend/pyproject.toml:121`: add `"UP035"` to the migrations entry.
+**Files:** UP035 in `app/api/v1/turbolens.py`, `app/services/event_bus.py`, `app/services/extensions/{bridges,content_pack,events}.py`, `app/services/ppm_portfolio_service.py`, `app/services/ppm_providers.py`, `app/services/process_map_service.py`, `app/services/stakeholder_service.py`, `tests/seams.py`, `mcp-server/turbo_ea_mcp/mcp_extensions.py`. UP037 in `app/services/extensions/sdk.py` (3, dataclass fields nobody introspects), `ppm_portfolio_service.py` (2), `process_map_service.py` (2), `tests/services/test_capability_catalogue_service.py` (2); all four start with `from __future__ import annotations`, so nothing changes at runtime.
 
-- [ ] **Step 1:** In `backend/` and `mcp-server/`: `ruff check --select UP035,UP037,I --fix .` then `ruff format .`; read the diff (only import lines and quotes move).
-- [ ] **Step 2:** `./scripts/test.sh tests/services/test_event_bus.py tests/services/test_ppm_portfolio_service.py tests/services/test_process_map_service.py tests/services/test_stakeholder_service.py tests/services/test_capability_catalogue_service.py tests/services/extensions` (only the paths that exist; find them with `ls`) → PASS. `cd mcp-server && venv/Scripts/python -m pytest -q` → PASS.
+- [ ] **Step 0:** `backend/pyproject.toml:121`: add `"UP035"` to the migrations entry **before** the fix, so the autofix leaves the 82 migrations alone (decision 2).
+- [ ] **Step 1:** In `backend/` and `mcp-server/`: `ruff check --select UP035,UP037,I --fix .` then `ruff format .`; `git diff --stat` shows no file under `alembic/versions/`, and only import lines and quotes move.
+- [ ] **Step 2:** `./scripts/test.sh tests/services/test_event_bus.py tests/services/test_event_bus_extended.py tests/services/test_ppm_portfolio_grouping.py tests/services/test_ppm_card_filter_payload.py tests/services/test_ppm_providers.py tests/services/test_process_map_service.py tests/services/test_stakeholder_service.py tests/services/test_capability_catalogue_service.py tests/services/test_extension_sdk.py tests/services/test_extension_sdk_bridges.py tests/services/test_extension_content_pack.py tests/services/test_extension_events.py tests/api/test_turbolens_routes.py` → PASS. `cd mcp-server && venv/Scripts/python -m pytest -q` → PASS.
 - [ ] **Step 3:** Commit "Import from collections.abc and drop needless quotes".
 
 ### Task 3: B007 by hand
@@ -59,28 +60,28 @@
 - `app/services/workspace_io/entities.py:294`: `_kind_` → `_kind` (Ruff's dummy pattern does not accept a trailing underscore).
 - `tests/api/test_stakeholder_roles_mutants.py:69`: `for _ in range(n):`.
 
-- [ ] **Step 1:** Apply; `ruff check --select B007 .` → no findings.
-- [ ] **Step 2:** `./scripts/test.sh` on the tests of the four modules (`ls tests/services/ | grep -E "decision_standing|license_import|seed_demo|workspace"` and `tests/api/test_stakeholder_roles_mutants.py`) → PASS.
+- [ ] **Step 1:** Apply; `ruff format . && ruff check .` in `backend/` → clean, no B007.
+- [ ] **Step 2:** `./scripts/test.sh tests/services/test_decision_standing.py tests/services/test_license_import.py tests/api/test_license_import_api.py tests/services/test_seed_demo.py tests/services/test_seed_demo_workspace.py tests/services/test_workspace_io_id_bearing_columns.py tests/services/test_workspace_io_roundtrip.py tests/api/test_stakeholder_roles_mutants.py` → PASS.
 - [ ] **Step 3:** Commit "Name the unused loop variables".
 
 ### Task 4: UP042, the TurboLens enums
 
-**Files:** `backend/app/api/v1/turbolens.py:72,85`; test `backend/tests/api/test_compliance_regulations.py` (it already imports both enums).
+**Files:** `backend/app/api/v1/turbolens.py:72,85`; new test `backend/tests/services/test_turbolens_enums.py` (pure, no database).
 
-- [ ] **Step 1:** Add `test_analysis_enums_format_as_their_value`: `str(AnalysisType.COMPLIANCE) == "compliance"`, `f"{AnalysisStatus.RUNNING}" == "running"`, `AnalysisType.COMPLIANCE == "compliance"`.
+- [ ] **Step 1:** Write `test_analysis_enums_format_as_their_value`: `str(AnalysisType.COMPLIANCE) == "compliance"`, `f"{AnalysisStatus.RUNNING}" == "running"`, `AnalysisType.COMPLIANCE == "compliance"`.
 - [ ] **Step 2:** Run it → FAIL on the first assert (`"AnalysisType.COMPLIANCE"`).
-- [ ] **Step 3:** `class AnalysisType(enum.StrEnum)` and `class AnalysisStatus(enum.StrEnum)`.
-- [ ] **Step 4:** `./scripts/test.sh tests/api/test_compliance_regulations.py` plus `ls tests/api | grep turbolens` → PASS.
+- [ ] **Step 3:** `class AnalysisType(enum.StrEnum)` and `class AnalysisStatus(enum.StrEnum)`; `ruff format . && ruff check .` → clean.
+- [ ] **Step 4:** `./scripts/test.sh tests/services/test_turbolens_enums.py tests/api/test_compliance_regulations.py tests/api/test_turbolens_routes.py` → PASS.
 - [ ] **Step 5:** Commit "Make the TurboLens analysis enums StrEnum".
 
 ### Task 5: Biome unused imports and variables (E11)
 
 **Files:**
 - `frontend/src/features/cards/sections/historyChanges.test.ts:2`, `ea-delivery/RichTextEditor.test.tsx:342`, `reports/CostReport.branches.test.tsx:24,103`, `reports/CostReport.mutation.test.tsx:24`
-- `frontend/package.json` (`lint:biome`), `Makefile:32-33`, `.github/workflows/ci.yml:751-752`
+- `frontend/package.json` (`lint:biome`), `Makefile:32-33`, `.github/workflows/ci.yml:751-752`, the spec E11 row (`ci.yml:736-737` → `751-752`)
 
-- [ ] **Step 1:** `npx biome lint --only=correctness/noUnusedImports --only=correctness/noUnusedVariables --write` on the four files; read the diff.
-- [ ] **Step 2:** `lint:biome`: add `--only=correctness/noUnusedImports --only=correctness/noUnusedVariables`, and the paths `src e2e scripts playwright.config.ts vite.config.ts vitest.config.ts vitest.race-sweep.config.ts vitest.race.config.ts vitest.stryker.config.ts`.
+- [ ] **Step 1:** Delete by hand (Biome's fixes are unsafe and would rename to `_x`, leaving dead code): the three unused imports; `const user = userEvent.setup();` at `RichTextEditor.test.tsx:342` (`userEvent` stays used elsewhere); `CELL_SIZES` and its comment at `CostReport.branches.test.tsx:102-103`. Then `npx biome lint --only=correctness/noUnusedImports --only=correctness/noUnusedVariables src` → no findings.
+- [ ] **Step 2:** `lint:biome`: add `--only=correctness/noUnusedImports --only=correctness/noUnusedVariables`, and the paths `src e2e scripts playwright.config.ts vite.config.ts vitest.config.ts vitest.race-sweep.config.ts vitest.race.config.ts vitest.stryker.config.ts`. `biome.json` `files.includes` takes `.ts`/`.tsx` only, so the seven `.mjs` files in `scripts/` stay unlinted: "zero on `scripts`" means its `.ts` files.
 - [ ] **Step 3:** `Makefile` `lint-frontend`: `cd frontend && npm run lint && npm run lint:biome`, description "Lint frontend (eslint + biome)".
 - [ ] **Step 4:** `ci.yml:751-752` comment: "Biome enforces only the rules the code already meets: the five accessibility rules and the unused imports and variables (frontend/biome.json has them as errors); a rule joins when it is at zero."
 - [ ] **Step 5:** `npm run lint:biome` and `npm run lint` → clean; `npm run test:run -- <the four test files>` → PASS.
@@ -90,29 +91,37 @@
 
 - [ ] **Step 1:** Add `"B018", "S104", "B007", "UP035", "UP037", "UP042",` to both `select` lists.
 - [ ] **Step 2:** `ruff format --check . && ruff check .` in `backend/` and `mcp-server/` → clean; `cd mcp-server && venv/Scripts/python -m pytest tests/test_vulture_gate.py -q` → PASS.
-- [ ] **Step 3:** Commit "Enforce B018, S104, B007, UP035, UP037 and UP042".
+- [ ] **Step 3:** From `backend/`: `pip install -e ".[dev]" --upgrade --upgrade-strategy eager` then `python -m mypy app/` → no new error (StrEnum, moved imports).
+- [ ] **Step 4:** Commit "Enforce B018, S104, B007, UP035, UP037 and UP042".
 
 ### Task 7: CLAUDE.md and AGENTS.md (only with the owner's yes)
 
-Line 82 lists CI's Ruff rules and the Biome line says "five accessibility rules" on `frontend/src`. With the owner's yes, both files: line 82 gains the six codes; the Biome line becomes "seven rules (five accessibility, unused imports and variables) on `src`, `e2e`, `scripts` and the root config files". Without a yes, nothing (the spec leaves it to E35). `diff CLAUDE.md AGENTS.md` → empty; `test_agent_instructions_budget.py` → PASS.
+Line 82 lists CI's Ruff rules and the Biome line says "five accessibility rules" on `frontend/src`. With the owner's yes, both files: line 82 gains the six codes; the Biome line becomes "seven rules (five accessibility, unused imports and variables) on `src`, `e2e`, `scripts` and the root config files". Without a yes, nothing (the spec leaves it to E35). `diff CLAUDE.md AGENTS.md` → empty; `test_agent_instructions_budget.py` → PASS. `SETUP.md:226` also says "five accessibility rules"; it waits for E35 like the rest.
+
+The spec's E11 row cites `ci.yml:736-737`; the lines are now 751-752: corrected in the spec in Task 5's commit.
 
 ## Feature map coverage
 
+One row per touched feature; the Related column names every §2a relation that starts or ends there (on 2026-12-12).
+
 | Feature | Related feature | What changes, or why nothing | Task |
 |---|---|---|---|
-| 25 TurboLens & Compliance | 23, 1, 4, 15, 3, 41, 29, 21 (25→); 2, 24, 46 (→25) | `str()` of two enums gives the value; no caller formats them without `.value`, DB and API values unchanged, pinned by a test | 4 |
-| 23 ADR & SoAW | 2, 28, 29, 18, 12, 21, 25, 42, 46 | `decision_standing.py` loop renamed; same rows, same order | 3 |
-| 11 Licensing | 10, 42, 2, 21, 28 | `license_import.py` loop variable renamed; import rules unchanged | 3 |
-| 36 Workspace transfer | 10, 42 (→36) | `entities.py` loop variable renamed; export unchanged | 3 |
-| 46 Demo data | 25, 23, 13 | `seed_demo_extras.py` loop variable renamed; same demo comments | 3 |
-| 42 Extensions | (platform row; SDK frozen) | Import lines and annotation quotes in `sdk.py`, `bridges.py`, `content_pack.py`, `events.py`; no exported signature changes | 2 |
-| 12 PPM, 13 BPM, 5 Stakeholders, 30 Live updates | (their rows) | Import lines and quotes only in `ppm_portfolio_service.py`, `ppm_providers.py`, `process_map_service.py`, `stakeholder_service.py`, `event_bus.py` | 2 |
-| 43 MCP server | (platform row, §2b) | `noqa` on the bind host, one import line; no tool, contract or guard-rail changes | 1, 2 |
+| 25 TurboLens & Compliance | →23, →1, →4, →15, →3, →41, →29, →21; 2→, 24→, 46→ | `str()` of two enums gives the value; no caller formats them without `.value`, the DB columns and API payloads carry the same strings; pinned by a test | 4 |
+| 23 ADR & SoAW | →28, →29, →18, →12; 2→, 21→, 25→, 42→, 46→ | `decision_standing.py` loop renamed; same rows in the same order, same standings | 3 |
+| 11 Licensing | →10, →42; 2→, 10→, 21→, 28→ | `license_import.py` loop variable renamed; import rules and duplicate count unchanged | 3 |
+| 36 Workspace transfer | 10→, 42→ | `entities.py` loop variable renamed; export columns unchanged | 3 |
+| 46 Demo data | →25, →23, →13 | `seed_demo_extras.py` loop variable renamed; same demo comments | 3 |
+| 42 Extensions | →1, →36, →23, →24, →28, →18, →43; 1→, 2→, 3→, 11→, 29→, 31→, 34→, 41→ | Import lines (`bridges.py`, `content_pack.py`, `events.py`) and annotation quotes (`sdk.py`, dataclass fields) only; no exported signature, SDK frozen | 2 |
+| 12 PPM / Initiatives | →10, →32, →27, →4, →1, →28, →29, →2, →24, →21, →34; 1→, 2→, 3→, 23→, 27→, 32→, 37→, 41→ | Import lines and quotes in `ppm_portfolio_service.py`, `ppm_providers.py`; nothing at runtime | 2 |
+| 13 BPM | →4, →3, →28, →29, →21, →10; 2→, 14→, 32→, 46→ | Import lines and quotes in `process_map_service.py`; nothing at runtime | 2 |
+| 5 Stakeholders & roles | →8, →6, →33; 2→, 3→, 8→, 28→, 32→ | Import line in `stakeholder_service.py`; nothing at runtime | 2 |
+| 30 Live updates, 29 Notifications, 35 Audit & history | 30: →1, →17, →43, →44; 2→, 29→. 29: →42, →30 and its callers. 35: 1→, 26→, 27→ | Import line in `event_bus.py`, which feeds all three; nothing at runtime | 2 |
+| 43 MCP server | 30→, 42→ | `noqa` on the bind host, one import line in `mcp_extensions.py`; no tool, contract or guard-rail changes | 1, 2 |
+| 44 Deploy | 30→ | Nothing: the `--host` default stays `0.0.0.0`, no image or variable changes | 1 |
 | 39 REST API, OpenAPI | (platform row) | Nothing: no route or schema changes | - |
-| 44 Deploy | (platform row) | Nothing: the `--host` default stays `0.0.0.0` | 1 |
 | 16, 11 (E21), 23 (E21), 42 (E31/E32/E34) | (spec rows) | Not in this PR | - |
 
-Rule files read before the change: `turbolens-grc.md`, `extensions-backend.md`, `extensions-sdk-bridges.md`, `workspace-transfer.md`, `licensing-items.md`, `mcp-server.md`, `testing-ci.md`.
+Rule files read before the change (§3): `turbolens-grc.md`, `ai-and-integrations.md` (25); `db-sessions-events-audit.md`, `uploads.md`, `extensions-backend.md` (23); `licensing-items.md`, `cost-fiscal-year.md` (11, 12); `workspace-transfer.md` (36); `settings-and-seed.md`, `docs.md`, `bpm.md`, `ppm.md` (46, 13, 12); `extensions-backend.md`, `extensions-sdk-bridges.md`, `extensions-ui.md` (42); `card-read-scope.md` (5); `mcp-server.md` (43); `deploy.md`, `release-audit.md` (44); `testing-ci.md`.
 
 ## Agent's calls
 
