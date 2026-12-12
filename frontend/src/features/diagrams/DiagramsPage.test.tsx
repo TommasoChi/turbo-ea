@@ -125,6 +125,8 @@ function setupApi(diagramRows = diagrams) {
   vi.mocked(api.get).mockImplementation((url: string) => {
     if (url.startsWith("/diagram-groups")) return Promise.resolve([] as never);
     if (url.startsWith("/metamodel/viewpoints")) return Promise.resolve(viewpoints as never);
+    const detail = diagramRows.find(row => url === `/diagrams/${row.id}`);
+    if (detail) return Promise.resolve({ ...detail, native_can_write: true, content_digest: "revision-one", data: { xml: "stored" } } as never);
     if (url.startsWith("/diagrams")) return Promise.resolve(diagramRows as never);
     if (url.startsWith("/cards")) return Promise.resolve(cards as never);
     return Promise.reject(new Error(`no mock for ${url}`));
@@ -231,8 +233,8 @@ describe("DiagramsPage", () => {
     await screen.findByText(full.name);
     await userEvent.click(screen.getByText("more_vert").closest("button")!);
     await userEvent.click(screen.getByRole("menuitem", { name: /Rename/ }));
-    await userEvent.click(screen.getByRole("button", { name: "Save" }));
-    expect(api.patch).toHaveBeenCalledTimes(1);
+    await userEvent.click(await screen.findByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.patch).toHaveBeenCalledTimes(1));
     setupApi([{ ...full, native_access: "filtered", name: "Restricted diagram" }]);
     fireEvent(document, new Event("visibilitychange"));
     await screen.findByText("Restricted diagram");

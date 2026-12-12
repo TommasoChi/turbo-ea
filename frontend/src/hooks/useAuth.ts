@@ -6,6 +6,7 @@ import { invalidateExtensionCapabilities } from "@/hooks/useExtensionCapabilitie
 import { invalidateUserOptions } from "@/components/UserMultiSelect";
 import { resetExtensionHost } from "@/lib/extensionHost";
 import { clearReturnPath } from "@/lib/returnPath";
+import { clearArchimateSubmissions } from "@/features/archimate/sync/submissionStorage";
 import { setAppLanguage } from "@/i18n/customLocales";
 import type { User } from "@/types";
 
@@ -126,6 +127,7 @@ export function useAuth() {
   };
 
   const logout = async () => {
+    clearArchimateSubmissions();
     try {
       await auth.logout();
     } catch {

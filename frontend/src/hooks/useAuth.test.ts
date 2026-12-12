@@ -91,6 +91,7 @@ describe("useAuth", () => {
   });
 
   it("logout clears auth state and calls backend", async () => {
+    sessionStorage.setItem("archimate-sync-pending:actor-role-diagram", "protected body");
     vi.mocked(auth.me).mockResolvedValueOnce({
       id: "u1",
       email: "a@b.com",
@@ -114,6 +115,7 @@ describe("useAuth", () => {
     });
 
     expect(auth.logout).toHaveBeenCalled();
+    expect(sessionStorage.getItem("archimate-sync-pending:actor-role-diagram")).toBeNull();
     expect(clearToken).toHaveBeenCalled();
     expect(result.current.user).toBeNull();
     // The extension host is reset so the next login re-loads its own bundles.

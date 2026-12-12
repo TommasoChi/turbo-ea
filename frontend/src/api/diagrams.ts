@@ -3,6 +3,18 @@ import { listViewpoints } from "@/api/archimateViewpoints";
 import type { ArchimateViewpointForPicker, ArchimateLdvCreateBody } from "@/types";
 import type { NativeDiagramDetail } from "@/types";
 import type { GetOptions } from "@/api/client";
+import type { ArchimateSyncPreviewRequest, ArchimateSyncPreviewResponse, ArchimateSyncApplyRequest, ArchimateSyncApplyResponse } from "@/types";
+
+export async function previewArchimateSync(id: string, body: ArchimateSyncPreviewRequest, signal: AbortSignal): Promise<ArchimateSyncPreviewResponse> {
+  signal.throwIfAborted();
+  const response = await api.post<ArchimateSyncPreviewResponse>(`/archimate/diagrams/${id}/sync/preview`, body);
+  signal.throwIfAborted();
+  return response;
+}
+
+export function applyArchimateSync(id: string, body: ArchimateSyncApplyRequest): Promise<ArchimateSyncApplyResponse> {
+  return api.post(`/archimate/diagrams/${id}/sync/apply`, body);
+}
 
 export function getNativeDiagram(id: string, options?: GetOptions): Promise<NativeDiagramDetail> {
   return api.get<NativeDiagramDetail>(`/diagrams/${id}`, options);

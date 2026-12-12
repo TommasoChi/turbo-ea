@@ -15,6 +15,8 @@ import {
   getSuggestedCards,
   getViewpointExampleXml,
   getNativeDiagram,
+  previewArchimateSync,
+  applyArchimateSync,
 } from "./diagrams";
 import type { ArchimateViewpointForPicker } from "@/types";
 
@@ -30,6 +32,20 @@ const picker: ArchimateViewpointForPicker = {
 };
 
 describe("diagrams api client", () => {
+  it("posts the exact native sync contracts and skips an already cancelled preview", async () => {
+    const body = { expected_digest: "a".repeat(64), snapshot_xml: "<model/>", choices: [] };
+    const signal = new AbortController().signal;
+    mockPost.mockResolvedValue({ operations: [] });
+    await previewArchimateSync("d1", body, signal);
+    expect(mockPost).toHaveBeenLastCalledWith("/archimate/diagrams/d1/sync/preview", body);
+    const apply = { ...body, review_fingerprint: "b".repeat(64), selected_operation_ids: ["op"], submission_uuid: "submission" };
+    await applyArchimateSync("d1", apply);
+    expect(mockPost).toHaveBeenLastCalledWith("/archimate/diagrams/d1/sync/apply", apply);
+    const controller = new AbortController();
+    controller.abort();
+    await expect(previewArchimateSync("d1", body, controller.signal)).rejects.toHaveProperty("name", "AbortError");
+    expect(mockPost).toHaveBeenCalledTimes(2);
+  });
   it("reads native access with the caller's cancellation signal", async () => {
     const signal = new AbortController().signal;
     const detail = { id: "d1", kind: "archimate", native_access: "filtered", name: "Restricted diagram", filtered_view: { nodes: [], connections: [] } };

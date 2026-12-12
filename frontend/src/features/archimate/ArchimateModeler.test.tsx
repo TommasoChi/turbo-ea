@@ -18,6 +18,18 @@ import type { ArchimateEngine } from "./engine/ArchimateEngine";
 import { ARCHIMATE_FORMAT, getCardId, type ArchimateModel } from "./exchange/exchangeModel";
 import { MAX_EXCHANGE_BYTES, readExchange } from "./exchange/readExchange";
 import { writeExchange } from "./exchange/writeExchange";
+import { readViewAppearance, withViewAppearance } from "./exchange/viewAppearance";
+import { readSyncLink, withSyncLink, CARD_ID_DEFINITION, SYNC_PROPERTY_DEFINITIONS } from "./exchange/exchangeModel";
+
+const syncProbe = vi.hoisted(() => ({ current: null as ReturnType<typeof import("./sync/useArchimateSync").useArchimateSync> | null }));
+vi.mock("./sync/useArchimateSync", async importOriginal => {
+  const actual = await importOriginal<typeof import("./sync/useArchimateSync")>();
+  return { ...actual, useArchimateSync: (...args: Parameters<typeof actual.useArchimateSync>) => {
+    const sync = actual.useArchimateSync(...args);
+    syncProbe.current = sync;
+    return sync;
+  } };
+});
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
 vi.mock("./download", () => ({ downloadText: vi.fn() }));
@@ -138,6 +150,8 @@ async function advance(ms: number) {
 beforeEach(() => {
   mockApi.reset();
   localStorage.clear();
+  sessionStorage.clear();
+  mockApi.on("get", "/relations?card_ids=*", []);
   mockApi.on("patch", "/diagrams/d1", {});
   mockApi.on("get", "/cards?ids=*", { items: [{ id: "c1", name: "CRM" }] });
   // useArchimateBridge fetches the Enterprise Object registry to resolve card<->element
@@ -169,7 +183,159 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
+describe("native sync canonical history", () => {
+  it.each([false, true])("reviews a reconnected A→C line without writing the existing A→B row (confirm=%s)", async confirm => {
+    const linked = structuredClone(MODEL);
+    linked.propertyDefinitions.push(...SYNC_PROPERTY_DEFINITIONS);
+    linked.elements[1].properties = [{ ref: CARD_ID_DEFINITION, value: "c3" }];
+    linked.elements[2].properties = [{ ref: CARD_ID_DEFINITION, value: "c2" }];
+    linked.views[0].nodes.push({ id: "third", elementRef: "id-node", x: 500, y: 120, width: 120, height: 55, parent: null });
+    linked.relationships[1] = withSyncLink(linked.relationships[1], { intent: "inventory", relationId: "11111111-1111-4111-8111-111111111111", relationType: "accesses" });
+    const original = { id: "11111111-1111-4111-8111-111111111111", type: "accesses", source_id: "c1", target_id: "c2" };
+    mockApi.on("get", "/relations?card_ids=*", [original]);
+    mockApi.on("get", "/cards?ids=*", { items: ["c1", "c2", "c3"].map(id => ({ id, name: id, type: "Application", status: "ACTIVE" })) });
+    await mount(doc(linked));
+    const registry = services<{ get(id: string): unknown }>("elementRegistry");
+    act(() => services<{ reconnectEnd(connection: unknown, target: unknown, position: { x: number; y: number }): void }>("modeling").reconnectEnd(registry.get("id-c1"), registry.get("third"), { x: 500, y: 120 }));
+    expect(readSyncLink(engine().toModel().relationships[1])).toBeNull();
+    const operation = { operation_id: "new-line", subject_id: "id-rel-access", action: "create_relation", before: { source: "id-app", target: "id-node", access_type: "ReadWrite" }, proposed: { source_id: "c1", target_id: "c3", relation_type_key: "accesses" }, selected: false, blocked_reason: null, requires_choice: false, eligible_element_types: [], relation_candidates: [] };
+    const summary = { selected: 1, blocked: 0, creations: 1, links: 0, diagram_changes: 0 };
+    mockApi.on("post", "/archimate/diagrams/d1/sync/preview", (_path, body) => {
+      const request = body as { snapshot_xml: string; choices: unknown[] };
+      const line = readExchange(request.snapshot_xml).relationships[1];
+      expect(line.target).toBe("id-node");
+      expect(readSyncLink(line)).toBeNull();
+      return { diagram_id: "d1", expected_digest: "revision-one", review_fingerprint: "review", operations: [{ ...operation, selected: request.choices.length > 0 }], issues: [], summary };
+    });
+    mockApi.on("post", "/archimate/diagrams/d1/sync/apply", (_path, body) => {
+      const canonical = engine().toModel();
+      canonical.relationships[1] = withSyncLink(canonical.relationships[1], { intent: "inventory", relationId: "22222222-2222-4222-8222-222222222222", relationType: "accesses" });
+      mockApi.on("get", "/diagrams/d1", doc(canonical, { content_digest: "applied" }));
+      return { diagram_id: "d1", submission_uuid: (body as { submission_uuid: string }).submission_uuid, replayed: false, data: { xml: writeExchange(canonical) }, content_digest: "applied", operations: [], summary };
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Sync" }));
+    const checkbox = await screen.findByRole("checkbox", { name: "Create relation" });
+    if (confirm) {
+      await userEvent.click(checkbox);
+      await userEvent.click(await screen.findByRole("button", { name: "Summary" }));
+      await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+      await waitFor(() => expect(screen.queryByRole("complementary", { name: "Sync" })).toBeNull());
+    } else await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(original).toMatchObject({ source_id: "c1", target_id: "c2" });
+    expect(mockApi.callsOf("patch").filter(call => call.path.startsWith("/relations"))).toHaveLength(0);
+    expect(mockApi.callsOf("delete")).toHaveLength(0);
+    expect(mockApi.callsOf("post").filter(call => call.path.endsWith("/sync/apply"))).toHaveLength(confirm ? 1 : 0);
+  });
+  it("keeps one occurrence pending and autosaves undo/redo with the current server digest", async () => {
+    const repeated = structuredClone(MODEL);
+    repeated.views[0].nodes.push({ ...repeated.views[0].nodes[0], id: "second-occurrence", x: 400 });
+    await mount(doc(repeated));
+    const operation = { operation_id: "rename-one", subject_id: APP_SHAPE, action: "refresh_name", before: { name: "CRM <core>" }, proposed: { name: "Inventory name" }, selected: false, blocked_reason: null, requires_choice: false, eligible_element_types: [], relation_candidates: [] };
+    const summary = { selected: 1, blocked: 0, creations: 0, links: 0, diagram_changes: 1 };
+    mockApi.on("post", "/archimate/diagrams/d1/sync/preview", (_path, body) => ({ diagram_id: "d1", expected_digest: "revision-one", review_fingerprint: "review", operations: [{ ...operation, selected: (body as { choices: unknown[] }).choices.length > 0 }], issues: [], summary }));
+    const canonical = withViewAppearance(engine().toModel(), { v: 1, views: { "id-view": { nodes: { [APP_SHAPE]: { localName: "Inventory name" } } } } });
+    let receiptKey = "", receiptBody = "";
+    mockApi.on("post", "/archimate/diagrams/d1/sync/apply", (_path, body) => {
+      receiptKey = sessionStorage.key(0)!;
+      receiptBody = sessionStorage.getItem(receiptKey)!;
+      mockApi.on("get", "/diagrams/d1", doc(canonical, { content_digest: "after-sync" }));
+      return { diagram_id: "d1", submission_uuid: (body as { submission_uuid: string }).submission_uuid, replayed: false, data: { xml: writeExchange(canonical) }, content_digest: "after-sync", operations: [], summary };
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Sync" }));
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Refresh name" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Summary" }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(screen.queryByRole("complementary", { name: "Sync" })).toBeNull());
+    expect(readViewAppearance(engine().toModel()).views["id-view"].nodes).toEqual({ [APP_SHAPE]: { localName: "Inventory name" } });
+    expect(engine().toModel().elements[0].name).toBe("CRM <core>");
+    act(() => engine().undo());
+    expect(readViewAppearance(engine().toModel()).views["id-view"]?.nodes?.[APP_SHAPE]).toBeUndefined();
+    const beforeReplay = writeExchange(engine().toModel());
+    sessionStorage.setItem(receiptKey, receiptBody);
+    mockApi.on("post", "/archimate/diagrams/d1/sync/apply", (_path, body) => ({ diagram_id: "d1", submission_uuid: (body as { submission_uuid: string }).submission_uuid, replayed: true, data: { xml: writeExchange(canonical) }, content_digest: "after-sync", operations: [], summary }));
+    await act(() => syncProbe.current!.retry());
+    expect(writeExchange(engine().toModel())).toBe(beforeReplay);
+    expect(engine().canRedo()).toBe(true);
+    mockApi.on("patch", "/diagrams/d1", { content_digest: "after-undo" });
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockApi.callsOf("patch").at(-1)?.body).toMatchObject({ expected_digest: "after-sync" }));
+    act(() => engine().redo());
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockApi.callsOf("patch").at(-1)?.body).toMatchObject({ expected_digest: "after-undo" }));
+    expect(mockApi.callsOf("post").filter(call => call.path === "/relations")).toHaveLength(0);
+    expect(mockApi.callsOf("patch").filter(call => call.path.startsWith("/cards/"))).toHaveLength(0);
+  });
+
+  it("opts a detached diagram-only line back in through one persistent reversible command", async () => {
+    const detached = structuredClone(MODEL);
+    detached.elements[2].properties = [{ ref: CARD_ID_DEFINITION, value: "c2" }];
+    detached.propertyDefinitions.push(...SYNC_PROPERTY_DEFINITIONS);
+    detached.relationships[1] = withSyncLink(detached.relationships[1], { intent: "diagram-only" });
+    await mount(doc(detached));
+    act(() => services<{ select(element: unknown): void }>("selection").select(services<{ get(id: string): unknown }>("elementRegistry").get("id-c1")));
+    await userEvent.click(await screen.findByRole("button", { name: "Include in Sync" }));
+    expect(readSyncLink(engine().toModel().relationships[1])).toBeNull();
+    act(() => engine().undo());
+    expect(readSyncLink(engine().toModel().relationships[1])).toEqual({ intent: "diagram-only" });
+    act(() => engine().redo());
+    expect(readSyncLink(engine().toModel().relationships[1])).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
+    const reopened = readExchange(lastPatchBody().data.xml);
+    expect(readSyncLink(reopened.relationships[1])).toBeNull();
+    act(() => engine().load(reopened));
+    expect(readSyncLink(engine().toModel().relationships[1])).toBeNull();
+    expect(mockApi.callsOf("post")).toHaveLength(0);
+  });
+});
+
 describe("loading", () => {
+  it("cannot let a same-digest full read erase an in-flight save denial", async () => {
+    await mount();
+    let reject!: (error: unknown) => void;
+    mockApi.on("patch", "/diagrams/d1", () => new Promise((_resolve, fail) => { reject = fail; }));
+    act(() => engine().setName(APP_SHAPE, "Keep draft"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
+    fireEvent(document, new Event("visibilitychange"));
+    await act(async () => { reject(new ApiError("denied", 404, null)); });
+    expect(await screen.findByText("Saving was denied. Your edits are preserved. Recheck access before trying again.")).toBeVisible();
+    expect(mockApi.callsOf("patch")).toHaveLength(1);
+    expect(engine().toModel().elements[0].name).toBe("Keep draft");
+  });
+  it("drains metadata and dirty XML before opening an unchecked frozen sync review", async () => {
+    await mount();
+    const preview = { diagram_id: "d1", expected_digest: "revision-two", review_fingerprint: "review", operations: [], issues: [], summary: { selected: 0, blocked: 0, creations: 0, links: 0, diagram_changes: 0 } };
+    mockApi.on("post", "/archimate/diagrams/d1/sync/preview", preview);
+    mockApi.on("patch", "/diagrams/d1", { content_digest: "revision-two" });
+    const name = screen.getByRole("textbox", { name: "Name" });
+    fireEvent.change(name, { target: { value: "New title" } });
+    fireEvent.blur(name);
+    act(() => engine().setName(APP_SHAPE, "Draft node"));
+    await userEvent.click(screen.getByRole("button", { name: /Sync/i }));
+    expect(await screen.findByRole("complementary", { name: "Sync" })).toBeVisible();
+    const calls = mockApi.callsOf("post").filter(call => call.path.includes("/sync/preview"));
+    expect(calls).toHaveLength(1);
+    expect(calls[0].body).toMatchObject({ expected_digest: "revision-two", choices: [] });
+    expect((calls[0].body as { snapshot_xml: string }).snapshot_xml).toContain("Draft node");
+    expect(mockApi.callsOf("patch").every(call => !call.path.startsWith("/cards/"))).toBe(true);
+    expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("complementary", { name: "Sync" })).toBeNull();
+  });
+
+  it("does not send a stale snapshot after metadata changes during thumbnail rendering", async () => {
+    await mount();
+    let finish!: (value: string) => void;
+    vi.spyOn(engine(), "exportSvg").mockImplementationOnce(() => new Promise(resolve => { finish = resolve; })).mockResolvedValue("svg");
+    act(() => engine().setName(APP_SHAPE, "old"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const name = screen.getByRole("textbox", { name: "Name" });
+    fireEvent.change(name, { target: { value: "Latest name" } }); fireEvent.blur(name);
+    await act(async () => { finish("obsolete"); });
+    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
+    expect(mockApi.callsOf("patch")[0].body).toMatchObject({ name: "Latest name", data: { thumbnail: "svg" } });
+  });
   it.each([403, 404])("does not automatically retry a denied %s PATCH after a full same-digest read", async (status) => {
     await mount();
     vi.useFakeTimers();
@@ -404,6 +570,7 @@ describe("loading", () => {
     await user.click(screen.getByRole("menuitem", { name: "Linked card name" }));
     await user.keyboard("{Escape}");
     mockApi.on("get", "/cards?ids=*", { items: [{ id: "c1", name: "New inventory name" }] });
+    mockApi.on("post", "/archimate/diagrams/d1/sync/preview", { diagram_id: "d1", expected_digest: "revision-one", review_fingerprint: "review", operations: [], issues: [], summary: { selected: 0, blocked: 0, creations: 0, links: 0, diagram_changes: 0 } });
     fireEvent.click(screen.getByRole("button", { name: "Sync" }));
     expect(await screen.findByText("Linked cards refreshed.")).toBeVisible();
     expect(container.querySelector(".archimate-linked-name")).toHaveTextContent("New inventory");
@@ -608,6 +775,16 @@ describe("autosave", () => {
 });
 
 describe("silent save failure", () => {
+  it("keeps a failed unchanged draft for explicit Retry without polling PATCH", async () => {
+    await mount();
+    mockApi.fail("patch", "/diagrams/d1", 503, "offline");
+    vi.useFakeTimers();
+    act(() => engine().setName(APP_SHAPE, "Draft"));
+    await advance(3000);
+    expect(mockApi.callsOf("patch")).toHaveLength(1);
+    await advance(30_000);
+    expect(mockApi.callsOf("patch")).toHaveLength(1);
+  });
   it("shows a persistent error with the server's issues, stays unsaved, and Retry saves", async () => {
     mockApi.fail("patch", "/diagrams/d1", 422, {
       message: "Invalid ArchiMate model",
@@ -1404,13 +1581,13 @@ describe("properties panel", () => {
     expect(saved.elements.find((e) => e.id === "id-app")!.properties).toEqual([{ ref: def.id, value: "Ann" }]);
   });
 
-  it("renames the diagram and edits its description from the panel, as separate PATCH calls", async () => {
+  it("serializes diagram metadata together with its current Exchange XML", async () => {
     await mount({ ...doc(), description: "Old description" });
     const user = userEvent.setup();
     const name = (await screen.findAllByLabelText("Name"))[0];
     await user.clear(name);
     await user.type(name, "Renamed{Enter}");
-    await waitFor(() => expect(mockApi.callsOf("patch").at(-1)?.body).toEqual({ name: "Renamed", expected_digest: "revision-one" }));
+    await waitFor(() => expect(mockApi.callsOf("patch").at(-1)?.body).toMatchObject({ name: "Renamed", expected_digest: "revision-one" }));
     expect(screen.getByRole("heading", { name: "Renamed", level: 1 })).toBeInTheDocument();
     expect(within(screen.getByRole("complementary", { name: "Properties" })).getByRole("heading", { name: "Renamed" })).toBeInTheDocument();
     const doc2 = screen.getByLabelText("Documentation");
@@ -1418,9 +1595,8 @@ describe("properties panel", () => {
     await user.clear(doc2);
     await user.type(doc2, "New description");
     await user.tab();
-    await waitFor(() => expect(mockApi.callsOf("patch").at(-1)?.body).toEqual({ description: "New description", expected_digest: "revision-one" }));
-    // Neither touches the autosaved Exchange XML.
-    expect(mockApi.callsOf("patch").every((c) => !("data" in (c.body as object)))).toBe(true);
+    await waitFor(() => expect(mockApi.callsOf("patch").at(-1)?.body).toMatchObject({ description: "New description", expected_digest: "revision-one" }));
+    expect(mockApi.callsOf("patch").every(call => (call.body as { data: { xml: string } }).data.xml === writeExchange(engine().toModel()))).toBe(true);
   });
 
   it("shows the View placeholder only when nothing is selected", async () => {

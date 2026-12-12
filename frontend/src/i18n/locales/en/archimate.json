@@ -1,4 +1,49 @@
 {
+  "sync": {
+    "title": "Sync",
+    "intro": "Select the changes to apply. The diagram is read-only during review.",
+    "summary": "Summary",
+    "confirmTitle": "Confirm synchronization?",
+    "diagramOnly": "Name and mapping changes affect only the diagram.",
+    "undoWarning": "Undo in the diagram does not remove relations created in inventory.",
+    "failed": "Synchronization failed. Review again before confirming.",
+    "uncertain": "The result is not yet known. Editing stays locked. Retry to resolve this submission.",
+    "elementType": "Element type",
+    "relationType": "Inventory relation type",
+    "drawn": "In the diagram",
+    "proposed": "Reviewed change",
+    "existing": "Existing relation",
+    "new": "New inventory relation",
+    "include": "Include in Sync",
+    "reviewRevision": "Review current revision",
+    "groups": {
+      "inventory": "Inventory → diagram",
+      "mapping": "Mapping → diagram",
+      "relations": "Diagram → inventory"
+    },
+    "counts": {
+      "diagram_changes": "Diagram changes",
+      "links": "Relations to link",
+      "creations": "Inventory relations to create"
+    },
+    "actions": {
+      "refresh_name": "Refresh name",
+      "remap_element": "Update element mapping",
+      "remap_relationship": "Update relationship mapping",
+      "link_existing": "Link existing relation",
+      "create_relation": "Create relation",
+      "detach_reference": "Detach reference",
+      "keep_diagram_only": "Keep diagram-only"
+    },
+    "status": {
+      "unknown": "Inventory status unknown. Retry the check.",
+      "unavailable": "Inventory reference unavailable",
+      "current": "Synchronized with inventory",
+      "pending": "Pending synchronization",
+      "unlinked": "Not linked to an inventory card",
+      "diagram-only": "Diagram-only content"
+    }
+  },
   "title": "ArchiMate",
   "restricted": {
     "title": "Restricted diagram",
@@ -186,16 +231,6 @@
     "zoomIn": "Zoom in",
     "zoomOut": "Zoom out",
     "zoomFit": "Fit to screen"
-  },
-  "sync": {
-    "status": {
-      "unknown": "Inventory status unknown. Retry the check.",
-      "unavailable": "Inventory reference unavailable",
-      "current": "Synchronized with inventory",
-      "pending": "Pending synchronization",
-      "unlinked": "Not linked to an inventory card",
-      "diagram-only": "Diagram-only content"
-    }
   },
   "sandbox": {
     "title": "Architecture Studio",

@@ -99,6 +99,8 @@ export interface ArchimatePropertiesPanelProps {
   onResetAppearance?: (ids: string[]) => void;
   onConnectionMenu?: (id: string, anchor: { left: number; top: number }) => void;
   formattingDisabled?: boolean;
+  canIncludeInSync?: boolean;
+  onIncludeInSync?: (id: string) => void;
   onDiagramName: (name: string) => void;
   onDiagramDocumentation: (text: string) => void;
   onDiagramProperties: (properties: UserProperty[]) => void;
@@ -320,7 +322,7 @@ function Formatting({ info, selectedCount, selectedIds, selectedItems, onStyle, 
 export default function ArchimatePropertiesPanel({
   info, selectedCount, selectedIds, selectedItems, diagramName, diagramDescription, diagramProperties, viewpointName, labels,
   cardName, linkedCard, linkedCardLoading, onName, onDocumentation, onProperties, onStyle, onDiagramName,
-  onDiagramDocumentation, onDiagramProperties, onOpenCardSheet, onAppearance, onResetAppearance, onConnectionMenu, formattingDisabled,
+  onDiagramDocumentation, onDiagramProperties, onOpenCardSheet, onAppearance, onResetAppearance, onConnectionMenu, formattingDisabled, canIncludeInSync, onIncludeInSync,
 }: ArchimatePropertiesPanelProps) {
   const { t } = useTranslation("archimate");
 
@@ -367,6 +369,7 @@ export default function ArchimatePropertiesPanel({
           {heading}
         </Typography>
         {chip && <Box sx={{ mt: 0.5 }}>{chip}</Box>}
+        <IncludeInSync info={info} eligible={canIncludeInSync} disabled={formattingDisabled} onInclude={onIncludeInSync} />
         <Formatting info={info} selectedItems={selectedItems} selectedCount={selectedCount} selectedIds={selectedIds} onStyle={onStyle} onAppearance={onAppearance} onResetAppearance={onResetAppearance} onConnectionMenu={onConnectionMenu} formattingDisabled={formattingDisabled} />
       </Box>
 
@@ -439,4 +442,10 @@ export default function ArchimatePropertiesPanel({
       )}
     </Box>
   );
+}
+
+function IncludeInSync({ info, eligible, disabled, onInclude }: { info: ItemInfo | null; eligible?: boolean; disabled?: boolean; onInclude?: (id: string) => void }) {
+  const { t } = useTranslation("archimate");
+  if (!eligible || info?.kind !== "relationship") return null;
+  return <Button disabled={disabled} onClick={() => onInclude?.(info.id)}>{t("sync.include")}</Button>;
 }

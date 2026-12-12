@@ -46,6 +46,7 @@ import { hasPermission } from "@/components/RequirePermission";
 import { ARCHIMATE_STUDIO_LIST } from "@/lib/routePermissions";
 import type { ArchimateViewpoint, Card, DiagramSummary, DiagramGalleryRow, DiagramGroup, FilteredArchimateView as Projection } from "@/types";
 import CreateDiagramDialog from "./CreateDiagramDialog";
+import NativeDiagramEditDialog from "./NativeDiagramEditDialog";
 import ManageGroupsDialog from "./ManageGroupsDialog";
 import AssignGroupsDialog from "./AssignGroupsDialog";
 import DiagramsFilterSidebar, {
@@ -766,7 +767,8 @@ export default function DiagramsPage({ initialLayer }: Props) {
         </DialogContent>
         <DialogActions><Button onClick={closeViewer}>{t("common:actions.close")}</Button></DialogActions>
       </Dialog>
-      {editDiagram && nativeSurfaceVisible(editDiagram) && <Dialog open={editOpen} onClose={() => setEditOpen(false)} maxWidth="xs" fullWidth>
+      {editOpen && editDiagram?.kind === "archimate" && nativeSurfaceVisible(editDiagram) && <NativeDiagramEditDialog key={editDiagram.id} diagramId={editDiagram.id} onClose={() => { setEditOpen(false); setEditDiagram(null); }} onSaved={() => { setEditOpen(false); setEditDiagram(null); loadDiagrams(); }} onInvalidate={() => { loadDiagrams(); }} />}
+      {editDiagram && editDiagram.kind !== "archimate" && nativeSurfaceVisible(editDiagram) && <Dialog open={editOpen} onClose={() => setEditOpen(false)} maxWidth="xs" fullWidth>
         <DialogTitle>{t("gallery.editDiagram")}</DialogTitle>
         <DialogContent>
           <TextField
