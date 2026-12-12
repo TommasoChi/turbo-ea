@@ -228,6 +228,11 @@ function readNodes(view: Element, elementIds: Set<string>): { nodes: ViewNode[];
   return { nodes, notes };
 }
 
+function readConnectionStyle(connection: Element, id: string): Pick<ViewConnection, "style"> {
+  const lineColor = readStyle(connection, id)?.lineColor;
+  return lineColor ? { style: { lineColor } } : {};
+}
+
 function readConnections(
   view: Element, nodes: ViewNode[], relationshipEnds: Map<string, [string, string]>,
 ): ViewConnection[] {
@@ -257,8 +262,7 @@ function readConnections(
       throw new ExchangeParseError("dangling_reference", `Connection ends do not match relationship ${relationshipRef.slice(0, MAX_ECHO)}`, id);
     }
     const bendpoints = kids(c, "bendpoint").map((b) => ({ x: intAttr(b, "x", id), y: intAttr(b, "y", id) }));
-    const style = readStyle(c, id);
-    return { id, relationshipRef, source, target, bendpoints, ...(style?.lineColor ? { style: { lineColor: style.lineColor } } : {}) };
+    return { id, relationshipRef, source, target, bendpoints, ...readConnectionStyle(c, id) };
   });
 }
 
