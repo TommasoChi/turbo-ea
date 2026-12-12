@@ -8,7 +8,7 @@
 
 **Tech Stack:** Ruff 0.17.6, pytest.
 
-**Spec:** `docs/superpowers/specs/2026-12-11-software-quality-zero-lint-warnings-design.md` (PR 3: E17, E18, E19, E08, E10).
+**Spec:** `docs/superpowers/specs/2026-12-11-software-quality-zero-lint-warnings-design.md` (PR 3: E17, E18, E19, E08, E10). This PR also rewrites the spec's *Order of work* to the owner's 2026-12-12 grouping (at most 50 places per PR, decision 7); PR 3 itself is unchanged.
 
 ## Global Constraints
 
