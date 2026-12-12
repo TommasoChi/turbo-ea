@@ -625,7 +625,8 @@ def _data_rows(sheet: Any, *, skip_label_row: bool) -> list[dict[str, Any]]:
     for raw_row in rows:
         if not any(v not in (None, "") for v in raw_row):
             continue
-        out.append({h: v for h, v in zip(headers_norm, raw_row) if h is not None})
+        # a row may be shorter or longer than the headers
+        out.append({h: v for h, v in zip(headers_norm, raw_row, strict=False) if h is not None})
     return out
 
 

@@ -696,7 +696,7 @@ def _expression_value(node: ast.AST, names: dict[str, Any]) -> Any:
         return all(values) if isinstance(node.op, ast.And) else any(values)
     if isinstance(node, ast.Compare):
         left = _expression_value(node.left, names)
-        for op, comparator in zip(node.ops, node.comparators):
+        for op, comparator in zip(node.ops, node.comparators, strict=True):
             right = _expression_value(comparator, names)
             if not _COMPARE[type(op)](left, right):
                 return False

@@ -51,10 +51,14 @@ async def redact_cost_events(
     names a license key). The event stays; only the values go.
     """
     payloads = await scrub_event_costs(
-        db, user, [(event.card_id, payload) for event, payload in zip(events, payloads)]
+        db,
+        user,
+        [(event.card_id, payload) for event, payload in zip(events, payloads, strict=True)],
     )
     return await scrub_license_values(
-        db, user, [(event.card_id, payload) for event, payload in zip(events, payloads)]
+        db,
+        user,
+        [(event.card_id, payload) for event, payload in zip(events, payloads, strict=True)],
     )
 
 
@@ -87,6 +91,8 @@ async def add_cost_summaries(
         ]
         if not idx:
             continue
-        for i, text in zip(idx, await summarise(db, card_name, [payloads[i] for i in idx])):
+        for i, text in zip(
+            idx, await summarise(db, card_name, [payloads[i] for i in idx]), strict=True
+        ):
             out[i] = {**(payloads[i] or {}), "summary": text}
     return out

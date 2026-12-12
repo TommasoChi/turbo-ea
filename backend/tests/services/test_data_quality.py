@@ -1074,7 +1074,7 @@ async def _add_apps(db, env, start: int, stop: int) -> list:
     cards = [Card(type="Application", name=f"App {i}", status="ACTIVE") for i in range(start, stop)]
     db.add_all(cards)
     await db.flush()
-    for i, card in zip(range(start, stop), cards):
+    for i, card in enumerate(cards, start):
         if i % 2 == 0:
             db.add(Relation(type="relAppToOrg", source_id=card.id, target_id=env["org"].id))
         if i % 3 == 0:

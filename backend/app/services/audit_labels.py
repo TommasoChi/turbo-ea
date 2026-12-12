@@ -151,7 +151,7 @@ async def license_event_summaries(
         keysets.append(sorted({*(types.get("old") or []), *(types.get("new") or [])}))
     labels = await license_type_labels(db, [k for keys in keysets for k in keys])
     out = []
-    for data, keys in zip(payloads, keysets):
+    for data, keys in zip(payloads, keysets, strict=True):
         fy = (data or {}).get("fiscal_year")
         parts = [f"FY{fy % 100:02d}"] if isinstance(fy, int) else []
         if keys:
