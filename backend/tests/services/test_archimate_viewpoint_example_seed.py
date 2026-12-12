@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from xml.etree.ElementTree import fromstring
-
+from defusedxml.ElementTree import fromstring
 from sqlalchemy import func, select
 
 from app.models.archimate_viewpoint import ArchimateViewpointExample
