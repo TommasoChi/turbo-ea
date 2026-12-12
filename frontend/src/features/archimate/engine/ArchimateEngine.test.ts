@@ -33,6 +33,22 @@ function setup() {
 }
 
 describe("ArchimateEngine", () => {
+  it("stores only changed members of compound occurrence patches and undoes the selection once", () => {
+    const { engine } = setup();
+    engine.setAppearance(["id-n2"], { font: "Georgia" });
+    engine.setAppearance(["id-n1", "id-n2"], { font: "Arial", size: 28 });
+    expect(engine.itemInfo("id-n1")?.appearance).toEqual({ size: 28 });
+    expect(engine.itemInfo("id-n2")?.appearance).toEqual({ font: "Arial", size: 28 });
+    engine.undo();
+    expect(engine.itemInfo("id-n1")?.appearance).toBeUndefined();
+    expect(engine.itemInfo("id-n2")?.appearance).toEqual({ font: "Georgia" });
+    engine.redo();
+    expect(engine.itemInfo("id-n1")?.appearance).toEqual({ size: 28 });
+    engine.setAppearance(["id-c1"], { dx: 20, dy: 0 });
+    expect(engine.itemInfo("id-c1")?.appearance).toEqual({ dx: 20 });
+    expect(readViewAppearance(readExchange(writeExchange(engine.toModel()))).views["id-view"].connections?.["id-c1"]).toEqual({ dx: 20 });
+    engine.destroy();
+  });
   it("does not add history when an action confirms the effective default appearance", () => {
     const { engine, onChange } = setup();
     onChange.mockClear();

@@ -5,6 +5,15 @@ import { measuredName } from "./nativeText";
 
 beforeAll(installSvgStubs);
 
+it.each([
+  { businessObject: { type: "Value" }, right: 124 },
+  { businessObject: { isCustomObject: true, enterpriseObjectKey: "custom" }, right: 168 },
+])("reserves the actual glyph region for $businessObject", ({ businessObject, right }) => {
+  const shape = { width: 200, height: 100, businessObject, appearance: { horizontal: "right" } } as Shape;
+  const text = measuredName(create("g"), shape, "Example", { top: 0, first: 13, horizontal: "center" });
+  expect(Number(text.getAttribute("x"))).toBe(right);
+});
+
 it.each(["left", "center", "right"] as const)(
   "keeps %s alignment independent of all vertical choices",
   (horizontal) => {

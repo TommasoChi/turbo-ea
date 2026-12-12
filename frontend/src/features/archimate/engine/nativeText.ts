@@ -3,8 +3,9 @@ import { append, attr, create } from "tiny-svg";
 import { ARCHIMATE_TEXT_COLOR } from "@/theme/tokens";
 import type { NativeNodeAppearance } from "@/types";
 import { isElementType } from "../taxonomy/elements";
-import { NOTATION } from "./notation";
-import { SHAPE_IS_THE_SYMBOL } from "./nativeAppearance";
+import { NOTATION, type Notation } from "./notation";
+import { glyphOrigin, SHAPE_IS_THE_SYMBOL } from "./nativeAppearance";
+import { isCustomEnterpriseObject } from "../exchange/exchangeModel";
 
 type NameDefaults = { top: number; first: number; horizontal: "left" | "center"; caption?: boolean };
 
@@ -91,8 +92,7 @@ export function measuredName(
 function textArea(shape: Shape, defaults: NameDefaults) {
   const type = shape.businessObject.type;
   const notation = isElementType(type) ? NOTATION[type] : undefined;
-  const glyph = notation?.glyph && !SHAPE_IS_THE_SYMBOL.has(notation.body);
-  const area = { left: 8, right: shape.width - (glyph ? 32 : 8), top: defaults.top,
+  const area = { left: 8, right: nameRight(shape, notation), top: defaults.top,
     bottom: Math.min(usableBottom(shape), defaults.caption ? shape.height - 22 : shape.height) };
   if (notation?.body === "cloud") {
     area.left = shape.width * 0.2; area.right = shape.width * 0.8;
@@ -100,6 +100,12 @@ function textArea(shape: Shape, defaults: NameDefaults) {
   }
   if (notation?.body === "wave") area.bottom = Math.min(area.bottom, shape.height - 16);
   return area;
+}
+
+function nameRight(shape: Shape, notation: Notation | undefined): number {
+  if (notation?.glyph && !SHAPE_IS_THE_SYMBOL.has(notation.body)) return glyphOrigin(notation.body, shape.width).x - 12;
+  if (isCustomEnterpriseObject(shape.businessObject)) return shape.width - 32;
+  return shape.width - 8;
 }
 
 function usableBottom(shape: Shape): number {

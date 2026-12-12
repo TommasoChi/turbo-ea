@@ -50,6 +50,30 @@ const css = (el: Element | null | undefined, name: string): string | undefined =
 const NAME_LINES = (g: Element) => [...g.querySelectorAll("text.archimate-name tspan")].map((t) => t.textContent);
 
 describe("ArchimateRenderer: shapes", () => {
+  it("reserves space before a custom registry icon for a formatted name", () => {
+    const { addCustom, modeling, gfx, diagram } = setup([{ key: "custom", icon: "apps", color: "#123456" } as EnterpriseObject]);
+    const shape = addCustom("custom", "Example");
+    modeling.setAppearance([shape], { font: "Georgia", horizontal: "right" });
+    expect(gfx(shape).querySelector(".archimate-glyph")?.textContent).toBe("apps");
+    expect(Number(gfx(shape).querySelector(".archimate-name")?.getAttribute("x"))).toBe(shape.width - 32);
+    diagram.destroy();
+  });
+  it("preserves a manual layer-colour fill over a linked card's distinct tint", () => {
+    const { add, modeling, gfx, diagram } = setup();
+    const shape = add("ApplicationComponent");
+    modeling.updateProperties(shape, { cardId: "linked" });
+    const renderer = diagram.get<import("./ArchimateRenderer").default>("archimateRenderer");
+    renderer.setCardAppearance(new Map([["linked", { name: "Linked", color: ARCHIMATE_LAYER_COLORS.technology.stroke }]]), true, false);
+    diagram.get<GraphicsFactory>("graphicsFactory").update("shape", shape, gfx(shape));
+    expect(css(gfx(shape).querySelector(".archimate-body"), "fill")).toBe(tint(ARCHIMATE_LAYER_COLORS.technology.stroke));
+    const fill = ARCHIMATE_LAYER_COLORS.application.fill;
+    const color = { r: parseInt(fill.slice(1, 3), 16), g: parseInt(fill.slice(3, 5), 16), b: parseInt(fill.slice(5, 7), 16) };
+    modeling.setAppearance([shape], { fillColor: color });
+    expect(css(gfx(shape).querySelector(".archimate-body"), "fill")).toBe(fill);
+    diagram.get<import("diagram-js/lib/command/CommandStack").default>("commandStack").undo();
+    expect(css(gfx(shape).querySelector(".archimate-body"), "fill")).toBe(tint(ARCHIMATE_LAYER_COLORS.technology.stroke));
+    diagram.destroy();
+  });
   it("retains the full accessible name when no text line fits", () => {
     const { add, gfx, diagram } = setup();
     const shape = add("ApplicationComponent", { height: 24, appearance: { size: 48 } }, "Full accessible name");

@@ -46,8 +46,9 @@ export default class ArchimateModeling extends Modeling {
   }
 
   setAppearance(elements: Element[], patch: NativeAppearancePatch, reset = false): void {
-    const changed = elements.filter(element => JSON.stringify({ style: element.style, appearance: element.appearance }) !== JSON.stringify(patchedStyle(element, reset ? patch : changedAppearancePatch(element, patch, this.registry), reset)));
-    if (changed.length) this.stack.execute("element.updateStyle", { elements: changed, patch, reset });
+    const changed = elements.map(element => ({ element, patch: reset ? patch : changedAppearancePatch(element, patch, this.registry) }))
+      .filter(({ element, patch }) => JSON.stringify({ style: element.style, appearance: element.appearance }) !== JSON.stringify(patchedStyle(element, patch, reset)));
+    if (changed.length) this.stack.execute("element.updateStyle", { elements: changed.map(item => item.element), patches: changed.map(item => item.patch), reset });
   }
 
   setConnectionRouting(connection: RoutedConnection, routing: ConnectorRouting, waypoints: Point[]): void {

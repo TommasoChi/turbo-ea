@@ -9,6 +9,7 @@ export interface UpdateStyleContext {
   elements: Element[];
   fillColor?: Rgb | null;
   patch?: NativeAppearancePatch;
+  patches?: NativeAppearancePatch[];
   reset?: boolean;
   oldStyles?: (NodeStyle | undefined)[];
   oldAppearances?: Element["appearance"][];
@@ -58,7 +59,7 @@ export default class UpdateStyleHandler implements CommandHandler {
     context.oldStyles = context.elements.map(e => e.style);
     context.oldAppearances = context.elements.map(e => e.appearance);
     const patch = context.patch ?? { fillColor: context.fillColor };
-    for (const element of context.elements) Object.assign(element, patchedStyle(element, patch, context.reset));
+    context.elements.forEach((element, index) => Object.assign(element, patchedStyle(element, context.patches?.[index] ?? patch, context.reset)));
     return context.elements;
   }
 

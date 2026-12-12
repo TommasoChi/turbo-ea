@@ -34,7 +34,8 @@ export function changedAppearancePatch(element: Element, patch: NativeAppearance
   const type = isCustomEnterpriseObject(bo) || isNoteObject(bo) ? "Note" : bo.type;
   const defaults = nativeFormatDefaults(type, registry.find(item => item.key === key)?.color);
   const current = { ...defaults.appearance, ...element.appearance,
-    fillColor: element.style?.fillColor ?? tupleColor(element.appearance?.fill) ?? defaults.fillColor,
+    // Choosing Fill pins an override even when a linked card currently supplies a different tint.
+    fillColor: element.style?.fillColor ?? tupleColor(element.appearance?.fill),
     lineColor: element.style?.lineColor ?? tupleColor(element.appearance?.border) ?? defaults.lineColor,
   };
   return Object.fromEntries(Object.entries(patch).filter(([key, value]) => value === null || JSON.stringify(value) !== JSON.stringify(current[key as keyof typeof current]))) as NativeAppearancePatch;
