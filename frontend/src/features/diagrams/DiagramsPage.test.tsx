@@ -167,6 +167,111 @@ beforeEach(() => {
 });
 
 describe("DiagramsPage", () => {
+  it("discards native Edit copies immediately when foreground access becomes unconfirmed", async () => {
+    const full = { ...diagrams[0], kind: "archimate", native_access: "full", viewpoint_key: "vp-biz" };
+    setupApi([full]);
+    renderPage({ "archimatediagrams.business.manage": true }, "business");
+    await screen.findByText(full.name);
+    await userEvent.click(screen.getByText("more_vert").closest("button")!);
+    await userEvent.click(screen.getByRole("menuitem", { name: /Rename/ }));
+    expect(await screen.findByDisplayValue(full.name)).toBeInTheDocument();
+    expect(screen.getByDisplayValue(full.description)).toBeInTheDocument();
+    let reply!: (value: unknown) => void;
+    const old = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation((path, options) => path.startsWith("/diagrams?") ? new Promise((resolve) => { reply = resolve; }) as never : old(path, options));
+    fireEvent(document, new Event("visibilitychange"));
+    expect(screen.queryByDisplayValue(full.name)).not.toBeInTheDocument();
+    expect(screen.queryByDisplayValue(full.description)).not.toBeInTheDocument();
+    expect(screen.queryByText("Digital Transformation")).not.toBeInTheDocument();
+    await act(async () => reply([{ id: full.id, name: "Restricted diagram", kind: "archimate", native_access: "filtered", viewpoint_key: "vp-biz" }]));
+    expect(await screen.findByText("Restricted diagram")).toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Edit Diagram" })).not.toBeInTheDocument();
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  it("invalidates an open native menu so it cannot reopen Edit after a filtered result", async () => {
+    const full = { ...diagrams[0], kind: "archimate", native_access: "full", viewpoint_key: "vp-biz" };
+    setupApi([full]);
+    const view = renderPage({ "archimatediagrams.business.manage": true }, "business");
+    await screen.findByText(full.name);
+    await userEvent.click(screen.getByText("more_vert").closest("button")!);
+    expect(screen.getByRole("menuitem", { name: /Rename/ })).toBeInTheDocument();
+    setupApi([{ ...full, native_access: "filtered", name: "Restricted diagram" }]);
+    view.rerender(pageTree({ "archimatediagrams.business.view": true }, "business"));
+    expect(screen.queryByRole("menuitem", { name: /Rename/ })).not.toBeInTheDocument();
+    expect(await screen.findByText("Restricted diagram")).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /Rename/ })).not.toBeInTheDocument();
+    expect(screen.queryByDisplayValue(full.name)).not.toBeInTheDocument();
+  });
+
+  it("ignores a late native share read after access revalidation", async () => {
+    const full = { ...diagrams[0], kind: "archimate", native_access: "full", viewpoint_key: "vp-biz" };
+    setupApi([full]);
+    let reply!: (value: unknown) => void;
+    const old = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation((path, options) => path === "/diagrams/d1" ? new Promise((resolve) => { reply = resolve; }) as never : old(path, options));
+    renderPage({ "archimatediagrams.business.manage": true, "diagrams.publish": true }, "business");
+    await screen.findByText(full.name);
+    await userEvent.click(screen.getByText("more_vert").closest("button")!);
+    await userEvent.click(screen.getByText("Share / embed…"));
+    setupApi([{ ...full, native_access: "filtered", name: "Restricted diagram" }]);
+    fireEvent(document, new Event("visibilitychange"));
+    await screen.findByText("Restricted diagram");
+    await act(async () => reply({ id: full.id, name: full.name, is_published: false, public_slug: null, access_mode: "public", allowed_email_domains: [] }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByText(full.name)).not.toBeInTheDocument();
+  });
+
+  it("does not refresh from an obsolete native Edit PATCH completion", async () => {
+    const full = { ...diagrams[0], kind: "archimate", native_access: "full", viewpoint_key: "vp-biz" };
+    setupApi([full]);
+    let reply!: (value: unknown) => void;
+    vi.mocked(api.patch).mockImplementation(() => new Promise((resolve) => { reply = resolve; }));
+    renderPage({ "archimatediagrams.business.manage": true }, "business");
+    await screen.findByText(full.name);
+    await userEvent.click(screen.getByText("more_vert").closest("button")!);
+    await userEvent.click(screen.getByRole("menuitem", { name: /Rename/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(api.patch).toHaveBeenCalledTimes(1);
+    setupApi([{ ...full, native_access: "filtered", name: "Restricted diagram" }]);
+    fireEvent(document, new Event("visibilitychange"));
+    await screen.findByText("Restricted diagram");
+    const reads = vi.mocked(api.get).mock.calls.filter(([path]) => path.startsWith("/diagrams?")).length;
+    await act(async () => reply({}));
+    expect(vi.mocked(api.get).mock.calls.filter(([path]) => path.startsWith("/diagrams?"))).toHaveLength(reads);
+    expect(screen.queryByDisplayValue(full.name)).not.toBeInTheDocument();
+  });
+
+  it("keeps the new filter request alive after a delayed favorite removal finishes", async () => {
+    const full = { ...diagrams[0], kind: "archimate", native_access: "full", is_favorite: true, viewpoint_key: "vp-biz" };
+    setupApi([full]);
+    renderPage({ "archimatediagrams.business.manage": true }, "business");
+    await screen.findByText(full.name);
+    await userEvent.click(screen.getByText("Favorites"));
+    await screen.findByText(full.name);
+    let remove!: (value: unknown) => void;
+    vi.mocked(api.delete).mockImplementation(() => new Promise((resolve) => { remove = resolve; }));
+    const card = screen.getByText(full.name).closest(".MuiCard-root")!;
+    await userEvent.click(within(card as HTMLElement).getByText("star").closest("button")!);
+    let current!: (value: unknown) => void;
+    let currentSignal!: AbortSignal;
+    const old = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation((path, options) => {
+      if (path.startsWith("/diagrams?") && path.includes("mine=true")) {
+        currentSignal = options!.signal!;
+        return new Promise((resolve) => { current = resolve; }) as never;
+      }
+      return old(path, options);
+    });
+    await userEvent.click(screen.getByText("Created by me"));
+    await waitFor(() => expect(current).toBeDefined());
+    const reads = vi.mocked(api.get).mock.calls.filter(([path]) => path.startsWith("/diagrams?")).length;
+    await act(async () => remove(undefined));
+    expect(currentSignal.aborted).toBe(false);
+    expect(vi.mocked(api.get).mock.calls.filter(([path]) => path.startsWith("/diagrams?"))).toHaveLength(reads);
+    await act(async () => current([{ ...full, is_favorite: false }]));
+    expect(await screen.findByText(full.name)).toBeInTheDocument();
+  });
   it.each(["u1", "other-user"])("hides native rows on foreground and identity %s changes and ignores delayed old lists", async (userId) => {
     const full = { ...diagrams[0], kind: "archimate", native_access: "full", viewpoint_key: "vp-biz", thumbnail: "data:image/svg+xml;base64,c2VjcmV0" };
     setupApi([full]);

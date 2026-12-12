@@ -93,6 +93,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
   const [projection, setProjection] = useState<{ view: Projection; identity: string } | null>(null);
   const [viewerError, setViewerError] = useState(false);
   const [verifiedList, setVerifiedList] = useState<string | null>(null);
+  const nativeEpoch = useRef(0);
   const { run: runViewer, cancel: cancelViewer } = useLatestRequest();
   const { run: runList } = useLatestRequest();
 
@@ -156,6 +157,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const [menuDiagram, setMenuDiagram] = useState<DiagramGalleryRow | null>(null);
   const [shareTarget, setShareTarget] = useState<{
+    kind?: DiagramGalleryRow["kind"];
     id: string;
     name: string;
     is_published: boolean;
@@ -170,6 +172,49 @@ export default function DiagramsPage({ initialLayer }: Props) {
   const listKey = JSON.stringify([permissionIdentity, scope, typeFilter, search, sortBy]);
   const listKeyRef = useRef(listKey);
   listKeyRef.current = listKey;
+  const verifiedListRef = useRef(verifiedList);
+  verifiedListRef.current = verifiedList;
+  const diagramsRef = useRef(diagrams);
+  diagramsRef.current = diagrams;
+  const heldNativeRows = useRef({ menuDiagram, editDiagram, deleteDiagram, assignDiagram, shareTarget });
+  heldNativeRows.current = { menuDiagram, editDiagram, deleteDiagram, assignDiagram, shareTarget };
+
+  const invalidateNativeActions = useCallback(() => {
+    nativeEpoch.current += 1;
+    const held = heldNativeRows.current;
+    if (held.menuDiagram?.kind === "archimate") {
+      setMenuAnchor(null);
+      setMenuDiagram(null);
+    }
+    if (held.editDiagram?.kind === "archimate") {
+      setEditOpen(false);
+      setEditDiagram(null);
+      setEditName("");
+      setEditDesc("");
+      setEditCardIds([]);
+    }
+    if (held.deleteDiagram?.kind === "archimate") {
+      setDeleteOpen(false);
+      setDeleteDiagram(null);
+    }
+    if (held.assignDiagram?.kind === "archimate") {
+      setAssignOpen(false);
+      setAssignDiagram(null);
+    }
+    if (held.shareTarget?.kind === "archimate") setShareTarget(null);
+  }, []);
+  const currentRow = (row: DiagramGalleryRow) => {
+    if (row.kind !== "archimate") return row;
+    if (verifiedListRef.current !== listKeyRef.current) return null;
+    const current = diagramsRef.current.find(({ id }) => id === row.id);
+    return current?.native_access === "filtered" ? null : current ?? null;
+  };
+  const nativeOperationCurrent = useCallback((row: { kind?: string } | null) => {
+    const epoch = nativeEpoch.current;
+    const key = listKeyRef.current;
+    return () => row?.kind !== "archimate" || (epoch === nativeEpoch.current && key === listKeyRef.current && verifiedListRef.current === key);
+  }, []);
+  const nativeSurfaceVisible = (row: { kind?: string } | null) => row?.kind !== "archimate" || verifiedList === listKey;
   // Publishing is its own authority — a user who may edit diagrams is not
   // thereby allowed to expose one outside the instance.
   const canPublish = Boolean(
@@ -188,7 +233,10 @@ export default function DiagramsPage({ initialLayer }: Props) {
   }, [searchInput]);
 
   const loadDiagrams = useCallback(() => {
+    if (listKey !== listKeyRef.current) return;
+    verifiedListRef.current = null;
     setVerifiedList(null);
+    invalidateNativeActions();
     const params = new URLSearchParams();
     if (scope.kind === "mine") params.set("mine", "true");
     if (scope.kind === "favorites") params.set("favorites", "true");
@@ -206,7 +254,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
       setDiagrams(rows);
       setVerifiedList(listKey);
     });
-  }, [scope, typeFilter, search, sortBy, runList, listKey]);
+  }, [scope, typeFilter, search, sortBy, runList, listKey, invalidateNativeActions]);
 
   const closeViewer = () => {
     cancelViewer();
@@ -298,6 +346,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
   const toggleFavorite = useCallback(
     async (d: DiagramGalleryRow, e: React.MouseEvent) => {
       e.stopPropagation();
+      const current = nativeOperationCurrent(d);
       const next = !d.is_favorite;
       // Optimistic update
       setDiagrams((prev) =>
@@ -307,6 +356,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
         if (next) await api.post(`/diagrams/${d.id}/favorite`);
         else await api.delete(`/diagrams/${d.id}/favorite`);
       } catch {
+        if (!current()) return;
         // Revert on failure
         setDiagrams((prev) =>
           prev.map((x) => (x.id === d.id ? { ...x, is_favorite: !next } : x)),
@@ -314,57 +364,68 @@ export default function DiagramsPage({ initialLayer }: Props) {
         return;
       }
       // When viewing the Favorites scope, an un-favorite should drop the card.
-      if (scope.kind === "favorites" && !next) loadDiagrams();
+      if (current() && scope.kind === "favorites" && !next) loadDiagrams();
     },
-    [scope, loadDiagrams],
+    [scope, loadDiagrams, nativeOperationCurrent],
   );
 
   const openEdit = (d: DiagramGalleryRow) => {
-    setEditDiagram(d);
-    setEditName(d.name);
-    setEditDesc(d.description || "");
-    setEditCardIds(d.card_ids || []);
+    const row = currentRow(d);
+    if (!row) return;
+    setEditDiagram(row);
+    setEditName(row.name);
+    setEditDesc(row.description || "");
+    setEditCardIds(row.card_ids || []);
     setEditOpen(true);
     setMenuAnchor(null);
   };
 
   const handleEdit = async () => {
-    if (!editDiagram || !editName.trim()) return;
+    if (!editDiagram || !editName.trim() || !currentRow(editDiagram)) return;
+    const current = nativeOperationCurrent(editDiagram);
     await api.patch(`/diagrams/${editDiagram.id}`, {
       name: editName.trim(),
       description: editDesc.trim() || null,
       card_ids: editCardIds,
     });
+    if (!current()) return;
     setEditOpen(false);
     setEditDiagram(null);
     loadDiagrams();
   };
 
   const openDelete = (d: DiagramGalleryRow) => {
-    setDeleteDiagram(d);
+    const row = currentRow(d);
+    if (!row) return;
+    setDeleteDiagram(row);
     setDeleteOpen(true);
     setMenuAnchor(null);
   };
 
   const handleDelete = async () => {
-    if (!deleteDiagram) return;
+    if (!deleteDiagram || !currentRow(deleteDiagram)) return;
+    const current = nativeOperationCurrent(deleteDiagram);
     await api.delete(`/diagrams/${deleteDiagram.id}`);
+    if (!current()) return;
     setDeleteOpen(false);
     setDeleteDiagram(null);
     loadDiagrams();
   };
 
   const openAssign = (d: DiagramGalleryRow) => {
-    if (d.native_access === "filtered" || !d.card_ids || d.card_count === undefined) return;
-    setAssignDiagram({ ...d, card_ids: d.card_ids, card_count: d.card_count });
+    const row = currentRow(d);
+    if (!row || row.native_access === "filtered" || !row.card_ids || row.card_count === undefined) return;
+    setAssignDiagram({ ...row, card_ids: row.card_ids, card_count: row.card_count });
     setAssignOpen(true);
     setMenuAnchor(null);
   };
 
   const openMenu = (e: React.MouseEvent<HTMLElement>, d: DiagramGalleryRow) => {
     e.stopPropagation();
+    const row = currentRow(d);
+    if (!row) return;
     setMenuAnchor(e.currentTarget);
-    setMenuDiagram(d);
+    setMenuDiagram(row);
   };
 
   const fmtDate = (iso?: string) => (iso ? formatDate(iso) : "");
@@ -547,6 +608,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
   );
 
   const showGrouped = scope.kind !== "group";
+  const assignCurrent = nativeOperationCurrent(assignDiagram);
 
   return (
     <Box sx={{ display: "flex", height: "calc(100vh - 64px)", m: { xs: -1.5, sm: -3 } }}>
@@ -698,10 +760,10 @@ export default function DiagramsPage({ initialLayer }: Props) {
       </Box>
 
       {/* Context menu */}
-      <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={() => setMenuAnchor(null)}>
+      {menuDiagram && nativeSurfaceVisible(menuDiagram) && <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={() => setMenuAnchor(null)}>
         <MenuItem
           onClick={() => {
-            if (menuDiagram) navigate(`/diagrams/${menuDiagram.id}`);
+            if (currentRow(menuDiagram)) navigate(`/diagrams/${menuDiagram.id}`);
             setMenuAnchor(null);
           }}
         >
@@ -734,6 +796,9 @@ export default function DiagramsPage({ initialLayer }: Props) {
           <MenuItem
             onClick={async () => {
               if (!menuDiagram) return;
+              const row = currentRow(menuDiagram);
+              if (!row) return;
+              const current = nativeOperationCurrent(row);
               setMenuAnchor(null);
               // The summary row does not carry publish state; fetch the
               // diagram so the dialog opens on the real current values.
@@ -745,8 +810,11 @@ export default function DiagramsPage({ initialLayer }: Props) {
                   public_slug: string | null;
                   access_mode: "public" | "sso";
                   allowed_email_domains: string[];
+                  native_access?: "full" | "filtered";
                 }>(`/diagrams/${menuDiagram.id}`);
+                if (!current() || full.native_access === "filtered") return;
                 setShareTarget({
+                  kind: row.kind,
                   id: full.id,
                   name: full.name,
                   is_published: full.is_published,
@@ -776,9 +844,9 @@ export default function DiagramsPage({ initialLayer }: Props) {
           </ListItemIcon>
           <ListItemText>{t("common:actions.delete")}</ListItemText>
         </MenuItem>
-      </Menu>
+      </Menu>}
 
-      {shareTarget && (
+      {shareTarget && nativeSurfaceVisible(shareTarget) && (
         <ShareDiagramDialog
           open
           diagramId={shareTarget.id}
@@ -809,12 +877,13 @@ export default function DiagramsPage({ initialLayer }: Props) {
         }}
       />
 
-      <AssignGroupsDialog
+      {assignDiagram && nativeSurfaceVisible(assignDiagram) && <AssignGroupsDialog
         open={assignOpen}
         onClose={() => setAssignOpen(false)}
         diagram={assignDiagram}
         groups={groups}
         onSaved={(groupIds) => {
+          if (!assignCurrent()) return;
           // The PUT is authoritative for this diagram's group_ids, so update
           // the gallery in place immediately (same pattern as the favorite
           // toggle) — the group and diagram appear without a refresh.
@@ -828,8 +897,8 @@ export default function DiagramsPage({ initialLayer }: Props) {
           // Refresh the group list for updated counts and any inline-created group.
           loadGroups();
         }}
-        onGroupsChanged={loadGroups}
-      />
+        onGroupsChanged={() => { if (assignCurrent()) loadGroups(); }}
+      />}
 
       {/* Edit Dialog */}
       <Dialog open={viewerId !== null} onClose={closeViewer} maxWidth="lg" fullWidth>
@@ -840,7 +909,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
         </DialogContent>
         <DialogActions><Button onClick={closeViewer}>{t("common:actions.close")}</Button></DialogActions>
       </Dialog>
-      <Dialog open={editOpen} onClose={() => setEditOpen(false)} maxWidth="xs" fullWidth>
+      {editDiagram && nativeSurfaceVisible(editDiagram) && <Dialog open={editOpen} onClose={() => setEditOpen(false)} maxWidth="xs" fullWidth>
         <DialogTitle>{t("gallery.editDiagram")}</DialogTitle>
         <DialogContent>
           <TextField
@@ -899,10 +968,10 @@ export default function DiagramsPage({ initialLayer }: Props) {
             {t("common:actions.save")}
           </Button>
         </DialogActions>
-      </Dialog>
+      </Dialog>}
 
       {/* Delete Confirmation */}
-      <Dialog open={deleteOpen} onClose={() => setDeleteOpen(false)} maxWidth="xs" fullWidth>
+      {deleteDiagram && nativeSurfaceVisible(deleteDiagram) && <Dialog open={deleteOpen} onClose={() => setDeleteOpen(false)} maxWidth="xs" fullWidth>
         <DialogTitle>{t("gallery.delete.title")}</DialogTitle>
         <DialogContent>
           <Typography>
@@ -920,7 +989,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
             {t("common:actions.delete")}
           </Button>
         </DialogActions>
-      </Dialog>
+      </Dialog>}
     </Box>
   );
 }
