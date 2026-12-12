@@ -70,7 +70,7 @@ logger = logging.getLogger(__name__)
 # ── Enums ─────────────────────────────────────────────────────────────────
 
 
-class AnalysisType(str, enum.Enum):
+class AnalysisType(enum.StrEnum):
     VENDOR_ANALYSIS = "vendor_analysis"
     VENDOR_RESOLUTION = "vendor_resolution"
     DUPLICATE_DETECTION = "duplicate_detection"
@@ -83,7 +83,7 @@ class AnalysisType(str, enum.Enum):
 COMPLIANCE_SCAN_TYPES = (AnalysisType.COMPLIANCE,)
 
 
-class AnalysisStatus(str, enum.Enum):
+class AnalysisStatus(enum.StrEnum):
     RUNNING = "running"
     COMPLETED = "completed"
     FAILED = "failed"
