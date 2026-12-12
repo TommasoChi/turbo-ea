@@ -578,6 +578,7 @@ async def apply_entity_section(
     stakeholder_scoring_card_ids: set[uuid_mod.UUID] | None = None,
     content_owner_ids: dict[str, uuid_mod.UUID | None] | None = None,
     native_revisions: dict[str, str] | None = None,
+    dry_run: bool = False,
 ) -> None:
     """Create rows for a section, preserving PKs and resolving card/user FKs.
 
@@ -585,10 +586,15 @@ async def apply_entity_section(
     PK: target PK, or None when the row was refused}}`` (see
     ``EntitySection.natural_key`` / ``parent_columns``).
 
-    A dry run needs nothing of its own here: ``_run`` wraps the whole preview
-    in one savepoint and rolls it back.
+    Native diagrams are previewed in memory. Other sections run inside
+    ``_run``'s rolled-back savepoint.
     """
 
+    from app.services.workspace_io.native import apply_native_diagrams
+
+    await apply_native_diagrams(
+        db, section, bundle, sr, email_to_id, remap, native_revisions, dry_run=dry_run
+    )
     organization_ids: set[uuid_mod.UUID] | None = None
     created_stakeholder_users: set[uuid_mod.UUID] = set()
 
@@ -620,7 +626,7 @@ async def apply_entity_section(
             require_organization_admin(actor, "Organization")
 
     matched = matched if matched is not None else {}
-    rows = bundle.rows(section.sheet)
+    rows = _generic_rows(bundle, section)
     if not rows:
         return
     model = section.model
@@ -1000,9 +1006,6 @@ async def apply_entity_section(
                     sr.skip("already_present")
                 continue
         if current is not None:
-            if section.sheet == "Diagrams" and kwargs.get("kind") == "archimate":
-                _update_native_diagram(current, kwargs, value_cols, remap, sr, native_revisions)
-                continue
             if content and not _unchanged_content(section, row, kwargs, current):
                 sr.skip("already_present")
                 continue
@@ -1049,7 +1052,14 @@ async def apply_entity_section(
         card_ids = sorted(stakeholder_scoring_card_ids)
         for start in range(0, len(card_ids), 500):
             await lock_stakeholder_cards(db, card_ids[start : start + 500])
-    await _flush_entity_section(db, native=section.sheet == "Diagrams" and bool(native_revisions))
+    await db.flush()
+
+
+def _generic_rows(bundle: WorkspaceBundle, section: EntitySection) -> list[dict]:
+    rows = bundle.rows(section.sheet)
+    if section.sheet == "Diagrams":
+        return [row for row in rows if row.get("kind") != "archimate"]
+    return rows
 
 
 async def _flush_entity_section(db: AsyncSession, *, native: bool) -> None:
@@ -1057,34 +1067,14 @@ async def _flush_entity_section(db: AsyncSession, *, native: bool) -> None:
 
     try:
         await db.flush()
-    except IntegrityError:
+    except IntegrityError as exc:
         if not native:
             raise
-        raise ValueError("Native destination conflicts with preview; run a new preview") from None
-
-
-def _update_native_diagram(
-    current: Any,
-    kwargs: dict[str, Any],
-    value_cols: list[str],
-    remap: RemapContext | None,
-    sr: Any,
-    revisions: dict[str, str] | None,
-) -> None:
-    from app.services.workspace_io.native import ABSENT
-    from app.services.workspace_io.remap import rewrite_native_diagram
-
-    if revisions is None or revisions.get(str(current.id)) in (None, ABSENT):
-        raise ValueError("Native destination appeared after preview; run a new preview")
-    if remap is None:
-        raise ValueError("Native import requires inventory remapping")
-    sr.note_references(rewrite_native_diagram(kwargs, remap))
-    changed = False
-    for col in (*value_cols, "data"):
-        if col in kwargs and getattr(current, col) != kwargs[col]:
-            setattr(current, col, kwargs[col])
-            changed = True
-    if changed:
-        sr.updated += 1
-    else:
-        sr.skip("identical")
+        constraint = getattr(getattr(exc.orig, "__cause__", None), "constraint_name", None)
+        if constraint == "diagrams_pkey":
+            raise ValueError(
+                "Native destination conflicts with preview; run a new preview"
+            ) from None
+        if constraint and constraint.endswith("_fkey"):
+            raise ValueError("Native diagram import has an invalid reference") from None
+        raise ValueError("Native diagram import has invalid data") from None

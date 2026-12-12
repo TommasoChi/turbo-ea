@@ -679,6 +679,35 @@ async def _finalize_pml_settings(
             sr.updated += 1
 
 
+async def _prepare_native_transfer(
+    db: AsyncSession,
+    bundle: WorkspaceBundle,
+    user: User,
+    *,
+    dry_run: bool,
+    sheets: set[str] | None,
+    expected: dict[str, str] | None,
+) -> ApplyResult:
+    from app.services.workspace_io.native import (
+        check_preview,
+        configuration_errors,
+        destination_revisions,
+    )
+
+    result = ApplyResult(dry_run=dry_run)
+    if sheets is not None and not {"Diagrams", SHEET_DIAGRAM_CARDS} & sheets:
+        return result
+    result.native_revisions = await destination_revisions(db, bundle, user, lock=not dry_run)
+    errors = await configuration_errors(db, bundle)
+    if errors:
+        if not dry_run:
+            raise ValueError("Native destination configuration is incompatible; run a new preview")
+        result.sections.append(SectionResult(sheet="Diagrams", failed=len(errors), errors=errors))
+    elif not dry_run:
+        check_preview(result.native_revisions, expected)
+    return result
+
+
 async def _run(
     db: AsyncSession,
     bundle: WorkspaceBundle,
@@ -689,32 +718,15 @@ async def _run(
     commit: bool = True,
     native_revisions: dict[str, str] | None = None,
 ) -> ApplyResult:
-    from app.services.workspace_io.native import (
-        check_preview,
-        configuration_errors,
-        destination_revisions,
+    result = await _prepare_native_transfer(
+        db, bundle, user, dry_run=dry_run, sheets=sheets, expected=native_revisions
     )
+    if result.total_failed:
+        return result
+    from app.services.permission_service import effective_role_key
 
-    result = ApplyResult(dry_run=dry_run)
-    if sheets is None or "Diagrams" in sheets:
-        result.native_revisions = await destination_revisions(db, bundle, user, lock=not dry_run)
-        errors = await configuration_errors(db, bundle)
-        if errors:
-            if not dry_run:
-                raise ValueError(
-                    "Native destination configuration is incompatible; run a new preview"
-                )
-            result.sections.append(
-                SectionResult(sheet="Diagrams", failed=len(errors), errors=errors)
-            )
-            return result
-        if not dry_run:
-            check_preview(result.native_revisions, native_revisions)
-    if not dry_run:
-        from app.services.permission_service import effective_role_key
-
-        if effective_role_key(user) != "admin":
-            await _run(db, bundle, user, dry_run=True, sheets=sheets, commit=False)
+    if not dry_run and effective_role_key(user) != "admin":
+        await _run(db, bundle, user, dry_run=True, sheets=sheets, commit=False)
     # Any existing portal can distinguish the two date keys on card, detail,
     # or implicit display paths. Keep both values until that policy is edited.
     from app.models.web_portal import WebPortal
@@ -1036,6 +1048,7 @@ async def _run(
                     stakeholder_scoring_card_ids=scoring_card_ids if collect_stakeholders else None,
                     content_owner_ids=content_owner_ids,
                     native_revisions=result.native_revisions,
+                    dry_run=dry_run,
                 )
             if collect_stakeholders and sr.created:
                 scoring_cards_locked = True
@@ -1045,12 +1058,12 @@ async def _run(
         if _wanted(SHEET_DIAGRAM_CARDS):
             sr = SectionResult(sheet=SHEET_DIAGRAM_CARDS)
             result.sections.append(sr)
-            await _apply_diagram_cards(db, bundle, sr, ent_resolver, id_map)
+            await _apply_diagram_cards(db, bundle, sr, ent_resolver, id_map, dry_run=dry_run)
 
         if _wanted(SHEET_DIAGRAM_GROUP_MEMBERS):
             sr = SectionResult(sheet=SHEET_DIAGRAM_GROUP_MEMBERS)
             result.sections.append(sr)
-            await _apply_diagram_group_members(db, bundle, sr)
+            await _apply_diagram_group_members(db, bundle, sr, dry_run=dry_run)
 
         for sheet in INSTANCE_LOCAL_SHEETS:
             if sheet not in bundle.sheets or not _wanted(sheet):
@@ -1428,7 +1441,13 @@ async def _load_remap_context(
 
 
 async def _apply_diagram_cards(
-    db, bundle: WorkspaceBundle, sr: SectionResult, resolver, id_map: rm.IdMap | None = None
+    db,
+    bundle: WorkspaceBundle,
+    sr: SectionResult,
+    resolver,
+    id_map: rm.IdMap | None = None,
+    *,
+    dry_run: bool = False,
 ) -> None:
     """Bespoke Diagram↔Card association (preserved diagram_id + resolved card)."""
     ids = id_map if id_map is not None else rm.IdMap()
@@ -1439,6 +1458,10 @@ async def _apply_diagram_cards(
     existing_diagrams = set(
         (await db.execute(select(Diagram.id).where(Diagram.kind != BO_RELATIONSHIP_KIND))).scalars()
     )
+    from app.services.workspace_io.native import native_ids
+
+    simulated = native_ids(bundle) if dry_run else set()
+    existing_diagrams.update(simulated)
     for row in rows:
         diagram_id = row.get("diagram_id")
         ctype = row.get("card_type")
@@ -1455,12 +1478,15 @@ async def _apply_diagram_cards(
         if pair in existing:
             sr.skip("already_present")
             continue
-        await db.execute(diagram_cards.insert().values(diagram_id=diag_uuid, card_id=card_id))
+        if diag_uuid not in simulated:
+            await db.execute(diagram_cards.insert().values(diagram_id=diag_uuid, card_id=card_id))
         existing.add(pair)
         sr.created += 1
 
 
-async def _apply_diagram_group_members(db, bundle: WorkspaceBundle, sr: SectionResult) -> None:
+async def _apply_diagram_group_members(
+    db, bundle: WorkspaceBundle, sr: SectionResult, *, dry_run: bool = False
+) -> None:
     """Bespoke Diagram↔Group membership — both PKs are preserved on import."""
     rows = bundle.rows(SHEET_DIAGRAM_GROUP_MEMBERS)
     if not rows:
@@ -1471,6 +1497,10 @@ async def _apply_diagram_group_members(db, bundle: WorkspaceBundle, sr: SectionR
     existing_diagrams = set(
         (await db.execute(select(Diagram.id).where(Diagram.kind != BO_RELATIONSHIP_KIND))).scalars()
     )
+    from app.services.workspace_io.native import native_ids
+
+    simulated = native_ids(bundle) if dry_run else set()
+    existing_diagrams.update(simulated)
     existing_groups = set((await db.execute(select(DiagramGroup.id))).scalars().all())
     for row in rows:
         diagram_id = row.get("diagram_id")
@@ -1487,9 +1517,10 @@ async def _apply_diagram_group_members(db, bundle: WorkspaceBundle, sr: SectionR
         if pair in existing:
             sr.skip("already_present")
             continue
-        await db.execute(
-            diagram_group_members.insert().values(diagram_id=diag_uuid, group_id=grp_uuid)
-        )
+        if diag_uuid not in simulated:
+            await db.execute(
+                diagram_group_members.insert().values(diagram_id=diag_uuid, group_id=grp_uuid)
+            )
         existing.add(pair)
         sr.created += 1
 

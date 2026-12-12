@@ -2,20 +2,28 @@
 
 from __future__ import annotations
 
+import json
+from collections import defaultdict
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.archimate_viewpoint import ArchimateViewpoint, ArchimateViewpointObject
-from app.models.diagram import Diagram
+from app.models.diagram import Diagram, diagram_cards
 from app.models.enterprise_object import EnterpriseObject
 from app.models.user import User
-from app.services.archimate.sync_access import authorize_snapshot
+from app.services.archimate.sync_access import load_snapshot_references, snapshot_readable
 from app.services.archimate.sync_exchange import SyncSnapshot, parse_sync_snapshot
 from app.services.archimate.sync_revision import content_digest
-from app.services.archimate.sync_save import native_card_ids
+from app.services.card_read_scope import CardReadScope
 from app.services.workspace_io.bundle import WorkspaceBundle
+
+if TYPE_CHECKING:
+    from app.services.workspace_io.entities import EntitySection
+    from app.services.workspace_io.remap import RemapContext
 
 NATIVE_REVISIONS_KEY = "_native_revisions_v1"
 ABSENT = "absent"
@@ -42,7 +50,7 @@ async def configuration_errors(db: AsyncSession, bundle: WorkspaceBundle) -> lis
             )
         ).all()
     )
-    errors = []
+    errors = await _local_dependency_errors(db, bundle)
     for row in bundle.rows("Diagrams"):
         if row.get("kind") != "archimate":
             continue
@@ -73,16 +81,57 @@ async def configuration_errors(db: AsyncSession, bundle: WorkspaceBundle) -> lis
     return errors
 
 
+def native_ids(bundle: WorkspaceBundle) -> set[UUID]:
+    return {
+        UUID(str(row["id"])) for row in bundle.rows("Diagrams") if row.get("kind") == "archimate"
+    }
+
+
+async def _local_dependency_errors(db: AsyncSession, bundle: WorkspaceBundle) -> list[str]:
+    incoming = {UUID(str(row["id"])): row for row in bundle.rows("Diagrams")}
+    associations = {
+        UUID(str(row["diagram_id"])) for row in bundle.rows("DiagramCards") if row.get("diagram_id")
+    }
+    current = list(
+        await db.scalars(select(Diagram).where(Diagram.id.in_(incoming.keys() | associations)))
+    )
+    errors = []
+    for diagram in current:
+        row = incoming.get(diagram.id)
+        if diagram.kind == "archimate" and (row is None or row.get("kind") != "archimate"):
+            errors.append("Diagrams: a native association requires its verified Diagrams row")
+        elif (
+            row is not None
+            and row.get("kind") == "archimate"
+            and diagram.viewpoint_key
+            and not row.get("viewpoint_key")
+        ):
+            errors.append(
+                f"Diagrams: destination viewpoint configuration {diagram.viewpoint_key!r} "
+                "cannot be removed"
+            )
+    return errors
+
+
 async def destination_revisions(
     db: AsyncSession, bundle: WorkspaceBundle, user: User, *, lock: bool = False
 ) -> dict[str, str]:
     rows = {UUID(str(row["id"])): row for row in bundle.rows("Diagrams")}
+    for row in bundle.rows("DiagramCards"):
+        if row.get("diagram_id"):
+            rows.setdefault(UUID(str(row["diagram_id"])), {})
     if not rows:
         return {}
     query = select(Diagram).where(Diagram.id.in_(rows)).order_by(Diagram.id)
     if lock:
         query = query.with_for_update()
     current = {d.id: d for d in await db.scalars(query.execution_options(populate_existing=True))}
+    await _authorize_destinations(db, user, list(current.values()))
+    cards: dict[UUID, set[UUID]] = defaultdict(set)
+    for diagram_id, card_id in await db.execute(
+        select(diagram_cards).where(diagram_cards.c.diagram_id.in_(current))
+    ):
+        cards[diagram_id].add(card_id)
     revisions = {}
     for identifier, row in rows.items():
         diagram = current.get(identifier)
@@ -91,11 +140,120 @@ async def destination_revisions(
         if diagram is None:
             revisions[str(identifier)] = ABSENT
             continue
-        if diagram.kind == "archimate":
-            snapshot = parse_sync_snapshot((diagram.data or {}).get("xml", ""))
-            await authorize_snapshot(db, user, snapshot)
-        revisions[str(identifier)] = content_digest(diagram, await native_card_ids(db, identifier))
+        revisions[str(identifier)] = content_digest(diagram, cards[identifier])
     return revisions
+
+
+async def _authorize_destinations(db: AsyncSession, user: User, diagrams: list[Diagram]) -> None:
+    snapshots = [
+        parse_sync_snapshot((d.data or {}).get("xml", ""))
+        for d in diagrams
+        if d.kind == "archimate"
+    ]
+    if not snapshots:
+        return
+    references = await load_snapshot_references(db, snapshots)
+    scope = await CardReadScope.load(db, user, fresh=True)
+    scope = await scope.with_candidate_grants(db, references.card_ids, mode="module")
+    if any(not snapshot_readable(snapshot, references, scope) for snapshot in snapshots):
+        raise HTTPException(404, "Diagram not found")
+
+
+async def apply_native_diagrams(
+    db: AsyncSession,
+    section: EntitySection,
+    bundle: WorkspaceBundle,
+    sr: Any,
+    email_to_id: dict[str, Any],
+    remap: RemapContext | None,
+    revisions: dict[str, str] | None,
+    *,
+    dry_run: bool,
+) -> None:
+    from app.services.workspace_io.entities import _flush_entity_section
+    from app.services.workspace_io.remap import rewrite_native_diagram
+
+    if section.sheet != "Diagrams":
+        return
+    rows = [row for row in bundle.rows("Diagrams") if row.get("kind") == "archimate"]
+    if not rows:
+        return
+    if remap is None:
+        raise ValueError("Native import requires inventory remapping")
+    identifiers = [UUID(str(row["id"])) for row in rows]
+    current = {
+        d.id: d
+        for d in await db.scalars(
+            select(Diagram)
+            .where(Diagram.id.in_(identifiers))
+            .execution_options(populate_existing=True)
+        )
+    }
+    for row in rows:
+        values = _native_values(section, bundle, row, email_to_id)
+        sr.note_references(rewrite_native_diagram(values, remap))
+        _apply_native_row(
+            db,
+            current.get(values["id"]),
+            values,
+            section.value_columns(),
+            sr,
+            revisions,
+            dry_run=dry_run,
+        )
+    if not dry_run:
+        await _flush_entity_section(db, native=True)
+
+
+def _native_values(
+    section: EntitySection, bundle: WorkspaceBundle, row: dict, emails: dict
+) -> dict:
+    from app.services.workspace_io.entities import import_value
+
+    values = {
+        col: import_value(Diagram, col, row.get(col), section.empty_text_columns())
+        for col in section.value_columns()
+    }
+    email = row.get("created_by__email")
+    values["created_by"] = emails.get(str(email).lower()) if email else None
+    raw = row.get("data__meta")
+    data = json.loads(raw) if isinstance(raw, str) and raw else {}
+    xml = bundle.assets.get(str(row.get("data__xml__asset")))
+    if xml is None:
+        raise ValueError("Diagrams: native XML asset is missing")
+    values["data"] = {**data, "xml": xml.decode("utf-8")}
+    return values
+
+
+def _apply_native_row(
+    db: AsyncSession,
+    current: Diagram | None,
+    values: dict,
+    columns: list[str],
+    sr: Any,
+    revisions: dict[str, str] | None,
+    *,
+    dry_run: bool,
+) -> None:
+    if current is None:
+        if not dry_run:
+            db.add(Diagram(**values))
+        sr.created += 1
+        return
+    if revisions is None or revisions.get(str(current.id)) in (None, ABSENT):
+        raise ValueError("Native destination appeared after preview; run a new preview")
+    changes = {
+        col: values[col]
+        for col in (*columns, "data")
+        if col in values and getattr(current, col) != values[col]
+    }
+    if not changes:
+        sr.skip("identical")
+        return
+    if not dry_run:
+        for col, value in changes.items():
+            setattr(current, col, value)
+    sr.updated += 1
 
 
 def check_preview(current: dict[str, str], expected: dict[str, str] | None) -> None:

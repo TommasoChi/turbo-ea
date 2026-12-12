@@ -742,15 +742,44 @@ def test_native_xml_rewrites_reserved_links_and_keeps_occurrences(mapped):
         assert result.relationships["id-multi-r1"].sync_link is None
 
 
-async def test_native_transfer_reassigns_inventory_ids_in_second_workspace(db):
-    from sqlalchemy import delete
+@pytest.fixture
+async def independent_workspace(test_engine):
+    from sqlalchemy.ext.asyncio import AsyncSession
+    from sqlalchemy.schema import CreateSchema, DropSchema
 
+    from app.models.base import Base
+
+    schema = f"s7_destination_{uuid.uuid4().hex}"
+    async with test_engine.connect() as connection:
+        await connection.execute(CreateSchema(schema))
+        await connection.commit()
+        scoped = await connection.execution_options(schema_translate_map={None: schema})
+        try:
+            await scoped.run_sync(Base.metadata.create_all)
+            await scoped.commit()
+            async with AsyncSession(bind=scoped, expire_on_commit=False) as destination:
+                yield destination
+                await destination.rollback()
+        finally:
+            await scoped.rollback()
+            await scoped.execute(DropSchema(schema, cascade=True))
+            await scoped.commit()
+
+
+@pytest.mark.parametrize("omit_relation", [False, True])
+async def test_native_transfer_reassigns_inventory_ids_in_second_workspace(
+    db, independent_workspace, omit_relation
+):
+
+    from app.api.v1.diagrams import get_diagram
+    from app.models.archimate_sync_submission import ArchimateSyncSubmission
+    from app.models.archimate_viewpoint import ArchimateViewpoint
     from app.models.card import Card
     from app.models.diagram import Diagram
     from app.models.relation import Relation
     from app.services.archimate.exchange_properties import CARD_ID_DEFINITION, replace_properties
     from app.services.archimate.sync_exchange import SyncLink, parse_sync_snapshot, with_sync_link
-    from tests.conftest import create_relation, create_relation_type
+    from tests.conftest import create_relation, create_relation_type, create_role
 
     actor = await create_user(db)
     await create_card_type(db)
@@ -780,21 +809,64 @@ async def test_native_transfer_reassigns_inventory_ids_in_second_workspace(db):
     original_cards = {first.id, second.id}
     original_relation = relation.id
     identifier = diagram.id
-    archive = parse_bundle(await build_bundle(db))
-    await db.execute(delete(Diagram))
-    await db.execute(delete(Relation))
-    await db.execute(delete(Card))
+    receipt = ArchimateSyncSubmission(
+        actor_id=actor.id,
+        effective_actor_id=actor.id,
+        effective_role_key="admin",
+        diagram_id=diagram.id,
+        submission_uuid=uuid.uuid4(),
+        request_fingerprint="a" * 64,
+        result_digest="b" * 64,
+        operation_results=[],
+    )
+    db.add(receipt)
     await db.flush()
-    preview = await diff_bundle(db, archive, actor)
-    result = await apply_bundle(db, archive, actor, native_revisions=preview.native_revisions)
+    archive = parse_bundle(await build_bundle(db))
+    destination = independent_workspace
+    await create_role(destination, key="admin", permissions={"*": True})
+    destination_actor = await create_user(destination, email=actor.email)
+    rejected = await diff_bundle(destination, archive, destination_actor)
+    assert rejected.total_failed == 1
+    assert "transfer" in str(rejected.as_dict())
+    assert list(await destination.scalars(select(Card))) == []
+    await provision_native_transfer(destination)
+    await create_card_type(destination)
+    matched = await create_card(destination, name="First")
+    assert destination_actor.id != actor.id
+    source_registry = await db.scalar(select(ArchimateViewpoint))
+    target_registry = await destination.scalar(select(ArchimateViewpoint))
+    assert source_registry.id != target_registry.id
+    if omit_relation:
+        archive.sheets.pop("Relations")
+    preview = await diff_bundle(destination, archive, destination_actor)
+    result = await apply_bundle(
+        destination, archive, destination_actor, native_revisions=preview.native_revisions
+    )
     assert result.total_failed == 0, result.as_dict()
-    imported = await db.get(Diagram, identifier)
+    imported = await destination.get(Diagram, identifier)
     snapshot = parse_sync_snapshot(imported.data["xml"])
-    assert len(snapshot.card_ids) == 2
+    target_cards = {card.name: card.id for card in await destination.scalars(select(Card))}
+    assert target_cards["First"] == matched.id
+    assert snapshot.elements["id-multi-actor"].card_id == target_cards["First"]
+    assert snapshot.elements["id-multi-process"].card_id == target_cards["Second"]
+    assert snapshot.card_ids == set(target_cards.values())
     assert not snapshot.card_ids.intersection(original_cards)
-    assert len(snapshot.inventory_relation_ids) == 1
+    target_relations = list(await destination.scalars(select(Relation)))
+    assert snapshot.inventory_relation_ids == {row.id for row in target_relations}
+    assert len(target_relations) == (0 if omit_relation else 1)
+    if not omit_relation:
+        assert (target_relations[0].source_id, target_relations[0].target_id) == (
+            target_cards["First"],
+            target_cards["Second"],
+        )
     assert original_relation not in snapshot.inventory_relation_ids
+    assert list(await destination.scalars(select(ArchimateSyncSubmission))) == []
+    assert await db.get(ArchimateSyncSubmission, receipt.id) is receipt
     assert imported.archimate_sync_enabled is False
+    detail = await get_diagram(str(identifier), db=destination, user=destination_actor)
+    assert detail["native_access"] == "full"
+    assert "xml" in detail["data"]
+    assert await db.get(Card, first.id) is first
 
 
 async def test_native_transfer_does_not_replace_a_restricted_destination(db):
