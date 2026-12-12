@@ -8,6 +8,8 @@
 
 Open an existing **native ArchiMate** diagram and press **Sync**. The editor shows what has changed in inventory, which shapes or lines have a different mapping, and which drawn relationships could become inventory relations. Review each proposal, inspect its direction, then confirm only the selected operations. An ordinary save never creates an inventory relation.
 
+The linked card summary stays read-only even for users who can edit the card. **Open card** opens the standard card panel, where card permissions determine which fields can be edited. Saving the diagram or accepting a Sync label change never updates card fields. ArchiMate properties belong to the diagram.
+
 The example uses a linked Application named *Billing* on the canvas and *Billing Cloud* in inventory. The drawn Serving line goes from the application to *Vendite*. The configured inverse `relOrgToApp` records **Vendite uses Billing Cloud**. The user accepts the rename and creation but leaves the Hardware shape change pending. The result is one rename in the drawing and one new inventory relation with its link stored in the same commit.
 
 ### Mockup requested by the owner
