@@ -2,10 +2,9 @@
 
 Der **ArchiMate**-Editor zeichnet [ArchiMate-3](https://pubs.opengroup.org/architecture/archimate3-doc/)-Diagramme auf Basis Ihrer Karten: Sie platzieren Elemente der Standardnotation (Business Process, Application Component, Node usw.), verbinden sie mit den Beziehungen, die die Sprache erlaubt, und verknüpfen jedes Element auf Wunsch mit einer Karte Ihres Inventars. Ein Diagramm wird als **ArchiMate Model Exchange File** gespeichert (das XML-Format der Open Group, Version 3.1) und lässt sich daher mit anderen ArchiMate-Werkzeugen austauschen.
 
-!!! warning "Status der Version"
-    Diese Version liefert die ArchiMate-Grundlage als **Sandbox für Administratoren**. Das Modul ist standardmäßig deaktiviert, die Diagramme erscheinen nicht im Menü [Diagramme](diagrams.md) und können noch nicht veröffentlicht oder eingebettet werden. Siehe [Bekannte Einschränkungen](#known-limits).
+Das Modul ist standardmäßig deaktiviert. Wenn es aktiviert ist, bestimmen Ihre Berechtigungen, welche Diagramme Sie öffnen oder bearbeiten können. Veröffentlichen und Einbetten sind nicht verfügbar.
 
-Die obere Zeile zeigt den Diagrammnamen, Kartenfarben, Karteninhalte und Synchronisierung. Die Synchronisierung aktualisiert Daten verknüpfter Karten. Die untere Zeile enthält Zeichenwerkzeuge, Zoom, SVG-Export und das Eigenschaftenfenster. Über **Punktraster** blenden Sie die Punkte im Hintergrund ein oder aus. Der Browser speichert Ihre Auswahl für jedes Diagramm.
+Die obere Zeile zeigt den Diagrammnamen, **Kartenfarben**, **Auf Karte anzeigen** und **Synchronisieren**. Die zweite Zeile enthält Zeichenwerkzeuge, Zoom, SVG-Export und das Eigenschaftenfenster. **Punktraster** blendet das Hintergrundraster ein oder aus. Ihr Browser speichert diese Auswahl für jedes Diagramm.
 
 ## Das Modul aktivieren
 
@@ -13,7 +12,7 @@ Die obere Zeile zeigt den Diagrammnamen, Kartenfarben, Karteninhalte und Synchro
 2. Schalten Sie sie ein. Die Kachel zeigt **ArchiMate ist aktiv**.
 3. Sie können sie jederzeit wieder ausschalten. Die Diagramme bleiben erhalten; solange das Modul ausgeschaltet ist, sind die Seiten nicht erreichbar, und wer einem direkten Link folgt, sieht den üblichen Platzhalter „Modul deaktiviert“.
 
-## Die Sandbox öffnen
+## Ein Diagramm öffnen
 
 Solange das Modul aktiv ist, werden ArchiMate-Diagramme über die Seite **Diagramme** und über den Reiter **Ressourcen** jeder Karte erstellt und geöffnet, die sie referenzieren. `/admin/architectureStudio` ist weiterhin die Liste Ihrer ArchiMate-Diagramme, in der Sie sie erstellen, öffnen und löschen können; dafür sind eine Berechtigung auf mindestens einer ArchiMate-Ebene und das aktivierte Modul nötig. Im Editor führt **Zurück** zur Seite, von der Sie gekommen sind.
 
@@ -22,7 +21,7 @@ Solange das Modul aktiv ist, werden ArchiMate-Diagramme über die Seite **Diagra
 
 Um von einer bestehenden Landschaft auszugehen, öffnen Sie den [Abhängigkeitsbericht](reports.md) oder den Abschnitt Abhängigkeiten einer Karte. **Natives ArchiMate-Diagramm erstellen** übernimmt die geprüften Karten und Beziehungen und öffnet sie im Editor an ihren Positionen aus der Abhängigkeitsansicht. Eine bei der Erstellung gewählte Form gilt nur für dieses Diagramm. Spätere Änderungen der Zuordnungen lassen seine gespeicherten Formen und Beziehungen unverändert.
 
-1. Geben Sie in der Sandbox unter **Neues ArchiMate-Diagramm** einen **Namen** ein und wählen Sie eine **Sichtweise** (siehe [Sichtweisen](#viewpoints)). Wählen Sie den **leeren** Startpunkt oder eines der Beispiele der Sichtweise: Das Diagramm wird angelegt und der Editor öffnet sich.
+1. Geben Sie in Architecture Studio unter **Neues ArchiMate-Diagramm** einen **Namen** ein und wählen Sie eine **Sichtweise** (siehe [Sichtweisen](#viewpoints)). Wählen Sie den **leeren** Startpunkt oder eines der Beispiele der Sichtweise: Das Diagramm wird angelegt und der Editor öffnet sich.
 2. **Elemente ablegen.** Die Palette listet die Elementtypen nach Schicht gruppiert auf (Strategie, Geschäft, Anwendung, Technologie, Physisch, Motivation, Implementierung & Migration, Sonstige). Ziehen Sie einen Eintrag auf die Zeichenfläche oder nutzen Sie die Tastatur: Wechseln Sie zu einem Eintrag und drücken Sie **Enter** oder **Space**, um das Element in der Mitte des sichtbaren Bereichs abzulegen. Ein neues Element öffnet seinen Namen sofort zur Bearbeitung.
 3. **Eine Beziehung zeichnen.** Wählen Sie ein Element aus: Das Kontextfeld um das Element bietet Einträge **Zeichnen** *Beziehung* an. Wählen Sie einen aus und klicken Sie dann auf das Zielelement. Verbunden werden können nur Paare, die die ArchiMate-Beziehungstabelle erlaubt: Ein Eintrag wird nur angeboten, wenn die Sprache diese Beziehung von diesem Element zu mindestens einem Elementtyp zulässt, und ein Ziel, das die Tabelle nicht erlaubt, wird abgelehnt. Wählen Sie eine Verbindung aus, um ihre **Zugriffsart** (bei Access) oder ihre Richtung (bei Association) zu ändern.
 4. **Ein Element mit einer Karte verknüpfen.** Wählen Sie das Element aus und nutzen Sie das Kontextfeld:
@@ -35,6 +34,51 @@ Um von einer bestehenden Landschaft auszugehen, öffnen Sie den [Abhängigkeitsb
 
 !!! warning "Ein fehlgeschlagenes Speichern bleibt sichtbar"
     Schlägt das Speichern fehl, bleibt der Fehler mit einer Schaltfläche **Erneut versuchen** sichtbar, das Diagramm bleibt als ungespeichert markiert, und nichts wird stillschweigend verworfen. Wer die Seite verlässt (Tab schließen, die Zurück-Schaltfläche des Browsers nutzen oder eine andere Seite der Anwendung öffnen), während ungespeicherte oder fehlgeschlagene Änderungen vorliegen, wird zuerst um Bestätigung gebeten.
+
+## Formen und Beziehungen formatieren
+
+Wählen Sie eine Form und öffnen Sie ihre Eigenschaften. **Rahmenfarbe** ändert den Umriss unabhängig von der Füllung. Wählen Sie unter **Text** eine Schriftart, eine Größe von 8 bis 48 px und eine Textfarbe. Kombinieren Sie horizontale und vertikale Ausrichtung, um den Namen zu positionieren. Der Editor behält den vollständigen Namen, auch wenn nur ein Teil hineinpasst. Jedes Vorkommen desselben Elements kann einen eigenen Stil haben.
+
+![Objekteigenschaften mit Rahmen, Textfarbe und Ausrichtung](../assets/img/de/118_archimate_objektstil.png)
+
+Wählen Sie eine Beziehung, um die **Linienfarbe** einschließlich der Pfeilspitze festzulegen. Ziehen Sie ihren Namen, um den Text zu verschieben, ohne Linie und Endpunkte zu bewegen. Mit **Esc** brechen Sie das Ziehen ab. Hat der Name den Fokus, verschieben Sie ihn mit den Pfeiltasten in kleinen Schritten. Ein Doppelklick bearbeitet ihn.
+
+Klicken Sie mit der rechten Maustaste auf die Linie oder ihren Namen und wählen Sie **Horizontal** oder **Vertikal**. Dieselben Optionen erscheinen nach einem einfachen Klick im Eigenschaftenfenster. Eine unbenannte Beziehung benötigt zuerst einen Namen. **Namen zentrieren** entfernt den Versatz und behält die Ausrichtung bei. **Gerade** und **Orthogonal** ändern nur den Linienverlauf.
+
+![Beziehungseigenschaften mit verschobenem vertikalem Namen](../assets/img/de/119_archimate_beziehungsname.png)
+
+Wenn Sie mehrere Formen oder Beziehungen auswählen, zeigt **Gemischt** unterschiedliche Werte an. Nur die von Ihnen geänderten Einstellungen werden auf die Auswahl angewendet. **Stil zurücksetzen** stellt das Standardaussehen wieder her und behält Linienverlauf und lokalen Namen bei.
+
+## Inventaränderungen mit Synchronisieren prüfen
+
+Mit **Synchronisieren** vergleichen Sie das gespeicherte Diagramm mit dem Inventar und den aktuellen Zuordnungen. Der Editor speichert zunächst ausstehende Änderungen und pausiert die Bearbeitung während der Prüfung. Eine abgeblendete Form oder Linie kann auf eine fehlende Verknüpfung oder eine Abweichung hinweisen. Schlägt die Inventarprüfung fehl, wählen Sie **Inventarprüfung wiederholen**, bevor Sie über Änderungen entscheiden.
+
+Die Prüfung öffnet sich ohne ausgewählte Vorschläge. Wählen Sie die gewünschten Änderungen aus.
+
+| Gruppe | Was bei der Bestätigung geschieht |
+|---|---|
+| Inventar → Diagramm | **Name aktualisieren** kopiert den aktuellen Kartennamen auf die ausgewählte Form. Die Karte und andere Vorkommen behalten ihre Namen. |
+| Zuordnung → Diagramm | Aktualisiert eine Form oder Beziehung entsprechend der aktuellen Zuordnung. Wählen Sie bei Aufforderung einen kompatiblen Typ. Eine mit einer anderen Ansicht geteilte Strukturänderung kann blockiert werden. |
+| Diagramm → Inventar | Verknüpft eine Linie mit einer bestehenden Beziehung oder erstellt eine zulässige Beziehung zwischen verknüpften Karten. Prüfen Sie die Richtung im Inventar und erforderliche Attribute. |
+
+![Synchronisierungsprüfung mit getrennten Vorschlägen für Diagramm und Inventar](../assets/img/de/116_archimate_sync_pruefung.png)
+
+**Referenz lösen** behält die Linie im Diagramm und lässt die Inventarbeziehung unverändert. **Nur im Diagramm behalten** schließt eine nicht verknüpfte Linie von der Synchronisierung aus. Um sie später erneut zu berücksichtigen, wählen Sie die Linie und **In Synchronisierung einbeziehen**.
+
+Wählen Sie **Zusammenfassung**, um die Anzahl der Diagrammänderungen, Verknüpfungen und neuen Inventarbeziehungen zu prüfen. **Zurück** behält Ihre Auswahl. **Abbrechen** beendet die Prüfung vor der Übermittlung. **Bestätigen** wendet die Auswahl gemeinsam an. Hat ein anderer Benutzer eine andere Revision gespeichert, prüfen Sie diese Revision vor einem erneuten Versuch.
+
+![Bestätigung mit Anzahl der Änderungen, Verknüpfungen und neuen Beziehungen](../assets/img/de/117_archimate_sync_bestaetigung.png)
+
+!!! warning "Rückgängig ändert nur die Zeichnung"
+    Rückgängig stellt das vorherige Diagramm wieder her. Im Inventar erstellte Beziehungen bleiben bestehen. Geht bei einer Übermittlung die Verbindung verloren, bleibt die Bearbeitung gesperrt, bis das Ergebnis bekannt ist. Prüfen Sie dieselbe Übermittlung mit **Erneut versuchen**.
+
+### Kartenberechtigungen
+
+Die Zusammenfassung der verknüpften Karte ist schreibgeschützt. Wählen Sie **Verknüpfte Karte öffnen**, um die Karte mit Ihren üblichen Berechtigungen zu bearbeiten. Wer ein Diagramm bearbeiten, eine Karte aber nur lesen darf, kann dennoch die Beschriftung einer Form aktualisieren. Das Erstellen einer Inventarbeziehung erfordert eine separate Berechtigung.
+
+Wird eine im Modell referenzierte Karte unzugänglich, öffnet sich das Diagramm als gefilterte, schreibgeschützte Ansicht. Verborgene Elemente und ihre Verbindungen werden ausgelassen. Eine Association, die nur in der Datenbank außerhalb des Modells besteht, blockiert die Bearbeitung für sich genommen nicht.
+
+![Gefiltertes Diagramm mit den für den Betrachter verfügbaren Inhalten](../assets/img/de/120_archimate_gefilterte_ansicht.png)
 
 ## Sichtweisen {#viewpoints}
 
@@ -77,7 +121,7 @@ Enterprise-Objekte können nicht gelöscht werden: Blenden Sie sie aus. Ein ausg
 Die **Zuordnung** (Mapping) legt fest, welchem ArchiMate-Konzept ein Kartentyp, Untertyp oder Beziehungstyp von Turbo EA entspricht. Der Editor liest sie, um zu entscheiden, welche Karten mit welchem Element verknüpft werden können. Kartentypen und Untertypen erreichen ein Element über ihre [Enterprise-Objekt](#enterprise-objects)-Kartenzuordnungen. Jeder Beziehungstyp trägt eine ArchiMate-Beziehung; eine Beziehung trägt zusätzlich ein **Richtungs-Flag** (ist es gesetzt, wird die ArchiMate-Beziehung von der Zielkarte zur Quellkarte gezeichnet; zum Beispiel ist „Organisation *nutzt* Anwendung“ eine ArchiMate-Beziehung *Serving* von der Anwendung zur Organisation) und bei Access eine **Zugriffsart**.
 
 !!! note
-    Die Tabelle zeigt die mitgelieferten Zuordnungen. Unter **Admin → Metamodell** teilen sich **Kartentypen** und **Architecture Studio → Kartenzuordnung** dieselbe bevorzugte Form für alle oder einen einzelnen Subtyp. Siehe [ArchiMate-Zuordnung](../admin/metamodel.md#archimate-mapping) für ein Beispiel und [Typfarbe](../admin/metamodel.md#type-color) für die Palettenvorschau. Beziehungstyp-Zuordnungen werden unter **Admin → Metamodell → Beziehungen** im Bearbeitungsdialog des Beziehungstyps bearbeitet (siehe [ArchiMate-Zuordnung](../admin/metamodel.md#archimate-mapping)). Diese Version erstellt oder ändert keine Kartenbeziehungen aus einer gezeichneten Beziehung.
+    Die Tabelle zeigt die mitgelieferten Zuordnungen. Unter **Admin → Metamodell** teilen sich **Kartentypen** und **Architecture Studio → Kartenzuordnung** dieselbe bevorzugte Form für alle oder einen einzelnen Subtyp. Siehe [ArchiMate-Zuordnung](../admin/metamodel.md#archimate-mapping) für ein Beispiel und [Typfarbe](../admin/metamodel.md#type-color) für die Palettenvorschau. Beziehungstyp-Zuordnungen werden unter **Admin → Metamodell → Beziehungen** im Bearbeitungsdialog des Beziehungstyps bearbeitet (siehe [ArchiMate-Zuordnung](../admin/metamodel.md#archimate-mapping)). Mit **Synchronisieren** prüfen Sie eine gezeichnete Beziehung, bevor Sie sie mit dem Inventar verknüpfen oder eine Beziehung erstellen.
 
 Die Namen der Elemente und Beziehungen sind die des Austauschformats der Open Group. Ein Kartentyp mit leerem Element (`—`) hat keine Standardzuordnung; seine Karten lassen sich daher erst verknüpfen, wenn er zugeordnet ist. Eine Karte eines Untertyps lässt sich mit den Elementen verknüpfen, die ihrem Untertyp zugeordnet sind, und mit denen, die ihrem Kartentyp zugeordnet sind.
 
@@ -181,7 +225,7 @@ Die Symbolleiste bietet **Als Exchange-Datei exportieren** und **Exchange-Datei 
 - **Notizen, Gruppen und einfache Verbindungen** aus anderen Werkzeugen: Beschriftungen und Container ohne dahinterliegendes Element sowie Verbindungen ohne Beziehung werden ignoriert.
 - **Eigenschaftstypen außer string**: Jede Eigenschaftsdefinition wird als Zeichenkette gelesen.
 - **Andere Sprachen eines Namens**: Pro Element, Beziehung und Ansicht bleibt nur ein Name erhalten.
-- Schriftarten und weitere Formatierungen über das Grundlegende hinaus bleiben nicht erhalten.
+- Andere Werkzeuge ignorieren möglicherweise Turbo EAs Texteinstellungen pro Vorkommen, lokale Namen und Positionen von Beziehungsbeschriftungen. Turbo EA erhält sie in eigenen Exchange-Dateien.
 
 ## Das Modell prüfen
 
@@ -232,9 +276,9 @@ In der Palette legt `Enter` oder `Space` auf einem fokussierten Eintrag dieses E
 - **Beziehungen zwischen Beziehungen** (eine Association, Aggregation oder Composition, die auf eine andere Beziehung zeigt) werden gelesen und geschrieben, und die Prüfung akzeptiert sie, sie werden aber nicht gezeichnet.
 - **Das Zeichnen einer Beziehung erfordert die Maus.** Mit der Tastatur lassen sich Elemente ablegen, aber nicht verbinden.
 - **Ablegen per Tastatur stapelt.** Jedes mit `Enter` oder `Space` abgelegte Element landet in der Mitte des sichtbaren Bereichs, aufeinanderfolgende Elemente überlagern sich also, bis Sie sie verschieben.
-- **Noch keine Veröffentlichung.** ArchiMate-Diagramme können nicht veröffentlicht oder eingebettet werden und erscheinen nicht im Menü **Diagramme**; Sie erreichen sie über die Sandbox-Liste oder über den Reiter **Ressourcen** einer Karte, die sie referenzieren.
+- **Noch keine Veröffentlichung.** ArchiMate-Diagramme können nicht veröffentlicht oder eingebettet werden; Sie können sie über **Diagramme**, Architecture Studio oder eine verknüpfte Karte öffnen.
 - **Verbindungsknoten (Junctions) haben keine Beschriftung.** Ein And- oder Or-Verbindungsknoten ist ein einfacher Punkt.
-- Beziehungstyp-Zuordnungen sind schreibgeschützt (siehe [Die Zuordnung](#mapping)), Ordner werden beim Import verworfen (siehe [Die Exchange-Datei](#exchange-file)), und ein benutzerdefiniertes Enterprise-Objekt wird als einfache Notiz gespeichert (siehe [Enterprise-Objekte](#enterprise-objects)).
+- Administratoren bearbeiten [Beziehungstyp-Zuordnungen](#mapping) im Metamodell. Ordner werden beim Import verworfen (siehe [Die Exchange-Datei](#exchange-file)), und ein benutzerdefiniertes Enterprise-Objekt wird als einfache Notiz gespeichert (siehe [Enterprise-Objekte](#enterprise-objects)).
 
 ---
 

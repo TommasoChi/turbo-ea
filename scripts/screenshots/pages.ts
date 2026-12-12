@@ -3446,6 +3446,13 @@ export const DOC_PAGES: PageDef[] = [
     actions: reviewSync,
     filenames: {
       en: "116_archimate_sync_review",
+      de: "116_archimate_sync_pruefung",
+      fr: "116_archimate_sync_revision",
+      es: "116_archimate_sync_revision",
+      it: "116_archimate_sync_revisione",
+      pt: "116_archimate_sync_revisao",
+      zh: "116_archimate_sync_shenhe",
+      ru: "116_archimate_sync_proverka",
     },
   },
   {
@@ -3460,6 +3467,13 @@ export const DOC_PAGES: PageDef[] = [
     ],
     filenames: {
       en: "117_archimate_sync_confirm",
+      de: "117_archimate_sync_bestaetigung",
+      fr: "117_archimate_sync_confirmation",
+      es: "117_archimate_sync_confirmacion",
+      it: "117_archimate_sync_conferma",
+      pt: "117_archimate_sync_confirmacao",
+      zh: "117_archimate_sync_queren",
+      ru: "117_archimate_sync_podtverzhdenie",
     },
   },
   {
@@ -3472,6 +3486,13 @@ export const DOC_PAGES: PageDef[] = [
     ],
     filenames: {
       en: "118_archimate_object_style",
+      de: "118_archimate_objektstil",
+      fr: "118_archimate_style_objet",
+      es: "118_archimate_estilo_objeto",
+      it: "118_archimate_stile_oggetto",
+      pt: "118_archimate_estilo_objeto",
+      zh: "118_archimate_duixiang_yangshi",
+      ru: "118_archimate_stil_obekta",
     },
   },
   {
@@ -3484,6 +3505,13 @@ export const DOC_PAGES: PageDef[] = [
     ],
     filenames: {
       en: "119_archimate_relationship_name",
+      de: "119_archimate_beziehungsname",
+      fr: "119_archimate_nom_relation",
+      es: "119_archimate_nombre_relacion",
+      it: "119_archimate_nome_relazione",
+      pt: "119_archimate_nome_relacao",
+      zh: "119_archimate_guanxi_mingcheng",
+      ru: "119_archimate_nazvanie_svyazi",
     },
   },
   {
@@ -3494,6 +3522,13 @@ export const DOC_PAGES: PageDef[] = [
     ],
     filenames: {
       en: "120_archimate_filtered_view",
+      de: "120_archimate_gefilterte_ansicht",
+      fr: "120_archimate_vue_filtree",
+      es: "120_archimate_vista_filtrada",
+      it: "120_archimate_vista_filtrata",
+      pt: "120_archimate_vista_filtrada",
+      zh: "120_archimate_shaixuan_shitu",
+      ru: "120_archimate_filtr_vid",
     },
   },
 
