@@ -109,10 +109,10 @@ Retain positions, dimensions, nesting, bends, notes, text styles and manual fill
 Only an explicit selected mapping-update row changes native types or relationship semantics.
 
 - Read the same Enterprise Object scopes as Card Types, Card Mapping and the dependency view. Use the exact subtype scope when it exists. Only an absent subtype scope inherits All. An existing scope with no eligible candidates blocks remapping and leaves the drawing intact.
-- A single eligible candidate resolves automatically. For several candidates use the eligible explicit default or ask the author to choose for this diagram. Clearing a default in either admin surface retains the candidate associations. A diagram choice never writes back to the shared default.
+- Follow #149's `reviewLdvArchimateSnapshot` and `reviewed_shapes` in that order of operations. First resolve the shared mapping before filtering for the viewpoint. A sole eligible mapping or the eligible explicit default wins. Clearing a default in either admin surface retains the associations.
+- Then intersect the selected scope's candidates with the viewpoint's allowed objects. Propose the resolved winner automatically only if it survives. If the mapping was ambiguous or the winner is excluded, require an explicit diagram-local choice even when just one allowed alternative remains. With none, block remapping and preserve the drawing. A diagram choice never writes back to the shared default.
 - Reuse `nativeAppearance.ts` for preview colours. Applying or restoring a type palette alone creates no semantic proposal and leaves manual diagram fills intact. Revalidate the chosen scope, candidates and resolved shape on Apply. A concurrent change that affects the reviewed meaning requires a fresh preview.
 - Offer the current preferred shape as a proposal. A valid diagram-local alternative stays valid and can be kept.
-- Where the winning scope is ambiguous, ask for a shape from the eligible mapped candidates. Hidden or unsupported choices cannot become a new type.
 - Check every proposed element against its viewpoint and every affected relationship against the native relationship matrix.
 - Preserve the stored relationship type, native ends, Access mode and directed Association flag until the corresponding row is selected.
 - Use `resolveRelation` rules for reversal and Access. Access follows its active-to-passive mapping and its configured fixed or CRUD-derived mode.
@@ -278,7 +278,9 @@ Reuse the native diagram XML size limit and cap each review at 1,000 candidate c
 | Missing/hidden/archived card, denied subtype, Organization restriction, revoked grant or module disabled | Same established permission outcomes with no hidden inventory details or partial writes. |
 | Diagram-only remapping by a diagram manager lacking relations.manage | Allowed when authorized for the diagram and valid in its viewpoint. Relation creation remains denied. |
 | Mapping refresh changes shape, Access or direction | Explicit selected changes preserve layout and bends. Invalid incident proposals block. |
-| Change Hardware in Card Types and then in Card Mapping, clear its default, remove its final association | Both surfaces feed the same preview. Two eligible choices without a default require selection. An ineligible-only scope blocks remapping. Removing the scope restores All. Software and the saved XML stay unchanged until their own reviewed edits. |
+| Set Hardware in Card Types, change it in Card Mapping and clear its default while two eligible mappings remain | Both surfaces feed the same preview. The author must choose. Software and the saved XML stay unchanged. |
+| Hide every mapped Hardware object, then remove the final Hardware association | The existing scope with no eligible candidates blocks remapping. Only removal of that scope restores All. |
+| Hardware maps to Device and Node, but the viewpoint permits only Node | With no default or a Device default, require explicit selection of Node. With a Node default, propose Node automatically. Apply always requires confirmation. |
 | Apply type colours or change the Hardware default during review | Palette changes alone leave the proposal and manual fills intact. A different proposed Hardware shape returns 409 on stale confirmation without changing the model or inventory. |
 | Save in progress, failed save and another tab/MCP saving concurrently | Review starts from a saved snapshot, conflicting writes return 409 and stale autosaves cannot overwrite a committed sync. |
 | Relation service failure, XML validation failure or diagram write failure | All selected writes roll back, no success event and retry remains possible. |
