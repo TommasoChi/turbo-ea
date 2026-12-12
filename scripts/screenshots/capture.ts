@@ -689,7 +689,7 @@ async function executeActions(
 
 // Only called with the validated origin of the disposable docs stack. Keep the
 // sample small enough for both the canvas and the open properties pane.
-function orderModel(cardId: string): string {
+function orderModel(cardId: string, hiddenCardId?: string): string {
   const appearance = {
     v: 1, views: { "id-view": {
       nodes: { "id-n1": { font: "Arial", size: 16, color: [21, 68, 110], horizontal: "center", vertical: "middle" } },
@@ -704,7 +704,7 @@ function orderModel(cardId: string): string {
         <properties><property propertyDefinitionRef="propid-turboea-cardId"><value xml:lang="en">${cardId}</value></property></properties>
       </element>
       <element identifier="id-data" xsi:type="DataObject"><name xml:lang="en">Sales order</name></element>
-      <element identifier="id-shop" xsi:type="ApplicationComponent"><name xml:lang="en">Web shop</name></element>
+      <element identifier="id-shop" xsi:type="ApplicationComponent"><name xml:lang="en">Web shop</name>${hiddenCardId ? `<properties><property propertyDefinitionRef="propid-turboea-cardId"><value xml:lang="en">${hiddenCardId}</value></property></properties>` : ""}</element>
     </elements>
     <relationships>
       <relationship identifier="id-read" source="id-app" target="id-data" xsi:type="Access" accessType="Read"><name xml:lang="en">reads</name></relationship>
@@ -715,11 +715,11 @@ function orderModel(cardId: string): string {
       <propertyDefinition identifier="propid-turboea-viewAppearance" type="string"><name xml:lang="en">turboea:viewAppearance</name></propertyDefinition>
     </propertyDefinitions>
     <views><diagrams><view identifier="id-view" xsi:type="Diagram"><name xml:lang="en">Order processing</name>
-      <node identifier="id-n1" xsi:type="Element" elementRef="id-app" x="125" y="85" w="180" h="80">
+      <node identifier="id-n1" xsi:type="Element" elementRef="id-app" x="165" y="85" w="180" h="80">
         <style><fillColor r="211" g="237" b="252"/><lineColor r="24" g="91" b="153"/></style>
       </node>
-      <node identifier="id-n2" xsi:type="Element" elementRef="id-data" x="125" y="295" w="180" h="80"/>
-      <node identifier="id-n3" xsi:type="Element" elementRef="id-shop" x="460" y="295" w="180" h="80"/>
+      <node identifier="id-n2" xsi:type="Element" elementRef="id-data" x="165" y="295" w="180" h="80"/>
+      <node identifier="id-n3" xsi:type="Element" elementRef="id-shop" x="500" y="295" w="180" h="80"/>
       <connection identifier="id-c1" xsi:type="Relationship" relationshipRef="id-read" source="id-n1" target="id-n2">
         <style><lineColor r="24" g="91" b="153"/></style>
       </connection>
@@ -730,6 +730,9 @@ function orderModel(cardId: string): string {
 
 async function nativeFixture(page: Page, origin: string, filtered: boolean, sampleApp?: string) {
   const api = origin + "/api/v1";
+  if (!sampleApp || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(sampleApp)) {
+    throw new Error("Missing docs application");
+  }
   let cardId = sampleApp;
   const name = "Docs • retired ERP";
   if (filtered) {
@@ -747,7 +750,7 @@ async function nativeFixture(page: Page, origin: string, filtered: boolean, samp
   const diagram = await page.request.post(api + "/diagrams", {
     data: {
       name: filtered ? "Online sales" : "Order processing", kind: "archimate", viewpoint_key: "layered",
-      data: { format: "archimate-exchange-3.1", xml: orderModel(cardId) },
+      data: { format: "archimate-exchange-3.1", xml: orderModel(filtered ? sampleApp : cardId, filtered ? cardId : undefined) },
     },
     maxRedirects: 0,
   });

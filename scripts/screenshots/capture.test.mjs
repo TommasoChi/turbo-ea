@@ -4,6 +4,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
+import { tsImport } from "tsx/esm/api";
 
 const locales = ["en", "de", "fr", "es", "it", "pt", "zh", "ru", "da", "ar"];
 const nativeShots = ["116_archimate_sync_review", "117_archimate_sync_confirm", "118_archimate_object_style", "119_archimate_relationship_name", "120_archimate_filtered_view"];
@@ -26,7 +27,7 @@ function fixture(t) {
       { id: "archimate_type_colour_preview", route: "/colour", filenames: {} },
       ...${JSON.stringify(nativeShots)}.map(id => ({ id, route: "/admin/architectureStudio/{{nativeId:" + (id.startsWith("120_") ? "filtered" : "sync") + "}}", filenames: {} })),
     ];
-    export const MARKETING_PAGES = [], CARD_LOOKUPS = {}, DIAGRAM_LOOKUPS = {},
+    export const MARKETING_PAGES = [], CARD_LOOKUPS = process.env.DOCS_SAMPLE_ID ? { sampleApp: { type: "Application", name: "ERP" } } : {}, DIAGRAM_LOOKUPS = {},
       RISK_LOOKUPS = {}, BOOKMARK_LOOKUPS = {};
   `);
   const lib = join(root, "node_modules", "playwright");
@@ -45,7 +46,11 @@ function fixture(t) {
           return { ...ok, json: () => ({ access_token: "test" }) };
         },
         delete: (url, options) => { record("delete", url, options); return ok; },
-        get: (url, options) => { record("get", url, options); return { ...ok, json: () => url.includes("archimate-ldv/scopes") ? [{ card_type_key: "ITComponent", card_subtype_key: "hardware", default_mapping_id: "old" }] : ({ id: "user" }) }; },
+        get: (url, options) => {
+          if (url.includes("/cards?")) return { ...ok, json: () => [{ id: process.env.DOCS_SAMPLE_ID }] };
+          record("get", url, options);
+          return { ...ok, json: () => url.includes("archimate-ldv/scopes") ? [{ card_type_key: "ITComponent", card_subtype_key: "hardware", default_mapping_id: "old" }] : ({ id: "user" }) };
+        },
         patch: (url, options) => { record("patch", url, options); return ok; },
       },
       goto() {}, evaluate() {}, setViewportSize() {}, waitForTimeout() {},
@@ -110,6 +115,17 @@ test("protected captures reject absent or blank fixture origins before browser l
   }
 });
 
+test("the native captures resolve selectors for both flat and nested translation keys", async () => {
+  const { DOC_PAGES } = await tsImport("./pages.ts", import.meta.url);
+  for (const id of nativeShots) {
+    const definition = DOC_PAGES.find(page => page.id === id);
+    assert.match(definition.route, /\{\{nativeId:/);
+    const checks = definition.actions.filter(action => action.type === "requireVisible");
+    assert.ok(checks.length > 0, id);
+    for (const check of checks) assert.ok(check.selector.trim(), id);
+  }
+});
+
 test("native editor captures fail before login without the docs runner", (t) => {
   const { runWithEnv, root } = fixture(t);
   for (const id of nativeShots) {
@@ -145,10 +161,11 @@ test("shape fixture writes only for the matching isolated runner origin", (t) =>
   assert.equal(calls[2].options.data.archimate_shape_choice.expected_default_mapping_id, "old");
 });
 
-test("the filtered screenshot uses only its newly created card on the isolated stack", (t) => {
+test("the filtered screenshot retains the sample and deletes only its disposable card", (t) => {
   const { runWithEnv, root } = fixture(t);
   const origin = "http://host.docker.internal:18920";
-  const result = runWithEnv({ TURBOEA_DOCS_FIXTURE_ORIGIN: origin, BASE_URL: origin }, "--only", "120_", "--locale", "en");
+  const sample = "22222222-2222-4222-8222-222222222222";
+  const result = runWithEnv({ TURBOEA_DOCS_FIXTURE_ORIGIN: origin, BASE_URL: origin, DOCS_SAMPLE_ID: sample }, "--only", "120_", "--locale", "en");
   assert.equal(result.status, 0, result.log);
   const calls = readFileSync(join(root, "fixture.log"), "utf8").trim().split("\n").map(JSON.parse);
   assert.deepEqual(calls.map(c => [c.method, c.url.slice(origin.length)]), [
@@ -157,4 +174,5 @@ test("the filtered screenshot uses only its newly created card on the isolated s
   ]);
   assert.ok(calls.every(c => c.url.startsWith(origin + "/") && c.options.maxRedirects === 0));
   assert.match(calls[2].options.data.data.xml, /11111111-1111-4111-8111-111111111111/);
+  assert.ok(calls[2].options.data.data.xml.includes(sample));
 });

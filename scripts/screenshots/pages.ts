@@ -179,8 +179,12 @@ function i18nLabels(...refs: string[]): string[] {
     const ns = ref.slice(0, sep);
     const key = ref.slice(sep + 1);
     for (const locale of LOCALES) {
-      const value = loadNamespace(locale, ns)[key];
-      if (value) out.add(value);
+      const namespace = loadNamespace(locale, ns);
+      const value: unknown = namespace[key] ?? key.split(".").reduce<unknown>(
+        (part, segment) => typeof part === "object" && part !== null ? (part as Record<string, unknown>)[segment] : undefined,
+        namespace,
+      );
+      if (typeof value === "string" && value) out.add(value);
     }
   }
   return [...out];
@@ -3443,7 +3447,12 @@ export const DOC_PAGES: PageDef[] = [
   {
     id: "116_archimate_sync_review",
     route: nativeRoute,
-    actions: reviewSync,
+    viewport: { width: 1500, height: 900 },
+    actions: [
+      ...reviewSync,
+      { type: "hover", selector: "aside" },
+      { type: "wait", ms: 4500 },
+    ],
     filenames: {
       en: "116_archimate_sync_review",
       de: "116_archimate_sync_pruefung",
@@ -3458,6 +3467,7 @@ export const DOC_PAGES: PageDef[] = [
   {
     id: "117_archimate_sync_confirm",
     route: nativeRoute,
+    viewport: { width: 1500, height: 900 },
     actions: [
       ...reviewSync,
       { type: "click", selector: proposal },
@@ -3479,6 +3489,7 @@ export const DOC_PAGES: PageDef[] = [
   {
     id: "118_archimate_object_style",
     route: nativeRoute,
+    viewport: { width: 1500, height: 900 },
     actions: [
       { type: "requireVisible", selector: '[data-element-id="id-n1"]' },
       { type: "click", selector: '[data-element-id="id-n1"]' },
@@ -3498,9 +3509,10 @@ export const DOC_PAGES: PageDef[] = [
   {
     id: "119_archimate_relationship_name",
     route: nativeRoute,
+    viewport: { width: 1500, height: 900 },
     actions: [
       { type: "requireVisible", selector: '[data-relationship-name="id-c1"]' },
-      { type: "click", selector: '[data-element-id="id-c1"] .djs-hit' },
+      { type: "click", selector: '[data-relationship-name="id-c1"]' },
       { type: "requireVisible", selector: ariaSelector('aside button[aria-pressed="true"]', ...i18nLabels("archimate:format.vertical")) },
     ],
     filenames: {
@@ -3517,6 +3529,7 @@ export const DOC_PAGES: PageDef[] = [
   {
     id: "120_archimate_filtered_view",
     route: "/admin/architectureStudio/{{nativeId:filtered}}",
+    viewport: { width: 1500, height: 900 },
     actions: [
       { type: "requireVisible", selector: ariaSelector('svg[role="img"]', ...i18nLabels("archimate:restricted.title")) },
     ],
