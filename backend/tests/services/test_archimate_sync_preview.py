@@ -931,10 +931,65 @@ def test_same_card_relation_retains_ordered_native_endpoints(
     )
     plan = build_review(snapshot, f, [choice])
     op = next(o for o in plan.operations if o.selected)
-    expected = (
-        ("e", "e") if single_element else ("target", "e") if reversed_mapping else ("e", "target")
-    )
+    expected = ("e", "e") if single_element else ("e", "target")
     assert op.blocked_reason is None
     assert (op.proposed["source"], op.proposed["target"]) == expected
     if action == "link_existing":
         assert plan.relations[0].existing_id == rid
+
+
+@pytest.mark.parametrize("action", ["link_existing", "remap_relationship"])
+def test_same_card_reversed_mapping_is_stable_after_applying_first_preview(action):
+    from app.schemas.archimate_sync import SyncChoice
+    from app.services.archimate.sync_exchange import SyncLink, with_sync_link
+    from app.services.archimate.sync_preview import RelationFact, build_review
+
+    snapshot, f = relation_env(reversed=True)
+    snapshot = parse_sync_snapshot(snapshot.to_xml().replace(str(UUID(int=22)), str(CARD)))
+    rid = UUID(int=8)
+    f.relations[rid] = RelationFact(rid, "uses", CARD, CARD, {}, {})
+    if action == "remap_relationship":
+        snapshot = parse_sync_snapshot(
+            with_sync_link(snapshot, "r", SyncLink("inventory", rid, "uses"))
+        )
+    first = build_review(
+        snapshot,
+        f,
+        [
+            SyncChoice(
+                subject_id="r",
+                action=action,
+                relation_type_key="uses" if action == "link_existing" else None,
+            )
+        ],
+    )
+    operation = next(o for o in first.operations if o.selected)
+    snapshot.relationships["r"].xml.set("source", operation.proposed["source"])
+    snapshot.relationships["r"].xml.set("target", operation.proposed["target"])
+    nodes = {"e": "n", "target": "nt"}
+    snapshot.connections["c"].xml.set("source", nodes[operation.proposed["source"]])
+    snapshot.connections["c"].xml.set("target", nodes[operation.proposed["target"]])
+    applied = parse_sync_snapshot(with_sync_link(snapshot, "r", SyncLink("inventory", rid, "uses")))
+    second = build_review(applied, f, [])
+    assert not any(
+        o.subject_id == "r" and o.action == "remap_relationship" for o in second.operations
+    )
+
+
+@pytest.mark.parametrize("reversed_mapping", [False, True])
+def test_same_card_access_links_using_ordered_device_artifact_shapes(reversed_mapping):
+    from app.schemas.archimate_sync import SyncChoice
+    from app.services.archimate.sync_preview import RelationFact, build_review
+
+    snapshot, f = relation_env(kind="Access", access="Read", reversed=reversed_mapping)
+    snapshot = parse_sync_snapshot(snapshot.to_xml().replace(str(UUID(int=22)), str(CARD)))
+    rid = UUID(int=8)
+    f.relations[rid] = RelationFact(rid, "uses", CARD, CARD, {}, {})
+    plan = build_review(
+        snapshot, f, [SyncChoice(subject_id="r", action="link_existing", relation_type_key="uses")]
+    )
+    operation = next(o for o in plan.operations if o.selected)
+    assert operation.blocked_reason is None
+    assert (operation.proposed["source"], operation.proposed["target"]) == ("e", "target")
+    assert operation.proposed["access_type"] == "Read"
+    assert plan.relations[0].existing_id == rid

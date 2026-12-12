@@ -257,6 +257,18 @@ def _meaning(native: NativeRelationship) -> dict:
     )
 
 
+def _same_card_native_ends(
+    native: NativeRelationship,
+    rt: RelationType,
+    shapes: dict[str, str],
+    kind: str | None,
+) -> tuple[str, str]:
+    refs = (native.source, native.target)
+    if kind is not None and is_relationship_allowed(shapes[refs[0]], shapes[refs[1]], kind):
+        return refs
+    return refs[::-1] if kind != "Access" and rt.archimate_reversed else refs
+
+
 def _candidate(
     snapshot: SyncSnapshot,
     facts: SyncFacts,
@@ -298,13 +310,15 @@ def _candidate(
         drawn_source: shapes[native.source],
         drawn_target: shapes[native.target],
     }
-    reason, native_source, native_target, kind, access = relation_outcome(
+    _, native_source, native_target, kind, access = relation_outcome(
         rt, cast("Relation", row), facts.cards, shape_by_card
     )
     if kind is None:
         return None
     source_ref = native.source if native_source == source_el.card_id else native.target
     target_ref = native.target if native_target == target_el.card_id else native.source
+    if drawn_source == drawn_target:
+        source_ref, target_ref = _same_card_native_ends(native, rt, shapes, kind)
     meaning = dict(
         relationship_type=kind,
         source=source_ref,
@@ -312,7 +326,7 @@ def _candidate(
         access_type=access,
         is_directed=False,
     )
-    if reason or not is_relationship_allowed(shapes[source_ref], shapes[target_ref], kind):
+    if not is_relationship_allowed(shapes[source_ref], shapes[target_ref], kind):
         return None
     return meaning, (source, target)
 
@@ -483,9 +497,7 @@ class _Review:
         )
         # One card can back both subjects; their ordered native shapes remain distinct.
         if source == target:
-            source_ref, target_ref = refs
-            if kind != "Access" and rt.archimate_reversed:
-                source_ref, target_ref = target_ref, source_ref
+            source_ref, target_ref = _same_card_native_ends(native, rt, self.shapes, kind)
         else:
             source_ref = refs[0] if ids[0] == source else refs[1]
             target_ref = refs[1] if ids[1] == target else refs[0]
