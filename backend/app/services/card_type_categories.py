@@ -22,15 +22,12 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Iterable
-from typing import TypeVar
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.card_type import CardType
 from app.models.card_type_category import CardTypeCategory
-
-_R = TypeVar("_R")
 
 # ``card_type_categories.key`` / ``label`` and ``card_types.category`` are all
 # ``String(100)``.
@@ -89,7 +86,7 @@ def normalize_category_value(value: object) -> str | None:
     return stripped or None
 
 
-def is_duplicate(rows: Iterable[_R], name: str, exclude_key: str | None = None) -> _R | None:
+def is_duplicate[_R](rows: Iterable[_R], name: str, exclude_key: str | None = None) -> _R | None:
     """The registry row ``name`` collides with — ``None`` when it is new.
 
     ``rows`` are registry rows (anything with ``key`` and ``label``);
