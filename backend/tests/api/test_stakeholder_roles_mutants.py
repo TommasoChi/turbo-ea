@@ -66,7 +66,7 @@ async def _srd(db, key, type_key="Application", **kw):
 
 async def _assign(db, type_key, role, n=1, card=None):
     card = card or await create_card(db, card_type=type_key, name=f"c-{role}-{n}")
-    for i in range(n):
+    for _ in range(n):
         u = await create_user(db, role="viewer")
         db.add(Stakeholder(card_id=card.id, user_id=u.id, role=role))
     await db.flush()

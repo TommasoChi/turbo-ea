@@ -1196,7 +1196,7 @@ async def seed_extras_demo_data(db: AsyncSession) -> dict:
 
     # ----- Comments -----
     comment_objs: list[Comment] = []
-    for card_name, content, days, reply_idx in COMMENT_DEFS:
+    for card_name, content, _days, reply_idx in COMMENT_DEFS:
         card_id = name_to_id.get(card_name)
         if not card_id:
             continue

@@ -119,7 +119,7 @@ take several PRs each. Counts are of 2026-12-11, Ruff 0.17.6 with `--target-vers
 | E08 | L33 | Ruff UP041 | 2 | safe autofix |
 | E09 | L23 | Ruff B010 | 1 | safe autofix |
 | E10 | L24 | Ruff UP018, UP034, UP031 | 3 | autofix and by hand |
-| E11 | L31 | Biome noUnusedImports, noUnusedVariables | 5 | autofix; `lint:biome` lints `src e2e scripts` and the root `*.ts` files from here on; `make lint-frontend` also runs `npm run lint:biome`; the comment at `ci.yml:736-737` is corrected |
+| E11 | L31 | Biome noUnusedImports, noUnusedVariables | 5 | autofix; `lint:biome` lints `src e2e scripts` and the root `*.ts` files from here on; `make lint-frontend` also runs `npm run lint:biome`; the comment at `ci.yml:751-752` is corrected |
 | E12 | L19 | Ruff UP042 | 2 | by hand (`turbolens.py`): `StrEnum` changes what `str()` and an f-string give, so every use is read first |
 | E13 | L34 | Ruff UP046 | 1 | by hand |
 | E14 | L32 | Ruff UP047 | 15 backend, 1 MCP (`api_client.py:36`, seen once MCP targets py312), 1 in migrations (exempt) | by hand; the PR adds UP047 to the migrations exemption |

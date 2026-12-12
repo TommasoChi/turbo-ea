@@ -21,7 +21,7 @@ import {
   within,
 } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
-import { cloneElement, createRef, type ReactElement } from "react";
+import { createRef } from "react";
 
 vi.mock("@/api/client", () =>
   import("@/test/apiMock").then((m) => m.apiClientModule()),
