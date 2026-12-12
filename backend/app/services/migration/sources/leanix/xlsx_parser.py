@@ -675,7 +675,8 @@ def _synth_comment_id(
     """
     ts = created.isoformat() if created else "na"
     digest_input = f"{fs_id}|{ts}|{author}|{sheet_index}|{int(reply)}|{body}"
-    digest = hashlib.md5(digest_input.encode("utf-8")).hexdigest()[:12]
+    # Not a security hash: it only builds an id, so FIPS hosts may compute it.
+    digest = hashlib.md5(digest_input.encode("utf-8"), usedforsecurity=False).hexdigest()[:12]
     flag = "reply" if reply else "msg"
     return f"{fs_id}:{ts}:{flag}:{digest}"
 
