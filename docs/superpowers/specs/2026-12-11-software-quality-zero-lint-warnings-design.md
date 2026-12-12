@@ -160,7 +160,7 @@ most 50 places; an epic over 50 is a PR (or several) of its own. Twenty PRs beco
 | 1 (#155) | E01 part 1, E04, E07, E27, E09, E13 | Ruff pinned, Python 3.12, hook without `py311`; UP007, UP045, S106, B010, UP046 | 2 | 0 | - | 2, plus configuration and `ci.yml:280` | low: the pin is what lets UP045/UP046 run everywhere |
 | 2 (#157) | E01 part 2 | hook-script tests in CI | - | - | - | CI filters and their guard tests | medium: touches everyone's CI |
 | 3 | E17, E18, E19, E08, E10 | B017, S108, S324, UP041, UP018/UP034/UP031 | 8 | 0 | - | 8 | minimal |
-| 4 | E15, E36, E11, E16, E05, E06, E12 | B018, S104, Biome unused imports and variables, B007, UP035, UP037, UP042 | 29 | 6 | 5 | 40 | low; UP042 may change a printed text |
+| 4 (#160) | E15, E36, E11, E16, E05, E06, E12 | B018, S104, Biome unused imports and variables, B007, UP035, UP037, UP042 | 29 | 6 | 5 | 40 | low; UP042 may change a printed text |
 | 5 | E14, E23, E20, E21 | UP047, B905, S314, B023 | 47 | 1 | - | 48 | high: S314 changes the ArchiMate import, B023 a possible real bug, B905 can turn a truncation into an error |
 | 6 | E22, E28, E29, E26 | B904, S603, S607 (same lines), S105 | 45 | 3 | - | 48 | medium |
 | 7 | E24, E25 | S101, S608 | 50 | 0 | - | 50 | medium |
