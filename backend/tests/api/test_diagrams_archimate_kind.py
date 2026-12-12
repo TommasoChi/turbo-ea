@@ -638,3 +638,190 @@ async def test_native_mutations_refuse_restricted_complete_model(client, env, db
         )
     assert response.status_code == 404
     assert await db.get(Diagram, row.id) is not None
+
+
+@pytest.mark.parametrize("operation", ["create", "update"])
+async def test_native_write_response_keeps_its_own_committed_revision(
+    client, env, db, monkeypatch, operation
+):
+    from sqlalchemy import select
+
+    from app.models.diagram import Diagram
+    from app.services.archimate.sync_revision import content_digest
+
+    diagram_id = None
+    if operation == "update":
+        created = await _create(client, env, name="before", kind="archimate", data=AM)
+        diagram_id = created.json()["id"]
+    original_commit = db.commit
+    own_digest = None
+    competing_data = AM | {"xml": XML + " "}
+
+    async def competing_commit():
+        nonlocal own_digest
+        await original_commit()
+        row = await db.scalar(select(Diagram).where(Diagram.name == "writer A"))
+        if row is not None and own_digest is None:
+            own_digest = content_digest(row, [])
+            row.name = "writer B"
+            row.data = competing_data
+            await original_commit()
+
+    monkeypatch.setattr(db, "commit", competing_commit)
+    if operation == "create":
+        response = await _create(client, env, name="writer A", kind="archimate", data=AM)
+    else:
+        response = await client.patch(
+            f"/api/v1/diagrams/{diagram_id}",
+            headers=auth_headers(env["admin"]),
+            json={"name": "writer A", "data": AM},
+        )
+    assert response.status_code in {200, 201}
+    assert response.json()["name"] == "writer A"
+    assert response.json()["content_digest"] == own_digest
+    stale = await client.patch(
+        f"/api/v1/diagrams/{response.json()['id']}",
+        headers=auth_headers(env["admin"]),
+        json={"data": AM, "expected_digest": own_digest},
+    )
+    assert stale.status_code == 409
+    row = await db.get(Diagram, uuid.UUID(response.json()["id"]))
+    assert row.name == "writer B" and row.data == competing_data
+
+
+@pytest.mark.parametrize("revocation", ["manage", "viewpoint"])
+async def test_native_create_rechecks_access_after_xml_preparation(
+    client, env, db, monkeypatch, revocation
+):
+    from sqlalchemy import select
+
+    from app.api.v1 import diagrams as controller
+    from app.models.diagram import Diagram
+
+    role = await create_role(
+        db, key="native_creator", permissions={"archimatediagrams.business.manage": True}
+    )
+    actor = await create_user(db, role="native_creator")
+    original = controller.run_in_threadpool
+
+    async def revoke_during_parse(function, *args, **kwargs):
+        result = await original(function, *args, **kwargs)
+        if hasattr(result, "card_ids"):
+            if revocation == "manage":
+                role.permissions = {}
+            else:
+                viewpoint = await db.scalar(
+                    select(ArchimateViewpoint).where(ArchimateViewpoint.key == "organization")
+                )
+                viewpoint.is_hidden = True
+            await db.commit()
+        return result
+
+    monkeypatch.setattr(controller, "run_in_threadpool", revoke_during_parse)
+    response = await client.post(
+        "/api/v1/diagrams",
+        headers=auth_headers(actor),
+        json={
+            "name": "denied",
+            "kind": "archimate",
+            "viewpoint_key": "organization",
+            "data": AM,
+        },
+    )
+    assert response.status_code == (403 if revocation == "manage" else 404)
+    assert await db.scalar(select(Diagram.id).where(Diagram.name == "denied")) is None
+
+
+@pytest.mark.parametrize("operation", ["rename", "delete"])
+async def test_malformed_stored_native_model_is_unavailable_for_mutation(
+    client, env, db, operation
+):
+    from app.models.diagram import Diagram
+
+    malformed = linked_xml(uuid.uuid4()).replace(
+        "</value></property>",
+        '</value></property><property propertyDefinitionRef="propid-turboea-cardId">'
+        "<value>duplicate</value></property>",
+    )
+    row = Diagram(name="legacy", kind="archimate", data=AM | {"xml": malformed})
+    db.add(row)
+    await db.flush()
+    if operation == "delete":
+        response = await client.delete(
+            f"/api/v1/diagrams/{row.id}", headers=auth_headers(env["admin"])
+        )
+    else:
+        response = await client.patch(
+            f"/api/v1/diagrams/{row.id}",
+            headers=auth_headers(env["admin"]),
+            json={"name": "changed"},
+        )
+    assert response.status_code == 404
+    await db.refresh(row)
+    assert row.name == "legacy" and row.data["xml"] == malformed
+
+
+async def test_native_read_and_patch_sort_uuid_links(client, env, db):
+    await create_card_type(db)
+    cards = [await create_card(db, name=str(index)) for index in range(8)]
+    data = AM | {"xml": linked_xml(*(card.id for card in reversed(cards)))}
+    created = await _create(client, env, name="ordered", kind="archimate", data=data)
+    expected = sorted(str(card.id) for card in cards)
+    read = await client.get(
+        f"/api/v1/diagrams/{created.json()['id']}", headers=auth_headers(env["admin"])
+    )
+    assert read.json()["card_ids"] == expected
+    saved = await client.patch(
+        f"/api/v1/diagrams/{created.json()['id']}",
+        headers=auth_headers(env["admin"]),
+        json={"name": "ordered again"},
+    )
+    assert saved.json()["card_ids"] == expected
+
+
+async def test_drawio_detail_keeps_existing_link_order(client, env, db, monkeypatch):
+    from app.api.v1 import diagrams as controller
+
+    await create_card_type(db)
+    cards = [await create_card(db, name=str(index)) for index in range(8)]
+    created = await _create(
+        client,
+        env,
+        name="draw order",
+        data={"xml": "<mxGraphModel/>"},
+        card_ids=[str(card.id) for card in cards],
+    )
+    original_order = [str(card.id) for card in reversed(cards)]
+    original = controller._get_card_ids
+
+    async def supplied_order(session, diagram_id):
+        if str(diagram_id) == created.json()["id"]:
+            return list(original_order)
+        return await original(session, diagram_id)
+
+    monkeypatch.setattr(controller, "_get_card_ids", supplied_order)
+    response = await client.get(
+        f"/api/v1/diagrams/{created.json()['id']}", headers=auth_headers(env["admin"])
+    )
+    assert response.json()["card_ids"] == original_order
+
+
+@pytest.mark.parametrize("operation", ["create", "update"])
+async def test_malformed_proposed_native_model_is_still_validation_error(
+    client, env, db, operation
+):
+    from app.models.diagram import Diagram
+
+    data = AM | {"xml": "<broken>"}
+    if operation == "create":
+        response = await _create(client, env, name="invalid", kind="archimate", data=data)
+    else:
+        created = await _create(client, env, name="before invalid", kind="archimate", data=AM)
+        response = await client.patch(
+            f"/api/v1/diagrams/{created.json()['id']}",
+            headers=auth_headers(env["admin"]),
+            json={"data": data},
+        )
+        row = await db.get(Diagram, uuid.UUID(created.json()["id"]))
+        assert row.data == AM
+    assert response.status_code == 422

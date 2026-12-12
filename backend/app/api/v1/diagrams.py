@@ -36,11 +36,12 @@ from app.schemas.diagrams import DiagramUpdate
 from app.services import audit_log
 from app.services.archimate.permissions import require_archimate_permission, viewpoint_tabs
 from app.services.archimate.sync_access import acquire_diagram_lock, authorize_snapshot
-from app.services.archimate.sync_exchange import parse_sync_snapshot
 from app.services.archimate.sync_revision import content_digest
 from app.services.archimate.sync_save import (
     native_card_ids,
+    parse_proposed_snapshot,
     parse_save_snapshots,
+    parse_stored_snapshot,
     validate_locked_save,
 )
 from app.services.archimate.taxonomy import TAB_LAYERS
@@ -591,7 +592,18 @@ async def create_diagram(
     # added to the session, dry run or not.
     card_ids: list[str] = []
     if body.kind == "archimate":
-        snapshot = await run_in_threadpool(parse_sync_snapshot, _xml_of(body.data))
+        snapshot = await run_in_threadpool(parse_proposed_snapshot, _xml_of(body.data))
+        if (
+            await db.scalar(
+                select(ArchimateViewpoint.key).where(
+                    ArchimateViewpoint.key == body.viewpoint_key,
+                    ArchimateViewpoint.is_hidden.is_(False),
+                )
+            )
+            is None
+        ):
+            raise HTTPException(404, "Viewpoint not found")
+        await require_archimate_permission(db, user, body.viewpoint_key, "manage")
         wanted = await authorize_snapshot(db, user, snapshot)
         if body.card_ids is not None and set(body.card_ids) != {str(c) for c in wanted}:
             raise HTTPException(422, "sync_invalid_reference")
@@ -637,6 +649,20 @@ async def create_diagram(
 
     # Never the XML itself in an event: a canvas can be megabytes.
     await publish_diagram_created(db, user, d, card_ids)
+    if d.kind == "archimate":
+        await db.flush()
+        await db.refresh(d)
+        response = {
+            "id": str(d.id),
+            "name": d.name,
+            "kind": d.kind,
+            "card_ids": card_ids,
+            "created_via": d.created_via,
+            "updated_via": d.updated_via,
+            "content_digest": content_digest(d, {uuid.UUID(c) for c in card_ids}),
+        }
+        await db.commit()
+        return response
     await db.commit()
     await db.refresh(d)
     return {
@@ -646,11 +672,6 @@ async def create_diagram(
         "card_ids": card_ids,
         "created_via": d.created_via,
         "updated_via": d.updated_via,
-        **(
-            {"content_digest": content_digest(d, {uuid.UUID(c) for c in card_ids})}
-            if d.kind == "archimate"
-            else {}
-        ),
     }
 
 
@@ -919,8 +940,11 @@ async def get_diagram(
     user: User = Depends(get_current_user),
 ):
     d = await _diagram_for(db, user, diagram_id, "view")
-    all_card_ids = await native_card_ids(db, d.id)
-    linked_card_ids = await _readable_card_ids(db, user, [str(c) for c in all_card_ids])
+    linked_card_ids = await _get_card_ids(db, d.id)
+    all_card_ids = {uuid.UUID(c) for c in linked_card_ids}
+    if d.kind == "archimate":
+        linked_card_ids.sort()
+    linked_card_ids = await _readable_card_ids(db, user, linked_card_ids)
     group_result = await db.execute(
         select(diagram_group_members.c.group_id).where(diagram_group_members.c.diagram_id == d.id)
     )
@@ -1088,6 +1112,21 @@ async def update_diagram(
             card_id=None,
             user_id=user.id,
         )
+    if d.kind == "archimate":
+        await db.flush()
+        await db.refresh(d)
+        all_card_ids = await native_card_ids(db, d.id)
+        linked_card_ids = await _readable_card_ids(db, user, sorted(str(c) for c in all_card_ids))
+        response = {
+            "id": str(d.id),
+            "name": d.name,
+            "card_ids": linked_card_ids,
+            "created_via": d.created_via,
+            "updated_via": d.updated_via,
+            "content_digest": content_digest(d, all_card_ids),
+        }
+        await db.commit()
+        return response
     await db.commit()
     await db.refresh(d)
     linked_card_ids = await _readable_card_ids(db, user, await _get_card_ids(db, d.id))
@@ -1097,11 +1136,6 @@ async def update_diagram(
         "card_ids": linked_card_ids,
         "created_via": d.created_via,
         "updated_via": d.updated_via,
-        **(
-            {"content_digest": content_digest(d, await native_card_ids(db, d.id))}
-            if d.kind == "archimate"
-            else {}
-        ),
     }
 
 
@@ -1118,7 +1152,7 @@ async def delete_diagram(
             digest = content_digest(d, await native_card_ids(db, d.id))
             xml = _xml_of(d.data)
             await db.commit()
-            snapshot = await run_in_threadpool(parse_sync_snapshot, xml)
+            snapshot = await run_in_threadpool(parse_stored_snapshot, xml)
             d = await acquire_diagram_lock(db, native_id)
             await require_archimate_permission(db, user, d.viewpoint_key, "manage")
             if content_digest(d, await native_card_ids(db, d.id)) != digest:

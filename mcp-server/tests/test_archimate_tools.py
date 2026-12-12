@@ -205,10 +205,19 @@ class TestCreateArchimateDiagram:
         assert out["would_create"] == {
             "name": "A",
             "description": "",
-            "linked_card_ids": [],
+            "linked_card_ids": None,
             "kind": "archimate",
             "viewpoint_key": "layered",
         }
+
+    @pytest.mark.asyncio
+    async def test_preview_keeps_explicit_empty_links_distinct_from_xml_derivation(
+        self, fake_token
+    ):
+        post, _ = _routed_post({"/archimate/validate": {"valid": True, "issues": []}})
+        with patch.object(server.TurboEAClient, "post", post):
+            preview = await server.create_archimate_diagram("A", XML, "layered", linked_card_ids=[])
+        assert json.loads(preview)["would_create"]["linked_card_ids"] == []
 
     @pytest.mark.asyncio
     async def test_dry_run_echoes_the_description_and_links(self, fake_token):

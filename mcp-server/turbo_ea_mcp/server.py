@@ -7013,7 +7013,8 @@ async def create_archimate_diagram(
             list_viewpoints). Required by the server.
         description: Optional description.
         linked_card_ids: Optional list of card UUIDs matching the model.
-            Omit to derive the links from the XML.
+            Omit to derive the links from the XML. In the preview, null means
+            the server will derive the links and [] means no links were specified.
         dry_run: When True (default), the XML is validated on the server and
             nothing is created; the result carries ``valid`` and ``issues``.
             Call again with dry_run=False to actually create the diagram.
@@ -7044,7 +7045,7 @@ async def create_archimate_diagram(
                     "would_create": {
                         "name": name,
                         "description": description,
-                        "linked_card_ids": linked_card_ids or [],
+                        "linked_card_ids": linked_card_ids,
                         "kind": "archimate",
                         "viewpoint_key": viewpoint_key,
                     },

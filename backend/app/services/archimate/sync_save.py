@@ -3,7 +3,7 @@
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.diagram import Diagram, diagram_cards
@@ -18,9 +18,23 @@ from app.services.archimate.sync_revision import check_revision, content_digest
 from app.services.card_read_scope import CardReadScope
 
 
+def parse_stored_snapshot(xml: str) -> SyncSnapshot:
+    try:
+        return parse_sync_snapshot(xml)
+    except ValueError as exc:
+        raise HTTPException(404, "Diagram not found") from exc
+
+
+def parse_proposed_snapshot(xml: str) -> SyncSnapshot:
+    try:
+        return parse_sync_snapshot(xml)
+    except ValueError as exc:
+        raise HTTPException(422, "sync_invalid_reference") from exc
+
+
 def parse_save_snapshots(stored_xml: str, proposed_xml: str) -> tuple[SyncSnapshot, SyncSnapshot]:
-    stored = parse_sync_snapshot(stored_xml)
-    proposed = stored if proposed_xml == stored_xml else parse_sync_snapshot(proposed_xml)
+    stored = parse_stored_snapshot(stored_xml)
+    proposed = stored if proposed_xml == stored_xml else parse_proposed_snapshot(proposed_xml)
     return stored, proposed
 
 
@@ -30,6 +44,25 @@ async def native_card_ids(db: AsyncSession, diagram_id: UUID) -> set[UUID]:
             select(diagram_cards.c.card_id).where(diagram_cards.c.diagram_id == diagram_id)
         )
     )
+
+
+async def replace_native_card_ids(
+    db: AsyncSession, diagram_id: UUID, current: set[UUID], wanted: set[UUID]
+) -> None:
+    removed = current - wanted
+    if removed:
+        await db.execute(
+            delete(diagram_cards).where(
+                diagram_cards.c.diagram_id == diagram_id,
+                diagram_cards.c.card_id.in_(removed),
+            )
+        )
+    added = wanted - current
+    if added:
+        await db.execute(
+            diagram_cards.insert(),
+            [{"diagram_id": diagram_id, "card_id": card_id} for card_id in sorted(added, key=str)],
+        )
 
 
 async def validate_locked_save(
