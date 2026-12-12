@@ -107,6 +107,8 @@ Adjust the user and database name if you changed `POSTGRES_USER` / `POSTGRES_DB`
 
 Also back up the **`backend_data`** volume — it holds file attachments, installed extensions, and workspace-transfer bundles that don't live in PostgreSQL.
 
+Keep the deployment files and configuration needed to restore the instance. The ZIP produced by Workspace Transfer or the Ops API covers portable workspace data. Instance settings, favorites, private reports and views, and report and view access settings require a full backup.
+
 Two more points on recovery posture:
 
 - **Test your restores periodically.** A backup that has never been restored is a hope, not a plan.
@@ -227,7 +229,7 @@ For most organizations, **two environments** (Staging + Production) are enough, 
 
 Two good ways to get realistic data into staging:
 
-- **[Workspace Transfer](workspace-transfer.md)**: export the production workspace as a `.zip` bundle and import it into staging. Secrets (SMTP, SSO, AI, ServiceNow credentials) are stripped by design and never leave the instance.
+- Use [Workspace Transfer](workspace-transfer.md) to bring portable production data into staging. The import keeps the staging instance's own connections and report and view access settings. New saved reports and views are private, with OData disabled.
 - **Database restore**: restore a production `pg_dump` into the staging database (on a managed service, a clone or point-in-time restore of the production instance works well). Encrypted secrets in the database are derived from `SECRET_KEY`, so staging either needs the same `SECRET_KEY` or you re-enter integration credentials there.
 
 Governance-wise:

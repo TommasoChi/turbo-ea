@@ -173,3 +173,12 @@ test('reports a Ruff execution failure on one line in the hook and manual comman
   assert.equal(manual.status, 2);
   assert.match(manual.stderr.trim(), /^ruff failed[^\r\n]*TOML parse error[^\r\n]*$/);
 });
+
+test('lints at the target of pyproject.toml, so Python 3.12 syntax is valid', t => {
+  const { write, check } = fixture(t);
+  const file = 'backend/app/generic.py';
+  write(file, 'class Box[T]:\n    item: T\n');
+  const result = check(file);
+  assert.doesNotMatch(result.stdout, /SyntaxError|invalid-syntax/, result.stdout);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});

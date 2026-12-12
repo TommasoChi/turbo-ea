@@ -826,6 +826,73 @@ class TestCardDisplayAttributes:
 
         assert response.status_code == 422
 
+    async def _cost_card(self, db, cards_env):
+        return await create_card(
+            db,
+            card_type="Application",
+            name="Costed App",
+            user_id=cards_env["admin"].id,
+            attributes={"costTotalAnnual": 1234, "riskLevel": "low"},
+        )
+
+    _COST_URL = "/api/v1/cards/{}/display-attributes?fields=costTotalAnnual&fields=riskLevel"
+
+    async def test_omits_cost_field_without_cost_visibility(self, client, db, cards_env):
+        card = await self._cost_card(db, cards_env)
+
+        response = await client.get(
+            self._COST_URL.format(card.id), headers=auth_headers(cards_env["viewer"])
+        )
+
+        assert response.status_code == 200
+        assert response.json() == {"attributes": {"riskLevel": "low"}}
+
+    async def test_returns_cost_field_for_admin(self, client, db, cards_env):
+        card = await self._cost_card(db, cards_env)
+
+        response = await client.get(
+            self._COST_URL.format(card.id), headers=auth_headers(cards_env["admin"])
+        )
+
+        assert response.status_code == 200
+        assert response.json() == {"attributes": {"costTotalAnnual": 1234, "riskLevel": "low"}}
+
+    async def test_returns_cost_field_with_costs_view_permission(self, client, db, cards_env):
+        await create_role(
+            db,
+            key="coster",
+            label="Coster",
+            permissions={**VIEWER_PERMISSIONS, "costs.view": True},
+            is_system=False,
+        )
+        coster = await create_user(db, email="coster@test.com", role="coster")
+        card = await self._cost_card(db, cards_env)
+
+        response = await client.get(self._COST_URL.format(card.id), headers=auth_headers(coster))
+
+        assert response.status_code == 200
+        assert response.json()["attributes"]["costTotalAnnual"] == 1234
+
+    async def test_returns_cost_field_for_stakeholder_with_view_costs(self, client, db, cards_env):
+        from app.models.stakeholder import Stakeholder
+
+        await create_stakeholder_role_def(
+            db,
+            key="finance",
+            label="Finance",
+            permissions={"card.view": True, "card.view_costs": True},
+        )
+        card = await self._cost_card(db, cards_env)
+        db.add(Stakeholder(card_id=card.id, user_id=cards_env["viewer"].id, role="finance"))
+        await db.flush()
+
+        response = await client.get(
+            self._COST_URL.format(card.id), headers=auth_headers(cards_env["viewer"])
+        )
+
+        assert response.status_code == 200
+        assert response.json()["attributes"]["costTotalAnnual"] == 1234
+
 
 class TestPpmViewCardRead:
     """ppm.view alone must open an Initiative card (#1043) — and nothing else."""

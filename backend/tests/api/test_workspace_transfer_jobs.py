@@ -395,9 +395,18 @@ class TestApplyJob:
 
 
 class TestRoutes:
-    async def test_export_streams_a_zip_attachment(self, client, db, env):
+    async def test_export_streams_same_filtered_content_as_ops(self, client, db, env, monkeypatch):
+        from app.config import settings
+        from tests.api.test_ops import (
+            _filtered_workspace_sheets,
+            _workspace_content,
+            make_keypair,
+            ops_headers,
+        )
+
+        expected = await _workspace_content(db, env["admin"])
         resp = await client.get(
-            "/api/v1/admin/workspace/export?include_archived=true",
+            "/api/v1/admin/workspace/export?include_archived=false",
             headers=auth_headers(env["admin"]),
         )
         assert resp.status_code == 200
@@ -406,6 +415,44 @@ class TestRoutes:
             'attachment; filename="workspace_export_'
         )
         assert resp.content[:2] == b"PK"
+        admin_sheets = _filtered_workspace_sheets(resp.content, expected)
+        private, public_b64 = make_keypair()
+        monkeypatch.setattr(settings, "OPS_PUBLIC_KEY", public_b64)
+        ops_path = "/api/v1/ops/export"
+        ops_response = await client.get(
+            ops_path, headers=ops_headers(private, "GET", ops_path, b"")
+        )
+        assert ops_response.status_code == 200
+        assert _filtered_workspace_sheets(ops_response.content, expected) == admin_sheets
+
+    async def test_export_only_user_cannot_import(self, client, db, env):
+        await create_role(db, key="export_only", permissions={"admin.export_workspace": True})
+        exporter = await create_user(db, role="export_only")
+        await db.commit()
+        response = await client.get(
+            "/api/v1/admin/workspace/export", headers=auth_headers(exporter)
+        )
+        assert response.status_code == 200
+        assert (await _upload(client, exporter, env["bundle"])).status_code == 403
+        transfer_id = (await _upload(client, env["admin"], env["bundle"])).json()["id"]
+        headers = auth_headers(exporter)
+        assert (await client.get(f"{IMPORT}/{transfer_id}", headers=headers)).status_code == 403
+        assert (
+            await client.post(f"{IMPORT}/{transfer_id}/apply", headers=headers)
+        ).status_code == 403
+        assert (await client.delete(f"{IMPORT}/{transfer_id}", headers=headers)).status_code == 403
+
+    async def test_import_only_user_cannot_export(self, client, db, env):
+        await create_role(db, key="import_only", permissions={"admin.import_workspace": True})
+        importer = await create_user(db, role="import_only")
+        await db.commit()
+        response = await client.get(
+            "/api/v1/admin/workspace/export", headers=auth_headers(importer)
+        )
+        assert response.status_code == 403
+        response = await _upload(client, importer, env["bundle"])
+        assert response.status_code == 202
+        assert (await _row(db, response.json()["id"])).status == "previewed"
 
     async def test_export_records_an_access_row(self, client, db, env):
         admin_id = env["admin"].id

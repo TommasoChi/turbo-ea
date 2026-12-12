@@ -20,6 +20,57 @@ from app.models.user import User
 from tests.conftest import create_role, create_user
 
 
+async def _workspace_content(db, owner):
+    from app.models.bookmark import Bookmark
+    from app.models.saved_report import SavedReport
+
+    expected = {"SavedReports": set(), "Bookmarks": set()}
+    for visibility in ("private", "public", "shared"):
+        report = SavedReport(
+            owner_id=owner.id,
+            name=f"{visibility} report",
+            report_type="matrix",
+            config={"private_payload": "x" * 40000} if visibility == "private" else {},
+            visibility=visibility,
+        )
+        view = Bookmark(
+            user_id=owner.id,
+            name=f"{visibility} view",
+            visibility=visibility,
+            is_default=True,
+            odata_enabled=True,
+        )
+        db.add_all([report, view])
+        await db.flush()
+        if visibility != "private":
+            expected["SavedReports"].add(str(report.id))
+            expected["Bookmarks"].add(str(view.id))
+    return expected
+
+
+def _filtered_workspace_sheets(raw, expected):
+    from app.services.workspace_io import parse_bundle
+
+    with parse_bundle(raw) as bundle:
+        excluded = {"CardFavorites", "DiagramFavorites", "BookmarkShares", "SavedReportShares"}
+        assert excluded.isdisjoint(bundle.sheets)
+        assert excluded.isdisjoint(bundle.manifest["sections"])
+        for sheet, ids in expected.items():
+            rows = bundle.rows(sheet)
+            assert {row["id"] for row in rows} == ids
+            assert bundle.manifest["sections"][sheet] == len(ids)
+            assert all(row["visibility"] == "private" for row in rows)
+            assert all(row["workspace_content"] is True for row in rows)
+            if sheet == "Bookmarks":
+                assert all(row["is_default"] is False for row in rows)
+                assert all(row["odata_enabled"] is False for row in rows)
+        assert not any(key.startswith("overflow/") for key in bundle.assets.keys())
+        return {
+            sheet: sorted(json.dumps(row, sort_keys=True) for row in rows)
+            for sheet, rows in bundle.sheets.items()
+        }
+
+
 def make_keypair():
     private = Ed25519PrivateKey.generate()
     public_b64 = base64.b64encode(
@@ -303,7 +354,8 @@ async def test_ops_export_is_dual_written_to_the_audit_log(client, db, monkeypat
     private, public_b64 = make_keypair()
     monkeypatch.setattr(settings, "OPS_PUBLIC_KEY", public_b64)
     await create_role(db, key="admin")
-    await create_user(db, role="admin", email="owner@customer.example")
+    owner = await create_user(db, role="admin", email="owner@customer.example")
+    expected = await _workspace_content(db, owner)
 
     # Unsigned → refused, nothing recorded.
     refused = await client.get("/api/v1/ops/export")
@@ -314,6 +366,7 @@ async def test_ops_export_is_dual_written_to_the_audit_log(client, db, monkeypat
     assert response.status_code == 200
     assert response.headers["content-type"] == "application/zip"
     assert response.content[:2] == b"PK"
+    _filtered_workspace_sheets(response.content, expected)
 
     await db.rollback()
     [row] = (

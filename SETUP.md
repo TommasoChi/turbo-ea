@@ -255,7 +255,7 @@ and report an empty selection.
 
 ## 4. Python and backend
 
-The backend requires Python **3.11 or newer**. Use **Python 3.12** for the development venv,
+The backend requires Python **3.12 or newer**. Use **Python 3.12** for the development venv,
 matching the backend test jobs. The reference machine uses **uv 0.13.7**.
 
 ### uv and Python
@@ -287,8 +287,8 @@ Pop-Location
 
 The development dependencies are in `backend/pyproject.toml`, section `[project.optional-dependencies] dev`:
 `pytest` (below 9.2), `pytest-asyncio`, `pytest-cov`, `pytest-xdist`, `mutmut` (pinned version), `httpx`,
-`ruff`, `vulture` (pinned version), `pip-audit`, `pip-tools`, `mypy`. `mutmut` and `vulture` are pinned
-on purpose: do not upgrade them on your own.
+`ruff` (pinned version), `vulture` (pinned version), `pip-audit`, `pip-tools`, `mypy`. `mutmut`, `ruff`
+and `vulture` are pinned on purpose: do not upgrade them on your own.
 
 CI installs these dependencies fresh on every run, so a venv left alone falls behind it, and
 `python -m mypy app/` then reports errors CI does not see. Before running mypy, bring the venv level
@@ -376,8 +376,8 @@ The runner provisions Postgres in a temporary Compose project of its own for eac
 (`turboea-test-<id>`, on a port between 5440 and 5539, both derived from the checkout's path; set
 `TEST_DB_PORT` to choose the port). Check the number of
 collected tests, especially when passing a path. For the runner's built-in unit-only selection, use
-`./scripts/test.sh --unit`. If dependency setup fails under Git Bash, complete the PowerShell venv setup
-above first, then rerun the selected tests.
+`./scripts/test.sh --unit`. On its first run in a checkout the runner creates `backend/venv` and
+installs the dev dependencies itself, in Git Bash too.
 
 The repository-wide Ruff check still uses the standard rule set. Run it from `backend/` before
 committing.

@@ -1,22 +1,37 @@
 # Trasferimento del workspace
 
-Il Trasferimento del workspace (**Amministrazione → Impostazioni → Migrazione → Trasferimento del workspace**) sposta un intero workspace di Turbo EA da un'istanza a un'altra come un unico bundle autocontenuto. Il caso d'uso principale: costruite un workspace su un'istanza **locale** e dovete promuovere tutto in **Produzione**.
+Il Trasferimento del workspace (**Amministrazione → Impostazioni → Migrazione → Trasferimento del workspace**) sposta contenuti tra istanze Turbo EA. Usatelo per promuovere un workspace da Test a Produzione mantenendo le connessioni e le impostazioni di accesso a report e viste di ogni ambiente.
 
 ![Trasferimento del workspace](../assets/img/it/58_trasferimento_workspace.png)
 
+## Cosa viene trasferito e cosa resta locale {#what-moves-and-what-stays-local}
+
+| Area | Trasferito nello ZIP | Resta in ogni ambiente |
+|---|---|---|
+| Dati del workspace | Tipi di card, card, relazioni, costi, licenze, diagrammi, dashboard, dati dei moduli supportati e allegati | Preferiti di card e diagrammi, registro di audit e storico KPI |
+| Report salvati e viste dell’inventario | Contenuto e riferimento al proprietario degli elementi pubblici o condivisi. Le nuove copie sono private, con OData disattivato. | Elementi privati, visibilità, destinatari, permessi di modifica, scelte della vista predefinita e pubblicazione OData |
+| Utenti | Email, nome visualizzato e ruolo per collegare proprietà e assegnazioni | Password e identità SSO |
+| Preferenze del workspace | Valuta, calendario fiscale, formato data, marchio, lingue abilitate, tipi di suggerimento IA e impostazione degli approfondimenti del portafoglio | SSO e relative mappature dei ruoli, email, impostazioni del provider IA, MCP, registrazione autonoma, connessioni e mappature ServiceNow |
+| Operazioni locali | — | Credenziali, segreti delle estensioni, indicatori dei processi pianificati e notifiche di aggiornamenti ed estensioni |
+
+Le esportazioni Admin e Ops applicano la stessa politica. Se un report o una vista esiste già nella destinazione, il suo accesso locale resta invariato. Anche i vecchi ZIP seguono le stesse esclusioni all’importazione. Per il ripristino completo seguite la [procedura di backup](operations.md#backup).
+
+[Diagramma del trasferimento del workspace](../superpowers/specs/2026-12-11-workspace-transfer-local-data-design.md#what-travels)
+
 ## Cosa è incluso
 
-L'esportazione cattura il workspace completo come bundle `.zip` contenente una cartella di lavoro Excel (tutti i dati strutturati, un foglio per dominio) e, dove rilevante, una cartella `assets/` per i file non strutturati:
+Il bundle ZIP contiene una cartella di lavoro Excel con un foglio per dominio e una cartella `assets/` per file come allegati e diagrammi:
 
 - **Metamodello** — tipi di carta e tipi di relazione, inclusi tutti i campi personalizzati, sottotipi, sezioni e traduzioni.
 - **Configurazione** — ruoli, ruoli stakeholder per tipo, gruppi di tag e tag, campi calcolati, principi EA e regolamenti di compliance.
-- **Impostazioni** — valuta, formato data, feature flag, branding di login, locale abilitate e il resto delle impostazioni generali dell'applicazione.
+- **Impostazioni del workspace** — valuta, formato data, marchio di accesso, lingue abilitate, tipi di card per cui sono disponibili suggerimenti IA e attivazione degli approfondimenti del portafoglio.
 - **Utenti** — email, nome visualizzato, ruolo e flag di attività (usati per ricollegare proprietà e assegnazioni sul target). Nessuna password né identità SSO.
 - **Elementi di costo** — il catalogo delle elementi di costo (chiavi, etichette, traduzioni, flag di archiviazione) e le elementi di costo di ogni Applicazione o Componente IT per anno fiscale.
 - **Metriche e tipi di licenza** — i fogli `LicenseMetrics` e `LicenseTypes` (i tipi di ciascuna metrica), e le quantità di licenze di ogni Applicazione o Componente IT per anno fiscale in `CardLicenses`. Un bundle scritto prima dell'esistenza delle metriche di licenza viene convertito all'importazione: le metriche e la metrica di ciascun tipo sono dedotte dai dati delle card nel bundle, e il vecchio campo *Modello di licenza* viene scartato. Un bundle con i nuovi fogli importato in un'istanza più vecchia non viene rifiutato, ma l'istanza più vecchia li ignora.
 - **Inventario** — ogni carta (con la sua gerarchia, ciclo di vita e attributi), tag delle carte e relazioni.
 - **Contesto delle carte** — stakeholder, collegamenti a documenti, commenti, todo e allegati di file.
-- **Dati dei moduli** — BPM (diagrammi di processo, elementi, versioni di flusso, valutazioni), PML (report di stato, costi, budget, rischi, attività, WBS, dipendenze), il registro dei rischi GRC (rischi, attività di mitigazione e relative occorrenze, collegamenti alle carte), le rilevazioni di conformità GRC (con le esecuzioni di analisi a cui fanno riferimento), decisioni architetturali (con i loro collegamenti ai diagrammi a mano libera) e Statement of Architecture Work (con le immagini nel loro testo), diagrammi a mano libera, report salvati, segnalibri (viste salvate dell'inventario, incluse le loro condivisioni), portali web e sondaggi.
+- **Dati dei moduli** — BPM (diagrammi di processo, elementi, versioni di flusso e valutazioni), PML (report di stato, budget pianificati, voci di costo, fatture, rischi, attività, WBS e dipendenze), registro dei rischi GRC (rischi, attività e occorrenze di mitigazione e collegamenti alle card), rilevazioni di conformità GRC (con le relative analisi), decisioni architetturali (con collegamenti ai diagrammi a mano libera), Statement of Architecture Work (con le immagini nel testo), diagrammi a mano libera, portali web e sondaggi.
+- **Report e viste dell’inventario pubblici o condivisi** — il bundle include contenuto e riferimento al proprietario. Le nuove copie sono private. Le copie esistenti conservano le impostazioni di accesso della destinazione.
 - **Asset** — gli allegati binari, le immagini nel testo di decisioni e SoAW, l'XML dei diagrammi e BPMN e il logo/favicon viaggiano come file separati all'interno della cartella `assets/` del bundle.
 
 La sezione **Diagrammi** include anche il disegno salvato di **Relazioni tra oggetti di business**. L’importazione conserva le posizioni dei nodi quando le card e le relazioni ricevono nuovi ID nell’istanza di destinazione. Le bozze restano nel browser di chi modifica il disegno. Le rimozioni dall’inventario accodate restano nella sessione di modifica originale.
@@ -25,19 +40,16 @@ Il foglio **StakeholderRoles** contiene l'impostazione **Obbligatorio** in `is_r
 
 ## Cosa non è mai incluso
 
-Per ragioni di sicurezza, **i segreti non vengono mai esportati**:
+Ogni istanza conserva questi dati. Anche i bundle precedenti vengono importati senza modificarli.
 
-- Password SMTP
-- Client secret SSO
-- Chiave API del provider AI
-- Credenziali ServiceNow
+- **Preferenze personali** — card e diagrammi preferiti, report privati e viste private dell’inventario.
+- **Accesso a report e viste** — visibilità, destinatari, permessi di modifica, scelte della vista predefinita e pubblicazione OData restano su ogni istanza. Le nuove viste hanno OData disattivato.
+- **Accesso e connessioni** — SSO, ruoli della directory, registrazione autonoma, MCP, connessione IA, impostazioni email e URL pubblico, connessioni e mappature ServiceNow.
+- **Credenziali e stato operativo** — password, chiavi API, segreti delle estensioni, indicatori dei processi pianificati e notifiche di aggiornamenti ed estensioni.
 
-Dovete reinserirli sull'istanza target dopo l'importazione. Questo è inevitabile per progettazione: i valori cifrati sono legati alla `SECRET_KEY` dell'istanza di origine e non possono essere decifrati altrove.
-
-Alcune altre cose restano indietro per progettazione:
 
 - **I risultati delle analisi TurboLens** (analisi dei vendor, cluster di duplicati, valutazioni di modernizzazione, valutazioni di architettura salvate) e lo storico dei KPI della dashboard sono locali all'istanza — rieseguite le analisi sul target. Le rilevazioni di conformità sono l'eccezione e vengono trasferite.
-- **Lo stato locale del browser** non viene mai trasferito: l'ordinamento ad hoc delle colonne della griglia dell'inventario vive nel local storage del vostro browser, non nel database. Il layout delle colonne salvato **all'interno di una vista salvata** viene invece trasferito con la vista.
+- **Stato locale del browser** — non viene trasferito: l’ordinamento occasionale delle colonne della griglia dell’inventario è nel browser, non nel database. Il layout delle colonne salvato in una vista pubblica o condivisa viene trasferito con la vista.
 
 ## Esportazione
 
@@ -60,7 +72,7 @@ Il disegno salvato di **Relazioni tra oggetti di business** può essere importat
 
 ### Come leggere l'anteprima
 
-- **«Saltato» significa «già presente — nessuna azione necessaria».** Su un'installazione nuova vedrete tipicamente elementi saltati per i contenuti forniti con Turbo EA (ruoli stakeholder, tipi di risorsa, impostazioni predefinite), perché la copia nel bundle è identica a ciò che il target ha già. Espandete una riga di sezione (la freccia a sinistra) per vedere il dettaglio per motivo ed eventuali messaggi di conflitto o di errore.
+- **Righe saltate.** Una riga può essere saltata perché gli stessi dati sono già presenti o perché restano locali. Espandete una sezione per vedere i motivi ed eventuali messaggi di conflitto o errore.
 - **Avviso di versione.** L'anteprima mostra da quale versione di Turbo EA è stato esportato il bundle e avverte quando differisce dall'istanza che importa. L'avviso è solo informativo — l'importazione viene comunque eseguita — ma esportare e importare sulla stessa versione è la via più sicura.
 - **I riferimenti seguono le carte.** Carte, relazioni e tag ricevono nuovi ID interni sulla destinazione. Tutto ciò che vi fa riferimento — le carte e le relazioni disegnate su un diagramma, le carte collegate e i processi chiamati di un flusso di processo, l'ambito e i filtri di un report salvato, i destinatari e le risposte di un sondaggio, il filtro per tag di un portale o di una vista salvata, il link di un'attività — viene tradotto negli ID della destinazione. Espandete una sezione per vedere il dettaglio **Riferimenti**. Una voce contata come *non presente nel pacchetto* indica una carta archiviata o eliminata all'origine e resta invariata; selezionate **Includi carte archiviate** in esportazione per portare con sé le carte archiviate e tutto ciò che vi è collegato.
 - Il bundle PML conserva budget pianificato, voci di costo, fatturato effettivo, collegamenti, campi configurati e mapping della timeline. L'anteprima segnala record senza genitore e mappature incompatibili. È possibile assegnare le voci storiche senza budget. Reimportare salta le righe identiche e segnala le differenze. Importi e riferimenti restano esatti.
@@ -69,11 +81,9 @@ Il disegno salvato di **Relazioni tra oggetti di business** può essere importat
 
 ## Dopo l'importazione
 
-- Reinserite le credenziali SMTP, SSO e AI nelle rispettive schede delle impostazioni.
+- Nelle nuove istanze configurate SSO, email e IA e scegliete se abilitare MCP e registrazione autonoma.
 - Gli utenti che la destinazione non ha ancora vengono creati **disattivati**, perché le password non vengono mai trasferite. L'anteprima e il risultato dell'importazione indicano quanti sono; attivateli in **Amministrazione → Utenti** secondo necessità.
-- **I dati di proprietà degli utenti seguono l'utente, abbinato per email.** Todo, viste salvate, preferiti e altri dati personali appartengono all'account la cui email corrisponde a quella nel bundle. Se accedete al target con un'email diversa da quella usata sull'origine, i vostri elementi personali sembreranno mancare — sono collegati all'account corrispondente (eventualmente disattivato). Accedete con la stessa email, oppure attivate l'account corrispondente in **Amministrazione → Utenti**.
-- Le viste salvate private sono visibili solo al loro proprietario; le viste condivise e pubbliche seguono le rispettive impostazioni di visibilità.
-- **I bundle esportati prima della funzione delle elementi di costo (versione 2.188.0)** contengono il costo totale di Applicazioni e Componenti IT ma nessuna elemento di costo, quindi quel totale viene scartato al successivo ricalcolo del costo. Esporta di nuovo dall'origine aggiornata prima di importare.
+- **La proprietà segue l’indirizzo email dell’utente.** Controllate l’account corrispondente per le attività assegnate e le nuove copie private di report e viste pubblici o condivisi. Ogni utente conserva nella destinazione i preferiti, i report privati e le viste private già presenti.
 
 ## Ripartire da zero
 

@@ -32,4 +32,6 @@ Tidsbegrænset operatøradgang (”nødadgang”) er designet, så den aldrig ka
 
 ## Eksport af arbejdsområde
 
-`GET /api/v1/ops/export` returnerer den samme pakke som **Admin → Indstillinger → Migration → Overførsel af arbejdsområde → Eksportér**: hele arbejdsområdet uden hemmeligheder. Kontrolplanet bruger den til dataeksport efter kundens anmodning (GDPR-dataportabilitet) og til sikkerhedskopier før opgraderinger eller sletninger.
+`GET /api/v1/ops/export` returnerer samme filtrerede pakke som standardeksporten under **Admin → Indstillinger → Migration → Workspace Transfer**. Kontrolplanet kan bruge den til at levere en kopi af det flytbare arbejdsområde. Instansindstillinger, legitimationsoplysninger, favoritter, private rapporter og visninger samt adgangsindstillinger for gemte rapporter og visninger er udelukket.
+
+Brug [backupvejledningen](operations.md#backups) før opgradering eller sletning af et miljø, hvis fuld gendannelse er nødvendig. Den omfatter databasen, installationsfiler og volumener. Se ZIP-filens indhold under [Workspace Transfer](workspace-transfer.md#what-moves-and-what-stays-local).

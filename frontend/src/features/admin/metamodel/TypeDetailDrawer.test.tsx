@@ -9,12 +9,13 @@
  * which errors reach the alert.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { screen, waitFor, within, fireEvent } from "@testing-library/react";
+import { act, screen, waitFor, within, fireEvent } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 import type { CardType, FieldDef, RelationType } from "@/types";
 import i18n, { LOCALE_LABELS } from "@/i18n";
 import { mockApi } from "@/test/apiMock";
-import { renderWithProviders } from "@/test/render";
+import { renderWithProviders, wrapWithProviders } from "@/test/render";
 import {
   APPLICATION_TYPE,
   CARD_TYPES,
@@ -32,6 +33,10 @@ import {
 import TypeDetailDrawer from "./TypeDetailDrawer";
 import { invalidateCardTypeCategories } from "@/hooks/useCardTypeCategories";
 import { invalidateEnabledLocalesGlobal } from "@/hooks/useEnabledLocales";
+import { invalidateArchimateEnabled } from "@/hooks/useArchimateEnabled";
+import { invalidateArchimateShapeData } from "@/api/enterpriseObjects";
+import type { ArchimateLdvScope, ArchimateShapeChoice, EnterpriseObject } from "@/types";
+import LdvMappingDefaultEditor from "./LdvMappingDefaultEditor";
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
 
@@ -277,6 +282,8 @@ function lastPatchBody(): Record<string, unknown> {
 
 beforeEach(() => {
   mockApi.reset();
+  invalidateArchimateEnabled(false);
+  invalidateArchimateShapeData();
   realRolePanel.on = false;
   mockApi.on("get", "/calculations/calculated-fields", { Application: ["vendorScore"] });
   mockApi.on("get", /\/metamodel\/types\/[^/]+\/reference-usage$/, { locked: false, missing: 3 });
@@ -284,6 +291,142 @@ beforeEach(() => {
   mockApi.on("post", /\/generate-references$/, { generated: 3 });
   mockApi.on("get", /\/field-usage\?/, { card_count: 2 });
   mockApi.on("get", /\/section-usage\?/, { card_count: 0 });
+});
+
+describe("TypeDetailDrawer — ArchiMate element", () => {
+  const mappedType = { ...APPLICATION_TYPE, subtypes: [{ key: "Hardware", label: "Hardware" }, { key: "Software", label: "Software" }] };
+  let scopes: ArchimateLdvScope[];
+  const objects = ["Device", "Node", "DataObject"].map((key) => ({ key, name: key, is_standard: true, is_locked: false, is_hidden: false, card_mappings: [] })) as EnterpriseObject[];
+  function writeShape(_path: string, body: unknown) {
+      const choice = (body as { archimate_shape_choice?: ArchimateShapeChoice }).archimate_shape_choice;
+      if (!choice) return mappedType;
+        const index = scopes.findIndex((scope) => scope.card_subtype_key === choice.subtype_key);
+        const existing = scopes[index];
+        const candidate = existing?.candidates.find((row) => row.element_type === choice.element_key) ?? { mapping_id: `${choice.subtype_key ?? "all"}-${choice.element_key}`, element_type: choice.element_key! };
+        const next = { card_type_key: "Application", card_subtype_key: choice.subtype_key, candidates: choice.element_key ? [...(existing?.candidates.filter((row) => row.mapping_id !== candidate.mapping_id) ?? []), candidate] : existing?.candidates ?? [], default_mapping_id: choice.element_key ? candidate.mapping_id : null };
+        scopes = [...scopes.filter((scope) => scope.card_subtype_key !== choice.subtype_key), next];
+      return mappedType;
+  }
+
+  beforeEach(() => {
+    invalidateArchimateEnabled(true);
+    scopes = [{ card_type_key: "Application", card_subtype_key: null, candidates: [{ mapping_id: "node", element_type: "Node" }], default_mapping_id: "node" }];
+    mockApi.on("get", "/metamodel/enterprise-objects?include_hidden=true", objects);
+    mockApi.on("get", "/metamodel/archimate-ldv/scopes", () => scopes);
+    mockApi.on("patch", "/metamodel/types/Application", writeShape);
+  });
+  async function fieldFor(tier: string | null) {
+    if (tier) {
+      await userEvent.click(screen.getByText(`${tier} (${tier})`));
+      return within(await screen.findByRole("dialog", { name: new RegExp(`Subtype Template: ${tier}$`) }));
+    }
+    return within(screen.getByRole("dialog"));
+  }
+  it.each([null, "Hardware", "Software"])("saves %s with its exact comparison and exposes the same mapping in Card Mapping", async (tier) => {
+    const result = renderDrawer("Application", [mappedType]);
+    const area = await fieldFor(tier);
+    const field = await area.findByRole("combobox", { name: "ArchiMate shape" });
+    await waitFor(() => expect(field).toBeEnabled());
+    await result.user.clear(field);
+    await result.user.type(field, "Device");
+    await result.user.click(await screen.findByRole("option", { name: "Device" }));
+    await result.user.click(area.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(result.onRefresh).toHaveBeenCalled());
+    expect(lastPatchBody()).toMatchObject({ archimate_shape_choice: { subtype_key: tier, element_key: "Device", expected_default_mapping_id: tier ? null : "node" } });
+    expect(scopes.find((scope) => scope.card_subtype_key === tier)?.default_mapping_id).toBe(`${tier ?? "all"}-Device`);
+    if (tier) expect(scopes.find((scope) => scope.card_subtype_key === null)?.default_mapping_id).toBe("node");
+    result.unmount();
+    renderWithProviders(<LdvMappingDefaultEditor cardTypeKey="Application" cardSubtypeKey={tier} objects={objects} />);
+    expect(await screen.findByLabelText("Default ArchiMate shape")).toHaveTextContent("Device");
+  });
+  it("keeps an unavailable default and automatic effective shape on an unrelated header save", async () => {
+    scopes = [{ ...scopes[0], default_mapping_id: "unavailable" }];
+    const { user, onRefresh } = renderDrawer("Application", [mappedType]);
+    expect(await screen.findByText(/Default unavailable/)).toBeInTheDocument();
+    expect(screen.getByText(/Effective shape: Node/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onRefresh).toHaveBeenCalled());
+    expect(lastPatchBody()).not.toHaveProperty("archimate_shape_choice");
+  });
+  it("keeps the selected draft after 409 and sends a fresh comparison only on another Save", async () => {
+    const { user } = renderDrawer("Application", [mappedType]);
+    const field = await screen.findByRole("combobox", { name: "ArchiMate shape" });
+    await waitFor(() => expect(field).toBeEnabled());
+    await user.clear(field);
+    await user.type(field, "Device");
+    await user.click(await screen.findByRole("option", { name: "Device" }));
+    scopes = [{ ...scopes[0], default_mapping_id: "competitor" }];
+    mockApi.fail("patch", "/metamodel/types/Application", 409, scopes[0]);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText(/Another administrator changed/)).toBeInTheDocument();
+    await waitFor(() => expect(field).toBeEnabled());
+    expect(field).toHaveValue("Device");
+    expect(mockApi.callsOf("patch")).toHaveLength(1);
+    mockApi.on("patch", "/metamodel/types/Application", mappedType);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(2));
+    expect(lastPatchBody()).toMatchObject({ archimate_shape_choice: { element_key: "Device", expected_default_mapping_id: "competitor" } });
+  });
+  it("discards a completed save from a closed and reopened form", async () => {
+    let finish!: (value: CardType) => void;
+    mockApi.on("patch", "/metamodel/types/Application", () => new Promise<CardType>((resolve) => { finish = resolve; }));
+    const result = renderDrawer("Application", [mappedType]);
+    const save = screen.getByRole("button", { name: "Save" });
+    await waitFor(() => expect(save).toBeEnabled());
+    await result.user.click(save);
+    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
+    const props = { typeKey: "Application", types: [mappedType], relationTypes: RELATION_TYPES, onClose: result.onClose, onRefresh: result.onRefresh };
+    result.rerender(wrapWithProviders(<TypeDetailDrawer {...props} open={false} />));
+    result.rerender(wrapWithProviders(<TypeDetailDrawer {...props} open />));
+    await act(async () => finish(mappedType));
+    expect(result.onRefresh).not.toHaveBeenCalled();
+    expect(screen.queryByText(ta("metamodel.typeDrawer.typeSaved"))).toBeNull();
+  });
+  it.each([null, "Hardware"])("can explicitly prefer the same automatic or inherited shape at %s", async (tier) => {
+    if (tier === null) scopes = [{ ...scopes[0], default_mapping_id: null }];
+    const result = renderDrawer("Application", [mappedType]);
+    const area = await fieldFor(tier);
+    const field = await area.findByRole("combobox", { name: "ArchiMate shape" });
+    await waitFor(() => expect(field).toBeEnabled());
+    expect(field).toHaveValue("Node");
+    const mappings = area.getByRole("link", { name: "Manage associations in Card Mapping" });
+    expect(mappings).toHaveAttribute("href", "/admin/metamodel?tab=architectureStudio");
+    expect(mappings).toHaveAttribute("target", "_blank");
+    expect(mappings).toHaveAttribute("rel", "noopener noreferrer");
+    await result.user.click(area.getByRole("button", { name: "Use this shape as default" }));
+    await result.user.click(area.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(result.onRefresh).toHaveBeenCalled());
+    expect(lastPatchBody()).toMatchObject({ archimate_shape_choice: { subtype_key: tier, element_key: "Node", expected_default_mapping_id: null } });
+  });
+  it("keeps the add-subtype draft open while its atomic PATCH is pending", async () => {
+    let finish!: (value: CardType) => void;
+    mockApi.on("patch", "/metamodel/types/Application", () => new Promise<CardType>((resolve) => { finish = resolve; }));
+    const { user, onRefresh } = renderDrawer("Application", [mappedType]);
+    await user.click(screen.getByRole("button", { name: /Add Subtype$/ }));
+    await user.type(screen.getByRole("textbox", { name: ta("metamodel.typeDrawer.key") }), "pending");
+    await user.type(screen.getByRole("textbox", { name: ta("metamodel.typeDrawer.label") }), "Pending");
+    const add = screen.getByRole("button", { name: "Add" });
+    await waitFor(() => expect(add).toBeEnabled());
+    await user.click(add);
+    const closes = screen.getAllByRole("button", { name: "close" });
+    const close = closes[closes.length - 1];
+    expect(close).toBeDisabled();
+    fireEvent.click(close);
+    expect(screen.getByRole("textbox", { name: ta("metamodel.typeDrawer.key") })).toHaveValue("pending");
+    expect(onRefresh).not.toHaveBeenCalled();
+    await act(async () => finish(mappedType));
+    expect(onRefresh).toHaveBeenCalledTimes(1);
+  });
+  it("saves ordinary header fields when shape reads fail, preserving the preference by omission", async () => {
+    mockApi.fail("get", "/metamodel/enterprise-objects?include_hidden=true", 500, "offline");
+    const { user, onRefresh } = renderDrawer("Application", [mappedType]);
+    await screen.findByText("ArchiMate mapping defaults could not be loaded.");
+    const save = screen.getByRole("button", { name: "Save" });
+    expect(save).toBeEnabled();
+    await user.click(save);
+    await waitFor(() => expect(onRefresh).toHaveBeenCalled());
+    expect(lastPatchBody()).not.toHaveProperty("archimate_shape_choice");
+  });
 });
 
 /* ------------------------------------------------------------------------- */
@@ -1121,9 +1264,7 @@ describe("TypeDetailDrawer — tabs", () => {
     await user.click(screen.getByRole("tab", { name: ta("metamodel.typeDrawer.relations") }));
     expect(screen.getByTestId("relations-tab")).toBeInTheDocument();
 
-    rerender(<TypeDetailDrawer {...props} typeKey="Provider" />);
-    // `rerender` from renderWithProviders re-wraps in fresh providers; the
-    // drawer itself is the same element tree so its state survives.
+    rerender(wrapWithProviders(<TypeDetailDrawer {...props} typeKey="Provider" />));
     expect(await screen.findByRole("heading", { name: "Provider" })).toBeInTheDocument();
     expect(screen.getByTestId("card-layout-editor")).toHaveAttribute("data-type", "Provider");
     expect(screen.queryByTestId("relations-tab")).not.toBeInTheDocument();

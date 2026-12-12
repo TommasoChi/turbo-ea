@@ -1,22 +1,37 @@
 # Overførsel af arbejdsområde
 
-Overførsel af arbejdsområde (**Admin → Indstillinger → Migrering → Overførsel af arbejdsområde**) flytter et helt Turbo EA-arbejdsområde fra én instans til en anden som ét enkelt, selvstændigt bundt. Den drivende anvendelse: du opbygger et arbejdsområde på en **lokal** instans og har brug for at forfremme alt til **produktion**.
+Workspace Transfer (**Admin → Indstillinger → Migration → Workspace Transfer**) flytter indhold mellem Turbo EA-instanser. Brug det til at overføre et arbejdsområde fra Test til Produktion og bevare hvert miljøs egne forbindelser og adgangsindstillinger for gemte rapporter og visninger.
 
 ![Overførsel af arbejdsområde](../assets/img/da/58_workspace_transfer.png)
 
+## Hvad overføres, og hvad forbliver lokalt { #what-moves-and-what-stays-local }
+
+| Område | Overføres i ZIP-filen | Forbliver i hvert miljø |
+|---|---|---|
+| Arbejdsområdets data | Korttyper, kort, relationer, omkostninger, licenser, diagrammer, dashboards samt understøttede moduldata og vedhæftninger | Favoritter for kort og diagrammer, auditlog og KPI-historik |
+| Gemte rapporter og inventarvisninger | Indhold og ejerreference for offentlige eller delte elementer. Nye kopier er private med OData slået fra. | Private elementer, synlighed, modtagere, redigeringstilladelser, standardvisninger og OData-publicering |
+| Brugere | E-mail, visningsnavn og rolle til at forbinde ejerskab og tildelinger | Adgangskoder og SSO-identiteter |
+| Arbejdsområdets indstillinger | Valuta, regnskabskalender, datoformat, branding, aktiverede sprog, typer af AI-forslag og indstillingen for porteføljeindsigt | SSO og rolletilknytninger, e-mail, AI-udbyderindstillinger, MCP, selvregistrering samt ServiceNow-forbindelser og -tilknytninger |
+| Lokal drift | — | Legitimationsoplysninger, udvidelseshemmeligheder, markører for planlagte jobs samt opdaterings- og udvidelsesmeddelelser |
+
+Admin- og Ops-eksporter følger samme regler. Når en rapport eller visning allerede findes på målet, bevares den lokale adgang. De samme udelukkelser gælder ved import af ældre ZIP-filer. Følg [backupvejledningen](operations.md#backups) for fuld gendannelse.
+
+[Diagram over overførsel af arbejdsområde](../superpowers/specs/2026-12-11-workspace-transfer-local-data-design.md#what-travels)
+
 ## Hvad er inkluderet
 
-Eksporten fanger hele arbejdsområdet som et `.zip`-bundt, der indeholder én Excel-projektmappe (alle strukturerede data, ét ark pr. domæne) og, hvor det er relevant, en `assets/`-mappe til ustrukturerede filer:
+ZIP-pakken indeholder en Excel-projektmappe med et ark pr. område og en `assets/`-mappe med filer som vedhæftninger og diagrammer.
 
 - **Metamodel** — korttyper og relationstyper, inklusive alle brugerdefinerede felter, undertyper, sektioner og oversættelser.
 - **Konfiguration** — roller, per-type-interessentroller, tag-grupper og tags, beregnede felter, EA-principper og compliance-regulativer.
-- **Indstillinger** — valuta, datoformat, feature-flags, login-branding, aktiverede sprog og resten af de generelle applikationsindstillinger.
+- **Indstillinger** — valuta, datoformat, login-branding, aktiverede sprog, korttyper med AI-forslag og indstillingen for porteføljeindsigt.
 - **Brugere** — e-mail, visningsnavn, rolle og aktiv-flag (bruges til at genlinke ejerskab og tildelinger på målet). Ingen adgangskoder eller SSO-identiteter.
 - **Omkostningsposter** — kataloget over omkostningsposter (nøgler, etiketter, oversættelser, arkiveringsflag) og hver applikations eller IT-komponents omkostningsposter pr. regnskabsår.
 - **Licensmålinger og -typer** — arkene `LicenseMetrics` og `LicenseTypes` (typerne for hver måling) samt licensantallene for hver applikation eller IT-komponent pr. regnskabsår i `CardLicenses`. En pakke skrevet, før licensmålinger fandtes, konverteres ved import: målingerne og hver types måling udledes af kortdataene i pakken, og det gamle felt *Licensmodel* kasseres. En pakke med de nye ark, der importeres i en ældre instans, afvises ikke, men den ældre instans ignorerer dem.
 - **Inventar** — hvert kort (med dets hierarki, livscyklus og egenskaber), kort-tags og relationer.
 - **Kort-kontekst** — interessenter, dokumentlinks, kommentarer, todos og filvedhæftninger.
-- **Moduldata** — BPM (procesdiagrammer, elementer, flow-versioner, vurderinger), PML (statusrapporter, omkostninger, budgetter, risici, opgaver, WBS, afhængigheder), GRC-risikoregistret (risici, afhjælpningsopgaver og forekomster, kort-links), GRC-compliance-fund (med de analysekørsler, de refererer til), arkitekturbeslutninger (med deres links til fritegnede diagrammer) og Statements of Architecture Work (med billederne i deres tekst), fritegnede diagrammer, gemte rapporter, bogmærker (gemte inventarvisninger, inklusive deres delinger), webportaler og spørgeundersøgelser.
+- **Moduldata** — BPM (procesdiagrammer, elementer, flowversioner, vurderinger), PML (statusrapporter, planlagte budgetter, omkostningsposter, fakturaer, risici, opgaver, WBS, afhængigheder), GRC-risikoregisteret (risici, afhjælpningsopgaver og forekomster, kortlinks), GRC-compliance-fund med deres analysekørsler, arkitekturbeslutninger med links til fritegnede diagrammer og Statements of Architecture Work med billeder i teksten, fritegnede diagrammer, webportaler og spørgeundersøgelser.
+- **Offentlige og delte rapporter og inventarvisninger** — indhold og ejerreference overføres. Nye kopier er private. Eksisterende kopier beholder målets adgangsindstillinger.
 - **Aktiver** — binære filvedhæftninger, billeder i beslutnings- og SoAW-tekst, diagram- og BPMN-XML samt logoet/favicon rejser som separate filer inde i bundtets `assets/`-mappe.
 
 Afsnittet **Diagrammer** indeholder også det gemte diagram **Forretningsobjekters relationer**. Importen bevarer knudernes placeringer, når kort og relationer får nye id'er på målinstansen. Kladder bliver i editorens browser, og fjernelser fra lageret, der står i kø, bliver i den oprindelige redigeringssession.
@@ -25,19 +40,14 @@ Arket **StakeholderRoles** indeholder indstillingen **Påkrævet** i `is_require
 
 ## Hvad er aldrig inkluderet
 
-Af sikkerhedshensyn **eksporteres hemmeligheder aldrig**:
+Hver instans beholder følgende data. Import ignorerer dem også, når en ældre pakke indeholder dem.
 
-- SMTP-adgangskode
-- SSO-klienthemmelighed
-- AI-udbyderens API-nøgle
-- ServiceNow-legitimationsoplysninger
-
-Du skal indtaste disse igen på målinstansen efter import. Dette er uundgåeligt ved design: krypterede værdier er bundet til kildeinstansens `SECRET_KEY` og kan ikke dekrypteres noget andet sted.
-
-Nogle få andre ting bliver bevidst tilbage:
-
-- **TurboLens-analyseresultater** (leverandøranalyse, dubletklynger, moderniseringsvurderinger, gemte arkitekturvurderinger) og dashboardets KPI-historik er instans-lokale — kør analyserne igen på målet. Compliance-fund er undtagelsen og overføres.
-- **Browser-lokal tilstand** overføres aldrig: inventar-gitterets ad hoc-kolonnerækkefølge ligger i din browsers lokale lager, ikke i databasen. Kolonnelayout, som du har gemt **inde i en gemt visning**, overføres derimod med visningen.
+- **Personlige valg** — favoritter for kort og diagrammer, private gemte rapporter og private inventarvisninger.
+- **Adgang til rapporter og visninger** — synlighed, modtagere, redigeringstilladelser, standardvisninger og OData-publicering forbliver på hver instans. Nye visninger har OData slået fra.
+- **Adgang og forbindelser** — single sign-on og katalogets rolletilknytninger, selvregistrering, MCP-kontakten, AI-udbyderforbindelsen, alle e-mailindstillinger inklusive den offentlige URL i udgående beskeder samt ServiceNow-forbindelser og -tilknytninger.
+- **Legitimationsoplysninger og driftstilstand** — adgangskoder, API-nøgler, udvidelseshemmeligheder, markører for planlagte jobs samt opdaterings- og udvidelsesmeddelelser.
+- **TurboLens-analyseresultater** (leverandøranalyser, dubletklynger, moderniseringsvurderinger og gemte arkitekturvurderinger) og dashboardets KPI-historik forbliver lokale. Kør analyserne igen på målet. Compliance-fund overføres.
+- **Browserens lokale tilstand** overføres ikke. Inventargitterets midlertidige kolonnerækkefølge ligger i browserens lokale lager. Et kolonnelayout i en offentlig eller delt visning følger med visningen.
 
 ## Eksport
 
@@ -60,7 +70,7 @@ Første gang et gemt diagram for **Forretningsobjekters relationer** importeres,
 
 ### Sådan læses forhåndsvisningen
 
-- **Sprunget over betyder »allerede til stede — ingen handling nødvendig«.** På en frisk installation vil du typisk se oversprungne poster for indhold, der leveres med Turbo EA (interessentroller, ressourcetyper, standardindstillinger), fordi bundtets kopi er identisk med det, målet allerede har. Udvid en sektionsrække (pilen til venstre) for at se opdelingen pr. årsag samt eventuelle konflikt- eller fejlmeddelelser.
+- **Oversprungne rækker.** En række kan springes over, fordi de samme data allerede findes, eller fordi dataene forbliver lokale. Udvid en sektion for at se årsager og eventuelle konflikter eller fejl.
 - **Versionsadvisering.** Forhåndsvisningen viser, hvilken Turbo EA-version bundtet blev eksporteret fra, og advarer, når den afviger fra den importerende instans. Advarslen er kun vejledende — importen kører stadig — men at eksportere og importere på samme version er den sikreste vej.
 - **Referencer følger kortene.** Kort, relationer og tags får nye interne id'er på målet. Alt, der henviser til dem — kort og relationer tegnet på et diagram, et procesforløbs tilknyttede kort og kaldte processer, en gemt rapports omfang og filtre, en undersøgelses målgruppe og svar, tagfilteret på en portal eller gemt visning, en opgaves link — oversættes til målets id'er. Fold en sektion ud for at se opdelingen **Referencer**. En post talt som *ikke i pakken* peger på et kort, der blev arkiveret eller slettet i kilden, og efterlades uændret; markér **Inkludér arkiverede kort** ved eksport for at tage arkiverede kort og alt, der er knyttet til dem, med.
 - Pakken overfører planlagt budget, omkostningsposter og fakturaregistreringer sammen med deres links, brugerdefinerede felter og tidslinjetilknytning. Forhåndsvisningen viser rækker uden en gyldig overordnet post og inkompatible datotilknytninger. Ældre omkostningsposter uden budget kan stadig tildeles. En gentagen import springer identiske rækker over og rapporterer forskelle. Fakturabeløb og dokumentreferencer bevarer præcision og format.
@@ -69,11 +79,9 @@ Første gang et gemt diagram for **Forretningsobjekters relationer** importeres,
 
 ## Efter import
 
-- Indtast igen eventuelle SMTP-, SSO- og AI-legitimationsoplysninger under deres respektive indstillingsfaneblade.
-- Brugere, som målet endnu ikke har, oprettes **deaktiveret**, fordi adgangskoder aldrig overføres. Forhåndsvisningen og importresultatet angiver hvor mange; aktivér dem under **Admin → Brugere** efter behov.
-- **Brugerejede data følger brugeren, matchet efter e-mail.** Todos, gemte visninger, favoritter og andre personlige data tilhører den konto, hvis e-mail matcher den i bundtet. Hvis du logger ind på målet med en anden e-mail, end du brugte på kilden, vil dine personlige elementer se ud til at mangle — de er knyttet til den (muligvis deaktiverede) matchende konto. Log ind med den samme e-mail, eller aktivér den matchede konto under **Admin → Brugere**.
-- Private gemte visninger er kun synlige for deres ejer; delte og offentlige visninger følger deres synlighedsindstillinger.
-- **Bundles eksporteret før funktionen omkostningsposter (version 2.188.0)** indeholder de samlede omkostninger for applikationer og IT-komponenter, men ingen omkostningsposter, så det beløb droppes, næste gang omkostningerne genberegnes. Eksportér igen fra den opgraderede kilde, før du importerer.
+- Konfigurér login, e-mail og AI-forbindelser på en ny instans, og vælg, om MCP og selvregistrering skal aktiveres.
+- Brugere, der endnu ikke findes på målet, oprettes **deaktiveret**, fordi adgangskoder ikke overføres. Forhåndsvisning og importresultat viser antallet; aktivér dem efter behov under **Admin → Brugere**.
+- **Ejerskab følger brugerens e-mailadresse.** Kontrollér den tilsvarende konto for tildelte opgaver og nye private kopier af offentlige eller delte rapporter og visninger. Brugernes eksisterende favoritter, private rapporter og private visninger bevares på målet.
 
 ## Start forfra
 

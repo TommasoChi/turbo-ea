@@ -32,4 +32,6 @@ Zeitlich begrenzter Operatorzugriff („Rettungszugriff“) ist so ausgelegt, da
 
 ## Workspace-Export
 
-`GET /api/v1/ops/export` gibt dasselbe Paket zurück wie **Admin → Einstellungen → Migration → Workspace-Transfer → Export**: den vollständigen Workspace ohne Geheimnisse. Die Steuerungsebene nutzt dies für von Kunden angeforderte Datenexporte (Datenübertragbarkeit gemäß DSGVO) und für Sicherheits-Backups vor Upgrades oder Löschungen.
+`GET /api/v1/ops/export` liefert dasselbe gefilterte Bundle wie der Standardexport unter **Admin → Einstellungen → Migration → Workspace Transfer**. Die Steuerungsebene kann damit eine Kopie des übertragbaren Workspace bereitstellen. Instanzeinstellungen, Zugangsdaten, Favoriten, private Berichte und Ansichten sowie Zugriffseinstellungen gespeicherter Berichte und Ansichten sind ausgeschlossen.
+
+Für eine vollständige Wiederherstellung vor einem Upgrade oder dem Löschen einer Umgebung verwenden Sie die [Backup-Anleitung](operations.md#backups). Sie umfasst Datenbank, Bereitstellungsdateien und Volumes. Den ZIP-Inhalt finden Sie unter [Workspace Transfer](workspace-transfer.md#what-moves-and-what-stays-local).

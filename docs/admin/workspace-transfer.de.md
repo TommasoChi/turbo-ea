@@ -1,22 +1,37 @@
 # Workspace-Transfer
 
-Der Workspace-Transfer (**Admin → Einstellungen → Migration → Workspace Transfer**) verschiebt einen kompletten Turbo-EA-Workspace von einer Instanz auf eine andere als ein einziges, in sich geschlossenes Bundle. Der treibende Anwendungsfall: Sie bauen einen Workspace auf einer **lokalen** Instanz auf und müssen alles auf **Produktion** übertragen.
+Workspace Transfer (**Admin → Einstellungen → Migration → Workspace Transfer**) überträgt Workspace-Inhalte zwischen Turbo-EA-Instanzen. So können Sie einen Workspace von Test nach Produktion übertragen und dabei die Verbindungen und Zugriffseinstellungen für gespeicherte Berichte und Ansichten jeder Umgebung beibehalten.
 
 ![Workspace-Transfer](../assets/img/de/58_workspace_transfer.png)
 
+## Was übertragen wird und was lokal bleibt { #what-moves-and-what-stays-local }
+
+| Bereich | Wird im ZIP übertragen | Bleibt in jeder Umgebung |
+|---|---|---|
+| Workspace-Daten | Kartentypen, Karten, Beziehungen, Kosten, Lizenzen, Diagramme, Dashboards sowie unterstützte Moduldaten und Anhänge | Karten- und Diagrammfavoriten, Auditprotokoll und KPI-Historie |
+| Gespeicherte Berichte und Inventaransichten | Inhalt und Eigentümerreferenz öffentlicher oder geteilter Elemente. Neue Kopien sind privat und OData ist deaktiviert. | Private Elemente, Sichtbarkeit, Empfänger, Bearbeitungsrechte, Standardansichten und OData-Veröffentlichung |
+| Benutzer | E-Mail, Anzeigename und Rolle zur Zuordnung von Eigentümerschaft und Zuweisungen | Passwörter und SSO-Identitäten |
+| Workspace-Einstellungen | Währung, Geschäftsjahr, Datumsformat, Branding, aktivierte Sprachen, KI-Vorschlagstypen und Portfolio-Insights-Einstellung | SSO und Rollenzuordnungen, E-Mail, KI-Provider-Einstellungen, MCP, Selbstregistrierung sowie ServiceNow-Verbindungen und -Zuordnungen |
+| Lokaler Betrieb | — | Zugangsdaten, Erweiterungsgeheimnisse, Markierungen geplanter Aufgaben sowie Update- und Erweiterungsbenachrichtigungen |
+
+Admin- und Ops-Exporte verwenden dieselbe Regel. Existiert ein Bericht oder eine Ansicht bereits im Ziel, bleiben die lokalen Zugriffsrechte erhalten. Dieselben Ausschlüsse gelten beim Import älterer ZIP-Dateien. Für eine vollständige Wiederherstellung folgen Sie der [Backup-Anleitung](operations.md#backups).
+
+[Diagramm zum Workspace-Transfer](../superpowers/specs/2026-12-11-workspace-transfer-local-data-design.md#what-travels)
+
 ## Was ist enthalten
 
-Der Export erfasst den vollständigen Workspace als `.zip`-Bundle, das eine Excel-Mappe (alle strukturierten Daten, ein Blatt pro Domäne) sowie, wo relevant, einen `assets/`-Ordner für unstrukturierte Dateien enthält:
+Das ZIP-Bundle enthält eine Excel-Mappe mit einem Blatt je Bereich und einen Ordner `assets/` für Dateien wie Anhänge und Diagramme.
 
 - **Metamodell** — Kartentypen und Beziehungstypen, einschließlich aller Custom-Felder, Subtypen, Sektionen und Übersetzungen.
 - **Konfiguration** — Rollen, typspezifische Stakeholder-Rollen, Tag-Gruppen und Tags, berechnete Felder, EA-Prinzipien und Compliance-Regulierungen.
-- **Einstellungen** — Währung, Datumsformat, Feature-Flags, Login-Branding, aktivierte Sprachen und die übrigen allgemeinen Anwendungseinstellungen.
+- **Einstellungen** — Währung, Datumsformat, Login-Branding, aktivierte Sprachen, Kartentypen mit KI-Vorschlägen und die Portfolio-Insights-Einstellung.
 - **Benutzer** — E-Mail, Anzeigename, Rolle und Aktiv-Flag (verwendet, um Eigentümerschaft und Zuweisungen auf dem Ziel neu zu verknüpfen). Keine Passwörter oder SSO-Identitäten.
 - **Kostenelemente** — der Katalog der Kostenelemente (Schlüssel, Bezeichnungen, Übersetzungen, Archiv-Kennzeichen) und die Kostenelemente jeder Anwendung oder IT-Komponente je Geschäftsjahr.
 - **Lizenzkennzahlen und -typen** — die Blätter `LicenseMetrics` und `LicenseTypes` (die Typen jeder Kennzahl) sowie die Lizenzmengen jeder Anwendung oder IT-Komponente je Geschäftsjahr in `CardLicenses`. Ein Bundle, das vor den Lizenzkennzahlen geschrieben wurde, wird beim Import umgewandelt: Die Kennzahlen und die Kennzahl jedes Typs werden aus den Kartendaten im Bundle abgeleitet, und das alte Feld *Lizenzmodell* wird verworfen. Ein Bundle mit den neuen Blättern, das in eine ältere Instanz importiert wird, wird nicht abgelehnt, die ältere Instanz ignoriert die Blätter aber.
 - **Inventar** — jede Karte (mit ihrer Hierarchie, ihrem Lifecycle und ihren Attributen), Karten-Tags und Beziehungen.
 - **Karten-Kontext** — Stakeholder, Dokument-Links, Kommentare, Todos und Datei-Anhänge.
-- **Moduldaten** — BPM (Prozessdiagramme, Elemente, Flow-Versionen, Assessments), PML (Statusberichte, Kosten, Budgets, Risiken, Aufgaben, WBS, Abhängigkeiten), das GRC-Risikoregister (Risiken, Mitigationsaufgaben und -occurrences, Kartenverknüpfungen), GRC-Compliance-Befunde (mit den Analyseläufen, auf die sie verweisen), Architektur-Entscheidungen (mit ihren Verknüpfungen zu Freihand-Diagrammen) und Statements of Architecture Work (mit den Bildern in ihrem Text), Freihand-Diagramme, gespeicherte Berichte, Lesezeichen (gespeicherte Inventar-Ansichten, einschließlich ihrer Freigaben), Web-Portale und Umfragen.
+- **Moduldaten** — BPM (Prozessdiagramme, Elemente, Flow-Versionen, Assessments), PML (Statusberichte, geplante Budgets, Kostenelemente, Rechnungen, Risiken, Aufgaben, WBS, Abhängigkeiten), das GRC-Risikoregister (Risiken, Maßnahmen und Vorkommen, Kartenverknüpfungen), GRC-Compliance-Befunde mit ihren Analyseläufen, Architekturentscheidungen mit Verknüpfungen zu Freihand-Diagrammen und Statements of Architecture Work mit Bildern im Text, Freihand-Diagramme, Webportale und Umfragen.
+- **Öffentliche und geteilte Berichte und Inventaransichten** — Inhalt und Eigentümerreferenz werden übertragen. Neue Kopien sind privat. Bestehende Kopien behalten die Zugriffseinstellungen des Ziels.
 - **Assets** — binäre Datei-Anhänge, Bilder im Text von Entscheidungen und SoAWs, Diagramm- und BPMN-XML sowie Logo/Favicon reisen als separate Dateien im `assets/`-Ordner des Bundles.
 
 Der Abschnitt **Diagramme** enthält auch das gespeicherte Diagramm **Beziehungen zwischen Geschäftsobjekten**. Beim Import bleiben die Knotenpositionen erhalten, wenn Karten und Beziehungen auf dem Ziel neue IDs bekommen. Entwürfe verbleiben im Browser des Editors. Vorgemerkte Löschungen aus dem Inventar verbleiben in der ursprünglichen Bearbeitungssitzung.
@@ -25,19 +40,14 @@ Das Blatt **StakeholderRoles** enthält **Erforderlich** in `is_required`. Ein �
 
 ## Was niemals enthalten ist
 
-Aus Sicherheitsgründen werden **Geheimnisse niemals exportiert**:
+Jede Instanz behält die folgenden Daten. Auch beim Import älterer Bundles werden sie ignoriert.
 
-- SMTP-Passwort
-- SSO-Client-Secret
-- API-Schlüssel des AI-Providers
-- ServiceNow-Zugangsdaten
-
-Diese müssen Sie nach dem Import auf der Zielinstanz erneut eingeben. Das ist konstruktionsbedingt unvermeidbar: Verschlüsselte Werte sind an den `SECRET_KEY` der Quellinstanz gebunden und können nirgendwo sonst entschlüsselt werden.
-
-Einige weitere Dinge bleiben absichtlich zurück:
-
-- **TurboLens-Analyseergebnisse** (Vendor-Analyse, Duplikat-Cluster, Modernisierungs-Assessments, gespeicherte Architektur-Assessments) und die KPI-Historie des Dashboards sind instanzlokal — führen Sie die Analysen auf dem Ziel erneut aus. Compliance-Befunde sind die Ausnahme und werden übertragen.
-- **Browser-lokaler Zustand** wird niemals übertragen: Die Ad-hoc-Spaltenreihenfolge des Inventar-Rasters liegt im Local Storage Ihres Browsers, nicht in der Datenbank. Ein Spaltenlayout, das Sie **in einer gespeicherten Ansicht** gespeichert haben, wird dagegen mit der Ansicht übertragen.
+- **Persönliche Auswahl** — Karten- und Diagrammfavoriten, private gespeicherte Berichte und private Inventaransichten.
+- **Zugriff auf Berichte und Ansichten** — Sichtbarkeit, Empfänger, Bearbeitungsrechte, Standardansichten und OData-Veröffentlichung bleiben in der jeweiligen Instanz. Für neue Ansichten ist OData deaktiviert.
+- **Zugriff und Verbindungen** — Single Sign-on und Verzeichnis-Rollenzuordnungen, Selbstregistrierung, MCP-Schalter, KI-Provider-Verbindung, sämtliche E-Mail-Einstellungen einschließlich öffentlicher URL in ausgehenden Nachrichten sowie ServiceNow-Verbindungen und -Zuordnungen.
+- **Zugangsdaten und Betriebszustand** — Passwörter, API-Schlüssel, Erweiterungsgeheimnisse, Markierungen geplanter Aufgaben sowie Update- und Erweiterungsbenachrichtigungen.
+- **TurboLens-Analyseergebnisse** (Anbieteranalysen, Duplikat-Cluster, Modernisierungsbewertungen und gespeicherte Architekturbewertungen) und die KPI-Historie des Dashboards bleiben lokal. Führen Sie die Analysen im Ziel erneut aus. Compliance-Befunde werden übertragen.
+- **Browser-lokaler Zustand** wird nicht übertragen. Die spontane Spaltenreihenfolge des Inventarras­ters liegt im lokalen Speicher des Browsers. Ein Spaltenlayout in einer öffentlichen oder geteilten Ansicht wird mit dieser übertragen.
 
 ## Exportieren
 
@@ -60,7 +70,7 @@ Beim ersten Import eines gespeicherten Diagramms **Beziehungen zwischen Geschäf
 
 ### Die Vorschau lesen
 
-- **Übersprungen bedeutet „bereits vorhanden — keine Aktion nötig“.** Auf einer frischen Installation sehen Sie typischerweise übersprungene Einträge für Inhalte, die mit Turbo EA ausgeliefert werden (Stakeholder-Rollen, Ressourcentypen, Standardeinstellungen), weil die Kopie im Bundle mit dem identisch ist, was das Ziel bereits hat. Klappen Sie eine Sektionszeile auf (der Pfeil links), um die Aufschlüsselung nach Grund sowie etwaige Konflikt- oder Fehlermeldungen zu sehen.
+- **Übersprungene Zeilen.** Eine Zeile wird übersprungen, wenn dieselben Daten bereits vorhanden sind oder lokal bleiben. Klappen Sie einen Abschnitt auf, um Gründe sowie Konflikt- oder Fehlermeldungen zu sehen.
 - **Versionshinweis.** Die Vorschau zeigt, aus welcher Turbo-EA-Version das Bundle exportiert wurde, und warnt, wenn sie von der importierenden Instanz abweicht. Die Warnung ist rein informativ — der Import läuft trotzdem — aber Export und Import auf derselben Version ist der sicherste Weg.
 - **Verweise folgen den Karten.** Karten, Beziehungen und Tags erhalten auf dem Ziel neue interne IDs. Alles, was auf sie verweist — die auf einem Diagramm gezeichneten Karten und Beziehungen, die verknüpften Karten und aufgerufenen Prozesse eines Prozessablaufs, Umfang und Filter eines gespeicherten Berichts, Ziele und Antworten einer Umfrage, der Tag-Filter eines Portals oder einer gespeicherten Ansicht, der Link einer Aufgabe — wird auf die IDs des Ziels übertragen. Klappen Sie einen Abschnitt auf, um die Aufschlüsselung **Verweise** zu sehen. Ein als *nicht im Paket* gezählter Eintrag verweist auf eine Karte, die in der Quelle archiviert oder gelöscht wurde, und bleibt unverändert; aktivieren Sie beim Export **Archivierte Karten einschließen**, um archivierte Karten und alles, was mit ihnen verknüpft ist, mitzunehmen.
 - Das PML-Paket überträgt geplante Budgets, Kostenpositionen, Rechnungen, ihre Verknüpfungen, konfigurierte Felder und die Terminzuordnung. Die Vorschau meldet fehlende übergeordnete Datensätze und inkompatible Zuordnungen. Alte Kostenpositionen ohne Budget bleiben zuweisbar. Beim erneuten Import werden identische Zeilen übersprungen und Unterschiede gemeldet. Präzision und Format der Belegreferenzen bleiben erhalten.
@@ -69,11 +79,9 @@ Beim ersten Import eines gespeicherten Diagramms **Beziehungen zwischen Geschäf
 
 ## Nach dem Import
 
-- Geben Sie alle SMTP-, SSO- und AI-Zugangsdaten unter den jeweiligen Einstellungs-Tabs erneut ein.
-- Benutzer, die das Ziel noch nicht hat, werden **deaktiviert** erstellt, da Passwörter nie übertragen werden. Die Vorschau und das Importergebnis nennen die Anzahl; aktivieren Sie sie bei Bedarf unter **Admin → Benutzer**.
-- **Benutzereigene Daten folgen dem Benutzer, abgeglichen über die E-Mail.** Todos, gespeicherte Ansichten, Favoriten und andere persönliche Daten gehören zu dem Konto, dessen E-Mail mit der im Bundle übereinstimmt. Wenn Sie sich auf dem Ziel mit einer anderen E-Mail anmelden als auf der Quelle, scheinen Ihre persönlichen Elemente zu fehlen — sie hängen am (möglicherweise deaktivierten) passenden Konto. Melden Sie sich mit derselben E-Mail an oder aktivieren Sie das zugeordnete Konto unter **Admin → Benutzer**.
-- Private gespeicherte Ansichten sind nur für ihren Eigentümer sichtbar; geteilte und öffentliche Ansichten folgen ihren Sichtbarkeitseinstellungen.
-- **Vor der Funktion Kostenelemente (Version 2.188.0) exportierte Bundles** enthalten die Gesamtkosten von Anwendungen und IT-Komponenten, aber keine Kostenelemente; diese Gesamtkosten gehen bei der nächsten Neuberechnung der Kosten verloren. Exportieren Sie vor dem Import erneut aus der aktualisierten Quelle.
+- Konfigurieren Sie in einer neuen Instanz Anmeldung, E-Mail und KI-Verbindungen und entscheiden Sie, ob MCP und Selbstregistrierung aktiviert werden.
+- Benutzer, die im Ziel noch fehlen, werden **deaktiviert** angelegt, da Passwörter nicht übertragen werden. Vorschau und Importergebnis zeigen ihre Anzahl; aktivieren Sie sie bei Bedarf unter **Admin → Benutzer**.
+- **Die Eigentümerschaft folgt der E-Mail-Adresse.** Prüfen Sie das passende Konto auf zugewiesene Aufgaben und neue private Kopien öffentlicher oder geteilter Berichte und Ansichten. Bestehende Favoriten, private Berichte und Ansichten bleiben im Ziel erhalten.
 
 ## Von vorn beginnen
 

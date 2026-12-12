@@ -1,22 +1,38 @@
 # Transferência de workspace
 
-A Transferência de workspace (**Administração → Configurações → Migração → Transferência de workspace**) move um workspace inteiro do Turbo EA de uma instância para outra como um único pacote autocontido. O caso de uso principal: você constrói um workspace numa instância **local** e precisa promover tudo para **Produção**.
+A Transferência de workspace (**Administração → Configurações → Migração → Transferência de workspace**) move conteúdo entre instâncias Turbo EA. Use-a para promover um workspace de Teste para Produção, mantendo as ligações e definições de acesso a relatórios e vistas de cada ambiente.
 
 ![Transferência de workspace](../assets/img/pt/58_transferencia_workspace.png)
 
+## O que é transferido e o que permanece local {#what-moves-and-what-stays-local}
+
+| Área | Transferido no ZIP | Permanece em cada ambiente |
+|---|---|---|
+| Dados do workspace | Tipos de card, cards, relações, custos, licenças, diagramas, painéis, dados dos módulos suportados e anexos | Favoritos de cards e diagramas, registo de auditoria e histórico de KPI |
+| Relatórios guardados e vistas do inventário | Conteúdo e referência ao proprietário de itens públicos ou partilhados. As novas cópias são privadas, com OData desativado. | Itens privados, visibilidade, destinatários, permissões de edição, escolhas de vista predefinida e publicação OData |
+| Utilizadores | Email, nome apresentado e função para associar propriedade e atribuições | Palavras-passe e identidades SSO |
+| Preferências do workspace | Moeda, calendário fiscal, formato de data, imagem, idiomas ativos, tipos de sugestões de IA e definição de análise do portefólio | SSO e mapeamentos de funções, email, fornecedor de IA, MCP, registo autónomo e ligações e mapeamentos ServiceNow |
+| Operações locais | — | Credenciais, segredos de extensões, indicadores de tarefas agendadas e avisos de atualizações e extensões |
+
+As exportações de Admin e Ops aplicam a mesma política. Quando um relatório ou vista já existe no destino, o seu acesso local é mantido. Os ZIP antigos seguem as mesmas exclusões na importação. Para recuperação completa siga o [procedimento de backup](operations.md#backups).
+
+[Diagrama de transferência de workspace](../superpowers/specs/2026-12-11-workspace-transfer-local-data-design.md#what-travels)
+
+
 ## O que está incluído
 
-A exportação captura o workspace completo como um pacote `.zip` contendo uma planilha Excel (todos os dados estruturados, uma aba por domínio) e, quando relevante, uma pasta `assets/` para arquivos não estruturados:
+O pacote ZIP contém um livro Excel com uma folha por domínio e uma pasta `assets/` para ficheiros como anexos e diagramas:
 
 - **Metamodelo** — tipos de card e tipos de relação, incluindo todos os campos personalizados, subtipos, seções e traduções.
 - **Configuração** — papéis, papéis de partes interessadas por tipo, grupos de tags e tags, campos calculados, princípios de EA e regulamentos de conformidade.
-- **Configurações** — moeda, formato de data, feature flags, branding de login, locales habilitados e o restante das configurações gerais da aplicação.
+- **Definições do espaço de trabalho** — moeda, formato de data, imagem de início de sessão, idiomas ativos, tipos de card que oferecem sugestões de IA e ativação das análises do portefólio.
 - **Usuários** — e-mail, nome de exibição, papel e flag de ativo (usados para revincular propriedade e atribuições no destino). Sem senhas ou identidades SSO.
 - **Itens de custo** — o catálogo de itens de custo (chaves, rótulos, traduções, indicador de arquivamento) e os itens de custo de cada Aplicação ou Componente de TI por ano fiscal.
 - **Métricas e tipos de licença** — as folhas `LicenseMetrics` e `LicenseTypes` (os tipos de cada métrica), e as quantidades de licenças de cada Aplicação ou Componente de TI por ano fiscal em `CardLicenses`. Um pacote escrito antes de existirem as métricas de licença é convertido na importação: as métricas e a métrica de cada tipo são deduzidas dos dados dos cards no pacote, e o antigo campo *Modelo de licenciamento* é descartado. Um pacote com as novas folhas importado numa instância mais antiga não é recusado, mas a instância mais antiga ignora-as.
 - **Inventário** — cada card (com sua hierarquia, ciclo de vida e atributos), tags de card e relações.
 - **Contexto do card** — partes interessadas, links de documentos, comentários, tarefas e anexos de arquivo.
-- **Dados de módulos** — BPM (diagramas de processo, elementos, versões de fluxo, avaliações), PML (relatórios de status, custos, orçamentos, riscos, tarefas, WBS, dependências), o registro de riscos do GRC (riscos, tarefas de mitigação e ocorrências, vínculos de card), as descobertas de conformidade do GRC (com as execuções de análise que elas referenciam), decisões de arquitetura (com as suas ligações a diagramas de desenho livre) e Statements of Architecture Work (com as imagens do seu texto), diagramas de desenho livre, relatórios salvos, marcadores (visualizações salvas do inventário, incluindo seus compartilhamentos), portais web e pesquisas.
+- **Dados dos módulos** — BPM (diagramas de processo, elementos, versões de fluxo e avaliações), PML (relatórios de estado, orçamentos previstos, itens de custo, faturas, riscos, tarefas, WBS e dependências), registo de riscos GRC (riscos, tarefas e ocorrências de mitigação e ligações a cards), constatações de conformidade GRC (e análises associadas), decisões de arquitetura (com ligações a diagramas livres), Statements of Architecture Work (com imagens), diagramas livres, portais web e inquéritos.
+- **Relatórios e vistas do inventário públicos ou partilhados** — o pacote contém o conteúdo e a referência ao proprietário. As novas cópias são privadas. As cópias existentes mantêm as definições de acesso do destino.
 - **Assets** — anexos de arquivo binários, imagens no texto de decisões e SoAW, XML de diagramas e BPMN, e o logo/favicon viajam como arquivos separados dentro da pasta `assets/` do pacote.
 
 A secção **Diagramas** também inclui o desenho guardado de **Relações entre objetos de negócio**. A importação conserva as posições dos nós quando os cards e as relações recebem novos IDs no destino. Os rascunhos ficam no navegador de quem edita o desenho. As remoções do inventário em fila ficam na sessão de edição original.
@@ -25,19 +41,16 @@ A folha **StakeholderRoles** inclui a definição **Obrigatório** em `is_requir
 
 ## O que nunca está incluído
 
-Por segurança, **os segredos nunca são exportados**:
+Cada instância conserva os seguintes dados, mesmo ao importar ficheiros antigos.
 
-- Senha SMTP
-- Segredo de cliente SSO
-- Chave de API do provedor de IA
-- Credenciais do ServiceNow
+- **Preferências pessoais** — cartões e diagramas favoritos, relatórios privados e vistas privadas do inventário.
+- **Acesso a relatórios e vistas** — visibilidade, destinatários, permissões de edição, escolhas de vista predefinida e publicação OData permanecem em cada instância. As novas vistas têm OData desativado.
+- **Acesso e ligações** — SSO, funções de diretório, registo autónomo, MCP, fornecedor de IA, email e URL público, ligações e mapeamentos ServiceNow.
+- **Credenciais e estado operacional** — palavras-passe, chaves API, segredos de extensões, indicadores de tarefas agendadas e avisos de atualizações e extensões.
 
-Você precisa reinseri-los na instância de destino após importar. Isso é inevitável por design: valores criptografados estão atrelados ao `SECRET_KEY` da instância de origem e não podem ser descriptografados em nenhum outro lugar.
-
-Algumas outras coisas ficam para trás por design:
 
 - **Os resultados de análise do TurboLens** (análise de fornecedores, clusters de duplicatas, avaliações de modernização, avaliações de arquitetura salvas) e o histórico de KPIs do dashboard são locais à instância — execute novamente as análises no destino. As descobertas de conformidade são a exceção e são transferidas.
-- **O estado local do navegador** nunca é transferido: a ordenação ad hoc de colunas da grade do inventário vive no armazenamento local do seu navegador, não no banco de dados. O layout de colunas que você salvou **dentro de uma Visualização Salva** é transferido junto com a visualização.
+- **Estado local do navegador** — não é transferido: a ordem ocasional das colunas da grelha do inventário fica no navegador, não na base de dados. A disposição guardada numa vista pública ou partilhada acompanha a vista.
 
 ## Exportando
 
@@ -60,7 +73,7 @@ O desenho guardado de **Relações entre objetos de negócio** pode ser importad
 
 ### Lendo a pré-visualização
 
-- **Ignorado significa «já presente — nenhuma ação necessária».** Em uma instalação nova você normalmente verá itens ignorados para o conteúdo que acompanha o Turbo EA (papéis de partes interessadas, tipos de recurso, configurações padrão), porque a cópia do pacote é idêntica ao que o destino já tem. Expanda uma linha de seção (a seta à esquerda) para ver o detalhamento por motivo e quaisquer mensagens de conflito ou falha.
+- **Linhas ignoradas.** Uma linha pode ser ignorada porque os mesmos dados já existem ou porque permanecem locais. Abra uma secção para ver os motivos e eventuais mensagens de conflito ou erro.
 - **Aviso de versão.** A pré-visualização mostra de qual versão do Turbo EA o pacote foi exportado e avisa quando ela difere da instância que está importando. O aviso é apenas informativo — a importação é executada mesmo assim — mas exportar e importar na mesma versão é o caminho mais seguro.
 - **As referências acompanham os cards.** Cards, relações e etiquetas recebem novos IDs internos no destino. Tudo o que os referencia — os cards e relações desenhados num diagrama, os cards vinculados e os processos chamados de um fluxo de processo, o escopo e os filtros de um relatório salvo, os destinatários e respostas de uma pesquisa, o filtro de etiquetas de um portal ou de uma visualização salva, o link de uma tarefa — é traduzido para os IDs do destino. Expanda uma seção para ver o detalhamento **Referências**. Uma entrada contada como *não incluída no pacote* aponta para um card arquivado ou excluído na origem e é mantida como estava; marque **Incluir cards arquivados** ao exportar para levar os cards arquivados e tudo o que está vinculado a eles.
 - O pacote PML preserva orçamento, itens de custo e registos de faturação, respetivas associações, configuração de campos e mapeamento do cronograma. A pré-visualização apresenta linhas sem pai resolvido e mapeamentos incompatíveis. É possível atribuir os itens antigos sem orçamento. Uma nova importação ignora as linhas idênticas e comunica diferenças. São preservados a precisão dos montantes e o formato das referências.
@@ -69,11 +82,10 @@ O desenho guardado de **Relações entre objetos de negócio** pode ser importad
 
 ## Após importar
 
-- Reinsira quaisquer credenciais de SMTP, SSO e IA em suas respectivas abas de configurações.
+- Numa nova instância configure SSO, email e IA e escolha se ativa MCP e o registo autónomo.
 - Os usuários que o destino ainda não tem são criados **desativados**, porque as senhas nunca são transferidas. A pré-visualização e o resultado da importação indicam quantos são; ative-os em **Administração → Usuários** conforme necessário.
-- **Dados pertencentes ao usuário seguem o usuário, correspondido por e-mail.** Tarefas, visualizações salvas, favoritos e outros dados pessoais pertencem à conta cujo e-mail corresponde ao do pacote. Se você entrar no destino com um e-mail diferente do que usou na origem, seus itens pessoais parecerão estar faltando — eles estão vinculados à conta correspondente (possivelmente desativada). Entre com o mesmo e-mail, ou ative a conta correspondente em **Administração → Usuários**.
-- Visualizações salvas privadas são visíveis apenas para o proprietário; visualizações compartilhadas e públicas seguem suas configurações de visibilidade.
-- **Os pacotes exportados antes da funcionalidade de itens de custo (versão 2.188.0)** contêm o custo total das Aplicações e dos Componentes de TI, mas nenhum item de custo, pelo que esse total é descartado na próxima vez que o custo for recalculado. Exporte novamente a partir da origem atualizada antes de importar.
+- **A propriedade segue o endereço de email do utilizador.** Verifique a conta correspondente para as tarefas atribuídas e as novas cópias privadas de relatórios e vistas públicos ou partilhados. Cada utilizador mantém no destino os favoritos, relatórios privados e vistas privadas existentes.
+
 
 ## Começando do zero
 

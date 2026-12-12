@@ -1,15 +1,18 @@
 """Exact-tier mapping resolution and atomic administrator preferences."""
 
 from collections.abc import Sequence
+from uuid import UUID
 
 from fastapi import HTTPException
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.card_type import CardType
 from app.models.enterprise_object import EnterpriseObject, EnterpriseObjectCardMapping
 from app.models.user import User
 from app.schemas.archimate_ldv import LdvCandidate, LdvDefaultUpdate, LdvResolution, LdvScope
+from app.schemas.metamodel_type import ArchimateShapeChoice
 from app.services.archimate.taxonomy import ALL_ELEMENT_TYPES, CONNECTOR_TYPES
 
 
@@ -89,7 +92,10 @@ async def replace_ldv_default(
     db: AsyncSession, actor: User, body: LdvDefaultUpdate
 ) -> tuple[LdvScope, dict | None]:
     card_type = await db.scalar(
-        select(CardType).where(CardType.key == body.card_type_key).with_for_update()
+        select(CardType)
+        .where(CardType.key == body.card_type_key)
+        .with_for_update(key_share=True)
+        .execution_options(populate_existing=True)
     )
     if card_type is None:
         raise HTTPException(422, "Unknown card type")
@@ -111,6 +117,24 @@ async def replace_ldv_default(
     expected = str(body.expected_mapping_id) if body.expected_mapping_id else None
     if scope.default_mapping_id != expected:
         raise HTTPException(409, scope.model_dump())
+    if body.mapping_id is not None:
+        obj = await db.scalar(
+            select(EnterpriseObject)
+            .join(
+                EnterpriseObjectCardMapping,
+                EnterpriseObjectCardMapping.enterprise_object_key == EnterpriseObject.key,
+            )
+            .where(EnterpriseObjectCardMapping.id == body.mapping_id)
+            .with_for_update(of=EnterpriseObject, key_share=True)
+            .execution_options(populate_existing=True)
+        )
+        if obj is not None and (
+            obj.is_hidden
+            or obj.is_locked
+            or obj.key not in ALL_ELEMENT_TYPES
+            or obj.key in CONNECTOR_TYPES
+        ):
+            raise HTTPException(422, "Choose an eligible mapping in this scope")
     selected = str(body.mapping_id) if body.mapping_id else None
     if selected is not None and not any(c.mapping_id == selected for c in scope.candidates):
         raise HTTPException(422, "Choose an eligible mapping in this scope")
@@ -124,7 +148,11 @@ async def replace_ldv_default(
             mappings[selected].is_ldv_default = True
         labels = {str(mapping.id): obj.name for mapping, obj in rows}
         subtype_label = next(
-            (s["label"] for s in card_type.subtypes or [] if s["key"] == body.card_subtype_key),
+            (
+                s.get("label") or s["key"]
+                for s in card_type.subtypes or []
+                if s.get("key") == body.card_subtype_key
+            ),
             body.card_subtype_key,
         )
         audit = dict(
@@ -143,3 +171,97 @@ async def replace_ldv_default(
         await db.flush()
     scope.default_mapping_id = selected
     return scope, audit
+
+
+async def apply_type_shape_choice(
+    db: AsyncSession, actor: User, card_type: CardType, choice: ArchimateShapeChoice
+) -> list[dict]:
+    """Apply one exact-tier choice in the caller's transaction; never commit."""
+    await db.flush()
+    if choice.subtype_key is not None and not any(
+        s.get("key") == choice.subtype_key for s in card_type.subtypes or []
+    ):
+        raise HTTPException(422, "Unknown card subtype")
+    body = LdvDefaultUpdate(
+        card_type_key=card_type.key,
+        card_subtype_key=choice.subtype_key,
+        mapping_id=None,
+        expected_mapping_id=choice.expected_default_mapping_id,
+    )
+    rows = await _mapping_rows(db, body)
+    scopes = _scopes_from_rows(rows, include_ineligible_default=True)
+    scope = (
+        scopes[0]
+        if scopes
+        else LdvScope(
+            card_type_key=card_type.key,
+            card_subtype_key=choice.subtype_key,
+            candidates=[],
+            default_mapping_id=None,
+        )
+    )
+    expected = (
+        str(choice.expected_default_mapping_id) if choice.expected_default_mapping_id else None
+    )
+    if scope.default_mapping_id != expected:
+        raise HTTPException(409, scope.model_dump())
+    audits = []
+    if choice.element_key is not None:
+        obj = await db.scalar(
+            select(EnterpriseObject)
+            .where(EnterpriseObject.key == choice.element_key)
+            .with_for_update(key_share=True)
+            .execution_options(populate_existing=True)
+        )
+        if (
+            obj is None
+            or obj.is_hidden
+            or obj.is_locked
+            or obj.key not in ALL_ELEMENT_TYPES
+            or obj.key in CONNECTOR_TYPES
+        ):
+            raise HTTPException(422, "Choose an eligible ArchiMate shape")
+        # The generic association writer does not take the type lock. The unique
+        # constraint waits for its insert; ON CONFLICT reuses its committed row.
+        inserted_id = await db.scalar(
+            insert(EnterpriseObjectCardMapping)
+            .values(
+                enterprise_object_key=obj.key,
+                card_type_key=card_type.key,
+                card_subtype_key=choice.subtype_key,
+            )
+            .on_conflict_do_nothing(constraint="uq_enterprise_object_card_mappings_eo_type_subtype")
+            .returning(EnterpriseObjectCardMapping.id)
+        )
+        mapping_id = inserted_id or await db.scalar(
+            select(EnterpriseObjectCardMapping.id).where(
+                EnterpriseObjectCardMapping.enterprise_object_key == obj.key,
+                EnterpriseObjectCardMapping.card_type_key == card_type.key,
+                EnterpriseObjectCardMapping.card_subtype_key == choice.subtype_key,
+            )
+        )
+        if mapping_id is None:
+            raise HTTPException(409, scope.model_dump())
+        body.mapping_id = UUID(str(mapping_id))
+        if inserted_id is not None:
+            subtype_label = next(
+                (
+                    s.get("label") or s["key"]
+                    for s in card_type.subtypes or []
+                    if s.get("key") == choice.subtype_key
+                ),
+                None,
+            )
+            audits.append(
+                dict(
+                    action="admin.metamodel.enterprise_object.card_mapping_added",
+                    category="admin",
+                    actor=actor,
+                    target=("enterprise_object", obj.key, obj.name),
+                    context={"card_type": card_type.label, "subtype": subtype_label},
+                )
+            )
+    _, audit = await replace_ldv_default(db, actor, body)
+    if audit:
+        audits.append(audit)
+    return audits

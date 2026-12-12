@@ -48,7 +48,13 @@ invisibly:
 
 ## Workspace export
 
-`GET /api/v1/ops/export` returns the same bundle as **Admin → Settings →
-Migration → Workspace transfer → Export**: the full workspace with all secrets
-stripped. The control plane uses it for customer-requested data exports (GDPR data
-portability) and for safety backups before upgrades or deletions.
+`GET /api/v1/ops/export` returns the same filtered bundle as the default export
+under **Admin → Settings → Migration → Workspace Transfer**. The control plane
+can use it to deliver a copy of the portable workspace. The bundle excludes
+instance settings, credentials, favorites, private reports and views, and access
+settings for saved reports and views.
+
+Before upgrading or deleting an environment, use the [backup procedure](operations.md#backups)
+if you need full recovery. It covers the database, deployment files and volumes.
+See [Workspace Transfer](workspace-transfer.md#what-moves-and-what-stays-local)
+for the contents of the ZIP.

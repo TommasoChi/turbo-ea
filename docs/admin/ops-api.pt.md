@@ -32,4 +32,6 @@ O acesso de operador por tempo limitado («acesso de recuperação») foi conceb
 
 ## Exportação da área de trabalho
 
-`GET /api/v1/ops/export` devolve o mesmo pacote que **Administração → Definições → Migração → Transferência da área de trabalho → Exportar**: a área de trabalho completa sem quaisquer segredos. O plano de controlo utiliza-o para exportações de dados solicitadas pelos clientes (portabilidade de dados do RGPD) e para cópias de segurança antes de atualizações ou eliminações.
+`GET /api/v1/ops/export` devolve o mesmo pacote filtrado da exportação predefinida em **Administração → Definições → Migração → Transferência de workspace**. O plano de controlo pode usá-lo para fornecer uma cópia dos dados portáveis. O pacote exclui definições da instância, credenciais, favoritos, relatórios e vistas privados e definições de acesso a relatórios e vistas guardados.
+
+Antes de atualizar ou eliminar um ambiente, siga o [procedimento de backup](operations.md#backups) se precisar de recuperação completa. Abrange a base de dados, os ficheiros de implementação e os volumes. Consulte [Transferência de workspace](workspace-transfer.md#what-moves-and-what-stays-local) para ver o conteúdo do ZIP.

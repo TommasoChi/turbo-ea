@@ -625,10 +625,30 @@ export const PPM_COST_COLORS = {
  *  blue, done green, blocked red: the same reading as the task board's status
  *  colours, stepped so a bar's two parts stay distinct. */
 export const PPM_GANTT_COLORS = {
-  todo: { bar: "#9e9e9e", progress: "#757575", barSelected: "#757575", progressSelected: "#616161" },
-  in_progress: { bar: "#90caf9", progress: "#1976d2", barSelected: "#1565c0", progressSelected: "#1976d2" },
-  done: { bar: "#a5d6a7", progress: "#2e7d32", barSelected: "#1b5e20", progressSelected: "#2e7d32" },
-  blocked: { bar: "#d32f2f", progress: "#c62828", barSelected: "#b71c1c", progressSelected: "#c62828" },
+  todo: {
+    bar: "#9e9e9e",
+    progress: "#757575",
+    barSelected: "#757575",
+    progressSelected: "#616161",
+  },
+  in_progress: {
+    bar: "#90caf9",
+    progress: "#1976d2",
+    barSelected: "#1565c0",
+    progressSelected: "#1976d2",
+  },
+  done: {
+    bar: "#a5d6a7",
+    progress: "#2e7d32",
+    barSelected: "#1b5e20",
+    progressSelected: "#2e7d32",
+  },
+  blocked: {
+    bar: "#d32f2f",
+    progress: "#c62828",
+    barSelected: "#b71c1c",
+    progressSelected: "#c62828",
+  },
 } as const;
 
 export type PpmGanttStatusKey = keyof typeof PPM_GANTT_COLORS;
@@ -874,3 +894,19 @@ export const MUTED_ICON_COLORS = {
 /** The paper colour a diagram is exported on: an image is read outside the app, so it
  *  takes no theme. */
 export const EXPORT_BACKGROUND_COLOR = "#ffffff";
+
+/** Turbo EA accessible accents derived from DrawIO v32.7.10 Sidebar-ArchiMate4.js fills.
+ * Native diagram fills and strokes remain separate. */
+export const ARCHIMATE_LAYER_ACCENT = {
+  common: "#857660",
+  motivation: "#8f5aa8",
+  strategy: "#c27c12",
+  business: "#a99a1b",
+  application: "#2f8aa6",
+  technology: "#4f9132",
+  implementation: "#c4463e",
+} as const;
+export const TYPE_COLOR_CONTRAST_BACKGROUNDS = {
+  light: PRINT_COLORS.paper,
+  dark: surface.dark.default,
+} as const;

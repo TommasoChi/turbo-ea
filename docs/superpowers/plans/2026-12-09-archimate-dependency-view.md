@@ -1,5 +1,7 @@
 # ArchiMate dependency view implementation plan
 
+**Shipped in two increments.** [PR #138](https://github.com/TommasoChi/turbo-ea/pull/138) added the ArchiMate view and mapping defaults. [PR #149](https://github.com/TommasoChi/turbo-ea/pull/149) added native diagram creation from the report and card. The checklists below record the original implementation plan.
+
 > **For agentic workers:** Use `superpowers:subagent-driven-development` with the project's named agents. Steps use checkboxes. The calling session owns Git.
 
 **Goal:** Show the filtered dependencies of an inventory card in native ArchiMate notation and create an editable, card-linked diagram from the reviewed graph.

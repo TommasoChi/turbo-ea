@@ -77,7 +77,7 @@
 **映射**（mapping）说明 Turbo EA 的某个卡片类型、子类型或关系类型对应哪个 ArchiMate 概念。编辑器读取它来决定哪些卡片可以关联到哪个元素。卡片类型和子类型通过其[企业对象](#enterprise-objects)的映射到达元素。每个关系类型都带有一个 ArchiMate 关系；关系还带有一个**方向标志**（设置后，ArchiMate 关系从目标卡片画向源卡片；例如“组织*使用*应用”是从应用指向组织的 ArchiMate *Serving* 关系），对于 Access 还带有**访问类型**。
 
 !!! note
-    卡片类型的映射在 **管理 → 元模型 → Architecture Studio → 卡片映射** 中编辑；下面的值是种子默认值。关系类型的映射在 **管理 → 元模型 → 关系** 中、关系类型的编辑对话框里编辑（参见 [ArchiMate 映射](../admin/metamodel.zh.md#archimate-mapping)）。此版本不会根据绘制的关系创建或更改卡片关系。
+    表格显示种子映射。在**管理 → 元模型**中，**卡片类型**和 **Architecture Studio → 卡片映射**共享「全部」或单个子类型的首选形状。示例见 [ArchiMate 映射](../admin/metamodel.zh.md#archimate-mapping)，调色板预览见[类型颜色](../admin/metamodel.zh.md#type-color)。关系类型映射在**管理 → 元模型 → 关系**的关系类型编辑对话框中编辑。此版本不会根据绘制的关系创建或更改卡片关系。
 
 元素和关系的名称是 The Open Group 交换格式中的名称。元素为空（`—`）的卡片类型没有默认映射，因此在完成映射之前，其卡片无法关联。子类型的卡片可以关联到其子类型所映射的元素，以及其卡片类型所映射的元素。
 

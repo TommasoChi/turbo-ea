@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
 import Table from "@mui/material/Table";
@@ -13,8 +13,11 @@ import ButtonBase from "@mui/material/ButtonBase";
 import IconButton from "@mui/material/IconButton";
 import Tooltip from "@mui/material/Tooltip";
 import CircularProgress from "@mui/material/CircularProgress";
+import Alert from "@mui/material/Alert";
 import MaterialSymbol from "@/components/MaterialSymbol";
-import { listEnterpriseObjects, updateEnterpriseObject } from "@/api/enterpriseObjects";
+import { updateEnterpriseObject } from "@/api/enterpriseObjects";
+import { useEnterpriseObjectRegistry } from "@/hooks/useEnterpriseObjectRegistry";
+import { invalidateCache } from "@/hooks/useMetamodel";
 import { LAYER_ORDER, type ArchimateLayer } from "@/features/archimate/taxonomy/elements";
 import { ARCHIMATE_LAYER_COLORS, ARCHIMATE_TEXT_COLOR, MUTED_ICON_COLORS, RAG_COLORS } from "@/theme/tokens";
 import { useAuthContext } from "@/hooks/AuthContext";
@@ -64,8 +67,7 @@ export default function CardMappingTabContent({ types = [] }: CardMappingTabCont
   const { user } = useAuthContext();
   const { can } = usePermissions(user);
   const canEdit = can("admin.metamodel");
-  const [objects, setObjects] = useState<EnterpriseObject[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { objects, loading, error, retry: fetchObjects } = useEnterpriseObjectRegistry();
   const [createOpen, setCreateOpen] = useState(false);
   const [infoAnchor, setInfoAnchor] = useState<HTMLElement | null>(null);
   // The KEY only, not a snapshot of the object -- `infoObject` below is derived fresh from
@@ -75,23 +77,6 @@ export default function CardMappingTabContent({ types = [] }: CardMappingTabCont
   const [infoKey, setInfoKey] = useState<string | null>(null);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [collapsedLayers, setCollapsedLayers] = useState<Set<ArchimateLayer>>(() => new Set());
-
-  // No `setLoading(true)` here: `loading` already starts `true` (first load keeps its spinner),
-  // and every OTHER call is a refetch after a mutation (visibility toggle, create, mapping edit,
-  // popover save) -- looping back through the full-page spinner on every one of those used to
-  // unmount the whole tab (including an open popover) and remount it from scratch, which is what
-  // made the popover blink out and reappear mispositioned/stale after a save.
-  const fetchObjects = useCallback(async () => {
-    try {
-      setObjects(await listEnterpriseObjects(true));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchObjects();
-  }, [fetchObjects]);
 
   // The four "Other" rows (Grouping, Location, AndJunction, OrJunction) carry
   // layer: null -- they sit outside the normal ArchiMate layer grouping, so
@@ -145,7 +130,7 @@ export default function CardMappingTabContent({ types = [] }: CardMappingTabCont
   };
   const infoObject = infoKey ? objects.find((o) => o.key === infoKey) ?? null : null;
 
-  if (loading) {
+  if (loading && !objects.length) {
     return (
       <Box sx={{ display: "flex", justifyContent: "center", p: 4 }}>
         <CircularProgress size={28} />
@@ -155,6 +140,7 @@ export default function CardMappingTabContent({ types = [] }: CardMappingTabCont
 
   return (
     <Box>
+      {error && <Alert severity="error" action={<Button onClick={fetchObjects}>{t("common:actions.retry")}</Button>}>{t("metamodel.ldvDefaultLoadError")}</Alert>}
       <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 2 }}>
         <Button
           variant="contained"
@@ -309,7 +295,10 @@ export default function CardMappingTabContent({ types = [] }: CardMappingTabCont
                         <TableRow>
                           <TableCell colSpan={8} sx={{ p: 0, border: 0 }}>
                             <Collapse in={expandedKey === eo.key}>
-                              <CardMappingRowEditor object={eo} types={types} objects={objects} canEdit={canEdit} onChanged={fetchObjects} />
+                              <CardMappingRowEditor object={eo} types={types} objects={objects} canEdit={canEdit} onChanged={() => {
+                                fetchObjects();
+                                void invalidateCache();
+                              }} />
                             </Collapse>
                           </TableCell>
                         </TableRow>

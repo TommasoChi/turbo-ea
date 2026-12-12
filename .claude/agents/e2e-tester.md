@@ -44,10 +44,10 @@ scripts/e2e/docker-e2e.sh test e2e/<spec>.ts --repeat-each=3   # anti-flake gate
 scripts/e2e/docker-e2e.sh down
 ```
 
-Never run `npx playwright test` yourself and never set `E2E_BASE_URL`: the stack is compose project
-`tea-e2e` on `127.0.0.1:18930` with throwaway demo data, and `frontend/scripts/disposable-target.ts`
-refuses anything else. Never point a spec at `:8920` (the owner's instance), `:8930` (VAPT) or the
-docs stack.
+Never run `npx playwright test` yourself or set `E2E_BASE_URL` manually. Use the Compose project
+and loopback URL the script prints at startup for this checkout and branch. The script seeds
+throwaway demo data and passes the stack's port to Playwright. `frontend/scripts/disposable-target.ts`
+checks that port. Never point a spec at `:8920` (the owner's instance), `:8930` (VAPT) or the docs stack.
 
 ## Suite rules that always apply
 

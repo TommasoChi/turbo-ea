@@ -24,7 +24,6 @@ function runRuff(backend, files, fromHook = false) {
   const executable = ruffExecutable(backend);
   const shared = ['--config', 'pyproject.toml', '--quiet'];
   if (fromHook) shared.push('--force-exclude');
-  const localTarget = ['--target-version', 'py311'];
 
   function run(command, options) {
     const result = spawnSync(executable, [command, ...shared, ...options, '--', ...files], {
@@ -39,13 +38,13 @@ function runRuff(backend, files, fromHook = false) {
 
   let formatting;
   if (fromHook) {
-    const fixes = run('check', [...localTarget, '--fix-only', '--no-unsafe-fixes', '--unfixable', 'F401']);
+    const fixes = run('check', ['--fix-only', '--no-unsafe-fixes', '--unfixable', 'F401']);
     if (fixes.status !== 0) return fixes;
-    formatting = run('format', localTarget);
+    formatting = run('format', []);
   }
   const report = ['--output-format', 'concise', '--no-fix'];
   const lint = run('check', [
-    ...localTarget, '--extend-select', 'B,S,C901,UP', '--extend-per-file-ignores', 'tests/**:S101',
+    '--extend-select', 'B,S,C901,UP', '--extend-per-file-ignores', 'tests/**:S101',
     ...report,
   ]);
   // A syntax error can stop formatting; the final lint gives its concise location.

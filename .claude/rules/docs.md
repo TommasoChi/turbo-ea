@@ -51,7 +51,7 @@ Files use **suffix-based** i18n: `page.md` is English (default), `page.es.md` is
 Before marking a feature task as complete, verify:
 
 - [ ] **Guide page updated**: The relevant page under `docs/guide/` or `docs/admin/` describes the new/changed behavior in all supported languages.
-- [ ] **Screenshots updated**: Any new or changed UI is captured in `docs/assets/img/{locale}/` for all **10** locales. Follow the `NN_short_description.png` naming convention. **Every screenshot added to `scripts/screenshots/pages.ts` MUST also be referenced in the corresponding documentation page** (`docs/guide/` or `docs/admin/`) in ALL 10 locale files — otherwise the screenshot is captured but never displayed.
+- [ ] **Screenshots updated**: Any new or changed UI is captured in `docs/assets/img/{locale}/` for all **10** locales. Use `NN_short_description.png` except for the three ArchiMate metamodel screenshots. Their English filenames use the stable IDs `archimate_type_shape_picker`, `archimate_shared_card_mapping` and `archimate_type_colour_preview` with the `.png` extension. **Every screenshot added to `scripts/screenshots/pages.ts` MUST also be referenced in the corresponding documentation page** (`docs/guide/` or `docs/admin/`) in ALL 10 locale files — otherwise the screenshot is captured but never displayed.
 - [ ] **Screenshot script updated**: New pages/screens are added to `scripts/screenshots/pages.ts` (see section below). **Never add a screenshot to the script without also adding the `![Alt Text](../assets/img/{locale}/{filename}.png)` reference to the matching doc page in all locales.**
 - [ ] **Navigation updated**: New pages are added to `nav:` in `mkdocs.yml` with translated labels for all locales.
 - [ ] **Glossary updated**: New terms are added to `docs/reference/glossary.md` and all locale variants.
@@ -123,16 +123,14 @@ Example entry:
 
 #### Running the Screenshot Script
 
+Run captures from the repository root in Bash or Git Bash. The isolated demo stack supplies `TURBOEA_DOCS_FIXTURE_ORIGIN` for the three ArchiMate metamodel screenshots.
+
 ```bash
-cd scripts/screenshots
-npm install && npm run install-browsers
-
-# Prerequisites: Turbo EA running with demo data
-# SEED_DEMO=true docker compose up --build -d
-
-npm run capture              # All docs + marketing, all locales
-npm run capture:en           # English only
-npm run capture:marketing    # Marketing screenshots only
-npx tsx capture.ts --only 26 # Specific screenshot by ID prefix
-npx tsx capture.ts --dry-run # Preview without saving files
+./scripts/docs/docker-docs.sh capture --all             # All docs and marketing
+./scripts/docs/docker-docs.sh capture --locale en       # English docs
+./scripts/docs/docker-docs.sh capture --marketing       # Marketing only
+./scripts/docs/docker-docs.sh capture --only 26         # Specific ID prefix
+./scripts/docs/docker-docs.sh capture --only archimate_ # Three metamodel screenshots
 ```
+
+To list the planned captures without starting a browser or saving images, run `npm ci` and then `npx tsx capture.ts --dry-run` in `scripts/screenshots/`.

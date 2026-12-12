@@ -40,6 +40,8 @@ MAX_ATTACHMENT_BYTES = MAX_ATTACHMENT_MB * 1024 * 1024
 MAX_DOCUMENT_IMAGE_MB = 5
 MAX_DOCUMENT_IMAGE_BYTES = MAX_DOCUMENT_IMAGE_MB * 1024 * 1024
 
+MAX_BRANDING_IMAGE_BYTES = 2 * 1024 * 1024
+
 # Enough for a tar's ustar magic at offset 257, and for the junk some writers
 # emit before a PDF's %PDF- header.
 SNIFF_BYTES = 1024

@@ -148,6 +148,18 @@ async def export_workspace(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
+    """Stream a filtered workspace-transfer ZIP, equivalent to Ops export for the same options.
+
+    SSO, mail, AI and ServiceNow connections, MCP settings, self-registration, credentials,
+    favorites, private reports and private inventory views are excluded. The extension licensing
+    ID (general_settings.instanceId) travels with the workspace. Public and shared reports and
+    views travel as content for private copies;
+    visibility, recipients, edit rights, default views and OData publication remain local.
+    Existing destination items retain their local content and access choices.
+
+    This ZIP is not a complete backup. Full recovery requires a database backup and a backup
+    of the backend_data volume and any separately stored deployment files.
+    """
     await PermissionService.require_permission(db, user, "admin.export_workspace")
     data = await build_bundle(db, include_archived=include_archived)
     await audit_log.record(

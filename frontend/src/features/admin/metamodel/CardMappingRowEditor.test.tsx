@@ -3,6 +3,7 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { CardType, EnterpriseObject } from "@/types";
 import CardMappingRowEditor from "./CardMappingRowEditor";
+import { invalidateArchimateEnabled } from "@/hooks/useArchimateEnabled";
 
 vi.mock("./LdvMappingDefaultEditor", () => ({ default: ({ cardSubtypeKey }: { cardSubtypeKey: string | null }) =>
   <div data-testid="ldv-default-editor">{cardSubtypeKey ?? "all"}</div> }));
@@ -76,6 +77,15 @@ const sampleWithOneMapping: EnterpriseObject = {
 describe("CardMappingRowEditor", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    invalidateArchimateEnabled(true);
+  });
+
+  test("hides explicit-default actions while the module is disabled and keeps mapping maintenance", async () => {
+    invalidateArchimateEnabled(false);
+    render(<CardMappingRowEditor object={sampleWithOneMapping} types={TYPES} onChanged={vi.fn()} canEdit />);
+    expect(screen.queryByRole("button", { name: "Default shape" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Add" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Remove mapping" }).length).toBeGreaterThan(0);
   });
 
   test("adding a mapping with no subtypes posts card_subtype_key: null", async () => {

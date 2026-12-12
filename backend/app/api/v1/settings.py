@@ -46,6 +46,7 @@ from app.services import (
 from app.services.ai_service import DEFAULT_AZURE_API_VERSION
 from app.services.app_identity import DEFAULT_APP_TITLE
 from app.services.attachment_validation import (
+    MAX_BRANDING_IMAGE_BYTES,
     RASTER_IMAGE_MIME_TYPES,
     SNIFF_BYTES,
     sniff_raster_image,
@@ -65,7 +66,7 @@ from app.services.permission_service import PermissionService
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
-MAX_LOGO_SIZE = 2 * 1024 * 1024  # 2 MB
+MAX_LOGO_SIZE = MAX_BRANDING_IMAGE_BYTES
 _IMAGE_HEADERS = {"Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff"}
 
 

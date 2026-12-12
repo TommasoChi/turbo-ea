@@ -645,6 +645,7 @@ async def _seed_every_blob(db, user):
             SavedReport(
                 owner_id=user.id,
                 name="Deps",
+                visibility="shared",
                 report_type="dependencies",
                 config={
                     "center": str(crm.id),
@@ -682,6 +683,7 @@ async def _seed_every_blob(db, user):
             Bookmark(
                 user_id=user.id,
                 name="Cloud apps",
+                visibility="shared",
                 filters={"tagIds": [str(tag.id)]},
                 # A stacked multi-hop query naming the tag and a picked card
                 # at the start card and at a hop of the first line, and a pick

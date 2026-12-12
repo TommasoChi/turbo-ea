@@ -32,4 +32,6 @@ canonical = METHOD \n PATH_WITH_QUERY \n sha256(body) \n timestamp \n nonce
 
 ## 工作区导出
 
-`GET /api/v1/ops/export` 返回与**管理 → 设置 → 迁移 → 工作区传输 → 导出**相同的包：完整工作区且已剔除所有机密。控制平面将其用于客户请求的数据导出（GDPR 数据可携权）以及升级或删除前的安全备份。
+`GET /api/v1/ops/export` 返回与 **管理 → 设置 → 迁移 → 工作区迁移** 默认导出相同的筛选包。控制平面可使用它提供可迁移工作区的副本。该包排除实例设置、凭据、收藏、私有报表和视图，以及已保存报表和视图的访问设置。
+
+升级或删除环境之前，如需完整恢复，请使用[备份流程](operations.md#backups)。该流程涵盖数据库、部署文件和数据卷。ZIP 内容参见[工作区迁移](workspace-transfer.md#what-moves-and-what-stays-local)。

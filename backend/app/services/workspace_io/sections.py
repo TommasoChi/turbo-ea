@@ -41,7 +41,6 @@ from app.models.card_logo import CardLogo
 from app.models.comment import Comment
 from app.models.custom_locale import CustomLocale, CustomLocaleString
 from app.models.diagram import Diagram
-from app.models.diagram_favorite import DiagramFavorite
 from app.models.diagram_group import DiagramGroup
 from app.models.document import Document
 from app.models.document_comment import DocumentComment
@@ -69,7 +68,6 @@ from app.models.stakeholder import Stakeholder
 from app.models.survey import Survey, SurveyResponse
 from app.models.todo import Todo
 from app.models.turbolens import TurboLensAnalysisRun, TurboLensComplianceFinding
-from app.models.user_favorite import UserFavorite
 from app.models.web_portal import WebPortal
 from app.services import custom_locale_store
 from app.services.workspace_io import remap
@@ -79,20 +77,9 @@ from app.services.workspace_io.entities import EntitySection
 SHEET_DIAGRAM_CARDS = "DiagramCards"
 # Sheet name for the bespoke Diagram↔Group association (both PKs preserved).
 SHEET_DIAGRAM_GROUP_MEMBERS = "DiagramGroupMembers"
-# Sheet name for the bespoke Bookmark↔User share association (user matched by email).
-SHEET_BOOKMARK_SHARES = "BookmarkShares"
 
 ENTITY_SECTIONS: tuple[EntitySection, ...] = (
     # --- Card context ----------------------------------------------------
-    EntitySection(
-        "CardFavorites",
-        UserFavorite,
-        card_fk_columns=("card_id",),
-        user_fk_columns=("user_id",),
-        natural_key=("user_id", "card_id"),
-        carry_timestamps=("created_at",),
-        keep_natural_match=True,
-    ),
     EntitySection(
         "Stakeholders", Stakeholder, card_fk_columns=("card_id",), user_fk_columns=("user_id",)
     ),
@@ -155,10 +142,7 @@ ENTITY_SECTIONS: tuple[EntitySection, ...] = (
         rewrite=remap.rewrite_diagram_row,
         id_bearing_columns=("data",),
     ),
-    # Diagram groups (shared) + per-user favorites. After Diagrams so the
-    # favorites' diagram_id (an intra-module FK, preserved verbatim) resolves.
     EntitySection("DiagramGroups", DiagramGroup, user_fk_columns=("created_by",)),
-    EntitySection("DiagramFavorites", DiagramFavorite, user_fk_columns=("user_id",)),
     # --- BPM --------------------------------------------------------------
     EntitySection(
         "ProcessDiagrams",
@@ -409,6 +393,7 @@ ENTITY_SECTIONS: tuple[EntitySection, ...] = (
     EntitySection(
         "SavedReports",
         SavedReport,
+        export_where=SavedReport.visibility.in_(("public", "shared")),
         user_fk_columns=("owner_id",),
         rewrite=remap.rewrite_saved_report_row,
         id_bearing_columns=("config",),
@@ -416,6 +401,7 @@ ENTITY_SECTIONS: tuple[EntitySection, ...] = (
     EntitySection(
         "Bookmarks",
         Bookmark,
+        export_where=Bookmark.visibility.in_(("public", "shared")),
         user_fk_columns=("user_id",),
         rewrite=remap.rewrite_bookmark_row,
         id_bearing_columns=("filters", "query"),
