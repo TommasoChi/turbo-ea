@@ -18,6 +18,7 @@ from app.models.user import User
 from app.services.archimate.sync_access import load_snapshot_references, snapshot_readable
 from app.services.archimate.sync_exchange import SyncSnapshot, parse_sync_snapshot
 from app.services.archimate.sync_revision import content_digest
+from app.services.bo_relationship_constants import BO_RELATIONSHIP_DIAGRAM_ID, BO_RELATIONSHIP_KIND
 from app.services.card_read_scope import CardReadScope
 from app.services.workspace_io.bundle import WorkspaceBundle
 
@@ -95,7 +96,11 @@ async def _local_dependency_errors(db: AsyncSession, bundle: WorkspaceBundle) ->
     current = list(
         await db.scalars(select(Diagram).where(Diagram.id.in_(incoming.keys() | associations)))
     )
-    errors = []
+    errors = (
+        ["Diagrams: reserved BO diagram id"]
+        if BO_RELATIONSHIP_DIAGRAM_ID in native_ids(bundle)
+        else []
+    )
     for diagram in current:
         row = incoming.get(diagram.id)
         if diagram.kind == "archimate" and (row is None or row.get("kind") != "archimate"):
@@ -142,6 +147,25 @@ async def destination_revisions(
             continue
         revisions[str(identifier)] = content_digest(diagram, cards[identifier])
     return revisions
+
+
+async def association_diagram_ids(
+    db: AsyncSession, bundle: WorkspaceBundle, *, lock: bool
+) -> set[UUID]:
+    requested = {
+        UUID(str(row["diagram_id"])) for row in bundle.rows("DiagramCards") if row.get("diagram_id")
+    }
+    query = (
+        select(Diagram.id, Diagram.kind)
+        .where(Diagram.id.in_(requested), Diagram.kind != BO_RELATIONSHIP_KIND)
+        .order_by(Diagram.id)
+    )
+    if lock:
+        query = query.with_for_update()
+    rows = (await db.execute(query)).all()
+    if {identifier for identifier, kind in rows if kind == "archimate"} - native_ids(bundle):
+        raise ValueError("Native destination appeared after preview; run a new preview")
+    return {identifier for identifier, _kind in rows}
 
 
 async def _authorize_destinations(db: AsyncSession, user: User, diagrams: list[Diagram]) -> None:

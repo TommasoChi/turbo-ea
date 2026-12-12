@@ -1455,11 +1455,9 @@ async def _apply_diagram_cards(
     if not rows:
         return
     existing = {(r.diagram_id, r.card_id) for r in (await db.execute(select(diagram_cards))).all()}
-    existing_diagrams = set(
-        (await db.execute(select(Diagram.id).where(Diagram.kind != BO_RELATIONSHIP_KIND))).scalars()
-    )
-    from app.services.workspace_io.native import native_ids
+    from app.services.workspace_io.native import association_diagram_ids, native_ids
 
+    existing_diagrams = await association_diagram_ids(db, bundle, lock=not dry_run)
     simulated = native_ids(bundle) if dry_run else set()
     existing_diagrams.update(simulated)
     for row in rows:

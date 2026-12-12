@@ -204,3 +204,101 @@ async def test_native_integrity_errors_have_safe_constraint_specific_messages(
     finally:
         event.remove(bind, "before_cursor_execute", violate)
         await db.rollback()
+
+
+@pytest.mark.parametrize("existing_private", [False, True])
+async def test_native_import_rejects_reserved_bo_identity_before_writes(db, existing_private):
+    from app.models.card import Card
+    from app.services.bo_relationship_constants import (
+        BO_RELATIONSHIP_DIAGRAM_ID,
+        BO_RELATIONSHIP_KIND,
+    )
+
+    actor = await create_user(db)
+    await provision_native_transfer(db)
+    await create_card_type(db)
+    if existing_private:
+        db.add(
+            Diagram(
+                id=BO_RELATIONSHIP_DIAGRAM_ID,
+                name="Private BO drawing",
+                kind=BO_RELATIONSHIP_KIND,
+                data={"protected": True},
+            )
+        )
+        await db.flush()
+    source = native_bundle(BO_RELATIONSHIP_DIAGRAM_ID)
+    source.sheets["Cards"] = [{"type": "Application", "name": "Must not be imported"}]
+    with statements(db) as queries:
+        preview = await diff_bundle(db, source, actor)
+        assert preview.total_failed == 1
+        assert "reserved BO diagram id" in str(preview.as_dict())
+        with pytest.raises(ValueError, match="configuration"):
+            await apply_bundle(db, source, actor, native_revisions=preview.native_revisions)
+    assert not any(
+        q.startswith(("INSERT INTO diagrams ", "UPDATE diagrams ", "INSERT INTO cards "))
+        for q in queries
+    )
+    assert list(await db.scalars(select(Card))) == []
+    current = await db.get(Diagram, BO_RELATIONSHIP_DIAGRAM_ID)
+    if existing_private:
+        assert current.kind == BO_RELATIONSHIP_KIND
+        assert current.data == {"protected": True}
+    else:
+        assert current is None
+
+
+@pytest.mark.parametrize("inserted_kind", ["archimate", "drawio"])
+async def test_native_association_rechecks_destination_inserted_after_preflight(
+    db, monkeypatch, inserted_kind
+):
+    from app.services.workspace_io import applier
+
+    actor = await create_user(db)
+    await provision_native_transfer(db)
+    await create_card_type(db)
+    card = await create_card(db)
+    identifier = uuid.uuid4()
+    source = WorkspaceBundle(
+        manifest={},
+        sheets={
+            "DiagramCards": [
+                {
+                    "diagram_id": str(identifier),
+                    "card_id": str(card.id),
+                    "card_type": card.type,
+                    "card_ref": card.name,
+                }
+            ]
+        },
+    )
+    preview = await diff_bundle(db, source, actor)
+    assert preview.total_failed == 0
+    assert preview.native_revisions == {}
+    original = applier._prepare_native_transfer
+
+    async def insert_after_preflight(*args, **kwargs):
+        result = await original(*args, **kwargs)
+        if not kwargs["dry_run"]:
+            xml = native_bundle(identifier).assets["native.xml"].decode()
+            db.add(
+                Diagram(
+                    id=identifier,
+                    name="Concurrent destination",
+                    kind=inserted_kind,
+                    viewpoint_key="transfer" if inserted_kind == "archimate" else None,
+                    data={"xml": xml if inserted_kind == "archimate" else "<mxfile/>"},
+                )
+            )
+            await db.flush()
+        return result
+
+    monkeypatch.setattr(applier, "_prepare_native_transfer", insert_after_preflight)
+    if inserted_kind == "archimate":
+        with pytest.raises(ValueError, match="preview"):
+            await apply_bundle(db, source, actor, native_revisions=preview.native_revisions)
+        assert list(await db.scalars(select(diagram_cards.c.card_id))) == []
+    else:
+        result = await apply_bundle(db, source, actor, native_revisions=preview.native_revisions)
+        assert result.total_failed == 0
+        assert list(await db.scalars(select(diagram_cards.c.card_id))) == [card.id]
