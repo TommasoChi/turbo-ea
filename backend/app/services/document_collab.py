@@ -179,11 +179,11 @@ async def _drop_unknown_images(
         if not new:
             return values
         allowed |= await document_image_service.existing(db, doc_kind, new)
-        values = _map_texts(
-            doc_kind,
-            values,
-            lambda text, allowed=allowed: settle_markup(text, doc_kind, allowed.__contains__),
-        )
+
+        def settle(text: str, keep: Callable[[str], bool] = allowed.__contains__) -> str:
+            return settle_markup(text, doc_kind, keep)
+
+        values = _map_texts(doc_kind, values, settle)
     if images_of(doc_kind, values) - allowed:
         # Removals that keep splicing new pictures together: keep the text only.
         values = _map_texts(doc_kind, values, text_of)
