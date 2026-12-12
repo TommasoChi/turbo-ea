@@ -272,7 +272,7 @@ async def plan_import(
 
     # 2. the same cell twice in the file: every occurrence is refused
     seen: dict[tuple, int] = {}
-    for r, card, year, metric, key in resolved:
+    for _r, card, year, metric, key in resolved:
         seen[(card.id, year, metric, key)] = seen.get((card.id, year, metric, key), 0) + 1
 
     # 3. values, and the rules merge_cell would refuse on

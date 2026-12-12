@@ -415,7 +415,7 @@ def build_register(
 
     # Assemble.
     standings: dict[Any, Standing] = {}
-    for rid, r in rows.items():
+    for rid in rows:
         chain = chains[rid]
         role = chain.role(rid)
         is_current = role == "current"
