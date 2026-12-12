@@ -54,7 +54,10 @@ def test_ruff_is_pinned_exactly_and_to_the_backend_version():
 
 def test_ci_and_pre_commit_install_the_pinned_ruff():
     version = _dev_pin("ruff").removeprefix("ruff==")
-    assert f'"ruff=={version}"' in CI.read_text(encoding="utf-8")
+    installed = re.findall(r'"ruff==([^"]+)"', CI.read_text(encoding="utf-8"))
+    # Backend lint and the post-edit hook tests each install Ruff; both must match the pin.
+    assert len(installed) >= 2
+    assert set(installed) == {version}
     assert f"rev: v{version}" in (REPO / ".pre-commit-config.yaml").read_text(encoding="utf-8")
 
 
