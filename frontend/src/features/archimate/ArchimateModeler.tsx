@@ -393,6 +393,32 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     timerRef.current = setTimeout(() => void saveRef.current(), AUTOSAVE_MS);
   };
 
+  const acceptSavedDigest = (saved: { content_digest?: string }) => {
+    if (!saved.content_digest) return;
+    baseDigest.current = saved.content_digest;
+    observedDigest.current = saved.content_digest;
+  };
+  const suspendDeniedWrite = (error: unknown) => {
+    if (!isNativeDenial(error)) return false;
+    deniedWrite.current = true;
+    automaticWritesSuspended.current = true;
+    void readAccessRef.current();
+    return true;
+  };
+  const reportSaveFailure = (error: unknown, current: () => boolean) => {
+    if (!current() || suspendDeniedWrite(error)) return;
+    // Stays dirty, and the error stays on screen until a save succeeds.
+    if (current()) setSaveError(t("archimate:errors.saveFailed", { reason: reason(error) }));
+  };
+  const exportThumbnail = async (engine: ArchimateEngine) => {
+    try {
+      return await engine.exportSvg();
+    } catch {
+      // A thumbnail failure must not block saving the document.
+      return undefined;
+    }
+  };
+
   const save = async () => {
     const engine = engineRef.current;
     if (!engine || savingRef.current || !mayWrite()) return;
@@ -408,13 +434,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
       // A nice-to-have for the Diagrams gallery card, same field DrawIO's own
       // save flow populates (DiagramEditor.tsx) -- a failed export must never
       // block saving the diagram itself.
-      let thumbnail: string | undefined;
-      try {
-        thumbnail = await engine.exportSvg();
-      } catch {
-        // Falls through with no thumbnail; the card just shows its placeholder icon.
-        thumbnail = undefined;
-      }
+      const thumbnail = await exportThumbnail(engine);
       if (!current() || !mayWrite()) return;
       const saved = await api.patch<{ content_digest?: string }>(`/diagrams/${diagramId}`, {
         expected_digest: baseDigest.current,
@@ -427,21 +447,11 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
       });
       if (!current()) return;
       automaticWritesSuspended.current = false;
-      if (saved.content_digest) {
-        baseDigest.current = saved.content_digest;
-        observedDigest.current = saved.content_digest;
-      }
+      acceptSavedDigest(saved);
       setSaveError(null);
       if (seq === changeSeqRef.current) setDirty(false);
     } catch (e) {
-      if (current() && isNativeDenial(e)) {
-        deniedWrite.current = true;
-        automaticWritesSuspended.current = true;
-        void readAccessRef.current();
-        return;
-      }
-      // Stays dirty, and the error stays on screen until a save succeeds.
-      if (current()) setSaveError(t("archimate:errors.saveFailed", { reason: reason(e) }));
+      reportSaveFailure(e, current);
     } finally {
       if (epoch === epochRef.current) savingRef.current = false;
       if (current()) {
@@ -584,27 +594,24 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
   }, [linkedCardId]);
 
   // ── Diagram-level fields (name, description, parameters) ────────────────
+  const acceptDiagramMetadata = (body: { name?: string } | { description: string }) => {
+    if ("name" in body && body.name !== undefined) setName(body.name);
+    if ("description" in body) setDescription(body.description);
+  };
+  const reportMetadataFailure = (error: unknown, epoch: number) => {
+    if (epoch !== epochRef.current || suspendDeniedWrite(error)) return;
+    setSnack(reason(error));
+  };
   const patchDiagram = async (body: { name?: string } | { description: string }) => {
     if (!mayWrite() || savingRef.current) return;
     const epoch = epochRef.current;
     try {
       const saved = await api.patch<{ content_digest?: string }>(`/diagrams/${diagramId}`, { ...body, expected_digest: baseDigest.current });
       if (epoch !== epochRef.current || !mayWrite()) return;
-      if (saved.content_digest) {
-        baseDigest.current = saved.content_digest;
-        observedDigest.current = saved.content_digest;
-      }
-      if ("name" in body && body.name !== undefined) setName(body.name);
-      if ("description" in body) setDescription(body.description);
+      acceptSavedDigest(saved);
+      acceptDiagramMetadata(body);
     } catch (e) {
-      if (epoch !== epochRef.current) return;
-      if (isNativeDenial(e)) {
-        deniedWrite.current = true;
-        automaticWritesSuspended.current = true;
-        void readAccessRef.current();
-        return;
-      }
-      setSnack(reason(e));
+      reportMetadataFailure(e, epoch);
     }
   };
   const onDiagramName = (v: string) => {
@@ -701,52 +708,68 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
   };
 
   // ── Render ──────────────────────────────────────────────────────────────
-  if (load.status === "filtered" && access === "filtered" && verifiedIdentity === identity) {
-    return <Box sx={{ height: "calc(100vh - 112px)" }}>
-      <DiagramEditorHeader title={t("archimate:restricted.title")} onBack={onBack} />
-      <FilteredArchimateView view={load.view} />
-    </Box>;
-  }
   const masked = access !== "full" || verifiedIdentity !== identity;
-  const accessNotice = <Box sx={{ p: 2 }} role="status">
-    <Alert severity={access === "checking" ? "info" : "warning"} action={access !== "checking" && <Button color="inherit" onClick={() => {
-      if (access === "conflict") reloadAccess();
-      else void readAccessRef.current(false, diagramId, true);
-    }}>{t(access === "conflict" ? "archimate:restricted.reload" : "archimate:errors.retry")}</Button>}>
-      {t(access === "checking" ? "archimate:restricted.checking" : access === "conflict" ? "archimate:restricted.conflict" : access === "readonly" ? "archimate:restricted.readOnly" : access === "writeDenied" ? "archimate:restricted.writeDenied" : "archimate:restricted.verifyFailed")}
-    </Alert>
-  </Box>;
-  if (load.status === "filtered") return accessNotice;
-  if (load.status === "loading") {
-    if (access !== "checking") return accessNotice;
-    return (
-      <Box sx={{ display: "flex", justifyContent: "center", p: 6 }}>
-        <CircularProgress />
-      </Box>
-    );
-  }
-  if (load.status === "error") {
+  const renderAccessNotice = () => {
+    const message = {
+      checking: "archimate:restricted.checking",
+      conflict: "archimate:restricted.conflict",
+      readonly: "archimate:restricted.readOnly",
+      writeDenied: "archimate:restricted.writeDenied",
+      full: "archimate:restricted.verifyFailed",
+      filtered: "archimate:restricted.verifyFailed",
+      error: "archimate:restricted.verifyFailed",
+    } as const;
+    return <Box sx={{ p: 2 }} role="status">
+      <Alert severity={access === "checking" ? "info" : "warning"} action={access !== "checking" && <Button color="inherit" onClick={() => {
+        if (access === "conflict") reloadAccess();
+        else void readAccessRef.current(false, diagramId, true);
+      }}>{t(access === "conflict" ? "archimate:restricted.reload" : "archimate:errors.retry")}</Button>}>
+        {t(message[access])}
+      </Alert>
+    </Box>;
+  };
+  const accessNotice = renderAccessNotice();
+  const renderLoadError = (error: Extract<Load, { status: "error" }>) => {
     return (
       <Box sx={{ p: 2 }}>
         <Alert
           severity="error"
           action={
-            load.kind === "load" ? (
+            error.kind === "load" ? (
               <Button color="inherit" size="small" onClick={() => reloadAccess()}>
                 {t("archimate:errors.retry")}
               </Button>
             ) : undefined
           }
         >
-          {load.kind === "load"
+          {error.kind === "load"
             ? t("archimate:errors.loadFailed")
-            : load.kind === "notArchimate"
+            : error.kind === "notArchimate"
               ? t("archimate:errors.notArchimate")
-              : t("archimate:errors.importFailed", { reason: load.reason ?? "" })}
+              : t("archimate:errors.importFailed", { reason: error.reason ?? "" })}
         </Alert>
       </Box>
     );
-  }
+  };
+  const renderLoadState = () => {
+    switch (load.status) {
+      case "filtered":
+        if (access !== "filtered" || verifiedIdentity !== identity) return accessNotice;
+        return <Box sx={{ height: "calc(100vh - 112px)" }}>
+          <DiagramEditorHeader title={t("archimate:restricted.title")} onBack={onBack} />
+          <FilteredArchimateView view={load.view} />
+        </Box>;
+      case "loading":
+        if (access !== "checking") return accessNotice;
+        return <Box sx={{ display: "flex", justifyContent: "center", p: 6 }}><CircularProgress /></Box>;
+      case "error":
+        return renderLoadError(load);
+      default:
+        return null;
+    }
+  };
+  const loadState = renderLoadState();
+  if (loadState) return loadState;
 
   const status = saving
     ? t("archimate:status.saving")

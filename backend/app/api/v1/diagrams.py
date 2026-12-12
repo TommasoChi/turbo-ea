@@ -48,11 +48,14 @@ from app.services.archimate.permissions import (
 from app.services.archimate.sync_access import acquire_diagram_lock, authorize_snapshot
 from app.services.archimate.sync_revision import content_digest
 from app.services.archimate.sync_save import (
+    authorize_native_creation,
     native_card_ids,
     parse_proposed_snapshot,
     parse_save_snapshots,
     parse_stored_snapshot,
-    validate_locked_save,
+    require_creation_viewpoint,
+    update_diagram_metadata,
+    validate_prepared_save,
 )
 from app.services.archimate.taxonomy import TAB_LAYERS
 from app.services.archimate.validate import validate_exchange
@@ -609,6 +612,13 @@ async def remove_diagram_favorite(
     await db.commit()
 
 
+def _check_create_kind(body: DiagramCreate) -> None:
+    if body.kind not in DIAGRAM_KINDS:
+        raise HTTPException(422, "kind must be 'drawio' or 'archimate'")
+    if body.kind == "archimate" and not body.viewpoint_key:
+        raise HTTPException(422, "viewpoint_key is required for archimate diagrams")
+
+
 @router.post("", status_code=201)
 async def create_diagram(
     body: DiagramCreate,
@@ -617,19 +627,9 @@ async def create_diagram(
 ):
     if body.kind != "archimate":
         await PermissionService.require_permission(db, user, "diagrams.manage")
-    if body.kind not in DIAGRAM_KINDS:
-        raise HTTPException(422, "kind must be 'drawio' or 'archimate'")
-    if body.kind == "archimate" and not body.viewpoint_key:
-        raise HTTPException(422, "viewpoint_key is required for archimate diagrams")
+    _check_create_kind(body)
     if body.viewpoint_key:
-        vp = await db.execute(
-            select(ArchimateViewpoint).where(
-                ArchimateViewpoint.key == body.viewpoint_key,
-                ArchimateViewpoint.is_hidden == False,  # noqa: E712
-            )
-        )
-        if vp.scalar_one_or_none() is None:
-            raise HTTPException(404, "Viewpoint not found")
+        await require_creation_viewpoint(db, body.viewpoint_key)
     if body.kind == "archimate":
         await require_archimate_permission(db, user, body.viewpoint_key, "manage")
     check_kind_data(body.kind, body.data)
@@ -642,21 +642,9 @@ async def create_diagram(
     card_ids: list[str] = []
     if body.kind == "archimate":
         snapshot = await run_in_threadpool(parse_proposed_snapshot, _xml_of(body.data))
-        if (
-            await db.scalar(
-                select(ArchimateViewpoint.key).where(
-                    ArchimateViewpoint.key == body.viewpoint_key,
-                    ArchimateViewpoint.is_hidden.is_(False),
-                )
-            )
-            is None
-        ):
-            raise HTTPException(404, "Viewpoint not found")
-        await require_archimate_permission(db, user, body.viewpoint_key, "manage")
-        wanted = await authorize_snapshot(db, user, snapshot)
-        if body.card_ids is not None and set(body.card_ids) != {str(c) for c in wanted}:
-            raise HTTPException(422, "sync_invalid_reference")
-        card_ids = sorted(str(c) for c in wanted)
+        card_ids = await authorize_native_creation(
+            db, user, body.viewpoint_key, snapshot, body.card_ids
+        )
     elif body.card_ids:
         read_scope = await CardReadScope.load(db, user)
         wanted = {uuid.UUID(c) for c in body.card_ids}
@@ -1046,6 +1034,13 @@ async def get_diagram(
     }
 
 
+def _check_update_kind(diagram: Diagram, body: DiagramUpdate) -> None:
+    if body.kind is not None and body.kind != diagram.kind:
+        raise HTTPException(422, "kind cannot be changed")
+    if body.data is not None:
+        check_kind_data(diagram.kind, body.data)
+
+
 @router.patch("/{diagram_id}")
 async def update_diagram(
     diagram_id: str,
@@ -1054,10 +1049,7 @@ async def update_diagram(
     user: User = Depends(get_current_user),
 ):
     d = await _diagram_for(db, user, diagram_id, "manage")
-    if body.kind is not None and body.kind != d.kind:
-        raise HTTPException(422, "kind cannot be changed")
-    if body.data is not None:
-        check_kind_data(d.kind, body.data)
+    _check_update_kind(d, body)
     native_state = None
     if d.kind == "archimate":
         native_id = d.id
@@ -1076,13 +1068,7 @@ async def update_diagram(
             )
             d = await acquire_diagram_lock(db, native_id)
             await require_archimate_permission(db, user, d.viewpoint_key, "manage")
-            if content_digest(d, await native_card_ids(db, d.id)) != prepared_digest:
-                stale_save = True
-                continue
-            if stale_save:
-                await authorize_snapshot(db, user, stored)
-                raise HTTPException(409, "diagram_changed")
-            native_state = await validate_locked_save(
+            native_state = await validate_prepared_save(
                 db,
                 user,
                 d,
@@ -1090,7 +1076,11 @@ async def update_diagram(
                 stored=stored,
                 proposed=proposed,
                 body=body,
+                stale_save=stale_save,
             )
+            if native_state is None:
+                stale_save = True
+                continue
             break
         else:
             raise HTTPException(503, "sync_retry_later")
@@ -1116,15 +1106,7 @@ async def update_diagram(
     try:
         old_xml = _xml_of(d.data)
         new_xml = old_xml
-        changes: dict = {}
-        if body.name is not None:
-            if body.name != d.name:
-                changes["name"] = {"old": d.name, "new": body.name}
-            d.name = body.name
-        if body.description is not None:
-            if body.description != d.description:
-                changes["description"] = {"old": d.description, "new": body.description}
-            d.description = body.description
+        changes = update_diagram_metadata(d, body)
         if body.data is not None:
             # Store the data and auto-extract card references into it
             new_data = dict(body.data)

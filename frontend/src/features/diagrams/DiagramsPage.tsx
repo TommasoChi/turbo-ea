@@ -483,6 +483,22 @@ export default function DiagramsPage({ initialLayer }: Props) {
     navigate(d.kind === "archimate" ? `/admin/architectureStudio/${d.id}` : `/diagrams/${d.id}`);
   };
 
+  const renderCardMenu = (d: DiagramGalleryRow) => {
+    if (d.native_access === "filtered") return null;
+    return <IconButton
+      size="small"
+      sx={{
+        position: "absolute",
+        top: 2,
+        right: 2,
+        bgcolor: alpha(theme.palette.common.white, 0.85),
+        "&:hover": { bgcolor: alpha(theme.palette.common.white, 0.95) },
+      }}
+      onClick={(e) => openMenu(e, d)}
+    >
+      <MaterialSymbol icon="more_vert" size={16} />
+    </IconButton>;
+  };
   const renderCard = (d: DiagramGalleryRow) => (
     <MuiCard key={d.id} sx={{ position: "relative" }}>
       <CardActionArea onClick={() => openDiagram(d)}>
@@ -579,19 +595,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
       </Tooltip>
 
       {/* More menu */}
-      {d.native_access !== "filtered" && <IconButton
-        size="small"
-        sx={{
-          position: "absolute",
-          top: 2,
-          right: 2,
-          bgcolor: alpha(theme.palette.common.white, 0.85),
-          "&:hover": { bgcolor: alpha(theme.palette.common.white, 0.95) },
-        }}
-        onClick={(e) => openMenu(e, d)}
-      >
-        <MaterialSymbol icon="more_vert" size={16} />
-      </IconButton>}
+      {renderCardMenu(d)}
     </MuiCard>
   );
 
@@ -609,156 +613,40 @@ export default function DiagramsPage({ initialLayer }: Props) {
 
   const showGrouped = scope.kind !== "group";
   const assignCurrent = nativeOperationCurrent(assignDiagram);
-
-  return (
-    <Box sx={{ display: "flex", height: "calc(100vh - 64px)", m: { xs: -1.5, sm: -3 } }}>
-      {/* Sidebar — temporary Drawer on mobile, inline collapsible rail on desktop */}
-      {isMobile ? (
-        <Drawer
-          open={filtersOpen}
-          onClose={() => setFiltersOpen(false)}
-          PaperProps={{ sx: { width: 300 } }}
-        >
-          <DiagramsFilterSidebar
-            scope={scope}
-            onScopeChange={setScope}
-            groups={groups}
-            onManageGroups={() => {
-              setFiltersOpen(false);
-              setManageOpen(true);
-            }}
-            collapsed={false}
-            onToggleCollapse={() => setFiltersOpen(false)}
-            width={300}
-            onWidthChange={() => {}}
-            onAfterChange={() => setFiltersOpen(false)}
-            typeFilter={typeFilter}
-            onTypeFilterChange={setTypeFilter}
-            showArchimateFilter={showArchimateFilter}
-            viewpoints={viewpoints}
-          />
-        </Drawer>
-      ) : (
-        <DiagramsFilterSidebar
-          scope={scope}
-          onScopeChange={setScope}
-          groups={groups}
-          onManageGroups={() => setManageOpen(true)}
-          collapsed={sidebarCollapsed}
-          onToggleCollapse={toggleSidebarCollapse}
-          width={sidebarWidth}
-          onWidthChange={changeSidebarWidth}
-          typeFilter={typeFilter}
-          onTypeFilterChange={setTypeFilter}
-          showArchimateFilter={showArchimateFilter}
-          viewpoints={viewpoints}
-        />
-      )}
-
-      <Box sx={{ flex: 1, minWidth: 0, overflow: "auto", p: { xs: 1.5, sm: 2 } }}>
-        {/* Header */}
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 2, flexWrap: "wrap" }}>
-          {isMobile && (
-            <Tooltip title={t("gallery.filters")}>
-              <IconButton onClick={() => setFiltersOpen(true)} size="small">
-                <MaterialSymbol icon="filter_list" size={22} />
-              </IconButton>
-            </Tooltip>
-          )}
-          <Typography variant="h5" fontWeight={600}>
-            {initialLayer ? t(`nav:${LAYER_TITLE_KEY[initialLayer]}`) : t("page.title")}
-          </Typography>
-          <Chip label={`${visibleDiagrams.length}`} size="small" />
-          <TextField
-            size="small"
-            placeholder={t("gallery.search.placeholder")}
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            sx={{ flexGrow: 1, flexBasis: { xs: "100%", sm: 320 }, minWidth: { sm: 280 } }}
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <MaterialSymbol icon="search" size={18} />
-                </InputAdornment>
-              ),
-              endAdornment: searchInput ? (
-                <InputAdornment position="end">
-                  <IconButton size="small" onClick={() => setSearchInput("")}>
-                    <MaterialSymbol icon="close" size={16} />
-                  </IconButton>
-                </InputAdornment>
-              ) : undefined,
-            }}
-          />
-          <Select
-            size="small"
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value as SortKey)}
-            sx={{ minWidth: 170 }}
-          >
-            <MenuItem value="updated_at">{t("gallery.sort.updated")}</MenuItem>
-            <MenuItem value="created_at">{t("gallery.sort.created")}</MenuItem>
-            <MenuItem value="name">{t("gallery.sort.name")}</MenuItem>
-          </Select>
-          <Button
-            variant="contained"
-            startIcon={<MaterialSymbol icon="add" size={18} />}
-            onClick={() => setCreateOpen(true)}
-            sx={{ textTransform: "none" }}
-          >
-            {t("gallery.newDiagram")}
-          </Button>
-        </Box>
-
-        {/* Empty state */}
-        {visibleDiagrams.length === 0 && (
-          <Typography color="text.secondary" sx={{ textAlign: "center", py: 6 }}>
-            {search || scope.kind !== "all" || typeFilter.kind !== "all"
-              ? t("gallery.noResults")
-              : t("gallery.empty")}
-          </Typography>
-        )}
-
-        {/* Grouped by group */}
-        {visibleDiagrams.length > 0 && showGrouped && (
-          <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            {grouped.map((g) => (
-              <Box key={g.key}>
-                <Box
-                  onClick={() => toggleCollapse(g.key)}
-                  sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    gap: 1,
-                    cursor: "pointer",
-                    mb: 1,
-                    userSelect: "none",
-                  }}
-                >
-                  <MaterialSymbol
-                    icon={collapsed.has(g.key) ? "chevron_right" : "expand_more"}
-                    size={20}
-                  />
-                  {g.color && (
-                    <Box
-                      sx={{ width: 12, height: 12, borderRadius: "3px", bgcolor: g.color }}
-                    />
-                  )}
-                  <Typography variant="subtitle2" fontWeight={600}>
-                    {g.label}
-                  </Typography>
-                  <Chip size="small" label={g.items.length} />
-                </Box>
-                <Collapse in={!collapsed.has(g.key)}>{cardGrid(g.items)}</Collapse>
-              </Box>
-            ))}
-          </Box>
-        )}
-
-        {/* Flat (single group selected) */}
-        {visibleDiagrams.length > 0 && !showGrouped && cardGrid(visibleDiagrams)}
-      </Box>
-
+  const openShare = async () => {
+    if (!menuDiagram) return;
+    const row = currentRow(menuDiagram);
+    if (!row) return;
+    const current = nativeOperationCurrent(row);
+    setMenuAnchor(null);
+    // The summary row does not carry publish state; fetch the
+    // diagram so the dialog opens on the real current values.
+    try {
+      const full = await api.get<{
+        id: string;
+        name: string;
+        is_published: boolean;
+        public_slug: string | null;
+        access_mode: "public" | "sso";
+        allowed_email_domains: string[];
+        native_access?: "full" | "filtered";
+      }>(`/diagrams/${menuDiagram.id}`);
+      if (!current() || full.native_access === "filtered") return;
+      setShareTarget({
+        kind: row.kind,
+        id: full.id,
+        name: full.name,
+        is_published: full.is_published,
+        public_slug: full.public_slug,
+        access_mode: full.access_mode,
+        allowed_email_domains: full.allowed_email_domains || [],
+      });
+    } catch {
+      // Non-fatal — the menu simply closes.
+    }
+  };
+  const renderDialogs = () => (
+    <>
       {/* Context menu */}
       {menuDiagram && nativeSurfaceVisible(menuDiagram) && <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={() => setMenuAnchor(null)}>
         <MenuItem
@@ -794,38 +682,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
         </MenuItem>
         {canPublish && (
           <MenuItem
-            onClick={async () => {
-              if (!menuDiagram) return;
-              const row = currentRow(menuDiagram);
-              if (!row) return;
-              const current = nativeOperationCurrent(row);
-              setMenuAnchor(null);
-              // The summary row does not carry publish state; fetch the
-              // diagram so the dialog opens on the real current values.
-              try {
-                const full = await api.get<{
-                  id: string;
-                  name: string;
-                  is_published: boolean;
-                  public_slug: string | null;
-                  access_mode: "public" | "sso";
-                  allowed_email_domains: string[];
-                  native_access?: "full" | "filtered";
-                }>(`/diagrams/${menuDiagram.id}`);
-                if (!current() || full.native_access === "filtered") return;
-                setShareTarget({
-                  kind: row.kind,
-                  id: full.id,
-                  name: full.name,
-                  is_published: full.is_published,
-                  public_slug: full.public_slug,
-                  access_mode: full.access_mode,
-                  allowed_email_domains: full.allowed_email_domains || [],
-                });
-              } catch {
-                // Non-fatal — the menu simply closes.
-              }
-            }}
+            onClick={openShare}
           >
             <ListItemIcon>
               <MaterialSymbol icon="share" size={18} />
@@ -990,6 +847,159 @@ export default function DiagramsPage({ initialLayer }: Props) {
           </Button>
         </DialogActions>
       </Dialog>}
+    </>
+  );
+
+  return (
+    <Box sx={{ display: "flex", height: "calc(100vh - 64px)", m: { xs: -1.5, sm: -3 } }}>
+      {/* Sidebar — temporary Drawer on mobile, inline collapsible rail on desktop */}
+      {isMobile ? (
+        <Drawer
+          open={filtersOpen}
+          onClose={() => setFiltersOpen(false)}
+          PaperProps={{ sx: { width: 300 } }}
+        >
+          <DiagramsFilterSidebar
+            scope={scope}
+            onScopeChange={setScope}
+            groups={groups}
+            onManageGroups={() => {
+              setFiltersOpen(false);
+              setManageOpen(true);
+            }}
+            collapsed={false}
+            onToggleCollapse={() => setFiltersOpen(false)}
+            width={300}
+            onWidthChange={() => {}}
+            onAfterChange={() => setFiltersOpen(false)}
+            typeFilter={typeFilter}
+            onTypeFilterChange={setTypeFilter}
+            showArchimateFilter={showArchimateFilter}
+            viewpoints={viewpoints}
+          />
+        </Drawer>
+      ) : (
+        <DiagramsFilterSidebar
+          scope={scope}
+          onScopeChange={setScope}
+          groups={groups}
+          onManageGroups={() => setManageOpen(true)}
+          collapsed={sidebarCollapsed}
+          onToggleCollapse={toggleSidebarCollapse}
+          width={sidebarWidth}
+          onWidthChange={changeSidebarWidth}
+          typeFilter={typeFilter}
+          onTypeFilterChange={setTypeFilter}
+          showArchimateFilter={showArchimateFilter}
+          viewpoints={viewpoints}
+        />
+      )}
+
+      <Box sx={{ flex: 1, minWidth: 0, overflow: "auto", p: { xs: 1.5, sm: 2 } }}>
+        {/* Header */}
+        <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, mb: 2, flexWrap: "wrap" }}>
+          {isMobile && (
+            <Tooltip title={t("gallery.filters")}>
+              <IconButton onClick={() => setFiltersOpen(true)} size="small">
+                <MaterialSymbol icon="filter_list" size={22} />
+              </IconButton>
+            </Tooltip>
+          )}
+          <Typography variant="h5" fontWeight={600}>
+            {initialLayer ? t(`nav:${LAYER_TITLE_KEY[initialLayer]}`) : t("page.title")}
+          </Typography>
+          <Chip label={`${visibleDiagrams.length}`} size="small" />
+          <TextField
+            size="small"
+            placeholder={t("gallery.search.placeholder")}
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            sx={{ flexGrow: 1, flexBasis: { xs: "100%", sm: 320 }, minWidth: { sm: 280 } }}
+            InputProps={{
+              startAdornment: (
+                <InputAdornment position="start">
+                  <MaterialSymbol icon="search" size={18} />
+                </InputAdornment>
+              ),
+              endAdornment: searchInput ? (
+                <InputAdornment position="end">
+                  <IconButton size="small" onClick={() => setSearchInput("")}>
+                    <MaterialSymbol icon="close" size={16} />
+                  </IconButton>
+                </InputAdornment>
+              ) : undefined,
+            }}
+          />
+          <Select
+            size="small"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as SortKey)}
+            sx={{ minWidth: 170 }}
+          >
+            <MenuItem value="updated_at">{t("gallery.sort.updated")}</MenuItem>
+            <MenuItem value="created_at">{t("gallery.sort.created")}</MenuItem>
+            <MenuItem value="name">{t("gallery.sort.name")}</MenuItem>
+          </Select>
+          <Button
+            variant="contained"
+            startIcon={<MaterialSymbol icon="add" size={18} />}
+            onClick={() => setCreateOpen(true)}
+            sx={{ textTransform: "none" }}
+          >
+            {t("gallery.newDiagram")}
+          </Button>
+        </Box>
+
+        {/* Empty state */}
+        {visibleDiagrams.length === 0 && (
+          <Typography color="text.secondary" sx={{ textAlign: "center", py: 6 }}>
+            {search || scope.kind !== "all" || typeFilter.kind !== "all"
+              ? t("gallery.noResults")
+              : t("gallery.empty")}
+          </Typography>
+        )}
+
+        {/* Grouped by group */}
+        {visibleDiagrams.length > 0 && showGrouped && (
+          <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
+            {grouped.map((g) => (
+              <Box key={g.key}>
+                <Box
+                  onClick={() => toggleCollapse(g.key)}
+                  sx={{
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 1,
+                    cursor: "pointer",
+                    mb: 1,
+                    userSelect: "none",
+                  }}
+                >
+                  <MaterialSymbol
+                    icon={collapsed.has(g.key) ? "chevron_right" : "expand_more"}
+                    size={20}
+                  />
+                  {g.color && (
+                    <Box
+                      sx={{ width: 12, height: 12, borderRadius: "3px", bgcolor: g.color }}
+                    />
+                  )}
+                  <Typography variant="subtitle2" fontWeight={600}>
+                    {g.label}
+                  </Typography>
+                  <Chip size="small" label={g.items.length} />
+                </Box>
+                <Collapse in={!collapsed.has(g.key)}>{cardGrid(g.items)}</Collapse>
+              </Box>
+            ))}
+          </Box>
+        )}
+
+        {/* Flat (single group selected) */}
+        {visibleDiagrams.length > 0 && !showGrouped && cardGrid(visibleDiagrams)}
+      </Box>
+
+      {renderDialogs()}
     </Box>
   );
 }

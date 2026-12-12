@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 from dataclasses import asdict
+from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.api.deps import get_current_user
 from app.database import async_session, get_db
@@ -60,9 +61,9 @@ async def apply_archimate_diagram_sync(
     request: Request,
     diagram_id: UUID,
     body: ArchimateSyncApplyRequest,
-    session_factory=Depends(get_sync_session_factory),
-    db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    session_factory: Annotated[async_sessionmaker[AsyncSession], Depends(get_sync_session_factory)],
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: Annotated[User, Depends(get_current_user)],
 ):
     preflight = await read_apply_preflight(db, user, diagram_id, body)
     await db.commit()
@@ -86,8 +87,8 @@ async def apply_archimate_diagram_sync(
 async def preview_archimate_diagram_sync(
     diagram_id: UUID,
     body: ArchimateSyncPreviewRequest,
-    db: AsyncSession = Depends(get_db),
-    user: User = Depends(get_current_user),
+    db: Annotated[AsyncSession, Depends(get_db)],
+    user: Annotated[User, Depends(get_current_user)],
 ):
     for _attempt in range(3):
         document = await read_sync_document(db, user, diagram_id)
