@@ -1,8 +1,8 @@
-# T5 — Sync in the native ArchiMate editor
+# T5 — Sync and formatting in the native ArchiMate editor
 
 **Status** Revised design for owner review, 2026-12-12. This document and the [implementation plan](../plans/2026-12-12-archimate-native-sync.md) describe T5. They do not authorize a release.
 
-**Baseline** [Fork main after #158](https://github.com/TommasoChi/turbo-ea/tree/58677fcf4d4bd0094a27e79fbfe628dfc4f2ffbe) and [upstream main](https://github.com/vincentmakes/turbo-ea/tree/46e49c8796517314fb3701ed031bfba5de937a02). The last upstream change since `624b9d0a2` affects only the Dockerfile.
+**Baseline** [Fork main after #159](https://github.com/TommasoChi/turbo-ea/tree/0bb5446ec08098ca05bcac983b984c4de955b5ec) and [upstream main](https://github.com/vincentmakes/turbo-ea/tree/46e49c8796517314fb3701ed031bfba5de937a02). The last upstream change since `624b9d0a2` affects only the Dockerfile.
 
 ## What changes for the architect
 
@@ -19,6 +19,54 @@ The example uses a linked Application named *Billing* on the canvas and *Billing
 ![Final confirmation of one diagram edit and one new inventory relation](2026-12-11-archimate-native-sync-design-assets/confirm.png)
 
 The Italian prototype is local and uses illustrative data. Open it with no selections, tick the first and third rows and choose **Riepilogo** to reproduce the images. **Indietro** preserves the selection. **Annulla** discards the review. **Conferma** applies only the selection. Reopen Sync to review the remaining Device proposal. The existing editor toolbar is context in this prototype. Only Sync interactions are simulated.
+
+### Appearance and relationship names
+
+[Interactive formatting](2026-12-11-archimate-native-sync-design-assets/format.html) · [Object](2026-12-11-archimate-native-sync-design-assets/object.png) · [Relationship](2026-12-11-archimate-native-sync-design-assets/relationship.png) · [Filtered view](2026-12-11-archimate-native-sync-design-assets/filtered.html)
+
+![Object border and text controls](2026-12-11-archimate-native-sync-design-assets/object.png)
+
+![Right-click menu and a moved vertical relationship name](2026-12-11-archimate-native-sync-design-assets/relationship.png)
+
+![Filtered read-only diagram](2026-12-11-archimate-native-sync-design-assets/filtered.png)
+
+The prototype demonstrates formatting on *Billing Cloud* and the *Serving* connection. It uses example data and resets on reload. The filtered screen illustrates the result of a restricted read. Neither mockup contacts the product.
+
+## Native formatting
+
+Use DrawIO as a visual reference for the properties panel and movable labels. Reuse the fork's native properties panel, diagram-js command stack, renderer and routing menu. These edits change just the selected appearance in the current view, including when a second occurrence refers to the same model object. No changes to the card, inventory relation, shared shape mapping, global palette, relationship type or direction.
+
+| Selection | Controls and behaviour |
+|---|---|
+| Standard or custom Enterprise Object | Keep Fill as it works today. Add an independent RGB border colour for the outline and outline details. Preserve the glyph, grouping dashes, junction symbols and linked-card badge. |
+| Object name | Set font family, size in px and text colour. Choose left, centre or right independently of top, middle or bottom. Apply to the name inside the object. Preserve the linked name caption, child objects and notes. A symbol with no name area has no name controls. |
+| Relationship | Colour only this line and its own end markers. Preserve open arrowheads, filled or hollow diamonds, dashes, endpoints and bends. Separate differently coloured markers of the same kind. |
+| Relationship name | Drag the existing text freely with the left button. A plain left click still selects. Double-click still edits the name. A drag moves only the name, never the line, its bends or endpoints. Escape cancels the gesture. |
+| Right-click on the line, its handle or its name | Keep **Straight** and **Orthogonal** together. In a separate **Relationship name** group choose **Horizontal** or **Vertical**. **Recenter** clears only the name offset. Changing the route never rotates the name. With an empty name disable name actions until named. |
+
+Expose the same menu to keyboard users from the relation properties panel. Permit arrow-key nudges on the focused name, in diagram units, without moving the connection. Preserve selection and direct editing on a click without dragging. Use the existing drag threshold. Show the current values, handle mixed selections of the same kind without overwriting untouched fields, and retain existing behaviour for mixed kinds. A style reset clears only that appearance's overrides. Resetting the relationship leaves its routing intact.
+
+Use the current native defaults when no override exists, including current alignment below the header for nested shapes. Use a short local list (Arial, Georgia, Verdana, Courier New), fallback to sans-serif and accept integer sizes 8–48 px. Measure wrapped text using the actual font. Reserve space for the glyph, header, linked caption and children. If space runs out, truncate within the available area and expose the full accessible name, without resizing or changing the stored string. Preserve the user's explicit alignment where space permits. A pending shape or line keeps its chosen colours under the transient opacity. Text stays fully opaque.
+
+The label anchor is the existing renderer's route midpoint plus a signed offset in diagram coordinates. Convert pointer coordinates through the canvas transform. Recompute the midpoint after a move, reroute, bend or Sync reversal. Keep the offset in the canvas axes. Vertical rotates the whole name 90 degrees counterclockwise about the same anchor, independent of edge direction. Default is horizontal, offset zero. Moving a label leaves the model relationship and its ID intact. Commit one undo step per gesture or confirmed style action. Undo/redo, save, reopen, SVG export and native XML export/import preserve the result. Unchanged values cause no dirty state. No formatting command is available during Sync review or in a filtered view.
+
+### Appearance persistence
+
+Reuse Exchange node `style.fillColor` and `style.lineColor` and connection `style.lineColor`. A single optional reserved model string property (`propid-turboea-viewAppearance`, name `turboea:viewAppearance`) follows the existing orthogonal-connections property pattern. Store compact versioned JSON, keyed by view ID and then by node or connection occurrence ID. Example with optional fields shown below.
+
+```json
+{"v":1,"views":{"id-v":{"nodes":{"id-n":{"font":"Arial","size":26,"color":[21,68,110],"horizontal":"left","vertical":"middle"}},"connections":{"id-c":{"dx":-80,"dy":62,"orientation":"vertical"}}}}}
+```
+
+Omit unset fields and empty groups. Preserve untouched views. Remove orphan overrides when deleting the occurrence and restore them on undo. Validate known fields, enums, view and occurrence membership, three integer RGB channels 0–255 and finite offsets within ±100000 diagram units on client and server. An absent offset component is zero. Reject duplicate keys, invalid references, unsupported versions and malformed values on import or write before replacing existing data. Exclude the reserved field from generic property editing. Do not copy raw CSS, markup or remote font URLs. Other Exchange consumers can ignore the optional property. The complete XML participates in stale-save detection. A style edit by itself never creates a Sync proposal.
+
+## Restricted diagrams
+
+**Owner decision** — An authorized viewer who loses access to a referenced card can still open a filtered, read-only view. A caller denied the diagram itself still receives the usual denial. Before returning any native document, including a retry, check all referenced cards and linked relations across every view under the current identity. Use the existing card scope in batches. For an inaccessible card (including an unresolved card reference), or an inaccessible relationship with protected endpoints, never deliver the source XML to the client. A removed relation whose two endpoints remain readable can still be handled as unavailable in normal Sync, without returning details of the removed row.
+
+Return HTTP 200 on the authorized diagram detail GET with `access_mode: "filtered"` and a dedicated `filtered_view` for the first view. Omit source data, write digest, raw names/descriptions, original IDs, associations and counts. Use a generic title. Build a safe server projection with fresh presentation IDs, geometry, validated styles and current scoped labels for visible linked objects. Draw only verified readable relations between retained endpoints, using their approved display names. Drop hidden subtrees, incident edges, unverified objects, free text, arbitrary metadata, other views and orphan styles. Preserve relative positions without showing gaps as placeholders. An empty safe projection shows a generic read-only empty state. A normal native response uses `access_mode: "full"` with its existing data and digest. DrawIO responses are unchanged.
+
+Render the projection with a read-only canvas and a short notice. Allow pan and zoom. Omit editing, import, export, Sync, autosave and undo. On reopen validate access before reading a queued submission. Clear pending local data and any previous full canvas on entering filtered mode. Reject writes and Sync (including receipt replay) under restricted access with a generic 404, no XML or protected summary. Refresh the authorized detail view on scope loss. Full-artifact readers that cannot represent a filtered view must withhold the artifact. Restoration of permission and a new authorized load restore editing subject to the normal manage gate. The projection is never saved over the source diagram.
 
 ## What the fork already provides
 
@@ -37,7 +85,7 @@ Compare the pinned Git objects before implementation. Upstream paths below are r
 
 | Source and tests | Decision for T5 |
 |---|---|
-| `relationSync.ts` · `relationSync.test.ts` | Reuse the fork's `relationCreatePayload` for a draft's direction and permitted attributes in the client preview. Its input is structural and its DrawIO import is type-only. Retain the fork's `storedRelationReversed`. Only the server derives write targets. No generic relation POST from the editor. |
+| `relationSync.ts` · `relationSync.test.ts` | Reuse the fork's `relationCreatePayload` for a draft's direction and permitted attributes in the client preview. Pass only the attributes the server preview permits. This helper copies values and cannot authorize them. Its input is structural and its DrawIO import is type-only. Retain the fork's `storedRelationReversed`. Only the server derives write targets. No generic relation POST from the editor. |
 | `staleCheck.ts` · `staleCheck.test.ts` | Reuse `fetchInventoryState` for batched canvas refresh where needed. Its tests are identical at the two pins. Retain the fork's `fetchRelationsByCardIds` implementation. Adapt stale and withheld cases to native IDs. Preview uses the server plan and never repeats that browser fetch. |
 | `DiagramSyncPanel.tsx` · `DiagramSyncPanel.test.tsx` | Retain upstream grouping, accessible actions and interaction cases. Use a native panel for a single transaction with per-row choices. Preserve the fork's Data Object subtype guard and existing DrawIO props. |
 | `expandChildren.ts` · `expandChildren.test.ts` · `DiagramEditor.notationLines.test.tsx` | Adopt the reversed-end and flow-change test vectors. Use native model ends and `resolveRelation` for actual semantics. Arrowheads and flow markers alone do not define native direction. |
@@ -163,9 +211,9 @@ Use operation IDs `preview_archimate_diagram_sync` and `apply_archimate_diagram_
 
 The preview request carries `expected_digest`, `snapshot_xml` and `choices`. On open send `choices: []` for discovery. A choice represents a selected operation. Deselecting removes it. A relationship may carry one final action and an element may accept both a rename and a remap. A choice contains `subject_id`, `action` and, where required, `element_type` for a shape or `relation_type_key` and permitted `attributes` for a relationship. Existing link attributes are read-only. Derive remapped line semantics from the stored link and mapping. Resolve an unlinked line through link/create or keep it diagram-only. Each choice names a native model object ID and an action from `refresh_name`, `remap_element`, `remap_relationship`, `link_existing`, `create_relation`, `detach_reference` or `keep_diagram_only`. Optional shape/type/attribute choices are validated against that action. Reject unknown or duplicate subjects/actions and dependent contradictory choices with 422. Source and target inventory IDs are derived from XML, never accepted as extra write targets.
 
-The preview response returns `diagram_id`, `expected_digest`, `review_fingerprint`, `operations`, `issues` and `summary`. Each operation contains a stable `operation_id`, native `subject_id`, action, before/proposed meaning, permitted labels and selected status. Unavailable references disclose only the native subject and a generic reason. Candidate inventory relation types include their forward verb, card endpoints and supported attribute schema. Only scoped existing row IDs may be returned.
+The preview response returns `diagram_id`, `expected_digest`, `review_fingerprint`, `operations`, `issues` and `summary`. Each operation contains a stable `operation_id`, native `subject_id`, action, before/proposed meaning, permitted labels and selected status. Unavailable references disclose only the native subject and a generic reason. Candidate inventory relation types include their forward verb, card endpoints and supported attribute schema. Only scoped existing row IDs may be returned. Each `remap_element` offers `eligible_element_types` and `requires_choice`. When a preferred shape is excluded or ambiguous, the user must explicitly send `choices[].element_type` from that list even if a single alternative remains. No candidates leaves it blocked. One `link_existing` can explicitly adopt compatible differences in the drawing (including Access) when shown in before/proposed. It counts as one link and zero creations and preserves the inventory row.
 
-An operation ID is the lowercase SHA-256 of canonical JSON containing diagram ID, native subject ID and action. The apply request repeats the preview request plus `review_fingerprint`, `selected_operation_ids` and `submission_uuid`. The selection must correspond exactly to the fingerprinted preview. Changing a choice requires a refreshed preview before confirmation. Ignore stale responses, disable confirmation while refreshing and bind the selected IDs to the latest reviewed choices. Return 422 for an empty Apply or inconsistent IDs. A nonempty selection that already matches the protected state returns a no-op summary without mutation.
+An operation ID is the lowercase SHA-256 of canonical JSON containing diagram ID, native subject ID and action. The apply request repeats the preview request plus `review_fingerprint`, `selected_operation_ids` and `submission_uuid`. The selection must correspond exactly to the fingerprinted preview. Changing a choice requires a refreshed preview before confirmation. Ignore stale responses, disable confirmation while refreshing and bind the selected IDs to the latest reviewed choices. Return 422 for an empty Apply or inconsistent IDs. A nonempty selection that already matches the protected state returns a no-op summary and records only its successful receipt. Leave the diagram, sync flag, events and batch untouched.
 
 The apply response returns `diagram_id`, `submission_uuid`, `replayed`, `data` with canonical Exchange XML and preserved diagram display settings, `content_digest`, `operations` with created/reused IDs, and `summary`. Both success routes return 200. Neither endpoint treats an unchecked or absent operation as consent.
 
@@ -212,7 +260,7 @@ The review fingerprint covers the same selection, native snapshot and current au
 
 Keep the submission UUID and identical frozen apply body in sessionStorage keyed by authenticated principal, effective user and diagram until its result is known. Before the first write, ensure the pending save succeeded. If browser storage is unavailable or full, keep the drawing and selection intact and report a retryable local error without issuing Apply. Remove pending data after success, definitive rejection or logout. A network failure retains the same body for retry. Exclude it from Exchange and workspace exports. On reload, resolve a pending attempt before resuming autosave. Scope changes or logout discard the client attempt and require a new review. A new review/edited body uses a new UUID.
 
-Look up a matching completed receipt before mutation planning and again after obtaining write locks. Check current actor, module, diagram access and result-reference readability. Return its existing operation summary with current-access shaping and the canonical diagram XML only if the diagram still has result_digest. That current diagram row supplies the canonical XML, so receipts do not duplicate large artifacts. Otherwise return 409 sync_result_superseded with no stale XML or new write. A changed effective identity or payload under the key returns 409 sync_submission_changed.
+Look up a matching completed receipt before mutation planning and again after obtaining write locks. Before any final digest or tuple conflict, synchronize with the competing writer on the diagram lock and recheck the receipt in a fresh read. A matching committed receipt wins over an apparent stale conflict. Check current actor, module, diagram access and result-reference readability. Return its existing operation summary with current-access shaping and the canonical diagram XML only if the diagram still has result_digest. That current diagram row supplies the canonical XML, so receipts do not duplicate large artifacts. Otherwise return 409 sync_result_superseded with no stale XML or new write. A changed effective identity or payload under the key returns 409 sync_submission_changed.
 
 ## Lock order, events and transfer boundary
 
@@ -239,6 +287,8 @@ Use one CardReadScope per request and batch-load the necessary rows. Reuse those
 Reuse the native diagram XML size limit and cap each review at 1,000 candidate cards and 3,000 model relationships, matching the dependency creation bounds. Reject an entire oversized preview or apply with 422 and code sync_limit_exceeded. Return no truncated preview and perform no partial apply. Count only objects in the caller's submitted, authorized artifact and disclose no new hidden inventory totals. No GET per node or per relation and no polling timer. Fetch on opening or explicitly refreshing review and revalidate on Apply.
 
 ## Acceptance checks
+
+Verify each formatting control on a new and a legacy diagram, including two differently styled appearances of one object, a bent edge at non-default zoom, a second view, endpoint movement and reversal, direction-independent vertical text, undo, reopen, export and Sync. A right-click targets the clicked connection even when a different one is selected. Verify selection, double-click rename and routing still work. Verify read-only filtering on initial load and after loss of access during retry. Assert the response itself contains no hidden identifiers or labels and no edits can persist.
 
 Use the [interactive mockup](2026-12-11-archimate-native-sync-design-assets/mockup.html) as the visual reference for the first two scenarios.
 
@@ -273,6 +323,7 @@ The implementation plan must include English UI/manual changes, translator, stri
 
 ## Agent's calls for approval
 
+- Proposed formatting defaults include the four local fonts, 8–48 px, bottom-to-top vertical text and a route-relative offset. Existing unformatted objects keep their current appearance.
 - Apply the selected inventory and diagram changes atomically.
 - Link existing inventory relations without overwriting them.
 - Make diagram-only relationships an explicit persisted choice.
@@ -305,7 +356,7 @@ Product features changed are Relations (4), ArchiMate (16) and Diagrams (18), wi
 | Licensing | Extensions | This integration keeps its existing public contract; changes are confined to native Sync and its explicit adapters. |
 | PPM / Initiatives | Relations | Existing relation writers keep their shared service behavior. |
 | BPM | Relations | Existing BPM relation creation retains its entry point and data contracts. |
-| ArchiMate | Diagrams | Persist reviewed XML, native properties and inventory relation links in the same transaction. |
+| ArchiMate | Diagrams | Persist reviewed XML, per-view formatting and inventory links. Provide a filtered read-only projection on scope loss. |
 | ArchiMate | Metamodel admin | A diagram-local choice preserves the shared mapping and the All-based palette. |
 | Data Modeller | Relations | Reuse business-object guards when a compatible relation is selected. |
 | Data Modeller | ArchiMate | Shared shortcuts and download remain compatible and gain no Sync actions. |
@@ -342,13 +393,13 @@ Product features changed are Relations (4), ArchiMate (16) and Diagrams (18), wi
 | Settings / module flags | ArchiMate (platform coverage) | Both Sync endpoints enforce the enabled module. |
 | Workspace transfer | ArchiMate (platform coverage) | Remap reserved IDs, keep receipts local and require pre-provisioned viewpoint/configuration. |
 | Workspace transfer | Diagrams (platform coverage) | Import native artifacts without Sync authority and invalidate unmapped linkage. |
-| REST / OpenAPI | ArchiMate (platform coverage) | Add the two typed Sync contracts and operation IDs. |
+| REST / OpenAPI | ArchiMate (platform coverage) | Add the two typed Sync contracts, operation IDs and native full/filtered detail responses. |
 | REST / OpenAPI | Diagrams (platform coverage) | Document content_digest and expected_digest compatibility. |
 | Audit & history | Relations (platform coverage) | Record only actual relation creations as reversible actions in one confirmation batch. |
 | Audit & history | Diagrams (platform coverage) | Record artifact changes without XML in event payloads. |
-| Custom locales / i18n | ArchiMate (platform coverage) | Translate statuses, choices, errors and accessible labels. |
+| Custom locales / i18n | ArchiMate (platform coverage) | Translate statuses, choices, formatting controls, restricted mode, errors and accessible labels. |
 | Deploy | ArchiMate (platform coverage) | Add receipt and sync-enabled migrations with populated-data checks. |
-| Manual | ArchiMate (platform coverage) | Document preview, confirmation, retry, undo and inventory effects. |
+| Manual | ArchiMate (platform coverage) | Document preview, confirmation, retry, undo, formatting, restricted access and inventory effects. |
 | Manual | Diagrams (platform coverage) | Document stale saves and existing artifact-link behavior. |
-| Demo / e2e fixtures | ArchiMate (platform coverage) | Use isolated data for native Sync journeys. |
+| Demo / e2e fixtures | ArchiMate (platform coverage) | Use isolated data for native Sync, styling and restricted view journeys. |
 | Demo / e2e fixtures | Relations (platform coverage) | Cover new, existing, archived and unauthorized endpoint cases. |
