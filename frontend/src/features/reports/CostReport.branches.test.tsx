@@ -21,7 +21,7 @@ import {
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
-import { cloneElement, createRef, type ReactElement } from "react";
+import { createRef } from "react";
 
 vi.mock("@/api/client", () =>
   import("@/test/apiMock").then((m) => m.apiClientModule()),
@@ -98,13 +98,6 @@ vi.mock("@/components/CardDetailSidePanel", () => ({
       </div>
     ) : null,
 }));
-
-// Cell sizes by position: large (label + cost), medium (label only), tiny (nothing).
-const CELL_SIZES = [
-  [300, 100],
-  [60, 35],
-  [3, 3],
-];
 
 // jsdom has no canvas: the charts are drawn as DOM read from the option the page built.
 vi.mock("@/components/charts/EChart", () => import("@/test/costChartMock").then((m) => m.costChartModule()));

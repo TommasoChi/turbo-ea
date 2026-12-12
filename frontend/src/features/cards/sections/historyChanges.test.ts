@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { STATUS_COLORS } from "@/theme/tokens";
 import {
   EVENT_META,
   NO_VALUE,

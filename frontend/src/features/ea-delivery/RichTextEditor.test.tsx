@@ -339,7 +339,6 @@ describe("RichTextEditor mentions", () => {
       }
       return [];
     });
-    const user = userEvent.setup();
     const onChange = vi.fn();
     const { container } = render(
       <RichTextEditor content="<p>see</p>" onChange={onChange} mentions={["card"]} />,
