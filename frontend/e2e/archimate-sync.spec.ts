@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
-import type { ArchimateSyncPreviewResponse } from "../src/types";
+import type { ArchimateLdvScope, ArchimateSyncPreviewResponse } from "../src/types";
 import {
   BASE_URL,
   expect,
@@ -106,6 +106,23 @@ async function expectMappingsPending(page: Page) {
   for (const checkbox of await mappings.all()) await expect(checkbox).not.toBeChecked();
 }
 
+async function selectMapping(page: Page, preview: ArchimateSyncPreviewResponse, subjectId: string) {
+  const index = preview.operations
+    .filter((operation) => operation.action === "remap_element")
+    .findIndex((operation) => operation.subject_id === subjectId);
+  expect(index).toBeGreaterThanOrEqual(0);
+  const updated = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/sync/preview") && response.request().method() === "POST",
+  );
+  await review(page)
+    .getByRole("checkbox", exact(t("archimate:sync.actions.remap_element")))
+    .nth(index)
+    .check();
+  await json(await updated);
+  await expect(review(page).getByRole("progressbar")).toHaveCount(0);
+}
+
 async function confirm(page: Page) {
   await review(page)
     .getByRole("button", exact(t("archimate:sync.summary")))
@@ -141,6 +158,40 @@ async function appearance(page: Page, xml: string) {
         { connections?: Record<string, { dx?: number; dy?: number; orientation?: string }> }
       >;
     };
+  }, xml);
+}
+
+/** Read bend order and each relationship's own linkage without the product's Exchange parser. */
+async function nativeConnections(page: Page, xml: string) {
+  return page.evaluate((source) => {
+    const doc = new DOMParser().parseFromString(source, "application/xml");
+    const connections = [...doc.getElementsByTagNameNS("*", "connection")].map((connection) => ({
+      id: connection.getAttribute("identifier"),
+      relationship: connection.getAttribute("relationshipRef"),
+      bends: [...connection.children]
+        .filter((child) => child.localName === "bendpoint")
+        .map((point) => ({
+          x: Number(point.getAttribute("x")),
+          y: Number(point.getAttribute("y")),
+        })),
+    }));
+    const links = Object.fromEntries(
+      [...doc.getElementsByTagNameNS("*", "relationship")].map((relationship) => {
+        const property = (ref: string) =>
+          [...relationship.getElementsByTagNameNS("*", "property")]
+            .find((entry) => entry.getAttribute("propertyDefinitionRef") === ref)
+            ?.textContent?.trim() ?? null;
+        return [
+          relationship.getAttribute("identifier"),
+          {
+            relationId: property("propid-turboea-relationId"),
+            relationType: property("propid-turboea-relationType"),
+            intent: property("propid-turboea-syncIntent"),
+          },
+        ];
+      }),
+    );
+    return { connections, links };
   }, xml);
 }
 
@@ -187,13 +238,15 @@ test("native snapshot links a match and an inverse subset, preserving all five f
   const enabled = await json<{ enabled: boolean }>(
     await request.get("/api/v1/settings/archimate-enabled"),
   );
-  await json(
-    await request.patch("/api/v1/settings/archimate-enabled", { data: { enabled: true } }),
-  );
-  const graph = await nativeDependencyGraph(request);
+  let preparedGraph: Awaited<ReturnType<typeof nativeDependencyGraph>> | undefined;
   const inverseKey = `e2eInverse${randomUUID().slice(0, 8)}`;
   let createdType = false;
   try {
+    await json(
+      await request.patch("/api/v1/settings/archimate-enabled", { data: { enabled: true } }),
+    );
+    const graph = await nativeDependencyGraph(request);
+    preparedGraph = graph;
     await gotoApp(page, `/reports/dependencies?center=${graph.hardwareId}`);
     const snapshot = await createReviewedDependency(
       page,
@@ -205,6 +258,11 @@ test("native snapshot links a match and an inverse subset, preserving all five f
     const softwareElement = snapshot.contents.elements.find((e) => e.cardId === graph.softwareId)!;
     const hardwareNode = snapshot.contents.nodes.find((n) => n.elementRef === hardwareElement.id)!;
     const softwareNode = snapshot.contents.nodes.find((n) => n.elementRef === softwareElement.id)!;
+    const initialInventory = await json<
+      { id: string; type: string; source_id: string; target_id: string }[]
+    >(await request.get(`/api/v1/relations?card_id=${graph.hardwareId}`));
+    const reused = initialInventory.find((row) => row.type.startsWith("e2eNativemapped"))!;
+    expect(reused).toBeTruthy();
     let applyCount = 0;
     page.on("request", (req) => {
       if (req.url().endsWith("/sync/apply")) applyCount++;
@@ -257,7 +315,13 @@ test("native snapshot links a match and an inverse subset, preserving all five f
     // 1. Border only: keep the fill, glyph, label and geometry.
     await hardware.click();
     const body = hardware.locator(".archimate-body");
-    const fill = await body.evaluate((element) => getComputedStyle(element).fill);
+    let fill = "";
+    await expect
+      .poll(async () => {
+        fill = await body.evaluate((element) => getComputedStyle(element).fill);
+        return fill;
+      })
+      .toMatch(/^rgb\(/);
     const glyph = await hardware.locator(".archimate-glyph").innerHTML();
     await colour(page, "borderColor", "#b42358");
     await expect(body).toHaveCSS("stroke", "rgb(180, 35, 88)");
@@ -322,10 +386,15 @@ test("native snapshot links a match and an inverse subset, preserving all five f
         response.url().endsWith(endpoint(snapshot.id)) && response.request().method() === "PATCH",
     );
     await page.getByRole("menuitemradio", exact(t("diagrams:routing.orthogonal"))).click();
+    await expect(line).not.toHaveAttribute("d", beforeDrag!);
     await json(await persisted);
     await saved(page);
     const styledXml = (await detail(request, snapshot.id)).data.xml;
     const styled = await exchangeContents(page, styledXml);
+    const styledConnections = await nativeConnections(page, styledXml);
+    expect(
+      styledConnections.connections.find((entry) => entry.id === connectionId)!.bends.length,
+    ).toBeGreaterThan(0);
     const movedAppearance = await appearance(page, styledXml);
     expect(movedAppearance.v).toBe(1);
     const nameStyle = Object.values(movedAppearance.views).find(
@@ -382,6 +451,12 @@ test("native snapshot links a match and an inverse subset, preserving all five f
     const inverse = inventory.filter((r) => r.type === inverseKey);
     expect(inverse).toHaveLength(1);
     expect(inverse[0]).toMatchObject({ source_id: graph.softwareId, target_id: graph.hardwareId });
+    expect(inventory.find((row) => row.id === reused.id)).toMatchObject({
+      id: reused.id,
+      type: reused.type,
+      source_id: reused.source_id,
+      target_id: reused.target_id,
+    });
     await page.reload({ waitUntil: "domcontentloaded" });
     await expect(
       occurrence(page, hardwareNode.identifier).getByRole("img", {
@@ -396,7 +471,18 @@ test("native snapshot links a match and an inverse subset, preserving all five f
     expect(contents.relationships.find((r) => r.identifier === nativeRelation.identifier)).toEqual(
       nativeRelation,
     );
-    expect(reopened).toContain(inverse[0].id);
+    const reopenedConnections = await nativeConnections(page, reopened);
+    expect(reopenedConnections.connections).toEqual(styledConnections.connections);
+    expect(reopenedConnections.links[nativeRelation.identifier]).toEqual({
+      relationId: inverse[0].id,
+      relationType: inverseKey,
+      intent: "inventory",
+    });
+    expect(reopenedConnections.links[snapshot.contents.relationships[0].identifier]).toEqual({
+      relationId: reused.id,
+      relationType: reused.type,
+      intent: "inventory",
+    });
     expect(await appearance(page, reopened)).toMatchObject(movedAppearance);
     await expect(occurrence(page, hardwareNode.identifier).locator(".archimate-body")).toHaveCSS(
       "stroke",
@@ -410,13 +496,16 @@ test("native snapshot links a match and an inverse subset, preserving all five f
       .click();
     expect(applyCount).toBe(1);
   } finally {
-    await gotoApp(page, "/");
-    await graph.dispose();
-    if (createdType)
-      expect((await request.delete(`/api/v1/metamodel/relation-types/${inverseKey}`)).ok()).toBe(
-        true,
-      );
-    await json(await request.patch("/api/v1/settings/archimate-enabled", { data: enabled }));
+    try {
+      await gotoApp(page, "/");
+      await preparedGraph?.dispose();
+      if (createdType)
+        expect((await request.delete(`/api/v1/metamodel/relation-types/${inverseKey}`)).ok()).toBe(
+          true,
+        );
+    } finally {
+      await json(await request.patch("/api/v1/settings/archimate-enabled", { data: enabled }));
+    }
   }
 });
 
@@ -428,11 +517,13 @@ test("failed confirmation preserves inventory and a denied retry cannot write", 
   const enabled = await json<{ enabled: boolean }>(
     await request.get("/api/v1/settings/archimate-enabled"),
   );
-  await json(
-    await request.patch("/api/v1/settings/archimate-enabled", { data: { enabled: true } }),
-  );
-  const graph = await nativeDependencyGraph(request);
+  let preparedGraph: Awaited<ReturnType<typeof nativeDependencyGraph>> | undefined;
   try {
+    await json(
+      await request.patch("/api/v1/settings/archimate-enabled", { data: { enabled: true } }),
+    );
+    const graph = await nativeDependencyGraph(request);
+    preparedGraph = graph;
     await gotoApp(page, `/reports/dependencies?center=${graph.hardwareId}`);
     const snapshot = await createReviewedDependency(
       page,
@@ -448,10 +539,42 @@ test("failed confirmation preserves inventory and a denied retry cannot write", 
     const inventoryBefore = await json(
       await request.get(`/api/v1/relations?card_id=${graph.hardwareId}`),
     );
-    await openReview(page);
+    const scopes = await json<ArchimateLdvScope[]>(
+      await request.get("/api/v1/metamodel/archimate-ldv/scopes"),
+    );
+    const hardwareScope = scopes.find(
+      (scope) => scope.card_type_key === "ITComponent" && scope.card_subtype_key === "hardware",
+    )!;
+    const device = hardwareScope.candidates.find(
+      (candidate) => candidate.element_type === "Device",
+    )!;
+    const node = hardwareScope.candidates.find((candidate) => candidate.element_type === "Node")!;
+    expect(hardwareScope.default_mapping_id).toBe(device.mapping_id);
+    await graph.changeHardwareDefault();
+    const preview = await openReview(page);
+    const hardwareElement = snapshot.contents.elements.find(
+      (element) => element.cardId === graph.hardwareId,
+    )!;
+    expect(
+      preview.operations.find(
+        (operation) =>
+          operation.subject_id === hardwareElement.id && operation.action === "remap_element",
+      ),
+    ).toMatchObject({
+      before: { element_type: "Device" },
+      proposed: { element_type: "Node" },
+    });
+    await selectMapping(page, preview, hardwareElement.id!);
     await selectOperation(page, "link_existing", `mapped ${graph.hardwareName.split(" ").at(-1)}`);
-    await page.route("**/sync/apply", (route) =>
-      route.fulfill({ status: 409, json: { detail: { code: "sync_review_stale" } } }),
+    await json(
+      await request.put("/api/v1/metamodel/archimate-ldv/default", {
+        data: {
+          card_type_key: "ITComponent",
+          card_subtype_key: "hardware",
+          mapping_id: device.mapping_id,
+          expected_mapping_id: node.mapping_id,
+        },
+      }),
     );
     expect((await confirm(page)).status()).toBe(409);
     await expect(
@@ -461,7 +584,6 @@ test("failed confirmation preserves inventory and a denied retry cannot write", 
     expect(await json(await request.get(`/api/v1/relations?card_id=${graph.hardwareId}`))).toEqual(
       inventoryBefore,
     );
-    await page.unroute("**/sync/apply");
     await page.reload({ waitUntil: "domcontentloaded" });
     await openReview(page);
     await selectOperation(page, "link_existing", `mapped ${graph.hardwareName.split(" ").at(-1)}`);
@@ -484,9 +606,12 @@ test("failed confirmation preserves inventory and a denied retry cannot write", 
     expect(submissions).toBe(2);
     await expect(button(page, "archimate:toolbar.save")).toBeEnabled();
   } finally {
-    await gotoApp(page, "/");
-    await graph.dispose();
-    await json(await request.patch("/api/v1/settings/archimate-enabled", { data: enabled }));
+    try {
+      await gotoApp(page, "/");
+      await preparedGraph?.dispose();
+    } finally {
+      await json(await request.patch("/api/v1/settings/archimate-enabled", { data: enabled }));
+    }
   }
 });
 
