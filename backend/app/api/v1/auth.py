@@ -164,7 +164,7 @@ def _session_block(user: User) -> tuple[str, str] | None:
     return None
 
 
-MCP_TOKEN_NOT_EXCHANGEABLE = "A token of an MCP connection cannot be exchanged for a new session"
+MCP_TOKEN_NOT_EXCHANGEABLE = "A token of an MCP connection cannot be exchanged for a new session"  # noqa: S105 -- an error message
 
 
 def _refuse_mcp_connection_token(request: Request) -> None:

@@ -12,6 +12,8 @@ import uuid
 import pytest
 
 from app.core.permissions import VIEWER_PERMISSIONS
+from app.models.servicenow import SnowConnection
+from app.services.servicenow_service import decrypt_credentials
 from tests.conftest import (
     auth_headers,
     create_role,
@@ -284,6 +286,49 @@ class TestUpdateConnection:
         )
         assert resp.status_code == 200
         assert resp.json()["name"] == "Updated Name"
+
+    @pytest.mark.parametrize(
+        ("auth_type", "id_field", "secret_field"),
+        [("basic", "username", "password"), ("oauth2", "client_id", "client_secret")],
+    )
+    async def test_update_keeps_a_stored_secret_when_the_mask_comes_back(
+        self, client, db, snow_env, auth_type, id_field, secret_field
+    ):
+        """The edit form sends the mask back for a secret the user did not retype."""
+        admin = snow_env["admin"]
+        create_resp = await client.post(
+            "/api/v1/servicenow/connections",
+            json={
+                "name": "Masked",
+                "instance_url": "https://masked.service-now.com",
+                "auth_type": auth_type,
+                id_field: "who",
+                secret_field: "stored-secret",
+            },
+            headers=auth_headers(admin),
+        )
+        conn_id = create_resp.json()["id"]
+
+        async def stored_secret():
+            conn = await db.get(SnowConnection, uuid.UUID(conn_id))
+            await db.refresh(conn)
+            return decrypt_credentials(conn.credentials)[secret_field]
+
+        resp = await client.patch(
+            f"/api/v1/servicenow/connections/{conn_id}",
+            json={secret_field: "--------"},
+            headers=auth_headers(admin),
+        )
+        assert resp.status_code == 200
+        assert await stored_secret() == "stored-secret"
+
+        resp = await client.patch(
+            f"/api/v1/servicenow/connections/{conn_id}",
+            json={secret_field: "retyped-secret"},
+            headers=auth_headers(admin),
+        )
+        assert resp.status_code == 200
+        assert await stored_secret() == "retyped-secret"
 
     async def test_update_connection_deactivate(self, client, db, snow_env):
         """Admin can deactivate a connection."""

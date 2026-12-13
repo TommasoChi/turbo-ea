@@ -260,13 +260,13 @@ def _lookup_client(client_id: str) -> RegisteredClient | None:
 # remember it. The refresh token is the backend's and is never sealed here: a
 # ``tea1r.`` token cannot open as an access token.
 
-_ACCESS_TOKEN_PREFIX = "tea1a."
+_ACCESS_TOKEN_PREFIX = "tea1a."  # noqa: S105 -- a public token prefix
 # Mirrors the backend's ``REFRESH_PREFIX`` (app/services/mcp_session_service.py);
 # anything else is refused before the backend is asked.
-_REFRESH_TOKEN_PREFIX = "tea1r."
+_REFRESH_TOKEN_PREFIX = "tea1r."  # noqa: S105 -- a public token prefix
 # Mirrors the backend's ``MAX_REFRESH_TOKEN_LENGTH``: nothing longer is one.
 MAX_REFRESH_TOKEN_LENGTH = 200
-_ACCESS_TOKEN_TYPE = "access"
+_ACCESS_TOKEN_TYPE = "access"  # noqa: S105 -- a token kind, not a secret
 
 # Without SECRET_KEY the sealing key dies with the process, like the client-id
 # key: tokens issued before a restart no longer open after it.
