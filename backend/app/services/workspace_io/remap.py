@@ -705,11 +705,12 @@ def rewrite_native_diagram(kwargs: dict[str, Any], ctx: RemapContext) -> Rewrite
         SYNC_INTENT_DEFINITION,
         replace_properties,
     )
-    from app.services.archimate.sync_exchange import parse_sync_snapshot
+    from app.services.archimate.sync_exchange import check_rewrite_depth, parse_sync_snapshot
 
     tally = RewriteTally()
     data = kwargs.get("data") or {}
     snapshot = parse_sync_snapshot(data.get("xml", ""))
+    check_rewrite_depth(snapshot.root)
     card_ids = []
     for element in snapshot.elements.values():
         if element.card_reference is None:

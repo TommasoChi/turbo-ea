@@ -17,7 +17,11 @@ from app.models.diagram import Diagram, diagram_cards
 from app.models.enterprise_object import EnterpriseObject
 from app.models.user import User
 from app.services.archimate.sync_access import load_snapshot_references, snapshot_readable
-from app.services.archimate.sync_exchange import SyncSnapshot, parse_sync_snapshot
+from app.services.archimate.sync_exchange import (
+    SyncSnapshot,
+    check_rewrite_depth,
+    parse_sync_snapshot,
+)
 from app.services.archimate.sync_revision import content_digest
 from app.services.bo_relationship_constants import BO_RELATIONSHIP_DIAGRAM_ID, BO_RELATIONSHIP_KIND
 from app.services.card_read_scope import CardReadScope
@@ -36,7 +40,12 @@ def incoming_snapshot(bundle: WorkspaceBundle, row: dict) -> SyncSnapshot:
     raw = bundle.assets.get(str(path)) if path else None
     if raw is None:
         raise ValueError("Diagrams: native XML asset is missing")
-    return parse_sync_snapshot(raw.decode("utf-8"))
+    snapshot = parse_sync_snapshot(raw.decode("utf-8"))
+    try:
+        check_rewrite_depth(snapshot.root)
+    except ValueError as exc:
+        raise ValueError(f"Diagrams: {exc}") from exc
+    return snapshot
 
 
 async def configuration_errors(db: AsyncSession, bundle: WorkspaceBundle) -> list[str]:

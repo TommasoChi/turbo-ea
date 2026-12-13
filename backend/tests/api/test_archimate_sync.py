@@ -701,6 +701,43 @@ async def preview(client, env, **changes):
     )
 
 
+@pytest.mark.parametrize("operation", ["preview", "apply"])
+async def test_excessive_xml_depth_sync_refusal_persists_no_edits(
+    client, db, preview_env, sync_sessions, operation
+):
+    from uuid import uuid4
+
+    from app.services.archimate.sync_preview import operation_id
+    from tests.services.test_archimate_rewrite_depth import nested_xml
+
+    user, diagram, card = preview_env
+    diagram.data = diagram.data | {"xml": nested_xml(diagram.data["xml"], "e")}
+    await db.flush()
+    before = deepcopy(diagram.data)
+    body = request(diagram)
+    if operation == "apply":
+        body |= {
+            "submission_uuid": str(uuid4()),
+            "review_fingerprint": "0" * 64,
+            "choices": [{"subject_id": "n", "action": "refresh_name"}],
+            "selected_operation_ids": [operation_id(diagram.id, "n", "refresh_name")],
+        }
+    response = await client.post(
+        f"/api/v1/archimate/diagrams/{diagram.id}/sync/{operation}",
+        headers=auth_headers(user),
+        json=body,
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"]["code"] == "sync_limit_exceeded"
+    await db.refresh(diagram)
+    await db.refresh(card)
+    assert diagram.data == before
+    assert not diagram.archimate_sync_enabled
+    assert card.name == "Current"
+    for model in (Relation, Event, ArchimateSyncSubmission):
+        assert list(await db.scalars(select(model))) == []
+
+
 async def test_preview_no_writes(client, db, preview_env):
     _, diagram, card = preview_env
     data = deepcopy(diagram.data)

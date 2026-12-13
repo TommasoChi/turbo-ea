@@ -42,6 +42,7 @@ from app.services.archimate.exchange_properties import (
 
 MAX_SYNC_CARDS = 1000
 MAX_SYNC_RELATIONSHIPS = 3000
+MAX_REWRITE_DEPTH = 256
 
 
 @dataclass(frozen=True)
@@ -125,6 +126,7 @@ class SyncSnapshot:
     appearance: dict
 
     def to_xml(self) -> str:
+        check_rewrite_depth(self.root)
         return tostring(self.root, encoding="unicode")
 
 
@@ -259,7 +261,23 @@ def _subjects(
     )
 
 
+def check_rewrite_depth(root: Element) -> None:
+    """Keep recursive XML copying and serialization away from the recursion limit."""
+    pending = [(root, 1)]
+    while pending:
+        element, depth = pending.pop()
+        if depth > MAX_REWRITE_DEPTH:
+            raise ValueError(f"Native XML depth exceeds the rewrite limit ({MAX_REWRITE_DEPTH})")
+        pending.extend((child, depth + 1) for child in element)
+
+
 def check_sync_limits(snapshot: SyncSnapshot) -> None:
+    try:
+        check_rewrite_depth(snapshot.root)
+    except ValueError as exc:
+        raise HTTPException(
+            422, detail={"code": "sync_limit_exceeded", "message": str(exc)}
+        ) from exc
     if (
         len(snapshot.card_ids) > MAX_SYNC_CARDS
         or len(snapshot.relationships) > MAX_SYNC_RELATIONSHIPS
@@ -271,6 +289,7 @@ def check_sync_limits(snapshot: SyncSnapshot) -> None:
 
 
 def with_sync_link(snapshot: SyncSnapshot, relationship_id: str, link: SyncLink | None) -> str:
+    check_rewrite_depth(snapshot.root)
     root = deepcopy(snapshot.root)
     relation = next(
         (
@@ -302,6 +321,7 @@ def with_local_name(snapshot: SyncSnapshot, view_id: str, node_id: str, name: st
     ):
         raise ValueError("Unknown element occurrence")
     shared = snapshot.elements[occurrence.subject_id].name
+    check_rewrite_depth(snapshot.root)
     root = deepcopy(snapshot.root)
     appearance = read_appearance(root)
     view = appearance.views.setdefault(view_id, ViewAppearance())

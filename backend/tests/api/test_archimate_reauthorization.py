@@ -169,6 +169,67 @@ async def test_native_operation_reauthenticates_after_parse(
         assert await verify.scalar(select(Diagram.id).where(Diagram.name == "unauthorized")) is None
 
 
+@pytest.mark.parametrize("when", ["before_read", "after_parse"])
+async def test_mixed_gallery_rechecks_committed_grant_revocation_with_a_warm_reader_cache(
+    committed_native, monkeypatch, when
+):
+    from app.models.role import Role
+    from app.services.permission_service import PermissionService
+
+    env = committed_native
+    reader_cache = {}
+    monkeypatch.setattr(PermissionService, "_role_cache", reader_cache)
+    async with env["sessions"]() as setup:
+        await create_role(
+            setup,
+            key="gallery",
+            permissions={"diagrams.view": True, "archimatediagrams.business.view": True},
+        )
+        actor = await setup.get(User, env["actor_id"])
+        actor.role = "gallery"
+        native = await setup.get(Diagram, env["diagram_id"])
+        if when == "before_read":
+            native.kind = "drawio"
+        setup.add(Diagram(name="DrawIO sibling", kind="drawio", data={"xml": "<mxfile/>"}))
+        await setup.commit()
+
+    async def revoke():
+        with monkeypatch.context() as writer_cache:
+            writer_cache.setattr(PermissionService, "_role_cache", {})
+            async with env["sessions"]() as writer:
+                actor = await writer.get(User, env["actor_id"])
+                assert actor.role == "gallery"
+                role = await writer.scalar(select(Role).where(Role.key == "gallery"))
+                role.permissions = role.permissions | {"diagrams.view": False}
+                await writer.commit()
+        assert reader_cache["gallery"][0]["permissions"]["diagrams.view"] is True
+
+    original = filtered_view.run_in_threadpool
+    parsed = False
+
+    async def parsed_then_revoke(function, *args, **kwargs):
+        nonlocal parsed
+        result = await original(function, *args, **kwargs)
+        parsed = True
+        await revoke()
+        return result
+
+    async with env["sessions"]() as db:
+        user = await get_current_user(env["request"], db)
+        assert await PermissionService.has_app_permission(db, user, "diagrams.view")
+        if when == "before_read":
+            await revoke()
+        else:
+            kinds = set(await db.scalars(select(Diagram.kind)))
+            assert kinds == {"archimate", "drawio"}
+            monkeypatch.setattr(filtered_view, "run_in_threadpool", parsed_then_revoke)
+        with pytest.raises(HTTPException) as exc:
+            await diagrams.list_diagrams(request=env["request"], db=db, user=user, kind="all")
+        assert exc.value.status_code == 403
+        assert parsed == (when == "after_parse")
+        await db.rollback()
+
+
 @pytest.mark.parametrize("operation", ["update", "delete", "groups"])
 async def test_native_write_reauthenticates_after_real_lock_wait(
     committed_native, monkeypatch, operation

@@ -405,6 +405,16 @@ async def _locked_native_for_write(
     raise HTTPException(503, "sync_retry_later")
 
 
+async def _require_gallery_read(db: AsyncSession, user: User, kind: str) -> None:
+    if kind == "archimate":
+        await require_archimate_permission(db, user, None, ("view", "manage"))
+    elif kind == "all":
+        if not await PermissionService.has_app_permission(db, user, "diagrams.view", fresh=True):
+            raise HTTPException(403, "Insufficient permissions")
+    else:
+        await PermissionService.require_permission(db, user, "diagrams.view")
+
+
 @router.get("")
 async def list_diagrams(
     request: Request,
@@ -420,11 +430,7 @@ async def list_diagrams(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    if kind == "archimate":
-        # The Architecture Studio list: any layer's ArchiMate view or manage key.
-        await require_archimate_permission(db, user, None, ("view", "manage"))
-    else:
-        await PermissionService.require_permission(db, user, "diagrams.view")
+    await _require_gallery_read(db, user, kind)
     if kind != "all" and kind not in DIAGRAM_KINDS:
         raise HTTPException(422, "kind must be 'drawio', 'archimate' or 'all'")
 
@@ -477,10 +483,7 @@ async def list_diagrams(
         async def reauthenticate():
             nonlocal user
             user = await reauthenticate_native(db, request, user)
-            if kind == "archimate":
-                await require_archimate_permission(db, user, None, ("view", "manage"))
-            else:
-                await PermissionService.require_permission(db, user, "diagrams.view")
+            await _require_gallery_read(db, user, kind)
 
         # Release the read transaction before complete-model CPU parsing.
         await db.commit()

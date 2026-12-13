@@ -54,7 +54,7 @@ from app.services.archimate.sync_access import (
     load_snapshot_references,
     snapshot_relation_query,
 )
-from app.services.archimate.sync_exchange import SyncSnapshot, write_appearance
+from app.services.archimate.sync_exchange import SyncSnapshot, check_sync_limits, write_appearance
 from app.services.archimate.sync_preview import (
     PreparedSyncReview,
     SyncDocument,
@@ -138,6 +138,7 @@ def prepare_output(
     snapshot: SyncSnapshot, plan: SyncPlan, ids: dict[str, UUID], original: str
 ) -> str:
     """Apply server proposals only; all XML work is done without a connection."""
+    check_sync_limits(snapshot)
     draft = deepcopy(snapshot)
     appearance = read_appearance(draft.root)
     changes = [

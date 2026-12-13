@@ -332,3 +332,37 @@ async def test_duplicate_native_destinations_conflict_in_preflight_without_write
     )
     assert await db.get(Diagram, identifier) is None
     assert list(await db.scalars(select(Card))) == []
+
+
+@pytest.mark.parametrize("existing", [False, True])
+async def test_excessively_deep_native_transfer_is_refused_before_any_writes(db, existing):
+    from app.models.card import Card
+    from tests.services.test_archimate_rewrite_depth import nested_xml
+
+    actor = await create_user(db)
+    await provision_native_transfer(db)
+    await create_card_type(db)
+    destination = await native_destination(db, actor) if existing else None
+    identifier = destination.id if destination else uuid.uuid4()
+    source = native_bundle(identifier)
+    source.assets["native.xml"] = nested_xml(
+        source.assets["native.xml"].decode(), "id-multi-actor"
+    ).encode()
+    source.sheets["Cards"] = [{"type": "Application", "name": "Must not be written"}]
+    before = dict(destination.data) if destination else None
+    with statements(db) as queries:
+        result = await diff_bundle(db, source, actor)
+        assert result.total_failed == 1
+        assert "depth" in str(result.as_dict())
+        with pytest.raises(ValueError, match="configuration"):
+            await apply_bundle(db, source, actor, native_revisions=result.native_revisions)
+    assert not any(
+        query.startswith(("INSERT INTO diagrams ", "UPDATE diagrams ", "INSERT INTO cards "))
+        for query in queries
+    )
+    assert list(await db.scalars(select(Card))) == []
+    if destination:
+        await db.refresh(destination)
+        assert destination.data == before
+    else:
+        assert await db.get(Diagram, identifier) is None
