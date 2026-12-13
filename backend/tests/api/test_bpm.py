@@ -456,12 +456,14 @@ class TestImportBpmnFile:
             headers=auth_headers(bpm_env["admin"]),
         )
         assert resp.status_code == 200, resp.text
+        assert resp.json()["flow_nodes_extracted"] >= 1
 
-    async def test_import_rejects_a_file_that_is_not_bpmn(self, client, db, bpm_env):
+    @pytest.mark.parametrize("content", [b"<not-xml", b"\xff\xfe<\x00x\x00"])
+    async def test_import_rejects_a_file_that_is_not_bpmn(self, client, db, bpm_env, content):
         process = bpm_env["process"]
         resp = await client.post(
             f"/api/v1/bpm/processes/{process.id}/diagram/import",
-            files={"file": ("flow.bpmn", b"<not-xml", "application/xml")},
+            files={"file": ("flow.bpmn", content, "application/xml")},
             headers=auth_headers(bpm_env["admin"]),
         )
         assert resp.status_code == 400

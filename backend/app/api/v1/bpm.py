@@ -344,9 +344,9 @@ async def import_bpmn(
     pid = uuid.UUID(process_id)
     await _get_process_or_404(db, pid, current_user)
     content = await file.read()
-    bpmn_xml = content.decode("utf-8")
-    # Validate it's parseable BPMN
+    # Validate it's UTF-8 and parseable BPMN
     try:
+        bpmn_xml = content.decode("utf-8")
         parse_bpmn_xml(bpmn_xml)
     except Exception as exc:
         raise HTTPException(400, "Invalid BPMN 2.0 XML file") from exc
