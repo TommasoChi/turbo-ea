@@ -259,6 +259,49 @@ describe("S6 review fixes", () => {
 });
 
 describe("native sync canonical history", () => {
+  it.each([
+    { status: 403, access: "full" },
+    { status: 409, access: "full" },
+    { status: 403, access: "denied" },
+    { status: 409, access: "filtered" },
+  ])("retains the right notice after Apply $status and $access access revalidation", async ({ status, access }) => {
+    await mount();
+    const before = writeExchange(engine().toModel());
+    const operation = { operation_id: "rename", subject_id: APP_SHAPE, action: "refresh_name", before: {}, proposed: { name: "Inventory name" }, selected: false, blocked_reason: null, requires_choice: false, eligible_element_types: [], relation_candidates: [] };
+    mockApi.on("post", "/archimate/diagrams/d1/sync/preview", (_path, body) => ({ diagram_id: "d1", expected_digest: "revision-one", review_fingerprint: "review", operations: [{ ...operation, selected: (body as { choices: unknown[] }).choices.length > 0 }], issues: [], summary: { selected: 1, blocked: 0, creations: 0, links: 0, diagram_changes: 1 } }));
+    mockApi.on("post", "/archimate/diagrams/d1/sync/apply", () => { throw new ApiError("sync_review_stale", status, { detail: { code: "sync_review_stale" } }); });
+    await userEvent.click(screen.getByRole("button", { name: "Sync" }));
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Refresh name" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Summary" }));
+    let finishAccess!: (value: ReturnType<typeof doc>) => void;
+    let failAccess!: (error: Error) => void;
+    mockApi.on("get", "/diagrams/d1", () => new Promise((resolve, reject) => { finishAccess = resolve; failAccess = reject; }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(finishAccess).toBeDefined());
+    await act(async () => {
+      if (access === "denied") failAccess(new ApiError("denied", 404, null));
+      else finishAccess(access === "filtered" ? doc(UNLINKED, { native_access: "filtered", filtered_view: { nodes: [], connections: [] } }) : doc());
+    });
+    if (access !== "full") {
+      expect(await screen.findByText(access === "filtered" ? "No visible content is available in this diagram." : "The diagram could not be loaded.")).toBeVisible();
+      expect(screen.queryByText("Synchronization failed. Review again before confirming.")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Sync" })).toBeNull();
+      expect(sessionStorage.length).toBe(0);
+      expect(mockApi.callsOf("patch")).toHaveLength(0);
+      return;
+    }
+    const failure = await screen.findByText("Synchronization failed. Review again before confirming.");
+    expect(failure.closest('[role="alert"]')).toHaveClass("MuiAlert-colorError");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Sync" })).toBeEnabled());
+    expect(failure).toBeVisible();
+    expect(writeExchange(engine().toModel())).toBe(before);
+    expect(mockApi.callsOf("get", "/diagrams/d1")).toHaveLength(2);
+    expect(sessionStorage.length).toBe(0);
+    await act(() => syncProbe.current!.retry());
+    expect(mockApi.callsOf("post").filter(call => call.path.endsWith("/sync/apply"))).toHaveLength(1);
+    expect(mockApi.callsOf("patch")).toHaveLength(0);
+  });
+
   it.each([false, true])("reviews a reconnected A→C line without writing the existing A→B row (confirm=%s)", async confirm => {
     const linked = structuredClone(MODEL);
     linked.propertyDefinitions.push(...SYNC_PROPERTY_DEFINITIONS);
@@ -690,6 +733,7 @@ describe("loading", () => {
     mockApi.on("post", "/archimate/diagrams/d1/sync/preview", { diagram_id: "d1", expected_digest: "revision-one", review_fingerprint: "review", operations: [], issues: [], summary: { selected: 0, blocked: 0, creations: 0, links: 0, diagram_changes: 0 } });
     fireEvent.click(screen.getByRole("button", { name: "Sync" }));
     expect(await screen.findByText("Linked cards refreshed.")).toBeVisible();
+    expect(screen.getByText("Linked cards refreshed.").closest('[role="alert"]')).toHaveClass("MuiAlert-colorSuccess");
     expect(container.querySelector(".archimate-linked-name")).toHaveTextContent("New inventory");
     expect(container.querySelector(".archimate-name")).toHaveTextContent("CRM");
     expect(mockApi.callsOf("patch")).toHaveLength(1);
@@ -1233,6 +1277,7 @@ describe("toolbar", () => {
     vi.spyOn(engine(), "exportSvg").mockRejectedValue(new Error("no svg"));
     await user.click(screen.getByRole("button", { name: "Export as SVG" }));
     expect(await screen.findByText("no svg")).toBeInTheDocument();
+    expect(screen.getByText("no svg").closest('[role="alert"]')).toHaveClass("MuiAlert-colorError");
   });
 
   it("opens the shortcuts list", async () => {

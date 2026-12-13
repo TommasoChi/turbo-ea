@@ -169,7 +169,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [history, setHistory] = useState({ undo: false, redo: false });
-  const [snack, setSnack] = useState<string | null>(null);
+  const [snack, setSnack] = useState<{ message: string; severity: "success" | "error" } | null>(null);
   const [importError, setImportError] = useState<string | null>(null);
   const [pendingImport, setPendingImport] = useState<{ model: ArchimateModel; warnings: string[] } | null>(null);
   const [issues, setIssues] = useState<ValidationIssue[] | null>(null);
@@ -571,13 +571,13 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
             const selected = engineRef.current?.selectedItem();
             const selectedId = selected?.kind === "element" ? selected.cardId : null;
             if (selectedId) setLinkedCard(result.find(({ id }) => id === selectedId) ?? null);
-            setSnack(t("archimate:toolbar.inventoryRefreshed"));
+            setSnack({ message: t("archimate:toolbar.inventoryRefreshed"), severity: "success" });
           }
         } catch (e) {
           if (isCurrent()) {
             setInventory(null);
             setInventoryFailed(true);
-            setSnack(reasonRef.current(e));
+            setSnack({ message: reasonRef.current(e), severity: "error" });
           }
         } finally {
           if (isCurrent()) setSyncing(false);
@@ -740,7 +740,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
         xml: writeExchange(engine.toModel()),
       }),
       (res) => setIssues(res.issues ?? []),
-      (error) => setSnack(reason(error)),
+      (error) => setSnack({ message: reason(error), severity: "error" }),
     );
   };
 
@@ -756,7 +756,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     return runOperation(
       () => engine.exportSvg(),
       (svg) => downloadText(`${fileName(name)}.svg`, svg, "image/svg+xml"),
-      (error) => setSnack(reason(error)),
+      (error) => setSnack({ message: reason(error), severity: "error" }),
     );
   };
 
@@ -1063,8 +1063,8 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
         onClose={() => setSnack(null)}
         anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
       >
-        <Alert severity="error" variant="filled" onClose={() => setSnack(null)}>
-          {snack}
+        <Alert severity={snack?.severity} variant="filled" onClose={() => setSnack(null)}>
+          {snack?.message}
         </Alert>
       </Snackbar>
       </>}

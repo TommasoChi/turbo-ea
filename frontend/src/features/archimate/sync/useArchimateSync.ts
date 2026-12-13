@@ -247,7 +247,7 @@ export function useArchimateSync(options: {
   const pause = useCallback(() => {
     generation.current += 1;
     cancelRequest();
-    update(submission.current ? { ...closed, phase: "uncertain" } : closed);
+    update(submission.current ? { ...closed, phase: "uncertain" } : { ...closed, error: stateRef.current.error });
   }, [cancelRequest, update]);
   const cancel = () => {
     if (
