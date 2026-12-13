@@ -196,8 +196,7 @@ async def save_diagram(
     diagram_id = str(diagram.id)
     bpmn_xml_bytes = len(body.bpmn_xml)
     flow_nodes_extracted = len(extracted)
-    if body.dry_run:
-        assert dry_run_savepoint is not None
+    if dry_run_savepoint is not None:
         await dry_run_savepoint.rollback()
     else:
         await db.commit()

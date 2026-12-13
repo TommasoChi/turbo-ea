@@ -9,6 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
+from app.core.narrow import not_none
 from app.database import get_db
 from app.models.app_settings import AppSettings
 from app.models.card import Card
@@ -266,7 +267,7 @@ async def upload_card_logo(
         resolved_slug = entry["slug"]
         source_name = f"{resolved_slug}.png"
     else:
-        assert file is not None  # guaranteed by the exactly-one-of check above
+        file = not_none(file)  # guaranteed by the exactly-one-of check above
         content_type = _MIME_ALIASES.get(file.content_type or "", file.content_type or "")
         if content_type not in ALLOWED_CARD_LOGO_MIMES:
             raise HTTPException(

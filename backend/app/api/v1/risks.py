@@ -557,8 +557,7 @@ async def bulk_import_risks(
 
     failed_count = sum(1 for r in results if r.status == "failed")
 
-    if body.dry_run:
-        assert dry_run_savepoint is not None
+    if dry_run_savepoint is not None:
         await dry_run_savepoint.rollback()
     elif created_count == 0:
         await db.rollback()

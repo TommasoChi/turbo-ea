@@ -50,6 +50,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.dialects.postgresql import UUID as PG_UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.narrow import not_none
 from app.services.bo_relationship_constants import BO_RELATIONSHIP_DIAGRAM_ID, BO_RELATIONSHIP_KIND
 from app.services.card_resolver import CardResolver
 from app.services.workspace_io import schema
@@ -815,8 +816,9 @@ async def apply_entity_section(
             if is_bo:
                 from app.services.bo_relationship import _bo_diagram
 
-                current_bo = await _bo_diagram(db, lock=True)
-                assert current_bo is not None and rewrite is not None and remap is not None
+                current_bo = not_none(await _bo_diagram(db, lock=True))
+                rewrite = not_none(rewrite)
+                remap = not_none(remap)
                 if current_bo.data and current_bo.data.get("snapshot_revision"):
                     sr.skip("already_present")
                     continue
@@ -889,7 +891,8 @@ async def apply_entity_section(
             previous_historical: set[str] = (
                 getattr(remap, "pml_historical_card_ids", set()) if remap else set()
             )
-            assert pml_config is not None and cost_config is not None
+            pml_config = not_none(pml_config)
+            cost_config = not_none(cost_config)
             try:
                 declared_historical = row.get("pml_historical_card_ids") or []
                 if isinstance(declared_historical, str):
@@ -932,7 +935,8 @@ async def apply_entity_section(
                 if remap is not None:
                     remap.pml_historical_card_ids = previous_historical
             current_financial = existing_by_pk.get(tuple(kwargs.get(c) for c in pk_cols))
-            assert pml_config is not None and cost_config is not None
+            pml_config = not_none(pml_config)
+            cost_config = not_none(cost_config)
             historical = row.get("provider_child_historical") in (True, 1, "true", "True", "1")
             error = await validate_financial_row(
                 db,

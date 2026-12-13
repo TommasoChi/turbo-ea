@@ -60,6 +60,7 @@ from fastapi import BackgroundTasks, HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.narrow import not_none
 from app.models.architecture_decision import ArchitectureDecision
 from app.models.architecture_decision_person import ArchitectureDecisionPerson
 from app.models.document_comment import DocumentComment
@@ -1136,8 +1137,7 @@ async def _top(db: AsyncSession, comment: DocumentComment) -> DocumentComment:
     if comment.parent_id is None:
         return comment
     parent = await db.get(DocumentComment, comment.parent_id)
-    assert parent is not None
-    return parent
+    return not_none(parent)
 
 
 async def edit_comment(

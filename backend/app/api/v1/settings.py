@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user
 from app.config import settings as app_config
 from app.core.encryption import decrypt_value, encrypt_value
+from app.core.narrow import not_none
 from app.database import get_db
 from app.models.app_settings import AppSettings
 from app.models.card_type import CardType
@@ -295,8 +296,7 @@ async def _lock_general_settings_row(db: AsyncSession) -> AppSettings:
         .with_for_update()
         .execution_options(populate_existing=True)
     )
-    assert row is not None
-    return row
+    return not_none(row)
 
 
 EMAIL_SECRET_FIELDS = ("smtp_password", "oauth_client_secret", "service_account_json")

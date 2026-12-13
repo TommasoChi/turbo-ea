@@ -16,6 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.narrow import not_none
 from app.services.fiscal_year import (
     FISCAL_YEAR_LOOKAHEAD,
     FISCAL_YEAR_LOOKBACK,
@@ -136,5 +137,4 @@ async def editable[T](
             .on_conflict_do_nothing(index_elements=["card_id", "fiscal_year"])
         )
         r = await locked()
-    assert r is not None
-    return cast("T", r)
+    return cast("T", not_none(r))

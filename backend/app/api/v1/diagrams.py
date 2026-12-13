@@ -719,8 +719,7 @@ async def create_diagram(
         await _discard_dry_run(dry_run_savepoint)
         raise
 
-    if body.dry_run:
-        assert dry_run_savepoint is not None
+    if dry_run_savepoint is not None:
         # Built before the rollback: the rolled-back row cannot be read after it.
         preview = {
             "dry_run": True,
@@ -1199,8 +1198,7 @@ async def update_diagram(
     removed_card_ids = sorted(old_ids - new_ids)
     xml_changed = new_xml != old_xml
 
-    if body.dry_run:
-        assert dry_run_savepoint is not None
+    if dry_run_savepoint is not None:
         # Built before the rollback: the rolled-back row cannot be read after it.
         preview = {
             "dry_run": True,

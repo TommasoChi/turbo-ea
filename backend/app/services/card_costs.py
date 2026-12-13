@@ -16,6 +16,7 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.narrow import not_none
 from app.models.card import Card
 from app.models.card_cost import CardCost
 from app.models.card_type import CardType
@@ -243,10 +244,9 @@ async def upsert_item(
     else:
         from app.services import cost_providers  # it imports CostError from here
 
-        assert read_scope is not None  # checked at the top; narrows the type for mypy
         card_type = (await db.execute(select(Card.type).where(Card.id == card_id))).scalar_one()
         resolved = await cost_providers.resolve_write(
-            db, read_scope, card_id, card_type, stored, provider_id
+            db, not_none(read_scope), card_id, card_type, stored, provider_id
         )
     row.items = {
         **(row.items or {}),

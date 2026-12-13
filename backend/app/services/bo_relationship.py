@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 from sqlalchemy.types import TypeEngine
 
+from app.core.narrow import not_none
 from app.core.permissions import VIEW_PERMISSION, resolve_cell
 from app.models.bo_operation_receipt import BoOperationReceipt
 from app.models.card import Card
@@ -665,7 +666,7 @@ async def _authorize_deleted_snapshot_items(
         if edge:
             type_, source, target = ER_RELATION, edge.source, edge.target
         else:
-            assert link is not None
+            link = not_none(link)
             type_, source, target = APPLICATION_RELATION, link.application.id, link.object_id
         if target not in inventory.objects or source not in (
             inventory.objects if edge else inventory.applications
@@ -956,8 +957,7 @@ def _apply_saved_drafts(
 async def save_bo_layout(db: AsyncSession, user: User, body: BoLayoutUpdate) -> BoLayoutResult:
     can_manage_master = await can_manage_bo_master(db, user)
     scope = await bo_read_scope(db, user)
-    diagram = await _bo_diagram(db, lock=True)
-    assert diagram is not None
+    diagram = not_none(await _bo_diagram(db, lock=True))
     snapshot = BoSnapshot.model_validate(diagram.data or {})
     inventory = await load_bo_inventory(db, scope)
     # Authorize visual removals against the scoped inventory before adding deletion evidence.

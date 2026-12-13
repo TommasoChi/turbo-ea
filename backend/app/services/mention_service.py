@@ -68,6 +68,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
+from app.core.narrow import not_none
 from app.models.architecture_decision import ArchitectureDecision
 from app.models.card import Card
 from app.models.document_comment import DocumentComment
@@ -319,7 +320,7 @@ async def check_new_mentions(
     if card_ids:
         scope = None
         if not system:
-            assert user is not None
+            user = not_none(user)
             scope = read_scope if read_scope is not None else await CardReadScope.load(db, user)
         scoped = scope.where(Card, mode="module") if scope else ()
         rows = await db.scalars(select(Card.id).where(Card.id.in_(card_ids), *scoped))
@@ -329,7 +330,7 @@ async def check_new_mentions(
         # The permission first: a writer who may not read decisions learns
         # nothing about which ids exist.
         if not system:
-            assert user is not None
+            user = not_none(user)
             if not await PermissionService.check_permission(db, user, "adr.view"):
                 raise MentionRefused(404, "Decision not found")
         found = set(

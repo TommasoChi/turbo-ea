@@ -23,6 +23,7 @@ import openpyxl
 from sqlalchemy import Row, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.narrow import not_none
 from app.models.card import Card
 from app.models.user import User
 from app.services import yearly_rows
@@ -306,8 +307,9 @@ async def plan_import(
             skip(r, "forecast_actual", metric=metric)
             continue
         has_cell = key in (existing[card.id][year][0].get(metric) or {})
-        cat_metric, cat_type = catalogue.metric(metric), catalogue.type(metric, key)
-        assert cat_metric and cat_type  # resolved from this catalogue in step 1
+        # resolved from this catalogue in step 1
+        cat_metric = not_none(catalogue.metric(metric))
+        cat_type = not_none(catalogue.type(metric, key))
         if cat_metric.archived and not has_cell:
             skip(r, "archived_license_metric", metric, metric)
             continue

@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
 
 from app.api.deps import get_current_user
+from app.core.narrow import not_none
 from app.database import get_db
 from app.models.card import Card
 from app.models.card_type import CardType
@@ -502,8 +503,7 @@ async def bulk_relations(
         cost_guard_user=user,
     )
 
-    if body.dry_run:
-        assert dry_run_savepoint is not None
+    if dry_run_savepoint is not None:
         await dry_run_savepoint.rollback()
     elif failed > 0 and upserted == 0 and deleted == 0:
         await db.rollback()
@@ -675,8 +675,7 @@ async def apply_relation_operations(
             else:
                 source_id, target_id = refs
             if check_ids:
-                assert read_scope is not None
-                readable = await read_scope.readable_card_ids(
+                readable = await not_none(read_scope).readable_card_ids(
                     db, {source_id, target_id}, mode="module"
                 )
                 if source_id not in readable or target_id not in readable:
