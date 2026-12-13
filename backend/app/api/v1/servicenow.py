@@ -39,7 +39,6 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/servicenow", tags=["ServiceNow"])
 
-# What an edit form sends back for a stored secret the user did not retype.
 _MASKED_VALUE = "--------"
 
 # ---------------------------------------------------------------------------
@@ -521,7 +520,7 @@ async def update_connection(
     if body.auth_type == "basic" or (body.auth_type is None and conn.auth_type == "basic"):
         if body.username is not None and body.username:
             existing_creds["username"] = body.username
-        if body.password is not None and body.password and body.password != _MASKED_VALUE:
+        if body.password and body.password != _MASKED_VALUE:
             existing_creds["password"] = body.password
     else:
         if body.client_id is not None and body.client_id:

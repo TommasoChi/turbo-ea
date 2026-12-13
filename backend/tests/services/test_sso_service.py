@@ -292,7 +292,7 @@ class TestExchangeCodeForClaims:
             await self._exchange()
         assert exc.value.status_code == 502
         assert "Could not reach identity provider" in exc.value.detail
-        assert isinstance(exc.value.__cause__, Exception)
+        assert isinstance(exc.value.__cause__, httpx.HTTPStatusError)
 
     async def test_connect_error_is_502_with_networking_hint(self, sso_config, monkeypatch):
         def boom(request):

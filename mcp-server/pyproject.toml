@@ -83,7 +83,7 @@ select = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# Tests use fake credentials as arguments and defaults, and start git, bash and
+# Same list as the backend, where tests use fake credentials and start git, bash and
 # docker on arguments the test builds itself.
 "tests/**" = ["S105", "S106", "S107", "S603", "S607"]
 # vulture counts a bare name as a use; that is the file's purpose.

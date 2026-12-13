@@ -294,7 +294,7 @@ class TestUpdateConnection:
     async def test_update_keeps_a_stored_secret_when_the_mask_comes_back(
         self, client, db, snow_env, auth_type, id_field, secret_field
     ):
-        """The edit form sends the mask back for a secret the user did not retype."""
+        """An API client may send the mask back for a secret it did not change."""
         admin = snow_env["admin"]
         create_resp = await client.post(
             "/api/v1/servicenow/connections",
