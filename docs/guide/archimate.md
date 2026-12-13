@@ -122,9 +122,9 @@ For the [Layered Dependency View](reports.md#layered-dependency-view), open **Ed
 The **mapping** says which ArchiMate concept a Turbo EA card type, subtype or relation type corresponds to. The editor reads it to decide which cards can be linked to which element. Card types and subtypes reach an element through their [Enterprise Object](#enterprise-objects) card mappings. Each relation type carries an ArchiMate relationship; a relation also carries a **direction flag** (when set, the ArchiMate relationship is drawn from the target card to the source card, for example "Organization *uses* Application" is an ArchiMate *Serving* from the application to the organization) and, for Access, an **access type**.
 
 !!! note
-    The table shows the seeded mappings. In **Admin → Metamodel**, **Card Types** and **Architecture Studio → Card Mapping** share the same preferred shape for All or an individual subtype. See [ArchiMate Mapping](../admin/metamodel.md#archimate-mapping) for an example and [Type Color](../admin/metamodel.md#type-color) for the palette preview. Relation-type mappings are edited in **Admin → Metamodel → Relations**, in the relation type's edit dialog (see [ArchiMate Mapping](../admin/metamodel.md#archimate-mapping)). Use **Sync** to review a drawn relationship before linking it to inventory or creating a relation.
+    The table shows the preferred shapes on new installations. Upgrades preserve your existing mappings and preferences. In **Admin → Metamodel**, **Card Types** and **Architecture Studio → Card Mapping** share the same preferred shape for All or an individual subtype. See [ArchiMate Mapping](../admin/metamodel.md#archimate-mapping) for an example and [Type Color](../admin/metamodel.md#type-color) for the palette preview. Relation-type mappings are edited in **Admin → Metamodel → Relations**, in the relation type's edit dialog (see [ArchiMate Mapping](../admin/metamodel.md#archimate-mapping)). Use **Sync** to review a drawn relationship before linking it to inventory or creating a relation.
 
-The element and relationship names are those of the Open Group exchange format. A card type whose element is empty (`—`) has no default mapping, so its cards cannot be linked until it is mapped. A card of a subtype can be linked to the elements mapped to its subtype and to those mapped to its card type.
+The element and relationship names are those of the Open Group exchange format. A subtype without its own mapping inherits the shape of its card type. The original alternatives remain available for linking, including `Assessment` for Value Gate, `Grouping` for Platform and `BusinessActor` for Organization. A card of a subtype can be linked to the elements mapped to its subtype and to those mapped to its card type.
 
 ### Card types and subtypes
 
@@ -132,13 +132,18 @@ The element and relationship names are those of the Open Group exchange format. 
 |---|---|
 | Objective | `Goal` |
 | Objective › Business Goal | `Goal` |
-| Objective › Value Gate | `Assessment` |
-| Platform | `Grouping` |
+| Objective › Value Gate | `Value` |
+| Platform | `TechnologyService` |
+| Platform › Digital | `ApplicationCollaboration` |
+| Platform › Technical | `TechnologyService` |
 | Initiative | `WorkPackage` |
-| Organization | `BusinessActor` |
+| Organization | `Stakeholder` |
+| Organization › Business Unit | `BusinessActor` |
+| Organization › Customer | `BusinessActor` |
+| Organization › Legal Entity | `BusinessActor` |
 | Organization › Region | `Location` |
 | Business Capability | `Capability` |
-| Business Context | — |
+| Business Context | `BusinessService` |
 | Business Context › Process | `BusinessProcess` |
 | Business Context › Value Stream | `ValueStream` |
 | Business Context › Customer Journey | `BusinessProcess` |

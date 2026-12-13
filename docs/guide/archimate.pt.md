@@ -121,9 +121,9 @@ Para a [Layered Dependency View](reports.md#layered-dependency-view-vista-de-dep
 O **mapeamento** (mapping) indica a que conceito do ArchiMate corresponde um tipo de ficha, um subtipo ou um tipo de relação do Turbo EA. O editor lê-o para decidir que fichas podem ser ligadas a que elemento. Os tipos de ficha e os subtipos chegam a um elemento através dos mapeamentos dos seus [objetos empresariais](#enterprise-objects). Cada tipo de relação traz uma relação do ArchiMate; uma relação traz ainda um **indicador de direção** (quando ativo, a relação ArchiMate é desenhada da ficha de destino para a ficha de origem; por exemplo, «Organização *usa* Aplicação» é uma relação *Serving* do ArchiMate da aplicação para a organização) e, em Access, um **tipo de acesso**.
 
 !!! note
-    A tabela mostra os mapeamentos predefinidos. Em **Admin → Metamodelo**, **Tipos de cartão** e **Architecture Studio → Mapeamento de fichas** partilham a mesma forma preferida para todos os subtipos ou para um subtipo específico. Consulte [Mapeamento do ArchiMate](../admin/metamodel.md#archimate-mapping) para um exemplo e [Cor do tipo](../admin/metamodel.md#type-color) para a pré-visualização da paleta. Os mapeamentos de tipos de relação editam-se em **Admin → Metamodelo → Relações**, no diálogo de edição do tipo de relação (veja [Mapeamento do ArchiMate](../admin/metamodel.md#archimate-mapping)). Use **Sincronizar** para rever uma relação desenhada antes de a associar ao inventário ou criar uma relação.
+    A tabela mostra as formas preferidas nas novas instalações. As atualizações mantêm os mapeamentos e as preferências existentes. Em **Admin → Metamodelo**, **Tipos de cartão** e **Architecture Studio → Mapeamento de fichas** partilham a mesma forma preferida para todos os subtipos ou para um subtipo específico. Consulte [Mapeamento do ArchiMate](../admin/metamodel.md#archimate-mapping) para um exemplo e [Cor do tipo](../admin/metamodel.md#type-color) para a pré-visualização da paleta. Os mapeamentos de tipos de relação editam-se em **Admin → Metamodelo → Relações**, no diálogo de edição do tipo de relação (veja [Mapeamento do ArchiMate](../admin/metamodel.md#archimate-mapping)). Use **Sincronizar** para rever uma relação desenhada antes de a associar ao inventário ou criar uma relação.
 
-Os nomes dos elementos e das relações são os do formato de troca do The Open Group. Um tipo de ficha cujo elemento está vazio (`—`) não tem mapeamento predefinido, pelo que as suas fichas não podem ser ligadas enquanto não for mapeado. Uma ficha de um subtipo pode ser ligada aos elementos mapeados para o seu subtipo e aos mapeados para o seu tipo de ficha.
+Os nomes dos elementos e das relações são os do formato de troca do The Open Group. Um subtipo sem mapeamento próprio herda a forma do respetivo tipo de card. As alternativas originais continuam disponíveis para criar ligações, incluindo `Assessment` para Marco de valor, `Grouping` para Plataforma e `BusinessActor` para Organização. Uma ficha de um subtipo pode ser ligada aos elementos mapeados para o seu subtipo e aos mapeados para o seu tipo de ficha.
 
 ### Tipos de ficha e subtipos
 
@@ -131,13 +131,18 @@ Os nomes dos elementos e das relações são os do formato de troca do The Open 
 |---|---|
 | Objetivo | `Goal` |
 | Objetivo › Objetivo de negócio | `Goal` |
-| Objetivo › Marco de valor | `Assessment` |
-| Plataforma | `Grouping` |
+| Objetivo › Marco de valor | `Value` |
+| Plataforma | `TechnologyService` |
+| Plataforma › Digital | `ApplicationCollaboration` |
+| Plataforma › Técnica | `TechnologyService` |
 | Iniciativa | `WorkPackage` |
-| Organização | `BusinessActor` |
+| Organização | `Stakeholder` |
+| Organização › Unidade de negócio | `BusinessActor` |
+| Organização › Cliente | `BusinessActor` |
+| Organização › Entidade legal | `BusinessActor` |
 | Organização › Região | `Location` |
 | Capacidade de negócio | `Capability` |
-| Contexto de negócio | — |
+| Contexto de negócio | `BusinessService` |
 | Contexto de negócio › Processo | `BusinessProcess` |
 | Contexto de negócio › Cadeia de valor | `ValueStream` |
 | Contexto de negócio › Jornada do cliente | `BusinessProcess` |

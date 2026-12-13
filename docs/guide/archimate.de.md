@@ -121,9 +121,9 @@ Enterprise-Objekte können nicht gelöscht werden: Blenden Sie sie aus. Ein ausg
 Die **Zuordnung** (Mapping) legt fest, welchem ArchiMate-Konzept ein Kartentyp, Untertyp oder Beziehungstyp von Turbo EA entspricht. Der Editor liest sie, um zu entscheiden, welche Karten mit welchem Element verknüpft werden können. Kartentypen und Untertypen erreichen ein Element über ihre [Enterprise-Objekt](#enterprise-objects)-Kartenzuordnungen. Jeder Beziehungstyp trägt eine ArchiMate-Beziehung; eine Beziehung trägt zusätzlich ein **Richtungs-Flag** (ist es gesetzt, wird die ArchiMate-Beziehung von der Zielkarte zur Quellkarte gezeichnet; zum Beispiel ist „Organisation *nutzt* Anwendung“ eine ArchiMate-Beziehung *Serving* von der Anwendung zur Organisation) und bei Access eine **Zugriffsart**.
 
 !!! note
-    Die Tabelle zeigt die mitgelieferten Zuordnungen. Unter **Admin → Metamodell** teilen sich **Kartentypen** und **Architecture Studio → Kartenzuordnung** dieselbe bevorzugte Form für alle oder einen einzelnen Subtyp. Siehe [ArchiMate-Zuordnung](../admin/metamodel.md#archimate-mapping) für ein Beispiel und [Typfarbe](../admin/metamodel.md#type-color) für die Palettenvorschau. Beziehungstyp-Zuordnungen werden unter **Admin → Metamodell → Beziehungen** im Bearbeitungsdialog des Beziehungstyps bearbeitet (siehe [ArchiMate-Zuordnung](../admin/metamodel.md#archimate-mapping)). Mit **Synchronisieren** prüfen Sie eine gezeichnete Beziehung, bevor Sie sie mit dem Inventar verknüpfen oder eine Beziehung erstellen.
+    Die Tabelle zeigt die bevorzugten Formen bei Neuinstallationen. Bei einem Upgrade bleiben Ihre bisherigen Zuordnungen und Einstellungen erhalten. Unter **Admin → Metamodell** teilen sich **Kartentypen** und **Architecture Studio → Kartenzuordnung** dieselbe bevorzugte Form für alle oder einen einzelnen Subtyp. Siehe [ArchiMate-Zuordnung](../admin/metamodel.md#archimate-mapping) für ein Beispiel und [Typfarbe](../admin/metamodel.md#type-color) für die Palettenvorschau. Beziehungstyp-Zuordnungen werden unter **Admin → Metamodell → Beziehungen** im Bearbeitungsdialog des Beziehungstyps bearbeitet (siehe [ArchiMate-Zuordnung](../admin/metamodel.md#archimate-mapping)). Mit **Synchronisieren** prüfen Sie eine gezeichnete Beziehung, bevor Sie sie mit dem Inventar verknüpfen oder eine Beziehung erstellen.
 
-Die Namen der Elemente und Beziehungen sind die des Austauschformats der Open Group. Ein Kartentyp mit leerem Element (`—`) hat keine Standardzuordnung; seine Karten lassen sich daher erst verknüpfen, wenn er zugeordnet ist. Eine Karte eines Untertyps lässt sich mit den Elementen verknüpfen, die ihrem Untertyp zugeordnet sind, und mit denen, die ihrem Kartentyp zugeordnet sind.
+Die Namen der Elemente und Beziehungen sind die des Austauschformats der Open Group. Ein Subtyp ohne eigene Zuordnung erbt die Form seines Kartentyps. Für die Verknüpfung stehen weiterhin die ursprünglichen Alternativen zur Verfügung, darunter `Assessment` für Value Gate, `Grouping` für Plattform und `BusinessActor` für Organisation. Eine Karte eines Untertyps lässt sich mit den Elementen verknüpfen, die ihrem Untertyp zugeordnet sind, und mit denen, die ihrem Kartentyp zugeordnet sind.
 
 ### Kartentypen und Untertypen
 
@@ -131,13 +131,18 @@ Die Namen der Elemente und Beziehungen sind die des Austauschformats der Open Gr
 |---|---|
 | Ziel | `Goal` |
 | Ziel › Geschäftsziel | `Goal` |
-| Ziel › Value Gate | `Assessment` |
-| Plattform | `Grouping` |
+| Ziel › Value Gate | `Value` |
+| Plattform | `TechnologyService` |
+| Plattform › Digital | `ApplicationCollaboration` |
+| Plattform › Technisch | `TechnologyService` |
 | Initiative | `WorkPackage` |
-| Organisation | `BusinessActor` |
+| Organisation | `Stakeholder` |
+| Organisation › Geschäftseinheit | `BusinessActor` |
+| Organisation › Kunde | `BusinessActor` |
+| Organisation › Rechtseinheit | `BusinessActor` |
 | Organisation › Region | `Location` |
 | Geschäftsfähigkeit | `Capability` |
-| Geschäftskontext | — |
+| Geschäftskontext | `BusinessService` |
 | Geschäftskontext › Prozess | `BusinessProcess` |
 | Geschäftskontext › Wertstrom | `ValueStream` |
 | Geschäftskontext › Customer Journey | `BusinessProcess` |

@@ -121,9 +121,9 @@ Pour la [Layered Dependency View](reports.md#layered-dependency-view-vue-de-depe
 La **correspondance** (mapping) indique à quel concept ArchiMate correspond un type de fiche, un sous-type ou un type de relation de Turbo EA. L'éditeur la lit pour décider quelles fiches peuvent être liées à quel élément. Les types de fiche et les sous-types atteignent un élément par les correspondances de leurs [objets d'entreprise](#enterprise-objects). Chaque type de relation porte une relation ArchiMate ; une relation porte en outre un **indicateur de sens** (lorsqu'il est activé, la relation ArchiMate est tracée de la fiche cible vers la fiche source ; par exemple « Organisation *utilise* Application » est une relation ArchiMate *Serving* de l'application vers l'organisation) et, pour Access, un **type d'accès**.
 
 !!! note
-    Le tableau présente les correspondances fournies par défaut. Dans **Admin → Métamodèle**, **Types de fiche** et **Architecture Studio → Mappage des fiches** partagent la même forme préférée pour tous les sous-types ou pour un sous-type donné. Voir [Correspondance ArchiMate](../admin/metamodel.md#archimate-mapping) pour un exemple et [Couleur du type](../admin/metamodel.md#type-color) pour l’aperçu de la palette. Les correspondances de types de relation se modifient dans **Admin → Métamodèle → Relations**, dans la boîte d’édition du type de relation (voir [Correspondance ArchiMate](../admin/metamodel.md#archimate-mapping)). Utilisez **Synchroniser** pour examiner une relation tracée avant de la lier à l’inventaire ou de créer une relation.
+    Le tableau présente les formes préférées pour les nouvelles installations. Les mises à niveau conservent vos correspondances et préférences existantes. Dans **Admin → Métamodèle**, **Types de fiche** et **Architecture Studio → Mappage des fiches** partagent la même forme préférée pour tous les sous-types ou pour un sous-type donné. Voir [Correspondance ArchiMate](../admin/metamodel.md#archimate-mapping) pour un exemple et [Couleur du type](../admin/metamodel.md#type-color) pour l’aperçu de la palette. Les correspondances de types de relation se modifient dans **Admin → Métamodèle → Relations**, dans la boîte d’édition du type de relation (voir [Correspondance ArchiMate](../admin/metamodel.md#archimate-mapping)). Utilisez **Synchroniser** pour examiner une relation tracée avant de la lier à l’inventaire ou de créer une relation.
 
-Les noms d'éléments et de relations sont ceux du format d'échange de The Open Group. Un type de fiche dont l'élément est vide (`—`) n'a pas de correspondance par défaut ; ses fiches ne peuvent donc pas être liées tant qu'il n'est pas mappé. Une fiche d'un sous-type peut être liée aux éléments mappés à ce sous-type et à ceux mappés à son type de fiche.
+Les noms d'éléments et de relations sont ceux du format d'échange de The Open Group. Un sous-type sans correspondance propre hérite de la forme de son type de fiche. Vous pouvez toujours lier les fiches aux autres éléments proposés à l’origine, notamment `Assessment` pour Jalon de valeur, `Grouping` pour Plateforme et `BusinessActor` pour Organisation. Une fiche d'un sous-type peut être liée aux éléments mappés à ce sous-type et à ceux mappés à son type de fiche.
 
 ### Types de fiche et sous-types
 
@@ -131,13 +131,18 @@ Les noms d'éléments et de relations sont ceux du format d'échange de The Open
 |---|---|
 | Objectif | `Goal` |
 | Objectif › Objectif métier | `Goal` |
-| Objectif › Jalon de valeur | `Assessment` |
-| Plateforme | `Grouping` |
+| Objectif › Jalon de valeur | `Value` |
+| Plateforme | `TechnologyService` |
+| Plateforme › Numérique | `ApplicationCollaboration` |
+| Plateforme › Technique | `TechnologyService` |
 | Initiative | `WorkPackage` |
-| Organisation | `BusinessActor` |
+| Organisation | `Stakeholder` |
+| Organisation › Unité métier | `BusinessActor` |
+| Organisation › Client | `BusinessActor` |
+| Organisation › Entité juridique | `BusinessActor` |
 | Organisation › Région | `Location` |
 | Capacité métier | `Capability` |
-| Contexte métier | — |
+| Contexte métier | `BusinessService` |
 | Contexte métier › Processus | `BusinessProcess` |
 | Contexte métier › Chaîne de valeur | `ValueStream` |
 | Contexte métier › Parcours client | `BusinessProcess` |

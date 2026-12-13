@@ -228,3 +228,79 @@ def test_appearance_rejects_duplicate_model_properties_containers():
         '<property propertyDefinitionRef="propid-turboea-viewAppearance">',
     )
     assert "duplicate_properties" in {issue.code for issue in validate_exchange(xml)}
+
+
+@pytest.mark.parametrize(
+    "view,group,identifier,style,message",
+    [
+        ("ghost", "nodes", "id-multi-n1", {"size": 12}, "Appearance references an unknown view"),
+        (
+            "id-multi-v2",
+            "nodes",
+            "id-multi-n1",
+            {"size": 12},
+            "Appearance references an unknown occurrence",
+        ),
+        (
+            "id-multi-v2",
+            "connections",
+            "id-multi-c1",
+            {"dx": 10.0},
+            "Appearance references an unknown connection",
+        ),
+        (
+            "id-multi-v1",
+            "nodes",
+            "id-multi-n1",
+            {"fill": [0, 0, 0]},
+            "Only Label occurrences accept appearance fill and border",
+        ),
+        (
+            "id-multi-v1",
+            "nodes",
+            "note",
+            {"localName": "Renamed"},
+            "Only element occurrences accept local names",
+        ),
+    ],
+)
+def test_appearance_reader_reports_precise_occurrence_scope_failure(
+    view,
+    group,
+    identifier,
+    style,
+    message,
+):
+    from defusedxml import ElementTree
+
+    from app.services.archimate.appearance import read_appearance
+
+    payload = {"v": 1, "views": {view: {group: {identifier: style}}}}
+    xml = appearance_xml(json.dumps(payload)).replace(
+        '<name xml:lang="en">First</name>',
+        '<name xml:lang="en">First</name>'
+        '<node identifier="note" xsi:type="Label"><label>Note</label></node>',
+    )
+    with pytest.raises(ValueError) as exc:
+        read_appearance(ElementTree.fromstring(xml))
+    assert str(exc.value) == message
+
+
+@pytest.mark.parametrize(
+    "payload,message",
+    [
+        ('{"v":1,"views":{},"v":1}', "Duplicate appearance key"),
+        (
+            '{"v":1,"views":{"id-multi-v1":{"connections":{"id-multi-c1":{"dx":NaN}}}}}',
+            "Non-finite appearance number",
+        ),
+    ],
+)
+def test_appearance_reader_explains_invalid_json(payload, message):
+    from defusedxml import ElementTree
+
+    from app.services.archimate.appearance import read_appearance
+
+    with pytest.raises(ValueError) as exc:
+        read_appearance(ElementTree.fromstring(appearance_xml(payload)))
+    assert str(exc.value) == message
