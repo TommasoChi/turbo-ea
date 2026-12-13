@@ -5,6 +5,8 @@ import userEvent from "@testing-library/user-event";
 import type Canvas from "diagram-js/lib/core/Canvas";
 import type Dragging from "diagram-js/lib/features/dragging/Dragging";
 import type DirectEditing from "diagram-js-direct-editing/lib/DirectEditing";
+import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
+import type Selection from "diagram-js/lib/features/selection/Selection";
 import { installSvgStubs } from "@/test/svgStubs";
 import { MODEL } from "@/test/archimateModel";
 import { makeBridge } from "@/test/archimateBridge";
@@ -15,6 +17,45 @@ const hitTestDescriptor = Object.getOwnPropertyDescriptor(document, "elementFrom
 afterEach(() => {
   if (hitTestDescriptor) Object.defineProperty(document, "elementFromPoint", hitTestDescriptor);
   else Reflect.deleteProperty(document, "elementFromPoint");
+});
+
+it("keeps a diagonal relationship name above the line hit area through redraw and undo", () => {
+  const container = document.createElement("div");
+  document.body.append(container);
+  const engine = new ArchimateEngine({ container, bridge: makeBridge(), enterpriseObjects: [] });
+  const model = structuredClone(MODEL);
+  model.relationships.find(relationship => relationship.id === "id-rel-access")!.type = "Serving";
+  engine.load(model);
+  const get = <T,>(key: string) => (engine as unknown as { diagram: { get(key: string): T } }).diagram.get(key);
+  const gfx = get<ElementRegistry>("elementRegistry").getGraphics("id-c1");
+  const assertNameAboveHit = () => {
+    const text = gfx.querySelector("[data-relationship-name]")!;
+    const hit = gfx.querySelector(".djs-hit-stroke")!;
+    expect(gfx.firstElementChild).toHaveClass("djs-visual");
+    expect(text.parentElement).toBe(gfx);
+    expect(hit.compareDocumentPosition(text) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(gfx.querySelectorAll("[data-relationship-name]")).toHaveLength(1);
+    return { text, hit };
+  };
+  const { text, hit } = assertNameAboveHit();
+  fireEvent.click(hit);
+  expect(engine.selection()).toEqual(["id-c1"]);
+  get<Selection>("selection").select([]);
+  fireEvent.click(text);
+  expect(engine.selection()).toEqual(["id-c1"]);
+  engine.setName("id-c1", "Renamed foreground label");
+  expect(assertNameAboveHit().text).toHaveTextContent("Renamed foreground label");
+  engine.setConnectionRouting("id-c1", "orthogonal");
+  assertNameAboveHit();
+  engine.undo();
+  assertNameAboveHit();
+  engine.setName("id-c1", "");
+  expect(gfx.querySelector("[data-relationship-name]")).toBeNull();
+  expect(gfx.querySelector(".djs-hit-stroke")).not.toBeNull();
+  engine.undo();
+  assertNameAboveHit();
+  engine.destroy();
+  container.remove();
 });
 
 it("drags a name in canvas units at zoom 2, cancels and nudges without moving the route", async () => {

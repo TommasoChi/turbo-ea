@@ -17,6 +17,12 @@ export class RelationshipNameGestures {
   constructor(eventBus: EventBus, dragging: Dragging, selection: Selection, modeling: ArchimateModeling,
     registry: ElementRegistry, graphics: GraphicsFactory, canvas: Canvas, canFormat: () => boolean) {
     const redraw = (connection: Connection) => graphics.update("connection", connection, registry.getGraphics(connection));
+    // Keep the visual first for diagram-js, and the name above its transparent line hit area.
+    eventBus.on("interactionEvents.createHit", 250, ({ element, gfx }: { element: Element; gfx: SVGElement }) => {
+      if (!element.waypoints) return;
+      const text = gfx.querySelector("[data-relationship-name]");
+      if (text) gfx.appendChild(text);
+    });
     eventBus.on("element.mousedown", 2000, ({ element, originalEvent }: { element: Element; originalEvent: MouseEvent }) => {
       if (!canFormat() || originalEvent.button !== 0 || !nameTarget(originalEvent.target)) return;
       if (!element.waypoints || !element.businessObject.name) return;

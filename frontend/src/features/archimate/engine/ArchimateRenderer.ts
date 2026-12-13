@@ -237,6 +237,7 @@ export default class ArchimateRenderer extends BaseRenderer {
   }
 
   drawConnection(visuals: SVGElement, connection: Connection): SVGElement {
+    visuals.parentElement?.querySelector(":scope > [data-relationship-name]")?.remove();
     const bo = connection.businessObject as ModelRelationship;
     const opacity = this.status(visuals, bo.id, bo.name ?? "");
     const { dashArray, sourceMarker, targetMarker } = connectionStyle(bo.type, {
@@ -260,7 +261,7 @@ export default class ArchimateRenderer extends BaseRenderer {
       const mid = relationshipLabelPlacement(connection.waypoints, appearance?.dx, appearance?.dy, appearance?.orientation);
       const text = this.text([bo.name], mid.x, mid.y);
       svgAttr(text, { dy: -4, transform: `rotate(${mid.rotation} ${mid.x} ${mid.y})`, tabindex: 0, "data-relationship-name": connection.id, "pointer-events": "all", cursor: "grab" });
-      svgAppend(visuals, text);
+      svgAppend(visuals.parentElement ?? visuals, text);
     }
     return line;
   }
