@@ -309,7 +309,7 @@ export default function ArchimateSyncPanel(props: Props) {
                   key={operation.operation_id}
                   operation={operation}
                   choice={props.choices.find((choice) => same(choice, operation))}
-                  disabled={props.busy || props.uncertain}
+                  disabled={props.submitting === true || props.uncertain}
                   onChange={(choice) => choose(operation, choice)}
                 />
               ))}

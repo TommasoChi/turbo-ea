@@ -183,7 +183,7 @@ async def test_native_integrity_errors_have_safe_constraint_specific_messages(
 ):
     from sqlalchemy.exc import IntegrityError
 
-    from app.services.workspace_io.entities import _flush_entity_section
+    from app.services.workspace_io.native import _flush_native_diagrams
 
     def violate(conn, cursor, statement, parameters, context, executemany):
         if not statement.startswith("INSERT INTO diagrams "):
@@ -199,7 +199,7 @@ async def test_native_integrity_errors_have_safe_constraint_specific_messages(
     event.listen(bind, "before_cursor_execute", violate)
     try:
         with pytest.raises(ValueError, match=expected) as exc:
-            await _flush_entity_section(db, native=True)
+            await _flush_native_diagrams(db)
         assert "private" not in str(exc.value)
     finally:
         event.remove(bind, "before_cursor_execute", violate)
@@ -302,3 +302,33 @@ async def test_native_association_rechecks_destination_inserted_after_preflight(
         result = await apply_bundle(db, source, actor, native_revisions=preview.native_revisions)
         assert result.total_failed == 0
         assert list(await db.scalars(select(diagram_cards.c.card_id))) == [card.id]
+
+
+@pytest.mark.parametrize(
+    "kinds", [("archimate", "archimate"), ("archimate", "drawio"), ("drawio", "archimate")]
+)
+async def test_duplicate_native_destinations_conflict_in_preflight_without_writes(db, kinds):
+    from app.models.card import Card
+
+    actor = await create_user(db)
+    await provision_native_transfer(db)
+    await create_card_type(db)
+    identifier = uuid.uuid4()
+    source = native_bundle(identifier)
+    template = source.sheets["Diagrams"][0]
+    source.sheets["Diagrams"] = [
+        dict(template, kind=kind, name=f"Copy {index}") for index, kind in enumerate(kinds)
+    ]
+    source.sheets["Cards"] = [{"type": "Application", "name": "Must not be written"}]
+    with statements(db) as queries:
+        preview = await diff_bundle(db, source, actor)
+        assert preview.total_conflict == 1
+        assert "duplicate" in str(preview.as_dict()).lower()
+        with pytest.raises(ValueError, match="duplicate"):
+            await apply_bundle(db, source, actor, native_revisions=preview.native_revisions)
+    assert not any(
+        q.startswith(("INSERT INTO diagrams ", "UPDATE diagrams ", "INSERT INTO cards "))
+        for q in queries
+    )
+    assert await db.get(Diagram, identifier) is None
+    assert list(await db.scalars(select(Card))) == []

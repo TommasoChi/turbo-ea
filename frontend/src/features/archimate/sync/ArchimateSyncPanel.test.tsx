@@ -1,10 +1,14 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { renderWithProviders, wrapWithProviders } from "@/test/render";
 import type { ArchimateSyncChoice, ArchimateSyncOperation, ArchimateSyncPreviewResponse } from "@/types";
 import ArchimateSyncPanel from "./ArchimateSyncPanel";
+import { useArchimateSync } from "./useArchimateSync";
+import { mockApi } from "@/test/apiMock";
+
+vi.mock("@/api/client", () => import("@/test/apiMock").then(module => module.apiClientModule()));
 
 const op = (action: ArchimateSyncOperation["action"], id: string): ArchimateSyncOperation => ({
   operation_id: id,
@@ -28,6 +32,37 @@ const response: ArchimateSyncPreviewResponse = {
 };
 
 describe("native sync panel", () => {
+  it("keeps attribute typing focused during delayed previews and confirms only the latest draft", async () => {
+    mockApi.reset();
+    sessionStorage.clear();
+    const operation: ArchimateSyncOperation = { ...op("create_relation", "r1"), proposed: { relation_type_key: "uses" }, relation_candidates: [{ relation_type_key: "uses", label: "uses", source_id: "a", target_id: "c", source_name: "A", target_name: "C", relation_id: null, attributes: {}, attributes_schema: [{ key: "note", label: "Relation note", type: "text" }], meaning: { relationship_type: "Serving", source: "native-a", target: "native-c", access_type: null, is_directed: false } }] };
+    const reviewed = { ...response, operations: [{ ...operation, selected: true }] };
+    const pending: ((value: ArchimateSyncPreviewResponse) => void)[] = [];
+    mockApi.on("post", "/archimate/diagrams/d1/sync/preview", (_path, body) => {
+      if (!(body as { choices: unknown[] }).choices.length) return reviewed;
+      return new Promise<ArchimateSyncPreviewResponse>(resolve => { pending.push(resolve); });
+    });
+    function Editor() {
+      const sync = useArchimateSync({ diagramId: "d1", identity: "actor", authorized: true, flush: async () => undefined, snapshot: () => ({ expected_digest: "digest", snapshot_xml: "saved", choices: [] }), applied: vi.fn(), revalidate: async () => undefined });
+      return <><button onClick={() => void sync.open()}>Open review</button><ArchimateSyncPanel review={sync.review} choices={sync.choices} busy={["opening", "previewing", "submitting"].includes(sync.phase)} submitting={sync.phase === "submitting"} canConfirm={sync.canConfirm} uncertain={sync.phase === "uncertain"} error={sync.error} onChoose={next => void sync.choose(next)} onConfirm={() => void sync.confirm()} onCancel={sync.cancel} onRetry={() => void sync.retry()} /></>;
+    }
+    renderWithProviders(<Editor />, { theme: true });
+    await userEvent.click(screen.getByRole("button", { name: "Open review" }));
+    const input = await screen.findByRole("textbox", { name: "Relation note" });
+    await userEvent.type(input, "Read");
+    expect(input).toHaveValue("Read");
+    expect(input).toHaveFocus();
+    expect(input).toBeEnabled();
+    expect(pending).toHaveLength(4);
+    expect(screen.getByRole("button", { name: "Summary" })).toBeDisabled();
+    await act(async () => { pending[0](reviewed); });
+    expect(screen.getByRole("button", { name: "Summary" })).toBeDisabled();
+    await act(async () => { pending[3]({ ...reviewed, review_fingerprint: "latest" }); });
+    expect(screen.getByRole("button", { name: "Summary" })).toBeEnabled();
+    const latest = mockApi.callsOf("post").filter(call => call.path.endsWith("/sync/preview")).at(-1);
+    expect(latest?.body).toMatchObject({ choices: [{ attributes: { note: "Read" } }] });
+  });
+
   it("edits required multiple-select, cost and percentage using the backend value types", async () => {
     const changed = vi.fn();
     const operation = { ...op("create_relation", "r1"), proposed: { relation_type_key: "uses" }, relation_candidates: [{ relation_type_key: "uses", label: "uses", source_id: "a", target_id: "c", source_name: "A", target_name: "C", relation_id: null, attributes: {}, attributes_schema: [{ key: "regions", label: "Regions", type: "multiple_select", required: true, options: [{ key: "west", label: "West" }] }, { key: "cost", label: "Annual cost", type: "cost", required: true }, { key: "share", label: "Share", type: "percentage", required: true }], meaning: { relationship_type: "Access", source: "native-a", target: "native-c", access_type: "Read", is_directed: false } }] };

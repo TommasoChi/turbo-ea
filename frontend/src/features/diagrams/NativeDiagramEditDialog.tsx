@@ -75,7 +75,7 @@ export default function NativeDiagramEditDialog({
     try {
       await api.patch(`/diagrams/${diagramId}`, {
         name: name.trim(),
-        description: description.trim() || null,
+        description: description.trim(),
         expected_digest: document!.content_digest,
       });
       commitIf(() => mounted.current, () => callbacks.current.onSaved());

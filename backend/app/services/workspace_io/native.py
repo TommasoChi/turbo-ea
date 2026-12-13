@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import json
-from collections import defaultdict
+from collections import Counter, defaultdict
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from fastapi import HTTPException
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.archimate_viewpoint import ArchimateViewpoint, ArchimateViewpointObject
@@ -86,6 +87,11 @@ def native_ids(bundle: WorkspaceBundle) -> set[UUID]:
     return {
         UUID(str(row["id"])) for row in bundle.rows("Diagrams") if row.get("kind") == "archimate"
     }
+
+
+def duplicate_native_ids(bundle: WorkspaceBundle) -> set[UUID]:
+    counts = Counter(UUID(str(row["id"])) for row in bundle.rows("Diagrams"))
+    return {identifier for identifier in native_ids(bundle) if counts[identifier] > 1}
 
 
 async def _local_dependency_errors(db: AsyncSession, bundle: WorkspaceBundle) -> list[str]:
@@ -194,7 +200,6 @@ async def apply_native_diagrams(
     *,
     dry_run: bool,
 ) -> None:
-    from app.services.workspace_io.entities import _flush_entity_section
     from app.services.workspace_io.remap import rewrite_native_diagram
 
     if section.sheet != "Diagrams":
@@ -226,7 +231,21 @@ async def apply_native_diagrams(
             dry_run=dry_run,
         )
     if not dry_run:
-        await _flush_entity_section(db, native=True)
+        await _flush_native_diagrams(db)
+
+
+async def _flush_native_diagrams(db: AsyncSession) -> None:
+    try:
+        await db.flush()
+    except IntegrityError as exc:
+        constraint = getattr(getattr(exc.orig, "__cause__", None), "constraint_name", None)
+        if constraint == "diagrams_pkey":
+            raise ValueError(
+                "Native destination conflicts with preview; run a new preview"
+            ) from None
+        if constraint and constraint.endswith("_fkey"):
+            raise ValueError("Native diagram import has an invalid reference") from None
+        raise ValueError("Native diagram import has invalid data") from None
 
 
 def _native_values(

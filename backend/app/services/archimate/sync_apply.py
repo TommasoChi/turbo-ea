@@ -51,6 +51,7 @@ from app.services.archimate.sync_access import (
     acquire_diagram_lock,
     authorize_snapshot,
     load_snapshot_references,
+    snapshot_relation_query,
 )
 from app.services.archimate.sync_exchange import SyncSnapshot, write_appearance
 from app.services.archimate.sync_preview import (
@@ -269,10 +270,25 @@ async def _dependency_vector(
         ordered = func.jsonb_agg(aggregate_order_by(value, cast(value, Text)))
         return select(func.md5(cast(ordered, Text))).select_from(rows).scalar_subquery()
 
-    references = await load_snapshot_references(db, [snapshot], include_state_query=True)
-    relation_state = references.relation_state_query
-    if relation_state is None:
-        raise RuntimeError("Missing native reference query")
+    reference_query = snapshot_relation_query(snapshot.inventory_relation_ids)
+    columns = reference_query.selected_columns
+    relation_state = reference_query.with_only_columns(
+        columns.id,
+        columns.type,
+        columns.source_id,
+        columns.target_id,
+        columns.lifecycle,
+        func.jsonb_build_object(
+            "crudRead",
+            columns.attributes["crudRead"],
+            "crudCreate",
+            columns.attributes["crudCreate"],
+            "crudUpdate",
+            columns.attributes["crudUpdate"],
+            "crudDelete",
+            columns.attributes["crudDelete"],
+        ).label("semantic_attributes"),
+    )
     endpoints = relation_state.subquery()
     ids = select(Card.id).where(
         or_(
@@ -688,6 +704,7 @@ async def _persist(
             )
             await replace_native_card_ids(db, diagram_id, current, wanted)
             diagram.data = deepcopy(diagram.data) | {"xml": prepared.xml}
+            diagram.data.pop("thumbnail", None)
             diagram.archimate_sync_enabled = True
             await event_bus.publish(
                 "diagram.updated",

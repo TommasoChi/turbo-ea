@@ -56,7 +56,7 @@ _MODEL_MODULES = frozenset({"app.models.relation", "app.models"})
 #: Readers that deliberately return every row, dated or not, keyed
 #: ``<path under app/>::<outermost function>``. Each says why.
 ALL_TIME: dict[str, str] = {
-    "services/archimate/sync_access.py::load_snapshot_references": (
+    "services/archimate/sync_access.py::snapshot_relation_query": (
         "authorizes every persisted native reference and its actual inventory endpoints, "
         "including links whose lifecycle is not currently in effect"
     ),

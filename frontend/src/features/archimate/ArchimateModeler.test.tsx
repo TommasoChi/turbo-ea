@@ -450,6 +450,48 @@ describe("native sync canonical history", () => {
 });
 
 describe("loading", () => {
+  it("retains the saved engine, viewport, selection and undo after returning to the tab", async () => {
+    await mount();
+    const original = engine();
+    mockApi.on("patch", "/diagrams/d1", (_path, body) => {
+      const saved = doc((body as { data: { xml: string } }).data.xml, { content_digest: "saved-revision" });
+      mockApi.on("get", "/diagrams/d1", saved);
+      return saved;
+    });
+    act(() => engine().setName(APP_SHAPE, "Saved edit"));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByText("Saved", { exact: true })).toBeVisible());
+    act(() => {
+      services<{ select(element: unknown): void }>("selection").select(services<{ get(id: string): unknown }>("elementRegistry").get(APP_SHAPE));
+      engine().zoomBy(-1);
+    });
+    const viewport = services<{ viewbox(): unknown }>("canvas").viewbox();
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeVisible());
+    expect(engine() === original).toBe(true);
+    expect(engine().selection()).toEqual([APP_SHAPE]);
+    expect(services<{ viewbox(): unknown }>("canvas").viewbox()).toEqual(viewport);
+    expect(screen.getByRole("button", { name: "Undo" })).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(engine().toModel().elements[0].name).toBe(UNLINKED.elements[0].name);
+    expect(mockApi.callsOf("patch")).toHaveLength(1);
+  });
+
+  it("does not refresh synchronization status for unrelated UI commits", async () => {
+    await mount();
+    await act(async () => undefined);
+    const status = vi.spyOn(engine(), "setSyncStatus");
+    const snapshot = vi.spyOn(engine(), "toModel");
+    await userEvent.click(screen.getByRole("button", { name: "Keyboard shortcuts" }));
+    expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
+    expect(status).not.toHaveBeenCalled();
+    expect(snapshot).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(status).not.toHaveBeenCalled();
+    act(() => engine().setName(APP_SHAPE, "Status edit"));
+    expect(status).toHaveBeenCalledOnce();
+  });
+
   it("cannot let a same-digest full read erase an in-flight save denial", async () => {
     await mount();
     let reject!: (error: unknown) => void;

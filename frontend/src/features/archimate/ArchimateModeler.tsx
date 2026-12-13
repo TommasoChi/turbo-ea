@@ -153,6 +153,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
   const epochRef = useRef(0);
 
   const [load, setLoad] = useState<Load>({ status: "loading" });
+  const [statusModel, setStatusModel] = useState<ArchimateModel | null>(null);
   // The open diagram's viewpoint `objects` (Enterprise Object keys), for the palette filter --
   // fetched once per diagram load (not per palette render), gated the same way as
   // enterpriseObjectsLoaded below so the engine is only ever built once it is known.
@@ -240,6 +241,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     setWarnings([]);
     setRouteMenu(null);
     setSaveError(null);
+    setStatusModel(null);
     setImportError(null);
     setDirty(false);
     dirtyRef.current = false;
@@ -264,9 +266,14 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     if (baseDigest.current !== doc.content_digest) {
       accessRef.current = "conflict";
       setAccess("conflict");
-    } else {
-      if (permitEditing()) arm();
+      return true;
     }
+    if (permitEditing()) arm();
+    return true;
+  };
+  const retainSavedModel = (doc: NativeFullDiagram, initial: boolean) => {
+    if (initial || !engineRef.current || baseDigest.current !== doc.content_digest) return false;
+    permitEditing();
     return true;
   };
   const loadViewpoint = async (key: string | null | undefined, current: () => boolean) => {
@@ -289,7 +296,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
   };
   const acceptFullDocument = async (doc: NativeFullDiagram, initial: boolean, current: () => boolean, recoverWrites: boolean) => {
     observeFullDocument(doc, recoverWrites);
-    if (retainDirtyModel(doc, initial)) return;
+    if (retainDirtyModel(doc, initial) || retainSavedModel(doc, initial)) return;
     if (!writeCapability.current || deniedWrite.current) {
       permitEditing();
       return;
@@ -531,7 +538,10 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     dirtyRef.current = true;
     setDirty(true);
     const engine = engineRef.current;
-    if (engine) setHistory({ undo: engine.canUndo(), redo: engine.canRedo() });
+    if (engine) {
+      setHistory({ undo: engine.canUndo(), redo: engine.canRedo() });
+      setStatusModel(engine.toModel());
+    }
     // While a save runs the timer is re-armed when it ends.
     if (!savingRef.current) arm();
     refreshPanel();
@@ -659,6 +669,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     });
     engine.load(model);
     engineRef.current = engine;
+    setStatusModel(engine.toModel());
     setHistory({ undo: false, redo: false });
     refreshInventoryRef.current(model);
     onEngineRef.current?.(engine);
@@ -687,9 +698,9 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
   // ── The selected element's linked card (the panel's readonly summary) ───
   useEffect(() => {
     const engine = engineRef.current;
-    if (!engine || !model) return;
-    engine.setSyncStatus(syncStatus(engine.toModel(), inventory, sync.review ?? undefined), status => t(`archimate:sync.status.${status}`));
-  });
+    if (!engine || !statusModel) return;
+    engine.setSyncStatus(syncStatus(statusModel, inventory, sync.review ?? undefined), status => t(`archimate:sync.status.${status}`));
+  }, [statusModel, inventory, sync.review, t]);
   const selected = model ? (engineRef.current?.selectedItem() ?? null) : null;
   const linkedCardId = selected?.kind === "element" ? selected.cardId : null;
   useEffect(() => {

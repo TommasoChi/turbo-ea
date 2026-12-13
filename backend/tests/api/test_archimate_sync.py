@@ -91,6 +91,65 @@ async def test_confirm_subset(client, db, preview_env, sync_sessions, card_updat
     assert not result["replayed"]
 
 
+@pytest.mark.parametrize("change", ["name", "relationship"])
+async def test_visual_sync_invalidates_gallery_thumbnail(
+    client, db, apply_relation_env, sync_sessions, change
+):
+    env = apply_relation_env[:3]
+    diagram = env[1]
+    cached = '<svg xmlns="http://www.w3.org/2000/svg"><text>Old preview</text></svg>'
+    diagram.data = diagram.data | {"thumbnail": cached}
+    await db.flush()
+    before = await client.get("/api/v1/diagrams?kind=archimate", headers=auth_headers(env[0]))
+    assert before.status_code == 200
+    assert next(row for row in before.json() if row["id"] == str(diagram.id))["thumbnail"] == cached
+    choices = (
+        [{"subject_id": "n", "action": "refresh_name"}] if change == "name" else relation_choices()
+    )
+    body = await apply_body(client, env, choices)
+    response = await apply_request(client, env, body)
+    assert response.status_code == 200, response.text
+    assert "thumbnail" not in response.json()["data"]
+    assert response.json()["data"]["zoom"] == 1.5
+    after = await client.get("/api/v1/diagrams?kind=archimate", headers=auth_headers(env[0]))
+    assert after.status_code == 200
+    assert next(row for row in after.json() if row["id"] == str(diagram.id))["thumbnail"] is None
+
+
+async def test_dependency_vector_uses_one_statement_without_materializing_references(
+    db, apply_relation_env
+):
+    from app.services.archimate.sync_apply import _dependency_vector
+    from app.services.archimate.sync_exchange import SyncLink, parse_sync_snapshot, with_sync_link
+
+    user, diagram, source, target, rt = apply_relation_env
+    relation = await create_relation(db, type_key=rt.key, source_id=target.id, target_id=source.id)
+    diagram.data = diagram.data | {
+        "xml": with_sync_link(
+            parse_sync_snapshot(diagram.data["xml"]),
+            "r",
+            SyncLink("inventory", relation.id, rt.key),
+        )
+    }
+    await db.flush()
+    queries = []
+
+    def record(conn, cursor, statement, parameters, context, executemany):
+        queries.append(statement)
+
+    bind = db.sync_session.get_bind()
+    event.listen(bind, "before_cursor_execute", record)
+    try:
+        vector = await _dependency_vector(
+            db, user, parse_sync_snapshot(diagram.data["xml"]), diagram
+        )
+    finally:
+        event.remove(bind, "before_cursor_execute", record)
+    assert vector
+    assert len(queries) == 1
+    assert queries[0].startswith(("SELECT", "WITH RECURSIVE"))
+
+
 async def test_replay_after_timeout(client, db, preview_env, sync_sessions):
     body = await apply_body(client, preview_env)
     first = await apply_request(client, preview_env, body)

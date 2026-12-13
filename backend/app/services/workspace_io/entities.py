@@ -1060,21 +1060,3 @@ def _generic_rows(bundle: WorkspaceBundle, section: EntitySection) -> list[dict]
     if section.sheet == "Diagrams":
         return [row for row in rows if row.get("kind") != "archimate"]
     return rows
-
-
-async def _flush_entity_section(db: AsyncSession, *, native: bool) -> None:
-    from sqlalchemy.exc import IntegrityError
-
-    try:
-        await db.flush()
-    except IntegrityError as exc:
-        if not native:
-            raise
-        constraint = getattr(getattr(exc.orig, "__cause__", None), "constraint_name", None)
-        if constraint == "diagrams_pkey":
-            raise ValueError(
-                "Native destination conflicts with preview; run a new preview"
-            ) from None
-        if constraint and constraint.endswith("_fkey"):
-            raise ValueError("Native diagram import has an invalid reference") from None
-        raise ValueError("Native diagram import has invalid data") from None

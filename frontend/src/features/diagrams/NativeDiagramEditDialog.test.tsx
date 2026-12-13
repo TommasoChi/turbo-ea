@@ -26,6 +26,26 @@ beforeEach(() => {
   vi.mocked(api.patch).mockResolvedValue(full);
 });
 describe("native gallery editing", () => {
+  it("persists an empty description when clearing and reopening the gallery editor", async () => {
+    let stored = { ...full };
+    vi.mocked(api.get).mockImplementation(async () => stored);
+    vi.mocked(api.patch).mockImplementation(async (_path, body) => {
+      const description = (body as { description: string | null }).description;
+      if (description !== null) stored = { ...stored, description };
+      return stored;
+    });
+    const saved = vi.fn();
+    const dialog = <NativeDiagramEditDialog diagramId="d1" onClose={vi.fn()} onSaved={saved} onInvalidate={vi.fn()} />;
+    const view = renderWithProviders(dialog, { theme: true });
+    await userEvent.clear(await screen.findByRole("textbox", { name: "Description" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(saved).toHaveBeenCalledOnce());
+    expect(api.patch).toHaveBeenLastCalledWith("/diagrams/d1", expect.objectContaining({ description: "" }));
+    view.unmount();
+    renderWithProviders(dialog, { theme: true });
+    expect(await screen.findByRole("textbox", { name: "Description" })).toHaveValue("");
+  });
+
   it("keeps conflict locked when the explicit reconciliation read fails", async () => {
     vi.mocked(api.patch).mockRejectedValueOnce(new ApiError("diagram_changed", 409, null));
     renderWithProviders(<NativeDiagramEditDialog diagramId="d1" onClose={vi.fn()} onSaved={vi.fn()} onInvalidate={vi.fn()} />, { theme: true });

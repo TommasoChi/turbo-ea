@@ -692,10 +692,26 @@ async def _prepare_native_transfer(
         check_preview,
         configuration_errors,
         destination_revisions,
+        duplicate_native_ids,
     )
 
     result = ApplyResult(dry_run=dry_run)
     if sheets is not None and not {"Diagrams", SHEET_DIAGRAM_CARDS} & sheets:
+        return result
+    duplicates = duplicate_native_ids(bundle)
+    if duplicates:
+        if not dry_run:
+            raise ValueError("Native import has duplicate destination IDs; run a new preview")
+        result.sections.append(
+            SectionResult(
+                sheet="Diagrams",
+                conflict=len(duplicates),
+                errors=[
+                    f"Diagrams: duplicate destination id {identifier}"
+                    for identifier in sorted(duplicates)
+                ],
+            )
+        )
         return result
     result.native_revisions = await destination_revisions(db, bundle, user, lock=not dry_run)
     errors = await configuration_errors(db, bundle)
@@ -721,7 +737,7 @@ async def _run(
     result = await _prepare_native_transfer(
         db, bundle, user, dry_run=dry_run, sheets=sheets, expected=native_revisions
     )
-    if result.total_failed:
+    if result.total_failed or result.total_conflict:
         return result
     from app.services.permission_service import effective_role_key
 
