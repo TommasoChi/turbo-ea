@@ -492,15 +492,18 @@ async def seed_card_mappings(db: AsyncSession, *, initialize_defaults: bool = Fa
     }
 
     # Type presence identifies old installations even if their mappings were deleted.
-    initialize_defaults = initialize_defaults and not applied and not existing
-    preferred: set[tuple[str, str, str | None]] = {
-        (element_key, type_key, None) for type_key, element_key in LDV_CARD_TYPE_DEFAULTS.items()
-    } | {
-        (element_key, type_key, subtype_key)
-        for (type_key, subtype_key), element_key in LDV_SUBTYPE_DEFAULTS.items()
-    }
+    preferred: set[seed_markers.MappingTriple] = set()
+    if initialize_defaults and not applied and not existing:
+        preferred.update(
+            (element_key, type_key, None)
+            for type_key, element_key in LDV_CARD_TYPE_DEFAULTS.items()
+        )
+        preferred.update(
+            (element_key, type_key, subtype_key)
+            for (type_key, subtype_key), element_key in LDV_SUBTYPE_DEFAULTS.items()
+        )
 
-    newly_applied: set[tuple[str, str, str | None]] = set()
+    newly_applied: set[seed_markers.MappingTriple] = set()
 
     def _add(enterprise_object_key: str, card_type_key: str, card_subtype_key: str | None) -> None:
         triple = (enterprise_object_key, card_type_key, card_subtype_key)
@@ -515,7 +518,7 @@ async def seed_card_mappings(db: AsyncSession, *, initialize_defaults: bool = Fa
                 enterprise_object_key=enterprise_object_key,
                 card_type_key=card_type_key,
                 card_subtype_key=card_subtype_key,
-                is_ldv_default=initialize_defaults and triple in preferred,
+                is_ldv_default=triple in preferred,
             )
         )
 
@@ -527,8 +530,7 @@ async def seed_card_mappings(db: AsyncSession, *, initialize_defaults: bool = Fa
     for (card_type_key, card_subtype_key), element_key in SUBTYPE_DEFAULTS.items():
         _add(element_key, card_type_key, card_subtype_key)
 
-    if initialize_defaults:
-        for triple in sorted(preferred, key=lambda row: (row[1], row[2] or "", row[0])):
-            _add(*triple)
+    for triple in sorted(preferred, key=lambda row: (row[1], row[2] or "", row[0])):
+        _add(*triple)
 
     await seed_markers.mark_card_mapping_defaults_applied(db, newly_applied)
