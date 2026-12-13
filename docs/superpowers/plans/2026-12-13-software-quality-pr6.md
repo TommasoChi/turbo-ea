@@ -25,7 +25,7 @@
 ## Review Focus
 
 1. B904 must not change what a client sees: `HTTPException(...) from exc` carries the same status and detail; only `__cause__` is set, and FastAPI never serialises it.
-2. `from exc`, never `from None`: the cause stays in the server log. No `detail` gains the text of `exc` (an SSO or catalogue error text must not leak to the client).
+2. `from exc`, never `from None`: the cause stays in the server log. No `detail` gains the text of `exc`. One already carries it, `sso_service.py:239` (`f"SSO provider misconfigured: {exc}"`): pre-existing, not a B904 line, not changed here.
 3. The ServiceNow mask: the constant holds exactly `"--------"` (eight hyphens), byte-identical to the literal the route compares with today (no other file in `backend/app` or `frontend/src` holds it, checked 2026-12-13). A different value would let a client's mask overwrite a stored password.
 4. Each `noqa: S105` sits on the line Ruff reports, after `ruff format`: a line the formatter splits moves the comment.
 5. The tests exemption is `tests/**` only: S603 and S607 stay active on `app/` and `turbo_ea_mcp/`, where a finding would be real.
@@ -41,10 +41,13 @@
 - `backend/app/services/sso_service.py:238,254,279,288,309-344` (seven `raise HTTPException` in `except` blocks)
 - `backend/tests/services/test_sso_service.py` (new tests, Step 1)
 
-- [ ] **Step 1:** In `test_sso_service.py`, one test per `except` branch of `exchange_code_for_claims` (or the function that holds lines 232-348) that the file does not already drive to its `raise`: assert the status code, the exact `detail`, and `isinstance(excinfo.value.__cause__, <the caught type>)`. The cause assertion is what fails before the change. Branches: provider misconfigured (`ValueError`, 500), discovery failure (502), `httpx.ConnectError` (502), `httpx.HTTPError` (502), `jwt.InvalidIssuerError` (401), `jwt.InvalidAudienceError` (401), any other verification error (401). Reuse the file's existing fakes for the HTTP client and `jwt`.
-- [ ] **Step 2:** `./scripts/test.sh tests/services/test_sso_service.py` → the new `__cause__` assertions FAIL (`__cause__` is `None`).
+- [ ] **Step 1:** Tests first.
+  - `tests/services/test_sso_service.py:279-370` already drives all seven branches to their `raise` (`test_provider_misconfiguration_is_500` … `test_any_other_verification_error_is_401`): add `assert isinstance(exc.value.__cause__, <the caught type>)` to each of the seven (`ValueError`, the discovery error the test injects, `httpx.ConnectError`, `httpx.HTTPError`, `jwt.InvalidIssuerError`, `jwt.InvalidAudienceError`, the error the last test injects).
+  - `POST /bpm/processes/{id}/diagram/import` (`bpm.py:336`) has no test at all. In `tests/api/test_bpm.py` add `test_import_rejects_a_file_that_is_not_bpmn` (upload `b"<not-bpmn"` → 400, `detail == "Invalid BPMN 2.0 XML file"`) and `test_import_is_refused_without_the_permission` (a viewer → 403, or 404 if `CardReadScope` hides the process), on the pattern of the file's tests of `PUT …/diagram`.
+  - The two weak-password 400s (`auth.py:1287,1584`) are reached by `tests/api/test_auth_extended.py` and `tests/api/test_password_reset.py:278`; add to each the assertion that `detail` starts with `"Password does not meet strength requirements"` if it is not there.
+- [ ] **Step 2:** `./scripts/test.sh tests/services/test_sso_service.py tests/api/test_bpm.py` → the seven `__cause__` assertions FAIL (`__cause__` is `None`); the two BPM tests PASS (they pin a route that had no test; nothing about them changes with the fix).
 - [ ] **Step 3:** In every listed `except`, bind the exception (`except ValueError as exc:`, `except Exception as exc:`, …; `sso_service.py:238` already binds it) and end the `raise HTTPException(...)` with `from exc`. Change nothing else on those lines.
-- [ ] **Step 4:** `cd backend && ruff check --select B904 .` → no findings. `./scripts/test.sh tests/services/test_sso_service.py tests/services/test_sso_service_exact.py tests/api/test_auth_sso_callback.py tests/api/test_auth.py tests/api/test_auth_extended.py tests/api/test_bpm.py tests/api/test_catalogue_update_routes.py` → PASS.
+- [ ] **Step 4:** `cd backend && ruff check --select B904 .` → no findings. `./scripts/test.sh tests/services/test_sso_service.py tests/services/test_sso_service_exact.py tests/api/test_auth_sso_callback.py tests/api/test_auth.py tests/api/test_auth_extended.py tests/api/test_password_reset.py tests/api/test_bpm.py tests/api/test_catalogue_update_routes.py` → PASS.
 - [ ] **Step 5:** Commit "Chain exceptions raised inside an except block (B904)".
 
 ### Task 2: S105, nine false positives read one by one (E26)
@@ -55,15 +58,15 @@ None is a secret. What each is, and what it gets:
 
 | Line | What the string is | Fix |
 |---|---|---|
-| `servicenow.py:521,526` | `"--------"`, the mask the API returns for a stored secret | module constant `_SECRET_MASK = "--------"`, used in both comparisons |
+| `servicenow.py:521,526` | `"--------"`, a placeholder a client may send back for a secret it never received (the API never returns credentials); the route ignores it | module constant `_SECRET_MASK = "--------"`, used in both comparisons |
 | `auth.py:167` | an error message | `# noqa: S105 -- an error message, not a secret` |
 | `mcp_sessions.py:52`, `schemas/auth.py:34` | the OAuth token type `"bearer"` | `# noqa: S105 -- the OAuth token type, not a secret` |
 | `proxy_auth_service.py:64` | an HTTP header name | `# noqa: S105 -- a header name, not a secret` |
 | `oauth.py:263,266` | public token prefixes `tea1a.` / `tea1r.` | `# noqa: S105 -- a public token prefix, not a secret` |
 | `oauth.py:269` | the token kind `"access"` | `# noqa: S105 -- a token kind, not a secret` |
 
-- [ ] **Step 1:** Write `test_update_keeps_a_stored_secret_when_the_mask_comes_back` in `backend/tests/api/test_servicenow.py`, beside the tests of the connection update route: create a basic-auth connection with a password, PATCH it with `password="--------"`, decrypt the stored credentials and assert the original password.
-- [ ] **Step 2:** Run it → PASS (it pins behaviour before the refactor).
+- [ ] **Step 1:** Write `test_update_keeps_a_stored_secret_when_the_mask_comes_back` in `backend/tests/api/test_servicenow.py`, beside the tests of the connection update route: create a basic-auth connection with a password, PATCH it with `password="--------"`, decrypt the stored credentials and assert the original password. Write its OAuth twin, `test_update_keeps_a_stored_client_secret_when_the_mask_comes_back` (`client_secret="--------"` on an oauth2 connection): line 526 has no test today, and a `!=` → `==` mutant on it would survive.
+- [ ] **Step 2:** Run both → PASS (they pin behaviour before the refactor).
 - [ ] **Step 3:** Add `_SECRET_MASK` and use it; if Ruff still reports S105 on a comparison against the constant, keep the constant and add `# noqa: S105 -- compares with the mask, not a secret` on that line. Add the seven `noqa` comments of the table. Write the reason after ` -- `, as the `S104` one does in `mcp-server/turbo_ea_mcp/server.py:10273`.
 - [ ] **Step 4:** `ruff format . && ruff check --select S105 .` in `backend/` and `mcp-server/` → no findings; the Step 1 test and `cd mcp-server && python -m pytest tests -q -k oauth` → PASS.
 - [ ] **Step 5:** Commit "Answer the nine S105 false positives".
@@ -82,7 +85,7 @@ None is a secret. What each is, and what it gets:
 
 - [ ] **Step 2:** `ruff format --check . && ruff check .` in `backend/` and in `mcp-server/` → clean. `ruff check --select S603,S607 app` (backend) and `ruff check --select S603,S607 turbo_ea_mcp` (MCP) → no findings: the rules are live on product code.
 - [ ] **Step 3:** `cd mcp-server && python -m pytest tests/test_vulture_gate.py -q` (the mirror test) → PASS. `cd backend && python -m mypy app/` → Success.
-- [ ] **Step 4:** In the spec: add `(#161)` to the PR 5 row of *Order of work*; add owner's decision 8, "**Subprocess calls in tests are exempt** (2026-12-13): `tests/**` ignores S603 and S607 in both `pyproject.toml` files; the rules stay on product code."; correct E28 to 19 and E29 to 9 with "configuration only (decision 8)".
+- [ ] **Step 4:** In the spec: add `(#161)` to the PR 5 row of *Order of work*; add owner's decision 8, "**Subprocess calls in tests are exempt** (2026-12-13): `tests/**` ignores S603 and S607 in both `pyproject.toml` files; the rules stay on product code."; correct E28 to 19 and E29 to 9 with "configuration only (decision 8)"; correct the PR 6 row of *Order of work* to 19 backend, 3 MCP, 22 places; add this plan's feature-map rows (33, 13, 15, 41, 43) to the spec's `## Feature map coverage`; and reword the sentence at spec:238 so it says what happens (the Ruff list in `CLAUDE.md` / `AGENTS.md` is updated by each PR, after the owner's yes).
 - [ ] **Step 5:** Commit "Enforce Ruff B904, S105, S603 and S607 (quality PR 6)".
 
 ### Task 4: the chain before the PR
@@ -90,18 +93,16 @@ None is a secret. What each is, and what it gets:
 - [ ] **Step 1:** `code-simplifier`, then the tests of the files it touched.
 - [ ] **Step 2:** `code-reviewer`; every finding fixed, Minor included, each with its test.
 - [ ] **Step 3:** `node .claude/hooks/security-review.cjs snapshot`, `security-reviewer`, fixes, `record`.
-- [ ] **Step 4:** Fresh agent: final diff against `.claude/rules/` (`public-access.md`, `ai-and-integrations.md`, `mcp-server.md`, `testing-ci.md`, `api-contracts.md`), the feature map rows below, Trail learnings, and `CLAUDE.md` = `AGENTS.md`. The Ruff list in `CLAUDE.md` / `AGENTS.md` (Backend Conventions) gains the four codes: propose the exact line to the owner, one file at a time.
-- [ ] **Step 5:** Ask the owner about learnings; `trail check`; push; open the PR with the template. No VAPT: no route, table, permission or session code changes (B904 in `auth.py` and `sso_service.py` adds `from exc` only; say so in the PR).
+- [ ] **Step 4:** Fresh agent: final diff against `.claude/rules/` (`public-access.md`, `card-read-scope.md`, `bpm.md`, `settings-and-seed.md`, `value-chain.md`, `ai-and-integrations.md`, `mcp-server.md`, `testing-ci.md`, `api-contracts.md`, `vapt.md`), the feature map rows below, Trail learnings, and `CLAUDE.md` = `AGENTS.md`. The Ruff list in `CLAUDE.md` / `AGENTS.md` (Backend Conventions) gains the four codes: propose the exact line to the owner, one file at a time.
+- [ ] **Step 5:** Ask the owner about learnings; `trail check`; push; open the PR with the template. VAPT: `.claude/rules/vapt.md` asks for it when a PR touches auth or session code, and this one edits `auth.py`, `sso_service.py`, `mcp_sessions.py`, `schemas/auth.py` and `proxy_auth_service.py` (`from exc` and comments only). The owner decides before the PR whether to run the `vapt` agent or waive it; the answer goes in the PR description.
 
 ## Feature map coverage
 
 | Feature | Related feature | What changes, or why nothing | Task |
 |---|---|---|---|
-| 33 Users, roles, auth, SSO | 32 Web portals (portal SSO gate and callback call the SSO service) | Nothing a caller sees: the same `HTTPException` status and detail, now with `__cause__` set | 1 |
-| 33 Users, roles, auth, SSO | 40 Custom locales, 8 Data quality | Nothing: the language validation and the rescore paths are not on the touched lines | - |
-| 5 Stakeholders | 33 Users & auth | Nothing: permission keys untouched | - |
-| 13 BPM | 4, 3, 28, 29, 21, 10 | Nothing: only the BPMN upload's 400 gains a cause | 1 |
-| 15 Reference catalogues | 1 Cards & inventory | Nothing: the three catalogue fetch routes keep their 502; the import path is untouched | 1 |
-| 41 AI & ServiceNow | 10, 1, 12, 42 | Nothing: the sync is untouched; the connection update compares with a named mask instead of a literal | 2 |
-| 43 MCP server | 30 Live updates, 42 Extensions | Nothing: three comments in `oauth.py` | 2 |
+| 33 Users, roles, auth, SSO | 33→40, 33→8; 5→33, 32→33 | Nothing a caller sees: the portal SSO gate and callback get the same `HTTPException` status and detail, now with `__cause__` set; language validation, rescore and permission keys are not on the touched lines | 1 |
+| 13 BPM | 13→4, 3, 28, 29, 21, 10; 2→13, 14→13, 32→13, 46→13 | Nothing: only the BPMN upload's 400 gains a cause. The demo seeder and the public pages call the parser, which is untouched | 1 |
+| 15 Reference catalogues | 15→1; 3→15, 25→15 | Nothing: the three catalogue fetch routes keep their 502; import, principles and regulations are untouched | 1 |
+| 41 AI & ServiceNow | 41→10, 1, 12, 42; 25→41, 34→41, 40→41 | Nothing: the sync and the AI provider layer are untouched; the connection update compares with a named constant instead of a literal | 2 |
+| 43 MCP server | 30→43, 42→43 | Nothing: three comments in `oauth.py` | 2 |
 | 39 REST / OpenAPI | - | Nothing: no route or schema changes, the spec is not regenerated | 2 |
