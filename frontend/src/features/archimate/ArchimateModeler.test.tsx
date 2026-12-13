@@ -259,6 +259,19 @@ describe("S6 review fixes", () => {
 });
 
 describe("native sync canonical history", () => {
+  it("keeps review labels independent across occurrences with and without a local name", async () => {
+    const repeated = structuredClone(MODEL);
+    repeated.views[0].nodes.push({ ...repeated.views[0].nodes[0], id: "plain-occurrence", x: 400 });
+    const model = withViewAppearance(repeated, { v: 1, views: { "id-view": { nodes: { [APP_SHAPE]: { localName: "First local label" } } } } });
+    await mount(doc(model));
+    const operations = [APP_SHAPE, "plain-occurrence"].map(id => ({ operation_id: id, subject_id: id, action: "refresh_name", before: {}, proposed: {}, selected: false, blocked_reason: null, requires_choice: false, eligible_element_types: [], relation_candidates: [] }));
+    mockApi.on("post", "/archimate/diagrams/d1/sync/preview", { diagram_id: "d1", expected_digest: "revision-one", review_fingerprint: "review", operations, issues: [], summary: { selected: 0, blocked: 0, creations: 0, links: 0, diagram_changes: 0 } });
+    await userEvent.click(screen.getByRole("button", { name: "Sync" }));
+    const panel = await screen.findByRole("complementary", { name: "Sync" });
+    expect(await within(panel).findByText("CRM <core>")).toBeVisible();
+    expect(within(panel).getAllByText("First local label")).toHaveLength(1);
+  });
+
   it.each([
     { status: 403, access: "full" },
     { status: 409, access: "full" },
@@ -450,6 +463,81 @@ describe("native sync canonical history", () => {
 });
 
 describe("loading", () => {
+  it("refreshes independent inventory and viewpoint inputs after canceling a busy Sync read", async () => {
+    const viewpoint = { key: "organization", name: "Organization", objects: ["ApplicationComponent"] };
+    mockApi.on("get", "/metamodel/viewpoints/organization", viewpoint);
+    await mount(doc(MODEL, { viewpoint_key: "organization" }));
+    const original = engine();
+    mockApi.on("patch", "/diagrams/d1", (_path, body) => {
+      const saved = doc((body as { data: { xml: string } }).data.xml, { viewpoint_key: "organization", content_digest: "saved-revision" });
+      mockApi.on("get", "/diagrams/d1", saved);
+      return saved;
+    });
+    act(() => engine().setName(APP_SHAPE, "Saved local name"));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByText("Saved", { exact: true })).toBeVisible());
+    act(() => {
+      services<{ select(element: unknown): void }>("selection").select(services<{ get(id: string): unknown }>("elementRegistry").get(APP_SHAPE));
+      engine().zoomBy(-1);
+    });
+    const viewport = services<{ viewbox(): unknown }>("canvas").viewbox();
+    let finishOld!: (value: unknown) => void;
+    mockApi.on("get", "/cards?ids=*", () => new Promise(resolve => { finishOld = resolve; }));
+    mockApi.on("post", "/archimate/diagrams/d1/sync/preview", { diagram_id: "d1", expected_digest: "saved-revision", review_fingerprint: "review", operations: [], issues: [], summary: { selected: 0, blocked: 0, creations: 0, links: 0, diagram_changes: 0 } });
+    await userEvent.click(screen.getByRole("button", { name: "Sync" }));
+    await screen.findByRole("complementary", { name: "Sync" });
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Sync" })).toBeDisabled();
+    mockApi.on("get", "/cards?ids=*", { items: [{ id: "c1", name: "External renamed card", archived_at: "2026-12-13T10:00:00Z", status: "ARCHIVED", type: "Application" }] });
+    mockApi.on("get", "/metamodel/viewpoints/organization", { ...viewpoint, name: "Updated viewpoint", objects: ["Node"] });
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    visibility.mockReturnValue("hidden");
+    fireEvent(document, new Event("visibilitychange"));
+    visibility.mockReturnValue("visible");
+    fireEvent(document, new Event("visibilitychange"));
+    visibility.mockRestore();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Sync" })).toBeEnabled());
+    await waitFor(() => expect(document.querySelector('[data-action="create.ApplicationComponent"]')).toBeNull());
+    expect(mockApi.callsOf("get", "/metamodel/viewpoints/organization")).toHaveLength(2);
+    await waitFor(() => expect(services<{ cardName(id: string): string }>("bridge").cardName("c1")).toBe("External renamed card"));
+    expect(document.querySelector('[data-element-id="id-n1"]')?.textContent).toContain(i18n.t("archimate:sync.status.unavailable"));
+    expect(document.querySelector('[data-action="create.Node"]')).not.toBeNull();
+    expect(document.querySelector('[data-action="create.ApplicationComponent"]')).toBeNull();
+    expect(engine() === original).toBe(true);
+    expect(engine().selection()).toEqual([APP_SHAPE]);
+    expect(services<{ viewbox(): unknown }>("canvas").viewbox()).toEqual(viewport);
+    expect(screen.getByRole("button", { name: "Undo" })).toBeEnabled();
+    await act(async () => { finishOld({ items: [{ id: "c1", name: "Obsolete response", status: "ACTIVE" }] }); });
+    expect(services<{ cardName(id: string): string }>("bridge").cardName("c1")).toBe("External renamed card");
+    expect(screen.getByRole("button", { name: "Sync" })).toBeEnabled();
+    act(() => engine().setAppearance([APP_SHAPE], { font: "Georgia" }));
+    expect(engine().itemInfo(APP_SHAPE)?.appearance?.font).toBe("Georgia");
+  });
+
+  it.each(["full", "filtered", "denied"])("ignores a stale viewpoint refresh after a newer %s access result", async access => {
+    const viewpoint = { key: "organization", name: "Organization", objects: ["ApplicationComponent"] };
+    mockApi.on("get", "/metamodel/viewpoints/organization", viewpoint);
+    await mount(doc(MODEL, { viewpoint_key: "organization" }));
+    const original = engine();
+    let finishOld!: (value: unknown) => void;
+    mockApi.on("get", "/metamodel/viewpoints/organization", () => new Promise(resolve => { finishOld = resolve; }));
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() => expect(finishOld).toBeDefined());
+    mockApi.on("get", "/metamodel/viewpoints/organization", { ...viewpoint, name: "Newest viewpoint", objects: ["Node"] });
+    if (access === "filtered") mockApi.on("get", "/diagrams/d1", { id: "d1", kind: "archimate", native_access: "filtered", filtered_view: { nodes: [], connections: [] } });
+    if (access === "denied") mockApi.fail("get", "/diagrams/d1", 403);
+    fireEvent(document, new Event("visibilitychange"));
+    const notice = { full: "Newest viewpoint", filtered: "No visible content is available in this diagram.", denied: "The diagram could not be loaded." };
+    await screen.findByText(notice[access as keyof typeof notice]);
+    await act(async () => { finishOld({ ...viewpoint, name: "Obsolete private viewpoint" }); });
+    expect(screen.queryByText("Obsolete private viewpoint")).toBeNull();
+    if (access === "full") {
+      expect(engine() === original).toBe(true);
+      expect(document.querySelector('[data-action="create.ApplicationComponent"]')).toBeNull();
+    } else expect(screen.queryByRole("button", { name: "Sync" })).toBeNull();
+    expect(mockApi.callsOf("patch")).toHaveLength(0);
+  });
+
   it("retains the saved engine, viewport, selection and undo after returning to the tab", async () => {
     await mount();
     const original = engine();
@@ -477,19 +565,35 @@ describe("loading", () => {
     expect(mockApi.callsOf("patch")).toHaveLength(1);
   });
 
-  it("does not refresh synchronization status for unrelated UI commits", async () => {
-    await mount();
+  it.each(["selected", "review"])("does not refresh synchronization status for unrelated UI commits with %s", async context => {
+    setViewportWidth(1280);
+    const view = await mount();
+    if (context === "selected") act(() => services<{ select(element: unknown): void }>("selection").select(services<{ get(id: string): unknown }>("elementRegistry").get(APP_SHAPE)));
+    else {
+      mockApi.on("post", "/archimate/diagrams/d1/sync/preview", { diagram_id: "d1", expected_digest: "revision-one", review_fingerprint: "review", operations: [], issues: [], summary: { selected: 0, blocked: 0, creations: 0, links: 0, diagram_changes: 0 } });
+      await userEvent.click(screen.getByRole("button", { name: "Sync" }));
+      await screen.findByRole("complementary", { name: "Sync" });
+    }
     await act(async () => undefined);
     const status = vi.spyOn(engine(), "setSyncStatus");
     const snapshot = vi.spyOn(engine(), "toModel");
+    if (context === "review") {
+      view.rerender(wrapWithProviders(tree("d1", { onBack: vi.fn() }), { theme: true }));
+      expect(screen.getByRole("button", { name: "Back" })).toBeVisible();
+      expect(snapshot).not.toHaveBeenCalled();
+      expect(status).not.toHaveBeenCalled();
+      return;
+    }
     await userEvent.click(screen.getByRole("button", { name: "Keyboard shortcuts" }));
     expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
     expect(status).not.toHaveBeenCalled();
     expect(snapshot).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(status).not.toHaveBeenCalled();
-    act(() => engine().setName(APP_SHAPE, "Status edit"));
-    expect(status).toHaveBeenCalledOnce();
+    if (context === "selected") {
+      act(() => engine().setName(APP_SHAPE, "Status edit"));
+      expect(status).toHaveBeenCalledOnce();
+    }
   });
 
   it("cannot let a same-digest full read erase an in-flight save denial", async () => {

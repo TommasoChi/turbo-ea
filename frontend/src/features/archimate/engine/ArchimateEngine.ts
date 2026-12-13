@@ -27,6 +27,7 @@ import type { ElementType } from "../taxonomy/elements";
 import type { RelationshipType } from "../taxonomy/relationships";
 import type ArchimateModeling from "./ArchimateModeling";
 import type ArchimateRenderer from "./ArchimateRenderer";
+import type ArchimatePaletteProvider from "./ArchimatePaletteProvider";
 import type { EditorBridge } from "./EditorBridge";
 import { ARCHIMATE_MODULES } from "./modules";
 import { archimateOrthogonalWaypoints, cropConnection, type RoutedConnection } from "./ModelSync";
@@ -226,6 +227,10 @@ export class ArchimateEngine {
   setSyncStatus(statuses: ReadonlyMap<string, SyncStatus>, label: (status: SyncStatus) => string): void {
     this.get<ArchimateRenderer>("archimateRenderer").setSyncStatus(statuses, label);
     this.get<EventBus>("eventBus").fire("elements.changed", { elements: this.get<ElementRegistry>("elementRegistry").filter(element => !!element.businessObject) });
+  }
+
+  setViewpointObjectKeys(keys: string[] | null): void {
+    this.get<ArchimatePaletteProvider>("archimatePalette").setViewpointObjectKeys(keys);
   }
 
   connectionRouting(id: string): ConnectorRouting | undefined {

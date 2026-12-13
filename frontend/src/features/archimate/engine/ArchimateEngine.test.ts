@@ -33,6 +33,26 @@ function setup() {
 }
 
 describe("ArchimateEngine", () => {
+  it("updates viewpoint palette entries in place without touching canvas history or selection", () => {
+    const { engine, container, get, onChange } = setup();
+    engine.setName("id-n1", "Keep history");
+    get<Selection>("selection").select(get<ElementRegistry>("elementRegistry").get("id-n1"));
+    const drawing = engine.toModel();
+    onChange.mockClear();
+    engine.setViewpointObjectKeys(["Node"]);
+    expect(container.querySelector('[data-action="create.Node"]')).not.toBeNull();
+    expect(container.querySelector('[data-action="create.ApplicationComponent"]')).toBeNull();
+    expect(engine.toModel()).toEqual(drawing);
+    expect(engine.selection()).toEqual(["id-n1"]);
+    expect(engine.canUndo()).toBe(true);
+    expect(onChange).not.toHaveBeenCalled();
+    engine.setViewpointObjectKeys(null);
+    expect(container.querySelector('[data-action="create.ApplicationComponent"]')).not.toBeNull();
+    engine.undo();
+    expect(engine.itemInfo("id-n1")?.name).toBe(MODEL.elements[0].name);
+    engine.destroy();
+  });
+
   it("stores only changed members of compound occurrence patches and undoes the selection once", () => {
     const { engine } = setup();
     engine.setAppearance(["id-n2"], { font: "Georgia" });

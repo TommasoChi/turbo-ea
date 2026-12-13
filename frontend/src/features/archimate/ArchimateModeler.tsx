@@ -53,6 +53,7 @@ import {
   ExchangeParseError, MAX_EXCHANGE_BYTES, exchangeWarnings, readExchange, requireView,
 } from "./exchange/readExchange";
 import { writeExchange } from "./exchange/writeExchange";
+import { readViewAppearance } from "./exchange/viewAppearance";
 import EnterpriseObjectPopover from "@/features/admin/metamodel/EnterpriseObjectPopover";
 import ArchimatePropertiesPanel from "./ArchimatePropertiesPanel";
 import CreateCardDialog from "./CreateCardDialog";
@@ -157,7 +158,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
   // The open diagram's viewpoint `objects` (Enterprise Object keys), for the palette filter --
   // fetched once per diagram load (not per palette render), gated the same way as
   // enterpriseObjectsLoaded below so the engine is only ever built once it is known.
-  const [viewpointObjectKeys, setViewpointObjectKeys] = useState<string[] | null>(null);
+  const viewpointObjectKeys = useRef<string[] | null>(null);
   const [viewpointName, setViewpointName] = useState<string | null>(null);
   const [viewpointLoaded, setViewpointLoaded] = useState(false);
   const [name, setName] = useState("");
@@ -213,6 +214,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = null;
     cancelInventory();
+    setSyncing(false);
     closeDialogs();
     setCardSheetId(null);
     setPendingImport(null);
@@ -276,17 +278,26 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     permitEditing();
     return true;
   };
+  const updateViewpoint = (objects: string[] | null, label: string | null, current: () => boolean) => {
+    if (!current()) return;
+    viewpointObjectKeys.current = objects;
+    engineRef.current?.setViewpointObjectKeys(objects);
+    setViewpointName(label);
+  };
   const loadViewpoint = async (key: string | null | undefined, current: () => boolean) => {
-    if (!key) return;
+    if (!key) { updateViewpoint(null, null, current); return; }
     try {
       const viewpoint = await getViewpoint(key);
-      if (!current()) return;
-      setViewpointObjectKeys(viewpoint.objects);
-      setViewpointName(viewpoint.name);
+      updateViewpoint(viewpoint.objects, viewpoint.name, current);
     } catch {
       // An unavailable palette catalog does not authorize or deny the diagram itself.
-      if (current()) setViewpointObjectKeys(null);
+      updateViewpoint(null, null, current);
     }
+  };
+  const refreshRetainedInputs = async (doc: NativeFullDiagram, current: () => boolean) => {
+    if (accessRef.current !== "full" || !engineRef.current) return;
+    refreshInventoryRef.current(engineRef.current.toModel());
+    await loadViewpoint(doc.viewpoint_key, current);
   };
   const observeFullDocument = (doc: NativeFullDiagram, recoverWrites: boolean) => {
     if (doc.native_access !== "full" || !doc.content_digest) throw new Error("Unverified native access");
@@ -296,7 +307,10 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
   };
   const acceptFullDocument = async (doc: NativeFullDiagram, initial: boolean, current: () => boolean, recoverWrites: boolean) => {
     observeFullDocument(doc, recoverWrites);
-    if (retainDirtyModel(doc, initial) || retainSavedModel(doc, initial)) return;
+    if (retainDirtyModel(doc, initial) || retainSavedModel(doc, initial)) {
+      await refreshRetainedInputs(doc, current);
+      return;
+    }
     if (!writeCapability.current || deniedWrite.current) {
       permitEditing();
       return;
@@ -309,7 +323,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     setWarnings(parsed.warnings);
     setLoad({ status: "ready", model: parsed.model });
     setViewpointLoaded(false);
-    setViewpointObjectKeys(null);
+    viewpointObjectKeys.current = null;
     setViewpointName(null);
     await loadViewpoint(doc.viewpoint_key, current);
     if (!current()) return;
@@ -567,7 +581,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
   reasonRef.current = reason;
   const refreshInventory = useCallback(
     (m: ArchimateModel, requested = false) => {
-      if (requested) setSyncing(true);
+      setSyncing(requested);
       setInventoryFailed(false);
       void runInventory(async ({ signal, isCurrent }) => {
         try {
@@ -577,10 +591,10 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
           const result = [...inventory.cardById.values()];
           rememberCards(result);
           setCards(result);
+          const selected = engineRef.current?.selectedItem();
+          const selectedId = selected?.kind === "element" ? selected.cardId : null;
+          if (selectedId) setLinkedCard(result.find(({ id }) => id === selectedId) ?? null);
           if (requested) {
-            const selected = engineRef.current?.selectedItem();
-            const selectedId = selected?.kind === "element" ? selected.cardId : null;
-            if (selectedId) setLinkedCard(result.find(({ id }) => id === selectedId) ?? null);
             setSnack({ message: t("archimate:toolbar.inventoryRefreshed"), severity: "success" });
           }
         } catch (e) {
@@ -662,7 +676,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     // the engine is only ever built once per model, already with the final registry snapshot.
     if (!model || !container || !enterpriseObjectsLoaded || !viewpointLoaded) return;
     const engine = new ArchimateEngine({
-      container, bridge, enterpriseObjects, viewpointObjectKeys,
+      container, bridge, enterpriseObjects, viewpointObjectKeys: viewpointObjectKeys.current,
       onChange: () => markChangedRef.current(),
       onSelect: () => refreshPanelRef.current(),
       onConnectionContextMenu: (id, anchor) => setRouteMenu({ id, ...anchor }),
@@ -679,7 +693,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     };
     // enterpriseObjects itself is still a dependency (it's read inside), but in practice it is
     // already stable by the time enterpriseObjectsLoaded flips true, so this effect now runs once.
-  }, [model, bridge, enterpriseObjects, enterpriseObjectsLoaded, viewpointObjectKeys, viewpointLoaded]);
+  }, [model, bridge, enterpriseObjects, enterpriseObjectsLoaded, viewpointLoaded]);
 
   useEffect(() => {
     if (!model || !enterpriseObjectsLoaded || !viewpointLoaded) return;
@@ -701,6 +715,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     if (!engine || !statusModel) return;
     engine.setSyncStatus(syncStatus(statusModel, inventory, sync.review ?? undefined), status => t(`archimate:sync.status.${status}`));
   }, [statusModel, inventory, sync.review, t]);
+  const subjectLabels = useMemo(() => nativeSubjectLabels(statusModel), [statusModel]);
   const selected = model ? (engineRef.current?.selectedItem() ?? null) : null;
   const linkedCardId = selected?.kind === "element" ? selected.cardId : null;
   useEffect(() => {
@@ -1000,7 +1015,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
             onResetAppearance={ids => { if (!masked && !syncing) engineRef.current?.resetAppearance(ids); }}
             onConnectionMenu={(id, anchor) => setRouteMenu({ id, ...anchor })}
             formattingDisabled={formattingDisabled}
-            canIncludeInSync={canIncludeSelected(engineRef.current, selected?.id)}
+            canIncludeInSync={canIncludeSelected(statusModel, selected?.id)}
             onIncludeInSync={id => {
               const engine = engineRef.current;
               if (!engine || !mayWrite() || sync.locked) return;
@@ -1017,7 +1032,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
         )}
       </Box>
 
-      <SyncHostPanel sync={sync} masked={masked} engine={engineRef.current} relationLabels={relationLabels} />
+      <SyncHostPanel sync={sync} masked={masked} subjectLabels={subjectLabels} relationLabels={relationLabels} />
       {!masked && <>
       <CardDetailSidePanel cardId={cardSheetId} open={!!cardSheetId} onClose={() => setCardSheetId(null)} />
 
@@ -1097,9 +1112,8 @@ function NativeConnectionMenu({ menu, engine, disabled, onClose }: {
     }} />;
 }
 
-function canIncludeSelected(engine: ArchimateEngine | null, id: string | undefined) {
-  if (!engine || !id) return false;
-  const model = engine.toModel();
+function canIncludeSelected(model: ArchimateModel | null, id: string | undefined) {
+  if (!model || !id) return false;
   const ref = model.views[0]?.connections.find(connection => connection.id === id)?.relationshipRef;
   const relationship = model.relationships.find(entry => entry.id === ref);
   if (!relationship || readSyncLink(relationship)?.intent !== "diagram-only") return false;
@@ -1113,9 +1127,9 @@ function SyncError({ error, locked }: { error: unknown; locked: boolean }) {
   const { t } = useTranslation("archimate");
   return error && !locked ? <Alert severity="error">{t("sync.failed")}</Alert> : null;
 }
-function SyncHostPanel({ sync, masked, engine, relationLabels }: { sync: ReturnType<typeof useArchimateSync>; masked: boolean; engine: ArchimateEngine | null; relationLabels: Record<string, string> }) {
+function SyncHostPanel({ sync, masked, subjectLabels, relationLabels }: { sync: ReturnType<typeof useArchimateSync>; masked: boolean; subjectLabels: Record<string, string>; relationLabels: Record<string, string> }) {
   if (masked || !sync.locked) return null;
-  return <ArchimateSyncPanel subjectLabels={nativeSubjectLabels(engine)} relationLabels={relationLabels} review={sync.review} choices={sync.choices} busy={["opening", "previewing", "submitting"].includes(sync.phase)} uncertain={sync.phase === "uncertain"} submitting={sync.phase === "submitting"} canConfirm={sync.canConfirm} error={sync.error} onChoose={choices => void sync.choose(choices)} onConfirm={() => void sync.confirm()} onCancel={sync.cancel} onRetry={() => void sync.retry()} />;
+  return <ArchimateSyncPanel subjectLabels={subjectLabels} relationLabels={relationLabels} review={sync.review} choices={sync.choices} busy={["opening", "previewing", "submitting"].includes(sync.phase)} uncertain={sync.phase === "uncertain"} submitting={sync.phase === "submitting"} canConfirm={sync.canConfirm} error={sync.error} onChoose={choices => void sync.choose(choices)} onConfirm={() => void sync.confirm()} onCancel={sync.cancel} onRetry={() => void sync.retry()} />;
 }
 
 function syncActor(user: User | null) {
@@ -1138,12 +1152,13 @@ function NativeSaveTools({ saving, dirty, history, locked, onSave, onUndo, onRed
   </>;
 }
 
-function nativeSubjectLabels(engine: ArchimateEngine | null) {
-  if (!engine) return {};
-  const model = engine.toModel();
-  const names = Object.fromEntries(model.elements.map(element => [element.id, element.name]));
+function nativeSubjectLabels(model: ArchimateModel | null) {
+  if (!model) return {};
+  const sharedNames = Object.fromEntries(model.elements.map(element => [element.id, element.name]));
+  const names = { ...sharedNames };
+  const appearance = readViewAppearance(model).views[model.views[0]?.id]?.nodes ?? {};
   for (const node of model.views[0]?.nodes ?? []) {
-    const name = engine.itemInfo(node.id)?.name;
+    const name = appearance[node.id]?.localName ?? sharedNames[node.elementRef];
     if (name) { names[node.elementRef] = name; names[node.id] = name; }
   }
   return names;
