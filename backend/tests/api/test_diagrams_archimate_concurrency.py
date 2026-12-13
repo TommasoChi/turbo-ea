@@ -6,7 +6,9 @@ import pytest
 from fastapi import HTTPException
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
+from starlette.requests import Request
 
+from app.api.deps import get_current_user
 from app.api.v1 import diagrams as controller
 from app.models.card import Card
 from app.models.card_type import CardType
@@ -16,7 +18,7 @@ from app.models.mutation_batch import MutationBatch
 from app.models.role import Role
 from app.models.user import User
 from tests.api.test_diagrams_archimate_kind import AM, linked_xml
-from tests.conftest import create_card, create_card_type, create_role, create_user
+from tests.conftest import auth_headers, create_card, create_card_type, create_role, create_user
 
 
 async def _verify_delete_result(sessions, diagram_id, restricted_after_wait):
@@ -81,8 +83,22 @@ async def test_native_delete_rechecks_after_real_diagram_lock_wait(
             if restricted_after_wait:
                 held.data = AM | {"xml": linked_xml(hidden_id)}
             await holder.flush()
+            request = Request(
+                {
+                    "type": "http",
+                    "method": "DELETE",
+                    "path": "/native",
+                    "headers": [
+                        (key.lower().encode(), value.encode())
+                        for key, value in auth_headers(actor).items()
+                    ],
+                }
+            )
+            current = await get_current_user(request, contender)
             task = asyncio.create_task(
-                controller.delete_diagram(str(diagram_id), db=contender, user=actor)
+                controller.delete_diagram(
+                    request=request, diagram_id=str(diagram_id), db=contender, user=current
+                )
             )
             pid = await asyncio.wait_for(started, timeout=10)
 

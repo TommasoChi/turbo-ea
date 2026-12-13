@@ -95,10 +95,12 @@ async def test_confirm_subset(client, db, preview_env, sync_sessions, card_updat
 async def test_visual_sync_invalidates_gallery_thumbnail(
     client, db, apply_relation_env, sync_sessions, change
 ):
+    from app.services.archimate.native_data import prepare_native_data
+
     env = apply_relation_env[:3]
     diagram = env[1]
     cached = '<svg xmlns="http://www.w3.org/2000/svg"><text>Old preview</text></svg>'
-    diagram.data = diagram.data | {"thumbnail": cached}
+    diagram.data = prepare_native_data(diagram.data | {"thumbnail": cached})
     await db.flush()
     before = await client.get("/api/v1/diagrams?kind=archimate", headers=auth_headers(env[0]))
     assert before.status_code == 200

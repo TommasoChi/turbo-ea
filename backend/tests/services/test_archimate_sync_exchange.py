@@ -14,6 +14,20 @@ CARD = "12345678-1234-1234-1234-123456789abc"
 RELATION = "abcdef01-1234-1234-1234-123456789abc"
 
 
+def test_misplaced_card_property_is_rejected_by_validator_and_snapshot():
+    from app.services.archimate.sync_exchange import parse_sync_snapshot
+    from app.services.archimate.validate import validate_exchange
+
+    xml = MULTIVIEW.read_text(encoding="utf-8").replace(
+        "</model>",
+        '<properties><property propertyDefinitionRef="propid-turboea-cardId">'
+        f"<value>{CARD}</value></property></properties></model>",
+    )
+    assert "invalid_card_property" in {issue.code for issue in validate_exchange(xml)}
+    with pytest.raises(ValueError):
+        parse_sync_snapshot(xml)
+
+
 @pytest.mark.parametrize(
     "value_xml",
     [

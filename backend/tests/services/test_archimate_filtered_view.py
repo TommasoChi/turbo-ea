@@ -1,6 +1,7 @@
 """Presentation allowlists never copy native names, metadata or source identities."""
 
 from uuid import UUID
+from xml.etree.ElementTree import SubElement
 
 import pytest
 from pydantic import ValidationError
@@ -9,6 +10,7 @@ from app.models.card import Card
 from app.models.relation import Relation
 from app.models.relation_type import RelationType
 from app.schemas.archimate_view import FilteredArchimateView
+from app.services.archimate.exchange_properties import NS
 from app.services.archimate.filtered_view import build_filtered_view
 from app.services.archimate.sync_access import NativeReferences
 from app.services.archimate.sync_exchange import SyncLink, parse_sync_snapshot, with_sync_link
@@ -154,3 +156,70 @@ def test_unverified_connection_is_dropped(invalid):
 def test_projection_schema_rejects_source_payload(payload):
     with pytest.raises(ValidationError):
         FilteredArchimateView.model_validate(payload)
+
+
+def test_deep_projection_preserves_preorder_and_parent_ids():
+    _, refs, types = projection_fixture()
+    depth = 1200
+    nested = "".join(
+        f'<node identifier="nested-{index}" xsi:type="Element" elementRef="e0" '
+        f'x="{index}" y="0" w="120" h="60">'
+        for index in range(depth)
+    )
+    snapshot = parse_sync_snapshot(
+        linked_xml(A, B).replace(
+            "</model>",
+            '<views><diagrams><view identifier="v" xsi:type="Diagram">'
+            + nested
+            + "</node>" * depth
+            + '<node identifier="sibling" xsi:type="Element" elementRef="e1" '
+            'x="-1" y="0" w="120" h="60"/>'
+            "</view></diagrams></views></model>",
+        )
+    )
+    projected = build_filtered_view(snapshot, refs, CardReadScope.everything(), types)
+    assert [node.x for node in projected.nodes] == [*range(depth), -1]
+    assert projected.nodes[0].parent_id is None
+    assert projected.nodes[-1].parent_id is None
+    assert [node.parent_id for node in projected.nodes[1:-1]] == [
+        node.id for node in projected.nodes[:-2]
+    ]
+
+
+@pytest.mark.parametrize("blocked", ["hidden", "denied", "unlinked", "malformed"])
+def test_projection_drops_unreadable_or_invalid_subtrees(blocked):
+    snapshot, refs, types = projection_fixture()
+    parent = snapshot.nodes["a"].xml
+    scope = CardReadScope.everything()
+    if blocked == "hidden":
+        refs.cards.pop(A)
+    elif blocked == "denied":
+        refs.cards[A].type = "Private"
+        scope = CardReadScope(
+            role_key="restricted",
+            wildcard=False,
+            base_view=True,
+            denied_types=frozenset({"Private"}),
+            allowed_types=frozenset(),
+            stakeholder_card_ids=frozenset(),
+        )
+    elif blocked == "unlinked":
+        parent.set("elementRef", "unknown")
+    else:
+        parent.set("x", "invalid")
+    SubElement(
+        parent,
+        f"{NS}node",
+        {
+            "identifier": "readable-child",
+            "elementRef": "e1",
+            "x": "1",
+            "y": "0",
+            "w": "120",
+            "h": "60",
+        },
+    )
+    projected = build_filtered_view(snapshot, refs, scope, types)
+    assert [(node.label, node.x, node.parent_id) for node in projected.nodes] == [
+        ("Current B", 200, None)
+    ]

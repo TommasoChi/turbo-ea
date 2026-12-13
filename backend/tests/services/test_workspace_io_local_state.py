@@ -770,6 +770,7 @@ async def independent_workspace(test_engine):
 async def test_native_transfer_reassigns_inventory_ids_in_second_workspace(
     db, independent_workspace, omit_relation
 ):
+    from starlette.requests import Request
 
     from app.api.v1.diagrams import get_diagram
     from app.models.archimate_sync_submission import ArchimateSyncSubmission
@@ -779,7 +780,7 @@ async def test_native_transfer_reassigns_inventory_ids_in_second_workspace(
     from app.models.relation import Relation
     from app.services.archimate.exchange_properties import CARD_ID_DEFINITION, replace_properties
     from app.services.archimate.sync_exchange import SyncLink, parse_sync_snapshot, with_sync_link
-    from tests.conftest import create_relation, create_relation_type, create_role
+    from tests.conftest import auth_headers, create_relation, create_relation_type, create_role
 
     actor = await create_user(db)
     await create_card_type(db)
@@ -863,7 +864,20 @@ async def test_native_transfer_reassigns_inventory_ids_in_second_workspace(
     assert list(await destination.scalars(select(ArchimateSyncSubmission))) == []
     assert await db.get(ArchimateSyncSubmission, receipt.id) is receipt
     assert imported.archimate_sync_enabled is False
-    detail = await get_diagram(str(identifier), db=destination, user=destination_actor)
+    request = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": f"/api/v1/diagrams/{identifier}",
+            "headers": [
+                (key.lower().encode(), value.encode())
+                for key, value in auth_headers(destination_actor).items()
+            ],
+        }
+    )
+    detail = await get_diagram(
+        request=request, diagram_id=str(identifier), db=destination, user=destination_actor
+    )
     assert detail["native_access"] == "full"
     assert "xml" in detail["data"]
     assert await db.get(Card, first.id) is first

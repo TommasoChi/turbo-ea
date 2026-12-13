@@ -5,7 +5,8 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from fastapi import HTTPException
-from sqlalchemy import Select, select
+from sqlalchemy import Select, Uuid, any_, literal, select
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.card import Card
@@ -51,7 +52,9 @@ async def load_snapshot_references(
         {
             row.id: row
             for row in await db.scalars(
-                select(Card).where(Card.id.in_(card_ids)).execution_options(populate_existing=True)
+                select(Card)
+                .where(Card.id == any_(literal(list(card_ids), ARRAY(Uuid()))))
+                .execution_options(populate_existing=True)
             )
         }
         if card_ids
@@ -62,7 +65,7 @@ async def load_snapshot_references(
 
 def snapshot_relation_query(relation_ids: Collection[UUID]) -> Select[Relation]:
     """Select persisted native references by identity, including every lifecycle state."""
-    return select(Relation).where(Relation.id.in_(relation_ids))
+    return select(Relation).where(Relation.id == any_(literal(list(relation_ids), ARRAY(Uuid()))))
 
 
 def snapshot_readable(

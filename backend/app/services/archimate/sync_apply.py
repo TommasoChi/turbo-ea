@@ -47,6 +47,7 @@ from app.services.archimate.exchange_properties import (
     ensure_definition,
     replace_properties,
 )
+from app.services.archimate.native_data import native_response_data, prepare_native_data
 from app.services.archimate.sync_access import (
     acquire_diagram_lock,
     authorize_snapshot,
@@ -528,7 +529,7 @@ async def _replay(
         diagram_id=diagram.id,
         submission_uuid=body.submission_uuid,
         replayed=True,
-        data=deepcopy(diagram.data),
+        data=native_response_data(diagram.data),
         content_digest=current,
         operations=operations,
         summary=_summary(operations),
@@ -703,8 +704,9 @@ async def _persist(
                 db, current, mode="module"
             )
             await replace_native_card_ids(db, diagram_id, current, wanted)
-            diagram.data = deepcopy(diagram.data) | {"xml": prepared.xml}
-            diagram.data.pop("thumbnail", None)
+            diagram.data = prepare_native_data(
+                deepcopy(diagram.data) | {"xml": prepared.xml}, previous=diagram.data
+            )
             diagram.archimate_sync_enabled = True
             await event_bus.publish(
                 "diagram.updated",
@@ -758,7 +760,7 @@ async def _persist(
             diagram_id=diagram_id,
             submission_uuid=body.submission_uuid,
             replayed=False,
-            data=deepcopy(diagram.data),
+            data=native_response_data(diagram.data),
             content_digest=digest,
             operations=operations,
             summary=plan.summary,

@@ -1,12 +1,13 @@
 """Classify complete native models and project only verified first-view objects."""
 
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from uuid import UUID, uuid4
 from xml.etree.ElementTree import Element
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import Uuid, any_, literal, select
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 
@@ -56,15 +57,21 @@ def _snapshots(xmls: dict[UUID, str]) -> dict[UUID, SyncSnapshot | None]:
 
 
 async def classify_native_reads(
-    db: AsyncSession, user: User, diagrams: Sequence[Diagram]
+    db: AsyncSession,
+    user: User,
+    diagrams: Sequence[Diagram],
+    *,
+    after_parse: Callable[[], Awaitable[None]] | None = None,
 ) -> tuple[dict[UUID, NativeRead], NativeReferences, CardReadScope]:
     xmls = {d.id: (d.data or {}).get("xml", "") for d in diagrams}
     snapshots = await run_in_threadpool(_snapshots, xmls)
+    if after_parse is not None:
+        await after_parse()
     current = (
         list(
             await db.scalars(
                 select(Diagram)
-                .where(Diagram.id.in_(xmls))
+                .where(Diagram.id == any_(literal(list(xmls), ARRAY(Uuid()))))
                 .execution_options(populate_existing=True)
             )
         )
@@ -121,46 +128,48 @@ def build_filtered_view(
     appearance = snapshot.appearance.get("views", {}).get(snapshot.first_view_id, {})
     retained: dict[str, FilteredArchimateNode] = {}
 
-    def visit(container: Element, parent_id: str | None = None) -> None:
-        for node in container.findall(f"{NS}node"):
-            ident = node.get("identifier", "")
-            element = snapshot.elements.get(node.get("elementRef", ""))
-            if (
-                element is None
-                or element.type not in ALL_ELEMENT_TYPES
-                or not _readable(element.card_id, references, scope)
-            ):
-                continue
-            card = references.cards.get(element.card_id) if element.card_id is not None else None
-            if card is None:
-                continue
-            try:
-                text_values = {
-                    k: v
-                    for k, v in appearance.get("nodes", {}).get(ident, {}).items()
-                    if k in FilteredTextStyle.model_fields
-                }
-                text = FilteredTextStyle.model_validate(text_values) if text_values else None
-                projected = FilteredArchimateNode(
-                    id=str(uuid4()),
-                    parent_id=parent_id,
-                    element_type=element.type,
-                    label=card.name,
-                    x=int(node.attrib["x"]),
-                    y=int(node.attrib["y"]),
-                    width=int(node.attrib["w"]),
-                    height=int(node.attrib["h"]),
-                    fill=_color(node, "fillColor"),
-                    border=_color(node, "lineColor"),
-                    text=text,
-                )
-            except (ValueError, KeyError):
-                continue
-            retained[ident] = projected
-            result.nodes.append(projected)
-            visit(node, projected.id)
+    pending: list[tuple[Element, str | None]] = [
+        (node, None) for node in reversed(view.findall(f"{NS}node"))
+    ]
+    while pending:
+        node, parent_id = pending.pop()
+        ident = node.get("identifier", "")
+        element = snapshot.elements.get(node.get("elementRef", ""))
+        if (
+            element is None
+            or element.type not in ALL_ELEMENT_TYPES
+            or not _readable(element.card_id, references, scope)
+        ):
+            continue
+        card = references.cards.get(element.card_id) if element.card_id is not None else None
+        if card is None:
+            continue
+        try:
+            text_values = {
+                k: v
+                for k, v in appearance.get("nodes", {}).get(ident, {}).items()
+                if k in FilteredTextStyle.model_fields
+            }
+            text = FilteredTextStyle.model_validate(text_values) if text_values else None
+            projected = FilteredArchimateNode(
+                id=str(uuid4()),
+                parent_id=parent_id,
+                element_type=element.type,
+                label=card.name,
+                x=int(node.attrib["x"]),
+                y=int(node.attrib["y"]),
+                width=int(node.attrib["w"]),
+                height=int(node.attrib["h"]),
+                fill=_color(node, "fillColor"),
+                border=_color(node, "lineColor"),
+                text=text,
+            )
+        except (ValueError, KeyError):
+            continue
+        retained[ident] = projected
+        result.nodes.append(projected)
+        pending.extend((child, projected.id) for child in reversed(node.findall(f"{NS}node")))
 
-    visit(view)
     for occurrence in snapshot.connections.values():
         if occurrence.view_id != snapshot.first_view_id:
             continue

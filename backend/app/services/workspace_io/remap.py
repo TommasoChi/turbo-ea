@@ -735,6 +735,8 @@ def rewrite_native_diagram(kwargs: dict[str, Any], ctx: RemapContext) -> Rewrite
         tally.bump(REMAPPED if target else UNRESOLVED)
     data["xml"] = snapshot.to_xml()
     data["card_refs"] = sorted(set(card_ids))
+    data.pop("thumbnail", None)
+    data.pop("_thumbnail_xml_sha256", None)
     kwargs["data"] = data
     return tally
 

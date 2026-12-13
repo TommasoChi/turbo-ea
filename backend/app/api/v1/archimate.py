@@ -28,6 +28,7 @@ from app.services.archimate.ldv_creation import (
     prepare_ldv_document,
 )
 from app.services.archimate.permissions import require_archimate_permission
+from app.services.archimate.reauthorization import reauthenticate_native
 from app.services.archimate.sync_apply import apply_sync, read_apply_preflight
 from app.services.archimate.sync_preview import (
     SyncReadChangedError,
@@ -85,6 +86,7 @@ async def apply_archimate_diagram_sync(
     },
 )
 async def preview_archimate_diagram_sync(
+    request: Request,
     diagram_id: UUID,
     body: ArchimateSyncPreviewRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
@@ -94,6 +96,7 @@ async def preview_archimate_diagram_sync(
         document = await read_sync_document(db, user, diagram_id)
         await db.commit()
         prepared = await run_in_threadpool(parse_review_document, document, body)
+        user = await reauthenticate_native(db, request, user)
         try:
             return await preview_sync(db, user, diagram_id, body, prepared)
         except SyncReadChangedError:

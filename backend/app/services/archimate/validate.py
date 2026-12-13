@@ -165,7 +165,14 @@ def _check_duplicates(root: Element) -> Iterator[ValidationIssue]:
 
 
 def _check_card_properties(root: Element) -> Iterator[ValidationIssue]:
-    for element in root.findall(f"{NS}elements/{NS}element"):
+    elements = root.findall(f"{NS}elements/{NS}element")
+    legal = {
+        prop for element in elements for prop in element.findall(f"{NS}properties/{NS}property")
+    }
+    for prop in root.iter(f"{NS}property"):
+        if prop.get("propertyDefinitionRef") == CARD_ID_DEFINITION and prop not in legal:
+            yield _issue("invalid_card_property", "Misplaced card reference")
+    for element in elements:
         try:
             if len(property_values(element, CARD_ID_DEFINITION)) > 1:
                 raise ValueError("Duplicate card reference")
