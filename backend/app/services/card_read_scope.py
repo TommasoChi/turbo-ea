@@ -53,7 +53,20 @@ from dataclasses import dataclass, field, replace
 from typing import Literal
 
 from fastapi import HTTPException
-from sqlalchemy import UUID, ColumnElement, and_, case, cast, exists, false, or_, select
+from sqlalchemy import (
+    UUID,
+    ColumnElement,
+    and_,
+    any_,
+    case,
+    cast,
+    exists,
+    false,
+    literal,
+    or_,
+    select,
+)
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 from sqlalchemy.sql import Select
@@ -336,7 +349,10 @@ class CardReadScope:
         if self.is_unrestricted(mode=mode):
             return id_set
         rows = await db.execute(
-            select(Card.id).where(Card.id.in_(id_set), *self.where(Card, mode=mode))
+            select(Card.id).where(
+                Card.id == any_(literal(list(id_set), ARRAY(UUID()))),
+                *self.where(Card, mode=mode),
+            )
         )
         return set(rows.scalars())
 
@@ -369,7 +385,9 @@ class CardReadScope:
         predicate = self.clause(Card, mode=mode)
         if predicate is None:
             return set()
-        rows = await db.scalars(select(Card.id).where(Card.id.in_(id_set), ~predicate))
+        rows = await db.scalars(
+            select(Card.id).where(Card.id == any_(literal(list(id_set), ARRAY(UUID()))), ~predicate)
+        )
         return set(rows)
 
     def keep_hidden(

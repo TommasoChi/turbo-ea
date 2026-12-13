@@ -3624,9 +3624,10 @@ async def get_diagram(diagram_id: str) -> str:
     """Fetch a single diagram by id.
 
     The result carries the diagram's ``kind``: a ``drawio`` diagram includes
-    its DrawIO XML in ``data.xml``; an ``archimate`` diagram includes its
+    its DrawIO XML in ``data.xml``. A full ArchiMate response includes
     ArchiMate Exchange XML in ``data.xml`` (``data.format`` is
-    ``archimate-exchange-3.1``).
+    ``archimate-exchange-3.1``) and the ``content_digest`` for updates.
+    A filtered view is read-only and omits the XML and digest.
     """
     token = await _get_current_token()
     if not token:
@@ -3872,6 +3873,7 @@ async def update_archimate_diagram(
     description: str = "",
     linked_card_ids: list[str] | None = None,
     dry_run: bool = True,
+    expected_digest: str | None = None,
 ) -> str:
     """Update an existing ArchiMate diagram. Only fields with non-empty values
     are sent; ``exchange_xml`` replaces the model verbatim.
@@ -3884,10 +3886,12 @@ async def update_archimate_diagram(
             leave unchanged).
         name: New name (omit to leave unchanged).
         description: New description (omit to leave unchanged).
-        linked_card_ids: Replacement link list (M:N).
+        linked_card_ids: If supplied, must match the card references in the model.
         dry_run: When True (default), nothing is written — the wrapper
             fetches the current diagram, validates ``exchange_xml`` on the
             server and returns a change preview with ``valid`` / ``issues``.
+        expected_digest: The ``content_digest`` of the reviewed diagram.
+            Required after Sync. On conflict, review the latest diagram before retrying.
     """
     token = await _get_current_token()
     if not token:
@@ -3897,6 +3901,8 @@ async def update_archimate_diagram(
     payload: dict = {}
     if exchange_xml:
         payload["data"] = {"format": _ARCHIMATE_FORMAT, "xml": exchange_xml}
+    if expected_digest is not None:
+        payload["expected_digest"] = expected_digest
     if name:
         payload["name"] = name
     if description:
@@ -3908,6 +3914,8 @@ async def update_archimate_diagram(
     current = await TurboEAClient(token).get(f"/diagrams/{diagram_id}")
     if isinstance(current, dict) and current.get("kind") == "drawio":
         return f"Error: diagram {diagram_id} is a DrawIO diagram; use update_diagram."
+    if isinstance(current, dict) and current.get("native_access") == "filtered":
+        return "Error: Diagram not found"
     async with mutation_batch(
         token,
         tool_name="update_archimate_diagram",
@@ -3925,6 +3933,8 @@ async def update_archimate_diagram(
                     "card_ids": current.get("card_ids"),
                     "xml_chars": len(current_xml),
                 }
+                if current.get("content_digest") is not None:
+                    preview["current"]["content_digest"] = current["content_digest"]
             if exchange_xml:
                 verdict = await client.post("/archimate/validate", json={"xml": exchange_xml})
                 preview["valid"] = verdict["valid"]
@@ -7004,8 +7014,9 @@ async def create_archimate_diagram(
         viewpoint_key: Key of the Viewpoint the diagram is drawn in (from
             list_viewpoints). Required by the server.
         description: Optional description.
-        linked_card_ids: Optional list of card UUIDs to link to this
-            diagram (M:N).
+        linked_card_ids: Optional list of card UUIDs matching the model.
+            Omit to derive the links from the XML. In the preview, null means
+            the server will derive the links and [] means no links were specified.
         dry_run: When True (default), the XML is validated on the server and
             nothing is created; the result carries ``valid`` and ``issues``.
             Call again with dry_run=False to actually create the diagram.
@@ -7018,7 +7029,6 @@ async def create_archimate_diagram(
         return "Error: Not authenticated. Please reconnect."
     if (disabled := _writes_disabled_message()) is not None:
         return disabled
-    linked_card_ids = list(linked_card_ids or [])
     async with mutation_batch(
         token,
         tool_name="create_archimate_diagram",
@@ -7052,7 +7062,7 @@ async def create_archimate_diagram(
                 "kind": "archimate",
                 "viewpoint_key": viewpoint_key,
                 "data": {"format": _ARCHIMATE_FORMAT, "xml": exchange_xml},
-                "card_ids": linked_card_ids,
+                **({"card_ids": linked_card_ids} if linked_card_ids is not None else {}),
             },
         )
         if isinstance(data, dict):

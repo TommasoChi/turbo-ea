@@ -39,6 +39,8 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/servicenow", tags=["ServiceNow"])
 
+_MASKED_VALUE = "--------"
+
 # ---------------------------------------------------------------------------
 # Schemas
 # ---------------------------------------------------------------------------
@@ -518,12 +520,12 @@ async def update_connection(
     if body.auth_type == "basic" or (body.auth_type is None and conn.auth_type == "basic"):
         if body.username is not None and body.username:
             existing_creds["username"] = body.username
-        if body.password is not None and body.password and body.password != "--------":
+        if body.password and body.password != _MASKED_VALUE:
             existing_creds["password"] = body.password
     else:
         if body.client_id is not None and body.client_id:
             existing_creds["client_id"] = body.client_id
-        if body.client_secret and body.client_secret != "--------":
+        if body.client_secret and body.client_secret != _MASKED_VALUE:
             existing_creds["client_secret"] = body.client_secret
     conn.credentials = encrypt_credentials(existing_creds)
 

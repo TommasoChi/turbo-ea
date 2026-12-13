@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import case, exists, or_, select
+from sqlalchemy import case, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, selectinload
 
@@ -40,9 +40,9 @@ from app.services.cost_field_filter import (
 )
 from app.services.cost_redaction import relation_cost_redaction as _relation_cost_redaction
 from app.services.data_quality import calc_data_quality
-from app.services.lifecycle import lifecycle_in_effect_sql
 from app.services.permission_service import PermissionService
 from app.services.relation_attributes import public_relation_attributes
+from app.services.relation_cardinality import CapacityTuple, occupied_slots, validate_capacity
 from app.services.relation_orientation import orient_endpoints
 
 router = APIRouter(prefix="/relations", tags=["relations"])
@@ -548,17 +548,16 @@ async def _require_cardinality_room(
     Only a relation in effect today takes room: an ended one is history and a
     planned one has not started, so neither blocks a new relation.
     """
-    in_effect = lifecycle_in_effect_sql(Relation)
-    if rt.cardinality in ("1:1", "1:n") and await db.scalar(
-        select(exists().where(Relation.type == rt.key, Relation.source_id == source_id, in_effect))
-    ):
+    existing = await occupied_slots(db, rt, source_id, target_id)
+    violations = validate_capacity(
+        existing, [CapacityTuple(rt.key, source_id, target_id, rt.cardinality)]
+    )
+    if violations and any(row.source_id == source_id for row in existing):
         raise HTTPException(
             422,
             f"Cardinality {rt.cardinality} forbids a second '{rt.key}' relation from this source",
         )
-    if rt.cardinality == "1:1" and await db.scalar(
-        select(exists().where(Relation.type == rt.key, Relation.target_id == target_id, in_effect))
-    ):
+    if violations:
         raise HTTPException(
             422, f"Cardinality 1:1 forbids a second '{rt.key}' relation to this target"
         )

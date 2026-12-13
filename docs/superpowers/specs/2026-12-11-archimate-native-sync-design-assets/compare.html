@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="it">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ArchiMate · Prove di formattazione</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f9;color:#142d46;font:16px "Segoe UI",sans-serif}button,input,select{font:inherit;color:inherit;cursor:pointer}button{border:0;background:transparent;padding:10px 12px;border-radius:6px;font-weight:600}button:hover{background:#edf4fc}button[aria-pressed=true]{color:#1454b5;background:#e4efff}nav{display:flex;flex-wrap:wrap;gap:6px;background:white;border-bottom:1px solid #d8e1eb;padding:10px 24px}nav a{margin:auto 0 auto auto;color:#1759ad;text-decoration:none}
+main{max-width:1260px;margin:20px auto;background:#fff;border:1px solid #dce4ec;border-radius:12px;overflow:hidden}header{display:flex;gap:18px;align-items:center;padding:20px 26px;border-bottom:1px solid #dbe3ec}header b{font-size:14px;letter-spacing:1px;color:#1b5eb4}h1{font-size:23px;margin:0;font-weight:650}small{margin-left:auto;color:#50657b;font-size:14px}
+article{display:grid;grid-template-columns:1fr 1fr 347px;min-height:388px}.canvas{background:radial-gradient(#d7e1eb 1px,transparent 1px) 0 0/19px 19px,#fafcff;position:relative;display:grid;place-items:center;min-width:0;padding:45px 10px 10px;border-right:1px solid #dce4ee}.canvas b{position:absolute;top:17px;left:22px;border-radius:5px;font-size:14px;padding:5px 12px;color:#48607c;background:#e8eef5}.canvas:nth-child(2) b{color:#0957ac;background:#deebff}
+svg{display:block;width:100%;max-height:332px;overflow:visible}svg text{user-select:none;fill:#19344b}aside{padding:21px 23px;display:flex;flex-direction:column;justify-content:center;gap:13px}h2{font-size:18px;margin:0}p{margin:0;line-height:1.45;color:#455f76;font-size:15px}.field,label,.colour{display:flex;align-items:center;justify-content:space-between;gap:8px}input,select{padding:7px;border-radius:6px;border:1px solid #c9d6e5;background:white;width:158px}input[type=number]{width:82px}input[type=color]{height:38px;width:62px;padding:2px}.tones{display:flex;gap:12px;flex-wrap:wrap;padding:6px 3px}.tones button{width:37px;height:37px;border:3px solid white;box-shadow:0 0 0 1px #ccd8e4;border-radius:50%;padding:0;color:white;font-size:18px}.tones button[aria-pressed=true]{box-shadow:0 0 0 2px #1c66c4}.colour{padding:9px 13px;border:1px solid #d9e3ed;border-radius:8px;background:#fbfcfe}.chip{width:26px;height:26px;border-radius:5px;display:inline-block;border:1px solid #11224425}.row{display:flex;align-items:center;gap:10px}.code{font:15px Consolas,monospace}.group{display:flex;border:1px solid #d3deeb;padding:3px;border-radius:8px}.group button{font-size:14px;padding:8px;flex:1}
+footer{padding:15px 25px;display:flex;align-items:center;gap:13px;border-top:1px solid #dce4ee;font-size:16px}footer span{font-weight:600;color:#145cb5}footer button{margin-left:auto;color:#145cb5;font-size:14px}.drag{cursor:grab;touch-action:none}.drag:active{cursor:grabbing}.offset{font:16px Consolas,monospace;color:#173c6e;padding:12px;background:#edf4fc;border-radius:6px}.quiet{background:#eef4fc;color:#145cb5}.muted{color:#566a80;font-size:14px}hr{width:100%;margin:1px 0;border:0;border-top:1px solid #e3eaf1}#controls[data-page="2"]{gap:9px}
+@media(max-width:980px){article{grid-template-columns:1fr 1fr}aside{grid-column:span 2}header,footer{flex-wrap:wrap}.canvas{padding:52px 7px 12px}main{margin:0}h1{font-size:18px}header small{display:none}.canvas b{left:10px}}
+</style>
+<nav aria-label="Requisiti"></nav>
+<main><header><b id="num"></b><h1></h1><small>ArchiMate 3.2　 /　 Anteprima interattiva</small></header>
+<article><div class="canvas"><b>Prima</b><div style="width:100%" id="before"></div></div><div class="canvas"><b>Dopo</b><div style="width:100%" id="after"></div></div><aside id="controls"></aside></article>
+<footer><span id="what"></span><div id="kept"></div><button id="restart">Ripristina esempio</button></footer></main>
+<template id="objectDiagram">
+ <svg viewBox="0 0 410 330">
+  <rect class="object" x="30" y="75" width="350" height="180" fill="#b5ffff" stroke-width="3"/>
+  <path d="M339 89H365V121H339V115M339 108V102M332 95H346V102H332ZM332 108H346V115H332Z" stroke="#19344b" stroke-width="2" fill="none"/>
+  <text class="name">Billing Cloud</text>
+ </svg>
+</template>
+<template id="relationDiagram">
+ <svg viewBox="0 0 410 330">
+  <g text-anchor="middle" font-size="17" font-weight="600">
+   <rect x="69" y="11" width="272" height="70" fill="#ffffb5" stroke="#abab35" stroke-width="1.7"/>
+   <path d="M319 33v13m-8-7h16m-14 15 6-8 6 8" stroke="#19344b" stroke-width="1.6" fill="none"/>
+   <circle cx="319" cy="28" r="5" stroke="#19344b" stroke-width="1.6" fill="none"/>
+   <text x="205" y="52">Vendite</text>
+   <rect x="69" y="249" width="272" height="70" fill="#b5ffff" stroke="#37979f" stroke-width="1.7"/>
+   <path d="M309 261H329V287H309V282M309 277V272M303 267H315V272H303ZM303 277H315V282H303Z" stroke="#19344b" stroke-width="1.6" fill="none"/>
+   <text x="205" y="290">Billing Cloud</text>
+  </g>
+  <g class="connector" fill="none" stroke-width="3" stroke-linejoin="round">
+   <path class="edge" d="M205 249V82"/><path class="tip" d="M194 103L205 82L216 103"/>
+  </g>
+  <g class="label" transform="translate(205 165)">
+   <rect x="-49" y="-17" width="98" height="34" fill="#fff" rx="6" stroke="#d6e0e9"/>
+   <text text-anchor="middle" font-size="17" font-weight="600" y="6">Serving</text>
+  </g>
+ </svg>
+</template>
+<script>
+const $=id=>document.getElementById(id);
+const examples=[
+ ['bordo','Bordo','Colore del bordo dell’oggetto','Cambia il bordo.','Riempimento, simbolo e testo restano invariati.'],
+ ['linea','Linea','Colore della linea di relazione','Cambiano linea e freccia.','Percorso, direzione e nome restano invariati.'],
+ ['testo','Testo','Formato del testo nell’oggetto','Cambia il testo.','L’oggetto mantiene forma, dimensione e posizione.'],
+ ['posizione','Posizione','Sposta il nome della relazione','Si sposta solo il nome.','La linea e i due oggetti restano fermi.'],
+ ['orientamento','Orientamento','Orientamento del nome della relazione','Ruota solo il nome.','La relazione mantiene il percorso e la direzione.']
+];
+const tones=['#243953','#185BB5','#077A6B','#C54F14','#B42358','#7741C3'];
+let page,dx,dy,angle,drag,h,v;
+const nav=document.querySelector('nav');
+examples.forEach(([key,label],i)=>{const b=document.createElement('button');b.textContent=(i+1)+'　'+label;b.onclick=()=>{location.hash=key};nav.append(b)});
+nav.insertAdjacentHTML('beforeend','<a href="format.html">Apri diagramma completo ↗</a>');
+function pills(id,list){return '<div class="group" id="'+id+'">'+list.map(x=>'<button>'+x+'</button>').join('')+'</div>'}
+function controls(){
+ let content='';
+ if(page<2)content='<h2>'+(page?'Serving':'Billing Cloud')+'</h2><p>'+(page?'Relazione · Billing Cloud → Vendite':'Oggetto · Application Component')+'</p><hr>'+
+ (page?'':'<div class="colour">Riempimento <span class="row"><i class="chip" style="background:#b5ffff"></i><span class="code">#B5FFFF</span></span></div>')+
+ '<label>'+(page?'Colore linea':'Colore bordo')+'<input id="colour" type="color" value="'+tones[page?5:4]+'"></label><div class="tones">'+tones.map(t=>'<button style="background:'+t+'" aria-label="Colore '+t+'"></button>').join('')+'</div><div class="colour">Colore scelto <span class="code" id="hex"></span></div>';
+ if(page===2)content='<h2>Testo dell’oggetto</h2><label>Carattere<select id="font"><option>Arial</option><option selected>Georgia</option><option>Verdana</option><option>Courier New</option></select></label><label>Dimensione (px)<input id="size" type="number" min="8" max="48" value="28"></label><label>Colore testo<input id="ink" type="color" value="#6131a2"></label><span class="muted">Allineamento orizzontale</span>'+pills('h',['Sinistra','Centro','Destra'])+'<span class="muted">Allineamento verticale</span>'+pills('v',['Alto','Centro','Basso']);
+ if(page===3)content='<h2>Posizione del nome</h2><p>Trascina «Serving» nel riquadro Dopo. Puoi anche usare i tasti freccia sul nome selezionato.</p><hr><div class="muted">Spostamento dal centro</div><div id="offset" class="offset"></div><button class="quiet" id="reset">Ricentra nome</button>';
+ if(page===4)content='<h2>Nome della relazione</h2><p>Con il clic sinistro seleziona la relazione e scegli l’orientamento nel pannello.</p>'+pills('angle',['Orizzontale','Verticale'])+'<hr><p>Con il clic destro sulla linea trovi le stesse scelte nel menu con Straight e Orthogonal.</p><a href="format.html">Prova il menu contestuale ↗</a>';
+ $('controls').innerHTML=content;$('controls').dataset.page=page;
+ document.querySelectorAll('input,select').forEach(el=>el.oninput=render);
+ document.querySelectorAll('.tones button').forEach((el,i)=>el.onclick=()=>{$('colour').value=tones[i];render()});
+ for(const id of ['h','v','angle'])if($(id))Array.from($(id).children).forEach((el,i)=>el.onclick=()=>{if(id==='h')h=i;else if(id==='v')v=i;else angle=i;render()});
+ if($('reset'))$('reset').onclick=()=>{dx=dy=0;updateLabel()};
+}
+function appearance(after){
+ const svg=$('objectDiagram').content.firstElementChild.cloneNode(true);
+ svg.querySelector('.object').setAttribute('stroke',after&&page===0?$('colour').value:'#37979F');
+ const styled=after&&page===2;
+ const hor=styled?h:1,ver=styled?v:0;
+ const size=styled?Math.max(8,Math.min(48,Number($('size').value))):16;
+ const name=svg.querySelector('.name');
+ name.setAttribute('x',[48,190,332][hor]);
+ name.setAttribute('y',[96+size,165+size*.33,230][ver]);
+ name.setAttribute('text-anchor',['start','middle','end'][hor]);
+ name.setAttribute('font-size',size);
+ name.setAttribute('font-family',styled?$('font').value:'Arial');
+ name.style.fill=styled?$('ink').value:'#19344b';
+ return svg;
+}
+function relation(after){
+ const svg=$('relationDiagram').content.firstElementChild.cloneNode(true);
+ svg.querySelector('.connector').setAttribute('stroke',page===1&&after?$('colour').value:'#243953');
+ const label=svg.querySelector('.label');
+ label.id=after?'newLabel':'oldLabel';
+ if(after&&page===3){
+  label.classList.add('drag');
+  label.setAttribute('role','button');
+  label.setAttribute('aria-label','Sposta Serving');
+  label.setAttribute('tabindex','0');
+  label.querySelector('rect').setAttribute('stroke','#1e70d7');
+ }
+ return svg;
+}
+function updateLabel(){
+ $('newLabel').setAttribute('transform','translate('+(205+dx)+' '+(165+dy)+') rotate('+(angle?-90:0)+')');
+ if($('offset'))$('offset').textContent='X  '+dx+' px     Y  '+dy+' px';
+}
+function render(){
+ for(const id of ['before','after']){
+  const after=id==='after';
+  const svg=page===0||page===2?appearance(after):relation(after);
+  svg.setAttribute('aria-label',examples[page][2]);
+  $(id).replaceChildren(svg);
+  const n=$(id).querySelector('.name');if(n&&n.getComputedTextLength()>280){n.setAttribute('textLength',280);n.setAttribute('lengthAdjust','spacingAndGlyphs')}
+ }
+ for(const [id,index] of [['h',h],['v',v],['angle',angle]])if($(id))Array.from($(id).children).forEach((el,i)=>el.setAttribute('aria-pressed',i===index));
+ if($('hex')){$('hex').textContent=$('colour').value.toUpperCase();document.querySelectorAll('.tones button').forEach((el,i)=>{const on=tones[i]===$('hex').textContent;el.setAttribute('aria-pressed',on);el.textContent=on?'✓':''})}
+ if($('newLabel'))updateLabel();
+ if(page!==3)return;
+ const name=$('newLabel');
+ const point=e=>new DOMPoint(e.clientX,e.clientY).matrixTransform(name.ownerSVGElement.getScreenCTM().inverse());
+ function move(x,y){dx=Math.max(-152,Math.min(152,Math.round(x)));dy=Math.max(-142,Math.min(142,Math.round(y)));updateLabel()}
+ function cancel(){if(drag){dx=drag.dx;dy=drag.dy;drag=null;updateLabel()}}
+ name.onpointerdown=e=>{if(e.button!==0)return;name.focus();drag={p:point(e),dx,dy};name.setPointerCapture(e.pointerId)};
+ name.onpointermove=e=>{if(!drag)return;const p=point(e);move(drag.dx+p.x-drag.p.x,drag.dy+p.y-drag.p.y)};
+ name.onpointerup=()=>drag=null;name.onpointercancel=cancel;
+ name.onkeydown=e=>{if(e.key==='Escape')cancel();const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(d){e.preventDefault();move(dx+d[0],dy+d[1])}};
+}
+function init(){
+ page=Math.max(0,examples.findIndex(e=>e[0]===location.hash.slice(1)));drag=null;h=2;v=2;dx=page===3?98:0;dy=page===3?-45:0;angle=page===4?1:0;
+ const ex=examples[page];document.querySelector('h1').textContent=ex[2];$('what').textContent=ex[3];$('kept').textContent=ex[4];$('num').textContent='0'+(page+1)+' / 05';
+ nav.querySelectorAll('button').forEach((el,i)=>el.setAttribute('aria-pressed',i===page));controls();render()
+}
+window.onhashchange=init;$('restart').onclick=init;init();
+</script></html>

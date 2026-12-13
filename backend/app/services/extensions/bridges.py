@@ -4,10 +4,12 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
 from fastapi import HTTPException
+from fastapi.concurrency import run_in_threadpool
 from pydantic import ValidationError
 from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,7 +27,19 @@ from app.models.relation_type import RelationType
 from app.models.stakeholder import Stakeholder
 from app.models.user import User
 from app.schemas.common import DocumentCreate
+from app.schemas.diagrams import DiagramUpdate
+from app.services.archimate.permissions import require_archimate_permission
+from app.services.archimate.sync_access import acquire_diagram_lock, authorize_snapshot
+from app.services.archimate.sync_exchange import SyncSnapshot
+from app.services.archimate.sync_revision import content_digest
+from app.services.archimate.sync_save import (
+    native_card_ids,
+    parse_stored_snapshot,
+    replace_native_card_ids,
+    validate_locked_save,
+)
 from app.services.card_logo_service import logo_updated_map
+from app.services.card_read_scope import CardReadScope
 from app.services.event_bus import event_bus
 from app.services.extensions.sdk import (
     ApplicationCandidate,
@@ -1556,11 +1570,36 @@ class _DiagramArtifactBridge(DiagramArtifactGateway):
     async def _require_manage(self) -> None:
         await PermissionService.require_permission(self._db, self._user, "diagrams.manage")
 
+    async def _require_native_access(self, diagram: Diagram, action: str | tuple[str, ...]) -> None:
+        user = await self._db.get(User, self._user.id, populate_existing=True)
+        if user is None or not user.is_active:
+            raise HTTPException(401, "User not found or inactive")
+        if user.access_expires_at is not None and user.access_expires_at < datetime.now(UTC):
+            raise HTTPException(401, "Account access has expired")
+        self._user = user
+        if not await PermissionService.has_app_permission(
+            self._db, user, "diagrams.manage", fresh=True
+        ):
+            raise HTTPException(403, "Insufficient permissions")
+        await require_archimate_permission(self._db, user, diagram.viewpoint_key, action)
+
     @staticmethod
     def _group_ref(group: DiagramGroup) -> DiagramGroupRef:
         return DiagramGroupRef(id=group.id, name=group.name)
 
-    async def _diagram_ref(self, diagram: Diagram) -> DiagramRef:
+    async def _diagram_ref(
+        self, diagram: Diagram, *, native_scope: CardReadScope | None = None
+    ) -> DiagramRef:
+        if diagram.kind == "archimate" and native_scope is None:
+            await require_archimate_permission(
+                self._db, self._user, diagram.viewpoint_key, ("view", "manage")
+            )
+            snapshot = await run_in_threadpool(
+                parse_stored_snapshot, (diagram.data or {}).get("xml", "")
+            )
+            await self._require_native_access(diagram, ("view", "manage"))
+            native_scope = await CardReadScope.load(self._db, self._user, fresh=True)
+            await authorize_snapshot(self._db, self._user, snapshot, scope=native_scope)
         cards = await self._db.execute(
             select(diagram_cards.c.card_id).where(diagram_cards.c.diagram_id == diagram.id)
         )
@@ -1569,11 +1608,22 @@ class _DiagramArtifactBridge(DiagramArtifactGateway):
                 diagram_group_members.c.diagram_id == diagram.id
             )
         )
+        all_card_ids = tuple(row[0] for row in cards.all())
+        visible_ids = all_card_ids
+        if diagram.kind == "archimate":
+            all_card_ids = tuple(sorted(all_card_ids, key=str))
+            if native_scope is None:
+                raise HTTPException(404, "Diagram not found")
+            readable = await native_scope.readable_card_ids(self._db, all_card_ids, mode="module")
+            visible_ids = tuple(card_id for card_id in all_card_ids if card_id in readable)
         return DiagramRef(
             id=diagram.id,
             name=diagram.name,
-            card_ids=tuple(row[0] for row in cards.all()),
+            card_ids=visible_ids,
             group_ids=tuple(row[0] for row in groups.all()),
+            content_digest=(
+                content_digest(diagram, all_card_ids) if diagram.kind == "archimate" else None
+            ),
         )
 
     async def get_group(self, group_id: UUID) -> DiagramGroupRef | None:
@@ -1658,7 +1708,9 @@ class _DiagramArtifactBridge(DiagramArtifactGateway):
         )
         return await self._diagram_ref(diagram)
 
-    async def rename_diagram(self, diagram_id: UUID, name: str) -> DiagramRef:
+    async def rename_diagram(
+        self, diagram_id: UUID, name: str, *, expected_digest: str | None = None
+    ) -> DiagramRef:
         await self._require_manage()
         normalized = name.strip()
         if not normalized:
@@ -1666,18 +1718,72 @@ class _DiagramArtifactBridge(DiagramArtifactGateway):
         diagram = await self._db.get(Diagram, diagram_id)
         if diagram is None or diagram.kind == "boRelationship":
             raise ExtensionBridgeError("diagram_not_found", "Diagram was not found")
+        native_scope = None
+        if diagram.kind == "archimate":
+            prepared = await self._prepare_native_write(diagram)
+            if prepared is None:
+                raise ExtensionBridgeError("diagram_not_found", "Diagram was not found")
+            diagram, snapshot, prepared_digest = prepared
+            native_scope, current, wanted = await validate_locked_save(
+                self._db,
+                self._user,
+                diagram,
+                prepared_digest=prepared_digest,
+                stored=snapshot,
+                proposed=snapshot,
+                body=DiagramUpdate(name=normalized, expected_digest=expected_digest),
+            )
+            await replace_native_card_ids(self._db, diagram.id, current, wanted)
         diagram.name = normalized
         await self._db.flush()
-        return await self._diagram_ref(diagram)
+        return await self._diagram_ref(diagram, native_scope=native_scope)
 
     async def delete_diagram(self, diagram_id: UUID) -> bool:
         await self._require_manage()
         diagram = await self._db.get(Diagram, diagram_id)
         if diagram is None or diagram.kind == "boRelationship":
             return False
+        if diagram.kind == "archimate":
+            prepared = await self._prepare_native_write(diagram)
+            if prepared is None:
+                return False
+            diagram, snapshot, _digest = prepared
+            await authorize_snapshot(self._db, self._user, snapshot)
         await self._db.delete(diagram)
         await self._db.flush()
         return True
+
+    async def _prepare_native_write(
+        self, diagram: Diagram
+    ) -> tuple[Diagram, SyncSnapshot, str] | None:
+        diagram_id = diagram.id
+        stale = False
+        for _attempt in range(3):
+            digest = content_digest(diagram, await native_card_ids(self._db, diagram_id))
+            snapshot = await run_in_threadpool(
+                parse_stored_snapshot, (diagram.data or {}).get("xml", "")
+            )
+            # A rolled-back savepoint releases only this attempt's locks.
+            async with self._db.begin_nested() as preparation:
+                try:
+                    diagram = await acquire_diagram_lock(self._db, diagram_id)
+                except HTTPException as exc:
+                    if exc.status_code == 404:
+                        return None
+                    raise
+                await self._require_native_access(diagram, "manage")
+                if content_digest(diagram, await native_card_ids(self._db, diagram_id)) == digest:
+                    if stale:
+                        await authorize_snapshot(self._db, self._user, snapshot)
+                        raise HTTPException(409, "diagram_changed")
+                    return diagram, snapshot, digest
+                await preparation.rollback()
+            latest = await self._db.get(Diagram, diagram_id, populate_existing=True)
+            if latest is None:
+                return None
+            diagram = latest
+            stale = True
+        raise HTTPException(503, "sync_retry_later")
 
 
 def build_request_context(

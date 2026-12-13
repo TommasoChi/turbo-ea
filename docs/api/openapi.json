@@ -1367,6 +1367,182 @@
         "title": "ArchimateShapeChoice",
         "type": "object"
       },
+      "ArchimateSyncApplyRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/SyncChoice"
+            },
+            "maxItems": 10000,
+            "title": "Choices",
+            "type": "array"
+          },
+          "expected_digest": {
+            "maxLength": 64,
+            "minLength": 64,
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Expected Digest",
+            "type": "string"
+          },
+          "review_fingerprint": {
+            "maxLength": 64,
+            "minLength": 64,
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Review Fingerprint",
+            "type": "string"
+          },
+          "selected_operation_ids": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10000,
+            "minItems": 1,
+            "title": "Selected Operation Ids",
+            "type": "array"
+          },
+          "snapshot_xml": {
+            "title": "Snapshot Xml",
+            "type": "string"
+          },
+          "submission_uuid": {
+            "format": "uuid",
+            "title": "Submission Uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_digest",
+          "snapshot_xml",
+          "review_fingerprint",
+          "selected_operation_ids",
+          "submission_uuid"
+        ],
+        "title": "ArchimateSyncApplyRequest",
+        "type": "object"
+      },
+      "ArchimateSyncApplyResponse": {
+        "properties": {
+          "content_digest": {
+            "title": "Content Digest",
+            "type": "string"
+          },
+          "data": {
+            "additionalProperties": true,
+            "title": "Data",
+            "type": "object"
+          },
+          "diagram_id": {
+            "format": "uuid",
+            "title": "Diagram Id",
+            "type": "string"
+          },
+          "operations": {
+            "items": {
+              "$ref": "#/components/schemas/SyncOperationResult"
+            },
+            "title": "Operations",
+            "type": "array"
+          },
+          "replayed": {
+            "title": "Replayed",
+            "type": "boolean"
+          },
+          "submission_uuid": {
+            "format": "uuid",
+            "title": "Submission Uuid",
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/SyncSummary"
+          }
+        },
+        "required": [
+          "diagram_id",
+          "submission_uuid",
+          "replayed",
+          "data",
+          "content_digest",
+          "operations",
+          "summary"
+        ],
+        "title": "ArchimateSyncApplyResponse",
+        "type": "object"
+      },
+      "ArchimateSyncPreviewRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "choices": {
+            "items": {
+              "$ref": "#/components/schemas/SyncChoice"
+            },
+            "maxItems": 10000,
+            "title": "Choices",
+            "type": "array"
+          },
+          "expected_digest": {
+            "maxLength": 64,
+            "minLength": 64,
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Expected Digest",
+            "type": "string"
+          },
+          "snapshot_xml": {
+            "title": "Snapshot Xml",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expected_digest",
+          "snapshot_xml"
+        ],
+        "title": "ArchimateSyncPreviewRequest",
+        "type": "object"
+      },
+      "ArchimateSyncPreviewResponse": {
+        "properties": {
+          "diagram_id": {
+            "format": "uuid",
+            "title": "Diagram Id",
+            "type": "string"
+          },
+          "expected_digest": {
+            "title": "Expected Digest",
+            "type": "string"
+          },
+          "issues": {
+            "items": {
+              "$ref": "#/components/schemas/SyncIssue"
+            },
+            "title": "Issues",
+            "type": "array"
+          },
+          "operations": {
+            "items": {
+              "$ref": "#/components/schemas/SyncOperation"
+            },
+            "title": "Operations",
+            "type": "array"
+          },
+          "review_fingerprint": {
+            "title": "Review Fingerprint",
+            "type": "string"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/SyncSummary"
+          }
+        },
+        "required": [
+          "diagram_id",
+          "expected_digest",
+          "review_fingerprint",
+          "operations",
+          "issues",
+          "summary"
+        ],
+        "title": "ArchimateSyncPreviewResponse",
+        "type": "object"
+      },
       "ArchiveImpactCardRef": {
         "properties": {
           "id": {
@@ -9014,6 +9190,17 @@
             "default": false,
             "title": "Dry Run",
             "type": "boolean"
+          },
+          "expected_digest": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expected Digest"
           },
           "kind": {
             "anyOf": [
@@ -25310,6 +25497,375 @@
         "title": "SurveyUpdate",
         "type": "object"
       },
+      "SyncChoice": {
+        "additionalProperties": false,
+        "properties": {
+          "action": {
+            "enum": [
+              "refresh_name",
+              "remap_element",
+              "remap_relationship",
+              "link_existing",
+              "create_relation",
+              "detach_reference",
+              "keep_diagram_only"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "attributes": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attributes"
+          },
+          "element_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Element Type"
+          },
+          "relation_type_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relation Type Key"
+          },
+          "subject_id": {
+            "maxLength": 500,
+            "minLength": 1,
+            "title": "Subject Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject_id",
+          "action"
+        ],
+        "title": "SyncChoice",
+        "type": "object"
+      },
+      "SyncIssue": {
+        "properties": {
+          "code": {
+            "title": "Code",
+            "type": "string"
+          },
+          "subject_ids": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Subject Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "title": "SyncIssue",
+        "type": "object"
+      },
+      "SyncOperation": {
+        "properties": {
+          "action": {
+            "enum": [
+              "refresh_name",
+              "remap_element",
+              "remap_relationship",
+              "link_existing",
+              "create_relation",
+              "detach_reference",
+              "keep_diagram_only"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "before": {
+            "additionalProperties": true,
+            "title": "Before",
+            "type": "object"
+          },
+          "blocked_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Reason"
+          },
+          "eligible_element_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Eligible Element Types",
+            "type": "array"
+          },
+          "operation_id": {
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "proposed": {
+            "additionalProperties": true,
+            "title": "Proposed",
+            "type": "object"
+          },
+          "relation_candidates": {
+            "items": {
+              "$ref": "#/components/schemas/SyncRelationCandidate"
+            },
+            "title": "Relation Candidates",
+            "type": "array"
+          },
+          "requires_choice": {
+            "default": false,
+            "title": "Requires Choice",
+            "type": "boolean"
+          },
+          "selected": {
+            "default": false,
+            "title": "Selected",
+            "type": "boolean"
+          },
+          "subject_id": {
+            "title": "Subject Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "subject_id",
+          "action"
+        ],
+        "title": "SyncOperation",
+        "type": "object"
+      },
+      "SyncOperationResult": {
+        "properties": {
+          "action": {
+            "enum": [
+              "refresh_name",
+              "remap_element",
+              "remap_relationship",
+              "link_existing",
+              "create_relation",
+              "detach_reference",
+              "keep_diagram_only"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "before": {
+            "additionalProperties": true,
+            "title": "Before",
+            "type": "object"
+          },
+          "blocked_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Blocked Reason"
+          },
+          "created": {
+            "default": false,
+            "title": "Created",
+            "type": "boolean"
+          },
+          "eligible_element_types": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Eligible Element Types",
+            "type": "array"
+          },
+          "operation_id": {
+            "title": "Operation Id",
+            "type": "string"
+          },
+          "proposed": {
+            "additionalProperties": true,
+            "title": "Proposed",
+            "type": "object"
+          },
+          "relation_candidates": {
+            "items": {
+              "$ref": "#/components/schemas/SyncRelationCandidate"
+            },
+            "title": "Relation Candidates",
+            "type": "array"
+          },
+          "relation_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relation Id"
+          },
+          "requires_choice": {
+            "default": false,
+            "title": "Requires Choice",
+            "type": "boolean"
+          },
+          "reused": {
+            "default": false,
+            "title": "Reused",
+            "type": "boolean"
+          },
+          "selected": {
+            "default": false,
+            "title": "Selected",
+            "type": "boolean"
+          },
+          "subject_id": {
+            "title": "Subject Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "operation_id",
+          "subject_id",
+          "action"
+        ],
+        "title": "SyncOperationResult",
+        "type": "object"
+      },
+      "SyncRelationCandidate": {
+        "properties": {
+          "attributes": {
+            "additionalProperties": true,
+            "title": "Attributes",
+            "type": "object"
+          },
+          "attributes_schema": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Attributes Schema",
+            "type": "array"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "meaning": {
+            "$ref": "#/components/schemas/SyncRelationshipMeaning"
+          },
+          "relation_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Relation Id"
+          },
+          "relation_type_key": {
+            "title": "Relation Type Key",
+            "type": "string"
+          },
+          "source_id": {
+            "format": "uuid",
+            "title": "Source Id",
+            "type": "string"
+          },
+          "source_name": {
+            "title": "Source Name",
+            "type": "string"
+          },
+          "target_id": {
+            "format": "uuid",
+            "title": "Target Id",
+            "type": "string"
+          },
+          "target_name": {
+            "title": "Target Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "relation_type_key",
+          "label",
+          "source_id",
+          "target_id",
+          "source_name",
+          "target_name",
+          "attributes_schema",
+          "meaning"
+        ],
+        "title": "SyncRelationCandidate",
+        "type": "object"
+      },
+      "SyncRelationshipMeaning": {
+        "properties": {
+          "access_type": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Access Type"
+          },
+          "is_directed": {
+            "default": false,
+            "title": "Is Directed",
+            "type": "boolean"
+          },
+          "relationship_type": {
+            "title": "Relationship Type",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "target": {
+            "title": "Target",
+            "type": "string"
+          }
+        },
+        "required": [
+          "relationship_type",
+          "source",
+          "target"
+        ],
+        "title": "SyncRelationshipMeaning",
+        "type": "object"
+      },
       "SyncRunOut": {
         "properties": {
           "completed_at": {
@@ -25403,6 +25959,37 @@
           "direction"
         ],
         "title": "SyncRunOut",
+        "type": "object"
+      },
+      "SyncSummary": {
+        "properties": {
+          "blocked": {
+            "default": 0,
+            "title": "Blocked",
+            "type": "integer"
+          },
+          "creations": {
+            "default": 0,
+            "title": "Creations",
+            "type": "integer"
+          },
+          "diagram_changes": {
+            "default": 0,
+            "title": "Diagram Changes",
+            "type": "integer"
+          },
+          "links": {
+            "default": 0,
+            "title": "Links",
+            "type": "integer"
+          },
+          "selected": {
+            "default": 0,
+            "title": "Selected",
+            "type": "integer"
+          }
+        },
+        "title": "SyncSummary",
         "type": "object"
       },
       "TagCreate": {
@@ -31565,6 +32152,128 @@
           }
         },
         "summary": "Dependency View Viewpoints",
+        "tags": [
+          "archimate"
+        ]
+      }
+    },
+    "/api/v1/archimate/diagrams/{diagram_id}/sync/apply": {
+      "post": {
+        "operationId": "apply_archimate_diagram_sync",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "diagram_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Diagram Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArchimateSyncApplyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchimateSyncApplyResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Native diagram, module or relation permission denied"
+          },
+          "404": {
+            "description": "Diagram or referenced inventory unavailable"
+          },
+          "409": {
+            "description": "Review, submission or result changed"
+          },
+          "422": {
+            "description": "Invalid snapshot, selection or review limits exceeded"
+          },
+          "503": {
+            "description": "Transaction rolled back; retry the identical submission"
+          }
+        },
+        "summary": "Apply Archimate Diagram Sync",
+        "tags": [
+          "archimate"
+        ]
+      }
+    },
+    "/api/v1/archimate/diagrams/{diagram_id}/sync/preview": {
+      "post": {
+        "operationId": "preview_archimate_diagram_sync",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "diagram_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Diagram Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArchimateSyncPreviewRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ArchimateSyncPreviewResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Native diagram or module permission denied"
+          },
+          "404": {
+            "description": "Diagram or referenced inventory unavailable"
+          },
+          "409": {
+            "description": "Saved diagram revision changed"
+          },
+          "422": {
+            "description": "Invalid snapshot, selection or review limits exceeded"
+          },
+          "503": {
+            "description": "Diagram changed repeatedly; retry the review"
+          }
+        },
+        "summary": "Preview Archimate Diagram Sync",
         "tags": [
           "archimate"
         ]

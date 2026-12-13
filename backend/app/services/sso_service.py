@@ -236,7 +236,7 @@ async def exchange_code_for_claims(
     try:
         provider_cfg = get_provider_config(sso)
     except ValueError as exc:
-        raise HTTPException(500, f"SSO provider misconfigured: {exc}")
+        raise HTTPException(500, f"SSO provider misconfigured: {exc}") from exc
 
     token_url = provider_cfg["token_endpoint"]
     jwks_uri = provider_cfg["jwks_uri"]
@@ -251,11 +251,11 @@ async def exchange_code_for_claims(
             token_url = discovery["token_endpoint"]
             jwks_uri = discovery["jwks_uri"]
             issuer = discovery.get("issuer", issuer)
-        except Exception:
+        except Exception as exc:
             logger.exception("Failed to fetch OIDC discovery document")
             raise HTTPException(
                 502, "SSO authentication failed. Could not reach identity provider."
-            )
+            ) from exc
 
     scope = provider_cfg["scopes"]
     if login:
@@ -276,7 +276,7 @@ async def exchange_code_for_claims(
                     "scope": scope,
                 },
             )
-    except httpx.ConnectError:
+    except httpx.ConnectError as exc:
         logger.exception(
             "SSO token exchange: cannot connect to %s — check Docker networking", token_url
         )
@@ -284,10 +284,12 @@ async def exchange_code_for_claims(
             502,
             "Cannot reach identity provider for token exchange. "
             "Check that the backend container can reach the token endpoint.",
-        )
-    except httpx.HTTPError:
+        ) from exc
+    except httpx.HTTPError as exc:
         logger.exception("SSO token exchange request failed to %s", token_url)
-        raise HTTPException(502, "SSO authentication failed. Identity provider is unavailable.")
+        raise HTTPException(
+            502, "SSO authentication failed. Identity provider is unavailable."
+        ) from exc
 
     if token_response.status_code != 200:
         error_data = _error_details(token_response)
@@ -315,7 +317,7 @@ async def exchange_code_for_claims(
     # ── Verify the id_token signature ──
     try:
         claims = verify_id_token(id_token, client_id, jwks_uri, issuer)
-    except jwt.InvalidIssuerError:
+    except jwt.InvalidIssuerError as exc:
         unverified = jwt.decode(id_token, options={"verify_signature": False})
         actual_issuer = unverified.get("iss", "unknown")
         logger.error(
@@ -328,8 +330,8 @@ async def exchange_code_for_claims(
             401,
             f"SSO token issuer mismatch: expected {issuer!r}, "
             f"got {actual_issuer!r}. Check issuer URL in SSO settings.",
-        )
-    except jwt.InvalidAudienceError:
+        ) from exc
+    except jwt.InvalidAudienceError as exc:
         unverified = jwt.decode(id_token, options={"verify_signature": False})
         actual_aud = unverified.get("aud", "unknown")
         logger.error(
@@ -338,13 +340,15 @@ async def exchange_code_for_claims(
             client_id,
             actual_aud,
         )
-        raise HTTPException(401, "SSO token audience mismatch. Check Client ID in SSO settings.")
-    except Exception:
+        raise HTTPException(
+            401, "SSO token audience mismatch. Check Client ID in SSO settings."
+        ) from exc
+    except Exception as exc:
         logger.exception("Failed to verify SSO id_token (%s, jwks=%s)", provider, jwks_uri)
         raise HTTPException(
             401,
             "Failed to verify SSO token signature. "
             "Check JWKS URI and that the backend can reach it.",
-        )
+        ) from exc
 
     return claims, sso, provider

@@ -3,6 +3,39 @@ import {
   ARCHIMATE_FORMAT, CARD_ID_DEFINITION, addCardNode, emptyModel, getCardId, isNoteObject, linkedCardIds,
   newIdentifier, withCardDefinition, withCardId, type ModelElement,
 } from "./exchangeModel";
+import { readSyncLink, withSyncLink, RELATION_ID_DEFINITION, RELATION_TYPE_DEFINITION, SYNC_INTENT_DEFINITION } from "./exchangeModel";
+import { MODEL } from "@/test/archimateModel";
+import { readExchange } from "./readExchange";
+import { writeExchange } from "./writeExchange";
+
+describe("persistent inventory relationship links", () => {
+  it("round trips links and diagram-only intent while preserving unrelated properties", () => {
+    const relation = { ...MODEL.relationships[1], properties: [{ ref: "other", value: "keep" }] };
+    const link = { intent: "inventory" as const, relationId: "12345678-1234-1234-1234-123456789abc", relationType: "uses" };
+    const linked = withSyncLink(relation, link);
+    expect(readSyncLink(linked)).toEqual(link);
+    expect(withSyncLink(linked, null)).toEqual(relation);
+    const model = structuredClone(MODEL);
+    model.relationships[1] = linked;
+    expect(readSyncLink(readExchange(writeExchange(model)).relationships[1])).toEqual(link);
+    expect(readSyncLink(withSyncLink(linked, { intent: "diagram-only" }))).toEqual({ intent: "diagram-only" });
+  });
+
+  it.each([
+    [{ ref: RELATION_ID_DEFINITION, value: "bad" }],
+    [{ ref: SYNC_INTENT_DEFINITION, value: "other" }],
+    [{ ref: SYNC_INTENT_DEFINITION, value: "diagram-only" }, { ref: RELATION_TYPE_DEFINITION, value: "uses" }],
+    [{ ref: SYNC_INTENT_DEFINITION, value: "diagram-only" }, { ref: SYNC_INTENT_DEFINITION, value: "diagram-only" }],
+  ])("rejects incomplete or duplicate links", (...properties) => {
+    expect(() => readSyncLink({ ...MODEL.relationships[0], properties })).toThrow();
+  });
+
+  it("rejects reserved relationship metadata on an element", () => {
+    const model = structuredClone(MODEL);
+    model.elements[0].properties.push({ ref: SYNC_INTENT_DEFINITION, value: "diagram-only" });
+    expect(() => writeExchange(model)).toThrow();
+  });
+});
 
 const element = (id: string, cardId: string | null): ModelElement =>
   withCardId({ id, type: "ApplicationComponent", name: id, properties: [] }, cardId);

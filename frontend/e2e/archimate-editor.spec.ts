@@ -58,6 +58,7 @@ test.describe("ArchiMate editor", () => {
   test("creates a diagram, drops a Business Actor, saves, reloads and deletes it", async ({ page }) => {
     const name = `E2E ArchiMate ${Date.now().toString(36)}`;
     const actorName = `Customer ${Date.now().toString(36)}`;
+    const actor = page.getByRole("img", { name: new RegExp(`^${actorName}(?: —|$)`) });
 
     await gotoApp(page, "/admin/architectureStudio");
     await expect(page.getByRole("heading", { name: t("archimate:sandbox.title") })).toBeVisible();
@@ -91,7 +92,7 @@ test.describe("ArchiMate editor", () => {
     await expect(labelBox).toBeVisible();
     await page.keyboard.type(actorName);
     await page.keyboard.press("Enter");
-    await expect(page.locator(".archimate-name", { hasText: actorName })).toBeVisible();
+    await expect(actor).toBeVisible();
 
     // The autosave PATCHes the Exchange XML, then the toolbar reads Saved.
     const response = await saved;
@@ -100,7 +101,7 @@ test.describe("ArchiMate editor", () => {
 
     // The element survives a reload (it was read back from the server).
     await page.reload({ waitUntil: "domcontentloaded" });
-    await expect(page.locator(".archimate-name", { hasText: actorName })).toBeVisible();
+    await expect(actor).toBeVisible();
 
     // Back to the list, then delete through the confirm dialog.
     await page.getByRole("button", { name: t("archimate:toolbar.back") }).click();

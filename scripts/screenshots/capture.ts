@@ -529,7 +529,7 @@ function interpolateRoute(
     .replace(/\{\{cardId:(\w+)\}\}/g, (_match, key) => cardIds[key] || "__MISSING__")
     .replace(/\{\{draftId:(\w+)\}\}/g, (_match, key) => draftIds[key] || "__MISSING__")
     .replace(
-      /\{\{(diagramId|riskId|bookmarkId):(\w+)\}\}/g,
+      /\{\{(diagramId|riskId|bookmarkId|nativeId):(\w+)\}\}/g,
       (_match, kind, key) => namedIds[`${kind}:${key}`] || "__MISSING__"
     );
 }
@@ -545,6 +545,9 @@ async function executeActions(
 ): Promise<void> {
   for (const action of actions) {
     switch (action.type) {
+      case "requireVisible":
+        await page.locator(action.selector).first().waitFor({ state: "visible", timeout: 15000 });
+        break;
       case "openCardType": {
         const response = await page.request.get(`${baseUrl}/api/v1/metamodel/types/${encodeURIComponent(action.key)}`, { maxRedirects: 0 });
         if (!response.ok()) throw new Error(`Card type lookup failed: ${response.status()}`);
@@ -677,6 +680,83 @@ async function executeActions(
 // ---------------------------------------------------------------------------
 // Core capture loop
 // ---------------------------------------------------------------------------
+
+// Only called with the validated origin of the disposable docs stack. Keep the
+// sample small enough for both the canvas and the open properties pane.
+function orderModel(cardId: string, hiddenCardId?: string): string {
+  const appearance = {
+    v: 1, views: { "id-view": {
+      nodes: { "id-n1": { font: "Arial", size: 16, color: [21, 68, 110], horizontal: "center", vertical: "middle" } },
+      connections: { "id-c1": { dx: 19, dy: -6, orientation: "vertical" } },
+    } },
+  };
+  return `<model xmlns="http://www.opengroup.org/xsd/archimate/3.0/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" identifier="id-orders">
+    <name xml:lang="en">Order processing</name>
+    <properties><property propertyDefinitionRef="propid-turboea-viewAppearance"><value xml:lang="en">${JSON.stringify(appearance)}</value></property></properties>
+    <elements>
+      <element identifier="id-app" xsi:type="ApplicationComponent"><name xml:lang="en">ERP</name>
+        <properties><property propertyDefinitionRef="propid-turboea-cardId"><value xml:lang="en">${cardId}</value></property></properties>
+      </element>
+      <element identifier="id-data" xsi:type="DataObject"><name xml:lang="en">Sales order</name></element>
+      <element identifier="id-shop" xsi:type="ApplicationComponent"><name xml:lang="en">Web shop</name>${hiddenCardId ? `<properties><property propertyDefinitionRef="propid-turboea-cardId"><value xml:lang="en">${hiddenCardId}</value></property></properties>` : ""}</element>
+    </elements>
+    <relationships>
+      <relationship identifier="id-read" source="id-app" target="id-data" xsi:type="Access" accessType="Read"><name xml:lang="en">reads</name></relationship>
+      <relationship identifier="id-write" source="id-shop" target="id-data" xsi:type="Access" accessType="Write"><name xml:lang="en">creates</name></relationship>
+    </relationships>
+    <propertyDefinitions>
+      <propertyDefinition identifier="propid-turboea-cardId" type="string"><name xml:lang="en">turboea:cardId</name></propertyDefinition>
+      <propertyDefinition identifier="propid-turboea-viewAppearance" type="string"><name xml:lang="en">turboea:viewAppearance</name></propertyDefinition>
+    </propertyDefinitions>
+    <views><diagrams><view identifier="id-view" xsi:type="Diagram"><name xml:lang="en">Order processing</name>
+      <node identifier="id-n1" xsi:type="Element" elementRef="id-app" x="165" y="85" w="180" h="80">
+        <style><fillColor r="211" g="237" b="252"/><lineColor r="24" g="91" b="153"/></style>
+      </node>
+      <node identifier="id-n2" xsi:type="Element" elementRef="id-data" x="165" y="295" w="180" h="80"/>
+      <node identifier="id-n3" xsi:type="Element" elementRef="id-shop" x="500" y="295" w="180" h="80"/>
+      <connection identifier="id-c1" xsi:type="Relationship" relationshipRef="id-read" source="id-n1" target="id-n2">
+        <style><lineColor r="24" g="91" b="153"/></style>
+      </connection>
+      <connection identifier="id-c2" xsi:type="Relationship" relationshipRef="id-write" source="id-n3" target="id-n2"/>
+    </view></diagrams></views>
+  </model>`;
+}
+
+async function nativeFixture(page: Page, filtered: boolean, sampleApp?: string) {
+  const api = DOCS_ORIGIN + "/api/v1";
+  if (!sampleApp || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(sampleApp)) {
+    throw new Error("Missing docs application");
+  }
+  let cardId = sampleApp;
+  const name = "Docs • retired ERP";
+  if (filtered) {
+    const created = await page.request.post(api + "/cards", {
+      data: { type: "Application", name }, maxRedirects: 0,
+    });
+    if (!created.ok()) throw new Error(`Docs sample card failed: ${created.status()}`);
+    const card = await created.json();
+    if (card.name !== name || card.id === sampleApp) throw new Error("Unexpected sample card");
+    cardId = card.id;
+  }
+  if (!cardId || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(cardId)) {
+    throw new Error("Missing docs application");
+  }
+  const diagram = await page.request.post(api + "/diagrams", {
+    data: {
+      name: filtered ? "Online sales" : "Order processing", kind: "archimate", viewpoint_key: "layered",
+      data: { format: "archimate-exchange-3.1", xml: orderModel(filtered ? sampleApp : cardId, filtered ? cardId : undefined) },
+    },
+    maxRedirects: 0,
+  });
+  if (!diagram.ok()) throw new Error(`Docs diagram failed: ${diagram.status()} ${await diagram.text()}`);
+  if (filtered) {
+    // Drop only the synthetic application just created. Its missing reference
+    // exercises the server's real filtered projection without changing a role.
+    const removed = await page.request.delete(api + "/cards/" + cardId, { maxRedirects: 0 });
+    if (!removed.ok()) throw new Error(`Docs sample removal failed: ${removed.status()}`);
+  }
+  return (await diagram.json()).id;
+}
 
 async function capturePage(
   page: Page,
@@ -854,7 +934,8 @@ async function main(): Promise<void> {
     throw new Error("Capture requires the isolated docs runner. Use scripts/docs/docker-docs.sh capture.");
   }
   const fixtureIds = new Set(["archimate_type_shape_picker", "archimate_shared_card_mapping", "archimate_type_colour_preview"]);
-  const needsFixture = selected.some((p) => fixtureIds.has(p.id));
+  const needsShapes = selected.some((p) => fixtureIds.has(p.id));
+  const needsNative = selected.some((p) => p.route.includes("{{nativeId:"));
   const browser: Browser = await chromium.launch({ headless: true });
   const context = await browser.newContext({
     viewport: config.viewport,
@@ -881,10 +962,11 @@ async function main(): Promise<void> {
     // Login
     const { token, userId } = await login(page, config);
 
-    // Only the three metamodel screenshots need the ArchiMate setup.
-    if (needsFixture) {
+    if (needsShapes || needsNative) {
       const enabled = await page.request.patch(`${DOCS_ORIGIN}/api/v1/settings/archimate-enabled`, { data: { enabled: true }, maxRedirects: 0 });
       if (!enabled.ok()) throw new Error(`Docs module setup failed: ${enabled.status()} ${await enabled.text()}`);
+    }
+    if (needsShapes) {
       const response = await page.request.get(`${DOCS_ORIGIN}/api/v1/metamodel/archimate-ldv/scopes`, { maxRedirects: 0 });
       if (!response.ok()) throw new Error(`Docs scope lookup failed: ${response.status()}`);
       const scopes = await response.json() as Array<{ card_type_key: string; card_subtype_key: string | null; default_mapping_id: string | null }>;
@@ -902,6 +984,13 @@ async function main(): Promise<void> {
     // Draft flows for the editor shots (only touched when a route asks).
     const draftIds = await resolveDraftIds(page, config, token, cardIds, selected);
     const namedIds = await resolveNamedIds(page, config, token, selected);
+    if (needsNative) {
+      for (const key of ["sync", "filtered"]) {
+        if (selected.some((p) => p.route.includes(`{{nativeId:${key}}}`))) {
+          namedIds[`nativeId:${key}`] = await nativeFixture(page, key === "filtered", cardIds.sampleApp);
+        }
+      }
+    }
     if (cardIds.sampleApp) {
       const surveys = await resolveCostsLicensesSurvey(page, config, token, cardIds.sampleApp, userId, selected);
       for (const [key, id] of Object.entries(surveys)) namedIds[`surveyId:${key}`] = id;

@@ -45,6 +45,10 @@ class Diagram(Base, UUIDMixin, TimestampMixin, ProvenanceMixin):
         ForeignKey("archimate_viewpoints.key", ondelete="RESTRICT"),
         nullable=True,
     )
+    # Instance-local write authority; excluded from workspace transfer.
+    archimate_sync_enabled: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default="false"
+    )
     created_by: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
     )

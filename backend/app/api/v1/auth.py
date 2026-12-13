@@ -164,7 +164,7 @@ def _session_block(user: User) -> tuple[str, str] | None:
     return None
 
 
-MCP_TOKEN_NOT_EXCHANGEABLE = "A token of an MCP connection cannot be exchanged for a new session"
+MCP_TOKEN_NOT_EXCHANGEABLE = "A token of an MCP connection cannot be exchanged for a new session"  # noqa: S105 -- an error message
 
 
 def _refuse_mcp_connection_token(request: Request) -> None:
@@ -1284,13 +1284,13 @@ async def set_password(
 
     try:
         _validate_password_strength(body.password)
-    except ValueError:
+    except ValueError as exc:
         raise HTTPException(
             400,
             "Password does not meet strength requirements: "
             "minimum 10 characters, at least one uppercase letter, "
             "and at least one digit.",
-        )
+        ) from exc
 
     result = await db.execute(select(User).where(User.password_setup_token == body.token))
     user = result.scalar_one_or_none()
@@ -1581,13 +1581,13 @@ async def reset_password(
 
     try:
         _validate_password_strength(body.password)
-    except ValueError:
+    except ValueError as exc:
         raise HTTPException(
             400,
             "Password does not meet strength requirements: "
             "minimum 10 characters, at least one uppercase letter, "
             "and at least one digit.",
-        )
+        ) from exc
 
     if not body.token:
         await _fail(

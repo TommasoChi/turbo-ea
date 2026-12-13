@@ -2,10 +2,9 @@
 
 L'editor **ArchiMate** disegna diagrammi [ArchiMate 3](https://pubs.opengroup.org/architecture/archimate3-doc/) sopra le tue schede: si posizionano gli elementi della notazione standard (Business Process, Application Component, Node e così via), li si collega con le relazioni che il linguaggio consente e, se si vuole, si collega ogni elemento a una scheda dell'inventario. Un diagramma viene salvato come **ArchiMate Model Exchange File** (il formato XML dell'Open Group, versione 3.1), quindi può essere scambiato con altri strumenti ArchiMate.
 
-!!! warning "Stato della versione"
-    Questa versione include le fondamenta di ArchiMate come **sandbox per gli amministratori**. Il modulo è disattivato per impostazione predefinita, i diagrammi non compaiono nel menu [Diagrammi](diagrams.md) e non possono ancora essere pubblicati né incorporati. Vedi [Limiti noti](#known-limits).
+Il modulo è disattivato per impostazione predefinita. Quando è attivo, i tuoi permessi determinano quali diagrammi puoi aprire o modificare. La pubblicazione e l’incorporamento non sono disponibili.
 
-La prima riga mostra il nome del diagramma, i colori delle card, i dettagli da mostrare e **Sincronizza**. La sincronizzazione aggiorna i dati delle card collegate. I nomi degli elementi ArchiMate restano quelli del diagramma. Nella seconda riga trovate i comandi di disegno, lo zoom, l’esportazione SVG e il pannello delle proprietà. Con **Griglia a punti** potete mostrare o nascondere i puntini sullo sfondo. Il browser ricorda la scelta per ciascun diagramma.
+La prima riga mostra il nome del diagramma, **Colori delle card**, **Mostra sulla card** e **Sincronizza**. La seconda contiene gli strumenti di disegno, lo zoom, l’esportazione SVG e il pannello delle proprietà. **Griglia a punti** mostra o nasconde la griglia di sfondo. Il browser ricorda la scelta per ciascun diagramma.
 
 ## Attivare il modulo
 
@@ -13,7 +12,7 @@ La prima riga mostra il nome del diagramma, i colori delle card, i dettagli da m
 2. Attivala. La scheda mostra **ArchiMate è attivo**.
 3. Puoi disattivarla in qualsiasi momento. I diagrammi vengono conservati; finché il modulo è disattivato le pagine sono irraggiungibili e chi segue un collegamento diretto vede il segnaposto standard «modulo disattivato».
 
-## Aprire la sandbox
+## Aprire un diagramma
 
 Finché il modulo è attivo, i diagrammi ArchiMate si creano e si aprono dalla pagina **Diagrammi** e dalla scheda **Risorse** di ogni card che referenziano. `/admin/architectureStudio` resta l'elenco dei tuoi diagrammi ArchiMate, dove puoi crearli, aprirli ed eliminarli; servono un permesso su almeno un livello ArchiMate e il modulo attivo. Nell'editor, **Indietro** riporta alla pagina da cui sei arrivato.
 
@@ -22,7 +21,7 @@ Finché il modulo è attivo, i diagrammi ArchiMate si creano e si aprono dalla p
 
 Per partire da un panorama esistente, apri il [report Dipendenze](reports.md) o la sezione Dipendenze di una scheda. **Crea diagramma ArchiMate nativo** usa le schede e le relazioni verificate e le apre nell’editor nelle posizioni che occupano nella vista delle dipendenze. Una forma scelta durante la creazione si applica solo a questo diagramma. Le successive modifiche alle mappature lasciano intatte le forme e le relazioni salvate.
 
-1. Nella sandbox scrivi un **Nome** sotto **Nuovo diagramma ArchiMate**, scegli un **Punto di vista** (vedi [Punti di vista](#viewpoints)) e poi il modello **vuoto** o uno degli esempi del punto di vista. Il diagramma viene creato e si apre l'editor.
+1. In Architecture Studio scrivi un **Nome** sotto **Nuovo diagramma ArchiMate**, scegli un **Punto di vista** (vedi [Punti di vista](#viewpoints)) e poi il modello **vuoto** o uno degli esempi del punto di vista. Il diagramma viene creato e si apre l'editor.
 2. **Trascina gli elementi.** La tavolozza elenca i tipi di elemento raggruppati per livello (Strategia, Business, Applicazione, Tecnologia, Fisico, Motivazione, Implementazione e migrazione, Altro). Trascina una voce sull'area di disegno, oppure usa la tastiera: spostati su una voce e premi **Enter** o **Space** per inserire l'elemento al centro dell'area visibile. Un nuovo elemento apre subito il proprio nome in modifica.
 3. **Disegna una relazione.** Seleziona un elemento: il riquadro contestuale attorno ad esso offre le voci **Disegna** *relazione*. Scegline una, poi fai clic sull'elemento di destinazione. Si possono collegare solo le coppie che la tabella delle relazioni ArchiMate consente: una voce viene offerta solo se il linguaggio ammette quella relazione da questo elemento verso almeno un tipo di elemento, e una destinazione non ammessa dalla tabella viene rifiutata. Seleziona una connessione per cambiarne il **tipo di accesso** (per Access) o la direzione (per Association).
 4. **Collega un elemento a una scheda.** Seleziona l'elemento e usa il riquadro contestuale:
@@ -35,6 +34,51 @@ Per partire da un panorama esistente, apri il [report Dipendenze](reports.md) o 
 
 !!! warning "Un salvataggio fallito resta visibile"
     Se un salvataggio non riesce, l'errore resta visibile con un pulsante **Riprova**, il diagramma resta contrassegnato come non salvato e nulla viene scartato in silenzio. Lasciare la pagina (chiudere la scheda del browser, usare il pulsante Indietro del browser o aprire un'altra pagina dell'applicazione) con modifiche non salvate o non riuscite chiede prima una conferma.
+
+## Formattare forme e relazioni
+
+Seleziona una forma e apri le sue proprietà. **Colore del bordo** modifica il contorno indipendentemente dal riempimento. Sotto **Testo**, scegli un carattere, una dimensione da 8 a 48 px e un colore. Combina gli allineamenti orizzontale e verticale per posizionare il nome. L’editor conserva il nome completo anche se ne entra solo una parte. Ogni occorrenza dello stesso elemento può avere uno stile proprio.
+
+![Proprietà dell’oggetto con bordo, colore e allineamento del testo](../assets/img/it/118_archimate_stile_oggetto.png)
+
+Seleziona una relazione per impostare il **Colore della linea**, inclusa la punta della freccia. Trascina il nome per spostare il testo mantenendo fermi linea ed estremi. Premi **Esc** per annullare il trascinamento. Quando il nome è selezionato, usa i tasti freccia per piccoli spostamenti. Fai doppio clic per modificarlo.
+
+Fai clic destro sulla linea o sul nome e scegli **Orizzontale** o **Verticale**. Le stesse scelte compaiono nel pannello delle proprietà dopo un clic. Se la relazione non ha un nome, assegnagliene prima uno. **Ricentra nome** rimuove lo spostamento mantenendo l’orientamento. **Retta** e **Ortogonale** modificano solo il percorso.
+
+![Proprietà della relazione con nome verticale spostato](../assets/img/it/119_archimate_nome_relazione.png)
+
+Quando selezioni più forme o relazioni, **Valori diversi** indica che i valori differiscono. Alla selezione si applicano solo le impostazioni che modifichi. **Ripristina stile** ripristina l’aspetto predefinito mantenendo il percorso e il nome locale.
+
+## Esaminare le modifiche all’inventario con Sincronizza
+
+Usa **Sincronizza** per confrontare il diagramma salvato con l’inventario e le mappature correnti. L’editor salva prima le modifiche in sospeso e sospende la modifica durante la revisione. Una forma o linea attenuata può indicare un collegamento mancante o una differenza. Se la verifica dell’inventario non riesce, scegli **Riprova la verifica dell’inventario** prima di decidere cosa modificare.
+
+La revisione si apre con tutte le proposte deselezionate. Seleziona le modifiche desiderate.
+
+| Gruppo | Cosa accade alla conferma |
+|---|---|
+| Inventario → diagramma | **Aggiorna nome** copia il nome attuale della card nella forma selezionata. La card e le altre occorrenze mantengono i propri nomi. |
+| Mapping → diagramma | Aggiorna una forma o relazione in base alla mappatura corrente. Scegli un tipo compatibile quando richiesto. Una modifica strutturale condivisa con un’altra vista può essere bloccata. |
+| Diagramma → inventario | Collega una linea a una relazione esistente o crea una relazione consentita tra card collegate. Verifica la direzione nell’inventario e gli eventuali attributi obbligatori. |
+
+![Revisione della sincronizzazione con proposte separate per diagramma e inventario](../assets/img/it/116_archimate_sync_revisione.png)
+
+**Scollega riferimento** mantiene la linea nel diagramma e lascia intatta la relazione nell’inventario. **Mantieni solo nel diagramma** esclude dalla sincronizzazione una linea non collegata. Per riconsiderarla in seguito, selezionala e scegli **Includi nella sincronizzazione**.
+
+Scegli **Riepilogo** per verificare quante modifiche al diagramma, collegamenti e nuove relazioni nell’inventario saranno applicati. **Indietro** conserva la selezione. **Annulla** esce dalla revisione prima dell’invio. **Conferma** applica insieme la selezione. Se un altro utente ha salvato una revisione diversa, esaminala prima di riprovare.
+
+![Conferma con il numero di modifiche, collegamenti e nuove relazioni](../assets/img/it/117_archimate_sync_conferma.png)
+
+!!! warning "Annulla modifica solo il disegno"
+    Annulla ripristina il diagramma precedente. Le relazioni create nell’inventario rimangono. Se la connessione si interrompe durante l’invio, la modifica resta bloccata finché il risultato non è noto. Usa **Riprova** per verificare la stessa richiesta.
+
+### Permessi sulle card
+
+Il riepilogo della card collegata è in sola lettura. Scegli **Apri la card collegata** per modificarla con i tuoi normali permessi. Chi modifica un diagramma e può solo leggere una card può comunque aggiornare l’etichetta di una forma. La creazione di una relazione nell’inventario richiede un permesso separato.
+
+Se una card a cui il modello fa riferimento diventa indisponibile, il diagramma si apre come vista filtrata in sola lettura. Gli elementi nascosti e le loro connessioni sono omessi. Un’associazione presente solo nel database, fuori dal modello, non blocca di per sé la modifica.
+
+![Diagramma filtrato con i soli contenuti disponibili all’utente](../assets/img/it/120_archimate_vista_filtrata.png)
 
 ## Punti di vista {#viewpoints}
 
@@ -77,9 +121,9 @@ Per la [Layered Dependency View](reports.md#layered-dependency-view-vista-delle-
 La **mappatura** indica a quale concetto ArchiMate corrisponde un tipo di scheda, un sottotipo o un tipo di relazione di Turbo EA. L'editor la legge per decidere quali schede si possono collegare a quale elemento. I tipi di scheda e i sottotipi raggiungono un elemento tramite le mappature dei loro [oggetti aziendali](#enterprise-objects). Ogni tipo di relazione porta una relazione ArchiMate; una relazione porta anche un **flag di direzione** (se impostato, la relazione ArchiMate è disegnata dalla scheda di destinazione verso quella di origine: per esempio «Organizzazione *usa* Applicazione» è una relazione ArchiMate *Serving* dall'applicazione all'organizzazione) e, per Access, un **tipo di accesso**.
 
 !!! note
-    La tabella mostra le mappature predefinite. In **Admin → Metamodello**, **Tipi di card** e **Architecture Studio → Mappatura delle schede** condividono la stessa forma preferita per tutti i sottotipi o per un singolo sottotipo. Vedi [Mappatura ArchiMate](../admin/metamodel.md#archimate-mapping) per un esempio e [Colore del tipo](../admin/metamodel.md#type-color) per l’anteprima della palette. Le mappature dei tipi di relazione si modificano in **Admin → Metamodello → Relazioni**, nella finestra di modifica del tipo di relazione (vedi [Mappatura ArchiMate](../admin/metamodel.md#archimate-mapping)). Questa versione non crea né modifica relazioni tra card a partire da una relazione disegnata.
+    La tabella mostra le forme preferite nelle nuove installazioni. Gli aggiornamenti mantengono le mappature e le preferenze esistenti. In **Admin → Metamodello**, **Tipi di card** e **Architecture Studio → Mappatura delle schede** condividono la stessa forma preferita per tutti i sottotipi o per un singolo sottotipo. Vedi [Mappatura ArchiMate](../admin/metamodel.md#archimate-mapping) per un esempio e [Colore del tipo](../admin/metamodel.md#type-color) per l’anteprima della palette. Le mappature dei tipi di relazione si modificano in **Admin → Metamodello → Relazioni**, nella finestra di modifica del tipo di relazione (vedi [Mappatura ArchiMate](../admin/metamodel.md#archimate-mapping)). Usa **Sincronizza** per esaminare una relazione disegnata prima di collegarla all’inventario o creare una relazione.
 
-I nomi degli elementi e delle relazioni sono quelli del formato di scambio dell'Open Group. Un tipo di scheda il cui elemento è vuoto (`—`) non ha una mappatura predefinita, quindi le sue schede non possono essere collegate finché non viene mappato. Una scheda di un sottotipo può essere collegata agli elementi mappati per il suo sottotipo e a quelli mappati per il suo tipo di scheda.
+I nomi degli elementi e delle relazioni sono quelli del formato di scambio dell'Open Group. Un sottotipo senza una mappatura propria eredita la forma del tipo di card a cui appartiene. Per i collegamenti restano disponibili le alternative originarie, tra cui `Assessment` per Value Gate, `Grouping` per Piattaforma e `BusinessActor` per Organizzazione. Una scheda di un sottotipo può essere collegata agli elementi mappati per il suo sottotipo e a quelli mappati per il suo tipo di scheda.
 
 ### Tipi di scheda e sottotipi
 
@@ -87,13 +131,18 @@ I nomi degli elementi e delle relazioni sono quelli del formato di scambio dell'
 |---|---|
 | Obiettivo | `Goal` |
 | Obiettivo › Obiettivo di business | `Goal` |
-| Obiettivo › Value Gate | `Assessment` |
-| Piattaforma | `Grouping` |
+| Obiettivo › Value Gate | `Value` |
+| Piattaforma | `TechnologyService` |
+| Piattaforma › Digitale | `ApplicationCollaboration` |
+| Piattaforma › Tecnica | `TechnologyService` |
 | Iniziativa | `WorkPackage` |
-| Organizzazione | `BusinessActor` |
+| Organizzazione | `Stakeholder` |
+| Organizzazione › Unità aziendale | `BusinessActor` |
+| Organizzazione › Cliente | `BusinessActor` |
+| Organizzazione › Entità giuridica | `BusinessActor` |
 | Organizzazione › Regione | `Location` |
 | Capacità aziendale | `Capability` |
-| Contesto aziendale | — |
+| Contesto aziendale | `BusinessService` |
 | Contesto aziendale › Processo | `BusinessProcess` |
 | Contesto aziendale › Flusso di valore | `ValueStream` |
 | Contesto aziendale › Percorso del cliente | `BusinessProcess` |
@@ -181,7 +230,7 @@ La barra degli strumenti offre **Esporta come file Exchange** e **Importa un fil
 - **Note, gruppi e connessioni semplici** provenienti da altri strumenti: le etichette e i contenitori senza un elemento dietro, e le connessioni senza una relazione, vengono ignorati.
 - **Tipi di proprietà diversi da string**: ogni definizione di proprietà viene letta come stringa.
 - **Altre lingue di un nome**: per ogni elemento, relazione e vista si mantiene un solo nome.
-- Caratteri e altri stili oltre l'essenziale non vengono mantenuti.
+- Altri strumenti potrebbero ignorare le impostazioni del testo per occorrenza, i nomi locali e le posizioni delle etichette delle relazioni. Turbo EA li conserva nei propri file Exchange.
 
 ## Verificare il modello
 
@@ -232,9 +281,9 @@ Sulla tavolozza, `Enter` o `Space` su una voce con il focus inserisce quell'elem
 - **Le relazioni tra relazioni** (una Association, Aggregation o Composition che punta a un'altra relazione) vengono lette e scritte e il controllo le accetta, ma non vengono disegnate.
 - **Disegnare una relazione richiede il mouse.** Con la tastiera si possono inserire gli elementi, ma non collegarli.
 - **Gli inserimenti da tastiera si sovrappongono.** Ogni elemento inserito con `Enter` o `Space` finisce al centro dell'area visibile, quindi gli inserimenti successivi si sovrappongono finché non li sposti.
-- **Ancora nessuna pubblicazione.** I diagrammi ArchiMate non possono essere pubblicati né incorporati e non compaiono nel menu **Diagrammi**; si raggiungono dall'elenco della sandbox o dalla scheda **Risorse** di una card che li referenzia.
+- **Ancora nessuna pubblicazione.** I diagrammi ArchiMate non possono essere pubblicati né incorporati; puoi aprirli da **Diagrammi**, Architecture Studio o una card collegata.
 - **Le giunzioni non hanno etichetta.** Una giunzione And o Or è un semplice punto.
-- Le mappature dei tipi di relazione sono in sola lettura (vedi [La mappatura](#mapping)), le cartelle vengono scartate all'importazione (vedi [Il file Exchange](#exchange-file)) e un oggetto aziendale personalizzato viene salvato come semplice nota (vedi [Oggetti aziendali](#enterprise-objects)).
+- Gli amministratori modificano le [mappature dei tipi di relazione](#mapping) nel metamodello. Le cartelle vengono scartate all'importazione (vedi [Il file Exchange](#exchange-file)) e un oggetto aziendale personalizzato viene salvato come semplice nota (vedi [Oggetti aziendali](#enterprise-objects)).
 
 ---
 

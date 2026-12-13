@@ -132,6 +132,7 @@ ENTITY_SECTIONS: tuple[EntitySection, ...] = (
         # exported-and-reset because `public_slug` is unique: carrying it would
         # also collide the moment two instances shared a bundle.
         exclude_columns=(
+            "archimate_sync_enabled",
             "is_published",
             "public_slug",
             "access_mode",

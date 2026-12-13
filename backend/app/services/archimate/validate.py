@@ -14,6 +14,9 @@ from xml.etree.ElementTree import Element, ParseError
 from defusedxml import ElementTree as SafeET
 from defusedxml.common import DefusedXmlException
 
+from app.services.archimate.appearance import read_appearance
+from app.services.archimate.exchange_properties import CARD_ID_DEFINITION, property_values
+from app.services.archimate.sync_exchange import sync_property_errors
 from app.services.archimate.taxonomy import (
     ACCESS_TYPES,
     ALL_ELEMENT_TYPES,
@@ -153,10 +156,39 @@ def _check_duplicates(root: Element) -> Iterator[ValidationIssue]:
     """identifier is xs:ID: unique across every element of the document."""
     seen: set[str] = set()
     for el in root.iter():
+        if len(el.findall(f"{NS}properties")) > 1:
+            yield _issue("duplicate_properties", "Subject has duplicate properties containers")
         if ident := el.get("identifier"):
             if ident in seen:
                 yield _issue("duplicate_identifier", f"Duplicate identifier {_t(ident)!r}", ident)
             seen.add(ident)
+
+
+def _check_card_properties(root: Element) -> Iterator[ValidationIssue]:
+    elements = root.findall(f"{NS}elements/{NS}element")
+    legal = {
+        prop for element in elements for prop in element.findall(f"{NS}properties/{NS}property")
+    }
+    for prop in root.iter(f"{NS}property"):
+        if prop.get("propertyDefinitionRef") == CARD_ID_DEFINITION and prop not in legal:
+            yield _issue("invalid_card_property", "Misplaced card reference")
+    for element in elements:
+        try:
+            if len(property_values(element, CARD_ID_DEFINITION)) > 1:
+                raise ValueError("Duplicate card reference")
+        except ValueError:
+            yield _issue(
+                "invalid_card_property", "Malformed card reference", element.get("identifier")
+            )
+
+
+def _check_reserved_properties(root: Element) -> Iterator[ValidationIssue]:
+    for error in sync_property_errors(root):
+        yield _issue("invalid_sync_property", error)
+    try:
+        read_appearance(root)
+    except (ValueError, TypeError):
+        yield _issue("invalid_view_appearance", "Malformed per-view appearance")
 
 
 def validate_exchange(xml: str) -> list[ValidationIssue]:
@@ -184,6 +216,8 @@ def validate_exchange(xml: str) -> list[ValidationIssue]:
                 _check_duplicates(root),
                 _check_relationships(root, elements, rels),
                 _check_views(root, elements, rels),
+                _check_card_properties(root),
+                _check_reserved_properties(root),
             ),
             MAX_ISSUES,
         )

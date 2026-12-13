@@ -48,6 +48,7 @@ from app.services.workspace_io import (
     parse_bundle,
 )
 from app.services.workspace_io.bundle import BundleFormatError
+from app.services.workspace_io.native import NATIVE_REVISIONS_KEY, public_diff
 from app.services.workspace_io.schema import FORMAT_VERSION
 
 logger = logging.getLogger(__name__)
@@ -128,7 +129,7 @@ def _to_out(t: WorkspaceTransfer) -> WorkspaceTransferOut:
         format_version=t.format_version,
         source_app_version=t.source_app_version,
         source_url=t.source_url,
-        diff=t.diff or None,
+        diff=public_diff(t.diff),
         result={k: v for k, v in (t.result or {}).items() if k != "_interrupted"} or None,
         error_message=t.error_message,
         created_at=t.created_at,
@@ -509,7 +510,7 @@ async def _run_preview_job(
                     result = await diff_bundle(db, bundle, user)
                 finally:
                     request_impersonation.reset(token)
-                transfer.diff = result.as_dict()
+                transfer.diff = {**result.as_dict(), NATIVE_REVISIONS_KEY: result.native_revisions}
                 transfer.status = "previewed"
                 transfer.previewed_at = datetime.now(timezone.utc)
                 await db.commit()
@@ -591,7 +592,13 @@ async def _run_apply_job(
                 else:
                     token = request_impersonation.set(_job_impersonation(user, context))
                     try:
-                        result = await apply_bundle(db, bundle, user, commit=False)
+                        result = await apply_bundle(
+                            db,
+                            bundle,
+                            user,
+                            commit=False,
+                            native_revisions=(transfer.diff or {}).get(NATIVE_REVISIONS_KEY),
+                        )
                     finally:
                         request_impersonation.reset(token)
                     transfer.result = result.as_dict()

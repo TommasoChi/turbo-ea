@@ -5,6 +5,7 @@ import { installSvgStubs } from "@/test/svgStubs";
 import { isNoteObject, type ArchimateModel } from "../exchange/exchangeModel";
 import { readExchange } from "../exchange/readExchange";
 import { writeExchange } from "../exchange/writeExchange";
+import { readViewAppearance, withViewAppearance, withEditedViewAppearance } from "../exchange/viewAppearance";
 import { ARCHIMATE_BASE_MODULES } from "./modules";
 import { extractEdited, importView, type ViewServices } from "./viewIO";
 
@@ -21,6 +22,23 @@ function services(): ViewServices {
 }
 
 describe("importView", () => {
+  it("keeps per-occurrence appearance and line colours on import and extraction", () => {
+    const s = services();
+    const model = withViewAppearance(structuredClone(MODEL), { v: 1, views: { "id-view": {
+      nodes: { "id-n1": { localName: "Local name", font: "Georgia" } },
+      connections: { "id-c1": { dx: -80, orientation: "vertical" } },
+    } } });
+    model.views[0].connections[0].style = { lineColor: { r: 12, g: 34, b: 56 } };
+    importView(s, model, model.views[0]);
+    expect(s.elementRegistry.get("id-n1")).toMatchObject({ appearance: { localName: "Local name", font: "Georgia" } });
+    const edited = extractEdited(s, model.views[0]);
+    expect(edited.view.connections[0]).toMatchObject({ style: { lineColor: { r: 12, g: 34, b: 56 } }, appearance: { dx: -80, orientation: "vertical" } });
+    expect(readViewAppearance(readExchange(writeExchange({ ...model, views: [edited.view] })))).toEqual({ v: 1, views: { "id-view": {
+      nodes: { "id-n1": { localName: "Local name", font: "Georgia" } },
+      connections: { "id-c1": { dx: -80, orientation: "vertical" } },
+    } } });
+  });
+
   it("draws one shape per node, nested in its parent, and the connections with their bendpoints", () => {
     const s = services();
     const model = structuredClone(MODEL);
@@ -155,6 +173,27 @@ describe("importView / extractEdited: notes", () => {
 });
 
 describe("extractEdited: a custom Enterprise Object", () => {
+  it("keeps a custom object's manual RGB style on the resulting Label and leaves plain notes untouched", () => {
+    const s = services();
+    const model = structuredClone(MODEL);
+    importView(s, model, model.views[0]);
+    const custom = s.elementFactory.createShape({ enterpriseObjectKey: "AIModel", name: "Custom", x: 10, y: 10,
+      style: { fillColor: { r: 12, g: 34, b: 56 }, lineColor: { r: 65, g: 43, b: 21 } },
+      appearance: { font: "Georgia", size: 28, horizontal: "right", vertical: "bottom" },
+    });
+    const plain = s.elementFactory.createShape({ isNote: true, name: "Plain", x: 20, y: 20 });
+    s.canvas.addShape(custom, s.canvas.getRootElement());
+    s.canvas.addShape(plain, s.canvas.getRootElement());
+    const edited = extractEdited(s, model.views[0]);
+    expect(edited.view.notes.find(note => note.id === custom.id)?.appearance).toMatchObject({ fill: [12, 34, 56], border: [65, 43, 21] });
+    const reopened = readExchange(writeExchange(withEditedViewAppearance({ ...model, views: [edited.view] }, model, edited.view)));
+    const appearance = readViewAppearance(reopened).views["id-view"].nodes;
+    expect(appearance?.[custom.id]).toEqual({ font: "Georgia", size: 28, horizontal: "right", vertical: "bottom", fill: [12, 34, 56], border: [65, 43, 21] });
+    expect(appearance?.[plain.id]).toBeUndefined();
+    const restored = services();
+    importView(restored, reopened, reopened.views[0]);
+    expect(restored.elementRegistry.get(custom.id)).toMatchObject({ businessObject: { isNote: true, name: "Custom" }, appearance: appearance?.[custom.id] });
+  });
   it("is written as a note (not an element, not a node) and never throws -- regression: getCardId/withCardDefinition used to be called unconditionally on every element, which crashed on a CustomEnterpriseObject's missing `properties`", () => {
     const s = services();
     const model = structuredClone(MODEL);

@@ -43,6 +43,14 @@ async def env(db):
         "technology_manager": {"archimatediagrams.technology.manage": True},
         "business_viewer": {"archimatediagrams.business.view": True},
         "technology_viewer": {"archimatediagrams.technology.view": True},
+        "business_writer": {
+            "archimatediagrams.business.view": True,
+            "archimatediagrams.business.manage": True,
+        },
+        "technology_writer": {
+            "archimatediagrams.technology.view": True,
+            "archimatediagrams.technology.manage": True,
+        },
         # Full plain-diagram rights, no ArchiMate keys at all.
         "drawio_only": {"diagrams.view": True, "diagrams.manage": True},
     }.items():
@@ -98,6 +106,116 @@ async def test_open_and_edit_follow_the_diagram_viewpoint_layers(client, env, db
         headers=auth_headers(env["technology_manager"]),
     )
     assert r.status_code == 200
+
+
+@pytest.mark.parametrize(
+    "role,viewpoint,can_write",
+    [
+        ("business_viewer", "vp-business", False),
+        ("business_writer", "vp-business", True),
+        ("technology_writer", "vp-app-tech", True),
+        ("wrong_viewpoint_manager", "vp-business", False),
+    ],
+)
+async def test_full_native_detail_reports_exact_viewpoint_write_capability(
+    client, env, db, role, viewpoint, can_write
+):
+    from tests.api.test_diagrams_archimate_kind import linked_xml
+    from tests.conftest import create_card, create_card_type
+
+    await create_role(
+        db,
+        key="wrong_viewpoint_manager",
+        permissions={
+            "archimatediagrams.business.view": True,
+            "archimatediagrams.technology.manage": True,
+        },
+    )
+    env["wrong_viewpoint_manager"] = await create_user(db, role="wrong_viewpoint_manager")
+    await create_card_type(db)
+    card = await create_card(db)
+    data = AM | {"xml": linked_xml(card.id)}
+    diagram = Diagram(
+        name="Shared readable model", kind="archimate", viewpoint_key=viewpoint, data=data
+    )
+    db.add(diagram)
+    await db.flush()
+    headers = auth_headers(env[role])
+    result = await client.get(f"/api/v1/diagrams/{diagram.id}", headers=headers)
+    assert result.status_code == 200
+    assert result.json()["native_access"] == "full"
+    assert result.json()["data"] == data
+    assert result.json()["native_can_write"] is can_write
+    saved = await client.patch(
+        f"/api/v1/diagrams/{diagram.id}", headers=headers, json={"name": "Changed"}
+    )
+    assert saved.status_code == (200 if can_write else 403)
+    assert "native_can_write" not in saved.json()
+
+
+async def test_native_write_capability_is_absent_outside_full_native_detail(client, env, db):
+    from tests.api.test_diagrams_archimate_kind import linked_xml
+    from tests.conftest import create_card, create_card_type
+
+    manager = auth_headers(env["business_writer"])
+    created = await _create(client, env["business_writer"], "vp-business")
+    assert created.status_code == 201 and "native_can_write" not in created.json()
+    listing = await client.get("/api/v1/diagrams?kind=archimate", headers=manager)
+    assert listing.json() and all("native_can_write" not in row for row in listing.json())
+    await create_card_type(
+        db,
+        key="Private",
+        role_permissions={
+            "business_writer": {"inventory.view": False},
+        },
+    )
+    private = await create_card(db, card_type="Private")
+    filtered = Diagram(
+        name="Private",
+        kind="archimate",
+        viewpoint_key="vp-business",
+        data=AM | {"xml": linked_xml(private.id)},
+    )
+    db.add(filtered)
+    await db.flush()
+    result = await client.get(f"/api/v1/diagrams/{filtered.id}", headers=manager)
+    assert result.status_code == 200 and result.json()["native_access"] == "filtered"
+    assert "native_can_write" not in result.json()
+    drawio_headers = auth_headers(env["drawio_only"])
+    drawio = await client.post(
+        "/api/v1/diagrams", headers=drawio_headers, json={"name": "DrawIO", "data": {"xml": "<m/>"}}
+    )
+    assert drawio.status_code == 201 and "native_can_write" not in drawio.json()
+    detail = await client.get(f"/api/v1/diagrams/{drawio.json()['id']}", headers=drawio_headers)
+    assert detail.status_code == 200 and "native_can_write" not in detail.json()
+
+
+async def test_deleted_role_cannot_reuse_warm_second_tab_grant(db, env):
+    from fastapi import HTTPException
+
+    from app.models.user import User
+    from app.services.archimate.permissions import (
+        has_archimate_permission,
+        require_archimate_permission,
+    )
+    from app.services.permission_service import PermissionService
+
+    role = await create_role(
+        db,
+        key="removed_role",
+        permissions={
+            "archimatediagrams.technology.manage": True,
+        },
+    )
+    actor = User(role=role.key)
+    assert await PermissionService.load_role(db, role.key, fresh=True) is not None
+    await db.delete(role)
+    await db.flush()
+    # Application is checked first; Technology was granted by the now-deleted role.
+    assert not await has_archimate_permission(db, actor, "vp-app-tech", "manage")
+    with pytest.raises(HTTPException) as exc:
+        await require_archimate_permission(db, actor, "vp-app-tech", "manage")
+    assert exc.value.status_code == 403
 
 
 async def test_archimate_list_takes_any_layer_view_or_manage_key(client, env):

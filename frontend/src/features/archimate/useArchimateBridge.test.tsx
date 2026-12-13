@@ -34,6 +34,13 @@ const wrapper = ({ children }: { children: ReactNode }) => (
 );
 
 describe("useArchimateBridge", () => {
+  it("provides localized accessible sync statuses", async () => {
+    const { result } = renderHook(() => useArchimateBridge(), { wrapper });
+    expect(result.current.bridge.labels.syncStatus?.("unknown")).toBe("Inventory status unknown. Retry the check.");
+    expect(result.current.bridge.labels.syncStatus?.("pending")).toBe("Pending synchronization");
+    expect(result.current.bridge.labels.syncStatus?.("unavailable")).toBe("Inventory reference unavailable");
+    await waitFor(() => expect(result.current.enterpriseObjectsLoaded).toBe(true));
+  });
   beforeEach(() => {
     listEnterpriseObjectsMock.mockReset();
     listEnterpriseObjectsMock.mockResolvedValue(TYPES.objects);

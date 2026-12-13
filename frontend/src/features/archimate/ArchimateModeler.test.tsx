@@ -8,7 +8,7 @@ import { ApiError } from "@/api/client";
 import i18n from "@/i18n";
 import { mockApi } from "@/test/apiMock";
 import { MODEL } from "@/test/archimateModel";
-import { renderWithProviders, wrapWithProviders } from "@/test/render";
+import { makeUser, renderWithProviders, wrapWithProviders } from "@/test/render";
 import { itSourceScan } from "@/test/sourceScan";
 import { installSvgStubs } from "@/test/svgStubs";
 import type { CardType } from "@/types";
@@ -18,6 +18,18 @@ import type { ArchimateEngine } from "./engine/ArchimateEngine";
 import { ARCHIMATE_FORMAT, getCardId, type ArchimateModel } from "./exchange/exchangeModel";
 import { MAX_EXCHANGE_BYTES, readExchange } from "./exchange/readExchange";
 import { writeExchange } from "./exchange/writeExchange";
+import { readViewAppearance, withViewAppearance } from "./exchange/viewAppearance";
+import { readSyncLink, withSyncLink, CARD_ID_DEFINITION, SYNC_PROPERTY_DEFINITIONS } from "./exchange/exchangeModel";
+
+const syncProbe = vi.hoisted(() => ({ current: null as ReturnType<typeof import("./sync/useArchimateSync").useArchimateSync> | null }));
+vi.mock("./sync/useArchimateSync", async importOriginal => {
+  const actual = await importOriginal<typeof import("./sync/useArchimateSync")>();
+  return { ...actual, useArchimateSync: (...args: Parameters<typeof actual.useArchimateSync>) => {
+    const sync = actual.useArchimateSync(...args);
+    syncProbe.current = sync;
+    return sync;
+  } };
+});
 
 vi.mock("@/api/client", () => import("@/test/apiMock").then((m) => m.apiClientModule()));
 vi.mock("./download", () => ({ downloadText: vi.fn() }));
@@ -76,6 +88,9 @@ const APP_SHAPE = "id-n1";
 const doc = (model: ArchimateModel | string = UNLINKED, over: Record<string, unknown> = {}) => ({
   id: "d1",
   kind: "archimate",
+  native_access: "full",
+  native_can_write: true,
+  content_digest: "revision-one",
   name: "A",
   data: { format: ARCHIMATE_FORMAT, xml: typeof model === "string" ? model : writeExchange(model) },
   card_ids: [],
@@ -135,6 +150,8 @@ async function advance(ms: number) {
 beforeEach(() => {
   mockApi.reset();
   localStorage.clear();
+  sessionStorage.clear();
+  mockApi.on("get", "/relations?card_ids=*", []);
   mockApi.on("patch", "/diagrams/d1", {});
   mockApi.on("get", "/cards?ids=*", { items: [{ id: "c1", name: "CRM" }] });
   // useArchimateBridge fetches the Enterprise Object registry to resolve card<->element
@@ -166,7 +183,659 @@ beforeEach(() => {
 });
 afterEach(() => vi.useRealTimers());
 
+describe("S6 review fixes", () => {
+  it("marks inventory status unknown after refresh failure and exposes a retry", async () => {
+    const { container } = await mount(doc(MODEL));
+    await waitFor(() => expect(container.textContent).toContain("Pending synchronization"));
+    mockApi.fail("get", "/cards?ids=*", 503, "offline");
+    mockApi.on("post", "/archimate/diagrams/d1/sync/preview", { diagram_id: "d1", expected_digest: "revision-one", review_fingerprint: "review", operations: [], issues: [], summary: { selected: 0, blocked: 0, creations: 0, links: 0, diagram_changes: 0 } });
+    await userEvent.click(screen.getByRole("button", { name: "Sync" }));
+    expect(await screen.findByRole("button", { name: "Retry inventory check" })).toBeVisible();
+    expect(container.textContent).toContain("Inventory status unknown. Retry the check.");
+  });
+  it("previews the original LDV XML bytes and preserves authorized data on a queued display save", async () => {
+    const raw = writeExchange(UNLINKED).replace(/\n/g, "");
+    expect(raw).not.toBe(writeExchange(readExchange(raw)));
+    await mount(doc(raw, { data: { format: ARCHIMATE_FORMAT, xml: raw, display: { density: "comfortable" }, custom_setting: ["retained"] } }));
+    mockApi.on("post", "/archimate/diagrams/d1/sync/preview", (_path, body) => {
+      expect((body as { snapshot_xml: string }).snapshot_xml).toBe(raw);
+      return { diagram_id: "d1", expected_digest: "revision-one", review_fingerprint: "review", operations: [], issues: [], summary: { selected: 0, blocked: 0, creations: 0, links: 0, diagram_changes: 0 } };
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Sync" }));
+    expect(await screen.findByRole("complementary", { name: "Sync" })).toBeVisible();
+    expect((mockApi.callsOf("post").find(call => call.path.endsWith("/sync/preview"))!.body as { snapshot_xml: string }).snapshot_xml).toBe(raw);
+    expect(screen.queryByText("Synchronization failed. Review again before confirming.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Show on card" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await userEvent.click(screen.getByRole("button", { name: "Show on card" }));
+    await userEvent.click(screen.getByRole("menuitem", { name: "Linked card name" }));
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
+    expect(lastPatchBody()).toMatchObject({ data: { display: { density: "comfortable" }, custom_setting: ["retained"] } });
+    expect(lastPatchBody().data).not.toHaveProperty("showLinkedName");
+    const savedXml = lastPatchBody().data.xml;
+    mockApi.on("get", "/diagrams/d1", { id: "d1", kind: "archimate", native_access: "filtered", name: "Restricted diagram", filtered_view: { nodes: [], connections: [] } });
+    fireEvent(document, new Event("visibilitychange"));
+    await screen.findByText("No visible content is available in this diagram.");
+    handle = null;
+    mockApi.on("get", "/diagrams/d1", doc(savedXml, { content_digest: "restored", data: { format: ARCHIMATE_FORMAT, xml: savedXml, display: { density: "compact" } } }));
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() => expect(handle).not.toBeNull());
+    act(() => engine().setName(APP_SHAPE, "Restored edit"));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(2));
+    expect(lastPatchBody()).toMatchObject({ data: { display: { density: "compact" } } });
+    expect(lastPatchBody().data).not.toHaveProperty("custom_setting");
+  });
+
+  it("never PATCHes a thumbnail that finishes after unmount", async () => {
+    const view = await mount();
+    let finish!: (value: string) => void;
+    vi.spyOn(engine(), "exportSvg").mockImplementation(() => new Promise(resolve => { finish = resolve; }));
+    act(() => engine().setName(APP_SHAPE, "Draft"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    view.unmount();
+    await act(async () => { finish("late"); });
+    expect(mockApi.callsOf("patch")).toHaveLength(0);
+  });
+
+  it("ignores a previous diagram's 409 instead of suspending the current diagram", async () => {
+    const view = await mount();
+    let fail!: (error: unknown) => void;
+    mockApi.on("patch", "/diagrams/d1", () => new Promise((_resolve, reject) => { fail = reject; }));
+    act(() => engine().setName(APP_SHAPE, "Old draft"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
+    mockApi.on("get", "/diagrams/d2", doc(UNLINKED, { id: "d2", name: "Second" }));
+    handle = null;
+    view.rerender(wrapWithProviders(tree("d2"), { theme: true }));
+    await waitFor(() => expect(handle).not.toBeNull());
+    const reads = mockApi.callsOf("get", "/diagrams/d2").length;
+    await act(async () => { fail(new ApiError("changed", 409, null)); });
+    expect(screen.getByRole("button", { name: "Save" })).toBeEnabled();
+    expect(mockApi.callsOf("get", "/diagrams/d2")).toHaveLength(reads);
+  });
+});
+
+describe("native sync canonical history", () => {
+  it("keeps review labels independent across occurrences with and without a local name", async () => {
+    const repeated = structuredClone(MODEL);
+    repeated.views[0].nodes.push({ ...repeated.views[0].nodes[0], id: "plain-occurrence", x: 400 });
+    const model = withViewAppearance(repeated, { v: 1, views: { "id-view": { nodes: { [APP_SHAPE]: { localName: "First local label" } } } } });
+    await mount(doc(model));
+    const operations = [APP_SHAPE, "plain-occurrence"].map(id => ({ operation_id: id, subject_id: id, action: "refresh_name", before: {}, proposed: {}, selected: false, blocked_reason: null, requires_choice: false, eligible_element_types: [], relation_candidates: [] }));
+    mockApi.on("post", "/archimate/diagrams/d1/sync/preview", { diagram_id: "d1", expected_digest: "revision-one", review_fingerprint: "review", operations, issues: [], summary: { selected: 0, blocked: 0, creations: 0, links: 0, diagram_changes: 0 } });
+    await userEvent.click(screen.getByRole("button", { name: "Sync" }));
+    const panel = await screen.findByRole("complementary", { name: "Sync" });
+    expect(await within(panel).findByText("CRM <core>")).toBeVisible();
+    expect(within(panel).getAllByText("First local label")).toHaveLength(1);
+  });
+
+  it.each([
+    { status: 403, access: "full" },
+    { status: 409, access: "full" },
+    { status: 403, access: "denied" },
+    { status: 409, access: "filtered" },
+  ])("retains the right notice after Apply $status and $access access revalidation", async ({ status, access }) => {
+    await mount();
+    const before = writeExchange(engine().toModel());
+    const operation = { operation_id: "rename", subject_id: APP_SHAPE, action: "refresh_name", before: {}, proposed: { name: "Inventory name" }, selected: false, blocked_reason: null, requires_choice: false, eligible_element_types: [], relation_candidates: [] };
+    mockApi.on("post", "/archimate/diagrams/d1/sync/preview", (_path, body) => ({ diagram_id: "d1", expected_digest: "revision-one", review_fingerprint: "review", operations: [{ ...operation, selected: (body as { choices: unknown[] }).choices.length > 0 }], issues: [], summary: { selected: 1, blocked: 0, creations: 0, links: 0, diagram_changes: 1 } }));
+    mockApi.on("post", "/archimate/diagrams/d1/sync/apply", () => { throw new ApiError("sync_review_stale", status, { detail: { code: "sync_review_stale" } }); });
+    await userEvent.click(screen.getByRole("button", { name: "Sync" }));
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Refresh name" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Summary" }));
+    let finishAccess!: (value: ReturnType<typeof doc>) => void;
+    let failAccess!: (error: Error) => void;
+    mockApi.on("get", "/diagrams/d1", () => new Promise((resolve, reject) => { finishAccess = resolve; failAccess = reject; }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(finishAccess).toBeDefined());
+    await act(async () => {
+      if (access === "denied") failAccess(new ApiError("denied", 404, null));
+      else finishAccess(access === "filtered" ? doc(UNLINKED, { native_access: "filtered", filtered_view: { nodes: [], connections: [] } }) : doc());
+    });
+    if (access !== "full") {
+      expect(await screen.findByText(access === "filtered" ? "No visible content is available in this diagram." : "The diagram could not be loaded.")).toBeVisible();
+      expect(screen.queryByText("Synchronization failed. Review again before confirming.")).toBeNull();
+      expect(screen.queryByRole("button", { name: "Sync" })).toBeNull();
+      expect(sessionStorage.length).toBe(0);
+      expect(mockApi.callsOf("patch")).toHaveLength(0);
+      return;
+    }
+    const failure = await screen.findByText("Synchronization failed. Review again before confirming.");
+    expect(failure.closest('[role="alert"]')).toHaveClass("MuiAlert-colorError");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Sync" })).toBeEnabled());
+    expect(failure).toBeVisible();
+    expect(writeExchange(engine().toModel())).toBe(before);
+    expect(mockApi.callsOf("get", "/diagrams/d1")).toHaveLength(2);
+    expect(sessionStorage.length).toBe(0);
+    await act(() => syncProbe.current!.retry());
+    expect(mockApi.callsOf("post").filter(call => call.path.endsWith("/sync/apply"))).toHaveLength(1);
+    expect(mockApi.callsOf("patch")).toHaveLength(0);
+  });
+
+  it.each([false, true])("reviews a reconnected A→C line without writing the existing A→B row (confirm=%s)", async confirm => {
+    const linked = structuredClone(MODEL);
+    linked.propertyDefinitions.push(...SYNC_PROPERTY_DEFINITIONS);
+    linked.elements[1].properties = [{ ref: CARD_ID_DEFINITION, value: "c3" }];
+    linked.elements[2].properties = [{ ref: CARD_ID_DEFINITION, value: "c2" }];
+    linked.views[0].nodes.push({ id: "third", elementRef: "id-node", x: 500, y: 120, width: 120, height: 55, parent: null });
+    linked.relationships[1] = withSyncLink(linked.relationships[1], { intent: "inventory", relationId: "11111111-1111-4111-8111-111111111111", relationType: "accesses" });
+    const original = { id: "11111111-1111-4111-8111-111111111111", type: "accesses", source_id: "c1", target_id: "c2" };
+    mockApi.on("get", "/relations?card_ids=*", [original]);
+    mockApi.on("get", "/cards?ids=*", { items: ["c1", "c2", "c3"].map(id => ({ id, name: id, type: "Application", status: "ACTIVE" })) });
+    await mount(doc(linked));
+    mockApi.on("patch", "/diagrams/d1", (_path, body) => ({ content_digest: "reconnected", data: (body as { data: unknown }).data }));
+    const registry = services<{ get(id: string): unknown }>("elementRegistry");
+    act(() => services<{ reconnectEnd(connection: unknown, target: unknown, position: { x: number; y: number }): void }>("modeling").reconnectEnd(registry.get("id-c1"), registry.get("third"), { x: 500, y: 120 }));
+    expect(readSyncLink(engine().toModel().relationships[1])).toBeNull();
+    const operation = { operation_id: "new-line", subject_id: "id-rel-access", action: "create_relation", before: { relationship_type: "Access", source: "id-app", target: "id-node", access_type: "ReadWrite", is_directed: false }, proposed: { relationship_type: "Access", source: "id-app", target: "id-node", source_id: "c1", target_id: "c3", relation_type_key: "accesses", attributes: {} }, selected: false, blocked_reason: null, requires_choice: false, eligible_element_types: [], relation_candidates: [{ relation_type_key: "accesses", label: "accesses", source_id: "c1", target_id: "c3", source_name: "A", target_name: "C", relation_id: null, attributes: {}, attributes_schema: [], meaning: { relationship_type: "Access", source: "id-app", target: "id-node", access_type: "ReadWrite", is_directed: false } }] };
+    const summary = { selected: 1, blocked: 0, creations: 1, links: 0, diagram_changes: 0 };
+    mockApi.on("post", "/archimate/diagrams/d1/sync/preview", (_path, body) => {
+      const request = body as { snapshot_xml: string; choices: { relation_type_key?: string }[] };
+      for (const choice of request.choices) expect(choice.relation_type_key).toBe("accesses");
+      const line = readExchange(request.snapshot_xml).relationships[1];
+      expect(line.target).toBe("id-node");
+      expect(readSyncLink(line)).toBeNull();
+      return { diagram_id: "d1", expected_digest: "reconnected", review_fingerprint: "review", operations: [{ ...operation, selected: request.choices.length > 0 }], issues: [], summary };
+    });
+    mockApi.on("post", "/archimate/diagrams/d1/sync/apply", (_path, body) => {
+      const canonical = engine().toModel();
+      canonical.relationships[1] = withSyncLink(canonical.relationships[1], { intent: "inventory", relationId: "22222222-2222-4222-8222-222222222222", relationType: "accesses" });
+      mockApi.on("get", "/diagrams/d1", doc(canonical, { content_digest: "applied" }));
+      return { diagram_id: "d1", submission_uuid: (body as { submission_uuid: string }).submission_uuid, replayed: false, data: { xml: writeExchange(canonical) }, content_digest: "applied", operations: [], summary };
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Sync" }));
+    const checkbox = await screen.findByRole("checkbox", { name: "Create relation" });
+    if (confirm) {
+      await userEvent.click(checkbox);
+      await userEvent.click(await screen.findByRole("button", { name: "Summary" }));
+      await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+      await waitFor(() => expect(screen.queryByRole("complementary", { name: "Sync" })).toBeNull());
+    } else await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(original).toMatchObject({ source_id: "c1", target_id: "c2" });
+    expect(mockApi.callsOf("patch").filter(call => call.path.startsWith("/relations"))).toHaveLength(0);
+    expect(mockApi.callsOf("delete")).toHaveLength(0);
+    expect(mockApi.callsOf("post").filter(call => call.path.endsWith("/sync/apply"))).toHaveLength(confirm ? 1 : 0);
+  });
+  it("keeps one occurrence pending and autosaves undo/redo with the current server digest", async () => {
+    const repeated = structuredClone(MODEL);
+    repeated.views[0].nodes.push({ ...repeated.views[0].nodes[0], id: "second-occurrence", x: 400 });
+    mockApi.on("get", "/cards?ids=*", { items: [{ id: "c1", name: "Inventory name", status: "ACTIVE" }] });
+    const view = await mount(doc(repeated));
+    const operation = { operation_id: "rename-one", subject_id: APP_SHAPE, action: "refresh_name", before: { name: "CRM <core>" }, proposed: { name: "Inventory name" }, selected: false, blocked_reason: null, requires_choice: false, eligible_element_types: [], relation_candidates: [] };
+    const summary = { selected: 1, blocked: 0, creations: 0, links: 0, diagram_changes: 1 };
+    mockApi.on("post", "/archimate/diagrams/d1/sync/preview", (_path, body) => ({ diagram_id: "d1", expected_digest: "revision-one", review_fingerprint: "review", operations: [{ ...operation, selected: (body as { choices: unknown[] }).choices.length > 0 }], issues: [], summary }));
+    const canonical = withViewAppearance(engine().toModel(), { v: 1, views: { "id-view": { nodes: { [APP_SHAPE]: { localName: "Inventory name" } } } } });
+    const canonicalXml = writeExchange(canonical).replace(/\n/g, "");
+    let receiptKey = "", receiptBody = "";
+    mockApi.on("post", "/archimate/diagrams/d1/sync/apply", (_path, body) => {
+      receiptKey = sessionStorage.key(0)!;
+      receiptBody = sessionStorage.getItem(receiptKey)!;
+      mockApi.on("get", "/diagrams/d1", doc(canonicalXml, { content_digest: "after-sync" }));
+      return { diagram_id: "d1", submission_uuid: (body as { submission_uuid: string }).submission_uuid, replayed: false, data: { xml: canonicalXml }, content_digest: "after-sync", operations: [], summary };
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Sync" }));
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Refresh name" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Summary" }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(screen.queryByRole("complementary", { name: "Sync" })).toBeNull());
+    expect(readViewAppearance(engine().toModel()).views["id-view"].nodes).toEqual({ [APP_SHAPE]: { localName: "Inventory name" } });
+    expect(engine().toModel().elements[0].name).toBe("CRM <core>");
+    mockApi.on("post", "/archimate/diagrams/d1/sync/preview", (_path, body) => {
+      expect((body as { snapshot_xml: string }).snapshot_xml).toBe(canonicalXml);
+      return { diagram_id: "d1", expected_digest: "after-sync", review_fingerprint: "second-review", operations: [], issues: [], summary: { selected: 0, blocked: 0, creations: 0, links: 0, diagram_changes: 0 } };
+    });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Sync" })).toBeEnabled());
+    await userEvent.click(screen.getByRole("button", { name: "Sync" }));
+    await screen.findByRole("complementary", { name: "Sync" });
+    expect((mockApi.callsOf("post").filter(call => call.path.endsWith("/sync/preview")).at(-1)!.body as { snapshot_xml: string }).snapshot_xml).toBe(canonicalXml);
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    act(() => engine().undo());
+    expect(readViewAppearance(engine().toModel()).views["id-view"]?.nodes?.[APP_SHAPE]).toBeUndefined();
+    const beforeReplay = writeExchange(engine().toModel());
+    sessionStorage.setItem(receiptKey, receiptBody);
+    mockApi.on("post", "/archimate/diagrams/d1/sync/apply", (_path, body) => ({ diagram_id: "d1", submission_uuid: (body as { submission_uuid: string }).submission_uuid, replayed: true, data: { xml: canonicalXml }, content_digest: "after-sync", operations: [], summary }));
+    await act(() => syncProbe.current!.retry());
+    expect(writeExchange(engine().toModel())).toBe(beforeReplay);
+    expect(engine().canRedo()).toBe(true);
+    mockApi.on("patch", "/diagrams/d1", { content_digest: "after-undo" });
+    await advance(3000);
+    expect(mockApi.callsOf("patch").at(-1)?.body).toMatchObject({ expected_digest: "after-sync" });
+    mockApi.on("patch", "/diagrams/d1", { content_digest: "after-redo" });
+    act(() => engine().redo());
+    await advance(3000);
+    expect(mockApi.callsOf("patch").at(-1)?.body).toMatchObject({ expected_digest: "after-undo" });
+    vi.useRealTimers();
+    const reopenedXml = lastPatchBody().data.xml;
+    view.unmount(); handle = null;
+    await mount(doc(reopenedXml, { content_digest: "after-redo" }));
+    await waitFor(() => expect(document.querySelector('[data-element-id="second-occurrence"]')?.textContent).toContain("Pending synchronization"));
+    expect(document.querySelector('[data-element-id="id-n1"]')?.textContent).toContain("Synchronized with inventory");
+    expect(mockApi.callsOf("post").filter(call => call.path === "/relations")).toHaveLength(0);
+    expect(mockApi.callsOf("patch").filter(call => call.path.startsWith("/cards/"))).toHaveLength(0);
+  });
+
+  it("opts a detached diagram-only line back in through one persistent reversible command", async () => {
+    const detached = structuredClone(MODEL);
+    detached.elements[2].properties = [{ ref: CARD_ID_DEFINITION, value: "c2" }];
+    detached.propertyDefinitions.push(...SYNC_PROPERTY_DEFINITIONS);
+    detached.relationships[1] = withSyncLink(detached.relationships[1], { intent: "inventory", relationId: "11111111-1111-4111-8111-111111111111", relationType: "accesses" });
+    const first = await mount(doc(detached));
+    const detachOperation = { operation_id: "detach", subject_id: "id-rel-access", action: "detach_reference", before: { relationship_type: "Access", source: "id-app", target: "id-data", access_type: "ReadWrite", is_directed: false }, proposed: { intent: "diagram-only" }, selected: false, blocked_reason: null, requires_choice: false, eligible_element_types: [], relation_candidates: [] };
+    const summary = { selected: 1, blocked: 0, creations: 0, links: 0, diagram_changes: 1 };
+    mockApi.on("post", "/archimate/diagrams/d1/sync/preview", (_path, body) => ({ diagram_id: "d1", expected_digest: "revision-one", review_fingerprint: "detach-review", operations: [{ ...detachOperation, selected: (body as { choices: unknown[] }).choices.length > 0 }], issues: [], summary }));
+    const canonical = engine().toModel();
+    canonical.relationships[1] = withSyncLink(canonical.relationships[1], { intent: "diagram-only" });
+    const detachedXml = writeExchange(canonical).replace(/\n/g, "");
+    mockApi.on("post", "/archimate/diagrams/d1/sync/apply", (_path, body) => {
+      mockApi.on("get", "/diagrams/d1", doc(detachedXml, { content_digest: "detached" }));
+      return { diagram_id: "d1", submission_uuid: (body as { submission_uuid: string }).submission_uuid, replayed: false, data: { format: ARCHIMATE_FORMAT, xml: detachedXml }, content_digest: "detached", operations: [], summary };
+    });
+    await userEvent.click(screen.getByRole("button", { name: "Sync" }));
+    await userEvent.click(await screen.findByRole("checkbox", { name: "Detach reference" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Summary" }));
+    await userEvent.click(screen.getByRole("button", { name: "Confirm" }));
+    await waitFor(() => expect(screen.queryByRole("complementary", { name: "Sync" })).toBeNull());
+    first.unmount(); handle = null;
+    const second = await mount(doc(detachedXml, { content_digest: "detached" }));
+    expect(readSyncLink(engine().toModel().relationships[1])).toEqual({ intent: "diagram-only" });
+    act(() => services<{ select(element: unknown): void }>("selection").select(services<{ get(id: string): unknown }>("elementRegistry").get("id-c1")));
+    await userEvent.click(await screen.findByRole("button", { name: "Include in Sync" }));
+    expect(readSyncLink(engine().toModel().relationships[1])).toBeNull();
+    act(() => engine().undo());
+    expect(readSyncLink(engine().toModel().relationships[1])).toEqual({ intent: "diagram-only" });
+    act(() => engine().redo());
+    expect(readSyncLink(engine().toModel().relationships[1])).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
+    const reopened = readExchange(lastPatchBody().data.xml);
+    expect(readSyncLink(reopened.relationships[1])).toBeNull();
+    second.unmount(); handle = null;
+    await mount(doc(lastPatchBody().data.xml, { content_digest: "opted-in" }));
+    expect(readSyncLink(engine().toModel().relationships[1])).toBeNull();
+    await waitFor(() => expect(document.querySelector('[data-element-id="id-c1"]')?.textContent).toContain("Pending synchronization"));
+    expect(mockApi.callsOf("post").filter(call => call.path.endsWith("/sync/apply"))).toHaveLength(1);
+    expect(mockApi.callsOf("post").filter(call => call.path === "/relations")).toHaveLength(0);
+  });
+});
+
 describe("loading", () => {
+  it("refreshes independent inventory and viewpoint inputs after canceling a busy Sync read", async () => {
+    const viewpoint = { key: "organization", name: "Organization", objects: ["ApplicationComponent"] };
+    mockApi.on("get", "/metamodel/viewpoints/organization", viewpoint);
+    await mount(doc(MODEL, { viewpoint_key: "organization" }));
+    const original = engine();
+    mockApi.on("patch", "/diagrams/d1", (_path, body) => {
+      const saved = doc((body as { data: { xml: string } }).data.xml, { viewpoint_key: "organization", content_digest: "saved-revision" });
+      mockApi.on("get", "/diagrams/d1", saved);
+      return saved;
+    });
+    act(() => engine().setName(APP_SHAPE, "Saved local name"));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByText("Saved", { exact: true })).toBeVisible());
+    act(() => {
+      services<{ select(element: unknown): void }>("selection").select(services<{ get(id: string): unknown }>("elementRegistry").get(APP_SHAPE));
+      engine().zoomBy(-1);
+    });
+    const viewport = services<{ viewbox(): unknown }>("canvas").viewbox();
+    let finishOld!: (value: unknown) => void;
+    mockApi.on("get", "/cards?ids=*", () => new Promise(resolve => { finishOld = resolve; }));
+    mockApi.on("post", "/archimate/diagrams/d1/sync/preview", { diagram_id: "d1", expected_digest: "saved-revision", review_fingerprint: "review", operations: [], issues: [], summary: { selected: 0, blocked: 0, creations: 0, links: 0, diagram_changes: 0 } });
+    await userEvent.click(screen.getByRole("button", { name: "Sync" }));
+    await screen.findByRole("complementary", { name: "Sync" });
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.getByRole("button", { name: "Sync" })).toBeDisabled();
+    mockApi.on("get", "/cards?ids=*", { items: [{ id: "c1", name: "External renamed card", archived_at: "2026-12-13T10:00:00Z", status: "ARCHIVED", type: "Application" }] });
+    mockApi.on("get", "/metamodel/viewpoints/organization", { ...viewpoint, name: "Updated viewpoint", objects: ["Node"] });
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    visibility.mockReturnValue("hidden");
+    fireEvent(document, new Event("visibilitychange"));
+    visibility.mockReturnValue("visible");
+    fireEvent(document, new Event("visibilitychange"));
+    visibility.mockRestore();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Sync" })).toBeEnabled());
+    await waitFor(() => expect(document.querySelector('[data-action="create.ApplicationComponent"]')).toBeNull());
+    expect(mockApi.callsOf("get", "/metamodel/viewpoints/organization")).toHaveLength(2);
+    await waitFor(() => expect(services<{ cardName(id: string): string }>("bridge").cardName("c1")).toBe("External renamed card"));
+    expect(document.querySelector('[data-element-id="id-n1"]')?.textContent).toContain(i18n.t("archimate:sync.status.unavailable"));
+    expect(document.querySelector('[data-action="create.Node"]')).not.toBeNull();
+    expect(document.querySelector('[data-action="create.ApplicationComponent"]')).toBeNull();
+    expect(engine() === original).toBe(true);
+    expect(engine().selection()).toEqual([APP_SHAPE]);
+    expect(services<{ viewbox(): unknown }>("canvas").viewbox()).toEqual(viewport);
+    expect(screen.getByRole("button", { name: "Undo" })).toBeEnabled();
+    await act(async () => { finishOld({ items: [{ id: "c1", name: "Obsolete response", status: "ACTIVE" }] }); });
+    expect(services<{ cardName(id: string): string }>("bridge").cardName("c1")).toBe("External renamed card");
+    expect(screen.getByRole("button", { name: "Sync" })).toBeEnabled();
+    act(() => engine().setAppearance([APP_SHAPE], { font: "Georgia" }));
+    expect(engine().itemInfo(APP_SHAPE)?.appearance?.font).toBe("Georgia");
+  });
+
+  it.each(["full", "filtered", "denied"])("ignores a stale viewpoint refresh after a newer %s access result", async access => {
+    const viewpoint = { key: "organization", name: "Organization", objects: ["ApplicationComponent"] };
+    mockApi.on("get", "/metamodel/viewpoints/organization", viewpoint);
+    await mount(doc(MODEL, { viewpoint_key: "organization" }));
+    const original = engine();
+    let finishOld!: (value: unknown) => void;
+    mockApi.on("get", "/metamodel/viewpoints/organization", () => new Promise(resolve => { finishOld = resolve; }));
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() => expect(finishOld).toBeDefined());
+    mockApi.on("get", "/metamodel/viewpoints/organization", { ...viewpoint, name: "Newest viewpoint", objects: ["Node"] });
+    if (access === "filtered") mockApi.on("get", "/diagrams/d1", { id: "d1", kind: "archimate", native_access: "filtered", filtered_view: { nodes: [], connections: [] } });
+    if (access === "denied") mockApi.fail("get", "/diagrams/d1", 403);
+    fireEvent(document, new Event("visibilitychange"));
+    const notice = { full: "Newest viewpoint", filtered: "No visible content is available in this diagram.", denied: "The diagram could not be loaded." };
+    await screen.findByText(notice[access as keyof typeof notice]);
+    await act(async () => { finishOld({ ...viewpoint, name: "Obsolete private viewpoint" }); });
+    expect(screen.queryByText("Obsolete private viewpoint")).toBeNull();
+    if (access === "full") {
+      expect(engine() === original).toBe(true);
+      expect(document.querySelector('[data-action="create.ApplicationComponent"]')).toBeNull();
+    } else expect(screen.queryByRole("button", { name: "Sync" })).toBeNull();
+    expect(mockApi.callsOf("patch")).toHaveLength(0);
+  });
+
+  it("retains the saved engine, viewport, selection and undo after returning to the tab", async () => {
+    await mount();
+    const original = engine();
+    mockApi.on("patch", "/diagrams/d1", (_path, body) => {
+      const saved = doc((body as { data: { xml: string } }).data.xml, { content_digest: "saved-revision" });
+      mockApi.on("get", "/diagrams/d1", saved);
+      return saved;
+    });
+    act(() => engine().setName(APP_SHAPE, "Saved edit"));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByText("Saved", { exact: true })).toBeVisible());
+    act(() => {
+      services<{ select(element: unknown): void }>("selection").select(services<{ get(id: string): unknown }>("elementRegistry").get(APP_SHAPE));
+      engine().zoomBy(-1);
+    });
+    const viewport = services<{ viewbox(): unknown }>("canvas").viewbox();
+    fireEvent(document, new Event("visibilitychange"));
+    await waitFor(() => expect(screen.getByRole("button", { name: "Save" })).toBeVisible());
+    expect(engine() === original).toBe(true);
+    expect(engine().selection()).toEqual([APP_SHAPE]);
+    expect(services<{ viewbox(): unknown }>("canvas").viewbox()).toEqual(viewport);
+    expect(screen.getByRole("button", { name: "Undo" })).toBeEnabled();
+    await userEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(engine().toModel().elements[0].name).toBe(UNLINKED.elements[0].name);
+    expect(mockApi.callsOf("patch")).toHaveLength(1);
+  });
+
+  it.each(["selected", "review"])("does not refresh synchronization status for unrelated UI commits with %s", async context => {
+    setViewportWidth(1280);
+    const view = await mount();
+    if (context === "selected") act(() => services<{ select(element: unknown): void }>("selection").select(services<{ get(id: string): unknown }>("elementRegistry").get(APP_SHAPE)));
+    else {
+      mockApi.on("post", "/archimate/diagrams/d1/sync/preview", { diagram_id: "d1", expected_digest: "revision-one", review_fingerprint: "review", operations: [], issues: [], summary: { selected: 0, blocked: 0, creations: 0, links: 0, diagram_changes: 0 } });
+      await userEvent.click(screen.getByRole("button", { name: "Sync" }));
+      await screen.findByRole("complementary", { name: "Sync" });
+    }
+    await act(async () => undefined);
+    const status = vi.spyOn(engine(), "setSyncStatus");
+    const snapshot = vi.spyOn(engine(), "toModel");
+    if (context === "review") {
+      view.rerender(wrapWithProviders(tree("d1", { onBack: vi.fn() }), { theme: true }));
+      expect(screen.getByRole("button", { name: "Back" })).toBeVisible();
+      expect(snapshot).not.toHaveBeenCalled();
+      expect(status).not.toHaveBeenCalled();
+      return;
+    }
+    await userEvent.click(screen.getByRole("button", { name: "Keyboard shortcuts" }));
+    expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeVisible();
+    expect(status).not.toHaveBeenCalled();
+    expect(snapshot).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(status).not.toHaveBeenCalled();
+    if (context === "selected") {
+      act(() => engine().setName(APP_SHAPE, "Status edit"));
+      expect(status).toHaveBeenCalledOnce();
+    }
+  });
+
+  it("cannot let a same-digest full read erase an in-flight save denial", async () => {
+    await mount();
+    let reject!: (error: unknown) => void;
+    mockApi.on("patch", "/diagrams/d1", () => new Promise((_resolve, fail) => { reject = fail; }));
+    act(() => engine().setName(APP_SHAPE, "Keep draft"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
+    fireEvent(document, new Event("visibilitychange"));
+    await act(async () => { reject(new ApiError("denied", 404, null)); });
+    expect(await screen.findByText("Saving was denied. Your edits are preserved. Recheck access before trying again.")).toBeVisible();
+    expect(mockApi.callsOf("patch")).toHaveLength(1);
+    expect(engine().toModel().elements[0].name).toBe("Keep draft");
+  });
+  it("drains metadata and dirty XML before opening an unchecked frozen sync review", async () => {
+    await mount();
+    const preview = { diagram_id: "d1", expected_digest: "revision-two", review_fingerprint: "review", operations: [], issues: [], summary: { selected: 0, blocked: 0, creations: 0, links: 0, diagram_changes: 0 } };
+    mockApi.on("post", "/archimate/diagrams/d1/sync/preview", preview);
+    mockApi.on("patch", "/diagrams/d1", { content_digest: "revision-two" });
+    const name = screen.getByRole("textbox", { name: "Name" });
+    fireEvent.change(name, { target: { value: "New title" } });
+    fireEvent.blur(name);
+    act(() => engine().setName(APP_SHAPE, "Draft node"));
+    await userEvent.click(screen.getByRole("button", { name: /Sync/i }));
+    expect(await screen.findByRole("complementary", { name: "Sync" })).toBeVisible();
+    const calls = mockApi.callsOf("post").filter(call => call.path.includes("/sync/preview"));
+    expect(calls).toHaveLength(1);
+    expect(calls[0].body).toMatchObject({ expected_digest: "revision-two", choices: [] });
+    expect((calls[0].body as { snapshot_xml: string }).snapshot_xml).toContain("Draft node");
+    expect(mockApi.callsOf("patch").every(call => !call.path.startsWith("/cards/"))).toBe(true);
+    expect(screen.getByRole("button", { name: "Undo" })).toBeDisabled();
+    await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("complementary", { name: "Sync" })).toBeNull();
+  });
+
+  it("does not send a stale snapshot after metadata changes during thumbnail rendering", async () => {
+    await mount();
+    let finish!: (value: string) => void;
+    vi.spyOn(engine(), "exportSvg").mockImplementationOnce(() => new Promise(resolve => { finish = resolve; })).mockResolvedValue("svg");
+    act(() => engine().setName(APP_SHAPE, "old"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const name = screen.getByRole("textbox", { name: "Name" });
+    fireEvent.change(name, { target: { value: "Latest name" } }); fireEvent.blur(name);
+    await act(async () => { finish("obsolete"); });
+    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
+    expect(mockApi.callsOf("patch")[0].body).toMatchObject({ name: "Latest name", data: { thumbnail: "svg" } });
+  });
+  it.each([403, 404])("does not automatically retry a denied %s PATCH after a full same-digest read", async (status) => {
+    await mount();
+    vi.useFakeTimers();
+    mockApi.fail("patch", "/diagrams/d1", status);
+    act(() => engine().setName(APP_SHAPE, "Preserved local edit"));
+    await advance(3000);
+    await advance(12000);
+    expect(mockApi.callsOf("patch")).toHaveLength(1);
+    expect(engine().toModel().elements[0].name).toBe("Preserved local edit");
+  });
+
+  it.each([false, undefined])("keeps full view access separate from write capability %s", async (capability) => {
+    mockApi.on("get", "/diagrams/d1", doc(UNLINKED, { native_can_write: capability }));
+    renderWithProviders(tree(), { theme: true });
+    expect(await screen.findByText("Editing is not permitted with your current access.")).toBeInTheDocument();
+    expect(handle).toBeNull();
+    expect(mockApi.callsOf("patch")).toHaveLength(0);
+  });
+
+  it("requires explicit recovery after a denied write and preserves the local document", async () => {
+    await mount();
+    mockApi.fail("patch", "/diagrams/d1", 403);
+    act(() => engine().setName(APP_SHAPE, "Recoverable edit"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Saving was denied. Your edits are preserved. Recheck access before trying again.")).toBeInTheDocument();
+    mockApi.on("patch", "/diagrams/d1", {});
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(2));
+    expect(readExchange(lastPatchBody().data.xml).elements[0].name).toBe("Recoverable edit");
+  });
+
+  it("keeps autosave suspended after explicit recovery until a manual save succeeds", async () => {
+    await mount();
+    vi.useFakeTimers();
+    mockApi.fail("patch", "/diagrams/d1", 404);
+    act(() => engine().setName(APP_SHAPE, "Local link rejected"));
+    await advance(3000);
+    mockApi.on("patch", "/diagrams/d1", {});
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await advance(0);
+    act(() => engine().setName(APP_SHAPE, "Corrected local document"));
+    await advance(15000);
+    expect(mockApi.callsOf("patch")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await advance(0);
+    expect(mockApi.callsOf("patch")).toHaveLength(2);
+    act(() => engine().setName(APP_SHAPE, "Next authorized edit"));
+    await advance(3000);
+    expect(mockApi.callsOf("patch")).toHaveLength(3);
+  });
+
+  it("discards the previous user's dirty document before loading another user's full response", async () => {
+    const view = await mount();
+    act(() => engine().setName(APP_SHAPE, "Previous user's edit"));
+    view.rerender(wrapWithProviders(tree(), { theme: true, user: makeUser({ id: "other-user" }) }));
+    await waitFor(() => expect(engine().toModel().elements[0].name).not.toBe("Previous user's edit"));
+    expect(mockApi.callsOf("patch")).toHaveLength(0);
+  });
+
+  it.each(["success", "error"])("ignores a stale validation %s across masking and restoration", async (outcome) => {
+    await mount();
+    let finish!: (value: unknown) => void;
+    let fail!: (error: Error) => void;
+    mockApi.on("post", "/archimate/validate", () => new Promise((resolve, reject) => { finish = resolve; fail = reject; }));
+    fireEvent.click(screen.getByRole("button", { name: "Check the model" }));
+    fireEvent(document, new Event("visibilitychange"));
+    await screen.findByRole("button", { name: "Save" });
+    await act(async () => outcome === "success" ? finish({ issues: [{ code: "private_issue", message: "Old protected validation" }] }) : fail(new Error("Old protected validation")));
+    expect(screen.queryByText("Old protected validation")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Model check" })).not.toBeInTheDocument();
+  });
+
+  it.each(["success", "error"])("ignores a stale file read %s across masking and restoration", async (outcome) => {
+    await mount();
+    let finish!: (value: string) => void;
+    let fail!: (error: Error) => void;
+    const file = new File(["pending"], "pending.xml", { type: "text/xml" });
+    Object.defineProperty(file, "text", { value: () => new Promise<string>((resolve, reject) => { finish = resolve; fail = reject; }) });
+    fireEvent.change(screen.getByTestId("archimate-import-input"), { target: { files: [file] } });
+    fireEvent(document, new Event("visibilitychange"));
+    await screen.findByRole("button", { name: "Save" });
+    await act(async () => outcome === "success" ? finish(writeExchange(UNLINKED)) : fail(new Error("Old protected file")));
+    expect(screen.queryByRole("dialog", { name: "Replace the diagram?" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Old protected file/)).not.toBeInTheDocument();
+  });
+
+  it("unmounts external dialogs while access is unconfirmed", async () => {
+    mockApi.on("post", "/archimate/validate", { issues: [{ code: "private_issue", message: "Private validation" }] });
+    await mount();
+    fireEvent.click(screen.getByRole("button", { name: "Check the model" }));
+    expect(await screen.findByRole("dialog", { name: "Model check" })).toBeInTheDocument();
+    mockApi.on("get", "/diagrams/d1", () => new Promise(() => {}));
+    fireEvent(document, new Event("visibilitychange"));
+    expect(screen.queryByText("Private validation")).not.toBeInTheDocument();
+    expect(screen.queryByRole("dialog", { name: "Model check" })).not.toBeInTheDocument();
+  });
+  it("resumes dirty saves after a same-revision recheck supersedes a stalled thumbnail", async () => {
+    await mount();
+    let svg!: (value: string) => void;
+    vi.spyOn(engine(), "exportSvg").mockImplementationOnce(() => new Promise((resolve) => { svg = resolve; }));
+    act(() => engine().setName(APP_SHAPE, "Local edit"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    fireEvent(document, new Event("visibilitychange"));
+    expect(await screen.findByRole("button", { name: "Save" })).toBeVisible();
+    await act(async () => svg("<svg/>"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
+    expect(lastPatchBody()).toHaveProperty("expected_digest", "revision-one");
+    expect(readExchange(lastPatchBody().data.xml).elements[0].name).toBe("Local edit");
+  });
+  it("revalidates once when the same user's effective permissions change", async () => {
+    const view = await mount();
+    const before = mockApi.callsOf("get", "/diagrams/d1").length;
+    mockApi.on("get", "/diagrams/d1", { id: "d1", kind: "archimate", native_access: "filtered", name: "Restricted diagram", filtered_view: { nodes: [], connections: [] } });
+    view.rerender(wrapWithProviders(tree(), { theme: true, user: makeUser({ type_permissions: { Application: { "inventory.view": false } } }) }));
+    expect(await screen.findByText("No visible content is available in this diagram.")).toBeInTheDocument();
+    expect(mockApi.callsOf("get", "/diagrams/d1")).toHaveLength(before + 1);
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+    expect(downloadText).not.toHaveBeenCalled();
+  });
+
+  it("rechecks a native denial before permitting any further edit or export", async () => {
+    await mount();
+    mockApi.fail("patch", "/diagrams/d1", 404);
+    mockApi.on("get", "/diagrams/d1", { id: "d1", kind: "archimate", native_access: "filtered", name: "Restricted diagram", filtered_view: { nodes: [], connections: [] } });
+    act(() => engine().setName(APP_SHAPE, "Unsaved"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("No visible content is available in this diagram.")).toBeInTheDocument();
+    expect(mockApi.callsOf("patch")).toHaveLength(1);
+    expect(downloadText).not.toHaveBeenCalled();
+    mockApi.on("get", "/diagrams/d1", doc(UNLINKED, { content_digest: "restored" }));
+    fireEvent(document, new Event("visibilitychange"));
+    expect(await screen.findByRole("button", { name: "Save" })).toBeVisible();
+    expect(engine().toModel().elements[0].name).not.toBe("Unsaved");
+  });
+
+  it("does not submit a full document whose thumbnail completed after restriction", async () => {
+    await mount();
+    let svg!: (value: string) => void;
+    vi.spyOn(engine(), "exportSvg").mockImplementation(() => new Promise((resolve) => { svg = resolve; }));
+    act(() => engine().setName(APP_SHAPE, "Unsaved"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    mockApi.on("get", "/diagrams/d1", { id: "d1", kind: "archimate", native_access: "filtered", name: "Restricted diagram", filtered_view: { nodes: [], connections: [] } });
+    fireEvent(document, new Event("visibilitychange"));
+    expect(await screen.findByText("No visible content is available in this diagram.")).toBeInTheDocument();
+    await act(async () => svg("<svg/>"));
+    expect(mockApi.callsOf("patch")).toHaveLength(0);
+  });
+  it("branches before mounting the engine for a restricted document", async () => {
+    mockApi.on("get", "/diagrams/d1", { id: "d1", kind: "archimate", native_access: "filtered", name: "Restricted diagram", filtered_view: { nodes: [], connections: [] } });
+    renderWithProviders(tree(), { theme: true });
+    expect(await screen.findByText("No visible content is available in this diagram.")).toBeInTheDocument();
+    expect(handle).toBeNull();
+    expect(mockApi.callsOf("patch")).toHaveLength(0);
+    expect(downloadText).not.toHaveBeenCalled();
+  });
+
+  it("masks a mounted dirty model during access revalidation and blocks a changed revision", async () => {
+    await mount();
+    act(() => engine().setName(APP_SHAPE, "Local edit"));
+    let answer!: (value: unknown) => void;
+    mockApi.on("get", "/diagrams/d1", () => new Promise((resolve) => { answer = resolve; }));
+    fireEvent(document, new Event("visibilitychange"));
+    expect(screen.getByText("Checking diagram access…")).toBeInTheDocument();
+    await act(async () => answer(doc(UNLINKED, { content_digest: "revision-two" })));
+    expect(await screen.findByText("This diagram changed while you were editing. Reload to continue.")).toBeInTheDocument();
+    expect(engine().toModel().elements[0].name).toBe("Local edit");
+    await new Promise((resolve) => setTimeout(resolve, 3100));
+    expect(mockApi.callsOf("patch")).toHaveLength(0);
+  });
+
+  it("ignores an older full response after a newer filtered access result", async () => {
+    await mount();
+    let answer!: (value: unknown) => void;
+    mockApi.on("get", "/diagrams/d1", () => new Promise((resolve) => { answer = resolve; }));
+    fireEvent(document, new Event("visibilitychange"));
+    mockApi.on("get", "/diagrams/d1", { id: "d1", kind: "archimate", native_access: "filtered", name: "Restricted diagram", filtered_view: { nodes: [], connections: [] } });
+    fireEvent(document, new Event("visibilitychange"));
+    expect(await screen.findByText("No visible content is available in this diagram.")).toBeInTheDocument();
+    await act(async () => answer(doc()));
+    expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+    expect(mockApi.callsOf("patch")).toHaveLength(0);
+  });
+
+  it("keeps protected content masked on a network error and retries the access read", async () => {
+    await mount();
+    mockApi.fail("get", "/diagrams/d1", 503);
+    fireEvent(document, new Event("visibilitychange"));
+    expect(await screen.findByText("Could not verify diagram access.")).toBeInTheDocument();
+    mockApi.on("get", "/diagrams/d1", doc());
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("button", { name: "Save" })).toBeVisible();
+  });
   it("puts the diagram title and inventory controls above the canvas toolbar", async () => {
     const back = vi.fn();
     await mount(doc(), { onBack: back });
@@ -200,18 +869,21 @@ describe("loading", () => {
     expect(mockApi.callsOf("patch")).toHaveLength(0);
   });
 
-  it("shows the refreshed linked card name without renaming or saving the ArchiMate element", async () => {
+  it("queues display changes while refreshing the card name without updating the linked card", async () => {
     const { container } = await mount(doc(MODEL));
     const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Show on card" }));
     await user.click(screen.getByRole("menuitem", { name: "Linked card name" }));
     await user.keyboard("{Escape}");
     mockApi.on("get", "/cards?ids=*", { items: [{ id: "c1", name: "New inventory name" }] });
+    mockApi.on("post", "/archimate/diagrams/d1/sync/preview", { diagram_id: "d1", expected_digest: "revision-one", review_fingerprint: "review", operations: [], issues: [], summary: { selected: 0, blocked: 0, creations: 0, links: 0, diagram_changes: 0 } });
     fireEvent.click(screen.getByRole("button", { name: "Sync" }));
     expect(await screen.findByText("Linked cards refreshed.")).toBeVisible();
+    expect(screen.getByText("Linked cards refreshed.").closest('[role="alert"]')).toHaveClass("MuiAlert-colorSuccess");
     expect(container.querySelector(".archimate-linked-name")).toHaveTextContent("New inventory");
     expect(container.querySelector(".archimate-name")).toHaveTextContent("CRM");
-    expect(mockApi.callsOf("patch")).toHaveLength(0);
+    expect(mockApi.callsOf("patch")).toHaveLength(1);
+    expect(mockApi.callsOf("patch").filter(call => call.path.startsWith("/cards/"))).toHaveLength(0);
   });
 
   it("shows the not-ArchiMate alert and no editor for another kind of diagram", async () => {
@@ -330,6 +1002,26 @@ describe("card names", () => {
 });
 
 describe("autosave", () => {
+  it.each([false, true])("never resends an old thumbnail after a later export fails (response data=%s)", async echoData => {
+    await mount(doc(UNLINKED, { data: { format: ARCHIMATE_FORMAT, xml: writeExchange(UNLINKED), thumbnail: "thumbnail-A", custom_setting: "keep" } }));
+    const render = vi.spyOn(engine(), "exportSvg").mockResolvedValueOnce("thumbnail-B").mockRejectedValueOnce(new Error("render failed"));
+    let revision = 0;
+    mockApi.on("patch", "/diagrams/d1", (_path, body) => ({ content_digest: `saved-${++revision}`, ...(echoData ? { data: (body as { data: unknown }).data } : {}) }));
+    act(() => engine().setName(APP_SHAPE, "First saved edit"));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(/^Saved$/));
+    expect(lastPatchBody().data).toMatchObject({ thumbnail: "thumbnail-B", custom_setting: "keep" });
+    act(() => services<{ removeShape(shape: unknown): void }>("modeling").removeShape(services<{ get(id: string): unknown }>("elementRegistry").get(APP_SHAPE)));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(/^Saved$/));
+    expect(render).toHaveBeenCalledTimes(2);
+    expect(mockApi.callsOf("patch")).toHaveLength(2);
+    expect(lastPatchBody()).toHaveProperty("expected_digest", "saved-1");
+    expect(lastPatchBody().data).not.toHaveProperty("thumbnail");
+    expect(lastPatchBody().data).toMatchObject({ custom_setting: "keep" });
+    expect(readExchange(lastPatchBody().data.xml).views[0].nodes.some(node => node.id === APP_SHAPE)).toBe(false);
+  });
+
   it("saves 3 s after a change with exactly the documented body, then shows Saved (API round trip)", async () => {
     await mount();
     expect(screen.getByRole("status")).toHaveTextContent("Saved");
@@ -340,7 +1032,8 @@ describe("autosave", () => {
     expect(mockApi.callsOf("patch")).toHaveLength(0);
     await advance(1);
     expect(mockApi.callsOf("patch")).toHaveLength(1);
-    expect(Object.keys(lastPatchBody()).sort()).toEqual(["card_ids", "data"]);
+    expect(Object.keys(lastPatchBody()).sort()).toEqual(["card_ids", "data", "expected_digest"]);
+    expect(lastPatchBody()).toHaveProperty("expected_digest", "revision-one");
     expect(lastPatchBody().data.format).toBe(ARCHIMATE_FORMAT);
     expect(Object.keys(lastPatchBody().data).sort()).toEqual(["format", "thumbnail", "xml"]);
     const saved = readExchange(lastPatchBody().data.xml);
@@ -410,6 +1103,16 @@ describe("autosave", () => {
 });
 
 describe("silent save failure", () => {
+  it("keeps a failed unchanged draft for explicit Retry without polling PATCH", async () => {
+    await mount();
+    mockApi.fail("patch", "/diagrams/d1", 503, "offline");
+    vi.useFakeTimers();
+    act(() => engine().setName(APP_SHAPE, "Draft"));
+    await advance(3000);
+    expect(mockApi.callsOf("patch")).toHaveLength(1);
+    await advance(30_000);
+    expect(mockApi.callsOf("patch")).toHaveLength(1);
+  });
   it("shows a persistent error with the server's issues, stays unsaved, and Retry saves", async () => {
     mockApi.fail("patch", "/diagrams/d1", 422, {
       message: "Invalid ArchiMate model",
@@ -740,6 +1443,7 @@ describe("toolbar", () => {
     vi.spyOn(engine(), "exportSvg").mockRejectedValue(new Error("no svg"));
     await user.click(screen.getByRole("button", { name: "Export as SVG" }));
     expect(await screen.findByText("no svg")).toBeInTheDocument();
+    expect(screen.getByText("no svg").closest('[role="alert"]')).toHaveClass("MuiAlert-colorError");
   });
 
   it("opens the shortcuts list", async () => {
@@ -856,6 +1560,20 @@ describe("link dialog", () => {
 });
 
 describe("create-card dialog", () => {
+  it("does not link a late portal result into a restored editor", async () => {
+    await mount();
+    let finish!: (value: unknown) => void;
+    mockApi.on("post", "/cards", () => new Promise((resolve) => { finish = resolve; }));
+    act(() => handle!.bridge.openCreateCard(APP_SHAPE));
+    const dialog = await screen.findByRole("dialog", { name: "Create a card" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create and link" }));
+    fireEvent(document, new Event("visibilitychange"));
+    expect(screen.queryByRole("dialog", { name: "Create a card" })).not.toBeInTheDocument();
+    await screen.findByRole("button", { name: "Save" });
+    await act(async () => finish({ id: "old-scope-card", name: "Old scope result" }));
+    expect(getCardId(engine().toModel().elements[0])).toBeNull();
+    expect(mockApi.callsOf("patch")).toHaveLength(0);
+  });
   const open = () => act(() => handle!.bridge.openCreateCard(APP_SHAPE));
 
   it("creates and links a mapped Data Object only after a declared subtype is chosen", async () => {
@@ -1061,6 +1779,67 @@ describe("custom Enterprise Objects on the canvas", () => {
 });
 
 describe("properties panel", () => {
+  it("targets right-clicked lines, names and handles independently of selection and opens the same menu by keyboard", async () => {
+    const model = structuredClone(UNLINKED);
+    model.views[0].connections.push({ ...model.views[0].connections[0], id: "id-other", bendpoints: [{ x: 90, y: 80 }] });
+    await mount(doc(model));
+    const user = userEvent.setup();
+    const registry = services<{ get(id: string): unknown }>("elementRegistry");
+    const select = (id: string) => act(() => services<{ select(e: unknown): void }>("selection").select(registry.get(id)));
+    select("id-other");
+    const other = structuredClone(handle!.engine.toModel().views[0].connections.find(item => item.id === "id-other"));
+    const line = () => document.querySelector('.djs-connection[data-element-id="id-c1"]')!;
+    fireEvent.contextMenu(line(), { button: 2, clientX: 100, clientY: 40 });
+    await user.click(screen.getByRole("menuitemradio", { name: "Straight" }));
+    expect(handle!.engine.connectionRouting("id-c1")).toBe("straight");
+    fireEvent.contextMenu(line().querySelector("[data-relationship-name]")!, { button: 2, clientX: 110, clientY: 45 });
+    await user.click(screen.getByRole("menuitemradio", { name: "Vertical" }));
+    expect(handle!.engine.itemInfo("id-c1")?.appearance?.orientation).toBe("vertical");
+    act(() => handle!.engine.setConnectionRouting("id-c1", "orthogonal"));
+    fireEvent.mouseOver(line());
+    const handleElement = document.querySelector('.djs-bendpoints[data-element-id="id-c1"] .djs-segment-dragger')!;
+    fireEvent.contextMenu(handleElement, { button: 2, clientX: 120, clientY: 50 });
+    await user.click(screen.getByRole("menuitemradio", { name: "Straight" }));
+    expect(handle!.engine.connectionRouting("id-c1")).toBe("straight");
+    expect(handle!.engine.selection()).toEqual(["id-other"]);
+    expect(handle!.engine.toModel().views[0].connections.find(item => item.id === "id-other")).toEqual(other);
+    select("id-c1");
+    const open = screen.getByRole("button", { name: "Open relationship menu" });
+    open.focus();
+    await user.keyboard("{Enter}");
+    await user.click(screen.getByRole("menuitemradio", { name: "Orthogonal" }));
+    expect(handle!.engine.connectionRouting("id-c1")).toBe("orthogonal");
+    act(() => handle!.engine.setName("id-c1", ""));
+    expect(screen.getByRole("button", { name: "Vertical" })).toBeDisabled();
+    open.focus();
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("menuitemradio", { name: "Vertical" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("menuitem", { name: "Recenter name" })).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("menuitemradio", { name: "Straight" })).not.toHaveAttribute("aria-disabled", "true");
+  });
+  it("keeps panel and target-bound context menu orientation in agreement without rerouting", async () => {
+    await mount();
+    const user = userEvent.setup();
+    const registry = services<{ get(id: string): unknown }>("elementRegistry");
+    act(() => services<{ select(e: unknown): void }>("selection").select(registry.get("id-c1")));
+    const panel = screen.getByRole("complementary");
+    const line = document.querySelector('.djs-connection[data-element-id="id-c1"]')!;
+    const route = structuredClone(handle!.engine.toModel().views[0].connections[0].bendpoints);
+    expect(await within(panel).findByRole("button", { name: "Horizontal" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(within(panel).getByRole("button", { name: "Vertical" }));
+    fireEvent.contextMenu(line, { button: 2, clientX: 100, clientY: 40 });
+    expect(screen.getByRole("menuitemradio", { name: "Vertical" })).toHaveAttribute("aria-checked", "true");
+    await user.click(screen.getByRole("menuitemradio", { name: "Horizontal" }));
+    expect(within(panel).getByRole("button", { name: "Horizontal" })).toHaveAttribute("aria-pressed", "true");
+    expect(handle!.engine.toModel().views[0].connections[0].bendpoints).toEqual(route);
+    act(() => handle!.engine.setAppearance(["id-c1"], { dx: 20, dy: -6, orientation: "vertical" }));
+    await user.click(within(panel).getByRole("button", { name: "Recenter name" }));
+    expect(handle!.engine.itemInfo("id-c1")?.appearance).toEqual({ orientation: "vertical" });
+    await user.click(within(panel).getByRole("button", { name: "Open relationship menu" }));
+    await user.click(screen.getByRole("menuitemradio", { name: "Orthogonal" }));
+    expect(handle!.engine.connectionRouting("id-c1")).toBe("orthogonal");
+    expect(handle!.engine.itemInfo("id-c1")?.appearance?.orientation).toBe("vertical");
+  });
   const toggle = () => screen.getByRole("button", { name: "Show or hide the properties panel" });
   const select = (shapeId: string) =>
     act(() => {
@@ -1131,13 +1910,13 @@ describe("properties panel", () => {
     expect(saved.elements.find((e) => e.id === "id-app")!.properties).toEqual([{ ref: def.id, value: "Ann" }]);
   });
 
-  it("renames the diagram and edits its description from the panel, as separate PATCH calls", async () => {
+  it("serializes diagram metadata together with its current Exchange XML", async () => {
     await mount({ ...doc(), description: "Old description" });
     const user = userEvent.setup();
     const name = (await screen.findAllByLabelText("Name"))[0];
     await user.clear(name);
     await user.type(name, "Renamed{Enter}");
-    await waitFor(() => expect(mockApi.callsOf("patch").at(-1)?.body).toEqual({ name: "Renamed" }));
+    await waitFor(() => expect(mockApi.callsOf("patch").at(-1)?.body).toMatchObject({ name: "Renamed", expected_digest: "revision-one" }));
     expect(screen.getByRole("heading", { name: "Renamed", level: 1 })).toBeInTheDocument();
     expect(within(screen.getByRole("complementary", { name: "Properties" })).getByRole("heading", { name: "Renamed" })).toBeInTheDocument();
     const doc2 = screen.getByLabelText("Documentation");
@@ -1145,9 +1924,8 @@ describe("properties panel", () => {
     await user.clear(doc2);
     await user.type(doc2, "New description");
     await user.tab();
-    await waitFor(() => expect(mockApi.callsOf("patch").at(-1)?.body).toEqual({ description: "New description" }));
-    // Neither touches the autosaved Exchange XML.
-    expect(mockApi.callsOf("patch").every((c) => !("data" in (c.body as object)))).toBe(true);
+    await waitFor(() => expect(mockApi.callsOf("patch").at(-1)?.body).toMatchObject({ description: "New description", expected_digest: "revision-one" }));
+    expect(mockApi.callsOf("patch").every(call => (call.body as { data: { xml: string } }).data.xml === writeExchange(engine().toModel()))).toBe(true);
   });
 
   it("shows the View placeholder only when nothing is selected", async () => {

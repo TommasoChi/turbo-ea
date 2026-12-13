@@ -36,9 +36,9 @@ export function connectionStyle(
  * The `<marker>` markup, in a 10x10 box whose outermost point sits at x = refX: with
  * `orient="auto-start-reverse"` the same marker works at the start and at the end of a line.
  */
-export function markerSvg(id: MarkerId, domId: string): string {
-  const stroke = `stroke="${ARCHIMATE_TEXT_COLOR}" stroke-width="1.2"`;
-  const filled = `fill="${ARCHIMATE_TEXT_COLOR}" ${stroke}`;
+export function markerSvg(id: MarkerId, domId: string, color: string = ARCHIMATE_TEXT_COLOR): string {
+  const stroke = `stroke="${color}" stroke-width="1.2"`;
+  const filled = `fill="${color}" ${stroke}`;
   const hollow = `fill="white" ${stroke}`;
   const shapes: Record<MarkerId, [number, string]> = {
     "diamond-filled": [10, `<path d="M0 5L5 0L10 5L5 10Z" ${filled}/>`],

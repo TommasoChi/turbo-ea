@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="it">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Turbo EA · ArchiMate · Sincronizzazione</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#1b3047;background:#f7f9fc;font:15px "Segoe UI",sans-serif}button,input{font:inherit;cursor:pointer}button{border:none;background:none;color:#155bb5;font-weight:600;padding:10px 16px;border-radius:6px}button:hover{background:#e8f2ff}button:disabled{opacity:.5;cursor:default}button.primary{color:white;background:#1262c7}button.primary:hover{background:#0b4ea5}
+header,nav,footer,.row{display:flex;align-items:center;gap:14px}header,nav,footer{background:white;border-bottom:1px solid #dce3eb;padding:0 24px}header{height:70px}header strong{font-size:20px}header small{letter-spacing:.5px;background:#eaf1f8;padding:5px 10px;border-radius:5px}small,.muted{color:#546980;font-size:13px}.space{flex:1}nav{height:51px;color:#51667c;gap:22px;font-size:14px}nav b{color:#244365}.bar{height:23px;border-left:1px solid #dae1e9}main{height:calc(100vh - 121px);display:flex;min-height:690px}section{flex:1;position:relative;background:radial-gradient(#d5dfe8 .9px,transparent 1px) 0 0/19px 19px;display:grid;place-items:center;min-width:0}
+svg{width:100%;max-width:970px;max-height:calc(100% - 85px);margin-top:-38px}svg text{fill:#1b3047;font-family:"Segoe UI",sans-serif;text-anchor:middle}svg .cap{fill:#61738a;font-size:12px;font-weight:600;letter-spacing:1.5px;text-anchor:start}svg .label{font-weight:600;font-size:18px}svg .meta{font-size:13px;fill:#44596c}.pending{opacity:.5}.line{fill:none;stroke:#31455b;stroke-width:2}.legend{position:absolute;bottom:18px;left:25px;right:25px;display:flex;gap:14px;align-items:center;font-size:13px}.tag{color:#8f4e00;background:#fff2d6;padding:5px 10px;border-radius:5px;font-weight:600;font-size:13px}.legend .tag{border:1px solid #f3d9a3}
+aside{background:white;border-left:1px solid #dee4ee;display:flex;flex-direction:column;width:438px;box-shadow:-4px 0 14px #21375006}aside[hidden], [hidden]{display:none!important}.scroll{overflow:auto;padding:21px 24px 12px}h1,h2,p{margin:0}h1{font-size:21px}h2{font-size:15px;margin:21px 0 9px}h2 span{color:#536a81;font-weight:500}p{line-height:1.45}aside p{font-size:14px}.choice{display:flex;align-items:flex-start;gap:11px;border:1px solid #d6dfe9;padding:14px 12px;border-radius:8px;cursor:pointer}.choice:has(:checked){background:#f4f9ff;border-color:#78a9e3}input{width:17px;height:17px;accent-color:#1363c6;flex-shrink:0;margin:3px 0 0}.choice strong{display:block;font-size:15px;margin-bottom:5px}.choice small{display:block;margin:4px 0;line-height:1.5}.change{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px}.note{background:#ebf4ff;color:#244b76;padding:12px 14px;border-radius:6px;font-size:14px;margin:14px 0 0}.summary{display:grid;grid-template-columns:1fr auto;row-gap:12px;margin:20px 0}.summary b{text-align:right}footer{margin-top:auto;border:0;border-top:1px solid #dce3eb;padding:15px 20px;gap:5px}dialog{border:none;border-radius:13px;color:inherit;width:504px;padding:26px 28px 16px;box-shadow:0 10px 45px #182f4b22}dialog::backdrop{background:#142d4659}dialog footer{margin:22px -10px -8px;padding:14px 0 6px;justify-content:flex-end}.warn{background:#fff4da;padding:14px;font-size:14px;border-radius:6px;color:#75421c}.green{color:#166849;background:#e4f6ed}.close{font-size:22px;color:#516279;padding:0 6px}.sym{font-size:20px}.mono{font-variant-numeric:tabular-nums}#toast{position:absolute;top:17px;padding:12px 18px;font-weight:600;border-radius:7px}.demo{font-size:12px;color:#5a6e81;letter-spacing:.2px}
+@media(max-width:980px){aside{width:min(430px,100%)}.extra{display:none}header strong{font-size:16px}nav{gap:12px}.legend{flex-wrap:wrap}}
+@media(max-width:720px){body{min-width:370px}main{display:block;height:auto}section{height:480px}aside{width:100%}header{padding:10px;gap:6px}header small,nav{display:none}.legend{bottom:4px;left:10px}.demo{display:none}}
+</style>
+<header><span class="sym">←</span><strong>Fatturazione clienti</strong><small>ArchiMate</small><span class="space"></span><span class="muted extra">Colora per tipo　⌄　　Mostra　⌄</span><button class="primary" id="open">⟳　Sincronizza</button></header>
+<nav><b>Salva</b><span class="muted">Salvato</span><span class="bar"></span><span class="sym">↶　↷</span><span class="bar"></span><span>−　100%　＋</span><span class="bar"></span><span>Convalida</span><span class="extra">Esporta XML　　Esporta SVG　　Importa</span><span class="space"></span><span class="demo">Anteprima interattiva · Dati di esempio</span></nav>
+<main><section>
+<svg viewBox="0 0 930 632" role="img" aria-label="Diagramma ArchiMate. Billing serve Vendite. Un nodo tecnologico è da riclassificare.">
+<defs><marker id="arrow" markerWidth="11" markerHeight="11" refX="9" refY="5" orient="auto"><path d="M1 1L9 5L1 9" class="line" stroke-linejoin="round"/></marker></defs>
+<g><text class="cap" x="48" y="46">BUSINESS</text><text class="cap" x="48" y="256">APPLICAZIONE</text><text class="cap" x="48" y="470">TECNOLOGIA</text></g>
+<g transform="translate(289 62)"><rect width="308" height="99" fill="#ffffb5" stroke="#adad35" stroke-width="1.6"/><path d="M282 21v13m-8-8h16m-14 16 6-8 6 8" class="line"/><circle cx="282" cy="16" r="5" class="line"/><text class="label" x="154" y="44">Vendite</text><text class="meta" x="154" y="68">Business Actor</text></g>
+<path id="serve" class="line pending" marker-end="url(#arrow)" d="M443 278V162"/>
+<text x="390" y="224">Serving</text>
+<g id="serveTag"><rect x="463" y="199" rx="6" width="172" height="31" fill="#fff1d2"/><text x="549" y="219" style="fill:#884900;font-size:14px">Da creare in inventario</text></g>
+<g transform="translate(289 278)">
+<rect id="appShape" class="pending" width="308" height="100" fill="#b5ffff" stroke="#259696" stroke-width="1.7"/><path d="M272 14h21v28h-21z" class="line"/><path d="M267 19h11v6h-11zM267 31h11v6h-11z" fill="#f3ffff" stroke="#31455b" stroke-width="1.6"/>
+<text id="appName" class="label" x="154" y="45">Billing</text><text class="meta" x="154" y="69">Application Component</text></g>
+<g id="appTag"><rect x="616" y="310" rx="6" width="158" height="31" fill="#fff1d2"/><text x="695" y="330" style="fill:#884900;font-size:14px">Nome aggiornato</text></g>
+<path class="line" marker-end="url(#arrow)" d="M443 507V379"/><text x="390" y="447">Serving</text>
+<g transform="translate(289 507)"><g id="nodeShape" class="pending"><path d="M0 13 14 0H308V84L294 98H0Z" fill="#c9e7b7" stroke="#53863a" stroke-width="1.6"/><path d="M0 13H294L308 0M294 13V98" fill="none" stroke="#53863a" stroke-width="1.5"/></g>
+<text class="label" x="148" y="51">Server ERP</text><text class="meta" x="148" y="75" id="nodeName">Node</text></g>
+<g id="nodeTag"><rect x="616" y="539" rx="6" width="156" height="31" fill="#fff1d2"/><text x="694" y="559" style="fill:#884900;font-size:14px">Forma da rivedere</text></g>
+</svg>
+<div class="legend"><span class="tag" id="pending">3 da verificare</span><span id="hint">Forme e linee in sospeso al 50% di opacità</span><span class="space"></span><span class="muted extra">Vista principale</span></div>
+<div class="green" role="status" id="toast" hidden></div></section>
+<aside id="panel"><div class="scroll"><div class="row"><h1>Sincronizza</h1><span class="space"></span><button class="close" id="close" aria-label="Chiudi">×</button></div>
+<p class="muted" style="margin-top:7px">Seleziona le modifiche da applicare. Il diagramma resta in sola lettura durante la verifica.</p>
+<div id="row0"><h2>Inventario → diagramma <span>· 1</span></h2>
+<label class="choice"><input type="checkbox"><div><strong>Nome dell’applicazione</strong><div class="change">Billing　→　<b>Billing Cloud</b></div></div></label></div>
+<div id="row1"><h2>Mapping → diagramma <span>· 1</span></h2>
+<label class="choice"><input type="checkbox"><div><strong>Server ERP · Hardware</strong><div class="change">Node　→　<b>Device</b></div><small>Preferenza del sottotipo Hardware</small></div></label></div>
+<div id="row2"><h2>Diagramma → inventario <span>· 1</span></h2>
+<label class="choice"><input type="checkbox"><div><strong>Crea relazione</strong><small>Nel diagramma</small><p>Billing serve Vendite</p><small>In inventario</small><p><b>Vendite usa Billing Cloud</b></p></div></label></div>
+<p class="note" id="notice">La modifica del nome e della forma riguarda solo il diagramma.</p>
+</div><footer><small class="mono" id="count"></small><span class="space"></span><button id="cancel">Annulla</button><button class="primary" id="review">Riepilogo</button></footer></aside>
+</main>
+<dialog id="modal"><h1>Confermi la sincronizzazione?</h1>
+<div class="summary"><span>Modifiche al diagramma</span><b id="dc"></b><span>Relazioni da collegare</span><b>0</b><span>Relazioni da creare in inventario</span><b id="rc"></b></div>
+<p id="rel" class="note">Vendite usa Billing Cloud</p>
+<p style="margin:15px 0 0" class="warn" id="undo">Annullare l’operazione nel diagramma non elimina la relazione creata in inventario.</p>
+<footer><button id="back">Indietro</button><button id="apply" class="primary">Conferma</button></footer></dialog>
+<script>
+const $=id=>document.getElementById(id), boxes=[...document.querySelectorAll('input')], dialog=$('modal');
+const chosen=()=>boxes.map(b=>b.checked&&!b.disabled);
+function update(){
+ const s=chosen(), total=s.filter(Boolean).length;
+ $('count').textContent=total===1?'1 selezionata':total+' selezionate';
+ $('review').disabled=!total;
+ $('dc').textContent=Number(s[0])+Number(s[1]);$('rc').textContent=Number(s[2]);
+ $('rel').hidden=$('undo').hidden=!s[2];
+}
+function cancel(){ $('panel').hidden=true;boxes.forEach(b=>b.checked=false);update() }
+boxes.forEach(b=>b.onchange=update);
+$('close').onclick=$('cancel').onclick=cancel;
+$('open').onclick=()=>{$('panel').hidden=false;$('toast').hidden=true};
+$('review').onclick=()=>dialog.showModal();
+$('back').onclick=()=>dialog.close();
+$('apply').onclick=()=>{
+ const s=chosen();
+ if(s[0])$('appName').textContent='Billing Cloud';
+ if(s[1]){$('nodeName').textContent='Device';$('nodeShape').innerHTML='<rect width="308" height="98" fill="#c9e7b7" stroke="#53863a" stroke-width="1.6"/><path d="M268 14h28v18h-28zM282 32v6m-8 0h16" class="line"/>'}
+ if(s[0])$('row2').querySelector('p').textContent='Billing Cloud serve Vendite';
+ s.forEach((v,i)=>{if(v){boxes[i].disabled=true;$('row'+i).hidden=true;$(['appShape','nodeShape','serve'][i]).classList.remove('pending');$(['appTag','nodeTag','serveTag'][i]).style.display='none'}});
+ const n=boxes.filter(b=>!b.disabled).length;
+ $('pending').textContent=n?n+' da verificare':'Sincronizzato';
+ if(!n){$('hint').textContent='Tutte le modifiche sono state applicate.';$('pending').className='tag green';$('notice').textContent='Nessuna modifica in sospeso.'}
+ $('toast').textContent='Sincronizzazione completata'+(s[2]?' · 1 relazione creata':'');$('toast').hidden=false;
+ dialog.close();cancel()
+};
+update();
+</script></html>

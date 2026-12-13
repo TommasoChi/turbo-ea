@@ -577,6 +577,8 @@ async def apply_entity_section(
     actor: Any = None,
     stakeholder_scoring_card_ids: set[uuid_mod.UUID] | None = None,
     content_owner_ids: dict[str, uuid_mod.UUID | None] | None = None,
+    native_revisions: dict[str, str] | None = None,
+    dry_run: bool = False,
 ) -> None:
     """Create rows for a section, preserving PKs and resolving card/user FKs.
 
@@ -584,10 +586,15 @@ async def apply_entity_section(
     PK: target PK, or None when the row was refused}}`` (see
     ``EntitySection.natural_key`` / ``parent_columns``).
 
-    A dry run needs nothing of its own here: ``_run`` wraps the whole preview
-    in one savepoint and rolls it back.
+    Native diagrams are previewed in memory. Other sections run inside
+    ``_run``'s rolled-back savepoint.
     """
 
+    from app.services.workspace_io.native import apply_native_diagrams
+
+    await apply_native_diagrams(
+        db, section, bundle, sr, email_to_id, remap, native_revisions, dry_run=dry_run
+    )
     organization_ids: set[uuid_mod.UUID] | None = None
     created_stakeholder_users: set[uuid_mod.UUID] = set()
 
@@ -619,7 +626,7 @@ async def apply_entity_section(
             require_organization_admin(actor, "Organization")
 
     matched = matched if matched is not None else {}
-    rows = bundle.rows(section.sheet)
+    rows = _generic_rows(bundle, section)
     if not rows:
         return
     model = section.model
@@ -1046,3 +1053,10 @@ async def apply_entity_section(
         for start in range(0, len(card_ids), 500):
             await lock_stakeholder_cards(db, card_ids[start : start + 500])
     await db.flush()
+
+
+def _generic_rows(bundle: WorkspaceBundle, section: EntitySection) -> list[dict]:
+    rows = bundle.rows(section.sheet)
+    if section.sheet == "Diagrams":
+        return [row for row in rows if row.get("kind") != "archimate"]
+    return rows

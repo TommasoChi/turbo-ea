@@ -2,10 +2,9 @@
 
 **ArchiMate**-editoren tegner [ArchiMate 3](https://pubs.opengroup.org/architecture/archimate3-doc/)-diagrammer oven på dine kort: du placerer elementer fra standardnotationen (Business Process, Application Component, Node osv.), forbinder dem med de relationer, som sproget tillader, og knytter om ønsket hvert element til et kort i din beholdning. Et diagram gemmes som en **ArchiMate Model Exchange File** (The Open Groups XML-format, version 3.1) og kan derfor udveksles med andre ArchiMate-værktøjer.
 
-!!! warning "Versionens status"
-    Denne version leverer ArchiMate-fundamentet som en **sandkasse for administratorer**. Modulet er som standard slået fra, diagrammerne vises ikke i menuen [Diagrammer](diagrams.md), og de kan endnu ikke publiceres eller indlejres. Se [Kendte begrænsninger](#known-limits).
+Modulet er som standard slået fra. Når det er slået til, bestemmer dine tilladelser, hvilke diagrammer du kan åbne eller redigere. Publicering og indlejring er ikke tilgængelige.
 
-Den øverste række viser diagramnavnet, kortfarver, kortindhold og synkronisering. Synkronisering opdaterer data for tilknyttede kort. Rækken nedenunder indeholder tegneværktøjer, zoom, SVG-eksport og egenskabspanelet. Brug **Punktgitter** til at vise eller skjule prikkerne i baggrunden. Browseren husker dit valg for hvert diagram.
+Den øverste række viser diagramnavnet, **Kortfarver**, **Vis på kort** og **Synkroniser**. Den anden række indeholder tegneværktøjer, zoom, SVG-eksport og egenskabspanelet. **Punktgitter** viser eller skjuler baggrundsgitteret. Browseren husker dit valg for hvert diagram.
 
 ## Slå modulet til
 
@@ -13,7 +12,7 @@ Den øverste række viser diagramnavnet, kortfarver, kortindhold og synkroniseri
 2. Slå det til. Kortet viser **ArchiMate er slået til**.
 3. Du kan slå det fra igen når som helst. Diagrammerne bevares; mens modulet er slået fra, kan siderne ikke nås, og den, der følger et direkte link, ser den almindelige pladsholder for "modul deaktiveret".
 
-## Åbn sandkassen
+## Åbn et diagram
 
 Mens modulet er slået til, oprettes og åbnes ArchiMate-diagrammer fra siden **Diagrammer** og fra fanen **Resources** på ethvert kort, de refererer til. `/admin/architectureStudio` er stadig listen over dine ArchiMate-diagrammer, hvor du kan oprette, åbne og slette dem; det kræver en tilladelse på mindst ét ArchiMate-lag og et slået-til modul. I editoren fører **Tilbage** til den side, du kom fra.
 
@@ -22,7 +21,7 @@ Mens modulet er slået til, oprettes og åbnes ArchiMate-diagrammer fra siden **
 
 Åbn [afhængighedsrapporten](reports.md) eller et korts afsnit Afhængigheder for at tage udgangspunkt i et eksisterende landskab. **Opret indbygget ArchiMate-diagram** tager de gennemgåede kort og relationer og åbner dem i editoren på deres positioner fra afhængighedsvisningen. En form, du vælger under oprettelsen, gælder kun dette diagram. Senere ændringer i tilknytningerne ændrer ikke de gemte former og relationer.
 
-1. Skriv i sandkassen et **Navn** under **Nyt ArchiMate-diagram**, vælg en **Synsvinkel** (se [Synsvinkler](#viewpoints)), og vælg derefter den **tomme** startskabelon eller et af synsvinklens eksempler. Diagrammet oprettes, og editoren åbnes.
+1. Skriv i Architecture Studio et **Navn** under **Nyt ArchiMate-diagram**, vælg en **Synsvinkel** (se [Synsvinkler](#viewpoints)), og vælg derefter den **tomme** startskabelon eller et af synsvinklens eksempler. Diagrammet oprettes, og editoren åbnes.
 2. **Placér elementer.** Paletten viser elementtyperne grupperet efter lag (Strategi, Forretning, Applikation, Teknologi, Fysisk, Motivation, Implementering og migrering, Andet). Træk en post hen på lærredet, eller brug tastaturet: gå til en post, og tryk på **Enter** eller **Space** for at placere elementet midt i det synlige område. Et nyt element åbner straks sit navn til redigering.
 3. **Tegn en relation.** Markér et element: kontekstpanelet omkring det tilbyder poster af typen **Tegn** *relation*. Vælg en, og klik derefter på målelementet. Kun de par, som ArchiMate-relationstabellen tillader, kan forbindes: en post tilbydes kun, hvis sproget tillader den relation fra dette element til mindst én elementtype, og et mål, som tabellen ikke tillader, afvises. Markér en forbindelse for at ændre dens **adgangstype** (for Access) eller retning (for Association).
 4. **Knyt et element til et kort.** Markér elementet, og brug kontekstpanelet:
@@ -35,6 +34,51 @@ Mens modulet er slået til, oprettes og åbnes ArchiMate-diagrammer fra siden **
 
 !!! warning "En mislykket gemning forbliver synlig"
     Hvis en gemning mislykkes, forbliver fejlen synlig med en knap **Prøv igen**, diagrammet forbliver markeret som ugemt, og intet kasseres i det stille. Hvis du forlader siden (lukker fanen, bruger browserens Tilbage-knap eller åbner en anden side i appen), mens der er ugemte eller mislykkede ændringer, bliver du først bedt om bekræftelse.
+
+## Formater former og relationer
+
+Vælg en form, og åbn dens egenskaber. **Kantfarve** ændrer omridset uafhængigt af udfyldningen. Under **Tekst** kan du vælge skrifttype, størrelse fra 8 til 48 px og tekstfarve. Kombiner vandret og lodret justering for at placere navnet. Editoren bevarer hele navnet, selv om kun en del kan være der. Hver forekomst af samme element kan have sin egen stil.
+
+![Objektegenskaber med kant, tekstfarve og justering](../assets/img/da/118_archimate_object_style.png)
+
+Vælg en relation for at angive **Linjefarve**, inklusive pilespidsen. Træk navnet for at flytte teksten uden at flytte linjen eller dens endepunkter. Tryk på **Esc** for at annullere. Når navnet har fokus, kan du flytte det i små trin med piletasterne. Dobbeltklik for at redigere det.
+
+Højreklik på linjen eller navnet, og vælg **Vandret** eller **Lodret**. De samme valg vises i egenskabspanelet efter et enkelt klik. En unavngiven relation skal først have et navn. **Centrer navn** fjerner forskydningen og bevarer retningen. **Lige** og **Ortogonal** ændrer kun linjeføringen.
+
+![Relationsegenskaber med et flyttet lodret navn](../assets/img/da/119_archimate_relationship_name.png)
+
+Når du vælger flere former eller relationer, viser **Blandet**, at værdierne er forskellige. Kun de indstillinger, du ændrer, anvendes på udvalget. **Nulstil stil** gendanner standardudseendet og bevarer linjeføringen og det lokale navn.
+
+## Gennemgå lagerændringer med synkronisering
+
+Brug **Synkroniser** til at sammenligne det gemte diagram med lageret og de aktuelle mappinger. Editoren gemmer først ventende ændringer og sætter redigering på pause under gennemgangen. En nedtonet form eller linje kan indikere et manglende link eller en forskel. Hvis lagerkontrollen mislykkes, skal du vælge **Prøv lagerkontrollen igen**, før du beslutter ændringerne.
+
+Gennemgangen åbnes uden valgte forslag. Vælg de ændringer, du ønsker.
+
+| Gruppe | Hvad sker der ved bekræftelse |
+|---|---|
+| Lager → diagram | **Opdater navn** kopierer kortets aktuelle navn til den valgte form. Kortet og andre forekomster beholder deres navne. |
+| Mapping → diagram | Opdaterer en form eller relation efter den aktuelle mapping. Vælg en kompatibel type, når du bliver bedt om det. En strukturændring, der deles med en anden visning, kan blive blokeret. |
+| Diagram → lager | Tilknytter en linje til en eksisterende relation eller opretter en tilladt relation mellem tilknyttede kort. Kontroller retningen i lageret og eventuelle påkrævede attributter. |
+
+![Synkroniseringsgennemgang med separate forslag til diagram og lager](../assets/img/da/116_archimate_sync_review.png)
+
+**Fjern reference** bevarer linjen i diagrammet og lader relationen i lageret være uændret. **Behold kun i diagrammet** udelukker en ikke-tilknyttet linje fra synkronisering. Hvis den senere skal overvejes igen, vælg linjen og **Medtag i synkronisering**.
+
+Vælg **Oversigt** for at kontrollere antallet af diagramændringer, tilknytninger og nye relationer i lageret, der vil blive anvendt. **Tilbage** bevarer dit valg. **Annuller** afslutter gennemgangen før indsendelse. **Bekræft** anvender hele valget. Hvis en anden bruger har gemt en anden revision, skal du gennemgå den, før du prøver igen.
+
+![Bekræftelse med antal ændringer, tilknytninger og nye relationer](../assets/img/da/117_archimate_sync_confirm.png)
+
+!!! warning "Fortryd ændrer kun tegningen"
+    Fortryd gendanner det forrige diagram. Relationer oprettet i lageret bliver der. Hvis forbindelsen til en indsendelse mistes, forbliver redigering låst, indtil resultatet kendes. Brug **Prøv igen** til at kontrollere samme indsendelse.
+
+### Korttilladelser
+
+Oversigten over det tilknyttede kort er skrivebeskyttet. Vælg **Åbn det tilknyttede kort** for at redigere kortet med dine sædvanlige tilladelser. En diagramredaktør, der kun kan læse et kort, kan stadig opdatere navnet på en form. Oprettelse af en relation i lageret kræver en separat tilladelse.
+
+Hvis et kort, der refereres til i modellen, bliver utilgængeligt, åbnes diagrammet som en filtreret, skrivebeskyttet visning. Skjulte elementer og deres forbindelser udelades. En association, der kun findes i databasen uden for modellen, blokerer ikke i sig selv redigering.
+
+![Filtreret diagram med det indhold, der er tilgængeligt for brugeren](../assets/img/da/120_archimate_filtered_view.png)
 
 ## Synsvinkler {#viewpoints}
 
@@ -77,9 +121,9 @@ For [Layered Dependency View](reports.md#lagdelt-afhngighedsvisning) skal du åb
 **Mappingen** angiver, hvilket ArchiMate-begreb en korttype, undertype eller relationstype i Turbo EA svarer til. Editoren læser den for at afgøre, hvilke kort der kan knyttes til hvilket element. Korttyper og undertyper når et element via deres [Enterprise Objects](#enterprise-objects)-mapninger. Hver relationstype bærer en ArchiMate-relation; en relation bærer desuden et **retningsflag** (når det er sat, tegnes ArchiMate-relationen fra målkortet til kildekortet; for eksempel er "Organisation *bruger* Applikation" en ArchiMate-relation af typen *Serving* fra applikationen til organisationen) og, for Access, en **adgangstype**.
 
 !!! note
-    Tabellen viser mappingerne fra seed-data. Under **Admin → Metamodel** deler **Korttyper** og **Architecture Studio → Kortmapping** den foretrukne form for Alle eller en enkelt undertype. Se [ArchiMate-mapping](../admin/metamodel.da.md#archimate-mapping) for et eksempel og [Typefarve](../admin/metamodel.da.md#type-color) for forhåndsvisning af paletten. Relationstypemapninger redigeres under **Admin → Metamodel → Relationer** i relationstypens redigeringsdialog. Denne version opretter eller ændrer ikke kortrelationer ud fra en tegnet relation.
+    Tabellen viser de foretrukne former ved nye installationer. Ved opgradering bevares dine eksisterende mappinger og præferencer. Under **Admin → Metamodel** deler **Korttyper** og **Architecture Studio → Kortmapping** den foretrukne form for Alle eller en enkelt undertype. Se [ArchiMate-mapping](../admin/metamodel.da.md#archimate-mapping) for et eksempel og [Typefarve](../admin/metamodel.da.md#type-color) for forhåndsvisning af paletten. Relationstypemapninger redigeres under **Admin → Metamodel → Relationer** i relationstypens redigeringsdialog. Brug **Synkroniser** til at gennemgå en tegnet relation, før du tilknytter den til lageret eller opretter en relation.
 
-Navnene på elementer og relationer er dem fra The Open Groups udvekslingsformat. En korttype, hvis element er tomt (`—`), har ingen standardmapping, så dens kort kan ikke knyttes, før typen er mappet. Et kort af en undertype kan knyttes til de elementer, der er mappet til dens undertype, og til dem, der er mappet til dens korttype.
+Navnene på elementer og relationer er dem fra The Open Groups udvekslingsformat. En undertype uden egen mapping arver formen fra sin korttype. Du kan stadig knytte kort til de oprindelige alternativer, herunder `Assessment` for Værdiport, `Grouping` for Platform og `BusinessActor` for Organisation. Et kort af en undertype kan knyttes til de elementer, der er mappet til dens undertype, og til dem, der er mappet til dens korttype.
 
 ### Korttyper og undertyper
 
@@ -87,13 +131,18 @@ Navnene på elementer og relationer er dem fra The Open Groups udvekslingsformat
 |---|---|
 | Mål | `Goal` |
 | Mål › Forretningsmål | `Goal` |
-| Mål › Værdiport | `Assessment` |
-| Platform | `Grouping` |
+| Mål › Værdiport | `Value` |
+| Platform | `TechnologyService` |
+| Platform › Digital | `ApplicationCollaboration` |
+| Platform › Teknisk | `TechnologyService` |
 | Initiativ | `WorkPackage` |
-| Organisation | `BusinessActor` |
+| Organisation | `Stakeholder` |
+| Organisation › Forretningsenhed | `BusinessActor` |
+| Organisation › Kunde | `BusinessActor` |
+| Organisation › Juridisk enhed | `BusinessActor` |
 | Organisation › Region | `Location` |
 | Forretningskompetence | `Capability` |
-| Forretningskontekst | — |
+| Forretningskontekst | `BusinessService` |
 | Forretningskontekst › Proces | `BusinessProcess` |
 | Forretningskontekst › Værdistrøm | `ValueStream` |
 | Forretningskontekst › Kunderejse | `BusinessProcess` |
@@ -181,7 +230,7 @@ Værktøjslinjen tilbyder **Eksportér som Exchange-fil** og **Importér en Exch
 - **Noter, grupper og almindelige forbindelser** fra andre værktøjer: Etiketter og beholdere uden et element bag sig samt forbindelser uden en relation ignoreres.
 - **Egenskabstyper andre end string**: Hver egenskabsdefinition læses som en streng.
 - **Andre sprog for et navn**: Der bevares kun ét navn pr. element, relation og visning.
-- Skrifttyper og anden formatering ud over det grundlæggende bevares ikke.
+- Andre værktøjer kan ignorere Turbo EAs tekstindstillinger pr. forekomst, lokale navne og placeringer af relationsetiketter. Turbo EA bevarer dem i sine egne Exchange-filer.
 
 ## Kontrollér modellen
 
@@ -232,9 +281,9 @@ På paletten placerer `Enter` eller `Space` på en post med fokus det pågælden
 - **Relationer mellem relationer** (en Association, Aggregation eller Composition, der peger på en anden relation) læses og skrives, og kontrollen accepterer dem, men de tegnes ikke.
 - **Det kræver musen at tegne en relation.** Tastaturet kan placere elementer, men ikke forbinde dem.
 - **Placeringer med tastaturet stables.** Hvert element, der placeres med `Enter` eller `Space`, havner midt i det synlige område, så efterfølgende placeringer overlapper, indtil du flytter dem.
-- **Endnu ingen publicering.** ArchiMate-diagrammer kan ikke publiceres eller indlejres og vises ikke i menuen **Diagrammer**; du når dem fra sandkasselisten eller fra fanen **Resources** på et kort, de refererer til.
+- **Endnu ingen publicering.** ArchiMate-diagrammer kan ikke publiceres eller indlejres; du kan åbne dem fra **Diagrammer**, Architecture Studio eller et tilknyttet kort.
 - **Samlingspunkter (junctions) har ingen etiket.** Et And- eller Or-samlingspunkt er blot en prik.
-- Relationstypemapninger er skrivebeskyttede (se [Mappingen](#mapping)), mapper kasseres ved import (se [Exchange-filen](#exchange-file)), og et brugerdefineret Enterprise Object gemmes som en simpel note (se [Enterprise Objects](#enterprise-objects)).
+- Administratorer redigerer [relationstypemapninger](#mapping) i metamodellen. Mapper kasseres ved import (se [Exchange-filen](#exchange-file)), og et brugerdefineret Enterprise Object gemmes som en simpel note (se [Enterprise Objects](#enterprise-objects)).
 
 ---
 
