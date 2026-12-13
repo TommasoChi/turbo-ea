@@ -121,9 +121,9 @@ Per la [Layered Dependency View](reports.md#layered-dependency-view-vista-delle-
 La **mappatura** indica a quale concetto ArchiMate corrisponde un tipo di scheda, un sottotipo o un tipo di relazione di Turbo EA. L'editor la legge per decidere quali schede si possono collegare a quale elemento. I tipi di scheda e i sottotipi raggiungono un elemento tramite le mappature dei loro [oggetti aziendali](#enterprise-objects). Ogni tipo di relazione porta una relazione ArchiMate; una relazione porta anche un **flag di direzione** (se impostato, la relazione ArchiMate è disegnata dalla scheda di destinazione verso quella di origine: per esempio «Organizzazione *usa* Applicazione» è una relazione ArchiMate *Serving* dall'applicazione all'organizzazione) e, per Access, un **tipo di accesso**.
 
 !!! note
-    La tabella mostra le mappature predefinite. In **Admin → Metamodello**, **Tipi di card** e **Architecture Studio → Mappatura delle schede** condividono la stessa forma preferita per tutti i sottotipi o per un singolo sottotipo. Vedi [Mappatura ArchiMate](../admin/metamodel.md#archimate-mapping) per un esempio e [Colore del tipo](../admin/metamodel.md#type-color) per l’anteprima della palette. Le mappature dei tipi di relazione si modificano in **Admin → Metamodello → Relazioni**, nella finestra di modifica del tipo di relazione (vedi [Mappatura ArchiMate](../admin/metamodel.md#archimate-mapping)). Usa **Sincronizza** per esaminare una relazione disegnata prima di collegarla all’inventario o creare una relazione.
+    La tabella mostra le forme preferite nelle nuove installazioni. Gli aggiornamenti mantengono le mappature e le preferenze esistenti. In **Admin → Metamodello**, **Tipi di card** e **Architecture Studio → Mappatura delle schede** condividono la stessa forma preferita per tutti i sottotipi o per un singolo sottotipo. Vedi [Mappatura ArchiMate](../admin/metamodel.md#archimate-mapping) per un esempio e [Colore del tipo](../admin/metamodel.md#type-color) per l’anteprima della palette. Le mappature dei tipi di relazione si modificano in **Admin → Metamodello → Relazioni**, nella finestra di modifica del tipo di relazione (vedi [Mappatura ArchiMate](../admin/metamodel.md#archimate-mapping)). Usa **Sincronizza** per esaminare una relazione disegnata prima di collegarla all’inventario o creare una relazione.
 
-I nomi degli elementi e delle relazioni sono quelli del formato di scambio dell'Open Group. Un tipo di scheda il cui elemento è vuoto (`—`) non ha una mappatura predefinita, quindi le sue schede non possono essere collegate finché non viene mappato. Una scheda di un sottotipo può essere collegata agli elementi mappati per il suo sottotipo e a quelli mappati per il suo tipo di scheda.
+I nomi degli elementi e delle relazioni sono quelli del formato di scambio dell'Open Group. Un sottotipo senza una mappatura propria eredita la forma del tipo di card a cui appartiene. Per i collegamenti restano disponibili le alternative originarie, tra cui `Assessment` per Value Gate, `Grouping` per Piattaforma e `BusinessActor` per Organizzazione. Una scheda di un sottotipo può essere collegata agli elementi mappati per il suo sottotipo e a quelli mappati per il suo tipo di scheda.
 
 ### Tipi di scheda e sottotipi
 
@@ -131,13 +131,18 @@ I nomi degli elementi e delle relazioni sono quelli del formato di scambio dell'
 |---|---|
 | Obiettivo | `Goal` |
 | Obiettivo › Obiettivo di business | `Goal` |
-| Obiettivo › Value Gate | `Assessment` |
-| Piattaforma | `Grouping` |
+| Obiettivo › Value Gate | `Value` |
+| Piattaforma | `TechnologyService` |
+| Piattaforma › Digitale | `ApplicationCollaboration` |
+| Piattaforma › Tecnica | `TechnologyService` |
 | Iniziativa | `WorkPackage` |
-| Organizzazione | `BusinessActor` |
+| Organizzazione | `Stakeholder` |
+| Organizzazione › Unità aziendale | `BusinessActor` |
+| Organizzazione › Cliente | `BusinessActor` |
+| Organizzazione › Entità giuridica | `BusinessActor` |
 | Organizzazione › Regione | `Location` |
 | Capacità aziendale | `Capability` |
-| Contesto aziendale | — |
+| Contesto aziendale | `BusinessService` |
 | Contesto aziendale › Processo | `BusinessProcess` |
 | Contesto aziendale › Flusso di valore | `ValueStream` |
 | Contesto aziendale › Percorso del cliente | `BusinessProcess` |

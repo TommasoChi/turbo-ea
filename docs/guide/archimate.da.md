@@ -121,9 +121,9 @@ For [Layered Dependency View](reports.md#lagdelt-afhngighedsvisning) skal du åb
 **Mappingen** angiver, hvilket ArchiMate-begreb en korttype, undertype eller relationstype i Turbo EA svarer til. Editoren læser den for at afgøre, hvilke kort der kan knyttes til hvilket element. Korttyper og undertyper når et element via deres [Enterprise Objects](#enterprise-objects)-mapninger. Hver relationstype bærer en ArchiMate-relation; en relation bærer desuden et **retningsflag** (når det er sat, tegnes ArchiMate-relationen fra målkortet til kildekortet; for eksempel er "Organisation *bruger* Applikation" en ArchiMate-relation af typen *Serving* fra applikationen til organisationen) og, for Access, en **adgangstype**.
 
 !!! note
-    Tabellen viser mappingerne fra seed-data. Under **Admin → Metamodel** deler **Korttyper** og **Architecture Studio → Kortmapping** den foretrukne form for Alle eller en enkelt undertype. Se [ArchiMate-mapping](../admin/metamodel.da.md#archimate-mapping) for et eksempel og [Typefarve](../admin/metamodel.da.md#type-color) for forhåndsvisning af paletten. Relationstypemapninger redigeres under **Admin → Metamodel → Relationer** i relationstypens redigeringsdialog. Brug **Synkroniser** til at gennemgå en tegnet relation, før du tilknytter den til lageret eller opretter en relation.
+    Tabellen viser de foretrukne former ved nye installationer. Ved opgradering bevares dine eksisterende mappinger og præferencer. Under **Admin → Metamodel** deler **Korttyper** og **Architecture Studio → Kortmapping** den foretrukne form for Alle eller en enkelt undertype. Se [ArchiMate-mapping](../admin/metamodel.da.md#archimate-mapping) for et eksempel og [Typefarve](../admin/metamodel.da.md#type-color) for forhåndsvisning af paletten. Relationstypemapninger redigeres under **Admin → Metamodel → Relationer** i relationstypens redigeringsdialog. Brug **Synkroniser** til at gennemgå en tegnet relation, før du tilknytter den til lageret eller opretter en relation.
 
-Navnene på elementer og relationer er dem fra The Open Groups udvekslingsformat. En korttype, hvis element er tomt (`—`), har ingen standardmapping, så dens kort kan ikke knyttes, før typen er mappet. Et kort af en undertype kan knyttes til de elementer, der er mappet til dens undertype, og til dem, der er mappet til dens korttype.
+Navnene på elementer og relationer er dem fra The Open Groups udvekslingsformat. En undertype uden egen mapping arver formen fra sin korttype. Du kan stadig knytte kort til de oprindelige alternativer, herunder `Assessment` for Værdiport, `Grouping` for Platform og `BusinessActor` for Organisation. Et kort af en undertype kan knyttes til de elementer, der er mappet til dens undertype, og til dem, der er mappet til dens korttype.
 
 ### Korttyper og undertyper
 
@@ -131,13 +131,18 @@ Navnene på elementer og relationer er dem fra The Open Groups udvekslingsformat
 |---|---|
 | Mål | `Goal` |
 | Mål › Forretningsmål | `Goal` |
-| Mål › Værdiport | `Assessment` |
-| Platform | `Grouping` |
+| Mål › Værdiport | `Value` |
+| Platform | `TechnologyService` |
+| Platform › Digital | `ApplicationCollaboration` |
+| Platform › Teknisk | `TechnologyService` |
 | Initiativ | `WorkPackage` |
-| Organisation | `BusinessActor` |
+| Organisation | `Stakeholder` |
+| Organisation › Forretningsenhed | `BusinessActor` |
+| Organisation › Kunde | `BusinessActor` |
+| Organisation › Juridisk enhed | `BusinessActor` |
 | Organisation › Region | `Location` |
 | Forretningskompetence | `Capability` |
-| Forretningskontekst | — |
+| Forretningskontekst | `BusinessService` |
 | Forretningskontekst › Proces | `BusinessProcess` |
 | Forretningskontekst › Værdistrøm | `ValueStream` |
 | Forretningskontekst › Kunderejse | `BusinessProcess` |
