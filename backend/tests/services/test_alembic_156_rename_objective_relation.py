@@ -134,7 +134,7 @@ _CUSTOM_CELLS = {("surveys", "fields"), ("survey_responses", "responses")}
 
 
 async def _clean_keys(conn):
-    await conn.exec_driver_sql(f"DELETE FROM relation_types WHERE key IN ('{OLD}', '{NEW}')")
+    await conn.exec_driver_sql(f"DELETE FROM relation_types WHERE key IN ('{OLD}', '{NEW}')")  # noqa: S608 -- keys and names are literals of this test
 
 
 async def _populate(db, key: str):
@@ -211,12 +211,12 @@ async def _read_cell(conn, table: str, column: str, name: str):
     if table == "survey_responses":  # no name of its own: go through the survey
         return (
             await conn.exec_driver_sql(
-                f"SELECT r.{column} FROM survey_responses r "
+                f"SELECT r.{column} FROM survey_responses r "  # noqa: S608 -- keys and names are literals of this test
                 f"JOIN surveys s ON s.id = r.survey_id WHERE s.name = '{name}'"
             )
         ).scalar_one()
     return (
-        await conn.exec_driver_sql(f"SELECT {column} FROM {table} WHERE name = '{name}'")
+        await conn.exec_driver_sql(f"SELECT {column} FROM {table} WHERE name = '{name}'")  # noqa: S608 -- keys and names are literals of this test
     ).scalar_one()
 
 
@@ -231,7 +231,7 @@ async def _snapshot(conn) -> dict:
         tuple(r)
         for r in (
             await conn.exec_driver_sql(
-                "SELECT key, built_in, label FROM relation_types "
+                "SELECT key, built_in, label FROM relation_types "  # noqa: S608 -- keys and names are literals of this test
                 f"WHERE key IN ('{OLD}', '{NEW}') ORDER BY key"
             )
         ).all()
@@ -240,7 +240,7 @@ async def _snapshot(conn) -> dict:
         tuple(r)
         for r in (
             await conn.exec_driver_sql(
-                "SELECT key, built_in, label, reverse_label, source_type_key, "
+                "SELECT key, built_in, label, reverse_label, source_type_key, "  # noqa: S608 -- keys and names are literals of this test
                 "target_type_key, cardinality, attributes_schema, sort_order, translations, "
                 "description, is_hidden FROM relation_types "
                 f"WHERE key IN ('{OLD}', '{NEW}') ORDER BY key"
@@ -251,7 +251,7 @@ async def _snapshot(conn) -> dict:
         r[0]
         for r in (
             await conn.exec_driver_sql(
-                "SELECT attributes FROM relations "
+                "SELECT attributes FROM relations "  # noqa: S608 -- keys and names are literals of this test
                 f"WHERE type IN ('{OLD}', '{NEW}') ORDER BY target_id"
             )
         ).all()
@@ -260,7 +260,7 @@ async def _snapshot(conn) -> dict:
         tuple(r)
         for r in (
             await conn.exec_driver_sql(
-                "SELECT type, source_id, target_id FROM relations "
+                "SELECT type, source_id, target_id FROM relations "  # noqa: S608 -- keys and names are literals of this test
                 f"WHERE type IN ('{OLD}', '{NEW}') ORDER BY source_id, target_id"
             )
         ).all()
@@ -269,7 +269,7 @@ async def _snapshot(conn) -> dict:
 
 
 async def _count(conn, table: str) -> int:
-    return (await conn.exec_driver_sql(f"SELECT count(*) FROM {table}")).scalar()
+    return (await conn.exec_driver_sql(f"SELECT count(*) FROM {table}")).scalar()  # noqa: S608 -- keys and names are literals of this test
 
 
 async def _add_relation_pair(db, attributes=None):
@@ -451,12 +451,12 @@ _COLLIDING = "relObjectiveToBusinessContextV2"
 async def _colliding_state(conn) -> tuple[list, list]:
     types = (
         await conn.exec_driver_sql(
-            f"SELECT key, label FROM relation_types WHERE key = '{_COLLIDING}'"
+            f"SELECT key, label FROM relation_types WHERE key = '{_COLLIDING}'"  # noqa: S608 -- keys and names are literals of this test
         )
     ).all()
     rels = (
         await conn.exec_driver_sql(
-            f"SELECT type, source_id, target_id FROM relations WHERE type = '{_COLLIDING}'"
+            f"SELECT type, source_id, target_id FROM relations WHERE type = '{_COLLIDING}'"  # noqa: S608 -- keys and names are literals of this test
         )
     ).all()
     return [tuple(r) for r in types], [tuple(r) for r in rels]
