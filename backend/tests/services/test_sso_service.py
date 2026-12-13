@@ -282,6 +282,7 @@ class TestExchangeCodeForClaims:
             await self._exchange()
         assert exc.value.status_code == 500
         assert "Okta domain is required" in exc.value.detail
+        assert isinstance(exc.value.__cause__, ValueError)
 
     async def test_discovery_failure_is_502(self, sso_config, monkeypatch):
         sso_config.update(provider="oidc", issuer_url="https://idp.test")
@@ -291,6 +292,7 @@ class TestExchangeCodeForClaims:
             await self._exchange()
         assert exc.value.status_code == 502
         assert "Could not reach identity provider" in exc.value.detail
+        assert isinstance(exc.value.__cause__, httpx.HTTPStatusError)
 
     async def test_connect_error_is_502_with_networking_hint(self, sso_config, monkeypatch):
         def boom(request):
@@ -301,6 +303,7 @@ class TestExchangeCodeForClaims:
             await self._exchange()
         assert exc.value.status_code == 502
         assert "Cannot reach identity provider" in exc.value.detail
+        assert isinstance(exc.value.__cause__, httpx.ConnectError)
 
     async def test_other_transport_error_is_502(self, sso_config, monkeypatch):
         def boom(request):
@@ -311,6 +314,7 @@ class TestExchangeCodeForClaims:
             await self._exchange()
         assert exc.value.status_code == 502
         assert "unavailable" in exc.value.detail
+        assert isinstance(exc.value.__cause__, httpx.ReadTimeout)
 
     async def test_rejected_code_reports_the_providers_description(self, sso_config, monkeypatch):
         patch_httpx_client(
@@ -350,6 +354,7 @@ class TestExchangeCodeForClaims:
         assert exc.value.status_code == 401
         assert "https://login.microsoftonline.com/contoso/v2.0" in exc.value.detail
         assert "https://sts.windows.net/x/" in exc.value.detail
+        assert isinstance(exc.value.__cause__, jwt.InvalidIssuerError)
 
     async def test_audience_mismatch_is_401(self, sso_config, monkeypatch, verify):
         unsigned = jwt.encode({"aud": "other-app"}, "k", algorithm="HS256")
@@ -359,6 +364,7 @@ class TestExchangeCodeForClaims:
             await self._exchange()
         assert exc.value.status_code == 401
         assert "audience mismatch" in exc.value.detail
+        assert isinstance(exc.value.__cause__, jwt.InvalidAudienceError)
 
     async def test_any_other_verification_error_is_401(self, sso_config, monkeypatch, verify):
         patch_httpx_client(monkeypatch, sso, _token_endpoint())
@@ -367,6 +373,7 @@ class TestExchangeCodeForClaims:
             await self._exchange()
         assert exc.value.status_code == 401
         assert "Failed to verify SSO token signature" in exc.value.detail
+        assert isinstance(exc.value.__cause__, RuntimeError)
 
     async def test_happy_path_posts_the_code_and_returns_verified_claims(
         self, sso_config, monkeypatch, verify

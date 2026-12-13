@@ -121,6 +121,6 @@ async def update_fetch(
         # handed; the write is committed here, once the download is over.
         await db.commit()
         return result
-    except Exception:
+    except Exception as exc:
         logger.exception("Capability catalogue fetch failed")
-        raise HTTPException(status_code=502, detail="Catalogue fetch failed")
+        raise HTTPException(status_code=502, detail="Catalogue fetch failed") from exc

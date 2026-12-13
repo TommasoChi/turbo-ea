@@ -61,7 +61,7 @@ logger = logging.getLogger(__name__)
 AZURE_PRINCIPAL_HEADER = "x-ms-client-principal"
 AZURE_NAME_HEADER = "x-ms-client-principal-name"
 AZURE_ID_HEADER = "x-ms-client-principal-id"
-AZURE_ID_TOKEN_HEADER = "x-ms-token-aad-id-token"
+AZURE_ID_TOKEN_HEADER = "x-ms-token-aad-id-token"  # noqa: S105 -- a header name
 
 # Claim types that carry an email address, most specific first. Deliberately does
 # NOT include the UPN: for an Entra guest the UPN is

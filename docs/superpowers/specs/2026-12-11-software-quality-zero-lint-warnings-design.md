@@ -136,8 +136,8 @@ take several PRs each. Counts are of 2026-12-11, Ruff 0.17.6 with `--target-vers
 | E25 | L8 | Ruff S608 | 32 (12 in migrations, 18 in tests, 2 in `app/`) | security: each case read; ORM where input reaches the string. The 2 in `app/` are not SQL (a README in `ldif_exporter.py:507`, an AI prompt in `turbolens_architect.py:1415`): `noqa` with the reason. See decisions 1 and 2 |
 | E26 | L7 | Ruff S105 | 62 | security: the 6 in `app/` and the 3 in `mcp-server/turbo_ea_mcp/oauth.py` (263, 266, 269) read one by one; the rest are tests (exempt, decision 3) |
 | E27 | L6 | Ruff S106 | 63 | tests only |
-| E28 | L12 | Ruff S603 | 18 | tests only |
-| E29 | L14 | Ruff S607 | 8 | tests only, on the same lines as S603: done in the same PR as E28 |
+| E28 | L12 | Ruff S603 | 19 | tests only: configuration only (decision 8) |
+| E29 | L14 | Ruff S607 | 9 | tests only, on the same lines as S603: configuration only (decision 8), in the same PR as E28 |
 | E30 | L30 | Biome noDangerouslySetInnerHtml | 27 | Biome flags the prop itself, and the sites are already sanitised or escaped (guards: `richHtml.sourceScan.test.ts`, `htmlInterpolation.test.ts`). Zero is reached only by a reasoned `biome-ignore` naming the sanitiser, or by removing the prop (`<Trans>` for i18n messages, which changes strings in ten locales). See decision 1. Never by writing `innerHTML` through a ref: it escapes both Biome and the guards. `biome.json` `warn` to `error`; `frontend-check.test.cjs` uses this rule as its example warning and changes here |
 | E31 | L29 | Biome useExhaustiveDependencies | 362, plus about 90 ESLint waivers | by hand, with tests; a real refresh bug is fixed as under *Non-goals*. See decision 1 for the waived sites |
 | E32 | L28 | Biome noExplicitAny | 580 (412 in tests), plus about 150 ESLint waivers (55 in `drawio-shapes.ts`) | by hand. See decision 1 for the waived sites |
@@ -161,8 +161,8 @@ most 50 places; an epic over 50 is a PR (or several) of its own. Twenty PRs beco
 | 2 (#157) | E01 part 2 | hook-script tests in CI | - | - | - | CI filters and their guard tests | medium: touches everyone's CI |
 | 3 | E17, E18, E19, E08, E10 | B017, S108, S324, UP041, UP018/UP034/UP031 | 8 | 0 | - | 8 | minimal |
 | 4 (#160) | E15, E36, E11, E16, E05, E06, E12 | B018, S104, Biome unused imports and variables, B007, UP035, UP037, UP042 | 29 | 6 | 5 | 40 | low; UP042 may change a printed text |
-| 5 | E14, E23, E20, E21 | UP047, B905, S314, B023 | 47 | 1 | - | 48 | high: S314 changes the ArchiMate import, B023 a possible real bug, B905 can turn a truncation into an error |
-| 6 | E22, E28, E29, E26 | B904, S603, S607 (same lines), S105 | 45 | 3 | - | 48 | medium |
+| 5 (#161) | E14, E23, E20, E21 | UP047, B905, S314, B023 | 47 | 1 | - | 48 | high: S314 changes the ArchiMate import, B023 a possible real bug, B905 can turn a truncation into an error |
+| 6 | E22, E28, E29, E26 | B904, S105; S603 and S607 by configuration (decision 8) | 19 | 3 | - | 22 | medium |
 | 7 | E24, E25 | S101, S608 | 50 | 0 | - | 50 | medium |
 | 8 | E02, E30 | B008, Biome noDangerouslySetInnerHtml | 23 | 0 | 27 | 50 | medium |
 | 9 | E33 | C901 over 15 | 112 | 9 | - | 121 functions, several PRs | high |
@@ -235,8 +235,9 @@ the pin (PR 1), the test step (PR 2) and the comment of E11 (PR 4). Every `ci.ym
 CI jobs once. `.codex/hooks.json` is never edited from
 this environment; it runs the same script and so follows it.
 
-Until E35, `CLAUDE.md` / `AGENTS.md` (line 98), `SETUP.md` and the Makefile description name fewer
-rules than CI enforces. That is accepted: they are corrected once, at the end.
+The Ruff list in `CLAUDE.md` / `AGENTS.md` (Backend Conventions) is updated by each PR, after the
+owner's yes for each file. `SETUP.md` and the Makefile description name fewer rules than CI
+enforces until E35; that is accepted: they are corrected once, at the end.
 
 ## Constraints
 
@@ -297,6 +298,8 @@ rules than CI enforces. That is accepted: they are corrected once, at the end.
 6. **Python 3.12 is the minimum**, for `backend/` and `mcp-server/`, from PR 1.
 7. **At most 50 places per PR** (2026-12-12), migrations and exempt test sites not counted. Epics are
    grouped up to 50; an epic over 50 goes alone. *Order of work* follows this rule.
+8. **Subprocess calls in tests are exempt** (2026-12-13): `tests/**` ignores S603 and S607 in both
+   `pyproject.toml` files; the rules stay on product code.
 
 ## Left to the builder
 
@@ -328,3 +331,7 @@ touch beyond form (E20: ArchiMate import; E21: Licensing, ADR & SoAW; E12: Turbo
 | 42 Extensions | (platform row, §2b; SDK frozen) | Nothing: no exported signature or SDK component type changes in E31, E32, E34. |
 | 43 MCP server | (platform row, §2b) | Ruff rules reach `mcp-server/`; no tool, contract or guard-rail changes. |
 | 44 Deploy | (platform row, §2b) | Nothing: no new dependency, image or environment variable. |
+| 33 Users, roles, auth, SSO | 33→40, 33→8; 5→33, 32→33 | E22: nothing a caller sees. The SSO and password routes raise the same `HTTPException` status and detail, now with `__cause__` set. |
+| 13 BPM | 13→4, 3, 28, 29, 21, 10; 2→13, 14→13, 32→13, 46→13 | E22 and review: a BPMN upload that is not UTF-8 is now a 400 instead of a 500 (regression test in `test_bpm.py`); the 400 also gains a cause. The parser is untouched. |
+| 15 Reference catalogues | 15→1; 3→15, 25→15 | E22: nothing; the three catalogue fetch routes keep their 502. |
+| 41 AI & ServiceNow | 41→10, 1, 12, 42; 25→41, 34→41, 40→41 | E26: nothing; the connection update compares with a named constant instead of a literal. |

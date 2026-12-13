@@ -5,6 +5,12 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.244.1] - 2026-12-13
+
+### Fixed
+
+- Importing a BPMN file that is not UTF-8 text is refused as an invalid file instead of failing with a server error.
+
 ## [2.244.0] - 2026-12-12
 
 ### Added

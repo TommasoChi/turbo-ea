@@ -49,7 +49,7 @@ class McpSessionRefresh(BaseModel):
 
 class McpSessionTokens(BaseModel):
     access_token: str
-    token_type: str = "bearer"
+    token_type: str = "bearer"  # noqa: S105 -- the OAuth token type, not a secret
     expires_in: int
     refresh_token: str
     scope: str

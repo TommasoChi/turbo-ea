@@ -445,6 +445,40 @@ _FLOW_ORDER_EXPECTED = [
 ]
 
 
+class TestImportBpmnFile:
+    """`POST …/diagram/import`: a .bpmn file upload saved like `PUT …/diagram`."""
+
+    async def test_import_saves_a_bpmn_file(self, client, db, bpm_env):
+        process = bpm_env["process"]
+        resp = await client.post(
+            f"/api/v1/bpm/processes/{process.id}/diagram/import",
+            files={"file": ("flow.bpmn", _MINIMAL_BPMN.encode(), "application/xml")},
+            headers=auth_headers(bpm_env["admin"]),
+        )
+        assert resp.status_code == 200, resp.text
+        assert resp.json()["flow_nodes_extracted"] >= 1
+
+    @pytest.mark.parametrize("content", [b"<not-xml", b"\xff\xfe<\x00x\x00"])
+    async def test_import_rejects_a_file_that_is_not_bpmn(self, client, db, bpm_env, content):
+        process = bpm_env["process"]
+        resp = await client.post(
+            f"/api/v1/bpm/processes/{process.id}/diagram/import",
+            files={"file": ("flow.bpmn", content, "application/xml")},
+            headers=auth_headers(bpm_env["admin"]),
+        )
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == "Invalid BPMN 2.0 XML file"
+
+    async def test_import_is_refused_without_the_permission(self, client, db, bpm_env):
+        process = bpm_env["process"]
+        resp = await client.post(
+            f"/api/v1/bpm/processes/{process.id}/diagram/import",
+            files={"file": ("flow.bpmn", _MINIMAL_BPMN.encode(), "application/xml")},
+            headers=auth_headers(bpm_env["viewer"]),
+        )
+        assert resp.status_code == 403
+
+
 class TestElementOrderingEndToEnd:
     """Issue #978 — the persisted `#` column has to follow the process.
 
