@@ -574,6 +574,67 @@ async def test_reference_vector_tracks_crud_semantics(concurrent_env):
     assert before != after
 
 
+@pytest.mark.parametrize(
+    "lifecycle,changed",
+    [
+        ({"active": "2030-01-02"}, True),
+        ({"active": "2029-01-01", "endOfLife": "2030-01-02"}, True),
+        ({"active": "2029-01-01", "endOfLife": "2031-01-01"}, False),
+        ({}, False),
+        ({"active": "2031-01-01"}, False),
+        ({"endOfLife": "2029-01-01"}, False),
+    ],
+)
+async def test_reference_vector_detects_only_effective_state_changes_at_utc_midnight(
+    concurrent_env, monkeypatch, lifecycle, changed
+):
+    from datetime import UTC, datetime
+
+    from sqlalchemy import event
+
+    from app.services import lifecycle as lifecycle_service
+    from app.services.archimate.sync_exchange import parse_sync_snapshot
+
+    env = concurrent_env
+    relation_id = await access_remap_env(env)
+    async with env["factory"]() as db:
+        relation = await db.get(Relation, relation_id)
+        relation.lifecycle = lifecycle
+        await db.commit()
+    clock = [datetime(2030, 1, 1, 23, 59, 59, tzinfo=UTC)]
+
+    class UtcClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return clock[0].astimezone(tz) if tz else clock[0].replace(tzinfo=None)
+
+    monkeypatch.setattr(lifecycle_service, "datetime", UtcClock)
+    async with env["factory"]() as db:
+        diagram = await db.get(Diagram, env["diagram_id"])
+        user = await db.get(User, env["user_id"])
+        snapshot = parse_sync_snapshot(diagram.data["xml"])
+        queries = []
+
+        def record(conn, cursor, statement, parameters, context, executemany):
+            queries.append(statement)
+
+        engine = db.sync_session.get_bind()
+        event.listen(engine, "before_cursor_execute", record)
+        try:
+            before = await sync_apply._dependency_vector(db, user, snapshot, diagram)
+            assert len(queries) == 1
+            clock[0] = datetime(2030, 1, 2, 0, 0, 1, tzinfo=UTC)
+            after = await sync_apply._dependency_vector(db, user, snapshot, diagram)
+            assert len(queries) == 2
+        finally:
+            event.remove(engine, "before_cursor_execute", record)
+        assert all(query.startswith(("SELECT", "WITH RECURSIVE")) for query in queries)
+        assert (before != after) is changed
+        assert before[1:] == after[1:]
+        persisted = await db.get(Relation, relation_id)
+        assert persisted.lifecycle == lifecycle
+
+
 @pytest.mark.parametrize("writer_path", ["shared", "row_update"])
 async def test_access_remap_locks_existing_semantics(concurrent_env, monkeypatch, writer_path):
     from app.services.archimate.sync_access import load_snapshot_references

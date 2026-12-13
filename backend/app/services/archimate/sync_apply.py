@@ -272,7 +272,9 @@ async def _dependency_vector(
         ordered = func.jsonb_agg(aggregate_order_by(value, cast(value, Text)))
         return select(func.md5(cast(ordered, Text))).select_from(rows).scalar_subquery()
 
-    reference_query = snapshot_relation_query(snapshot.inventory_relation_ids)
+    reference_query = snapshot_relation_query(
+        snapshot.inventory_relation_ids, include_effective_state=True
+    )
     columns = reference_query.selected_columns
     relation_state = reference_query.with_only_columns(
         columns.id,
@@ -280,6 +282,7 @@ async def _dependency_vector(
         columns.source_id,
         columns.target_id,
         columns.lifecycle,
+        columns.in_effect,
         func.jsonb_build_object(
             "crudRead",
             columns.attributes["crudRead"],

@@ -2410,15 +2410,6 @@ export interface DiagramSummary {
   updated_at?: string;
 }
 
-export interface NativeFilteredDiagramSummary {
-  id: string;
-  kind: "archimate";
-  native_access: "filtered";
-  name: string;
-  viewpoint_key?: string | null;
-  is_favorite?: boolean;
-}
-
 /** Gallery reads also include restricted rows, whose associations and counts are omitted. */
 export type DiagramGalleryRow = Omit<DiagramSummary, "card_ids" | "card_count"> & {
   card_ids?: string[];

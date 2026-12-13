@@ -2,6 +2,7 @@
 
 from collections.abc import Collection
 from dataclasses import dataclass
+from datetime import date
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -15,6 +16,7 @@ from app.models.relation import Relation
 from app.models.user import User
 from app.services.archimate.sync_exchange import SyncSnapshot
 from app.services.card_read_scope import CardReadScope
+from app.services.lifecycle import lifecycle_in_effect_sql
 
 
 @dataclass(frozen=True)
@@ -63,9 +65,17 @@ async def load_snapshot_references(
     return NativeReferences(cards, relations)
 
 
-def snapshot_relation_query(relation_ids: Collection[UUID]) -> Select[Relation]:
-    """Select persisted native references by identity, including every lifecycle state."""
-    return select(Relation).where(Relation.id == any_(literal(list(relation_ids), ARRAY(Uuid()))))
+def snapshot_relation_query(
+    relation_ids: Collection[UUID],
+    *,
+    include_effective_state: bool = False,
+    today: date | None = None,
+) -> Select:
+    """Keep every reference; optionally include today's state for decision checks."""
+    query = select(Relation).where(Relation.id == any_(literal(list(relation_ids), ARRAY(Uuid()))))
+    if include_effective_state:
+        return query.add_columns(lifecycle_in_effect_sql(Relation, today=today).label("in_effect"))
+    return query
 
 
 def snapshot_readable(

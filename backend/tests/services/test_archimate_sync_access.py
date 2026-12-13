@@ -60,14 +60,53 @@ def snapshot(source, target, relation_id):
     )
 
 
-async def test_actual_inventory_endpoint_is_authorized_even_with_readable_drawn_ends(db):
+@pytest.mark.parametrize("lifecycle", [{}, {"active": "2999-01-01"}, {"endOfLife": "1900-01-01"}])
+async def test_actual_inventory_endpoint_is_authorized_even_with_readable_drawn_ends(db, lifecycle):
     actor, source, target, hidden = await environment(db)
     relation = await create_relation(db, type_key="links", source_id=source.id, target_id=hidden.id)
+    relation.lifecycle = lifecycle
+    await db.flush()
     proposed = snapshot(source, target, relation.id)
+    references = await load_snapshot_references(db, [proposed])
+    assert relation.id in references.relations
+    assert hidden.id in references.cards
     with pytest.raises(HTTPException) as exc:
         await authorize_snapshot(db, actor, proposed)
     assert exc.value.status_code == 404
     assert exc.value.detail == "Diagram not found"
+
+
+@pytest.mark.parametrize(
+    "lifecycle,effective",
+    [
+        ({"active": "2030-01-02"}, False),
+        ({"endOfLife": "2030-01-01"}, False),
+        ({"active": "2030-01-01"}, True),
+    ],
+)
+async def test_reference_query_projects_effective_state_without_filtering_persisted_rows(
+    db, lifecycle, effective
+):
+    from datetime import date
+
+    from app.services.archimate.sync_access import snapshot_relation_query
+
+    _, source, target, _ = await environment(db)
+    relation = await create_relation(db, type_key="links", source_id=source.id, target_id=target.id)
+    relation.lifecycle = lifecycle
+    await db.flush()
+    plain = snapshot_relation_query({relation.id})
+    assert "in_effect" not in plain.selected_columns
+    assert (await db.scalars(plain)).one().id == relation.id
+    result = (
+        await db.execute(
+            snapshot_relation_query(
+                {relation.id}, include_effective_state=True, today=date(2030, 1, 1)
+            )
+        )
+    ).one()
+    assert result[0].id == relation.id
+    assert result.in_effect is effective
 
 
 async def test_removed_relation_stays_readable_when_both_native_ends_resolve(db):

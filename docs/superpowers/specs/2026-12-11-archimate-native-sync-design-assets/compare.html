@@ -15,6 +15,33 @@ footer{padding:15px 25px;display:flex;align-items:center;gap:13px;border-top:1px
 <main><header><b id="num"></b><h1></h1><small>ArchiMate 3.2　 /　 Anteprima interattiva</small></header>
 <article><div class="canvas"><b>Prima</b><div style="width:100%" id="before"></div></div><div class="canvas"><b>Dopo</b><div style="width:100%" id="after"></div></div><aside id="controls"></aside></article>
 <footer><span id="what"></span><div id="kept"></div><button id="restart">Ripristina esempio</button></footer></main>
+<template id="objectDiagram">
+ <svg viewBox="0 0 410 330">
+  <rect class="object" x="30" y="75" width="350" height="180" fill="#b5ffff" stroke-width="3"/>
+  <path d="M339 89H365V121H339V115M339 108V102M332 95H346V102H332ZM332 108H346V115H332Z" stroke="#19344b" stroke-width="2" fill="none"/>
+  <text class="name">Billing Cloud</text>
+ </svg>
+</template>
+<template id="relationDiagram">
+ <svg viewBox="0 0 410 330">
+  <g text-anchor="middle" font-size="17" font-weight="600">
+   <rect x="69" y="11" width="272" height="70" fill="#ffffb5" stroke="#abab35" stroke-width="1.7"/>
+   <path d="M319 33v13m-8-7h16m-14 15 6-8 6 8" stroke="#19344b" stroke-width="1.6" fill="none"/>
+   <circle cx="319" cy="28" r="5" stroke="#19344b" stroke-width="1.6" fill="none"/>
+   <text x="205" y="52">Vendite</text>
+   <rect x="69" y="249" width="272" height="70" fill="#b5ffff" stroke="#37979f" stroke-width="1.7"/>
+   <path d="M309 261H329V287H309V282M309 277V272M303 267H315V272H303ZM303 277H315V282H303Z" stroke="#19344b" stroke-width="1.6" fill="none"/>
+   <text x="205" y="290">Billing Cloud</text>
+  </g>
+  <g class="connector" fill="none" stroke-width="3" stroke-linejoin="round">
+   <path class="edge" d="M205 249V82"/><path class="tip" d="M194 103L205 82L216 103"/>
+  </g>
+  <g class="label" transform="translate(205 165)">
+   <rect x="-49" y="-17" width="98" height="34" fill="#fff" rx="6" stroke="#d6e0e9"/>
+   <text text-anchor="middle" font-size="17" font-weight="600" y="6">Serving</text>
+  </g>
+ </svg>
+</template>
 <script>
 const $=id=>document.getElementById(id);
 const examples=[
@@ -45,19 +72,33 @@ function controls(){
  if($('reset'))$('reset').onclick=()=>{dx=dy=0;updateLabel()};
 }
 function appearance(after){
+ const svg=$('objectDiagram').content.firstElementChild.cloneNode(true);
+ svg.querySelector('.object').setAttribute('stroke',after&&page===0?$('colour').value:'#37979F');
  const styled=after&&page===2;
- const stroke=after&&page===0?$('colour').value:'#37979F';
  const hor=styled?h:1,ver=styled?v:0;
  const size=styled?Math.max(8,Math.min(48,Number($('size').value))):16;
- const x=[48,190,332][hor],y=[96+size,165+size*.33,230][ver];
- return '<rect class="object" x="30" y="75" width="350" height="180" fill="#b5ffff" stroke-width="3" stroke="'+stroke+'"/><path d="M339 89H365V121H339V115M339 108V102M332 95H346V102H332ZM332 108H346V115H332Z" stroke="#19344b" stroke-width="2" fill="none"/><text class="name" x="'+x+'" y="'+y+'" text-anchor="'+['start','middle','end'][hor]+'" font-size="'+size+'" font-family="'+(styled?$('font').value:'Arial')+'" style="fill:'+(styled?$('ink').value:'#19344b')+'">Billing Cloud</text>';
+ const name=svg.querySelector('.name');
+ name.setAttribute('x',[48,190,332][hor]);
+ name.setAttribute('y',[96+size,165+size*.33,230][ver]);
+ name.setAttribute('text-anchor',['start','middle','end'][hor]);
+ name.setAttribute('font-size',size);
+ name.setAttribute('font-family',styled?$('font').value:'Arial');
+ name.style.fill=styled?$('ink').value:'#19344b';
+ return svg;
 }
 function relation(after){
- const c=page===1&&after?$('colour').value:'#243953';
- const key=after?'new':'old';
- return '<g text-anchor="middle" font-size="17" font-weight="600"><rect x="69" y="11" width="272" height="70" fill="#ffffb5" stroke="#abab35" stroke-width="1.7"/><path d="M319 33v13m-8-7h16m-14 15 6-8 6 8" stroke="#19344b" stroke-width="1.6" fill="none"/><circle cx="319" cy="28" r="5" stroke="#19344b" stroke-width="1.6" fill="none"/><text x="205" y="52">Vendite</text><rect x="69" y="249" width="272" height="70" fill="#b5ffff" stroke="#37979f" stroke-width="1.7"/><path d="M309 261H329V287H309V282M309 277V272M303 267H315V272H303ZM303 277H315V282H303Z" stroke="#19344b" stroke-width="1.6" fill="none"/><text x="205" y="290">Billing Cloud</text></g>'+
- '<g fill="none" stroke="'+c+'" stroke-width="3" stroke-linejoin="round"><path class="edge" d="M205 249V82"/><path class="tip" d="M194 103L205 82L216 103"/></g>'+
- '<g id="'+key+'Label" transform="translate(205 165)" '+(after&&page===3?'class="drag" role="button" aria-label="Sposta Serving" tabindex="0"':'')+'><rect x="-49" y="-17" width="98" height="34" fill="#fff" rx="6" stroke="'+(after&&page===3?'#1e70d7':'#d6e0e9')+'"/><text text-anchor="middle" font-size="17" font-weight="600" y="6">Serving</text></g>';
+ const svg=$('relationDiagram').content.firstElementChild.cloneNode(true);
+ svg.querySelector('.connector').setAttribute('stroke',page===1&&after?$('colour').value:'#243953');
+ const label=svg.querySelector('.label');
+ label.id=after?'newLabel':'oldLabel';
+ if(after&&page===3){
+  label.classList.add('drag');
+  label.setAttribute('role','button');
+  label.setAttribute('aria-label','Sposta Serving');
+  label.setAttribute('tabindex','0');
+  label.querySelector('rect').setAttribute('stroke','#1e70d7');
+ }
+ return svg;
 }
 function updateLabel(){
  $('newLabel').setAttribute('transform','translate('+(205+dx)+' '+(165+dy)+') rotate('+(angle?-90:0)+')');
@@ -66,7 +107,9 @@ function updateLabel(){
 function render(){
  for(const id of ['before','after']){
   const after=id==='after';
-  $(id).innerHTML='<svg viewBox="0 0 410 330" aria-label="'+examples[page][2]+'">'+(page===0||page===2?appearance(after):relation(after))+'</svg>';
+  const svg=page===0||page===2?appearance(after):relation(after);
+  svg.setAttribute('aria-label',examples[page][2]);
+  $(id).replaceChildren(svg);
   const n=$(id).querySelector('.name');if(n&&n.getComputedTextLength()>280){n.setAttribute('textLength',280);n.setAttribute('lengthAdjust','spacingAndGlyphs')}
  }
  for(const [id,index] of [['h',h],['v',v],['angle',angle]])if($(id))Array.from($(id).children).forEach((el,i)=>el.setAttribute('aria-pressed',i===index));
