@@ -31,8 +31,10 @@ Cloud starting points: [`examples/values-aws.yaml`](examples/values-aws.yaml),
 [`examples/values-azure.yaml`](examples/values-azure.yaml),
 [`examples/values-gcp.yaml`](examples/values-gcp.yaml).
 
-The backend runs as **one replica** on purpose (in-process event bus, unlocked
-boot-time migrations, ReadWriteOnce data volume); scale `frontend` and `nginx`.
+The chart runs **one backend replica**. A PostgreSQL advisory lock serializes
+startup migrations and seeding. The event bus, rate limiter and permission
+cache are local to each process, and the chart uses a ReadWriteOnce data
+volume. Scale `frontend` and `nginx` for additional capacity.
 The chart does not run PostgreSQL, Ollama or TLS inside the cluster.
 
 Every published chart is signed with cosign (keyless, GitHub Actions OIDC):

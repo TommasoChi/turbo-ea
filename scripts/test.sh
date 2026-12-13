@@ -17,16 +17,6 @@ PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 BACKEND_DIR="$PROJECT_ROOT/backend"
 VENV_DIR="$BACKEND_DIR/venv"
 COMPOSE_FILE="$PROJECT_ROOT/test/docker-compose.test.yml"
-# One database per checkout: its own Compose project and host port, both derived
-# from the checkout's path, so sessions in other checkouts or worktrees never
-# stop this one's database. TEST_DB_PORT overrides the port.
-CHECKOUT_ID="$(printf '%s' "$PROJECT_ROOT" | cksum | cut -d' ' -f1)"
-COMPOSE_PROJECT="turboea-test-$CHECKOUT_ID"
-export TEST_DB_PORT="${TEST_DB_PORT:-$((5440 + CHECKOUT_ID % 100))}"
-case "$TEST_DB_PORT" in
-    '' | *[!0-9]*) echo "TEST_DB_PORT must be a port number, got '$TEST_DB_PORT'" >&2; exit 1 ;;
-esac
-
 # Parse our custom flags; pass everything else to pytest
 UNIT_ONLY=false
 WITH_COV=false
@@ -96,6 +86,37 @@ if $UNIT_ONLY; then
     exit $?
 fi
 
+# The checkout names its own project and picks a preferred port in 5440-5539.
+CHECKOUT_ID="$(printf '%s' "$PROJECT_ROOT" | cksum | cut -d' ' -f1)"
+COMPOSE_PROJECT="turboea-test-$CHECKOUT_ID"
+preferred="${TEST_DB_PORT-$((5440 + CHECKOUT_ID % 100))}"
+if ! [[ "$preferred" =~ ^[1-9][0-9]{3}$ ]] || (( preferred < 5440 || preferred > 5539 )); then
+    echo "TEST_DB_PORT must be a port between 5440 and 5539" >&2
+    exit 1
+fi
+
+# Probe by binding on loopback, without contacting the service using a busy port.
+# Docker still has the final say if the port is taken between this check and startup.
+TEST_DB_PORT=$(python - "$preferred" <<'PY'
+import socket
+import sys
+
+start = int(sys.argv[1])
+for offset in range(100):
+    port = 5440 + (start - 5440 + offset) % 100
+    with socket.socket() as sock:
+        try:
+            sock.bind(("127.0.0.1", port))
+        except OSError:
+            continue
+        sys.stdout.write(str(port))
+        break
+else:
+    sys.exit("No free test database port in 5440-5539")
+PY
+)
+export TEST_DB_PORT
+
 # ── Full mode: check Docker is available ─────────────────────────────
 if ! docker info >/dev/null 2>&1; then
     echo "ERROR: Docker is not running."
@@ -109,14 +130,32 @@ if ! docker info >/dev/null 2>&1; then
 fi
 
 # ── Start test database ─────────────────────────────────────────────
+stack() {
+    docker compose -p "$COMPOSE_PROJECT" -f "$COMPOSE_FILE" "$@"
+}
+
 cleanup() {
     echo "==> Stopping test database..."
-    docker compose -p "$COMPOSE_PROJECT" -f "$COMPOSE_FILE" down -v 2>/dev/null || true
+    stack down -v 2>/dev/null || true
 }
-trap cleanup EXIT
 
 echo "==> Starting test database ($COMPOSE_PROJECT, port $TEST_DB_PORT)..."
-docker compose -p "$COMPOSE_PROJECT" -f "$COMPOSE_FILE" up -d --wait
+stack up -d --wait
+db_id=$(stack ps -q test-db)
+if ! [[ "$db_id" =~ ^[0-9a-f]{12,64}$ ]]; then
+    echo "Expected exactly one running test database for $COMPOSE_PROJECT" >&2
+    exit 1
+fi
+labels='{{ index .Config.Labels "com.docker.compose.project" }}:{{ index .Config.Labels "com.docker.compose.service" }}'
+if [ "$(docker inspect --format "$labels" "$db_id")" != "$COMPOSE_PROJECT:test-db" ]; then
+    echo "Refusing an unverified test database for $COMPOSE_PROJECT" >&2
+    exit 1
+fi
+trap cleanup EXIT
+if [ "$(stack port test-db 5432)" != "127.0.0.1:$TEST_DB_PORT" ]; then
+    echo "Unexpected port binding for $COMPOSE_PROJECT" >&2
+    exit 1
+fi
 
 echo "==> Running tests..."
 cd "$BACKEND_DIR"

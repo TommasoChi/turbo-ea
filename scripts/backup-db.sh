@@ -2,12 +2,12 @@
 # Back up PostgreSQL to a compressed plain SQL dump.
 #
 # Usage:
-#   make backup                               # Bundled Compose db
+#   make backup                               # This checkout's development db
 #   ./scripts/backup-db.sh --compose -o /path/to/dir
 #   ./scripts/backup-db.sh                    # External PostgreSQL, host pg_dump and .env
 #
 # Restore into an empty database, for example:
-#   gzip -dc backup.sql.gz | docker compose exec -T db psql -X -v ON_ERROR_STOP=1 -U USER -d EMPTY_DB
+#   gzip -dc backup.sql.gz | psql -X -v ON_ERROR_STOP=1 -h RECOVERY_HOST -U USER -d EMPTY_DB
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -25,22 +25,20 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+if "$compose"; then
+    exec python "$PROJECT_ROOT/dev/compose.py" backup --output "$OUTPUT_DIR"
+fi
+
 dump_database() {
-    if "$compose"; then
-        cd "$PROJECT_ROOT"
-        docker compose exec -T db sh -c \
-            'export PGPASSWORD="$POSTGRES_PASSWORD"; exec pg_dump --no-password --no-owner --no-acl -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
-    else
-        if [[ -f "$PROJECT_ROOT/.env" ]]; then
-            set -a
-            # shellcheck source=/dev/null
-            source "$PROJECT_ROOT/.env"
-            set +a
-        fi
-        PGPASSWORD="${POSTGRES_PASSWORD:-turboea}" pg_dump --no-owner --no-acl \
-            -h "${POSTGRES_HOST:-localhost}" -p "${POSTGRES_PORT:-5432}" \
-            -U "${POSTGRES_USER:-turboea}" -d "${POSTGRES_DB:-turboea}"
+    if [[ -f "$PROJECT_ROOT/.env" ]]; then
+        set -a
+        # shellcheck source=/dev/null
+        source "$PROJECT_ROOT/.env"
+        set +a
     fi
+    PGPASSWORD="${POSTGRES_PASSWORD:-turboea}" pg_dump --no-owner --no-acl \
+        -h "${POSTGRES_HOST:-localhost}" -p "${POSTGRES_PORT:-5432}" \
+        -U "${POSTGRES_USER:-turboea}" -d "${POSTGRES_DB:-turboea}"
 }
 
 umask 077

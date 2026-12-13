@@ -6,7 +6,7 @@
 
 # Turbo EA — UI Guidelines
 
-> Codified rules for the Turbo EA frontend. The aim is **consistency**, not change — every value in this doc matches what the running app already uses.
+> **Consistency and continuous improvement.** Use each UI change to improve clarity, accessibility and ease of use. Keep the shared technical constraints and design tokens. Propose improvements when an existing pattern gets in the way.
 
 These guidelines are influenced by [Material Design 3](https://m3.material.io/), [Atlassian Design System](https://atlassian.design/), and [Shopify Polaris](https://polaris.shopify.com/) — semantic naming, predictable patterns, accessibility-first.
 
@@ -19,6 +19,118 @@ These guidelines are influenced by [Material Design 3](https://m3.material.io/),
 3. **Single source of truth.** All design values live in `src/theme/tokens.ts`. No raw hex codes in feature components.
 4. **Accessibility.** Aim for WCAG AA contrast. Always provide visible focus states. Translate every user-visible string.
 5. **Don't reinvent.** If a pattern exists (`MetricCard`, `ApprovalStatusBadge`, `LifecycleBadge`, `ReportShell`), use it.
+
+### 1.1 When a UI change needs approval
+
+For new and existing UI, including changes to forms, find the relevant component in
+the [design catalog](system-design.md). Reuse it where it fits. Apply the highest
+level affected by the change.
+
+| Level | Scope | Decision |
+| --- | --- | --- |
+| 1. Local improvement | Adjust field grouping, spacing, focus or feedback within the requested change. | Proceed within the approved scope using existing components and tokens. Preserve functionality, accessibility and permissions. |
+| 2. New or redesigned view | Add a page, dashboard or report, or substantially reorganize a card. | Present the layout and mockups with the spec. Record an explicit decision to skip mockups if the owner declines them. |
+| 3. Shared design change | Change shared tokens, typography, navigation or component behavior across screens. | Describe the affected screens and obtain explicit owner approval for the shared change before implementation. |
+
+```mermaid
+flowchart TD
+    A["Find the relevant component"] --> B{"Scope of the UI change?"}
+    B -->|Local| C["Improve the affected UI"]
+    B -->|View| D["Present the layout and mockups with the spec"]
+    B -->|Shared| E["Describe the impact across screens"]
+    D --> F["Owner approval"]
+    E --> F
+    F --> C
+    C --> G["Test and complete Visual Acceptance (§1.2)"]
+    G --> H["Run the review chain"]
+    H --> I{"Reusable design decision?"}
+    I -->|Yes| J["Propose a catalog entry during the final guidance check"]
+    I -->|No| K["Finish"]
+```
+
+The levels above govern design decisions **before implementation**. Respect an
+approved direction unless new evidence or scope changes affect it. The owner
+still checks the **rendered result** in §1.2, including level 1 changes.
+
+### 1.2 Visual Acceptance
+
+After targeted tests and isolated browser tests pass, the calling session checks
+the actual UI before `code-simplifier`. Both Claude Code and Codex follow this flow.
+
+```mermaid
+flowchart TD
+    A["Implement the agreed change"] --> B["Translate, check docs and run affected tests"]
+    B --> C["Run isolated E2E for affected pages and capture changed states"]
+    C --> D{"Visible change?"}
+    D -->|No| R["Simplify, retest and review"]
+    D -->|Yes| E["Compare the result with available references and the checklist"]
+    E --> F{"Objective defect?"}
+    F -->|Yes| G["Fix the affected UI"]
+    G --> B
+    F -->|No| H["Show the rendered result to the owner"]
+    H --> I{"Owner decision"}
+    I -->|Changes requested| G
+    I -->|Approved or explicitly waived| R
+    R --> J{"Did a later edit change the approved appearance?"}
+    J -->|Yes| K["Recheck only the affected screens and states"]
+    K --> B
+    J -->|No| L["Continue the pre-PR checks"]
+```
+
+**Evidence.** Use only the isolated E2E stack and synthetic data. Compare the
+same task, state and viewport wherever possible.
+
+| Reference | What to show |
+| --- | --- |
+| AS-IS | The previous UI for an existing screen, when available. |
+| TO-BE | The approved mockup, if one exists. |
+| AS-BUILT | Actual Playwright captures of the working UI, including successful flows. |
+
+Start with desktop (1600 × 1000) and mobile (390 × 844) where applicable.
+Capture the changed states after they settle. Keep temporary images in
+`frontend/test-results/` outside Git. Preserve earlier evidence before another
+run clears it. Flag unavailable comparisons and untested states. A mockup or a
+green test alone cannot establish what the user saw.
+
+**Decision.** The calling session inspects the images, applies §1.4 and reports
+differences from the spec and mockups. Return reproducible defects to
+`frontend-dev` and retest the affected flows. Keep aesthetic suggestions separate
+and avoid redesign loops. Show the owner the actual images together in chat for
+one decision covering the change. Wait for explicit approval before starting
+the review chain unless the owner explicitly waives this step. Skipping mockups
+does not waive final acceptance. If a later edit changes the accepted appearance,
+repeat the visual check and decision only for the affected parts.
+
+### 1.3 Visual Acceptance Matrix
+
+| Change | Evidence to inspect | Owner acceptance |
+| --- | --- | --- |
+| New feature or page | Main task and resulting screen | Yes |
+| Existing feature with a visible change | Affected states and the surrounding layout | Yes |
+| New or modified form or dialog | Input, validation and successful completion | Yes |
+| Report, dashboard or widget | Representative data, filters and relevant empty states | Yes |
+| Visual bug fix | Reproduction and corrected result | Yes |
+| Shared design change | Representative affected screens and variants | Yes |
+| Refactor with no visual impact | Existing behavior tests | No |
+| Backend-only change with no visual impact | Relevant backend tests | No |
+
+### 1.4 Visual Quality Checklist
+
+| Check | What to verify |
+| --- | --- |
+| Fidelity | Compare the agreed behavior and mockup with the rendered result. Explain deviations. |
+| Usability | Complete the primary task and recover from validation errors. |
+| Hierarchy | Identify the main action and most important information at a glance. |
+| Density | Keep related data together without crowding or wasting space. |
+| Alignment | Check labels, fields, buttons and section boundaries. |
+| Readability | Check contrast, long translations, numbers and clipped text. |
+| Responsive layout | Check narrow widths, scrolling, overlays and reachable actions. |
+| Consistency | Compare with approved catalog entries, MUI components and tokens. |
+| Visual quality | Check balance and emphasis. Explain the user impact of any suggested improvement. |
+| Regressions | Recheck adjacent controls, keyboard focus and applicable loading, empty and error states. |
+
+Treat inaccessible actions, data loss, broken layouts and unexplained departures
+from approved requirements as defects. A preference alone does not block review.
 
 ---
 

@@ -265,10 +265,10 @@ DB_POOL_TIMEOUT=30
 
 ## 从源代码开发
 
-如果您想从源代码构建栈（修改后端或前端代码），请使用开发 Compose 覆盖：
+要从源代码构建此软件栈，请在此工作副本的 `.env` 文件中设置开发凭据。使用 Python 3 和 Docker Compose 2.24.4 或更高版本运行以下命令。每个工作副本都有各自的项目、镜像、数据库和本地端口。
 
 ```bash
-docker compose -f docker-compose.yml -f dev/docker-compose.dev.yml up -d --build
+python dev/compose.py up
 ```
 
 或使用便捷目标：

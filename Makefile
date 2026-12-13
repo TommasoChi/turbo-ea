@@ -124,14 +124,11 @@ audit: ## Run security audits on all dependencies
 
 # ── Docker ──────────────────────────────────────────────────────────────
 
-docker-up: ## Start all services via Docker Compose
-	docker compose up -d
+docker-up: up-dev ## Start this checkout's development stack
 
-docker-down: ## Stop all services
-	docker compose down
+docker-down: down-dev ## Stop this checkout's development stack
 
-docker-build: ## Build Docker images
-	docker compose build
+docker-build: build-dev ## Build this checkout's development images
 
 pull-prod: ## Pull production images from GHCR
 	docker compose pull
@@ -143,15 +140,15 @@ down-prod: ## Stop the production stack
 	docker compose down
 
 up-dev: ## Start the stack from local sources via the dev override
-	docker compose -f docker-compose.yml -f dev/docker-compose.dev.yml up -d --build
+	python dev/compose.py up
 
 down-dev: ## Stop the dev override stack
-	docker compose -f docker-compose.yml -f dev/docker-compose.dev.yml down
+	python dev/compose.py down
 
 build-dev: ## Build local app images via the dev override
-	docker compose -f docker-compose.yml -f dev/docker-compose.dev.yml build
+	python dev/compose.py build
 
 # ── Database ────────────────────────────────────────────────────────────
 
-backup: ## Back up the Compose db service to backups/
-	./scripts/backup-db.sh --compose
+backup: ## Back up this checkout's development db to backups/
+	python dev/compose.py backup

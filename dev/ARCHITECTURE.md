@@ -10,6 +10,8 @@
 
 ## Architecture Overview
 
+[Horizontal scalability and high availability](SCALABILITY.md) — current limits, proposed architecture and two-replica tests.
+
 ```
 ┌───────────────────────────────────────────────────────────┐
 │  Browser                                                  │

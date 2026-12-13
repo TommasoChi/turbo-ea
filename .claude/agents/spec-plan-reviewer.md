@@ -42,8 +42,10 @@ code as the baseline.
 ## Frontend guidelines, mockups and diagrams
 
 When a spec or plan affects the frontend, read the relevant sections of
-`frontend/UI_GUIDELINES.md`. Check the proposed UI, any mockups and the
-implementation tasks against those sections. Cite the section for each mismatch.
+`frontend/UI_GUIDELINES.md`. For UI changes, consult the matching entries in
+`frontend/system-design.md`. Check the design, mockups and tasks against the
+approval levels in §1.1 and the approved component decisions. Flag missed reuse
+opportunities and cite the relevant section for each mismatch.
 
 For a change to an interface, verify that the calling session asked the user
 whether to prepare mockups and that the spec records the answer. If the answer
@@ -53,6 +55,12 @@ the spec first and that the plan links to those same files. In the plan, check
 that each relevant task points to the mockup it implements and that the
 mockups match the approved spec. Report missing or broken references as gaps.
 A recorded decision to skip mockups satisfies this check.
+
+For visible changes, check the acceptance criteria against §§1.2–1.4 of the UI guidelines.
+Identify missing user journeys, important states and applicable viewport sizes. Check that
+the plan covers successful screenshots and owner acceptance before simplification,
+even when mockups were waived. Use the relevant visual hierarchy guidance in
+`.claude/skills/interface-design/SKILL.md` for layouts and mockups.
 
 For diagrams that explain the design, check that the source is saved in or
 linked from the spec and that the plan points to the same diagram.

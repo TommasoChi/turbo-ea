@@ -1,8 +1,12 @@
 # ArchiMate scripts
 
-Two standalone scripts for maintaining the ArchiMate side of the metamodel.
-Both are plain Python (stdlib `xml.etree.ElementTree` only) and read a local
-file — nothing here calls out to the network.
+Both scripts read local files. Generating the taxonomy and listing views
+with `--list-views` require only the Python standard library.
+
+To convert a view with `--view`, use the Python interpreter from this
+checkout's [backend virtual environment](../../SETUP.md#project-the-backend-venv).
+The converter imports the backend's Viewpoint catalog, which requires
+SQLAlchemy even when you omit `--match-viewpoint`.
 
 ## `generate_taxonomy.py` — the relationship matrix
 

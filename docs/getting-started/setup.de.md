@@ -267,10 +267,10 @@ Ab `1.0.0` ist jedes veröffentlichte Image mit cosign keyless OIDC signiert und
 
 ## Aus dem Quellcode entwickeln
 
-Wenn Sie den Stack aus dem Quellcode bauen möchten (Backend- oder Frontend-Code modifizieren), verwenden Sie die Dev-Compose-Override:
+Um den Stack aus dem Quellcode zu erstellen, legen Sie Entwicklungszugangsdaten in der `.env` dieses Checkouts fest. Führen Sie den folgenden Befehl mit Python 3 und Docker Compose ab Version 2.24.4 aus. Jeder Checkout erhält ein eigenes Projekt, eigene Images, eine eigene Datenbank und eigene lokale Ports.
 
 ```bash
-docker compose -f docker-compose.yml -f dev/docker-compose.dev.yml up -d --build
+python dev/compose.py up
 ```
 
 Oder das Convenience-Ziel:

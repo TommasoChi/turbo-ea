@@ -9,6 +9,12 @@
             "command": "cmd.exe /d /c \"set TRAIL_INVOKED_AS=trail&&set DO_NOT_TRACK=1&&set TRAIL_HOME=%CD%\\.trail\\cache\\codex-home&&set PATH=%CD%\\node_modules\\.bin;%PATH%&&node .trail/hook.cjs session-start\"",
             "timeout": 10,
             "statusMessage": "Loading Turbo EA Trail notes"
+          },
+          {
+            "type": "command",
+            "command": "node scripts/quality/restore-skills.cjs --session-start",
+            "timeout": 10,
+            "statusMessage": "Restoring Turbo EA project skill links"
           }
         ]
       }

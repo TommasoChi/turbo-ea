@@ -17,9 +17,17 @@ back. The session that called you owns git: **you never commit, push, tag, label
 
 ## Before you write anything
 
-1. Read `frontend/UI_GUIDELINES.md` and `.claude/rules/frontend-patterns.md`. Match every path
-   you will edit or create against the `paths:` patterns in `.claude/rules/*.md` and read every
-   matching rule. Also follow the subject-specific instructions in the table below and in
+1. Read `.claude/rules/frontend-patterns.md` and the relevant sections of `frontend/UI_GUIDELINES.md`.
+   When creating or modifying UI, including forms, consult the matching entries in
+   `frontend/system-design.md`. Reuse suitable components and apply the approval levels
+   in §1.1 of the guidelines. Respect decisions already approved in the spec or mockups.
+   For visual work, read the relevant design guidance in `.claude/skills/interface-design/SKILL.md`.
+   Identify affected screens and states for the tester, including the previous UI when available.
+   Fix confirmed visual defects and owner-requested changes, rerun affected tests and
+   hand back the changed states for Visual Acceptance (§1.2). Flag later edits that change
+   the accepted appearance. Separate optional suggestions from corrections.
+   Match every path you will edit or create against the `paths:` patterns in
+   `.claude/rules/*.md` and read every matching rule. Also follow the subject-specific instructions in the table below and in
    `CLAUDE.md`. For example, a translated grid can require both grid and i18n rules.
 
    For changes to API contracts, authentication, the metamodel or integrations,

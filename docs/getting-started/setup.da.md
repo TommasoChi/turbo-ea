@@ -267,10 +267,10 @@ Fra `1.0.0` og fremefter er hvert udgivne image signeret med cosign keyless OIDC
 
 ## Udvikling fra kildekode
 
-Hvis du vil bygge stakken fra kildekode (ved at ændre backend- eller frontend-kode), så brug dev compose-overstyringen:
+For at bygge stakken fra kildekoden skal du angive udviklingsoplysningerne i denne arbejdskopis `.env`-fil. Kør følgende kommando med Python 3 og Docker Compose 2.24.4 eller nyere. Hver arbejdskopi får sit eget projekt, sine egne images, sin egen database og sine egne lokale porte.
 
 ```bash
-docker compose -f docker-compose.yml -f dev/docker-compose.dev.yml up -d --build
+python dev/compose.py up
 ```
 
 Eller bekvemmelighedstarget:

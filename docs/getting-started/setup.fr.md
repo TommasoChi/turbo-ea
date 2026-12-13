@@ -268,10 +268,10 @@ Depuis `1.0.0`, chaque image publiée est signée avec cosign keyless OIDC et em
 
 ## Développement depuis les sources
 
-Si vous voulez construire la pile depuis les sources (modifier le code backend ou frontend), utilisez la surcharge Compose de développement :
+Pour construire la pile depuis les sources, définissez des identifiants de développement dans le fichier `.env` de cette copie de travail. Exécutez la commande suivante avec Python 3 et Docker Compose 2.24.4 ou une version ultérieure. Chaque copie de travail dispose de son propre projet, de ses propres images, de sa propre base de données et de ses propres ports locaux.
 
 ```bash
-docker compose -f docker-compose.yml -f dev/docker-compose.dev.yml up -d --build
+python dev/compose.py up
 ```
 
 Ou la cible de commodité :

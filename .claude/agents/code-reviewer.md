@@ -42,7 +42,15 @@ code as the baseline.
 
 When the diff affects the frontend, read the relevant sections of
 `frontend/UI_GUIDELINES.md` and check the changed implementation against them.
-Cite the section for each mismatch.
+For UI changes, consult the matching entries in `frontend/system-design.md`.
+Check for duplicate components and departures from approved visual and interaction
+patterns. Cite the relevant section for each mismatch. For visual changes compare
+the diff with the accepted result or recorded waiver supplied by the calling session.
+Flag missing acceptance evidence and any later change that affects the approved
+appearance for targeted rechecking under §1.2. Use the relevant sections of
+`.claude/skills/interface-design/SKILL.md` and
+`.claude/skills/web-design-guidelines/references/command.md` to distinguish defects
+from optional visual refinements.
 
 ## In this order
 
