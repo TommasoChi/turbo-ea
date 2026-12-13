@@ -332,6 +332,6 @@ touch beyond form (E20: ArchiMate import; E21: Licensing, ADR & SoAW; E12: Turbo
 | 43 MCP server | (platform row, §2b) | Ruff rules reach `mcp-server/`; no tool, contract or guard-rail changes. |
 | 44 Deploy | (platform row, §2b) | Nothing: no new dependency, image or environment variable. |
 | 33 Users, roles, auth, SSO | 33→40, 33→8; 5→33, 32→33 | E22: nothing a caller sees. The SSO and password routes raise the same `HTTPException` status and detail, now with `__cause__` set. |
-| 13 BPM | 13→4, 3, 28, 29, 21, 10; 2→13, 14→13, 32→13, 46→13 | E22: nothing; only the BPMN upload's 400 gains a cause. The parser is untouched. |
+| 13 BPM | 13→4, 3, 28, 29, 21, 10; 2→13, 14→13, 32→13, 46→13 | E22 and review: a BPMN upload that is not UTF-8 is now a 400 instead of a 500 (regression test in `test_bpm.py`); the 400 also gains a cause. The parser is untouched. |
 | 15 Reference catalogues | 15→1; 3→15, 25→15 | E22: nothing; the three catalogue fetch routes keep their 502. |
 | 41 AI & ServiceNow | 41→10, 1, 12, 42; 25→41, 34→41, 40→41 | E26: nothing; the connection update compares with a named constant instead of a literal. |

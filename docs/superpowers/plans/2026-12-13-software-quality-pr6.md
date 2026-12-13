@@ -101,7 +101,7 @@ None is a secret. What each is, and what it gets:
 | Feature | Related feature | What changes, or why nothing | Task |
 |---|---|---|---|
 | 33 Users, roles, auth, SSO | 33→40, 33→8; 5→33, 32→33 | Nothing a caller sees: the portal SSO gate and callback get the same `HTTPException` status and detail, now with `__cause__` set; language validation, rescore and permission keys are not on the touched lines | 1 |
-| 13 BPM | 13→4, 3, 28, 29, 21, 10; 2→13, 14→13, 32→13, 46→13 | Nothing: only the BPMN upload's 400 gains a cause. The demo seeder and the public pages call the parser, which is untouched | 1 |
+| 13 BPM | 13→4, 3, 28, 29, 21, 10; 2→13, 14→13, 32→13, 46→13 | Review finding: a BPMN upload that is not UTF-8 is now a 400 instead of a 500 (regression test in `test_bpm.py`); the 400 also gains a cause. The parser is untouched | 1 |
 | 15 Reference catalogues | 15→1; 3→15, 25→15 | Nothing: the three catalogue fetch routes keep their 502; import, principles and regulations are untouched | 1 |
 | 41 AI & ServiceNow | 41→10, 1, 12, 42; 25→41, 34→41, 40→41 | Nothing: the sync and the AI provider layer are untouched; the connection update compares with a named constant instead of a literal | 2 |
 | 43 MCP server | 30→43, 42→43 | Nothing: three comments in `oauth.py` | 2 |
