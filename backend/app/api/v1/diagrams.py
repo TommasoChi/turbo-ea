@@ -724,7 +724,9 @@ async def create_diagram(
             "id": None,
             "name": body.name,
             "card_ids": card_ids,
-            "card_refs": _extract_card_refs(body.data),
+            "card_refs": sorted(str(c) for c in snapshot.card_ids)
+            if body.kind == "archimate"
+            else _extract_card_refs(body.data),
             "xml_chars": len(_xml_of(body.data)),
         }
         await dry_run_savepoint.rollback()
@@ -1202,7 +1204,9 @@ async def update_diagram(
             "id": str(d.id),
             "name": d.name,
             "card_ids": await _readable_card_ids(db, user, await _get_card_ids(db, d.id)),
-            "card_refs": _extract_card_refs(d.data),
+            "card_refs": sorted(str(c) for c in proposed.card_ids)
+            if d.kind == "archimate"
+            else _extract_card_refs(d.data),
             "xml_chars": len(new_xml),
             "xml_changed": xml_changed,
             "changes": changes,

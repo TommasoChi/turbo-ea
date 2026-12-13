@@ -1002,6 +1002,26 @@ describe("card names", () => {
 });
 
 describe("autosave", () => {
+  it.each([false, true])("never resends an old thumbnail after a later export fails (response data=%s)", async echoData => {
+    await mount(doc(UNLINKED, { data: { format: ARCHIMATE_FORMAT, xml: writeExchange(UNLINKED), thumbnail: "thumbnail-A", custom_setting: "keep" } }));
+    const render = vi.spyOn(engine(), "exportSvg").mockResolvedValueOnce("thumbnail-B").mockRejectedValueOnce(new Error("render failed"));
+    let revision = 0;
+    mockApi.on("patch", "/diagrams/d1", (_path, body) => ({ content_digest: `saved-${++revision}`, ...(echoData ? { data: (body as { data: unknown }).data } : {}) }));
+    act(() => engine().setName(APP_SHAPE, "First saved edit"));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(/^Saved$/));
+    expect(lastPatchBody().data).toMatchObject({ thumbnail: "thumbnail-B", custom_setting: "keep" });
+    act(() => services<{ removeShape(shape: unknown): void }>("modeling").removeShape(services<{ get(id: string): unknown }>("elementRegistry").get(APP_SHAPE)));
+    await userEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(/^Saved$/));
+    expect(render).toHaveBeenCalledTimes(2);
+    expect(mockApi.callsOf("patch")).toHaveLength(2);
+    expect(lastPatchBody()).toHaveProperty("expected_digest", "saved-1");
+    expect(lastPatchBody().data).not.toHaveProperty("thumbnail");
+    expect(lastPatchBody().data).toMatchObject({ custom_setting: "keep" });
+    expect(readExchange(lastPatchBody().data.xml).views[0].nodes.some(node => node.id === APP_SHAPE)).toBe(false);
+  });
+
   it("saves 3 s after a change with exactly the documented body, then shows Saved (API round trip)", async () => {
     await mount();
     expect(screen.getByRole("status")).toHaveTextContent("Saved");

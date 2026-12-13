@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import deque
 from collections.abc import Sequence
+from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
@@ -1569,6 +1570,19 @@ class _DiagramArtifactBridge(DiagramArtifactGateway):
     async def _require_manage(self) -> None:
         await PermissionService.require_permission(self._db, self._user, "diagrams.manage")
 
+    async def _require_native_access(self, diagram: Diagram, action: str | tuple[str, ...]) -> None:
+        user = await self._db.get(User, self._user.id, populate_existing=True)
+        if user is None or not user.is_active:
+            raise HTTPException(401, "User not found or inactive")
+        if user.access_expires_at is not None and user.access_expires_at < datetime.now(UTC):
+            raise HTTPException(401, "Account access has expired")
+        self._user = user
+        if not await PermissionService.has_app_permission(
+            self._db, user, "diagrams.manage", fresh=True
+        ):
+            raise HTTPException(403, "Insufficient permissions")
+        await require_archimate_permission(self._db, user, diagram.viewpoint_key, action)
+
     @staticmethod
     def _group_ref(group: DiagramGroup) -> DiagramGroupRef:
         return DiagramGroupRef(id=group.id, name=group.name)
@@ -1583,6 +1597,7 @@ class _DiagramArtifactBridge(DiagramArtifactGateway):
             snapshot = await run_in_threadpool(
                 parse_stored_snapshot, (diagram.data or {}).get("xml", "")
             )
+            await self._require_native_access(diagram, ("view", "manage"))
             native_scope = await CardReadScope.load(self._db, self._user, fresh=True)
             await authorize_snapshot(self._db, self._user, snapshot, scope=native_scope)
         cards = await self._db.execute(
@@ -1756,9 +1771,7 @@ class _DiagramArtifactBridge(DiagramArtifactGateway):
                     if exc.status_code == 404:
                         return None
                     raise
-                await require_archimate_permission(
-                    self._db, self._user, diagram.viewpoint_key, "manage"
-                )
+                await self._require_native_access(diagram, "manage")
                 if content_digest(diagram, await native_card_ids(self._db, diagram_id)) == digest:
                     if stale:
                         await authorize_snapshot(self._db, self._user, snapshot)

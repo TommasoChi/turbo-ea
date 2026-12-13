@@ -487,15 +487,18 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
       if (!engine || !mayWrite() || !dirtyRef.current) return null;
       if (stopAfterSave.current && !drainForReview.current) return null;
       const model = engine.toModel();
+      const data = { ...savedData.current };
+      delete data.thumbnail;
       return { diagramId, identity: identityRef.current, epoch: epochRef.current, seq: changeSeqRef.current,
-        digest: baseDigest.current, data: { ...savedData.current, format: ARCHIMATE_FORMAT, xml: writeExchange(model) }, cardIds: linkedCardIds(model), metadata: { ...metadataDraft.current } };
+        digest: baseDigest.current, data: { ...data, format: ARCHIMATE_FORMAT, xml: writeExchange(model) }, cardIds: linkedCardIds(model), metadata: { ...metadataDraft.current } };
     },
     current: snapshot => saveContextCurrent(snapshot) && snapshot.seq === changeSeqRef.current && snapshot.digest === baseDigest.current && mayWrite(),
     thumbnail: async () => engineRef.current ? exportThumbnail(engineRef.current) : undefined,
     write: (snapshot, thumbnail) => {
+      snapshot.data = { ...snapshot.data, ...(thumbnail ? { thumbnail } : {}) };
       const request = api.patch<{ content_digest?: string; data?: NativeFullDiagram["data"] }>(`/diagrams/${snapshot.diagramId}`, {
         ...snapshot.metadata, expected_digest: snapshot.digest,
-        data: { ...snapshot.data, ...(thumbnail ? { thumbnail } : {}) }, card_ids: snapshot.cardIds,
+        data: snapshot.data, card_ids: snapshot.cardIds,
       }).catch(error => {
         if (snapshot.diagramId === diagramIdRef.current && snapshot.identity === identityRef.current && isNativeDenial(error)) {
           deniedWrite.current = true;

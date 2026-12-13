@@ -23,6 +23,43 @@ from tests.api.test_diagrams_archimate_kind import AM
 from tests.conftest import create_role, create_user
 
 
+@pytest.mark.parametrize("operation", ["create", "update"])
+async def test_native_dry_run_returns_xml_card_references(committed_native, operation):
+    from tests.api.test_diagrams_archimate_kind import linked_xml
+    from tests.conftest import create_card, create_card_type
+
+    env = committed_native
+    async with env["sessions"]() as setup:
+        await create_card_type(setup)
+        card = await create_card(setup)
+        card_id = card.id
+        await setup.commit()
+    data = AM | {"xml": linked_xml(card_id)}
+    async with env["sessions"]() as db:
+        user = await get_current_user(env["request"], db)
+        if operation == "create":
+            body = diagrams.DiagramCreate(
+                name="Dry run", kind="archimate", viewpoint_key="native", data=data, dry_run=True
+            )
+            result = await diagrams.create_diagram(
+                request=env["request"], body=body, db=db, user=user
+            )
+        else:
+            result = await diagrams.update_diagram(
+                request=env["request"],
+                diagram_id=str(env["diagram_id"]),
+                body=DiagramUpdate(data=data, dry_run=True),
+                db=db,
+                user=user,
+            )
+        assert result["card_refs"] == result["card_ids"] == [str(card_id)]
+        assert result["dry_run"] is True
+        await db.rollback()
+    async with env["sessions"]() as verify:
+        assert (await verify.get(Diagram, env["diagram_id"])).data == AM
+        assert await verify.scalar(select(Diagram.id).where(Diagram.name == "Dry run")) is None
+
+
 @pytest.fixture
 async def committed_native(test_engine):
     sessions = async_sessionmaker(test_engine, expire_on_commit=False)
