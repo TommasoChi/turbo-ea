@@ -138,9 +138,7 @@ async def test_subtype_defaults_become_scoped_bridge_rows(db):
     assert ("Organization", "region") in {(r.card_type_key, r.card_subtype_key) for r in rows}
 
 
-async def test_unmapped_card_type_defaults_produce_no_row(db):
-    # CARD_TYPE_DEFAULTS["BusinessContext"] is None today -- no type-level
-    # bridge row (card_subtype_key is None) should exist for it.
+async def test_native_default_exists_without_changing_legacy_type_mapping(db):
     await seed.seed_metamodel(db)
     result = await db.execute(
         select(EnterpriseObjectCardMapping).where(
@@ -148,17 +146,27 @@ async def test_unmapped_card_type_defaults_produce_no_row(db):
             EnterpriseObjectCardMapping.card_subtype_key.is_(None),
         )
     )
-    assert result.scalars().all() == []
+    row = result.scalar_one()
+    assert row.enterprise_object_key == "BusinessService"
+    assert row.is_ldv_default is True
+    assert dm.CARD_TYPE_DEFAULTS["BusinessContext"] is None
 
 
 async def test_card_mappings_seed_is_idempotent(db):
     await seed.seed_metamodel(db)
     await seed.seed_metamodel(db)
     result = await db.execute(select(func.count()).select_from(EnterpriseObjectCardMapping))
-    expected = len([v for v in dm.CARD_TYPE_DEFAULTS.values() if v is not None]) + len(
-        dm.SUBTYPE_DEFAULTS
-    )
-    assert result.scalar() == expected
+    expected = {
+        (element, key, None)
+        for defaults in (dm.CARD_TYPE_DEFAULTS, dm.LDV_CARD_TYPE_DEFAULTS)
+        for key, element in defaults.items()
+        if element is not None
+    } | {
+        (element, key, subtype)
+        for defaults in (dm.SUBTYPE_DEFAULTS, dm.LDV_SUBTYPE_DEFAULTS)
+        for (key, subtype), element in defaults.items()
+    }
+    assert result.scalar() == len(expected)
 
 
 async def test_removed_card_mapping_does_not_come_back_after_reseed(db):
@@ -212,9 +220,7 @@ async def test_new_default_mapping_triple_lands_on_existing_install(db, monkeypa
     rows in it (that was the old, wrong "table is non-empty" gate)."""
     await seed.seed_metamodel(db)
 
-    # BusinessContext has no type-level default today (see
-    # test_unmapped_card_type_defaults_produce_no_row) -- simulate a future
-    # release adding one.
+    # Simulate a future legacy default without changing the saved native preference.
     monkeypatch.setitem(dm.CARD_TYPE_DEFAULTS, "BusinessContext", "Goal")
 
     await seed.seed_metamodel(db)
@@ -226,8 +232,12 @@ async def test_new_default_mapping_triple_lands_on_existing_install(db, monkeypa
             EnterpriseObjectCardMapping.card_subtype_key.is_(None),
         )
     )
-    row = result.scalar_one()
-    assert row.enterprise_object_key == "Goal"
+    rows = result.scalars().all()
+    assert {row.enterprise_object_key for row in rows} == {"Goal", "BusinessService"}
+    assert next(
+        row for row in rows if row.enterprise_object_key == "BusinessService"
+    ).is_ldv_default
+    assert not next(row for row in rows if row.enterprise_object_key == "Goal").is_ldv_default
 
 
 async def test_every_mapping_value_matches_a_seeded_enterprise_object(db):

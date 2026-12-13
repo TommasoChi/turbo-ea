@@ -52,6 +52,23 @@ SUBTYPE_DEFAULTS: dict[tuple[str, str], str] = {
     ("ITComponent", "aiModel"): "SystemSoftware",
 }
 
+# Native shape preferences are independent of legacy relation mapping defaults.
+LDV_CARD_TYPE_DEFAULTS: dict[str, str] = {
+    **{key: element for key, element in CARD_TYPE_DEFAULTS.items() if element is not None},
+    "Platform": "TechnologyService",
+    "Organization": "Stakeholder",
+    "BusinessContext": "BusinessService",
+}
+LDV_SUBTYPE_DEFAULTS: dict[tuple[str, str], str] = {
+    **SUBTYPE_DEFAULTS,
+    ("Objective", "valueGate"): "Value",
+    ("Platform", "digital"): "ApplicationCollaboration",
+    ("Platform", "technical"): "TechnologyService",
+    ("Organization", "businessUnit"): "BusinessActor",
+    ("Organization", "customer"): "BusinessActor",
+    ("Organization", "legalEntity"): "BusinessActor",
+}
+
 RELATION_DEFAULTS: dict[str, RelationDefault] = {
     "relObjectiveToBC": {"type": "Association"},
     "relPlatformToObjective": {"type": "Influence"},
