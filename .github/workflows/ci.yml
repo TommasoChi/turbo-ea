@@ -1813,7 +1813,9 @@ jobs:
         with:
           python-version: "3.12"
       - run: pip install -r requirements-docs.txt
+      - run: python scripts/docs/test_check_doc_links.py
       - run: mkdocs build
+      - run: python scripts/docs/check_doc_links.py site
 
   # ── Devcontainer (Codespaces demo) ───────────────────────────────────
   # Guards the one-click demo behind the README's "Try the Demo" button.

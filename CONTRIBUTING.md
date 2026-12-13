@@ -135,13 +135,15 @@ Run these examples from the repository root. On Windows, use Git Bash and start 
 # container, then remove the stack.
 ./scripts/e2e/docker-e2e.sh all e2e/login.spec.ts
 
-# Docs (if you changed anything in docs/ or mkdocs.yml)
+# Docs (build, rendered links and anchors in all locales, screenshot references)
 ./scripts/docs/docker-docs.sh all
 
 # Regenerate the OpenAPI spec after changing a backend route or its API schema.
 python scripts/dump_openapi.py
 git diff --stat docs/api/openapi.json   # commit this if it changed
 ```
+
+The Docs Build job also checks links in the generated manual. Use a stable heading ID across translations and preserve existing local anchors. See [local Git checks](SETUP.md#local-git-checks-for-worktrees-and-private-terms) for worktree and private-term setup.
 
 For the backend runner's database-free unit selection, use `./scripts/test.sh --unit`. The separate `make e2e` smoke suite uses the isolated Docker stack for this checkout and branch. See the [isolated browser test guide](scripts/e2e/README.md) for pre-PR runs.
 

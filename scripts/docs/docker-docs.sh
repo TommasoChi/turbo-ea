@@ -3,7 +3,7 @@
 # Check and rebuild the user manual inside Linux containers.
 #
 # Usage (from anywhere inside the repository, in Git Bash / bash):
-#   scripts/docs/docker-docs.sh check              mkdocs build --strict (the CI build is not strict)
+#   scripts/docs/docker-docs.sh check              strict MkDocs build and rendered link checks
 #   scripts/docs/docker-docs.sh images             manual <-> scripts/screenshots/pages.ts contract
 #   scripts/docs/docker-docs.sh capture [ARGS...]  build this tree, start an isolated stack with the demo
 #                                                  data, retake screenshots (ARGS go to capture.ts,
@@ -110,7 +110,9 @@ run_check() {
     docker run --rm -v "$HOST_REPO:/src:ro" "$PY_IMAGE" bash -c '
         set -e
         pip install --quiet -r /src/requirements-docs.txt
-        cd /src && mkdocs build --strict -d /tmp/site'
+        cd /src
+        mkdocs build --strict -d /tmp/site
+        python scripts/docs/check_doc_links.py /tmp/site'
 }
 
 run_images() {

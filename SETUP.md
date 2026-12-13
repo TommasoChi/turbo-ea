@@ -529,6 +529,37 @@ calls it. With caveman switched on, type `normal mode` first.
 
 The project skills are versioned under [.claude/skills](.claude/skills). External skills have source commits and content hashes in [skills-lock.json](skills-lock.json). The commands below are for refreshing the project copies.
 
+### Local Git checks for worktrees and private terms
+
+Install once per trusted clone with Node.js and Git 2.54 or later. Each assistant uses its
+own clone. Place the owner's private list in `turbo-ea-private-terms.txt` inside the directory
+printed by the first command. Keep it outside the working tree. Save one literal term per
+line as UTF-8. Blank lines are ignored. Never copy the list into a PR, a test or a CI variable.
+
+```powershell
+git rev-parse --path-format=absolute --git-common-dir
+node scripts/quality/git-guards.cjs --install
+git hook list --show-scope pre-commit
+git hook list --show-scope pre-push
+```
+
+The installer pins a copy in the common Git directory and registers named hooks in the
+clone's local config. Existing hooks and Graphify stay in place. Repeat the installation
+after reviewing a change to the helper. Editing the private list takes effect immediately.
+
+- The primary checkout refuses commits on every branch. Use a dedicated linked worktree
+  for edits and commits. A fast-forward update of the primary checkout is still possible.
+- Before a commit, Git checks the branch, staged paths, added text and commit message.
+  Before a push it checks the outgoing ref, annotated tag and new commit messages and
+  patches, including intermediate commits. Matching ignores case and uses literal substrings.
+  Missing or empty lists stop the checks. Diagnostics omit the private values.
+- Remove any match from the outgoing changes before publishing. Previously published
+  content can be deleted without reintroducing it. For a new branch, Git uses the target
+  remote's tracking refs to identify published history. Keep them up to date.
+- These local hooks apply only in the configured clone. They do not inspect image pixels,
+  binary attachments or changes submitted directly through a web interface. Review the
+  rendered screenshots and all public artifacts separately. CI runs tests with fictitious terms.
+
 ### Codex project skill links
 
 In a trusted checkout, run `node scripts/quality/restore-skills.cjs --install-hook` once per clone
