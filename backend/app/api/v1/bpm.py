@@ -348,8 +348,8 @@ async def import_bpmn(
     # Validate it's parseable BPMN
     try:
         parse_bpmn_xml(bpmn_xml)
-    except Exception:
-        raise HTTPException(400, "Invalid BPMN 2.0 XML file")
+    except Exception as exc:
+        raise HTTPException(400, "Invalid BPMN 2.0 XML file") from exc
     # Save via the same logic as PUT
     body = DiagramSave(bpmn_xml=bpmn_xml)
     return await save_diagram(process_id, body, db, current_user)

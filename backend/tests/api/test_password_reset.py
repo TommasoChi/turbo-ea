@@ -278,6 +278,7 @@ class TestResetPassword:
             json={"token": "weak-token", "password": "short"},
         )
         assert resp.status_code == 400
+        assert "Password does not meet strength requirements" in resp.json()["detail"]
 
     async def test_unknown_token_404(self, client, db):
         resp = await client.post(

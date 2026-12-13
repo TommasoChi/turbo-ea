@@ -352,16 +352,13 @@ class TestSetPasswordEdgeCases:
         assert resp.status_code == 404
 
     async def test_set_password_weak_password(self, client, db):
-        """Set-password with a weak password returns 400."""
-        # Even though the token is fake, password validation happens first
-        # in the endpoint logic. But actually the token lookup happens first
-        # in the current impl, so this may be 404 or 400.
+        """Set-password with a weak password returns 400, before the token is looked up."""
         resp = await client.post(
             "/api/v1/auth/set-password",
             json={"token": "fake-token", "password": "weak"},
         )
-        # Password validation or token-not-found -- either is acceptable
-        assert resp.status_code in (400, 404)
+        assert resp.status_code == 400
+        assert "Password does not meet strength requirements" in resp.json()["detail"]
 
     async def test_set_password_clears_pending_invitation(
         self, client, db, admin_user, member_role
