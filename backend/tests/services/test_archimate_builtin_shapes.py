@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from sqlalchemy import delete, select
+from sqlalchemy import select
 
 from app.models.enterprise_object import EnterpriseObjectCardMapping
 from app.services import seed
@@ -43,12 +43,12 @@ async def test_fresh_install_uses_reviewed_defaults_and_preserves_alternatives(d
         ("BusinessActor", "Organization", None),
         ("Assessment", "Objective", "valueGate"),
     }
-    assert all(
-        r.is_ldv_default
+    preferred = {
+        (r.enterprise_object_key, r.card_type_key, r.card_subtype_key)
         for r in rows
-        if r.enterprise_object_key
-        in {"Stakeholder", "BusinessService", "Value", "ApplicationCollaboration"}
-    )
+        if r.is_ldv_default
+    }
+    assert {(element, *scope) for scope, element in expected.items()} <= preferred
     assert not any(
         r.card_subtype_key in {"Service", "directorate", "employee", "dataBase", "externalService"}
         for r in rows
@@ -93,12 +93,24 @@ async def test_restart_preserves_changed_and_cleared_preferences(db):
     assert organization.is_ldv_default is True
 
 
-async def test_existing_install_without_mappings_is_not_reinitialized(db):
+async def test_deleted_subtype_mapping_inherits_changed_parent_after_restart(db):
     await seed.seed_metamodel(db)
-    await db.execute(delete(EnterpriseObjectCardMapping))
+    platform = select(EnterpriseObjectCardMapping).where(
+        EnterpriseObjectCardMapping.card_type_key == "Platform"
+    )
+    technical = platform.where(EnterpriseObjectCardMapping.card_subtype_key == "technical")
+    await db.delete((await db.scalars(technical)).one())
+    parent = platform.where(
+        EnterpriseObjectCardMapping.card_subtype_key.is_(None),
+        EnterpriseObjectCardMapping.is_ldv_default,
+    )
+    (await db.scalars(parent)).one().enterprise_object_key = "Node"
     await db.flush()
+
     await seed.seed_metamodel(db)
-    assert list(await db.scalars(select(EnterpriseObjectCardMapping))) == []
+    assert await db.scalar(technical) is None
+    scopes = await load_ldv_scopes(db)
+    assert resolve_ldv_shape("Platform", "technical", scopes).element_type == "Node"
 
 
 async def test_existing_factory_install_keeps_legacy_mappings_and_no_preference(db, monkeypatch):
