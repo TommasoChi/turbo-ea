@@ -138,7 +138,22 @@ async def test_replay_preserves_model_after_mapping_change_and_scopes_reader_lin
     retry = await client.post(path, headers=auth_headers(actor), json=data)
     assert retry.status_code == 201
     assert retry.json() == created.json()
+    authorized_diagram = await client.get(diagram_path, headers=auth_headers(actor))
+    assert authorized_diagram.status_code == 200
+    assert authorized_diagram.json()["native_access"] == "full"
+    assert authorized_diagram.json()["data"]["xml"] == original.json()["data"]["xml"]
+    assert authorized_diagram.json()["card_ids"] == [str(card.id)]
     visible_diagram = await client.get(diagram_path, headers=auth_headers(reader))
     assert visible_diagram.status_code == 200
-    assert visible_diagram.json()["data"]["xml"] == original.json()["data"]["xml"]
-    assert visible_diagram.json()["card_ids"] == []
+    assert visible_diagram.json() == {
+        "id": created.json()["id"],
+        "kind": "archimate",
+        "viewpoint_key": data["viewpoint_key"],
+        "name": "Restricted diagram",
+        "native_access": "filtered",
+        "filtered_view": {"nodes": [], "connections": []},
+    }
+    assert card.name not in visible_diagram.text
+    assert str(card.id) not in visible_diagram.text
+    assert data["name"] not in visible_diagram.text
+    assert "xml" not in visible_diagram.text

@@ -1,3 +1,5 @@
+import { CUSTOM_LABEL_APPEARANCE, styledCustomLabelModel } from "@/test/archimateCustomLabel";
+import { VIEW_APPEARANCE_DEFINITION } from "./viewAppearance";
 import { describe, it, expect } from "vitest";
 import { MODEL } from "@/test/archimateModel";
 import { isRelationshipAllowed } from "../taxonomy/relationships";
@@ -283,4 +285,24 @@ describe("writeExchange: notes", () => {
       MODEL.views[0].nodes.length,
     );
   });
+});
+
+it("writes Label structure and its reserved occurrence appearance without semantic identity", () => {
+  const model = styledCustomLabelModel();
+  const xml = parse(writeExchange(model));
+  const label = byId(xml, "node", "custom-label");
+  expect(label.getAttributeNS(XSI, "type")).toBe("Label");
+  expect(label.hasAttribute("elementRef")).toBe(false);
+  expect(label.getAttribute("x")).toBe("10");
+  expect(label.getAttribute("w")).toBe("140");
+  expect(label.querySelector("label")?.textContent).toBe("Custom");
+  expect(label.querySelector("style")).toBeNull();
+  const plain = byId(xml, "node", "plain-label");
+  expect(plain.getAttributeNS(XSI, "type")).toBe("Label");
+  expect(plain.querySelector("label")?.textContent).toBe("Plain");
+  const property = all(xml, "property").find(item => item.getAttribute("propertyDefinitionRef") === VIEW_APPEARANCE_DEFINITION)!;
+  expect(JSON.parse(property.querySelector("value")!.textContent!)).toEqual(CUSTOM_LABEL_APPEARANCE);
+  const definition = byId(xml, "propertyDefinition", VIEW_APPEARANCE_DEFINITION);
+  expect(definition.querySelector("name")?.textContent).toBe("turboea:viewAppearance");
+  expect(all(xml, "element")).toHaveLength(MODEL.elements.length);
 });

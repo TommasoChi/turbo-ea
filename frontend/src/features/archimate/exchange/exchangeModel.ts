@@ -1,5 +1,6 @@
 /** In-memory ArchiMate model: the shape the Exchange writer/reader and the editor share. */
 import { randomUuid } from "@/lib/randomUuid";
+import type { SyncLink, NativeNodeAppearance, NativeConnectionAppearance } from "@/types";
 import type { ElementType } from "../taxonomy/elements";
 import type { AccessType, RelationshipType } from "../taxonomy/relationships";
 
@@ -8,6 +9,45 @@ export const EXCHANGE_NS = "http://www.opengroup.org/xsd/archimate/3.0/";
 export const ARCHIMATE_FORMAT = "archimate-exchange-3.1";
 export const CARD_ID_DEFINITION = "propid-turboea-cardId";
 export const CARD_ID_PROPERTY_NAME = "turboea:cardId";
+export const RELATION_ID_DEFINITION = "propid-turboea-relationId";
+export const RELATION_TYPE_DEFINITION = "propid-turboea-relationType";
+export const SYNC_INTENT_DEFINITION = "propid-turboea-syncIntent";
+export const SYNC_PROPERTY_DEFINITIONS = [
+  { id: RELATION_ID_DEFINITION, name: "turboea:relationId", type: "string" as const },
+  { id: RELATION_TYPE_DEFINITION, name: "turboea:relationType", type: "string" as const },
+  { id: SYNC_INTENT_DEFINITION, name: "turboea:syncIntent", type: "string" as const },
+];
+export const isSyncProperty = (ref: string): boolean => SYNC_PROPERTY_DEFINITIONS.some((d) => d.id === ref);
+
+export function readSyncLink(rel: ModelRelationship): SyncLink | null {
+  const values = rel.properties.filter((p) => isSyncProperty(p.ref));
+  if (!values.length) return null;
+  const byRef = new Map(values.map((p) => [p.ref, p.value]));
+  if (byRef.size !== values.length) throw new Error("Duplicate native sync property");
+  const intent = byRef.get(SYNC_INTENT_DEFINITION);
+  if (intent === "diagram-only" && values.length === 1) return { intent };
+  const relationId = byRef.get(RELATION_ID_DEFINITION);
+  const relationType = byRef.get(RELATION_TYPE_DEFINITION);
+  if (intent !== "inventory" || values.length !== 3 || !relationId ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(relationId) || !relationType?.trim()) {
+    throw new Error("Invalid native sync link");
+  }
+  return { intent, relationId, relationType };
+}
+
+export function withSyncLink(rel: ModelRelationship, link: SyncLink | null): ModelRelationship {
+  const properties = rel.properties.filter((p) => !isSyncProperty(p.ref));
+  if (link) {
+    properties.push({ ref: SYNC_INTENT_DEFINITION, value: link.intent });
+    if (link.intent === "inventory") properties.push(
+      { ref: RELATION_ID_DEFINITION, value: link.relationId },
+      { ref: RELATION_TYPE_DEFINITION, value: link.relationType },
+    );
+  }
+  const next = { ...rel, properties };
+  readSyncLink(next);
+  return next;
+}
 
 export interface ExchangeProperty { ref: string; value: string }
 export interface PropertyDefinition { id: string; name: string; type: "string" }
@@ -24,7 +64,7 @@ export interface NodeStyle { fillColor?: Rgb; lineColor?: Rgb }
 /** x, y are ABSOLUTE (the writer converts to parent-relative). */
 export interface ViewNode {
   id: string; elementRef: string; x: number; y: number; width: number; height: number;
-  parent: string | null; style?: NodeStyle;
+  parent: string | null; style?: NodeStyle; appearance?: NativeNodeAppearance;
 }
 /**
  * A free-text annotation: not part of the ArchiMate model (no card, no relationships, no element
@@ -32,12 +72,13 @@ export interface ViewNode {
  * another node's id (an element it visually sits inside), never another note's.
  */
 export interface ViewNote {
-  id: string; text: string; x: number; y: number; width: number; height: number; parent: string | null;
+  id: string; text: string; x: number; y: number; width: number; height: number; parent: string | null; appearance?: NativeNodeAppearance;
 }
 export interface Point { x: number; y: number }
 /** source/target are ViewNode ids. */
 export interface ViewConnection {
   id: string; relationshipRef: string; source: string; target: string; bendpoints: Point[];
+  style?: Pick<NodeStyle, "lineColor">; appearance?: NativeConnectionAppearance;
 }
 export interface ModelView {
   id: string; name: string; documentation?: string; nodes: ViewNode[]; connections: ViewConnection[];

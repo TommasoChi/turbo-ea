@@ -11,6 +11,8 @@ import { installSvgStubs } from "@/test/svgStubs";
 import { CARD_ID_DEFINITION, getCardId, type ArchimateModel } from "../exchange/exchangeModel";
 import { readExchange } from "../exchange/readExchange";
 import { writeExchange } from "../exchange/writeExchange";
+import { withViewAppearance, readViewAppearance } from "../exchange/viewAppearance";
+import { withSyncLink, readSyncLink } from "../exchange/exchangeModel";
 import { ArchimateEngine } from "./ArchimateEngine";
 
 beforeAll(installSvgStubs);
@@ -31,6 +33,137 @@ function setup() {
 }
 
 describe("ArchimateEngine", () => {
+  it("updates viewpoint palette entries in place without touching canvas history or selection", () => {
+    const { engine, container, get, onChange } = setup();
+    engine.setName("id-n1", "Keep history");
+    get<Selection>("selection").select(get<ElementRegistry>("elementRegistry").get("id-n1"));
+    const drawing = engine.toModel();
+    onChange.mockClear();
+    engine.setViewpointObjectKeys(["Node"]);
+    expect(container.querySelector('[data-action="create.Node"]')).not.toBeNull();
+    expect(container.querySelector('[data-action="create.ApplicationComponent"]')).toBeNull();
+    expect(engine.toModel()).toEqual(drawing);
+    expect(engine.selection()).toEqual(["id-n1"]);
+    expect(engine.canUndo()).toBe(true);
+    expect(onChange).not.toHaveBeenCalled();
+    engine.setViewpointObjectKeys(null);
+    expect(container.querySelector('[data-action="create.ApplicationComponent"]')).not.toBeNull();
+    engine.undo();
+    expect(engine.itemInfo("id-n1")?.name).toBe(MODEL.elements[0].name);
+    engine.destroy();
+  });
+
+  it("stores only changed members of compound occurrence patches and undoes the selection once", () => {
+    const { engine } = setup();
+    engine.setAppearance(["id-n2"], { font: "Georgia" });
+    engine.setAppearance(["id-n1", "id-n2"], { font: "Arial", size: 28 });
+    expect(engine.itemInfo("id-n1")?.appearance).toEqual({ size: 28 });
+    expect(engine.itemInfo("id-n2")?.appearance).toEqual({ font: "Arial", size: 28 });
+    engine.undo();
+    expect(engine.itemInfo("id-n1")?.appearance).toBeUndefined();
+    expect(engine.itemInfo("id-n2")?.appearance).toEqual({ font: "Georgia" });
+    engine.redo();
+    expect(engine.itemInfo("id-n1")?.appearance).toEqual({ size: 28 });
+    engine.setAppearance(["id-c1"], { dx: 20, dy: 0 });
+    expect(engine.itemInfo("id-c1")?.appearance).toEqual({ dx: 20 });
+    expect(readViewAppearance(readExchange(writeExchange(engine.toModel()))).views["id-view"].connections?.["id-c1"]).toEqual({ dx: 20 });
+    engine.destroy();
+  });
+  it("does not add history when an action confirms the effective default appearance", () => {
+    const { engine, onChange } = setup();
+    onChange.mockClear();
+    engine.setAppearance(["id-c1"], { orientation: "horizontal", dx: 0, dy: 0 });
+    engine.setAppearance(["id-n1"], { font: "Arial", size: 12, horizontal: "center", vertical: "top" });
+    expect(onChange).not.toHaveBeenCalled();
+    expect(engine.itemInfo("id-c1")?.appearance).toBeUndefined();
+    engine.destroy();
+  });
+  it("keeps a bent relationship name stable after reversal, endpoint move, save and reopen", () => {
+    const { engine, get, container } = setup();
+    engine.setAppearance(["id-c1"], { dx: -25, dy: 17, orientation: "vertical", lineColor: { r: 12, g: 34, b: 56 } });
+    const reversed = structuredClone(engine.toModel());
+    const relation = reversed.relationships.find(item => item.id === "id-rel-access")!;
+    [relation.source, relation.target] = [relation.target, relation.source];
+    const occurrence = reversed.views[0].connections[0];
+    [occurrence.source, occurrence.target] = [occurrence.target, occurrence.source];
+    occurrence.bendpoints.reverse();
+    engine.applySync(reversed);
+    const registry = get<ElementRegistry>("elementRegistry");
+    get<Modeling>("modeling").moveShape(registry.get("id-n1") as Shape, { x: 30, y: -20 });
+    const name = () => container.querySelector('[data-relationship-name="id-c1"]')!;
+    const transform = name().getAttribute("transform");
+    const appearance = engine.itemInfo("id-c1")?.appearance;
+    engine.load(readExchange(writeExchange(engine.toModel())));
+    expect(engine.itemInfo("id-c1")?.appearance).toEqual(appearance);
+    expect(name().getAttribute("transform")).toBe(transform);
+    engine.destroy();
+  });
+  it("rejects invalid appearance before changing the canvas or history", () => {
+    const { engine, onChange } = setup();
+    const before = engine.toModel();
+    onChange.mockClear();
+    expect(() => engine.setAppearance(["id-c1"], { dx: 100001 })).toThrow();
+    expect(() => engine.setAppearance(["id-n1"], { size: 12.5 })).toThrow();
+    expect(() => engine.setAppearance(["id-n1"], { lineColor: { r: -1, g: 0, b: 0 } })).toThrow();
+    expect(engine.toModel()).toEqual(before);
+    expect(onChange).not.toHaveBeenCalled();
+    engine.destroy();
+  });
+  it("patches occurrence formatting independently, clears one field and resets without losing names or routing", () => {
+    const { engine, onChange } = setup();
+    engine.setConnectionRouting("id-c1", "orthogonal");
+    engine.setAppearance(["id-n1"], { lineColor: { r: 1, g: 2, b: 3 }, font: "Georgia", size: 28, horizontal: "right", vertical: "bottom" });
+    engine.setAppearance(["id-n1"], { size: null });
+    const node = engine.toModel().views[0].nodes[0];
+    expect(node.style?.lineColor).toEqual({ r: 1, g: 2, b: 3 });
+    expect(node.appearance).toEqual({ font: "Georgia", horizontal: "right", vertical: "bottom" });
+    onChange.mockClear();
+    engine.setAppearance(["id-n1"], { font: "Georgia" });
+    expect(onChange).not.toHaveBeenCalled();
+    engine.setAppearance(["id-c1"], { dx: 20, dy: -6, orientation: "vertical", lineColor: { r: 20, g: 30, b: 40 } });
+    const bends = engine.toModel().views[0].connections[0].bendpoints;
+    engine.resetAppearance(["id-c1"]);
+    expect(engine.connectionRouting("id-c1")).toBe("orthogonal");
+    expect(engine.toModel().views[0].connections[0]).toMatchObject({ bendpoints: bends });
+    engine.undo();
+    expect(engine.itemInfo("id-c1")?.appearance).toEqual({ dx: 20, dy: -6, orientation: "vertical" });
+    engine.destroy();
+  });
+  it("drops deleted occurrence metadata, restores it on undo and keeps names on fill reset", () => {
+    const { engine, get } = setup();
+    const model = withViewAppearance(structuredClone(MODEL), { v: 1, views: { "id-view": {
+      nodes: { "id-n1": { localName: "Local" } }, connections: { "id-c1": { dx: -10, dy: 20 } },
+    } } });
+    engine.load(model);
+    engine.setStyle(["id-n1"], { r: 1, g: 2, b: 3 });
+    engine.setStyle(["id-n1"], null);
+    expect(readViewAppearance(engine.toModel()).views["id-view"].nodes?.["id-n1"].localName).toBe("Local");
+    const registry = get<ElementRegistry>("elementRegistry");
+    get<Modeling>("modeling").removeShape(registry.get("id-n1") as Shape);
+    expect(readViewAppearance(engine.toModel())).toEqual({ v: 1, views: {} });
+    engine.undo();
+    expect(readViewAppearance(readExchange(writeExchange(engine.toModel())))).toEqual({ v: 1, views: { "id-view": {
+      nodes: { "id-n1": { localName: "Local" } }, connections: { "id-c1": { dx: -10, dy: 20 } },
+    } } });
+    engine.destroy();
+  });
+
+  it("hides reserved metadata and preserves it when editing generic properties", () => {
+    const { engine } = setup();
+    const model = withViewAppearance(structuredClone(MODEL), { v: 1, views: { "id-view": { nodes: { "id-n1": { localName: "Local" } } } } });
+    model.relationships[1] = withSyncLink(model.relationships[1], { intent: "diagram-only" });
+    engine.load(model);
+    expect(engine.modelProperties()).toEqual([]);
+    expect(engine.itemInfo("id-c1")?.properties).toEqual([]);
+    engine.setModelProperties([{ name: "ordinary", value: "keep" }]);
+    engine.setUserProperties("id-c1", [{ name: "ordinary", value: "line" }]);
+    const result = engine.toModel();
+    expect(readViewAppearance(result).views["id-view"].nodes?.["id-n1"].localName).toBe("Local");
+    expect(readSyncLink(result.relationships[1])).toEqual({ intent: "diagram-only" });
+    expect(engine.modelProperties()).toEqual([{ name: "ordinary", value: "keep" }]);
+    engine.destroy();
+  });
+
   const manualBends = [{ x: 80, y: -60 }, { x: 180, y: -60 }];
 
   it("opens the connection menu from an orthogonal segment handle", () => {
@@ -483,7 +616,7 @@ describe("ArchimateEngine: a custom Enterprise Object", () => {
     expect(() => get<Selection>("selection").select(shape)).not.toThrow();
     expect(() => engine.selectedItem()).not.toThrow();
     const info = engine.itemInfo(shape.id);
-    expect(info).toEqual({ id: shape.id, kind: "note", type: "Note", name: "", documentation: "", cardId: null, properties: [] });
+    expect(info).toEqual({ id: shape.id, kind: "note", type: "Note", name: "", documentation: "", cardId: null, properties: [], defaultColor: "#ab12cd" });
     engine.setName(shape.id, "Fraud Detector");
     expect(engine.itemInfo(shape.id)!.name).toBe("Fraud Detector");
   });

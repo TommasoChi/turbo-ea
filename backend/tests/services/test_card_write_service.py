@@ -30,6 +30,38 @@ from tests.conftest import (
 USER_ACTOR_EMAIL = "writer@test.com"
 
 
+async def test_upsert_planned_uuid_is_used_only_on_creation(db, env):
+    from uuid import uuid4
+
+    source = await create_card(db, card_type="Application")
+    target = await create_card(db, card_type="ITComponent")
+    planned = uuid4()
+    row, reused, _ = await svc.upsert_relation(
+        db,
+        WriteActor.from_user(env["user"]),
+        type_key="app_to_itc",
+        source_id=source.id,
+        target_id=target.id,
+        create_only=True,
+        planned_id=planned,
+    )
+    assert row.id == planned
+    assert not reused
+    again, reused, _ = await svc.upsert_relation(
+        db,
+        WriteActor.from_user(env["user"]),
+        type_key="app_to_itc",
+        source_id=source.id,
+        target_id=target.id,
+        create_only=True,
+        planned_id=uuid4(),
+        attributes={"other": "ignored"},
+    )
+    assert reused
+    assert again.id == planned
+    assert again.attributes == {}
+
+
 @pytest.fixture
 async def env(db):
     await create_card_type(

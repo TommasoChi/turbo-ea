@@ -38,6 +38,7 @@ import json
 import math
 import uuid
 from collections.abc import Iterable
+from contextvars import ContextVar
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
@@ -96,6 +97,18 @@ class WriteActor:
 
         role = effective_role_key(user) if hasattr(user, "role") else None
         return cls(user_id=user.id, display_name=user.display_name, effective_role=role)
+
+
+@dataclass(frozen=True)
+class _RelationWriteLocks:
+    tuples: frozenset[tuple[str, uuid.UUID, uuid.UUID]]
+    endpoint_ids: frozenset[uuid.UUID]
+    relation_ids: frozenset[uuid.UUID]
+
+
+_relation_write_locks: ContextVar[_RelationWriteLocks | None] = ContextVar(
+    "relation_write_locks", default=None
+)
 
 
 def _stamp_ext(actor: WriteActor, data: dict) -> dict:
@@ -1685,9 +1698,13 @@ async def find_relation(
                 and_(Relation.source_id == target_id, Relation.target_id == source_id),
             ),
         )
-    if type_key == APPLICATION_RELATION:
+    if type_key == APPLICATION_RELATION and _relation_write_locks.get() is None:
         stmt = stmt.with_for_update().execution_options(populate_existing=True)
-    return await db.scalar(stmt)
+    rel = await db.scalar(stmt)
+    context = _relation_write_locks.get()
+    if context is not None and rel is not None and rel.id not in context.relation_ids:
+        raise HTTPException(409, "sync_review_stale")
+    return rel
 
 
 def orient_er_attributes(
@@ -1935,6 +1952,7 @@ async def upsert_relation(
     lifecycle: dict | None = None,
     dry_run: bool = False,
     create_only: bool = False,
+    planned_id: uuid.UUID | None = None,
     preserve_attribute_keys: frozenset[str] = frozenset(),
     deferred_messages: list[dict] | None = None,
 ) -> tuple[Relation, bool, list[str]]:
@@ -1957,10 +1975,8 @@ async def upsert_relation(
     replaces a stored one wholesale when provided, ``{}`` clearing it, and
     ``None`` leaves it alone — on a reused row as on PATCH."""
     source_id, target_id = await orient_endpoints(db, type_key, source_id, target_id)
-    await lock_bo_relation_writes(db, [(type_key, source_id, target_id)])
+    await _lock_upsert(db, type_key, source_id, target_id)
     endpoints = {source_id, target_id}
-    if await lock_relation_endpoints(db, endpoints) != endpoints:
-        raise HTTPException(404, "Card not found")
     await require_relation_organization_admin(db, actor, endpoints)
     rel = await find_relation(db, type_key, source_id, target_id)
     if rel is not None and create_only:
@@ -1982,6 +1998,7 @@ async def upsert_relation(
             description=description,
             lifecycle=lifecycle,
         )
+        rel.id = planned_id or uuid.uuid4()
     else:
         if attributes is not None and preserve_attribute_keys:
             attributes = keep_stored_cost_values(
@@ -2028,3 +2045,18 @@ async def upsert_relation(
             )
 
     return rel, reused, changed
+
+
+async def _lock_upsert(db, type_key, source_id, target_id):
+    context = _relation_write_locks.get()
+    if context is not None:
+        if (type_key, source_id, target_id) not in context.tuples or not {
+            source_id,
+            target_id,
+        } <= context.endpoint_ids:
+            raise HTTPException(409, "sync_review_stale")
+        return
+    await lock_bo_relation_writes(db, [(type_key, source_id, target_id)])
+    endpoints = {source_id, target_id}
+    if await lock_relation_endpoints(db, endpoints) != endpoints:
+        raise HTTPException(404, "Card not found")

@@ -1,8 +1,9 @@
 import type { Element } from "diagram-js/lib/model/Types";
+import type ElementRegistry from "diagram-js/lib/core/ElementRegistry";
 import { CARD_ID_DEFINITION, type ModelElement, type ModelRelationship } from "../exchange/exchangeModel";
 import UpdatePropertiesHandler, { type PropertyUpdate, type UpdatePropertiesContext } from "./UpdatePropertiesHandler";
 
-const handler = new UpdatePropertiesHandler();
+const handler = new UpdatePropertiesHandler({ filter: () => [] } as unknown as ElementRegistry);
 
 /** Runs execute, checks the result, reverts, and returns the business object as it was after execute. */
 function roundTrip(element: Element, properties: PropertyUpdate) {

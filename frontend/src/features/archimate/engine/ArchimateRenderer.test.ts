@@ -50,6 +50,114 @@ const css = (el: Element | null | undefined, name: string): string | undefined =
 const NAME_LINES = (g: Element) => [...g.querySelectorAll("text.archimate-name tspan")].map((t) => t.textContent);
 
 describe("ArchimateRenderer: shapes", () => {
+  it("reserves space before a custom registry icon for a formatted name", () => {
+    const { addCustom, modeling, gfx, diagram } = setup([{ key: "custom", icon: "apps", color: "#123456" } as EnterpriseObject]);
+    const shape = addCustom("custom", "Example");
+    modeling.setAppearance([shape], { font: "Georgia", horizontal: "right" });
+    expect(gfx(shape).querySelector(".archimate-glyph")?.textContent).toBe("apps");
+    expect(Number(gfx(shape).querySelector(".archimate-name")?.getAttribute("x"))).toBe(shape.width - 32);
+    diagram.destroy();
+  });
+  it("preserves a manual layer-colour fill over a linked card's distinct tint", () => {
+    const { add, modeling, gfx, diagram } = setup();
+    const shape = add("ApplicationComponent");
+    modeling.updateProperties(shape, { cardId: "linked" });
+    const renderer = diagram.get<import("./ArchimateRenderer").default>("archimateRenderer");
+    renderer.setCardAppearance(new Map([["linked", { name: "Linked", color: ARCHIMATE_LAYER_COLORS.technology.stroke }]]), true, false);
+    diagram.get<GraphicsFactory>("graphicsFactory").update("shape", shape, gfx(shape));
+    expect(css(gfx(shape).querySelector(".archimate-body"), "fill")).toBe(tint(ARCHIMATE_LAYER_COLORS.technology.stroke));
+    const fill = ARCHIMATE_LAYER_COLORS.application.fill;
+    const color = { r: parseInt(fill.slice(1, 3), 16), g: parseInt(fill.slice(3, 5), 16), b: parseInt(fill.slice(5, 7), 16) };
+    modeling.setAppearance([shape], { fillColor: color });
+    expect(css(gfx(shape).querySelector(".archimate-body"), "fill")).toBe(fill);
+    diagram.get<import("diagram-js/lib/command/CommandStack").default>("commandStack").undo();
+    expect(css(gfx(shape).querySelector(".archimate-body"), "fill")).toBe(tint(ARCHIMATE_LAYER_COLORS.technology.stroke));
+    diagram.destroy();
+  });
+  it("retains the full accessible name when no text line fits", () => {
+    const { add, gfx, diagram } = setup();
+    const shape = add("ApplicationComponent", { height: 24, appearance: { size: 48 } }, "Full accessible name");
+    expect(gfx(shape).querySelectorAll(".archimate-name tspan")).toHaveLength(0);
+    expect(gfx(shape).querySelector(".djs-visual")).toHaveAttribute("aria-label", "Full accessible name");
+    diagram.destroy();
+  });
+  it.each(["Meaning", "Representation", "Deliverable"] as const)("formats the name inside %s's body", type => {
+    const { add, gfx, diagram } = setup();
+    const shape = add(type, { width: 240, height: 140, appearance: { size: 28, color: [90, 20, 120], horizontal: "right", vertical: "bottom" } }, "Example");
+    const text = gfx(shape).querySelector(".archimate-name")!;
+    expect(css(text, "font-size")).toBe("28px");
+    expect(css(text, "fill")).toBe("#5a1478");
+    expect(css(text, "text-anchor")).toBe("end");
+    expect(Number(text.getAttribute("y"))).toBeGreaterThan(80);
+    diagram.destroy();
+  });
+  it("preserves plain note and custom-name wrapping when no text override exists", () => {
+    const { addNote, addCustom, gfx, diagram } = setup();
+    const name = "abcdefghijabcdefghijabcdefghijabcdefghij";
+    expect(NAME_LINES(gfx(addNote(name)))).toEqual([name.slice(0, 20), name.slice(20)]);
+    expect(NAME_LINES(gfx(addCustom("custom", name)))).toEqual([name.slice(0, 20), name.slice(20)]);
+    diagram.destroy();
+  });
+  it("renders independent outline and measured name formatting, including Label overrides", () => {
+    const { add, addNote, gfx, diagram } = setup();
+    const appearance = { font: "Georgia", size: 28, color: [90, 20, 120], horizontal: "right", vertical: "bottom" };
+    const shape = add("ApplicationComponent", { style: { lineColor: { r: 12, g: 34, b: 56 } }, appearance }, "Full accessible long name");
+    expect(css(gfx(shape).querySelector(".archimate-body"), "stroke")).toBe("#0c2238");
+    const text = gfx(shape).querySelector(".archimate-name")!;
+    expect(css(text, "font-family")).toBe("Georgia, sans-serif");
+    expect(css(text, "font-size")).toBe("28px");
+    expect(css(text, "text-anchor")).toBe("end");
+    expect(gfx(shape).textContent).toContain("Full accessible long name");
+    const note = addNote("Plain");
+    note.appearance = { ...appearance, fill: [10, 20, 30], border: [30, 20, 10] };
+    diagram.get<GraphicsFactory>("graphicsFactory").update("shape", note, gfx(note));
+    expect(css(gfx(note).querySelector(".archimate-body"), "fill")).toBe("#0a141e");
+    expect(css(gfx(note).querySelector(".archimate-body"), "stroke")).toBe("#1e140a");
+    diagram.destroy();
+  });
+
+  it("keeps marker colours isolated and applies the same name offset and rotation to SVG", () => {
+    const { add, modeling, gfx, diagram, container } = setup();
+    const a = add("BusinessActor"), b = add("BusinessActor");
+    const first = modeling.connect(a, b, { relationship: "Serving", style: { lineColor: { r: 12, g: 34, b: 56 } }, appearance: { dx: 20, dy: -6, orientation: "vertical" } }) as Connection;
+    modeling.updateProperties(first, { name: "serves" });
+    const second = modeling.connect(a, b, { relationship: "Serving", style: { lineColor: { r: 90, g: 80, b: 70 } } }) as Connection;
+    const path = gfx(first).querySelector(".archimate-line");
+    const other = gfx(second).querySelector(".archimate-line");
+    expect(css(path, "stroke")).toBe("#0c2238");
+    expect(css(path, "marker-end")).not.toBe(css(other, "marker-end"));
+    expect(container.querySelector("defs")?.innerHTML).toContain("#0c2238");
+    expect(gfx(first).querySelector(".archimate-name")?.getAttribute("transform")).toContain("rotate(-90");
+    expect(css(gfx(first).querySelector(".archimate-name"), "pointer-events")).toBe("all");
+    diagram.destroy();
+  });
+  it("keeps pending body, line and markers at half opacity while text and manual fill remain intact", () => {
+    const { add, modeling, gfx, diagram, container } = setup();
+    const a = add("BusinessActor", { appearance: { localName: "Local" }, style: { fillColor: { r: 12, g: 34, b: 56 } } }, "Shared");
+    const b = add("BusinessActor");
+    const line = modeling.connect(a, b, { relationship: "Serving", name: "serves" }) as Connection;
+    modeling.updateProperties(line, { name: "serves" });
+    const renderer = diagram.get<import("./ArchimateRenderer").default>("archimateRenderer");
+    modeling.updateProperties(a, { cardId: "linked" });
+    a.appearance = { localName: "Local" };
+    renderer.setCardAppearance(new Map([["linked", { name: "Inventory name", color: ARCHIMATE_LAYER_COLORS.technology.stroke }]]), true, true);
+    renderer.setSyncStatus(new Map([[a.id, "pending"], [line.businessObject.id, "pending"]]), status => `Status: ${status}`);
+    const graphics = diagram.get<GraphicsFactory>("graphicsFactory");
+    graphics.update("shape", a, gfx(a));
+    graphics.update("connection", line, gfx(line));
+    expect(css(gfx(a).querySelector(".archimate-body"), "opacity")).toBe("0.5");
+    expect(css(gfx(a).querySelector(".archimate-body"), "fill")).toBe("#0c2238");
+    expect(gfx(a).querySelector(".archimate-name")?.textContent).toBe("Local");
+    expect(css(gfx(a).querySelector(".archimate-name"), "opacity")).toBe("1");
+    expect(gfx(a).querySelector("title")?.textContent).toContain("Status: pending");
+    expect(css(gfx(line).querySelector(".archimate-line"), "opacity")).toBe("0.5");
+    expect(css(gfx(line).querySelector(".archimate-name"), "opacity")).toBe("1");
+    expect(container.querySelector("marker")).not.toBeNull();
+    renderer.setSyncStatus(new Map([[a.id, "diagram-only"]]), status => status);
+    graphics.update("shape", a, gfx(a));
+    expect(css(gfx(a).querySelector(".archimate-body"), "opacity")).toBe("1");
+    diagram.destroy();
+  });
   it("draws the body in the layer colours, the name and the glyph", () => {
     const { add, gfx } = setup();
     const shape = add("BusinessActor", {}, "Customer");

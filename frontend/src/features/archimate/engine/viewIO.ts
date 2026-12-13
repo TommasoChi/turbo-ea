@@ -19,6 +19,7 @@ import type {
   ViewNote,
 } from "../exchange/exchangeModel";
 import { isCustomEnterpriseObject, isNoteObject } from "../exchange/exchangeModel";
+import { readViewAppearance } from "../exchange/viewAppearance";
 import type ArchimateElementFactory from "./ArchimateElementFactory";
 import { connectionBends, cropConnection, restoreOrthogonalWaypoints, type RoutedConnection } from "./ModelSync";
 import type { EditedView } from "./reconcile";
@@ -33,6 +34,8 @@ export interface ViewServices {
 export function importView(services: ViewServices, model: ArchimateModel, view: ModelView, orthogonalIds?: ReadonlySet<string>): void {
   const { canvas, elementFactory, connectionDocking } = services;
   const root = canvas.getRootElement();
+  const appearance = readViewAppearance(model).views[view.id];
+  const nodeAppearance = appearance?.nodes ?? {};
   const elements = new Map(model.elements.map((e) => [e.id, e]));
   const relationships = new Map(model.relationships.map((r) => [r.id, r]));
   const nodes = new Map(view.nodes.map((n) => [n.id, n]));
@@ -51,6 +54,7 @@ export function importView(services: ViewServices, model: ArchimateModel, view: 
     // the style (a custom fill from the file) is read by the renderer
     const shape = elementFactory.createShape({
       id, businessObject: element, x, y, width, height, fromModel: true, ...(style ? { style } : {}),
+      appearance: nodeAppearance[id],
     });
     canvas.addShape(shape, parent);
     drawn.set(id, shape);
@@ -65,6 +69,7 @@ export function importView(services: ViewServices, model: ArchimateModel, view: 
     const bo: NoteObject = { id: note.id, isNote: true, name: note.text };
     const shape = elementFactory.createShape({
       id: note.id, businessObject: bo, x: note.x, y: note.y, width: note.width, height: note.height, fromModel: true,
+      appearance: nodeAppearance[note.id],
     });
     canvas.addShape(shape, parent);
     drawn.set(note.id, shape);
@@ -81,6 +86,7 @@ export function importView(services: ViewServices, model: ArchimateModel, view: 
       const orthogonal = orthogonalIds?.has(c.id);
       const connection = elementFactory.createConnection({
         id: c.id, businessObject: rel, source, target,
+        style: c.style, appearance: appearance?.connections?.[c.id],
         waypoints: orthogonal ? restoreOrthogonalWaypoints(source, target, c.bendpoints)
           : [getMid(source), ...c.bendpoints.map(({ x, y }) => ({ x, y })), getMid(target)], fromModel: true,
       }) as RoutedConnection;
@@ -91,6 +97,35 @@ export function importView(services: ViewServices, model: ArchimateModel, view: 
       return false;
     });
   }
+}
+
+function bounds(shape: Shape) {
+  return { x: Math.round(shape.x), y: Math.round(shape.y), width: Math.round(shape.width), height: Math.round(shape.height) };
+}
+
+function presentation(element: Element) {
+  return { ...(element.style ? { style: element.style as NodeStyle } : {}), ...(element.appearance ? { appearance: element.appearance } : {}) };
+}
+
+function labelAppearance(shape: Shape) {
+  const appearance = { ...shape.appearance };
+  const { fillColor, lineColor } = shape.style ?? {};
+  if (fillColor) appearance.fill = [fillColor.r, fillColor.g, fillColor.b];
+  if (lineColor) appearance.border = [lineColor.r, lineColor.g, lineColor.b];
+  return Object.keys(appearance).length ? { appearance } : {};
+}
+
+function extractShape(shape: Shape, root: ReturnType<Canvas["getRootElement"]>, nodes: ViewNode[], notes: ViewNote[], elements: Map<string, ModelElement>): void {
+  const parent = shape.parent && shape.parent !== root ? shape.parent.id : null;
+  // Custom registry objects keep the existing Exchange Label representation.
+  if (isNoteObject(shape.businessObject) || isCustomEnterpriseObject(shape.businessObject)) {
+    notes.push({ id: shape.id, text: shape.businessObject.name, ...bounds(shape), parent,
+      ...labelAppearance(shape),
+    });
+    return;
+  }
+  elements.set(shape.businessObject.id, shape.businessObject);
+  nodes.push({ id: shape.id, elementRef: shape.businessObject.id, ...bounds(shape), parent, ...presentation(shape) });
 }
 
 /** The drawn view, in the base view's order (new items last); the view's own fields and node styles kept. */
@@ -112,39 +147,10 @@ export function extractEdited(services: ViewServices, baseView: ModelView): Edit
       connections.push({
         id: c.id, relationshipRef: c.businessObject.id, source: c.source!.id, target: c.target!.id,
         bendpoints: connectionBends(c).map((p) => ({ x: Math.round(p.x), y: Math.round(p.y) })),
+        ...presentation(c),
       });
     } else {
-      const s = e as Shape;
-      const parent = s.parent && s.parent !== root ? s.parent.id : null;
-      if (isNoteObject(s.businessObject)) {
-        notes.push({
-          id: s.id, text: s.businessObject.name,
-          x: Math.round(s.x), y: Math.round(s.y), width: Math.round(s.width), height: Math.round(s.height), parent,
-        });
-        continue;
-      }
-      // A custom (non-standard) Enterprise Object: true round-trip (re-importing it as the SAME
-      // custom type) is out of scope for now (deferred follow-up), but it must not be silently
-      // discarded -- that was real data loss. It degrades to a plain Note/Label on the next
-      // load, same as the spec's Exchange Format anti-goals require, losing only its type
-      // (icon/color), same shape as the real Note branch above.
-      if (isCustomEnterpriseObject(s.businessObject)) {
-        notes.push({
-          id: s.id, text: s.businessObject.name,
-          x: Math.round(s.x), y: Math.round(s.y), width: Math.round(s.width), height: Math.round(s.height), parent,
-        });
-        continue;
-      }
-      elements.set(s.businessObject.id, s.businessObject);
-      const node: ViewNode = {
-        id: s.id, elementRef: s.businessObject.id,
-        x: Math.round(s.x), y: Math.round(s.y), width: Math.round(s.width), height: Math.round(s.height), parent,
-      };
-      // The shape's own field (set at import, mutated live by `ArchimateEngine.setStyle`) is the
-      // source of truth -- not the pre-edit base view, which would silently drop a color edit.
-      const style = (s as Shape & { style?: NodeStyle }).style;
-      if (style) node.style = style;
-      nodes.push(node);
+      extractShape(e as Shape, root, nodes, notes, elements);
     }
   }
   return {

@@ -1,24 +1,26 @@
 """Editor/server contract.
 
-`tests/fixtures/archimate/frontend_model.xml` is the frontend writer's own output for its shared
-test model (`writeExchange(MODEL)`, pinned byte for byte by
-`frontend/.../exchange/contract.test.ts`). It must pass the server's rules, be accepted by
-`POST /diagrams` and come back from `GET` unchanged: that is what proves the editor's output is
-something the server stores.
+`tests/fixtures/archimate/frontend_model.xml` is emitted by `writeExchange` on a copy of the
+shared test model with a fixed linked-card UUID, pinned byte for byte by
+`frontend/.../exchange/contract.test.ts`. It must pass the server's rules, be rejected until
+the linked card exists and is readable, then be accepted by `POST /diagrams` and come back
+from `GET` unchanged.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
+from uuid import UUID
 
 import pytest
 
 from app.models.archimate_viewpoint import ArchimateViewpoint
 from app.services.archimate.validate import validate_exchange
-from tests.conftest import auth_headers, create_role, create_user
+from tests.conftest import auth_headers, create_card, create_card_type, create_role, create_user
 
 FIXTURE = Path(__file__).resolve().parents[1] / "fixtures" / "archimate" / "frontend_model.xml"
 FMT = "archimate-exchange-3.1"
+LINKED_CARD_ID = UUID("11111111-1111-4111-8111-111111111111")
 
 
 @pytest.fixture
@@ -38,20 +40,30 @@ def test_fixture_passes_the_server_validator():
     assert validate_exchange(_xml()) == []
 
 
-async def test_fixture_is_stored_and_returned_byte_for_byte(client, admin):
+async def test_fixture_is_stored_and_returned_byte_for_byte(client, admin, db):
     xml = _xml()
+    body = {
+        "name": "From the editor",
+        "kind": "archimate",
+        "data": {"format": FMT, "xml": xml},
+        "viewpoint_key": "organization",
+    }
+    missing = await client.post("/api/v1/diagrams", json=body, headers=auth_headers(admin))
+    assert missing.status_code == 404
+
+    await create_card_type(db)
+    card = await create_card(db, name="CRM <core>")
+    card.id = LINKED_CARD_ID
+    await db.flush()
     created = await client.post(
         "/api/v1/diagrams",
-        json={
-            "name": "From the editor",
-            "kind": "archimate",
-            "data": {"format": FMT, "xml": xml},
-            "viewpoint_key": "organization",
-        },
+        json=body,
         headers=auth_headers(admin),
     )
     assert created.status_code == 201, created.text
+    assert created.json()["card_ids"] == [str(LINKED_CARD_ID)]
     got = await client.get(f"/api/v1/diagrams/{created.json()['id']}", headers=auth_headers(admin))
     assert got.status_code == 200
     assert got.json()["kind"] == "archimate"
+    assert got.json()["card_ids"] == [str(LINKED_CARD_ID)]
     assert got.json()["data"] == {"format": FMT, "xml": xml}

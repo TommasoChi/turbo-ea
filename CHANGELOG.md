@@ -5,6 +5,16 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.244.0] - 2026-12-12
+
+### Added
+
+- In the native ArchiMate editor, review inventory changes, select the links and relationships to create and confirm them together. Format objects and connectors, move or rotate relationship labels and open a filtered read-only view when a linked card is unavailable.
+
+### Security
+
+- ArchiMate rechecks access after loading a diagram and before saving or changing its groups. Removing a card link clears stale references and previews.
+
 ## [2.243.1] - 2026-12-12
 
 ### Security

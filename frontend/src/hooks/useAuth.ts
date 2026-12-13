@@ -1,11 +1,12 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { auth, setToken, clearToken, setAuthenticated } from "@/api/client";
+import { ApiError, auth, setToken, clearToken, setAuthenticated } from "@/api/client";
 import { primeBootstrap, resetBootstrap } from "@/api/bootstrap";
 import { stopEventStream } from "@/hooks/useEventStream";
 import { invalidateExtensionCapabilities } from "@/hooks/useExtensionCapabilities";
 import { invalidateUserOptions } from "@/components/UserMultiSelect";
 import { resetExtensionHost } from "@/lib/extensionHost";
 import { clearReturnPath } from "@/lib/returnPath";
+import { reconcileArchimateSession } from "@/features/archimate/sync/submissionStorage";
 import { setAppLanguage } from "@/i18n/customLocales";
 import type { User } from "@/types";
 
@@ -30,18 +31,29 @@ export function useAuth() {
   const [loading, setLoading] = useState(true);
   const refreshTimer = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  const acceptUser = useCallback((next: User | null) => {
+    reconcileArchimateSession(next);
+    setUser(next);
+  }, []);
+  const rejectAuthentication = useCallback((failure: unknown) => {
+    setAuthenticated(false);
+    // An outage leaves the previous identity unverified. Keep its pending
+    // receipt until a definitive denial or the next successful identity check.
+    if (failure instanceof ApiError && (failure.status === 401 || failure.status === 403)) {
+      reconcileArchimateSession(null);
+    }
+    setUser(null);
+  }, []);
   const startRefreshTimer = useCallback(() => {
     if (refreshTimer.current) clearInterval(refreshTimer.current);
     refreshTimer.current = setInterval(async () => {
       try {
         await auth.refresh();
-      } catch {
-        // Token refresh failed — session expired
-        setAuthenticated(false);
-        setUser(null);
+      } catch (failure) {
+        rejectAuthentication(failure);
       }
     }, TOKEN_REFRESH_INTERVAL);
-  }, []);
+  }, [rejectAuthentication]);
 
   const stopRefreshTimer = useCallback(() => {
     if (refreshTimer.current) {
@@ -67,19 +79,19 @@ export function useAuth() {
       // Load UI extension bundles in the background (entitlement-filtered
       // manifest + dynamic import; failures are captured per-extension).
       void import("@/lib/extensionHost").then((m) => m.loadUiExtensions());
-      setUser(u as User);
+      acceptUser(u as User);
       // A custom language is loaded first; one that cannot be loaded, or no
       // language at all, falls back to English.
       void setAppLanguage(u.locale);
       startRefreshTimer();
       return u as User;
-    } catch {
-      setAuthenticated(false);
+    } catch (failure) {
+      rejectAuthentication(failure);
       return null;
     } finally {
       setLoading(false);
     }
-  }, [startRefreshTimer]);
+  }, [startRefreshTimer, acceptUser, rejectAuthentication]);
 
   const refreshUser = useCallback(async (): Promise<void> => {
     await loadUser();
@@ -126,6 +138,7 @@ export function useAuth() {
   };
 
   const logout = async () => {
+    reconcileArchimateSession(null);
     try {
       await auth.logout();
     } catch {
@@ -152,7 +165,7 @@ export function useAuth() {
     resetExtensionHost();
     invalidateExtensionCapabilities();
     invalidateUserOptions();
-    setUser(null);
+    acceptUser(null);
     // When the operator configured a proxy logout URL (/.auth/logout on Azure,
     // /oauth2/sign_out on oauth2-proxy), send the browser there so the proxy
     // session ends too — otherwise it outlives Turbo EA's and "sign out" only

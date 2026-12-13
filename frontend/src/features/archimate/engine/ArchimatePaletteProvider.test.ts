@@ -50,6 +50,20 @@ const AI_MODEL: EnterpriseObject = {
 };
 
 describe("ArchimatePaletteProvider entries", () => {
+  it("updates the viewpoint filter without rebuilding unchanged palette entries", () => {
+    const { get, container, entry } = setup([], ["Node", "Device"]);
+    const provider = get<ArchimatePaletteProvider>("archimatePalette");
+    const original = entry("create.Node");
+    provider.setViewpointObjectKeys(["Device", "Node"]);
+    expect(entry("create.Node")).toBe(original);
+    provider.setViewpointObjectKeys(["ApplicationComponent"]);
+    expect(entry("create.Node")).toBeNull();
+    expect(entry("create.ApplicationComponent")).not.toBeNull();
+    expect(entry("create.Grouping")).not.toBeNull();
+    provider.setViewpointObjectKeys(null);
+    expect(container.querySelector('[data-action="create.Node"]')).not.toBeNull();
+  });
+
   it("lists the two tools then every element plus the note: 2 + 62 + 1 = 65 entries, a separator and a name opening each layer", () => {
     const { entries } = setup();
     const keys = Object.keys(entries);

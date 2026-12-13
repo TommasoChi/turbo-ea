@@ -20,18 +20,26 @@ import type { ConnectorRouting } from "@/lib/connectorRouting";
 import { bindBendpointContextMenu } from "@/lib/diagramBendpointContextMenu";
 import type { EnterpriseObject } from "@/types";
 import {
-  CARD_ID_DEFINITION, getCardId, isCustomEnterpriseObject, isNoteObject, newIdentifier,
-  type ArchimateModel, type ExchangeProperty, type ModelElement, type NodeStyle, type Rgb,
+  getCardId, isCustomEnterpriseObject, isNoteObject, newIdentifier,
+  type ArchimateModel, type ExchangeProperty, type ModelElement, type Rgb,
 } from "../exchange/exchangeModel";
 import type { ElementType } from "../taxonomy/elements";
 import type { RelationshipType } from "../taxonomy/relationships";
 import type ArchimateModeling from "./ArchimateModeling";
 import type ArchimateRenderer from "./ArchimateRenderer";
+import type ArchimatePaletteProvider from "./ArchimatePaletteProvider";
 import type { EditorBridge } from "./EditorBridge";
 import { ARCHIMATE_MODULES } from "./modules";
 import { archimateOrthogonalWaypoints, cropConnection, type RoutedConnection } from "./ModelSync";
 import { reconcileModel } from "./reconcile";
 import { extractEdited, importView, type ViewServices } from "./viewIO";
+import { readViewAppearance, withViewAppearance, withEditedViewAppearance } from "../exchange/viewAppearance";
+import type { UpdatePropertiesContext } from "./UpdatePropertiesHandler";
+import { isReservedProperty, isReservedPropertyName } from "../exchange/reservedProperties";
+import { assertSyncStructure } from "./ApplySyncHandler";
+import { writeExchange } from "../exchange/writeExchange";
+import type { SyncStatus } from "@/types";
+import type { NativeAppearancePatch, NativeNodeAppearance, NativeConnectionAppearance } from "@/types";
 
 /** Neither carries an ArchiMate type, a card, documentation or properties: a Note's free text and
  *  a custom Enterprise Object's instance name are the only things either one has of its own. */
@@ -78,6 +86,18 @@ export interface ItemInfo {
   properties: UserProperty[];
   /** The fill color override (`null` = none, the layer default applies); only an element has one. */
   fillColor?: Rgb | null;
+  lineColor?: Rgb | null;
+  defaultColor?: string;
+  appearance?: NativeNodeAppearance & NativeConnectionAppearance;
+}
+
+function appearanceInfo(item: Element, registry: EnterpriseObject[]) {
+  const channelsOf = (value: [number, number, number] | undefined) => value && ({ r: value[0], g: value[1], b: value[2] });
+  const fillColor = channelsOf(item.appearance?.fill);
+  const lineColor = item.style?.lineColor ?? channelsOf(item.appearance?.border);
+  const key = item.businessObject.enterpriseObjectKey ?? item.businessObject.type;
+  const defaultColor = registry.find(entry => entry.key === key)?.color;
+  return { ...(item.appearance ? { appearance: item.appearance } : {}), ...(fillColor ? { fillColor } : {}), ...(lineColor ? { lineColor } : {}), ...(defaultColor ? { defaultColor } : {}) };
 }
 
 export class ArchimateEngine {
@@ -86,6 +106,7 @@ export class ArchimateEngine {
   /** The last loaded model (a private copy): what `toModel` reconciles the edited view into. */
   private base: ArchimateModel | null = null;
   private destroyed = false;
+  private formattingEnabled = true;
   /** Also fired by `setModelProperties`, which bypasses the command stack (nothing to render). */
   private readonly onChange: (() => void) | undefined;
 
@@ -99,6 +120,7 @@ export class ArchimateEngine {
         { bridge: ["value", opts.bridge] },
         { enterpriseObjects: ["value", opts.enterpriseObjects] },
         { viewpointObjectKeys: ["value", opts.viewpointObjectKeys ?? null] },
+        { canFormat: ["value", () => this.formattingEnabled] },
       ],
     });
     // A clear (on load) is not a change; every executed, undone or redone command is.
@@ -106,6 +128,12 @@ export class ArchimateEngine {
       if (e.trigger !== "clear") this.onChange?.();
     });
     this.get<EventBus>("eventBus").on("selection.changed", () => opts.onSelect?.());
+    this.get<EventBus>("eventBus").on("commandStack.element.updateProperties.executed", ({ context }: { context: UpdatePropertiesContext }) => {
+      if (this.base && "cardId" in context.properties) this.relinkOtherNames(context, false);
+    });
+    this.get<EventBus>("eventBus").on("commandStack.element.updateProperties.reverted", ({ context }: { context: UpdatePropertiesContext }) => {
+      if (this.base && "cardId" in context.properties) this.relinkOtherNames(context, true);
+    });
     if (opts.onConnectionContextMenu) bindBendpointContextMenu(this.diagram);
     this.get<EventBus>("eventBus").on("element.contextmenu", ({ element, originalEvent }: { element: Element; originalEvent: MouseEvent }) => {
       if (!opts.onConnectionContextMenu || !element.waypoints) return;
@@ -116,6 +144,30 @@ export class ArchimateEngine {
 
   private get<T>(name: string): T {
     return this.diagram.get<T>(name);
+  }
+
+  private relinkOtherNames(context: UpdatePropertiesContext, revert: boolean): void {
+    const base = this.base!;
+    const appearance = readViewAppearance(base);
+    if (revert) {
+      for (const { viewId, nodeId, name } of context.otherNames ?? []) {
+        const view = appearance.views[viewId] ??= {};
+        const nodes = view.nodes ??= {};
+        nodes[nodeId] = { ...nodes[nodeId], localName: name };
+      }
+    } else {
+      context.otherNames = [];
+      const occurrences = base.views.slice(1).flatMap(view => view.nodes.filter(node => node.elementRef === context.element.businessObject.id).map(node => ({ viewId: view.id, nodeId: node.id })));
+      for (const { viewId, nodeId } of occurrences) {
+        const entry = appearance.views[viewId]?.nodes?.[nodeId];
+        if (entry?.localName === undefined) continue;
+        context.otherNames.push({ viewId, nodeId, name: entry.localName });
+        delete entry.localName;
+      }
+    }
+    const next = withViewAppearance(base, appearance);
+    base.properties = next.properties;
+    base.propertyDefinitions = next.propertyDefinitions;
   }
 
   private services(): ViewServices {
@@ -138,7 +190,8 @@ export class ArchimateEngine {
 
   toModel(): ArchimateModel {
     if (!this.base) throw new Error("ArchimateEngine.toModel() before load()");
-    const model = reconcileModel(this.base, extractEdited(this.services(), this.base.views[0]));
+    const edited = extractEdited(this.services(), this.base.views[0]);
+    const model = withEditedViewAppearance(reconcileModel(this.base, edited), this.base, edited.view);
     const ids = orthogonalIds(this.base);
     for (const { id } of this.base.views[0].connections) ids.delete(id);
     const routed = this.get<ElementRegistry>("elementRegistry").filter((element) =>
@@ -152,6 +205,32 @@ export class ArchimateEngine {
       model.properties.push({ ref: ROUTING_DEFINITION, value: JSON.stringify([...ids].sort()) });
     }
     return structuredClone(model);
+  }
+
+  applySync(model: ArchimateModel): void {
+    const before = this.toModel();
+    const after = structuredClone(model);
+    assertSyncStructure(before, after);
+    if (writeExchange(before) === writeExchange(after)) return;
+    this.get<CommandStack>("commandStack").execute("archimate.applySync", {
+      before, after, setBase: (base: ArchimateModel) => {
+        const next = structuredClone(base);
+        if (this.base) {
+          next.properties = [...this.base.properties.filter(property => !isReservedProperty(property.ref)), ...next.properties.filter(property => isReservedProperty(property.ref))];
+          next.propertyDefinitions = [...this.base.propertyDefinitions.filter(definition => !isReservedProperty(definition.id)), ...next.propertyDefinitions.filter(definition => isReservedProperty(definition.id))];
+        }
+        this.base = next;
+      },
+    });
+  }
+
+  setSyncStatus(statuses: ReadonlyMap<string, SyncStatus>, label: (status: SyncStatus) => string): void {
+    this.get<ArchimateRenderer>("archimateRenderer").setSyncStatus(statuses, label);
+    this.get<EventBus>("eventBus").fire("elements.changed", { elements: this.get<ElementRegistry>("elementRegistry").filter(element => !!element.businessObject) });
+  }
+
+  setViewpointObjectKeys(keys: string[] | null): void {
+    this.get<ArchimatePaletteProvider>("archimatePalette").setViewpointObjectKeys(keys);
   }
 
   connectionRouting(id: string): ConnectorRouting | undefined {
@@ -198,7 +277,7 @@ export class ArchimateEngine {
     if (!item) return;
     // an element always has a name (possibly empty); a relationship's name is optional
     const next = item.waypoints && trimmed === "" ? undefined : trimmed;
-    if (item.businessObject.name === next) return;
+    if ((item.appearance?.localName ?? item.businessObject.name) === next) return;
     this.update(item, { name: next });
   }
 
@@ -219,12 +298,12 @@ export class ArchimateEngine {
     const base = this.base;
     if (!item || !base || isFreeText(item.businessObject)) return;
     const byName = new Map<string, string>();
-    for (const { name, value } of props) if (name.trim()) byName.set(name.trim(), value);
+    for (const { name, value } of props) if (name.trim() && !isReservedPropertyName(name.trim())) byName.set(name.trim(), value);
     const wanted = [...byName].map(([name, value]) => ({ name, value }));
     if (JSON.stringify(wanted) === JSON.stringify(this.userProperties(item.businessObject))) return;
-    const kept = (item.businessObject.properties as ExchangeProperty[]).filter((p) => p.ref === CARD_ID_DEFINITION);
+    const kept = (item.businessObject.properties as ExchangeProperty[]).filter((p) => isReservedProperty(p.ref));
     const next: ExchangeProperty[] = wanted.map(({ name, value }) => {
-      let def = base.propertyDefinitions.find((d) => d.id !== CARD_ID_DEFINITION && d.name === name);
+      let def = base.propertyDefinitions.find((d) => !isReservedProperty(d.id) && d.name === name);
       if (!def) {
         def = { id: `propid-${newIdentifier().slice(3)}`, name, type: "string" };
         base.propertyDefinitions.push(def);
@@ -238,19 +317,27 @@ export class ArchimateEngine {
    *  undoable command -- a relationship or an unknown id is silently skipped (only an element has
    *  a fill), and already-matching shapes are left out of the command entirely. */
   setStyle(ids: string[], fillColor: Rgb | null): void {
-    const same = (a?: Rgb, b?: Rgb | null) => (a?.r ?? null) === (b?.r ?? null) && (a?.g ?? null) === (b?.g ?? null) && (a?.b ?? null) === (b?.b ?? null);
-    const shapes = ids
-      .map((id) => this.shape(id))
-      .filter((s): s is Shape & { style?: NodeStyle } => !!s)
-      .filter((s) => !same(s.style?.fillColor, fillColor));
-    if (!shapes.length) return;
-    this.get<ArchimateModeling>("modeling").setStyle(shapes, fillColor);
+    this.setAppearance(ids, { fillColor });
+  }
+
+  setAppearance(ids: string[], patch: NativeAppearancePatch, reset = false): void {
+    if (!this.formattingEnabled) return;
+    const elements = ids.map(id => this.item(id)).filter((e): e is Element => !!e);
+    if (elements.length) this.get<ArchimateModeling>("modeling").setAppearance(elements, patch, reset);
+  }
+
+  resetAppearance(ids: string[]): void {
+    this.setAppearance(ids, {}, true);
+  }
+
+  setFormattingEnabled(enabled: boolean): void {
+    this.formattingEnabled = enabled;
   }
 
   private userProperties(bo: { properties: ExchangeProperty[] }): UserProperty[] {
     const defs = this.base?.propertyDefinitions ?? [];
     return bo.properties
-      .filter((p) => p.ref !== CARD_ID_DEFINITION)
+      .filter((p) => !isReservedProperty(p.ref))
       .map((p) => ({ name: defs.find((d) => d.id === p.ref)?.name ?? p.ref, value: p.value }));
   }
 
@@ -270,7 +357,7 @@ export class ArchimateEngine {
     if (isFreeText(item.businessObject)) {
       return {
         id, kind: "note", type: "Note", name: item.businessObject.name,
-        documentation: "", cardId: null, properties: [],
+        documentation: "", cardId: null, properties: [], ...appearanceInfo(item, this.get<EnterpriseObject[]>("enterpriseObjects")),
       };
     }
     const bo = item.businessObject as {
@@ -280,11 +367,12 @@ export class ArchimateEngine {
       id,
       kind: item.waypoints ? "relationship" : "element",
       type: bo.type,
-      name: bo.name ?? "",
+      name: item.appearance?.localName ?? bo.name ?? "",
       documentation: bo.documentation ?? "",
       cardId: item.waypoints ? null : getCardId(bo),
       properties: this.userProperties(bo),
-      fillColor: item.waypoints ? undefined : ((item as Shape & { style?: NodeStyle }).style?.fillColor ?? null),
+      ...appearanceInfo(item, this.get<EnterpriseObject[]>("enterpriseObjects")),
+      fillColor: item.waypoints ? undefined : (item.style?.fillColor ?? null),
     };
   }
 
@@ -301,12 +389,12 @@ export class ArchimateEngine {
     const base = this.base;
     if (!base) return;
     const byName = new Map<string, string>();
-    for (const { name, value } of props) if (name.trim()) byName.set(name.trim(), value);
+    for (const { name, value } of props) if (name.trim() && !isReservedPropertyName(name.trim())) byName.set(name.trim(), value);
     const wanted = [...byName].map(([name, value]) => ({ name, value }));
     if (JSON.stringify(wanted) === JSON.stringify(this.modelProperties())) return;
-    const routingProperties = base.properties.filter(({ ref }) => ref === ROUTING_DEFINITION);
+    const routingProperties = base.properties.filter(({ ref }) => isReservedProperty(ref));
     base.properties = [...wanted.map(({ name, value }) => {
-      let def = base.propertyDefinitions.find((d) => d.id !== CARD_ID_DEFINITION && d.id !== ROUTING_DEFINITION && d.name === name);
+      let def = base.propertyDefinitions.find((d) => !isReservedProperty(d.id) && d.name === name);
       if (!def) {
         def = { id: `propid-${newIdentifier().slice(3)}`, name, type: "string" };
         base.propertyDefinitions.push(def);

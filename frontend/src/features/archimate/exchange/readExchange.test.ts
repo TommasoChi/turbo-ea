@@ -1,3 +1,5 @@
+import { CUSTOM_LABEL_APPEARANCE, CUSTOM_LABEL_XML } from "@/test/archimateCustomLabel";
+import { readViewAppearance } from "./viewAppearance";
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -449,4 +451,17 @@ describeSourceScan("server parity", () => {
   it.skipIf(!existsSync(resolve(FIXTURES, "hostile_xxe.xml")))("refuses the backend hostile_xxe.xml the way the server does", () => {
     expect(failure(readFileSync(resolve(FIXTURES, "hostile_xxe.xml"), "utf-8")).code).toBe("dtd_forbidden");
   });
+});
+
+it("reads styled custom and independent plain Labels from known Exchange XML", () => {
+  const model = readExchange(CUSTOM_LABEL_XML);
+  expect(model.elements).toEqual([]);
+  expect(model.relationships).toEqual([]);
+  expect(model.views[0].nodes).toEqual([]);
+  expect(model.views[0].notes).toEqual([
+    { id: "custom-label", text: "Custom", x: 10, y: 20, width: 140, height: 90, parent: null },
+    { id: "plain-label", text: "Plain", x: 20, y: 30, width: 140, height: 90, parent: null },
+  ]);
+  expect(readViewAppearance(model)).toEqual(CUSTOM_LABEL_APPEARANCE);
+  expect(readViewAppearance(model).views["id-view"].nodes?.["plain-label"]).toBeUndefined();
 });
