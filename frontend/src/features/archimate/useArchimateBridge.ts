@@ -98,6 +98,7 @@ export function useArchimateBridge(): ArchimateBridgeState {
     directed: t("context.directed"),
     tools: { hand: t("tools.hand"), lasso: t("tools.lasso"), objectInfo: (name) => t("tools.objectInfo", { name }) },
     note: t("note.label"),
+    syncStatus: (status) => t(`sync.status.${status}`),
   };
 
   // Everything the bridge reads, refreshed on every render.

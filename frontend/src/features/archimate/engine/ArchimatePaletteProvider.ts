@@ -106,7 +106,7 @@ export default class ArchimatePaletteProvider {
   ];
 
   constructor(
-    palette: Palette,
+    private readonly palette: Palette,
     private readonly create: Create,
     private readonly elementFactory: ArchimateElementFactory,
     private readonly handTool: HandTool,
@@ -121,7 +121,7 @@ export default class ArchimatePaletteProvider {
      *  with no `viewpoint_key` (every `archimate` diagram created before this feature) -- then the
      *  palette is unfiltered, same as today. Fetched once per diagram load by the caller, never
      *  re-fetched per render. */
-    private readonly viewpointObjectKeys: string[] | null,
+    private viewpointObjectKeys: string[] | null,
   ) {
     // The palette builds its container once, on diagram init: listen before registering so that a
     // provider created after init still sees the event of a (re)build.
@@ -129,6 +129,15 @@ export default class ArchimatePaletteProvider {
       container.addEventListener("keydown", this.onKeyDown);
     });
     palette.registerProvider(this);
+  }
+
+  setViewpointObjectKeys(keys: string[] | null): void {
+    const previous = this.viewpointObjectKeys;
+    if (previous === keys) return;
+    if (previous && keys && previous.length === keys.length && previous.every(key => keys.includes(key))) return;
+    this.viewpointObjectKeys = keys ? [...keys] : null;
+    // diagram-js exposes rebuilding only through this internal method.
+    (this.palette as Palette & { _update(): void })._update();
   }
 
   getPaletteEntries(): PaletteEntries {

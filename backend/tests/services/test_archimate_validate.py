@@ -33,8 +33,54 @@ def codes(xml):
     return [(i.code, i.ref) for i in validate_exchange(xml)]
 
 
+def _with_sync_definitions(xml):
+    definitions = "".join(
+        f'<propertyDefinition identifier="propid-turboea-{key}" type="string">'
+        f"<name>turboea:{key}</name></propertyDefinition>"
+        for key in ("relationId", "relationType", "syncIntent")
+    )
+    return xml.replace(
+        "</model>", f"<propertyDefinitions>{definitions}</propertyDefinitions></model>"
+    )
+
+
 def test_the_valid_fixture_has_no_issues():
     assert validate_exchange((FX / "valid_model.xml").read_text(encoding="utf-8")) == []
+
+
+def test_reject_misplaced_sync_property():
+    xml = _with_sync_definitions(_model(_el("a", "BusinessActor"))).replace(
+        "</element>",
+        '<properties><property propertyDefinitionRef="propid-turboea-syncIntent">'
+        "<value>diagram-only</value></property></properties></element>",
+    )
+    assert "invalid_sync_property" in {issue.code for issue in validate_exchange(xml)}
+    assert (
+        validate_exchange(
+            xml.replace(
+                '<properties><property propertyDefinitionRef="propid-turboea-syncIntent">'
+                "<value>diagram-only</value></property></properties>",
+                "",
+            )
+        )
+        == []
+    )
+
+
+def test_reject_partial_inventory_sync_link():
+    xml = _with_sync_definitions(
+        _model(
+            _el("a", "BusinessActor"),
+            '<relationship identifier="r" xsi:type="Association" source="a" target="a">'
+            '<properties><property propertyDefinitionRef="propid-turboea-syncIntent">'
+            "<value>inventory</value></property></properties></relationship>",
+        )
+    )
+    assert "invalid_sync_property" in {issue.code for issue in validate_exchange(xml)}
+    assert (
+        validate_exchange(xml.replace("<value>inventory</value>", "<value>diagram-only</value>"))
+        == []
+    )
 
 
 def test_xxe_and_dtd_are_rejected_without_reading_files():

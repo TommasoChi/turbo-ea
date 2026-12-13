@@ -1,8 +1,8 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { renderWithProviders } from "@/test/render";
+import { makeUser, renderWithProviders } from "@/test/render";
 import { makeBridge } from "@/test/archimateBridge";
-import type { Card, CardType } from "@/types";
+import type { Card, CardType, User } from "@/types";
 import ArchimatePropertiesPanel, { type ArchimatePropertiesPanelProps } from "./ArchimatePropertiesPanel";
 import type { ItemInfo } from "./engine/ArchimateEngine";
 
@@ -34,7 +34,7 @@ const CARD: Card = {
   attributes: { owner: "Ann", empty: "" },
 };
 
-function setup(over: Partial<ArchimatePropertiesPanelProps> = {}) {
+function setup(over: Partial<ArchimatePropertiesPanelProps> = {}, authUser?: User) {
   const handlers = {
     onName: vi.fn(), onDocumentation: vi.fn(), onProperties: vi.fn(), onStyle: vi.fn(),
     onDiagramName: vi.fn(), onDiagramDocumentation: vi.fn(), onDiagramProperties: vi.fn(), onOpenCardSheet: vi.fn(),
@@ -45,11 +45,53 @@ function setup(over: Partial<ArchimatePropertiesPanelProps> = {}) {
     cardName: (id) => (id === "c1" ? "CRM" : undefined), linkedCard: null, linkedCardLoading: false,
     ...handlers, ...over,
   };
-  const view = renderWithProviders(<ArchimatePropertiesPanel {...props} />, { theme: true });
+  const view = renderWithProviders(<ArchimatePropertiesPanel {...props} />, { theme: true, user: authUser });
   return { ...view, ...handlers, user: userEvent.setup() };
 }
 
 describe("ArchimatePropertiesPanel", () => {
+  it.each([false, true])("keeps linked-card fields read-only with inventory manage=%s", async manage => {
+    const user = makeUser({ role: "member", permissions: { "inventory.view": true, "inventory.manage": manage } });
+    const { onOpenCardSheet } = setup({ info: { ...ELEMENT, cardId: CARD.id, properties: [] }, linkedCard: CARD }, user);
+    expect(screen.queryByDisplayValue(CARD.name)).toBeNull();
+    expect(screen.queryByDisplayValue(CARD.description!)).toBeNull();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.getByText(CARD.description!)).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: `${labels.openCard}: CRM` }));
+    expect(onOpenCardSheet).toHaveBeenCalledExactlyOnceWith(CARD.id);
+  });
+  it("offers explicit opt-in only for an eligible diagram-only relationship", async () => {
+    const onIncludeInSync = vi.fn();
+    setup({ info: RELATIONSHIP, canIncludeInSync: true, onIncludeInSync });
+    await userEvent.click(screen.getByRole("button", { name: "Include in Sync" }));
+    expect(onIncludeInSync).toHaveBeenCalledWith("r1");
+  });
+  it("edits outline and text independently and exposes the same relationship-name orientation", async () => {
+    const onAppearance = vi.fn();
+    const { user, rerender } = setup({ onAppearance });
+    fireEvent.change(screen.getByLabelText("Border colour"), { target: { value: "#123456" } });
+    expect(onAppearance).toHaveBeenLastCalledWith(["s1"], { lineColor: { r: 18, g: 52, b: 86 } });
+    await user.click(screen.getByRole("button", { name: "Right" }));
+    expect(onAppearance).toHaveBeenLastCalledWith(["s1"], { horizontal: "right" });
+    // A named relation offers orientation without needing a context click.
+    rerender(<ArchimatePropertiesPanel info={{ ...RELATIONSHIP, name: "serves", appearance: { orientation: "vertical" } }} selectedCount={1} selectedIds={["r1"]} diagramName="" diagramDescription="" diagramProperties={[]} labels={labels} cardName={() => undefined} linkedCard={null} linkedCardLoading={false} onName={vi.fn()} onDocumentation={vi.fn()} onProperties={vi.fn()} onStyle={vi.fn()} onAppearance={onAppearance} onDiagramName={vi.fn()} onDiagramDocumentation={vi.fn()} onDiagramProperties={vi.fn()} onOpenCardSheet={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Vertical" })).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByRole("button", { name: "Horizontal" }));
+    expect(onAppearance).toHaveBeenLastCalledWith(["r1"], { orientation: "horizontal" });
+  });
+  it("keeps native reserved metadata out of generic property inputs", () => {
+    setup({ info: { ...RELATIONSHIP, properties: [
+      { name: "turboea:relationId", value: "private-link" },
+      { name: "turboea:relationType", value: "private-type" },
+      { name: "turboea:syncIntent", value: "diagram-only" },
+      { name: "owner", value: "Visible owner" },
+    ] } });
+    expect(screen.queryByDisplayValue("private-link")).toBeNull();
+    expect(screen.queryByDisplayValue("private-type")).toBeNull();
+    expect(screen.queryByDisplayValue("diagram-only")).toBeNull();
+    expect(screen.getByDisplayValue("Visible owner")).toBeVisible();
+  });
+
   it("shows the diagram's own name, documentation and parameters when nothing is selected, plus a View placeholder", () => {
     setup({
       info: null, selectedCount: 0, diagramName: "My diagram", diagramDescription: "Landscape overview",

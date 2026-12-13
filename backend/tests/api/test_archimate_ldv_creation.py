@@ -300,19 +300,38 @@ async def test_excluded_endpoint_covers_incident_relation(client, db, env):
 async def test_saved_artifact_read_is_independent_of_current_linked_card_access(client, db, env):
     actor, card, body = env
     response = await client.post(URL + "/diagrams", json=body, headers=auth_headers(actor))
+    assert response.status_code == 201, response.text
+    diagram_id = response.json()["id"]
     await create_role(db, key="reader", permissions={"archimatediagrams.application.view": True})
     reader = await create_user(db, role="reader")
     ct = await db.scalar(select(CardType).where(CardType.key == "Application"))
     ct.role_permissions = {"reader": {"inventory.view": False}}
     await db.flush()
     PermissionService.invalidate_type_permission_cache()
-    read = await client.get(
-        "/api/v1/diagrams/" + response.json()["id"], headers=auth_headers(reader)
-    )
+    complete = await client.get("/api/v1/diagrams/" + diagram_id, headers=auth_headers(actor))
+    assert complete.status_code == 200
+    saved = await db.get(Diagram, uuid.UUID(diagram_id))
+    assert complete.json()["native_access"] == "full"
+    assert complete.json()["card_ids"] == [str(card.id)]
+    assert complete.json()["data"] == saved.data
+    assert card.name in complete.json()["data"]["xml"]
+    assert str(card.id) in complete.json()["data"]["xml"]
+    read = await client.get("/api/v1/diagrams/" + diagram_id, headers=auth_headers(reader))
     assert read.status_code == 200
-    assert read.json()["card_ids"] == []
-    assert card.name in read.json()["data"]["xml"]
-    assert str(card.id) in read.json()["data"]["xml"]
+    assert read.json() == {
+        "id": diagram_id,
+        "kind": "archimate",
+        "viewpoint_key": "ldv",
+        "name": "Restricted diagram",
+        "native_access": "filtered",
+        "filtered_view": {"nodes": [], "connections": []},
+    }
+    assert card.name not in read.text
+    assert str(card.id) not in read.text
+    assert body["name"] not in read.text
+    assert "xml" not in read.text
+    await db.refresh(saved)
+    assert saved.data == complete.json()["data"]
 
 
 @pytest.mark.parametrize("mutation", ["xml", "nonfinite", "missing_end", "no_cards"])

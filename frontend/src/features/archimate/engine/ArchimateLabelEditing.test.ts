@@ -119,12 +119,11 @@ describe("ArchimateLabelEditing provider", () => {
     expect(canvas.viewbox().scale).toBe(2);
     expect(getLabelBounds(canvas, ceo)).toEqual({ x: 100, y: 160, width: 240, height: 110 });
     const connection = registry.get("c-1") as Connection;
-    // Odd count: the middle waypoint (100,60) -> viewport (100,80).
-    connection.waypoints = [{ x: 0, y: 0 }, { x: 100, y: 60 }, { x: 300, y: 100 }];
-    expect(getLabelBounds(canvas, connection)).toEqual({ x: 40, y: 68, width: 120, height: 24 });
-    // Even count: the middle segment's midpoint (150,60) -> viewport (200,80).
-    connection.waypoints = [{ x: 0, y: 0 }, { x: 100, y: 40 }, { x: 200, y: 80 }, { x: 300, y: 0 }];
-    expect(getLabelBounds(canvas, connection)).toEqual({ x: 140, y: 68, width: 120, height: 24 });
+    connection.waypoints = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 200 }];
+    expect(getLabelBounds(canvas, connection)).toEqual({ x: 40, y: 48, width: 120, height: 24 });
+    connection.waypoints = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 200 }, { x: 300, y: 200 }];
+    connection.appearance = { dx: 20, dy: -6, orientation: "vertical" };
+    expect(getLabelBounds(canvas, connection)).toEqual({ x: 80, y: 236, width: 120, height: 24 });
   });
 
   it("names a connection through the command stack (undo restores it)", () => {

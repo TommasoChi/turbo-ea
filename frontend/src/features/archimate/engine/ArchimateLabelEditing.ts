@@ -17,6 +17,7 @@ import { isNoteObject, type ModelElement, type ModelRelationship, type NoteObjec
 import { isConnector } from "../taxonomy/elements";
 import type ArchimateModeling from "./ArchimateModeling";
 import { ELEMENT_CREATED_EVENT } from "./ArchimatePaletteProvider";
+import { relationshipLabelPlacement } from "./relationshipLabel";
 
 /** The edit box of a connection's name. */
 const CONNECTION_BOX = { width: 120, height: 24 };
@@ -26,14 +27,14 @@ const AFTER_CREATE = 500;
 
 /**
  * Where the edit box goes, in the canvas container's (viewport) coordinates: the shape's own bounds,
- * or a fixed box centred on a connection's middle (its middle waypoint, or its middle segment's midpoint).
+ * or a fixed box at the polyline's length midpoint plus the stored canvas offset.
  */
 export function getLabelBounds(canvas: Canvas, element: Element): Rect {
   const wps = (element as Connection).waypoints;
   if (!wps) return canvas.getAbsoluteBBox(element as Shape);
-  const a = wps[Math.floor((wps.length - 1) / 2)], b = wps[Math.ceil((wps.length - 1) / 2)];
+  const { x, y } = relationshipLabelPlacement(wps, element.appearance?.dx, element.appearance?.dy);
   // A zero-size box: getAbsoluteBBox only reads x, y, width and height of a non-connection.
-  const mid = canvas.getAbsoluteBBox({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, width: 0, height: 0 } as Shape);
+  const mid = canvas.getAbsoluteBBox({ x, y, width: 0, height: 0 } as Shape);
   return { x: mid.x - CONNECTION_BOX.width / 2, y: mid.y - CONNECTION_BOX.height / 2, ...CONNECTION_BOX };
 }
 
@@ -84,13 +85,13 @@ export default class ArchimateLabelEditing {
     if (!isModelled(element)) return null;
     const bo = element.businessObject as ModelElement | ModelRelationship | NoteObject;
     if (!isNoteObject(bo) && isConnector(bo.type)) return null;
-    return { text: bo.name ?? "", bounds: getLabelBounds(this.canvas, element), options: { autoResize: false } };
+    return { text: element.appearance?.localName ?? bo.name ?? "", bounds: getLabelBounds(this.canvas, element), options: { autoResize: false } };
   }
 
   update(element: Element, newText: string): void {
     const name = newText.trim();
     const bo = element.businessObject as ModelElement | ModelRelationship | NoteObject;
-    if (name === (bo.name ?? "")) return;
+    if (name === (element.appearance?.localName ?? bo.name ?? "")) return;
     if ((element as Connection).waypoints) this.modeling.updateProperties(element as Connection, { name });
     else this.modeling.updateProperties(element as Shape, { name });
   }

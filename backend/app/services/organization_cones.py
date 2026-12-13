@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from uuid import UUID
 
-from sqlalchemy import and_, exists, func, literal, or_, select
-from sqlalchemy.dialects.postgresql import JSONB, array
+from sqlalchemy import Uuid, and_, any_, exists, func, literal, or_, select
+from sqlalchemy.dialects.postgresql import ARRAY, JSONB, array
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
@@ -143,7 +143,9 @@ def inherited_stakeholder_grants(user_id: UUID, candidate_ids: set[UUID] | None 
         .where(_organization_cones_enabled(), StakeholderRoleDefinition.is_archived.is_(False))
     )
     if candidate_ids is not None:
-        query = query.where(Stakeholder.card_id.in_(candidate_ids))
+        query = query.where(
+            Stakeholder.card_id == any_(literal(list(candidate_ids), ARRAY(Uuid())))
+        )
     return query
 
 

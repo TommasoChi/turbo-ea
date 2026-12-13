@@ -2392,6 +2392,7 @@ export interface DiagramSummary {
   name: string;
   /** Absent on a backend that predates ArchiMate diagrams: those are all "drawio". */
   kind?: "drawio" | "archimate";
+  native_access?: "full" | "filtered";
   /** Set only for an `archimate` row. */
   viewpoint_key?: string | null;
   description?: string;
@@ -2408,6 +2409,71 @@ export interface DiagramSummary {
   updated_via?: string | null;
   updated_at?: string;
 }
+
+/** Gallery reads also include restricted rows, whose associations and counts are omitted. */
+export type DiagramGalleryRow = Omit<DiagramSummary, "card_ids" | "card_count"> & {
+  card_ids?: string[];
+  card_count?: number;
+};
+
+export type FilteredArchimateRgb = [number, number, number];
+export interface FilteredArchimateNode {
+  id: string;
+  parent_id?: string | null;
+  element_type: string;
+  label: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  fill?: FilteredArchimateRgb | null;
+  border?: FilteredArchimateRgb | null;
+  text?: {
+    font?: "Arial" | "Georgia" | "Verdana" | "Courier New" | null;
+    size?: number | null;
+    color?: FilteredArchimateRgb | null;
+    horizontal?: "left" | "center" | "right" | null;
+    vertical?: "top" | "middle" | "bottom" | null;
+  } | null;
+}
+export interface FilteredArchimateConnection {
+  id: string;
+  source_id: string;
+  target_id: string;
+  relationship_type: "Composition" | "Aggregation" | "Assignment" | "Realization" | "Serving" | "Access" | "Influence" | "Triggering" | "Flow" | "Specialization" | "Association";
+  access_type?: "Access" | "Read" | "Write" | "ReadWrite" | null;
+  is_directed?: boolean | null;
+  label: string;
+  bendpoints: { x: number; y: number }[];
+  line_color?: FilteredArchimateRgb | null;
+  label_dx?: number | null;
+  label_dy?: number | null;
+  label_orientation?: "horizontal" | "vertical" | null;
+}
+export interface FilteredArchimateView {
+  nodes: FilteredArchimateNode[];
+  connections: FilteredArchimateConnection[];
+}
+export interface NativeFilteredDiagram {
+  id: string;
+  kind: "archimate";
+  native_access: "filtered";
+  name: string;
+  viewpoint_key?: string | null;
+  filtered_view: FilteredArchimateView;
+}
+export interface NativeFullDiagram {
+  id: string;
+  kind: "archimate";
+  native_access: "full";
+  native_can_write: boolean;
+  name: string;
+  description?: string | null;
+  viewpoint_key?: string | null;
+  content_digest: string;
+  data: { format?: string; xml: string; [key: string]: unknown };
+}
+export type NativeDiagramDetail = NativeFullDiagram | NativeFilteredDiagram;
 
 export interface DiagramGroup {
   id: string;
@@ -4926,3 +4992,108 @@ export interface PalettePresetDialogProps {
 }
 
 export interface PaletteFailure { key: string; label: string; message: string; }
+export type SyncLink =
+  | { intent: "inventory"; relationId: string; relationType: string }
+  | { intent: "diagram-only" };
+
+export type AppearanceRgb = [number, number, number];
+export interface NativeTextAppearance {
+  font?: "Arial" | "Georgia" | "Verdana" | "Courier New";
+  size?: number;
+  color?: AppearanceRgb;
+}
+export interface NativeNodeAppearance extends NativeTextAppearance {
+  horizontal?: "left" | "center" | "right";
+  vertical?: "top" | "middle" | "bottom";
+  localName?: string;
+  /** Label occurrences only: standard nodes use Exchange style. */
+  border?: AppearanceRgb;
+  fill?: AppearanceRgb;
+}
+export interface NativeConnectionAppearance {
+  dx?: number;
+  dy?: number;
+  orientation?: "horizontal" | "vertical";
+}
+export type NativeAppearancePatch = {
+  [K in keyof (NativeNodeAppearance & NativeConnectionAppearance)]?: (NativeNodeAppearance & NativeConnectionAppearance)[K] | null;
+} & { fillColor?: { r: number; g: number; b: number } | null; lineColor?: { r: number; g: number; b: number } | null };
+export interface NativeViewAppearance {
+  nodes?: Record<string, NativeNodeAppearance>;
+  connections?: Record<string, NativeConnectionAppearance>;
+}
+export interface ViewAppearance {
+  v: 1;
+  views: Record<string, NativeViewAppearance>;
+}
+
+export type SyncStatus = "unknown" | "unavailable" | "current" | "pending" | "unlinked" | "diagram-only";
+/** A successful scoped snapshot; a failed check is represented by null. */
+export interface InventoryState {
+  cardById: Map<string, Pick<Card, "id" | "name" | "archived_at">>;
+  relationById: Map<string, Pick<Relation, "id" | "type" | "source_id" | "target_id">>;
+  withheldCardIds?: Set<string>;
+}
+export type ArchimateSyncAction = "refresh_name" | "remap_element" | "remap_relationship" | "link_existing" | "create_relation" | "detach_reference" | "keep_diagram_only";
+export interface ArchimateSyncChoice {
+  subject_id: string;
+  action: ArchimateSyncAction;
+  element_type?: string | null;
+  relation_type_key?: string | null;
+  attributes?: Record<string, unknown> | null;
+}
+export interface ArchimateSyncRelationshipMeaning {
+  relationship_type: string;
+  source: string;
+  target: string;
+  access_type: string | null;
+  is_directed: boolean;
+}
+export interface ArchimateSyncRelationCandidate {
+  relation_type_key: string;
+  label: string;
+  source_id: string;
+  target_id: string;
+  source_name: string;
+  target_name: string;
+  attributes_schema: Record<string, unknown>[];
+  relation_id: string | null;
+  attributes: Record<string, unknown>;
+  meaning: ArchimateSyncRelationshipMeaning;
+}
+export interface ArchimateSyncOperation {
+  operation_id: string;
+  subject_id: string;
+  action: ArchimateSyncAction;
+  before: Record<string, unknown>;
+  proposed: Record<string, unknown>;
+  selected: boolean;
+  blocked_reason: string | null;
+  eligible_element_types: string[];
+  requires_choice: boolean;
+  relation_candidates: ArchimateSyncRelationCandidate[];
+}
+export interface ArchimateSyncSummary { selected: number; blocked: number; creations: number; links: number; diagram_changes: number }
+export interface ArchimateSyncPreviewRequest { expected_digest: string; snapshot_xml: string; choices: ArchimateSyncChoice[] }
+export interface ArchimateSyncPreviewResponse {
+  diagram_id: string;
+  expected_digest: string;
+  review_fingerprint: string;
+  operations: ArchimateSyncOperation[];
+  issues: { code: string; subject_ids: string[] }[];
+  summary: ArchimateSyncSummary;
+}
+export interface ArchimateSyncApplyRequest extends ArchimateSyncPreviewRequest {
+  review_fingerprint: string;
+  selected_operation_ids: string[];
+  submission_uuid: string;
+}
+export interface ArchimateSyncApplyResponse {
+  diagram_id: string;
+  submission_uuid: string;
+  replayed: boolean;
+  data: Record<string, unknown>;
+  content_digest: string;
+  operations: (ArchimateSyncOperation & { relation_id: string | null; created: boolean; reused: boolean })[];
+  summary: ArchimateSyncSummary;
+}

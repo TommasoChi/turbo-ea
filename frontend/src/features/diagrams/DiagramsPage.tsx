@@ -1,7 +1,8 @@
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useNavigate } from "react-router";
 import { Trans, useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
+import Alert from "@mui/material/Alert";
 import Typography from "@mui/material/Typography";
 import MuiCard from "@mui/material/Card";
 import CardContent from "@mui/material/CardContent";
@@ -35,13 +36,17 @@ import { useAuthContext } from "@/hooks/AuthContext";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useTypeLabel } from "@/hooks/useResolveLabel";
 import { useDateFormat } from "@/hooks/useDateFormat";
-import { api } from "@/api/client";
+import { api, ApiError } from "@/api/client";
+import { getNativeDiagram } from "@/api/diagrams";
+import { useLatestRequest } from "@/hooks/useLatestRequest";
+import FilteredArchimateView from "@/features/archimate/FilteredArchimateView";
 import { listViewpoints } from "@/api/archimateViewpoints";
 import type { ViewpointTab } from "@/api/diagrams";
 import { hasPermission } from "@/components/RequirePermission";
 import { ARCHIMATE_STUDIO_LIST } from "@/lib/routePermissions";
-import type { ArchimateViewpoint, Card, DiagramSummary, DiagramGroup } from "@/types";
+import type { ArchimateViewpoint, Card, DiagramSummary, DiagramGalleryRow, DiagramGroup, FilteredArchimateView as Projection } from "@/types";
 import CreateDiagramDialog from "./CreateDiagramDialog";
+import NativeDiagramEditDialog from "./NativeDiagramEditDialog";
 import ManageGroupsDialog from "./ManageGroupsDialog";
 import AssignGroupsDialog from "./AssignGroupsDialog";
 import DiagramsFilterSidebar, {
@@ -76,15 +81,22 @@ interface Props {
 }
 
 export default function DiagramsPage({ initialLayer }: Props) {
-  const { t } = useTranslation(["diagrams", "nav", "common"]);
+  const { t } = useTranslation(["diagrams", "nav", "common", "archimate"]);
   const navigate = useNavigate();
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("md"));
   const { formatDate } = useDateFormat();
   const { types: metamodelTypes } = useMetamodel();
   const typeLabel = useTypeLabel();
-  const [diagrams, setDiagrams] = useState<DiagramSummary[]>([]);
+  const [diagrams, setDiagrams] = useState<DiagramGalleryRow[]>([]);
   const [groups, setGroups] = useState<DiagramGroup[]>([]);
+  const [viewerId, setViewerId] = useState<string | null>(null);
+  const [projection, setProjection] = useState<{ view: Projection; identity: string } | null>(null);
+  const [viewerError, setViewerError] = useState(false);
+  const [verifiedList, setVerifiedList] = useState<string | null>(null);
+  const nativeEpoch = useRef(0);
+  const { run: runViewer, cancel: cancelViewer } = useLatestRequest();
+  const { run: runList } = useLatestRequest();
 
   // Filter sidebar: temporary drawer on mobile, inline collapsible rail on desktop
   // (mirrors the inventory sidebar). Collapse state + width persist across visits.
@@ -135,17 +147,18 @@ export default function DiagramsPage({ initialLayer }: Props) {
   const [assignDiagram, setAssignDiagram] = useState<DiagramSummary | null>(null);
 
   const [editOpen, setEditOpen] = useState(false);
-  const [editDiagram, setEditDiagram] = useState<DiagramSummary | null>(null);
+  const [editDiagram, setEditDiagram] = useState<DiagramGalleryRow | null>(null);
   const [editName, setEditName] = useState("");
   const [editDesc, setEditDesc] = useState("");
   const [editCardIds, setEditCardIds] = useState<string[]>([]);
 
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [deleteDiagram, setDeleteDiagram] = useState<DiagramSummary | null>(null);
+  const [deleteDiagram, setDeleteDiagram] = useState<DiagramGalleryRow | null>(null);
 
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
-  const [menuDiagram, setMenuDiagram] = useState<DiagramSummary | null>(null);
+  const [menuDiagram, setMenuDiagram] = useState<DiagramGalleryRow | null>(null);
   const [shareTarget, setShareTarget] = useState<{
+    kind?: DiagramGalleryRow["kind"];
     id: string;
     name: string;
     is_published: boolean;
@@ -154,6 +167,55 @@ export default function DiagramsPage({ initialLayer }: Props) {
     allowed_email_domains: string[];
   } | null>(null);
   const { user } = useAuthContext();
+  const permissionIdentity = JSON.stringify([user?.id, user?.role, user?.impersonated_role, user?.permissions, user?.type_permissions]);
+  const permissionIdentityRef = useRef(permissionIdentity);
+  permissionIdentityRef.current = permissionIdentity;
+  const listKey = JSON.stringify([permissionIdentity, scope, typeFilter, search, sortBy]);
+  const listKeyRef = useRef(listKey);
+  listKeyRef.current = listKey;
+  const verifiedListRef = useRef(verifiedList);
+  verifiedListRef.current = verifiedList;
+  const diagramsRef = useRef(diagrams);
+  diagramsRef.current = diagrams;
+  const heldNativeRows = useRef({ menuDiagram, editDiagram, deleteDiagram, assignDiagram, shareTarget });
+  heldNativeRows.current = { menuDiagram, editDiagram, deleteDiagram, assignDiagram, shareTarget };
+
+  const invalidateNativeActions = useCallback(() => {
+    nativeEpoch.current += 1;
+    const held = heldNativeRows.current;
+    if (held.menuDiagram?.kind === "archimate") {
+      setMenuAnchor(null);
+      setMenuDiagram(null);
+    }
+    if (held.editDiagram?.kind === "archimate") {
+      setEditOpen(false);
+      setEditDiagram(null);
+      setEditName("");
+      setEditDesc("");
+      setEditCardIds([]);
+    }
+    if (held.deleteDiagram?.kind === "archimate") {
+      setDeleteOpen(false);
+      setDeleteDiagram(null);
+    }
+    if (held.assignDiagram?.kind === "archimate") {
+      setAssignOpen(false);
+      setAssignDiagram(null);
+    }
+    if (held.shareTarget?.kind === "archimate") setShareTarget(null);
+  }, []);
+  const currentRow = (row: DiagramGalleryRow) => {
+    if (row.kind !== "archimate") return row;
+    if (verifiedListRef.current !== listKeyRef.current) return null;
+    const current = diagramsRef.current.find(({ id }) => id === row.id);
+    return current?.native_access === "filtered" ? null : current ?? null;
+  };
+  const nativeOperationCurrent = useCallback((row: { kind?: string } | null) => {
+    const epoch = nativeEpoch.current;
+    const key = listKeyRef.current;
+    return () => row?.kind !== "archimate" || (epoch === nativeEpoch.current && key === listKeyRef.current && verifiedListRef.current === key);
+  }, []);
+  const nativeSurfaceVisible = (row: { kind?: string } | null) => row?.kind !== "archimate" || verifiedList === listKey;
   // Publishing is its own authority — a user who may edit diagrams is not
   // thereby allowed to expose one outside the instance.
   const canPublish = Boolean(
@@ -172,6 +234,10 @@ export default function DiagramsPage({ initialLayer }: Props) {
   }, [searchInput]);
 
   const loadDiagrams = useCallback(() => {
+    if (listKey !== listKeyRef.current) return;
+    verifiedListRef.current = null;
+    setVerifiedList(null);
+    invalidateNativeActions();
     const params = new URLSearchParams();
     if (scope.kind === "mine") params.set("mine", "true");
     if (scope.kind === "favorites") params.set("favorites", "true");
@@ -183,11 +249,72 @@ export default function DiagramsPage({ initialLayer }: Props) {
     if (search) params.set("search", search);
     params.set("sort_by", sortBy);
     const qs = params.toString();
-    api
-      .get<DiagramSummary[]>(`/diagrams${qs ? `?${qs}` : ""}`)
-      .then(setDiagrams)
-      .catch(() => setDiagrams([]));
-  }, [scope, typeFilter, search, sortBy]);
+    void runList(async ({ signal, isCurrent }) => {
+      const rows = await api.get<DiagramGalleryRow[]>(`/diagrams?${qs}`, { signal }).catch(() => []);
+      if (!isCurrent() || listKey !== listKeyRef.current) return;
+      setDiagrams(rows);
+      setVerifiedList(listKey);
+    });
+  }, [scope, typeFilter, search, sortBy, runList, listKey, invalidateNativeActions]);
+
+  const closeViewer = () => {
+    cancelViewer();
+    setViewerId(null);
+    setProjection(null);
+    setViewerError(false);
+  };
+  const dismissStaleViewer = (refresh: boolean) => {
+    closeViewer();
+    if (refresh) loadDiagrams();
+  };
+  const viewerFailure = (error: unknown, isCurrent: () => boolean, refresh: boolean) => {
+    if (!isCurrent()) return;
+    if (error instanceof ApiError && [403, 404].includes(error.status)) {
+      dismissStaleViewer(refresh);
+      return;
+    }
+    setViewerError(true);
+  };
+  const openFiltered = (id: string, refreshListOnExit = true) => {
+    setViewerId(id);
+    setProjection(null);
+    setViewerError(false);
+    void runViewer(async ({ signal, isCurrent }) => {
+      const current = () => isCurrent() && permissionIdentity === permissionIdentityRef.current;
+      let detail;
+      try {
+        detail = await getNativeDiagram(id, { signal });
+      } catch (error) {
+        viewerFailure(error, current, refreshListOnExit);
+        return;
+      }
+      if (!current()) return;
+      if (detail?.kind === "archimate" && detail.native_access === "filtered") {
+        setProjection({ view: detail.filtered_view, identity: permissionIdentity });
+        return;
+      }
+      dismissStaleViewer(refreshListOnExit);
+    });
+  };
+  const viewerRecheck = useRef(() => {});
+  viewerRecheck.current = () => { if (viewerId) openFiltered(viewerId, false); };
+  const listRecheck = useRef(loadDiagrams);
+  listRecheck.current = loadDiagrams;
+  const previousViewerIdentity = useRef(permissionIdentity);
+  useEffect(() => {
+    if (previousViewerIdentity.current === permissionIdentity) return;
+    previousViewerIdentity.current = permissionIdentity;
+    viewerRecheck.current();
+  }, [permissionIdentity]);
+  useEffect(() => {
+    const visible = () => {
+      if (document.visibilityState !== "visible") return;
+      listRecheck.current();
+      viewerRecheck.current();
+    };
+    document.addEventListener("visibilitychange", visible);
+    return () => document.removeEventListener("visibilitychange", visible);
+  }, []);
 
   const loadGroups = useCallback(() => {
     api
@@ -218,8 +345,9 @@ export default function DiagramsPage({ initialLayer }: Props) {
   }, [showArchimateFilter]);
 
   const toggleFavorite = useCallback(
-    async (d: DiagramSummary, e: React.MouseEvent) => {
+    async (d: DiagramGalleryRow, e: React.MouseEvent) => {
       e.stopPropagation();
+      const current = nativeOperationCurrent(d);
       const next = !d.is_favorite;
       // Optimistic update
       setDiagrams((prev) =>
@@ -229,6 +357,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
         if (next) await api.post(`/diagrams/${d.id}/favorite`);
         else await api.delete(`/diagrams/${d.id}/favorite`);
       } catch {
+        if (!current()) return;
         // Revert on failure
         setDiagrams((prev) =>
           prev.map((x) => (x.id === d.id ? { ...x, is_favorite: !next } : x)),
@@ -236,56 +365,68 @@ export default function DiagramsPage({ initialLayer }: Props) {
         return;
       }
       // When viewing the Favorites scope, an un-favorite should drop the card.
-      if (scope.kind === "favorites" && !next) loadDiagrams();
+      if (current() && scope.kind === "favorites" && !next) loadDiagrams();
     },
-    [scope, loadDiagrams],
+    [scope, loadDiagrams, nativeOperationCurrent],
   );
 
-  const openEdit = (d: DiagramSummary) => {
-    setEditDiagram(d);
-    setEditName(d.name);
-    setEditDesc(d.description || "");
-    setEditCardIds(d.card_ids || []);
+  const openEdit = (d: DiagramGalleryRow) => {
+    const row = currentRow(d);
+    if (!row) return;
+    setEditDiagram(row);
+    setEditName(row.name);
+    setEditDesc(row.description || "");
+    setEditCardIds(row.card_ids || []);
     setEditOpen(true);
     setMenuAnchor(null);
   };
 
   const handleEdit = async () => {
-    if (!editDiagram || !editName.trim()) return;
+    if (!editDiagram || !editName.trim() || !currentRow(editDiagram)) return;
+    const current = nativeOperationCurrent(editDiagram);
     await api.patch(`/diagrams/${editDiagram.id}`, {
       name: editName.trim(),
       description: editDesc.trim() || null,
       card_ids: editCardIds,
     });
+    if (!current()) return;
     setEditOpen(false);
     setEditDiagram(null);
     loadDiagrams();
   };
 
-  const openDelete = (d: DiagramSummary) => {
-    setDeleteDiagram(d);
+  const openDelete = (d: DiagramGalleryRow) => {
+    const row = currentRow(d);
+    if (!row) return;
+    setDeleteDiagram(row);
     setDeleteOpen(true);
     setMenuAnchor(null);
   };
 
   const handleDelete = async () => {
-    if (!deleteDiagram) return;
+    if (!deleteDiagram || !currentRow(deleteDiagram)) return;
+    const current = nativeOperationCurrent(deleteDiagram);
     await api.delete(`/diagrams/${deleteDiagram.id}`);
+    if (!current()) return;
     setDeleteOpen(false);
     setDeleteDiagram(null);
     loadDiagrams();
   };
 
-  const openAssign = (d: DiagramSummary) => {
-    setAssignDiagram(d);
+  const openAssign = (d: DiagramGalleryRow) => {
+    const row = currentRow(d);
+    if (!row || row.native_access === "filtered" || !row.card_ids || row.card_count === undefined) return;
+    setAssignDiagram({ ...row, card_ids: row.card_ids, card_count: row.card_count });
     setAssignOpen(true);
     setMenuAnchor(null);
   };
 
-  const openMenu = (e: React.MouseEvent<HTMLElement>, d: DiagramSummary) => {
+  const openMenu = (e: React.MouseEvent<HTMLElement>, d: DiagramGalleryRow) => {
     e.stopPropagation();
+    const row = currentRow(d);
+    if (!row) return;
     setMenuAnchor(e.currentTarget);
-    setMenuDiagram(d);
+    setMenuDiagram(row);
   };
 
   const fmtDate = (iso?: string) => (iso ? formatDate(iso) : "");
@@ -302,8 +443,8 @@ export default function DiagramsPage({ initialLayer }: Props) {
   // from) -- both are applied here, client-side, against the viewpoint catalog. Skipped once a
   // specific viewpoint is chosen (the server already scoped `diagrams` to exactly that one).
   const visibleDiagrams = useMemo(() => {
-    if (typeFilter.kind !== "archimate" || typeFilter.viewpointKey) return diagrams;
-    let result = diagrams;
+    let result = diagrams.filter((d) => d.kind !== "archimate" || verifiedList === listKey);
+    if (typeFilter.kind !== "archimate" || typeFilter.viewpointKey) return result;
     if (initialLayer) {
       // The page's own permanent scope: every tab a viewpoint is tagged under (`domains`), not
       // just its single `layer` classification -- a viewpoint can genuinely belong to more than
@@ -318,12 +459,12 @@ export default function DiagramsPage({ initialLayer }: Props) {
       result = result.filter((d) => layerByViewpoint.get(d.viewpoint_key ?? "") === typeFilter.layer);
     }
     return result;
-  }, [diagrams, viewpoints, typeFilter, initialLayer]);
+  }, [diagrams, viewpoints, typeFilter, initialLayer, verifiedList, listKey]);
 
   // Group diagrams by group for the grouped view (only when not filtered to a
   // single group). Multi-group diagrams appear under each of their groups.
   const grouped = useMemo(() => {
-    const out: { key: string; label: string; color?: string | null; items: DiagramSummary[] }[] =
+    const out: { key: string; label: string; color?: string | null; items: DiagramGalleryRow[] }[] =
       [];
     for (const g of groups) {
       const items = visibleDiagrams.filter((d) => (d.group_ids || []).includes(g.id));
@@ -335,10 +476,31 @@ export default function DiagramsPage({ initialLayer }: Props) {
     return out;
   }, [visibleDiagrams, groups, t]);
 
-  const openDiagram = (d: DiagramSummary) =>
+  const openDiagram = (d: DiagramGalleryRow) => {
+    if (d.kind === "archimate" && d.native_access === "filtered") {
+      openFiltered(d.id);
+      return;
+    }
     navigate(d.kind === "archimate" ? `/admin/architectureStudio/${d.id}` : `/diagrams/${d.id}`);
+  };
 
-  const renderCard = (d: DiagramSummary) => (
+  const renderCardMenu = (d: DiagramGalleryRow) => {
+    if (d.native_access === "filtered") return null;
+    return <IconButton
+      size="small"
+      sx={{
+        position: "absolute",
+        top: 2,
+        right: 2,
+        bgcolor: alpha(theme.palette.common.white, 0.85),
+        "&:hover": { bgcolor: alpha(theme.palette.common.white, 0.95) },
+      }}
+      onClick={(e) => openMenu(e, d)}
+    >
+      <MaterialSymbol icon="more_vert" size={16} />
+    </IconButton>;
+  };
+  const renderCard = (d: DiagramGalleryRow) => (
     <MuiCard key={d.id} sx={{ position: "relative" }}>
       <CardActionArea onClick={() => openDiagram(d)}>
         {/* Thumbnail */}
@@ -434,23 +596,11 @@ export default function DiagramsPage({ initialLayer }: Props) {
       </Tooltip>
 
       {/* More menu */}
-      <IconButton
-        size="small"
-        sx={{
-          position: "absolute",
-          top: 2,
-          right: 2,
-          bgcolor: alpha(theme.palette.common.white, 0.85),
-          "&:hover": { bgcolor: alpha(theme.palette.common.white, 0.95) },
-        }}
-        onClick={(e) => openMenu(e, d)}
-      >
-        <MaterialSymbol icon="more_vert" size={16} />
-      </IconButton>
+      {renderCardMenu(d)}
     </MuiCard>
   );
 
-  const cardGrid = (items: DiagramSummary[]) => (
+  const cardGrid = (items: DiagramGalleryRow[]) => (
     <Box
       sx={{
         display: "grid",
@@ -463,6 +613,244 @@ export default function DiagramsPage({ initialLayer }: Props) {
   );
 
   const showGrouped = scope.kind !== "group";
+  const assignCurrent = nativeOperationCurrent(assignDiagram);
+  const openShare = async () => {
+    if (!menuDiagram) return;
+    const row = currentRow(menuDiagram);
+    if (!row) return;
+    const current = nativeOperationCurrent(row);
+    setMenuAnchor(null);
+    // The summary row does not carry publish state; fetch the
+    // diagram so the dialog opens on the real current values.
+    try {
+      const full = await api.get<{
+        id: string;
+        name: string;
+        is_published: boolean;
+        public_slug: string | null;
+        access_mode: "public" | "sso";
+        allowed_email_domains: string[];
+        native_access?: "full" | "filtered";
+      }>(`/diagrams/${menuDiagram.id}`);
+      if (!current() || full.native_access === "filtered") return;
+      setShareTarget({
+        kind: row.kind,
+        id: full.id,
+        name: full.name,
+        is_published: full.is_published,
+        public_slug: full.public_slug,
+        access_mode: full.access_mode,
+        allowed_email_domains: full.allowed_email_domains || [],
+      });
+    } catch {
+      // Non-fatal — the menu simply closes.
+    }
+  };
+  const renderDialogs = () => (
+    <>
+      {/* Context menu */}
+      {menuDiagram && nativeSurfaceVisible(menuDiagram) && <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={() => setMenuAnchor(null)}>
+        <MenuItem
+          onClick={() => {
+            if (currentRow(menuDiagram)) navigate(`/diagrams/${menuDiagram.id}`);
+            setMenuAnchor(null);
+          }}
+        >
+          <ListItemIcon>
+            <MaterialSymbol icon="open_in_new" size={18} />
+          </ListItemIcon>
+          <ListItemText>{t("gallery.menu.open")}</ListItemText>
+        </MenuItem>
+        <MenuItem
+          onClick={() => {
+            if (menuDiagram) openEdit(menuDiagram);
+          }}
+        >
+          <ListItemIcon>
+            <MaterialSymbol icon="edit" size={18} />
+          </ListItemIcon>
+          <ListItemText>{t("gallery.menu.renameEdit")}</ListItemText>
+        </MenuItem>
+        <MenuItem
+          onClick={() => {
+            if (menuDiagram) openAssign(menuDiagram);
+          }}
+        >
+          <ListItemIcon>
+            <MaterialSymbol icon="folder" size={18} />
+          </ListItemIcon>
+          <ListItemText>{t("gallery.menu.addToGroups")}</ListItemText>
+        </MenuItem>
+        {canPublish && (
+          <MenuItem
+            onClick={openShare}
+          >
+            <ListItemIcon>
+              <MaterialSymbol icon="share" size={18} />
+            </ListItemIcon>
+            <ListItemText>{t("gallery.menu.share")}</ListItemText>
+          </MenuItem>
+        )}
+        <MenuItem
+          onClick={() => {
+            if (menuDiagram) openDelete(menuDiagram);
+          }}
+          sx={{ color: "error.main" }}
+        >
+          <ListItemIcon>
+            <MaterialSymbol icon="delete" size={18} color={theme.palette.error.main} />
+          </ListItemIcon>
+          <ListItemText>{t("common:actions.delete")}</ListItemText>
+        </MenuItem>
+      </Menu>}
+
+      {shareTarget && nativeSurfaceVisible(shareTarget) && (
+        <ShareDiagramDialog
+          open
+          diagramId={shareTarget.id}
+          diagramName={shareTarget.name}
+          initial={{
+            is_published: shareTarget.is_published,
+            public_slug: shareTarget.public_slug,
+            access_mode: shareTarget.access_mode,
+            allowed_email_domains: shareTarget.allowed_email_domains,
+          }}
+          onClose={() => setShareTarget(null)}
+        />
+      )}
+
+      <CreateDiagramDialog
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        archimateTab={initialLayer ?? null}
+      />
+
+      <ManageGroupsDialog
+        open={manageOpen}
+        onClose={() => setManageOpen(false)}
+        groups={groups}
+        onChanged={() => {
+          loadGroups();
+          loadDiagrams();
+        }}
+      />
+
+      {assignDiagram && nativeSurfaceVisible(assignDiagram) && <AssignGroupsDialog
+        open={assignOpen}
+        onClose={() => setAssignOpen(false)}
+        diagram={assignDiagram}
+        groups={groups}
+        onSaved={(groupIds) => {
+          if (!assignCurrent()) return;
+          // The PUT is authoritative for this diagram's group_ids, so update
+          // the gallery in place immediately (same pattern as the favorite
+          // toggle) — the group and diagram appear without a refresh.
+          if (assignDiagram) {
+            setDiagrams((prev) =>
+              prev.map((d) =>
+                d.id === assignDiagram.id ? { ...d, group_ids: groupIds } : d,
+              ),
+            );
+          }
+          // Refresh the group list for updated counts and any inline-created group.
+          loadGroups();
+        }}
+        onGroupsChanged={() => { if (assignCurrent()) loadGroups(); }}
+      />}
+
+      {/* Edit Dialog */}
+      <Dialog open={viewerId !== null} onClose={closeViewer} maxWidth="lg" fullWidth>
+        <DialogTitle>{t("archimate:restricted.title")}</DialogTitle>
+        <DialogContent>
+          {viewerError && <Alert severity="warning" action={<Button color="inherit" onClick={() => { if (viewerId) openFiltered(viewerId); }}>{t("archimate:errors.retry")}</Button>}>{t("archimate:restricted.verifyFailed")}</Alert>}
+          {projection?.identity === permissionIdentity && <FilteredArchimateView view={projection.view} />}
+        </DialogContent>
+        <DialogActions><Button onClick={closeViewer}>{t("common:actions.close")}</Button></DialogActions>
+      </Dialog>
+      {editOpen && editDiagram?.kind === "archimate" && nativeSurfaceVisible(editDiagram) && <NativeDiagramEditDialog key={editDiagram.id} diagramId={editDiagram.id} onClose={() => { setEditOpen(false); setEditDiagram(null); }} onSaved={() => { setEditOpen(false); setEditDiagram(null); loadDiagrams(); }} onInvalidate={() => { loadDiagrams(); }} />}
+      {editDiagram && editDiagram.kind !== "archimate" && nativeSurfaceVisible(editDiagram) && <Dialog open={editOpen} onClose={() => setEditOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>{t("gallery.editDiagram")}</DialogTitle>
+        <DialogContent>
+          <TextField
+            fullWidth
+            label={t("common:labels.name")}
+            value={editName}
+            onChange={(e) => setEditName(e.target.value)}
+            sx={{ mt: 1, mb: 2 }}
+            autoFocus
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && editName.trim()) handleEdit();
+            }}
+          />
+          <TextField
+            fullWidth
+            label={t("common:labels.description")}
+            value={editDesc}
+            onChange={(e) => setEditDesc(e.target.value)}
+            multiline
+            rows={3}
+            sx={{ mb: 2 }}
+          />
+          <Autocomplete
+            multiple
+            options={allCards}
+            getOptionLabel={(opt) => opt.name}
+            groupBy={(opt) => typeLabel(typeMap[opt.type]) || opt.type}
+            value={allCards.filter((c) => editCardIds.includes(c.id))}
+            onChange={(_, newVal) => setEditCardIds(newVal.map((v) => v.id))}
+            disableCloseOnSelect
+            renderOption={(props, option, { selected }) => (
+              <li {...props} key={option.id}>
+                <Checkbox size="small" checked={selected} sx={{ mr: 1 }} />
+                <MaterialSymbol
+                  icon={typeMap[option.type]?.icon || "apps"}
+                  size={18}
+                  color={typeMap[option.type]?.color}
+                />
+                <Box component="span" sx={{ ml: 0.5 }}>
+                  {option.name}
+                </Box>
+              </li>
+            )}
+            renderInput={(params) => (
+              <TextField
+                {...params}
+                label={t("gallery.linkedCards")}
+                helperText={t("gallery.linkedCardsHelperText")}
+              />
+            )}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setEditOpen(false)}>{t("common:actions.cancel")}</Button>
+          <Button variant="contained" onClick={handleEdit} disabled={!editName.trim()}>
+            {t("common:actions.save")}
+          </Button>
+        </DialogActions>
+      </Dialog>}
+
+      {/* Delete Confirmation */}
+      {deleteDiagram && nativeSurfaceVisible(deleteDiagram) && <Dialog open={deleteOpen} onClose={() => setDeleteOpen(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>{t("gallery.delete.title")}</DialogTitle>
+        <DialogContent>
+          <Typography>
+            <Trans
+              i18nKey="gallery.delete.confirm"
+              ns="diagrams"
+              values={{ name: deleteDiagram?.name }}
+              components={{ strong: <strong /> }}
+            />
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDeleteOpen(false)}>{t("common:actions.cancel")}</Button>
+          <Button variant="contained" color="error" onClick={handleDelete}>
+            {t("common:actions.delete")}
+          </Button>
+        </DialogActions>
+      </Dialog>}
+    </>
+  );
 
   return (
     <Box sx={{ display: "flex", height: "calc(100vh - 64px)", m: { xs: -1.5, sm: -3 } }}>
@@ -613,222 +1001,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
         {visibleDiagrams.length > 0 && !showGrouped && cardGrid(visibleDiagrams)}
       </Box>
 
-      {/* Context menu */}
-      <Menu anchorEl={menuAnchor} open={!!menuAnchor} onClose={() => setMenuAnchor(null)}>
-        <MenuItem
-          onClick={() => {
-            if (menuDiagram) navigate(`/diagrams/${menuDiagram.id}`);
-            setMenuAnchor(null);
-          }}
-        >
-          <ListItemIcon>
-            <MaterialSymbol icon="open_in_new" size={18} />
-          </ListItemIcon>
-          <ListItemText>{t("gallery.menu.open")}</ListItemText>
-        </MenuItem>
-        <MenuItem
-          onClick={() => {
-            if (menuDiagram) openEdit(menuDiagram);
-          }}
-        >
-          <ListItemIcon>
-            <MaterialSymbol icon="edit" size={18} />
-          </ListItemIcon>
-          <ListItemText>{t("gallery.menu.renameEdit")}</ListItemText>
-        </MenuItem>
-        <MenuItem
-          onClick={() => {
-            if (menuDiagram) openAssign(menuDiagram);
-          }}
-        >
-          <ListItemIcon>
-            <MaterialSymbol icon="folder" size={18} />
-          </ListItemIcon>
-          <ListItemText>{t("gallery.menu.addToGroups")}</ListItemText>
-        </MenuItem>
-        {canPublish && (
-          <MenuItem
-            onClick={async () => {
-              if (!menuDiagram) return;
-              setMenuAnchor(null);
-              // The summary row does not carry publish state; fetch the
-              // diagram so the dialog opens on the real current values.
-              try {
-                const full = await api.get<{
-                  id: string;
-                  name: string;
-                  is_published: boolean;
-                  public_slug: string | null;
-                  access_mode: "public" | "sso";
-                  allowed_email_domains: string[];
-                }>(`/diagrams/${menuDiagram.id}`);
-                setShareTarget({
-                  id: full.id,
-                  name: full.name,
-                  is_published: full.is_published,
-                  public_slug: full.public_slug,
-                  access_mode: full.access_mode,
-                  allowed_email_domains: full.allowed_email_domains || [],
-                });
-              } catch {
-                // Non-fatal — the menu simply closes.
-              }
-            }}
-          >
-            <ListItemIcon>
-              <MaterialSymbol icon="share" size={18} />
-            </ListItemIcon>
-            <ListItemText>{t("gallery.menu.share")}</ListItemText>
-          </MenuItem>
-        )}
-        <MenuItem
-          onClick={() => {
-            if (menuDiagram) openDelete(menuDiagram);
-          }}
-          sx={{ color: "error.main" }}
-        >
-          <ListItemIcon>
-            <MaterialSymbol icon="delete" size={18} color={theme.palette.error.main} />
-          </ListItemIcon>
-          <ListItemText>{t("common:actions.delete")}</ListItemText>
-        </MenuItem>
-      </Menu>
-
-      {shareTarget && (
-        <ShareDiagramDialog
-          open
-          diagramId={shareTarget.id}
-          diagramName={shareTarget.name}
-          initial={{
-            is_published: shareTarget.is_published,
-            public_slug: shareTarget.public_slug,
-            access_mode: shareTarget.access_mode,
-            allowed_email_domains: shareTarget.allowed_email_domains,
-          }}
-          onClose={() => setShareTarget(null)}
-        />
-      )}
-
-      <CreateDiagramDialog
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        archimateTab={initialLayer ?? null}
-      />
-
-      <ManageGroupsDialog
-        open={manageOpen}
-        onClose={() => setManageOpen(false)}
-        groups={groups}
-        onChanged={() => {
-          loadGroups();
-          loadDiagrams();
-        }}
-      />
-
-      <AssignGroupsDialog
-        open={assignOpen}
-        onClose={() => setAssignOpen(false)}
-        diagram={assignDiagram}
-        groups={groups}
-        onSaved={(groupIds) => {
-          // The PUT is authoritative for this diagram's group_ids, so update
-          // the gallery in place immediately (same pattern as the favorite
-          // toggle) — the group and diagram appear without a refresh.
-          if (assignDiagram) {
-            setDiagrams((prev) =>
-              prev.map((d) =>
-                d.id === assignDiagram.id ? { ...d, group_ids: groupIds } : d,
-              ),
-            );
-          }
-          // Refresh the group list for updated counts and any inline-created group.
-          loadGroups();
-        }}
-        onGroupsChanged={loadGroups}
-      />
-
-      {/* Edit Dialog */}
-      <Dialog open={editOpen} onClose={() => setEditOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>{t("gallery.editDiagram")}</DialogTitle>
-        <DialogContent>
-          <TextField
-            fullWidth
-            label={t("common:labels.name")}
-            value={editName}
-            onChange={(e) => setEditName(e.target.value)}
-            sx={{ mt: 1, mb: 2 }}
-            autoFocus
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && editName.trim()) handleEdit();
-            }}
-          />
-          <TextField
-            fullWidth
-            label={t("common:labels.description")}
-            value={editDesc}
-            onChange={(e) => setEditDesc(e.target.value)}
-            multiline
-            rows={3}
-            sx={{ mb: 2 }}
-          />
-          <Autocomplete
-            multiple
-            options={allCards}
-            getOptionLabel={(opt) => opt.name}
-            groupBy={(opt) => typeLabel(typeMap[opt.type]) || opt.type}
-            value={allCards.filter((c) => editCardIds.includes(c.id))}
-            onChange={(_, newVal) => setEditCardIds(newVal.map((v) => v.id))}
-            disableCloseOnSelect
-            renderOption={(props, option, { selected }) => (
-              <li {...props} key={option.id}>
-                <Checkbox size="small" checked={selected} sx={{ mr: 1 }} />
-                <MaterialSymbol
-                  icon={typeMap[option.type]?.icon || "apps"}
-                  size={18}
-                  color={typeMap[option.type]?.color}
-                />
-                <Box component="span" sx={{ ml: 0.5 }}>
-                  {option.name}
-                </Box>
-              </li>
-            )}
-            renderInput={(params) => (
-              <TextField
-                {...params}
-                label={t("gallery.linkedCards")}
-                helperText={t("gallery.linkedCardsHelperText")}
-              />
-            )}
-          />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setEditOpen(false)}>{t("common:actions.cancel")}</Button>
-          <Button variant="contained" onClick={handleEdit} disabled={!editName.trim()}>
-            {t("common:actions.save")}
-          </Button>
-        </DialogActions>
-      </Dialog>
-
-      {/* Delete Confirmation */}
-      <Dialog open={deleteOpen} onClose={() => setDeleteOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>{t("gallery.delete.title")}</DialogTitle>
-        <DialogContent>
-          <Typography>
-            <Trans
-              i18nKey="gallery.delete.confirm"
-              ns="diagrams"
-              values={{ name: deleteDiagram?.name }}
-              components={{ strong: <strong /> }}
-            />
-          </Typography>
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setDeleteOpen(false)}>{t("common:actions.cancel")}</Button>
-          <Button variant="contained" color="error" onClick={handleDelete}>
-            {t("common:actions.delete")}
-          </Button>
-        </DialogActions>
-      </Dialog>
+      {renderDialogs()}
     </Box>
   );
 }

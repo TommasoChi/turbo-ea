@@ -2,10 +2,9 @@
 
 El editor **ArchiMate** dibuja diagramas [ArchiMate 3](https://pubs.opengroup.org/architecture/archimate3-doc/) sobre sus fichas: usted coloca elementos de la notación estándar (Business Process, Application Component, Node, etc.), los conecta con las relaciones que permite el lenguaje y, si lo desea, vincula cada elemento a una ficha de su inventario. Un diagrama se guarda como un **ArchiMate Model Exchange File** (el formato XML de The Open Group, versión 3.1), de modo que puede intercambiarse con otras herramientas ArchiMate.
 
-!!! warning "Estado de la versión"
-    Esta versión incluye la base de ArchiMate como un **entorno de pruebas para administradores**. El módulo está desactivado de forma predeterminada, los diagramas no aparecen en el menú [Diagramas](diagrams.md) y todavía no pueden publicarse ni incrustarse. Consulte los [Límites conocidos](#known-limits).
+El módulo está desactivado de forma predeterminada. Cuando está activado, sus permisos determinan qué diagramas puede abrir o editar. La publicación y la incrustación no están disponibles.
 
-La primera fila muestra el nombre del diagrama, las opciones de color y contenido de las fichas y la sincronización. Al sincronizar se actualizan los datos de las fichas vinculadas. La segunda fila contiene las herramientas de dibujo, el zoom, la exportación SVG y el panel de propiedades. Usa **Cuadrícula de puntos** para mostrar u ocultar los puntos del fondo. El navegador recuerda tu elección para cada diagrama.
+La primera fila muestra el nombre del diagrama, **Colores de fichas**, **Mostrar en la ficha** y **Sincronizar**. La segunda contiene las herramientas de dibujo, el zoom, la exportación SVG y el panel de propiedades. **Cuadrícula de puntos** muestra u oculta la cuadrícula de fondo. Su navegador recuerda esta elección para cada diagrama.
 
 ## Activar el módulo
 
@@ -13,7 +12,7 @@ La primera fila muestra el nombre del diagrama, las opciones de color y contenid
 2. Actívela. La tarjeta muestra **ArchiMate está activado**.
 3. Puede desactivarla en cualquier momento. Los diagramas se conservan; mientras el módulo está desactivado las páginas son inaccesibles y quien siga un enlace directo ve el marcador estándar de «módulo desactivado».
 
-## Abrir el entorno de pruebas
+## Abrir un diagrama
 
 Mientras el módulo está activado, los diagramas ArchiMate se crean y se abren desde la página **Diagramas** y desde la pestaña **Recursos** de cualquier ficha a la que hagan referencia. `/admin/architectureStudio` sigue siendo la lista de sus diagramas ArchiMate, donde puede crearlos, abrirlos y eliminarlos; hace falta un permiso sobre al menos una capa ArchiMate y el módulo activado. En el editor, **Atrás** vuelve a la página de la que venía.
 
@@ -22,7 +21,7 @@ Mientras el módulo está activado, los diagramas ArchiMate se crean y se abren 
 
 Para partir de un paisaje existente, abre el [informe de dependencias](reports.md) o la sección Dependencias de una tarjeta. **Crear diagrama ArchiMate nativo** toma las tarjetas y relaciones revisadas y las abre en el editor en sus posiciones de la vista de dependencias. Una forma elegida durante la creación solo se aplica a este diagrama. Los cambios posteriores en las asignaciones no modifican sus formas ni relaciones guardadas.
 
-1. En el entorno de pruebas, escriba un **Nombre** en **Nuevo diagrama ArchiMate**, elija un **Punto de vista** (consulte [Puntos de vista](#viewpoints)) y, a continuación, la plantilla **en blanco** o uno de los ejemplos del punto de vista. Se crea el diagrama y se abre el editor.
+1. En Architecture Studio, escriba un **Nombre** en **Nuevo diagrama ArchiMate**, elija un **Punto de vista** (consulte [Puntos de vista](#viewpoints)) y, a continuación, la plantilla **en blanco** o uno de los ejemplos del punto de vista. Se crea el diagrama y se abre el editor.
 2. **Suelte elementos.** La paleta enumera los tipos de elemento agrupados por capa (Estrategia, Negocio, Aplicación, Tecnología, Física, Motivación, Implementación y migración, Otros). Arrastre una entrada al lienzo o use el teclado: sitúese en una entrada y pulse **Enter** o **Space** para soltar el elemento en el centro del área visible. Un elemento nuevo abre su nombre para editarlo de inmediato.
 3. **Dibuje una relación.** Seleccione un elemento: el panel contextual que lo rodea ofrece entradas **Dibujar** *relación*. Elija una y haga clic en el elemento de destino. Solo pueden conectarse los pares que permite la tabla de relaciones de ArchiMate: una entrada se ofrece únicamente si el lenguaje admite esa relación desde este elemento hacia algún tipo de elemento, y se rechaza un destino que la tabla no permite. Seleccione una conexión para cambiar su **tipo de acceso** (en Access) o su dirección (en Association).
 4. **Vincule un elemento a una ficha.** Seleccione el elemento y use el panel contextual:
@@ -35,6 +34,51 @@ Para partir de un paisaje existente, abre el [informe de dependencias](reports.m
 
 !!! warning "Un guardado fallido sigue visible"
     Si falla un guardado, el error permanece visible con un botón **Reintentar**, el diagrama sigue marcado como sin guardar y no se descarta nada en silencio. Salir de la página (cerrar la pestaña, usar el botón Atrás del navegador o abrir otra página de la aplicación) con cambios sin guardar o fallidos pide confirmación antes.
+
+## Dar formato a formas y relaciones
+
+Seleccione una forma y abra sus propiedades. **Color del borde** cambia el contorno independientemente del relleno. En **Texto**, elija una fuente, un tamaño entre 8 y 48 px y un color de texto. Combine la alineación horizontal y vertical para situar el nombre. El editor conserva el nombre completo aunque solo quepa una parte. Cada aparición del mismo elemento puede tener su propio estilo.
+
+![Propiedades del objeto con borde, color de texto y alineación](../assets/img/es/118_archimate_estilo_objeto.png)
+
+Seleccione una relación para establecer el **Color de línea**, incluida la punta de flecha. Arrastre su nombre para mover el texto sin cambiar la línea ni sus extremos. Pulse **Esc** para cancelar el arrastre. Cuando el nombre tenga el foco, use las flechas para moverlo en pasos pequeños. Haga doble clic para editarlo.
+
+Haga clic derecho en la línea o su nombre y elija **Horizontal** o **Vertical**. Las mismas opciones aparecen en el panel de propiedades tras un clic. Una relación sin nombre necesita primero un nombre. **Centrar nombre** elimina el desplazamiento y conserva la orientación. **Recta** y **Ortogonal** solo cambian el trazado.
+
+![Propiedades de relación con un nombre vertical desplazado](../assets/img/es/119_archimate_nombre_relacion.png)
+
+Al seleccionar varias formas o relaciones, **Mixto** indica valores diferentes. Solo se aplican a la selección los ajustes que cambie. **Restablecer estilo** recupera la apariencia predeterminada y conserva el trazado y el nombre local.
+
+## Revisar cambios del inventario con Sincronizar
+
+Use **Sincronizar** para comparar el diagrama guardado con el inventario y las asignaciones actuales. El editor guarda primero los cambios pendientes y pausa la edición durante la revisión. Una forma o línea atenuada puede indicar un vínculo ausente o una diferencia. Si falla la comprobación del inventario, elija **Repetir comprobación del inventario** antes de decidir los cambios.
+
+La revisión se abre con todas las propuestas desmarcadas. Seleccione los cambios deseados.
+
+| Grupo | Qué ocurre al confirmar |
+|---|---|
+| Inventario → diagrama | **Actualizar nombre** copia el nombre actual de la ficha en la forma seleccionada. La ficha y las demás apariciones conservan sus nombres. |
+| Asignación → diagrama | Actualiza una forma o relación según la asignación actual. Elija un tipo compatible cuando se le solicite. Un cambio estructural compartido con otra vista puede bloquearse. |
+| Diagrama → inventario | Vincula una línea a una relación existente o crea una relación permitida entre fichas vinculadas. Compruebe la dirección en el inventario y los atributos requeridos. |
+
+![Revisión de sincronización con propuestas separadas para diagrama e inventario](../assets/img/es/116_archimate_sync_revision.png)
+
+**Desvincular referencia** conserva la línea en el diagrama y deja intacta la relación del inventario. **Mantener solo en el diagrama** excluye una línea no vinculada de la sincronización. Para reconsiderarla más adelante, seleccione la línea y elija **Incluir en la sincronización**.
+
+Elija **Resumen** para comprobar cuántos cambios del diagrama, vínculos y relaciones nuevas del inventario se aplicarán. **Atrás** conserva su selección. **Cancelar** sale de la revisión antes del envío. **Confirmar** aplica toda la selección. Si otro usuario ha guardado una revisión diferente, revísela antes de volver a intentarlo.
+
+![Confirmación del número de cambios, vínculos y relaciones nuevas](../assets/img/es/117_archimate_sync_confirmacion.png)
+
+!!! warning "Deshacer solo cambia el dibujo"
+    Deshacer restaura el diagrama anterior. Las relaciones creadas en el inventario permanecen allí. Si un envío pierde la conexión, la edición permanece bloqueada hasta conocer el resultado. Use **Reintentar** para comprobar el mismo envío.
+
+### Permisos de fichas
+
+El resumen de la ficha vinculada es de solo lectura. Elija **Abrir la ficha vinculada** para editarla con sus permisos habituales. Una persona que puede editar el diagrama pero solo leer una ficha puede actualizar el nombre de una forma. Crear una relación de inventario requiere un permiso independiente.
+
+Si una ficha referenciada en el modelo deja de estar disponible, el diagrama se abre como vista filtrada de solo lectura. Se omiten los elementos ocultos y sus conexiones. Una asociación que existe solo en la base de datos, fuera del modelo, no bloquea por sí misma la edición.
+
+![Diagrama filtrado con el contenido disponible para quien lo consulta](../assets/img/es/120_archimate_vista_filtrada.png)
 
 ## Puntos de vista {#viewpoints}
 
@@ -77,7 +121,7 @@ Para la [Layered Dependency View](reports.md#layered-dependency-view-vista-de-de
 La **asignación** (mapping) indica a qué concepto de ArchiMate corresponde un tipo de ficha, un subtipo o un tipo de relación de Turbo EA. El editor la lee para decidir qué fichas pueden vincularse a qué elemento. Los tipos de ficha y los subtipos llegan a un elemento mediante las asignaciones de sus [objetos empresariales](#enterprise-objects). Cada tipo de relación lleva una relación de ArchiMate; una relación lleva además un **indicador de dirección** (si está activado, la relación de ArchiMate se dibuja desde la ficha de destino hacia la de origen; por ejemplo, «Organización *usa* Aplicación» es una relación *Serving* de ArchiMate de la aplicación a la organización) y, en Access, un **tipo de acceso**.
 
 !!! note
-    La tabla muestra las asignaciones predeterminadas. En **Admin → Metamodelo**, **Tipos de ficha** y **Architecture Studio → Mapeo de fichas** comparten la misma forma preferida para todos los subtipos o para uno concreto. Consulte [Asignación de ArchiMate](../admin/metamodel.md#archimate-mapping) para ver un ejemplo y [Color del tipo](../admin/metamodel.md#type-color) para la vista previa de la paleta. Las asignaciones de tipos de relación se editan en **Admin → Metamodelo → Relaciones**, en el diálogo de edición del tipo de relación (consulte [Asignación de ArchiMate](../admin/metamodel.md#archimate-mapping)). Esta versión no crea ni modifica relaciones entre fichas a partir de una relación dibujada.
+    La tabla muestra las asignaciones predeterminadas. En **Admin → Metamodelo**, **Tipos de ficha** y **Architecture Studio → Mapeo de fichas** comparten la misma forma preferida para todos los subtipos o para uno concreto. Consulte [Asignación de ArchiMate](../admin/metamodel.md#archimate-mapping) para ver un ejemplo y [Color del tipo](../admin/metamodel.md#type-color) para la vista previa de la paleta. Las asignaciones de tipos de relación se editan en **Admin → Metamodelo → Relaciones**, en el diálogo de edición del tipo de relación (consulte [Asignación de ArchiMate](../admin/metamodel.md#archimate-mapping)). Use **Sincronizar** para revisar una relación dibujada antes de vincularla al inventario o crear una relación.
 
 Los nombres de elementos y relaciones son los del formato de intercambio de The Open Group. Un tipo de ficha cuyo elemento está vacío (`—`) no tiene asignación predeterminada, por lo que sus fichas no pueden vincularse hasta que se asigne. Una ficha de un subtipo puede vincularse a los elementos asignados a su subtipo y a los asignados a su tipo de ficha.
 
@@ -181,7 +225,7 @@ La barra de herramientas ofrece **Exportar como archivo Exchange** e **Importar 
 - **Notas, grupos y conexiones simples** de otras herramientas: se ignoran las etiquetas y los contenedores sin un elemento detrás, así como las conexiones sin una relación.
 - **Tipos de propiedad distintos de string**: cada definición de propiedad se lee como cadena de texto.
 - **Otros idiomas de un nombre**: solo se conserva un nombre por elemento, relación y vista.
-- Las fuentes y otros estilos más allá de lo básico no se conservan.
+- Otras herramientas pueden ignorar los ajustes de texto por aparición, los nombres locales y las posiciones de etiquetas de relación de Turbo EA. Turbo EA los conserva en sus propios archivos Exchange.
 
 ## Comprobar el modelo
 
@@ -232,9 +276,9 @@ En la paleta, `Enter` o `Space` sobre una entrada enfocada suelta ese elemento.
 - **Las relaciones entre relaciones** (una Association, Aggregation o Composition que apunta a otra relación) se leen y se escriben, y el comprobador las acepta, pero no se dibujan.
 - **Dibujar una relación requiere el ratón.** El teclado puede soltar elementos, pero no conectarlos.
 - **Las colocaciones con teclado se apilan.** Cada elemento soltado con `Enter` o `Space` cae en el centro del área visible, así que las colocaciones sucesivas se superponen hasta que las mueva.
-- **Todavía no se puede publicar.** Los diagramas ArchiMate no pueden publicarse ni incrustarse y no aparecen en el menú **Diagramas**; se accede a ellos desde la lista del entorno de pruebas o desde la pestaña **Recursos** de una ficha a la que hagan referencia.
+- **Todavía no se pueden publicar.** Los diagramas ArchiMate no se pueden publicar ni incrustar; puede abrirlos desde **Diagramas**, Architecture Studio o una ficha vinculada.
 - **Los conectores (junctions) no tienen etiqueta.** Un conector And u Or es un simple punto.
-- Las asignaciones de tipos de relación son de solo lectura (consulte [La asignación](#mapping)), las carpetas se descartan al importar (consulte [El archivo Exchange](#exchange-file)) y un objeto empresarial personalizado se guarda como nota simple (consulte [Objetos empresariales](#enterprise-objects)).
+- Los administradores editan las [asignaciones de tipos de relación](#mapping) en el metamodelo. Las carpetas se descartan al importar (consulte [El archivo Exchange](#exchange-file)) y un objeto empresarial personalizado se guarda como nota simple (consulte [Objetos empresariales](#enterprise-objects)).
 
 ---
 

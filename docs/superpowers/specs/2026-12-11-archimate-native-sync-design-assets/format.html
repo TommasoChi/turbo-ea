@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="it">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Turbo EA · ArchiMate · Stile</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#1b3047;background:#f7f9fc;font:15px "Segoe UI",sans-serif}button,input{font:inherit;cursor:pointer}button{border:none;background:none;color:#155bb5;font-weight:600;padding:10px 16px;border-radius:6px}button:hover{background:#e8f2ff}button:disabled{opacity:.5;cursor:default}button.primary{color:white;background:#1262c7}button.primary:hover{background:#0b4ea5}
+header,nav,footer,.row{display:flex;align-items:center;gap:14px}header,nav,footer{background:white;border-bottom:1px solid #dce3eb;padding:0 24px}header{height:70px}header strong{font-size:20px}header small{letter-spacing:.5px;background:#eaf1f8;padding:5px 10px;border-radius:5px}small,.muted{color:#546980;font-size:13px}.space{flex:1}nav{height:51px;color:#51667c;gap:22px;font-size:14px}nav b{color:#244365}.bar{height:23px;border-left:1px solid #dae1e9}main{height:calc(100vh - 121px);display:flex;min-height:690px}section{flex:1;position:relative;background:radial-gradient(#d5dfe8 .9px,transparent 1px) 0 0/19px 19px;display:grid;place-items:center;min-width:0}
+svg{width:100%;max-width:970px;max-height:calc(100% - 85px);margin-top:-38px}svg text{fill:#1b3047;font-family:"Segoe UI",sans-serif;text-anchor:middle}svg .cap{fill:#61738a;font-size:12px;font-weight:600;letter-spacing:1.5px;text-anchor:start}svg .label{font-weight:600;font-size:18px}svg .meta{font-size:13px;fill:#44596c}.pending{opacity:.5}.line{fill:none;stroke:#31455b;stroke-width:2}.legend{position:absolute;bottom:18px;left:25px;right:25px;display:flex;gap:14px;align-items:center;font-size:13px}.tag{color:#8f4e00;background:#fff2d6;padding:5px 10px;border-radius:5px;font-weight:600;font-size:13px}.legend .tag{border:1px solid #f3d9a3}
+aside{background:white;border-left:1px solid #dee4ee;display:flex;flex-direction:column;width:438px;box-shadow:-4px 0 14px #21375006}aside[hidden], [hidden]{display:none!important}.scroll{overflow:auto;padding:21px 24px 12px}h1,h2,p{margin:0}h1{font-size:21px}h2{font-size:15px;margin:21px 0 9px}h2 span{color:#536a81;font-weight:500}p{line-height:1.45}aside p{font-size:14px}.choice{display:flex;align-items:flex-start;gap:11px;border:1px solid #d6dfe9;padding:14px 12px;border-radius:8px;cursor:pointer}.choice:has(:checked){background:#f4f9ff;border-color:#78a9e3}input{width:17px;height:17px;accent-color:#1363c6;flex-shrink:0;margin:3px 0 0}.choice strong{display:block;font-size:15px;margin-bottom:5px}.choice small{display:block;margin:4px 0;line-height:1.5}.change{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px}.note{background:#ebf4ff;color:#244b76;padding:12px 14px;border-radius:6px;font-size:14px;margin:14px 0 0}.summary{display:grid;grid-template-columns:1fr auto;row-gap:12px;margin:20px 0}.summary b{text-align:right}footer{margin-top:auto;border:0;border-top:1px solid #dce3eb;padding:15px 20px;gap:5px}dialog{border:none;border-radius:13px;color:inherit;width:504px;padding:26px 28px 16px;box-shadow:0 10px 45px #182f4b22}dialog::backdrop{background:#142d4659}dialog footer{margin:22px -10px -8px;padding:14px 0 6px;justify-content:flex-end}.warn{background:#fff4da;padding:14px;font-size:14px;border-radius:6px;color:#75421c}.green{color:#166849;background:#e4f6ed}.close{font-size:22px;color:#516279;padding:0 6px}.sym{font-size:20px}.mono{font-variant-numeric:tabular-nums}#toast{position:absolute;top:17px;padding:12px 18px;font-weight:600;border-radius:7px}.demo{font-size:12px;color:#5a6e81;letter-spacing:.2px}
+@media(max-width:980px){aside{width:min(430px,100%)}.extra{display:none}header strong{font-size:16px}nav{gap:12px}.legend{flex-wrap:wrap}}
+@media(max-width:720px){body{min-width:370px}main{display:block;height:auto}section{height:480px}aside{width:100%}header{padding:10px;gap:6px}header small,nav{display:none}.legend{bottom:4px;left:10px}.demo{display:none}}
+
+aside{width:374px;padding:24px;gap:14px;overflow:auto}aside h2{margin:8px 0 0}aside h1{margin-top:5px}label,select,.field{display:flex;align-items:center;justify-content:space-between;gap:8px}select,input{font:inherit;border:1px solid #cdd9e7;border-radius:6px;background:white;padding:7px;color:inherit}select{display:block;width:170px;height:36px}input[type=number]{display:block;width:88px;height:36px}header a{color:#155bb5;text-decoration:none;font-weight:600}input[type=color]{height:35px;width:62px;padding:3px}.col{display:flex;flex-direction:column;gap:14px}.group{display:flex;gap:3px;padding:3px;background:#eef2f8;border-radius:7px}.group button{font-size:14px;flex:1;padding:9px;color:#51667c}.group button[aria-pressed=true]{background:white;color:#095ac6;box-shadow:0 1px 5px #132b491a}.selected{stroke:#2682dc;fill:none;stroke-dasharray:6 4;stroke-width:1.75}svg{margin:0;max-height:calc(100% - 110px)}#label{cursor:grab;touch-action:none;user-select:none}#label text{font-size:17px;font-weight:600}#menu{position:fixed;z-index:5;min-width:232px;background:white;border-radius:8px;padding:6px;border:1px solid #dae2ed;box-shadow:0 6px 26px #142c4930}#menu button{display:block;width:100%;text-align:left;color:#1b3047;font-size:14px;font-weight:400}#menu button[aria-pressed=true]{background:#e8f2ff;color:#095ac6;font-weight:600}#menu button[aria-pressed=true]:after{content:"✓";float:right}.k{display:block;padding:7px 16px;font-size:12px;font-weight:600;letter-spacing:1px;color:#61738a}hr{width:100%;border:0;border-top:1px solid #e0e6ef;margin:3px 0}#obj,#hit{cursor:pointer}#name{font-weight:500}#guide{position:absolute;top:21px;left:25px}aside p,.legend{color:#51667c}.help{background:#f1f6fc;padding:14px;border-radius:8px}.hint{font-weight:600;color:#145dae} @media(max-width:720px){aside{width:100%}}
+</style>
+<header><span>←</span><strong>Fatturazione clienti</strong><small>ArchiMate</small><span class="space"></span><a href="mockup.html">Apri anteprima Sync</a></header>
+<nav><b>Formato</b><span class="bar"></span><span>100%</span><span class="space"></span><span class="demo">Anteprima interattiva · Dati di esempio</span></nav>
+<main><section><span class="muted" id="guide">Seleziona Billing Cloud oppure la relazione Serving.</span>
+<svg id="stage" viewBox="0 0 930 605" aria-label="Billing Cloud serve Vendite">
+<defs><marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto"><path id="tip" d="M1 1L10 6L1 11" fill="none" stroke-width="1.5"/></marker></defs>
+<text class="cap" x="75" y="46">BUSINESS</text><text class="cap" x="75" y="410">APPLICAZIONE</text>
+<g transform="translate(405 65)"><rect width="322" height="105" fill="#ffffb5" stroke="#adad35" stroke-width="1.6"/><path d="M295 22v13m-8-8h16m-14 16 6-8 6 8" class="line"/><circle cx="295" cy="17" r="5" class="line"/><text class="label" x="161" y="58">Vendite</text></g>
+<g id="relation"><path id="link" fill="none" stroke-width="2.4" marker-end="url(#arrow)"/><path id="hit" fill="none" stroke="transparent" stroke-width="20"/><g id="label"><rect id="box" x="-49" y="-16" width="98" height="32" fill="#fff" rx="5"/><text y="6">Serving</text></g></g>
+<g id="obj" transform="translate(175 430)"><rect id="selection" class="selected" x="-6" y="-6" width="368" height="144"/><rect id="body" width="356" height="132" stroke-width="2.5"/><path d="M316 14h25v28h-25v-6m0-7v-4m-7-6h14v6h-14zm0 11h14v6h-14z" class="line"/><text id="name">Billing Cloud</text></g>
+</svg>
+<div class="legend"><b class="hint">Suggerimento</b> Trascina il nome per spostarlo. Fai clic destro sul nome o sulla linea per aprire il menu.</div></section>
+<aside><div class="group" id="tabs"><button id="shapeTab">Oggetto</button><button id="relTab">Relazione</button></div>
+<div class="col" id="shape"><h1>Billing Cloud</h1><p>Application Component</p><hr>
+<label>Riempimento<input type="color" id="fill" value="#b5ffff"></label>
+<label>Bordo<input type="color" id="border" value="#007989"></label>
+<hr><h2>Testo</h2><label>Carattere<select id="font"><option>Arial</option><option>Georgia</option><option>Verdana</option><option>Courier New</option></select></label>
+<label>Dimensione (px)<input type="number" id="size" min="8" max="48" value="24"></label><label>Colore del testo<input type="color" id="ink" value="#15446e"></label>
+<span>Allineamento orizzontale</span><div id="x" class="group"><button>Sinistra</button><button>Centro</button><button>Destra</button></div>
+<span>Allineamento verticale</span><div id="y" class="group"><button>Alto</button><button>Centro</button><button>Basso</button></div>
+<button id="clearShape">Ripristina stile oggetto</button></div>
+<div id="edge" class="col" hidden><h1>Serving</h1><p>Billing Cloud → Vendite</p><hr><label>Colore della linea<input type="color" id="stroke" value="#7950be"></label><p class="muted">Il colore si applica anche alla freccia.</p><hr>
+<h2>Nome della relazione</h2><p id="state"></p><div class="group" aria-label="Orientamento del nome"><button id="panelHor">Orizzontale</button><button id="panelVert">Verticale</button></div><p class="help">Il clic sinistro seleziona la relazione. Il clic destro apre il menu per il percorso e l’orientamento del nome.</p><button class="primary" id="openMenu">Apri menu della relazione</button><button id="reset">Ricentra nome</button><button id="clearEdge">Ripristina stile relazione</button></div>
+</aside></main>
+<div id="menu" hidden><span class="k">PERCORSO</span><button id="straight">╱　 Straight</button><button id="ortho">└　 Orthogonal</button><hr><span class="k">NOME DELLA RELAZIONE</span><button id="hor">Orizzontale</button><button id="vert">Verticale</button><button id="home">Ricentra nome</button></div>
+<script>
+const $=id=>document.getElementById(id),press=(el,state)=>el.setAttribute('aria-pressed',String(state));
+let selected=false,vertical=false,orthogonal=true,x=0,y=1,drag=null,offset={x:0,y:0};
+function draw(){
+ $('shape').hidden=selected;$('edge').hidden=!selected;$('selection').style.display=selected?'none':'';
+ press($('shapeTab'),!selected);press($('relTab'),selected);
+ for(const [id,index] of [['x',x],['y',y]])Array.from($(id).children).forEach((el,i)=>press(el,index===i));
+ const n=$('name'),size=Math.min(48,Math.max(8,Number($('size').value)));
+ n.style.fontFamily=$('font').value;n.style.fontSize=size+'px';n.style.fill=$('ink').value;n.style.textAnchor=['start','middle','end'][x];
+ n.setAttribute('x',[16,161,306][x]);n.setAttribute('y',[12+size,66+size*.32,114][y]);n.removeAttribute('textLength');if(n.getComputedTextLength()>290){n.setAttribute('textLength',290);n.setAttribute('lengthAdjust','spacingAndGlyphs')}
+ $('body').style.fill=$('fill').value;$('body').style.stroke=$('border').value;
+ const d=orthogonal?'M353 430V300H566V171':'M353 430L566 171';
+ for(const id of ['link','hit'])$(id).setAttribute('d',d);
+ for(const id of ['link','tip'])$(id).style.stroke=$('stroke').value;
+ $('box').style.stroke=selected?'#2682dc':'none';
+ $('label').setAttribute('transform','translate('+(459.5+offset.x)+' '+(300+offset.y)+') rotate('+(vertical?-90:0)+')');
+ $('state').textContent=(vertical?'Verticale':'Orizzontale')+' · '+(offset.x||offset.y?'Posizione personalizzata':'Al centro');
+ for(const [id,b] of [['straight',!orthogonal],['ortho',orthogonal],['hor',!vertical],['vert',vertical],['panelHor',!vertical],['panelVert',vertical]])press($(id),b)
+}
+function select(isEdge){selected=isEdge;$('menu').hidden=true;draw()}
+for(const id of ['shapeTab','obj'])$(id).onclick=()=>select(false);
+for(const id of ['relTab','relation'])$(id).onclick=()=>select(true);
+for(const id of ['x','y'])Array.from($(id).children).forEach((el,i)=>el.onclick=()=>{if(id==='x')x=i;else y=i;draw()});
+for(const el of document.querySelectorAll('input,select'))el.oninput=draw;
+function menu(left,top){select(true);const m=$('menu');m.hidden=false;m.style.left=Math.max(0,Math.min(left,innerWidth-m.offsetWidth-10))+'px';m.style.top=Math.max(0,Math.min(top,innerHeight-m.offsetHeight-10))+'px'}
+$('relation').oncontextmenu=e=>{e.preventDefault();menu(e.clientX,e.clientY)};
+$('openMenu').onclick=()=>menu(innerWidth-625,240);
+document.addEventListener('keydown',e=>{if(e.key==='Escape')$('menu').hidden=true});
+document.addEventListener('pointerdown',e=>{if(!$('menu').contains(e.target))$('menu').hidden=true});
+const point=e=>new DOMPoint(e.clientX,e.clientY).matrixTransform($('stage').getScreenCTM().inverse());
+$('label').onpointerdown=e=>{if(e.button!==0)return;select(true);drag={p:point(e),original:offset};$('label').setPointerCapture(e.pointerId)};
+$('label').onpointermove=e=>{if(!drag)return;const p=point(e);let dx=p.x-drag.p.x,dy=p.y-drag.p.y;if(Math.hypot(dx,dy)>4){offset={x:drag.original.x+dx,y:drag.original.y+dy};draw()}};
+$('label').onpointerup=()=>drag=null;$('label').onpointercancel=()=>{if(drag)offset=drag.original;drag=null;draw()};
+for(const id of ['straight','ortho','hor','vert','home'])$(id).onclick=()=>{if(id==='home')offset={x:0,y:0};else if(id==='hor'||id==='vert')vertical=id==='vert';else orthogonal=id==='ortho';select(true)};
+$('panelHor').onclick=$('hor').onclick;$('panelVert').onclick=$('vert').onclick;
+$('reset').onclick=$('home').onclick;
+$('clearEdge').onclick=()=>{vertical=false;offset={x:0,y:0};$('stroke').value='#1b3047';draw()};
+$('clearShape').onclick=()=>{x=1;y=0;$('font').value='Arial';$('size').value=12;$('ink').value='#1b3047';$('fill').value='#b5ffff';$('border').value='#35adad';draw()};draw();
+</script></html>

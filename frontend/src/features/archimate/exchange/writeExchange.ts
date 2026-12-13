@@ -4,6 +4,7 @@ import {
   type ModelView, type NodeStyle, type PropertyDefinition, type Rgb, type ViewConnection, type ViewNode,
   type ViewNote,
 } from "./exchangeModel";
+import { withReservedDefinitions } from "./reservedProperties";
 
 const XSI_NS = "http://www.w3.org/2001/XMLSchema-instance";
 const SCHEMA_LOCATION =
@@ -141,7 +142,7 @@ function view(v: ModelView): Xml {
     el(
       "connection",
       { identifier: c.id, "xsi:type": "Relationship", relationshipRef: c.relationshipRef, source: c.source, target: c.target },
-      c.bendpoints.map((p) => el("bendpoint", { x: int(p.x), y: int(p.y) })),
+      [...style(c.style), ...c.bendpoints.map((p) => el("bendpoint", { x: int(p.x), y: int(p.y) }))],
     );
   return el("view", { identifier: v.id, "xsi:type": "Diagram" }, [
     name(v.name),
@@ -153,6 +154,7 @@ function view(v: ModelView): Xml {
 }
 
 export function writeExchange(model: ArchimateModel): string {
+  model = withReservedDefinitions(model);
   const section = (tag: string, items: Xml[]) => (items.length ? [el(tag, {}, items)] : []);
   const root = el(
     "model",

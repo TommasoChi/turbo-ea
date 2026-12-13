@@ -689,10 +689,57 @@ def rewrite_diagram_data(
 def rewrite_diagram_row(kwargs: dict[str, Any], ctx: RemapContext) -> RewriteTally:
     if kwargs.get("kind") == BO_RELATIONSHIP_KIND:
         return rewrite_bo_snapshot(kwargs, ctx)
+    if kwargs.get("kind") == "archimate":
+        return rewrite_native_diagram(kwargs, ctx)
     diagram_id = kwargs.get("id")
     return rewrite_diagram_data(
         kwargs.get("data"), str(diagram_id) if diagram_id is not None else None, ctx
     )
+
+
+def rewrite_native_diagram(kwargs: dict[str, Any], ctx: RemapContext) -> RewriteTally:
+    from app.services.archimate.exchange_properties import (
+        CARD_ID_DEFINITION,
+        RELATION_ID_DEFINITION,
+        RELATION_TYPE_DEFINITION,
+        SYNC_INTENT_DEFINITION,
+        replace_properties,
+    )
+    from app.services.archimate.sync_exchange import check_rewrite_depth, parse_sync_snapshot
+
+    tally = RewriteTally()
+    data = kwargs.get("data") or {}
+    snapshot = parse_sync_snapshot(data.get("xml", ""))
+    check_rewrite_depth(snapshot.root)
+    card_ids = []
+    for element in snapshot.elements.values():
+        if element.card_reference is None:
+            continue
+        target = ctx.ids.lookup(CARDS, element.card_reference)
+        replace_properties(snapshot.root, element.xml, {CARD_ID_DEFINITION: target})
+        tally.bump(REMAPPED if target else UNRESOLVED)
+        if target is not None:
+            card_ids.append(target)
+    for relation in snapshot.relationships.values():
+        if relation.relation_id is None:
+            continue
+        target = ctx.ids.lookup(RELATIONS, relation.relation_id)
+        replace_properties(
+            snapshot.root,
+            relation.xml,
+            {
+                RELATION_ID_DEFINITION: target,
+                RELATION_TYPE_DEFINITION: relation.relation_type if target else None,
+                SYNC_INTENT_DEFINITION: "inventory" if target else None,
+            },
+        )
+        tally.bump(REMAPPED if target else UNRESOLVED)
+    data["xml"] = snapshot.to_xml()
+    data["card_refs"] = sorted(set(card_ids))
+    data.pop("thumbnail", None)
+    data.pop("_thumbnail_xml_sha256", None)
+    kwargs["data"] = data
+    return tally
 
 
 def rewrite_bo_snapshot(kwargs: dict[str, Any], ctx: RemapContext) -> RewriteTally:

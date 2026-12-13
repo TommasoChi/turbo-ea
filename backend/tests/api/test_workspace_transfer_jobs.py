@@ -68,6 +68,149 @@ async def _row(db, transfer_id) -> WorkspaceTransfer:
     ).scalar_one()
 
 
+@pytest.mark.parametrize(
+    "change",
+    [
+        None,
+        "changed",
+        "removed",
+        "newly_present",
+        "missing_preview",
+        "late_insert",
+        "conflicting_insert",
+        "configuration_race",
+    ],
+)
+async def test_native_preview_is_private_and_apply_rechecks_destination(
+    client, db, env, monkeypatch, change
+):
+    from app.models.diagram import Diagram
+    from app.services.workspace_io.native import NATIVE_REVISIONS_KEY
+    from tests.conftest import create_diagram
+    from tests.services.test_workspace_io_local_state import (
+        native_bundle,
+        provision_native_transfer,
+    )
+
+    await provision_native_transfer(db)
+    actor = env["admin"]
+    existing = (
+        None
+        if change in {"newly_present", "late_insert", "conflicting_insert"}
+        else await create_diagram(db, user_id=actor.id)
+    )
+    identifier = existing.id if existing else uuid.uuid4()
+    source = native_bundle(identifier)
+    diagram = Diagram(
+        id=identifier,
+        name="Incoming",
+        kind="archimate",
+        viewpoint_key="transfer",
+        data={"xml": source.assets["native.xml"].decode()},
+        created_by=actor.id,
+    )
+    if existing is None:
+        db.add(diagram)
+    else:
+        existing.kind = diagram.kind
+        existing.viewpoint_key = diagram.viewpoint_key
+        existing.data = diagram.data
+        existing.archimate_sync_enabled = True
+    await db.flush()
+    data = await build_bundle(db)
+    if existing is None:
+        await db.delete(diagram)
+    await db.commit()
+    upload = await _upload(client, actor, data)
+    assert upload.status_code == 202
+    assert NATIVE_REVISIONS_KEY not in str(upload.json())
+    transfer_id = upload.json()["id"]
+    polled = await client.get(f"{IMPORT}/{transfer_id}", headers=auth_headers(actor))
+    assert polled.json()["status"] == "previewed", polled.json()
+    assert NATIVE_REVISIONS_KEY not in str(polled.json())
+    stored = await _row(db, transfer_id)
+    private = stored.diff[NATIVE_REVISIONS_KEY]
+    assert str(identifier) in private
+    assert len(private[str(identifier)]) == (6 if existing is None else 64)
+    await _change_native_destination(db, monkeypatch, change, existing, identifier, stored)
+    await db.commit()
+    from sqlalchemy import event
+
+    conflict = _conflicting_native_insert(identifier)
+    if change == "conflicting_insert":
+        event.listen(db.bind.sync_engine, "before_cursor_execute", conflict)
+    try:
+        response = await client.post(f"{IMPORT}/{transfer_id}/apply", headers=auth_headers(actor))
+    finally:
+        if change == "conflicting_insert":
+            event.remove(db.bind.sync_engine, "before_cursor_execute", conflict)
+    assert response.status_code == 202
+    assert NATIVE_REVISIONS_KEY not in str(response.json())
+    row = await _row(db, transfer_id)
+    assert row.status == ("applied" if change is None else "failed"), row.error_message
+    if change is None:
+        await db.refresh(existing)
+        assert existing.archimate_sync_enabled is True
+    else:
+        assert "preview" in row.error_message.lower()
+    await db.refresh(row)
+    assert NATIVE_REVISIONS_KEY in row.diff or change == "missing_preview"
+
+
+async def _change_native_destination(db, monkeypatch, change, existing, identifier, stored):
+    from app.models.diagram import Diagram
+    from app.services.workspace_io import native
+
+    if change == "changed":
+        existing.name = "Concurrent change"
+    elif change == "removed":
+        await db.delete(existing)
+    elif change == "newly_present":
+        db.add(Diagram(id=identifier, name="Concurrent insert", kind="drawio"))
+    elif change == "missing_preview":
+        stored.diff = {k: v for k, v in stored.diff.items() if k != native.NATIVE_REVISIONS_KEY}
+    elif change in {"late_insert", "configuration_race"}:
+        original = native.destination_revisions
+
+        async def insert_after_check(*args, **kwargs):
+            revisions = await original(*args, **kwargs)
+            if kwargs.get("lock"):
+                await _change_native_after_lock(db, identifier, change)
+            return revisions
+
+        monkeypatch.setattr(native, "destination_revisions", insert_after_check)
+
+
+async def _change_native_after_lock(db, identifier, change):
+    from app.models.diagram import Diagram
+    from app.models.enterprise_object import EnterpriseObject
+
+    if change == "late_insert":
+        db.add(Diagram(id=identifier, name="Late insert", kind="drawio"))
+    else:
+        obj = await db.scalar(
+            select(EnterpriseObject).where(EnterpriseObject.key == "BusinessActor")
+        )
+        obj.is_hidden = True
+    await db.flush()
+
+
+def _conflicting_native_insert(identifier):
+    from sqlalchemy import insert
+
+    from app.models.diagram import Diagram
+
+    inserted = False
+
+    def insert_before_flush(conn, cursor, statement, parameters, context, executemany):
+        nonlocal inserted
+        if not inserted and statement.startswith("INSERT INTO diagrams "):
+            inserted = True
+            conn.execute(insert(Diagram).values(id=identifier, name="Competing row", kind="drawio"))
+
+    return insert_before_flush
+
+
 class TestInterruptedImport:
     @pytest.mark.parametrize("status", ["parsing", "applying"])
     async def test_stale_transfer_is_failed_when_polled(self, client, db, env, monkeypatch, status):

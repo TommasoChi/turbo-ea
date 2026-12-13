@@ -2,10 +2,9 @@
 
 L'éditeur **ArchiMate** dessine des diagrammes [ArchiMate 3](https://pubs.opengroup.org/architecture/archimate3-doc/) au-dessus de vos fiches : vous placez des éléments de la notation standard (Business Process, Application Component, Node, etc.), vous les reliez par les relations que le langage autorise et, si vous le souhaitez, vous liez chaque élément à une fiche de votre inventaire. Un diagramme est stocké sous la forme d'un **ArchiMate Model Exchange File** (le format XML de The Open Group, version 3.1) ; il peut donc être échangé avec d'autres outils ArchiMate.
 
-!!! warning "État de la version"
-    Cette version livre les fondations d'ArchiMate sous la forme d'un **bac à sable pour les administrateurs**. Le module est désactivé par défaut, les diagrammes ne figurent pas dans le menu [Diagrammes](diagrams.md) et ne peuvent pas encore être publiés ni intégrés. Voir les [Limites connues](#known-limits).
+Le module est désactivé par défaut. Lorsqu’il est activé, vos permissions déterminent les diagrammes que vous pouvez ouvrir ou modifier. La publication et l’intégration ne sont pas disponibles.
 
-La première ligne affiche le nom du diagramme, les réglages de couleur et de contenu des fiches et la synchronisation. La synchronisation actualise les données des fiches liées. La deuxième ligne contient les outils de dessin, le zoom, l’export SVG et le panneau de propriétés. Utilisez **Grille de points** pour afficher ou masquer les points du fond. Le navigateur mémorise votre choix pour chaque diagramme.
+La première ligne affiche le nom du diagramme, **Couleurs des fiches**, **Afficher sur la fiche** et **Synchroniser**. La seconde contient les outils de dessin, le zoom, l’export SVG et le panneau de propriétés. **Grille de points** affiche ou masque la grille de fond. Votre navigateur mémorise ce choix pour chaque diagramme.
 
 ## Activer le module
 
@@ -13,7 +12,7 @@ La première ligne affiche le nom du diagramme, les réglages de couleur et de c
 2. Activez-la. La carte affiche **ArchiMate est activé**.
 3. Vous pouvez la désactiver à tout moment. Les diagrammes sont conservés ; tant que le module est désactivé, les pages sont inaccessibles et toute personne qui suit un lien direct voit l'espace réservé standard « module désactivé ».
 
-## Ouvrir le bac à sable
+## Ouvrir un diagramme
 
 Tant que le module est activé, les diagrammes ArchiMate se créent et s'ouvrent depuis la page **Diagrammes** et depuis l'onglet **Ressources** de toute fiche qu'ils référencent. `/admin/architectureStudio` reste la liste de vos diagrammes ArchiMate, où vous pouvez les créer, les ouvrir et les supprimer ; il faut une permission sur au moins une couche ArchiMate et le module activé. Dans l'éditeur, **Retour** ramène à la page d'où vous venez.
 
@@ -22,7 +21,7 @@ Tant que le module est activé, les diagrammes ArchiMate se créent et s'ouvrent
 
 Pour partir d’un paysage existant, ouvrez le [rapport des dépendances](reports.md) ou la section Dépendances d’une fiche. **Créer un diagramme ArchiMate natif** reprend les fiches et les relations vérifiées et les ouvre dans l’éditeur aux positions de la vue des dépendances. Une forme choisie à la création ne s’applique qu’à ce diagramme. Les modifications ultérieures des correspondances ne changent pas ses formes ni ses relations enregistrées.
 
-1. Dans le bac à sable, saisissez un **Nom** sous **Nouveau diagramme ArchiMate**, choisissez un **Point de vue** (voir [Points de vue](#viewpoints)), puis le modèle **vierge** ou l'un des exemples du point de vue. Le diagramme est créé et l'éditeur s'ouvre.
+1. Dans Architecture Studio, saisissez un **Nom** sous **Nouveau diagramme ArchiMate**, choisissez un **Point de vue** (voir [Points de vue](#viewpoints)), puis le modèle **vierge** ou l'un des exemples du point de vue. Le diagramme est créé et l'éditeur s'ouvre.
 2. **Déposez des éléments.** La palette liste les types d'éléments regroupés par couche (Stratégie, Métier, Application, Technologie, Physique, Motivation, Mise en œuvre et migration, Autre). Faites glisser une entrée sur le canevas, ou utilisez le clavier : placez-vous sur une entrée et appuyez sur **Enter** ou **Space** pour déposer l'élément au centre de la zone visible. Un nouvel élément ouvre aussitôt son nom en modification.
 3. **Tracez une relation.** Sélectionnez un élément : le panneau contextuel qui l'entoure propose des entrées **Tracer** *relation*. Choisissez-en une, puis cliquez sur l'élément cible. Seules les paires que la table des relations ArchiMate autorise peuvent être reliées : une entrée n'est proposée que si le langage admet cette relation depuis cet élément vers au moins un type d'élément, et une cible que la table n'autorise pas est refusée. Sélectionnez une connexion pour changer son **type d'accès** (pour Access) ou son orientation (pour Association).
 4. **Liez un élément à une fiche.** Sélectionnez l'élément et utilisez le panneau contextuel :
@@ -35,6 +34,51 @@ Pour partir d’un paysage existant, ouvrez le [rapport des dépendances](report
 
 !!! warning "Un enregistrement échoué reste affiché"
     Si un enregistrement échoue, l'erreur reste affichée avec un bouton **Réessayer**, le diagramme reste marqué comme non enregistré et rien n'est abandonné en silence. Quitter la page (fermer l'onglet, utiliser le bouton Précédent du navigateur ou ouvrir une autre page de l'application) alors que des modifications ne sont pas enregistrées, ou que leur enregistrement a échoué, demande d'abord une confirmation.
+
+## Mettre en forme les formes et les relations
+
+Sélectionnez une forme et ouvrez ses propriétés. **Couleur de la bordure** modifie le contour indépendamment du remplissage. Sous **Texte**, choisissez une police, une taille de 8 à 48 px et une couleur. Combinez les alignements horizontal et vertical pour positionner le nom. L’éditeur conserve le nom complet même si seule une partie tient dans la forme. Chaque occurrence d’un même élément peut avoir son propre style.
+
+![Propriétés de l’objet : bordure, couleur du texte et alignement](../assets/img/fr/118_archimate_style_objet.png)
+
+Sélectionnez une relation pour régler la **Couleur de la ligne**, pointe de flèche comprise. Faites glisser son nom pour déplacer le texte sans déplacer la ligne ni ses extrémités. Appuyez sur **Esc** pour annuler le déplacement. Lorsque le nom a le focus, les flèches le déplacent par petits pas. Double-cliquez pour le modifier.
+
+Cliquez avec le bouton droit sur la ligne ou son nom et choisissez **Horizontal** ou **Vertical**. Les mêmes choix apparaissent dans le panneau de propriétés après un clic simple. Une relation sans nom doit d’abord recevoir un nom. **Recentrer le nom** supprime le décalage tout en conservant l’orientation. **Droit** et **Orthogonal** ne modifient que le tracé.
+
+![Propriétés d’une relation avec un nom vertical déplacé](../assets/img/fr/119_archimate_nom_relation.png)
+
+Lorsque vous sélectionnez plusieurs formes ou relations, **Mixte** indique des valeurs différentes. Seuls les réglages modifiés s’appliquent à la sélection. **Réinitialiser le style** restaure l’apparence par défaut tout en conservant le tracé et le nom local.
+
+## Examiner les changements de l’inventaire avec la synchronisation
+
+Utilisez **Synchroniser** pour comparer le diagramme enregistré à l’inventaire et aux correspondances actuelles. L’éditeur enregistre d’abord les modifications en attente et suspend la modification pendant la revue. Une forme ou une ligne estompée peut signaler un lien manquant ou une différence. Si la vérification de l’inventaire échoue, choisissez **Relancer la vérification de l’inventaire** avant de décider des modifications.
+
+La revue s’ouvre sans proposition sélectionnée. Sélectionnez les modifications souhaitées.
+
+| Groupe | Effet de la confirmation |
+|---|---|
+| Inventaire → diagramme | **Actualiser le nom** copie le nom actuel de la fiche sur la forme sélectionnée. La fiche et les autres occurrences conservent leurs noms. |
+| Correspondance → diagramme | Met à jour une forme ou une relation selon la correspondance actuelle. Choisissez un type compatible si demandé. Une modification structurelle partagée avec une autre vue peut être bloquée. |
+| Diagramme → inventaire | Lie une ligne à une relation existante ou crée une relation autorisée entre les fiches liées. Vérifiez le sens dans l’inventaire et les attributs requis. |
+
+![Revue de synchronisation avec propositions distinctes pour le diagramme et l’inventaire](../assets/img/fr/116_archimate_sync_revision.png)
+
+**Détacher la référence** conserve la ligne dans le diagramme et laisse intacte la relation de l’inventaire. **Conserver uniquement dans le diagramme** exclut une ligne non liée de la synchronisation. Pour la réexaminer plus tard, sélectionnez-la puis choisissez **Inclure dans la synchronisation**.
+
+Choisissez **Résumé** pour vérifier le nombre de modifications du diagramme, de liens et de nouvelles relations d’inventaire à appliquer. **Retour** conserve votre sélection. **Annuler** quitte la revue avant l’envoi. **Confirmer** applique ensemble les éléments sélectionnés. Si un autre utilisateur a enregistré une révision différente, examinez-la avant de réessayer.
+
+![Confirmation du nombre de modifications, liens et nouvelles relations](../assets/img/fr/117_archimate_sync_confirmation.png)
+
+!!! warning "Annuler ne modifie que le dessin"
+    Annuler restaure le diagramme précédent. Les relations créées dans l’inventaire y restent. Si une soumission perd sa connexion, la modification reste verrouillée jusqu’à ce que le résultat soit connu. Utilisez **Réessayer** pour vérifier le même envoi.
+
+### Permissions sur les fiches
+
+Le résumé de la fiche liée est en lecture seule. Choisissez **Ouvrir la fiche liée** pour modifier la fiche avec vos permissions habituelles. Une personne pouvant modifier le diagramme mais seulement lire la fiche peut néanmoins actualiser le nom sur une forme. La création d’une relation d’inventaire exige une permission distincte.
+
+Si une fiche référencée dans le modèle devient indisponible, le diagramme s’ouvre en vue filtrée et en lecture seule. Les éléments masqués et leurs connexions sont omis. Une association qui existe uniquement dans la base de données, hors du modèle, ne bloque pas à elle seule la modification.
+
+![Diagramme filtré montrant le contenu accessible à la personne qui le consulte](../assets/img/fr/120_archimate_vue_filtree.png)
 
 ## Points de vue {#viewpoints}
 
@@ -77,7 +121,7 @@ Pour la [Layered Dependency View](reports.md#layered-dependency-view-vue-de-depe
 La **correspondance** (mapping) indique à quel concept ArchiMate correspond un type de fiche, un sous-type ou un type de relation de Turbo EA. L'éditeur la lit pour décider quelles fiches peuvent être liées à quel élément. Les types de fiche et les sous-types atteignent un élément par les correspondances de leurs [objets d'entreprise](#enterprise-objects). Chaque type de relation porte une relation ArchiMate ; une relation porte en outre un **indicateur de sens** (lorsqu'il est activé, la relation ArchiMate est tracée de la fiche cible vers la fiche source ; par exemple « Organisation *utilise* Application » est une relation ArchiMate *Serving* de l'application vers l'organisation) et, pour Access, un **type d'accès**.
 
 !!! note
-    Le tableau présente les correspondances fournies par défaut. Dans **Admin → Métamodèle**, **Types de fiche** et **Architecture Studio → Mappage des fiches** partagent la même forme préférée pour tous les sous-types ou pour un sous-type donné. Voir [Correspondance ArchiMate](../admin/metamodel.md#archimate-mapping) pour un exemple et [Couleur du type](../admin/metamodel.md#type-color) pour l’aperçu de la palette. Les correspondances de types de relation se modifient dans **Admin → Métamodèle → Relations**, dans la boîte d’édition du type de relation (voir [Correspondance ArchiMate](../admin/metamodel.md#archimate-mapping)). Cette version ne crée ni ne modifie de relations entre fiches à partir d’une relation tracée.
+    Le tableau présente les correspondances fournies par défaut. Dans **Admin → Métamodèle**, **Types de fiche** et **Architecture Studio → Mappage des fiches** partagent la même forme préférée pour tous les sous-types ou pour un sous-type donné. Voir [Correspondance ArchiMate](../admin/metamodel.md#archimate-mapping) pour un exemple et [Couleur du type](../admin/metamodel.md#type-color) pour l’aperçu de la palette. Les correspondances de types de relation se modifient dans **Admin → Métamodèle → Relations**, dans la boîte d’édition du type de relation (voir [Correspondance ArchiMate](../admin/metamodel.md#archimate-mapping)). Utilisez **Synchroniser** pour examiner une relation tracée avant de la lier à l’inventaire ou de créer une relation.
 
 Les noms d'éléments et de relations sont ceux du format d'échange de The Open Group. Un type de fiche dont l'élément est vide (`—`) n'a pas de correspondance par défaut ; ses fiches ne peuvent donc pas être liées tant qu'il n'est pas mappé. Une fiche d'un sous-type peut être liée aux éléments mappés à ce sous-type et à ceux mappés à son type de fiche.
 
@@ -181,7 +225,7 @@ La barre d'outils propose **Exporter en fichier Exchange** et **Importer un fich
 - **Notes, groupes et connexions simples** venant d'autres outils : les étiquettes et conteneurs sans élément derrière eux, ainsi que les connexions sans relation, sont ignorés.
 - **Types de propriété autres que string** : chaque définition de propriété est lue comme une chaîne de caractères.
 - **Autres langues d'un nom** : un seul nom est conservé par élément, relation et vue.
-- Les polices et les autres styles au-delà de l'essentiel ne sont pas conservés.
+- D’autres outils peuvent ignorer les réglages de texte par occurrence, les noms locaux et les positions des libellés de relation de Turbo EA. Turbo EA les conserve dans ses propres fichiers Exchange.
 
 ## Vérifier le modèle
 
@@ -232,9 +276,9 @@ Dans la palette, `Enter` ou `Space` sur une entrée ayant le focus dépose cet �
 - **Les relations entre relations** (une Association, Aggregation ou Composition qui pointe vers une autre relation) sont lues et écrites, et le vérificateur les accepte, mais elles ne sont pas dessinées.
 - **Tracer une relation nécessite la souris.** Le clavier permet de déposer des éléments, pas de les relier.
 - **Les dépôts au clavier s'empilent.** Chaque élément déposé avec `Enter` ou `Space` arrive au centre de la zone visible ; les dépôts successifs se superposent donc jusqu'à ce que vous les déplaciez.
-- **Pas encore de publication.** Les diagrammes ArchiMate ne peuvent être ni publiés ni intégrés et n'apparaissent pas dans le menu **Diagrammes** ; on y accède depuis la liste du bac à sable ou depuis l'onglet **Ressources** d'une fiche qui les référence.
+- **Pas encore de publication.** Les diagrammes ArchiMate ne peuvent être ni publiés ni intégrés ; vous pouvez les ouvrir depuis **Diagrammes**, Architecture Studio ou une fiche liée.
 - **Les jonctions (junctions) n'ont pas d'étiquette.** Une jonction And ou Or est un simple point.
-- Les correspondances de types de relation sont en lecture seule (voir [La correspondance](#mapping)), les dossiers sont abandonnés à l'importation (voir [Le fichier Exchange](#exchange-file)), et un objet d'entreprise personnalisé est enregistré comme une simple note (voir [Objets d'entreprise](#enterprise-objects)).
+- Les administrateurs modifient les [correspondances de types de relation](#mapping) dans le métamodèle. Les dossiers sont abandonnés à l'importation (voir [Le fichier Exchange](#exchange-file)), et un objet d'entreprise personnalisé est enregistré comme une simple note (voir [Objets d'entreprise](#enterprise-objects)).
 
 ---
 
