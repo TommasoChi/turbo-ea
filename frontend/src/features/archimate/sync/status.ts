@@ -56,13 +56,16 @@ function relationshipStatus(
   const row = inventory.relationById.get(link.relationId);
   if (!row || row.type !== link.relationType) return "unavailable";
   const ends = linkedEnds(relationship, elements);
-  if (JSON.stringify(ends) !== JSON.stringify([row.source_id, row.target_id].sort()))
-    return "unavailable";
+  const rowEnds = [row.source_id, row.target_id].sort();
+  if (!ends.every((end, index) => end === rowEnds[index])) return "unavailable";
   return difference ? "pending" : "current";
 }
 
-function eligibleEnds(relationship: ModelRelationship, elements: ReadonlyMap<string, ModelElement>): boolean {
-  return [relationship.source, relationship.target].every(id => {
+function eligibleEnds(
+  relationship: ModelRelationship,
+  elements: ReadonlyMap<string, ModelElement>,
+): boolean {
+  return [relationship.source, relationship.target].every((id) => {
     const element = elements.get(id);
     return !!element && !isConnector(element.type) && !!getCardId(element);
   });
@@ -85,8 +88,16 @@ export function syncStatus(
   const statuses = new Map<string, SyncStatus>();
   const appearance = readViewAppearance(model);
   const elements = new Map(model.elements.map((element) => [element.id, element]));
-  const differences = new Set(review?.operations.filter(operation => operation.action !== "detach_reference").map(operation => operation.subject_id));
-  const unavailable = new Set(review?.operations.filter(operation => operation.before?.status === "unavailable").map(operation => operation.subject_id));
+  const differences = new Set(
+    review?.operations
+      .filter((operation) => operation.action !== "detach_reference")
+      .map((operation) => operation.subject_id),
+  );
+  const unavailable = new Set(
+    review?.operations
+      .filter((operation) => operation.before?.status === "unavailable")
+      .map((operation) => operation.subject_id),
+  );
   for (const view of model.views) {
     for (const note of view.notes) statuses.set(note.id, "diagram-only");
     for (const node of view.nodes) {
@@ -107,7 +118,13 @@ export function syncStatus(
   for (const relationship of model.relationships)
     statuses.set(
       relationship.id,
-      relationshipStatus(relationship, elements, inventory, differences.has(relationship.id), unavailable.has(relationship.id)),
+      relationshipStatus(
+        relationship,
+        elements,
+        inventory,
+        differences.has(relationship.id),
+        unavailable.has(relationship.id),
+      ),
     );
   return statuses;
 }
