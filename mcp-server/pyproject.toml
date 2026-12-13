@@ -79,11 +79,13 @@ select = [
     "B017", "S108", "S324", "UP041", "UP018", "UP034", "UP031",
     "B018", "S104", "B007", "UP035", "UP037", "UP042",
     "UP047", "B905", "S314", "B023",
+    "B904", "S105", "S603", "S607",
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# Tests use fake credentials as arguments and defaults.
-"tests/**" = ["S105", "S106", "S107"]
+# Tests use fake credentials as arguments and defaults, and start git, bash and
+# docker on arguments the test builds itself.
+"tests/**" = ["S105", "S106", "S107", "S603", "S607"]
 # vulture counts a bare name as a use; that is the file's purpose.
 "vulture_whitelist.py" = ["B018"]
 
