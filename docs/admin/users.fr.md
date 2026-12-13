@@ -107,7 +107,7 @@ Cliquez sur le bouton **Exporter** (en haut à droite) pour télécharger la lis
 
 Sous le tableau des utilisateurs, une section **Invitations en attente** affiche toutes les invitations qui n'ont pas encore été acceptées. Chaque invitation montre l'e-mail, le rôle pré-attribué et la date d'invitation. Vous pouvez revoquer une invitation en cliquant sur l'icône de suppression.
 
-#### Rôles
+#### Rôles { #roles }
 
 ![Gestion des rôles et des permissions](../assets/img/fr/39_admin_roles.png)
 

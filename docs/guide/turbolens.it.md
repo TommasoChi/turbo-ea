@@ -82,7 +82,7 @@ La valutazione della modernizzazione analizza le card per individuare opportunit
 
 I risultati sono raggruppati per priorità, così puoi concentrarti prima sulle opportunità di modernizzazione più impattanti.
 
-## Architecture AI
+## Architecture AI { #architecture-ai }
 
 ![La procedura guidata Architettura IA, passaggio 1](../assets/img/it/76_turbolens_architetto.png)
 
@@ -92,7 +92,7 @@ L'Architecture AI è una procedura guidata in 5 passaggi che genera raccomandazi
 <iframe width="560" height="315" src="https://www.youtube.com/embed/FDneDl0ULsA" title="Panoramica di Architecture AI" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 </div>
 
-Un indicatore di avanzamento nella parte superiore tiene traccia del tuo progresso attraverso le cinque fasi: Requisiti, Business Fit, Technical Fit, Soluzione e Architettura target. Puoi fare clic su qualsiasi passaggio precedentemente raggiunto per tornare indietro e rivedere le fasi precedenti — tutti i dati a valle vengono preservati e vengono cancellati solo quando invii nuovamente una fase. Il tuo progresso viene salvato automaticamente nella sessione del browser, così puoi navigare altrove e tornare senza perdere il lavoro. Puoi anche salvare le valutazioni nel database e riprenderle in seguito (vedi [Salva e riprendi](#salva-riprendi) più avanti). Fai clic su **Nuova valutazione** per avviare un'analisi completamente nuova in qualsiasi momento.
+Un indicatore di avanzamento nella parte superiore tiene traccia del tuo progresso attraverso le cinque fasi: Requisiti, Business Fit, Technical Fit, Soluzione e Architettura target. Puoi fare clic su qualsiasi passaggio precedentemente raggiunto per tornare indietro e rivedere le fasi precedenti — tutti i dati a valle vengono preservati e vengono cancellati solo quando invii nuovamente una fase. Il tuo progresso viene salvato automaticamente nella sessione del browser, così puoi navigare altrove e tornare senza perdere il lavoro. Puoi anche salvare le valutazioni nel database e riprenderle in seguito (vedi [Salva e riprendi](#save-resume) più avanti). Fai clic su **Nuova valutazione** per avviare un'analisi completamente nuova in qualsiasi momento.
 
 ### Passaggio 1: Requisiti
 
@@ -172,7 +172,11 @@ Da questo passaggio, puoi fare clic su **Scegli un'alternativa** per tornare ind
 !!! warning "Valutazione assistita dall'IA"
     Questa valutazione utilizza l'IA per generare raccomandazioni, opzioni di soluzione e un'architettura target. Deve essere eseguita da un professionista IT qualificato (Enterprise Architect, Solution Architect, responsabile IT) in collaborazione con gli stakeholder aziendali. I risultati generati richiedono giudizio professionale e possono contenere imprecisioni. Utilizzare i risultati come punto di partenza per ulteriori discussioni e perfezionamenti.
 
-### Salva e riprendi
+<div id="salva-e-riprendi" markdown="1">
+
+### Salva e riprendi { #save-resume }
+
+</div>
 
 Dopo aver esaminato l'architettura target, puoi salvare o confermare il tuo lavoro:
 
@@ -224,7 +228,11 @@ Lo scanner di conformità è un'analisi TurboLens che produce rilevazioni di con
 
 Le rilevazioni di conformità possono anche essere **scritte manualmente** senza un provider IA configurato, in modo che la scheda Conformità funzioni in deployment senza un LLM configurato.
 
-## Cronologia delle analisi
+<div id="cronologia-delle-analisi" markdown="1">
+
+## Cronologia delle analisi { #analysis-history }
+
+</div>
 
 ![Cronologia delle analisi di TurboLens](../assets/img/it/77_turbolens_cronologia.png)
 

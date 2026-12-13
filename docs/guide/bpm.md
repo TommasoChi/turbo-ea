@@ -5,7 +5,7 @@ The **BPM** module allows documenting, modeling, and analyzing the organization'
 !!! note
     The BPM module can be enabled or disabled by an administrator in [Settings](../admin/settings.md). When disabled, BPM navigation and features are hidden.
 
-## Process Navigator
+## Process Navigator { #process-navigator }
 
 ![Business Process Navigator](../assets/img/en/14_bpm_navigator.png)
 

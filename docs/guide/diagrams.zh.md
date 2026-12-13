@@ -155,7 +155,7 @@
 
 ### 将图表链接到卡片
 
-可以从卡片的**资源**标签页（参见[卡片详情](card-details.zh.md#资源标签页)）将图表链接到**任何卡片**。当图表链接到**举措**卡片时，它也会出现在 [EA 交付](delivery.md) 模块中，与 SoAW 文档并列。
+可以从卡片的**资源**标签页（参见[卡片详情](card-details.zh.md#resources-tab)）将图表链接到**任何卡片**。当图表链接到**举措**卡片时，它也会出现在 [EA 交付](delivery.md) 模块中，与 SoAW 文档并列。
 
 ### 将图表关联到决策 {: #linking-diagrams-to-decisions }
 

@@ -157,7 +157,11 @@ Veja [Integração MCP](../admin/mcp.md) para a configuração OAuth e detalhes 
 docker compose --profile ai --profile mcp up -d
 ```
 
-## Passo 5: HTTPS direto (opcional)
+<div id="passo-5-https-direto-opcional" markdown="1">
+
+## Passo 5: HTTPS direto (opcional) { #step-5-direct-https-optional }
+
+</div>
 
 O nginx de borda integrado pode terminar TLS por conta própria — útil se você não tem um reverse proxy externo. Adicione a `.env`:
 

@@ -14,7 +14,11 @@ TURBO_EA_TAG=2.23.1
 
 Siehe [Eine Version pinnen](../getting-started/setup.md) für die Grundlagen und [Releases](../reference/releases.md) für den vollständigen Tag-Baum und die Pre-Release-Kanalpolitik.
 
-## Verwaltetes PostgreSQL
+<div id="verwaltetes-postgresql" markdown="1">
+
+## Verwaltetes PostgreSQL { #managed-postgresql }
+
+</div>
 
 In Unternehmensumgebungen mit Zugang zu einem verwalteten PostgreSQL-Dienst — Azure Database for PostgreSQL, Amazon RDS / Aurora, Google Cloud SQL oder Vergleichbares — ist der Betrieb von Turbo EA gegen diesen Dienst die empfohlene Konfiguration. Der mitgelieferte `db`-Container ist ein abhängigkeitsfreier Standard, keine Voraussetzung: Verweisen Sie das Backend über die `POSTGRES_*`-Variablen auf Ihre Instanz und lassen Sie den mitgelieferten Dienst weg (siehe [Ein bestehendes PostgreSQL verwenden](../getting-started/setup.md)).
 
@@ -28,7 +32,11 @@ Was der verwaltete Dienst Ihnen abnimmt:
 
 Drei Dinge ändern sich **nicht**: Das Backend führt seine Alembic-Migrationen beim Start weiterhin selbst aus (das Upgrade-Modell dieser Seite bleibt identisch), das Volume `backend_data` braucht weiterhin ein eigenes Backup (Dateianhänge und Erweiterungen liegen nicht in PostgreSQL), und die Verwahrung des `SECRET_KEY` bleibt Ihre Aufgabe. Das mitgelieferte Image liefert PostgreSQL 18 — jede aktuelle Major-Version Ihres Anbieters funktioniert.
 
-### Verbindungslimit prüfen
+<div id="verbindungslimit-prufen" markdown="1">
+
+### Verbindungslimit prüfen { #check-the-connection-limit }
+
+</div>
 
 Die eine Einstellung, die Sie vor der Umstellung bestätigen sollten, ist das Verbindungslimit. Das Backend läuft als einzelner Prozess und öffnet **bis zu `DB_POOL_SIZE + DB_MAX_OVERFLOW` Verbindungen — standardmäßig 30**. Der mitgelieferte `db`-Container erlaubt 100, im Standard-Stack tritt das also nie auf; verwaltete Einstiegstarife begrenzen die Datenbank häufig niedriger, und PostgreSQL antwortet dann mit `too many connections for database "turboea"`.
 
@@ -52,7 +60,11 @@ So sehen Sie, was gerade tatsächlich verbunden ist:
 SELECT state, count(*) FROM pg_stat_activity WHERE datname = 'turboea' GROUP BY state;
 ```
 
-## Wie Upgrades funktionieren: Alembic-Migrationen
+<div id="wie-upgrades-funktionieren-alembic-migrationen" markdown="1">
+
+## Wie Upgrades funktionieren: Alembic-Migrationen { #how-upgrades-work-alembic-migrations }
+
+</div>
 
 Die Kompatibilität des Datenbankschemas wird automatisch über [Alembic](https://alembic.sqlalchemy.org/) gehandhabt. Beim Start führt das Backend `alembic upgrade head` aus, sodass jede ausstehende Migration zwischen Ihrem aktuellen Schema und der neuen Version — in Reihenfolge — angewendet wird, bevor die App Anfragen bedient.
 
@@ -71,7 +83,11 @@ Innerhalb einer Major-Versionslinie bleiben Migrationen additiv und beim Upgrade
 !!! warning "Niemals ein älteres Backend gegen ein neueres Schema betreiben"
     Alembic migriert beim Start nur vorwärts. Alter Code gegen ein neueres Schema ist undefiniertes Verhalten — das ist die zentrale Rollback-Einschränkung (siehe unten).
 
-## Der Upgrade-Ablauf
+<div id="der-upgrade-ablauf" markdown="1">
+
+## Der Upgrade-Ablauf { #the-upgrade-procedure }
+
+</div>
 
 1. **Changelog lesen.** Prüfen Sie die `CHANGELOG.md`-Einträge zwischen Ihrer aktuellen Version und dem Ziel. Breaking Changes erhöhen die Major-Version.
 2. **Sichern** Sie die Datenbank und das Daten-Volume (siehe unten).
@@ -114,7 +130,11 @@ Zwei weitere Punkte zur Wiederherstellungsstrategie:
 - **Testen Sie Ihre Restores regelmäßig.** Ein Backup, das nie wiederhergestellt wurde, ist eine Hoffnung, kein Plan.
 - **Archivierte Karten sind soft-deleted** mit einem 30-Tage-Fenster vor der endgültigen Löschung — das ist Ihr Sicherheitsnetz für Datenfehler, getrennt von der Infrastruktur-Wiederherstellung.
 
-## Rollback und Wiederherstellung
+<div id="rollback-und-wiederherstellung" markdown="1">
+
+## Rollback und Wiederherstellung { #rollback-and-recovery }
+
+</div>
 
 Schemamigrationen sind in Produktion effektiv **nur vorwärts gerichtet**: Alembic unterstützt Downgrades zwar technisch, aber datentragende Migrationen lassen sich nicht immer verlustfrei umkehren, und die App führt Downgrades nie automatisch aus. Die zuverlässige Rollback-Strategie ist:
 

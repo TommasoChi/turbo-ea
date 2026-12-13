@@ -94,7 +94,11 @@
 - **完成当前未完成周期** —— `risks.manage` **或**当前被指派到该周期的用户。因此，被指派到控制审查的 Viewer 可以关闭自己的周期而无需上报。
 - **跳过周期 / 立即激活** —— 始终需要 `risks.manage`。跳过会推进周期但不声称工作已完成；激活会提前已排程周期，属于规划性操作。
 
-### 从 TurboLens 合规发现提升
+<div id="turbolens" markdown="1">
+
+### 从 TurboLens 合规发现提升 { #promoting-from-a-turbolens-compliance-finding }
+
+</div>
 
 在不合规的发现上点击**创建风险**时（参见 [TurboLens](compliance.md#promote-a-finding-to-the-risk-register)），新风险还会获得一个根据发现的修复文本预填的**单次缓解任务** —— 让差距分析直接转化为可执行的已指派工作。
 

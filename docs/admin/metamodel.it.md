@@ -100,7 +100,11 @@ Il **numero è sempre generato automaticamente**; puoi controllare solo il **pre
 
 Gli ID sono **univoci a livello globale, di sola lettura e non vengono mai riutilizzati o modificati**. La sequenza numerica è tracciata **per prefisso in tutto il workspace**, quindi due tipi che condividono un prefisso formano un'unica serie continua e senza collisioni. Una volta che una scheda di questo tipo ha un ID, l'intero formato — prefisso, inizio e cifre min. — è bloccato (i campi diventano di sola lettura); puoi comunque disattivare la generazione. Il salvataggio non assegna mai ID alle schede esistenti; usa il pulsante dedicato **Genera ID** per colmare l'arretrato su richiesta (con barra di avanzamento e conferma).
 
-#### Punteggio di qualità dei dati
+<div id="punteggio-di-qualita-dei-dati" markdown="1">
+
+#### Punteggio di qualità dei dati { #data-quality-scoring }
+
+</div>
 
 Il punteggio di **qualità dei dati** di una card misura in modo ponderato quanto è completa. Ogni fattore che contribuisce — ogni campo e cinque fattori integrati — è gestito in un unico posto: la scheda **Qualità dei dati** dell'editor del tipo di card. (L'editor è organizzato in schede – Generale, Relazioni, Ruoli degli stakeholder e Qualità dei dati – le traduzioni sono disponibili dall'icona nell'intestazione.)
 
@@ -358,7 +362,11 @@ Con il modulo ArchiMate attivo, gli amministratori del metamodello possono anche
 
 I nomi di elementi e relazioni sono quelli del formato di scambio dell'Open Group. I valori predefiniti provengono dal seed; le tabelle complete sono in [La mappatura](../guide/archimate.md#mapping).
 
-## Elementi di costo
+<div id="elementi-di-costo" markdown="1">
+
+## Elementi di costo { #cost-items }
+
+</div>
 
 Le **elementi di costo** sono il catalogo delle righe di costo che le card Applicazione e Componente IT possono avere (vedi la [sezione Costi](../guide/card-details.md#sezione-costi-applicazione-e-componente-it)). Si gestisce in **Admin > Metamodello > Elementi di costo**.
 
@@ -368,7 +376,11 @@ Il [modello di importazione Excel](../guide/reports.it.md#import-costs-from-exce
 
 Inserire importi su una card richiede `costs.edit` (o un ruolo di stakeholder che può modificare la card); modificare il catalogo richiede il permesso di amministrazione del metamodello.
 
-## Tipi di licenza
+<div id="tipi-di-licenza" markdown="1">
+
+## Tipi di licenza { #license-types }
+
+</div>
 
 Le **metriche e i tipi di licenza** sono il catalogo che sta dietro la [sezione Licenze](../guide/card-details.md#sezione-licenze-applicazione-e-componente-it) delle card Applicazione e Componente IT. Una **metrica** è ciò in cui sono contate le licenze; quelle predefinite sono **Utenti** e **Installazioni**. Ogni metrica ha i propri **tipi di licenza**, per esempio *Business* e *Admin* sotto Utenti, oppure *Prod* e *No-Prod* sotto Installazioni. Una card registra le sue quantità per **coppia**, come *Utenti: Admin*, e le quantità di metriche diverse non vengono mai sommate.
 
@@ -454,7 +466,11 @@ Ad esempio, un principio «Acquistare SaaS» farebbe sì che l'IA segnali le app
 
 La scheda **Grafo del metamodello** mostra un diagramma SVG visivo di tutti i tipi di card e i loro tipi di relazione. Questa è una visualizzazione di sola lettura che aiuta a comprendere le connessioni nel vostro metamodello a colpo d'occhio.
 
-## Regolamenti di conformità
+<div id="regolamenti-di-conformita" markdown="1">
+
+## Regolamenti di conformità { #compliance-regulations }
+
+</div>
 
 La scheda **Regolamenti di conformità** gestisce i framework normativi su cui esegue lo [scanner Conformità di Governance](../guide/grc.md#compliance). Sei framework sono abilitati per default:
 
@@ -484,7 +500,11 @@ La scheda mostra un campo di testo per fase e una riga di schede lingua (prima l
 
 Gli utenti vedono la guida di una fase come icona informativa accanto alla fase nella timeline del ciclo di vita di ogni card, che resta visibile durante la modifica del ciclo di vita. I testi valgono per tutti i tipi di card. Il salvataggio viene registrato nel **Registro di sicurezza e amministrazione**.
 
-## Editor layout card
+<div id="editor-layout-card" markdown="1">
+
+## Editor layout card { #card-layout-editor }
+
+</div>
 
 Per ogni tipo di card, la sezione **Layout** nel cassetto del tipo controlla come è strutturata la pagina di dettaglio della card:
 

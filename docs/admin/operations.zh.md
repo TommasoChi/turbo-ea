@@ -14,7 +14,11 @@ TURBO_EA_TAG=2.23.1
 
 基础用法见[锁定版本](../getting-started/setup.md)，完整的标签树和预发布渠道策略见[版本发布](../reference/releases.md)。
 
-## 托管 PostgreSQL
+<div id="postgresql" markdown="1">
+
+## 托管 PostgreSQL { #managed-postgresql }
+
+</div>
 
 在能够使用托管 PostgreSQL 服务的企业环境中——Azure Database for PostgreSQL、Amazon RDS / Aurora、Google Cloud SQL 或同类产品——让 Turbo EA 直接使用该服务是推荐的配置。自带的 `db` 容器只是一个零依赖的默认选项，并非必需：通过 `POSTGRES_*` 变量把后端指向你的实例，并跳过自带服务即可（见[使用现有 PostgreSQL](../getting-started/setup.md)）。
 
@@ -28,7 +32,11 @@ TURBO_EA_TAG=2.23.1
 
 三件**不会**改变的事：后端在启动时仍会自行执行 Alembic 迁移（本页的升级模型完全相同）；`backend_data` 卷仍需要单独备份（文件附件和扩展不存放在 PostgreSQL 中）；`SECRET_KEY` 的保管责任仍在你。自带镜像搭载 PostgreSQL 18——你的服务商提供的任何较新的主版本都可以。
 
-### 检查连接上限
+<div id="_3" markdown="1">
+
+### 检查连接上限 { #check-the-connection-limit }
+
+</div>
 
 切换前唯一值得确认的设置就是连接上限。后端以单个进程运行，最多打开 **`DB_POOL_SIZE + DB_MAX_OVERFLOW` 个连接（默认为 30）**。自带的 `db` 容器允许 100 个连接，因此默认安装中从不会出现该问题；入门级托管套餐则常把数据库限制得更低，此时 PostgreSQL 会返回 `too many connections for database "turboea"`。
 
@@ -52,7 +60,11 @@ DB_POOL_TIMEOUT=30
 SELECT state, count(*) FROM pg_stat_activity WHERE datname = 'turboea' GROUP BY state;
 ```
 
-## 升级如何工作：Alembic 迁移
+<div id="alembic" markdown="1">
+
+## 升级如何工作：Alembic 迁移 { #how-upgrades-work-alembic-migrations }
+
+</div>
 
 数据库模式的兼容性由 [Alembic](https://alembic.sqlalchemy.org/) 自动处理。后端在启动时执行 `alembic upgrade head`，因此当前模式与新版本之间所有待执行的迁移都会——按顺序——在应用开始提供服务之前完成。
 
@@ -71,7 +83,11 @@ SELECT state, count(*) FROM pg_stat_activity WHERE datname = 'turboea' GROUP BY 
 !!! warning "切勿用旧版后端运行新版模式"
     Alembic 在启动时只向前迁移。旧代码面对更新的模式属于未定义行为——这是回滚的关键约束（见下文）。
 
-## 升级流程
+<div id="_4" markdown="1">
+
+## 升级流程 { #the-upgrade-procedure }
+
+</div>
 
 1. **阅读变更日志。** 查看当前版本与目标版本之间的 `CHANGELOG.md` 条目。不兼容的变更会提升主版本号。
 2. **备份**数据库和数据卷（见下文）。
@@ -114,7 +130,11 @@ docker compose exec db pg_dump -U turboea turboea > backup-$(date +%F).sql
 - **定期测试恢复。** 从未被恢复过的备份只是一种希望，而不是一个方案。
 - **归档的卡片是软删除的**，在永久清除前有 30 天的窗口——这是针对数据失误的安全网，与基础设施恢复是两回事。
 
-## 回滚与恢复
+<div id="_6" markdown="1">
+
+## 回滚与恢复 { #rollback-and-recovery }
+
+</div>
 
 在生产环境中，模式迁移实际上是**只进不退的**：虽然 Alembic 技术上支持降级，但携带数据的迁移并不总能无损逆转，而且应用从不自动执行降级。可靠的回滚策略是：
 

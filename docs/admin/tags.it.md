@@ -42,7 +42,11 @@ Impostare **Limita ai tipi** su un gruppo di tag lo limita ovunque contemporanea
 
 L'interfaccia di amministrazione mostra i tipi assegnati come piccoli chip su ogni gruppo di tag, così da vedere l'ambito a colpo d'occhio.
 
-## Gruppi di tag obbligatori
+<div id="gruppi-di-tag-obbligatori" markdown="1">
+
+## Gruppi di tag obbligatori { #mandatory-tag-groups }
+
+</div>
 
 Contrassegnare un gruppo di tag come **Obbligatorio** lo trasforma in un requisito di governance: ogni card a cui il gruppo si applica deve avere almeno un tag del gruppo.
 

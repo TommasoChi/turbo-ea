@@ -158,7 +158,11 @@ Consulte [Integración MCP](../admin/mcp.md) para la configuración OAuth y los 
 docker compose --profile ai --profile mcp up -d
 ```
 
-## Paso 5: HTTPS directo (opcional)
+<div id="paso-5-https-directo-opcional" markdown="1">
+
+## Paso 5: HTTPS directo (opcional) { #step-5-direct-https-optional }
+
+</div>
 
 El nginx perimetral integrado puede terminar TLS por sí mismo — útil si no dispone de un proxy inverso externo. Añada a `.env`:
 

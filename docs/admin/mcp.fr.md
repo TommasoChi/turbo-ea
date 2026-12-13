@@ -194,7 +194,11 @@ Dans ce mode, le serveur s'authentifie avec email/mot de passe et renouvelle le 
 
 ---
 
-## Capacités disponibles
+<div id="capacites-disponibles" markdown="1">
+
+## Capacités disponibles { #available-capabilities }
+
+</div>
 
 Le serveur MCP expose **90 outils** répartis en deux groupes : **51 outils de lecture** qui interrogent les données EA et **39 outils d'écriture** (29 additifs, 10 destructifs) qui créent et maintiennent fiches, relations, diagrammes, risques, ADRs, vues d'inventaire enregistrées, plans de projet et plus encore — y compris la transformation des artefacts qu'un outil d'IA a dans son propre contexte (tableurs, BPMN XML, DrawIO XML, documents, images) en données EA structurées. Chaque outil porte des `ToolAnnotations` MCP (indications lecture seule / destructif / idempotent) afin que les connecteurs puissent afficher la destructivité dans leur interface. Chaque outil refuse en outre un argument qu'il ne déclare pas : l'appel échoue avec une erreur qui nomme l'argument inconnu et liste les arguments valides, et rien n'est fait. (Avant la 2.203.0, un tel argument était ignoré silencieusement, si bien qu'un appel pouvait signaler un succès alors qu'une partie de la demande était perdue.) S'y ajoutent des outils pour les tags et pour les opérations que proposent les extensions installées (voir [Opérations d'extension](#extension-operations)).
 

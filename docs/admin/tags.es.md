@@ -42,7 +42,11 @@ Configurar **Restringir a tipos** en un grupo de etiquetas lo limita en todas pa
 
 La interfaz de administración muestra los tipos asignados como pequeños chips en cada grupo, para ver el alcance de un vistazo.
 
-## Grupos de etiquetas obligatorios
+<div id="grupos-de-etiquetas-obligatorios" markdown="1">
+
+## Grupos de etiquetas obligatorios { #mandatory-tag-groups }
+
+</div>
 
 Marcar un grupo de etiquetas como **Obligatorio** lo convierte en un requisito de gobernanza: cada ficha a la que aplica el grupo debe llevar al menos una etiqueta del grupo.
 

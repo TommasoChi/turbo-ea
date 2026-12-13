@@ -264,7 +264,11 @@ mit **Demo Dora** getaggt; **Remove demo data** entfernt sie wieder.
 | B_07.01 | Bewertung der IKT-Dienstleistungen |
 | B_99.01 | Definitionen |
 
-## Validierung
+<div id="validierung" markdown="1">
+
+## Validierung { #validation }
+
+</div>
 
 Die Validierung läuft in vier Schichten: **Struktur** (Datentypen,
 LEI-Prüfsummen, Datumsangaben, Zahlen sowie Pflicht- und Schlüsselfelder als

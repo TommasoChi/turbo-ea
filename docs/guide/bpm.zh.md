@@ -5,7 +5,11 @@
 !!! note
     BPM 模块可以由管理员在[设置](../admin/settings.md)中启用或禁用。禁用后，BPM 导航和功能将被隐藏。
 
-## 流程导航器
+<div id="_1" markdown="1">
+
+## 流程导航器 { #process-navigator }
+
+</div>
 
 ![业务流程导航器](../assets/img/zh/14_bpm_navigator.png)
 

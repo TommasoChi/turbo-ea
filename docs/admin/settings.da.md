@@ -146,7 +146,11 @@ Når du har konfigureret en metode, skal du klikke på **Send test-e-mail** for 
 !!! note
     E-mail er valgfri. Hvis ingen metode er konfigureret, springer funktioner, der sender e-mails, leveringen over uden fejl.
 
-## BPM-modul
+<div id="bpm-modul" markdown="1">
+
+## BPM-modul { #bpm-module }
+
+</div>
 
 ![Modulkontakter under Indstillinger → Generelt](../assets/img/da/95_admin_settings_modules.png)
 
@@ -223,7 +227,11 @@ For at åbne sandkassen kræves en tilladelse på mindst ét ArchiMate-lag og et
 
 Se [ArchiMate-vejledningen](../guide/archimate.md) for, hvordan du tegner og udveksler diagrammer.
 
-## Opdateringsnotifikationer
+<div id="opdateringsnotifikationer" markdown="1">
+
+## Opdateringsnotifikationer { #update-notifications }
+
+</div>
 
 Turbo EA tjekker én gang om dagen, om der er udgivet en nyere version, og lægger i så fald en notifikation i klokken hos hver bruger, hvis rolle giver `admin.settings`. Et klik åbner udgivelsesnoterne — changeloggen for den version — i en dialog inde i Turbo EA. Hver notifikation bliver ved med at vise netop den version, den annoncerede, uanset hvor længe den har ligget i klokken: noterne læses fra den changelog, der følger med imaget, så de koster ingen udgående forespørgsel og virker uændret på en air-gapped installation. Kun en udgivelse, du endnu ikke har installeret, kommer i stedet fra det daglige tjeks cache, for en changelog skrevet på byggetidspunktet kan ikke beskrive den; for dem åbner en **Se på GitHub**-knap udgivelsessiden i en ny fane.
 
@@ -257,7 +265,11 @@ Vis eller skjul **Støt**-knappen i brugermenuen (avatar). Når den er skjult, s
 
 Hvis din virksomhed sponsorerer Turbo EA og gerne vil have sit logo vist på turbo-ea.org, så kontakt [sponsorship@turbo-ea.org](mailto:sponsorship@turbo-ea.org).
 
-## TurboRPG (gamificeret datakvalitet)
+<div id="turborpg-gamificeret-datakvalitet" markdown="1">
+
+## TurboRPG (gamificeret datakvalitet) { #turborpg-gamified-data-quality }
+
+</div>
 
 ![Kontakt til TurboRPG-tilstand](../assets/img/da/95c_admin_settings_gamification.png)
 
@@ -277,7 +289,11 @@ En gemning, der **rydder eller fjerner data** og sænker scoren, afspiller den d
 
 Brugere, der har slået **reduceret bevægelse** til i deres operativsystem, ser ingen bevægelse: intet flyver, scoren opdateres med det samme, og en statisk **+X%**-etiket (eller rød **−X%**) vises i to sekunder. Skærmlæsere annoncerer hver ændring én gang (for eksempel *+6,7% datakvalitet* eller *−6,7% datakvalitet*).
 
-## TurboLens-indstillinger
+<div id="turbolens-indstillinger" markdown="1">
+
+## TurboLens-indstillinger { #turbolens-settings }
+
+</div>
 
 Fanebladet **TurboLens** samler de kontakter, der styrer AI-analysefladen. I modsætning til de modulvise omskiftere ovenfor er TurboLens **ikke** en binær til/fra — den er "klar", når både en AI-udbyder er konfigureret (under fanebladet **AI**), og analysedataene er synkroniseret mindst én gang. Siden eksponerer også:
 

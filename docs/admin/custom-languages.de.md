@@ -32,7 +32,11 @@ Eine neue Sprache startet ausgeschaltet: Benutzer sehen sie erst, wenn Sie sie a
 
 Bieten Sie eine Sprache Ihren Benutzern mit ihrem Schalter an. Benutzer können sie dann wie jede integrierte Sprache im Sprachmenü wählen. Zeichenfolgen, die noch fehlen, erscheinen auf Englisch.
 
-## Eine Sprache aus der Community-Bibliothek installieren
+<div id="eine-sprache-aus-der-community-bibliothek-installieren" markdown="1">
+
+## Eine Sprache aus der Community-Bibliothek installieren { #installing-a-language-from-the-community-library }
+
+</div>
 
 Andere Turbo-EA-Nutzer teilen ihre Übersetzungen in der [Community-Sprachbibliothek](https://github.com/vincentmakes/turbo-ea-translations). Unterhalb Ihrer eigenen Sprachen listet der Block **Community-Sprachen** die enthaltenen Sprachen auf, jeweils mit ihrem muttersprachlichen Namen und Code, dem Anteil der übersetzten Oberfläche und der Turbo-EA-Version, mit der ihr Paket erstellt wurde.
 
@@ -99,7 +103,11 @@ Ein über die [MCP-Integration](mcp.md) verbundener KI-Assistent kann die Sprach
 
 Bitten Sie den Assistenten zum Beispiel: *„Übersetze die fehlenden Zeichenfolgen unserer benutzerdefinierten Sprache Niederländisch, beginnend mit den Metamodell-Namen.“* Der Assistent arbeitet mit Ihren eigenen Berechtigungen, und jede seiner Änderungen wird im Audit-Log festgehalten.
 
-## Die Sprachpaket-Datei
+<div id="die-sprachpaket-datei" markdown="1">
+
+## Die Sprachpaket-Datei { #the-language-pack-file }
+
+</div>
 
 Ein Sprachpaket ist eine JSON-Datei wie diese:
 

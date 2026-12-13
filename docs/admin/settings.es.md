@@ -66,7 +66,11 @@ Al menos un idioma debe permanecer habilitado en todo momento.
 
 Un idioma que no esté en esta lista puede añadirse como [idioma personalizado](custom-languages.md): lo crea en **Idiomas personalizados**, justo debajo, y rellena sus traducciones desde un archivo, con su proveedor de IA o mediante un asistente de IA.
 
-### Inicio del Año Fiscal
+<div id="inicio-del-ano-fiscal" markdown="1">
+
+### Inicio del Año Fiscal { #fiscal-year-start }
+
+</div>
 
 Seleccione el mes en que comienza el año fiscal de su organización (enero a diciembre). Esta configuración afecta cómo se agrupan las **líneas de presupuesto** en el módulo PML por año fiscal. Por ejemplo, si el año fiscal comienza en abril, una línea de presupuesto de junio de 2026 pertenece al AF 2026–2027. También determina qué año fiscal muestra el informe [Costos recurrentes](../guide/reports.md#cost-report) y el informe [Coste de construcción](../guide/ppm.md#build-cost).
 
@@ -146,7 +150,11 @@ Después de configurar cualquier método, haga clic en **Enviar correo de prueba
 !!! note
     El correo es opcional. Si no se configura ningún método, las funciones que envían correos omiten la entrega de forma silenciosa.
 
-## Módulo BPM
+<div id="modulo-bpm" markdown="1">
+
+## Módulo BPM { #bpm-module }
+
+</div>
 
 ![Interruptores de módulos en Configuración → General](../assets/img/es/95_admin_config_modulos.png)
 
@@ -223,7 +231,11 @@ Para abrir el entorno de pruebas hace falta un permiso sobre al menos una capa A
 
 Consulte la [guía de ArchiMate](../guide/archimate.md) para saber cómo dibujar e intercambiar diagramas.
 
-## Notificaciones de actualización
+<div id="notificaciones-de-actualizacion" markdown="1">
+
+## Notificaciones de actualización { #update-notifications }
+
+</div>
 
 Turbo EA comprueba una vez al día si se ha publicado una versión más reciente y, cuando la hay, deja una notificación en la campana de cada usuario cuyo rol conceda `admin.settings`. Al hacer clic se abren las notas de la versión —el changelog de esa versión— en un diálogo dentro de Turbo EA. Cada notificación sigue mostrando la versión que anunció, por mucho tiempo que lleve en la campana: las notas se leen del changelog incluido en la imagen, así que no suponen ninguna petición saliente y funcionan igual en una instalación aislada. Solo una versión que aún no hayas instalado procede de la caché de la comprobación diaria, porque un changelog escrito en tiempo de compilación no puede describirla; para esas, un botón **Ver en GitHub** abre la página de la versión en una pestaña nueva.
 
@@ -257,7 +269,11 @@ Muestra u oculta el botón **Patrocinar** en el menú de usuario (avatar). Cuand
 
 Si tu empresa patrocina Turbo EA y desea que su logotipo aparezca en turbo-ea.org, escribe a [sponsorship@turbo-ea.org](mailto:sponsorship@turbo-ea.org).
 
-## TurboRPG (calidad de datos gamificada)
+<div id="turborpg-calidad-de-datos-gamificada" markdown="1">
+
+## TurboRPG (calidad de datos gamificada) { #turborpg-gamified-data-quality }
+
+</div>
 
 ![Interruptor del modo TurboRPG](../assets/img/es/95c_admin_config_gamificacion.png)
 
@@ -277,7 +293,11 @@ Un guardado que **borra o elimina datos** y baja la puntuación reproduce el inv
 
 Los usuarios que han activado la **reducción de movimiento** en su sistema operativo no ven ningún movimiento: nada vuela, la puntuación se actualiza al instante y aparece una etiqueta **+X%** (o **−X%** rojo) estática durante dos segundos. Los lectores de pantalla anuncian cada cambio una sola vez (por ejemplo, *+6,7% de calidad de datos* o *−6,7% de calidad de datos*).
 
-## Configuración de TurboLens
+<div id="configuracion-de-turbolens" markdown="1">
+
+## Configuración de TurboLens { #turbolens-settings }
+
+</div>
 
 La pestaña **TurboLens** agrupa los interruptores que gobiernan la superficie de análisis IA. A diferencia de los interruptores por módulo de arriba, TurboLens **no** es un on/off binario — está «listo» cuando tanto un proveedor IA está configurado (bajo la pestaña **IA**) como los datos de análisis se han sincronizado al menos una vez. La página también expone:
 

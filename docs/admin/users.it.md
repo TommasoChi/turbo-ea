@@ -107,7 +107,11 @@ Fai clic sul pulsante **Esporta** (in alto a destra) per scaricare l'elenco uten
 
 Sotto la tabella utenti, una sezione **Inviti in attesa** mostra tutti gli inviti che non sono ancora stati accettati. Ogni invito mostra l'email, il ruolo pre-assegnato e la data dell'invito. Potete revocare un invito cliccando sull'icona di eliminazione.
 
-#### Ruoli
+<div id="ruoli" markdown="1">
+
+#### Ruoli { #roles }
+
+</div>
 
 ![Gestione dei ruoli](../assets/img/it/39_admin_ruoli.png)
 

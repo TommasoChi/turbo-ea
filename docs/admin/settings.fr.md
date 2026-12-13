@@ -66,7 +66,11 @@ Au moins une langue doit rester activée en permanence.
 
 Une langue absente de cette liste peut être ajoutée comme [langue personnalisée](custom-languages.md) : vous la créez juste en dessous, sous **Langues personnalisées**, et vous remplissez ses traductions à partir d'un fichier, avec votre fournisseur d'IA ou via un assistant IA.
 
-### Début de l'exercice fiscal
+<div id="debut-de-lexercice-fiscal" markdown="1">
+
+### Début de l'exercice fiscal { #fiscal-year-start }
+
+</div>
 
 Sélectionnez le mois de début de l'exercice fiscal de votre organisation (janvier à décembre). Ce paramètre affecte le regroupement des **lignes budgétaires** dans le module PML par exercice fiscal. Par exemple, si l'exercice fiscal commence en avril, une ligne budgétaire de juin 2026 appartient à l'EF 2026–2027. Il détermine aussi l'exercice présenté par le rapport [Coûts courants](../guide/reports.md#cost-report) et par le rapport [Coût de réalisation](../guide/ppm.md#build-cost).
 
@@ -146,7 +150,11 @@ Après avoir configuré une méthode, cliquez sur **Envoyer un e-mail de test** 
 !!! note
     L'e-mail est facultatif. Si aucune méthode n'est configurée, les fonctionnalités qui envoient des e-mails ignorent simplement l'envoi.
 
-## Module BPM
+<div id="module-bpm" markdown="1">
+
+## Module BPM { #bpm-module }
+
+</div>
 
 ![Activation des modules dans Paramètres → Général](../assets/img/fr/95_admin_parametres_modules.png)
 
@@ -223,7 +231,11 @@ Pour ouvrir le bac à sable, il faut une permission sur au moins une couche Arch
 
 Consultez le [guide ArchiMate](../guide/archimate.md) pour savoir comment dessiner et échanger des diagrammes.
 
-## Notifications de mise à jour
+<div id="notifications-de-mise-a-jour" markdown="1">
+
+## Notifications de mise à jour { #update-notifications }
+
+</div>
 
 Turbo EA vérifie une fois par jour si une version plus récente a été publiée et, le cas échéant, dépose une notification dans la cloche de chaque utilisateur dont le rôle accorde `admin.settings`. Un clic ouvre les notes de version — le changelog de cette version — dans une boîte de dialogue au sein de Turbo EA. Chaque notification continue d'afficher la version qu'elle a annoncée, quel que soit le temps passé dans la cloche : les notes sont lues dans le changelog embarqué dans l'image, elles ne déclenchent donc aucune requête sortante et fonctionnent à l'identique sur une installation isolée. Seule une version que vous n'avez pas encore installée provient du cache de la vérification quotidienne, car un changelog écrit au moment de la construction ne peut pas la décrire ; pour celles-là, un bouton **Voir sur GitHub** ouvre la page de la version dans un nouvel onglet.
 
@@ -257,7 +269,11 @@ Affichez ou masquez le bouton **Soutenir** dans le menu utilisateur (avatar). Lo
 
 Si votre entreprise sponsorise Turbo EA et souhaite que son logo soit mis en avant sur turbo-ea.org, contactez-nous à [sponsorship@turbo-ea.org](mailto:sponsorship@turbo-ea.org).
 
-## TurboRPG (qualité des données gamifiée)
+<div id="turborpg-qualite-des-donnees-gamifiee" markdown="1">
+
+## TurboRPG (qualité des données gamifiée) { #turborpg-gamified-data-quality }
+
+</div>
 
 ![Activation du mode TurboRPG](../assets/img/fr/95c_admin_parametres_gamification.png)
 
@@ -277,7 +293,11 @@ Un enregistrement qui **efface ou supprime des données** et fait baisser le sco
 
 Les utilisateurs qui ont activé la **réduction des animations** dans leur système d'exploitation ne voient aucun mouvement : rien ne s'envole, le score est mis à jour immédiatement et une étiquette **+X%** (ou **−X%** rouge) statique s'affiche pendant deux secondes. Les lecteurs d'écran annoncent chaque changement une seule fois (par exemple *+6,7% de qualité des données* ou *−6,7% de qualité des données*).
 
-## Paramètres TurboLens
+<div id="parametres-turbolens" markdown="1">
+
+## Paramètres TurboLens { #turbolens-settings }
+
+</div>
 
 L'onglet **TurboLens** rassemble les bascules qui régissent la surface d'analyse IA. Contrairement aux interrupteurs par module ci-dessus, TurboLens n'est **pas** un on/off binaire — il est « prêt » quand à la fois un fournisseur IA est configuré (sous l'onglet **IA**) et que les données d'analyse ont synchronisé au moins une fois. La page expose également :
 

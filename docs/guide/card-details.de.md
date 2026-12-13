@@ -4,7 +4,11 @@ Ein Klick auf eine beliebige Karte im Inventar öffnet die **Detailansicht**, in
 
 ![Kartendetailansicht](../assets/img/de/04_karten_detail.png)
 
-## Kartenkopf
+<div id="kartenkopf" markdown="1">
+
+## Kartenkopf { #card-header }
+
+</div>
 
 Der obere Bereich der Karte zeigt:
 
@@ -21,7 +25,7 @@ Der obere Bereich der Karte zeigt:
 
 Wenn Sie ein **Datenobjekt** erstellen, wählen Sie einen der für diesen Kartentyp konfigurierten Untertypen aus. Diese Auswahl steht auch zur Verfügung, wenn Sie ein Datenobjekt aus der Hierarchie, über einen Vorgänger oder Nachfolger, aus einer Beziehungszelle im Inventar oder über ein ArchiMate-Element erstellen.
 
-Wenn ein Administrator den [TurboRPG-Modus](../admin/settings.md#turborpg-gamifizierte-datenqualität) (gamifizierte Datenqualität) aktiviert, wird jedes Speichern, das den Wert erhöht, wie ein Lebenspunkte-Gewinn in einem Spiel gefeiert: Ein leuchtendes **+X%** verlässt den gerade gespeicherten Abschnitt, fliegt zum Wert und trifft ihn – der Ring blitzt und leuchtet auf, seine Füllung wächst auf den neuen Wert, und die Zahl zählt hoch. Sobald Sie am Kopfbereich vorbeigescrollt haben, hält eine unter der oberen Leiste angeheftete schmale Wertungsleiste den Wert im Blick, und der Zuwachs landet stattdessen dort. Klicken Sie auf den Wert der Leiste – den Chip mit dem Pfeil –, um dieselbe Aufschlüsselung wie beim Ring zu öffnen. Das Erreichen des grünen Bereichs (80%) und von 100% sind Meilensteine mit einem kurzen Konfettiregen. Das Leeren oder Entfernen von Daten spielt die abgeschwächte Umkehrung ab: Ein rotes **−X%** fliegt vom Wert zurück zum Abschnitt, und die Leiste leert sich und zählt herunter, ohne Aufblitzen und Konfetti. Ist in Ihrem Betriebssystem reduzierte Bewegung aktiviert, fliegt nichts; Sie sehen stattdessen ein statisches **+X%** oder **−X%**.
+Wenn ein Administrator den [TurboRPG-Modus](../admin/settings.md#turborpg-gamified-data-quality) (gamifizierte Datenqualität) aktiviert, wird jedes Speichern, das den Wert erhöht, wie ein Lebenspunkte-Gewinn in einem Spiel gefeiert: Ein leuchtendes **+X%** verlässt den gerade gespeicherten Abschnitt, fliegt zum Wert und trifft ihn – der Ring blitzt und leuchtet auf, seine Füllung wächst auf den neuen Wert, und die Zahl zählt hoch. Sobald Sie am Kopfbereich vorbeigescrollt haben, hält eine unter der oberen Leiste angeheftete schmale Wertungsleiste den Wert im Blick, und der Zuwachs landet stattdessen dort. Klicken Sie auf den Wert der Leiste – den Chip mit dem Pfeil –, um dieselbe Aufschlüsselung wie beim Ring zu öffnen. Das Erreichen des grünen Bereichs (80%) und von 100% sind Meilensteine mit einem kurzen Konfettiregen. Das Leeren oder Entfernen von Daten spielt die abgeschwächte Umkehrung ab: Ein rotes **−X%** fliegt vom Wert zurück zum Abschnitt, und die Leiste leert sich und zählt herunter, ohne Aufblitzen und Konfetti. Ist in Ihrem Betriebssystem reduzierte Bewegung aktiviert, fliegt nichts; Sie sehen stattdessen ein statisches **+X%** oder **−X%**.
 - **Aktionsmenü** — Archivierungs-, Lösch- und Freigabeaktionen. Enthält außerdem **Diese Karte beobachten**, wenn der Kartentyp eine Observer-Rolle definiert. Bei Organization-Karten kann dies nur Admin verwenden.
 
 ### Eigenes Logo
@@ -132,7 +136,11 @@ Wo Ihr Administrator einen **Hilfetext** für ein Feld verfasst hat, erscheint n
 
 Als **berechnet** markierte Felder zeigen ein Badge und können nicht manuell bearbeitet werden — ihre Werte werden durch [vom Administrator definierte Formeln](../admin/calculations.md) berechnet.
 
-### Kostenabschnitt (Anwendung und IT-Komponente)
+<div id="kostenabschnitt-anwendung-und-it-komponente" markdown="1">
+
+### Kostenabschnitt (Anwendung und IT-Komponente) { #costs-section-application-and-it-component }
+
+</div>
 
 Anwendungen und IT-Komponenten erfassen ihre Kosten als Liste von **Kostenelementen** (zum Beispiel Lizenzen, Hosting, Support), nicht als einzelne eingetippte Zahl. Eine grüne **Time Travel**-Zeile oben im Abschnitt **Kosten** wechselt über sechs Geschäftsjahre: die vier vor dem aktuellen, das aktuelle und das **Forecast**. Darunter zeigt je Geschäftsjahr ein gestapelter Balken, wie sich das Jahr auf die Elemente verteilt, mit dem Forecast oben, dem ältesten Jahr unten und der Jahressumme am Ende des Balkens. Das gewählte Jahr ist hervorgehoben, die anderen sind abgedunkelt.
 
@@ -150,7 +158,11 @@ Ohne dieses Recht ist jedes Feld vom Typ **Kosten** (zum Beispiel die jährliche
 
 Das Feld **Jährliche Gesamtkosten** (`costTotalAnnual`) der Karte wird aus den Elementen des aktuellen Jahres abgeleitet und ist schreibgeschützt: Raster, Tabellenimport, Drag-Fill, API, MCP, ServiceNow und LeanIX können es nicht mehr setzen, und ein gesendeter Wert wird überschrieben. Eine Karte ohne Kostenelemente hat ein leeres Kostenfeld, nicht 0. Initiativen und Anbieter behalten ihre gewöhnlichen Kostenfelder.
 
-### Lizenzabschnitt (Anwendung und IT-Komponente)
+<div id="lizenzabschnitt-anwendung-und-it-komponente" markdown="1">
+
+### Lizenzabschnitt (Anwendung und IT-Komponente) { #licensing-section-application-and-it-component }
+
+</div>
 
 Der Abschnitt **Lizenzierung** erfasst Jahr für Jahr, wie viele Lizenzen die Karte vertraglich hat und wie viele tatsächlich genutzt werden. Er steht neben den Kosten und hat dieselbe grüne **Time Travel**-Zeile über sechs Jahre: die vier vor dem aktuellen, das aktuelle und das **Forecast**-Jahr. Alles im Abschnitt bezieht sich auf das gewählte Jahr.
 
@@ -220,7 +232,11 @@ Das Symbol **in neuem Tab öffnen** in der Werkzeugleiste öffnet den vollständ
 
 Wenden Sie Tags aus den konfigurierten [Tag-Gruppen](../admin/tags.md) an. Je nach Gruppenmodus können Sie ein Tag (Einfachauswahl) oder mehrere Tags (Mehrfachauswahl) auswählen.
 
-### Registerkarte Ressourcen
+<div id="registerkarte-ressourcen" markdown="1">
+
+### Registerkarte Ressourcen { #resources-tab }
+
+</div>
 
 Die **Ressourcen**-Registerkarte bündelt alle unterstützenden Materialien einer Karte:
 

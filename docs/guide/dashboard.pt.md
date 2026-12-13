@@ -156,11 +156,19 @@ Um gráfico agrupa os cards por uma **dimensão** e mede cada grupo com uma **me
 
 O menu de dimensões está agrupado: **Ficha**, **Datas**, **Campos**, **Fichas relacionadas** e **Saúde**.
 
-#### Indicadores
+<div id="indicadores" markdown="1">
+
+#### Indicadores { #measures }
+
+</div>
 
 A medida é o **Número de cards**, a **Soma** ou a **Média** de um campo numérico, de custo ou de percentagem, ou de um destes indicadores: as **relações de um tipo** em cada card (quantos componentes de TI uma aplicação utiliza) ou a sua pontuação de **qualidade dos dados**. **Quota** mostra, por grupo, a contagem restringida como percentagem da contagem sem filtros. Só são oferecidos os tipos de card que pode ler, e os campos de custo apenas aos utilizadores que podem ver os custos; um custo conta apenas os cards ativos no ano fiscal em curso, e o gráfico indica esse ano.
 
-#### Filtros
+<div id="filtros" markdown="1">
+
+#### Filtros { #filters }
+
+</div>
 
 Além de um status de aprovação e de uma fase do ciclo de vida, um gráfico ou KPI pode ser restringido aos cards **órfãos** (sem qualquer relação), **desatualizados** (sem atualização há 90 dias), **sem partes interessadas**, com um fim de vida **em falta**, ou que **têm** ou **não têm** uma relação de um determinado tipo — com as mesmas definições que os filtros do Inventário e o relatório de qualidade dos dados utilizam.
 

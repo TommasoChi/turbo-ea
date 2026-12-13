@@ -107,7 +107,7 @@ Click the **Export** button (top right) to download the currently filtered user 
 
 Below the user table, a **Pending Invitations** section shows all invitations that have not yet been accepted. Each invitation shows the email, pre-assigned role, and invitation date. You can revoke an invitation by clicking the delete icon.
 
-#### Roles
+#### Roles { #roles }
 
 ![Roles and Permissions Management](../assets/img/en/39_admin_roles.png)
 

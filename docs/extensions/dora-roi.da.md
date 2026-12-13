@@ -250,7 +250,11 @@ fjerner dem igen.
 | B_07.01 | Vurdering af IKT-ydelserne |
 | B_99.01 | Definitioner |
 
-## Validering
+<div id="validering" markdown="1">
+
+## Validering { #validation }
+
+</div>
 
 Valideringen foregår i fire lag: **struktur** (datatyper, LEI-kontrolcifre, datoer,
 tal samt obligatoriske felter og nøglefelter som blokerende, når de er tomme),

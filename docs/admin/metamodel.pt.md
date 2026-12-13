@@ -100,7 +100,11 @@ O **número é sempre gerado automaticamente**; você só controla o **prefixo**
 
 Os IDs são **globalmente únicos, somente leitura e nunca reutilizados ou alterados**. A sequência numérica é mantida **por prefixo em todo o workspace**, portanto dois tipos que partilham um prefixo formam uma única série contínua e sem colisões. Assim que um cartão deste tipo tem um ID, todo o formato — prefixo, início e dígitos mín. — fica bloqueado (os campos ficam somente leitura); ainda pode desativar a geração. Salvar nunca atribui IDs aos cartões existentes; use o botão dedicado **Gerar IDs** para preencher o backlog sob demanda (com barra de progresso e confirmação).
 
-#### Pontuação de qualidade dos dados
+<div id="pontuacao-de-qualidade-dos-dados" markdown="1">
+
+#### Pontuação de qualidade dos dados { #data-quality-scoring }
+
+</div>
 
 A pontuação de **qualidade dos dados** de um card mede de forma ponderada o quão completo ele está. Cada fator que contribui — cada campo e cinco fatores integrados — é gerido em um único lugar: a aba **Qualidade dos dados** do editor de tipo de card. (O editor é organizado em abas — Geral, Relações, Papéis das partes interessadas e Qualidade dos dados — as traduções estão disponíveis no ícone do cabeçalho.)
 
@@ -358,9 +362,13 @@ Com o módulo ArchiMate ativo, os administradores do metamodelo também podem es
 
 Os nomes de elementos e relacionamentos são os do formato de intercâmbio da Open Group. Os valores predefinidos vêm do seed; as tabelas completas estão em [O mapeamento](../guide/archimate.md#mapping).
 
-## Itens de custo
+<div id="itens-de-custo" markdown="1">
 
-Os **itens de custo** são o catálogo de linhas de custo que os cards de Aplicação e Componente de TI podem ter (veja a [seção de Custos](../guide/card-details.md#seção-de-custos-aplicação-e-componente-de-ti)). Gerencia-se em **Admin > Metamodelo > Itens de custo**.
+## Itens de custo { #cost-items }
+
+</div>
+
+Os **itens de custo** são o catálogo de linhas de custo que os cards de Aplicação e Componente de TI podem ter (veja a [seção de Custos](../guide/card-details.md#costs-section-application-and-it-component)). Gerencia-se em **Admin > Metamodelo > Itens de custo**.
 
 Cada item tem uma **chave** estável, um **rótulo** e **traduções** opcionais do rótulo. Os itens são **arquivados**, não eliminados: um item arquivado já não pode ser adicionado a um card, mas os montantes já introduzidos continuam a contar no TCO e em [Custos correntes](../guide/reports.md#cost-report).
 
@@ -368,15 +376,19 @@ O [modelo de importação Excel](../guide/reports.pt.md#import-costs-from-excel)
 
 Introduzir montantes num card requer `costs.edit` (ou um papel de parte interessada que possa editar o card); alterar o catálogo requer a permissão de administração do metamodelo.
 
-## Tipos de licença
+<div id="tipos-de-licenca" markdown="1">
 
-As **métricas e os tipos de licença** são o catálogo por trás da [seção de Licenças](../guide/card-details.md#seção-de-licenças-aplicação-e-componente-de-ti) dos cards de Aplicação e Componente de TI. Uma **métrica** é aquilo em que se contam as licenças; as predefinidas são **Utilizadores** e **Instalações**. Cada métrica tem os seus próprios **tipos de licença**, por exemplo *Business* e *Admin* em Utilizadores, ou *Prod* e *No-Prod* em Instalações. Um card regista as suas quantidades por **par**, como *Utilizadores: Admin*, e as quantidades de métricas diferentes nunca são somadas.
+## Tipos de licença { #license-types }
+
+</div>
+
+As **métricas e os tipos de licença** são o catálogo por trás da [seção de Licenças](../guide/card-details.md#costs-section-application-and-it-component) dos cards de Aplicação e Componente de TI. Uma **métrica** é aquilo em que se contam as licenças; as predefinidas são **Utilizadores** e **Instalações**. Cada métrica tem os seus próprios **tipos de licença**, por exemplo *Business* e *Admin* em Utilizadores, ou *Prod* e *No-Prod* em Instalações. Um card regista as suas quantidades por **par**, como *Utilizadores: Admin*, e as quantidades de métricas diferentes nunca são somadas.
 
 Gere ambos em **Admin > Metamodelo > Tipos de Card > Tipos de licença**. A caixa de diálogo **Tipos de licença** lista as métricas e, sob cada métrica, os seus tipos:
 
 - **Adicionar métrica** e **Adicionar tipo** criam uma entrada com uma **chave** estável (letras, dígitos e sublinhados, começando por uma letra, fixa após a criação), um **nome** e **traduções** opcionais do nome. Um tipo é criado dentro de uma métrica e nunca passa para outra, pelo que duas métricas podem ter cada uma um tipo com a mesma chave.
 - **Editar** altera o nome e as traduções; **Mover para cima** e **Mover para baixo** reordenam. Um tipo mantém uma cor estável nos gráficos, segundo a sua ordem dentro da sua métrica.
-- **Arquivar** e **Restaurar** substituem a eliminação: nada é eliminado. Uma métrica ou um tipo arquivado não pode ser escolhido para um novo par, mas as quantidades já introduzidas continuam a contar nos estados e no [Relatório de Licenciamento](../guide/reports.md#relatório-de-licenciamento), e continua a ser mostrado nos anos que contêm dados seus.
+- **Arquivar** e **Restaurar** substituem a eliminação: nada é eliminado. Uma métrica ou um tipo arquivado não pode ser escolhido para um novo par, mas as quantidades já introduzidas continuam a contar nos estados e no [Relatório de Licenciamento](../guide/reports.md#licensing-report), e continua a ser mostrado nos anos que contêm dados seus.
 
 Duas permissões controlam o licenciamento. `licenses.view` permite a um papel ler as licenças de qualquer card, e `licenses.edit` permite alterá-las e importá-las a partir do Relatório de Licenciamento; um stakeholder de um card também pode lê-lo, e editá-lo quando o seu papel pode editar o card. Por predefinição, só os administradores têm `licenses.edit`. Alterar o catálogo requer a permissão de administração do metamodelo.
 
@@ -454,7 +466,11 @@ Por exemplo, um princípio «Comprar SaaS» faria com que a IA sinalize aplicaç
 
 A aba **Grafo do Metamodelo** mostra um diagrama visual SVG de todos os tipos de card e seus tipos de relacionamento. Esta é uma visualização somente leitura que ajuda você a entender as conexões no seu metamodelo de forma rápida.
 
-## Regulações de Conformidade
+<div id="regulacoes-de-conformidade" markdown="1">
+
+## Regulações de Conformidade { #compliance-regulations }
+
+</div>
 
 A aba **Regulações de Conformidade** gerencia os frameworks regulatórios contra os quais o [scanner de Governação → Conformidade](../guide/grc.md#compliance) executa. Seis frameworks vêm habilitados por padrão:
 
@@ -484,7 +500,11 @@ A aba mostra um campo de texto por fase e uma linha de abas de idioma (primeiro 
 
 Os usuários veem a ajuda de uma fase como um ícone de informação ao lado da fase na linha do tempo do ciclo de vida de cada card, que continua visível enquanto o ciclo de vida é editado. Os textos valem para todos os tipos de card. O salvamento é registrado no **Registo de segurança e administração**.
 
-## Editor de Layout de Card
+<div id="editor-de-layout-de-card" markdown="1">
+
+## Editor de Layout de Card { #card-layout-editor }
+
+</div>
 
 Para cada tipo de card, a seção **Layout** no painel do tipo controla como a página de detalhe do card é estruturada:
 

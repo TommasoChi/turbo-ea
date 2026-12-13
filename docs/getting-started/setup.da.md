@@ -157,7 +157,11 @@ Se [MCP-integration](../admin/mcp.md) for OAuth-opsætning og værktøjsdetaljer
 docker compose --profile ai --profile mcp up -d
 ```
 
-## Trin 5: Direkte HTTPS (valgfrit)
+<div id="trin-5-direkte-https-valgfrit" markdown="1">
+
+## Trin 5: Direkte HTTPS (valgfrit) { #step-5-direct-https-optional }
+
+</div>
 
 Den medfølgende edge nginx kan selv terminere TLS — nyttigt, hvis du ikke har en ekstern reverse proxy. Tilføj til `.env`:
 

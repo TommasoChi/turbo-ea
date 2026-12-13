@@ -156,11 +156,19 @@ Ein Diagramm gruppiert Karten nach einer **Dimension** und misst jede Gruppe mit
 
 Das Dimensionsmenü ist gruppiert: **Karte**, **Daten**, **Felder**, **Verknüpfte Karten** und **Zustand**.
 
-#### Kennzahlen
+<div id="kennzahlen" markdown="1">
+
+#### Kennzahlen { #measures }
+
+</div>
 
 Die Messgröße ist **Anzahl der Karten**, die **Summe** bzw. der **Durchschnitt** eines Zahlen-, Kosten- oder Prozentfelds oder einer dieser Kennzahlen: die **Beziehungen eines Typs** an jeder Karte (wie viele IT-Komponenten eine Anwendung nutzt) oder ihr **Datenqualitäts**-Score. **Anteil** zeigt je Gruppe die eingegrenzte Anzahl als Prozentsatz der ungefilterten. Angeboten werden nur Kartentypen, die Sie lesen können, und Kostenfelder nur Benutzern, die Kosten sehen dürfen; Kosten zählen nur die Karten, die im aktuellen Geschäftsjahr live sind, und das Diagramm nennt dieses Jahr.
 
-#### Filter
+<div id="filter" markdown="1">
+
+#### Filter { #filters }
+
+</div>
 
 Neben einem Genehmigungsstatus und einer Lebenszyklusphase kann ein Diagramm oder KPI auf Karten eingegrenzt werden, die **verwaist** sind (überhaupt keine Beziehung), **veraltet** (seit 90 Tagen nicht aktualisiert), **ohne Stakeholder**, mit **fehlendem** Lebensende oder die eine Beziehung eines bestimmten Typs **haben** oder **nicht haben** — mit denselben Definitionen wie die Filter des Inventars und der Datenqualitätsbericht.
 

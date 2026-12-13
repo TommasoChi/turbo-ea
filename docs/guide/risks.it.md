@@ -93,7 +93,11 @@ Questo sopravvive pulitamente ad anni di rotazione del proprietario — la rispo
 - **Completare il ciclo aperto** — `risks.manage` **oppure** l'utente attualmente assegnato a quel ciclo. Così un Viewer assegnato a una revisione di controllo può chiudere il proprio ciclo senza dover scalare.
 - **Saltare un ciclo / Attiva ora** — richiedono sempre `risks.manage`. Saltare fa avanzare la ricorrenza senza pretendere che il lavoro sia stato svolto; attivare anticipa un ciclo programmato ed è un'azione di pianificazione.
 
-### Promozione da un riscontro di conformità TurboLens
+<div id="promozione-da-un-riscontro-di-conformita-turbolens" markdown="1">
+
+### Promozione da un riscontro di conformità TurboLens { #promoting-from-a-turbolens-compliance-finding }
+
+</div>
 
 Quando cliccate **Crea rischio** su un riscontro non conforme (vedi [TurboLens](compliance.md#promote-a-finding-to-the-risk-register)), il nuovo rischio riceve inoltre un'**attività di mitigazione una tantum** preimpostata dal testo di rimediazione del riscontro — l'analisi del gap diventa così immediatamente lavoro assegnato e azionabile.
 

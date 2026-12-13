@@ -107,7 +107,11 @@ Klik på knappen **Eksport** (øverst til højre) for at downloade den aktuelt f
 
 Under brugertabellen viser et afsnit **Afventende invitationer** alle invitationer, der endnu ikke er accepteret. Hver invitation viser e-mail, forhåndstildelt rolle og invitationsdato. Du kan tilbagekalde en invitation ved at klikke på sletteikonet.
 
-#### Roller
+<div id="roller" markdown="1">
+
+#### Roller { #roles }
+
+</div>
 
 ![Rolle- og tilladelsesadministration](../assets/img/da/39_admin_roles.png)
 

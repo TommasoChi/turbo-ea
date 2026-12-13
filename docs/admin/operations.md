@@ -14,7 +14,7 @@ TURBO_EA_TAG=2.23.1
 
 See [Pinning a version](../getting-started/setup.md#pinning-a-version) for the basics and [Releases](../reference/releases.md) for the full tag tree and pre-release channel policy.
 
-## Managed PostgreSQL
+## Managed PostgreSQL { #managed-postgresql }
 
 In corporate environments with access to a managed PostgreSQL service — Azure Database for PostgreSQL, Amazon RDS / Aurora, Google Cloud SQL, or similar — running Turbo EA against it is the recommended setup. The bundled `db` container is a zero-dependency default, not a requirement: point the backend at your instance with the `POSTGRES_*` variables and skip the bundled service (see [Use an existing PostgreSQL](../getting-started/setup.md)).
 
@@ -28,7 +28,7 @@ What the managed service takes off your plate:
 
 Three things that do **not** change: the backend still runs its own Alembic migrations on startup (the upgrade model on this page is identical), the `backend_data` volume still needs its own backup (file attachments and extensions don't live in PostgreSQL), and `SECRET_KEY` custody is still yours. The bundled image ships PostgreSQL 18 — any recent major version your provider offers works.
 
-### Check the connection limit
+### Check the connection limit { #check-the-connection-limit }
 
 The one setting worth confirming before you switch is the connection limit. The backend runs a single process and opens **up to `DB_POOL_SIZE + DB_MAX_OVERFLOW` connections — 30 by default**. The bundled `db` container allows 100, so this never surfaces on the default stack; entry-level managed plans frequently cap the database lower, and Postgres then answers `too many connections for database "turboea"`.
 
@@ -52,7 +52,7 @@ To see what is actually connected at any moment:
 SELECT state, count(*) FROM pg_stat_activity WHERE datname = 'turboea' GROUP BY state;
 ```
 
-## How upgrades work: Alembic migrations
+## How upgrades work: Alembic migrations { #how-upgrades-work-alembic-migrations }
 
 Database schema compatibility is handled automatically via [Alembic](https://alembic.sqlalchemy.org/). On startup, the backend runs `alembic upgrade head`, so every pending migration between your current schema and the new version is applied — in order — before the app serves traffic.
 
@@ -71,7 +71,7 @@ Within a major version line, migrations stay additive and backwards-compatible-o
 !!! warning "Never run an older backend against a newer schema"
     Alembic only migrates forward on startup. Old code against a newer schema is undefined behavior — this is the key rollback constraint (see below).
 
-## The upgrade procedure
+## The upgrade procedure { #the-upgrade-procedure }
 
 1. **Read the changelog.** Review the `CHANGELOG.md` entries between your current version and the target. Breaking changes bump the major version.
 2. **Back up** the database and data volume (see below).
@@ -114,7 +114,7 @@ Two more points on recovery posture:
 - **Test your restores periodically.** A backup that has never been restored is a hope, not a plan.
 - **Archived cards are soft-deleted** with a 30-day window before permanent purge — that's your safety net for data mistakes, distinct from infrastructure recovery.
 
-## Rollback and recovery
+## Rollback and recovery { #rollback-and-recovery }
 
 Schema migrations are effectively **forward-only in production**: while Alembic technically supports downgrades, data-bearing migrations can't always be reversed losslessly, and the app never runs downgrades automatically. The reliable rollback strategy is:
 

@@ -156,7 +156,7 @@ See [MCP Integration](../admin/mcp.md) for OAuth setup and tool details.
 docker compose --profile ai --profile mcp up -d
 ```
 
-## Step 5: Direct HTTPS (optional)
+## Step 5: Direct HTTPS (optional) { #step-5-direct-https-optional }
 
 The bundled edge nginx can terminate TLS itself — useful if you don't have an external reverse proxy. Add to `.env`:
 

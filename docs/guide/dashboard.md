@@ -156,11 +156,11 @@ A chart groups cards by one **dimension** and measures each group with a **metri
 
 The dimension menu is grouped: **Card**, **Dates**, **Fields**, **Related cards** and **Health**.
 
-#### Measures
+#### Measures { #measures }
 
 The metric is **Number of cards**, the **Sum** or **Average** of a number, cost or percentage field, or of one of these measures: **relations of a type** on each card (how many IT Components an Application uses) or its **data quality** score. **Share** shows the narrowed count as a percentage of the unfiltered one, per group. Only the card types you can read are offered, and cost fields only to users who may see costs; a cost counts only the cards live in the current fiscal year, and the chart names that year.
 
-#### Filters
+#### Filters { #filters }
 
 Besides an approval status and a lifecycle phase, a chart or KPI can be narrowed to cards that are **orphaned** (no relation at all), **stale** (not updated for 90 days), **without stakeholders**, with a **missing** end-of-life, or that **have** or **lack** a relation of a given type — the same definitions the Inventory filters and the Data Quality report use.
 

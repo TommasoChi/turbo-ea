@@ -117,7 +117,11 @@ Como as pontuações ficam guardadas no cartão como qualquer outro campo, estã
 disponíveis em todo o lado: no inventário, nos filtros, nas exportações e nos seus
 próprios relatórios.
 
-## Avaliação rápida ou completa
+<div id="avaliacao-rapida-ou-completa" markdown="1">
+
+## Avaliação rápida ou completa { #quick-scan-or-full-assessment }
+
+</div>
 
 A extensão inclui **duas variantes dos mesmos quatro cálculos**: uma lê os 22
 indicadores e outra apenas os nove da avaliação rápida. O par que estiver
@@ -139,7 +143,11 @@ Alterne em **Admin → Metamodelo → Cálculos**:
     conjunto rápido está ativo, e o relatório segue a mesma definição. Nunca ative
     ambas as variantes ao mesmo tempo: escrevem nos mesmos campos.
 
-## Recolher pontuações por inquérito
+<div id="recolher-pontuacoes-por-inquerito" markdown="1">
+
+## Recolher pontuações por inquérito { #collecting-scores-by-survey }
+
+</div>
 
 Em vez de preencher 22 indicadores para cada aplicação, pergunte a quem sabe. Em
 **Admin → Inquéritos**, use **Novo a partir de modelo**:

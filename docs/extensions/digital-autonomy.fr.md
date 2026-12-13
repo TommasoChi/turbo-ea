@@ -113,7 +113,11 @@ indicateurs et se recalcule automatiquement à chaque enregistrement.
 Comme les scores sont stockés sur la fiche comme n'importe quel autre champ, ils
 sont disponibles partout : inventaire, filtres, exports et vos propres rapports.
 
-## Évaluation rapide ou complète
+<div id="evaluation-rapide-ou-complete" markdown="1">
+
+## Évaluation rapide ou complète { #quick-scan-or-full-assessment }
+
+</div>
 
 L'extension fournit **deux variantes des mêmes quatre calculs** — l'une lit les
 22 indicateurs, l'autre uniquement les neuf de l'évaluation rapide. La paire
@@ -136,7 +140,11 @@ Basculez depuis **Admin → Métamodèle → Calculations** :
     jamais les deux variantes en même temps : elles écrivent dans les mêmes
     champs.
 
-## Collecter les évaluations par enquête
+<div id="collecter-les-evaluations-par-enquete" markdown="1">
+
+## Collecter les évaluations par enquête { #collecting-scores-by-survey }
+
+</div>
 
 Plutôt que de renseigner vous-même 22 indicateurs pour chaque application,
 adressez-vous à celles et ceux qui savent. Sur **Admin → Enquêtes**, utilisez

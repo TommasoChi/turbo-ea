@@ -156,7 +156,11 @@ docker compose --profile mcp up -d
 docker compose --profile ai --profile mcp up -d
 ```
 
-## الخطوة 5: HTTPS المباشر (اختياري)
+<div id="5-https" markdown="1">
+
+## الخطوة 5: HTTPS المباشر (اختياري) { #step-5-direct-https-optional }
+
+</div>
 
 يمكن لـ edge nginx المُجمَّع إنهاء TLS بنفسه — وهو مفيد إذا لم يكن لديك وكيل عكسي خارجي. أضِف إلى `.env`:
 

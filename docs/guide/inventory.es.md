@@ -125,7 +125,7 @@ El inventario utiliza una tabla de datos **AG Grid** con funciones avanzadas:
    - Seleccione el **Tipo** de ficha (Aplicación, Proceso, Objetivo, etc.)
    - Ingrese el **Nombre** del componente
    - Opcionalmente, agregue una **Descripción**
-3. Opcionalmente, haga clic en **Sugerir con IA** para generar una descripción automáticamente (consulte [Sugerencias de Descripción con IA](#sugerencias-de-descripcion-con-ia) a continuación)
+3. Opcionalmente, haga clic en **Sugerir con IA** para generar una descripción automáticamente (consulte [Sugerencias de Descripción con IA](#ai-description-suggestions) a continuación)
 4. Haga clic en **CREAR**
 
 ## Edición masiva { #mass-edit }

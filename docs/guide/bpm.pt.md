@@ -5,7 +5,11 @@ O módulo **BPM** permite documentar, modelar e analisar os **processos de negó
 !!! note
     O módulo BPM pode ser habilitado ou desabilitado por um administrador em [Configurações](../admin/settings.md). Quando desabilitado, a navegação e os recursos de BPM ficam ocultos.
 
-## Navegador de Processos
+<div id="navegador-de-processos" markdown="1">
+
+## Navegador de Processos { #process-navigator }
+
+</div>
 
 ![Navegador de Processos de Negócio](../assets/img/pt/14_bpm_navegador.png)
 

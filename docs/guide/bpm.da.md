@@ -5,7 +5,11 @@
 !!! note
     BPM-modulet kan slås til eller fra af en administrator i [Indstillinger](../admin/settings.md). Når det er slået fra, skjules BPM-navigation og -funktioner.
 
-## Procesnavigator
+<div id="procesnavigator" markdown="1">
+
+## Procesnavigator { #process-navigator }
+
+</div>
 
 ![Forretningsprocesnavigator](../assets/img/da/14_bpm_navigator.png)
 

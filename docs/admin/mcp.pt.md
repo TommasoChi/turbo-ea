@@ -194,7 +194,11 @@ Neste modo, o servidor se autentica com email/senha e renova o token automaticam
 
 ---
 
-## Capacidades disponíveis
+<div id="capacidades-disponiveis" markdown="1">
+
+## Capacidades disponíveis { #available-capabilities }
+
+</div>
 
 O servidor MCP expõe **90 ferramentas** divididas em dois grupos: **51 ferramentas de leitura** que consultam dados de EA e **39 ferramentas de escrita** (29 aditivas, 10 destrutivas) que criam e mantêm cards, relações, diagramas, riscos, ADRs, visualizações de inventário salvas, planos de projeto e mais — incluindo transformar artefatos que uma ferramenta de IA tem no seu próprio contexto (planilhas, BPMN XML, DrawIO XML, documentos, imagens) em dados de EA estruturados. Cada ferramenta carrega `ToolAnnotations` MCP (indicações de somente leitura / destrutiva / idempotente) para que os conectores possam sinalizar a destrutividade na sua interface. Cada ferramenta também recusa um argumento que não declara: a chamada falha com um erro que nomeia o argumento desconhecido e lista os válidos, e nada é feito. (Antes da 2.203.0, tal argumento era ignorado silenciosamente, pelo que uma chamada podia indicar sucesso enquanto parte do que foi pedido se perdia.) Há ainda ferramentas para as tags e para as operações que as extensões instaladas oferecem (ver [Operações de extensão](#extension-operations)).
 

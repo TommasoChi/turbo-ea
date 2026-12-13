@@ -125,7 +125,7 @@ Das Inventar verwendet eine **AG Grid**-Datentabelle mit leistungsstarken Funkti
    - Wählen Sie den **Typ** der Karte (Anwendung, Prozess, Ziel usw.)
    - Geben Sie den **Namen** der Komponente ein
    - Optional: Fügen Sie eine **Beschreibung** hinzu
-3. Optional: Klicken Sie auf **Mit KI vorschlagen**, um automatisch eine Beschreibung zu generieren (siehe [KI-Beschreibungsvorschläge](#ki-beschreibungsvorschläge) unten)
+3. Optional: Klicken Sie auf **Mit KI vorschlagen**, um automatisch eine Beschreibung zu generieren (siehe [KI-Beschreibungsvorschläge](#ai-description-suggestions) unten)
 4. Klicken Sie auf **ERSTELLEN**
 
 ## Massenbearbeitung { #mass-edit }

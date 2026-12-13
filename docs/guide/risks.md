@@ -48,7 +48,7 @@ Risks are **many-to-many** with Cards. A risk can affect multiple Applications o
 
 Linked cards are **grouped by card type**, ordered alphabetically inside each group, and colour-coded with the card type's own colour, so a risk touching a dozen cards across several types stays readable at a glance. The same ordering and colours apply to the **Cards** column of the register grid, where each card renders as a chip in its type colour — hover the cell to see the full list under type headings.
 
-## Mitigation tasks
+## Mitigation tasks { #mitigation-tasks }
 
 Mitigation is captured as **owned work items**, not free-text. On the risk detail page the **Mitigation tasks** panel replaces the old single-field "mitigation plan" — each row is a real task with its own owner, due date, history and (optionally) a recurrence rule.
 
@@ -93,11 +93,11 @@ This survives years of owner rotation cleanly — the audit answer to "who signe
 - **Complete the open cycle** — `risks.manage` **or** the user who is currently assigned to that cycle. So a Viewer assigned to a control review can close their own cycle without escalating.
 - **Skip a cycle / Activate now** — always needs `risks.manage`. Skipping advances recurrence without claiming the work was done; activation pulls a scheduled cycle forward and is a planning action.
 
-### Promoting from a TurboLens compliance finding
+### Promoting from a TurboLens compliance finding { #promoting-from-a-turbolens-compliance-finding }
 
 When you click **Create risk** on a non-compliant finding (see [TurboLens](compliance.md#promote-a-finding-to-the-risk-register)) the new risk also gets a **one-shot mitigation task** seeded from the finding's remediation text — so the gap analysis turns into actionable, owned work on the spot.
 
-### Export
+### Export { #export }
 
 The Risk Register's **Export** button writes a two-sheet `.xlsx`: sheet 1 is the filtered risk grid, sheet 2 is one row per cycle across every task on every risk in the same filter set, including the lead-time and activation timestamps. Use it for audit packs or for hand-off to stakeholders who don't have a Turbo EA login. Each task row in the detail panel also has its own **Export history** button for a per-task workbook.
 

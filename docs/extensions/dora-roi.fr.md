@@ -262,7 +262,7 @@ toucher à de vraies données. Toutes les fiches de démonstration sont nommées
 | B_07.01 | Évaluation des services TIC |
 | B_99.01 | Définitions |
 
-## Validation
+## Validation { #validation }
 
 La validation s'effectue en quatre couches : la **structure** (types de données,
 sommes de contrôle des LEI, dates, nombres, ainsi que les champs obligatoires et

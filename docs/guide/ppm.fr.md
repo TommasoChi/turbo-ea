@@ -223,7 +223,7 @@ Chacun des trois textes est limité à 250 caractères. L'éditeur affiche un co
 
 ![Budget et coûts PML](../assets/img/fr/43_ppm_budget_couts.png)
 
-Le **Budget prévisionnel** présente chaque ligne avec les colonnes **Exercice**, **Catégorie** (CapEx ou OpEx) et **Fournisseur**. Les tableaux défilent latéralement lorsqu'ils sont plus larges que la page. Développez une ligne pour voir ses **Postes de coût**, puis un poste pour consulter le **Facturé réel**. Le début de l'exercice est défini dans les [paramètres](../admin/settings.md#début-de-lexercice-fiscal).
+Le **Budget prévisionnel** présente chaque ligne avec les colonnes **Exercice**, **Catégorie** (CapEx ou OpEx) et **Fournisseur**. Les tableaux défilent latéralement lorsqu'ils sont plus larges que la page. Développez une ligne pour voir ses **Postes de coût**, puis un poste pour consulter le **Facturé réel**. Le début de l'exercice est défini dans les [paramètres](../admin/settings.md#fiscal-year-start).
 
 Saisissez les montants du budget, des coûts, de l'ERP et des factures hors TVA. Un poste de coût comporte un montant Prévu, un montant Réel et un montant ERP, chacun dans sa propre colonne. Le facturé réel sert à enregistrer les factures déjà émises.
 

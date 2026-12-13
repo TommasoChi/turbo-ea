@@ -107,7 +107,11 @@ Clique no botão **Exportar** (no canto superior direito) para baixar a lista de
 
 Abaixo da tabela de usuários, uma seção de **Convites Pendentes** mostra todos os convites que ainda não foram aceitos. Cada convite mostra o e-mail, papel pré-atribuído e data do convite. Você pode revogar um convite clicando no ícone de exclusão.
 
-#### Papéis
+<div id="papeis" markdown="1">
+
+#### Papéis { #roles }
+
+</div>
 
 ![Gestão de papéis](../assets/img/pt/39_admin_papeis.png)
 

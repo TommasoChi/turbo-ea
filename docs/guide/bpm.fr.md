@@ -5,7 +5,11 @@ Le module **BPM** permet de documenter, modéliser et analyser les **processus m
 !!! note
     Le module BPM peut être activé ou désactivé par un administrateur dans les [Paramètres](../admin/settings.md). Lorsqu'il est désactivé, la navigation et les fonctionnalités BPM sont masquées.
 
-## Navigateur de processus
+<div id="navigateur-de-processus" markdown="1">
+
+## Navigateur de processus { #process-navigator }
+
+</div>
 
 ![Navigateur de processus métier](../assets/img/fr/14_bpm_navigateur.png)
 

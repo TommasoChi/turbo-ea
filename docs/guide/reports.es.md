@@ -23,7 +23,11 @@ Junto a ellas se encuentran un cuadro **Buscar**, los filtros plegables (**Relac
 
 Un uso típico: agrupar por **Criticidad de negocio** y colorear por **Modelo TIME**. Las aplicaciones críticas marcadas como *Migrar* son sus primeras prioridades de modernización, y las aplicaciones administrativas marcadas como *Eliminar* o *Migrar* son sus candidatas a retirada y consolidación. La [Guía para principiantes EA](../beginners-guide/your-first-analysis.md) muestra cómo derivar el Modelo TIME de las valoraciones de idoneidad mediante un cálculo.
 
-### Análisis IA del portafolio
+<div id="analisis-ia-del-portafolio" markdown="1">
+
+### Análisis IA del portafolio { #ai-portfolio-insights }
+
+</div>
 
 Cuando la IA está configurada y los análisis de portafolio están habilitados por un administrador, el informe de portafolio muestra un botón **Análisis IA**. Al hacer clic, se envía un resumen de la vista actual al proveedor de IA, que devuelve análisis estratégicos sobre riesgos de concentración, oportunidades de modernización, preocupaciones del ciclo de vida y equilibrio del portafolio. El panel de análisis es plegable y puede regenerarse después de cambiar filtros o agrupaciones.
 
@@ -63,7 +67,11 @@ Los campos de coste solo se ofrecen a quienes pueden ver los costes. Un informe 
 
 Los informes de Cartera, Cartera flexible, Mapa de capacidades y Ciclo de vida, el [tablero PPM](ppm.md) y el diálogo de filtros de los portales web ofrecen todos **Añadir filtro**.
 
-### Viaje en el tiempo
+<div id="viaje-en-el-tiempo" markdown="1">
+
+### Viaje en el tiempo { #time-travel }
+
+</div>
 
 El control deslizante de la línea de tiempo lleva los mismos instrumentos de transformación que el [Informe de Dependencias](#informe-de-dependencias): marcas en cada fecha en la que una aplicación entra en producción (azul) o se retira (rojo), pastillas que nombran las aplicaciones que cambian mientras el control permanece sobre una marca, flechas que saltan de cambio en cambio, y chips que resumen la transformación al mirar hacia el futuro («+4 se incorporan · −7 se retiran» — incluidos también en las cabeceras de impresión y exportación). Al hacer clic en una marca o en una pastilla se destacan las aplicaciones que cambian en esa fecha: el resto de la vista se atenúa mientras parpadean, y una aplicación ya desaparecida en la fecha seleccionada se muestra solo durante el parpadeo y vuelve a ocultarse después.
 
@@ -154,7 +162,11 @@ El **Informe de Dependencias** visualiza las **conexiones entre componentes** co
 
 La ficha que sitúe en el centro determina cuánto verá: por eso el selector enumera primero, en cada tipo, las fichas mejor conectadas. Una capacidad suele ser la elección más reveladora, porque es el único tipo de ficha que alcanza en un solo salto los objetivos por encima y las aplicaciones por debajo. El selector enumera **todas las fichas del inventario** — salvo las archivadas — sea cual sea la fecha en la que esté la línea de tiempo: aquí es donde elige qué mirar, y el control deslizante está oculto en esta etapa, así que una ficha ya retirada, o que aún no ha entrado en producción, sigue estando disponible para centrarse en ella. Las fichas que han alcanzado el **final de su vida útil a día de hoy** (no en la fecha de la línea de tiempo) llevan la etiqueta *RETIRADA* con su fecha de fin de vida; el interruptor **Ocultar las de fin de vida útil**, junto a los chips de tipo, las filtra. Una vez centrada una ficha, la lista **Centrar en** de la barra de herramientas permite pasar a otra: esa lista es **alfabética**, porque a esas alturas ya sabe qué ficha busca — los dos órdenes difieren a propósito.
 
-### Layered Dependency View (vista de dependencias por capas)
+<div id="layered-dependency-view-vista-de-dependencias-por-capas" markdown="1">
+
+### Layered Dependency View (vista de dependencias por capas) { #layered-dependency-view }
+
+</div>
 
 ![Layered Dependency View](../assets/img/es/13b_dependencias_c4.png)
 
@@ -270,7 +282,7 @@ Los costes son anuales, por lo que el informe se elabora para un **año fiscal**
 
 Un año fiscal se llama **FY** más las dos últimas cifras del año en que **termina**, sea cual sea el mes en que empiece su año fiscal: un año fiscal que va de julio de 2025 a junio de 2026 es **FY26**. La fila indica el año seleccionado, por ejemplo **FY26 - Current**, y etiqueta cada paso **FY22** … **FY27**. *Current* y *Forecast* no se traducen.
 
-**Los costes de Aplicaciones y Componentes de TI proceden de las partidas de coste de la ficha.** Cada partida del catálogo (incluidas las archivadas) es un componente de coste propio en el mapa de árbol, el Sankey, la tendencia y la tabla, y el Forecast es el año Forecast de la [sección de Costes](card-details.md#sección-de-costes-aplicación-y-componente-de-ti) de la ficha. Para los demás tipos de ficha (Iniciativa, Proveedor), el próximo año fiscal se introduce a mano en el historial de costes de la ficha, lo que requiere el mismo permiso que registrar un año pasado. Cuando ese año pasa a ser el actual, el informe lee en su lugar los atributos en vivo, y la cifra en vivo de la ficha sustituye a la escrita.
+**Los costes de Aplicaciones y Componentes de TI proceden de las partidas de coste de la ficha.** Cada partida del catálogo (incluidas las archivadas) es un componente de coste propio en el mapa de árbol, el Sankey, la tendencia y la tabla, y el Forecast es el año Forecast de la [sección de Costes](card-details.md#costs-section-application-and-it-component) de la ficha. Para los demás tipos de ficha (Iniciativa, Proveedor), el próximo año fiscal se introduce a mano en el historial de costes de la ficha, lo que requiere el mismo permiso que registrar un año pasado. Cuando ese año pasa a ser el actual, el informe lee en su lugar los atributos en vivo, y la cifra en vivo de la ficha sustituye a la escrita.
 
 #### Qué tarjetas aparecen
 
@@ -333,17 +345,21 @@ El Sankey admite los mismos filtros que el mapa de árbol: tipo de tarjeta, ámb
 
 Para que el gráfico se lea bien, cada grupo muestra sus **5 tarjetas más costosas**; el resto se dibuja como un único nodo **Otras tarjetas (n)** bajo el mismo grupo, con la suma de sus costes. Sin Agrupar por, se muestran las **10 tarjetas más costosas** y el resto se pliega de la misma forma. No se pierde ningún coste: los totales de las partidas y de los grupos no cambian. Haga clic con el botón derecho en un grupo, o en su nodo **Otras tarjetas**, para ver todas sus tarjetas; una tarjeta bajo dos proveedores solo se pliega bajo el proveedor en el que es pequeña. Sin Agrupar por, el nodo **Otras tarjetas** no es clicable: la vista de tabla lista todas las tarjetas.
 
-Cada partida de coste tiene el mismo color que en la [sección de Costes](card-details.md#sección-de-costes-aplicación-y-componente-de-ti) de la ficha, y sus flujos toman ese color; las partidas archivadas aparecen en gris. Las tarjetas de la derecha se listan grupo a grupo, en el mismo orden que los grupos (el mayor primero), y dentro de un grupo de la tarjeta más costosa a la menos, con el nodo **Otras tarjetas** al final.
+Cada partida de coste tiene el mismo color que en la [sección de Costes](card-details.md#costs-section-application-and-it-component) de la ficha, y sus flujos toman ese color; las partidas archivadas aparecen en gris. Las tarjetas de la derecha se listan grupo a grupo, en el mismo orden que los grupos (el mayor primero), y dentro de un grupo de la tarjeta más costosa a la menos, con el nodo **Otras tarjetas** al final.
 
 ### Pantalla completa
 
 El botón de pantalla completa del mapa de árbol y del Sankey hace que el gráfico ocupe toda la pantalla, a lo ancho y a lo alto, sin deformarlo.
 
-## Informe de Licencias
+<div id="informe-de-licencias" markdown="1">
+
+## Informe de Licencias { #licensing-report }
+
+</div>
 
 ![Informe de Licencias](../assets/img/en/103_report_licensing.png)
 
-El **Informe de Licencias** (**Informes → Costes y licencias → Licencias**) compara, para cada Aplicación o Componente de TI, las licencias contratadas con las realmente usadas, y señala un exceso. Requiere el permiso `licenses.view`. Los datos se introducen en la [sección de Licencias](card-details.md#sección-de-licencias-aplicación-y-componente-de-ti) de cada ficha o se importan desde Excel.
+El **Informe de Licencias** (**Informes → Costes y licencias → Licencias**) compara, para cada Aplicación o Componente de TI, las licencias contratadas con las realmente usadas, y señala un exceso. Requiere el permiso `licenses.view`. Los datos se introducen en la [sección de Licencias](card-details.md#licensing-section-application-and-it-component) de cada ficha o se importan desde Excel.
 
 La barra de herramientas elige el **tipo de ficha** (Aplicación, Componente de TI o ambos, como en Costos recurrentes), la **métrica**, el **tipo de licencia**, la **agrupación** y el alcance de las fichas. El selector **Métrica** ofrece **Todas las métricas** y una entrada por métrica. El selector **Tipo de licencia** sigue a la métrica: bajo una métrica lista los tipos de esa métrica, y bajo **Todas las métricas** lista todos los tipos como **Métrica: Tipo**. Cada par se denomina *Métrica: Tipo* en el informe. El **año fiscal** se elige con la misma fila verde **Time Travel** que en Costos recurrentes, sin el año Forecast. Cuatro mosaicos arriba cuentan las fichas **Conforme**, **Cerca del límite**, **Sobrelicenciado** o **Sin datos reales** en el año seleccionado. Haga clic en un mosaico para conservar solo las fichas con ese estado (los demás mosaicos se atenúan); haga clic de nuevo para quitarlo.
 
@@ -423,7 +439,11 @@ La exportación a Excel genera dos hojas: la cuadrícula tal como aparece en pan
 
 **Limitar cada eje** — Cada eje tiene su propio chip junto a su selector de tipo, de modo que puede pedir *estas capacidades × estas aplicaciones*. Los indicadores sobre la cuadrícula siguen al alcance, así que las cifras siempre describen lo que está viendo. Cambiar el tipo de un eje borra su alcance; al transponer, los dos alcances se intercambian junto con los ejes.
 
-## Informe de Calidad de Datos
+<div id="informe-de-calidad-de-datos" markdown="1">
+
+## Informe de Calidad de Datos { #data-quality-report }
+
+</div>
 
 ![Informe de Calidad de Datos](../assets/img/es/33_informe_calidad_datos.png)
 
@@ -459,7 +479,11 @@ El **Informe de EOL** muestra el estado de soporte de los productos tecnológico
 - **Origen** — Cada elemento procede de endoflife.date, de uno de sus [productos EOL personalizados](../admin/eol.es.md) (con la insignia **Producto personalizado**) o de una fecha de fin de vida introducida a mano (con la insignia **Manual**). El filtro **Origen** limita el informe a uno de ellos.
 - **Sin datos de fin de vida** — Fichas de un tipo que realiza el seguimiento del fin de vida (Aplicaciones y Componentes de TI, salvo que un administrador lo [haya cambiado](../admin/eol.md#fin-de-vida-en-otros-tipos-de-ficha)) sin enlace a endoflife.date (ni a un producto EOL personalizado) ni fecha de fin de vida propia. Aparecen con el estado **Sin datos de fin de vida**; pulse el mosaico del mismo nombre para ver solo esos, y púlselo de nuevo para recuperar el resto. Una fecha mantenida a mano en el ciclo de vida cuenta como registrada, así que un componente ya evaluado no vuelve a aparecer aquí.
 
-## Informes Guardados
+<div id="informes-guardados" markdown="1">
+
+## Informes Guardados { #saved-reports }
+
+</div>
 
 ![Galería de Informes Guardados](../assets/img/es/36_informes_guardados.png)
 

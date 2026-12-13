@@ -82,7 +82,11 @@ Les transitions sont restreintes aux utilisateurs ayant `compliance.manage`. Le 
 
 `risk_tracked` n'est jamais positionné à la main — il est écrit automatiquement quand vous cliquez **Créer un risque** sur un constat, et nettoyé par le moteur de rétro-propagation du Risque quand le Risque lié se clôt.
 
-## Promouvoir un constat vers le Registre des risques
+<div id="promouvoir-un-constat-vers-le-registre-des-risques" markdown="1">
+
+## Promouvoir un constat vers le Registre des risques { #promote-a-finding-to-the-risk-register }
+
+</div>
 
 Chaque fiche de constat (manuel ou détecté par IA) porte une action primaire **Créer un risque**. Y cliquer ouvre le dialogue partagé de création de risque avec le titre, la description, la catégorie, la probabilité, l'impact et la fiche affectée **préremplis depuis le constat**. Vous pouvez modifier tout champ avant de soumettre, assigner un **propriétaire** et choisir une **date cible de résolution**.
 

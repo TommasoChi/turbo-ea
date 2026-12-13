@@ -156,11 +156,19 @@ Un graphique regroupe les fiches selon une **dimension** et mesure chaque groupe
 
 Le menu des dimensions est groupé : **Fiche**, **Dates**, **Champs**, **Fiches liées** et **Santé**.
 
-#### Indicateurs
+<div id="indicateurs" markdown="1">
+
+#### Indicateurs { #measures }
+
+</div>
 
 La mesure est le **Nombre de fiches**, la **Somme** ou la **Moyenne** d’un champ numérique, de coût ou de pourcentage, ou de l’un de ces indicateurs : les **relations d’un type** sur chaque fiche (combien de composants IT une application utilise) ou son score de **qualité des données**. **Part** affiche, pour chaque groupe, le nombre restreint en pourcentage du nombre non filtré. Seuls les types de fiche que vous pouvez lire sont proposés, et les champs de coût uniquement aux utilisateurs autorisés à voir les coûts ; un coût ne compte que les fiches actives pendant l’exercice fiscal en cours, et le graphique nomme cet exercice.
 
-#### Filtres
+<div id="filtres" markdown="1">
+
+#### Filtres { #filters }
+
+</div>
 
 Outre un statut d’approbation et une phase du cycle de vie, un graphique ou un KPI peut être restreint aux fiches **orphelines** (aucune relation), **obsolètes** (non mises à jour depuis 90 jours), **sans parties prenantes**, avec une fin de vie **manquante**, ou qui **ont** ou **n’ont pas** une relation d’un type donné — avec les mêmes définitions que les filtres de l’Inventaire et le rapport de qualité des données.
 

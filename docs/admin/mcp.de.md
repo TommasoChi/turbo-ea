@@ -194,7 +194,11 @@ In diesem Modus authentifiziert sich der Server mit E-Mail/Passwort und erneuert
 
 ---
 
-## Verfügbare Funktionen
+<div id="verfugbare-funktionen" markdown="1">
+
+## Verfügbare Funktionen { #available-capabilities }
+
+</div>
 
 Der MCP-Server stellt **90 Werkzeuge** in zwei Gruppen bereit: **51 Lese-Werkzeuge** zur Abfrage von EA-Daten und **39 Schreib-Werkzeuge** (29 additiv, 10 destruktiv), die Karten, Beziehungen, Diagramme, Risiken, ADRs, gespeicherte Inventaransichten, Projektpläne und mehr erstellen und pflegen — einschließlich der Umwandlung von Artefakten, die ein KI-Werkzeug in seinem eigenen Kontext hat (Tabellen, BPMN-XML, DrawIO-XML, Dokumente, Bilder), in strukturierte EA-Daten. Jedes Werkzeug trägt MCP-`ToolAnnotations` (Hinweise auf schreibgeschützt / destruktiv / idempotent), sodass Konnektoren die Destruktivität in ihrer Oberfläche anzeigen können. Jedes Werkzeug lehnt außerdem ein Argument ab, das es nicht deklariert: Der Aufruf schlägt mit einem Fehler fehl, der das unbekannte Argument nennt und die gültigen auflistet, und es geschieht nichts. (Vor 2.203.0 wurde ein solches Argument stillschweigend ignoriert, sodass ein Aufruf Erfolg melden konnte, während ein Teil des Verlangten verloren ging.) Hinzu kommen Werkzeuge für Tags und für die Operationen, die installierte Erweiterungen anbieten (siehe [Erweiterungsoperationen](#extension-operations)).
 

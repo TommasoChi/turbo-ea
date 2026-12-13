@@ -107,7 +107,11 @@ Klicken Sie auf die Schaltfläche **Exportieren** (oben rechts), um die aktuell 
 
 Unterhalb der Benutzertabelle zeigt ein Abschnitt **Ausstehende Einladungen** alle Einladungen, die noch nicht angenommen wurden. Jede Einladung zeigt die E-Mail, die zugewiesene Rolle und das Einladungsdatum. Sie können eine Einladung durch Klicken auf das Löschsymbol widerrufen.
 
-#### Rollen
+<div id="rollen" markdown="1">
+
+#### Rollen { #roles }
+
+</div>
 
 ![Rollen- und Berechtigungsverwaltung](../assets/img/de/39_admin_rollen.png)
 

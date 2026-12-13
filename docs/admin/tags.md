@@ -42,7 +42,7 @@ Setting **Restrict to types** on a tag group scopes it everywhere at once:
 
 The admin UI shows the scoped types as small chips on each tag group so you can see the scope at a glance.
 
-## Mandatory tag groups
+## Mandatory tag groups { #mandatory-tag-groups }
 
 Flagging a tag group as **Mandatory** turns it into a governance requirement: every card the group applies to must carry at least one tag from the group.
 

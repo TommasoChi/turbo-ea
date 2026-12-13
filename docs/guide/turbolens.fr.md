@@ -82,7 +82,11 @@ L'évaluation de la modernisation analyse les fiches pour identifier des opportu
 
 Les résultats sont regroupés par priorité afin que vous puissiez vous concentrer en premier sur les opportunités de modernisation les plus impactantes.
 
-## Architecture IA
+<div id="architecture-ia" markdown="1">
+
+## Architecture IA { #architecture-ai }
+
+</div>
 
 ![L'assistant Architecture IA, étape 1](../assets/img/fr/76_turbolens_architecte.png)
 
@@ -92,7 +96,7 @@ L'Architecture IA est un assistant guidé en 5 étapes qui génère des recomman
 <iframe width="560" height="315" src="https://www.youtube.com/embed/FDneDl0ULsA" title="Aperçu de l'Architecture IA" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 </div>
 
-Un indicateur de progression en haut suit votre avancement à travers les cinq étapes : Exigences, Adéquation métier, Adéquation technique, Solution et Architecture cible. Vous pouvez cliquer sur n'importe quelle étape précédemment atteinte pour naviguer en arrière et consulter les phases antérieures — toutes les données en aval sont préservées et ne sont effacées que lorsque vous re-soumettez activement une phase. Votre progression est sauvegardée automatiquement dans la session du navigateur, vous pouvez donc naviguer ailleurs et revenir sans perdre votre travail. Vous pouvez également enregistrer les évaluations dans la base de données et les reprendre ultérieurement (voir [Sauvegarder et reprendre](#sauvegarder-reprendre) ci-dessous). Cliquez sur **Nouvelle évaluation** pour démarrer une nouvelle analyse à tout moment.
+Un indicateur de progression en haut suit votre avancement à travers les cinq étapes : Exigences, Adéquation métier, Adéquation technique, Solution et Architecture cible. Vous pouvez cliquer sur n'importe quelle étape précédemment atteinte pour naviguer en arrière et consulter les phases antérieures — toutes les données en aval sont préservées et ne sont effacées que lorsque vous re-soumettez activement une phase. Votre progression est sauvegardée automatiquement dans la session du navigateur, vous pouvez donc naviguer ailleurs et revenir sans perdre votre travail. Vous pouvez également enregistrer les évaluations dans la base de données et les reprendre ultérieurement (voir [Sauvegarder et reprendre](#save-resume) ci-dessous). Cliquez sur **Nouvelle évaluation** pour démarrer une nouvelle analyse à tout moment.
 
 ### Étape 1 : Exigences
 
@@ -172,7 +176,11 @@ La dernière étape génère une cartographie complète des capacités :
 !!! warning "Évaluation assistée par IA"
     Cette évaluation utilise l'IA pour générer des recommandations, des options de solution et une architecture cible. Elle doit être réalisée par un professionnel IT qualifié (architecte d'entreprise, architecte de solutions, responsable IT) en collaboration avec les parties prenantes métier. Les résultats générés nécessitent un jugement professionnel et peuvent contenir des inexactitudes. Utilisez les résultats comme point de départ pour des discussions et un approfondissement ultérieurs.
 
-### Sauvegarder et reprendre
+<div id="sauvegarder-et-reprendre" markdown="1">
+
+### Sauvegarder et reprendre { #save-resume }
+
+</div>
 
 Après avoir examiné l'architecture cible, vous pouvez sauvegarder ou valider votre travail :
 
@@ -224,7 +232,11 @@ Le scanner de conformité est une analyse TurboLens qui produit des constats de 
 
 Les constats de conformité peuvent aussi être **saisis manuellement** sans qu'un fournisseur IA soit configuré, de sorte que l'onglet Conformité fonctionne dans les déploiements qui n'ont pas de LLM configuré.
 
-## Historique des analyses
+<div id="historique-des-analyses" markdown="1">
+
+## Historique des analyses { #analysis-history }
+
+</div>
 
 ![Historique des analyses TurboLens](../assets/img/fr/77_turbolens_historique.png)
 

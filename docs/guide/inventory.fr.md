@@ -125,7 +125,7 @@ L'inventaire utilise un tableau de données **AG Grid** avec des fonctionnalité
    - Sélectionnez le **Type** de fiche (Application, Processus, Objectif, etc.)
    - Entrez le **Nom** du composant
    - Optionnellement, ajoutez une **Description**
-3. Optionnellement, cliquez sur **Suggérer avec l'IA** pour générer automatiquement une description (voir [Suggestions de description par IA](#suggestions-de-description-par-ia) ci-dessous)
+3. Optionnellement, cliquez sur **Suggérer avec l'IA** pour générer automatiquement une description (voir [Suggestions de description par IA](#ai-description-suggestions) ci-dessous)
 4. Cliquez sur **CREER**
 
 ## Édition en masse { #mass-edit }

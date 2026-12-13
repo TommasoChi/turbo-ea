@@ -42,7 +42,11 @@ Das Setzen von **Auf Typen beschränken** auf einer Tag-Gruppe wirkt überall gl
 
 Die Admin-Oberfläche zeigt die zugewiesenen Typen als kleine Chips an jeder Tag-Gruppe, damit der Geltungsbereich auf einen Blick erkennbar ist.
 
-## Pflicht-Tag-Gruppen
+<div id="pflicht-tag-gruppen" markdown="1">
+
+## Pflicht-Tag-Gruppen { #mandatory-tag-groups }
+
+</div>
 
 Eine Tag-Gruppe als **Pflicht** zu kennzeichnen, macht sie zu einer Governance-Anforderung: jede Karte, auf die die Gruppe zutrifft, muss mindestens einen Tag aus der Gruppe tragen.
 

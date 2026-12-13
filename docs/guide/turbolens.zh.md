@@ -82,7 +82,7 @@ TurboLens 仪表板提供您的全景分析概览。
 
 结果按优先级分组，以便您优先关注影响最大的现代化机会。
 
-## Architecture AI
+## Architecture AI { #architecture-ai }
 
 ![架构 AI 向导，第 1 步](../assets/img/zh/76_turbolens_architect.png)
 
@@ -92,7 +92,7 @@ Architecture AI 是一个五步引导式向导，基于您现有的全景生成�
 <iframe width="560" height="315" src="https://www.youtube.com/embed/FDneDl0ULsA" title="Architecture AI 概览" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 </div>
 
-顶部的步骤条跟踪您在五个阶段的进度：需求、业务契合度、技术契合度、解决方案和目标架构。您可以点击任何先前到达的步骤以返回查看早期阶段——所有下游数据都将保留，只有在您主动重新提交某个阶段时才会清除。您的进度会自动保存在浏览器会话中，因此可以离开页面后返回而不丢失工作成果。您还可以将评估保存到数据库并在稍后继续（请参阅下方的[保存与恢复](#保存与恢复)）。随时点击 **New Assessment** 可开始新的分析。
+顶部的步骤条跟踪您在五个阶段的进度：需求、业务契合度、技术契合度、解决方案和目标架构。您可以点击任何先前到达的步骤以返回查看早期阶段——所有下游数据都将保留，只有在您主动重新提交某个阶段时才会清除。您的进度会自动保存在浏览器会话中，因此可以离开页面后返回而不丢失工作成果。您还可以将评估保存到数据库并在稍后继续（请参阅下方的[保存与恢复](#save-resume)）。随时点击 **New Assessment** 可开始新的分析。
 
 ### 步骤 1：需求
 
@@ -172,7 +172,11 @@ AI 生成多个解决方案选项，每个选项以卡片形式呈现，包含�
 !!! warning "AI 辅助评估"
     此评估利用 AI 生成建议、解决方案选项和目标架构。应由合格的 IT 专业人员（企业架构师、解决方案架构师、IT 负责人）与业务相关方协作完成。生成的结果需要专业判断，可能包含不准确之处。请将结果作为进一步讨论和完善的起点。
 
-### 保存与恢复
+<div id="_6" markdown="1">
+
+### 保存与恢复 { #save-resume }
+
+</div>
 
 审查目标架构后，您可以保存或提交您的工作：
 
@@ -224,7 +228,11 @@ AI 生成多个解决方案选项，每个选项以卡片形式呈现，包含�
 
 合规发现也可以在没有配置 AI 提供商的情况下**手工撰写**，因此合规标签页在没有设置 LLM 的部署中也能工作。
 
-## 分析历史
+<div id="_11" markdown="1">
+
+## 分析历史 { #analysis-history }
+
+</div>
 
 ![TurboLens 分析历史](../assets/img/zh/77_turbolens_history.png)
 

@@ -81,7 +81,7 @@ Transitions are restricted to users with `compliance.manage`. The engine enforce
 
 `risk_tracked` is never set by hand — it is written automatically when you click **Create risk** on a finding and is cleared by the Risk back-propagation engine when the linked Risk closes.
 
-## Promote a finding to the Risk Register
+## Promote a finding to the Risk Register { #promote-a-finding-to-the-risk-register }
 
 Every finding card (manual or AI-detected) carries a **Create risk** primary action. Clicking it opens the shared create-risk dialog with the title, description, category, probability, impact and affected card **prefilled from the finding**. You can edit any field before submitting, assign an **owner**, and pick a **target resolution date**.
 

@@ -4,7 +4,11 @@ Cliquer sur n'importe quelle fiche dans l'inventaire ouvre la **vue détaillée*
 
 ![Vue détail de fiche](../assets/img/fr/04_detail_fiche.png)
 
-## En-tête de la fiche
+<div id="en-tete-de-la-fiche" markdown="1">
+
+## En-tête de la fiche { #card-header }
+
+</div>
 
 Le haut de la fiche affiche :
 
@@ -21,7 +25,7 @@ Le haut de la fiche affiche :
 
 Lorsque vous créez un **Objet de données**, choisissez l’un des sous-types configurés pour ce type de fiche. Le même choix est proposé lorsque vous créez un objet de données depuis la hiérarchie, un prédécesseur ou un successeur, une cellule de relation dans l’inventaire ou un élément ArchiMate.
 
-Lorsqu'un administrateur active le [mode TurboRPG](../admin/settings.md#turborpg-qualité-des-données-gamifiée) (qualité des données gamifiée), chaque enregistrement qui augmente le score est célébré comme un gain de vie dans un jeu : un **+X%** lumineux quitte la section que vous venez d'enregistrer, file vers le score et le frappe – l'anneau s'illumine et rayonne, son remplissage grandit jusqu'au nouveau score et le chiffre s'incrémente. Dès que vous dépassez l'en-tête, une fine barre de score épinglée sous la barre supérieure garde le score en vue et le gain s'y pose à la place. Cliquez sur le score de la barre — la pastille avec le chevron — pour ouvrir le même détail que celui de l'anneau. L'entrée dans la zone verte (80%) et l'atteinte de 100% sont des paliers avec une courte pluie de confettis. Effacer ou supprimer des données joue l'inverse atténué : un **−X%** rouge quitte le score et retourne vers la section, et la barre se vide et décompte, sans éclat ni confettis. Si la réduction des animations est activée dans votre système d'exploitation, rien ne s'envole ; vous voyez à la place un **+X%** ou **−X%** statique.
+Lorsqu'un administrateur active le [mode TurboRPG](../admin/settings.md#turborpg-gamified-data-quality) (qualité des données gamifiée), chaque enregistrement qui augmente le score est célébré comme un gain de vie dans un jeu : un **+X%** lumineux quitte la section que vous venez d'enregistrer, file vers le score et le frappe – l'anneau s'illumine et rayonne, son remplissage grandit jusqu'au nouveau score et le chiffre s'incrémente. Dès que vous dépassez l'en-tête, une fine barre de score épinglée sous la barre supérieure garde le score en vue et le gain s'y pose à la place. Cliquez sur le score de la barre — la pastille avec le chevron — pour ouvrir le même détail que celui de l'anneau. L'entrée dans la zone verte (80%) et l'atteinte de 100% sont des paliers avec une courte pluie de confettis. Effacer ou supprimer des données joue l'inverse atténué : un **−X%** rouge quitte le score et retourne vers la section, et la barre se vide et décompte, sans éclat ni confettis. Si la réduction des animations est activée dans votre système d'exploitation, rien ne s'envole ; vous voyez à la place un **+X%** ou **−X%** statique.
 - **Menu Actions** — Actions d’archivage, de suppression et d’approbation. Inclut aussi **Observer cette fiche** lorsque le type de fiche définit un rôle Observateur. Sur les fiches Organization, seul Admin peut l’utiliser.
 
 ### Logo personnalisé
@@ -130,13 +134,17 @@ Lorsque votre administrateur a rédigé un **texte d'aide** pour un champ, une i
 
 Les champs marqués comme **calculés** affichent un badge et ne peuvent pas être modifiés manuellement -- leurs valeurs sont calculées par des [formules définies par l'administrateur](../admin/calculations.md).
 
-### Section Coûts (Application et composant IT)
+<div id="section-couts-application-et-composant-it" markdown="1">
+
+### Section Coûts (Application et composant IT) { #costs-section-application-and-it-component }
+
+</div>
 
 Les Applications et les Composants IT enregistrent leurs coûts sous la forme d'une liste de **postes de coûts** (par exemple licences, hébergement, support), et non comme un seul nombre saisi. Une ligne verte **Time Travel** en haut de la section **Coûts** parcourt six exercices : les quatre précédant l'exercice courant, l'exercice courant et le **Forecast**. En dessous, une barre empilée par exercice montre comment chaque année se répartit entre les postes, le Forecast en haut, l'année la plus ancienne en bas et le total de l'année au bout de la barre. L'année sélectionnée est mise en évidence et les autres sont atténuées.
 
 - **TCO** — Le coût total de possession de l'exercice est la somme de ses postes. Il n'est jamais saisi à la main.
 - **Graphique et vignettes** — Les vignettes montrent uniquement l'exercice sélectionné. Chaque poste a une vignette avec son **montant annuel** et sa **date de renouvellement** ; un renouvellement dans les 90 jours s'affiche en orange. Les coûts sont toujours annuels.
-- **Ajout et modification** — Un poste s'ajoute, se modifie ou se supprime dans une boîte de dialogue. Les postes proviennent du catalogue géré par un administrateur sous [Métamodèle → Postes de coûts](../admin/metamodel.md#postes-de-coûts).
+- **Ajout et modification** — Un poste s'ajoute, se modifie ou se supprime dans une boîte de dialogue. Les postes proviennent du catalogue géré par un administrateur sous [Métamodèle → Postes de coûts](../admin/metamodel.md#cost-items).
 - **Fournisseur** — La boîte de dialogue comporte un champ facultatif **Fournisseur** : le prestataire auquel ce poste est payé, un seul par poste. La liste propose les fournisseurs actifs que vous pouvez lire et qui sont liés à cette fiche, à l'une de ses fiches parentes ou à l'une de ses sous-fiches. Choisissez **Aucun** pour l'effacer. Un fournisseur archivé ou délié par la suite reste sur le poste jusqu'à ce que vous le changiez, et vous pouvez toujours enregistrer un montant sur ce poste. Un fournisseur que vous ne pouvez pas lire n'est pas affiché, et l'enregistrement ne le supprime jamais. Le rapport [Coûts courants](reports.md#cost-report) peut regrouper selon ce champ.
 - **Copier vers Forecast** — Copie les postes de l'exercice affiché dans l'exercice Forecast, pour démarrer un plan à partir des chiffres actuels. Le fournisseur suit le poste.
 
@@ -148,7 +156,11 @@ Sans ce droit, chaque champ de type **Coût** (par exemple les champs de coût a
 
 Le champ **Coût annuel total** (`costTotalAnnual`) de la fiche est dérivé des postes de l'exercice courant et est en lecture seule : la grille, l'import de tableur, la recopie par glissement, l'API, MCP, ServiceNow et LeanIX ne peuvent plus le définir, et toute valeur envoyée est écrasée. Une fiche sans poste de coûts a un champ de coût vide, pas 0. Les Initiatives et les Fournisseurs conservent leurs champs de coût habituels.
 
-### Section Licences (Application et composant IT)
+<div id="section-licences-application-et-composant-it" markdown="1">
+
+### Section Licences (Application et composant IT) { #licensing-section-application-and-it-component }
+
+</div>
 
 La section **Licences** enregistre, année par année, combien de licences la fiche a sous contrat et combien sont réellement utilisées. Elle se place à côté des Coûts et possède la même ligne verte **Time Travel** sur six ans : les quatre années précédant l'exercice courant, l'exercice courant et le **Forecast**. Tout ce que contient la section concerne l'exercice sélectionné.
 
@@ -218,7 +230,11 @@ L'icône **ouvrir dans un nouvel onglet** de la barre d'outils ouvre le [rapport
 
 Appliquez des tags à partir des [groupes de tags](../admin/tags.md) configurés. Selon le mode du groupe, vous pouvez sélectionner un tag (sélection unique) ou plusieurs tags (sélection multiple).
 
-### Onglet Ressources
+<div id="onglet-ressources" markdown="1">
+
+### Onglet Ressources { #resources-tab }
+
+</div>
 
 L'onglet **Ressources** regroupe tous les documents de support d'une fiche :
 

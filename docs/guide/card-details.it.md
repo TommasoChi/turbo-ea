@@ -4,7 +4,11 @@ Cliccando su qualsiasi card nell'inventario si apre la **vista dettagliata** dov
 
 ![Vista dettaglio card](../assets/img/it/04_dettaglio_scheda.png)
 
-## Intestazione della card
+<div id="intestazione-della-card" markdown="1">
+
+## Intestazione della card { #card-header }
+
+</div>
 
 La parte superiore della card mostra:
 
@@ -21,7 +25,7 @@ La parte superiore della card mostra:
 
 Quando create un **Oggetto dati**, scegliete uno dei sottotipi configurati per quel tipo di card. La scelta è disponibile anche quando create un Oggetto dati dalla gerarchia, da un predecessore o successore, da una cella di relazione dell’inventario o da un elemento ArchiMate.
 
-Quando un amministratore attiva la [modalità TurboRPG](../admin/settings.md#turborpg-qualità-dei-dati-gamificata) (qualità dei dati gamificata), ogni salvataggio che aumenta il punteggio viene celebrato come un guadagno di salute in un gioco: un **+X%** luminoso lascia la sezione appena salvata, vola fino al punteggio e lo colpisce — l'anello lampeggia e si illumina, il suo riempimento cresce fino al nuovo punteggio e il numero conta in crescendo. Una volta scorsa l'intestazione, una sottile barra del punteggio fissata sotto la barra superiore mantiene il punteggio in vista e il guadagno atterra su di essa. Fate clic sul punteggio della barra — il chip con il chevron — per aprire lo stesso dettaglio dell'anello. Il raggiungimento della fascia verde (80%) e del 100% sono traguardi con una breve pioggia di coriandoli. Cancellare o rimuovere dati riproduce l'inverso attenuato: un **−X%** rosso vola via dal punteggio tornando alla sezione, e la barra si svuota e conta alla rovescia, senza lampi né coriandoli. Con la riduzione del movimento attiva nel sistema operativo nulla vola; vedete invece un **+X%** o **−X%** statico.
+Quando un amministratore attiva la [modalità TurboRPG](../admin/settings.md#turborpg-gamified-data-quality) (qualità dei dati gamificata), ogni salvataggio che aumenta il punteggio viene celebrato come un guadagno di salute in un gioco: un **+X%** luminoso lascia la sezione appena salvata, vola fino al punteggio e lo colpisce — l'anello lampeggia e si illumina, il suo riempimento cresce fino al nuovo punteggio e il numero conta in crescendo. Una volta scorsa l'intestazione, una sottile barra del punteggio fissata sotto la barra superiore mantiene il punteggio in vista e il guadagno atterra su di essa. Fate clic sul punteggio della barra — il chip con il chevron — per aprire lo stesso dettaglio dell'anello. Il raggiungimento della fascia verde (80%) e del 100% sono traguardi con una breve pioggia di coriandoli. Cancellare o rimuovere dati riproduce l'inverso attenuato: un **−X%** rosso vola via dal punteggio tornando alla sezione, e la barra si svuota e conta alla rovescia, senza lampi né coriandoli. Con la riduzione del movimento attiva nel sistema operativo nulla vola; vedete invece un **+X%** o **−X%** statico.
 - **Menu azioni** — Archiviazione, eliminazione e azioni di approvazione. Include anche **Osserva questa scheda** quando il tipo di scheda definisce un ruolo Osservatore. Nelle schede Organization può usarlo solo Admin.
 
 ### Logo personalizzato
@@ -130,7 +134,11 @@ Dove l'amministratore ha scritto un **testo di aiuto** per un campo, accanto all
 
 I campi contrassegnati come **calcolati** mostrano un badge e non possono essere modificati manualmente — i loro valori sono calcolati da [formule definite dall'amministratore](../admin/calculations.md).
 
-### Sezione Costi (Applicazione e Componente IT)
+<div id="sezione-costi-applicazione-e-componente-it" markdown="1">
+
+### Sezione Costi (Applicazione e Componente IT) { #costs-section-application-and-it-component }
+
+</div>
 
 Le Applicazioni e i Componenti IT registrano il proprio costo come elenco di **elementi di costo** (ad esempio licenze, hosting, supporto), non come un unico numero digitato. Una riga verde **Time Travel** in cima alla sezione **Costi** scorre sei anni fiscali: i quattro precedenti a quello corrente, quello corrente e il **Forecast**. Sotto, una barra impilata per anno fiscale mostra come ogni anno si ripartisce tra gli elementi, con il Forecast in alto, l'anno più vecchio in basso e il totale dell'anno al termine della barra. L'anno selezionato è evidenziato e gli altri sono attenuati.
 
@@ -148,7 +156,11 @@ Senza questo diritto, ogni campo di tipo **Costo** (per esempio i campi di costo
 
 Il campo **Costo annuo totale** (`costTotalAnnual`) della card è derivato dalgli elementi dell'anno corrente ed è di sola lettura: griglia, importazione da foglio di calcolo, trascinamento del riempimento, API, MCP, ServiceNow e LeanIX non possono più impostarlo, e un valore inviato viene sovrascritto. Una card senza elementi di costo ha il campo di costo vuoto, non 0. Le Iniziative e i Fornitori mantengono i loro normali campi di costo.
 
-### Sezione Licenze (Applicazione e Componente IT)
+<div id="sezione-licenze-applicazione-e-componente-it" markdown="1">
+
+### Sezione Licenze (Applicazione e Componente IT) { #licensing-section-application-and-it-component }
+
+</div>
 
 La sezione **Licenze** registra, anno per anno, quante licenze la card ha a contratto e quante sono realmente usate. Si trova accanto ai Costi e ha la stessa riga verde **Time Travel** su sei anni: i quattro precedenti a quello corrente, quello corrente e il **Forecast**. Tutto ciò che c'è nella sezione riguarda l'anno selezionato.
 

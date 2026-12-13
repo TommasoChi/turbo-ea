@@ -82,7 +82,11 @@ new → in_review → mitigated → verified
 
 `risk_tracked` wird nie manuell gesetzt — es wird automatisch geschrieben, wenn du **Risiko erstellen** auf einem Befund klickst, und vom Risiko-Rückpropagations-Engine geleert, wenn das verknüpfte Risiko schließt.
 
-## Befund ins Risikoregister überführen
+<div id="befund-ins-risikoregister-uberfuhren" markdown="1">
+
+## Befund ins Risikoregister überführen { #promote-a-finding-to-the-risk-register }
+
+</div>
 
 Jede Befund-Karte (manuell oder KI-erkannt) trägt eine **Risiko erstellen**-Primäraktion. Klick darauf öffnet den geteilten Risiko-Erstellungs-Dialog mit Titel, Beschreibung, Kategorie, Wahrscheinlichkeit, Impact und betroffener Karte **aus dem Befund vorbefüllt**. Du kannst jedes Feld vor dem Absenden bearbeiten, einen **Eigentümer** zuweisen und ein **Zielauflösungsdatum** wählen.
 

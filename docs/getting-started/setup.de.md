@@ -157,7 +157,11 @@ Siehe [MCP-Integration](../admin/mcp.md) für OAuth-Einrichtung und Tool-Details
 docker compose --profile ai --profile mcp up -d
 ```
 
-## Schritt 5: Direktes HTTPS (optional)
+<div id="schritt-5-direktes-https-optional" markdown="1">
+
+## Schritt 5: Direktes HTTPS (optional) { #step-5-direct-https-optional }
+
+</div>
 
 Das gebundelte Edge-Nginx kann TLS selbst terminieren — nützlich, wenn Sie keinen externen Reverse-Proxy haben. In `.env` ergänzen:
 

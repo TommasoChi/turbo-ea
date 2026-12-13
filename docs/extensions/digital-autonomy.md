@@ -107,7 +107,7 @@ computed automatically whenever you save.
 Because the scores are stored on the card like any other field, they are
 available everywhere: the inventory grid, filters, exports, and your own reports.
 
-## Quick scan or full assessment
+## Quick scan or full assessment { #quick-scan-or-full-assessment }
 
 The extension ships **two variants of the same four calculations** — one reading
 all 22 indicators, one reading only the nine quick-scan indicators. Which pair is
@@ -128,7 +128,7 @@ Switch modes in **Admin → Calculations**:
     the report follows the same setting. Do not activate both variants at once —
     they target the same fields.
 
-## Collecting scores by survey
+## Collecting scores by survey { #collecting-scores-by-survey }
 
 Rather than filling 22 indicators for every application yourself, send them to
 the people who know. On **Admin → Surveys**, use **New from template**:

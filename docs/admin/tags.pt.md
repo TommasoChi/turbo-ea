@@ -42,7 +42,11 @@ Definir **Restringir a tipos** em um grupo de tags o limita em todos os lugares 
 
 A interface de administração mostra os tipos atribuídos como pequenos chips em cada grupo de tags, para visualizar o escopo de relance.
 
-## Grupos de tags obrigatórios
+<div id="grupos-de-tags-obrigatorios" markdown="1">
+
+## Grupos de tags obrigatórios { #mandatory-tag-groups }
+
+</div>
 
 Marcar um grupo de tags como **Obrigatório** o transforma em um requisito de governança: cada card ao qual o grupo se aplica deve conter pelo menos uma tag do grupo.
 

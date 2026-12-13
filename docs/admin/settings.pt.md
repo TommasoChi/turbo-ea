@@ -66,7 +66,11 @@ Pelo menos um idioma deve permanecer habilitado o tempo todo.
 
 Um idioma que não esteja nesta lista pode ser adicionado como [idioma personalizado](custom-languages.md): você o cria em **Idiomas personalizados**, logo abaixo, e preenche as traduções a partir de um arquivo, com o seu provedor de IA ou por meio de um assistente de IA.
 
-### Início do Ano Fiscal
+<div id="inicio-do-ano-fiscal" markdown="1">
+
+### Início do Ano Fiscal { #fiscal-year-start }
+
+</div>
 
 Selecione o mês em que o ano fiscal da sua organização começa (janeiro a dezembro). Esta configuração afeta como as **linhas de orçamento** no módulo PML são agrupadas por ano fiscal. Por exemplo, se o ano fiscal começa em abril, uma linha de orçamento de junho de 2026 pertence ao AF 2026–2027. Também determina qual ano fiscal os relatórios [Custos correntes](../guide/reports.md#cost-report) e [Custo de construção](../guide/ppm.md#build-cost) apresentam.
 
@@ -146,7 +150,11 @@ Depois de configurar qualquer método, clique em **Enviar e-mail de teste** para
 !!! note
     O e-mail é opcional. Se nenhum método for configurado, os recursos que enviam e-mails ignoram a entrega normalmente.
 
-## Módulo BPM
+<div id="modulo-bpm" markdown="1">
+
+## Módulo BPM { #bpm-module }
+
+</div>
 
 ![Botões dos módulos em Configurações → Geral](../assets/img/pt/95_admin_config_modulos.png)
 
@@ -223,7 +231,11 @@ Para abrir a sandbox é preciso uma permissão em pelo menos uma camada ArchiMat
 
 Consulte o [guia do ArchiMate](../guide/archimate.md) para saber como desenhar e trocar diagramas.
 
-## Notificações de atualização
+<div id="notificacoes-de-atualizacao" markdown="1">
+
+## Notificações de atualização { #update-notifications }
+
+</div>
 
 O Turbo EA verifica uma vez por dia se foi publicada uma versão mais recente e, quando existe, coloca uma notificação no sino de cada utilizador cujo perfil conceda `admin.settings`. Ao clicar, as notas de lançamento — o changelog dessa versão — abrem numa caixa de diálogo dentro do Turbo EA. Cada notificação continua a mostrar a versão que anunciou, por mais tempo que já esteja no sino: as notas são lidas do changelog incluído na imagem, pelo que não implicam qualquer pedido de saída e funcionam de igual modo numa instalação isolada. Apenas uma versão que ainda não tenha instalado vem da cache da verificação diária, porque um changelog escrito no momento da construção não a consegue descrever; para essas, um botão **Ver no GitHub** abre a página da versão num novo separador.
 
@@ -257,7 +269,11 @@ Mostre ou oculte o botão **Apoiar** no menu de utilizador (avatar). Quando est�
 
 Se a sua empresa apoia o Turbo EA e gostaria que o seu logótipo fosse divulgado em turbo-ea.org, contacte [sponsorship@turbo-ea.org](mailto:sponsorship@turbo-ea.org).
 
-## TurboRPG (qualidade dos dados gamificada)
+<div id="turborpg-qualidade-dos-dados-gamificada" markdown="1">
+
+## TurboRPG (qualidade dos dados gamificada) { #turborpg-gamified-data-quality }
+
+</div>
 
 ![Botão do modo TurboRPG](../assets/img/pt/95c_admin_config_gamificacao.png)
 
@@ -277,7 +293,11 @@ Uma gravação que **limpa ou remove dados** e baixa a pontuação reproduz o in
 
 Os utilizadores que ativaram a **redução de movimento** no sistema operativo não veem qualquer movimento: nada voa, a pontuação é atualizada de imediato e surge uma etiqueta **+X%** (ou **−X%** vermelho) estática durante dois segundos. Os leitores de ecrã anunciam cada alteração uma só vez (por exemplo, *+6,7% de qualidade dos dados* ou *−6,7% de qualidade dos dados*).
 
-## Configurações do TurboLens
+<div id="configuracoes-do-turbolens" markdown="1">
+
+## Configurações do TurboLens { #turbolens-settings }
+
+</div>
 
 A aba **TurboLens** reúne as alternâncias que regem a superfície de análise IA. Ao contrário dos interruptores por módulo acima, o TurboLens **não** é um on/off binário — está «pronto» quando tanto um provedor IA está configurado (na aba **IA**) quanto os dados de análise sincronizaram pelo menos uma vez. A página também expõe:
 

@@ -32,7 +32,11 @@ Et nyt sprog starter slået fra: brugerne ser det ikke, før du tilbyder det. Hv
 
 Tilbyd et sprog til dine brugere med dets kontakt. Brugerne kan derefter vælge det i sprogmenuen som ethvert indbygget sprog. Tekststrenge, der stadig mangler, vises på engelsk.
 
-## Installér et sprog fra fællesskabsbiblioteket
+<div id="installer-et-sprog-fra-fllesskabsbiblioteket" markdown="1">
+
+## Installér et sprog fra fællesskabsbiblioteket { #installing-a-language-from-the-community-library }
+
+</div>
 
 Andre Turbo EA-brugere deler deres oversættelser i [fællesskabets sprogbibliotek](https://github.com/vincentmakes/turbo-ea-translations). Under dine egne sprog viser blokken **Fællesskabssprog** de sprog, det indeholder, hver med sit oprindelige navn og sin kode, hvor stor en del af brugerfladen det oversætter, og den Turbo EA-version, dets pakke blev lavet med.
 
@@ -99,7 +103,11 @@ En AI-assistent, der er forbundet via [MCP-integrationen](mcp.md), kan oversætt
 
 Bed fx assistenten: *»Oversæt de manglende tekststrenge i vores brugerdefinerede hollandske sprog, og begynd med metamodellens navne.«* Assistenten arbejder med dine egne tilladelser, og hver ændring, den foretager, registreres i auditloggen.
 
-## Sprogpakkefilen
+<div id="sprogpakkefilen" markdown="1">
+
+## Sprogpakkefilen { #the-language-pack-file }
+
+</div>
 
 En sprogpakke er en JSON-fil som denne:
 

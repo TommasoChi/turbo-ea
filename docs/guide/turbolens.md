@@ -82,7 +82,7 @@ Modernization assessment evaluates cards for upgrade opportunities based on curr
 
 Results are grouped by priority so you can focus on the most impactful modernization opportunities first.
 
-## Architecture AI
+## Architecture AI { #architecture-ai }
 
 ![The Architecture AI wizard, step 1](../assets/img/en/76_turbolens_architect.png)
 
@@ -172,7 +172,7 @@ From this step, you can click **Choose Different** to go back and select a diffe
 !!! warning "AI-Assisted Assessment"
     This assessment leverages AI to generate recommendations, solution options, and a target architecture. It should be performed by a qualified IT professional (Enterprise Architect, Solution Architect, IT Leader) in collaboration with business stakeholders. The generated output requires professional judgment and may contain inaccuracies. Use the results as a starting point for further discussion and refinement.
 
-### Save & Resume
+### Save & Resume { #save-resume }
 
 After reviewing the target architecture, you can save or commit your work:
 
@@ -224,7 +224,7 @@ The Compliance scanner is a TurboLens analysis that produces compliance findings
 
 Compliance findings can also be **authored manually** without an AI provider configured, so the Compliance tab works in deployments that don't have an LLM set up.
 
-## Analysis History
+## Analysis History { #analysis-history }
 
 ![TurboLens analysis history](../assets/img/en/77_turbolens_history.png)
 

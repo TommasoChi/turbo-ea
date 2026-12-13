@@ -14,7 +14,11 @@ TURBO_EA_TAG=2.23.1
 
 Vedere [Bloccare una versione](../getting-started/setup.md) per le basi e [Rilasci](../reference/releases.md) per l'albero completo dei tag e la politica dei canali di prerelease.
 
-## PostgreSQL gestito
+<div id="postgresql-gestito" markdown="1">
+
+## PostgreSQL gestito { #managed-postgresql }
+
+</div>
 
 Negli ambienti aziendali con accesso a un servizio PostgreSQL gestito — Azure Database for PostgreSQL, Amazon RDS / Aurora, Google Cloud SQL o simili — eseguire Turbo EA su quel servizio è la configurazione consigliata. Il container `db` incluso è un valore predefinito senza dipendenze, non un requisito: puntate il backend alla vostra istanza con le variabili `POSTGRES_*` e omettete il servizio incluso (vedere [Usare un PostgreSQL esistente](../getting-started/setup.md)).
 
@@ -28,7 +32,11 @@ Cosa vi toglie di mano il servizio gestito:
 
 Tre cose che **non** cambiano: il backend esegue comunque da sé le migrazioni Alembic all'avvio (il modello di aggiornamento di questa pagina resta identico), il volume `backend_data` ha comunque bisogno di un proprio backup (allegati ed estensioni non risiedono in PostgreSQL), e la custodia del `SECRET_KEY` resta vostra. L'immagine inclusa porta PostgreSQL 18 — va bene qualsiasi versione maggiore recente offerta dal vostro provider.
 
-### Verificare il limite di connessioni
+<div id="verificare-il-limite-di-connessioni" markdown="1">
+
+### Verificare il limite di connessioni { #check-the-connection-limit }
+
+</div>
 
 L'unica impostazione da confermare prima di passare è il limite di connessioni. Il backend viene eseguito come processo singolo e apre **fino a `DB_POOL_SIZE + DB_MAX_OVERFLOW` connessioni — 30 per impostazione predefinita**. Il container `db` incluso ne consente 100, quindi il problema non si presenta mai nell'installazione predefinita; i piani gestiti di fascia base limitano spesso il database più in basso, e PostgreSQL risponde allora `too many connections for database "turboea"`.
 
@@ -52,7 +60,11 @@ Per vedere che cosa è effettivamente connesso in un dato momento:
 SELECT state, count(*) FROM pg_stat_activity WHERE datname = 'turboea' GROUP BY state;
 ```
 
-## Come funzionano gli aggiornamenti: le migrazioni Alembic
+<div id="come-funzionano-gli-aggiornamenti-le-migrazioni-alembic" markdown="1">
+
+## Come funzionano gli aggiornamenti: le migrazioni Alembic { #how-upgrades-work-alembic-migrations }
+
+</div>
 
 La compatibilità dello schema del database è gestita automaticamente tramite [Alembic](https://alembic.sqlalchemy.org/). All'avvio il backend esegue `alembic upgrade head`, quindi ogni migrazione in sospeso tra lo schema attuale e la nuova versione viene applicata — in ordine — prima che l'applicazione serva traffico.
 
@@ -71,7 +83,11 @@ All'interno di una stessa linea di versione maggiore le migrazioni restano addit
 !!! warning "Mai eseguire un backend più vecchio su uno schema più recente"
     Alembic migra solo in avanti all'avvio. Codice vecchio su uno schema più recente è comportamento indefinito — questo è il vincolo chiave del rollback (vedere sotto).
 
-## La procedura di aggiornamento
+<div id="la-procedura-di-aggiornamento" markdown="1">
+
+## La procedura di aggiornamento { #the-upgrade-procedure }
+
+</div>
 
 1. **Leggete il changelog.** Esaminate le voci di `CHANGELOG.md` tra la versione attuale e quella di destinazione. Le modifiche incompatibili incrementano la versione maggiore.
 2. **Eseguite il backup** del database e del volume dati (vedere sotto).
@@ -114,7 +130,11 @@ Due punti ulteriori sulla postura di ripristino:
 - **Testate periodicamente i ripristini.** Un backup mai ripristinato è una speranza, non un piano.
 - **Le card archiviate sono eliminate in modo reversibile** con una finestra di 30 giorni prima della cancellazione definitiva — è la vostra rete di sicurezza per gli errori sui dati, distinta dal ripristino dell'infrastruttura.
 
-## Rollback e ripristino
+<div id="rollback-e-ripristino" markdown="1">
+
+## Rollback e ripristino { #rollback-and-recovery }
+
+</div>
 
 Le migrazioni di schema sono di fatto **solo in avanti in produzione**: sebbene Alembic supporti tecnicamente i downgrade, le migrazioni che trasportano dati non sempre possono essere invertite senza perdite, e l'applicazione non esegue mai downgrade automaticamente. La strategia di rollback affidabile è:
 

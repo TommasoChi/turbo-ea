@@ -4,7 +4,7 @@ Clicking on any card in the inventory opens the **detail view** where you can vi
 
 ![Card Detail View](../assets/img/en/04_card_detail.png)
 
-## Card Header
+## Card Header { #card-header }
 
 The top of the card shows:
 
@@ -130,7 +130,7 @@ Where your administrator has written **help text** for a field, an info icon app
 
 Fields marked as **calculated** show a badge and cannot be edited manually — their values are computed by [admin-defined formulas](../admin/calculations.md).
 
-### Costs Section (Application and IT Component)
+### Costs Section (Application and IT Component) { #costs-section-application-and-it-component }
 
 Applications and IT Components record their cost as a list of **cost items** (for example licences, hosting, support), not as a single typed number. A green **Time Travel** row at the top of the **Costs** section moves across six fiscal years: the four before the current one, the current one and the **Forecast**. Below it, one stacked bar per fiscal year shows how each year splits across items, the Forecast on top and the oldest year at the bottom, with the year's total at the end of the bar. The selected year's bold label and highlighted band identify the same year as the TCO and item tiles; the other years are dimmed.
 
@@ -148,7 +148,7 @@ Without that right, every field of type **Cost** (for example an Application's a
 
 The card's **Total annual cost** field (`costTotalAnnual`) is derived from the current year's items and is read-only: the grid, spreadsheet import, drag-fill, the API, MCP, ServiceNow and LeanIX can no longer set it, and a value sent is overwritten. A card with no cost items has an empty cost field, not 0. Initiatives and Providers keep their ordinary cost fields.
 
-### Licensing Section (Application and IT Component)
+### Licensing Section (Application and IT Component) { #licensing-section-application-and-it-component }
 
 The **Licensing** section records, year by year, how many licenses the card has under contract and how many are really used. It sits next to Costs and has the same green **Time Travel** row over six years: the four before the current one, the current one and the **Forecast**. Everything in the section is for the selected year.
 
@@ -218,7 +218,7 @@ The **open in new tab** icon in the view's toolbar opens the full [Dependencies 
 
 Apply tags from the configured [tag groups](../admin/tags.md). Depending on the group mode, you can select one tag (single select) or multiple tags (multi select).
 
-### Resources Tab
+### Resources Tab { #resources-tab }
 
 The **Resources** tab consolidates all supporting materials for a card:
 

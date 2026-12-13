@@ -4,7 +4,11 @@ Al hacer clic en cualquier ficha del inventario, se abre la **vista de detalle**
 
 ![Vista de Detalle de una Ficha](../assets/img/es/04_detalle_ficha.png)
 
-## Encabezado de la Ficha
+<div id="encabezado-de-la-ficha" markdown="1">
+
+## Encabezado de la Ficha { #card-header }
+
+</div>
 
 La parte superior de la ficha muestra:
 
@@ -132,7 +136,11 @@ Cuando su administrador ha redactado un **texto de ayuda** para un campo, aparec
 
 Los campos marcados como **calculados** muestran una insignia y no pueden editarse manualmente — sus valores son calculados por [fórmulas definidas por el administrador](../admin/calculations.es.md).
 
-### Sección de Costes (Aplicación y Componente de TI)
+<div id="seccion-de-costes-aplicacion-y-componente-de-ti" markdown="1">
+
+### Sección de Costes (Aplicación y Componente de TI) { #costs-section-application-and-it-component }
+
+</div>
 
 Las Aplicaciones y los Componentes de TI registran su coste como una lista de **partidas de coste** (por ejemplo licencias, alojamiento, soporte), no como un único número escrito a mano. Una fila verde **Time Travel** en la parte superior de la sección **Costes** recorre seis años fiscales: los cuatro anteriores al actual, el actual y el **Forecast**. Debajo, una barra apilada por año fiscal muestra cómo se reparte cada año entre las partidas, con el Forecast arriba, el año más antiguo abajo y el total del año al final de la barra. El año seleccionado aparece resaltado y los demás atenuados.
 
@@ -150,7 +158,11 @@ Sin ese derecho, cada campo de tipo **Coste** (por ejemplo los campos de coste a
 
 El campo **Coste anual total** (`costTotalAnnual`) de la ficha se deriva de las partidas del año actual y es de solo lectura: la cuadrícula, la importación de hojas de cálculo, el arrastre de relleno, la API, MCP, ServiceNow y LeanIX ya no pueden establecerlo, y cualquier valor enviado se sobrescribe. Una ficha sin partidas de coste tiene el campo de coste vacío, no 0. Las Iniciativas y los Proveedores conservan sus campos de coste habituales.
 
-### Sección de Licencias (Aplicación y Componente de TI)
+<div id="seccion-de-licencias-aplicacion-y-componente-de-ti" markdown="1">
+
+### Sección de Licencias (Aplicación y Componente de TI) { #licensing-section-application-and-it-component }
+
+</div>
 
 La sección **Licencias** registra, año a año, cuántas licencias tiene contratadas la ficha y cuántas se usan realmente. Está junto a los Costes y tiene la misma fila verde **Time Travel** sobre seis años: los cuatro anteriores al actual, el actual y el **Forecast**. Todo lo que hay en la sección corresponde al año seleccionado.
 
@@ -220,7 +232,11 @@ El icono **abrir en una pestaña nueva** de la barra de herramientas abre el [in
 
 Aplique etiquetas de los [grupos de etiquetas](../admin/tags.es.md) configurados. Dependiendo del modo del grupo, puede seleccionar una etiqueta (selección única) o múltiples etiquetas (selección múltiple).
 
-### Pestaña de Recursos
+<div id="pestana-de-recursos" markdown="1">
+
+### Pestaña de Recursos { #resources-tab }
+
+</div>
 
 La pestaña de **Recursos** consolida todos los materiales de apoyo de una ficha:
 
