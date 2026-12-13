@@ -98,7 +98,7 @@ test('Claude Edit formats the named file, preserves its unused import and report
   const findings = context.split('\n');
   assert.equal(findings.length, 2);
   assert.match(findings[0], /^Error: .*with spaces\.py:1:8: F401 /);
-  assert.match(findings[1], /^Warning: .*with spaces\.py:3:1: S101 /);
+  assert.match(findings[1], /^Error: .*with spaces\.py:3:1: S101 /);
   assert.equal(read(file), 'import os\n\nassert 1 == 1\n');
   assert.equal(read('backend/app/other.py'), 'import sys\n');
 });
@@ -118,7 +118,7 @@ test('the Codex hook checks renamed Python and skips removed and non-backend fil
   const context = JSON.parse(result.stdout).hookSpecificOutput.additionalContext;
   const findings = context.split('\n');
   assert.equal(findings.length, 2);
-  assert.match(findings[0], /^Warning: .*pytest\.py:1:1: S101 /);
+  assert.match(findings[0], /^Error: .*pytest\.py:1:1: S101 /);
   assert.match(findings[1], /^Warning: .*pytest\.py:1:8: B011 /);
   assert.equal(read('backend/app/renamed.py'), 'VALUE = 1\n');
   assert.equal(read('other.py'), 'VALUE=0\n');
@@ -136,11 +136,14 @@ test('hook follows the CI configuration for overlapping, ignored and promoted se
   assert.equal(hook('Write', { file_path: 'backend/tests/test_example.py' }).stdout, '');
 
   const config = 'backend/pyproject.toml';
-  write(config, read(config).replace('[tool.ruff.lint]', '[tool.ruff.lint]\nextend-select = ["S101"]'));
-  write('backend/app/example.py', 'assert 1 == 1\n');
+  write('backend/app/example.py', 'exec("1")\n');
+  const local = hook('Edit', { file_path: 'backend/app/example.py' });
+  assert.match(JSON.parse(local.stdout).hookSpecificOutput.additionalContext,
+    /^Warning: [^\r\n]+: S102 [^\r\n]+$/);
+  write(config, read(config).replace('[tool.ruff.lint]', '[tool.ruff.lint]\nextend-select = ["S102"]'));
   const promoted = hook('Edit', { file_path: 'backend/app/example.py' });
   assert.match(JSON.parse(promoted.stdout).hookSpecificOutput.additionalContext,
-    /^Error: [^\r\n]+: S101 [^\r\n]+$/);
+    /^Error: [^\r\n]+: S102 [^\r\n]+$/);
 });
 
 test('Claude Write is silent for clean or irrelevant files and reports invalid Python in concise form', t => {

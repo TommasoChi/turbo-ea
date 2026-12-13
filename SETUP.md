@@ -348,10 +348,10 @@ The shared Ruff hook runs after Claude Code's `Edit` and `Write` and Codex's `ap
 It applies safe fixes from the standard rule set, formats the affected Python files under
 `backend/`, then checks each whole file with the standard rules plus `B`, `S`, `C901` and `UP`.
 The hook reports `F401` without removing the unused import, which an in-progress edit may still need.
-The expanded check ignores `S101` in Pytest files under `backend/tests/`. A clean edit produces no
+`backend/pyproject.toml` exempts Pytest files under `backend/tests/` from `S101`. A clean edit produces no
 Ruff feedback. Each remaining finding appears once. `Error:` means the file also fails that
 check under the CI configuration in `backend/pyproject.toml` (for example, `F401`).
-`Warning:` identifies a finding from the expanded local check (for example, `S101` in
+`Warning:` identifies a finding from the expanded local check (for example, `S102` in
 application code). Promoting a rule in the CI configuration changes its hook label automatically.
 
 See [project hook approval](#review-project-hooks).

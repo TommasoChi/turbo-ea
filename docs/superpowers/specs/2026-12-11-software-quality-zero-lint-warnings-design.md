@@ -71,7 +71,8 @@ every one of those rules to zero and makes CI and the hook refuse a new finding.
   (`honorEslintWaivers` in `frontend-check.cjs`); `biome lint` in CI does not.
 - **`lint:biome` lints `src` only**, not `e2e` or `scripts`.
 - **The hook exempts S101 under `tests/**`** on its own command line
-  (`--extend-per-file-ignores`, `python-check.cjs:48`); `pyproject.toml` does not.
+  (`--extend-per-file-ignores`, `python-check.cjs:48`); `pyproject.toml` does not. Closed by PR 7: the
+  exemption moved to both `pyproject.toml` files and left the hook's command line.
 - **Agents.** `.claude/agents/backend-dev.md` (lines 79-82) and `frontend-dev.md` (lines 72-75) tell
   the agent to "examine every warning"; `code-simplifier.md` (line 66) says to check with Ruff.
 
@@ -132,7 +133,7 @@ take several PRs each. Counts are of 2026-12-11, Ruff 0.17.6 with `--target-vers
 | E21 | L17 | Ruff B023 | 4 | each case read (`licensing_migration.py`, `document_collab.py`); a real bug is fixed as under *Non-goals* |
 | E22 | L11 | Ruff B904 | 13 | by hand |
 | E23 | L10 | Ruff B905 | 26 | each case read: `strict=True` where the lists must have the same length (a `ValueError` where it used to truncate is a behaviour change, so the case gets a test), `strict=False` where truncation is meant |
-| E24 | L9 | Ruff S101 | 30 in `app/` | by hand, preferring a type narrowing to a new unreachable branch (diff coverage counts it). The PR also writes `"tests/**" = ["S101", "S105", "S106", "S107"]` in both `pyproject.toml` files, or CI reports the 42,000 asserts of the tests. `python-check.test.cjs` uses S101 as its example warning and changes here |
+| E24 | L9 | Ruff S101 | 30 in `app/` | by hand, preferring a type narrowing to a new unreachable branch (diff coverage counts it). The PR also adds `S101` to the `tests/**` entry of both `pyproject.toml` files (`["S101", "S105", "S106", "S107", "S603", "S607"]` after PR 6), or CI reports the 42,000 asserts of the tests. `python-check.test.cjs` uses S101 as its example warning and changes here |
 | E25 | L8 | Ruff S608 | 32 (12 in migrations, 18 in tests, 2 in `app/`) | security: each case read; ORM where input reaches the string. The 2 in `app/` are not SQL (a README in `ldif_exporter.py:507`, an AI prompt in `turbolens_architect.py:1415`): `noqa` with the reason. See decisions 1 and 2 |
 | E26 | L7 | Ruff S105 | 62 | security: the 6 in `app/` and the 3 in `mcp-server/turbo_ea_mcp/oauth.py` (263, 266, 269) read one by one; the rest are tests (exempt, decision 3) |
 | E27 | L6 | Ruff S106 | 63 | tests only |
@@ -159,10 +160,10 @@ most 50 places; an epic over 50 is a PR (or several) of its own. Twenty PRs beco
 |---|---|---|---|---|---|---|---|
 | 1 (#155) | E01 part 1, E04, E07, E27, E09, E13 | Ruff pinned, Python 3.12, hook without `py311`; UP007, UP045, S106, B010, UP046 | 2 | 0 | - | 2, plus configuration and `ci.yml:280` | low: the pin is what lets UP045/UP046 run everywhere |
 | 2 (#157) | E01 part 2 | hook-script tests in CI | - | - | - | CI filters and their guard tests | medium: touches everyone's CI |
-| 3 | E17, E18, E19, E08, E10 | B017, S108, S324, UP041, UP018/UP034/UP031 | 8 | 0 | - | 8 | minimal |
+| 3 (#159) | E17, E18, E19, E08, E10 | B017, S108, S324, UP041, UP018/UP034/UP031 | 8 | 0 | - | 8 | minimal |
 | 4 (#160) | E15, E36, E11, E16, E05, E06, E12 | B018, S104, Biome unused imports and variables, B007, UP035, UP037, UP042 | 29 | 6 | 5 | 40 | low; UP042 may change a printed text |
 | 5 (#161) | E14, E23, E20, E21 | UP047, B905, S314, B023 | 47 | 1 | - | 48 | high: S314 changes the ArchiMate import, B023 a possible real bug, B905 can turn a truncation into an error |
-| 6 | E22, E28, E29, E26 | B904, S105; S603 and S607 by configuration (decision 8) | 19 | 3 | - | 22 | medium |
+| 6 (#163) | E22, E28, E29, E26 | B904, S105; S603 and S607 by configuration (decision 8) | 19 | 3 | - | 22 | medium |
 | 7 | E24, E25 | S101, S608 | 50 | 0 | - | 50 | medium |
 | 8 | E02, E30 | B008, Biome noDangerouslySetInnerHtml | 23 | 0 | 27 | 50 | medium |
 | 9 | E33 | C901 over 15 | 112 | 9 | - | 121 functions, several PRs | high |
