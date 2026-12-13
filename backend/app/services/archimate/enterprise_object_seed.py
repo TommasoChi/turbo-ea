@@ -10,7 +10,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.enterprise_object import EnterpriseObject, EnterpriseObjectCardMapping
 from app.services.archimate import taxonomy
-from app.services.archimate.default_mapping import CARD_TYPE_DEFAULTS, SUBTYPE_DEFAULTS
+from app.services.archimate.default_mapping import (
+    CARD_TYPE_DEFAULTS,
+    LDV_CARD_TYPE_DEFAULTS,
+    LDV_SUBTYPE_DEFAULTS,
+    SUBTYPE_DEFAULTS,
+)
 
 # Hex values copied from frontend/src/theme/tokens.ts's ARCHIMATE_LAYER_COLORS
 # (the stroke half of each layer's fill/stroke pair -- the pastel fills are
@@ -452,11 +457,15 @@ async def seed_enterprise_objects(db: AsyncSession) -> None:
         )
 
 
-async def seed_card_mappings(db: AsyncSession) -> None:
+async def seed_card_mappings(db: AsyncSession, *, initialize_defaults: bool = False) -> None:
     """One-time-per-triple backfill of EnterpriseObjectCardMapping bridge rows
     from default_mapping.py's ``CARD_TYPE_DEFAULTS`` (card type -> element
     type, or None for "no mapping") and ``SUBTYPE_DEFAULTS`` (card
     type/subtype -> element type).
+
+    Native preferences are initialized only when the caller found no existing card types.
+    Existing associations remain available and their marker prevents deleted preferences
+    from returning on restart.
 
     Tracked with a durable marker (``seed_markers.applied_card_mapping_defaults``/
     ``mark_card_mapping_defaults_applied``, in the same ``app_settings`` JSONB
@@ -482,6 +491,15 @@ async def seed_card_mappings(db: AsyncSession) -> None:
         for m in existing_result.scalars().all()
     }
 
+    # Type presence identifies old installations even if their mappings were deleted.
+    initialize_defaults = initialize_defaults and not applied and not existing
+    preferred: set[tuple[str, str, str | None]] = {
+        (element_key, type_key, None) for type_key, element_key in LDV_CARD_TYPE_DEFAULTS.items()
+    } | {
+        (element_key, type_key, subtype_key)
+        for (type_key, subtype_key), element_key in LDV_SUBTYPE_DEFAULTS.items()
+    }
+
     newly_applied: set[tuple[str, str, str | None]] = set()
 
     def _add(enterprise_object_key: str, card_type_key: str, card_subtype_key: str | None) -> None:
@@ -497,6 +515,7 @@ async def seed_card_mappings(db: AsyncSession) -> None:
                 enterprise_object_key=enterprise_object_key,
                 card_type_key=card_type_key,
                 card_subtype_key=card_subtype_key,
+                is_ldv_default=initialize_defaults and triple in preferred,
             )
         )
 
@@ -507,5 +526,9 @@ async def seed_card_mappings(db: AsyncSession) -> None:
 
     for (card_type_key, card_subtype_key), element_key in SUBTYPE_DEFAULTS.items():
         _add(element_key, card_type_key, card_subtype_key)
+
+    if initialize_defaults:
+        for triple in sorted(preferred, key=lambda row: (row[1], row[2] or "", row[0])):
+            _add(*triple)
 
     await seed_markers.mark_card_mapping_defaults_applied(db, newly_applied)

@@ -7641,7 +7641,7 @@ async def seed_metamodel(db: AsyncSession) -> None:
 
     # ── Enterprise Object registry (ArchiMate element type palette) ───────
     await seed_enterprise_objects(db)
-    await seed_card_mappings(db)
+    await seed_card_mappings(db, initialize_defaults=not existing_types)
 
     # ── ArchiMate Viewpoint Catalog (needs EnterpriseObject rows for its FK) ─
     await seed_viewpoints(db)
