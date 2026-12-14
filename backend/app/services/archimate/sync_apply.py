@@ -47,7 +47,11 @@ from app.services.archimate.exchange_properties import (
     ensure_definition,
     replace_properties,
 )
-from app.services.archimate.native_data import native_response_data, prepare_native_data
+from app.services.archimate.native_data import (
+    native_response_data,
+    prepare_native_data,
+    stored_version,
+)
 from app.services.archimate.sync_access import (
     acquire_diagram_lock,
     authorize_snapshot,
@@ -514,6 +518,7 @@ async def _replay(
 ) -> ArchimateSyncApplyResponse:
     scope = await CardReadScope.load(db, user, fresh=True, include_subtype_denials=True)
     await authorize_snapshot(db, user, snapshot, scope=scope)
+    stored_version(diagram)
     operations = [
         SyncOperationResult.model_validate(deepcopy(value)) for value in receipt.operation_results
     ]
@@ -628,6 +633,7 @@ async def _write(db, request, diagram_id, body, prepared, messages) -> Archimate
     user = await get_current_user(request, db)
     await _fresh_permissions(db, user)
     await authorize_snapshot(db, user, prepared.review.stored)
+    stored_version(diagram)
     receipt = await receipt_for(db, user, diagram_id, body)
     if receipt is not None:
         result = await _replay(

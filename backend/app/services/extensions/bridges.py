@@ -28,6 +28,7 @@ from app.models.stakeholder import Stakeholder
 from app.models.user import User
 from app.schemas.common import DocumentCreate
 from app.schemas.diagrams import DiagramUpdate
+from app.services.archimate.native_data import stored_version
 from app.services.archimate.permissions import require_archimate_permission
 from app.services.archimate.sync_access import acquire_diagram_lock, authorize_snapshot
 from app.services.archimate.sync_exchange import SyncSnapshot
@@ -1598,6 +1599,8 @@ class _DiagramArtifactBridge(DiagramArtifactGateway):
             await self._require_native_access(diagram, ("view", "manage"))
             native_scope = await CardReadScope.load(self._db, self._user, fresh=True)
             await authorize_snapshot(self._db, self._user, snapshot, scope=native_scope)
+        if diagram.kind == "archimate":
+            stored_version(diagram)
         cards = await self._db.execute(
             select(diagram_cards.c.card_id).where(diagram_cards.c.diagram_id == diagram.id)
         )
@@ -1761,6 +1764,10 @@ class _DiagramArtifactBridge(DiagramArtifactGateway):
             snapshot = await run_in_threadpool(
                 parse_stored_snapshot, (diagram.data or {}).get("xml", "")
             )
+            if diagram.archimate_version != "3.2":
+                await self._require_native_access(diagram, "manage")
+                await authorize_snapshot(self._db, self._user, snapshot)
+                stored_version(diagram)
             # A rolled-back savepoint releases only this attempt's locks.
             async with self._db.begin_nested() as preparation:
                 try:
@@ -1770,6 +1777,9 @@ class _DiagramArtifactBridge(DiagramArtifactGateway):
                         return None
                     raise
                 await self._require_native_access(diagram, "manage")
+                if diagram.archimate_version != "3.2":
+                    await authorize_snapshot(self._db, self._user, snapshot)
+                    stored_version(diagram)
                 if content_digest(diagram, await native_card_ids(self._db, diagram_id)) == digest:
                     if stale:
                         await authorize_snapshot(self._db, self._user, snapshot)

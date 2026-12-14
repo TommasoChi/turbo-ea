@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from app.models.app_settings import AppSettings
 from app.models.archimate_viewpoint import ArchimateViewpoint, ArchimateViewpointObject
 from app.models.diagram import Diagram
 from app.models.enterprise_object import EnterpriseObject
@@ -20,6 +21,7 @@ AM = {"format": "archimate-exchange-3.1", "xml": XML}
 
 @pytest.fixture
 async def env(db):
+    db.add(AppSettings(id="default", general_settings={"archimateEnabled": True}))
     for key, layer in (
         ("BusinessActor", "business"),
         ("ApplicationComponent", "application"),

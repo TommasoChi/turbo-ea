@@ -88,9 +88,11 @@ async def test_creation_links_exact_authorized_references_and_checks_manage(
     from app.services.archimate import sync_save
 
     db, user, snapshot = object(), object(), object()
+    module = AsyncMock()
     viewpoint = AsyncMock()
     permission = AsyncMock()
     authorize = AsyncMock(return_value={UUID(int=2), UUID(int=1)})
+    monkeypatch.setattr(sync_save, "require_module", module)
     monkeypatch.setattr(sync_save, "require_creation_viewpoint", viewpoint)
     monkeypatch.setattr(sync_save, "require_archimate_permission", permission)
     monkeypatch.setattr(sync_save, "authorize_snapshot", authorize)
@@ -104,6 +106,7 @@ async def test_creation_links_exact_authorized_references_and_checks_manage(
             await authorize_native_creation(db, user, "business", snapshot, supplied)
         assert error.value.status_code == 422
         assert error.value.detail == "sync_invalid_reference"
+    module.assert_awaited_once_with(db)
     viewpoint.assert_awaited_once_with(db, "business")
     permission.assert_awaited_once_with(db, user, "business", "manage")
     authorize.assert_awaited_once_with(db, user, snapshot)
@@ -133,6 +136,7 @@ async def test_locked_save_requires_exact_xml_ids_and_preserves_hidden_database_
         id=UUID(int=9),
         name="Native",
         kind="archimate",
+        archimate_version="3.2",
         data={"xml": XML},
         archimate_sync_enabled=True,
     )

@@ -21,6 +21,7 @@ from app.schemas.archimate_sync import (
     ArchimateSyncPreviewRequest,
     ArchimateSyncPreviewResponse,
 )
+from app.schemas.archimate_version import collect_version_query
 from app.services.archimate.ldv_creation import (
     check_ldv_submission,
     create_ldv_diagram,
@@ -119,7 +120,9 @@ async def create_dependency_view_diagram(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    replay = await check_ldv_submission(db, user, body)
+    replay = await check_ldv_submission(
+        db, user, body, misplaced_version=bool(collect_version_query(request))
+    )
     if replay is not None:
         return LdvDiagramCreated(id=replay.id)
     await db.commit()

@@ -40,6 +40,7 @@ from app.services.archimate.ldv_creation import (
     viewpoint_catalogue,
 )
 from app.services.archimate.ldv_mapping import load_ldv_scopes, resolve_ldv_shape
+from app.services.archimate.native_data import stored_version
 from app.services.archimate.permissions import require_archimate_permission
 from app.services.archimate.sync_access import (
     NativeReferences,
@@ -52,7 +53,11 @@ from app.services.archimate.sync_exchange import (
     check_sync_limits,
 )
 from app.services.archimate.sync_revision import check_revision, content_digest
-from app.services.archimate.sync_save import native_card_ids, parse_save_snapshots
+from app.services.archimate.sync_save import (
+    authorize_stored_profile,
+    native_card_ids,
+    parse_save_snapshots,
+)
 from app.services.archimate.taxonomy import is_relationship_allowed
 from app.services.bo_relationship_constants import ER_RELATION
 from app.services.card_read_scope import CardReadScope
@@ -1062,6 +1067,8 @@ async def _review_diagram(db: AsyncSession, user: User, diagram_id: UUID) -> Dia
     await require_archimate_permission(db, user, diagram.viewpoint_key, "manage")
     await require_archimate_permission(db, user, diagram.viewpoint_key, "view")
     await require_module(db)
+    if diagram.archimate_version != "3.2":
+        await authorize_stored_profile(db, user, diagram)
     return diagram
 
 
@@ -1095,6 +1102,7 @@ async def prepare_sync_review(
     references = await load_snapshot_references(db, [stored])
     scope = await CardReadScope.load(db, user, fresh=True, include_subtype_denials=True)
     await authorize_snapshot(db, user, stored, scope=scope, references=references)
+    stored_version(diagram)
     check_revision(diagram, current, body.expected_digest)
     if prepared.document.xml != body.snapshot_xml:
         raise HTTPException(422, "sync_invalid_reference")

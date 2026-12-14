@@ -8990,6 +8990,11 @@
       },
       "DiagramCreate": {
         "properties": {
+          "archimate_version": {
+            "description": "Native ArchiMate creation only. Omit for all other diagram kinds. Omission on native creation uses the compatible 3.2 profile.",
+            "title": "Archimate Version",
+            "type": "string"
+          },
           "card_ids": {
             "anyOf": [
               {
@@ -11963,6 +11968,11 @@
       "LdvDiagramCreate": {
         "additionalProperties": false,
         "properties": {
+          "archimate_version": {
+            "default": "3.2",
+            "title": "Archimate Version",
+            "type": "string"
+          },
           "cards": {
             "items": {
               "$ref": "#/components/schemas/LdvCreationCard"
@@ -12013,6 +12023,12 @@
       },
       "LdvDiagramCreated": {
         "properties": {
+          "archimate_version": {
+            "const": "3.2",
+            "default": "3.2",
+            "title": "Archimate Version",
+            "type": "string"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",

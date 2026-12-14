@@ -12,6 +12,7 @@ from starlette.requests import Request
 from app.api.deps import get_current_user
 from app.api.v1 import diagrams
 from app.core.security import create_access_token
+from app.models.app_settings import AppSettings
 from app.models.archimate_viewpoint import ArchimateViewpoint
 from app.models.base import Base
 from app.models.diagram import Diagram
@@ -64,6 +65,7 @@ async def test_native_dry_run_returns_xml_card_references(committed_native, oper
 async def committed_native(test_engine):
     sessions = async_sessionmaker(test_engine, expire_on_commit=False)
     async with sessions() as db:
+        db.add(AppSettings(id="default", general_settings={"archimateEnabled": True}))
         await create_role(db, key="admin", permissions={"*": True})
         await create_role(db, key="revoked", permissions={})
         actor = await create_user(db, role="admin")
@@ -82,6 +84,7 @@ async def committed_native(test_engine):
         request = Request(
             {
                 "type": "http",
+                "query_string": b"",
                 "method": "POST",
                 "path": "/native",
                 "headers": [(b"authorization", f"Bearer {token}".encode())],
@@ -347,14 +350,10 @@ async def test_sync_preview_reauthenticates_after_committed_revocation(
     committed_native, monkeypatch, revocation
 ):
     from app.api.v1 import archimate
-    from app.models.app_settings import AppSettings
     from app.schemas.archimate_sync import ArchimateSyncPreviewRequest
     from app.services.archimate.sync_preview import read_sync_document
 
     env = committed_native
-    async with env["sessions"]() as setup:
-        setup.add(AppSettings(id="default", general_settings={"archimateEnabled": True}))
-        await setup.commit()
     original = archimate.run_in_threadpool
 
     async def parsed_then_revoke(function, *args, **kwargs):

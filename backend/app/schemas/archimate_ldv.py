@@ -6,6 +6,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, model_validator
 
+from app.schemas.archimate_version import VersionInput
+
 
 class LdvCandidate(BaseModel):
     mapping_id: str
@@ -135,7 +137,8 @@ class LdvCreationRelation(LdvStrictModel):
     bendpoints: list[LdvPoint] = Field(default_factory=list, max_length=100)
 
 
-class LdvDiagramCreate(LdvStrictModel):
+class LdvDiagramCreate(VersionInput, LdvStrictModel):
+    archimate_version: str = "3.2"
     name: str = Field(min_length=1, max_length=200)
     viewpoint_key: str = Field(min_length=1, max_length=64)
     submission_uuid: UUID
@@ -165,5 +168,6 @@ class LdvCreationViewpoint(BaseModel):
 
 
 class LdvDiagramCreated(BaseModel):
+    archimate_version: Literal["3.2"] = "3.2"
     id: UUID
     kind: Literal["archimate"] = "archimate"

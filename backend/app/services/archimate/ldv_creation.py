@@ -32,6 +32,7 @@ from app.schemas.archimate_ldv import (
 )
 from app.services.archimate.ldv_exchange import build_ldv_exchange, linked_ldv_card_ids
 from app.services.archimate.ldv_mapping import load_ldv_scopes, resolve_ldv_shape
+from app.services.archimate.native_data import stored_version
 from app.services.archimate.taxonomy import (
     ACCESS_TYPES,
     COMPOSITE_TYPES,
@@ -299,8 +300,13 @@ async def validate_snapshot(
 
 
 def submission_fingerprint(body: LdvDiagramCreate) -> str:
+    body.require_profile()
     return hashlib.sha256(
-        json.dumps(body.model_dump(mode="json"), sort_keys=True, separators=(",", ":")).encode()
+        json.dumps(
+            body.model_dump(mode="json", exclude={"archimate_version"}),
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode()
     ).hexdigest()
 
 
@@ -334,6 +340,7 @@ async def replay_submission(
         or not viewpoint_granted(tabs[diagram.viewpoint_key], permissions, "view")
     ):
         raise HTTPException(404, "unavailable")
+    stored_version(diagram)
     return diagram
 
 
@@ -341,9 +348,12 @@ async def check_ldv_submission(
     db: AsyncSession,
     user: User,
     body: LdvDiagramCreate,
+    *,
+    misplaced_version: bool = False,
 ) -> Diagram | None:
     """Authorize before preparation; an existing receipt bypasses preparation entirely."""
     await require_module(db)
+    body.require_profile(misplaced=misplaced_version)
     receipt = await db.scalar(
         select(ArchimateLdvSubmission)
         .where(
@@ -392,6 +402,7 @@ async def create_ldv_diagram(
     document: PreparedLdvDocument,
 ) -> Diagram:
     await require_module(db)
+    body.require_profile()
     fingerprint = submission_fingerprint(body)
     async with db.begin_nested():
         inserted = await db.scalar(

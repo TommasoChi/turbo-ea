@@ -4,6 +4,7 @@ import uuid
 
 import pytest
 
+from app.models.app_settings import AppSettings
 from app.models.archimate_viewpoint import ArchimateViewpoint
 from tests.conftest import auth_headers, create_card, create_card_type, create_role, create_user
 
@@ -13,6 +14,7 @@ AM = {"format": "archimate-exchange-3.1", "xml": XML}
 
 @pytest.fixture
 async def env(db):
+    db.add(AppSettings(id="default", general_settings={"archimateEnabled": True}))
     await create_role(db, key="admin", label="Admin", permissions={"*": True})
     # A real, non-hidden viewpoint for the archimate-create viewpoint check
     # (Task 5) -- not the full seed.seed_metamodel(), which collides with this
