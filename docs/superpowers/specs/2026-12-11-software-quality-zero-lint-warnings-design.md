@@ -174,7 +174,8 @@ most 50 places; an epic over 50 is a PR (or several) of its own. Twenty PRs beco
 | 14 | E35 | closing | - | - | - | configuration, scripts, documents | needs the owner's yes for `CLAUDE.md` / `AGENTS.md` |
 
 The migrations exemption (decision 2) grows with the rules: PR 1 lists UP007 and UP045, PR 4 adds
-UP035, PR 5 UP047, PR 7 S608, PR 9 C901, PR 11 UP017.
+UP035, PR 5 UP047, PR 9 C901, PR 11 UP017. PR 7 exempts from S608 only the seven migrations
+whose 12 strings it read, by name, so a new migration stays checked (owner, 2026-12-14).
 
 PR 4 lists the root files of `frontend/` in `lint:biome` by name, not as `*.ts`: npm does not expand
 a glob on Windows.
@@ -286,7 +287,8 @@ enforces until E35; that is accepted: they are corrected once, at the end.
 2. **Migrations are exempt.** `backend/alembic/versions/**` is excluded in the configuration
    (`per-file-ignores`) from every rule that hits it; no historical migration is edited. E04 and E07,
    whose findings are all there, become configuration-only PRs; `alembic/script.py.mako` stays as it
-   is. The exemption covers new migrations too.
+   is. The exemption covers new migrations too, except S608: a new migration that builds SQL
+   from values is a real finding (owner, 2026-12-14).
 3. **Fake passwords in tests are exempt**: `tests/**` ignores S105 and S106 in both `pyproject.toml`
    files, as it does S107.
 4. **Complexity: over 15 is an error, over 10 is a warning.** CI and the configuration files enforce

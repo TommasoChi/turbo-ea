@@ -122,7 +122,10 @@ select = [
 [tool.ruff.lint.per-file-ignores]
 "app/services/seed*.py" = ["E501"]
 "app/services/turbolens_*.py" = ["E501"]
-"alembic/versions/*.py" = ["E501", "S110", "S112", "UP007", "UP045", "UP035", "UP047", "S608"]  # historical migrations are not edited
+"alembic/versions/*.py" = ["E501", "S110", "S112", "UP007", "UP045", "UP035", "UP047"]  # historical migrations are not edited
+# The 12 S608 strings of these seven migrations interpolate only constants, identifiers and
+# :param placeholders (read 2026-12-14). A new migration stays checked.
+"alembic/versions/{061,083,114,147,152,156,175}_*.py" = ["S608"]
 # Tests assert, as pytest asks, use fake credentials as arguments and defaults,
 # and start git, bash and docker on arguments the test builds itself.
 "tests/**" = ["S101", "S105", "S106", "S107", "S603", "S607"]

@@ -15,7 +15,7 @@
 - Recounted on 2026-12-13, Ruff 0.17.6: S101 30 in `backend/app/`, 0 in `mcp-server/turbo_ea_mcp/` (about 43,800 in `backend/tests/`, 3,216 in `mcp-server/tests/`); S608 32, all backend: 12 in `alembic/versions/`, 2 in `app/`, 18 in `tests/services/test_alembic_{128,156,158}_*.py`.
 - Each Ruff code goes into `select` in `backend/pyproject.toml` **and** `mcp-server/pyproject.toml`, in the same order (the mirror test `mcp-server/tests/test_vulture_gate.py`).
 - `tests/**` in `per-file-ignores` of both files becomes `["S101", "S105", "S106", "S107", "S603", "S607"]` (the spec's E24 list plus the two codes PR 6 added). No test file is edited for S101.
-- `alembic/versions/*.py` gains `S608` (decision 2). No migration is edited.
+- The seven migrations with S608 strings are exempt by name, `alembic/versions/{061,083,114,147,152,156,175}_*.py`, not through the `alembic/versions/*.py` glob: a new migration stays checked (owner, 2026-12-14, after the security review). No migration is edited.
 - A `noqa` carries its reason on the line Ruff reports and is listed in the PR description (decision 1). It is used only on a proven false positive; a string that input reaches is rewritten with bound parameters instead, and that stops the task and is reported to the owner.
 - No new `if x is None: raise` at a call site, no `# pragma: no cover`, no `cast` added. `not_none` is the only new branch and it is tested.
 - Each `assert` is replaced **in place**, on the line where it stood, so the check runs at the same moment as today: `x = not_none(x)`, or `not_none(...)` around the expression on that line. Never later, at a first use that a `continue` or a short-circuit could skip.
@@ -88,7 +88,7 @@ Where the table's form does not type-check, use the nearest form that does and k
 
 - [ ] **Step 1:** The two in `app/`: `# noqa: S608 -- a README in Markdown, not SQL` and `# noqa: S608 -- an AI prompt, not SQL`, placed **after the closing `"""`** of each triple-quoted f-string: on the opening line the comment would sit inside the string, become part of the README or the prompt, and suppress nothing (checked with Ruff 0.17.6).
 - [ ] **Step 2:** The 18 in tests: read each string and what it interpolates. Constants, table or column names and `:param` placeholders of the same file → `# noqa: S608 -- <what is interpolated>, built in this test`, on the first line of the string, which is the line Ruff reports for these single-line and concatenated strings. Anything else → bound parameters, and report it.
-- [ ] **Step 3:** The 12 in migrations (`061`, `083`, `114`, `147`, `152`, `156`, `175`): no edit; `"S608"` is appended to the `alembic/versions/*.py` entry of `backend/pyproject.toml`. Record in the PR description that all 12 interpolate module constants or identifiers (read on 2026-12-13).
+- [ ] **Step 3:** The 12 in migrations (`061`, `083`, `114`, `147`, `152`, `156`, `175`): no edit; a per-file entry for these seven files ignores `S608`. Record in the PR description that all 12 interpolate module constants or identifiers (read on 2026-12-13).
 - [ ] **Step 4:** `ruff check --select S608 .` in `backend/` → 0; `./scripts/test.sh` on the three test files. Expected: green. Commit.
 
 ### Task 4: enforce the two rules; the hook follows the configuration
