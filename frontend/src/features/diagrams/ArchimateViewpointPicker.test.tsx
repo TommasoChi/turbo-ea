@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, act, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import ArchimateViewpointPicker from "./ArchimateViewpointPicker";
 
@@ -163,4 +163,48 @@ describe("ArchimateViewpointPicker", () => {
     expect(xml as string).toContain("card-1");
     expect(linkedCardIds).toEqual(["card-1"]);
   });
+
+  it("ignores a pending example after the picker is unmounted", async () => {
+    let release!: (value: { xml: string }) => void;
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url.includes("viewpoints-for-tab?")) return Promise.resolve([
+        { key: "organization", name: "Organization", examples: [{ id: "ex1", name: "Starter" }] },
+      ]);
+      if (url.includes("/examples/")) return new Promise((resolve) => { release = resolve; });
+      return Promise.resolve([]);
+    });
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    const view = render(<ArchimateViewpointPicker tab="business" onSelect={onSelect} />);
+    await user.click(screen.getByRole("combobox"));
+    await user.click(await screen.findByRole("option", { name: "Organization" }));
+    await user.click(screen.getByText("Starter"));
+    view.unmount();
+    await act(async () => release({ xml: "<obsolete/>" }));
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it("ignores stale tab lists and suggestions and omits linked cards with no eligible types", async () => {
+    let release!: (value: unknown) => void;
+    vi.mocked(api.get).mockImplementation((url: string) => {
+      if (url.includes("tab=business")) return new Promise((resolve) => { release = resolve; });
+      if (url.includes("viewpoints-for-tab?")) return Promise.resolve([
+        { key: "application", name: "Application", examples: [] },
+      ]);
+      return Promise.resolve([]);
+    });
+    const user = userEvent.setup();
+    const onSelect = vi.fn();
+    const view = render(<ArchimateViewpointPicker tab="business" onSelect={onSelect} />);
+    view.rerender(<ArchimateViewpointPicker tab="application" onSelect={onSelect} />);
+    await act(async () => release([{ key: "obsolete", name: "Hidden", examples: [] }]));
+    await user.click(screen.getByRole("combobox"));
+    expect(screen.queryByRole("option", { name: "Hidden" })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole("option", { name: "Application" }));
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith(expect.stringContaining("suggested-cards"), expect.objectContaining({ signal: expect.any(AbortSignal) })));
+    expect(screen.queryByLabelText("Linked Cards")).not.toBeInTheDocument();
+    await user.click(screen.getByText("Blank"));
+    await waitFor(() => expect(onSelect).toHaveBeenCalledWith("application", expect.any(String), [], "Application", []));
+  });
+
 });

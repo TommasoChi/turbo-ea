@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import Alert from "@mui/material/Alert";
@@ -16,7 +16,7 @@ import ToggleButtonGroup from "@mui/material/ToggleButtonGroup";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { api } from "@/api/client";
 import { createDiagram } from "@/api/diagrams";
-import type { ViewpointTab } from "@/api/diagrams";
+import type { DiagramCreateBody, ViewpointTab } from "@/api/diagrams";
 import { hasPermission } from "@/components/RequirePermission";
 import { ARCHIMATE_FORMAT } from "@/features/archimate/exchange/exchangeModel";
 import { useOptionalAuthUser } from "@/hooks/AuthContext";
@@ -25,6 +25,8 @@ import { useMetamodel } from "@/hooks/useMetamodel";
 import { ARCHIMATE_MANAGE_ANY_LAYER } from "@/lib/routePermissions";
 import { useTypeLabel } from "@/hooks/useResolveLabel";
 import type { Card } from "@/types";
+import { ArchimateVersionSelect } from "@/features/archimate/ArchimateVersionSelect";
+import { versionError } from "@/features/archimate/versionError";
 import ArchimateViewpointPicker from "./ArchimateViewpointPicker";
 
 interface Props {
@@ -55,11 +57,14 @@ export default function CreateDiagramDialog({
   const { types: metamodelTypes } = useMetamodel();
   const typeLabel = useTypeLabel();
   const user = useOptionalAuthUser();
+  const identityKey = JSON.stringify([user?.id, user?.permissions]);
   const { archimateEnabled } = useArchimateEnabled();
   // Unscoped ArchiMate creation (any viewpoint): offered to anyone who may
   // create ArchiMate diagrams on at least one layer, and only with the module on.
   const canCreateArchimate =
     archimateEnabled && hasPermission(user?.permissions, ARCHIMATE_MANAGE_ANY_LAYER);
+
+  const submittingRef = useRef(false);
 
   const [allCards, setAllCards] = useState<Card[]>([]);
   const [name, setName] = useState("");
@@ -68,6 +73,16 @@ export default function CreateDiagramDialog({
   const [submitting, setSubmitting] = useState(false);
   const [kind, setKind] = useState<"drawio" | "archimate">("drawio");
   const [archimateError, setArchimateError] = useState<string | null>(null);
+  const generation = useRef({ open, kind, archimateTab, identityKey, canCreateArchimate });
+  useEffect(() => {
+    generation.current = { open, kind, archimateTab, identityKey, canCreateArchimate };
+    if (!canCreateArchimate) setKind("drawio");
+    submittingRef.current = false;
+    setSubmitting(false);
+    return () => {
+      generation.current = { ...generation.current };
+    };
+  }, [open, kind, archimateTab, identityKey, canCreateArchimate]);
 
   // Reset form whenever the dialog (re)opens, seeded with `initialCardIds`.
   useEffect(() => {
@@ -82,7 +97,7 @@ export default function CreateDiagramDialog({
 
   // Lazy-load cards the first time the dialog opens.
   useEffect(() => {
-    if (!open || allCards.length > 0) return;
+    if (!open || kind !== "drawio" || allCards.length > 0) return;
     let cancelled = false;
     api
       .get<{ items: Card[] }>("/cards?page_size=500")
@@ -95,82 +110,82 @@ export default function CreateDiagramDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, allCards.length]);
+  }, [open, kind, allCards.length]);
 
   const typeMap = useMemo(
     () => Object.fromEntries(metamodelTypes.map((mt) => [mt.key, mt])),
     [metamodelTypes],
   );
 
-  const handleCreate = async () => {
-    if (!name.trim() || submitting) return;
-    setSubmitting(true);
-    try {
-      const created = await createDiagram({
-        name: name.trim(),
-        description: description.trim() || undefined,
-        card_ids: cardIds.length > 0 ? cardIds : undefined,
-      });
-      onCreated?.(created.id);
-      onClose();
-      if (navigateOnCreate) {
-        navigate(`/diagrams/${created.id}/edit`);
-      }
-    } finally {
-      setSubmitting(false);
-    }
+  const close = () => {
+    generation.current = { ...generation.current };
+    submittingRef.current = false;
+    setSubmitting(false);
+    onClose();
   };
 
-  // The ArchiMate branch skips the Description/Linked-cards form entirely: the
-  // picker's own card click *is* the create action (same UX as the design doc's
-  // "combo + grid, click creates" flow). `suggestedCardIds` are card TYPE keys
-  // (not card instance ids) meant for the designer's own "suggested cards to
-  // create" hint, so they ride along as navigation state rather than going into
-  // the `card_ids` field, which is real-card-UUID-only server-side.
-  const handleArchimateSelect = async (
+  const submit = (body: DiagramCreateBody, suggestedCardTypes: string[] = []) => {
+    submittingRef.current = true;
+    const request = generation.current;
+    setSubmitting(true);
+    const native = body.kind === "archimate";
+    const state = suggestedCardTypes.length ? { suggestedCardTypes } : undefined;
+    return createDiagram(body)
+      .then((created) => {
+        if (request !== generation.current) return;
+        onCreated?.(created.id);
+        onClose();
+        if (!navigateOnCreate) return;
+        if (native) navigate(`/admin/architectureStudio/${created.id}`, { state });
+        else navigate(`/diagrams/${created.id}/edit`);
+      })
+      .catch((error: unknown) => {
+        if (request !== generation.current) return;
+        if (!native) throw error;
+        setArchimateError(versionError(error, t) ?? (error instanceof Error ? error.message : t("common:errors.generic")));
+      })
+      .finally(() => {
+        if (request !== generation.current) return;
+        submittingRef.current = false;
+        setSubmitting(false);
+      });
+  };
+
+  const handleCreate = () => {
+    if (!open || kind !== "drawio" || !name.trim() || submittingRef.current) return;
+    return submit({
+      name: name.trim(),
+      description: description.trim() || undefined,
+      card_ids: cardIds.length > 0 ? cardIds : undefined,
+    });
+  };
+
+  const handleArchimateSelect = (
     viewpointKey: string,
     startingXml: string | null,
     suggestedCardIds: string[],
     viewpointName: string,
     linkedCardIds: string[],
   ) => {
-    if (submitting) return;
+    if (!open || kind !== "archimate" || !canCreateArchimate || submittingRef.current) return;
     if (startingXml === null) {
       setArchimateError(t("archimatePicker.exampleLoadFailed"));
       return;
     }
     setArchimateError(null);
-    setSubmitting(true);
-    try {
-      const created = await createDiagram({
-        // Default to the viewpoint's own name when the user didn't type one --
-        // still editable beforehand, same as a drawio diagram's name.
-        name: name.trim() || viewpointName,
-        description: description.trim() || undefined,
-        kind: "archimate",
-        viewpoint_key: viewpointKey,
-        data: { format: ARCHIMATE_FORMAT, xml: startingXml },
-        // The cards materialized as nodes on the canvas are also linked at
-        // the diagram level, same as drawio's own Linked Cards field, so the
-        // diagram shows up in each card's Resources tab too.
-        card_ids: linkedCardIds.length > 0 ? linkedCardIds : undefined,
-      });
-      onCreated?.(created.id);
-      onClose();
-      if (navigateOnCreate) {
-        navigate(`/admin/architectureStudio/${created.id}`, {
-          state: suggestedCardIds.length ? { suggestedCardTypes: suggestedCardIds } : undefined,
-        });
-      }
-    } catch (e) {
-      setArchimateError(e instanceof Error ? e.message : t("common:errors.generic"));
-    } finally {
-      setSubmitting(false);
-    }
+    return submit({
+      name: name.trim() || viewpointName,
+      description: description.trim() || undefined,
+      kind: "archimate",
+      archimate_version: "3.2",
+      viewpoint_key: viewpointKey,
+      data: { format: ARCHIMATE_FORMAT, xml: startingXml },
+      card_ids: linkedCardIds.length > 0 ? linkedCardIds : undefined,
+    }, suggestedCardIds);
   };
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth={kind === "archimate" ? "md" : "xs"} fullWidth>
+    <Dialog open={open} onClose={close} maxWidth={kind === "archimate" ? "md" : "xs"} fullWidth>
       <DialogTitle>{t("gallery.newDiagram")}</DialogTitle>
       <DialogContent>
         <TextField
@@ -191,9 +206,14 @@ export default function CreateDiagramDialog({
             color="primary"
             value={kind}
             onChange={(_, v) => {
-              if (v) setKind(v);
+              if (v) {
+                generation.current = { ...generation.current };
+                submittingRef.current = false;
+                setSubmitting(false);
+                setArchimateError(null);
+                setKind(v);
+              }
             }}
-            disabled={submitting}
             sx={{ mb: 2 }}
           >
             <ToggleButton value="drawio">{t("gallery.diagramTypeDrawio")}</ToggleButton>
@@ -249,16 +269,20 @@ export default function CreateDiagramDialog({
                 {archimateError}
               </Alert>
             )}
-            <ArchimateViewpointPicker
-              tab={archimateTab}
-              onSelect={handleArchimateSelect}
-              disabled={submitting}
-            />
+            <ArchimateVersionSelect value="3.2" mode="create" busy={submitting} onChange={() => {}} />
+            {open && canCreateArchimate && (
+              <ArchimateViewpointPicker
+                key={identityKey}
+                tab={archimateTab}
+                onSelect={handleArchimateSelect}
+                disabled={submitting}
+              />
+            )}
           </>
         )}
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>{t("common:actions.cancel")}</Button>
+        <Button onClick={close}>{t("common:actions.cancel")}</Button>
         {kind === "drawio" && (
           <Button
             variant="contained"

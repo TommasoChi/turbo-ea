@@ -5,7 +5,7 @@
  * The Diagrams page lists ArchiMate diagrams too (its filter has a kind for them); this page is
  * the admin view of the same list. Every failure is shown, never swallowed.
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link as RouterLink, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import Alert from "@mui/material/Alert";
@@ -25,8 +25,11 @@ import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { api } from "@/api/client";
 import ArchimateViewpointPicker from "@/features/diagrams/ArchimateViewpointPicker";
+import { useOptionalAuthUser } from "@/hooks/AuthContext";
 import { useDateFormat } from "@/hooks/useDateFormat";
 import { ARCHIMATE_FORMAT } from "./exchange/exchangeModel";
+import { ArchimateVersionSelect } from "./ArchimateVersionSelect";
+import { versionError } from "./versionError";
 import { describeApiError } from "./saveError";
 
 interface DiagramRow {
@@ -38,6 +41,8 @@ interface DiagramRow {
 export default function ArchimateSandboxPage() {
   const { t } = useTranslation(["archimate", "common"]);
   const navigate = useNavigate();
+  const user = useOptionalAuthUser();
+  const identityKey = JSON.stringify([user?.id, user?.permissions]);
   const { formatDate } = useDateFormat();
 
   const [rows, setRows] = useState<DiagramRow[] | null>(null);
@@ -73,7 +78,19 @@ export default function ArchimateSandboxPage() {
     };
   }, [reloads]);
 
+  const createGeneration = useRef({ identityKey });
+  const createPending = useRef(false);
+  useEffect(() => {
+    createGeneration.current = { identityKey };
+    createPending.current = false;
+    setBusy(false);
+    return () => { createGeneration.current = { ...createGeneration.current }; };
+  }, [identityKey]);
+
   const closeCreate = () => {
+    createGeneration.current = { ...createGeneration.current };
+    createPending.current = false;
+    setBusy(false);
     setCreating(false);
     setName("");
     setCreateError(null);
@@ -93,31 +110,39 @@ export default function ArchimateSandboxPage() {
       linkedCardIds: string[],
     ) => {
       const trimmed = name.trim();
-      if (!trimmed || busy) return;
+      if (!creating || !trimmed || createPending.current) return;
       if (startingXml === null) {
         setCreateError(t("diagrams:archimatePicker.exampleLoadFailed"));
         return;
       }
+      createPending.current = true;
+      const request = createGeneration.current;
       setBusy(true);
       setCreateError(null);
-      try {
-        const made = await api.post<{ id: string }>("/diagrams", {
-          name: trimmed,
-          kind: "archimate",
-          viewpoint_key: viewpointKey,
-          data: { format: ARCHIMATE_FORMAT, xml: startingXml },
-          ...(linkedCardIds.length > 0 ? { card_ids: linkedCardIds } : {}),
-        });
+      return api.post<{ id: string }>("/diagrams", {
+        name: trimmed,
+        kind: "archimate",
+        archimate_version: "3.2",
+        viewpoint_key: viewpointKey,
+        data: { format: ARCHIMATE_FORMAT, xml: startingXml },
+        ...(linkedCardIds.length > 0 ? { card_ids: linkedCardIds } : {}),
+      }).then((made) => {
+        if (request !== createGeneration.current) return;
         navigate(`/admin/architectureStudio/${made.id}`);
-      } catch (e) {
+      }).catch((e: unknown) => {
+        if (request !== createGeneration.current) return;
         setCreateError(
+          versionError(e, t) ??
           t("archimate:sandbox.createFailed", { reason: describeApiError(e, t("common:errors.generic")) }),
         );
-      } finally {
-        setBusy(false);
-      }
+      }).finally(() => {
+        if (request === createGeneration.current) {
+          createPending.current = false;
+          setBusy(false);
+        }
+      });
     },
-    [name, busy, navigate, t],
+    [name, creating, navigate, t],
   );
 
   const askToDelete = (row: DiagramRow) => {
@@ -214,7 +239,7 @@ export default function ArchimateSandboxPage() {
         {t("archimate:trademark")}
       </Typography>
 
-      <Dialog open={creating} onClose={busy ? undefined : closeCreate} fullWidth maxWidth="md">
+      <Dialog open={creating} onClose={closeCreate} fullWidth maxWidth="md">
         <DialogTitle>{t("archimate:sandbox.newDiagram")}</DialogTitle>
         <DialogContent>
           {createError && (
@@ -236,10 +261,11 @@ export default function ArchimateSandboxPage() {
               {t("diagrams:archimatePicker.nameRequired")}
             </Alert>
           )}
-          <ArchimateViewpointPicker tab={null} onSelect={createFromPicker} disabled={busy} />
+          <ArchimateVersionSelect value="3.2" mode="create" busy={busy} onChange={() => {}} />
+          {creating && <ArchimateViewpointPicker key={identityKey} tab={null} onSelect={createFromPicker} disabled={busy} />}
         </DialogContent>
         <DialogActions>
-          <Button onClick={closeCreate} disabled={busy}>
+          <Button onClick={closeCreate}>
             {t("common:actions.cancel")}
           </Button>
         </DialogActions>

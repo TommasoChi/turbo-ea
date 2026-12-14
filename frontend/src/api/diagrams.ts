@@ -1,7 +1,7 @@
 import { api } from "@/api/client";
 import { listViewpoints } from "@/api/archimateViewpoints";
 import type { ArchimateViewpointForPicker, ArchimateLdvCreateBody } from "@/types";
-import type { NativeDiagramDetail } from "@/types";
+import type { NativeVersion, NativeDiagramDetail } from "@/types";
 import type { GetOptions } from "@/api/client";
 import type { ArchimateSyncPreviewRequest, ArchimateSyncPreviewResponse, ArchimateSyncApplyRequest, ArchimateSyncApplyResponse } from "@/types";
 
@@ -33,9 +33,11 @@ export interface DiagramCreateBody {
   card_ids?: string[];
   kind?: "drawio" | "archimate";
   viewpoint_key?: string;
+  archimate_version?: NativeVersion;
 }
 
 export interface DiagramCreated {
+  archimate_version?: NativeVersion;
   id: string;
   name: string;
   kind: string;
@@ -51,9 +53,10 @@ export function createDiagram(body: DiagramCreateBody): Promise<DiagramCreated> 
  *  Viewpoint Catalog admin UI already uses (`listViewpoints`, Task 3). */
 export function listViewpointsForTab(
   tab: ViewpointTab | null,
+  options?: GetOptions,
 ): Promise<ArchimateViewpointForPicker[]> {
   if (tab === null) return listViewpoints();
-  return api.get<ArchimateViewpointForPicker[]>(`/diagrams/viewpoints-for-tab?tab=${tab}`);
+  return api.get<ArchimateViewpointForPicker[]>(`/diagrams/viewpoints-for-tab?tab=${tab}&archimate_version=3.2`, options);
 }
 
 /** One card type suggested for a viewpoint/tab, paired with the ArchiMate
@@ -73,10 +76,12 @@ export interface SuggestedCardType {
 export function getSuggestedCards(
   viewpointKey: string,
   tab: ViewpointTab | null,
+  options?: GetOptions,
 ): Promise<SuggestedCardType[]> {
-  const query = tab ? `?tab=${tab}` : "";
+  const query = tab ? `?tab=${tab}&archimate_version=3.2` : "?archimate_version=3.2";
   return api.get<SuggestedCardType[]>(
     `/diagrams/viewpoints-for-tab/${viewpointKey}/suggested-cards${query}`,
+    options,
   );
 }
 
@@ -84,6 +89,7 @@ export function getSuggestedCards(
 export function getViewpointExampleXml(
   viewpointKey: string,
   exampleId: string,
+  options?: GetOptions,
 ): Promise<{ id: string; name: string; xml: string }> {
-  return api.get(`/diagrams/viewpoints-for-tab/${viewpointKey}/examples/${exampleId}`);
+  return api.get(`/diagrams/viewpoints-for-tab/${viewpointKey}/examples/${exampleId}?archimate_version=3.2`, options);
 }
