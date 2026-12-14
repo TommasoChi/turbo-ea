@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Turbo EA · ArchiMate version study</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf1f6;color:#202538;font:15px/1.45 "Segoe UI",Arial,sans-serif}
+button,select{font:inherit;cursor:pointer}button{border:0;background:none;color:inherit;padding:0}
+button:focus-visible,a:focus-visible{outline:3px solid #0976cc;outline-offset:3px}
+nav{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:#191a2d;color:white;padding:12px 20px}
+nav b{margin-right:15px}nav button{font-size:13px;border-radius:4px;padding:7px 10px;color:#dae2ed}
+nav button[aria-current=true]{background:#2469ad;color:white}
+main{max-width:1120px;margin:auto;padding:24px 32px 32px}
+h1,h2,h3,p{margin:0}h1{font-size:23px;font-weight:600;letter-spacing:-.4px}h2{font-size:21px;font-weight:600}h3{font-size:16px;font-weight:600}
+.top,.row,.tabs,.bar,.action,.pair,.crumb,.item{display:flex;align-items:center;gap:12px}
+.top{justify-content:space-between;margin-bottom:21px}.top .kicker{color:#2167a8;font-size:12px;letter-spacing:1.55px;font-weight:700;text-transform:uppercase;margin-bottom:5px}
+.crumb{color:#526376;font-size:14px}.count{color:#53677e;font-variant-numeric:tabular-nums;white-space:nowrap}
+.paper{background:white;border:1px solid #d5dee9;border-radius:9px;overflow:hidden;box-shadow:0 3px 8px #273c5b0b}
+.tabs{gap:20px;border-bottom:1px solid #d9e1eb;padding:0 23px;color:#556174;font-weight:500;overflow:auto;white-space:nowrap}
+.tabs>*{padding:15px 3px 12px;border-bottom:3px solid transparent}.tabs .on{color:#176dbd;border-bottom-color:#1976d2;font-weight:600}
+.body{padding:24px}.bar{justify-content:space-between;flex-wrap:wrap;margin:0 0 24px}.action{justify-content:flex-end;flex-wrap:wrap;gap:16px}
+.act,.outline{display:inline-flex;align-items:center;gap:6px;border-radius:5px;font-size:13px;font-weight:600;color:white;background:#176fc2;min-height:36px;padding:7px 15px}
+.outline{color:#1264ac;background:white;border:1px solid #a4c6e7}.link{color:#1264ac;font-weight:600;font-size:14px}
+.switch{display:inline-flex}.switch button,.switch span{border:1px solid #aab8ca;color:#405169;min-width:64px;min-height:37px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:5px 13px;font-weight:600;font-size:14px}
+.switch>*:first-child{border-radius:5px 0 0 5px}.switch>*:last-child{border-radius:0 5px 5px 0;margin-left:-1px}
+.switch button[aria-pressed=true],.switch .on{background:#e8f3ff;color:#115eab;border-color:#1976d2;z-index:1}
+.switch button:disabled{background:#f5f6f7;color:#697586;cursor:not-allowed;border-color:#d1d9e2}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:13px 10px;border-bottom:1px solid #e1e6eb}th{font-size:13px;color:#475569;font-weight:600}
+td:last-child,th:last-child{text-align:right}td:first-child{font-weight:500}
+.group td{text-align:left;background:#cbeffd;border:0;color:#19465b;font-weight:600;padding:8px 12px}
+.tag{display:inline-block;background:#edf1f5;color:#46576b;padding:3px 10px;border-radius:99px;font-size:13px;white-space:nowrap}
+.soft{color:#195e9c;background:#e6f2fd}.detail{background:#f7fbff;padding:19px 16px!important;text-align:left!important}
+.detail .pair{margin-top:19px}.pair>*{flex:1;min-width:0}.field{position:relative;display:flex;align-items:center;gap:10px;min-height:49px;border:1px solid #abb8c7;border-radius:5px;padding:10px 13px;background:white}
+.field small{position:absolute;top:-10px;left:8px;background:white;padding:0 4px;color:#48576a;font-size:12px}
+.field.picker:after{content:"";border:5px solid transparent;border-top-color:#606e7c;margin-left:auto;transform:translateY(3px)}
+.field.focus{border-color:#1976d2;box-shadow:inset 0 0 0 1px #1976d2}.focus small{color:#1068b7}
+.muted{color:#5d6b7b;font-size:14px}.minor{color:#58697c;font-size:13px;margin-top:6px}
+.icon{display:inline-block;vertical-align:middle;flex-shrink:0}.gap{display:grid;gap:23px}.tight{display:grid;gap:10px}
+.empty{text-align:center;background:#f7faff;border:1px solid #d3e4f6;padding:36px 16px;border-radius:6px;display:grid;gap:10px;justify-items:center}
+.empty p{max-width:430px}.empty .outline{margin-top:6px}.dialog{max-width:790px;margin:0 auto}
+.dialog .body{padding:26px 30px}.footer{border-top:1px solid #e0e6ec;padding:16px 25px}
+.labels{display:flex;flex-flow:row wrap;gap:9px}.compact{max-width:710px;margin:auto}
+.swatch{width:21px;height:21px;border-radius:4px;background:#d04c7d;display:inline-block}
+.sep{border-top:1px solid #e3e7ed;padding-top:20px}
+.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.tile{border:1px solid #cad4e0;display:grid;justify-items:center;align-content:center;min-height:112px;gap:10px;text-align:center;padding:12px;border-radius:6px;font-size:14px;font-weight:500}
+.tile svg{color:#3976ab}.horizontal{display:flex;justify-content:space-between;align-items:center;gap:15px}
+.item{border-bottom:1px solid #e3e7ed;padding:12px 0;justify-content:space-between}.item:last-child{border:none}
+.board{background-color:#fbfcfe;background-image:radial-gradient(#d2dbe6 .85px,transparent 1px);background-size:17px 17px;padding:32px 0}
+.board svg{width:100%;display:block}
+.version{display:flex;align-items:center;gap:14px;flex-wrap:wrap}.notice{font-size:14px;padding:12px 15px;background:#eaf4fc;color:#195486;border-radius:6px}
+@media(max-width:670px){body{font-size:14px}main{padding:14px 12px}.top{margin-bottom:14px}h1{font-size:19px}h2{font-size:18px}.body,.dialog .body{padding:18px 15px}.tabs{gap:14px;padding:0 14px;font-size:13px}.bar,.pair,.horizontal{flex-direction:column;align-items:stretch}.bar{gap:14px}.version{justify-content:space-between;gap:7px}.bar>.act{align-self:start}.pair{gap:19px}.tiles{grid-template-columns:repeat(2,1fr)}.count,.hide{display:none}.gap{gap:19px}.footer{padding:13px 15px}.field{min-height:45px}.empty{padding:21px 12px}.row{gap:8px}.item{flex-wrap:wrap}.board{overflow:auto}.board svg{width:700px}th,td{font-size:13px;padding:10px 5px}.detail{padding:14px 9px!important}.detail .row{flex-wrap:wrap}.switch button{min-width:56px;padding:6px 9px}.action{gap:14px}.dialog .switch span{font-size:13px}}
+</style></head>
+<body><nav aria-label="Mockup screens"></nav><main id="stage"></main>
+<script>const screens=['Card type','Subtype','Card Mapping','Viewpoint Catalog','New diagram','Dependencies','Saved diagram'];
+const labels=['Card Types  /  Business Context','Business Context  /  Subtype','Architecture Studio  /  Card Mapping','Architecture Studio  /  Viewpoint Catalog','Diagrams  /  New diagram','Dependencies  /  Report or card','Architecture Studio  /  Editor'];
+const blue='#0b64a3', teal='#007b68';
+const icon=(k='service',size=36)=>'<svg class="icon" aria-hidden="true" width="'+size+'" height="'+Math.round(size*.7)+'" viewBox="0 0 42 29" fill="none" stroke="#347d8d" stroke-width="1.5">'+({
+ service:'<rect x="2" y="5" width="38" height="19" rx="9.5" fill="#fff5be" stroke="#a1821d"/>',
+ stream:'<path d="M2 4H31L40 14.5 31 25H2L10 14.5Z" fill="#ffe2c3" stroke="#ae641f"/>',
+ component:'<rect x="6" y="3" width="33" height="23" rx="1" fill="#c6eef7"/><path fill="#c6eef7" d="M2 8H12V12H2ZM2 17H12V21H2Z"/>',
+ process:'<rect x="2" y="3" width="38" height="23" rx="6" fill="#fff5be" stroke="#a1821d"/><path stroke="#a1821d" d="M24 10H35M31 6L35 10 31 14"/>',
+ actor:'<rect x="2" y="3" width="38" height="23" fill="#fff5be" stroke="#a1821d"/><g stroke="#a1821d"><circle cx="32" cy="8" r="2"/><path d="M32 10V15L29 19M32 15L35 19M28 12H36"/></g>',
+ folder:'<path d="M3 7V25H39V8H20L16 4H3Z" stroke="#3b80bd" fill="#e1effc"/><path d="M3 12H39" stroke="#3b80bd"/>',
+ blank:'<path d="M11 2H25L32 9V27H11ZM25 2V9H32M16 17H27M21.5 11V23" stroke="#3976ab"/>',
+ graph:'<g stroke="#3976ab" fill="#ecf6ff"><path d="M21 7V15M8 21V15H34V21"/><rect x="15" y="1" width="12" height="9" rx="1"/><rect x="2" y="18" width="12" height="9" rx="1"/><rect x="28" y="18" width="12" height="9" rx="1"/></g>'
+})[k]+'</svg>';
+let view=0, version=32;
+const field=(key,value,picker=false)=>'<div class="field '+(picker?'picker':'')+'"><small>'+key+'</small>'+value+'</div>';
+const tag=(text,strong=false)=>'<span class="tag '+(strong?'soft':'')+'">'+text+'</span>';
+const act=(text,css='act')=>'<span class="'+css+'">'+text+'</span>';
+function versions(locked=false){
+ return '<div class="version"><strong>ArchiMate version</strong><div class="switch" role="group" aria-label="ArchiMate version">'+[32,40].map(v=>'<button data-version="'+v+'" aria-pressed="'+(version===v)+'" '+(locked&&v===40?'disabled aria-describedby="reason"':'')+'>'+(version===v?'✓ &nbsp;':'')+(v===32?'3.2':'4.0')+'</button>').join('')+'</div></div>';
+}
+const locked=()=>'<div>'+versions(true)+'<div class="minor" id="reason">Creating 4.0 diagrams requires the 4.0 editor.</div></div>';
+const empty=()=>'<div class="empty" role="status">'+icon('folder',60)+'<h2>ArchiMate 4.0</h2><p class="muted">The 4.0 catalog is coming soon. Your 3.2 settings are unchanged.</p><button class="outline" data-return>Back to 3.2</button></div>';
+const tabs=(a,b)=>'<div class="tabs">'+['Card Mapping','Viewpoint Catalog'].map((l,i)=>'<button data-view="'+(i+2)+'" class="'+(view===i+2?'on':'')+'">'+l+'</button>').join('')+'</div>';
+function shapes(sub){
+ let form=version===40?empty():'<div class="tight">'+field('ArchiMate shape',sub?icon('stream')+' Value Stream':icon('service')+' Business Service',true)+'<div class="muted">'+(sub?'Preferred shape for Value Stream.':'Applies to subtypes without their own mapping.')+'</div>'+act('Manage mappings ↗','link')+'</div>';
+ let content=sub?'<div class="horizontal"><h2>Subtype template</h2>'+tag('Business Context  /  Value Stream',true)+'</div>':'<div class="horizontal"><h2>Business Context</h2>'+tag('Card type')+'</div><div class="pair">'+field('Label (English)','Business Context')+field('Category','Business Architecture',true)+'</div>'+field('Color','<span class="swatch"></span>#D04C7D');
+ return '<section class="paper compact"><div class="body gap">'+content+'<div class="sep">'+versions()+'</div>'+form+
+ (sub?'<div class="sep tight"><h3>Visible fields</h3><span>☑ &nbsp; Name &nbsp;&nbsp;&nbsp; ☑ &nbsp; Description</span></div>':'<div class="sep tight"><h3>Subtypes</h3><div class="labels">'+tag('Process')+'<button data-view="1">'+tag('Value Stream ↗',true)+'</button>'+tag('Customer Journey')+tag('Business Product')+'</div></div>')+'</div><div class="footer action">'+act('Cancel','link')+act('Save')+'</div></section>';
+}
+const eye='<svg aria-hidden="true" width="19" height="15" viewBox="0 0 20 15" fill="none" stroke="#627487" stroke-width="1.5"><path d="M1 7.5Q10 -5 19 7.5Q10 20 1 7.5Z"/><circle cx="10" cy="7.5" r="2.8"/></svg>';
+function mapping(){
+ const row=(name,key,col,open=false)=>'<tr><td><span class="row">'+icon(key)+name+'</span></td>'+[0,1,2].map(n=>'<td class="hide" style="color:'+(n===col?teal:'#97a8b7')+'">'+(n===col?'◉':'○')+'</td>').join('')+'<td>1 mapping &nbsp; '+(open?'⌃':'⌄')+' <span class="hide">&nbsp; '+eye+'</span></td></tr>';
+ return '<table><thead><tr><th>Enterprise Object</th><th class="hide">Passive</th><th class="hide">Behavior</th><th class="hide">Active</th><th>Mapping</th></tr></thead><tbody><tr class="group"><td colspan="5">⌄ &nbsp; Business</td></tr>'+row('Business Actor','actor',2)+row('Business Service','service',1,true)+'<tr><td class="detail" colspan="5"><div class="horizontal"><strong>Business Context &nbsp;·&nbsp; All subtypes</strong>'+act('Default shape','link')+'</div><div class="pair">'+field('Default ArchiMate shape',icon('service')+' Business Service',true)+'<div class="row">'+act('Save default','outline')+'</div></div></td></tr>'+row('Business Process','process',1)+'</tbody></table>';
+}
+function catalog(){
+ const rows=[['Organization','Business','Business',8],['Application Structure','Application','Application',6],['Technology','Technology','Technology',9],['Layered','Composite','All domains',25]];
+ return '<table><thead><tr><th>Name</th><th class="hide">Layer</th><th class="hide">Domain</th><th>Status</th><th class="hide">Objects</th><th></th></tr></thead><tbody>'+rows.map(r=>'<tr><td><span class="row">'+icon('graph',25)+r[0]+'</span></td><td class="hide">'+tag(r[1])+'</td><td class="hide">'+tag(r[2],true)+'</td><td>'+tag('Built-in')+'</td><td class="hide">'+r[3]+'</td><td>'+eye+'</td></tr>').join('')+'</tbody></table>';
+}
+function studio(){
+ return '<section class="paper">'+tabs()+'<div class="body"><div class="bar">'+versions()+(version===32?act(view===2?'+ New Enterprise Object':'+ New Viewpoint'):'')+'</div>'+(version===40?empty():view===2?mapping():catalog())+'</div></section>';
+}
+function create(ldv){
+ const controls=ldv?'<p class="muted">Review the shapes and relationships from the current dependency view.</p>':'<div class="switch"><span>DrawIO</span><span class="on">✓ &nbsp; ArchiMate</span></div>';
+ const choices=ldv?'<div class="gap"><h3>2 cards &nbsp;·&nbsp; 1 relationship</h3>'+field('Shape for Order Portal',icon('component')+' Application Component',true)+field('Shape for Order Processing',icon('process')+' Business Process',true)+'<div class="minor">Order Portal &nbsp; → &nbsp; Order Processing</div></div>':
+ '<div class="gap">'+field('Linked cards','<span class="muted">Search cards</span>',true)+'<div class="tight"><h3>Choose a starting point</h3><div class="tiles">'+[['blank','Blank'],['graph','Organization View']].map(([k,t])=>'<div class="tile">'+icon(k,49)+t+'</div>').join('')+'</div></div></div>';
+ return '<section class="paper dialog"><div class="body gap"><h2>'+(ldv?'Create native ArchiMate diagram':'New Diagram')+'</h2>'+field(ldv?'Diagram name':'Name',ldv?'Order management':'Operating model')+controls+locked()+field('Viewpoint',ldv?'Layered':'Organization',true)+choices+'</div><div class="footer action">'+act('Cancel','link')+(ldv?'<button data-view="6" class="act">Create diagram</button>':'')+'</div></section>';
+}
+function saved(){
+ return '<section class="paper"><div class="body horizontal"><div class="row"><span aria-hidden="true">←</span><h2>Order management</h2></div>'+tag('ArchiMate 3.2',true)+'<div class="row"><span class="muted">Saved</span>'+act('Sync','outline')+act('⋯','link')+'</div></div><div class="board"><svg viewBox="0 0 960 318" role="img" aria-label="Order Portal serves Order Processing"><rect x="340" y="14" width="280" height="93" rx="14" fill="#fff5be" stroke="#977826" stroke-width="2"/><path d="M568 33H604M596 26L604 33 596 40" fill="none" stroke="#977826" stroke-width="2"/><text x="480" y="67" text-anchor="middle" font-size="17">Order Processing</text><path d="M480 211V107M472 121L480 107 488 121" fill="none" stroke="#374962" stroke-width="2"/><text x="493" y="163" fill="#374962" font-size="15">Serves</text><g stroke="#357c9c" stroke-width="2" fill="#c6eef7"><rect x="340" y="211" width="280" height="93"/><rect x="586" y="222" width="21" height="23"/><path d="M582 227H591V231H582ZM582 236H591V240H582Z"/></g><text x="480" y="264" text-anchor="middle" font-size="17">Order Portal</text></svg></div></section>';
+}
+function render(){
+ document.querySelector('nav').innerHTML='<b>Mockups</b>'+screens.map((s,i)=>'<button data-view="'+i+'" aria-current="'+(i===view)+'">'+s+'</button>').join('');
+ const title=labels[view].split('  /  ');
+ document.querySelector('main').innerHTML='<div class="top"><div><div class="kicker">'+title[0]+'</div><h1>'+title[1]+'</h1></div><span class="count">Turbo EA &nbsp; / &nbsp; Design preview</span></div>'+(view<2?shapes(view===1):view<4?studio():view<6?create(view===5):saved());
+}
+function route(){
+ const [s,v]=location.hash.slice(1).split('-');
+ view=Number(s)>=0&&Number(s)<7?Number(s):0;version=view<4&&v==='40'?40:32;render();
+}
+document.addEventListener('click',e=>{
+ let button=e.target.closest('button'); if(!button||button.disabled)return;
+ const t=button.dataset;
+ if(t.view!==undefined)location.hash=t.view+'-'+(view>=2&&view<=3&&Number(t.view)>=2&&Number(t.view)<=3?version:32);
+ if(t.version||t.return!==undefined){version=Number(t.version||32);history.replaceState(null,'','#'+view+'-'+version);render();document.querySelector('[data-version="'+version+'"]').focus({preventScroll:true})}
+});
+addEventListener('hashchange',route);route();
+</script></body></html>
