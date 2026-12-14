@@ -368,8 +368,12 @@ test("3.2 preferences survive the 4.0 preview", async ({ page, request }, info) 
       await page.getByRole("row").filter({ has: page.getByRole("button", exact(objectName("Device"))) })
         .getByRole("button", exact(t("admin:metamodel.cardMappingExpandLabel"))).click();
       const cell = page.getByRole("cell").filter({ has: page.getByRole("paragraph").filter({ hasText: `${name} — ${subtypeLabel}` }) });
+      const associationLabel = `${name} — ${subtypeLabel}`;
+      await expect(cell.getByRole("paragraph").filter({ hasText: associationLabel })).toHaveText(associationLabel);
       const labels = await cell.getByRole("paragraph").filter({ hasText: " — " }).allTextContents();
-      await cell.getByRole("button", exact(t("admin:metamodel.ldvEditDefault"))).nth(labels.indexOf(`${name} — ${subtypeLabel}`)).click();
+      const associationIndex = labels.indexOf(associationLabel);
+      expect(associationIndex, `preference association ${associationLabel}`).toBeGreaterThanOrEqual(0);
+      await cell.getByRole("button", exact(t("admin:metamodel.ldvEditDefault"))).nth(associationIndex).click();
       const select = page.getByRole("combobox", exact(t("admin:metamodel.ldvDefaultShape")));
       await expect(select).toContainText(objectName("Device"));
       await select.click();

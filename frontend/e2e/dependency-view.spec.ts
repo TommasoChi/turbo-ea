@@ -331,7 +331,16 @@ for (const host of ["report", "card"] as const) {
         await blockedCreator(dialog);
         await dialog.getByRole("button", { name: t("common:actions.cancel"), exact: true }).click();
         await expect(dialog).toBeHidden();
-        await expect(page.getByRole("button", { name: new RegExp(graph.hardwareName) })).toBeVisible();
+        const hardware = page.getByRole("button", { name: new RegExp(graph.hardwareName) });
+        await expect(hardware).toBeVisible();
+        await captureProfile(page, info, `M6-${host}-cancelled`, hardware, {
+          reveal: async () => {
+            const recenter = page.getByRole("button").and(page.getByTitle(t("reports:dependency.recenter"), { exact: true }));
+            await expect(recenter).toBeVisible();
+            await expect(recenter).toBeEnabled();
+            await recenter.click();
+          },
+        });
         const saved = await createReviewedDependency(page, request, graph, `E2E ${host} 3.2 ${Date.now().toString(36)}`, async () => {
           await blockedCreator(dialog);
           await expect(dialog.getByRole("checkbox")).toBeChecked();

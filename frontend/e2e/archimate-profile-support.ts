@@ -5,11 +5,16 @@ import { expect } from "./fixtures";
 import { t } from "./i18n";
 
 /** Successful AS-BUILT evidence in the host-mounted test-results output; stack teardown retains it. */
-export async function captureProfile(page: Page, info: TestInfo, state: string, landmark: Locator) {
+export async function captureProfile(page: Page, info: TestInfo, state: string, landmark: Locator, options: { reveal?: () => Promise<void> } = {}) {
   const original = page.viewportSize();
   for (const [label, viewport] of [["desktop", { width: 1600, height: 1000 }], ["mobile", { width: 390, height: 844 }]] as const) {
     await page.setViewportSize(viewport);
     await expect(landmark).toBeVisible();
+    if (options.reveal) {
+      await options.reveal();
+      await landmark.scrollIntoViewIfNeeded();
+      await expect(landmark).toBeInViewport();
+    }
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
     const filename = `${state}-${label}-${viewport.width}x${viewport.height}.png`;
     const output = info.outputPath(filename);
