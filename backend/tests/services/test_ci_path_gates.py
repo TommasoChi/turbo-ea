@@ -25,6 +25,8 @@ TOOLING_INPUTS = [
     ("scripts/security/test_security_review_hooks.py", "review_hooks"),
     ("scripts/security/release-audits.test.cjs", "review_hooks"),
     (".claude/hooks/session-start.sh", "trail_bootstrap"),
+    (".trail/hook.cjs", "trail_bootstrap"),
+    (".trail/statusline.cjs", "trail_bootstrap"),
     ("scripts/test_trail_web_start.sh", "trail_bootstrap"),
     ("package.json", "trail_bootstrap"),
     ("package-lock.json", "trail_bootstrap"),
@@ -34,6 +36,11 @@ TOOLING_INPUTS = [
     ("scripts/screenshots/capture.test.mjs", "screenshot_tool"),
     ("scripts/screenshots/package.json", "screenshot_tool"),
     ("scripts/screenshots/package-lock.json", "screenshot_tool"),
+    ("dev/compose.py", "dev_compose"),
+    ("dev/test_compose.py", "dev_compose"),
+    ("dev/docker-compose.dev.yml", "dev_compose"),
+    ("docker-compose.yml", "dev_compose"),
+    (".agents/restore-skills.ps1", "quality_hooks"),
     ("scripts/quality/python-check.cjs", "quality_hooks"),
     ("scripts/quality/frontend-check.test.cjs", "quality_hooks"),
     ("backend/pyproject.toml", "quality_hooks"),
@@ -134,6 +141,7 @@ def test_required_tooling_check_fails_when_change_detection_fails():
         "translation_tool",
         "screenshot_tool",
         "quality_hooks",
+        "dev_compose",
     ],
 )
 def test_ci_workflow_change_enables_each_tooling_step(output):
@@ -157,6 +165,7 @@ def test_ci_workflow_change_enables_each_tooling_step(output):
         ("npm --prefix scripts/screenshots test", "screenshot_tool"),
         ('pip install "ruff==', "quality_hooks"),
         ("npm ci --prefix frontend", "quality_hooks"),
+        ("python dev/test_compose.py", "dev_compose"),
         ("node --test scripts/quality/*.test.cjs", "quality_hooks"),
         (
             "python -m pytest --noconftest -q "

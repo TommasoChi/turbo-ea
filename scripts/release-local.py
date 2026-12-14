@@ -48,13 +48,41 @@ def run_docker(*args, stdin=None, stdout=None):
     return result.stdout.decode("utf-8").strip() if stdout is None else ""
 
 
+def clean_main(root, expected=None):
+    # Read the branch, commit and working tree together, ignoring shell overrides of Git's paths.
+    status = subprocess.check_output(
+        [
+            "git",
+            "status",
+            "--porcelain=v2",
+            "--branch",
+            "--no-ahead-behind",
+            "--untracked-files=all",
+            "--ignore-submodules=none",
+        ],
+        cwd=root,
+        env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
+    ).splitlines()
+    commit = next((line for line in status if line.startswith(b"# branch.oid ")), b"")
+    if (
+        b"# branch.head main" not in status
+        or not re.fullmatch(rb"# branch\.oid [0-9a-f]+", commit)
+        or any(not line.startswith(b"# ") for line in status)
+        or (expected is not None and commit != expected)
+    ):
+        raise RuntimeError(
+            "Release requires an unchanged, clean main branch with no untracked files"
+        )
+    return commit
+
+
 def project_name(env_file):
     lines = env_file.read_text(encoding="utf-8-sig").splitlines()
     entries = [
         line.strip() for line in lines if re.match(r"\s*(?:export\s+)?COMPOSE_PROJECT_NAME\b", line)
     ]
     match = re.fullmatch(
-        r"""COMPOSE_PROJECT_NAME\s*=\s*(["']?)([a-z0-9][a-z0-9_-]*)\1(?:\s+#.*)?""",
+        r"""(?:export\s+)?COMPOSE_PROJECT_NAME\s*=\s*(["']?)([a-z0-9][a-z0-9_-]*)\1(?:\s+#.*)?""",
         entries[0] if len(entries) == 1 else "",
     )
     if not match:
@@ -169,6 +197,7 @@ def release(root, docker=run_docker, build_only=False, backup_only=False):
     files = [conf / name for name in (".env", "docker-compose.yml", "docker-compose.override.yml")]
     if not (root / ".git").is_dir() or not all(p.is_file() for p in files):
         raise RuntimeError("Use the main checkout with the dedicated sibling configuration")
+    commit = None if backup_only else clean_main(root)
     project = project_name(files[0])
     version = (root / "VERSION").read_text(encoding="utf-8").strip()
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?", version):
@@ -214,6 +243,7 @@ def release(root, docker=run_docker, build_only=False, backup_only=False):
         if backup_only:
             return
         for service in SERVICES:
+            clean_main(root, commit)
             print(f"Building {service}", flush=True)
             docker(
                 "build", "--target", service, "-t", model["services"][service]["image"], str(root)
@@ -221,6 +251,7 @@ def release(root, docker=run_docker, build_only=False, backup_only=False):
         if not build_only:
             if target() != (model, db_id):
                 raise RuntimeError("Configuration or database changed after backup")
+            clean_main(root, commit)
             docker(
                 *compose,
                 "up",

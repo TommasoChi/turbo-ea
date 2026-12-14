@@ -169,8 +169,8 @@ and leaves all containers running as they were.
 python scripts/release-local.py --backup-only
 ```
 
-For a build or deployment, check the branch, working tree and `VERSION` first. The build
-includes local changes.
+For a build or deployment, verify `VERSION` first. The script requires a clean `main`
+checkout with no untracked files. Keep the same commit and working tree throughout the release.
 
 | Requested operation | Command |
 |---|---|

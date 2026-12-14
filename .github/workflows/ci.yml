@@ -36,6 +36,7 @@ jobs:
       translation_tool: ${{ steps.filter.outputs.translation_tool == 'true' || steps.filter.outputs.ci == 'true' }}
       screenshot_tool: ${{ steps.filter.outputs.screenshot_tool == 'true' || steps.filter.outputs.ci == 'true' }}
       quality_hooks: ${{ steps.filter.outputs.quality_hooks == 'true' || steps.filter.outputs.ci == 'true' }}
+      dev_compose: ${{ steps.filter.outputs.dev_compose == 'true' || steps.filter.outputs.ci == 'true' }}
       signature_docs: ${{ steps.filter.outputs.signature_docs == 'true' || steps.filter.outputs.ci == 'true' }}
       frontend: ${{ steps.filter.outputs.frontend == 'true' || steps.filter.outputs.ci == 'true' }}
       mcp: ${{ steps.filter.outputs.mcp == 'true' || steps.filter.outputs.ci == 'true' }}
@@ -156,12 +157,19 @@ jobs:
               - 'package-lock.json'
               - '.claude/hooks/session-start.sh'
               - '.trail/hook.cjs'
+              - '.trail/statusline.cjs'
               - 'scripts/test_trail_web_start.sh'
             translation_tool:
               - 'scripts/i18n/**'
             screenshot_tool:
               - 'scripts/screenshots/**'
+            dev_compose:
+              - 'dev/compose.py'
+              - 'dev/test_compose.py'
+              - 'dev/docker-compose.dev.yml'
+              - 'docker-compose.yml'
             quality_hooks:
+              - '.agents/restore-skills.ps1'
               - 'scripts/quality/**'
               - 'backend/pyproject.toml'
               - 'frontend/biome.json'
@@ -240,7 +248,7 @@ jobs:
   tooling-tests:
     name: Project Tooling Tests
     needs: changes
-    if: always() && (needs.changes.result != 'success' || needs.changes.outputs.review_hooks == 'true' || needs.changes.outputs.trail_bootstrap == 'true' || needs.changes.outputs.translation_tool == 'true' || needs.changes.outputs.screenshot_tool == 'true' || needs.changes.outputs.signature_docs == 'true' || needs.changes.outputs.quality_hooks == 'true')
+    if: always() && (needs.changes.result != 'success' || needs.changes.outputs.review_hooks == 'true' || needs.changes.outputs.trail_bootstrap == 'true' || needs.changes.outputs.translation_tool == 'true' || needs.changes.outputs.screenshot_tool == 'true' || needs.changes.outputs.signature_docs == 'true' || needs.changes.outputs.dev_compose == 'true' || needs.changes.outputs.quality_hooks == 'true')
     runs-on: ubuntu-latest
     steps:
       - name: Require successful file change detection
@@ -248,7 +256,7 @@ jobs:
         run: exit 1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        if: needs.changes.outputs.review_hooks == 'true' || needs.changes.outputs.translation_tool == 'true' || needs.changes.outputs.signature_docs == 'true' || needs.changes.outputs.quality_hooks == 'true'
+        if: needs.changes.outputs.review_hooks == 'true' || needs.changes.outputs.translation_tool == 'true' || needs.changes.outputs.signature_docs == 'true' || needs.changes.outputs.dev_compose == 'true' || needs.changes.outputs.quality_hooks == 'true'
         with:
           python-version: "3.12"
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -274,6 +282,9 @@ jobs:
         run: |
           npm ci --prefix scripts/screenshots
           npm --prefix scripts/screenshots test
+      - name: Test checkout isolation for development Compose
+        if: needs.changes.outputs.dev_compose == 'true'
+        run: python dev/test_compose.py
       - name: Test the post-edit lint hooks
         if: needs.changes.outputs.quality_hooks == 'true'
         run: |

@@ -6,6 +6,7 @@ import copy
 import json
 import os
 import runpy
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -17,12 +18,41 @@ _SERVICES = ("db", "backend", "frontend", "nginx", "mcp-server")
 _ARCHIVE = b"PGDMP synthetic archive"
 
 
-@pytest.fixture
-def release_tree(tmp_path: Path):
-    root = tmp_path / "checkout"
-    root.mkdir()
-    (root / ".git").mkdir()
+def _git(root, *args):
+    subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.name=Release Test",
+            "-c",
+            "user.email=release@example.invalid",
+            "-c",
+            "commit.gpgSign=false",
+            "-c",
+            "core.hooksPath=.no-hooks",
+            *args,
+        ],
+        cwd=root,
+        env={k: v for k, v in os.environ.items() if not k.startswith("GIT_")},
+        check=True,
+    )
+
+
+@pytest.fixture(scope="module")
+def clean_checkout(tmp_path_factory):
+    root = tmp_path_factory.mktemp("repo")
+    _git(root, "init", "-b", "main")
     (root / "VERSION").write_text("2.243.0\n", encoding="utf-8")
+    _git(root, "add", "VERSION")
+    _git(root, "commit", "-m", "Release")
+    return root
+
+
+@pytest.fixture
+def release_tree(tmp_path_factory, clean_checkout):
+    # Keep Git object and backup paths below Windows' path limit.
+    tmp_path = tmp_path_factory.mktemp("r")
+    root = shutil.copytree(clean_checkout, tmp_path / "checkout")
     conf = tmp_path / "turbo-ea-conf"
     conf.mkdir()
     (conf / ".env").write_text("COMPOSE_PROJECT_NAME=example-dev\n", encoding="utf-8")
@@ -143,7 +173,7 @@ class Docker:
         raise AssertionError(f"Unexpected archive command {args!r}")
 
 
-def _release(root: Path, docker: Docker, *, build_only=False, backup_only=False):
+def _release(root: Path, docker, *, build_only=False, backup_only=False):
     return runpy.run_path(str(_SCRIPT))["release"](
         root, docker=docker, build_only=build_only, backup_only=backup_only
     )
@@ -155,6 +185,71 @@ def _builds(docker: Docker):
 
 def _deploys(docker: Docker):
     return [call for call in docker.calls if call[0] == "compose" and "up" in call]
+
+
+@pytest.mark.parametrize("state", ["branch", "detached", "modified", "staged", "untracked"])
+@pytest.mark.parametrize("build_only", [False, True])
+def test_release_requires_clean_main_before_docker(release_tree, state, build_only):
+    root, _ = release_tree
+    if state == "branch":
+        _git(root, "switch", "-c", "feature")
+    elif state == "detached":
+        _git(root, "switch", "--detach")
+    elif state == "untracked":
+        _git(root, "config", "status.showUntrackedFiles", "no")
+        (root / "untracked.py").touch()
+    else:
+        (root / "VERSION").write_text("2.243.1\n", encoding="utf-8")
+        if state == "staged":
+            _git(root, "add", "VERSION")
+    docker = Docker()
+    with pytest.raises(RuntimeError, match="main"):
+        _release(root, docker, build_only=build_only)
+    assert not docker.calls
+
+
+@pytest.mark.parametrize("completed_builds", [0, 1, 5])
+def test_checkout_change_stops_next_build_or_deploy(release_tree, completed_builds):
+    root, conf = release_tree
+    docker = Docker()
+
+    def change_checkout(*args, **kwargs):
+        result = docker(*args, **kwargs)
+        if completed_builds == 0 and "pg_restore" in args:
+            (root / "untracked.py").touch()
+        elif args[0] == "build" and len(_builds(docker)) == completed_builds:
+            _git(root, "commit", "--allow-empty", "-m", "Different HEAD")
+        return result
+
+    with pytest.raises(RuntimeError, match="main"):
+        _release(root, change_checkout)
+    assert len(_builds(docker)) == completed_builds
+    assert not _deploys(docker)
+    assert not (conf / ".release-in-progress").exists()
+    assert [p.read_bytes() for p in (conf / "backups").glob("*.dump")] == [_ARCHIVE]
+
+
+def test_exported_project_name_is_used(release_tree):
+    root, conf = release_tree
+    (conf / ".env").write_text(
+        '  export COMPOSE_PROJECT_NAME="example-dev" # local\n', encoding="utf-8"
+    )
+    docker = Docker()
+    _release(root, docker)
+    (deploy,) = _deploys(docker)
+    assert deploy[deploy.index("-p") + 1] == "example-dev"
+
+
+def test_duplicate_project_name_with_export_is_rejected_before_docker(release_tree):
+    root, conf = release_tree
+    (conf / ".env").write_text(
+        "COMPOSE_PROJECT_NAME=example-dev\nexport COMPOSE_PROJECT_NAME=example-dev\n",
+        encoding="utf-8",
+    )
+    docker = Docker()
+    with pytest.raises(RuntimeError, match="COMPOSE_PROJECT_NAME"):
+        _release(root, docker)
+    assert not docker.calls
 
 
 def test_backup_is_verified_before_five_builds_and_waited_deploy(release_tree):
@@ -271,6 +366,7 @@ def test_concurrent_release_is_rejected_before_backup_or_build(release_tree):
 def test_backup_only_cli_verifies_fresh_archive_without_build_or_restart(release_tree):
     root, conf = release_tree
     docker = Docker()
+    (root / "untracked.py").touch()
     runpy.run_path(str(_SCRIPT))["main"](["--backup-only"], root=root, docker=docker)
     dumps = list((conf / "backups").glob("*.dump"))
     assert len(dumps) == 1 and dumps[0].read_bytes() == _ARCHIVE

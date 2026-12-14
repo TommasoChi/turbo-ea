@@ -34,6 +34,7 @@ def _run(tmp_path: Path, *args: str, **env: str):
 printf '%s\\n' "$*" >> '{log}'
 case "$*" in
     *" up -d --wait")
+        if [ "$STUB_FAIL_UP" = 1 ]; then exit 13; fi
         printf '%s\\n' "$TEST_DB_PORT" > '{state}.port'
         while [ "$1" != -p ]; do shift; done
         printf '%s\\n' "$2" > '{state}.project' ;;
@@ -130,6 +131,7 @@ def test_unit_mode_does_not_contact_docker(tmp_path: Path):
 @pytest.mark.parametrize(
     "unsafe",
     [
+        {"STUB_FAIL_UP": "1"},
         {"STUB_BINDING": "127.0.0.1:8920"},
         {"STUB_BINDING": "0.0.0.0:5440"},
         {"STUB_BINDING": "127.0.0.1:5441"},
@@ -141,3 +143,7 @@ def test_wrong_binding_or_project_blocks_pytest(tmp_path: Path, unsafe: dict[str
     result = _run(tmp_path, "--serial", TEST_DB_PORT="5440", **unsafe)
     assert result.returncode != 0, result.stdout + result.stderr
     assert not _lines(tmp_path, "pytest-called")
+    calls = _lines(tmp_path, "docker-called")
+    start = next(call for call in calls if call.endswith(" up -d --wait"))
+    assert start.startswith("compose -p turboea-test-")
+    assert calls[-1] == start.removesuffix(" up -d --wait") + " down -v"

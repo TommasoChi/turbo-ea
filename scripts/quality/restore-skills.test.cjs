@@ -143,3 +143,17 @@ test('Codex SessionStart keeps Trail and registers one restore command', () => {
   assert.ok(hooks.some(({ command }) => command.includes('.trail/hook.cjs session-start')))
   assert.equal(hooks.filter(({ command }) => command === 'node scripts/quality/restore-skills.cjs --session-start').length, 1)
 })
+
+test('PowerShell forwards installation only on request and reports helper failures', (t) => {
+  const { root, script } = fixture(t)
+  const wrapper = path.join(root, '.agents', 'restore-skills.ps1')
+  fs.mkdirSync(path.dirname(wrapper), { recursive: true })
+  fs.copyFileSync(path.resolve(__dirname, '../../.agents/restore-skills.ps1'), wrapper)
+  fs.writeFileSync(script, 'console.log(JSON.stringify(process.argv.slice(2))); process.exitCode = Number(process.env.FAIL_HELPER || 0)')
+  const run = (args, env = process.env) => spawnSync('pwsh', ['-NoProfile', '-File', wrapper, ...args], {
+    encoding: 'utf8', env, cwd: root,
+  })
+  assert.equal(run([]).stdout.trim(), '[]')
+  assert.equal(run(['-InstallHook']).stdout.trim(), '["--install-hook"]')
+  assert.equal(run([], { ...process.env, FAIL_HELPER: '1' }).status, 1)
+})

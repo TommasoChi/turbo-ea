@@ -140,6 +140,7 @@ cleanup() {
 }
 
 echo "==> Starting test database ($COMPOSE_PROJECT, port $TEST_DB_PORT)..."
+trap cleanup EXIT
 stack up -d --wait
 db_id=$(stack ps -q test-db)
 if ! [[ "$db_id" =~ ^[0-9a-f]{12,64}$ ]]; then
@@ -151,7 +152,6 @@ if [ "$(docker inspect --format "$labels" "$db_id")" != "$COMPOSE_PROJECT:test-d
     echo "Refusing an unverified test database for $COMPOSE_PROJECT" >&2
     exit 1
 fi
-trap cleanup EXIT
 if [ "$(stack port test-db 5432)" != "127.0.0.1:$TEST_DB_PORT" ]; then
     echo "Unexpected port binding for $COMPOSE_PROJECT" >&2
     exit 1
