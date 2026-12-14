@@ -2,14 +2,14 @@ import { test, expect, gotoApp, VIEWER_STORAGE_STATE } from "./fixtures";
 import { type Page } from "@playwright/test";
 
 import { t } from "./i18n";
-import { canCreateViewer } from "../scripts/disposable-target";
+import { isDisposableTarget } from "../scripts/disposable-target";
 
 const usersHeading = (page: Page) =>
   page.getByRole("heading", { name: t("admin:users.title") });
 
 test.describe("viewer role", () => {
   test.beforeAll(() => {
-    const { ok, reason } = canCreateViewer(process.env);
+    const { ok, reason } = isDisposableTarget(process.env);
     expect(ok, reason).toBe(true);
   });
 
