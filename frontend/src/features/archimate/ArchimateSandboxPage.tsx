@@ -51,6 +51,7 @@ export default function ArchimateSandboxPage() {
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
+  const [createBusy, setCreateBusy] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   // `toDelete` outlives the dialog's fade-out (the body keeps the diagram's name); `confirming` opens it.
   const [toDelete, setToDelete] = useState<DiagramRow | null>(null);
@@ -83,14 +84,14 @@ export default function ArchimateSandboxPage() {
   useEffect(() => {
     createGeneration.current = { identityKey };
     createPending.current = false;
-    setBusy(false);
+    setCreateBusy(false);
     return () => { createGeneration.current = { ...createGeneration.current }; };
   }, [identityKey]);
 
   const closeCreate = () => {
     createGeneration.current = { ...createGeneration.current };
     createPending.current = false;
-    setBusy(false);
+    setCreateBusy(false);
     setCreating(false);
     setName("");
     setCreateError(null);
@@ -117,7 +118,7 @@ export default function ArchimateSandboxPage() {
       }
       createPending.current = true;
       const request = createGeneration.current;
-      setBusy(true);
+      setCreateBusy(true);
       setCreateError(null);
       return api.post<{ id: string }>("/diagrams", {
         name: trimmed,
@@ -138,7 +139,7 @@ export default function ArchimateSandboxPage() {
       }).finally(() => {
         if (request === createGeneration.current) {
           createPending.current = false;
-          setBusy(false);
+          setCreateBusy(false);
         }
       });
     },
@@ -261,8 +262,8 @@ export default function ArchimateSandboxPage() {
               {t("diagrams:archimatePicker.nameRequired")}
             </Alert>
           )}
-          <ArchimateVersionSelect value="3.2" mode="create" busy={busy} onChange={() => {}} />
-          {creating && <ArchimateViewpointPicker key={identityKey} tab={null} onSelect={createFromPicker} disabled={busy} />}
+          <ArchimateVersionSelect value="3.2" mode="create" busy={createBusy} onChange={() => {}} />
+          {creating && <ArchimateViewpointPicker key={identityKey} tab={null} onSelect={createFromPicker} disabled={createBusy} />}
         </DialogContent>
         <DialogActions>
           <Button onClick={closeCreate}>

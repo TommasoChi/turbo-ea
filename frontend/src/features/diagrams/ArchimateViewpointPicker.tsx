@@ -141,10 +141,15 @@ export default function ArchimateViewpointPicker({ tab, onSelect, disabled }: Pr
     setPending(cardKey);
     void pickRequest.run(async ({ signal, isCurrent }) => {
       try {
-        const xml = await startingXml(signal);
+        let xml = await startingXml(signal);
         if (!isCurrent()) return;
+        try {
+          xml = withLinkedCards(xml);
+        } catch {
+          xml = null;
+        }
         const suggestedCardIds = cardTypeOptions.map((o) => o.card_type_key);
-        onSelect(viewpoint.key, withLinkedCards(xml), suggestedCardIds, viewpoint.name, cards.map((c) => c.id));
+        onSelect(viewpoint.key, xml, suggestedCardIds, viewpoint.name, cards.map((c) => c.id));
       } finally {
         if (isCurrent()) {
           pendingRef.current = false;

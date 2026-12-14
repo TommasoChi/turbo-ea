@@ -1,3 +1,5 @@
+import type { ComponentProps } from "react";
+import { hookState } from "@/test/hooks";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -55,12 +57,23 @@ function dialogStub(name: string) {
 vi.mock("@/features/ea-delivery/CreateSoAWDialog", () => dialogStub("CreateSoAWDialog"));
 vi.mock("@/features/ea-delivery/CreateAdrDialog", () => dialogStub("CreateAdrDialog"));
 vi.mock("@/features/ea-delivery/LinkDiagramsDialog", () => dialogStub("LinkDiagramsDialog"));
-vi.mock("@/features/diagrams/CreateDiagramDialog", () => dialogStub("CreateDiagramDialog"));
+const realDiagram = vi.hoisted(() => ({ enabled: false }));
+vi.mock("@/features/diagrams/CreateDiagramDialog", async (original) => {
+  const { default: RealDialog } = await original<typeof import("@/features/diagrams/CreateDiagramDialog")>();
+  return { default: (props: ComponentProps<typeof RealDialog>) => {
+    captured.CreateDiagramDialog = { ...props };
+    if (realDiagram.enabled) return <RealDialog {...props} />;
+    return props.open ? <div data-testid="CreateDiagramDialog-open" /> : null;
+  } };
+});
+vi.mock("@/hooks/useArchimateEnabled", () => import("@/test/hooks").then((m) => m.useArchimateEnabledModule()));
+vi.mock("@/hooks/useMetamodel", () => import("@/test/hooks").then((m) => m.useMetamodelModule()));
 
 // The signed-in role's app-level permissions; the wildcard unless a test narrows it.
 const auth = vi.hoisted(() => ({ permissions: { "*": true } as Record<string, boolean> }));
 vi.mock("@/hooks/AuthContext", () => ({
   useAuthContext: () => ({ user: { id: "u1", permissions: auth.permissions } }),
+  useOptionalAuthUser: () => ({ id: "u1", permissions: auth.permissions }),
 }));
 
 import EaDeliveryReport from "./EaDeliveryReport";
@@ -107,6 +120,9 @@ function renderPage(route = "/reports/ea-delivery", withData = true) {
 const location = () => screen.getByTestId("location").textContent;
 
 beforeEach(() => {
+  realDiagram.enabled = false;
+  hookState.reset();
+  hookState.archimate = { archimateEnabled: true, archimateLoaded: true };
   auth.permissions = { "*": true };
   mockApi.reset();
   mockApi.lenient([]);
@@ -467,4 +483,29 @@ describe("EaDeliveryReport", () => {
       await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
     });
   });
+
+  it("creates a real native tile, refetches delivery data and navigates to Studio", async () => {
+    realDiagram.enabled = true;
+    mockApi.on("get", "/cards?page_size=500", { items: [] });
+    mockApi.on("get", "/metamodel/viewpoints?archimate_version=3.2", [
+      { key: "organization", name: "Organization", examples: [] },
+    ]);
+    mockApi.on("get", "/diagrams/viewpoints-for-tab/organization/suggested-cards?archimate_version=3.2", []);
+    mockApi.on("post", "/diagrams", { id: "native-delivery" });
+    renderPage();
+    await call("NewArtefactSplitButton", "onSelect", "diagram", "init-1");
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /archimate/i }));
+    await user.click(screen.getByLabelText("Viewpoint"));
+    await user.click(await screen.findByRole("option", { name: "Organization" }));
+    await user.click(screen.getByText("Blank"));
+    await waitFor(() => expect(location()).toBe("/admin/architectureStudio/native-delivery"));
+    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(mockApi.callsOf("post", "/diagrams")).toHaveLength(1);
+    expect(mockApi.callsOf("post", "/diagrams")[0].body).toMatchObject({
+      name: "Organization", kind: "archimate", archimate_version: "3.2", viewpoint_key: "organization",
+    });
+    expect(captured.CreateDiagramDialog.open).toBe(false);
+  });
+
 });

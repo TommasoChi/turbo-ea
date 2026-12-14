@@ -1,10 +1,10 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useParams } from "react-router";
 import { ApiError } from "@/api/client";
 import i18n from "@/i18n";
 import { mockApi } from "@/test/apiMock";
 import { hookState } from "@/test/hooks";
-import { renderWithProviders } from "@/test/render";
+import { makeUser, renderWithProviders, wrapWithProviders } from "@/test/render";
 import ArchimateSandboxPage from "./ArchimateSandboxPage";
 import { ARCHIMATE_FORMAT } from "./exchange/exchangeModel";
 import { readExchange } from "./exchange/readExchange";
@@ -310,6 +310,30 @@ describe("ArchimateSandboxPage", () => {
     mockApi.on("post", "/diagrams", { id: "retry" });
     await user.click(screen.getByText("Blank"));
     expect(await screen.findByText("editor:retry")).toBeInTheDocument();
+  });
+
+
+  it("keeps deletion pending during a permission refresh", async () => {
+    let release!: () => void;
+    mockApi.on("delete", "/diagrams/d1", () => new Promise<null>((resolve) => {
+      release = () => resolve(null);
+    }));
+    const account = makeUser();
+    const view = renderWithProviders(<ArchimateSandboxPage />, { user: account });
+    await screen.findByText("Landscape");
+    await view.user.click(screen.getByRole("button", { name: `${t("sandbox.delete")} Landscape` }));
+    const dialog = await screen.findByRole("dialog");
+    const confirm = within(dialog).getByRole("button", { name: t("sandbox.delete") });
+    await view.user.click(confirm);
+    expect(mockApi.callsOf("delete")).toHaveLength(1);
+    view.rerender(wrapWithProviders(<ArchimateSandboxPage />, {
+      user: { ...account, permissions: { "archimatediagrams.business.manage": true } },
+    }));
+    expect(confirm).toBeDisabled();
+    fireEvent.click(confirm);
+    expect(mockApi.callsOf("delete")).toHaveLength(1);
+    await act(async () => release());
+    expect(await screen.findByText(t("sandbox.deleted"))).toBeInTheDocument();
   });
 
 });
