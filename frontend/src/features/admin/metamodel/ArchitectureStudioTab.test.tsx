@@ -49,8 +49,9 @@ describe("ArchitectureStudioTab", () => {
     const user = userEvent.setup();
     const { unmount } = render(<ArchitectureStudioTab types={[]} />);
     await screen.findByRole("button", { name: /New Architecture Object/ });
-    await user.click(screen.getByRole("button", { name: /4.0/ }));
     const count = vi.mocked(api.get).mock.calls.length;
+    await user.click(screen.getByRole("button", { name: /4.0/ }));
+    expect(api.get).toHaveBeenCalledTimes(count);
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /New Architecture Object/ })).not.toBeInTheDocument();
     await user.click(screen.getByRole("tab", { name: /Viewpoint Catalog/ }));

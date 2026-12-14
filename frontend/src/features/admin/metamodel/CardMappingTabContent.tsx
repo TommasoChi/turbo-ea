@@ -152,19 +152,10 @@ export default function CardMappingTabContent({ types = [], versionControl, onEd
   };
   const infoObject = infoKey ? objects.find((o) => o.key === infoKey) ?? null : null;
 
-  if (loading && !objects.length) {
-    return (
-      <Box>
-        {versionControl}
-        <Box sx={{ display: "flex", justifyContent: "center", p: 4 }}>
-        <CircularProgress size={28} />
-        </Box>
-      </Box>
-    );
-  }
 
   return (
     <Box>
+      {loading && !objects.length && <Box sx={{ display: "flex", justifyContent: "center", p: 4 }}><CircularProgress size={28} /></Box>}
       {mutationError && <Alert severity="error">{mutationError}</Alert>}
       {error && <Alert severity="error" action={<Button onClick={fetchObjects}>{t("common:actions.retry")}</Button>}>{t("metamodel.ldvDefaultLoadError")}</Alert>}
       <Box sx={{ display: "flex", justifyContent: "space-between", gap: 2, flexWrap: "wrap", mb: 2 }}>
@@ -340,6 +331,7 @@ export default function CardMappingTabContent({ types = [], versionControl, onEd
       </Table>
 
       <NewArchitectureObjectDialog
+        canEdit={canEdit}
         open={createOpen}
         onClose={() => setCreateOpen(false)}
         onCreated={fetchObjects}

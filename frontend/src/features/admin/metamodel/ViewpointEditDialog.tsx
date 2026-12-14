@@ -97,6 +97,8 @@ export default function ViewpointEditDialog({ open, viewpoint, onClose, onSaved,
   const [exampleIssues, setExampleIssues] = useState<ValidationIssue[] | null>(null);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [objectsError, setObjectsError] = useState<string | null>(null);
+  const [objectsRevision, setObjectsRevision] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
   const [savedFields, setSavedFields] = useState<string | null>(null);
@@ -123,13 +125,14 @@ export default function ViewpointEditDialog({ open, viewpoint, onClose, onSaved,
 
   useAbortableEffect(async ({ isCurrent }) => {
     if (!open) return;
+    setObjectsError(null);
     try {
       const rows = await listEnterpriseObjects(true);
       if (isCurrent()) setEnterpriseObjects(rows);
     } catch (failure) {
-      if (isCurrent()) { setEnterpriseObjects([]); setError(versionError(failure, t) ?? t("metamodel.ldvDefaultLoadError")); }
+      if (isCurrent()) { setEnterpriseObjects([]); setObjectsError(versionError(failure, t) ?? t("metamodel.viewpoints.objectsLoadFailed")); }
     }
-  }, [open]);
+  }, [open, objectsRevision]);
   const navigation = useArchimateVersion("3.2");
   const fields = JSON.stringify([key, name, icon, description, layer, domains]);
   const dirty = hasDialogDraft(fields, savedFields, viewpoint, addKey, exampleName);
@@ -228,6 +231,7 @@ export default function ViewpointEditDialog({ open, viewpoint, onClose, onSaved,
         {viewpoint ? t("metamodel.viewpoints.editTitle") : t("metamodel.viewpoints.createTitle")}
       </DialogTitle>
       <DialogContent>
+        {objectsError && <Alert severity="error" sx={{ mb: 2, mt: 1 }} action={<Button disabled={busy} onClick={() => setObjectsRevision((value) => value + 1)}>{t("common:actions.retry")}</Button>}>{objectsError}</Alert>}
         <Box component="fieldset" disabled={readOnly} sx={{ border: 0, m: 0, p: 0, minWidth: 0 }}>
         {error && (
           <Alert severity="error" sx={{ mb: 2, mt: 1 }} onClose={() => setError(null)}>

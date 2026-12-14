@@ -237,4 +237,15 @@ describe("LdvMappingDefaultEditor", () => {
     await act(async () => finish({ ...scope, default_mapping_id: "node" }));
     expect(await screen.findByRole("combobox")).not.toHaveAttribute("aria-disabled", "true");
   });
+  it("clears a version rejection when the edited scope changes", async () => {
+    vi.mocked(api.put).mockRejectedValueOnce(new ApiError("unavailable", 422, "archimate_version_unavailable"));
+    const view = render(<LdvMappingDefaultEditor cardTypeKey="Hardware" cardSubtypeKey={null} objects={[]} />);
+    await userEvent.click(await screen.findByLabelText("Default ArchiMate shape"));
+    await userEvent.click(screen.getByRole("option", { name: "Node" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save default" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("This ArchiMate version is not available");
+    view.rerender(<LdvMappingDefaultEditor cardTypeKey="Other" cardSubtypeKey={null} objects={[]} />);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
 });

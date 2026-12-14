@@ -36,6 +36,7 @@ const EMPTY_FORM = {
 
 export interface NewArchitectureObjectDialogProps {
   open: boolean;
+  canEdit?: boolean;
   onClose: () => void;
   onCreated: () => void;
 }
@@ -49,6 +50,7 @@ export interface NewArchitectureObjectDialogProps {
  */
 export default function NewArchitectureObjectDialog({
   open,
+  canEdit = true,
   onClose,
   onCreated,
 }: NewArchitectureObjectDialogProps) {
@@ -61,6 +63,7 @@ export default function NewArchitectureObjectDialog({
   };
 
   const handleCreate = async () => {
+    if (!canEdit) return;
     await createEnterpriseObject({
       key: form.key,
       name: form.name,
@@ -79,6 +82,7 @@ export default function NewArchitectureObjectDialog({
       <DialogTitle>{t("metamodel.createArchitectureObject")}</DialogTitle>
       <DialogContent>
         <KeyInput
+          disabled={!canEdit}
           fullWidth
           label={t("metamodel.architectureObjectKeyLabel")}
           value={form.key}
@@ -88,6 +92,7 @@ export default function NewArchitectureObjectDialog({
           required={!!form.name.trim()}
         />
         <TextField
+          disabled={!canEdit}
           fullWidth
           label={t("common:labels.name")}
           value={form.name}
@@ -96,6 +101,7 @@ export default function NewArchitectureObjectDialog({
           error={!form.name.trim()}
         />
         <TextField
+          disabled={!canEdit}
           fullWidth
           label={t("common:labels.description")}
           value={form.description}
@@ -107,6 +113,7 @@ export default function NewArchitectureObjectDialog({
             {t("metamodel.iconLabel")}
           </Typography>
           <IconPicker
+            disabled={!canEdit}
             value={form.icon}
             onChange={(v) => setForm({ ...form, icon: v })}
             color={form.color}
@@ -114,6 +121,7 @@ export default function NewArchitectureObjectDialog({
         </Box>
         <Box sx={{ mb: 2 }}>
           <ColorPicker
+            disabled={!canEdit}
             value={form.color}
             onChange={(c) => setForm({ ...form, color: c })}
             label={t("tags.color")}
@@ -122,6 +130,7 @@ export default function NewArchitectureObjectDialog({
         <FormControl fullWidth sx={{ mb: 2 }}>
           <InputLabel>{t("metamodel.layerLabel")}</InputLabel>
           <Select
+            disabled={!canEdit}
             value={form.layer}
             label={t("metamodel.layerLabel")}
             onChange={(e) => setForm({ ...form, layer: e.target.value as ArchimateLayer })}
@@ -139,7 +148,7 @@ export default function NewArchitectureObjectDialog({
         <Button
           variant="contained"
           onClick={handleCreate}
-          disabled={!form.key || !form.name || !isValidKey(form.key)}
+          disabled={!canEdit || !form.key || !form.name || !isValidKey(form.key)}
         >
           {t("common:actions.create")}
         </Button>

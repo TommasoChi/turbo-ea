@@ -306,4 +306,15 @@ describe("ViewpointEditDialog", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled());
   });
 
+  test("retries allowed objects without resetting the viewpoint draft", async () => {
+    vi.mocked(listEnterpriseObjects).mockRejectedValueOnce(new Error("offline")).mockResolvedValue(ENTERPRISE_OBJECTS);
+    render(<ViewpointEditDialog open viewpoint={ORGANIZATION} onClose={vi.fn()} onSaved={vi.fn()} />);
+    await userEvent.type(screen.getByLabelText("Name"), " draft");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the allowed objects. Try again.");
+    await userEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    await userEvent.click(screen.getByRole("combobox", { name: "Add object" }));
+    expect(await screen.findByRole("option", { name: "Business Actor" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toHaveValue("Organization draft");
+  });
+
 });

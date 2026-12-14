@@ -75,4 +75,16 @@ describe("NewArchitectureObjectDialog", () => {
     expect(onClose).toHaveBeenCalled();
     expect(createEnterpriseObject).not.toHaveBeenCalled();
   });
+  test("blocks a retained creation draft after permission loss", async () => {
+    const props = { open: true, onClose: vi.fn(), onCreated: vi.fn() };
+    const view = render(<NewArchitectureObjectDialog {...props} />);
+    await userEvent.type(screen.getByLabelText("Key"), "Custom");
+    await userEvent.type(screen.getByLabelText("Name"), "Custom draft");
+    view.rerender(<NewArchitectureObjectDialog {...props} canEdit={false} />);
+    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+    expect(screen.getByLabelText("Name")).toHaveValue("Custom draft");
+    expect(screen.getByLabelText("Name")).toBeDisabled();
+    expect(createEnterpriseObject).not.toHaveBeenCalled();
+  });
+
 });

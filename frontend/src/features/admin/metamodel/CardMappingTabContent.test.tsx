@@ -347,4 +347,18 @@ describe("CardMappingTabContent", () => {
 
     expect(screen.queryByLabelText("Edit description")).not.toBeInTheDocument();
   });
+  it("keeps creation disabled when permission is lost during an open draft", async () => {
+    const user = userEvent.setup();
+    const view = render(<CardMappingTabContent />);
+    await user.click(await screen.findByRole("button", { name: /New Architecture Object/ }));
+    await user.type(screen.getByLabelText("Key"), "Custom");
+    await user.type(screen.getByLabelText("Name"), "Retained draft");
+    vi.mocked(useAuthContext).mockReturnValue({ user: { id: "u1", permissions: {} } as User, refreshUser: vi.fn() });
+    vi.mocked(api.get).mockReturnValue(new Promise(() => {}));
+    view.rerender(<CardMappingTabContent />);
+    expect(screen.getByLabelText("Name")).toHaveValue("Retained draft");
+    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
 });

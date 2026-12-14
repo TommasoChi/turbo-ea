@@ -43,6 +43,7 @@ export default function LdvMappingDefaultEditor({ cardTypeKey, cardSubtypeKey, o
     setDraft(null);
     setLatest(null);
     setNotice(null);
+    setVersionNotice(null);
     setSavingSession(null);
     inflight.current = null;
   }, [session]);

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
@@ -46,13 +46,18 @@ const DOMAIN_LABEL_KEY: Record<string, string> = {
  * Enterprise Object list -- this admin screen is the one place a hidden row
  * stays visible.
  */
-export default function ViewpointCatalogTabContent({ versionControl, onEditStateChange }: { versionControl?: ReactNode; onEditStateChange?: (state: { dirty: boolean; busy: boolean }) => void } = {}) {
+type CatalogueProps = { versionControl?: ReactNode; onEditStateChange?: (state: { dirty: boolean; busy: boolean }) => void };
+
+export default function ViewpointCatalogTabContent(props: CatalogueProps) {
+  const user = useOptionalAuthUser();
+  return <ViewpointCatalogSession key={authReadScope(user)} {...props} />;
+}
+
+function ViewpointCatalogSession({ versionControl, onEditStateChange }: CatalogueProps) {
   const { t } = useTranslation(["admin", "archimate", "common"]);
   const user = useOptionalAuthUser();
   const { can } = usePermissions(user);
   const canEdit = can("admin.metamodel");
-  const identity = authReadScope(user);
-  const [rowsIdentity, setRowsIdentity] = useState(identity);
 
   const [viewpoints, setViewpoints] = useState<ArchimateViewpoint[]>([]);
   const [loading, setLoading] = useState(true);
@@ -62,24 +67,29 @@ export default function ViewpointCatalogTabContent({ versionControl, onEditState
   const [readError, setReadError] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
   const { run } = useLatestRequest();
-  const fetchViewpoints = useCallback(() => run(async ({ isCurrent }) => {
-    if (!isCurrent()) return;
-    setLoading(true);
-    setReadError(false);
-    setError(null);
-    setViewpoints([]);
-    setRowsIdentity(identity);
-    await listViewpoints(true).then((rows) => {
+  const fetchViewpoints = useCallback(() => {
+    if (!active.current) return Promise.resolve();
+    return run(async ({ isCurrent }) => {
       if (!isCurrent()) return;
-      setViewpoints(rows);
-      setRowsIdentity(identity);
-    }, (failure: unknown) => {
-      if (!isCurrent()) return;
-      setReadError(true);
-      setError(catalogueError(failure, t));
-    }).finally(() => { if (isCurrent()) setLoading(false); });
-  }), [run, t, identity]);
+      setLoading(true);
+      setReadError(false);
+      setError(null);
+      await listViewpoints(true).then((rows) => {
+        if (!isCurrent()) return;
+        setViewpoints(rows);
+      }, (failure: unknown) => {
+        if (!isCurrent()) return;
+        setReadError(true);
+        setError(catalogueError(failure, t));
+      }).finally(() => { if (isCurrent()) setLoading(false); });
+    });
+  }, [run, t]);
   useEffect(() => { void fetchViewpoints(); }, [fetchViewpoints]);
   useEffect(() => { onEditStateChange?.({ dirty: false, busy: dialogOpen || mutating }); }, [dialogOpen, mutating, onEditStateChange]);
   useEffect(() => () => onEditStateChange?.({ dirty: false, busy: false }), [onEditStateChange]);
@@ -116,19 +126,10 @@ export default function ViewpointCatalogTabContent({ versionControl, onEditState
   };
 
   const actionsDisabled = !canEdit || mutating;
-  if (loading || rowsIdentity !== identity) {
-    return (
-      <Box>
-        {versionControl}
-        <Box sx={{ display: "flex", justifyContent: "center", p: 4 }}>
-        <CircularProgress size={28} />
-        </Box>
-      </Box>
-    );
-  }
 
   return (
     <Box>
+      {loading && <Box sx={{ display: "flex", justifyContent: "center", p: 4 }}><CircularProgress size={28} /></Box>}
       {error && (
         <Alert severity="error" sx={{ mb: 2 }} action={readError ? <Button onClick={fetchViewpoints}>{t("common:actions.retry")}</Button> : undefined} onClose={() => setError(null)}>
           {error}
@@ -241,5 +242,5 @@ export default function ViewpointCatalogTabContent({ versionControl, onEditState
 }
 
 function catalogueError(failure: unknown, t: TFunction) {
-  return versionError(failure, t) ?? t("admin:metamodel.ldvDefaultLoadError");
+  return versionError(failure, t) ?? t("admin:metamodel.viewpoints.loadFailed");
 }
