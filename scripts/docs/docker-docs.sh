@@ -3,7 +3,7 @@
 # Check and rebuild the user manual inside Linux containers.
 #
 # Usage (from anywhere inside the repository, in Git Bash / bash):
-#   scripts/docs/docker-docs.sh check              mkdocs build --strict (the CI build is not strict)
+#   scripts/docs/docker-docs.sh check              strict MkDocs build and rendered link checks
 #   scripts/docs/docker-docs.sh images             manual <-> scripts/screenshots/pages.ts contract
 #   scripts/docs/docker-docs.sh capture [ARGS...]  build this tree, start an isolated stack with the demo
 #                                                  data, retake screenshots (ARGS go to capture.ts,
@@ -18,9 +18,7 @@
 # Nothing is left in Docker when a run ends: no named volume is used (the pip, npm and browser
 # downloads live in the containers and go with them), and capture removes its stack and images.
 #
-# Anonymising an instance that holds real data is deliberately not done here: capture only the demo
-# stack. If a shot ever has to come from a real instance, rewrite names in the page with
-# page.evaluate before the screenshot, never in the database.
+# Capture only the isolated demo stack. Never substitute a live instance.
 set -euo pipefail
 
 export MSYS_NO_PATHCONV=1
@@ -30,6 +28,7 @@ HOST_REPO="$(cd "$REPO" && (pwd -W 2>/dev/null || pwd))"
 PY_IMAGE="${DOCS_PY_IMAGE:-python:3.12}"
 NODE_IMAGE="${DOCS_NODE_IMAGE:-node:22-bookworm}"
 PROJECT="tea-docs"
+DOCS_ORIGIN="http://tea-docs-nginx:8080"
 HOST_PORT_DOCS="${DOCS_HOST_PORT:-18920}"
 TLS_PORT_DOCS="${DOCS_TLS_PORT:-18443}"
 
@@ -48,6 +47,9 @@ check_port() {
     if [ "$value" -ge 19000 ] && [ "$value" -le 19999 ]; then
         echo "$name=$value: refused, 19000 to 19999 belong to the per-branch e2e stacks" >&2; exit 1
     fi
+    if [ "$value" -ge 5440 ] && [ "$value" -le 5539 ]; then
+        echo "$name=$value: refused, test database port" >&2; exit 1
+    fi
     case "$FORBIDDEN_PORTS" in
         *" $value "*) echo "$name=$value: refused, that port belongs to another instance or the dev servers" >&2; exit 1 ;;
     esac
@@ -63,31 +65,54 @@ shift
 
 # capture logs in and writes preferences: it runs against its own stack only, never a chosen URL.
 if [ "$MODE" = "capture" ]; then
+    if [ -n "${BASE_URL:-}" ] || [ -n "${TURBOEA_DOCS_FIXTURE_ORIGIN:-}" ]; then
+        echo "capture refuses an external origin. Unset BASE_URL and TURBOEA_DOCS_FIXTURE_ORIGIN." >&2
+        exit 2
+    fi
+    preview=false
     for arg in "$@"; do
         case "$arg" in
+            --dry-run | --help) preview=true ;;
             --base-url | --base-url=*)
                 echo "capture refuses --base-url: it only runs against its own isolated stack" >&2
                 exit 2
                 ;;
         esac
     done
+    if "$preview"; then
+        cd "$REPO/scripts/screenshots"
+        exec node --import tsx capture.ts "$@"
+    fi
 fi
 
 command -v docker >/dev/null || { echo "docker not found"; exit 1; }
 docker info >/dev/null 2>&1 || { echo "Docker is not running"; exit 1; }
 
-stack() {
-    # Ports bound to loopback only: the demo admin password is public. The values come from
-    # docs.env, never from the repository .env.
-    HOST_PORT="127.0.0.1:$HOST_PORT_DOCS" TLS_HOST_PORT="127.0.0.1:$TLS_PORT_DOCS"         docker compose -p "$PROJECT" --env-file "$HOST_REPO/scripts/docs/docs.env"         -f "$HOST_REPO/docker-compose.yml" -f "$HOST_REPO/scripts/docs/docker-compose.docs.yml" "$@"
-}
+# Exported values take precedence over --env-file. As in the e2e runner,
+# clear every interpolated variable, including DB, seed and reset settings.
+stack() (
+    unset COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_PROFILES COMPOSE_ENV_FILES
+    local vars var
+    vars=$(grep -ohE '\$\{[A-Z_0-9]+' "$REPO/docker-compose.yml" \
+        "$REPO/scripts/docs/docker-compose.docs.yml" | tr -d '${' | sort -u)
+    for var in $vars; do
+        unset "$var"
+    done
+    HOST_PORT="127.0.0.1:$HOST_PORT_DOCS" TLS_HOST_PORT="127.0.0.1:$TLS_PORT_DOCS" \
+        ALLOWED_ORIGINS="$DOCS_ORIGIN" TURBO_EA_PUBLIC_URL="$DOCS_ORIGIN" \
+        MCP_PUBLIC_URL="$DOCS_ORIGIN/mcp" \
+        docker compose -p "$PROJECT" --env-file "$HOST_REPO/scripts/docs/docs.env" \
+        -f "$HOST_REPO/docker-compose.yml" -f "$HOST_REPO/scripts/docs/docker-compose.docs.yml" "$@"
+)
 
 run_check() {
     echo "==> mkdocs build --strict ($PY_IMAGE)"
     docker run --rm -v "$HOST_REPO:/src:ro" "$PY_IMAGE" bash -c '
         set -e
         pip install --quiet -r /src/requirements-docs.txt
-        cd /src && mkdocs build --strict -d /tmp/site'
+        cd /src
+        mkdocs build --strict -d /tmp/site
+        python scripts/docs/check_doc_links.py /tmp/site'
 }
 
 run_images() {
@@ -110,19 +135,12 @@ run_capture() {
         docker build -q --target "$svc" -t "turboea-docs-$svc:local" "$HOST_REPO"
     done
     echo "==> Starting the isolated stack on 127.0.0.1:$HOST_PORT_DOCS (demo data)"
-    stack up -d
-    echo "==> Waiting for the backend"
-    for _ in $(seq 1 120); do
-        curl -fsS "http://localhost:$HOST_PORT_DOCS/api/health" >/dev/null 2>&1 && break
-        sleep 5
-    done
-    curl -fsS "http://localhost:$HOST_PORT_DOCS/api/health" >/dev/null || { echo "stack did not become healthy"; stack logs --tail 50 backend; exit 1; }
-    echo "==> Capturing"
-    docker run --rm -v "$HOST_REPO:/work" \
+    stack up -d --wait --wait-timeout 600
+    echo "==> Capturing on $PROJECT's internal network"
+    docker run --rm --network "${PROJECT}_default" -v "$HOST_REPO:/work" \
         -v /work/scripts/screenshots/node_modules \
-        -e BASE_URL="http://host.docker.internal:$HOST_PORT_DOCS" \
-        -e TURBOEA_DOCS_FIXTURE_ORIGIN="http://host.docker.internal:$HOST_PORT_DOCS" \
-        --add-host=host.docker.internal:host-gateway \
+        -e BASE_URL="$DOCS_ORIGIN" \
+        -e TURBOEA_DOCS_FIXTURE_ORIGIN="$DOCS_ORIGIN" \
         "$NODE_IMAGE" bash -c '
             set -e
             cd /work/scripts/screenshots

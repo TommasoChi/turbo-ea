@@ -66,7 +66,11 @@ Pelo menos um idioma deve permanecer habilitado o tempo todo.
 
 Um idioma que não esteja nesta lista pode ser adicionado como [idioma personalizado](custom-languages.md): você o cria em **Idiomas personalizados**, logo abaixo, e preenche as traduções a partir de um arquivo, com o seu provedor de IA ou por meio de um assistente de IA.
 
-### Início do Ano Fiscal
+<div id="inicio-do-ano-fiscal" markdown="1">
+
+### Início do Ano Fiscal { #fiscal-year-start }
+
+</div>
 
 Selecione o mês em que o ano fiscal da sua organização começa (janeiro a dezembro). Esta configuração afeta como as **linhas de orçamento** no módulo PML são agrupadas por ano fiscal. Por exemplo, se o ano fiscal começa em abril, uma linha de orçamento de junho de 2026 pertence ao AF 2026–2027. Também determina qual ano fiscal os relatórios [Custos correntes](../guide/reports.md#cost-report) e [Custo de construção](../guide/ppm.md#build-cost) apresentam.
 
@@ -146,7 +150,11 @@ Depois de configurar qualquer método, clique em **Enviar e-mail de teste** para
 !!! note
     O e-mail é opcional. Se nenhum método for configurado, os recursos que enviam e-mails ignoram a entrega normalmente.
 
-## Módulo BPM
+<div id="modulo-bpm" markdown="1">
+
+## Módulo BPM { #bpm-module }
+
+</div>
 
 ![Botões dos módulos em Configurações → Geral](../assets/img/pt/95_admin_config_modulos.png)
 
@@ -185,34 +193,15 @@ O modo **Fórmula** utiliza o editor e a linguagem de fórmulas de **Metamodelo 
 
 As fórmulas PML existentes mantêm o avaliador original. Para converter uma fórmula, escolha **Mecanismo de fórmulas → Cálculos principais**. Pré-visualize a fórmula atualizada antes de guardar. As **Regras ordenadas** continuam disponíveis.
 
-Por exemplo, para classificar um item de custo, adicione as constantes Provider `arubaSpa`, `arubaPec`, `actalis` e `external`, selecionando o cartão Provider correspondente para cada uma. Neste exemplo, a opção **Licenze** em `otherServiceType` tem o ID `licencing`. Use estas duas linhas:
-
-```text
-internal = data.providerEffective == arubaSpa or data.providerEffective == arubaPec or data.providerEffective == actalis
-IF(data.providerEffective == None, None, IF(internal, "Servizi interni", IF(data.otherServiceType == "licencing", "Licenze", IF(data.providerEffective == external, "Servizi Esterni", "Servizi Intercompany"))))
-```
-
-Os itens sem Provider ficam sem resultado. Aruba Spa, Aruba PEC e Actalis são classificados como internos mesmo quando se compra uma licença. Para os outros Provider, o tipo de serviço distingue as licenças. As constantes Provider acompanham os cartões selecionados quando estes são renomeados ou transferidos com o workspace.
-
 Uma referência para cartão limita a escolha ao tipo indicado. Configure uma relação compatível para associar o cartão à iniciativa. Em Itens de custo, selecione o campo do fornecedor no orçamento e, se necessário, permita filhos diretos. A faturação tem campos próprios.
 
-#### Exemplo de configuração Aruba
+#### Exemplo de configuração
 
 | Secção | Campo e chave de exemplo | Configuração |
 |---|---|---|
 | Orçamento planeado | **Origine Costi** (`origineCosti`) | Referência a um cartão Provider. Use a relação existente Suporta e escolha este campo como origem nos itens de custo. Permita filhos diretos quando necessário. |
-| Itens de custo | **Gestione intercompany** (`gestioneIntercompany`) | Seleção única com Plafond, Canone, Progetto e N.A. |
 | Itens de custo | **OdA — Ordine d’acquisto** (`ordineAcquisto`) | Texto, por exemplo `ODA-000427`. |
 | Itens de custo | **Origine Costi Aggregato** (`origineCostiAggregato`) | Cálculo com resultado textual. Use o fornecedor efetivo e, opcionalmente, o fornecedor do orçamento e o tipo de despesa. |
-
-O campo opcional **Tipo di spesa** distingue **Licenze** e **Servizi esterni** para o mesmo fornecedor. Introduza as regras nesta ordem.
-
-1. Uma compra de licença resulta em **Licenze**.
-2. Um serviço externo ou um fornecedor classificado como externo resulta em **Servizi Esterni**.
-3. **Aruba Spa**, **Aruba PEC** ou **Actalis** resultam em **Servizi interni**.
-4. **Aruba Software**, **Aruba System**, **Aruba Cybersecurity**, **Aruba Marketing**, **Aruba Service Desk**, **Aruba Enterprise** ou **Aruba DC&Infra** resultam em **Servizi Intercompany**.
-
-Selecione os cartões de fornecedores reais nas comparações. Se o filho não tiver classificação, pode consultar o fornecedor do orçamento e deixar o valor alternativo vazio quando faltarem dados. Um item de **Aruba Software / Licensing**, filho de **Aruba Software**, pode ter `Canone` e `ODA-000427`. As definições são exemplos de configuração da instância.
 
 ### Configurar o cronograma { #pml-timeline }
 
@@ -242,7 +231,11 @@ Para abrir a sandbox é preciso uma permissão em pelo menos uma camada ArchiMat
 
 Consulte o [guia do ArchiMate](../guide/archimate.md) para saber como desenhar e trocar diagramas.
 
-## Notificações de atualização
+<div id="notificacoes-de-atualizacao" markdown="1">
+
+## Notificações de atualização { #update-notifications }
+
+</div>
 
 O Turbo EA verifica uma vez por dia se foi publicada uma versão mais recente e, quando existe, coloca uma notificação no sino de cada utilizador cujo perfil conceda `admin.settings`. Ao clicar, as notas de lançamento — o changelog dessa versão — abrem numa caixa de diálogo dentro do Turbo EA. Cada notificação continua a mostrar a versão que anunciou, por mais tempo que já esteja no sino: as notas são lidas do changelog incluído na imagem, pelo que não implicam qualquer pedido de saída e funcionam de igual modo numa instalação isolada. Apenas uma versão que ainda não tenha instalado vem da cache da verificação diária, porque um changelog escrito no momento da construção não a consegue descrever; para essas, um botão **Ver no GitHub** abre a página da versão num novo separador.
 
@@ -276,7 +269,11 @@ Mostre ou oculte o botão **Apoiar** no menu de utilizador (avatar). Quando est�
 
 Se a sua empresa apoia o Turbo EA e gostaria que o seu logótipo fosse divulgado em turbo-ea.org, contacte [sponsorship@turbo-ea.org](mailto:sponsorship@turbo-ea.org).
 
-## TurboRPG (qualidade dos dados gamificada)
+<div id="turborpg-qualidade-dos-dados-gamificada" markdown="1">
+
+## TurboRPG (qualidade dos dados gamificada) { #turborpg-gamified-data-quality }
+
+</div>
 
 ![Botão do modo TurboRPG](../assets/img/pt/95c_admin_config_gamificacao.png)
 
@@ -296,7 +293,11 @@ Uma gravação que **limpa ou remove dados** e baixa a pontuação reproduz o in
 
 Os utilizadores que ativaram a **redução de movimento** no sistema operativo não veem qualquer movimento: nada voa, a pontuação é atualizada de imediato e surge uma etiqueta **+X%** (ou **−X%** vermelho) estática durante dois segundos. Os leitores de ecrã anunciam cada alteração uma só vez (por exemplo, *+6,7% de qualidade dos dados* ou *−6,7% de qualidade dos dados*).
 
-## Configurações do TurboLens
+<div id="configuracoes-do-turbolens" markdown="1">
+
+## Configurações do TurboLens { #turbolens-settings }
+
+</div>
 
 A aba **TurboLens** reúne as alternâncias que regem a superfície de análise IA. Ao contrário dos interruptores por módulo acima, o TurboLens **não** é um on/off binário — está «pronto» quando tanto um provedor IA está configurado (na aba **IA**) quanto os dados de análise sincronizaram pelo menos uma vez. A página também expõe:
 

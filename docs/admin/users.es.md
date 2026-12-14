@@ -107,7 +107,7 @@ Haga clic en el botón **Exportar** (arriba a la derecha) para descargar la list
 
 Debajo de la tabla de usuarios, una sección de **Invitaciones pendientes** muestra todas las invitaciones que aún no han sido aceptadas. Cada invitación muestra el correo electrónico, el rol preasignado y la fecha de invitación. Puede revocar una invitación haciendo clic en el icono de eliminar.
 
-#### Roles
+#### Roles { #roles }
 
 ![Gestión de Roles](../assets/img/es/39_admin_roles.png)
 

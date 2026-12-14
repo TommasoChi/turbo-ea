@@ -223,7 +223,7 @@ Jeder der drei Texte ist auf 250 Zeichen begrenzt. Der Editor zeigt einen Zähle
 
 ![PML Budget und Kosten](../assets/img/de/43_ppm_budget_kosten.png)
 
-Das **Geplante Budget** zeigt jede Budgetzeile mit den Spalten **Geschäftsjahr**, **Kategorie** (CapEx oder OpEx) und **Provider**. Die Tabellen scrollen seitlich, wenn sie breiter als die Seite sind. Klappen Sie eine Budgetzeile für ihre **Kostenpositionen** aus und eine Position für ihre Rechnungen unter **Fakturierter Ist-Betrag**. Das Geschäftsjahr beginnt nach den [Einstellungen](../admin/settings.md#beginn-des-geschäftsjahres).
+Das **Geplante Budget** zeigt jede Budgetzeile mit den Spalten **Geschäftsjahr**, **Kategorie** (CapEx oder OpEx) und **Provider**. Die Tabellen scrollen seitlich, wenn sie breiter als die Seite sind. Klappen Sie eine Budgetzeile für ihre **Kostenpositionen** aus und eine Position für ihre Rechnungen unter **Fakturierter Ist-Betrag**. Das Geschäftsjahr beginnt nach den [Einstellungen](../admin/settings.md#fiscal-year-start).
 
 Erfassen Sie Budget-, Kosten-, ERP- und Rechnungsbeträge ohne Umsatzsteuer. Eine Kostenposition enthält je einen Betrag für Geplant, Ist und ERP, jeweils in einer eigenen Spalte. Die Rechnungsübersicht erfasst bereits ausgestellte Rechnungen.
 

@@ -114,7 +114,11 @@ Da die Werte wie jedes andere Feld auf der Karte gespeichert werden, stehen sie
 überall zur Verfügung: im Inventar, in Filtern, in Exporten und in Ihren eigenen
 Berichten.
 
-## Kurzbewertung oder Vollbewertung
+<div id="kurzbewertung-oder-vollbewertung" markdown="1">
+
+## Kurzbewertung oder Vollbewertung { #quick-scan-or-full-assessment }
+
+</div>
 
 Die Erweiterung liefert **zwei Varianten derselben vier Berechnungen** — eine
 liest alle 22 Indikatoren, die andere nur die neun der Kurzbewertung. Welches
@@ -136,7 +140,11 @@ Umschalten unter **Admin → Metamodell → Berechnungen**:
     derselben Einstellung. Aktivieren Sie niemals beide Varianten gleichzeitig —
     sie schreiben in dieselben Felder.
 
-## Bewertungen per Umfrage erheben
+<div id="bewertungen-per-umfrage-erheben" markdown="1">
+
+## Bewertungen per Umfrage erheben { #collecting-scores-by-survey }
+
+</div>
 
 Statt 22 Indikatoren für jede Anwendung selbst auszufüllen, fragen Sie die
 Menschen, die es wissen. Nutzen Sie auf **Admin → Umfragen** die Schaltfläche

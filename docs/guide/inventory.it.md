@@ -125,7 +125,7 @@ L'inventario utilizza una tabella dati **AG Grid** con funzionalità avanzate:
    - Selezionate il **Tipo** di card (Application, Process, Objective, ecc.)
    - Inserite il **Nome** del componente
    - Opzionalmente, aggiungete una **Descrizione**
-3. Opzionalmente, cliccate su **Suggerisci con AI** per generare automaticamente una descrizione (vedi [Suggerimenti di descrizione AI](#suggerimenti-di-descrizione-ai) di seguito)
+3. Opzionalmente, cliccate su **Suggerisci con AI** per generare automaticamente una descrizione (vedi [Suggerimenti di descrizione AI](#ai-description-suggestions) di seguito)
 4. Cliccate su **CREA**
 
 ## Modifica di massa { #mass-edit }

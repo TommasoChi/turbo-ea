@@ -23,7 +23,11 @@ Le **Rapport Portefeuille** (**Rapports → Portefeuille applicatif**) présente
 
 Un usage typique : regrouper par **Criticité métier** et colorier par **Modèle TIME**. Les applications critiques marquées *Migrer* sont vos premières priorités de modernisation, et les applications administratives marquées *Éliminer* ou *Migrer* sont vos candidates au retrait et à la consolidation. Le [Guide du débutant EA](../beginners-guide/your-first-analysis.md) montre comment dériver le Modèle TIME des évaluations d'adéquation à l'aide d'un calcul.
 
-### Analyses IA du portefeuille
+<div id="analyses-ia-du-portefeuille" markdown="1">
+
+### Analyses IA du portefeuille { #ai-portfolio-insights }
+
+</div>
 
 Lorsque l'IA est configurée et que les analyses de portefeuille sont activées par un administrateur, le rapport de portefeuille affiche un bouton **Analyses IA**. Un clic envoie un résumé de la vue actuelle au fournisseur IA, qui renvoie des analyses stratégiques sur les risques de concentration, les opportunités de modernisation, les préoccupations de cycle de vie et l'équilibre du portefeuille. Le panneau d'analyses est repliable et peut être régénéré après modification des filtres ou du regroupement.
 
@@ -63,7 +67,11 @@ Les champs de coût ne sont proposés qu'aux personnes autorisées à voir les c
 
 Les rapports Portefeuille, Portefeuille flexible, Carte des capacités et Cycle de vie, le [tableau PPM](ppm.md) et la boîte de dialogue de filtres des portails web proposent tous **Ajouter un filtre**.
 
-### Voyage dans le temps
+<div id="voyage-dans-le-temps" markdown="1">
+
+### Voyage dans le temps { #time-travel }
+
+</div>
 
 Le curseur de la frise chronologique porte les mêmes instruments de transformation que le [Rapport Dépendances](#rapport-dependances) : des repères à chaque date où une application entre en service (bleu) ou est retirée (rouge), des pastilles nommant les applications qui changent tant que le curseur se trouve sur un repère, des flèches qui passent de changement en changement, et des pastilles qui résument la transformation quand vous regardez vers l'avenir (« +4 arrivent · −7 retirées » — reprises aussi dans les en-têtes d'impression et d'export). Cliquer sur un repère ou une pastille met en lumière les applications qui changent à cette date — le reste de la vue s'estompe pendant qu'elles pulsent, et une application déjà disparue à la date sélectionnée est révélée le temps de la pulsation, puis masquée à nouveau.
 
@@ -154,7 +162,11 @@ Le **Rapport Dépendances** visualise les **connexions entre composants** sous f
 
 La fiche que vous placez au centre détermine ce que vous voyez : le sélecteur liste donc, pour chaque type, les fiches les mieux connectées en premier. Une capacité est généralement le choix le plus parlant, car c'est le seul type de fiche qui atteint en un seul saut les objectifs au-dessus et les applications en dessous. Le sélecteur liste **toutes les fiches de l'inventaire** — hors fiches archivées — quelle que soit la date où se trouve la frise chronologique : c'est ici que vous choisissez quoi regarder, et le curseur est masqué à cette étape ; une fiche déjà retirée, ou pas encore en service, reste donc centrable. Les fiches ayant atteint leur **fin de vie à ce jour** (et non à la date de la frise) portent l'étiquette *RETIRÉ* avec leur date de fin de vie ; l'interrupteur **Masquer les fiches en fin de vie**, à côté des pastilles de type, les filtre. Une fois une fiche placée au centre, la liste déroulante **Centrer sur** de la barre d'outils permet de passer à une autre : cette liste est **alphabétique**, car vous savez alors quelle fiche vous cherchez -- les deux tris diffèrent à dessein.
 
-### Layered Dependency View (vue de dépendances par couches)
+<div id="layered-dependency-view-vue-de-dependances-par-couches" markdown="1">
+
+### Layered Dependency View (vue de dépendances par couches) { #layered-dependency-view }
+
+</div>
 
 ![Layered Dependency View](../assets/img/fr/13b_dependances_c4.png)
 
@@ -270,7 +282,7 @@ Les coûts sont annuels : le rapport est donc établi pour un **exercice fiscal*
 
 Un exercice fiscal se nomme **FY** suivi des deux derniers chiffres de l'année où il **se termine**, quel que soit le mois où débute votre exercice : un exercice allant de juillet 2025 à juin 2026 est **FY26**. La ligne nomme l'exercice sélectionné, par exemple **FY26 - Current**, et étiquette chaque étape **FY22** … **FY27**. *Current* et *Forecast* ne sont pas traduits.
 
-**Les coûts des Applications et des Composants IT proviennent des postes de coûts de la fiche.** Chaque poste du catalogue (y compris archivé) est une composante de coût à part entière dans la carte arborescente, le Sankey, la tendance et le tableau, et le Forecast est l'exercice Forecast de la [section Coûts](card-details.md#section-coûts-application-et-composant-it) de la fiche. Pour les autres types de fiche (Initiative, Fournisseur), l'exercice suivant se saisit à la main dans l'historique des coûts de la fiche, ce qui requiert la même permission que l'enregistrement d'un exercice passé. Lorsque cet exercice devient l'exercice courant, le rapport lit à la place les attributs en direct, et la valeur en direct de la fiche remplace celle saisie.
+**Les coûts des Applications et des Composants IT proviennent des postes de coûts de la fiche.** Chaque poste du catalogue (y compris archivé) est une composante de coût à part entière dans la carte arborescente, le Sankey, la tendance et le tableau, et le Forecast est l'exercice Forecast de la [section Coûts](card-details.md#costs-section-application-and-it-component) de la fiche. Pour les autres types de fiche (Initiative, Fournisseur), l'exercice suivant se saisit à la main dans l'historique des coûts de la fiche, ce qui requiert la même permission que l'enregistrement d'un exercice passé. Lorsque cet exercice devient l'exercice courant, le rapport lit à la place les attributs en direct, et la valeur en direct de la fiche remplace celle saisie.
 
 #### Quelles fiches apparaissent
 
@@ -333,13 +345,17 @@ Le Sankey reprend les mêmes filtres que le treemap : type de fiche, périmètre
 
 Pour garder le graphique lisible, chaque groupe affiche ses **5 fiches les plus coûteuses** ; les autres sont dessinées sous la forme d'un seul nœud **Autres fiches (n)** sous le même groupe, portant leur coût cumulé. Sans Regrouper par, les **10 fiches les plus coûteuses** sont affichées et le reste se replie de la même manière. Aucun coût n'est perdu : les totaux des postes de coût et des groupes ne changent pas. Faites un clic droit sur un groupe, ou sur son nœud **Autres fiches**, pour voir toutes ses fiches ; une fiche rattachée à deux fournisseurs n'est repliée que sous le fournisseur pour lequel elle est petite. Sans Regrouper par, le nœud **Autres fiches** n'est pas cliquable : la vue Tableau liste toutes les fiches.
 
-Chaque poste de coût a la même couleur que dans la [section Coûts](card-details.md#section-coûts-application-et-composant-it) de la fiche, et ses flux prennent cette couleur ; les postes archivés sont en gris. Les fiches à droite sont listées groupe par groupe, dans le même ordre que les groupes (la plus grande en premier), et à l'intérieur d'un groupe de la plus grande fiche à la plus petite, le nœud **Autres fiches** en dernier.
+Chaque poste de coût a la même couleur que dans la [section Coûts](card-details.md#costs-section-application-and-it-component) de la fiche, et ses flux prennent cette couleur ; les postes archivés sont en gris. Les fiches à droite sont listées groupe par groupe, dans le même ordre que les groupes (la plus grande en premier), et à l'intérieur d'un groupe de la plus grande fiche à la plus petite, le nœud **Autres fiches** en dernier.
 
 ### Plein écran
 
 Le bouton plein écran du treemap et du Sankey fait occuper tout l'écran au graphique, en largeur et en hauteur, sans le déformer.
 
-## Rapport Licences
+<div id="rapport-licences" markdown="1">
+
+## Rapport Licences { #licensing-report }
+
+</div>
 
 ![Rapport Licences](../assets/img/en/103_report_licensing.png)
 
@@ -366,7 +382,7 @@ La barre d'outils choisit le **type de fiche** (Application, Composant IT ou les
 
 La boîte de dialogue affiche d'abord un aperçu : les lignes qui seront appliquées et les lignes ignorées, chacune nommée *Indicateur : Type* et accompagnée de son motif : fiche introuvable, plusieurs fiches portant ce nom, indicateur inconnu, un texte d'indicateur qui correspond à plusieurs indicateurs (utilisez la clé de l'indicateur), type de licence inconnu, un type de licence qui appartient à un autre indicateur, un indicateur ou un type archivé pas encore utilisé sur cette fiche, année hors de la fenêtre, pas un nombre entier, aucune valeur à écrire, ou une cellule en double. Rien n'est écrit tant que vous ne cliquez pas sur **Appliquer**. L'import ne crée ni ne modifie jamais un indicateur ou un type de licence. Un indicateur ou un type archivé ne peut pas démarrer une nouvelle paire, mais met à jour une paire que la fiche possède déjà.
 
-Les rapports de licences peuvent être enregistrés comme les autres rapports (voir [Rapports enregistrés](#rapports-sauvegardés)).
+Les rapports de licences peuvent être enregistrés comme les autres rapports (voir [Rapports enregistrés](#saved-reports)).
 
 ## Rapport Matrice
 
@@ -423,7 +439,11 @@ L'export Excel produit deux feuilles : la grille telle qu'elle apparaît à l'é
 
 **Limiter chaque axe** — Chaque axe possède sa propre puce à côté de son sélecteur de type, ce qui permet de demander *ces capacités × ces applications*. Les indicateurs au-dessus de la grille suivent le périmètre, de sorte que les chiffres décrivent toujours ce que vous regardez. Changer le type d'un axe efface son périmètre ; la transposition échange les deux périmètres en même temps que les axes.
 
-## Rapport Qualité des données
+<div id="rapport-qualite-des-donnees" markdown="1">
+
+## Rapport Qualité des données { #data-quality-report }
+
+</div>
 
 ![Rapport Qualité des données](../assets/img/fr/33_rapport_qualite_donnees.png)
 
@@ -459,7 +479,11 @@ Le **Rapport EOL** affiche le statut de support des produits technologiques lié
 - **Source** — Chaque élément provient d'endoflife.date, de l'un de vos [produits EOL personnalisés](../admin/eol.md) (badge **Produit personnalisé**) ou d'une date de fin de vie saisie à la main (badge **Manuel**). Le filtre **Source** restreint le rapport à l'une d'elles.
 - **Aucune donnée de fin de vie** — Fiches d'un type qui suit la fin de vie (applications et composants informatiques, sauf modification par un [administrateur](../admin/eol.md#fin-de-vie-sur-dautres-types-de-fiches)) sans lien vers endoflife.date (ni vers un produit EOL personnalisé) ni date de fin de vie propre. Ils sont listés avec le statut **Aucune donnée de fin de vie** ; cliquez sur la tuile du même nom pour n'afficher qu'eux, et de nouveau pour rétablir le reste. Une date saisie à la main dans le cycle de vie compte comme renseignée, donc un composant déjà évalué ne réapparaît pas ici.
 
-## Rapports sauvegardés
+<div id="rapports-sauvegardes" markdown="1">
+
+## Rapports sauvegardés { #saved-reports }
+
+</div>
 
 ![Galerie de rapports sauvegardés](../assets/img/fr/36_rapports_sauvegardes.png)
 

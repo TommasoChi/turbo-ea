@@ -100,7 +100,11 @@ Le **numéro est toujours généré automatiquement** ; vous ne contrôlez que l
 
 Les ID sont **uniques globalement, en lecture seule, jamais réutilisés ni modifiés**. La séquence de numéros est suivie **par préfixe sur tout l'espace de travail** : deux types partageant un préfixe forment une seule série continue et sans collision. Dès qu'une fiche de ce type a un ID, tout le format — préfixe, début et chiffres min. — est verrouillé (les champs deviennent en lecture seule) ; vous pouvez encore désactiver la génération. L'enregistrement n'attribue jamais d'ID aux fiches existantes ; utilisez le bouton dédié **Générer les ID** pour combler le retard à la demande (avec barre de progression et confirmation).
 
-#### Évaluation de la qualité des données
+<div id="evaluation-de-la-qualite-des-donnees" markdown="1">
+
+#### Évaluation de la qualité des données { #data-quality-scoring }
+
+</div>
 
 Le score de **qualité des données** d'une fiche mesure de manière pondérée son niveau de complétude. Chaque facteur contributeur – chaque champ ainsi que cinq facteurs intégrés – est géré au même endroit : l'onglet **Qualité des données** de l'éditeur de type de fiche. (L'éditeur est organisé en onglets – Principal, Relations, Rôles des parties prenantes et Qualité des données – les traductions sont accessibles via l'icône de l'en-tête.)
 
@@ -358,9 +362,13 @@ Lorsque le module ArchiMate est activé, les administrateurs du métamodèle peu
 
 Les noms d'éléments et de relations sont ceux du format d'échange de l'Open Group. Les valeurs par défaut proviennent du seed ; les tables complètes se trouvent dans [La correspondance](../guide/archimate.md#mapping).
 
-## Postes de coûts
+<div id="postes-de-couts" markdown="1">
 
-Les **postes de coûts** forment le catalogue des lignes de coûts que peuvent porter les fiches Application et Composant IT (voir la [section Coûts](../guide/card-details.md#section-coûts-application-et-composant-it)). Vous le gérez sous **Admin > Métamodèle > Postes de coûts**.
+## Postes de coûts { #cost-items }
+
+</div>
+
+Les **postes de coûts** forment le catalogue des lignes de coûts que peuvent porter les fiches Application et Composant IT (voir la [section Coûts](../guide/card-details.md#costs-section-application-and-it-component)). Vous le gérez sous **Admin > Métamodèle > Postes de coûts**.
 
 Chaque poste a une **clé** stable, un **libellé** et des **traductions** facultatives du libellé. Les postes sont **archivés**, jamais supprimés : un poste archivé ne peut plus être ajouté à une fiche, mais les montants déjà saisis continuent d'être comptés dans le TCO et dans [Coûts courants](../guide/reports.md#cost-report).
 
@@ -368,7 +376,11 @@ Le [modèle d'import Excel](../guide/reports.fr.md#import-costs-from-excel) tél
 
 La saisie de montants sur une fiche requiert `costs.edit` (ou un rôle de partie prenante autorisé à modifier la fiche) ; la modification du catalogue requiert la permission d'administration du métamodèle.
 
-## Types de licence
+<div id="types-de-licence" markdown="1">
+
+## Types de licence { #license-types }
+
+</div>
 
 Les **indicateurs de licence et les types de licence** forment le catalogue qui se trouve derrière la [section Licences](../guide/card-details.md#section-licences-application-et-composant-it) des fiches Application et Composant IT. Un **indicateur** est ce en quoi les licences sont comptées ; les indicateurs par défaut sont **Utilisateurs** et **Installations**. Chaque indicateur a ses propres **types de licence**, par exemple *Business* et *Admin* sous Utilisateurs, ou *Prod* et *No-Prod* sous Installations. Une fiche enregistre ses quantités par **paire**, comme *Utilisateurs : Admin*, et les quantités d'indicateurs différents ne sont jamais additionnées.
 
@@ -454,7 +466,11 @@ Par exemple, un principe « Acheter du SaaS » amènerait l'IA à signaler les a
 
 L'onglet **Graphe du métamodèle** affiche un diagramme SVG visuel de tous les types de fiches et de leurs types de relations. C'est une visualisation en lecture seule qui vous aide à comprendre les connexions de votre métamodèle en un coup d'oeil.
 
-## Réglementations de conformité
+<div id="reglementations-de-conformite" markdown="1">
+
+## Réglementations de conformité { #compliance-regulations }
+
+</div>
 
 L'onglet **Réglementations de conformité** gère les cadres réglementaires utilisés par le [scanner Conformité de Gouvernance](../guide/grc.md#compliance). Six cadres sont activés par défaut :
 
@@ -484,7 +500,11 @@ L'onglet affiche un champ de texte par phase et une rangée d'onglets de langue 
 
 Les utilisateurs voient l'aide d'une phase sous forme d'icône d'information à côté de la phase dans la chronologie du cycle de vie de chaque fiche, qui reste affichée pendant la modification du cycle de vie. Les textes s'appliquent à tous les types de fiches. L'enregistrement est consigné dans le **Journal de sécurité et d'administration**.
 
-## Éditeur de mise en page des fiches
+<div id="editeur-de-mise-en-page-des-fiches" markdown="1">
+
+## Éditeur de mise en page des fiches { #card-layout-editor }
+
+</div>
 
 Pour chaque type de fiche, la section **Mise en page** dans le tiroir du type contrôle la structure de la page de détail des fiches :
 

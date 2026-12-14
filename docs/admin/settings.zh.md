@@ -10,7 +10,7 @@
 | **EOL** | `/admin/settings?tab=eol` | 将产品批量链接到 endoflife.date 条目 | [生命周期结束 (EOL)](eol.md) |
 | **Web 门户** | `/admin/settings?tab=web-portals` | 公共只读门户的 slug、可见性过滤器 | [Web 门户](web-portals.md) |
 | **集成** | `/admin/settings?tab=integrations` | ServiceNow 同步及扩展添加的集成 | [ServiceNow 集成](servicenow.md) |
-| **TurboLens** | `/admin/settings?tab=turbolens` | TurboLens 特定开关、已启用的法规、分析轮询 | 见下方[TurboLens 设置](#turbolens-1) |
+| **TurboLens** | `/admin/settings?tab=turbolens` | TurboLens 特定开关、已启用的法规、分析轮询 | 见下方[TurboLens 设置](#turbolens-settings) |
 | **迁移** | `/admin/settings?tab=migration` | 从其他 EA 平台导入，以及在 Turbo EA 实例之间完整传输工作区 | [平台迁移](migration.md) |
 | **审计日志** | `/admin/settings?tab=audit-log` | **变更**：变更批次台账——谁改了什么，以及变更来自 Web 界面、API、AI 工具还是扩展。**安全与管理**：登录、失败的尝试、账户锁定及其他安全事件 | [审计日志](audit-log.md) |
 | **资源** | `/admin/settings?tab=resources` | 附加到卡片的所有文件和链接，含存储统计与批量清理 | [资源](resources.md) |
@@ -66,7 +66,11 @@
 
 不在此列表中的语言可以添加为[自定义语言](custom-languages.md)：您在下方紧接着的**自定义语言**中创建它，并通过文件、您的 AI 提供商或 AI 助手来填写其翻译。
 
-### 财年起始月份
+<div id="_9" markdown="1">
+
+### 财年起始月份 { #fiscal-year-start }
+
+</div>
 
 选择您组织财年开始的月份（一月到十二月）。此设置影响 PML 模块中**预算行**按财年分组的方式。例如，如果财年从四月开始，2026 年六月的预算行属于 2026–2027 财年。 它还决定[运行成本](../guide/reports.md#cost-report)和[建设成本](../guide/ppm.md#build-cost)报告显示哪个财年。
 
@@ -146,7 +150,11 @@ Turbo EA 会发送邀请邮件、调查通知、密码重置以及其他系统�
 !!! note
     电子邮件为可选项。如果未配置任何方式，发送邮件的功能将正常跳过投递。
 
-## BPM 模块
+<div id="bpm" markdown="1">
+
+## BPM 模块 { #bpm-module }
+
+</div>
 
 ![设置 → 常规 中的模块开关](../assets/img/zh/95_admin_settings_modules.png)
 
@@ -185,34 +193,15 @@ Turbo EA 会发送邀请邮件、调查通知、密码重置以及其他系统�
 
 现有 PML 公式继续使用原有的求值器。要转换公式，请选择**公式引擎 → 核心计算**。保存前先预览更新后的公式。仍可使用**有序规则**。
 
-例如，要对成本项分类，请添加名为 `arubaSpa`、`arubaPec`、`actalis` 和 `external` 的 Provider 常量，并为每个常量选择对应的 Provider 卡片。本例中，`otherServiceType` 中的 **Licenze** 选项 ID 为 `licencing`。使用以下两行：
-
-```text
-internal = data.providerEffective == arubaSpa or data.providerEffective == arubaPec or data.providerEffective == actalis
-IF(data.providerEffective == None, None, IF(internal, "Servizi interni", IF(data.otherServiceType == "licencing", "Licenze", IF(data.providerEffective == external, "Servizi Esterni", "Servizi Intercompany"))))
-```
-
-未设置 Provider 的项目结果为空。即使购买许可证，Aruba Spa、Aruba PEC 和 Actalis 仍归为内部服务。对于其他 Provider，服务类型用于区分许可证。重命名 Provider 卡片或将其随工作区迁移时，常量仍指向所选卡片。
-
 卡片引用可限制卡片类型。选择兼容的关系可以把所引用的卡片关联到举措。在成本项设置中选择预算上的提供方字段，并可允许选择其直接下级。开票记录有自己的字段，提供方配置属于预算和成本项。
 
-#### Aruba 配置示例
+#### 配置示例
 
 | 部分 | 标签和示例键 | 设置 |
 |---|---|---|
 | 计划预算 | **Origine Costi** (`origineCosti`) | 引用 Provider 类型的卡片。选择现有的支持关系，再在成本项中把该预算字段设为提供方来源；按需允许选择直接下级。 |
-| 成本项 | **Gestione intercompany** (`gestioneIntercompany`) | 单选列表，选项为 **Plafond**、**Canone**、**Progetto** 和 **N.A.**。 |
 | 成本项 | **OdA — Ordine d’acquisto** (`ordineAcquisto`) | 文本，例如 `ODA-000427`。 |
 | 成本项 | **Origine Costi Aggregato** (`origineCostiAggregato`) | 计算文本字段。输入可包括实际提供方、预算提供方和采购类型。 |
-
-可选的单选字段 **Tipo di spesa** 能区分同一提供方的 **Licenze** 和 **Servizi esterni**。按以下顺序添加规则。
-
-1. 许可证采购返回 **Licenze**。
-2. 外部服务或分类为外部服务的提供方对应 **Servizi Esterni**。
-3. **Aruba Spa**、**Aruba PEC** 或 **Actalis** 对应 **Servizi interni**。
-4. **Aruba Software**、**Aruba System**、**Aruba Cybersecurity**、**Aruba Marketing**、**Aruba Service Desk**、**Aruba Enterprise** 或 **Aruba DC&Infra** 对应 **Servizi Intercompany**。
-
-构建比较条件时选择真实的提供方卡片。下级未分类时可以检查预算提供方，信息不足时可留空回退结果。例如预算选择 **Aruba Software**，成本项选择 **Aruba Software / Licensing**，并记录 `Canone` 和 `ODA-000427`。这些字段键和规则是实例配置示例。
 
 ### 配置时间线 { #pml-timeline }
 
@@ -242,7 +231,11 @@ IF(data.providerEffective == None, None, IF(internal, "Servizi interni", IF(data
 
 如何绘制和交换图，请参阅 [ArchiMate 指南](../guide/archimate.md)。
 
-## 更新通知
+<div id="_18" markdown="1">
+
+## 更新通知 { #update-notifications }
+
+</div>
 
 Turbo EA 每天检查一次是否发布了更新版本；如果有，会在每位角色具备 `admin.settings` 权限的用户的通知铃中放入一条通知。点击通知会在 Turbo EA 内的对话框中打开发行说明，即该版本的变更日志。无论通知在铃中停留多久，它始终显示自己当初公告的那个版本：说明内容读取自镜像内置的变更日志，因此不会产生任何对外请求，在气隙环境中表现完全一致。只有尚未安装的版本才改为来自每日检查的缓存，因为构建时写入的变更日志无法描述它；对于这类版本，**在 GitHub 上查看**按钮会在新标签页中打开发行页面。
 
@@ -276,7 +269,11 @@ Turbo EA 每天检查一次是否发布了更新版本；如果有，会在每�
 
 如果贵公司赞助 Turbo EA 并希望在 turbo-ea.org 上展示公司徽标，请联系 [sponsorship@turbo-ea.org](mailto:sponsorship@turbo-ea.org)。
 
-## TurboRPG (游戏化数据质量)
+<div id="turborpg" markdown="1">
+
+## TurboRPG (游戏化数据质量) { #turborpg-gamified-data-quality }
+
+</div>
 
 ![TurboRPG 模式开关](../assets/img/zh/95c_admin_settings_gamification.png)
 
@@ -296,7 +293,11 @@ Turbo EA 每天检查一次是否发布了更新版本；如果有，会在每�
 
 在操作系统中开启了**减少动态效果**的用户不会看到任何动态：不会有任何飞行，得分立即更新，并会出现一个静态的 **+X%**（或红色 **−X%**）标签，持续两秒。屏幕阅读器对每次变化只播报一次（例如*数据质量 +6.7%* 或*数据质量 −6.7%*）。
 
-## TurboLens 设置
+<div id="turbolens" markdown="1">
+
+## TurboLens 设置 { #turbolens-settings }
+
+</div>
 
 **TurboLens** 标签页汇集了管理 AI 分析界面的开关。与上面的按模块开关不同，TurboLens **不是**二元开/关 —— 当 AI 提供商已配置（在 **AI** 标签页下）并且分析数据至少同步过一次时，它才"就绪"。该页还提供：
 

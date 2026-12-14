@@ -156,7 +156,7 @@ See [MCP Integration](../admin/mcp.md) for OAuth setup and tool details.
 docker compose --profile ai --profile mcp up -d
 ```
 
-## Step 5: Direct HTTPS (optional)
+## Step 5: Direct HTTPS (optional) { #step-5-direct-https-optional }
 
 The bundled edge nginx can terminate TLS itself — useful if you don't have an external reverse proxy. Add to `.env`:
 
@@ -266,10 +266,10 @@ From `1.0.0` onwards every published image is signed with cosign keyless OIDC an
 
 ## Development from source
 
-If you want to build the stack from source (modifying backend or frontend code), use the dev compose override:
+To build from source, set development credentials in this checkout's `.env`. Run the following command with Python 3 and Docker Compose 2.24.4 or later. Each checkout gets its own project, images, database and local ports.
 
 ```bash
-docker compose -f docker-compose.yml -f dev/docker-compose.dev.yml up -d --build
+python dev/compose.py up
 ```
 
 Or the convenience target:

@@ -157,7 +157,11 @@ Veja [Integração MCP](../admin/mcp.md) para a configuração OAuth e detalhes 
 docker compose --profile ai --profile mcp up -d
 ```
 
-## Passo 5: HTTPS direto (opcional)
+<div id="passo-5-https-direto-opcional" markdown="1">
+
+## Passo 5: HTTPS direto (opcional) { #step-5-direct-https-optional }
+
+</div>
 
 O nginx de borda integrado pode terminar TLS por conta própria — útil se você não tem um reverse proxy externo. Adicione a `.env`:
 
@@ -267,10 +271,10 @@ Desde `1.0.0`, cada imagem publicada é assinada com cosign keyless OIDC e traz 
 
 ## Desenvolvimento a partir do código fonte
 
-Se você quiser construir a pilha a partir do código fonte (modificando código backend ou frontend), use a sobreposição Compose de desenvolvimento:
+Para compilar a stack a partir do código-fonte, defina as credenciais de desenvolvimento no ficheiro `.env` desta cópia de trabalho. Execute o seguinte comando com Python 3 e Docker Compose 2.24.4 ou posterior. Cada cópia de trabalho tem o seu próprio projeto, imagens, base de dados e portas locais.
 
 ```bash
-docker compose -f docker-compose.yml -f dev/docker-compose.dev.yml up -d --build
+python dev/compose.py up
 ```
 
 Ou o alvo de conveniência:

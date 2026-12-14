@@ -272,7 +272,7 @@ describe("PmlFieldSettings", () => {
     );
   });
 
-  it("preserves a Provider and relation with generic Aruba-style cost fields and rules", async () => {
+  it("preserves a Provider and relation with custom cost fields and rules", async () => {
     const provider = {
       key: "origin",
       label: "Origine Costi",

@@ -223,7 +223,7 @@ Cada uno de los tres textos está limitado a 250 caracteres. El editor muestra u
 
 ![Pestaña de presupuesto y costos](../assets/img/es/43_ppm_presupuesto_costes.png)
 
-**Presupuesto planificado** muestra cada línea con las columnas **Año fiscal**, **Categoría** (CapEx u OpEx) y **Proveedor**. Las tablas se desplazan lateralmente cuando son más anchas que la página. Despliegue una línea para ver sus **Partidas de coste** y una partida para ver la **Facturación real**. El ejercicio empieza en el mes indicado en [Configuración](../admin/settings.md#inicio-del-año-fiscal).
+**Presupuesto planificado** muestra cada línea con las columnas **Año fiscal**, **Categoría** (CapEx u OpEx) y **Proveedor**. Las tablas se desplazan lateralmente cuando son más anchas que la página. Despliegue una línea para ver sus **Partidas de coste** y una partida para ver la **Facturación real**. El ejercicio empieza en el mes indicado en [Configuración](../admin/settings.md#fiscal-year-start).
 
 Introduzca los importes de presupuesto, costes, ERP y facturas sin IVA. Una partida de coste tiene un importe Planificado, un Real y un ERP, cada uno en su propia columna. La facturación real sirve para registrar facturas ya emitidas.
 

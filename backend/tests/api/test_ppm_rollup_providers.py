@@ -88,9 +88,9 @@ async def _spend(client, headers, initiative, parent, child):
 @pytest.fixture
 async def tree(client, db, ppm_env):
     await create_card_type(db, key="Provider", label="Provider", has_hierarchy=True)
-    parent = await create_card(db, card_type="Provider", name="Aruba Software")
+    parent = await create_card(db, card_type="Provider", name="Contoso Development")
     child = await create_card(
-        db, card_type="Provider", name="Software Licensing", parent_id=parent.id
+        db, card_type="Provider", name="Development Licensing", parent_id=parent.id
     )
     headers = auth_headers(ppm_env["admin"])
     configs = {
@@ -136,10 +136,10 @@ async def test_rollup_breaks_cost_down_by_parent_and_effective_provider(client, 
     body = (await client.get(_url(tree["root"]), headers=tree["admin"])).json()
     entries = body["by_provider"]
     assert len(entries) == 2
-    assert {e["parent"]["name"] for e in entries} == {"Aruba Software"}
+    assert {e["parent"]["name"] for e in entries} == {"Contoso Development"}
     assert [(e["provider"]["name"], e["actual"], e["invoiced"]) for e in entries] == [
-        ("Aruba Software", 80, 30),
-        ("Software Licensing", 50, 20),
+        ("Contoso Development", 80, 30),
+        ("Development Licensing", 50, 20),
     ]
     assert sum(e["actual"] for e in entries) == body["total_actual"]
 

@@ -14,7 +14,11 @@ TURBO_EA_TAG=2.23.1
 
 Se [Fastlåsning af en version](../getting-started/setup.md) for det grundlæggende og [Udgivelser](../reference/releases.md) for det fulde tag-træ og politikken for prærelease-kanaler.
 
-## Administreret PostgreSQL
+<div id="administreret-postgresql" markdown="1">
+
+## Administreret PostgreSQL { #managed-postgresql }
+
+</div>
 
 I virksomhedsmiljøer med adgang til en administreret PostgreSQL-tjeneste — Azure Database for PostgreSQL, Amazon RDS / Aurora, Google Cloud SQL eller lignende — er det den anbefalede opsætning at køre Turbo EA mod den. Den medfølgende `db`-container er en afhængighedsfri standard, ikke et krav: peg backenden på jeres instans med `POSTGRES_*`-variablerne, og spring den medfølgende tjeneste over (se [Brug en eksisterende PostgreSQL](../getting-started/setup.md)).
 
@@ -28,7 +32,11 @@ Hvad den administrerede tjeneste tager fra jer:
 
 Tre ting, der **ikke** ændrer sig: backenden kører stadig selv sine Alembic-migrationer ved opstart (opgraderingsmodellen på denne side er identisk), volumen `backend_data` har stadig brug for sin egen backup (filvedhæftninger og udvidelser ligger ikke i PostgreSQL), og ansvaret for `SECRET_KEY` er stadig jeres. Det medfølgende image leverer PostgreSQL 18 — enhver nyere major-version fra jeres udbyder fungerer.
 
-### Kontrollér forbindelsesgrænsen
+<div id="kontroller-forbindelsesgrnsen" markdown="1">
+
+### Kontrollér forbindelsesgrænsen { #check-the-connection-limit }
+
+</div>
 
 Den ene indstilling, det er værd at bekræfte inden skiftet, er forbindelsesgrænsen. Backenden kører som én enkelt proces og åbner **op til `DB_POOL_SIZE + DB_MAX_OVERFLOW` forbindelser — 30 som standard**. Den medfølgende `db`-container tillader 100, så dette viser sig aldrig i standardopsætningen; hostede abonnementer i indgangsklassen begrænser ofte databasen lavere, og PostgreSQL svarer så `too many connections for database "turboea"`.
 
@@ -52,7 +60,11 @@ Sådan ser I, hvad der reelt er forbundet lige nu:
 SELECT state, count(*) FROM pg_stat_activity WHERE datname = 'turboea' GROUP BY state;
 ```
 
-## Sådan fungerer opgraderinger: Alembic-migrationer
+<div id="sadan-fungerer-opgraderinger-alembic-migrationer" markdown="1">
+
+## Sådan fungerer opgraderinger: Alembic-migrationer { #how-upgrades-work-alembic-migrations }
+
+</div>
 
 Databaseskemaets kompatibilitet håndteres automatisk via [Alembic](https://alembic.sqlalchemy.org/). Ved opstart kører backenden `alembic upgrade head`, så alle ventende migrationer mellem dit nuværende skema og den nye version anvendes — i rækkefølge — før appen betjener trafik.
 
@@ -71,7 +83,11 @@ Inden for en major-versionslinje forbliver migrationerne additive og bagudkompat
 !!! warning "Kør aldrig en ældre backend mod et nyere skema"
     Alembic migrerer kun fremad ved opstart. Gammel kode mod et nyere skema er udefineret adfærd — det er den centrale rollback-begrænsning (se nedenfor).
 
-## Opgraderingsproceduren
+<div id="opgraderingsproceduren" markdown="1">
+
+## Opgraderingsproceduren { #the-upgrade-procedure }
+
+</div>
 
 1. **Læs changeloggen.** Gennemgå `CHANGELOG.md`-posterne mellem din nuværende version og målversionen. Brydende ændringer hæver major-versionen.
 2. **Tag backup** af databasen og datavolumen (se nedenfor).
@@ -114,7 +130,11 @@ To punkter mere om beredskabet:
 - **Test dine gendannelser jævnligt.** En backup, der aldrig er blevet gendannet, er et håb, ikke en plan.
 - **Arkiverede kort er soft-deleted** med et 30-dages vindue før endelig sletning — det er dit sikkerhedsnet mod datafejl, adskilt fra infrastrukturgendannelse.
 
-## Rollback og gendannelse
+<div id="rollback-og-gendannelse" markdown="1">
+
+## Rollback og gendannelse { #rollback-and-recovery }
+
+</div>
 
 Skemamigrationer er reelt **kun fremadrettede i produktion**: Alembic understøtter teknisk set nedgraderinger, men databærende migrationer kan ikke altid vendes tabsfrit, og appen kører aldrig nedgraderinger automatisk. Den pålidelige rollback-strategi er:
 

@@ -48,7 +48,11 @@ Risici er **mange-til-mange** med kort. En risiko kan påvirke flere applikation
 
 Tilknyttede kort **grupperes efter korttype**, sorteres alfabetisk inden for hver gruppe og farvelægges med korttypens egen farve, så en risiko med et dusin kort på tværs af flere typer stadig kan læses på et øjeblik. Samme rækkefølge og farver gælder for kolonnen **Cards** i registergitteret, hvor hvert kort vises som en chip i sin typefarve — cellens værktøjstip viser hele listen under typeoverskrifter.
 
-## Afhjælpningsopgaver
+<div id="afhjlpningsopgaver" markdown="1">
+
+## Afhjælpningsopgaver { #mitigation-tasks }
+
+</div>
 
 Afhjælpning fanges som **ejede arbejdselementer**, ikke friform-tekst. På risikodetaljesiden erstatter panelet **Mitigation tasks** det gamle enkelte felt "mitigation plan" — hver række er en rigtig opgave med sin egen ejer, forfaldsdato, historik og (valgfrit) en gentagelses-regel.
 
@@ -93,11 +97,19 @@ Dette overlever år med ejer-rotation rent — audit-svaret på "hvem underskrev
 - **Complete the open cycle** — `risks.manage` **eller** brugeren, der aktuelt er tildelt den cyklus. Så en Viewer, der er tildelt en kontrolgennemgang, kan lukke sin egen cyklus uden at eskalere.
 - **Skip a cycle / Activate now** — kræver altid fuld `risks.manage`. Skipping rykker gentagelsen frem uden at hævde, at arbejdet var udført; aktivering trækker en planlagt cyklus frem og er en planlægningshandling.
 
-### Promovering fra et TurboLens compliance-fund
+<div id="promovering-fra-et-turbolens-compliance-fund" markdown="1">
+
+### Promovering fra et TurboLens compliance-fund { #promoting-from-a-turbolens-compliance-finding }
+
+</div>
 
 Når du klikker på **Create risk** på et ikke-overholdt fund (se [TurboLens](compliance.md#promote-a-finding-to-the-risk-register)), får den nye risiko også en **engangs-afhjælpningsopgave** frø-startet fra fundets remediation-tekst — så mangelanalysen omdannes til handlingsorienteret, ejet arbejde på stedet.
 
-### Eksport
+<div id="eksport" markdown="1">
+
+### Eksport { #export }
+
+</div>
 
 Risikoregistrets **Export**-knap skriver et to-arks `.xlsx`: ark 1 er det filtrerede risikogitter, ark 2 er én række pr. cyklus på tværs af hver opgave på hver risiko i samme filter-sæt, inklusive lead-time og aktiverings-tidsstempler. Brug det til audit-pakker eller til overdragelse til interessenter, der ikke har et Turbo EA-login. Hver opgaverække i detaljepanelet har også sin egen **Export history**-knap til en pr.-opgave-projektmappe.
 

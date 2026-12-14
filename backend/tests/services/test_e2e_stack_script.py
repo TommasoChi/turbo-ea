@@ -56,13 +56,36 @@ def _run(
             subprocess.run([*git, "checkout", "-q", "--detach"], check=True)
         stub_dir.mkdir()
     log = (tmp_path / "docker-called").as_posix()
+    state = (tmp_path / "stack-ports").as_posix()
     (stub_dir / "docker").write_text(
-        f"#!/bin/sh\necho \"$*\" >> '{log}'\n"
-        'case "$*" in "${STUB_FAIL:-no such call}"*) exit 1 ;; esac\n'
-        'case "$*" in "ps -q "*) printf "%s" "${STUB_PS:-}" ;; esac\n'
-        f"exit {docker_exit}\n"
+        f"""#!/bin/sh
+printf '%s\\n' "$*" >> '{log}'
+case "$*" in "${{STUB_FAIL:-no such call}}"*) exit 1 ;; esac
+case "$*" in "ps -q "*) printf '%s' "${{STUB_PS:-}}" ;; esac
+case "$*" in
+    *" up -d") printf '%s\\n%s\\n' "$HOST_PORT" "$TLS_HOST_PORT" > '{state}' ;;
+esac
+if [ -f '{state}' ] || [ "${{STUB_UP:-}}" = 1 ]; then
+    case "$*" in
+        *" ps -q nginx") echo fake-nginx ;;
+        *" port nginx 8080")
+            if [ -f '{state}' ]; then sed -n 1p '{state}'
+            else printf '%s\\n' "$STUB_BIND_HTTP"; fi ;;
+        *" port nginx 8443")
+            if [ -f '{state}' ]; then sed -n 2p '{state}'
+            else printf '%s\\n' "$STUB_BIND_TLS"; fi ;;
+    esac
+fi
+exit {docker_exit}
+""",
+        encoding="utf-8",
     )
     (stub_dir / "docker").chmod(0o755)
+    (stub_dir / "curl").write_text(
+        f"#!/bin/sh\necho \"$*\" >> '{(tmp_path / 'curl-called').as_posix()}'\nexit 0\n",
+        encoding="utf-8",
+    )
+    (stub_dir / "curl").chmod(0o755)
     clean = {k: v for k, v in os.environ.items() if k not in ("E2E_HOST_PORT", "E2E_TLS_PORT")}
     return subprocess.run(
         [bash, str(repo / "scripts" / "e2e" / "docker-e2e.sh"), *(mode or ("info",))],
@@ -132,13 +155,21 @@ def test_a_detached_head_is_named_after_its_commit(tmp_path: Path):
 
 
 def test_forced_ports_win(tmp_path: Path):
-    _, _, http, tls = _info(tmp_path, "feat/x", E2E_HOST_PORT="20001", E2E_TLS_PORT="02002")
-    assert (http, tls) == (20001, 2002)
+    _, _, http, tls = _info(tmp_path, "feat/x", E2E_HOST_PORT="19499", E2E_TLS_PORT="19999")
+    assert (http, tls) == (19499, 19999)
 
 
 @pytest.mark.parametrize(
     ("var", "value"),
-    [("E2E_HOST_PORT", "8920"), ("E2E_TLS_PORT", "18920"), ("E2E_HOST_PORT", "80")],
+    [
+        ("E2E_HOST_PORT", "8920"),
+        ("E2E_TLS_PORT", "18920"),
+        ("E2E_HOST_PORT", "80"),
+        ("E2E_HOST_PORT", "18999"),
+        ("E2E_HOST_PORT", "19500"),
+        ("E2E_TLS_PORT", "19499"),
+        ("E2E_TLS_PORT", "20000"),
+    ],
 )
 def test_a_forbidden_port_is_refused_before_docker(tmp_path: Path, var: str, value: str):
     result = _run(tmp_path, "feat/x", **{var: value})
@@ -179,20 +210,86 @@ def test_all_removes_everything_even_when_the_run_fails(tmp_path: Path):
     _assert_own_stack_removed(tmp_path, project)
 
 
-def test_up_refuses_a_port_something_else_listens_on(tmp_path: Path):
-    port = _info(tmp_path, "plain-1")[2]
+@pytest.mark.parametrize("occupied_index", [2, 3])
+@pytest.mark.parametrize("override", [False, True])
+def test_up_selects_a_free_port_when_preferred_port_is_occupied(
+    tmp_path: Path, occupied_index: int, override: bool
+):
+    initial = _info(tmp_path, "plain-1")
+    occupied = initial[occupied_index]
+    env = {}
+    if override:
+        env["E2E_HOST_PORT" if occupied_index == 2 else "E2E_TLS_PORT"] = str(occupied)
     with socket.socket() as listener:
-        listener.bind(("127.0.0.1", port))
+        listener.bind(("127.0.0.1", occupied))
         listener.listen()
-        result = _run(tmp_path, "plain-1", "up", docker_exit=0)
-    assert result.returncode != 0
-    assert f"127.0.0.1:{port} is already in use" in result.stdout, result.stdout + result.stderr
-    assert "E2E_HOST_PORT" in result.stdout
-    assert not any(c.startswith("build") for c in _calls(tmp_path)), "built before the port check"
+        result = _run(tmp_path, "plain-1", "up", docker_exit=0, **env)
+    assert result.returncode == 0, result.stdout + result.stderr
+    actual = (tmp_path / "stack-ports").read_text("utf-8").splitlines()
+    http, tls = (int(binding.rsplit(":", 1)[1]) for binding in actual)
+    assert 19000 <= http <= 19499 and 19500 <= tls <= 19999
+    assert (http, tls)[occupied_index - 2] != occupied
+    assert all(f":{occupied}/" not in call for call in _curl_calls(tmp_path))
+
+
+def _curl_calls(tmp_path: Path) -> list[str]:
+    log = tmp_path / "curl-called"
+    return log.read_text("utf-8").splitlines() if log.exists() else []
+
+
+def test_test_discovers_running_stack_ports_and_uses_its_network(tmp_path: Path):
+    project = _info(tmp_path, "plain-1")[0]
+    result = _run(
+        tmp_path,
+        "plain-1",
+        "test",
+        "e2e/example.spec.ts",
+        docker_exit=0,
+        STUB_UP="1",
+        STUB_BIND_HTTP="127.0.0.1:19498",
+        STUB_BIND_TLS="127.0.0.1:19998",
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    runs = [call for call in _calls(tmp_path) if call.startswith("run ")]
+    assert len(runs) == 1
+    assert f"--network {project}_default" in runs[0]
+    assert f"E2E_PROJECT={project}" in runs[0]
+    assert f"E2E_BASE_URL=http://{project}:8080" in runs[0]
+    assert "E2E_HOST_PORT=19498" in runs[0]
+    assert "host-gateway" not in runs[0]
+    assert _curl_calls(tmp_path)
+    assert all("http://127.0.0.1:19498/" in call for call in _curl_calls(tmp_path))
 
 
 @pytest.mark.parametrize(
-    "name", ["turbo-ea-aruba", "turboea-vapt", "tea-e2e", "tea-docs", "tea-e2e-Upper", "tea-e2e-"]
+    ("http", "tls"),
+    [
+        ("127.0.0.1:8920", "127.0.0.1:19998"),
+        ("0.0.0.0:19498", "127.0.0.1:19998"),
+        ("127.0.0.1:19498", "127.0.0.1:9443"),
+        ("127.0.0.1:19498", ""),
+        ("", "127.0.0.1:19998"),
+    ],
+)
+def test_test_refuses_unsafe_or_missing_bindings_before_http_or_runner(
+    tmp_path: Path, http: str, tls: str
+):
+    result = _run(
+        tmp_path,
+        "plain-1",
+        "test",
+        docker_exit=0,
+        STUB_UP="1",
+        STUB_BIND_HTTP=http,
+        STUB_BIND_TLS=tls,
+    )
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert not _curl_calls(tmp_path)
+    assert not any(call.startswith("run ") for call in _calls(tmp_path))
+
+
+@pytest.mark.parametrize(
+    "name", ["turbo-ea-owner", "turboea-vapt", "tea-e2e", "tea-docs", "tea-e2e-Upper", "tea-e2e-"]
 )
 def test_prune_refuses_a_name_that_is_not_an_e2e_branch_project(tmp_path: Path, name: str):
     result = _run(tmp_path, "plain-1", "prune", "tea-e2e-other", name, docker_exit=0)

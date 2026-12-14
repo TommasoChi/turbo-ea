@@ -82,7 +82,7 @@ A avaliação de modernização avalia cards quanto a oportunidades de atualiza�
 
 Os resultados são agrupados por prioridade para que possa focar-se primeiro nas oportunidades de modernização mais impactantes.
 
-## Architecture AI
+## Architecture AI { #architecture-ai }
 
 ![O assistente de Arquitetura IA, passo 1](../assets/img/pt/76_turbolens_arquiteto.png)
 
@@ -92,7 +92,7 @@ O Architecture AI é um assistente guiado em 5 etapas que gera recomendações d
 <iframe width="560" height="315" src="https://www.youtube.com/embed/FDneDl0ULsA" title="Visão geral do Architecture AI" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
 </div>
 
-Um indicador de progresso no topo acompanha o seu avanço pelas cinco etapas: Requisitos, Adequação ao Negócio, Adequação Técnica, Solução e Arquitetura Alvo. Pode clicar em qualquer etapa anteriormente alcançada para navegar para trás e rever fases anteriores — todos os dados subsequentes são preservados e só são eliminados quando volta a submeter ativamente uma fase. O seu progresso é guardado automaticamente na sessão do navegador, pelo que pode navegar para outra página e regressar sem perder o trabalho. Também pode guardar avaliações na base de dados e retomá-las mais tarde (consulte [Guardar e retomar](#guardar-retomar) abaixo). Clique em **Nova Avaliação** para iniciar uma nova análise a qualquer momento.
+Um indicador de progresso no topo acompanha o seu avanço pelas cinco etapas: Requisitos, Adequação ao Negócio, Adequação Técnica, Solução e Arquitetura Alvo. Pode clicar em qualquer etapa anteriormente alcançada para navegar para trás e rever fases anteriores — todos os dados subsequentes são preservados e só são eliminados quando volta a submeter ativamente uma fase. O seu progresso é guardado automaticamente na sessão do navegador, pelo que pode navegar para outra página e regressar sem perder o trabalho. Também pode guardar avaliações na base de dados e retomá-las mais tarde (consulte [Guardar e retomar](#save-resume) abaixo). Clique em **Nova Avaliação** para iniciar uma nova análise a qualquer momento.
 
 ### Etapa 1: Requisitos
 
@@ -172,7 +172,11 @@ Nesta etapa, pode clicar em **Escolher Diferente** para voltar atrás e selecion
 !!! warning "Avaliação assistida por IA"
     Esta avaliação utiliza IA para gerar recomendações, opções de solução e uma arquitetura-alvo. Deve ser realizada por um profissional de TI qualificado (arquiteto empresarial, arquiteto de soluções, líder de TI) em colaboração com as partes interessadas do negócio. Os resultados gerados requerem julgamento profissional e podem conter imprecisões. Utilize os resultados como ponto de partida para discussões e refinamentos posteriores.
 
-### Guardar e retomar
+<div id="guardar-e-retomar" markdown="1">
+
+### Guardar e retomar { #save-resume }
+
+</div>
 
 Após revisar a arquitetura-alvo, pode guardar ou confirmar o seu trabalho:
 
@@ -224,7 +228,11 @@ O scanner de conformidade é uma análise TurboLens que produz descobertas de co
 
 As descobertas de conformidade também podem ser **redigidas manualmente** sem um provedor IA configurado, de modo que a aba Conformidade funcione em implantações que não têm um LLM configurado.
 
-## Histórico de Análises
+<div id="historico-de-analises" markdown="1">
+
+## Histórico de Análises { #analysis-history }
+
+</div>
 
 ![Histórico de análises do TurboLens](../assets/img/pt/77_turbolens_historico.png)
 

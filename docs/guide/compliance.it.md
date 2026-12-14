@@ -82,7 +82,11 @@ Le transizioni sono limitate agli utenti con `compliance.manage`. Il motore impo
 
 `risk_tracked` non viene mai settato a mano — viene scritto automaticamente quando clicchi **Crea rischio** su una rilevazione, e pulito dal motore di retro-propagazione del Rischio quando il Rischio collegato si chiude.
 
-## Promuovere una rilevazione al Registro dei rischi
+<div id="promuovere-una-rilevazione-al-registro-dei-rischi" markdown="1">
+
+## Promuovere una rilevazione al Registro dei rischi { #promote-a-finding-to-the-risk-register }
+
+</div>
 
 Ogni card di rilevazione (manuale o rilevata da IA) porta un'azione primaria **Crea rischio**. Cliccarla apre il dialogo condiviso di creazione rischio con titolo, descrizione, categoria, probabilità, impatto e card interessata **precompilati dalla rilevazione**. Puoi modificare qualsiasi campo prima di inviare, assegnare un **proprietario** e scegliere una **data target di risoluzione**.
 

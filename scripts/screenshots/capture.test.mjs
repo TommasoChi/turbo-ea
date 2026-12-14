@@ -6,6 +6,8 @@ import { dirname, join } from "node:path";
 import test from "node:test";
 import { tsImport } from "tsx/esm/api";
 
+const origin = "http://tea-docs-nginx:8080";
+const isolated = { BASE_URL: origin, TURBOEA_DOCS_FIXTURE_ORIGIN: origin };
 const locales = ["en", "de", "fr", "es", "it", "pt", "zh", "ru", "da", "ar"];
 const nativeShots = ["116_archimate_sync_review", "117_archimate_sync_confirm", "118_archimate_object_style", "119_archimate_relationship_name", "120_archimate_filtered_view"];
 
@@ -27,7 +29,7 @@ function fixture(t) {
       { id: "archimate_type_colour_preview", route: "/colour", filenames: {} },
       ...${JSON.stringify(nativeShots)}.map(id => ({ id, route: "/admin/architectureStudio/{{nativeId:" + (id.startsWith("120_") ? "filtered" : "sync") + "}}", filenames: {} })),
     ];
-    export const MARKETING_PAGES = [], CARD_LOOKUPS = process.env.DOCS_SAMPLE_ID ? { sampleApp: { type: "Application", name: "ERP" } } : {}, DIAGRAM_LOOKUPS = {},
+    export const MARKETING_PAGES = [{ id: "03_marketing", route: "/marketing", filenames: {} }], CARD_LOOKUPS = process.env.DOCS_SAMPLE_ID ? { sampleApp: { type: "Application", name: "ERP" } } : {}, DIAGRAM_LOOKUPS = {},
       RISK_LOOKUPS = {}, BOOKMARK_LOOKUPS = {};
   `);
   const lib = join(root, "node_modules", "playwright");
@@ -37,27 +39,52 @@ function fixture(t) {
     import { writeFileSync, appendFileSync } from "node:fs";
     const record = (method, url, options) => { if (url.includes("archimate-enabled") || url.includes("archimate-ldv/scopes") || url.includes("metamodel/types/ITComponent") || url.endsWith("/diagrams") || url.includes("/cards")) appendFileSync("fixture.log", JSON.stringify({ method, url, options }) + "\\n"); };
     const ok = { ok: () => true };
+    function checkRequest(url, options) {
+      if (new URL(url).origin !== "${origin}" || options.maxRedirects !== 0) throw new Error("Unrestricted API request");
+    }
     const page = {
       request: {
         post: (url, options) => {
+          checkRequest(url, options);
           record("post", url, options);
           if (url.endsWith("/cards") || url.endsWith("/diagrams")) return { ...ok, json: () => ({ id: "11111111-1111-4111-8111-111111111111", name: options.data.name }) };
           appendFileSync("login.log", "login\\n");
           return { ...ok, json: () => ({ access_token: "test" }) };
         },
-        delete: (url, options) => { record("delete", url, options); return ok; },
+        delete: (url, options) => { checkRequest(url, options); record("delete", url, options); return ok; },
         get: (url, options) => {
+          checkRequest(url, options);
           if (url.includes("/cards?")) return { ...ok, json: () => [{ id: process.env.DOCS_SAMPLE_ID }] };
           record("get", url, options);
           return { ...ok, json: () => url.includes("archimate-ldv/scopes") ? [{ card_type_key: "ITComponent", card_subtype_key: "hardware", default_mapping_id: "old" }] : ({ id: "user" }) };
         },
-        patch: (url, options) => { record("patch", url, options); return ok; },
+        patch: (url, options) => { checkRequest(url, options); record("patch", url, options); return ok; },
       },
-      goto() {}, evaluate() {}, setViewportSize() {}, waitForTimeout() {},
+      goto(url) { if (new URL(url).origin !== "${origin}") throw new Error("Wrong target"); }, evaluate() {}, setViewportSize() {}, waitForTimeout() {},
       screenshot: ({ path }) => writeFileSync(path, "fresh"),
     };
     export const chromium = { launch: () => (appendFileSync("launch.log", "launch\\n"), {
-      newContext: () => ({ newPage: () => page }), close() {},
+      newContext: () => ({
+        newPage: () => page,
+        newCDPSession: () => ({
+          on(event, handler) {
+            if (event === "Fetch.requestPaused") this.pause = handler;
+          },
+          send(method, options) {
+            if (method === "Fetch.enable") {
+              writeFileSync("blocked.json", JSON.stringify(options.patterns.map(({ urlPattern }) => urlPattern)));
+              this.pause({ requestId: "redirect" });
+            }
+            if (method === "Fetch.failRequest") writeFileSync("denied.json", JSON.stringify(options));
+          },
+        }),
+        async route(pattern, handle) {
+          for (const url of ["${origin}/", "http://localhost:8920/", "http://127.0.0.1:8920/", "http://host.docker.internal:18920/"]) {
+            const action = await handle({ request: () => ({ url: () => url }), continue: () => "allow", abort: () => "deny" });
+            if (action !== (url.startsWith("${origin}/") ? "allow" : "deny")) throw new Error("Unexpected route for " + url);
+          }
+        },
+      }), close() {},
     }) };
   `);
   function runWithEnv(env, ...args) {
@@ -66,7 +93,7 @@ function fixture(t) {
     assert.ifError(result.error);
     return { status: result.status, log: result.stdout + result.stderr };
   }
-  const run = (...args) => runWithEnv({}, ...args);
+  const run = (...args) => runWithEnv(isolated, ...args);
   return { run, runWithEnv, root, image: (locale, name) => join(root, "docs", "assets", "img", locale, name + ".png") };
 }
 
@@ -106,11 +133,11 @@ test("protected captures reject absent or blank fixture origins before browser l
   for (const id of ["archimate_type_shape_picker", "archimate_shared_card_mapping", "archimate_type_colour_preview"]) {
     for (const marker of [undefined, "", "   "]) {
       const args = ["--only", id, "--locale", "en"];
-      const result = runWithEnv({ TURBOEA_DOCS_FIXTURE_ORIGIN: marker }, ...args);
+      const result = runWithEnv({ ...isolated, TURBOEA_DOCS_FIXTURE_ORIGIN: marker }, ...args);
       assert.equal(result.status, 1, `${id} marker ${JSON.stringify(marker)}\n${result.log}`);
       for (const file of ["launch.log", "login.log", "fixture.log"]) assert.throws(() => readFileSync(join(root, file)));
       assert.throws(() => readFileSync(image("en", id)));
-      assert.equal(runWithEnv({ TURBOEA_DOCS_FIXTURE_ORIGIN: marker }, "--dry-run", ...args).status, 0);
+      assert.equal(runWithEnv({ ...isolated, TURBOEA_DOCS_FIXTURE_ORIGIN: marker }, "--dry-run", ...args).status, 0);
     }
   }
 });
@@ -129,9 +156,9 @@ test("the native captures resolve selectors for both flat and nested translation
 test("native editor captures fail before login without the docs runner", (t) => {
   const { runWithEnv, root } = fixture(t);
   for (const id of nativeShots) {
-    const result = runWithEnv({ TURBOEA_DOCS_FIXTURE_ORIGIN: "" }, "--only", id, "--locale", "en");
+    const result = runWithEnv({ ...isolated, TURBOEA_DOCS_FIXTURE_ORIGIN: "" }, "--only", id, "--locale", "en");
     assert.equal(result.status, 1, result.log);
-    assert.match(result.log, /fixture origin is required/);
+    assert.match(result.log, /requires the isolated docs runner/);
     assert.throws(() => readFileSync(join(root, "launch.log")));
   }
 });
@@ -139,7 +166,7 @@ test("native editor captures fail before login without the docs runner", (t) => 
 test("shape fixture writes only for the matching isolated runner origin", (t) => {
   const { runWithEnv, root } = fixture(t);
   const args = ["--only", "archimate_type_shape_picker", "--locale", "en"];
-  let result = runWithEnv({ TURBOEA_DOCS_FIXTURE_ORIGIN: "http://host.docker.internal:18920", BASE_URL: "http://host.docker.internal:18920" }, "--only", "01", "--locale", "en");
+  let result = runWithEnv(isolated, "--only", "01", "--locale", "en");
   assert.equal(result.status, 0, result.log);
   assert.throws(() => readFileSync(join(root, "fixture.log")));
   result = runWithEnv({ TURBOEA_DOCS_FIXTURE_ORIGIN: "http://localhost:8920", BASE_URL: "http://localhost:8920" }, ...args);
@@ -153,7 +180,7 @@ test("shape fixture writes only for the matching isolated runner origin", (t) =>
     assert.equal(result.status, 1, `${origin}\n${result.log}`);
     assert.throws(() => readFileSync(join(root, "fixture.log")));
   }
-  result = runWithEnv({ TURBOEA_DOCS_FIXTURE_ORIGIN: "http://host.docker.internal:18920", BASE_URL: "http://host.docker.internal:18920" }, ...args);
+  result = runWithEnv(isolated, ...args);
   assert.equal(result.status, 0, result.log);
   const calls = readFileSync(join(root, "fixture.log"), "utf8").trim().split("\n").map(JSON.parse);
   assert.equal(calls.length, 3);
@@ -161,11 +188,87 @@ test("shape fixture writes only for the matching isolated runner origin", (t) =>
   assert.equal(calls[2].options.data.archimate_shape_choice.expected_default_mapping_id, "old");
 });
 
+test("docs and marketing refuse missing or overridden targets before launching Chromium", (t) => {
+  const { root, runWithEnv } = fixture(t);
+  for (const mode of ["--docs", "--marketing"]) {
+    for (const target of [undefined, "", "http://localhost:8920", "http://127.0.0.1:08920",
+      "http://host.docker.internal:18920", "http://tea-docs-nginx:8920", origin + "@localhost:8920"]) {
+      const result = runWithEnv({ BASE_URL: target, TURBOEA_DOCS_FIXTURE_ORIGIN: target }, mode, "--only", mode === "--docs" ? "01" : "03");
+      assert.equal(result.status, 1, result.log);
+    }
+  }
+  for (const args of [["--base-url", origin], ["--base-url=http://localhost:8920"]]) {
+    const result = runWithEnv(isolated, ...args, "--only", "01");
+    assert.equal(result.status, 1, result.log);
+    assert.match(result.log, /--base-url/);
+  }
+  for (const key of ["BASE_URL", "TURBOEA_DOCS_FIXTURE_ORIGIN"]) {
+    const result = runWithEnv({ ...isolated, [key]: "http://localhost:8920" }, "--only", "01");
+    assert.equal(result.status, 1, result.log);
+  }
+  for (const file of ["launch.log", "login.log", "fixture.log"]) assert.throws(() => readFileSync(join(root, file)));
+  const preview = runWithEnv({ BASE_URL: undefined, TURBOEA_DOCS_FIXTURE_ORIGIN: undefined }, "--dry-run", "--all");
+  assert.equal(preview.status, 0, preview.log);
+  assert.throws(() => readFileSync(join(root, "launch.log")));
+  const marketing = runWithEnv(isolated, "--marketing");
+  assert.equal(marketing.status, 0, marketing.log);
+  const blocked = JSON.parse(readFileSync(join(root, "blocked.json"), "utf8"));
+  assert.ok(blocked.includes("*:8920/*"));
+  assert.ok(blocked.includes("*:9443/*"));
+  assert.deepEqual(JSON.parse(readFileSync(join(root, "denied.json"), "utf8")), {
+    requestId: "redirect", errorReason: "BlockedByClient",
+  });
+});
+
+test("the wrapper runs the browser on the docs network and discards inherited Compose settings", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "tea-docs-stack-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  mkdirSync(join(root, "scripts", "docs"), { recursive: true });
+  for (const file of ["docker-compose.yml", "scripts/docs/docker-compose.docs.yml", "scripts/docs/docker-docs.sh"]) {
+    copyFileSync(new URL("../../" + file, import.meta.url), join(root, file));
+  }
+  writeFileSync(join(root, "docker"), `#!/bin/bash
+if [[ $1 == compose ]]; then
+  [[ -z "$COMPOSE_FILE$COMPOSE_PROJECT_NAME$COMPOSE_PROFILES$COMPOSE_ENV_FILES" ]] || exit 81
+  [[ -z "$POSTGRES_HOST$RESET_DB$SEED_DEMO" ]] || exit 82
+  [[ $TURBO_EA_PUBLIC_URL == "${origin}" && $ALLOWED_ORIGINS == "${origin}" ]] || exit 83
+fi
+echo "$*" >> calls.log
+`, { mode: 0o755 });
+  const runWrapper = (env) => spawnSync("bash", ["-c", 'PATH="$PWD:/usr/bin:/bin" bash scripts/docs/docker-docs.sh capture --only 01'], {
+    cwd: root, encoding: "utf8", timeout: 30000,
+    env: { ...process.env, COMPOSE_FILE: "other.yml", COMPOSE_PROJECT_NAME: "other", COMPOSE_PROFILES: "ai",
+      COMPOSE_ENV_FILES: "other.env", POSTGRES_HOST: "example.invalid", RESET_DB: "true", SEED_DEMO: "false",
+      DOCS_HOST_PORT: "18920", DOCS_TLS_PORT: "18443", TURBO_EA_PUBLIC_URL: "http://localhost:8920",
+      BASE_URL: undefined, TURBOEA_DOCS_FIXTURE_ORIGIN: undefined, ...env },
+  });
+  for (const env of [
+    { BASE_URL: "http://localhost:8920" },
+    { TURBOEA_DOCS_FIXTURE_ORIGIN: "http://localhost:8920" },
+    { DOCS_HOST_PORT: "08920" },
+    { DOCS_TLS_PORT: "8920" },
+    { DOCS_HOST_PORT: "5440" },
+  ]) {
+    const rejected = runWrapper(env);
+    assert.ifError(rejected.error);
+    assert.notEqual(rejected.status, 0);
+    assert.throws(() => readFileSync(join(root, "calls.log")));
+  }
+  const result = runWrapper({});
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const calls = readFileSync(join(root, "calls.log"), "utf8");
+  assert.match(calls, /compose -p tea-docs .* up -d/);
+  assert.match(calls, /run .*--network tea-docs_default/);
+  assert.ok(calls.includes("BASE_URL=" + origin));
+  assert.ok(calls.includes("TURBOEA_DOCS_FIXTURE_ORIGIN=" + origin));
+  assert.doesNotMatch(calls, /host\.docker\.internal|:8920/);
+});
+
 test("the filtered screenshot retains the sample and deletes only its disposable card", (t) => {
   const { runWithEnv, root } = fixture(t);
-  const origin = "http://host.docker.internal:18920";
   const sample = "22222222-2222-4222-8222-222222222222";
-  const result = runWithEnv({ TURBOEA_DOCS_FIXTURE_ORIGIN: origin, BASE_URL: origin, DOCS_SAMPLE_ID: sample }, "--only", "120_", "--locale", "en");
+  const result = runWithEnv({ ...isolated, DOCS_SAMPLE_ID: sample }, "--only", "120_", "--locale", "en");
   assert.equal(result.status, 0, result.log);
   const calls = readFileSync(join(root, "fixture.log"), "utf8").trim().split("\n").map(JSON.parse);
   assert.deepEqual(calls.map(c => [c.method, c.url.slice(origin.length)]), [

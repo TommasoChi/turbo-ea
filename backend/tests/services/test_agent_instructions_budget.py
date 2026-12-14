@@ -83,6 +83,16 @@ def test_claude_md_is_under_its_cap():
     )
 
 
+def test_codex_project_doc_budget_covers_the_instruction_cap():
+    config = tomllib.loads((_REPO / ".codex" / "config.toml").read_text(encoding="utf-8"))
+    budget = config.get("project_doc_max_bytes")
+    assert type(budget) is int, "project_doc_max_bytes must be an explicit integer"
+    assert budget >= MAX_CLAUDE_MD_BYTES, (
+        f"Codex project_doc_max_bytes ({budget}) must cover the instruction cap "
+        f"({MAX_CLAUDE_MD_BYTES} bytes)."
+    )
+
+
 def test_agent_instructions_match():
     assert (_REPO / "AGENTS.md").read_text(encoding="utf-8") == _CLAUDE_MD.read_text(
         encoding="utf-8"

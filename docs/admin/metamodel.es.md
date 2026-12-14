@@ -100,7 +100,11 @@ El **número siempre se genera automáticamente**; solo controla el **prefijo**.
 
 Los ID son **únicos globalmente, de solo lectura y nunca se reutilizan ni cambian**. La secuencia numérica se lleva **por prefijo en todo el espacio de trabajo**, de modo que dos tipos que comparten prefijo forman una única serie continua y sin colisiones. Una vez que una tarjeta de este tipo tiene un ID, todo el formato — prefijo, inicio y dígitos mín. — se bloquea (los campos quedan de solo lectura); aún puede desactivar la generación. Guardar nunca asigna ID a las tarjetas existentes; use el botón dedicado **Generar ID** para completar el backlog bajo demanda (con barra de progreso y confirmación).
 
-#### Puntuación de calidad de datos
+<div id="puntuacion-de-calidad-de-datos" markdown="1">
+
+#### Puntuación de calidad de datos { #data-quality-scoring }
+
+</div>
 
 La puntuación de **calidad de datos** de una tarjeta mide de forma ponderada cuán completa está. Cada factor que contribuye —cada campo y cinco factores integrados— se gestiona en un solo lugar: la pestaña **Calidad de datos** del editor del tipo de tarjeta. (El editor se organiza en pestañas: General, Relaciones, Roles de partes interesadas y Calidad de datos; las traducciones están disponibles desde el icono del encabezado.)
 
@@ -358,9 +362,13 @@ Con el módulo ArchiMate activado, los administradores del metamodelo también p
 
 Los nombres de elementos y relaciones son los del formato de intercambio de Open Group. Los valores predeterminados proceden del seed; las tablas completas están en [La asignación](../guide/archimate.md#mapping).
 
-## Partidas de coste
+<div id="partidas-de-coste" markdown="1">
 
-Las **partidas de coste** son el catálogo de líneas de coste que pueden llevar las fichas de Aplicación y Componente de TI (véase la [sección de Costes](../guide/card-details.md#sección-de-costes-aplicación-y-componente-de-ti)). Se gestiona en **Admin > Metamodelo > Partidas de coste**.
+## Partidas de coste { #cost-items }
+
+</div>
+
+Las **partidas de coste** son el catálogo de líneas de coste que pueden llevar las fichas de Aplicación y Componente de TI (véase la [sección de Costes](../guide/card-details.md#costs-section-application-and-it-component)). Se gestiona en **Admin > Metamodelo > Partidas de coste**.
 
 Cada partida tiene una **clave** estable, una **etiqueta** y **traducciones** opcionales de la etiqueta. Las partidas se **archivan**, no se eliminan: una partida archivada ya no se puede añadir a una ficha, pero los importes ya introducidos siguen contando en el TCO y en [Costos recurrentes](../guide/reports.md#cost-report).
 
@@ -368,9 +376,13 @@ La [plantilla de importación de Excel](../guide/reports.es.md#import-costs-from
 
 Introducir importes en una ficha requiere `costs.edit` (o un rol de parte interesada que pueda editar la ficha); cambiar el catálogo requiere el permiso de administración del metamodelo.
 
-## Tipos de licencia
+<div id="tipos-de-licencia" markdown="1">
 
-Las **métricas y los tipos de licencia** son el catálogo que hay detrás de la [sección de Licencias](../guide/card-details.md#sección-de-licencias-aplicación-y-componente-de-ti) de las fichas de Aplicación y Componente de TI. Una **métrica** es aquello en lo que se cuentan las licencias; las predeterminadas son **Usuarios** e **Instalaciones**. Cada métrica tiene sus propios **tipos de licencia**, por ejemplo *Business* y *Admin* en Usuarios, o *Prod* y *No-Prod* en Instalaciones. Una ficha registra sus cantidades por **par**, como *Usuarios: Admin*, y las cantidades de métricas distintas nunca se suman.
+## Tipos de licencia { #license-types }
+
+</div>
+
+Las **métricas y los tipos de licencia** son el catálogo que hay detrás de la [sección de Licencias](../guide/card-details.md#licensing-section-application-and-it-component) de las fichas de Aplicación y Componente de TI. Una **métrica** es aquello en lo que se cuentan las licencias; las predeterminadas son **Usuarios** e **Instalaciones**. Cada métrica tiene sus propios **tipos de licencia**, por ejemplo *Business* y *Admin* en Usuarios, o *Prod* y *No-Prod* en Instalaciones. Una ficha registra sus cantidades por **par**, como *Usuarios: Admin*, y las cantidades de métricas distintas nunca se suman.
 
 Ambos se gestionan en **Admin > Metamodelo > Tipos de fichas > Tipos de licencia**. El cuadro de diálogo **Tipos de licencia** lista las métricas y, bajo cada métrica, sus tipos:
 
@@ -454,7 +466,11 @@ Por ejemplo, un principio «Comprar SaaS» haría que la IA señale aplicaciones
 
 La pestaña **Grafo del Metamodelo** muestra un diagrama SVG visual de todos los tipos de fichas y sus tipos de relación. Esta es una visualización de solo lectura que ayuda a comprender las conexiones en su metamodelo de un vistazo.
 
-## Regulaciones de Cumplimiento
+<div id="regulaciones-de-cumplimiento" markdown="1">
+
+## Regulaciones de Cumplimiento { #compliance-regulations }
+
+</div>
 
 La pestaña **Regulaciones de Cumplimiento** gestiona los marcos regulatorios contra los que el [escáner de Cumplimiento de Gobernanza](../guide/grc.md#compliance) ejecuta el análisis. Seis marcos vienen habilitados por defecto:
 
@@ -484,7 +500,11 @@ La pestaña muestra un campo de texto por fase y una fila de pestañas de idioma
 
 Los usuarios ven la ayuda de una fase como un icono de información junto a la fase en la línea de tiempo del ciclo de vida de cada ficha, que sigue visible mientras se edita el ciclo de vida. Los textos se aplican a todos los tipos de ficha. Al guardar se deja constancia en el **Registro de seguridad y administración**.
 
-## Editor de Disposición de Fichas
+<div id="editor-de-disposicion-de-fichas" markdown="1">
+
+## Editor de Disposición de Fichas { #card-layout-editor }
+
+</div>
 
 Para cada tipo de ficha, la sección **Diseño** en el panel del tipo controla cómo se estructura la página de detalle:
 

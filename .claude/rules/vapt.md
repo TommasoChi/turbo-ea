@@ -28,7 +28,7 @@ paths:
   table), **or** touches `backend/app/core/permissions.py`, `backend/app/services/permission_service.py` or
   any auth or session code. It does not depend on `/VERSION`. Also run it on explicit request at any time.
 - **Scope**: this repository's own code, on the isolated test stack `turboea-vapt` only. Never the user's
-  real local instance (`turbo-ea-aruba`, `turbo-ea-conf`), never a third-party or production deployment.
+  real local instance (`turbo-ea-conf`) or its containers, never a third-party or production deployment.
 - **Report first, fix after.** The agent writes a dated report to
   `../turbo-ea-vapt/reports/YYYY-MM-DD_<tier>-vapt-<topic>.md` (never into this repo) and changes no code;
   findings are fixed only after the user has read it, each with a regression test.

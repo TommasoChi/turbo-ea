@@ -82,7 +82,11 @@ Transições são restritas a usuários com `compliance.manage`. O motor impõe 
 
 `risk_tracked` nunca é setado à mão — é escrito automaticamente quando você clica em **Criar risco** numa descoberta, e limpo pelo motor de retro-propagação do Risco quando o Risco vinculado fecha.
 
-## Promover uma descoberta ao Registro de Riscos
+<div id="promover-uma-descoberta-ao-registro-de-riscos" markdown="1">
+
+## Promover uma descoberta ao Registro de Riscos { #promote-a-finding-to-the-risk-register }
+
+</div>
 
 Cada card de descoberta (manual ou detectada por IA) carrega uma ação primária **Criar risco**. Clicar abre o diálogo compartilhado de criação de risco com título, descrição, categoria, probabilidade, impacto e card afetado **pré-preenchidos a partir da descoberta**. Você pode editar qualquer campo antes de enviar, atribuir um **proprietário** e escolher uma **data alvo de resolução**.
 

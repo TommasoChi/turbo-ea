@@ -15,4 +15,18 @@ paths:
 Use the release type requested by the maintainer. A tag ending in `-rc.N` identifies a release candidate. Ask whether the release is stable or a candidate when the request leaves that choice open.
 
 Before creating or pushing a stable or release candidate tag, run the tracked `.claude/skills/security-audit/` skill and the full-repository `ponytail-audit` on the commit to be released. Both audits may also be requested explicitly. Show all findings, resolve blocking security findings and fix every Ponytail Must and Should. Repeat the audits on the final commit if fixes changed it.
+
+Both release audits must read the relevant sections of
+`dev/ARCHITECTURE.md` and `frontend/UI_GUIDELINES.md`
+at the exact commit being released.
+
+- `ponytail-audit`: apply Ponytail at level `ultra`.
+  Check architectural consistency, unnecessary complexity,
+  duplication and reuse of shared UI components.
+- `security-audit`: check security controls, permissions,
+  sensitive data exposure and safe rendering of user content.
+
+Verify findings against the actual code. Report any
+discrepancies between the implementation and the references.
+
 In Codex and Claude chat, read each completed report and record it against its full commit SHA as described in `SETUP.md`. The shared chat hook checks for both reports before the tag operation. Commands issued directly in a terminal follow the maintainer checklist.

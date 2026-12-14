@@ -100,7 +100,11 @@ Slå **generering af kort-ID** til for at give kort af denne type et stabilt, l�
 
 ID'er er **globalt unikke, skrivebeskyttede og genbruges eller ændres aldrig**. Nummersekvensen føres **pr. præfiks på tværs af hele arbejdsområdet**, så to typer med samme præfiks danner én sammenhængende, kollisionsfri serie. Når et kort af denne type har et ID, låses hele formatet — præfiks, start og min. cifre — (felterne bliver skrivebeskyttede); du kan stadig slå generering fra. Lagring tildeler aldrig ID'er til eksisterende kort; brug den dedikerede **Generér ID'er**-knap til at udfylde efterslæbet efter behov (med statuslinje og bekræftelse).
 
-#### Datakvalitetsscore
+<div id="datakvalitetsscore" markdown="1">
+
+#### Datakvalitetsscore { #data-quality-scoring }
+
+</div>
 
 Et korts **datakvalitetsscore** er et vægtet mål for, hvor komplet det er. Hver bidragende faktor – hvert felt samt fem indbyggede faktorer – håndteres ét sted: fanen **Datakvalitet** i korttypeeditoren. (Editoren er organiseret i faner – Generelt, Relationer, Interessentroller og Datakvalitet – oversættelser er tilgængelige via ikonet i headeren.)
 
@@ -358,7 +362,11 @@ Når ArchiMate-modulet er aktiveret, kan metamodeladministratorer også vælge f
 
 Element- og relationsnavnene er dem fra Open Groups udvekslingsformat. Standardværdierne kommer fra seed; de fulde standardtabeller findes i [Mappingen](../guide/archimate.md#mapping).
 
-## Omkostningsposter
+<div id="omkostningsposter" markdown="1">
+
+## Omkostningsposter { #cost-items }
+
+</div>
 
 **Omkostningsposter** er kataloget over omkostningslinjer, som kort af typen Applikation og IT-komponent kan have (se [omkostningssektionen](../guide/card-details.md#omkostningssektion-applikation-og-it-komponent)). Det administreres under **Admin > Metamodel > Omkostningsposter**.
 
@@ -368,7 +376,11 @@ Den downloadbare [Excel-importskabelon](../guide/reports.da.md#import-costs-from
 
 Indtastning af beløb på et kort kræver `costs.edit` (eller en stakeholder-rolle, der må redigere kortet); ændring af kataloget kræver tilladelsen til administration af metamodellen.
 
-## Licenstyper
+<div id="licenstyper" markdown="1">
+
+## Licenstyper { #license-types }
+
+</div>
 
 **Licensmålinger og licenstyper** er kataloget bag [licenssektionen](../guide/card-details.md#licenssektion-applikation-og-it-komponent) på kort af typen Applikation og IT-komponent. En **måling** er det, licenser tælles i; standardmålingerne er **Brugere** og **Installationer**. Hver måling har sine egne **licenstyper**, for eksempel *Business* og *Admin* under Brugere eller *Prod* og *No-Prod* under Installationer. Et kort registrerer sine antal pr. **par**, som *Brugere: Admin*, og antal fra forskellige målinger lægges aldrig sammen.
 
@@ -454,7 +466,11 @@ For eksempel ville et "Køb SaaS"-princip få AI'en til at flage on-premise- ell
 
 Fanebladet **Metamodel-graf** viser et visuelt SVG-diagram over alle korttyper og deres relationstyper. Dette er en skrivebeskyttet visualisering, der hjælper dig med at forstå forbindelserne i din metamodel ved et blik.
 
-## Compliance-reguleringer
+<div id="compliance-reguleringer" markdown="1">
+
+## Compliance-reguleringer { #compliance-regulations }
+
+</div>
 
 Fanebladet **Compliance-reguleringer** administrerer de regulatoriske rammer, som [Governance → Compliance-scanneren](../guide/grc.md#compliance) kører imod. Seks rammer leveres aktiveret som standard:
 
@@ -484,7 +500,11 @@ Fanen viser ét tekstfelt pr. fase og en række sprogfaner (engelsk først, dere
 
 Brugerne ser en fases hjælp som et infoikon ved siden af fasen på livscyklustidslinjen på hvert kort, som forbliver synligt, mens livscyklussen redigeres. Teksterne gælder for alle korttyper. Gemningen registreres i **Sikkerheds- og administrationsloggen**.
 
-## Kortlayout-editor
+<div id="kortlayout-editor" markdown="1">
+
+## Kortlayout-editor { #card-layout-editor }
+
+</div>
 
 For hver korttype styrer afsnittet **Layout** i typepanelet, hvordan kortdetaljesiden er struktureret:
 

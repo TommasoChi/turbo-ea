@@ -4,7 +4,11 @@ Clicar em qualquer card no inventário abre a **visualização de detalhe** onde
 
 ![Visualização de Detalhe do Card](../assets/img/pt/04_detalhe_ficha.png)
 
-## Cabeçalho do Card
+<div id="cabecalho-do-card" markdown="1">
+
+## Cabeçalho do Card { #card-header }
+
+</div>
 
 A parte superior do card mostra:
 
@@ -129,7 +133,11 @@ Onde o seu administrador escreveu um **texto de ajuda** para um campo, um ícone
 
 Campos marcados como **calculados** mostram um badge e não podem ser editados manualmente — seus valores são computados por [fórmulas definidas pelo administrador](../admin/calculations.md).
 
-### Seção de Custos (Aplicação e Componente de TI)
+<div id="secao-de-custos-aplicacao-e-componente-de-ti" markdown="1">
+
+### Seção de Custos (Aplicação e Componente de TI) { #costs-section-application-and-it-component }
+
+</div>
 
 As Aplicações e os Componentes de TI registam o seu custo como uma lista de **itens de custo** (por exemplo licenças, alojamento, suporte), e não como um único número digitado. Uma linha verde **Time Travel** no topo da seção **Custos** percorre seis anos fiscais: os quatro anteriores ao atual, o atual e o **Forecast**. Abaixo, uma barra empilhada por ano fiscal mostra como cada ano se divide pelos itens, com o Forecast no topo, o ano mais antigo na base e o total do ano no fim da barra. O ano selecionado fica realçado e os restantes esbatidos.
 
@@ -147,7 +155,11 @@ Sem esse direito, cada campo do tipo **Custo** (por exemplo os campos de custo a
 
 O campo **Custo anual total** (`costTotalAnnual`) do card é derivado dos itens do ano atual e é só de leitura: a grelha, a importação de folha de cálculo, o arrastar para preencher, a API, o MCP, o ServiceNow e o LeanIX já não o podem definir, e qualquer valor enviado é substituído. Um card sem itens de custo tem o campo de custo vazio, não 0. As Iniciativas e os Fornecedores mantêm os seus campos de custo habituais.
 
-### Seção de Licenças (Aplicação e Componente de TI)
+<div id="secao-de-licencas-aplicacao-e-componente-de-ti" markdown="1">
+
+### Seção de Licenças (Aplicação e Componente de TI) { #licensing-section-application-and-it-component }
+
+</div>
 
 A seção **Licenciamento** regista, ano a ano, quantas licenças o card tem contratadas e quantas são realmente usadas. Fica junto aos Custos e tem a mesma linha verde **Time Travel** sobre seis anos: os quatro anteriores ao atual, o atual e o **Forecast**. Tudo o que está na seção diz respeito ao ano selecionado.
 
@@ -161,7 +173,7 @@ Um card tem os **pares** *Métrica: Tipo* (por exemplo *Utilizadores: Admin* ou 
 - **Adicionar licença** — Escolha primeiro a **métrica** e depois um **tipo de licença** dessa métrica. As métricas e os tipos arquivados não podem ser escolhidos, e os pares que o ano já tem não são oferecidos de novo. O par é adicionado apenas ao ano selecionado. Abra um par para editar as suas quantidades, ou esvazie-o para remover o par desse ano sem tocar nos outros anos. Deixar **Real** vazio significa «sem dados», o que é diferente de 0.
 - **Forecast** — O ano Forecast só aceita a quantidade licenciada. **Copiar licenciado para Forecast** na caixa de diálogo copia a quantidade licenciada do ano que está a ver.
 
-As métricas e os tipos de licença vêm do catálogo que um administrador gere em [Metamodelo → Tipos de licença](../admin/metamodel.md#tipos-de-licença).
+As métricas e os tipos de licença vêm do catálogo que um administrador gere em [Metamodelo → Tipos de licença](../admin/metamodel.md#license-types).
 
 **Um novo ano fiscal.** Quando um card ainda não tem dados de licenças para o novo ano atual, a seção mostra os pares do ano anterior com as respetivas quantidades licenciadas, desenhados **atenuados** e marcados como **não confirmados**, sem quantidade real, de modo que um novo ano nunca herda o consumo do último. Mantêm-se assim até alguém confirmar o ano (**Confirmar**) ou editar uma quantidade.
 

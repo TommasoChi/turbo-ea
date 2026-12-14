@@ -194,7 +194,7 @@ In this mode, the server authenticates with email/password and refreshes the tok
 
 ---
 
-## Available Capabilities
+## Available Capabilities { #available-capabilities }
 
 The MCP server exposes **90 tools** across two groups: **51 read tools** that query EA data and **39 write tools** (29 additive, 10 destructive) that create and maintain cards, relations, tags, diagrams, risks, ADRs, saved inventory views, project plans and more — including turning artifacts an AI tool has in its own context (spreadsheets, BPMN XML, DrawIO XML, documents, images) into structured EA data — and that run the operations installed extensions offer (see [Extension operations](#extension-operations)). Every tool carries MCP `ToolAnnotations` (read-only / destructive / idempotent hints) so connectors can surface destructiveness in their UI. Every tool also refuses an argument it does not declare: the call fails with an error that names the unknown argument and lists the valid ones, and nothing is done. (Before 2.203.0 such an argument was silently ignored, so a call could report success while part of what was asked was lost.)
 

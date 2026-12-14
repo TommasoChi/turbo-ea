@@ -82,7 +82,11 @@ Las transiciones están restringidas a usuarios con `compliance.manage`. El moto
 
 `risk_tracked` nunca se establece a mano — se escribe automáticamente cuando haces clic en **Crear riesgo** en un hallazgo, y es limpiado por el motor de retropropagación del Riesgo cuando el Riesgo vinculado se cierra.
 
-## Promover un hallazgo al Registro de riesgos
+<div id="promover-un-hallazgo-al-registro-de-riesgos" markdown="1">
+
+## Promover un hallazgo al Registro de riesgos { #promote-a-finding-to-the-risk-register }
+
+</div>
 
 Cada tarjeta de hallazgo (manual o detectada por IA) lleva una acción primaria **Crear riesgo**. Hacer clic abre el diálogo compartido de creación de riesgo con título, descripción, categoría, probabilidad, impacto y tarjeta afectada **prerrellenados desde el hallazgo**. Puedes editar cualquier campo antes de enviar, asignar un **propietario** y elegir una **fecha objetivo de resolución**.
 

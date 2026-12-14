@@ -12,3 +12,7 @@ services:
     image: turboea-docs-mcp-server:local
   nginx:
     image: turboea-docs-nginx:local
+    networks:
+      default:
+        aliases:
+          - tea-docs-nginx

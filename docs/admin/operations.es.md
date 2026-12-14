@@ -14,7 +14,11 @@ TURBO_EA_TAG=2.23.1
 
 Consulte [Fijar una versión](../getting-started/setup.md) para lo básico y [Versiones](../reference/releases.md) para el árbol completo de etiquetas y la política de canales de prelanzamiento.
 
-## PostgreSQL gestionado
+<div id="postgresql-gestionado" markdown="1">
+
+## PostgreSQL gestionado { #managed-postgresql }
+
+</div>
 
 En entornos corporativos con acceso a un servicio de PostgreSQL gestionado — Azure Database for PostgreSQL, Amazon RDS / Aurora, Google Cloud SQL o similar —, ejecutar Turbo EA contra ese servicio es la configuración recomendada. El contenedor `db` incluido es un valor por defecto sin dependencias, no un requisito: apunte el backend a su instancia con las variables `POSTGRES_*` y omita el servicio incluido (consulte [Usar un PostgreSQL existente](../getting-started/setup.md)).
 
@@ -28,7 +32,11 @@ Lo que el servicio gestionado le quita de encima:
 
 Tres cosas que **no** cambian: el backend sigue ejecutando sus propias migraciones de Alembic al arrancar (el modelo de actualización de esta página es idéntico), el volumen `backend_data` sigue necesitando su propia copia de seguridad (los adjuntos y las extensiones no viven en PostgreSQL), y la custodia del `SECRET_KEY` sigue siendo suya. La imagen incluida trae PostgreSQL 18 — sirve cualquier versión mayor reciente que ofrezca su proveedor.
 
-### Compruebe el límite de conexiones
+<div id="compruebe-el-limite-de-conexiones" markdown="1">
+
+### Compruebe el límite de conexiones { #check-the-connection-limit }
+
+</div>
 
 El único ajuste que conviene confirmar antes de cambiar es el límite de conexiones. El backend se ejecuta como un único proceso y abre **hasta `DB_POOL_SIZE + DB_MAX_OVERFLOW` conexiones (30 de forma predeterminada)**. El contenedor `db` incluido permite 100, así que esto nunca aparece en la instalación por defecto; los planes gestionados de gama de entrada suelen limitar la base de datos por debajo, y PostgreSQL responde entonces `too many connections for database "turboea"`.
 
@@ -52,7 +60,11 @@ Para ver qué hay conectado realmente en cada momento:
 SELECT state, count(*) FROM pg_stat_activity WHERE datname = 'turboea' GROUP BY state;
 ```
 
-## Cómo funcionan las actualizaciones: migraciones de Alembic
+<div id="como-funcionan-las-actualizaciones-migraciones-de-alembic" markdown="1">
+
+## Cómo funcionan las actualizaciones: migraciones de Alembic { #how-upgrades-work-alembic-migrations }
+
+</div>
 
 La compatibilidad del esquema de base de datos se gestiona automáticamente mediante [Alembic](https://alembic.sqlalchemy.org/). Al arrancar, el backend ejecuta `alembic upgrade head`, de modo que cada migración pendiente entre su esquema actual y la nueva versión se aplica — en orden — antes de que la aplicación sirva tráfico.
 
@@ -71,7 +83,11 @@ Dentro de una misma línea de versión mayor, las migraciones se mantienen aditi
 !!! warning "Nunca ejecute un backend antiguo contra un esquema más nuevo"
     Alembic solo migra hacia adelante al arrancar. Código antiguo contra un esquema más nuevo es comportamiento indefinido — esta es la restricción clave de la reversión (ver más abajo).
 
-## El procedimiento de actualización
+<div id="el-procedimiento-de-actualizacion" markdown="1">
+
+## El procedimiento de actualización { #the-upgrade-procedure }
+
+</div>
 
 1. **Lea el changelog.** Revise las entradas de `CHANGELOG.md` entre su versión actual y la de destino. Los cambios incompatibles incrementan la versión mayor.
 2. **Haga una copia de seguridad** de la base de datos y del volumen de datos (ver más abajo).
@@ -114,7 +130,11 @@ Dos puntos más sobre la postura de recuperación:
 - **Pruebe sus restauraciones periódicamente.** Una copia de seguridad que nunca se ha restaurado es una esperanza, no un plan.
 - **Las tarjetas archivadas se eliminan de forma reversible** con una ventana de 30 días antes de la purga definitiva — esa es su red de seguridad para errores de datos, distinta de la recuperación de infraestructura.
 
-## Reversión y recuperación
+<div id="reversion-y-recuperacion" markdown="1">
+
+## Reversión y recuperación { #rollback-and-recovery }
+
+</div>
 
 Las migraciones de esquema son en la práctica **solo hacia adelante en producción**: aunque Alembic admite técnicamente las reversiones, las migraciones que transportan datos no siempre pueden revertirse sin pérdidas, y la aplicación nunca ejecuta reversiones automáticamente. La estrategia de reversión fiable es:
 

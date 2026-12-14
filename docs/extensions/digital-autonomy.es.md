@@ -113,7 +113,11 @@ Como las puntuaciones se guardan en la tarjeta igual que cualquier otro campo,
 están disponibles en todas partes: el inventario, los filtros, las exportaciones y
 sus propios informes.
 
-## Evaluación rápida o completa
+<div id="evaluacion-rapida-o-completa" markdown="1">
+
+## Evaluación rápida o completa { #quick-scan-or-full-assessment }
+
+</div>
 
 La extensión incluye **dos variantes de los mismos cuatro cálculos**: una lee los
 22 indicadores y otra solo los nueve de la evaluación rápida. El par que esté
@@ -136,7 +140,11 @@ Cambie de modo en **Admin → Metamodelo → Cálculos**:
     configuración. No active nunca ambas variantes a la vez: escriben en los
     mismos campos.
 
-## Recoger puntuaciones mediante encuestas
+<div id="recoger-puntuaciones-mediante-encuestas" markdown="1">
+
+## Recoger puntuaciones mediante encuestas { #collecting-scores-by-survey }
+
+</div>
 
 En lugar de rellenar 22 indicadores para cada aplicación usted mismo, pregunte a
 quienes lo saben. En **Admin → Encuestas**, use **Nuevo desde plantilla**:

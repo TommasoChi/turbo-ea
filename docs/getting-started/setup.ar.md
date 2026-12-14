@@ -156,7 +156,11 @@ docker compose --profile mcp up -d
 docker compose --profile ai --profile mcp up -d
 ```
 
-## الخطوة 5: HTTPS المباشر (اختياري)
+<div id="5-https" markdown="1">
+
+## الخطوة 5: HTTPS المباشر (اختياري) { #step-5-direct-https-optional }
+
+</div>
 
 يمكن لـ edge nginx المُجمَّع إنهاء TLS بنفسه — وهو مفيد إذا لم يكن لديك وكيل عكسي خارجي. أضِف إلى `.env`:
 
@@ -266,10 +270,10 @@ DB_POOL_TIMEOUT=30
 
 ## التطوير من المصدر
 
-إذا أردت بناء الحزمة من المصدر (تعديل كود الواجهة الخلفية أو الأمامية)، فاستخدم تجاوز Compose للتطوير:
+لبناء المكدس من الشيفرة المصدرية، اضبط بيانات اعتماد التطوير في ملف `.env` الخاص بنسخة العمل هذه. شغّل الأمر التالي باستخدام Python 3 وDocker Compose بالإصدار 2.24.4 أو أحدث. تحصل كل نسخة عمل على مشروع وصور وقاعدة بيانات ومنافذ محلية خاصة بها.
 
 ```bash
-docker compose -f docker-compose.yml -f dev/docker-compose.dev.yml up -d --build
+python dev/compose.py up
 ```
 
 أو الهدف الميسَّر:

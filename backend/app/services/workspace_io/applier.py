@@ -332,7 +332,7 @@ def _rename_legacy_date_formula(formula: str) -> str:
 def _normalize_legacy_initiative_dates(
     bundle: WorkspaceBundle, sheets_selected: set[str] | None, *, protect_existing_legacy=False
 ) -> WorkspaceBundle:
-    """Interpret a pre-201 Aruba date without changing the caller's bundle."""
+    """Interpret a pre-201 legacy date without changing the caller's bundle."""
     from datetime import date
 
     sheets = dict(bundle.sheets)

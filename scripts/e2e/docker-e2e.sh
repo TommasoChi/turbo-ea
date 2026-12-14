@@ -6,11 +6,11 @@
 #   scripts/e2e/docker-e2e.sh up              build this tree's images and start the stack (demo data)
 #   scripts/e2e/docker-e2e.sh test [ARGS...]  run Playwright in a container; no ARGS = the PPM set
 #                                             (initiative-card-page, ppm-overview, ppm-plan-budget,
-#                                             pml-financials); ARGS replace it, e.g. `test e2e/login.spec.ts`
+#                                             pml-financials, ppm-build-cost); ARGS replace it, e.g. `test e2e/login.spec.ts`
 #   scripts/e2e/docker-e2e.sh down            remove everything this branch's stack created: its
 #                                             containers, volumes and images
 #   scripts/e2e/docker-e2e.sh all [ARGS...]   up + test + down (down runs even when the tests fail)
-#   scripts/e2e/docker-e2e.sh info            print this branch's project name, URL and ports (no docker)
+#   scripts/e2e/docker-e2e.sh info            print the project and preferred ports (no docker)
 #   scripts/e2e/docker-e2e.sh list            list every branch's e2e projects, images and volumes
 #   scripts/e2e/docker-e2e.sh prune PROJECT.. the same removal for the named tea-e2e-<slug> projects of
 #                                             other branches (refused while one is running)
@@ -24,17 +24,14 @@
 # from the working tree) and the node_modules volume (tea-e2e-<slug>-nm).
 # What it isolates: that project, a throwaway database seeded with the demo data (SEED_DEMO=true),
 # and values from e2e.env: the repository .env is never read. It touches no container of your own
-# instance (turbo-ea-aruba-*, 8920), the VAPT stack (8930), the test databases (5433, and 5440 to
+# instance (8920), the VAPT stack (8930), the test databases (5433, and 5440 to
 # 5539, one per checkout), the docs
 # stack (tea-docs, 18920) or another branch's e2e stack.
 # Ports, bound to loopback only (the demo admin password is public), follow the same checksum:
-# HTTP = 19000 + checksum % 500 (19000 to 19499), TLS = HTTP + 500 (19500 to 19999). E2E_HOST_PORT /
-# E2E_TLS_PORT force them. Both are validated and normalised to decimal ("08920" is 8920) before
-# any docker or curl call: a number from 1024 to 65535 that is not a port of another instance or of
-# the dev servers (FORBIDDEN_PORTS). `up` refuses a port something other than this branch's stack
-# already listens on (two checksums can land on the same port: set E2E_HOST_PORT then). `test`
-# also requires this project's nginx container to publish exactly the chosen port, so a port that
-# merely answers /api/health is never driven.
+# HTTP starts at 19000 + checksum % 500, TLS at 19500 + checksum % 500. E2E_HOST_PORT
+# and E2E_TLS_PORT can change those preferences within their respective ranges.
+# On first startup, try the next free port in each range. On reuse, read the actual ports
+# from this project's nginx and verify both before making a health request.
 # Compose prefers an exported shell variable to --env-file, so stack() runs compose under `env -u`
 # for every variable the compose files interpolate (derived by grep, so a new one is covered) and
 # for COMPOSE_*: an exported SMTP_*, AI_PROVIDER_URL, NVD_API_KEY, proxy-auth secret or TURBO_EA_TAG
@@ -43,8 +40,8 @@
 # @playwright/test version of package-lock.json; the script refuses a lockfile that moved on), with
 # npm pinned to the exact version that image resolves. frontend/ is mounted; node_modules lives in
 # the per-branch named volume. E2E_PW_IMAGE overrides the image (with a warning).
-# E2E_PML_DISPOSABLE=1 lets the specs write into the throwaway stack (and nowhere else): the specs
-# accept only E2E_BASE_URL on the stack's own port (E2E_HOST_PORT, passed into the container).
+# The runner uses this project's nginx alias on its private Compose network. Only a
+# matching project URL, port and disposable flag let local Playwright start.
 # Reports land in frontend/playwright-report and frontend/test-results (git-ignored).
 # Cleanup: `down` (the script's `all` mode does it itself) leaves nothing of this branch behind:
 # containers, network, volumes (the npm cache one included) and the five images go. Docker's build
@@ -65,8 +62,9 @@ SLUG="$(printf '%s' "$BRANCH" | LC_ALL=C tr 'A-Z' 'a-z' | LC_ALL=C tr -cs 'a-z0-
 SLUG="${SLUG#-}"
 SLUG="${SLUG:0:32}"
 SLUG="${SLUG%-}"
-SLUG="${SLUG:+$SLUG-}$(printf '%08x' "$BRANCH_SUM")"
+SLUG="${SLUG:-branch}-$(printf '%08x' "$BRANCH_SUM")"
 PROJECT="tea-e2e-$SLUG"
+ORIGIN="http://$PROJECT:8080"
 IMAGE_PREFIX="turboea-e2e-$SLUG"
 NM_VOLUME="$PROJECT-nm"
 HOST_PORT_E2E="${E2E_HOST_PORT:-$((19000 + BRANCH_SUM % 500))}"
@@ -79,37 +77,29 @@ PW_PINNED_VERSION="1.63.0"
 PW_PINNED_IMAGE="mcr.microsoft.com/playwright@sha256:eff16c30e6f3f4af0a03fa4b706120d5e9b0891c344a27d64559aff5900a4a27"
 NPM_PINNED="11.19.0"
 PW_IMAGE="${E2E_PW_IMAGE:-$PW_PINNED_IMAGE}"
-DEFAULT_SPECS=(e2e/initiative-card-page.spec.ts e2e/ppm-overview.spec.ts e2e/ppm-plan-budget.spec.ts e2e/pml-financials.spec.ts)
+DEFAULT_SPECS=(e2e/initiative-card-page.spec.ts e2e/ppm-overview.spec.ts e2e/ppm-plan-budget.spec.ts e2e/pml-financials.spec.ts e2e/ppm-build-cost.spec.ts)
 
 usage() { sed -n '3,/^set -euo/{/^set -euo/!p}' "$0" | sed 's/^# \{0,1\}//'; exit "${1:-1}"; }
 
 # Ports first: nothing below may reach a docker daemon or a port before they are accepted.
-FORBIDDEN_PORTS=" 8920 8930 5433 9443 9444 18920 18443 8000 8001 4173 5173 "
-# Sets the variable $1 (reported as $2) to the port in decimal ("08920" is 8920, which docker would publish).
 check_port() {
-    local var="$1" name="$2" value="${!1}"
-    if ! [[ "$value" =~ ^[0-9]{1,5}$ ]]; then
-        echo "$name=$value: must be a number between 1024 and 65535"; exit 1
+    local var="$1" name="$2" low="$3" value="${!1}"
+    if ! [[ "$value" =~ ^1[0-9]{4}$ ]] || (( value < low || value >= low + 500 )); then
+        echo "$name=$value: expected a port in $low-$((low + 499))"
+        exit 1
     fi
-    value=$((10#$value))
-    if [ "$value" -lt 1024 ] || [ "$value" -gt 65535 ]; then
-        echo "$name=$value: must be a number between 1024 and 65535"; exit 1
-    fi
-    case "$FORBIDDEN_PORTS" in
-        *" $value "*) echo "$name=$value: refused, that port belongs to another instance or the dev servers"; exit 1 ;;
-    esac
-    printf -v "$var" '%s' "$value"
 }
-check_port HOST_PORT_E2E E2E_HOST_PORT
-check_port TLS_PORT_E2E E2E_TLS_PORT
-[ "$HOST_PORT_E2E" != "$TLS_PORT_E2E" ] || { echo "E2E_HOST_PORT and E2E_TLS_PORT must differ"; exit 1; }
+check_port HOST_PORT_E2E E2E_HOST_PORT 19000
+check_port TLS_PORT_E2E E2E_TLS_PORT 19500
 
 [ $# -ge 1 ] || usage
 MODE="$1"
 shift
 
-echo "==> e2e stack $PROJECT (branch $BRANCH): http://localhost:$HOST_PORT_E2E, TLS port $TLS_PORT_E2E"
-[ "$MODE" != info ] || exit 0
+show_ports() {
+    echo "==> e2e stack $PROJECT (branch $BRANCH): http://localhost:$HOST_PORT_E2E, TLS port $TLS_PORT_E2E"
+}
+if [ "$MODE" = info ]; then show_ports; exit 0; fi
 
 command -v docker >/dev/null || { echo "docker not found"; exit 1; }
 docker info >/dev/null 2>&1 || { echo "Docker is not running"; exit 1; }
@@ -129,64 +119,110 @@ stack() {
     local unset_args=() v
     for v in "${UNSET_VARS[@]}"; do unset_args+=(-u "$v"); done
     env "${unset_args[@]}" \
-        E2E_IMAGE_PREFIX="$IMAGE_PREFIX" \
+        E2E_IMAGE_PREFIX="$IMAGE_PREFIX" E2E_PROJECT="$PROJECT" \
         HOST_PORT="127.0.0.1:$HOST_PORT_E2E" TLS_HOST_PORT="127.0.0.1:$TLS_PORT_E2E" \
-        ALLOWED_ORIGINS="http://host.docker.internal:$HOST_PORT_E2E,http://localhost:$HOST_PORT_E2E" \
-        TURBO_EA_PUBLIC_URL="http://host.docker.internal:$HOST_PORT_E2E" \
-        MCP_PUBLIC_URL="http://host.docker.internal:$HOST_PORT_E2E/mcp" \
+        ALLOWED_ORIGINS="$ORIGIN,http://localhost:$HOST_PORT_E2E" \
+        TURBO_EA_PUBLIC_URL="$ORIGIN" \
+        MCP_PUBLIC_URL="$ORIGIN/mcp" \
         docker compose -p "$PROJECT" --env-file "$HOST_REPO/scripts/e2e/e2e.env" \
         -f "$HOST_REPO/docker-compose.yml" -f "$HOST_REPO/scripts/e2e/docker-compose.e2e.yml" "$@"
 }
 
-# True when something listens on 127.0.0.1:$1.
-port_busy() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+# Bind without connecting to anyone else's service. Docker remains the final arbiter
+# if another process takes a port between selection and publication.
+free_port() {
+    local py=python
+    if ! command -v python >/dev/null; then py=python3; fi
+    "$py" - "$1" "$2" <<'PY'
+import socket
+import sys
+
+start, low = map(int, sys.argv[1:])
+for offset in range(500):
+    port = low + (start - low + offset) % 500
+    with socket.socket() as sock:
+        try:
+            sock.bind(("127.0.0.1", port))
+        except OSError:
+            continue
+        sys.stdout.write(str(port))
+        break
+else:
+    sys.exit(f"No free port in {low}-{low + 499}")
+PY
+}
+
+# Read only this project's mappings. A successful health response alone proves nothing.
+read_bindings() {
+    local http tls
+    http=$(stack port nginx 8080)
+    tls=$(stack port nginx 8443)
+    if [[ "$http" != 127.0.0.1:* || "$tls" != 127.0.0.1:* ]]; then
+        echo "Expected loopback ports for $PROJECT nginx" >&2
+        exit 1
+    fi
+    HOST_PORT_E2E=${http#127.0.0.1:}
+    TLS_PORT_E2E=${tls#127.0.0.1:}
+    check_port HOST_PORT_E2E HTTP 19000
+    check_port TLS_PORT_E2E TLS 19500
+}
 
 run_up() {
-    # This branch's own running stack may hold the ports; anything else on them is someone else's.
-    if [ "$(stack port nginx 8080 2>/dev/null | head -1)" != "127.0.0.1:$HOST_PORT_E2E" ]; then
-        for port in "$HOST_PORT_E2E" "$TLS_PORT_E2E"; do
-            if port_busy "$port"; then
-                echo "127.0.0.1:$port is already in use by something that is not the $PROJECT stack:" \
-                    "set E2E_HOST_PORT (HTTP) or E2E_TLS_PORT (TLS) to a free port"
-                exit 1
-            fi
-        done
-    fi
+    local existing
+    existing=$(stack ps -q nginx)
+    if [ -n "$existing" ]; then read_bindings; fi
     for svc in db backend frontend nginx mcp-server; do
         echo "==> docker build --target $svc"
         docker build -q --target "$svc" -t "$IMAGE_PREFIX-$svc:local" "$HOST_REPO"
     done
+    if [ -z "$existing" ]; then
+        HOST_PORT_E2E=$(free_port "$HOST_PORT_E2E" 19000)
+        TLS_PORT_E2E=$(free_port "$TLS_PORT_E2E" 19500)
+    fi
+    show_ports
     echo "==> Starting the isolated stack on 127.0.0.1:$HOST_PORT_E2E (demo data)"
     stack up -d
+    local expected="$HOST_PORT_E2E:$TLS_PORT_E2E"
+    read_bindings
+    if [ "$expected" != "$HOST_PORT_E2E:$TLS_PORT_E2E" ]; then
+        echo "Unexpected port mapping for $PROJECT" >&2
+        exit 1
+    fi
     echo "==> Waiting for the backend"
     for _ in $(seq 1 120); do
-        curl -fsS "http://localhost:$HOST_PORT_E2E/api/health" >/dev/null 2>&1 && break
+        curl --noproxy '*' -fsS "http://127.0.0.1:$HOST_PORT_E2E/api/health" >/dev/null 2>&1 && break
         sleep 5
     done
-    curl -fsS "http://localhost:$HOST_PORT_E2E/api/health" >/dev/null || {
+    curl --noproxy '*' -fsS "http://127.0.0.1:$HOST_PORT_E2E/api/health" >/dev/null || {
         echo "stack did not become healthy"; stack logs --tail 50 backend; exit 1; }
 }
 
 run_test() {
-    # The nginx container of this branch's project must be the one publishing the port.
-    if [ -z "$(stack ps -q nginx 2>/dev/null)" ] ||
-        [ "$(stack port nginx 8080 2>/dev/null | head -1)" != "127.0.0.1:$HOST_PORT_E2E" ]; then
-        echo "the $PROJECT stack is not running on 127.0.0.1:$HOST_PORT_E2E: run scripts/e2e/docker-e2e.sh up first"
+    if [ -z "$(stack ps -q nginx)" ]; then
+        echo "the $PROJECT stack is not running: run scripts/e2e/docker-e2e.sh up first"
         exit 1
     fi
-    curl -fsS "http://localhost:$HOST_PORT_E2E/api/health" >/dev/null 2>&1 || {
+    read_bindings
+    show_ports
+    curl --noproxy '*' -fsS "http://127.0.0.1:$HOST_PORT_E2E/api/health" >/dev/null 2>&1 || {
         echo "the stack is not healthy: run scripts/e2e/docker-e2e.sh up first"; exit 1; }
     [ $# -ge 1 ] || set -- "${DEFAULT_SPECS[@]}"
     echo "==> playwright test $* ($PW_IMAGE, npm $NPM_PINNED)"
-    docker run --rm --ipc=host \
+    if [ "${E2E_COVERAGE:-}" = 1 ]; then
+        # Use the exact bundles and source maps the browser loads, at the same depth as dist/.
+        mkdir -p "$REPO/frontend/.e2e-coverage"
+        stack cp frontend:/usr/share/nginx/html/assets "$HOST_REPO/frontend/.e2e-coverage/"
+    fi
+    docker run --rm --ipc=host --network "${PROJECT}_default" \
         -v "$HOST_REPO/frontend:/work" \
         -v "$NM_VOLUME:/work/node_modules" \
         -e CI=1 \
         -e NPM_PINNED="$NPM_PINNED" \
-        -e E2E_BASE_URL="http://host.docker.internal:$HOST_PORT_E2E" \
+        -e E2E_BASE_URL="$ORIGIN" \
         -e E2E_HOST_PORT="$HOST_PORT_E2E" \
         -e E2E_PML_DISPOSABLE=1 \
-        --add-host=host.docker.internal:host-gateway \
+        -e E2E_PROJECT="$PROJECT" \
+        -e E2E_COVERAGE="${E2E_COVERAGE:-0}" \
         "$PW_IMAGE" bash -c '
             set -e
             cd /work

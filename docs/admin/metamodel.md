@@ -102,7 +102,7 @@ IDs are **globally unique, read-only, and never reused or changed** once assigne
 
 **Saving the type never assigns IDs to existing cards** — that bulk action is deliberately separate. New cards get their ID automatically on creation; to fill the existing backlog, use the dedicated **Generate IDs** button in the ID section (it shows how many cards still need one, runs on demand with a progress bar, and confirms when done). It is fill-only and idempotent — it only assigns IDs to cards that don't have one yet, never rewriting an existing ID.
 
-#### Data quality scoring
+#### Data quality scoring { #data-quality-scoring }
 
 A card's **data quality** score is a weighted measure of how complete it is. Every contributing factor — each field plus five built-in factors — is managed in one place: the **Data quality** tab of the card-type editor. (The editor is organised into tabs — Main, Relations, Stakeholder roles, and Data quality — with translations available from the icon in the header.)
 
@@ -360,7 +360,7 @@ With the ArchiMate module enabled, metamodel administrators can also choose the 
 
 Element and relationship names are those of the Open Group exchange format. The defaults come from the seed (metamodel mapping migration); the full default tables are in [The mapping](../guide/archimate.md#mapping).
 
-## Cost items
+## Cost items { #cost-items }
 
 **Cost items** are the catalogue of cost lines that Application and IT Component cards can carry (see the [Costs section](../guide/card-details.md#costs-section-application-and-it-component)). Manage it under **Admin > Metamodel > Cost items**.
 
@@ -370,7 +370,7 @@ The downloadable [Excel import template](../guide/reports.md#import-costs-from-e
 
 Entering amounts on a card needs `costs.edit` (or a stakeholder role that may edit the card); changing the catalogue needs the metamodel administration permission.
 
-## License types
+## License types { #license-types }
 
 **License metrics and license types** are the catalogue behind the [Licensing section](../guide/card-details.md#licensing-section-application-and-it-component) of Application and IT Component cards. A **metric** is what licenses are counted in; the default ones are **Users** and **Installations**. Each metric has its own **license types**, for example *Business* and *Admin* under Users, or *Prod* and *No-Prod* under Installations. A card records its counts per **pair** such as *Users: Admin*, and counts of different metrics are never added together.
 
@@ -456,7 +456,7 @@ For example, a "Buy SaaS" principle would cause the AI to flag on-premise or Iaa
 
 The **Metamodel Graph** tab shows a visual SVG diagram of all card types and their relation types. This is a read-only visualization that helps you understand the connections in your metamodel at a glance.
 
-## Compliance Regulations
+## Compliance Regulations { #compliance-regulations }
 
 The **Compliance Regulations** tab manages the regulatory frameworks that the [Governance → Compliance scanner](../guide/grc.md#compliance) runs against. Six frameworks ship enabled by default:
 
@@ -502,7 +502,7 @@ The tab shows one text field per phase, and a row of language tabs (English firs
 
 Users see a phase's help as an info icon beside the phase on every card's Lifecycle timeline, which stays on screen while the lifecycle is edited. The texts apply to every card type. Saving is recorded in the **Security & admin log**.
 
-## Card Layout Editor
+## Card Layout Editor { #card-layout-editor }
 
 For each card type, the **Layout** section in the type drawer controls how the card detail page is structured:
 

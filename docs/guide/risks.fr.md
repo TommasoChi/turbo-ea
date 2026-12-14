@@ -93,7 +93,11 @@ Cela survit proprement à des années de rotation de propriétaires — la répo
 - **Clôturer le cycle ouvert** — `risks.manage` **ou** l'utilisateur actuellement assigné à ce cycle. Ainsi un Viewer assigné à une revue de contrôle peut clore son propre cycle sans escalade.
 - **Passer un cycle / Activer maintenant** — nécessitent toujours `risks.manage`. Passer fait avancer la récurrence sans prétendre que le travail a été fait ; activer tire un cycle planifié en avant et est une action de planification.
 
-### Promotion depuis un constat de conformité TurboLens
+<div id="promotion-depuis-un-constat-de-conformite-turbolens" markdown="1">
+
+### Promotion depuis un constat de conformité TurboLens { #promoting-from-a-turbolens-compliance-finding }
+
+</div>
 
 Quand vous cliquez sur **Créer un risque** sur un constat non conforme (voir [TurboLens](compliance.md#promote-a-finding-to-the-risk-register)), le nouveau risque reçoit aussi une **tâche de mitigation à un coup** initialisée depuis le texte de remédiation du constat — l'analyse d'écart devient ainsi immédiatement un travail attribué et exploitable.
 

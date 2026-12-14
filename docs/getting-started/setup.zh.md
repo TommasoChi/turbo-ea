@@ -47,7 +47,7 @@ docker compose up -d
 
 打开 **http://localhost:8920** 并注册第一个用户。第一个注册的用户会自动晋升为 **Admin**。
 
-要更改主机端口，请在 `.env` 中设置 `HOST_PORT`（默认 `8920`）。直接 HTTPS 终止在 [第 5 步](#第-5-步直接-https可选) 中介绍。
+要更改主机端口，请在 `.env` 中设置 `HOST_PORT`（默认 `8920`）。直接 HTTPS 终止在 [第 5 步](#step-5-direct-https-optional) 中介绍。
 
 ## 第 3 步：加载演示数据（可选）
 
@@ -155,7 +155,11 @@ docker compose --profile mcp up -d
 docker compose --profile ai --profile mcp up -d
 ```
 
-## 第 5 步：直接 HTTPS（可选）
+<div id="5-https" markdown="1">
+
+## 第 5 步：直接 HTTPS（可选） { #step-5-direct-https-optional }
+
+</div>
 
 捆绑的边缘 nginx 可以自行终止 TLS — 在没有外部反向代理时很有用。添加到 `.env`：
 
@@ -265,10 +269,10 @@ DB_POOL_TIMEOUT=30
 
 ## 从源代码开发
 
-如果您想从源代码构建栈（修改后端或前端代码），请使用开发 Compose 覆盖：
+要从源代码构建此软件栈，请在此工作副本的 `.env` 文件中设置开发凭据。使用 Python 3 和 Docker Compose 2.24.4 或更高版本运行以下命令。每个工作副本都有各自的项目、镜像、数据库和本地端口。
 
 ```bash
-docker compose -f docker-compose.yml -f dev/docker-compose.dev.yml up -d --build
+python dev/compose.py up
 ```
 
 或使用便捷目标：

@@ -35,6 +35,23 @@ Review this inventory together with its callers and tests. Skip user docs, as `C
 (`docs/**`, `CHANGELOG.md`, `README.md`, non-English locales). Never skip `CLAUDE.md`, `AGENTS.md`,
 `.claude/rules/**`, `.claude/agents/**`, `.claude/skills/**`: agents execute them.
 
+Read the sections of `dev/ARCHITECTURE.md` relevant to the change. Check
+the changed implementation against them and the current code.
+If the reference disagrees with the code, flag the outdated section and use the
+code as the baseline.
+
+When the diff affects the frontend, read the relevant sections of
+`frontend/UI_GUIDELINES.md` and check the changed implementation against them.
+For UI changes, consult the matching entries in `frontend/system-design.md`.
+Check for duplicate components and departures from approved visual and interaction
+patterns. Cite the relevant section for each mismatch. For visual changes compare
+the diff with the accepted result or recorded waiver supplied by the calling session.
+Flag missing acceptance evidence and any later change that affects the approved
+appearance for targeted rechecking under §1.2. Use the relevant sections of
+`.claude/skills/interface-design/SKILL.md` and
+`.claude/skills/web-design-guidelines/references/command.md` to distinguish defects
+from optional visual refinements.
+
 ## In this order
 
 1. Invoke `ponytail:ponytail-review` (Skill tool) on the entire review scope defined above.

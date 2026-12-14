@@ -3,21 +3,22 @@
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 fixture=$(mktemp -d)
-export COMPOSE_PROJECT_NAME="turboea-backup-test-$$-$RANDOM"
 cd "$fixture"
 cleanup() {
-    docker compose down -v >&2
+    "${compose[@]}" down -v >&2
     cd "$root"
     rm -rf -- "$fixture"
 }
-mkdir scripts bin
+mkdir dev bin
 # A Compose backup must work without a PostgreSQL client on the host.
 printf '#!/usr/bin/env bash\necho "Unexpected host pg_dump" >&2\nexit 1\n' > bin/pg_dump
 chmod +x bin/pg_dump
 export PATH="$PWD/bin:$PATH"
 cp "$root/Makefile" .
-cp "$root/scripts/backup-db.sh" scripts/
-cat > compose.yaml <<'YAML'
+cp "$root/dev/compose.py" dev/
+touch .env
+printf 'services: {}\n' > dev/docker-compose.dev.yml
+cat > docker-compose.yml <<'YAML'
 services:
   db:
     image: ${BACKUP_TEST_IMAGE:-postgres:18-alpine}
@@ -32,10 +33,13 @@ services:
       timeout: 2s
       retries: 45
 YAML
-unset COMPOSE_FILE
+unset COMPOSE_FILE COMPOSE_PROJECT_NAME COMPOSE_ENV_FILES COMPOSE_PROFILES
+project=$(python dev/compose.py project)
+[[ "$project" =~ ^turboea-dev-[0-9a-f]{12}$ ]]
+compose=(docker compose -p "$project" -f docker-compose.yml -f dev/docker-compose.dev.yml)
 trap cleanup EXIT
-docker compose up -d --wait db
-db_client=(docker compose exec -T -e PGPASSWORD=fixture-only db)
+"${compose[@]}" up -d --wait db
+db_client=("${compose[@]}" exec -T -e PGPASSWORD=fixture-only db)
 "${db_client[@]}" psql -X -v ON_ERROR_STOP=1 -U backup_owner -d backup_source \
     -c "CREATE TABLE backup_probe (value text); INSERT INTO backup_probe VALUES ('restore verified')"
 make backup
@@ -46,7 +50,7 @@ gzip -dc "${archives[0]}" | "${db_client[@]}" psql -X -v ON_ERROR_STOP=1 -U back
 restored=$("${db_client[@]}" psql -XAt -U backup_owner -d restore_check -c 'SELECT value FROM backup_probe')
 [[ "$restored" == 'restore verified' ]]
 
-docker compose stop db
+"${compose[@]}" stop db
 if make backup; then echo 'Backup unexpectedly succeeded with PostgreSQL stopped' >&2; exit 1; fi
 shopt -s dotglob
 remaining=(backups/*)

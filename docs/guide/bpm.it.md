@@ -5,7 +5,11 @@ Il modulo **BPM** consente di documentare, modellare e analizzare i **processi a
 !!! note
     Il modulo BPM può essere abilitato o disabilitato da un amministratore nelle [Impostazioni](../admin/settings.md). Quando disabilitato, la navigazione e le funzionalità BPM sono nascoste.
 
-## Navigatore dei processi
+<div id="navigatore-dei-processi" markdown="1">
+
+## Navigatore dei processi { #process-navigator }
+
+</div>
 
 ![Navigatore dei processi aziendali](../assets/img/it/14_bpm_navigatore.png)
 

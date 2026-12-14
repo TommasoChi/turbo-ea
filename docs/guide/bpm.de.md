@@ -5,7 +5,11 @@ Das **BPM**-Modul ermöglicht die Dokumentation, Modellierung und Analyse der **
 !!! note
     Das BPM-Modul kann von einem Administrator in den [Einstellungen](../admin/settings.md) aktiviert oder deaktiviert werden. Wenn deaktiviert, sind BPM-Navigation und -Funktionen ausgeblendet.
 
-## Prozessnavigator
+<div id="prozessnavigator" markdown="1">
+
+## Prozessnavigator { #process-navigator }
+
+</div>
 
 ![Geschäftsprozessnavigator](../assets/img/de/14_bpm_navigator.png)
 

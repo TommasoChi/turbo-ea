@@ -23,7 +23,7 @@ Ved siden af dem finder du et **Søg**-felt, de sammenfoldelige filtre (**Relate
 
 En typisk anvendelse: gruppér efter **Forretningskritikalitet** og farvelæg efter **TIME-model**. Kritiske applikationer markeret *Migrér* er dine første moderniseringsprioriteter, og administrative applikationer markeret *Eliminér* eller *Migrér* er dine kandidater til udfasning og konsolidering. [EA-begyndervejledningen](../beginners-guide/your-first-analysis.md) viser, hvordan du udleder TIME-model af egnethedsvurderingerne med en beregning.
 
-### AI Portfolio Insights
+### AI Portfolio Insights { #ai-portfolio-insights }
 
 Når AI er konfigureret, og porteføljeindsigter er aktiveret af en administrator, viser porteføljerapporten en **AI Insights**-knap. Klikker du på den, sendes et resumé af din aktuelle visning til AI-udbyderen, som returnerer strategiske indsigter om koncentrationsrisici, modernisations­muligheder, livscyklus­bekymringer og porteføljebalance. Indsigtspanelet kan foldes sammen og kan regenereres efter ændring af filtre eller gruppering.
 
@@ -63,7 +63,11 @@ Omkostningsfelter tilbydes kun til dem, der må se omkostninger. En gemt rapport
 
 Rapporterne Portefølje, Fleksibel portefølje, Kapabilitetskort og Livscyklus, [PPM-tavlen](ppm.md) og webportalernes filterdialog tilbyder alle **Tilføj filter**.
 
-### Tidsrejse
+<div id="tidsrejse" markdown="1">
+
+### Tidsrejse { #time-travel }
+
+</div>
 
 Tidslinje-skyderen bærer de samme transformationsinstrumenter som [Afhængighedsrapporten](#afhngighedsrapport): markeringer ved hver dato, hvor en applikation går i drift (blå) eller udfases (rød), piller, der navngiver de applikationer, der ændrer sig, mens skyderen står på en markering, pileknapper, der springer fra ændring til ændring, og chips, der opsummerer transformationen, når du kigger fremad («+4 kommer til · −7 udfases» — de indgår også i print- og eksportoverskrifter). Et klik på en markering eller en pille fremhæver de applikationer, der ændrer sig dér — resten af visningen nedtones, mens de pulserer, og en applikation, der allerede er væk på den valgte dato, vises kun under pulseringen og skjules derefter igen.
 
@@ -154,7 +158,11 @@ Komponenter vises som vandrette bjælker, der spænder over deres livscyklus-fas
 
 Det kort, du sætter i centrum, afgør, hvor meget du ser, så vælgeren viser for hver type de bedst forbundne kort først. En kapabilitet er som regel det mest oplysende valg, fordi det er den eneste korttype, der i ét spring når både målene over den og applikationerne under den. Vælgeren viser **alle kort i beholdningen** — bortset fra arkiverede — uanset hvilken dato tidslinjen står på: det er her, du vælger, hvad du vil se, og skyderen er skjult på dette trin, så et kort, der allerede er udfaset, eller som endnu ikke er gået i drift, kan stadig sættes i centrum. Kort, der har nået slutningen af deres levetid **pr. i dag** (ikke pr. tidslinjens dato), bærer mærket *UDFASET* med deres slutdato; kontakten **Skjul kort ved slutningen af deres levetid** ved siden af typechipsene filtrerer dem fra. Når du først har sat et kort i centrum, kan du skifte til et andet via værktøjslinjens **Centrér på**-liste: den liste er **alfabetisk**, for på det tidspunkt ved du, hvilket kort du er ude efter — de to ordner sig forskelligt med vilje.
 
-### Lagdelt afhængighedsvisning
+<div id="lagdelt-afhngighedsvisning" markdown="1">
+
+### Lagdelt afhængighedsvisning { #layered-dependency-view }
+
+</div>
 
 ![Lagdelt afhængighedsvisning](../assets/img/da/13b_dependencies_c4.png)
 
@@ -339,7 +347,11 @@ Hver omkostningspost har samme farve som i kortets [omkostningssektion](card-det
 
 Fuldskærmsknappen på treemap'et og Sankey får diagrammet til at fylde hele skærmen i bredde og højde uden at fortrække det.
 
-## Licensrapport
+<div id="licensrapport" markdown="1">
+
+## Licensrapport { #licensing-report }
+
+</div>
 
 ![Licensrapport](../assets/img/en/103_report_licensing.png)
 
@@ -423,7 +435,11 @@ Excel-eksport giver to ark: gitteret, som det ser ud på skærmen, og én række
 
 **Afgrænsning af hver akse** — Hver akse har sin egen chip ved siden af typevælgeren, så du kan spørge om *disse kapabiliteter × disse applikationer*. Nøgletallene over gitteret følger afgrænsningen, så tallene altid beskriver det, du kigger på. Ændring af en akses korttype rydder den akses afgrænsning; ved transponering bytter de to afgrænsninger plads sammen med akserne.
 
-## Datakvalitetsrapport
+<div id="datakvalitetsrapport" markdown="1">
+
+## Datakvalitetsrapport { #data-quality-report }
+
+</div>
 
 ![Datakvalitetsrapport](../assets/img/da/33_report_data_quality.png)
 
@@ -459,7 +475,11 @@ Rapporten slutter med diagrammet **End-of-life-dækning**: hvor mange applikatio
 - **Kilde** — Hvert element kommer fra endoflife.date, fra et af dine [brugerdefinerede EOL-produkter](../admin/eol.md) (mærket **Brugerdefineret produkt**) eller fra en udløbsdato, der er indtastet manuelt (mærket **Manuel**). Filteret **Kilde** begrænser rapporten til én af dem.
 - **Ingen EOL-data** — Kort af en type, der sporer End of Life (Applications og IT Components, medmindre en administrator har [ændret det](../admin/eol.md#end-of-life-pa-andre-korttyper)), uden hverken et link til endoflife.date (eller et brugerdefineret EOL-produkt) eller en selvangivet End of Life-dato. De vises med statussen **Ingen EOL-data**; tryk på feltet med samme navn for kun at vise dem, og tryk igen for at hente resten frem. En dato, du selv vedligeholder i livscyklussen, tæller som registreret, så en komponent, du allerede har vurderet, dukker ikke op igen her.
 
-## Gemte rapporter
+<div id="gemte-rapporter" markdown="1">
+
+## Gemte rapporter { #saved-reports }
+
+</div>
 
 ![Galleri af gemte rapporter](../assets/img/da/36_saved_reports.png)
 

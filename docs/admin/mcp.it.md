@@ -194,7 +194,11 @@ In questa modalità, il server si autentica con email/password e rinnova il toke
 
 ---
 
-## Funzionalità disponibili
+<div id="funzionalita-disponibili" markdown="1">
+
+## Funzionalità disponibili { #available-capabilities }
+
+</div>
 
 Il server MCP espone **90 strumenti** suddivisi in due gruppi: **51 strumenti di lettura** che interrogano i dati EA e **39 strumenti di scrittura** (29 additivi, 10 distruttivi) che creano e mantengono card, relazioni, diagrammi, rischi, ADR, viste di inventario salvate, piani di progetto e altro ancora — inclusa la trasformazione degli artefatti che uno strumento di IA ha nel proprio contesto (fogli di calcolo, BPMN XML, DrawIO XML, documenti, immagini) in dati EA strutturati. Ogni strumento porta `ToolAnnotations` MCP (indicazioni di sola lettura / distruttivo / idempotente) in modo che i connettori possano evidenziare la distruttività nella loro interfaccia. Ogni strumento rifiuta inoltre un argomento che non dichiara: la chiamata fallisce con un errore che nomina l'argomento sconosciuto ed elenca quelli validi, e non viene fatto nulla. (Prima della 2.203.0 un tale argomento veniva ignorato in silenzio, quindi una chiamata poteva segnalare successo mentre parte di quanto richiesto andava perso.) Ci sono inoltre strumenti per i tag e per le operazioni che offrono le estensioni installate (vedi [Operazioni delle estensioni](#extension-operations)).
 

@@ -31,7 +31,7 @@ async def provider_env(db):
     await create_card_type(db, key="Initiative", label="Initiative")
     provider_type = await create_card_type(db, key="Provider", label="Provider", has_hierarchy=True)
     initiative = await create_card(db, card_type="Initiative", name="Program")
-    parent = await create_card(db, card_type="Provider", name="Aruba Software")
+    parent = await create_card(db, card_type="Provider", name="Contoso Development")
     child = await create_card(db, card_type="Provider", name="Licensing", parent_id=parent.id)
     other = await create_card(db, card_type="Provider", name="Other")
     budget = await create_budget_line(db, initiative_id=initiative.id, amount=100)

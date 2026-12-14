@@ -157,7 +157,11 @@ Se [MCP-integration](../admin/mcp.md) for OAuth-opsætning og værktøjsdetaljer
 docker compose --profile ai --profile mcp up -d
 ```
 
-## Trin 5: Direkte HTTPS (valgfrit)
+<div id="trin-5-direkte-https-valgfrit" markdown="1">
+
+## Trin 5: Direkte HTTPS (valgfrit) { #step-5-direct-https-optional }
+
+</div>
 
 Den medfølgende edge nginx kan selv terminere TLS — nyttigt, hvis du ikke har en ekstern reverse proxy. Tilføj til `.env`:
 
@@ -267,10 +271,10 @@ Fra `1.0.0` og fremefter er hvert udgivne image signeret med cosign keyless OIDC
 
 ## Udvikling fra kildekode
 
-Hvis du vil bygge stakken fra kildekode (ved at ændre backend- eller frontend-kode), så brug dev compose-overstyringen:
+For at bygge stakken fra kildekoden skal du angive udviklingsoplysningerne i denne arbejdskopis `.env`-fil. Kør følgende kommando med Python 3 og Docker Compose 2.24.4 eller nyere. Hver arbejdskopi får sit eget projekt, sine egne images, sin egen database og sine egne lokale porte.
 
 ```bash
-docker compose -f docker-compose.yml -f dev/docker-compose.dev.yml up -d --build
+python dev/compose.py up
 ```
 
 Eller bekvemmelighedstarget:

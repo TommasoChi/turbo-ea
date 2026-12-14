@@ -82,7 +82,11 @@ Die Modernisierungsbewertung evaluiert Karten hinsichtlich Upgrade-Möglichkeite
 
 Die Ergebnisse werden nach Priorität gruppiert, damit Sie sich auf die wirkungsvollsten Modernisierungsmöglichkeiten konzentrieren können.
 
-## Architektur-KI
+<div id="architektur-ki" markdown="1">
+
+## Architektur-KI { #architecture-ai }
+
+</div>
 
 ![Der Architektur-KI-Assistent, Schritt 1](../assets/img/de/76_turbolens_architekt.png)
 
@@ -172,7 +176,11 @@ In diesem Schritt können Sie auf **Andere Auswahl** klicken, um zurückzugehen 
 !!! warning "KI-gestützte Bewertung"
     Diese Bewertung nutzt KI zur Generierung von Empfehlungen, Lösungsoptionen und einer Zielarchitektur. Sie sollte von einem qualifizierten IT-Experten (Enterprise Architect, Solution Architect, IT-Leiter) in Zusammenarbeit mit den Fachabteilungen durchgeführt werden. Die generierten Ergebnisse erfordern fachliche Beurteilung und können Ungenauigkeiten enthalten. Verwenden Sie die Ergebnisse als Ausgangspunkt für weitere Diskussionen und Verfeinerungen.
 
-### Speichern & Fortsetzen
+<div id="speichern-fortsetzen" markdown="1">
+
+### Speichern & Fortsetzen { #save-resume }
+
+</div>
 
 Nach der Überprüfung der Zielarchitektur können Sie Ihre Arbeit speichern oder übernehmen:
 
@@ -224,7 +232,11 @@ Der Compliance-Scanner ist eine TurboLens-Analyse, die Compliance-Befunde gegen 
 
 Compliance-Befunde können auch **manuell erfasst** werden, ohne dass ein KI-Provider konfiguriert sein muss, sodass der Compliance-Reiter auch in Bereitstellungen ohne LLM funktioniert.
 
-## Analyseverlauf
+<div id="analyseverlauf" markdown="1">
+
+## Analyseverlauf { #analysis-history }
+
+</div>
 
 ![TurboLens-Analysehistorie](../assets/img/de/77_turbolens_historie.png)
 

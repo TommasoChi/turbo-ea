@@ -111,12 +111,10 @@ backend:
     repository: ""
     tag: ""
     pullPolicy: ""
-  # There is deliberately no `replicaCount`: the backend runs as ONE replica.
-  # Real-time events (SSE) fan out from an in-process bus, the rate limiter and
-  # permission cache are in-process, database migrations run unlocked at boot,
-  # and /app/data is a ReadWriteOnce volume — so the Deployment uses the
-  # Recreate strategy and a fixed replica count of 1. Scale the frontend and
-  # nginx instead; the backend is not the bottleneck for typical landscapes.
+  # The chart fixes the backend at one replica and uses Recreate.
+  # The SSE bus, rate limiter and permission cache are local to each process.
+  # The data volume is ReadWriteOnce. A PostgreSQL advisory lock serializes
+  # migrations and seeding. Scale the frontend and nginx for more capacity.
   #
   # Read the client address from the X-Real-IP header the edge nginx sets (the
   # Security & admin log and the sign-in rate limit key on it). The backend

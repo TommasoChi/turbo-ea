@@ -229,7 +229,7 @@ const h=location.hash.slice(1);if(['card','util','type','table','import','cat'].
 
 /* utilisation bars with thresholds */
 (function(){
-  const rows=[['SAP ERP',120,'bad'],['Jira',98,'warn'],['SAP Sales Cloud',84,'warn'],['Arubacademy',62,'ok'],['Portale Assistenza Tecnica',51,'ok'],['TeamSystem HR',34,'ok'],['Niuma',null,'none']];
+  const rows=[['SAP ERP',120,'bad'],['Jira',98,'warn'],['SAP Sales Cloud',84,'warn'],['Corporate Academy',62,'ok'],['Portale Assistenza Tecnica',51,'ok'],['TeamSystem HR',34,'ok'],['Niuma',null,'none']];
   const W=640,L=170,R=20,rowH=26,T=6,B=24,H=T+rows.length*rowH+B,max=140,x=v=>L+(W-L-R)*v/max;
   const col={ok:'var(--ok)',warn:'var(--warn)',bad:'var(--bad)',none:'var(--none)'};
   let s=`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Utilisation per application">`;

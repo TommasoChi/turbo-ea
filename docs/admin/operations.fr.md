@@ -14,7 +14,11 @@ TURBO_EA_TAG=2.23.1
 
 Voir [Épingler une version](../getting-started/setup.md) pour les bases et [Versions](../reference/releases.md) pour l'arborescence complète des tags et la politique des canaux de préversion.
 
-## PostgreSQL managé
+<div id="postgresql-manage" markdown="1">
+
+## PostgreSQL managé { #managed-postgresql }
+
+</div>
 
 Dans les environnements d'entreprise disposant d'un service PostgreSQL managé — Azure Database for PostgreSQL, Amazon RDS / Aurora, Google Cloud SQL ou équivalent — exécuter Turbo EA sur ce service est la configuration recommandée. Le conteneur `db` fourni est un choix par défaut sans dépendance, pas une exigence : pointez le backend vers votre instance avec les variables `POSTGRES_*` et laissez de côté le service fourni (voir [Utiliser un PostgreSQL existant](../getting-started/setup.md)).
 
@@ -28,7 +32,11 @@ Ce que le service managé prend en charge à votre place :
 
 Trois choses ne changent **pas** : le backend exécute toujours lui-même ses migrations Alembic au démarrage (le modèle de mise à niveau de cette page est identique), le volume `backend_data` a toujours besoin de sa propre sauvegarde (les pièces jointes et les extensions ne résident pas dans PostgreSQL), et la garde du `SECRET_KEY` vous incombe toujours. L'image fournie embarque PostgreSQL 18 — toute version majeure récente proposée par votre fournisseur convient.
 
-### Vérifier la limite de connexions
+<div id="verifier-la-limite-de-connexions" markdown="1">
+
+### Vérifier la limite de connexions { #check-the-connection-limit }
+
+</div>
 
 Le seul paramètre à confirmer avant de basculer est la limite de connexions. Le backend s'exécute dans un processus unique et ouvre **jusqu'à `DB_POOL_SIZE + DB_MAX_OVERFLOW` connexions — 30 par défaut**. Le conteneur `db` intégré en autorise 100 : le problème ne se pose donc jamais sur l'installation par défaut. Les offres managées d'entrée de gamme plafonnent souvent la base plus bas, et PostgreSQL répond alors `too many connections for database "turboea"`.
 
@@ -52,7 +60,11 @@ Pour voir ce qui est réellement connecté à un instant donné :
 SELECT state, count(*) FROM pg_stat_activity WHERE datname = 'turboea' GROUP BY state;
 ```
 
-## Comment fonctionnent les mises à niveau : les migrations Alembic
+<div id="comment-fonctionnent-les-mises-a-niveau-les-migrations-alembic" markdown="1">
+
+## Comment fonctionnent les mises à niveau : les migrations Alembic { #how-upgrades-work-alembic-migrations }
+
+</div>
 
 La compatibilité du schéma de base de données est gérée automatiquement via [Alembic](https://alembic.sqlalchemy.org/). Au démarrage, le backend exécute `alembic upgrade head` : chaque migration en attente entre votre schéma actuel et la nouvelle version est appliquée — dans l'ordre — avant que l'application ne serve du trafic.
 
@@ -71,7 +83,11 @@ Au sein d'une même ligne de version majeure, les migrations restent additives e
 !!! warning "Ne jamais exécuter un backend plus ancien sur un schéma plus récent"
     Alembic ne migre que vers l'avant au démarrage. Un code ancien face à un schéma plus récent est un comportement indéfini — c'est la contrainte clé du retour en arrière (voir ci-dessous).
 
-## La procédure de mise à niveau
+<div id="la-procedure-de-mise-a-niveau" markdown="1">
+
+## La procédure de mise à niveau { #the-upgrade-procedure }
+
+</div>
 
 1. **Lisez le changelog.** Passez en revue les entrées de `CHANGELOG.md` entre votre version actuelle et la cible. Les changements incompatibles augmentent la version majeure.
 2. **Sauvegardez** la base de données et le volume de données (voir ci-dessous).
@@ -114,7 +130,11 @@ Deux points supplémentaires sur la posture de reprise :
 - **Testez vos restaurations périodiquement.** Une sauvegarde jamais restaurée est un espoir, pas un plan.
 - **Les fiches archivées sont supprimées de manière réversible** avec une fenêtre de 30 jours avant la purge définitive — c'est votre filet de sécurité pour les erreurs de données, distinct de la reprise d'infrastructure.
 
-## Retour en arrière et reprise
+<div id="retour-en-arriere-et-reprise" markdown="1">
+
+## Retour en arrière et reprise { #rollback-and-recovery }
+
+</div>
 
 Les migrations de schéma sont effectivement **à sens unique en production** : Alembic prend certes en charge les rétrogradations, mais les migrations portant des données ne peuvent pas toujours être inversées sans perte, et l'application n'exécute jamais de rétrogradation automatiquement. La stratégie de retour en arrière fiable est la suivante :
 

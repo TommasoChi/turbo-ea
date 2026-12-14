@@ -93,7 +93,11 @@ Das übersteht Jahre an Eigentümerrotation sauber — die Audit-Antwort auf «W
 - **Offenen Zyklus abschließen** — `risks.manage` **oder** die aktuell zugewiesene Person. So kann eine Viewer-Person, die einer Kontrollprüfung zugewiesen ist, den eigenen Zyklus ohne Eskalation schließen.
 - **Zyklus überspringen / Jetzt aktivieren** — benötigt immer `risks.manage`. Überspringen rollt die Wiederholung weiter, ohne den Abschluss zu behaupten; Aktivieren zieht einen geplanten Zyklus vor und ist eine Planungsaktion.
 
-### Übernahme aus einem TurboLens Compliance-Befund
+<div id="ubernahme-aus-einem-turbolens-compliance-befund" markdown="1">
+
+### Übernahme aus einem TurboLens Compliance-Befund { #promoting-from-a-turbolens-compliance-finding }
+
+</div>
 
 Wenn Sie auf einem nicht konformen Befund auf **Risiko anlegen** klicken (siehe [TurboLens](compliance.md#promote-a-finding-to-the-risk-register)), erhält das neue Risiko zusätzlich eine **einmalige Minderungsmaßnahme**, vorbefüllt aus dem Sanierungstext des Befunds — die Lücken-Analyse wird so direkt zu verantworteter, umsetzbarer Arbeit.
 

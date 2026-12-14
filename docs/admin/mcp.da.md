@@ -194,7 +194,11 @@ I denne tilstand autentificerer serveren sig med e-mail/adgangskode og fornyer t
 
 ---
 
-## Tilgængelige funktioner
+<div id="tilgngelige-funktioner" markdown="1">
+
+## Tilgængelige funktioner { #available-capabilities }
+
+</div>
 
 MCP-serveren eksponerer **90 værktøjer** på tværs af to grupper: **51 læseværktøjer**, der forespørger EA-data, og **39 skriveværktøjer** (29 additive, 10 destruktive), der opretter og vedligeholder kort, relationer, diagrammer, risici, ADR'er, gemte inventarvisninger, projektplaner og mere — herunder omdannelse af artefakter, som et AI-værktøj har i sin egen kontekst (regneark, BPMN XML, DrawIO XML, dokumenter, billeder), til strukturerede EA-data. Hvert værktøj bærer MCP-`ToolAnnotations` (skrivebeskyttet / destruktiv / idempotent-hints), så connectors kan vise destruktivitet i deres UI. Hvert værktøj afviser desuden et argument, det ikke deklarerer: kaldet fejler med en fejl, der nævner det ukendte argument og lister de gyldige, og intet udføres. (Før 2.203.0 blev et sådant argument ignoreret i stilhed, så et kald kunne melde succes, mens en del af det ønskede gik tabt.) Der er også værktøjer til tags og til de operationer, installerede udvidelser tilbyder (se [Udvidelsesoperationer](#extension-operations)).
 

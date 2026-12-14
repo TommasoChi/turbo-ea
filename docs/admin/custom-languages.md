@@ -32,7 +32,7 @@ A new language starts switched off: users do not see it until you offer it. Each
 
 Offer a language to your users with its switch. Users can then pick it from the language menu, like any built-in language. Strings that are still missing appear in English.
 
-## Installing a language from the community library
+## Installing a language from the community library { #installing-a-language-from-the-community-library }
 
 Other Turbo EA users share their translations in the [community language library](https://github.com/vincentmakes/turbo-ea-translations). Below your own languages, the **Community languages** block lists the languages it holds, each with its native name and code, how much of the interface it translates, and the Turbo EA version its pack was made with.
 
@@ -99,7 +99,7 @@ An AI assistant connected through the [MCP integration](mcp.md) can translate th
 
 Ask the assistant, for example: *"Translate the missing strings of our Dutch custom language, starting with the metamodel names."* The assistant works with your own permissions, and every change it makes is recorded in the audit log.
 
-## The language-pack file
+## The language-pack file { #the-language-pack-file }
 
 A language pack is a JSON file like this:
 

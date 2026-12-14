@@ -23,7 +23,11 @@ Daneben befinden sich ein Feld **Suchen**, die einklappbaren Filter (**Verknüpf
 
 Ein typischer Einsatz: nach **Geschäftskritikalität** gruppieren und nach **TIME-Modell** einfärben. Geschäftskritische Anwendungen mit *Migrieren* sind Ihre ersten Modernisierungsprioritäten, administrative Anwendungen mit *Eliminieren* oder *Migrieren* Ihre Kandidaten für Stilllegung und Konsolidierung. Das [EA-Einsteigerhandbuch](../beginners-guide/your-first-analysis.md) zeigt, wie Sie das TIME-Modell mit einer Berechnung aus den Eignungsbewertungen ableiten.
 
-### KI-Portfolio-Erkenntnisse
+<div id="ki-portfolio-erkenntnisse" markdown="1">
+
+### KI-Portfolio-Erkenntnisse { #ai-portfolio-insights }
+
+</div>
 
 Wenn KI konfiguriert und Portfolio-Erkenntnisse von einem Administrator aktiviert sind, zeigt der Portfoliobericht eine Schaltfläche **KI-Erkenntnisse**. Ein Klick sendet eine Zusammenfassung der aktuellen Ansicht an den KI-Anbieter, der strategische Erkenntnisse über Konzentrationsrisiken, Modernisierungsmöglichkeiten, Lebenszyklus-Bedenken und Portfolio-Ausgewogenheit liefert. Das Erkenntnispanel ist zusammenklappbar und kann nach Änderung von Filtern oder Gruppierung neu generiert werden.
 
@@ -63,7 +67,11 @@ Kostenfelder werden nur Personen angeboten, die Kosten sehen dürfen. Ein gespei
 
 Der Portfolio-, der Flexible-Portfolio-, der Fähigkeitenkarten- und der Lebenszyklus-Bericht, das [PPM-Board](ppm.md) und der Filterdialog der Web-Portale bieten alle **Filter hinzufügen**.
 
-### Zeitreise
+<div id="zeitreise" markdown="1">
+
+### Zeitreise { #time-travel }
+
+</div>
 
 Der Zeitleistenregler trägt dieselben Transformationsinstrumente wie der [Abhängigkeitsbericht](#abhangigkeitsbericht): Markierungen an jedem Datum, an dem eine Anwendung live geht (blau) oder ausscheidet (rot), Chips, die die sich ändernden Anwendungen benennen, solange der Regler auf einer Markierung steht, Pfeiltasten, die von Änderung zu Änderung springen, und Chips, die beim Blick nach vorn die Transformation zusammenfassen („+4 kommen hinzu · −7 scheiden aus“ — auch in den Kopfzeilen von Druck und Export enthalten). Ein Klick auf eine Markierung oder einen Chip hebt die Anwendungen hervor, die sich dort ändern — der Rest der Ansicht wird abgeblendet, während sie pulsieren, und eine Anwendung, die zum gewählten Datum bereits verschwunden ist, wird nur für die Dauer des Pulsierens eingeblendet und danach wieder ausgeblendet.
 
@@ -154,7 +162,11 @@ Der **Abhängigkeitsbericht** visualisiert **Verbindungen zwischen Komponenten**
 
 Welche Karte Sie ins Zentrum stellen, entscheidet, wie viel Sie sehen — die Auswahl listet deshalb je Typ die am besten vernetzten Karten zuerst. Eine Fähigkeit ist meist die aufschlussreichste Wahl: Sie ist der einzige Kartentyp, der in einem Schritt sowohl die darüberliegenden Ziele als auch die darunterliegenden Anwendungen erreicht. Die Auswahl listet **jede Karte des Bestands** — archivierte ausgenommen — unabhängig davon, auf welchem Datum die Zeitleiste steht: hier wählen Sie aus, was Sie ansehen möchten, und der Regler ist in diesem Schritt ausgeblendet. Eine bereits ausgeschiedene Karte oder eine noch nicht gestartete lässt sich also weiterhin ins Zentrum stellen. Karten, die **zum heutigen Tag** (nicht zum Datum der Zeitleiste) ihr End-of-Life erreicht haben, tragen die Markierung *AUSGESCHIEDEN* samt End-of-Life-Datum; der Schalter **End-of-Life ausblenden** neben den Typ-Chips blendet sie aus. Sobald Sie eine Karte ins Zentrum gestellt haben, wechseln Sie über das Auswahlfeld **Zentrieren auf** in der Werkzeugleiste zu einer anderen: diese Liste ist **alphabetisch**, denn dann kennen Sie die gesuchte Karte bereits — die beiden Sortierungen unterscheiden sich mit Absicht.
 
-### Layered Dependency View (geschichtete Abhängigkeitsansicht)
+<div id="layered-dependency-view-geschichtete-abhangigkeitsansicht" markdown="1">
+
+### Layered Dependency View (geschichtete Abhängigkeitsansicht) { #layered-dependency-view }
+
+</div>
 
 ![Layered Dependency View](../assets/img/de/13b_abhaengigkeiten_c4.png)
 
@@ -339,7 +351,11 @@ Jeder Kostenposten hat dieselbe Farbe wie im [Kostenabschnitt](card-details.md#k
 
 Die Vollbild-Schaltfläche an der Treemap und am Sankey lässt das Diagramm in Breite und Höhe den ganzen Bildschirm ausfüllen, ohne es zu verzerren.
 
-## Lizenzbericht
+<div id="lizenzbericht" markdown="1">
+
+## Lizenzbericht { #licensing-report }
+
+</div>
 
 ![Lizenzbericht](../assets/img/en/103_report_licensing.png)
 
@@ -423,7 +439,11 @@ Der Excel-Export erzeugt zwei Blätter: das Raster wie auf dem Bildschirm und ei
 
 **Beide Achsen eingrenzen** — Jede Achse hat ihren eigenen Chip neben ihrer Typ-Auswahl, sodass Sie *diese Fähigkeiten × diese Anwendungen* abfragen können. Die Kennzahlen über dem Raster folgen der Eingrenzung, sodass die Zahlen immer das Gezeigte beschreiben. Ein Wechsel des Kartentyps einer Achse löscht deren Eingrenzung; beim Transponieren tauschen die beiden Eingrenzungen mit den Achsen.
 
-## Datenqualitätsbericht
+<div id="datenqualitatsbericht" markdown="1">
+
+## Datenqualitätsbericht { #data-quality-report }
+
+</div>
 
 ![Datenqualitätsbericht](../assets/img/de/33_bericht_datenqualitaet.png)
 
@@ -459,7 +479,11 @@ Der **EOL-Bericht** zeigt den Supportstatus von Technologieprodukten, die über 
 - **Quelle** — Jeder Eintrag stammt von endoflife.date, aus einem Ihrer [eigenen EOL-Produkte](../admin/eol.md) (gekennzeichnet als **Eigenes Produkt**) oder aus einem von Hand eingetragenen End-of-Life-Datum (gekennzeichnet als **Manuell**). Der Filter **Quelle** schränkt den Bericht auf eine davon ein.
 - **Keine EOL-Daten** — Karten eines Typs, der das Lebensende verfolgt (Anwendungen und IT-Komponenten, sofern ein Administrator das nicht [geändert](../admin/eol.md#lebensende-bei-anderen-kartentypen) hat), die weder mit endoflife.date (oder einem eigenen EOL-Produkt) verknüpft sind noch ein eigenes Lebensende-Datum haben. Sie erscheinen mit dem Status **Keine EOL-Daten**; ein Klick auf die gleichnamige Kachel zeigt nur diese, ein zweiter Klick blendet die übrigen wieder ein. Ein von Hand im Lebenszyklus gepflegtes Datum zählt als erfasst, sodass eine bereits bewertete Komponente hier nicht erneut auftaucht.
 
-## Gespeicherte Berichte
+<div id="gespeicherte-berichte" markdown="1">
+
+## Gespeicherte Berichte { #saved-reports }
+
+</div>
 
 ![Galerie gespeicherter Berichte](../assets/img/de/36_gespeicherte_berichte.png)
 

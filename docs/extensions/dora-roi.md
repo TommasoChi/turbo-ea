@@ -242,7 +242,7 @@ again.
 | B_07.01 | Assessment of the ICT services |
 | B_99.01 | Definitions |
 
-## Validation
+## Validation { #validation }
 
 Validation runs in four layers: **structure** (data types, LEI checksums, dates,
 numbers, plus mandatory and key fields as blocking when empty), **members**

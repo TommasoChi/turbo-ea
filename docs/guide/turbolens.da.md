@@ -82,7 +82,7 @@ Modernisations­vurdering evaluerer kort for opgraderings­muligheder baseret p�
 
 Resultater grupperes efter prioritet, så du kan fokusere på de mest virkningsfulde modernisations­muligheder først.
 
-## Architecture AI
+## Architecture AI { #architecture-ai }
 
 ![Arkitektur-AI-guiden, trin 1](../assets/img/da/76_turbolens_architect.png)
 
@@ -172,7 +172,11 @@ Fra dette trin kan du klikke på **Choose Different** for at gå tilbage og væl
 !!! warning "AI-assisteret vurdering"
     Denne vurdering udnytter AI til at generere anbefalinger, løsningsforslag og en målarkitektur. Den skal udføres af en kvalificeret IT-professionel (Enterprise Architect, Solution Architect, IT Leader) i samarbejde med forretnings­interessenter. Det genererede output kræver professionel bedømmelse og kan indeholde unøjagtigheder. Brug resultaterne som et udgangspunkt for yderligere diskussion og forfining.
 
-### Gem og genoptag
+<div id="gem-og-genoptag" markdown="1">
+
+### Gem og genoptag { #save-resume }
+
+</div>
 
 Efter at have gennemgået målarkitekturen kan du gemme eller committe dit arbejde:
 
@@ -224,7 +228,11 @@ Compliance-scanneren er en TurboLens-analyse, der producerer compliance-fund mod
 
 Compliance-fund kan også **forfattes manuelt** uden en AI-udbyder konfigureret, så Compliance-fanen virker i deployments, der ikke har en LLM opsat.
 
-## Analyse-historik
+<div id="analyse-historik" markdown="1">
+
+## Analyse-historik { #analysis-history }
+
+</div>
 
 ![TurboLens-analysehistorik](../assets/img/da/77_turbolens_history.png)
 

@@ -258,7 +258,11 @@ dimostrative si chiamano *Demo DORA — …* e portano l'etichetta **Demo Dora**
 | B_07.01 | Valutazione dei servizi TIC |
 | B_99.01 | Definizioni |
 
-## Validazione
+<div id="validazione" markdown="1">
+
+## Validazione { #validation }
+
+</div>
 
 La validazione si svolge su quattro livelli: **struttura** (tipi di dato, somme di
 controllo dei LEI, date, numeri e i campi obbligatori e chiave trattati come

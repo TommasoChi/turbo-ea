@@ -57,20 +57,16 @@ test-frontend: ## Run frontend tests
 e2e-drawio: ## Install the bundled DrawIO editor into frontend/dist for the browser smoke suite
 	scripts/e2e/install-drawio.sh frontend/dist/drawio
 
-e2e: ## Run the browser smoke suite against a backend on :8000 (start it with SEED_DEMO=true make dev-backend)
-	cd frontend && npm run build
-	$(MAKE) e2e-drawio
-	cd frontend && npx playwright test
+e2e: ## Run the whole browser suite in this branch's isolated stack, or select specs with ARGS
+	bash scripts/e2e/docker-e2e.sh all $(or $(ARGS),e2e/)
 
 e2e-stack: ## Build this tree, start this branch's isolated demo stack (tea-e2e-<branch>, on its own port) and run the PPM browser specs in docker, then remove it (ARGS="e2e/x.spec.ts" to pick specs)
 	bash scripts/e2e/docker-e2e.sh all $(ARGS)
 
-e2e-coverage: ## Run the browser smoke suite with V8 coverage and write frontend/coverage-e2e/lcov.info (backend on :8000 as for e2e)
+e2e-coverage: ## Collect V8 coverage from the same isolated build the browser runs
 	rm -rf frontend/.e2e-coverage frontend/coverage-e2e
-	cd frontend && npm run build
-	$(MAKE) e2e-drawio
-	cd frontend && E2E_COVERAGE=1 npx playwright test
-	cd frontend && node scripts/e2e-coverage.mjs
+	E2E_COVERAGE=1 bash scripts/e2e/docker-e2e.sh all $(or $(ARGS),e2e/)
+	cd frontend && node scripts/e2e-coverage.mjs --dist .e2e-coverage
 
 # ── Mutation testing (scripts/mutation/README.md) ───────────────────────
 # BASE is what a change is compared with; the backend targets need the test
@@ -128,14 +124,11 @@ audit: ## Run security audits on all dependencies
 
 # ── Docker ──────────────────────────────────────────────────────────────
 
-docker-up: ## Start all services via Docker Compose
-	docker compose up -d
+docker-up: up-dev ## Start this checkout's development stack
 
-docker-down: ## Stop all services
-	docker compose down
+docker-down: down-dev ## Stop this checkout's development stack
 
-docker-build: ## Build Docker images
-	docker compose build
+docker-build: build-dev ## Build this checkout's development images
 
 pull-prod: ## Pull production images from GHCR
 	docker compose pull
@@ -147,15 +140,15 @@ down-prod: ## Stop the production stack
 	docker compose down
 
 up-dev: ## Start the stack from local sources via the dev override
-	docker compose -f docker-compose.yml -f dev/docker-compose.dev.yml up -d --build
+	python dev/compose.py up
 
 down-dev: ## Stop the dev override stack
-	docker compose -f docker-compose.yml -f dev/docker-compose.dev.yml down
+	python dev/compose.py down
 
 build-dev: ## Build local app images via the dev override
-	docker compose -f docker-compose.yml -f dev/docker-compose.dev.yml build
+	python dev/compose.py build
 
 # ── Database ────────────────────────────────────────────────────────────
 
-backup: ## Back up the Compose db service to backups/
-	./scripts/backup-db.sh --compose
+backup: ## Back up this checkout's development db to backups/
+	python dev/compose.py backup

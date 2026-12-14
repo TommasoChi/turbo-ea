@@ -149,7 +149,7 @@ async def test_workspace_rejects_inverted_actual_dates(db, pml_workspace):
 async def test_settings_only_card_default_uses_destination_card_id(db, pml_workspace):
     user, _, settings = pml_workspace
     await create_card_type(db, key="Provider", label="Provider")
-    provider = await create_card(db, card_type="Provider", name="Aruba")
+    provider = await create_card(db, card_type="Provider", name="Contoso")
     source_id = str(uuid.uuid4())
     key = "pml.financial_fields.budget"
     config = {
@@ -167,7 +167,7 @@ async def test_settings_only_card_default_uses_destination_card_id(db, pml_works
         {
             schema.SHEET_SETTINGS: [settings_row({key: config})],
             schema.SHEET_CARDS: [
-                {schema.SOURCE_ID_COLUMN: source_id, "type": "Provider", "name": "Aruba"}
+                {schema.SOURCE_ID_COLUMN: source_id, "type": "Provider", "name": "Contoso"}
             ],
         }
     )
@@ -387,7 +387,7 @@ async def test_budget_and_cost_provider_settings_change_as_one_pair(db, pml_work
     assert settings.general_settings[cost_key]["provider_source"]["budget_field_key"] == "newVendor"
 
 
-async def test_legacy_aruba_mapping_schema_and_card_dates_are_normalized(db, pml_workspace):
+async def test_legacy_custom_mapping_schema_and_card_dates_are_normalized(db, pml_workspace):
     user, initiative, settings = pml_workspace
     fields = [f for f in initiative.fields_schema[0]["fields"] if f["key"] != "actualEnd"]
     fields.append({"key": "ActualEnd", "label": "Actual End", "type": "date"})
@@ -407,7 +407,7 @@ async def test_legacy_aruba_mapping_schema_and_card_dates_are_normalized(db, pml
             schema.SHEET_CARDS: [
                 {
                     "type": "Initiative",
-                    "name": "Legacy Aruba",
+                    "name": "Legacy Contoso",
                     "attributes": json.dumps(
                         {"actualStart": "2026-01-01", "ActualEnd": "2026-03-01"}
                     ),
@@ -425,7 +425,7 @@ async def test_legacy_aruba_mapping_schema_and_card_dates_are_normalized(db, pml
     )
     await db.refresh(initiative)
     await db.refresh(settings)
-    card = await db.scalar(select(Card).where(Card.name == "Legacy Aruba"))
+    card = await db.scalar(select(Card).where(Card.name == "Legacy Contoso"))
     assert result.total_conflict == 0
     assert settings.general_settings["pml.timeline"]["actual_end_key"] == "actualEnd"
     assert card.attributes["actualEnd"] == "2026-03-01"
@@ -433,7 +433,7 @@ async def test_legacy_aruba_mapping_schema_and_card_dates_are_normalized(db, pml
     assert not any(f["key"] == "ActualEnd" for f in initiative.fields_schema[0]["fields"])
 
 
-async def test_legacy_aruba_conflicting_values_keep_both_and_use_canonical(db, pml_workspace):
+async def test_legacy_custom_conflicting_values_keep_both_and_use_canonical(db, pml_workspace):
     user, _, settings = pml_workspace
     settings.general_settings = {
         "pml.timeline": {"actual_start_key": "actualStart", "actual_end_key": "actualEnd"}

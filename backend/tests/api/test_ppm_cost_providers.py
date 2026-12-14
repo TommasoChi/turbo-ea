@@ -15,9 +15,9 @@ SETTINGS = "/api/v1/settings/pml/financial-fields"
 @pytest.fixture
 async def provider_setup(client, db, ppm_env):
     provider_type = await create_card_type(db, key="Provider", label="Provider", has_hierarchy=True)
-    parent = await create_card(db, card_type="Provider", name="Aruba Software")
+    parent = await create_card(db, card_type="Provider", name="Contoso Development")
     child = await create_card(
-        db, card_type="Provider", name="Software Licensing", parent_id=parent.id
+        db, card_type="Provider", name="Development Licensing", parent_id=parent.id
     )
     other = await create_card(db, card_type="Provider", name="Other Provider")
     foreign_child = await create_card(
@@ -118,7 +118,9 @@ async def test_provider_child_picker_and_invalid_children(client, db, provider_s
     )
     endpoint = f"{env['base']}/budgets/{env['budget']['id']}/provider-children"
     response = await client.get(
-        endpoint, params={"search": "Software", "page": 1, "page_size": 10}, headers=env["headers"]
+        endpoint,
+        params={"search": "Development", "page": 1, "page_size": 10},
+        headers=env["headers"],
     )
     assert response.status_code == 200, response.text
     assert response.json()["total"] == 1

@@ -23,7 +23,7 @@ Next to them sit a **Search** box, the collapsible filters (**Related By**, **Ta
 
 A typical use: group by **Business Criticality** and colour by **TIME Model**. Critical applications marked *Migrate* are your first modernisation priorities, and administrative applications marked *Eliminate* or *Migrate* are your retirement and consolidation candidates. The [EA Beginner's Guide](../beginners-guide/your-first-analysis.md) shows how to derive TIME Model from the suitability ratings with a calculation.
 
-### AI Portfolio Insights
+### AI Portfolio Insights { #ai-portfolio-insights }
 
 When AI is configured and portfolio insights are enabled by an admin, the portfolio report shows an **AI Insights** button. Clicking it sends a summary of your current view to the AI provider, which returns strategic insights about concentration risks, modernisation opportunities, lifecycle concerns, and portfolio balance. The insights panel is collapsible and can be regenerated after changing filters or grouping.
 
@@ -63,7 +63,7 @@ Cost fields are offered only to people who may see costs. A saved report or a sh
 
 The Portfolio, Flexible Portfolio, Capability Map and Lifecycle reports, the [PPM board](ppm.md) and the web portal filter dialog all offer **Add filter**.
 
-### Time travel
+### Time travel { #time-travel }
 
 The timeline slider carries the same transition instruments as the [Dependencies Report](#dependencies-report): marks on every date an application goes live (blue) or retires (red), pills naming the changing applications while the slider stands on a mark, arrow buttons that step from change to change, and chips summarising the transformation while you look forward ("+4 arriving · −7 retiring" — also included in print and export headers). Clicking a mark or a pill spotlights the applications that change there — the rest of the view dims while they pulse, and an application already gone at the selected date is revealed just for the pulse, then hidden again.
 
@@ -154,7 +154,7 @@ The **Dependencies Report** visualizes **connections between components** as a n
 
 The card you centre on decides how much you see, so the picker lists each type's best-connected cards first. A capability is usually the most revealing choice: it is the only card type that reaches the objectives above it and the applications below it in a single hop. The picker lists **every card in the inventory** — archived cards aside — whatever date the timeline is standing on: it is where you choose what to look at, and the slider is hidden at this stage, so a card that has already retired, or that has not gone live yet, is still yours to centre on. Cards that have reached **End of Life as of today** (not as of the timeline date) carry a *RETIRED* badge with their end-of-life date; the **Hide end-of-life** switch beside the type chips filters them out. Once you have centred on a card, the toolbar's **Center on** drop-down lets you move to another one: that list is **alphabetical**, because by then you know the card you are after — the two orders differ on purpose.
 
-### Layered Dependency View
+### Layered Dependency View { #layered-dependency-view }
 
 ![Layered Dependency View](../assets/img/en/13b_dependencies_c4.png)
 
@@ -340,7 +340,7 @@ Each cost item has the same colour as in the card's [Costs section](card-details
 
 The full-screen button on the treemap and the Sankey makes the chart fill the whole screen, in width and height, without distorting it.
 
-## Licensing Report
+## Licensing Report { #licensing-report }
 
 ![Licensing Report](../assets/img/en/103_report_licensing.png)
 
@@ -428,7 +428,7 @@ Excel export produces two sheets: the grid as it appears on screen, and one row 
 
 **Scoping each axis** — Each axis carries its own chip beside its type selector, so you can ask for *these capabilities × these applications*. Select one or more cards and that axis shows only those and everything beneath them. The KPI cards above the grid follow the scope, so the counts always describe what you are looking at. Changing an axis's card type clears that axis's scope; transposing the grid swaps the two scopes along with the axes.
 
-## Data Quality Report
+## Data Quality Report { #data-quality-report }
 
 ![Data Quality Report](../assets/img/en/33_report_data_quality.png)
 
@@ -464,7 +464,7 @@ The **EOL Report** shows the support status of technology products linked via th
 - **Source** — Each item comes from endoflife.date, from one of your [custom EOL products](../admin/eol.md#custom-eol-products) (badged **Custom product**), or from an End of Life date entered by hand (badged **Manual**). The **Source** filter narrows the report to one of them.
 - **No EOL data** — Cards of a type that tracks End of Life (Applications and IT Components unless an administrator [changed it](../admin/eol.md#end-of-life-on-other-card-types)) with neither a link to endoflife.date (or a custom EOL product) nor an End of Life date of their own. They are listed with a **No EOL data** status; press the KPI tile of the same name to show only those, and press it again to bring the rest back. A date you maintain by hand in the Lifecycle section counts as coverage, so a component you have already assessed does not reappear here.
 
-## Saved Reports
+## Saved Reports { #saved-reports }
 
 ![Saved Reports Gallery](../assets/img/en/36_saved_reports.png)
 

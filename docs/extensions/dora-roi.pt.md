@@ -256,7 +256,11 @@ etiqueta **Demo Dora**; **Remove demo data** remove-os.
 | B_07.01 | Avaliação dos serviços TIC |
 | B_99.01 | Definições |
 
-## Validação
+<div id="validacao" markdown="1">
+
+## Validação { #validation }
+
+</div>
 
 A validação decorre em quatro camadas: **estrutura** (tipos de dados, somas de
 controlo dos LEI, datas, números e os campos obrigatórios e chave tratados como

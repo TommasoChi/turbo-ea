@@ -47,7 +47,7 @@ docker compose up -d
 
 Ouvrez **http://localhost:8920** et enregistrez le premier utilisateur. Le premier utilisateur enregistré est automatiquement promu **Admin**.
 
-Pour changer le port hôte, définissez `HOST_PORT` dans `.env` (par défaut `8920`). La terminaison HTTPS directe est traitée à l'[Étape 5](#étape-5--https-direct-optionnel).
+Pour changer le port hôte, définissez `HOST_PORT` dans `.env` (par défaut `8920`). La terminaison HTTPS directe est traitée à l'[Étape 5](#step-5-direct-https-optional).
 
 ## Étape 3 : Charger les données de démonstration (optionnel)
 
@@ -158,7 +158,11 @@ Voir [Intégration MCP](../admin/mcp.md) pour la configuration OAuth et les dét
 docker compose --profile ai --profile mcp up -d
 ```
 
-## Étape 5 : HTTPS direct (optionnel)
+<div id="etape-5-https-direct-optionnel" markdown="1">
+
+## Étape 5 : HTTPS direct (optionnel) { #step-5-direct-https-optional }
+
+</div>
 
 Le nginx en bordure intégré peut terminer TLS lui-même — utile si vous n'avez pas de reverse-proxy externe. Ajoutez à `.env` :
 
@@ -268,10 +272,10 @@ Depuis `1.0.0`, chaque image publiée est signée avec cosign keyless OIDC et em
 
 ## Développement depuis les sources
 
-Si vous voulez construire la pile depuis les sources (modifier le code backend ou frontend), utilisez la surcharge Compose de développement :
+Pour construire la pile depuis les sources, définissez des identifiants de développement dans le fichier `.env` de cette copie de travail. Exécutez la commande suivante avec Python 3 et Docker Compose 2.24.4 ou une version ultérieure. Chaque copie de travail dispose de son propre projet, de ses propres images, de sa propre base de données et de ses propres ports locaux.
 
 ```bash
-docker compose -f docker-compose.yml -f dev/docker-compose.dev.yml up -d --build
+python dev/compose.py up
 ```
 
 Ou la cible de commodité :

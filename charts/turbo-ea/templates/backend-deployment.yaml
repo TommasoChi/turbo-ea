@@ -11,10 +11,9 @@ metadata:
     {{- toYaml . | nindent 4 }}
   {{- end }}
 spec:
-  # Exactly one replica, by design: the SSE event bus, rate limiter and
-  # permission cache are in-process, migrations run unlocked at boot and
-  # /app/data is ReadWriteOnce. Recreate stops the old pod before the new one
-  # starts, so two backends never run migrations or bind the volume at once.
+  # The SSE bus, rate limiter and permission cache are local to each process.
+  # Recreate stops the old pod before the new one mounts the ReadWriteOnce
+  # data volume. A PostgreSQL advisory lock serializes migrations and seeding.
   replicas: 1
   strategy:
     type: Recreate

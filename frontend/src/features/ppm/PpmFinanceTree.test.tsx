@@ -40,7 +40,7 @@ const data = {
       total_cost_items: "100.13",
       total_invoiced: "30.11",
       remaining_to_invoice: "70.02",
-      provider: { name: "Aruba Software", id: "provider", status: "ACTIVE" },
+      provider: { name: "Contoso Development", id: "provider", status: "ACTIVE" },
       field_values: {},
       calculated_values: {},
       reference_display: {},
@@ -75,7 +75,7 @@ const data = {
       total_invoiced: "30.11",
       remaining_to_invoice: "70.02",
       provider: {
-        name: "Aruba Software / Licensing",
+        name: "Contoso Development / Licensing",
         id: "child",
         status: "ACTIVE",
       },
@@ -172,7 +172,7 @@ describe("PpmFinanceTree", () => {
     expect(screen.getAllByText(/30[.,]11/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/70[.,]02/).length).toBeGreaterThan(0);
     fireEvent.click(screen.getByRole("button", { name: /expand software/i }));
-    expect(screen.getByText("Aruba Software / Licensing")).toBeInTheDocument();
+    expect(screen.getByText("Contoso Development / Licensing")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /expand renewal/i }));
     expect(screen.getByText("INV-001")).toBeInTheDocument();
     expect(
@@ -473,7 +473,7 @@ it("the budget table shows FY, Category and Provider columns", () => {
   const budget = screen.getByText("Software").closest("tr");
   expect(within(budget!).getByText("FY 2026")).toBeInTheDocument();
   expect(within(budget!).getByText("OPEX")).toBeInTheDocument();
-  expect(within(budget!).getByText("Aruba Software")).toBeInTheDocument();
+  expect(within(budget!).getByText("Contoso Development")).toBeInTheDocument();
 });
 
 it("the Provider cell is empty for a budget without a readable Provider", () => {

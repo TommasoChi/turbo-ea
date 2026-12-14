@@ -153,11 +153,46 @@ dependencies and reviewing the project hooks.
 
 ### Folders outside the repository
 
-Keep the local test instance in `../turbo-ea-conf` and the isolated VAPT stack in
+Keep the owner's protected local instance in `../turbo-ea-conf` and the isolated VAPT stack in
 `../turbo-ea-vapt`. Their environment files, Compose configuration, backups and reports stay
 in those sibling directories. The scripted Pytest database is a separate temporary Compose
 project per checkout, named `turboea-test-<id>` with its own port, so two checkouts can run tests
 at the same time.
+
+### Protected local releases
+
+Run only the operation explicitly requested for the owner's instance, from the main checkout.
+For a database backup alone, use the following command. It stops after verifying the archive
+and leaves all containers running as they were.
+
+```powershell
+python scripts/release-local.py --backup-only
+```
+
+For a build or deployment, verify `VERSION` first. The script requires a clean `main`
+checkout with no untracked files. Keep the same commit and working tree throughout the release.
+
+| Requested operation | Command |
+|---|---|
+| Back up, verify and build the five local images | `python scripts/release-local.py --build-only` |
+| Back up, verify, build and deploy | `python scripts/release-local.py` |
+
+Each run requires a running database and creates a fresh backup. A previous manual backup
+never replaces the pre-build check. All three commands use the private sibling directory
+`../turbo-ea-conf/` with its `.env` (one literal `COMPOSE_PROJECT_NAME`),
+`docker-compose.yml` and `docker-compose.override.yml`.
+The script checks the local Docker context, project, database and persistent volume before
+writing a PostgreSQL custom archive under `../turbo-ea-conf/backups/`. Its name includes
+the checkout version, UTC timestamp and a unique suffix. Existing archives are retained.
+The script reads the entire dump with `pg_restore` without connecting to a destination database.
+A failed check stops the release. Preserve the archive if a build or health check fails.
+
+This is a database backup. Keep the private configuration, certificates and application files
+in `backend_data` backed up separately. A verified archive still needs periodic restore testing
+on a separate recovery instance. Never reset the protected database or remove its volumes.
+Use `make backup` or `python dev/compose.py backup` only for this checkout's development
+database. Neither command replaces the verified backup required for a protected release.
+Test and documentation builds stay isolated.
 
 ---
 
@@ -315,20 +350,19 @@ From the project root, create `.env` from [.env.example](.env.example) if it is 
 if (!(Test-Path -LiteralPath .env)) { Copy-Item -LiteralPath .env.example -Destination .env }
 ```
 
-Set development credentials and free values for `HOST_PORT` and `TLS_HOST_PORT`, and set
-`TURBO_EA_PUBLIC_URL` to the URL you will open. Then start the source stack from this checkout.
-The instances in `turbo-ea-conf` and `turbo-ea-vapt` have their own configuration and ports.
+Set development credentials in this checkout's `.env`. Each checkout has a separate project,
+images and volumes. Use Python 3.9+ and Docker Compose 2.24.4+ and open the localhost URL
+printed by the launcher. See [Dev Compose](dev/README.md) for profiles and port selection.
 
 ```powershell
-docker compose -f docker-compose.yml -f dev/docker-compose.dev.yml up -d --build
-docker compose -f docker-compose.yml -f dev/docker-compose.dev.yml ps
+python dev/compose.py up
+python dev/compose.py ps
+python dev/compose.py backup
+python dev/compose.py down
 ```
 
-Open the configured public URL. To stop the development stack, run this from the repository root.
-
-```powershell
-docker compose -f docker-compose.yml -f dev/docker-compose.dev.yml down
-```
+The backup goes to this checkout's `backups/` folder. Stopping the stack retains its volumes.
+Keep the protected release, test and documentation stacks separate.
 
 ### Check
 
@@ -495,11 +529,54 @@ calls it. With caveman switched on, type `normal mode` first.
 
 The project skills are versioned under [.claude/skills](.claude/skills). External skills have source commits and content hashes in [skills-lock.json](skills-lock.json). The commands below are for refreshing the project copies.
 
-After installing Ponytail, run `./.agents/restore-skills.ps1` from the project root in PowerShell.
-It restores the Codex junctions to the checked-in project skills and to six installed Ponytail skills.
-By default it finds the Ponytail installation in the Claude plugin registry. If you keep those
-skills elsewhere, pass `-PonytailSkills <directory>` with the directory containing the six skills.
-The junctions should resolve to the installed skills so that plugin updates remain available.
+### Local Git checks for worktrees and private terms
+
+Install once per trusted clone with Node.js and Git 2.54 or later. Each assistant uses its
+own clone. Place the owner's private list in `turbo-ea-private-terms.txt` inside the directory
+printed by the first command. Keep it outside the working tree. Save one literal term per
+line as UTF-8. Blank lines are ignored. Never copy the list into a PR, a test or a CI variable.
+
+```powershell
+git rev-parse --path-format=absolute --git-common-dir
+node scripts/quality/git-guards.cjs --install
+git hook list --show-scope pre-commit
+git hook list --show-scope pre-push
+```
+
+The installer pins a copy in the common Git directory and registers named hooks in the
+clone's local config. Existing hooks and Graphify stay in place. Repeat the installation
+after reviewing a change to the helper. Editing the private list takes effect immediately.
+
+- The primary checkout refuses commits on every branch. Use a dedicated linked worktree
+  for edits and commits. A fast-forward update of the primary checkout is still possible.
+- Before a commit, Git checks the branch, staged paths, added text and commit message.
+  Before a push it checks the outgoing ref, annotated tag and new commit messages and
+  patches, including intermediate commits. Matching ignores case and uses literal substrings.
+  Missing or empty lists stop the checks. Diagnostics omit the private values.
+- Remove any match from the outgoing changes before publishing. Previously published
+  content can be deleted without reintroducing it. For a new branch, Git uses the target
+  remote's tracking refs to identify published history. Keep them up to date.
+- These local hooks apply only in the configured clone. They do not inspect image pixels,
+  binary attachments or changes submitted directly through a web interface. Review the
+  rendered screenshots and all public artifacts separately. CI runs tests with fictitious terms.
+
+### Codex project skill links
+
+In a trusted checkout, run `node scripts/quality/restore-skills.cjs --install-hook` once per clone
+with Git 2.54 or later (PowerShell equivalent `./.agents/restore-skills.ps1 -InstallHook`).
+This restores the current checkout and registers a repository-local `post-checkout` hook alongside
+Graphify. Git runs the helper on a fresh checkout, including a normal `git worktree add`.
+Repeat the installation after reviewing changes to the helper. Git runs the installed copy in
+the common Git directory, even when a branch lacks the helper.
+
+Codex also checks for missing links at `SessionStart` in checkouts containing the project hook.
+[Review the hook](#review-project-hooks) and open a fresh session to pick up newly linked skills.
+For a manual repair, run `./.agents/restore-skills.ps1` or `node scripts/quality/restore-skills.cjs`.
+
+Each ignored `.agents/skills/<name>` link points to a directory with `SKILL.md` in this checkout's
+`.claude/skills/` (junction on Windows, symbolic link elsewhere). Conflicts are reported and
+left intact. Each assistant uses its own plugins, including Ponytail. The helper reads no personal
+plugin registry.
 
 ### Static security review skills
 
@@ -567,8 +644,8 @@ The [frontend-dev](.claude/agents/frontend-dev.md) agent loads it for the MUI th
 The [frontend-dev](.claude/agents/frontend-dev.md) and [code-reviewer](.claude/agents/code-reviewer.md) agents consult the relevant rules when designing or reviewing changes to component props, child composition, state or context.
 
 - Install into the project with `npx skills add vercel-labs/agent-skills --skill vercel-composition-patterns --agent claude-code --copy`. In the repository the folder is `composition-patterns`, but the installer uses the name in the skill's frontmatter.
-- Source on GitHub. [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills/tree/1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62/skills/composition-patterns) (MIT licence; checked at commit `1a2c79d4`).
-- The installer also writes a copy in `.agents/skills/`, which is ignored by git.
+- Source on GitHub. [vercel-labs/agent-skills](https://github.com/vercel-labs/agent-skills/tree/18e8440f8e9eebe072fe1617bf19af957e942a97/skills/composition-patterns) (MIT licence; checked at commit `18e8440f`).
+- If the installer creates a separate copy in `.agents/skills/`, compare it with the project copy before moving it aside and restoring the link.
 
 ### vercel-react-best-practices
 
@@ -576,6 +653,28 @@ Both agents read individual rules when the change affects data requests (`async-
 
 - Refresh using the same project install command as for composition patterns, with `--skill vercel-react-best-practices`. Run `./.agents/restore-skills.ps1` to expose the project copy to Codex.
 - [Vercel source at the installed revision](https://github.com/vercel-labs/agent-skills/tree/5a37a6329fbad3666c3207392a6a7c0110e92efb/skills/react-best-practices).
+
+### web-design-guidelines
+
+Use this skill on demand to review the selected UI files for accessibility and usability.
+It reads the [bundled rules](.claude/skills/web-design-guidelines/references/command.md) locally.
+
+- Refresh using the same project install command as for composition patterns, with `--skill web-design-guidelines`. Run `./.agents/restore-skills.ps1` to expose the project copy to Codex.
+- [Vercel source at the installed revision](https://github.com/vercel-labs/agent-skills/tree/18e8440f8e9eebe072fe1617bf19af957e942a97/skills/web-design-guidelines).
+
+### interface-design
+
+Use [Interface Design](.claude/skills/interface-design/SKILL.md) explicitly for visual work.
+Invoke it with `$interface-design` in Codex or `/interface-design` in Claude Code.
+The shared roles consult the relevant design guidance directly, without preloading the skill.
+Both hosts use the [design index](.interface-design/system.md) and [Visual Acceptance](frontend/UI_GUIDELINES.md#12-visual-acceptance).
+
+- [Upstream source](https://github.com/Dammyjay93/interface-design/tree/2f9be3206855bcb2d1d0af262c8bae25cba6658d/.claude/skills/interface-design) and [MIT license](.claude/skills/interface-design/LICENSE).
+- To refresh, run `npx skills add Dammyjay93/interface-design --skill interface-design --agent claude-code --copy` in a temporary directory.
+  Review the changes, copy the upstream guide into `references/upstream.md` inside the project skill
+  and retain the license from the same commit. The lock entry identifies the upstream package.
+  Preserve the local `SKILL.md` and explicit invocation settings for both hosts.
+  Update the source link and lock entry, verify section links and run `./.agents/restore-skills.ps1`.
 
 ### security-audit
 
@@ -645,7 +744,12 @@ flowchart TD
     dev --> docs["Before PR: translations and manual checks as applicable"]
     docs --> tests["Test changed files and guards<br/>Run mypy for backend changes"]
     tests --> browser["Test changed pages on the isolated browser stack"]
-    browser --> review["Simplify, retest, review code, then review security<br/>Fix findings and rerun affected tests"]
+    browser --> visible{"Visible UI change?"}
+    visible -->|No| review["Simplify, retest, review code, then review security<br/>Fix findings and rerun affected tests"]
+    visible -->|Yes| inspect["Inspect actual screenshots and show the owner"]
+    inspect --> acceptance{"Visual acceptance"}
+    acceptance -->|Approved or explicitly waived| review
+    acceptance -->|Changes requested| dev
     review --> finish["Check rules and learnings<br/>Complete applicable VAPT, version and changelog steps"]
     finish --> pr["Record the current security review and open the PR"]
     pr --> merge["Merge after review and required CI checks"]
@@ -654,6 +758,8 @@ flowchart TD
 ```
 
 The [project instructions](AGENTS.md#before-opening-a-pr-in-this-order) give the full order.
+See [Visual Acceptance](frontend/UI_GUIDELINES.md#12-visual-acceptance) for the evidence,
+decision matrix and checklist. Recheck affected screens if later fixes change their appearance.
 Have a fresh `spec-plan-reviewer` review each spec and plan before presenting it. Run
 `/translate` for affected source strings and manual pages, then use `docs-keeper` for the
 applicable manual checks. Select the tests and guards from the diff against `origin/main`.
@@ -824,7 +930,7 @@ In Codex, open **Settings → Hooks** for Turbo EA and approve the `PreToolUse` 
 Trail reads the project's shared notes and builds a map of the code.
 The project's `package-lock.json` pins `@trailhq/trail-code` (0.30.5) and its dependencies for both local and web installs. Trail runs from `node_modules/` at the root of Turbo EA. [Official source and documentation](https://github.com/trailhq/Trail-Code#readme).
 
-The `.trail/` folder already comes with the repository: `learnings/` holds the shared notes,
+The [`.trail/`](.trail/README.md) folder already comes with the repository: `learnings/` holds the shared notes,
 `hook.cjs` is the entry point shared by Claude and Codex, and
 `.gitignore` excludes the local cache. The hook finds the package in the
 `node_modules/` at the project root.
@@ -867,13 +973,11 @@ if ($trailTelemetry.enabled -ne $false) {
 sessions, even without the variable. The name `.graft` is still used by Trail
 for this file. Do not run `telemetry enable`.
 
-The first commands, including `telemetry disable`, and the hook may update
-the configuration automatically: `.trail/hook.cjs`, `.trail/statusline.cjs`,
-`.claude/settings.json`, `.claude/settings.local.json` and the registry under
-`.trail/cache/.cache/`. They may also update the Trail hooks and skill
-under `%USERPROFILE%\.claude\` and create personal state under
-`%USERPROFILE%\.trail\`. The package install itself stays local.
-`--ignore-scripts` does not prevent these writes the next time Trail starts.
+The shared Trail startup hook for Codex and Claude reads Markdown from
+`.trail/learnings/` directly. It skips Trail's automatic configuration refresh,
+which can overwrite project hooks and settings. Other Trail events and the
+status line load only the package in the checkout. Without that package they
+do nothing. Review the working tree after running Trail setup commands manually.
 
 #### Claude Code web sessions
 
@@ -959,7 +1063,7 @@ All nine Trail handlers use the same `.trail/hook.cjs`:
 
 | Codex event | Matcher | Trail handler | Purpose |
 | --- | --- | --- | --- |
-| `SessionStart` | `startup\|resume\|clear\|compact\|fork` | `session-start` | Load context and standing notes at startup and when the session resumes or its context restarts. |
+| `SessionStart` | `startup\|resume\|clear\|compact\|fork` | `session-start` | List up to 12 active project learnings, with standing notes first. |
 | `UserPromptSubmit` | All prompts | `prompt` | Retrieve notes and code pointers relevant to the request. |
 | `PreToolUse` | `^apply_patch$` | `pre-edit` | Recall relevant notes before a patch. |
 | `PreToolUse` | `^Bash$` | `pre-edit` | Recall notes for files named by a shell command, including PowerShell reads through `exec_command`. |
@@ -1025,7 +1129,7 @@ the warning that only the first 400 KB were analysed.
   the end of a turn. This update makes no LLM calls. In Codex the edit event
   is `apply_patch`; changes made through other tools are still checked by
   the next Trail search.
-- `SessionStart` loads the available context; it is not a full rebuild.
+- `SessionStart` reads the local notes without rebuilding the code map.
 
 `--no-refresh` or `GRAFT_NO_REFRESH=1` turn off the update before the
 search. If an update fails or is already running, Trail may answer
@@ -1048,9 +1152,8 @@ that name a file listed in a note's `touches`. Repeated reads and the
 pre/post pair do not repeat a note already shown in the session. Commands
 that do not name a matching file do not receive file-related notes.
 
-**Automatic note recall with the project settings above.** With
-`TRAIL_INVOKED_AS=trail`, the startup hook can include the project's standing
-notes (`standing: true`). Claude's configured file hooks also recall notes
+**Automatic note recall with the project settings above.**
+Claude's configured file hooks also recall notes
 relevant to a file read or edit. Codex receives file-related notes through
 the file and command hooks above; the environment variable alone would not
 register those events. `UserPromptSubmit` also retrieves notes relevant to

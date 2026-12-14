@@ -100,7 +100,11 @@ Die **Nummer wird immer automatisch erzeugt**; steuern lässt sich nur das **Pr�
 
 IDs sind **global eindeutig, schreibgeschützt und werden nie wiederverwendet oder geändert**. Die Nummernfolge wird **je Präfix workspaceweit** geführt, sodass Typen mit gleichem Präfix eine durchgehende, kollisionsfreie Serie bilden. Sobald Karten dieses Typs IDs haben, ist das gesamte Format – Präfix, Beginn und Min. Stellen – gesperrt (die Felder werden schreibgeschützt); nur das Ausschalten bleibt möglich. Das Speichern weist bestehenden Karten nie IDs zu; nutzen Sie die separate Schaltfläche **IDs generieren**, um den Rückstand bei Bedarf zu füllen (mit Fortschrittsanzeige und Bestätigung).
 
-#### Datenqualitätsbewertung
+<div id="datenqualitatsbewertung" markdown="1">
+
+#### Datenqualitätsbewertung { #data-quality-scoring }
+
+</div>
 
 Der **Datenqualitätswert** einer Karte ist ein gewichtetes Maß für ihre Vollständigkeit. Jeder beitragende Faktor – jedes Feld sowie fünf integrierte Faktoren – wird an einer Stelle verwaltet: im **Datenqualität**-Tab des Kartentyp-Editors. (Der Editor ist in Registerkarten unterteilt – Allgemein, Beziehungen, Stakeholder-Rollen und Datenqualität – Übersetzungen sind über das Symbol in der Kopfzeile verfügbar.)
 
@@ -358,7 +362,11 @@ Bei aktiviertem ArchiMate-Modul können Metamodell-Administratoren die Form der 
 
 Element- und Beziehungsnamen sind die des Open-Group-Austauschformats. Die Standardwerte stammen aus dem Seed; die vollständigen Standardtabellen stehen unter [Die Zuordnung](../guide/archimate.md#mapping).
 
-## Kostenelemente
+<div id="kostenelemente" markdown="1">
+
+## Kostenelemente { #cost-items }
+
+</div>
 
 **Kostenelemente** sind der Katalog der Kostenzeilen, die Karten vom Typ Anwendung und IT-Komponente tragen können (siehe den [Kostenabschnitt](../guide/card-details.md#kostenabschnitt-anwendung-und-it-komponente)). Sie verwalten ihn unter **Admin > Metamodell > Kostenelemente**.
 
@@ -368,7 +376,11 @@ Die herunterladbare [Excel-Importvorlage](../guide/reports.de.md#import-costs-fr
 
 Für die Erfassung von Beträgen auf einer Karte ist `costs.edit` nötig (oder eine Stakeholder-Rolle, die die Karte bearbeiten darf); für Änderungen am Katalog ist die Berechtigung zur Metamodell-Verwaltung nötig.
 
-## Lizenztypen
+<div id="lizenztypen" markdown="1">
+
+## Lizenztypen { #license-types }
+
+</div>
 
 **Lizenzkennzahlen und Lizenztypen** sind der Katalog hinter dem [Lizenzabschnitt](../guide/card-details.md#lizenzabschnitt-anwendung-und-it-komponente) der Karten vom Typ Anwendung und IT-Komponente. Eine **Kennzahl** ist das, worin Lizenzen gezählt werden; die Standardkennzahlen sind **Benutzer** und **Installationen**. Jede Kennzahl hat ihre eigenen **Lizenztypen**, zum Beispiel *Business* und *Admin* unter Benutzer oder *Prod* und *No-Prod* unter Installationen. Eine Karte erfasst ihre Mengen je **Paar** wie *Benutzer: Admin*, und Mengen verschiedener Kennzahlen werden nie addiert.
 
@@ -454,7 +466,11 @@ Beispielsweise würde ein „SaaS kaufen"-Prinzip dazu führen, dass die KI On-P
 
 Der **Metamodell-Graph**-Tab zeigt ein visuelles SVG-Diagramm aller Kartentypen und ihrer Beziehungstypen. Dies ist eine schreibgeschützte Visualisierung, die Ihnen hilft, die Verbindungen in Ihrem Metamodell auf einen Blick zu verstehen.
 
-## Compliance-Regulierungen
+<div id="compliance-regulierungen" markdown="1">
+
+## Compliance-Regulierungen { #compliance-regulations }
+
+</div>
 
 Der **Compliance-Regulierungen**-Tab verwaltet die regulatorischen Frameworks, gegen die der [Governance → Compliance-Scanner](../guide/grc.md#compliance) prüft. Sechs Frameworks sind standardmäßig aktiviert:
 
@@ -484,7 +500,11 @@ Der Tab zeigt ein Textfeld pro Phase und eine Reihe von Sprach-Tabs (zuerst Engl
 
 Benutzer sehen die Hilfe zu einer Phase als Info-Symbol neben der Phase in der Lebenszyklus-Zeitleiste jeder Karte; es bleibt auch beim Bearbeiten des Lebenszyklus sichtbar. Die Texte gelten für alle Kartentypen. Das Speichern wird im **Sicherheits- und Verwaltungsprotokoll** festgehalten.
 
-## Karten-Layout-Editor
+<div id="karten-layout-editor" markdown="1">
+
+## Karten-Layout-Editor { #card-layout-editor }
+
+</div>
 
 Für jeden Kartentyp steuert der **Layout**-Bereich in der Typ-Schublade, wie die Kartendetailseite aufgebaut ist:
 

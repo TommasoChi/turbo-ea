@@ -379,10 +379,10 @@ The same command works for `db`, `frontend`, `nginx`, `mcp-server` and the Helm 
 
 ### Development from source
 
-Local source builds are intentionally separate from production. Use the dev file to add `build:` for the stack services you want to run from source:
+Set development credentials in this checkout's `.env`. The [development launcher](dev/README.md) assigns a separate project, images, database and loopback ports to each checkout. Use Python 3.9+ and Docker Compose 2.24.4+.
 
 ```bash
-docker compose -f docker-compose.yml -f dev/docker-compose.dev.yml up -d --build
+python dev/compose.py up
 ```
 
 The repository Makefile wraps that as:
@@ -457,7 +457,7 @@ A demo admin account is created automatically:
 > AI_AUTO_CONFIGURE=true
 >
 > # Start with AI profile:
-> docker compose -f docker-compose.yml -f dev/docker-compose.dev.yml --profile ai up -d --build
+> python dev/compose.py up --profile ai
 > ```
 
 #### What the demo data includes

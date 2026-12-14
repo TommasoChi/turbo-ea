@@ -66,7 +66,7 @@ At least one language must remain enabled at all times.
 
 A language that is not in this list can be added as a [custom language](custom-languages.md): you create it under **Custom Languages**, just below, and fill its translations from a file, with your AI provider or through an AI assistant.
 
-### Fiscal Year Start
+### Fiscal Year Start { #fiscal-year-start }
 
 Select the month that begins your organization's fiscal year (January through December). This setting affects how **budget lines** in the PML module are grouped by fiscal year. For example, if the fiscal year starts in April, a budget line dated June 2026 belongs to FY 2026–2027. It also decides which fiscal year the [Running costs](../guide/reports.md#cost-report) report shows, and the [Building cost](../guide/ppm.md#build-cost) report.
 
@@ -146,7 +146,7 @@ After configuring any method, click **Send Test Email** to verify it works.
 !!! note
     Email is optional. If no method is configured, features that send emails gracefully skip delivery.
 
-## BPM Module
+## BPM Module { #bpm-module }
 
 ![Module toggles in Settings → General](../assets/img/en/95_admin_settings_modules.png)
 
@@ -185,34 +185,15 @@ The **Formula** mode uses the editor and formula language from **Metamodel → C
 
 Existing PML formulas keep their original evaluator. To convert one, choose **Formula engine → Core calculations**. Preview the updated formula before saving. **Ordered rules** remain available.
 
-For example, to classify a Cost Item, add Provider constants named `arubaSpa`, `arubaPec`, `actalis` and `external`. Select the corresponding Provider card for each. In this example, the choice **Licenze** in `otherServiceType` has option ID `licencing`. Use these two lines:
-
-```text
-internal = data.providerEffective == arubaSpa or data.providerEffective == arubaPec or data.providerEffective == actalis
-IF(data.providerEffective == None, None, IF(internal, "Servizi interni", IF(data.otherServiceType == "licencing", "Licenze", IF(data.providerEffective == external, "Servizi Esterni", "Servizi Intercompany"))))
-```
-
-The formula leaves items without a Provider empty. Aruba Spa, Aruba PEC and Actalis are classified as internal even for a licence purchase. Other Provider cards use the service type to distinguish licences. Provider constants follow the selected cards when they are renamed or transferred with the workspace.
-
 A **Card reference** selects a card of the configured type. You can select a compatible relation to link the referenced card to the Initiative. On **Cost Items**, choose a **Provider field on Planned Budget** to inherit the Provider and optionally enable **Allow direct child Providers on Cost Items**. Use **Actual Invoiced** for its own text, list, date, reference or calculated fields. The Provider belongs to the budget and its Cost Items.
 
-#### Example configuration for Aruba
+#### Example configuration
 
 | Section | Field label and example key | Setup |
 |---------|-----------------------------|-------|
 | Planned Budget | **Origine Costi** (`origineCosti`) | **Card reference** to **Provider**. Choose the existing **Supports** relation to link Providers to the Initiative. On **Cost Items**, select this budget field as the Provider source and enable direct children when needed. |
-| Cost Items | **Gestione intercompany** (`gestioneIntercompany`) | **Single select** with **Plafond**, **Canone**, **Progetto** and **N.A.** |
 | Cost Items | **OdA — Ordine d’acquisto** (`ordineAcquisto`) | **Text**, for example `ODA-000427`. |
 | Cost Items | **Origine Costi Aggregato** (`origineCostiAggregato`) | **Calculated**, result type **Text**. Add inputs for the effective Provider and, optionally, the budget Provider and the purchase type. |
-
-For **Origine Costi Aggregato**, an optional **Tipo di spesa** single select can distinguish **Licenze** and **Servizi esterni** even when two Cost Items use the same Provider. Add rules in this order.
-
-1. A licence purchase yields **Licenze**.
-2. An external service or a Provider configured as an external service source yields **Servizi Esterni**.
-3. **Aruba Spa**, **Aruba PEC** or **Actalis** yields **Servizi interni**.
-4. **Aruba Software**, **Aruba System**, **Aruba Cybersecurity**, **Aruba Marketing**, **Aruba Service Desk**, **Aruba Enterprise** or **Aruba DC&Infra** yields **Servizi Intercompany**.
-
-Choose the actual Provider cards when building comparisons. You can add rules that check the budget Provider when the effective child has no classification. Leave the fallback empty until there is enough information to classify the row. For example, a budget can use **Aruba Software** and a Cost Item can select its direct child **Aruba Software / Licensing** and record `Canone` and `ODA-000427`. These field keys, labels, choices and rules are example instance configuration.
 
 ### Configure Timeline { #pml-timeline }
 
@@ -242,7 +223,7 @@ Opening the sandbox requires a permission on at least one ArchiMate layer and th
 
 See the [ArchiMate guide](../guide/archimate.md) for how to draw and exchange diagrams.
 
-## Update notifications
+## Update notifications { #update-notifications }
 
 Turbo EA checks once a day whether a newer version has been published and, when there is one, drops a notification into the bell for every user whose role grants `admin.settings`. Clicking it opens the release notes — the changelog for that version — in a dialog inside Turbo EA. Every notification keeps showing the version it announced, however long it has sat in the bell: the notes are read from the changelog shipped inside the image, so they cost no outbound request and work unchanged on an air-gapped install. Only a release you have not installed yet comes from the daily check's cache instead, because a changelog written at build time cannot describe it; for those, a **View on GitHub** button opens the release page in a new tab.
 
@@ -276,7 +257,7 @@ Show or hide the **Sponsor** button in the user (avatar) menu. When hidden, user
 
 If your company sponsors Turbo EA and would like its logo featured on turbo-ea.org, reach out at [sponsorship@turbo-ea.org](mailto:sponsorship@turbo-ea.org).
 
-## TurboRPG (gamified data quality)
+## TurboRPG (gamified data quality) { #turborpg-gamified-data-quality }
 
 ![TurboRPG mode toggle](../assets/img/en/95c_admin_settings_gamification.png)
 
@@ -296,7 +277,7 @@ A save that **clears or removes data** and lowers the score plays the toned-down
 
 Users who have turned on **reduced motion** in their operating system see no movement: nothing flies, the score updates at once and a static **+X%** (or red **−X%**) label appears for two seconds. Screen readers announce each change once (for example *+6.7% data quality* or *−6.7% data quality*).
 
-## TurboLens settings
+## TurboLens settings { #turbolens-settings }
 
 The **TurboLens** tab gathers the toggles that govern the AI analysis surface. Unlike the per-module switches above, TurboLens is **not** a binary on/off — it is "ready" when both an AI provider is configured (under the **AI** tab) and the analysis data has synced at least once. The page also exposes:
 

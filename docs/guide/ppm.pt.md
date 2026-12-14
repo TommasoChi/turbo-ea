@@ -223,7 +223,7 @@ Cada um dos três textos é limitado a 250 caracteres. O editor mostra um contad
 
 ![Orçamento e Custos PML](../assets/img/pt/43_ppm_orcamento_custos.png)
 
-O **Orçamento planeado** apresenta cada linha com as colunas **Ano fiscal**, **Categoria** (CapEx ou OpEx) e **Fornecedor**. As tabelas deslocam-se lateralmente quando são mais largas do que a página. Expanda uma linha para ver os **Itens de custo** e um item para ver a **Faturação efetiva**. O início do exercício segue as [definições](../admin/settings.md#início-do-ano-fiscal).
+O **Orçamento planeado** apresenta cada linha com as colunas **Ano fiscal**, **Categoria** (CapEx ou OpEx) e **Fornecedor**. As tabelas deslocam-se lateralmente quando são mais largas do que a página. Expanda uma linha para ver os **Itens de custo** e um item para ver a **Faturação efetiva**. O início do exercício segue as [definições](../admin/settings.md#fiscal-year-start).
 
 Introduza os montantes de orçamento, custos, ERP e faturas sem IVA. Um item de custo tem um montante Planeado, um Real e um ERP, cada um na sua coluna. A faturação efetiva regista faturas já emitidas.
 

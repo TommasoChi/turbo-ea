@@ -50,8 +50,12 @@ def test_the_parser_reads_the_real_block():
         ".claude/rules/**",
         ".claude/skills/translate/SKILL.md",
         ".codex/agents/**",
+        ".codex/config.toml",
         "scripts/docs/**",
         "scripts/e2e/**",
+        "scripts/release-local.py",
+        "scripts/test.sh",
+        "test/docker-compose.test.yml",
         "frontend/src/i18n/locales/en/**",
     ]
     assert filters["ci"] == [".github/workflows/**", "scripts/ci/**"]

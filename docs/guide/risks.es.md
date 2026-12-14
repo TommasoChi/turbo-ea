@@ -93,7 +93,11 @@ Esto sobrevive limpiamente a años de rotación de propietarios — la respuesta
 - **Completar el ciclo abierto** — `risks.manage` **o** el usuario actualmente asignado a ese ciclo. Así un Viewer asignado a una revisión de control puede cerrar su propio ciclo sin escalar.
 - **Saltar un ciclo / Activar ahora** — siempre requieren `risks.manage`. Saltar avanza la recurrencia sin afirmar que el trabajo se hizo; activar adelanta un ciclo programado y es una acción de planificación.
 
-### Promoción desde un hallazgo de cumplimiento de TurboLens
+<div id="promocion-desde-un-hallazgo-de-cumplimiento-de-turbolens" markdown="1">
+
+### Promoción desde un hallazgo de cumplimiento de TurboLens { #promoting-from-a-turbolens-compliance-finding }
+
+</div>
 
 Cuando hace clic en **Crear riesgo** en un hallazgo no conforme (véase [TurboLens](compliance.md#promote-a-finding-to-the-risk-register)), el nuevo riesgo también recibe una **tarea de mitigación de un solo uso** inicializada desde el texto de remediación del hallazgo — así el análisis de brechas se convierte directamente en trabajo asignado y accionable.
 

@@ -42,7 +42,11 @@ Indstilling af **Begræns til typer** på en tag-gruppe afgrænser den overalt p
 
 Admin-UI'et viser de afgrænsede typer som små chips på hver tag-gruppe, så du kan se omfanget ved et blik.
 
-## Obligatoriske tag-grupper
+<div id="obligatoriske-tag-grupper" markdown="1">
+
+## Obligatoriske tag-grupper { #mandatory-tag-groups }
+
+</div>
 
 Markering af en tag-gruppe som **Obligatorisk** gør den til et governance-krav: hvert kort, gruppen gælder for, skal bære mindst ét tag fra gruppen.
 

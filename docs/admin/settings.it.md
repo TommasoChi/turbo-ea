@@ -66,7 +66,11 @@ Almeno una lingua deve rimanere abilitata in ogni momento.
 
 Una lingua che non è in questo elenco può essere aggiunta come [lingua personalizzata](custom-languages.md): la crei in **Lingue personalizzate**, subito sotto, e ne compili le traduzioni da un file, con il tuo provider IA o tramite un assistente IA.
 
-### Inizio dell'anno fiscale
+<div id="inizio-dellanno-fiscale" markdown="1">
+
+### Inizio dell'anno fiscale { #fiscal-year-start }
+
+</div>
 
 Selezionate il mese in cui inizia l'anno fiscale della vostra organizzazione (da gennaio a dicembre). Questa impostazione influisce sul raggruppamento delle **linee di budget** nel modulo PML per anno fiscale. Ad esempio, se l'anno fiscale inizia ad aprile, una linea di budget di giugno 2026 appartiene all'AF 2026–2027. Determina inoltre quale anno fiscale mostra il report [Costi correnti](../guide/reports.md#cost-report) e il report [Costi di realizzazione](../guide/ppm.md#build-cost).
 
@@ -146,7 +150,11 @@ Dopo aver configurato un metodo, fai clic su **Invia e-mail di prova** per verif
 !!! note
     L'e-mail è facoltativa. Se non è configurato alcun metodo, le funzionalità che inviano e-mail saltano la consegna senza errori.
 
-## Modulo BPM
+<div id="modulo-bpm" markdown="1">
+
+## Modulo BPM { #bpm-module }
+
+</div>
 
 ![Interruttori dei moduli in Impostazioni → Generali](../assets/img/it/95_admin_impostazioni_moduli.png)
 
@@ -185,34 +193,15 @@ La modalità **Formula** usa l'editor e il linguaggio delle formule di **Metamod
 
 Le formule PML esistenti mantengono il valutatore originale. Per convertirne una, scegli **Motore delle formule → Calcoli principali**. Prima di salvare, controlla la formula aggiornata con l'anteprima. Le **Regole ordinate** restano disponibili.
 
-Per esempio, per classificare un Cost Item, aggiungi le costanti Provider `arubaSpa`, `arubaPec`, `actalis` ed `external`, selezionando per ciascuna la scheda Provider corrispondente. In questo esempio, l'opzione **Licenze** di `otherServiceType` ha ID `licencing`. Usa queste due righe:
-
-```text
-internal = data.providerEffective == arubaSpa or data.providerEffective == arubaPec or data.providerEffective == actalis
-IF(data.providerEffective == None, None, IF(internal, "Servizi interni", IF(data.otherServiceType == "licencing", "Licenze", IF(data.providerEffective == external, "Servizi Esterni", "Servizi Intercompany"))))
-```
-
-Le voci senza Provider non restituiscono un risultato. Aruba Spa, Aruba PEC e Actalis sono classificati come interni anche per l'acquisto di una licenza. Per gli altri Provider, il tipo di servizio distingue le licenze. Le costanti Provider seguono le schede selezionate quando vengono rinominate o trasferite con il workspace.
-
 Un riferimento a scheda limita la scelta al tipo indicato. Puoi selezionare una relazione compatibile per collegare la scheda all'iniziativa. In **Voci di costo**, indica il campo Provider sul budget e scegli se consentire i figli diretti. Il fatturato ha campi propri.
 
-#### Configurazione di esempio per Aruba
+#### Configurazione di esempio
 
 | Sezione | Campo e chiave d'esempio | Configurazione |
 |---|---|---|
 | Budget pianificato | **Origine Costi** (`origineCosti`) | Riferimento a una scheda Provider. Usa la relazione esistente Supporta e indica questo campo come fonte sulle voci di costo. Abilita i figli diretti se necessario. |
-| Voci di costo | **Gestione intercompany** (`gestioneIntercompany`) | Selezione singola con Plafond, Canone, Progetto e N.A. |
 | Voci di costo | **OdA — Ordine d’acquisto** (`ordineAcquisto`) | Testo, per esempio `ODA-000427`. |
 | Voci di costo | **Origine Costi Aggregato** (`origineCostiAggregato`) | Calcolato con risultato testuale. Usa il Provider effettivo e, se necessario, il Provider di budget e il tipo di spesa. |
-
-Il campo facoltativo **Tipo di spesa** distingue **Licenze** e **Servizi esterni** presso lo stesso Provider. Inserisci le regole in quest'ordine.
-
-1. Un acquisto di licenza restituisce **Licenze**.
-2. Un servizio esterno o un Provider classificato come esterno restituisce **Servizi Esterni**.
-3. **Aruba Spa**, **Aruba PEC** o **Actalis** restituiscono **Servizi interni**.
-4. **Aruba Software**, **Aruba System**, **Aruba Cybersecurity**, **Aruba Marketing**, **Aruba Service Desk**, **Aruba Enterprise** o **Aruba DC&Infra** restituiscono **Servizi Intercompany**.
-
-Confronta le schede Provider effettive. Se il figlio non è classificato, puoi verificare il Provider di budget e lasciare vuoto il fallback in caso di dati insufficienti. Per esempio, una voce per **Aruba Software / Licensing**, figlio del Provider di budget **Aruba Software**, può registrare `Canone` e `ODA-000427`. Le definizioni sono esempi di configurazione dell'istanza.
 
 ### Configurare la timeline { #pml-timeline }
 
@@ -242,7 +231,11 @@ Per aprire la sandbox servono un permesso su almeno un livello ArchiMate e il mo
 
 Consultate la [guida ArchiMate](../guide/archimate.md) per sapere come disegnare e scambiare i diagrammi.
 
-## Notifiche di aggiornamento
+<div id="notifiche-di-aggiornamento" markdown="1">
+
+## Notifiche di aggiornamento { #update-notifications }
+
+</div>
 
 Turbo EA controlla una volta al giorno se è stata pubblicata una versione più recente e, in tal caso, inserisce una notifica nella campanella di ogni utente il cui ruolo concede `admin.settings`. Facendo clic si aprono le note di rilascio — il changelog di quella versione — in una finestra di dialogo all'interno di Turbo EA. Ogni notifica continua a mostrare la versione che ha annunciato, per quanto a lungo sia rimasta nella campanella: le note vengono lette dal changelog incluso nell'immagine, quindi non comportano alcuna richiesta in uscita e funzionano identiche su un'installazione isolata. Solo una release non ancora installata proviene invece dalla cache della verifica quotidiana, perché un changelog scritto in fase di build non può descriverla; per quelle, un pulsante **Vedi su GitHub** apre la pagina della versione in una nuova scheda.
 
@@ -276,7 +269,11 @@ Mostra o nascondi il pulsante **Sostieni** nel menu utente (avatar). Quando è n
 
 Se la tua azienda sostiene Turbo EA e desidera che il suo logo venga mostrato su turbo-ea.org, scrivi a [sponsorship@turbo-ea.org](mailto:sponsorship@turbo-ea.org).
 
-## TurboRPG (qualità dei dati gamificata)
+<div id="turborpg-qualita-dei-dati-gamificata" markdown="1">
+
+## TurboRPG (qualità dei dati gamificata) { #turborpg-gamified-data-quality }
+
+</div>
 
 ![Interruttore della modalità TurboRPG](../assets/img/it/95c_admin_impostazioni_gamification.png)
 
@@ -296,7 +293,11 @@ Un salvataggio che **cancella o rimuove dati** e abbassa il punteggio riproduce 
 
 Gli utenti che hanno attivato la **riduzione del movimento** nel sistema operativo non vedono alcun movimento: nulla vola, il punteggio si aggiorna subito e per due secondi compare un'etichetta **+X%** (o **−X%** rosso) statica. Gli screen reader annunciano ogni modifica una sola volta (ad esempio *+6,7% di qualità dei dati* o *−6,7% di qualità dei dati*).
 
-## Impostazioni TurboLens
+<div id="impostazioni-turbolens" markdown="1">
+
+## Impostazioni TurboLens { #turbolens-settings }
+
+</div>
 
 La scheda **TurboLens** raccoglie gli interruttori che governano la superficie di analisi IA. A differenza degli interruttori per-modulo sopra, TurboLens **non** è un on/off binario — è «pronto» quando sia un provider IA è configurato (sotto la scheda **IA**) sia i dati di analisi si sono sincronizzati almeno una volta. La pagina espone anche:
 

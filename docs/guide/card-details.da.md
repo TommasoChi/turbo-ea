@@ -4,7 +4,11 @@ Når du klikker på et kort i lageret, åbnes **detaljevisningen**, hvor du kan 
 
 ![Kortdetalje­visning](../assets/img/da/04_card_detail.png)
 
-## Kortets sidehoved
+<div id="kortets-sidehoved" markdown="1">
+
+## Kortets sidehoved { #card-header }
+
+</div>
 
 Toppen af kortet viser:
 
@@ -127,7 +131,11 @@ Hvor din administrator har skrevet en **hjælpetekst** til et felt, vises et inf
 
 Felter markeret som **calculated** viser et badge og kan ikke redigeres manuelt — deres værdier beregnes af [admin-definerede formler](../admin/calculations.md).
 
-### Omkostningssektion (Applikation og IT-komponent)
+<div id="omkostningssektion-applikation-og-it-komponent" markdown="1">
+
+### Omkostningssektion (Applikation og IT-komponent) { #costs-section-application-and-it-component }
+
+</div>
 
 Applikationer og IT-komponenter registrerer deres omkostninger som en liste af **omkostningsposter** (for eksempel licenser, hosting, support) og ikke som ét indtastet tal. En grøn **Time Travel**-række øverst i sektionen **Omkostninger** bevæger sig over seks regnskabsår: de fire før det nuværende, det nuværende og **Forecast**. Under den viser én stablet bjælke pr. regnskabsår, hvordan hvert år fordeler sig på posterne, med Forecast øverst, det ældste år nederst og årets total for enden af bjælken. Det valgte år er fremhævet, og de andre er dæmpede.
 
@@ -145,7 +153,11 @@ Uden denne ret er hvert felt af typen **Omkostning** (for eksempel en applikatio
 
 Kortets felt **Samlede årlige omkostninger** (`costTotalAnnual`) udledes af det nuværende års poster og er skrivebeskyttet: gitteret, regnearksimport, træk-udfyld, API'et, MCP, ServiceNow og LeanIX kan ikke længere sætte det, og en sendt værdi overskrives. Et kort uden omkostningsposter har et tomt omkostningsfelt, ikke 0. Initiativer og udbydere beholder deres almindelige omkostningsfelter.
 
-### Licenssektion (Applikation og IT-komponent)
+<div id="licenssektion-applikation-og-it-komponent" markdown="1">
+
+### Licenssektion (Applikation og IT-komponent) { #licensing-section-application-and-it-component }
+
+</div>
 
 Sektionen **Licensering** registrerer år for år, hvor mange licenser kortet har under kontrakt, og hvor mange der reelt bruges. Den ligger ved siden af Omkostninger og har samme grønne **Time Travel**-række over seks år: de fire før det nuværende, det nuværende og **Forecast**. Alt i sektionen gælder det valgte år.
 

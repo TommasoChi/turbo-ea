@@ -23,7 +23,11 @@ Ao lado ficam uma caixa **Pesquisar**, os filtros recolhíveis (**Relacionado po
 
 Um uso típico: agrupe por **Criticidade de negócio** e escolha **Modelo TIME** em **Colorir aplicações por**. As aplicações críticas marcadas como *Migrar* são suas primeiras prioridades de modernização, e as aplicações administrativas marcadas como *Eliminar* ou *Migrar* são suas candidatas à desativação e à consolidação. O [Guia para iniciantes EA](../beginners-guide/your-first-analysis.md) mostra como derivar o Modelo TIME das avaliações de adequação com um cálculo.
 
-### Análises IA do portfólio
+<div id="analises-ia-do-portfolio" markdown="1">
+
+### Análises IA do portfólio { #ai-portfolio-insights }
+
+</div>
 
 Quando a IA está configurada e as análises de portfólio estão habilitadas por um administrador, o relatório de portfólio exibe um botão **Análises IA**. Ao clicar, um resumo da visualização atual é enviado ao provedor de IA, que retorna análises estratégicas sobre riscos de concentração, oportunidades de modernização, preocupações com ciclo de vida e equilíbrio do portfólio. O painel de análises é recolhível e pode ser regenerado após alterar filtros ou agrupamentos.
 
@@ -63,7 +67,11 @@ Os campos de custo só são oferecidos a quem pode ver custos. Um relatório gua
 
 Os relatórios Portfólio, Portfólio flexível, Mapa de capacidades e Ciclo de vida, o [quadro PPM](ppm.md) e a caixa de diálogo de filtros dos portais web oferecem todos **Adicionar filtro**.
 
-### Viagem no tempo
+<div id="viagem-no-tempo" markdown="1">
+
+### Viagem no tempo { #time-travel }
+
+</div>
 
 O controle deslizante da linha do tempo traz os mesmos instrumentos de transição do [Relatório de Dependências](#relatorio-de-dependencias): marcas em cada data em que uma aplicação entra em produção (azul) ou é desativada (vermelho), pílulas que nomeiam as aplicações que mudam enquanto o controle está sobre uma marca, botões de seta que saltam de mudança em mudança e chips que resumem a transformação quando se olha para o futuro («+4 entram · −7 saem» — também incluídos nos cabeçalhos de impressão e exportação). Clicar numa marca ou numa pílula destaca as aplicações que mudam ali — o resto da vista escurece enquanto elas pulsam, e uma aplicação já desaparecida na data selecionada é revelada apenas durante a pulsação, voltando depois a ficar oculta.
 
@@ -154,7 +162,11 @@ O **Relatório de Dependências** visualiza **conexões entre componentes** como
 
 O card que você coloca no centro determina o quanto vê: por isso o seletor lista primeiro, em cada tipo, os cards mais conectados. Uma capacidade costuma ser a escolha mais reveladora, por ser o único tipo de card que alcança em um único salto os objetivos acima e as aplicações abaixo. O seletor lista **todos os cards do inventário** — exceto os arquivados — seja qual for a data em que a linha do tempo esteja: é aqui que você escolhe o que olhar, e o controle deslizante fica oculto nesta etapa, de modo que um card já desativado, ou que ainda não entrou em produção, continua disponível para ser centralizado. Os cards que atingiram o **fim de vida na data de hoje** (e não na data da linha do tempo) exibem a etiqueta *DESATIVADO* com a respetiva data de fim de vida; o interruptor **Ocultar as de fim de vida**, ao lado dos chips de tipo, filtra-os. Depois de centrar um card, a lista **Centrar em** na barra de ferramentas permite passar a outro: essa lista é **alfabética**, porque a essa altura você já sabe qual card procura — as duas ordens diferem de propósito.
 
-### Layered Dependency View (vista de dependências em camadas)
+<div id="layered-dependency-view-vista-de-dependencias-em-camadas" markdown="1">
+
+### Layered Dependency View (vista de dependências em camadas) { #layered-dependency-view }
+
+</div>
 
 ![Layered Dependency View](../assets/img/pt/13b_dependencias_c4.png)
 
@@ -270,7 +282,7 @@ Os custos são anuais, por isso o relatório é elaborado para um **ano fiscal**
 
 Um ano fiscal chama-se **FY** mais os dois últimos dígitos do ano em que **termina**, seja qual for o mês em que o seu ano fiscal começa: um ano fiscal de julho de 2025 a junho de 2026 é **FY26**. A linha indica o ano selecionado, por exemplo **FY26 - Current**, e identifica cada passo **FY22** … **FY27**. *Current* e *Forecast* não são traduzidos.
 
-**Os custos das Aplicações e dos Componentes de TI vêm dos itens de custo do card.** Cada item do catálogo (incluindo os arquivados) é um componente de custo próprio no treemap, no Sankey, na tendência e na tabela, e o Forecast é o ano Forecast da [seção de Custos](card-details.md#seção-de-custos-aplicação-e-componente-de-ti) do card. Para os outros tipos de card (Iniciativa, Fornecedor), o próximo ano fiscal é introduzido manualmente no histórico de custos do card, o que requer a mesma permissão que registar um ano passado. Quando esse ano passa a ser o atual, o relatório lê em vez disso os atributos em direto, e o valor em direto do card substitui o digitado.
+**Os custos das Aplicações e dos Componentes de TI vêm dos itens de custo do card.** Cada item do catálogo (incluindo os arquivados) é um componente de custo próprio no treemap, no Sankey, na tendência e na tabela, e o Forecast é o ano Forecast da [seção de Custos](card-details.md#costs-section-application-and-it-component) do card. Para os outros tipos de card (Iniciativa, Fornecedor), o próximo ano fiscal é introduzido manualmente no histórico de custos do card, o que requer a mesma permissão que registar um ano passado. Quando esse ano passa a ser o atual, o relatório lê em vez disso os atributos em direto, e o valor em direto do card substitui o digitado.
 
 #### Que cartões aparecem
 
@@ -333,17 +345,21 @@ O Sankey aceita os mesmos filtros que o treemap: tipo de cartão, âmbito de car
 
 Para manter o gráfico legível, cada grupo mostra os seus **5 cartões mais caros**; os restantes são desenhados como um único nó **Outros cartões (n)** sob o mesmo grupo, com o custo somado. Sem Agrupar por, são mostrados os **10 cartões mais caros** e o resto é agrupado da mesma forma. Nenhum custo é perdido: os totais dos itens de custo e dos grupos não mudam. Clique com o botão direito num grupo, ou no seu nó **Outros cartões**, para ver todos os seus cartões; um cartão ligado a dois fornecedores só é agrupado no fornecedor em que é pequeno. Sem Agrupar por, o nó **Outros cartões** não é clicável: a vista de Tabela lista todos os cartões.
 
-Cada item de custo tem a mesma cor que na [seção de Custos](card-details.md#seção-de-custos-aplicação-e-componente-de-ti) do card, e os seus fluxos tomam essa cor; os itens arquivados ficam a cinzento. Os cartões à direita são listados grupo a grupo, na mesma ordem dos grupos (o maior primeiro), e dentro de um grupo do cartão maior para o menor, com o nó **Outros cartões** no fim.
+Cada item de custo tem a mesma cor que na [seção de Custos](card-details.md#costs-section-application-and-it-component) do card, e os seus fluxos tomam essa cor; os itens arquivados ficam a cinzento. Os cartões à direita são listados grupo a grupo, na mesma ordem dos grupos (o maior primeiro), e dentro de um grupo do cartão maior para o menor, com o nó **Outros cartões** no fim.
 
 ### Ecrã inteiro
 
 O botão de ecrã inteiro no treemap e no Sankey faz o gráfico ocupar todo o ecrã, em largura e altura, sem o deformar.
 
-## Relatório de Licenciamento
+<div id="relatorio-de-licenciamento" markdown="1">
+
+## Relatório de Licenciamento { #licensing-report }
+
+</div>
 
 ![Relatório de Licenciamento](../assets/img/en/103_report_licensing.png)
 
-O **Relatório de Licenciamento** (**Relatórios → Custos e licenças → Licenciamento**) compara, para cada Aplicação ou Componente de TI, as licenças contratadas com as realmente usadas e assinala um excesso. Requer a permissão `licenses.view`. Os dados são introduzidos na [seção Licenciamento](card-details.md#seção-de-licenças-aplicação-e-componente-de-ti) de cada card ou importados do Excel.
+O **Relatório de Licenciamento** (**Relatórios → Custos e licenças → Licenciamento**) compara, para cada Aplicação ou Componente de TI, as licenças contratadas com as realmente usadas e assinala um excesso. Requer a permissão `licenses.view`. Os dados são introduzidos na [seção Licenciamento](card-details.md#costs-section-application-and-it-component) de cada card ou importados do Excel.
 
 A barra de ferramentas escolhe o **tipo de card** (Aplicação, Componente de TI ou ambos, como em Custos correntes), a **métrica**, o **tipo de licença**, o **agrupamento** e o âmbito dos cards. O seletor **Métrica** oferece **Todas as métricas** e uma entrada por métrica. O seletor **Tipo de licença** acompanha a métrica: sob uma métrica lista os tipos dessa métrica, e sob **Todas as métricas** lista todos os tipos como **Métrica: Tipo**. Cada par é designado *Métrica: Tipo* no relatório. O **ano fiscal** escolhe-se com a mesma linha verde **Time Travel** de Custos correntes, sem o ano Forecast. Quatro mosaicos no topo contam os cards **Conforme**, **Perto do limite**, **Sobrelicenciado** ou **Sem dados reais** no ano selecionado. Clique num mosaico para manter apenas os cards com esse estado (os outros mosaicos ficam atenuados); clique de novo para limpar.
 
@@ -366,7 +382,7 @@ A barra de ferramentas escolhe o **tipo de card** (Aplicação, Componente de TI
 
 A caixa de diálogo mostra primeiro uma pré-visualização: as linhas que serão aplicadas e as ignoradas, cada uma designada *Métrica: Tipo* e com o seu motivo: card não encontrado, mais de um card com este nome, métrica desconhecida, um texto de métrica que corresponde a mais de uma métrica (use a chave da métrica), tipo de licença desconhecido, um tipo de licença que pertence a outra métrica, uma métrica ou um tipo arquivado ainda não usado neste card, ano fora do período, não é um número inteiro, nenhum valor a escrever ou uma célula duplicada. Nada é escrito até clicar em **Aplicar**. A importação nunca cria nem edita uma métrica ou um tipo de licença. Uma métrica ou um tipo arquivado não pode iniciar um novo par, mas atualiza um par que o card já tem.
 
-Os relatórios de licenciamento podem ser guardados como os outros relatórios (ver [Relatórios Guardados](#relatórios-salvos)).
+Os relatórios de licenciamento podem ser guardados como os outros relatórios (ver [Relatórios Guardados](#saved-reports)).
 
 ## Relatório de Matriz
 
@@ -423,7 +439,11 @@ A exportação para Excel produz duas folhas: a grelha tal como aparece no ecrã
 
 **Limitar cada eixo** — Cada eixo tem o seu próprio chip junto ao seletor de tipo, para que possa pedir *estas capacidades × estas aplicações*. Os indicadores acima da grelha seguem o âmbito, pelo que os números descrevem sempre o que está a ver. Mudar o tipo de um eixo limpa o âmbito desse eixo; ao transpor, os dois âmbitos trocam juntamente com os eixos.
 
-## Relatório de Qualidade dos Dados
+<div id="relatorio-de-qualidade-dos-dados" markdown="1">
+
+## Relatório de Qualidade dos Dados { #data-quality-report }
+
+</div>
 
 ![Relatório de Qualidade dos Dados](../assets/img/pt/33_relatorio_qualidade_dados.png)
 
@@ -459,7 +479,11 @@ O **Relatório de EOL** mostra o status de suporte de produtos tecnológicos vin
 - **Fonte** — Cada item provém do endoflife.date, de um dos seus [produtos EOL personalizados](../admin/eol.md) (com o distintivo **Produto personalizado**) ou de uma data de fim de vida introduzida à mão (com o distintivo **Manual**). O filtro **Fonte** limita o relatório a uma delas.
 - **Sem dados de fim de vida** — Cartões de um tipo que rastreia o fim de vida (Aplicações e Componentes de TI, salvo se um administrador o [alterou](../admin/eol.md#fim-de-vida-em-outros-tipos-de-card)) sem ligação ao endoflife.date (nem a um produto EOL personalizado) nem data de fim de vida própria. São listados com o estado **Sem dados de fim de vida**; carregue no bloco com o mesmo nome para mostrar apenas esses e carregue novamente para trazer os restantes de volta. Uma data mantida à mão no ciclo de vida conta como registada, pelo que um componente já avaliado não reaparece aqui.
 
-## Relatórios Salvos
+<div id="relatorios-salvos" markdown="1">
+
+## Relatórios Salvos { #saved-reports }
+
+</div>
 
 ![Galeria de Relatórios Salvos](../assets/img/pt/36_relatorios_salvos.png)
 

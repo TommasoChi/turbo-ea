@@ -703,7 +703,7 @@ it("persists and restores pickedCardId and the view through the saved config")
 - [ ] **Step 2: Graph and full suites**: `/graphify . --update --mode deep`; `./scripts/test.sh` and `cd frontend && npm run test:run`. Expected red before `/translate`: `tests/services/test_i18n_seed.py` (the `licensingModel` field).
 - [ ] **Step 3: `/translate`**: nine locales for the new UI keys, `LICENSING_MODEL_FIELD["translations"]` and its two options' `translations` in `backend/app/services/licensing_migration.py` (the one definition `seed.py` and migration 178 share), the doc siblings and screenshot filenames; then `test_i18n_seed.py` and the locale parity tests green.
 - [ ] **Step 4: Review chain**, each by a fresh agent, in order: `simplify` → re-run the tests of the files it touched → `ponytail-review` (whole branch; every Must/Should fixed with its test, suites re-run) → `security-review`. VAPT pass (new routes and tables; Medium tier, DB backup first).
-- [ ] **Step 5: Render check** in the browser pane against the local deploy (`turbo-ea-conf`, images built per CLAUDE.md, DB backup first): card section (current, carried-forward, Forecast), the report's three views in light and dark, a Platform pick, the import preview, the license types dialog, `ar` once.
+- [ ] **Step 5: Render check** on this branch's isolated E2E stack with synthetic data only. Use the URL printed by `scripts/e2e/docker-e2e.sh up`. Never use the protected instance. Check the card section (current, carried-forward, Forecast), the report's three views in light and dark, a Platform pick, the import preview, the license types dialog, `ar` once.
 - [ ] **Step 6: PR** from the template; push; read the mutation jobs and report survivors to the user. No comments on the PR.
 
 ---

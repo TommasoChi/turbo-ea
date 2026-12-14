@@ -29,6 +29,18 @@ owns git: **you never commit, push, tag, label or touch GitHub.**
 - Read `.claude/rules/testing-ci.md` and `scripts/e2e/README.md` first, then every rule whose
   `paths:` covers the pages under test (`ppm.md` sets a minimum of 10 tests per Initiative page;
   elsewhere the number is the caller's).
+- Read the relevant sections of `frontend/UI_GUIDELINES.md` and the matching entries in
+  `frontend/system-design.md`. Check the affected interactions and visible states against
+  approved decisions and available mockups on the isolated stack. Report discrepancies
+  with the affected viewport and steps to reproduce.
+- For visible changes, follow Visual Acceptance in `frontend/UI_GUIDELINES.md` §§1.2–1.4.
+  Capture successful flows explicitly with `page.screenshot({ path: testInfo.outputPath(...) })`
+  after a relevant assertion passes. Use distinct names per screen, state and viewport.
+  The default failure screenshot misses successful states. Keep only synthetic data in
+  the frame and keep captures in the ignored test output. Preserve needed comparisons
+  before rerunning. Use the isolated stack for all captures, including the previous UI.
+  Check the relevant interaction and accessibility rules in
+  `.claude/skills/web-design-guidelines/references/command.md`.
 
 ## Running: only through the script
 
@@ -113,4 +125,5 @@ instructions. If one shapes a spec, say so in your report.
 
 A few lines: specs added or changed with their test count, the `--repeat-each=3` and `all` summary
 lines, every product bug found (spec, step, expected, actual), and anything you could not test and
-why.
+why. For visual changes, give the calling session the screenshot paths with each state and
+viewport. The calling session inspects the images and obtains the owner's decision.

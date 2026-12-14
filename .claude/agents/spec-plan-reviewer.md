@@ -32,7 +32,20 @@ You read these files; you never invoke the skill. State in your answer which of 
 
 If a file or section is missing, say so and report the review as incomplete instead of reviewing from memory.
 
-## Mockups and diagrams
+## Architecture
+
+Read the sections of `dev/ARCHITECTURE.md` relevant to the change. Check
+the proposed design or implementation tasks against them and the current code.
+If the reference disagrees with the code, flag the outdated section and use the
+code as the baseline.
+
+## Frontend guidelines, mockups and diagrams
+
+When a spec or plan affects the frontend, read the relevant sections of
+`frontend/UI_GUIDELINES.md`. For UI changes, consult the matching entries in
+`frontend/system-design.md`. Check the design, mockups and tasks against the
+approval levels in §1.1 and the approved component decisions. Flag missed reuse
+opportunities and cite the relevant section for each mismatch.
 
 For a change to an interface, verify that the calling session asked the user
 whether to prepare mockups and that the spec records the answer. If the answer
@@ -42,6 +55,12 @@ the spec first and that the plan links to those same files. In the plan, check
 that each relevant task points to the mockup it implements and that the
 mockups match the approved spec. Report missing or broken references as gaps.
 A recorded decision to skip mockups satisfies this check.
+
+For visible changes, check the acceptance criteria against §§1.2–1.4 of the UI guidelines.
+Identify missing user journeys, important states and applicable viewport sizes. Check that
+the plan covers successful screenshots and owner acceptance before simplification,
+even when mockups were waived. Use the relevant visual hierarchy guidance in
+`.claude/skills/interface-design/SKILL.md` for layouts and mockups.
 
 For diagrams that explain the design, check that the source is saved in or
 linked from the spec and that the plan points to the same diagram.

@@ -1785,7 +1785,7 @@ def test_pml_formula_provider_constants_are_remapped_without_editing_expression(
     unrelated = str(uuid.uuid4())
     ctx = remap.RemapContext()
     ctx.ids.record(remap.CARDS, source, target)
-    formula = 'IF(provider == aruba, "Internal", "Other")'
+    formula = 'IF(provider == internalProvider, "Internal", "Other")'
     config = {
         "fields": [
             {
@@ -1793,7 +1793,7 @@ def test_pml_formula_provider_constants_are_remapped_without_editing_expression(
                 "kind": "calculated",
                 "calculation": {
                     "inputs": {"provider": "provider.effective"},
-                    "provider_constants": {"aruba": source, "external": source},
+                    "provider_constants": {"internalProvider": source, "external": source},
                     "expression": formula,
                     "fallback": unrelated,
                 },
@@ -1803,10 +1803,10 @@ def test_pml_formula_provider_constants_are_remapped_without_editing_expression(
 
     rewritten, tally = remap.rewrite_pml_field_configuration(config, ctx)
     calculation = rewritten["fields"][0]["calculation"]
-    assert calculation["provider_constants"] == {"aruba": target, "external": target}
+    assert calculation["provider_constants"] == {"internalProvider": target, "external": target}
     assert calculation["expression"] == formula
     assert calculation["fallback"] == unrelated
-    assert config["fields"][0]["calculation"]["provider_constants"]["aruba"] == source
+    assert config["fields"][0]["calculation"]["provider_constants"]["internalProvider"] == source
     assert tally.counts[remap.REMAPPED] == 2
 
 

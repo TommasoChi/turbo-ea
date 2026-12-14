@@ -81,7 +81,11 @@ Overgange er begrænset til brugere med `compliance.manage`. Motoren håndhæver
 
 `risk_tracked` sættes aldrig manuelt — den skrives automatisk, når du klikker på **Create risk** på et fund, og ryddes af risiko-tilbagepropageringsmotoren, når den linkede risiko lukkes.
 
-## Promovere et fund til risikoregistret
+<div id="promovere-et-fund-til-risikoregistret" markdown="1">
+
+## Promovere et fund til risikoregistret { #promote-a-finding-to-the-risk-register }
+
+</div>
 
 Hvert fund-kort (manuelt eller AI-detekteret) bærer en primær handling **Create risk**. Klikker du på den, åbnes den fælles opret-risiko-dialog med titel, beskrivelse, kategori, sandsynlighed, virkning og berørt kort **udfyldt fra fundet**. Du kan redigere ethvert felt, før du sender, tildele en **ejer** og vælge en **mål-løsningsdato**.
 

@@ -157,7 +157,11 @@ Siehe [MCP-Integration](../admin/mcp.md) für OAuth-Einrichtung und Tool-Details
 docker compose --profile ai --profile mcp up -d
 ```
 
-## Schritt 5: Direktes HTTPS (optional)
+<div id="schritt-5-direktes-https-optional" markdown="1">
+
+## Schritt 5: Direktes HTTPS (optional) { #step-5-direct-https-optional }
+
+</div>
 
 Das gebundelte Edge-Nginx kann TLS selbst terminieren — nützlich, wenn Sie keinen externen Reverse-Proxy haben. In `.env` ergänzen:
 
@@ -267,10 +271,10 @@ Ab `1.0.0` ist jedes veröffentlichte Image mit cosign keyless OIDC signiert und
 
 ## Aus dem Quellcode entwickeln
 
-Wenn Sie den Stack aus dem Quellcode bauen möchten (Backend- oder Frontend-Code modifizieren), verwenden Sie die Dev-Compose-Override:
+Um den Stack aus dem Quellcode zu erstellen, legen Sie Entwicklungszugangsdaten in der `.env` dieses Checkouts fest. Führen Sie den folgenden Befehl mit Python 3 und Docker Compose ab Version 2.24.4 aus. Jeder Checkout erhält ein eigenes Projekt, eigene Images, eine eigene Datenbank und eigene lokale Ports.
 
 ```bash
-docker compose -f docker-compose.yml -f dev/docker-compose.dev.yml up -d --build
+python dev/compose.py up
 ```
 
 Oder das Convenience-Ziel:

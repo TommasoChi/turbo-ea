@@ -4,9 +4,10 @@
  * and the metamodel graph — driven in a real Chromium against a backend seeded
  * with the demo data.
  *
- * Targets `vite preview` on :4173 (started here unless `E2E_BASE_URL` points
- * at a running stack, e.g. a Docker one on :8920); the preview proxies `/api`
- * to a backend on :8000 that the job or the Makefile starts — never Playwright.
+ * Locally, scripts/e2e/docker-e2e.sh assigns http://localhost:XXXXX, where
+ * XXXXX is a free HTTP port in 19000-19499. The runner uses that branch's
+ * internal Compose origin. GitHub Actions uses its own vite preview on :4173
+ * and seeded backend on :8000.
  * `E2E_CHROMIUM_PATH` runs a Chromium already on the machine instead of the
  * one `playwright install` would fetch.
  *
@@ -15,7 +16,9 @@
  */
 import { defineConfig, devices } from "@playwright/test";
 
-const baseURL = process.env.E2E_BASE_URL ?? "http://localhost:4173";
+import { requireDisposableTarget } from "./scripts/disposable-target";
+
+const baseURL = requireDisposableTarget(process.env);
 const executablePath = process.env.E2E_CHROMIUM_PATH;
 
 export default defineConfig({
@@ -47,7 +50,7 @@ export default defineConfig({
     : {
         command: "npx vite preview --port 4173 --strictPort",
         url: "http://localhost:4173",
-        reuseExistingServer: true,
+        reuseExistingServer: false,
         timeout: 60_000,
       },
 });

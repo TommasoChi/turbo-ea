@@ -15,7 +15,7 @@ You can deep-link any tab via `/grc?tab=governance`, `/grc?tab=risk` or `/grc?ta
 
 ![GRC — Governance tab](../assets/img/en/52_grc_governance.png)
 
-## Governance
+## Governance { #governance }
 
 The Governance tab splits into two **sub-tabs**, deep-linkable via `/grc?tab=governance&sub=principles` (default) and `/grc?tab=governance&sub=decisions`:
 
@@ -274,7 +274,7 @@ The **Diagrams** section, after **Files**, attaches diagrams from the [Diagrams]
 - **Who sees them.** Seeing the section needs the permission to view diagrams (`diagrams.view`); attaching and detaching also need `adr.manage`. A reader without `diagrams.view` sees no Diagrams section at all. A decision that cannot be edited and has no diagram shows no section either.
 - **Where it shows.** The [preview](#preview) shows the diagrams read-only; the PDF / printed copy and the Word export list their names. A revision and a duplicate carry the diagrams over. Diagrams are not part of a [History](#decision-history) version.
 
-#### Sign-off workflow
+#### Sign-off workflow { #sign-off-workflow }
 
 ADRs support a formal sign-off process:
 
@@ -375,7 +375,7 @@ Embeds the TOGAF Phase G **Risk Register**. The full lifecycle, status workflow,
 - Risks can be created manually or **promoted** from a compliance finding under the Compliance tab.
 - Promotion is idempotent — once a finding has been promoted its button flips to **Open risk R-000123**.
 
-## Compliance
+## Compliance { #compliance }
 
 ![GRC — Compliance register](../assets/img/en/54_grc_compliance.png)
 

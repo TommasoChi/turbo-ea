@@ -82,7 +82,11 @@ La evaluación de modernización evalúa las tarjetas en busca de oportunidades 
 
 Los resultados se agrupan por prioridad para que pueda centrarse primero en las oportunidades de modernización de mayor impacto.
 
-## IA de Arquitectura
+<div id="ia-de-arquitectura" markdown="1">
+
+## IA de Arquitectura { #architecture-ai }
+
+</div>
 
 ![El asistente de Arquitectura IA, paso 1](../assets/img/es/76_turbolens_arquitecto.png)
 
@@ -172,7 +176,11 @@ Desde este paso, puede hacer clic en **Choose Different** para volver y seleccio
 !!! warning "Evaluación asistida por IA"
     Esta evaluación utiliza IA para generar recomendaciones, opciones de solución y una arquitectura objetivo. Debe ser realizada por un profesional de TI cualificado (arquitecto empresarial, arquitecto de soluciones, líder de TI) en colaboración con las partes interesadas del negocio. Los resultados generados requieren criterio profesional y pueden contener imprecisiones. Utilice los resultados como punto de partida para discusiones y refinamientos posteriores.
 
-### Guardar y retomar
+<div id="guardar-y-retomar" markdown="1">
+
+### Guardar y retomar { #save-resume }
+
+</div>
 
 Después de revisar la arquitectura objetivo, puede guardar o confirmar su trabajo:
 
@@ -224,7 +232,11 @@ El escáner de cumplimiento es un análisis TurboLens que produce hallazgos de c
 
 Los hallazgos de cumplimiento también pueden ser **redactados manualmente** sin un proveedor IA configurado, de modo que la pestaña Cumplimiento funcione en despliegues que no tienen un LLM configurado.
 
-## Historial de Análisis
+<div id="historial-de-analisis" markdown="1">
+
+## Historial de Análisis { #analysis-history }
+
+</div>
 
 ![Historial de análisis de TurboLens](../assets/img/es/77_turbolens_historial.png)
 

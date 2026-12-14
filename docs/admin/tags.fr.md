@@ -42,7 +42,11 @@ Définir **Restreindre aux types** sur un groupe de tags limite sa portée parto
 
 L'interface d'administration affiche les types ciblés sous forme de petits chips sur chaque groupe de tags, pour voir la portée d'un coup d'œil.
 
-## Groupes de tags obligatoires
+<div id="groupes-de-tags-obligatoires" markdown="1">
+
+## Groupes de tags obligatoires { #mandatory-tag-groups }
+
+</div>
 
 Marquer un groupe de tags comme **Obligatoire** en fait une exigence de gouvernance : chaque fiche à laquelle le groupe s'applique doit porter au moins un tag du groupe.
 

@@ -114,7 +114,11 @@ Poiché i punteggi sono salvati sulla scheda come qualsiasi altro campo, sono
 disponibili ovunque: nell'inventario, nei filtri, nelle esportazioni e nei vostri
 report.
 
-## Valutazione rapida o completa
+<div id="valutazione-rapida-o-completa" markdown="1">
+
+## Valutazione rapida o completa { #quick-scan-or-full-assessment }
+
+</div>
 
 L'estensione fornisce **due varianti degli stessi quattro calcoli**: una legge
 tutti i 22 indicatori, l'altra soltanto i nove della valutazione rapida. La coppia
@@ -137,7 +141,11 @@ Si passa dall'una all'altra in **Admin → Metamodello → Calcoli**:
     impostazione. Non attivate mai entrambe le varianti insieme: scrivono negli
     stessi campi.
 
-## Raccogliere le valutazioni tramite sondaggio
+<div id="raccogliere-le-valutazioni-tramite-sondaggio" markdown="1">
+
+## Raccogliere le valutazioni tramite sondaggio { #collecting-scores-by-survey }
+
+</div>
 
 Anziché compilare voi stessi 22 indicatori per ogni applicazione, chiedete a chi
 sa. In **Admin → Sondaggi** usate **Nuovo da modello**:

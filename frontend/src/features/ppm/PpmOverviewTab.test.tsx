@@ -266,12 +266,12 @@ describe("PpmOverviewTab — timeline", () => {
 
   it("shows the start and end dates in the workspace date format", async () => {
     hookState.dateFormat = "DD/MM/YYYY";
-    mockApi.on("get", "/ppm/initiatives/i1/schedule", { initiative_id: "i1", start_date: "2026-03-01", end_date: "2026-11-30", plan_start_date: "2026-03-01", plan_end_date: "2026-11-30", actual_start_date: "2026-04-12", actual_start_label: "Aruba Actual Start", plan_derived: false });
+    mockApi.on("get", "/ppm/initiatives/i1/schedule", { initiative_id: "i1", start_date: "2026-03-01", end_date: "2026-11-30", plan_start_date: "2026-03-01", plan_end_date: "2026-11-30", actual_start_date: "2026-04-12", actual_start_label: "Custom Actual Start", plan_derived: false });
     renderTab({
       ...CARD,
       attributes: { startDate: "2026-03-01", endDate: "2026-11-30" },
     } as unknown as Card);
-    await screen.findByText("Aruba Actual Start");
+    await screen.findByText("Custom Actual Start");
     expect(screen.getByText("Start Date").nextElementSibling).toHaveTextContent("01/03/2026");
     expect(screen.getByText("End Date").nextElementSibling).toHaveTextContent("30/11/2026");
   });

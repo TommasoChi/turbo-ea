@@ -23,7 +23,11 @@ Accanto si trovano una casella **Cerca**, i filtri comprimibili (**Correlato per
 
 Un uso tipico: raggruppate per **Criticità aziendale** e colorate per **Modello TIME**. Le applicazioni critiche contrassegnate come *Migrare* sono le vostre prime priorità di modernizzazione, mentre le applicazioni amministrative contrassegnate come *Eliminare* o *Migrare* sono le candidate alla dismissione e al consolidamento. La [Guida per principianti EA](../beginners-guide/your-first-analysis.md) mostra come ricavare il Modello TIME dalle valutazioni di idoneità con un calcolo.
 
-### Analisi IA del portafoglio
+<div id="analisi-ia-del-portafoglio" markdown="1">
+
+### Analisi IA del portafoglio { #ai-portfolio-insights }
+
+</div>
 
 Quando l'IA è configurata e le analisi del portafoglio sono abilitate da un amministratore, il report del portafoglio mostra un pulsante **Analisi IA**. Cliccandolo viene inviato un riepilogo della vista corrente al provider IA, che restituisce analisi strategiche su rischi di concentrazione, opportunità di modernizzazione, problematiche del ciclo di vita e bilanciamento del portafoglio. Il pannello delle analisi è comprimibile e può essere rigenerato dopo aver modificato filtri o raggruppamenti.
 
@@ -63,7 +67,11 @@ I campi di costo sono offerti solo a chi può vedere i costi. Un report salvato 
 
 I report Portafoglio, Portafoglio flessibile, Mappa delle capacità e Ciclo di vita, la [bacheca PPM](ppm.md) e la finestra di filtri dei portali web offrono tutti **Aggiungi filtro**.
 
-### Viaggio nel tempo
+<div id="viaggio-nel-tempo" markdown="1">
+
+### Viaggio nel tempo { #time-travel }
+
+</div>
 
 Il cursore della linea temporale offre gli stessi strumenti di transizione del [Report Dipendenze](#report-dipendenze): segni su ogni data in cui un'applicazione entra in produzione (blu) o viene dismessa (rosso), pastiglie che nominano le applicazioni che cambiano finché il cursore resta su un segno, pulsanti freccia per passare da un cambiamento all'altro e chip che riassumono la trasformazione quando si guarda al futuro («+4 in arrivo · −7 in uscita» — inclusi anche nelle intestazioni di stampa ed esportazione). Un clic su un segno o su una pastiglia mette in evidenza le applicazioni che cambiano in quel punto: il resto della vista si attenua mentre pulsano, e un'applicazione già dismessa alla data selezionata viene mostrata solo per la durata della pulsazione, poi nascosta di nuovo.
 
@@ -154,7 +162,11 @@ Il **Report Dipendenze** visualizza le **connessioni tra componenti** come un gr
 
 La scheda che mettete al centro determina quanto vedete: per questo il selettore elenca per primi, in ogni tipo, le schede meglio collegate. Una capability è di solito la scelta più rivelatrice, perché è l'unico tipo di scheda che raggiunge in un solo passo gli obiettivi sopra e le applicazioni sotto. Il selettore elenca **ogni scheda dell'inventario** — escluse quelle archiviate — qualunque sia la data su cui si trova la linea temporale: è qui che scegliete cosa guardare, e il cursore è nascosto in questa fase, quindi una scheda già dismessa, o non ancora in produzione, resta comunque centrabile. Le schede che hanno raggiunto il **fine vita a oggi** (non alla data della linea temporale) portano l'etichetta *DISMESSA* con la relativa data di fine vita; l'interruttore **Nascondi le schede a fine vita**, accanto ai chip di tipo, le filtra. Una volta centrata una scheda, l'elenco **Centra su** nella barra degli strumenti permette di passare a un'altra: quell'elenco è **alfabetico**, perché a quel punto sapete quale scheda cercate — i due ordinamenti differiscono di proposito.
 
-### Layered Dependency View (vista delle dipendenze a livelli)
+<div id="layered-dependency-view-vista-delle-dipendenze-a-livelli" markdown="1">
+
+### Layered Dependency View (vista delle dipendenze a livelli) { #layered-dependency-view }
+
+</div>
 
 ![Layered Dependency View](../assets/img/it/13b_dipendenze_c4.png)
 
@@ -339,7 +351,11 @@ Ogni voce di costo ha lo stesso colore che nella [sezione Costi](card-details.md
 
 Il pulsante schermo intero sulla treemap e sul Sankey fa occupare al grafico tutto lo schermo, in larghezza e in altezza, senza deformarlo.
 
-## Report Licenze
+<div id="report-licenze" markdown="1">
+
+## Report Licenze { #licensing-report }
+
+</div>
 
 ![Report Licenze](../assets/img/en/103_report_licensing.png)
 
@@ -423,7 +439,11 @@ L'esportazione in Excel produce due fogli: la griglia così come appare a scherm
 
 **Limitare ciascun asse** — Ogni asse ha il proprio chip accanto al selettore del tipo, così puoi chiedere *queste capacità × queste applicazioni*. Gli indicatori sopra la griglia seguono l'ambito, quindi i numeri descrivono sempre ciò che stai guardando. Cambiare il tipo di un asse cancella il suo ambito; la trasposizione scambia i due ambiti insieme agli assi.
 
-## Report Qualità dei Dati
+<div id="report-qualita-dei-dati" markdown="1">
+
+## Report Qualità dei Dati { #data-quality-report }
+
+</div>
 
 ![Report Qualità dei Dati](../assets/img/it/33_report_qualita_dati.png)
 
@@ -459,7 +479,11 @@ Il **Report EOL** mostra lo stato di supporto dei prodotti tecnologici collegati
 - **Fonte** — Ogni elemento proviene da endoflife.date, da uno dei vostri [prodotti EOL personalizzati](../admin/eol.md) (con badge **Prodotto personalizzato**) o da una data di fine vita inserita a mano (con badge **Manuale**). Il filtro **Fonte** limita il report a una di esse.
 - **Nessun dato di fine vita** — Schede di un tipo che traccia il fine vita (Applicazioni e componenti IT, salvo [modifica](../admin/eol.md#fine-vita-su-altri-tipi-di-card) da parte di un amministratore) senza collegamento a endoflife.date (o a un prodotto EOL personalizzato) né una data di fine vita propria. Sono elencati con lo stato **Nessun dato di fine vita**; premi il riquadro con lo stesso nome per mostrare solo quelli e premilo di nuovo per riportare gli altri. Una data mantenuta a mano nel ciclo di vita vale come registrata, così un componente già valutato non ricompare qui.
 
-## Report salvati
+<div id="report-salvati" markdown="1">
+
+## Report salvati { #saved-reports }
+
+</div>
 
 ![Galleria dei report salvati](../assets/img/it/36_report_salvati.png)
 
