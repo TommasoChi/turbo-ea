@@ -1764,7 +1764,13 @@ async def test_native_gateway_rename_requires_digest_and_native_gate(db):
         "format": "archimate-exchange-3.1",
         "xml": '<model xmlns="http://www.opengroup.org/xsd/archimate/3.0/" identifier="m"/>',
     }
-    diagram = Diagram(name="Native", kind="archimate", data=data, archimate_sync_enabled=True)
+    diagram = Diagram(
+        name="Native",
+        kind="archimate",
+        archimate_version="3.2",
+        data=data,
+        archimate_sync_enabled=True,
+    )
     db.add(diagram)
     await db.flush()
     gateway = build_request_context("technology-what-if", db, actor).diagrams
@@ -1790,6 +1796,7 @@ async def test_native_gateway_preserves_generic_grant_and_requires_native_permis
     diagram = Diagram(
         name="Native",
         kind="archimate",
+        archimate_version="3.2",
         data={
             "format": "archimate-exchange-3.1",
             "xml": '<model xmlns="http://www.opengroup.org/xsd/archimate/3.0/" identifier="m"/>',
@@ -1829,7 +1836,12 @@ async def test_native_gateway_delete_refuses_restricted_complete_model(db):
         },
     )
     hidden = await create_card(db, card_type="Private")
-    diagram = Diagram(name="Native", kind="archimate", data=AM | {"xml": linked_xml(hidden.id)})
+    diagram = Diagram(
+        name="Native",
+        kind="archimate",
+        archimate_version="3.2",
+        data=AM | {"xml": linked_xml(hidden.id)},
+    )
     db.add(diagram)
     await db.flush()
     gateway = build_request_context("technology-what-if", db, actor).diagrams
@@ -1860,7 +1872,12 @@ async def test_native_gateway_rename_rebuilds_xml_links_and_retains_private_link
     old = await create_card(db, name="Old association")
     visible = await create_card(db, name="In XML")
     private = await create_card(db, card_type="Private")
-    diagram = Diagram(name="Native", kind="archimate", data=AM | {"xml": linked_xml(visible.id)})
+    diagram = Diagram(
+        name="Native",
+        kind="archimate",
+        archimate_version="3.2",
+        data=AM | {"xml": linked_xml(visible.id)},
+    )
     db.add(diagram)
     await db.flush()
     await db.execute(
@@ -1898,7 +1915,7 @@ async def test_native_gateway_preparation_race_rechecks_current_access(
         role_permissions={"limited_native": {"inventory.view": False, "inventory.edit": False}},
     )
     hidden = await create_card(db, card_type="Private")
-    diagram = Diagram(name="Native", kind="archimate", data=AM)
+    diagram = Diagram(name="Native", kind="archimate", archimate_version="3.2", data=AM)
     db.add(diagram)
     await db.flush()
     original = bridges.run_in_threadpool
@@ -1933,7 +1950,7 @@ async def test_native_gateway_rename_reuses_validated_snapshot(db, monkeypatch):
 
     await create_role(db, key="admin", permissions={"*": True})
     actor = await create_user(db, role="admin")
-    diagram = Diagram(name="Native", kind="archimate", data=AM)
+    diagram = Diagram(name="Native", kind="archimate", archimate_version="3.2", data=AM)
     db.add(diagram)
     await db.flush()
     original = bridges.run_in_threadpool
@@ -1963,7 +1980,9 @@ async def test_native_gateway_malformed_stored_model_is_unavailable(db, operatio
         '</value></property><property propertyDefinitionRef="propid-turboea-cardId">'
         "<value>duplicate</value></property>",
     )
-    diagram = Diagram(name="Native", kind="archimate", data=AM | {"xml": xml})
+    diagram = Diagram(
+        name="Native", kind="archimate", archimate_version="3.2", data=AM | {"xml": xml}
+    )
     db.add(diagram)
     await db.flush()
     gateway = build_request_context("technology-what-if", db, actor).diagrams
@@ -1983,7 +2002,7 @@ async def test_native_gateway_concurrent_missing_delete_keeps_false_result(db, m
 
     await create_role(db, key="admin", permissions={"*": True})
     actor = await create_user(db, role="admin")
-    diagram = Diagram(name="Native", kind="archimate", data=AM)
+    diagram = Diagram(name="Native", kind="archimate", archimate_version="3.2", data=AM)
     db.add(diagram)
     await db.flush()
     original = bridges.acquire_diagram_lock
@@ -2009,7 +2028,10 @@ async def test_native_gateway_ref_sorts_multiple_uuid_links(db):
     await create_card_type(db)
     cards = [await create_card(db, name=str(index)) for index in range(8)]
     diagram = Diagram(
-        name="Native", kind="archimate", data=AM | {"xml": linked_xml(*(c.id for c in cards))}
+        name="Native",
+        kind="archimate",
+        archimate_version="3.2",
+        data=AM | {"xml": linked_xml(*(c.id for c in cards))},
     )
     db.add(diagram)
     await db.flush()
@@ -2050,7 +2072,11 @@ async def test_native_gateway_revoked_inactive_view_blocks_read_and_old_digest_r
       </view></diagrams></views></model>""",
     )
     diagram = Diagram(
-        name="Native", kind="archimate", archimate_sync_enabled=True, data=AM | {"xml": xml}
+        name="Native",
+        kind="archimate",
+        archimate_version="3.2",
+        archimate_sync_enabled=True,
+        data=AM | {"xml": xml},
     )
     db.add(diagram)
     await db.flush()

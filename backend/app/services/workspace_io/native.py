@@ -35,6 +35,41 @@ NATIVE_REVISIONS_KEY = "_native_revisions_v1"
 ABSENT = "absent"
 
 
+def transfer_version(row: dict) -> str | None:
+    value = row.get("archimate_version")
+    if row.get("kind") == "archimate":
+        if value is None or value == "" or value == "3.2":
+            return "3.2"
+    elif value is None or value == "":
+        return None
+    raise ValueError("Diagrams: archimate_version is invalid or unavailable")
+
+
+def _native_metadata(row: dict) -> dict:
+    raw = row.get("data__meta")
+    data = json.loads(raw) if isinstance(raw, str) and raw else {}
+    if not isinstance(data, dict):
+        raise ValueError("Diagrams: native metadata must be an object")
+    if "archimate_version" in data:
+        raise ValueError("Diagrams: archimate_version is not allowed in native metadata")
+    return data
+
+
+async def destination_conflicts(db: AsyncSession, bundle: WorkspaceBundle) -> set[UUID]:
+    incoming = {UUID(str(row["id"])): row for row in bundle.rows("Diagrams")}
+    if not incoming:
+        return set()
+    current = await db.scalars(select(Diagram).where(Diagram.id.in_(incoming)))
+    conflicts = set()
+    for diagram in current:
+        row = incoming[diagram.id]
+        if (row.get("kind") == "archimate") != (diagram.kind == "archimate"):
+            conflicts.add(diagram.id)
+        elif diagram.kind == "archimate" and diagram.archimate_version != transfer_version(row):
+            conflicts.add(diagram.id)
+    return conflicts
+
+
 def incoming_snapshot(bundle: WorkspaceBundle, row: dict) -> SyncSnapshot:
     path = row.get("data__xml__asset")
     raw = bundle.assets.get(str(path)) if path else None
@@ -61,8 +96,19 @@ async def configuration_errors(db: AsyncSession, bundle: WorkspaceBundle) -> lis
             )
         ).all()
     )
-    errors = await _local_dependency_errors(db, bundle)
+    errors = (
+        ["Diagrams: reserved BO diagram id"]
+        if BO_RELATIONSHIP_DIAGRAM_ID in native_ids(bundle)
+        else []
+    )
     for row in bundle.rows("Diagrams"):
+        try:
+            transfer_version(row)
+            if row.get("kind") == "archimate":
+                _native_metadata(row)
+        except ValueError as exc:
+            errors.append(str(exc))
+            continue
         if row.get("kind") != "archimate":
             continue
         key = row.get("viewpoint_key")
@@ -111,11 +157,7 @@ async def _local_dependency_errors(db: AsyncSession, bundle: WorkspaceBundle) ->
     current = list(
         await db.scalars(select(Diagram).where(Diagram.id.in_(incoming.keys() | associations)))
     )
-    errors = (
-        ["Diagrams: reserved BO diagram id"]
-        if BO_RELATIONSHIP_DIAGRAM_ID in native_ids(bundle)
-        else []
-    )
+    errors = []
     for diagram in current:
         row = incoming.get(diagram.id)
         if diagram.kind == "archimate" and (row is None or row.get("kind") != "archimate"):
@@ -268,8 +310,8 @@ def _native_values(
     }
     email = row.get("created_by__email")
     values["created_by"] = emails.get(str(email).lower()) if email else None
-    raw = row.get("data__meta")
-    data = json.loads(raw) if isinstance(raw, str) and raw else {}
+    values["archimate_version"] = transfer_version(row)
+    data = _native_metadata(row)
     xml = bundle.assets.get(str(row.get("data__xml__asset")))
     if xml is None:
         raise ValueError("Diagrams: native XML asset is missing")

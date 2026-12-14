@@ -171,7 +171,15 @@ async def test_delete_blocked_when_a_diagram_uses_the_viewpoint(client, db, admi
     # Inserted directly, not through POST /diagrams: Diagram.viewpoint_key exists
     # from Task 1, but the create-diagram endpoint does not require/accept it
     # until Task 5. Exercising the guard only needs the column populated.
-    db.add(Diagram(name="D1", kind="archimate", viewpoint_key="custom-ops", data={}))
+    db.add(
+        Diagram(
+            name="D1",
+            kind="archimate",
+            archimate_version="3.2",
+            viewpoint_key="custom-ops",
+            data={},
+        )
+    )
     await db.commit()
     resp = await client.delete("/api/v1/metamodel/viewpoints/custom-ops", headers=headers)
     assert resp.status_code == 409
@@ -196,7 +204,13 @@ async def test_object_list_edits_never_touch_diagram_data(client, db, admin_user
         "nodes": [{"id": "n1", "type": "BusinessActor", "x": 10, "y": 20}],
         "edges": [],
     }
-    diagram = Diagram(name="D1", kind="archimate", viewpoint_key="custom-ops", data=diagram_data)
+    diagram = Diagram(
+        name="D1",
+        kind="archimate",
+        archimate_version="3.2",
+        viewpoint_key="custom-ops",
+        data=diagram_data,
+    )
     db.add(diagram)
     await db.commit()
     await db.refresh(diagram)

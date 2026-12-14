@@ -216,3 +216,48 @@ class TestPackCalculationWithRefusedFormula:
         assert line(applied) == line(previewed)
         calc = (await db.execute(select(Calculation))).scalar_one()
         assert calc.is_active is False
+
+
+@pytest.mark.parametrize("zipped", [False, True])
+async def test_diagrams_sheet_rejected_at_content_parse_before_writes(db, tmp_path, zipped):
+    import zipfile
+
+    from app.models.diagram import Diagram, diagram_cards
+    from app.services.extensions.content_pack import load_content_from_zip
+
+    actor = await create_user(db)
+    from tests.conftest import create_diagram
+
+    diagram = await create_diagram(db, user_id=actor.id)
+    diagram.archimate_sync_enabled = True
+    diagram.is_published = True
+    diagram.public_slug = "preserve-publication"
+    await db.flush()
+    before = (
+        dict(diagram.data),
+        diagram.archimate_sync_enabled,
+        diagram.is_published,
+        diagram.public_slug,
+        list((await db.execute(select(diagram_cards))).all()),
+    )
+    write_content(tmp_path, "bad.json", {"Diagrams": [{"id": str(diagram.id)}]})
+    manifest = {"content": ["content/bad.json"]}
+    assert "Diagrams" not in CONTENT_ALLOWED_SHEETS
+    with pytest.raises(ContentPackError, match="unsupported sheet 'Diagrams'"):
+        if zipped:
+            archive = tmp_path / "content.teax"
+            with zipfile.ZipFile(archive, "w") as zf:
+                zf.write(tmp_path / "content/bad.json", "content/bad.json")
+            load_content_from_zip(archive, manifest)
+        else:
+            load_content(tmp_path, manifest)
+    await db.refresh(diagram)
+    after = (
+        dict(diagram.data),
+        diagram.archimate_sync_enabled,
+        diagram.is_published,
+        diagram.public_slug,
+        list((await db.execute(select(diagram_cards))).all()),
+    )
+    assert after == before
+    assert list(await db.scalars(select(Diagram))) == [diagram]

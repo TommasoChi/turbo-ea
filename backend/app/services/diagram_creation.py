@@ -23,6 +23,7 @@ async def persist_diagram(
     diagram = Diagram(
         name=name,
         kind=kind,
+        archimate_version="3.2" if kind == "archimate" else None,
         description=description,
         data=data,
         created_by=user.id,

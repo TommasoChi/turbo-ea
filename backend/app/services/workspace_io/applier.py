@@ -689,8 +689,10 @@ async def _prepare_native_transfer(
     expected: dict[str, str] | None,
 ) -> ApplyResult:
     from app.services.workspace_io.native import (
+        _local_dependency_errors,
         check_preview,
         configuration_errors,
+        destination_conflicts,
         destination_revisions,
         duplicate_native_ids,
     )
@@ -715,6 +717,27 @@ async def _prepare_native_transfer(
         return result
     result.native_revisions = await destination_revisions(db, bundle, user, lock=not dry_run)
     errors = await configuration_errors(db, bundle)
+    if errors:
+        if not dry_run:
+            raise ValueError("Native destination configuration is incompatible; run a new preview")
+        result.sections.append(SectionResult(sheet="Diagrams", failed=len(errors), errors=errors))
+        return result
+    conflicts = await destination_conflicts(db, bundle)
+    if conflicts:
+        if not dry_run:
+            raise ValueError("Native destination conflicts with profile or kind; run a new preview")
+        result.sections.append(
+            SectionResult(
+                sheet="Diagrams",
+                conflict=len(conflicts),
+                errors=[
+                    f"Diagrams: incompatible destination {identifier}"
+                    for identifier in sorted(conflicts)
+                ],
+            )
+        )
+        return result
+    errors = await _local_dependency_errors(db, bundle)
     if errors:
         if not dry_run:
             raise ValueError("Native destination configuration is incompatible; run a new preview")

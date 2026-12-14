@@ -136,9 +136,11 @@ async def test_gallery_classification_handles_combined_card_references_above_dri
             data={"xml": linked_xml(source.id, *(UUID(int=i) for i in range(start, start + 1000)))},
         )
         diagram.kind = "archimate"
+        diagram.archimate_version = "3.2"
         diagrams.append(diagram)
     readable = await create_diagram(db, data={"xml": linked_xml(source.id)})
     readable.kind = "archimate"
+    readable.archimate_version = "3.2"
     diagrams.append(readable)
     await db.flush()
     classified, references, _ = await classify_native_reads(db, actor, diagrams)
@@ -192,6 +194,7 @@ async def test_classification_reauthenticates_after_parse_before_database_reads(
     actor, _, _, _ = await environment(db)
     diagram = await create_diagram(db, data={"xml": linked_xml()})
     diagram.kind = "archimate"
+    diagram.archimate_version = "3.2"
     await db.flush()
 
     async def revoked():

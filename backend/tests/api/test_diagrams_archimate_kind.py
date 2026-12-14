@@ -310,7 +310,9 @@ async def _archimate_row(db):
 
     db.add(ArchimateViewpoint(key="organization", name="Organization", layer="business"))
     await db.flush()
-    d = Diagram(name="a", kind="archimate", viewpoint_key="organization", data=AM)
+    d = Diagram(
+        name="a", kind="archimate", archimate_version="3.2", viewpoint_key="organization", data=AM
+    )
     db.add(d)
     await db.flush()
     return d
@@ -508,7 +510,12 @@ async def test_native_save_authorizes_stored_xml_before_removing_restricted_elem
         },
     )
     hidden = await create_card(db, card_type="Private", name="Secret")
-    row = Diagram(name="Native", kind="archimate", data=AM | {"xml": linked_xml(hidden.id)})
+    row = Diagram(
+        name="Native",
+        kind="archimate",
+        archimate_version="3.2",
+        data=AM | {"xml": linked_xml(hidden.id)},
+    )
     db.add(row)
     await db.flush()
     response = await client.patch(
@@ -540,7 +547,7 @@ async def test_native_save_preserves_hidden_database_only_association(client, en
         },
     )
     hidden = await create_card(db, card_type="Private", name="Secret")
-    row = Diagram(name="Native", kind="archimate", data=AM)
+    row = Diagram(name="Native", kind="archimate", archimate_version="3.2", data=AM)
     db.add(row)
     await db.flush()
     await db.execute(insert(diagram_cards).values(diagram_id=row.id, card_id=hidden.id))
@@ -579,7 +586,7 @@ async def test_scope_revocation_during_parse_precedes_stale_save_conflict(
         },
     )
     hidden = await create_card(db, card_type="Private", name="Secret")
-    row = Diagram(name="Native", kind="archimate", data=AM)
+    row = Diagram(name="Native", kind="archimate", archimate_version="3.2", data=AM)
     db.add(row)
     await db.flush()
     original = controller.run_in_threadpool
@@ -627,7 +634,12 @@ async def test_native_mutations_refuse_restricted_complete_model(client, env, db
     )
     hidden = await create_card(db, card_type="Private", name="Secret")
     data = AM | {"xml": linked_xml(hidden.id)}
-    row = Diagram(name="Native", kind="archimate", data=data if action == "delete" else AM)
+    row = Diagram(
+        name="Native",
+        kind="archimate",
+        archimate_version="3.2",
+        data=data if action == "delete" else AM,
+    )
     db.add(row)
     await db.flush()
     if action == "delete":
@@ -743,7 +755,9 @@ async def test_malformed_stored_native_model_is_unavailable_for_mutation(
         '</value></property><property propertyDefinitionRef="propid-turboea-cardId">'
         "<value>duplicate</value></property>",
     )
-    row = Diagram(name="legacy", kind="archimate", data=AM | {"xml": malformed})
+    row = Diagram(
+        name="legacy", kind="archimate", archimate_version="3.2", data=AM | {"xml": malformed}
+    )
     db.add(row)
     await db.flush()
     if operation == "delete":

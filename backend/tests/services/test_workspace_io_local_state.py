@@ -647,6 +647,11 @@ async def test_native_import_rejects_stale_destination(db, change):
     existing = None if change == "newly_present" else await create_diagram(db, user_id=actor.id)
     identifier = existing.id if existing else uuid.uuid4()
     source = native_bundle(identifier)
+    if existing is not None:
+        existing.kind = "archimate"
+        existing.archimate_version = "3.2"
+        existing.data = {"xml": source.assets["native.xml"].decode()}
+        await db.flush()
     preview = await diff_bundle(db, source, actor)
     assert preview.total_failed == 0
     if change == "contents":
@@ -683,6 +688,10 @@ async def test_native_import_preserves_local_authority_and_links(db):
     db.add(mapping)
     await db.flush()
     source = native_bundle(existing.id)
+    existing.kind = "archimate"
+    existing.archimate_version = "3.2"
+    existing.data = {"xml": source.assets["native.xml"].decode()}
+    await db.flush()
     preview = await diff_bundle(db, source, actor)
     assert preview.total_failed == 0
     result = await apply_bundle(db, source, actor, native_revisions=preview.native_revisions)
@@ -804,6 +813,7 @@ async def test_native_transfer_reassigns_inventory_ids_in_second_workspace(
         db, user_id=actor.id, data={"xml": xml}, card_ids=(first.id, second.id)
     )
     diagram.kind = "archimate"
+    diagram.archimate_version = "3.2"
     diagram.viewpoint_key = "transfer"
     diagram.archimate_sync_enabled = True
     await db.flush()
@@ -905,6 +915,7 @@ async def test_native_transfer_does_not_replace_a_restricted_destination(db):
     )
     diagram = await create_diagram(db, user_id=actor.id, data={"xml": snapshot.to_xml()})
     diagram.kind = "archimate"
+    diagram.archimate_version = "3.2"
     diagram.viewpoint_key = "transfer"
     diagram.archimate_sync_enabled = True
     await db.flush()

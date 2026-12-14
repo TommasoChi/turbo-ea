@@ -674,6 +674,7 @@ async def preview_env(db, admin_user):
     diagram = Diagram(
         name="Native",
         kind="archimate",
+        archimate_version="3.2",
         data={"format": "archimate-exchange-3.1", "xml": XML.replace(str(CARD), str(card.id))},
     )
     db.add(diagram)

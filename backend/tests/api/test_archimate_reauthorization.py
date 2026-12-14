@@ -68,7 +68,7 @@ async def committed_native(test_engine):
         await create_role(db, key="revoked", permissions={})
         actor = await create_user(db, role="admin")
         other = await create_user(db, role="admin")
-        diagram = Diagram(name="original", kind="archimate", data=AM)
+        diagram = Diagram(name="original", kind="archimate", archimate_version="3.2", data=AM)
         db.add(ArchimateViewpoint(key="native", name="Native", layer="business"))
         connection = McpSession(
             user_id=actor.id,
@@ -190,6 +190,7 @@ async def test_mixed_gallery_rechecks_committed_grant_revocation_with_a_warm_rea
         native = await setup.get(Diagram, env["diagram_id"])
         if when == "before_read":
             native.kind = "drawio"
+            native.archimate_version = None
         setup.add(Diagram(name="DrawIO sibling", kind="drawio", data={"xml": "<mxfile/>"}))
         await setup.commit()
 
@@ -318,7 +319,12 @@ async def test_native_group_assignment_preserves_memberships_when_denied(db, cli
         db, key="Private", role_permissions={"manager": {"inventory.view": False}}
     )
     card = await create_card(db, card_type="Private")
-    row = Diagram(name="Protected", kind="archimate", data=AM | {"xml": linked_xml(card.id)})
+    row = Diagram(
+        name="Protected",
+        kind="archimate",
+        archimate_version="3.2",
+        data=AM | {"xml": linked_xml(card.id)},
+    )
     group = DiagramGroup(name="Original")
     db.add_all([row, group])
     await db.flush()

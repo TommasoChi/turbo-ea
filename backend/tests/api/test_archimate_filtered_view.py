@@ -47,6 +47,7 @@ async def native_env(db):
         name="Protected stored title",
         description="Protected description",
         kind="archimate",
+        archimate_version="3.2",
         archimate_sync_enabled=True,
         data={
             "format": "archimate-exchange-3.1",
