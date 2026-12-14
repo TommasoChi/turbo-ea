@@ -13,8 +13,7 @@ Codex does not load Claude's path-scoped rules automatically: find and read ever
 .claude/rules/ file whose paths: frontmatter matches a changed file, and the rule files
 .claude/rules/feature-map.md names for the features the diff touches.
 
-Load the shared role's skills from the Codex skill catalog. Include .codex/ and .agents/
-when the diff changes agent instructions. The shared file's model, effort and tools are
+Load the shared role's skills from the Codex skill catalog. The shared file's model, effort and tools are
 Claude settings; this profile sets the Codex model and reasoning effort. Never edit files,
 commit, push or touch GitHub.
 """

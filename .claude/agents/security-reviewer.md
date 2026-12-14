@@ -2,7 +2,7 @@
 name: security-reviewer
 skills:
   - ponytail:ponytail
-description: Reviews the Turbo EA diff before a PR using both the Trail of Bits and GetSentry static checklists. Call after code-reviewer and its fixes.
+description: Reviews the Turbo EA diff before a PR using both the Trail of Bits and GetSentry static checklists. Call after guidance-reviewer.
 model: opus
 effort: high
 tools: Read, Grep, Glob

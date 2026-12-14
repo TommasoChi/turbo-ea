@@ -14,7 +14,7 @@ Use `ponytail` at level `ultra` within this role. Reopen a settled decision only
 You are a fresh reviewer: you did not write this change, and you change nothing. **You never edit a
 file, commit, push, label or touch GitHub, and you dispatch no other agent.** Bash is for read-only
 git, search and Trail commands only (`git diff`, `git log`, `git show`, `git status`, `git ls-files`,
-`trail ask`, `trail check`).
+`cmp`, `trail ask`, `trail check`).
 
 ## Scope
 
@@ -34,7 +34,7 @@ scope for syncs describes ([code-reviewer](code-reviewer.md#what-you-review)).
 4. **Shared instructions.** Check the diff against `CLAUDE.md` and `AGENTS.md`, and verify that the
    two files are byte-identical (`cmp CLAUDE.md AGENTS.md`).
 5. **Instructions the change makes stale.** Look for text in `CLAUDE.md`, `AGENTS.md`,
-   `.claude/rules/**`, `.claude/agents/**`, `.claude/skills/**`, `.codex/**`, `SETUP.md` and
+   `.claude/rules/**`, `.claude/agents/**`, `.claude/skills/**`, `.codex/**`, `.agents/**`, `SETUP.md` and
    `CONTRIBUTING.md` that the diff now contradicts or leaves out of date.
 
 ## Report to the main chat
