@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
@@ -29,6 +30,9 @@ import {
   updateViewpoint,
   uploadViewpointExample,
 } from "@/api/archimateViewpoints";
+import { useAbortableEffect } from "@/hooks/useLatestRequest";
+import { useArchimateVersion } from "@/hooks/useArchimateVersion";
+import { versionError } from "@/features/archimate/versionError";
 import { listEnterpriseObjects } from "@/api/enterpriseObjects";
 import { LAYER_ORDER, type ArchimateLayer } from "@/features/archimate/taxonomy/elements";
 import type { ValidationIssue } from "@/features/archimate/ValidationDialog";
@@ -51,6 +55,7 @@ const DOMAIN_OPTIONS: { key: string; labelKey: string }[] = [
 
 export interface ViewpointEditDialogProps {
   open: boolean;
+  canEdit?: boolean;
   /** null = create a new Viewpoint. A row = edit it in place. */
   viewpoint: ArchimateViewpoint | null;
   onClose: () => void;
@@ -70,7 +75,7 @@ export interface ViewpointEditDialogProps {
  * creates the row -- the dialog then switches in place to edit mode (without
  * closing) so an admin can immediately start allowing objects.
  */
-export default function ViewpointEditDialog({ open, viewpoint, onClose, onSaved }: ViewpointEditDialogProps) {
+export default function ViewpointEditDialog({ open, viewpoint, onClose, onSaved, canEdit = true }: ViewpointEditDialogProps) {
   const { t } = useTranslation(["admin", "archimate", "common"]);
 
   const [key, setKey] = useState("");
@@ -94,11 +99,13 @@ export default function ViewpointEditDialog({ open, viewpoint, onClose, onSaved 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const [savedFields, setSavedFields] = useState<string | null>(null);
   const activeKey = viewpoint?.key ?? createdKey;
   const isNew = !activeKey;
 
   useEffect(() => {
     if (!open) return;
+    setSavedFields(null);
     setKey(viewpoint?.key ?? "");
     setName(viewpoint?.name ?? "");
     setIcon(viewpoint?.icon ?? "category");
@@ -114,14 +121,24 @@ export default function ViewpointEditDialog({ open, viewpoint, onClose, onSaved 
     setError(null);
   }, [open, viewpoint]);
 
-  useEffect(() => {
+  useAbortableEffect(async ({ isCurrent }) => {
     if (!open) return;
-    listEnterpriseObjects(true)
-      .then(setEnterpriseObjects)
-      .catch(() => setEnterpriseObjects([]));
+    try {
+      const rows = await listEnterpriseObjects(true);
+      if (isCurrent()) setEnterpriseObjects(rows);
+    } catch (failure) {
+      if (isCurrent()) { setEnterpriseObjects([]); setError(versionError(failure, t) ?? t("metamodel.ldvDefaultLoadError")); }
+    }
   }, [open]);
+  const navigation = useArchimateVersion("3.2");
+  const fields = JSON.stringify([key, name, icon, description, layer, domains]);
+  const dirty = hasDialogDraft(fields, savedFields, viewpoint, addKey, exampleName);
+  const busy = saving || uploading;
+  const readOnly = !canEdit || busy;
+  const close = () => navigation.requestNavigation(onClose, dirty, busy);
 
   const handleSave = async () => {
+    if (busy || !canEdit) return;
     setSaving(true);
     setError(null);
     try {
@@ -132,40 +149,43 @@ export default function ViewpointEditDialog({ open, viewpoint, onClose, onSaved 
       } else {
         const created = await createViewpoint({ key, name, icon, description, layer, domains });
         setCreatedKey(created.key);
+        setSavedFields(fields);
         onSaved();
       }
     } catch (e) {
-      setError(apiErrorMessage(e, t("metamodel.viewpoints.saveFailed")));
+      setError(versionError(e, t) ?? apiErrorMessage(e, t("metamodel.viewpoints.saveFailed")));
     } finally {
       setSaving(false);
     }
   };
 
   const handleAddObject = async () => {
-    if (!activeKey || !addKey) return;
+    if (!activeKey || !addKey || busy || !canEdit) return;
+    setSaving(true);
     try {
       await addViewpointObject(activeKey, addKey);
       setObjects((prev) => [...prev, addKey]);
       setAddKey("");
       onSaved();
     } catch (e) {
-      setError(apiErrorMessage(e, t("metamodel.viewpoints.saveFailed")));
-    }
+      setError(versionError(e, t) ?? apiErrorMessage(e, t("metamodel.viewpoints.saveFailed")));
+    } finally { setSaving(false); }
   };
 
   const handleRemoveObject = async (eoKey: string) => {
-    if (!activeKey) return;
+    if (!activeKey || busy || !canEdit) return;
+    setSaving(true);
     try {
       await removeViewpointObject(activeKey, eoKey);
       setObjects((prev) => prev.filter((k) => k !== eoKey));
       onSaved();
     } catch (e) {
-      setError(apiErrorMessage(e, t("metamodel.viewpoints.saveFailed")));
-    }
+      setError(versionError(e, t) ?? apiErrorMessage(e, t("metamodel.viewpoints.saveFailed")));
+    } finally { setSaving(false); }
   };
 
   const handleUploadExample = async (file: File) => {
-    if (!activeKey || !exampleName.trim()) return;
+    if (!activeKey || !exampleName.trim() || readOnly) return;
     setUploading(true);
     setExampleIssues(null);
     try {
@@ -179,21 +199,22 @@ export default function ViewpointEditDialog({ open, viewpoint, onClose, onSaved 
           ? (e.detail as { issues?: ValidationIssue[] } | null)?.issues
           : undefined;
       if (issues) setExampleIssues(issues);
-      else setError(apiErrorMessage(e, t("metamodel.viewpoints.saveFailed")));
+      else setError(viewpointError(e, t));
     } finally {
       setUploading(false);
     }
   };
 
   const handleDeleteExample = async (exampleId: string) => {
-    if (!activeKey) return;
+    if (!activeKey || busy || !canEdit) return;
+    setSaving(true);
     try {
       await deleteViewpointExample(activeKey, exampleId);
       setExamples((prev) => prev.filter((ex) => ex.id !== exampleId));
       onSaved();
     } catch (e) {
-      setError(apiErrorMessage(e, t("metamodel.viewpoints.saveFailed")));
-    }
+      setError(versionError(e, t) ?? apiErrorMessage(e, t("metamodel.viewpoints.saveFailed")));
+    } finally { setSaving(false); }
   };
 
   const objectName = (eoKey: string): string =>
@@ -201,11 +222,13 @@ export default function ViewpointEditDialog({ open, viewpoint, onClose, onSaved 
   const addableObjects = enterpriseObjects.filter((eo) => !objects.includes(eo.key));
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
+    <>
+    <Dialog open={open} onClose={close} maxWidth="sm" fullWidth>
       <DialogTitle>
         {viewpoint ? t("metamodel.viewpoints.editTitle") : t("metamodel.viewpoints.createTitle")}
       </DialogTitle>
       <DialogContent>
+        <Box component="fieldset" disabled={readOnly} sx={{ border: 0, m: 0, p: 0, minWidth: 0 }}>
         {error && (
           <Alert severity="error" sx={{ mb: 2, mt: 1 }} onClose={() => setError(null)}>
             {error}
@@ -254,11 +277,12 @@ export default function ViewpointEditDialog({ open, viewpoint, onClose, onSaved 
           <Typography variant="caption" color="text.secondary" sx={{ mb: 0.5, display: "block" }}>
             {t("metamodel.iconLabel")}
           </Typography>
-          <IconPicker value={icon} onChange={setIcon} />
+          <IconPicker disabled={readOnly} value={icon} onChange={setIcon} />
         </Box>
         <FormControl fullWidth sx={{ mb: 2 }}>
           <InputLabel>{t("metamodel.layerLabel")}</InputLabel>
           <Select
+            disabled={readOnly}
             value={layer}
             label={t("metamodel.layerLabel")}
             onChange={(e) => setLayer(e.target.value as ArchimateLayer)}
@@ -280,6 +304,7 @@ export default function ViewpointEditDialog({ open, viewpoint, onClose, onSaved 
               key={d.key}
               control={
                 <Checkbox
+                  disabled={readOnly}
                   checked={domains.includes(d.key)}
                   onChange={(e) =>
                     setDomains((prev) =>
@@ -313,6 +338,7 @@ export default function ViewpointEditDialog({ open, viewpoint, onClose, onSaved 
                   key={eoKey}
                   size="small"
                   label={objectName(eoKey)}
+                  disabled={readOnly}
                   onDelete={() => handleRemoveObject(eoKey)}
                 />
               ))}
@@ -323,6 +349,7 @@ export default function ViewpointEditDialog({ open, viewpoint, onClose, onSaved 
                   {t("metamodel.viewpoints.addObjectLabel")}
                 </InputLabel>
                 <Select
+            disabled={readOnly}
                   labelId="viewpoint-add-object-label"
                   label={t("metamodel.viewpoints.addObjectLabel")}
                   value={addKey}
@@ -364,6 +391,7 @@ export default function ViewpointEditDialog({ open, viewpoint, onClose, onSaved 
                   key={ex.id}
                   size="small"
                   label={ex.name}
+                  disabled={readOnly}
                   onDelete={() => handleDeleteExample(ex.id)}
                 />
               ))}
@@ -381,7 +409,7 @@ export default function ViewpointEditDialog({ open, viewpoint, onClose, onSaved 
                 variant="outlined"
                 component="label"
                 startIcon={<MaterialSymbol icon="upload_file" size={16} />}
-                disabled={!exampleName.trim() || uploading}
+                disabled={readOnly || !exampleName.trim()}
               >
                 {t("metamodel.viewpoints.uploadExample")}
                 <input
@@ -412,17 +440,32 @@ export default function ViewpointEditDialog({ open, viewpoint, onClose, onSaved 
             )}
           </>
         )}
+        </Box>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>{t("common:actions.cancel")}</Button>
+        <Button disabled={busy} onClick={close}>{t("common:actions.cancel")}</Button>
         <Button
           variant="contained"
           onClick={handleSave}
-          disabled={saving || !name.trim() || (isNew && (!key || !isValidKey(key)))}
+          disabled={saveDisabled(readOnly, name, isNew, key)}
         >
           {t("common:actions.save")}
         </Button>
       </DialogActions>
     </Dialog>
+    {navigation.confirmation}
+    </>
   );
+}
+
+function hasDialogDraft(fields: string, savedFields: string | null, viewpoint: ArchimateViewpoint | null, addKey: string, exampleName: string) {
+  const initial = JSON.stringify([viewpoint?.key ?? "", viewpoint?.name ?? "", viewpoint?.icon ?? "category", viewpoint?.description ?? "", viewpoint?.layer ?? SELECTABLE_LAYERS[0], viewpoint?.domains ?? []]);
+  return fields !== (savedFields ?? initial) || !!addKey || !!exampleName;
+}
+
+function saveDisabled(readOnly: boolean, name: string, isNew: boolean, key: string) {
+  return readOnly || !name.trim() || (isNew && (!key || !isValidKey(key)));
+}
+function viewpointError(failure: unknown, t: TFunction) {
+  return versionError(failure, t) ?? apiErrorMessage(failure, t("admin:metamodel.viewpoints.saveFailed"));
 }

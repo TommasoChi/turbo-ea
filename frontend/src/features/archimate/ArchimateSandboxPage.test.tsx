@@ -45,7 +45,7 @@ beforeEach(() => {
   hookState.reset();
   mockApi.on("get", "/diagrams?kind=archimate", ROWS);
   // ArchimateViewpointPicker (tab=null) lists via the unscoped `listViewpoints()` call.
-  mockApi.on("get", "/metamodel/viewpoints", VIEWPOINTS);
+  mockApi.on("get", "/metamodel/viewpoints?archimate_version=3.2", VIEWPOINTS);
   // ArchimateViewpointPicker's Linked Cards field needs the metamodel for its type icons/labels.
   mockApi.on("get", "/metamodel/types", []);
   mockApi.on("get", "/metamodel/relation-types", []);
@@ -110,7 +110,7 @@ describe("ArchimateSandboxPage", () => {
   });
 
   it("shows exampleLoadFailed and does not create a diagram when the example XML can't be fetched", async () => {
-    mockApi.on("get", "/metamodel/viewpoints", [
+    mockApi.on("get", "/metamodel/viewpoints?archimate_version=3.2", [
       { key: "organization", name: "Organization", icon: "hub", examples: [{ id: "ex1", name: "Starter" }] },
     ]);
     mockApi.fail("get", "/diagrams/viewpoints-for-tab/organization/examples/ex1", 500, "boom");

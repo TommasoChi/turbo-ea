@@ -5,11 +5,12 @@ import { AuthProvider } from "@/hooks/AuthContext";
 import type { User } from "@/types";
 import ViewpointCatalogTabContent from "./ViewpointCatalogTabContent";
 
-vi.mock("@/api/client", () => ({
+vi.mock("@/api/client", async (original) => ({
+  ...(await original<typeof import("@/api/client")>()),
   api: { get: vi.fn(), post: vi.fn(), patch: vi.fn(), delete: vi.fn() },
   apiErrorMessage: (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback),
 }));
-import { api } from "@/api/client";
+import { ApiError, api } from "@/api/client";
 
 const ADMIN_USER = { id: "u1", permissions: { "*": true } } as unknown as User;
 
@@ -66,7 +67,7 @@ describe("ViewpointCatalogTabContent", () => {
 
   it("opens the edit dialog for a new Viewpoint from the New Viewpoint button", async () => {
     const user = userEvent.setup();
-    render(<ViewpointCatalogTabContent />);
+    renderAsAdmin();
     await screen.findByText("Organization");
     await user.click(screen.getByRole("button", { name: /New Viewpoint/i }));
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
@@ -88,7 +89,7 @@ describe("ViewpointCatalogTabContent", () => {
     await screen.findByText("Organization");
     const callsBefore = vi.mocked(api.get).mock.calls.length;
     await user.click(screen.getByRole("button", { name: /^Hidden$/i }));
-    expect(api.patch).toHaveBeenCalledWith("/metamodel/viewpoints/organization", { is_hidden: true });
+    expect(api.patch).toHaveBeenCalledWith("/metamodel/viewpoints/organization?archimate_version=3.2", { is_hidden: true });
     await waitFor(() => expect(vi.mocked(api.get).mock.calls.length).toBeGreaterThan(callsBefore));
   });
 
@@ -101,7 +102,7 @@ describe("ViewpointCatalogTabContent", () => {
     const callsBefore = vi.mocked(api.get).mock.calls.length;
     await user.click(screen.getByRole("button", { name: /Delete/i }));
     expect(confirmSpy).toHaveBeenCalled();
-    expect(api.delete).toHaveBeenCalledWith("/metamodel/viewpoints/organization");
+    expect(api.delete).toHaveBeenCalledWith("/metamodel/viewpoints/organization?archimate_version=3.2");
     await waitFor(() => expect(vi.mocked(api.get).mock.calls.length).toBeGreaterThan(callsBefore));
     confirmSpy.mockRestore();
   });
@@ -126,4 +127,13 @@ describe("ViewpointCatalogTabContent", () => {
     expect(await screen.findByText("cannot delete: in use")).toBeInTheDocument();
     confirmSpy.mockRestore();
   });
+  it("shows a localized version failure and retries the active catalogue", async () => {
+    vi.mocked(api.get).mockRejectedValueOnce(new ApiError("unavailable", 422, "archimate_version_unavailable")).mockResolvedValue([ORGANIZATION]);
+    renderAsAdmin();
+    expect(await screen.findByRole("alert")).toHaveTextContent("This ArchiMate version is not available");
+    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await screen.findByText("Organization")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
 });

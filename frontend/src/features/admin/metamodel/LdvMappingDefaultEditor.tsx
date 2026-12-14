@@ -1,5 +1,6 @@
 import { Alert, Box, Button, CircularProgress, FormControl, InputLabel, MenuItem, Select } from "@mui/material";
 import { useEffect, useRef, useState } from "react";
+import { versionError } from "@/features/archimate/versionError";
 import { useTranslation } from "react-i18next";
 import { archimateDefaultConflict, invalidateArchimateShapeData, setArchimateLdvDefault } from "@/api/enterpriseObjects";
 import { useArchimateLdvScopes } from "@/hooks/useArchimateLdvScopes";
@@ -10,7 +11,7 @@ import { authReadScope } from "@/lib/authReadScope";
 import type { ArchimateLdvScope, EnterpriseObject } from "@/types";
 import ArchimateElementIcon from "@/components/ArchimateElementIcon";
 
-type Props = { cardTypeKey: string; cardSubtypeKey: string | null; objects: EnterpriseObject[]; onSaved?: () => void };
+type Props = { cardTypeKey: string; cardSubtypeKey: string | null; objects: EnterpriseObject[]; onSaved?: () => void; onEditStateChange?: (state: { dirty: boolean; busy: boolean }) => void };
 type DefaultDraft = { session: string; selected: string; expected: string | null; stale: boolean };
 type LatestScope = { session: string; scope: ArchimateLdvScope; source: ArchimateLdvScope[] };
 
@@ -21,7 +22,9 @@ function preferenceView(scopes: ArchimateLdvScope[], latest: LatestScope | null,
   return { scope, currentDraft, selected: currentDraft?.selected ?? scope?.default_mapping_id ?? "" };
 }
 
-export default function LdvMappingDefaultEditor({ cardTypeKey, cardSubtypeKey, objects, onSaved }: Props) {
+export default function LdvMappingDefaultEditor({ cardTypeKey, cardSubtypeKey, objects, onSaved, onEditStateChange }: Props) {
+  const { t } = useTranslation(["admin", "archimate"]);
+  const [versionNotice, setVersionNotice] = useState<string | null>(null);
   const { user } = useAuthContext();
   const { can } = usePermissions(user);
   const { archimateLoaded, archimateEnabled } = useArchimateEnabled();
@@ -46,11 +49,17 @@ export default function LdvMappingDefaultEditor({ cardTypeKey, cardSubtypeKey, o
   const { scope, currentDraft, selected } = preferenceView(scopes, latest, draft, session, cardTypeKey, cardSubtypeKey);
   const expected = currentDraft && !currentDraft.stale ? currentDraft.expected : scope?.default_mapping_id ?? null;
   const saving = savingSession === session;
+  const dirty = selected !== scopeDefault(scope);
+  const reportRef = useRef(onEditStateChange);
+  reportRef.current = onEditStateChange;
+  useEffect(() => { reportRef.current?.({ dirty, busy: saving }); }, [dirty, saving]);
+  useEffect(() => () => reportRef.current?.({ dirty: false, busy: false }), []);
   const save = async () => {
     if (!enabled || loading || error || !scope || inflight.current === sessionRef.current) return;
     const submitted = sessionRef.current;
     inflight.current = submitted;
     setSavingSession(session);
+    setVersionNotice(null);
     const finish = () => {
       if (sessionRef.current !== submitted) return;
       inflight.current = null;
@@ -58,6 +67,9 @@ export default function LdvMappingDefaultEditor({ cardTypeKey, cardSubtypeKey, o
     };
     const failed = (failure: unknown) => {
       if (sessionRef.current !== submitted) return;
+      const localized = versionError(failure, t);
+      setVersionNotice(localized ?? null);
+      if (localized) { setNotice(null); return; }
       const conflict = archimateDefaultConflict(failure);
       if (!conflict) { setNotice({ session, kind: "error" }); return; }
       setLatest({ session, source: scopes, scope: conflict });
@@ -82,15 +94,18 @@ export default function LdvMappingDefaultEditor({ cardTypeKey, cardSubtypeKey, o
   if (!enabled) return null;
   const message = notice?.session === session ? notice.kind : null;
   return <Box sx={{ py: 1 }}>
-    <DefaultStatus loading={loading} error={error} retry={retry} message={message} />
+    <DefaultStatus versionNotice={versionNotice} loading={loading} error={error} retry={retry} message={message} />
     {scope && <ScopePreference scope={scope} selected={selected} objects={objects} disabled={saving || loading || error}
       onChange={(selected) => setDraft({ session, selected, expected: scope.default_mapping_id, stale: false })} onSave={save} />}
   </Box>;
 }
 
-function DefaultStatus({ loading, error, retry, message }: { loading: boolean; error: boolean; retry: () => void; message: "stale" | "error" | null }) {
+function scopeDefault(scope: ArchimateLdvScope | undefined) { return scope?.default_mapping_id ?? ""; }
+
+function DefaultStatus({ loading, error, retry, message, versionNotice }: { versionNotice: string | null; loading: boolean; error: boolean; retry: () => void; message: "stale" | "error" | null }) {
   const { t } = useTranslation(["admin", "common"]);
   return <>
+    {versionNotice && <Alert severity="error">{versionNotice}</Alert>}
     {loading && <CircularProgress size={20} />}
     {error && <Alert severity="error" action={<Button onClick={retry}>{t("common:actions.retry")}</Button>}>{t("metamodel.ldvDefaultLoadError")}</Alert>}
     {message && <Alert severity={message === "stale" ? "warning" : "error"} sx={{ mb: 1 }}>{t(message === "stale" ? "metamodel.ldvDefaultStale" : "metamodel.ldvDefaultSaveError")}</Alert>}

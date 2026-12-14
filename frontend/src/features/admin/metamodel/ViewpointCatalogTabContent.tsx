@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
 import Table from "@mui/material/Table";
@@ -14,6 +15,9 @@ import Chip from "@mui/material/Chip";
 import Tooltip from "@mui/material/Tooltip";
 import CircularProgress from "@mui/material/CircularProgress";
 import Alert from "@mui/material/Alert";
+import { useLatestRequest } from "@/hooks/useLatestRequest";
+import { authReadScope } from "@/lib/authReadScope";
+import { versionError } from "@/features/archimate/versionError";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { apiErrorMessage } from "@/api/client";
 import { deleteViewpoint, listViewpoints, updateViewpoint } from "@/api/archimateViewpoints";
@@ -42,29 +46,43 @@ const DOMAIN_LABEL_KEY: Record<string, string> = {
  * Enterprise Object list -- this admin screen is the one place a hidden row
  * stays visible.
  */
-export default function ViewpointCatalogTabContent() {
+export default function ViewpointCatalogTabContent({ versionControl, onEditStateChange }: { versionControl?: ReactNode; onEditStateChange?: (state: { dirty: boolean; busy: boolean }) => void } = {}) {
   const { t } = useTranslation(["admin", "archimate", "common"]);
   const user = useOptionalAuthUser();
   const { can } = usePermissions(user);
   const canEdit = can("admin.metamodel");
+  const identity = authReadScope(user);
+  const [rowsIdentity, setRowsIdentity] = useState(identity);
 
   const [viewpoints, setViewpoints] = useState<ArchimateViewpoint[]>([]);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<ArchimateViewpoint | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [mutating, setMutating] = useState(false);
+  const [readError, setReadError] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchViewpoints = useCallback(async () => {
-    try {
-      setViewpoints(await listViewpoints(true));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchViewpoints();
-  }, [fetchViewpoints]);
+  const { run } = useLatestRequest();
+  const fetchViewpoints = useCallback(() => run(async ({ isCurrent }) => {
+    if (!isCurrent()) return;
+    setLoading(true);
+    setReadError(false);
+    setError(null);
+    setViewpoints([]);
+    setRowsIdentity(identity);
+    await listViewpoints(true).then((rows) => {
+      if (!isCurrent()) return;
+      setViewpoints(rows);
+      setRowsIdentity(identity);
+    }, (failure: unknown) => {
+      if (!isCurrent()) return;
+      setReadError(true);
+      setError(catalogueError(failure, t));
+    }).finally(() => { if (isCurrent()) setLoading(false); });
+  }), [run, t, identity]);
+  useEffect(() => { void fetchViewpoints(); }, [fetchViewpoints]);
+  useEffect(() => { onEditStateChange?.({ dirty: false, busy: dialogOpen || mutating }); }, [dialogOpen, mutating, onEditStateChange]);
+  useEffect(() => () => onEditStateChange?.({ dirty: false, busy: false }), [onEditStateChange]);
 
   const openCreate = () => {
     setEditing(null);
@@ -77,25 +95,34 @@ export default function ViewpointCatalogTabContent() {
   const closeDialog = () => setDialogOpen(false);
 
   const toggleHidden = async (vp: ArchimateViewpoint) => {
-    await updateViewpoint(vp.key, { is_hidden: !vp.is_hidden });
-    fetchViewpoints();
+    if (!canEdit || mutating) return;
+    setMutating(true);
+    try { await updateViewpoint(vp.key, { is_hidden: !vp.is_hidden }); void fetchViewpoints(); }
+    catch (failure) { setError(versionError(failure, t) ?? apiErrorMessage(failure, t("metamodel.viewpoints.saveFailed"))); }
+    finally { setMutating(false); }
   };
 
   const handleDelete = async (vp: ArchimateViewpoint) => {
     if (!window.confirm(t("metamodel.viewpoints.deleteConfirm", { name: vp.name }))) return;
+    if (!canEdit || mutating) return;
+    setMutating(true);
     setError(null);
     try {
       await deleteViewpoint(vp.key);
       fetchViewpoints();
     } catch (e) {
-      setError(apiErrorMessage(e, t("metamodel.viewpoints.deleteFailed")));
-    }
+      setError(versionError(e, t) ?? apiErrorMessage(e, t("metamodel.viewpoints.deleteFailed")));
+    } finally { setMutating(false); }
   };
 
-  if (loading) {
+  const actionsDisabled = !canEdit || mutating;
+  if (loading || rowsIdentity !== identity) {
     return (
-      <Box sx={{ display: "flex", justifyContent: "center", p: 4 }}>
+      <Box>
+        {versionControl}
+        <Box sx={{ display: "flex", justifyContent: "center", p: 4 }}>
         <CircularProgress size={28} />
+        </Box>
       </Box>
     );
   }
@@ -103,13 +130,15 @@ export default function ViewpointCatalogTabContent() {
   return (
     <Box>
       {error && (
-        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>
+        <Alert severity="error" sx={{ mb: 2 }} action={readError ? <Button onClick={fetchViewpoints}>{t("common:actions.retry")}</Button> : undefined} onClose={() => setError(null)}>
           {error}
         </Alert>
       )}
 
-      <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 2 }}>
+      <Box sx={{ display: "flex", justifyContent: "space-between", gap: 2, flexWrap: "wrap", mb: 2 }}>
+        {versionControl}
         <Button
+          disabled={actionsDisabled}
           variant="contained"
           startIcon={<MaterialSymbol icon="add" size={18} />}
           onClick={openCreate}
@@ -171,10 +200,10 @@ export default function ViewpointCatalogTabContent() {
               </TableCell>
               <TableCell padding="checkbox">
                 <Tooltip title={vp.is_hidden ? t("common:actions.restore") : t("metamodel.hidden")}>
-                  <IconButton
+                  <span><IconButton
                     size="small"
                     aria-label={vp.is_hidden ? t("common:actions.restore") : t("metamodel.hidden")}
-                    disabled={!canEdit}
+                    disabled={actionsDisabled}
                     onClick={() => toggleHidden(vp)}
                   >
                     <MaterialSymbol
@@ -182,14 +211,14 @@ export default function ViewpointCatalogTabContent() {
                       size={18}
                       color={vp.is_hidden ? RAG_COLORS.amber : MUTED_ICON_COLORS.soft}
                     />
-                  </IconButton>
+                  </IconButton></span>
                 </Tooltip>
               </TableCell>
               <TableCell padding="checkbox">
                 <IconButton
                   size="small"
                   aria-label={t("common:actions.delete")}
-                  disabled={!canEdit}
+                  disabled={actionsDisabled}
                   onClick={() => handleDelete(vp)}
                 >
                   <MaterialSymbol icon="delete" size={18} color={MUTED_ICON_COLORS.soft} />
@@ -202,10 +231,15 @@ export default function ViewpointCatalogTabContent() {
 
       <ViewpointEditDialog
         open={dialogOpen}
+        canEdit={canEdit}
         viewpoint={editing}
         onClose={closeDialog}
         onSaved={fetchViewpoints}
       />
     </Box>
   );
+}
+
+function catalogueError(failure: unknown, t: TFunction) {
+  return versionError(failure, t) ?? t("admin:metamodel.ldvDefaultLoadError");
 }

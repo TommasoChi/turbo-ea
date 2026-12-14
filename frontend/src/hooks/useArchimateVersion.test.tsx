@@ -60,4 +60,21 @@ describe("useArchimateVersion", () => {
     const reopened = renderHook(() => useArchimateVersion(parent.result.current.version));
     expect(reopened.result.current.version).toBe("3.2");
   });
+  it("confirms navigation without changing the selected profile", async () => {
+    const user = userEvent.setup();
+    const navigate = vi.fn();
+    function Form() {
+      const profile = useArchimateVersion("4.0");
+      return <><button onClick={() => profile.requestNavigation(navigate, true, false)}>Other tab</button><span>{profile.version}</span>{profile.confirmation}</>;
+    }
+    render(<Form />);
+    await user.click(screen.getByRole("button", { name: "Other tab" }));
+    await user.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(navigate).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: "Other tab" }));
+    await user.click(screen.getByRole("button", { name: "Discard and switch" }));
+    expect(navigate).toHaveBeenCalledOnce();
+    expect(screen.getByText("4.0")).toBeInTheDocument();
+  });
+
 });

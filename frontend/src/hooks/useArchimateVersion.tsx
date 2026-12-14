@@ -10,7 +10,7 @@ export function useArchimateVersion(initial: ArchimateVersion) {
   const { t } = useTranslation("archimate");
   const [version, setVersion] = useState(initial);
   const returnFocus = useRef<HTMLElement | null>(null);
-  const [pending, setPending] = useState<{ next: ArchimateVersion; discard: () => void } | null>(
+  const [pending, setPending] = useState<{ discard: () => void } | null>(
     null,
   );
   const requestVersion = (
@@ -27,12 +27,22 @@ export function useArchimateVersion(initial: ArchimateVersion) {
     if (dirty) {
       returnFocus.current =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
-      setPending({ next, discard });
+      setPending({ discard: () => { discard(); setVersion(next); } });
       return;
     }
     setPending(null);
     discard();
     setVersion(next);
+  };
+  const requestNavigation = (action: () => void, dirty: boolean, busy: boolean): void => {
+    if (busy) return;
+    if (dirty) {
+      returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      setPending({ discard: action });
+    } else {
+      setPending(null);
+      action();
+    }
   };
   const confirmation: ReactNode = (
     <Dialog
@@ -58,7 +68,6 @@ export function useArchimateVersion(initial: ArchimateVersion) {
           onClick={() => {
             if (!pending) return;
             pending.discard();
-            setVersion(pending.next);
             setPending(null);
           }}
         >
@@ -67,5 +76,5 @@ export function useArchimateVersion(initial: ArchimateVersion) {
       </DialogActions>
     </Dialog>
   );
-  return { version, requestVersion, confirmation };
+  return { version, requestVersion, requestNavigation, confirmation };
 }

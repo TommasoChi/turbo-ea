@@ -95,7 +95,7 @@ describe("ArchimateViewpointPicker", () => {
 
   it("picking an example card fetches its xml and passes it to onSelect, fetching suggested cards without a tab for the unscoped picker", async () => {
     vi.mocked(api.get).mockImplementation((url: string) => {
-      if (url === "/metamodel/viewpoints") {
+      if (url === "/metamodel/viewpoints?archimate_version=3.2") {
         return Promise.resolve([
           {
             key: "organization",

@@ -465,7 +465,7 @@ describe("native sync canonical history", () => {
 describe("loading", () => {
   it("refreshes independent inventory and viewpoint inputs after canceling a busy Sync read", async () => {
     const viewpoint = { key: "organization", name: "Organization", objects: ["ApplicationComponent"] };
-    mockApi.on("get", "/metamodel/viewpoints/organization", viewpoint);
+    mockApi.on("get", "/metamodel/viewpoints/organization?archimate_version=3.2", viewpoint);
     await mount(doc(MODEL, { viewpoint_key: "organization" }));
     const original = engine();
     mockApi.on("patch", "/diagrams/d1", (_path, body) => {
@@ -489,7 +489,7 @@ describe("loading", () => {
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByRole("button", { name: "Sync" })).toBeDisabled();
     mockApi.on("get", "/cards?ids=*", { items: [{ id: "c1", name: "External renamed card", archived_at: "2026-12-13T10:00:00Z", status: "ARCHIVED", type: "Application" }] });
-    mockApi.on("get", "/metamodel/viewpoints/organization", { ...viewpoint, name: "Updated viewpoint", objects: ["Node"] });
+    mockApi.on("get", "/metamodel/viewpoints/organization?archimate_version=3.2", { ...viewpoint, name: "Updated viewpoint", objects: ["Node"] });
     const visibility = vi.spyOn(document, "visibilityState", "get");
     visibility.mockReturnValue("hidden");
     fireEvent(document, new Event("visibilitychange"));
@@ -498,7 +498,7 @@ describe("loading", () => {
     visibility.mockRestore();
     await waitFor(() => expect(screen.getByRole("button", { name: "Sync" })).toBeEnabled());
     await waitFor(() => expect(document.querySelector('[data-action="create.ApplicationComponent"]')).toBeNull());
-    expect(mockApi.callsOf("get", "/metamodel/viewpoints/organization")).toHaveLength(2);
+    expect(mockApi.callsOf("get", "/metamodel/viewpoints/organization?archimate_version=3.2")).toHaveLength(2);
     await waitFor(() => expect(services<{ cardName(id: string): string }>("bridge").cardName("c1")).toBe("External renamed card"));
     expect(document.querySelector('[data-element-id="id-n1"]')?.textContent).toContain(i18n.t("archimate:sync.status.unavailable"));
     expect(document.querySelector('[data-action="create.Node"]')).not.toBeNull();
@@ -516,14 +516,14 @@ describe("loading", () => {
 
   it.each(["full", "filtered", "denied"])("ignores a stale viewpoint refresh after a newer %s access result", async access => {
     const viewpoint = { key: "organization", name: "Organization", objects: ["ApplicationComponent"] };
-    mockApi.on("get", "/metamodel/viewpoints/organization", viewpoint);
+    mockApi.on("get", "/metamodel/viewpoints/organization?archimate_version=3.2", viewpoint);
     await mount(doc(MODEL, { viewpoint_key: "organization" }));
     const original = engine();
     let finishOld!: (value: unknown) => void;
-    mockApi.on("get", "/metamodel/viewpoints/organization", () => new Promise(resolve => { finishOld = resolve; }));
+    mockApi.on("get", "/metamodel/viewpoints/organization?archimate_version=3.2", () => new Promise(resolve => { finishOld = resolve; }));
     fireEvent(document, new Event("visibilitychange"));
     await waitFor(() => expect(finishOld).toBeDefined());
-    mockApi.on("get", "/metamodel/viewpoints/organization", { ...viewpoint, name: "Newest viewpoint", objects: ["Node"] });
+    mockApi.on("get", "/metamodel/viewpoints/organization?archimate_version=3.2", { ...viewpoint, name: "Newest viewpoint", objects: ["Node"] });
     if (access === "filtered") mockApi.on("get", "/diagrams/d1", { id: "d1", kind: "archimate", native_access: "filtered", filtered_view: { nodes: [], connections: [] } });
     if (access === "denied") mockApi.fail("get", "/diagrams/d1", 403);
     fireEvent(document, new Event("visibilitychange"));
@@ -943,7 +943,7 @@ describe("loading", () => {
   });
 
   it("fetches the diagram's viewpoint to filter the palette", async () => {
-    mockApi.on("get", "/metamodel/viewpoints/organization", {
+    mockApi.on("get", "/metamodel/viewpoints/organization?archimate_version=3.2", {
       key: "organization",
       name: "Organization",
       icon: "account_tree",
@@ -957,16 +957,16 @@ describe("loading", () => {
     });
     await mount(doc(UNLINKED, { viewpoint_key: "organization" }));
     await waitFor(() =>
-      expect(mockApi.callsOf("get", "/metamodel/viewpoints/organization")).toHaveLength(1),
+      expect(mockApi.callsOf("get", "/metamodel/viewpoints/organization?archimate_version=3.2")).toHaveLength(1),
     );
     await waitFor(() => expect(screen.getByText("Organization")).toBeInTheDocument());
   });
 
   it("fails open to an unfiltered palette when the viewpoint can't be fetched", async () => {
-    mockApi.fail("get", "/metamodel/viewpoints/organization", 500, "boom");
+    mockApi.fail("get", "/metamodel/viewpoints/organization?archimate_version=3.2", 500, "boom");
     const { container } = await mount(doc(UNLINKED, { viewpoint_key: "organization" }));
     await waitFor(() =>
-      expect(mockApi.callsOf("get", "/metamodel/viewpoints/organization")).toHaveLength(1),
+      expect(mockApi.callsOf("get", "/metamodel/viewpoints/organization?archimate_version=3.2")).toHaveLength(1),
     );
     expect(container.querySelector(".djs-container")).not.toBeNull();
   });
