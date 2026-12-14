@@ -276,7 +276,7 @@ const nativeContext = { host: "report" as const, effective_date: "2026-12-10", p
 it.each(["standard", "archimate"] as const)("creates a native diagram from %s independently of DrawIO permissions and navigates only on success", async (notation) => {
   setLdvSettings({ ...LDV_DEFAULT_SETTINGS, notation });
   mockApi.on("get", "/archimate/dependency-view/viewpoints?archimate_version=3.2", [{ key: "all", name: "All", allowed_object_keys: ["ApplicationComponent"] }]);
-  mockApi.on("post", "/archimate/dependency-view/diagrams", { id: "native-1", kind: "archimate" });
+  mockApi.on("post", "/archimate/dependency-view/diagrams", { id: "native-1", kind: "archimate", archimate_version: "3.2" });
   renderView({ nodes: [APP], edges: [], canCreateDiagram: false, nativeCreation: { context: nativeContext, onRefresh: vi.fn() } });
   fireEvent.click(await screen.findByRole("button", { name: "Create native ArchiMate diagram" }));
   expect(screen.getByTestId("location")).toHaveTextContent("/reports/dependencies");

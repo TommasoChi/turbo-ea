@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { setViewportWidth } from "@/test/matchMedia";
 import { useLocation, useNavigate, type NavigateFunction } from "react-router";
 import { ApiError } from "@/api/client";
+import { createArchimateDependencyDiagram } from "@/api/diagrams";
 import i18n from "@/i18n";
 import { mockApi } from "@/test/apiMock";
 import { MODEL } from "@/test/archimateModel";
@@ -2012,12 +2013,19 @@ it("labels only the authorized native response", async () => {
   handle = null;
   mockApi.on("get", "/diagrams/d1", doc(UNLINKED, {
     native_access: "filtered", name: "Private real name",
+    card_ids: ["HIDDEN-CARD-ID-SENTINEL"],
+    data: { xml: "<model>PRIVATE-XML-SENTINEL</model>" },
     filtered_view: { nodes: [], connections: [] },
   }));
   renderWithProviders(tree(), { theme: true });
   expect(await screen.findByText("ArchiMate 3.2")).toBeVisible();
   expect(screen.getByText("Restricted diagram")).toBeVisible();
   expect(screen.queryByText("Private real name")).not.toBeInTheDocument();
+  expect(document.body.innerHTML).not.toContain("HIDDEN-CARD-ID-SENTINEL");
+  expect(document.body.innerHTML).not.toContain("PRIVATE-XML-SENTINEL");
+  const restrictedTitle = screen.getByRole("heading", { name: "Restricted diagram" });
+  expect(restrictedTitle.parentElement).not.toBe(screen.getByRole("banner"));
+  expect(restrictedTitle.parentElement).toBe(screen.getByText("ArchiMate 3.2").closest(".MuiChip-root")?.parentElement);
   expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
   expect(handle).toBeNull();
 });
@@ -2062,4 +2070,27 @@ it("removes the profile while switching diagrams and after failed access refresh
   fireEvent(document, new Event("visibilitychange"));
   await screen.findByText(i18n.t("archimate:restricted.verifyFailed"));
   expect(screen.queryByText("ArchiMate 3.2")).not.toBeInTheDocument();
+});
+
+
+it("opens the created LDV ID and labels it only after the authorized detail response", async () => {
+  mockApi.on("post", "/archimate/dependency-view/diagrams", { id: "fresh-native", kind: "archimate", archimate_version: "3.2" });
+  const created = await createArchimateDependencyDiagram({
+    name: "Fresh diagram", archimate_version: "3.2", viewpoint_key: "all",
+    submission_uuid: "frozen-submission",
+    host_context: { host: "card", effective_date: "2026-12-14", preview_planned: false, persist_retired: false, timeline_span: null },
+    cards: [], relations: [],
+  });
+  let authorize!: (value: unknown) => void;
+  mockApi.on("get", `/diagrams/${created.id}`, () => new Promise(resolve => { authorize = resolve; }));
+  renderWithProviders(tree(created.id), { theme: true });
+  await waitFor(() => expect(authorize).toBeDefined());
+  expect(screen.queryByText("ArchiMate 3.2")).not.toBeInTheDocument();
+  expect(handle).toBeNull();
+  await act(async () => authorize(doc(UNLINKED, { id: created.id, name: "Fresh diagram" })));
+  expect(await screen.findByText("ArchiMate 3.2")).toBeVisible();
+  const title = screen.getByRole("heading", { name: "Fresh diagram", level: 1 });
+  expect(title.parentElement).not.toBe(screen.getByRole("banner"));
+  expect(title.parentElement).toBe(screen.getByText("ArchiMate 3.2").closest(".MuiChip-root")?.parentElement);
+  expect(mockApi.callsOf("get", "/diagrams/fresh-native")).toHaveLength(1);
 });

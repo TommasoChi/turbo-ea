@@ -909,9 +909,8 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
       case "filtered":
         if (access !== "filtered" || verifiedIdentity !== identity) return accessNotice;
         return <Box sx={{ height: "calc(100vh - 112px)" }}>
-          <DiagramEditorHeader title={t("archimate:restricted.title")} onBack={onBack}>
-            <Chip size="small" color="info" label={t("archimate:version.readOnly", { version: load.version })} />
-          </DiagramEditorHeader>
+          <DiagramEditorHeader title={t("archimate:restricted.title")} onBack={onBack}
+            titleAccessory={<Chip size="small" color="info" label={t("archimate:version.readOnly", { version: load.version })} />} />
           <FilteredArchimateView view={load.view} />
         </Box>;
       case "loading":
@@ -935,8 +934,8 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     <Box sx={{ position: "relative", height: "calc(100vh - 64px - 48px)" }}>
       {masked && <Box sx={{ position: "absolute", inset: 0, zIndex: 1, bgcolor: "background.paper" }}>{accessNotice}</Box>}
     <Box inert={masked} sx={{ visibility: masked ? "hidden" : "visible", display: "flex", flexDirection: "column", height: "100%" }}>
-      <DiagramEditorHeader title={name} onBack={onBack}>
-        {!masked && load.status === "ready" && <Chip size="small" color="info" label={t("archimate:version.readOnly", { version: load.version })} />}
+      <DiagramEditorHeader title={name} onBack={onBack}
+        titleAccessory={!masked && load.status === "ready" && <Chip size="small" color="info" label={t("archimate:version.readOnly", { version: load.version })} />}>
         <Box component="fieldset" disabled={sync.locked} sx={{ border: 0, m: 0, p: 0, display: "contents" }}>
         <ColorBySelector activeTypeKeys={activeCardTypes} types={types} current={cardView} onChange={next => changeDisplay(() => setCardView(next))} />
         <DiagramDisplayMenu label={t("common:cardDisplay.showOnCard")} icon="label" options={[
