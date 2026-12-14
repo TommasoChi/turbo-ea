@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, within, fireEvent } from "@testing-library/react";
+import { act, render, screen, waitFor, within, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { User } from "@/types";
 import CardMappingTabContent from "./CardMappingTabContent";
@@ -359,6 +359,45 @@ describe("CardMappingTabContent", () => {
     expect(screen.getByLabelText("Name")).toHaveValue("Retained draft");
     expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
     expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it("resets the creation draft when switching between administrator accounts", async () => {
+    const user = userEvent.setup();
+    const view = render(<CardMappingTabContent />);
+    await user.click(await screen.findByRole("button", { name: /New Architecture Object/ }));
+    await user.type(screen.getByLabelText("Key"), "AdminAObject");
+    await user.type(screen.getByLabelText("Name"), "Admin A private draft");
+    vi.mocked(useAuthContext).mockReturnValue({ user: { id: "u2", permissions: { "*": true } } as User, refreshUser: vi.fn() });
+    vi.mocked(api.get).mockReturnValue(new Promise(() => {}));
+    view.rerender(<CardMappingTabContent />);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /New Architecture Object/ }));
+    expect(screen.getByLabelText("Name")).toHaveValue("");
+    expect(screen.getByLabelText("Key")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it("keeps B's new dialog open after A's pending creation completes", async () => {
+    const user = userEvent.setup();
+    let finish!: (value: unknown) => void;
+    vi.mocked(api.post).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    const view = render(<CardMappingTabContent />);
+    await user.click(await screen.findByRole("button", { name: /New Architecture Object/ }));
+    await user.type(screen.getByLabelText("Key"), "AdminAObject");
+    await user.type(screen.getByLabelText("Name"), "Admin A object");
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    vi.mocked(useAuthContext).mockReturnValue({ user: { id: "u2", permissions: { "*": true } } as User, refreshUser: vi.fn() });
+    view.rerender(<CardMappingTabContent />);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /New Architecture Object/ }));
+    await user.type(screen.getByLabelText("Key"), "AdminBObject");
+    await user.type(screen.getByLabelText("Name"), "Admin B draft");
+    await act(async () => finish({ ...BUSINESS_OBJECT, key: "AdminAObject" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toHaveValue("Admin B draft");
+    expect(screen.getByLabelText("Key")).toHaveValue("AdminBObject");
+    expect(api.post).toHaveBeenCalledTimes(1);
   });
 
 });

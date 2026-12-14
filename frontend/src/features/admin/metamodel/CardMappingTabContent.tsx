@@ -65,7 +65,12 @@ const ASPECT_LAYERS = new Set<ArchimateLayer>([
  * no server-side "last collapsed" concept here, unlike GovernanceTab's
  * localStorage-backed sub-tab).
  */
-export default function CardMappingTabContent({ types = [], versionControl, onEditStateChange }: CardMappingTabContentProps) {
+export default function CardMappingTabContent(props: CardMappingTabContentProps) {
+  const { user } = useAuthContext();
+  return <CardMappingSession key={user?.id} {...props} />;
+}
+
+function CardMappingSession({ types = [], versionControl, onEditStateChange }: CardMappingTabContentProps) {
   const { t } = useTranslation(["admin", "archimate", "common"]);
   const { user } = useAuthContext();
   const { can } = usePermissions(user);
@@ -74,6 +79,11 @@ export default function CardMappingTabContent({ types = [], versionControl, onEd
   const [mutating, setMutating] = useState(false);
   const [mutationError, setMutationError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
   const [infoAnchor, setInfoAnchor] = useState<HTMLElement | null>(null);
   // The KEY only, not a snapshot of the object -- `infoObject` below is derived fresh from
   // `objects` on every render, so an already-open popover picks up a refetch (e.g. after it
@@ -334,7 +344,7 @@ export default function CardMappingTabContent({ types = [], versionControl, onEd
         canEdit={canEdit}
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        onCreated={fetchObjects}
+        onCreated={() => { if (active.current) fetchObjects(); }}
       />
 
       {infoObject && (

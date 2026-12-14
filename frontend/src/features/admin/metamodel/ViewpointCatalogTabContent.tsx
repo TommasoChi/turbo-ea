@@ -119,6 +119,7 @@ function ViewpointCatalogSession({ versionControl, onEditStateChange }: Catalogu
     setError(null);
     try {
       await deleteViewpoint(vp.key);
+      setViewpoints((rows) => rows.filter((row) => row.key !== vp.key));
       fetchViewpoints();
     } catch (e) {
       setError(versionError(e, t) ?? apiErrorMessage(e, t("metamodel.viewpoints.deleteFailed")));

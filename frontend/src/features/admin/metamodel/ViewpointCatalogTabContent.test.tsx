@@ -209,4 +209,24 @@ describe("ViewpointCatalogTabContent", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the viewpoint catalogue.");
   });
 
+  it("removes a deleted viewpoint immediately and keeps it unavailable after refresh failure", async () => {
+    const user = userEvent.setup();
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+    let rejectRefresh!: (failure: Error) => void;
+    vi.mocked(api.get).mockResolvedValueOnce([ORGANIZATION, LAYERED]).mockReturnValueOnce(new Promise((_, reject) => { rejectRefresh = reject; }));
+    vi.mocked(api.delete).mockResolvedValue({ status: "deleted", key: "organization" });
+    renderAsAdmin();
+    const row = (await screen.findByText("Organization")).closest("tr")!;
+    await user.click(within(row).getByRole("button", { name: "Delete" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Organization" })).not.toBeInTheDocument());
+    expect(screen.getByText("Layered")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    await act(async () => rejectRefresh(new Error("offline")));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the viewpoint catalogue.");
+    expect(screen.queryByText("Organization")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "Delete" })).toHaveLength(1);
+    expect(api.delete).toHaveBeenCalledTimes(1);
+    confirmSpy.mockRestore();
+  });
+
 });
