@@ -1,12 +1,12 @@
 # ArchiMate versions · PR 1 — Select a profile and keep it with the diagram
 
-**Design for review · 14 December 2026.** The owner requested mockups before planning. [Open the interactive study](./2026-12-14-archimate-versions-design-assets/index.html) locally and switch screens or versions. The static captures below also work in Git. These are design proposals using synthetic data. They do not establish visual acceptance.
+**Design approved · 14 December 2026.** The owner requested mockups before planning. [Open the interactive study](./2026-12-14-archimate-versions-design-assets/index.html) locally and switch screens or versions. The static captures below also work in Git. These are design proposals using synthetic data. They do not establish visual acceptance.
 
 ## What an architect can do
 
 An administrator opens Business Context. The 3.2 preference is Business Service for All and Value Stream for its Value Stream subtype. Changing to 4.0 shows the separate, unavailable catalogue. Returning to 3.2 leaves both preferences intact. A diagram created from that card's dependencies retains the profile it was created with, regardless of which catalogue an administrator last viewed.
 
-The decision for this increment is **version selection and isolation**. PR 1 supports native creation and editing only in 3.2. The proposed 4.0 admin preview contains no borrowed data and cannot save any 4.0 setting. It makes the boundary visible while the catalogue is pending. This is the point for owner confirmation before planning.
+The decision for this increment is **version selection and isolation**. PR 1 supports native creation and editing only in 3.2. The approved 4.0 admin preview contains no borrowed data and cannot save any 4.0 setting. It makes the boundary visible while the catalogue is pending. The owner confirmed that the 4.0 catalogue belongs to PR 2.
 
 | Surface | 3.2 | 4.0 in this PR |
 |---|---|---|
@@ -125,13 +125,13 @@ Translate the English strings and manual into all nine other languages, verify r
 
 ## Independent review
 
-The builder check of `0a4ed85fe` used the committed design, HTML, project rules and selected code and test excerpts. The author checked the rendered previews separately. The revisions preserve the distinct creation permissions and viewpoint filters, order version errors, scope the modal guard, and correct the M1 → M2 transition and M5 card selection. The open product decision is whether to expose the empty 4.0 preview during PR 1.
+The builder check of `0a4ed85fe` used the committed design, HTML, project rules and selected code and test excerpts. The author checked the rendered previews separately. The revisions preserve the distinct creation permissions and viewpoint filters, order version errors, scope the modal guard, and correct the M1 → M2 transition and M5 card selection. The owner approved the empty preview for PR 1 and deferred the catalogue to PR 2.
 
 ## Agent's calls
 
 - Use local selectors instead of a global preference. Read the stored profile on reopen. Each form starts independently except the nested subtype and the two Studio sub-tabs.
 - Keep existing access and filtering differences between entry points. Treat a version on a native PATCH as immutable before considering its value.
-- Use an empty 4.0 preview until real data exists. The native version remains fixed after creation. Review these choices with the owner before the plan.
+- Use an empty 4.0 preview until real data exists. The native version remains fixed after creation. The owner confirmed this split before planning.
 - Persist the profile as diagram metadata. Leave native XML and existing fingerprints untouched. Avoid a second catalogue or duplicated mapping columns in this increment.
 - The mockups are focused excerpts, with illustrative labels, object counts and type colours. Product controls and permissions outside the excerpts remain in place.
 
