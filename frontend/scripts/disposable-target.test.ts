@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { canCreateViewer, isDisposableTarget } from "./disposable-target";
+import { isDisposableTarget } from "./disposable-target";
 
 const project = "tea-e2e-feat-guard-1234abcd";
 const stack = {
@@ -12,17 +12,14 @@ const stack = {
 };
 
 describe("isolated browser target", () => {
-  it.each([isDisposableTarget, canCreateViewer])(
-    "accepts the branch network and GitHub Actions only",
-    (check) => {
-      expect(check(stack)).toEqual({ ok: true, reason: "" });
-      expect(check({ CI: "true", GITHUB_ACTIONS: "true" }).ok).toBe(true);
-      expect(check({ CI: "1", GITHUB_ACTIONS: "true" }).ok).toBe(true);
-      expect(check({ CI: "1" }).ok).toBe(false);
-      expect(check({ E2E_PML_DISPOSABLE: "1" }).ok).toBe(false);
-      expect(check({})).toMatchObject({ ok: false });
-    },
-  );
+  it("accepts the branch network and GitHub Actions only", () => {
+    expect(isDisposableTarget(stack)).toEqual({ ok: true, reason: "" });
+    expect(isDisposableTarget({ CI: "true", GITHUB_ACTIONS: "true" }).ok).toBe(true);
+    expect(isDisposableTarget({ CI: "1", GITHUB_ACTIONS: "true" }).ok).toBe(true);
+    expect(isDisposableTarget({ CI: "1" }).ok).toBe(false);
+    expect(isDisposableTarget({ E2E_PML_DISPOSABLE: "1" }).ok).toBe(false);
+    expect(isDisposableTarget({})).toMatchObject({ ok: false });
+  });
 
   it.each([
     "http://localhost:8920",

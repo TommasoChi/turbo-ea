@@ -45,6 +45,3 @@ export function requireDisposableTarget(env: Env): string {
     );
   return env.E2E_BASE_URL ?? "http://localhost:4173";
 }
-
-/** Viewer credentials are public, so the account belongs only in the same disposable environment. */
-export const canCreateViewer = isDisposableTarget;

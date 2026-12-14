@@ -11,7 +11,6 @@
  * cards and edits the PML financial fields for the Provider donut test.
  */
 import type { APIRequestContext, Locator, Page } from "@playwright/test";
-import { canCreateViewer } from "../scripts/disposable-target";
 import { BASE_URL, expect, gotoApp, STORAGE_STATE, test, VIEWER_STORAGE_STATE } from "./fixtures";
 import { t } from "./i18n";
 import {
@@ -641,11 +640,6 @@ test("offers a retry when the report cannot be loaded", async ({ page }) => {
 
 test.describe("signed in as the viewer", () => {
   test.use({ storageState: VIEWER_STORAGE_STATE });
-
-  test.beforeAll(() => {
-    const { ok, reason } = canCreateViewer(process.env);
-    expect(ok, reason).toBe(true);
-  });
 
   test("sees the empty message and no amount, and the API returns no line", async ({
     page,
