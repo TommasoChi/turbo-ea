@@ -107,7 +107,11 @@ function ViewpointCatalogSession({ versionControl, onEditStateChange }: Catalogu
   const toggleHidden = async (vp: ArchimateViewpoint) => {
     if (!canEdit || mutating) return;
     setMutating(true);
-    try { await updateViewpoint(vp.key, { is_hidden: !vp.is_hidden }); void fetchViewpoints(); }
+    try {
+      const updated = await updateViewpoint(vp.key, { is_hidden: !vp.is_hidden });
+      setViewpoints((rows) => rows.map((row) => row.key === vp.key ? { ...row, is_hidden: updated.is_hidden } : row));
+      void fetchViewpoints();
+    }
     catch (failure) { setError(versionError(failure, t) ?? apiErrorMessage(failure, t("metamodel.viewpoints.saveFailed"))); }
     finally { setMutating(false); }
   };
@@ -118,8 +122,8 @@ function ViewpointCatalogSession({ versionControl, onEditStateChange }: Catalogu
     setMutating(true);
     setError(null);
     try {
-      await deleteViewpoint(vp.key);
-      setViewpoints((rows) => rows.filter((row) => row.key !== vp.key));
+      const result = await deleteViewpoint(vp.key);
+      setViewpoints((rows) => applyViewpointDeletion(rows, vp.key, result.status));
       fetchViewpoints();
     } catch (e) {
       setError(versionError(e, t) ?? apiErrorMessage(e, t("metamodel.viewpoints.deleteFailed")));
@@ -244,4 +248,10 @@ function ViewpointCatalogSession({ versionControl, onEditStateChange }: Catalogu
 
 function catalogueError(failure: unknown, t: TFunction) {
   return versionError(failure, t) ?? t("admin:metamodel.viewpoints.loadFailed");
+}
+
+function applyViewpointDeletion(rows: ArchimateViewpoint[], key: string, status: string) {
+  if (status === "deleted") return rows.filter((row) => row.key !== key);
+  if (status === "hidden") return rows.map((row) => row.key === key ? { ...row, is_hidden: true } : row);
+  return rows;
 }

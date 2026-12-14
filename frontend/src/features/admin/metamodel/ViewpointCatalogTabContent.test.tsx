@@ -213,7 +213,7 @@ describe("ViewpointCatalogTabContent", () => {
     const user = userEvent.setup();
     const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
     let rejectRefresh!: (failure: Error) => void;
-    vi.mocked(api.get).mockResolvedValueOnce([ORGANIZATION, LAYERED]).mockReturnValueOnce(new Promise((_, reject) => { rejectRefresh = reject; }));
+    vi.mocked(api.get).mockResolvedValueOnce([{ ...ORGANIZATION, is_standard: false }, LAYERED]).mockReturnValueOnce(new Promise((_, reject) => { rejectRefresh = reject; }));
     vi.mocked(api.delete).mockResolvedValue({ status: "deleted", key: "organization" });
     renderAsAdmin();
     const row = (await screen.findByText("Organization")).closest("tr")!;
@@ -226,6 +226,31 @@ describe("ViewpointCatalogTabContent", () => {
     expect(screen.queryByText("Organization")).not.toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "Delete" })).toHaveLength(1);
     expect(api.delete).toHaveBeenCalledTimes(1);
+    confirmSpy.mockRestore();
+  });
+
+  it("keeps a soft-deleted built-in viewpoint restorable through failed refreshes", async () => {
+    const user = userEvent.setup();
+    const confirmSpy = vi.spyOn(window, "confirm").mockReturnValue(true);
+    let rejectRefresh!: (failure: Error) => void;
+    vi.mocked(api.get).mockRejectedValue(new Error("offline"))
+      .mockResolvedValueOnce([ORGANIZATION])
+      .mockReturnValueOnce(new Promise((_, reject) => { rejectRefresh = reject; }));
+    vi.mocked(api.delete).mockResolvedValue({ status: "hidden", key: "organization" });
+    renderAsAdmin();
+    const row = (await screen.findByText("Organization")).closest("tr")!;
+    await user.click(within(row).getByRole("button", { name: "Delete" }));
+    expect(await within(row).findByRole("button", { name: "Restore" })).toBeInTheDocument();
+    expect(within(row).getByText("Hidden")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toBeInTheDocument();
+    await act(async () => rejectRefresh(new Error("offline")));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the viewpoint catalogue.");
+    expect(within(row).getByRole("button", { name: "Restore" })).toBeInTheDocument();
+    vi.mocked(api.patch).mockResolvedValue({ ...ORGANIZATION, is_hidden: false });
+    await user.click(within(row).getByRole("button", { name: "Restore" }));
+    expect(await within(row).findByRole("button", { name: "Hidden" })).toBeInTheDocument();
+    expect(within(row).queryByText("Hidden")).not.toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: "Restore" })).not.toBeInTheDocument();
     confirmSpy.mockRestore();
   });
 
