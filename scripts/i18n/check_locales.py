@@ -458,7 +458,9 @@ def cmd_todo(args: argparse.Namespace) -> int:
         for kind in ("missing", "placeholder", "empty", "changed", "removed"):
             for path in result[kind]:
                 todo[f"{ns}:{dotted(path)}"] = None if kind == "removed" else source[path]
-    Path(args.out).write_text(canonical_json(todo), encoding="utf-8")
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(canonical_json(todo), encoding="utf-8")
     print(f"{len(todo)} key(s) to translate for {args.locale} -> {args.out}")
     return 0
 

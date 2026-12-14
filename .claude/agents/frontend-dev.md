@@ -138,7 +138,7 @@ The project's React, Vite, MUI and request conventions take precedence.
 ## Review findings
 
 When you are called back to fix a review, fix **every** finding, Minor included: the repository rule
-(`CLAUDE.md`, *Before opening a PR*, step 8) is that none is parked. Each fix gets its own test, written first and
+(`CLAUDE.md`, *Every Minor finding of a review is fixed*) is that none is parked. Each fix gets its own test, written first and
 seen failing; then re-run the files you touched. A finding you do not fix goes in your report with the
 reason, and only the session's user can accept it.
 

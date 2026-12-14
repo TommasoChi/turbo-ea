@@ -5,7 +5,7 @@ context: fork
 agent: translator
 model: haiku
 background: false
-allowed-tools: Bash(python scripts/i18n/check_locales.py:*) Bash(cd frontend && npx vitest run src/i18n:*) Bash(cd backend && python -m pytest tests/services/test_i18n_seed.py:*)
+allowed-tools: Bash(python scripts/i18n/check_locales.py:*) Bash(cd frontend && npx vitest run src/i18n:*) Bash(cd backend && python -m pytest tests/services/test_i18n_seed.py:*) Bash(git diff --name-only origin/main...HEAD) Bash(git status --short) Bash(mkdocs build --strict)
 ---
 
 When running this skill in Codex as the calling agent, delegate the procedure below to the project's
@@ -20,10 +20,10 @@ on this branch and fill any older gaps in the user manual.
    `git status --short`. Note new or changed English labels in `backend/app/services/seed.py`,
    English pages under `docs/`, and new `DOC_PAGES` entries in `scripts/screenshots/pages.ts`.
 2. **UI JSON, per locale.** For each of the nine locales:
-   `python scripts/i18n/check_locales.py todo <locale> --out /tmp/i18n-<locale>.json`, replace
+   `python scripts/i18n/check_locales.py todo <locale> --out .cache/i18n-<locale>.json`, replace
    each English string in that file with its translation and leave removal markers as
    JSON `null`, then
-   `python scripts/i18n/check_locales.py apply <locale> /tmp/i18n-<locale>.json`.
+   `python scripts/i18n/check_locales.py apply <locale> .cache/i18n-<locale>.json`.
    If `apply` refuses a value, fix it and run `apply` again; nothing is written until every
    value passes.
 3. **Seed.** Fill the `translations` dict of every new or relabelled entry in `seed.py` with all

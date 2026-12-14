@@ -247,6 +247,14 @@ class BranchTranslations(unittest.TestCase):
         )
         self.assertEqual(self.work(), {})
 
+    def test_todo_creates_the_folder_of_its_output_file(self):
+        self.write("en", "common", {"save": "Save"})
+        self.write("ru", "common", {})
+        self.baseline()
+        out = self.root / ".cache" / "i18n-ru.json"
+        self.assertEqual(0, self.run_cli("todo", "ru", "--out", str(out)))
+        self.assertEqual({"common:save": "Save"}, json.loads(out.read_text(encoding="utf-8")))
+
     def test_unknown_base_fails_each_command(self):
         self.todo.write_text("{}", encoding="utf-8")
         for args in (
