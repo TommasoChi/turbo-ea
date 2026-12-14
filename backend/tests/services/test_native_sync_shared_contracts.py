@@ -175,7 +175,9 @@ async def test_native_configuration_errors_keep_preview_section_and_block_apply(
     monkeypatch.setattr(native, "duplicate_native_ids", lambda value: set())
     revisions = AsyncMock(return_value={"diagram": "revision"})
     monkeypatch.setattr(native, "destination_revisions", revisions)
-    monkeypatch.setattr(native, "configuration_errors", AsyncMock(return_value=["Bad mapping"]))
+    monkeypatch.setattr(
+        native, "configuration_errors", AsyncMock(return_value=(["Bad mapping"], set()))
+    )
     check = Mock()
     monkeypatch.setattr(native, "check_preview", check)
     result = await applier._prepare_native_transfer(
@@ -186,7 +188,7 @@ async def test_native_configuration_errors_keep_preview_section_and_block_apply(
         sheets={"Diagrams"},
         expected=None,
     )
-    revisions.assert_awaited_once_with(db, bundle, user, lock=False)
+    revisions.assert_awaited_once_with(db, bundle, user, lock=False, current={})
     assert result.native_revisions == {"diagram": "revision"}
     assert [(s.sheet, s.failed, s.errors) for s in result.sections] == [
         ("Diagrams", 1, ["Bad mapping"])

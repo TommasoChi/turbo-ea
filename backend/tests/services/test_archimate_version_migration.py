@@ -69,7 +69,7 @@ async def test_only_native_rows_get_32(db):
         assert profile["default"] is None and model.server_default is None
         assert profile["type"].length == model.type.length
         for kind, version in [("archimate", None), ("archimate", "4.0"), ("drawio", "3.2")]:
-            with pytest.raises(IntegrityError), conn.begin_nested():
+            with pytest.raises(IntegrityError) as failure, conn.begin_nested():
                 conn.execute(
                     migrated.insert().values(
                         id=uuid.uuid4(),
@@ -80,6 +80,7 @@ async def test_only_native_rows_get_32(db):
                         access_mode="public",
                     )
                 )
+            assert failure.value.orig.__cause__.constraint_name == "ck_diagrams_archimate_version"
         with Operations.context(MigrationContext.configure(conn)):
             revision.downgrade()
             assert "archimate_version" not in {

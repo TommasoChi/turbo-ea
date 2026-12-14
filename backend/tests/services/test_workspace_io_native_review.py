@@ -576,3 +576,82 @@ async def test_native_profile_roundtrip_after_clearing_inventory(db):
         assert preview.total_failed == preview.total_conflict == 0, preview.as_dict()
         native = next(s for s in preview.sections if s.sheet == "Diagrams")
         assert (native.created, native.updated, native.skipped) == (0, 0, 1)
+
+
+async def test_mixed_invalid_profile_and_valid_kind_collision_reports_both(db):
+    actor = await create_user(db)
+    await provision_native_transfer(db)
+    destination = await create_diagram(db, user_id=actor.id)
+    source = native_bundle(destination.id)
+    invalid_destination = await create_diagram(db, name="Invalid row destination", user_id=actor.id)
+    invalid_id = invalid_destination.id
+    source.rows("Diagrams").append(
+        dict(source.rows("Diagrams")[0], id=str(invalid_id), archimate_version="4.0")
+    )
+    before = (destination.kind, destination.data.copy(), destination.name)
+    with statements(db) as queries:
+        preview = await diff_bundle(db, source, actor)
+        assert (preview.total_conflict, preview.total_failed) == (1, 1), preview.as_dict()
+        with pytest.raises(ValueError):
+            await apply_bundle(db, source, actor, native_revisions=preview.native_revisions)
+    assert not any(q.startswith(("INSERT INTO diagrams ", "UPDATE diagrams ")) for q in queries)
+    await db.refresh(destination)
+    assert (destination.kind, destination.data, destination.name) == before
+    await db.refresh(invalid_destination)
+    assert invalid_destination.kind == "drawio"
+    assert invalid_destination.name == "Invalid row destination"
+
+
+@pytest.mark.parametrize("dry_run", [False, True], ids=["apply", "preview"])
+async def test_preflight_classifies_only_the_authorized_destination_snapshot(
+    db, monkeypatch, dry_run
+):
+    from fastapi import HTTPException
+
+    from app.services.archimate.exchange_properties import CARD_ID_DEFINITION, replace_properties
+    from app.services.archimate.sync_exchange import parse_sync_snapshot
+    from app.services.workspace_io import applier, native
+    from tests.conftest import create_role
+
+    await create_role(db, key="importer", permissions={"admin.import_workspace": True})
+    actor = await create_user(db, role="importer")
+    await create_card_type(db, role_permissions={"importer": {"inventory.view": False}})
+    hidden = await create_card(db)
+    identifier = uuid.uuid4()
+    snapshot = parse_sync_snapshot(native_bundle(identifier).assets["native.xml"].decode())
+    replace_properties(
+        snapshot.root, snapshot.elements["id-multi-actor"].xml, {CARD_ID_DEFINITION: str(hidden.id)}
+    )
+    source = WorkspaceBundle(
+        manifest={},
+        sheets={
+            "Diagrams": [{"id": str(identifier), "name": "Incoming standard", "kind": "drawio"}]
+        },
+    )
+    original = native.destination_revisions
+
+    async def insert_after_authorization(*args, **kwargs):
+        revisions = await original(*args, **kwargs)
+        db.add(
+            Diagram(
+                id=identifier,
+                name="Restricted destination",
+                kind="archimate",
+                archimate_version="3.2",
+                data={"xml": snapshot.to_xml()},
+            )
+        )
+        await db.flush()
+        return revisions
+
+    monkeypatch.setattr(native, "destination_revisions", insert_after_authorization)
+    result = await applier._prepare_native_transfer(
+        db, source, actor, dry_run=dry_run, sheets={"Diagrams"}, expected={}
+    )
+    assert result.sections == []
+    assert result.native_revisions == {}
+    with pytest.raises(HTTPException) as exc:
+        await applier._prepare_native_transfer(
+            db, source, actor, dry_run=dry_run, sheets={"Diagrams"}, expected={}
+        )
+    assert (exc.value.status_code, exc.value.detail) == (404, "Diagram not found")
