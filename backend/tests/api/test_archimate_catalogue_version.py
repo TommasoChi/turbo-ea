@@ -1,5 +1,7 @@
 """Catalogue profiles preserve authorization, legacy requests and atomic writes."""
 
+import json
+
 import pytest
 from sqlalchemy import delete, func, insert, select
 
@@ -105,31 +107,45 @@ async def catalogue_snapshot(db):
     }
 
 
-def comparable(value):
-    """Generated IDs/timestamps differ; business fields and row multiplicity must agree."""
-    import json
+def comparable(value, generated_ids=None):
+    """Normalize declared generated IDs/timestamps; preserve references and array order."""
     from uuid import UUID
 
+    generated_ids = generated_ids or {}
     if isinstance(value, dict):
         return {
-            key: comparable(item)
+            key: comparable(item, generated_ids)
             for key, item in value.items()
             if key not in ("created_at", "updated_at", "occurred_at")
         }
     if isinstance(value, list):
-        return sorted(
-            (comparable(item) for item in value),
-            key=lambda item: json.dumps(item, sort_keys=True, default=str),
-        )
+        return [comparable(item, generated_ids) for item in value]
     if isinstance(value, UUID):
-        return "<uuid>"
+        value = str(value)
     if isinstance(value, str):
-        try:
-            UUID(value)
-        except ValueError:
-            return value
-        return "<uuid>"
+        return generated_ids.get(value, value)
     return value
+
+
+def generated_identifiers(original, state):
+    result = {}
+    for model, rows in state.items():
+        existing_ids = {row["id"] for row in original[model]}
+        created = sorted(
+            (row for row in rows if row["id"] not in existing_ids),
+            key=lambda row: json.dumps(
+                comparable({key: value for key, value in row.items() if key != "id"}),
+                sort_keys=True,
+                default=str,
+            ),
+        )
+        result.update(
+            {
+                str(row["id"]): f"<{model.__tablename__}:{index}>"
+                for index, row in enumerate(created)
+            }
+        )
+    return result
 
 
 @pytest.mark.parametrize("method,path,body", CASES)
@@ -326,11 +342,18 @@ async def test_native_and_legacy_commands(client, db, admin_user, catalogue, cas
         )
         assert response.status_code == expected, response.text
         state = await catalogue_snapshot(db)
+        generated_ids = generated_identifiers(original, state)
         outcomes.append(
             (
                 response.status_code,
-                comparable(response.json()) if response.content else None,
-                {model.__tablename__: comparable(rows) for model, rows in state.items()},
+                comparable(response.json(), generated_ids) if response.content else None,
+                {
+                    model.__tablename__: sorted(
+                        (comparable(row, generated_ids) for row in rows),
+                        key=lambda row: json.dumps(row, sort_keys=True, default=str),
+                    )
+                    for model, rows in state.items()
+                },
             )
         )
         # Restore the identical fixture through ORM statements before the other carrier.
@@ -367,8 +390,6 @@ def test_openapi_documents_conditional_native_fields_and_version_errors():
         ("/api/v1/diagrams/{diagram_id}", "get", "200"),
         ("/api/v1/diagrams/{diagram_id}", "patch", "200"),
     ]:
-        import json
-
         response = document["paths"][path][method]["responses"]
         assert "archimate_version" in json.dumps(response[code])
         assert "archimate_version_invalid" in json.dumps(response["422"])
@@ -494,3 +515,27 @@ def test_catalogue_openapi_does_not_advertise_immutable_or_detail_fields_on_list
         "native_can_write"
         not in document["paths"]["/api/v1/diagrams"]["get"]["responses"]["200"]["description"]
     )
+
+
+def test_comparable_preserves_existing_references_and_business_array_order():
+    from uuid import UUID
+
+    first = UUID("00000000-0000-0000-0000-000000000001")
+    second = UUID("00000000-0000-0000-0000-000000000002")
+    assert comparable({"mapping_id": first}) != comparable({"mapping_id": second})
+    assert comparable({"domains": ["business", "technology"]}) != comparable(
+        {"domains": ["technology", "business"]}
+    )
+
+    generated_ids = {str(second): "<new:0>"}
+    assert comparable({"id": second, "mapping_id": first}, generated_ids) == {
+        "id": "<new:0>",
+        "mapping_id": str(first),
+    }
+    original = {EnterpriseObject: [{"id": first, "name": "Fixture"}]}
+    state = {
+        EnterpriseObject: [{"id": second, "name": "Created"}, {"id": first, "name": "Fixture"}]
+    }
+    identifiers = generated_identifiers(original, state)
+    assert str(first) not in identifiers
+    assert identifiers == {str(second): "<enterprise_objects:0>"}
