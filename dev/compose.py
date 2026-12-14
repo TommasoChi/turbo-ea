@@ -34,7 +34,11 @@ def command(root):
     if not 20000 <= port <= 39998:
         raise ValueError("TURBO_EA_DEV_PORT must be between 20000 and 39998")
     url = f"http://localhost:{port}"
-    env = {k: v for k, v in os.environ.items() if not k.startswith("COMPOSE_")}
+    env = {
+        k: v
+        for k, v in os.environ.items()
+        if not k.upper().startswith(("COMPOSE_", "DOCKER_", "BUILDX_", "BUILDKIT_"))
+    }
     env.update(
         COMPOSE_PROFILES="",
         TURBO_EA_DEV_TAG=f"dev-{suffix}",
@@ -96,6 +100,16 @@ def main(argv=None, root=ROOT):
         print(project(root))
         return
     args, env = command(root)
+    # Pin Compose to the verified endpoint even if the active context changes.
+    endpoint = subprocess.check_output(
+        ["docker", "context", "inspect", "--format", "{{.Endpoints.docker.Host}}"],
+        cwd=root,
+        env=env,
+        text=True,
+    ).strip()
+    if not endpoint.startswith(("unix:///", "npipe:////./pipe/")):
+        raise RuntimeError("A local Docker context is required")
+    env["DOCKER_HOST"] = endpoint
     if opts.action == "backup":
         backup(args, env, root, opts.output or root / "backups")
         return

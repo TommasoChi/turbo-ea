@@ -24,6 +24,10 @@ set development credentials. Keep this file inside the checkout. Use only dispos
 and [Docker Compose 2.24.4 or later](https://docs.docker.com/reference/compose-file/merge/#replace-value)
 for the port override.
 
+Select a local Docker context first. The launcher ignores inherited Docker and
+builder overrides and checks for a local Unix socket or Windows named pipe
+before it runs Compose. A remote context stops the operation.
+
 ```bash
 python dev/compose.py up
 python dev/compose.py ps

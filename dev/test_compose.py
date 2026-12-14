@@ -30,6 +30,11 @@ class DevComposeTest(unittest.TestCase):
             "TURBO_EA_TAG": "latest",
             "POSTGRES_HOST": "external",
             "DOCKER_HOST": "tcp://127.0.0.1:1",
+            "DOCKER_CONTEXT": "other",
+            "DOCKER_TLS_VERIFY": "1",
+            "DOCKER_CERT_PATH": "other",
+            "BUILDKIT_HOST": "tcp://127.0.0.1:2",
+            "BUILDX_BUILDER": "other",
         }
         clean = {
             k: v
@@ -60,9 +65,39 @@ class DevComposeTest(unittest.TestCase):
         self.assertEqual(first, compose.project(self.first / "dev" / ".."))
         self.assertNotEqual(first, compose.project(self.second))
 
+    def test_remote_context_stops_every_action_before_compose(self):
+        for action in ("build", "up", "ps", "down", "backup"):
+            with (
+                self.subTest(action=action),
+                patch.object(
+                    subprocess, "check_output", return_value="ssh://other"
+                ) as inspect,
+                patch.object(subprocess, "run") as run,
+                patch.object(subprocess, "Popen") as start,
+            ):
+                with self.assertRaisesRegex(RuntimeError, "local Docker"):
+                    compose.main([action], self.first)
+                run.assert_not_called()
+                start.assert_not_called()
+                self.assertEqual(
+                    inspect.call_args.args[0][:3], ["docker", "context", "inspect"]
+                )
+                env = inspect.call_args.kwargs["env"]
+                self.assertFalse(
+                    any(k.startswith(("DOCKER_", "BUILDX_", "BUILDKIT_")) for k in env)
+                )
+
     def test_all_actions_target_the_same_checkout(self):
         for action in ("build", "up", "ps", "down"):
-            with self.subTest(action=action), patch.object(subprocess, "run") as run:
+            with (
+                self.subTest(action=action),
+                patch.object(
+                    subprocess,
+                    "check_output",
+                    return_value="unix:///var/run/docker.sock",
+                ),
+                patch.object(subprocess, "run") as run,
+            ):
                 compose.main([action], self.first)
                 args = run.call_args.args[0]
                 self.assertEqual(
@@ -74,16 +109,23 @@ class DevComposeTest(unittest.TestCase):
                 self.assertEqual(run.call_args.kwargs["cwd"], self.first)
                 self.assertTrue(run.call_args.kwargs["check"])
                 env = run.call_args.kwargs["env"]
+                self.assertEqual(env["DOCKER_HOST"], "unix:///var/run/docker.sock")
+                self.assertNotIn("DOCKER_CONTEXT", env)
                 self.assertNotIn("COMPOSE_FILE", env)
                 self.assertNotIn("COMPOSE_ENV_FILES", env)
                 self.assertFalse(env.get("COMPOSE_PROFILES"))
 
     def test_backup_streams_the_same_projects_db_and_publishes_only_on_success(self):
-        with patch.object(subprocess, "Popen") as start:
+        endpoint = "npipe:////./pipe/dockerDesktopLinuxEngine"
+        with (
+            patch.object(subprocess, "check_output", return_value=endpoint),
+            patch.object(subprocess, "Popen") as start,
+        ):
             proc = start.return_value.__enter__.return_value
             proc.stdout = io.BytesIO(b"SELECT 1;\n")
             proc.wait.return_value = 0
             compose.main(["backup"], self.first)
+            self.assertEqual(start.call_args.kwargs["env"]["DOCKER_HOST"], endpoint)
             args = start.call_args.args[0]
             self.assertEqual(
                 args[:4], ["docker", "compose", "-p", compose.project(self.first)]
@@ -109,8 +151,15 @@ class DevComposeTest(unittest.TestCase):
                 "-c",
                 f"import sys; sys.stdout.buffer.write(b'fixture sql'); sys.exit({code})",
             ]
-            with patch.object(
-                compose, "command", return_value=(producer, os.environ.copy())
+            with (
+                patch.object(
+                    compose, "command", return_value=(producer, os.environ.copy())
+                ),
+                patch.object(
+                    subprocess,
+                    "check_output",
+                    return_value="unix:///var/run/docker.sock",
+                ),
             ):
                 if code:
                     with self.assertRaises(subprocess.CalledProcessError):
@@ -123,6 +172,9 @@ class DevComposeTest(unittest.TestCase):
     def test_opt_in_profiles_and_explicit_ports(self):
         with (
             patch.dict(os.environ, TURBO_EA_DEV_PORT="30200"),
+            patch.object(
+                subprocess, "check_output", return_value="unix:///var/run/docker.sock"
+            ),
             patch.object(subprocess, "run") as run,
         ):
             compose.main(["up", "--profile", "mcp"], self.first)
