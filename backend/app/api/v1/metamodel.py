@@ -3064,7 +3064,6 @@ async def list_enterprise_objects(
 
 @router.post("/enterprise-objects", status_code=201, responses={422: VERSION_ERROR_RESPONSE})
 async def create_enterprise_object(
-    http_request: Request,
     command: EnterpriseObjectCreate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -3119,7 +3118,6 @@ async def create_enterprise_object(
 
 @router.patch("/enterprise-objects/{key}", responses={422: VERSION_ERROR_RESPONSE})
 async def update_enterprise_object(
-    http_request: Request,
     key: str,
     command: EnterpriseObjectPatch,
     db: AsyncSession = Depends(get_db),
@@ -3182,7 +3180,6 @@ async def update_enterprise_object(
     responses={422: VERSION_ERROR_RESPONSE},
 )
 async def add_card_mapping(
-    http_request: Request,
     key: str,
     command: CardMappingCreate,
     db: AsyncSession = Depends(get_db),
@@ -3428,7 +3425,6 @@ def _validate_domains(domains: object) -> list[str]:
 
 @router.post("/viewpoints", status_code=201, responses={422: VERSION_ERROR_RESPONSE})
 async def create_viewpoint(
-    http_request: Request,
     command: ViewpointCreate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -3474,7 +3470,6 @@ async def create_viewpoint(
 
 @router.patch("/viewpoints/{key}", responses={422: VERSION_ERROR_RESPONSE})
 async def update_viewpoint(
-    http_request: Request,
     key: str,
     command: ViewpointPatch,
     db: AsyncSession = Depends(get_db),
@@ -3520,7 +3515,6 @@ async def update_viewpoint(
 
 @router.post("/viewpoints/{key}/objects", status_code=201, responses={422: VERSION_ERROR_RESPONSE})
 async def add_viewpoint_object(
-    http_request: Request,
     key: str,
     command: ViewpointObjectCreate,
     db: AsyncSession = Depends(get_db),
@@ -3658,7 +3652,6 @@ async def delete_viewpoint(
 
 @router.post("/viewpoints/{key}/examples", status_code=201, responses={422: VERSION_ERROR_RESPONSE})
 async def upload_viewpoint_example(
-    http_request: Request,
     key: str,
     command: ViewpointExampleCreate,
     db: AsyncSession = Depends(get_db),
@@ -4061,7 +4054,6 @@ async def get_archimate_ldv_scopes(
     },
 )
 async def put_archimate_ldv_default(
-    http_request: Request,
     body: LdvDefaultUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),

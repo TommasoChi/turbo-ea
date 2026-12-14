@@ -1,5 +1,6 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 import Button from "@mui/material/Button";
@@ -56,33 +57,49 @@ export default function NewArchitectureObjectDialog({
 }: NewArchitectureObjectDialogProps) {
   const { t } = useTranslation(["admin", "archimate", "common"]);
   const [form, setForm] = useState(EMPTY_FORM);
+  const pendingRef = useRef(false);
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   const handleClose = () => {
+    if (pendingRef.current) return;
+    setFailed(false);
     setForm(EMPTY_FORM);
     onClose();
   };
 
   const handleCreate = async () => {
-    if (!canEdit) return;
-    await createEnterpriseObject({
-      key: form.key,
-      name: form.name,
-      layer: form.layer,
-      icon: form.icon,
-      color: form.color,
-      description: form.description,
-    });
-    onCreated();
-    setForm(EMPTY_FORM);
-    onClose();
+    if (!canEdit || pendingRef.current || !form.name.trim() || !isValidKey(form.key)) return;
+    pendingRef.current = true;
+    setPending(true);
+    setFailed(false);
+    try {
+      await createEnterpriseObject({
+        key: form.key,
+        name: form.name,
+        layer: form.layer,
+        icon: form.icon,
+        color: form.color,
+        description: form.description,
+      });
+      onCreated();
+      setForm(EMPTY_FORM);
+      onClose();
+    } catch {
+      setFailed(true);
+    } finally {
+      pendingRef.current = false;
+      setPending(false);
+    }
   };
 
   return (
     <Dialog open={open} onClose={handleClose} maxWidth="sm" fullWidth>
       <DialogTitle>{t("metamodel.createArchitectureObject")}</DialogTitle>
       <DialogContent>
+        {failed && <Alert severity="error">{t("common:errors.generic")}</Alert>}
         <KeyInput
-          disabled={!canEdit}
+          locked={!canEdit || pending}
           fullWidth
           label={t("metamodel.architectureObjectKeyLabel")}
           value={form.key}
@@ -92,7 +109,7 @@ export default function NewArchitectureObjectDialog({
           required={!!form.name.trim()}
         />
         <TextField
-          disabled={!canEdit}
+          disabled={!canEdit || pending}
           fullWidth
           label={t("common:labels.name")}
           value={form.name}
@@ -101,7 +118,7 @@ export default function NewArchitectureObjectDialog({
           error={!form.name.trim()}
         />
         <TextField
-          disabled={!canEdit}
+          disabled={!canEdit || pending}
           fullWidth
           label={t("common:labels.description")}
           value={form.description}
@@ -113,7 +130,7 @@ export default function NewArchitectureObjectDialog({
             {t("metamodel.iconLabel")}
           </Typography>
           <IconPicker
-            disabled={!canEdit}
+            disabled={!canEdit || pending}
             value={form.icon}
             onChange={(v) => setForm({ ...form, icon: v })}
             color={form.color}
@@ -121,7 +138,7 @@ export default function NewArchitectureObjectDialog({
         </Box>
         <Box sx={{ mb: 2 }}>
           <ColorPicker
-            disabled={!canEdit}
+            disabled={!canEdit || pending}
             value={form.color}
             onChange={(c) => setForm({ ...form, color: c })}
             label={t("tags.color")}
@@ -130,7 +147,7 @@ export default function NewArchitectureObjectDialog({
         <FormControl fullWidth sx={{ mb: 2 }}>
           <InputLabel>{t("metamodel.layerLabel")}</InputLabel>
           <Select
-            disabled={!canEdit}
+            disabled={!canEdit || pending}
             value={form.layer}
             label={t("metamodel.layerLabel")}
             onChange={(e) => setForm({ ...form, layer: e.target.value as ArchimateLayer })}
@@ -144,11 +161,11 @@ export default function NewArchitectureObjectDialog({
         </FormControl>
       </DialogContent>
       <DialogActions>
-        <Button onClick={handleClose}>{t("common:actions.cancel")}</Button>
+        <Button disabled={pending} onClick={handleClose}>{t("common:actions.cancel")}</Button>
         <Button
           variant="contained"
           onClick={handleCreate}
-          disabled={!canEdit || !form.key || !form.name || !isValidKey(form.key)}
+          disabled={!canEdit || pending || !form.key || !form.name.trim() || !isValidKey(form.key)}
         >
           {t("common:actions.create")}
         </Button>

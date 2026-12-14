@@ -23,6 +23,7 @@ def _xml_digest(data: dict) -> str:
 def native_response_data(data: dict) -> dict:
     result = dict(data)
     result.pop("card_refs", None)
+    result.pop("archimate_version", None)
     attestation = result.pop(_THUMBNAIL_XML, None)
     thumbnail = result.get("thumbnail")
     if (

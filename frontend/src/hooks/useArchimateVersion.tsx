@@ -10,6 +10,7 @@ export function useArchimateVersion(initial: ArchimateVersion) {
   const { t } = useTranslation("archimate");
   const [version, setVersion] = useState(initial);
   const returnFocus = useRef<HTMLElement | null>(null);
+  const returnFocusScope = useRef<HTMLElement | null>(null);
   const [pending, setPending] = useState<{ discard: () => void } | null>(
     null,
   );
@@ -27,6 +28,7 @@ export function useArchimateVersion(initial: ArchimateVersion) {
     if (dirty) {
       returnFocus.current =
         document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      returnFocusScope.current = returnFocus.current?.closest<HTMLElement>("[data-archimate-version-focus]") ?? null;
       setPending({ discard: () => { discard(); setVersion(next); } });
       return;
     }
@@ -38,6 +40,7 @@ export function useArchimateVersion(initial: ArchimateVersion) {
     if (busy) return;
     if (dirty) {
       returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      returnFocusScope.current = returnFocus.current?.closest<HTMLElement>("[data-archimate-version-focus]") ?? null;
       setPending({ discard: action });
     } else {
       setPending(null);
@@ -53,6 +56,9 @@ export function useArchimateVersion(initial: ArchimateVersion) {
         transition: {
           onExited: () => {
             if (returnFocus.current?.isConnected) returnFocus.current.focus();
+            else if (returnFocusScope.current?.isConnected) {
+              returnFocusScope.current.querySelector<HTMLElement>('button[aria-pressed="true"]')?.focus();
+            }
           },
         },
       }}

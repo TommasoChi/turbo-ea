@@ -204,3 +204,71 @@ async def test_normal_initialization_and_restart_preserve_migrated_content(
         await engine.dispose()
         async with test_engine.begin() as conn:
             await conn.execute(DropSchema(schema, cascade=True))
+
+
+async def test_legacy_nested_profile_upgrade_projects_export_and_detail(client, db):
+    import json
+
+    from app.services.workspace_io import apply_bundle, build_bundle, diff_bundle, parse_bundle
+    from app.services.workspace_io.bundle import WorkspaceBundle
+    from tests.conftest import auth_headers, create_role
+
+    await create_role(db)
+    actor = await create_user(db)
+    await provision_native_transfer(db)
+    row = await create_diagram(db, user_id=actor.id)
+    identifier = row.id
+    xml = native_bundle(identifier).assets["native.xml"].decode()
+    legacy_data = {"xml": xml, "archimate_version": {"legacy": "arbitrary"}, "custom": "keep"}
+    connection = await db.connection()
+
+    def upgrade(conn):
+        with Operations.context(MigrationContext.configure(conn)):
+            migration().downgrade()
+        legacy = sa.Table("diagrams", sa.MetaData(), autoload_with=conn)
+        conn.execute(
+            legacy.update()
+            .where(legacy.c.id == identifier)
+            .values(kind="archimate", viewpoint_key="transfer", data=legacy_data)
+        )
+        with Operations.context(MigrationContext.configure(conn)):
+            migration().upgrade()
+
+    await connection.run_sync(upgrade)
+    await db.refresh(row)
+    digest = content_digest(row, set())
+    assert row.data == legacy_data and row.archimate_version == "3.2"
+    detail = await client.get(f"/api/v1/diagrams/{identifier}", headers=auth_headers(actor))
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["archimate_version"] == "3.2"
+    assert detail.json()["data"] == {"xml": xml, "custom": "keep"}
+    assert detail.json()["content_digest"] == digest
+    with parse_bundle(await build_bundle(db)) as exported:
+        record = next(r for r in exported.rows("Diagrams") if r["id"] == str(identifier))
+        assert record["archimate_version"] == "3.2"
+        assert json.loads(record["data__meta"]) == {"custom": "keep"}
+        imported_id = uuid.uuid4()
+        record["id"] = str(imported_id)
+        source = WorkspaceBundle(
+            manifest={},
+            sheets={"Diagrams": [record]},
+            assets={record["data__xml__asset"]: exported.assets.get(record["data__xml__asset"])},
+        )
+        await db.refresh(row)
+        assert row.data == legacy_data
+        assert content_digest(row, set()) == digest
+        preview = await diff_bundle(db, source, actor)
+        assert preview.total_failed == 0, preview.as_dict()
+        result = await apply_bundle(db, source, actor, native_revisions=preview.native_revisions)
+        assert result.total_failed == 0, result.as_dict()
+        imported = await db.get(Diagram, imported_id)
+        assert imported.archimate_version == "3.2"
+        assert imported.data["custom"] == "keep"
+        assert "archimate_version" not in imported.data
+        await db.refresh(row)
+        assert row.data == legacy_data
+        assert content_digest(row, set()) == digest
+        record["data__meta"] = json.dumps({"custom": "keep", "archimate_version": "3.2"})
+        refused = await diff_bundle(db, source, actor)
+        assert refused.total_failed == 1, refused.as_dict()
+        assert "not allowed in native metadata" in str(refused.as_dict())

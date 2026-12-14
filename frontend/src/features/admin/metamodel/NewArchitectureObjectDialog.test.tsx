@@ -1,6 +1,7 @@
 import { describe, test, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ApiError } from "@/api/client";
 import NewArchitectureObjectDialog from "./NewArchitectureObjectDialog";
 
 vi.mock("@/api/enterpriseObjects", () => ({
@@ -41,6 +42,44 @@ describe("NewArchitectureObjectDialog", () => {
     );
     expect(onCreated).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
+  });
+
+  test("locks a pending draft against repeated create, edits and dismissal, then retains failure for retry", async () => {
+    const user = userEvent.setup();
+    let reject!: (reason: unknown) => void;
+    vi.mocked(createEnterpriseObject).mockImplementationOnce(() => new Promise((_resolve, fail) => { reject = fail; }));
+    const props = { open: true, onClose: vi.fn(), onCreated: vi.fn() };
+    const view = render(<NewArchitectureObjectDialog {...props} />);
+    await user.type(screen.getByLabelText("Key"), "AIModel");
+    await user.type(screen.getByLabelText("Name"), "AI Model");
+    const create = screen.getByRole("button", { name: "Create" });
+    act(() => { create.click(); create.click(); });
+    expect(createEnterpriseObject).toHaveBeenCalledTimes(1);
+    expect(create).toBeDisabled();
+    expect(screen.getByLabelText("Name")).toBeDisabled();
+    expect(screen.getByLabelText("Key")).toBeDisabled();
+    expect(screen.getByRole("combobox")).toHaveAttribute("aria-disabled", "true");
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.keyboard("{Escape}");
+    const backdrop = document.querySelector(".MuiDialog-container");
+    expect(backdrop).not.toBeNull();
+    fireEvent.mouseDown(backdrop!);
+    fireEvent.click(backdrop!);
+    expect(props.onClose).not.toHaveBeenCalled();
+    view.rerender(<NewArchitectureObjectDialog {...props} open={false} />);
+    view.rerender(<NewArchitectureObjectDialog {...props} />);
+    expect(screen.getByLabelText("Name")).toHaveValue("AI Model");
+    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+    await act(async () => reject(new ApiError("Conflict", 409, "duplicate")));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Something went wrong");
+    expect(screen.getByLabelText("Name")).toHaveValue("AI Model");
+    expect(props.onClose).not.toHaveBeenCalled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Create" })).toBeEnabled());
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(props.onCreated).toHaveBeenCalledOnce());
+    expect(createEnterpriseObject).toHaveBeenCalledTimes(2);
+    expect(props.onClose).toHaveBeenCalledOnce();
   });
 
   test("create button is disabled until key and name are valid", () => {

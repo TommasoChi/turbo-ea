@@ -45,7 +45,7 @@ export default function ArchitectureStudioTab({ types }: Props) {
   });
   const versionControl = <ArchimateVersionSelect value={profile.version} mode="admin" busy={editState.busy} onChange={changeVersion} />;
   return (
-    <Box>
+    <Box data-archimate-version-focus>
       <Tabs
         value={sub}
         onChange={(_, v: number) => {

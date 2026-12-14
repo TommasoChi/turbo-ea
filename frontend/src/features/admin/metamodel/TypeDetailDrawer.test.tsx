@@ -1249,6 +1249,40 @@ describe("TypeDetailDrawer — card IDs", () => {
     });
   });
 
+  it.each(["success", "error", "usage-success", "usage-error"])("ignores stale generation %s after changing type", async (outcome) => {
+    let finish!: (value: { generated: number }) => void;
+    let fail!: (reason: unknown) => void;
+    let finishUsage!: (value: { locked: boolean; missing: number }) => void;
+    let failUsage!: (reason: unknown) => void;
+    mockApi.on("post", /\/generate-references$/, () => new Promise<{ generated: number }>((resolve, reject) => { finish = resolve; fail = reject; }));
+    const types = [APP_WITH_IDS, { ...APP_WITH_IDS, key: "Provider", label: "Provider" }];
+    const props = { open: true, typeKey: "Application", types, relationTypes: RELATION_TYPES, onClose: vi.fn(), onRefresh: vi.fn() };
+    const { user, rerender } = renderWithProviders(<TypeDetailDrawer {...props} />);
+    const generate = await screen.findByRole("button", { name: endsWith(ta("metamodel.typeDrawer.cardId.generateN", { count: 3 })) });
+    await waitFor(() => expect(generate).toBeEnabled());
+    await user.click(generate);
+    const confirm = await screen.findByRole("dialog", { name: ta("metamodel.typeDrawer.cardId.generateConfirmTitle") });
+    await user.click(within(confirm).getByRole("button", { name: ta("metamodel.typeDrawer.cardId.generateConfirmAction") }));
+    if (outcome.startsWith("usage")) {
+      mockApi.on("get", "/metamodel/types/Application/reference-usage", () => new Promise<{ locked: boolean; missing: number }>((resolve, reject) => { finishUsage = resolve; failUsage = reject; }));
+      await act(async () => finish({ generated: 3 }));
+      await waitFor(() => expect(finishUsage).toBeDefined());
+    }
+    rerender(wrapWithProviders(<TypeDetailDrawer {...props} typeKey="Provider" />));
+    await waitFor(() => expect(mockApi.callsOf("get", "/metamodel/types/Provider/reference-usage")).toHaveLength(1));
+    await waitFor(() => expect(screen.getByRole("button", { name: endsWith(ta("metamodel.typeDrawer.cardId.generateN", { count: 3 })) })).toBeEnabled());
+    await act(async () => {
+      if (outcome === "success") finish({ generated: 3 });
+      else if (outcome === "error") fail(new Error("STALE-GENERATION-ERROR"));
+      else if (outcome === "usage-success") finishUsage({ locked: true, missing: 0 });
+      else failUsage(new Error("STALE-USAGE-ERROR"));
+    });
+    expect(screen.queryByText("STALE-GENERATION-ERROR")).not.toBeInTheDocument();
+    expect(screen.queryByText(ta("metamodel.typeDrawer.cardId.generated", { count: 3 }))).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: endsWith(ta("metamodel.typeDrawer.cardId.generateN", { count: 3 })) })).toBeEnabled();
+    expect(mockApi.callsOf("get", "/metamodel/types/Application/reference-usage")).toHaveLength(outcome.startsWith("usage") ? 2 : 1);
+  });
+
   it("generates IDs for the cards still missing one after a confirmation", async () => {
     const { user } = renderDrawer("Application", [APP_WITH_IDS]);
     await screen.findByRole("dialog");

@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
@@ -236,28 +236,35 @@ export default function TypeDetailDrawer({
 
   /* --- Calculated fields map (type_key → field_keys[]) --- */
   const [calculatedFieldKeys, setCalculatedFieldKeys] = useState<string[]>([]);
-  useEffect(() => {
-    if (!open || !cardTypeKey) return;
-    api
-      .get<Record<string, string[]>>("/calculations/calculated-fields")
-      .then((map) => setCalculatedFieldKeys(map[cardTypeKey.key] || []))
-      .catch(() => setCalculatedFieldKeys([]));
-    setIdLocked(false);
-    setIdMissing(0);
-    refreshReferenceUsage(cardTypeKey.key);
-  }, [open, cardTypeKey]);
-
-  const refreshReferenceUsage = (key: string) =>
-    api
+  const refreshReferenceUsage = useCallback((key: string, session = requestSessionRef.current) => {
+    if (requestSessionRef.current !== session) return Promise.resolve();
+    return api
       .get<{ locked: boolean; missing: number }>(`/metamodel/types/${key}/reference-usage`)
       .then((r) => {
+        if (requestSessionRef.current !== session) return;
         setIdLocked(!!r.locked);
         setIdMissing(r.missing ?? 0);
       })
       .catch(() => {
+        if (requestSessionRef.current !== session) return;
         setIdLocked(false);
         setIdMissing(0);
       });
+  }, []);
+
+  useEffect(() => {
+    if (!open || !cardTypeKey) return;
+    const session = requestSessionRef.current;
+    api
+      .get<Record<string, string[]>>("/calculations/calculated-fields")
+      .then((map) => { if (requestSessionRef.current === session) setCalculatedFieldKeys(map[cardTypeKey.key] || []); })
+      .catch(() => { if (requestSessionRef.current === session) setCalculatedFieldKeys([]); });
+    setIdLocked(false);
+    setIdMissing(0);
+    refreshReferenceUsage(cardTypeKey.key);
+  }, [open, cardTypeKey, refreshReferenceUsage]);
+
+
 
   /* Initialise local state from the type whenever the dialog opens or the type changes */
   useEffect(() => {
@@ -408,16 +415,24 @@ export default function TypeDetailDrawer({
       mutatingRef.current = false;
       setGenerating(false);
     };
+    const generated = (count: number) => {
+      if (requestSessionRef.current !== session) return;
+      setError(null);
+      setSnack(t("metamodel.typeDrawer.cardId.generated", { count }));
+    };
+    const failed = (e: unknown) => {
+      if (requestSessionRef.current !== session) return;
+      setError(e instanceof Error ? e.message : t("metamodel.typeDrawer.failedToSave"));
+    };
     try {
       const r = await api.post<{ generated: number }>(
         `/metamodel/types/${cardTypeKey.key}/generate-references`,
         {},
       );
-      await refreshReferenceUsage(cardTypeKey.key);
-      setError(null);
-      setSnack(t("metamodel.typeDrawer.cardId.generated", { count: r.generated }));
+      await refreshReferenceUsage(cardTypeKey.key, session);
+      generated(r.generated);
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : t("metamodel.typeDrawer.failedToSave"));
+      failed(e);
     } finally {
       finish();
     }

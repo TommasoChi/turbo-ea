@@ -318,3 +318,41 @@ async def test_patch_profile_errors_follow_proposed_visibility(client, db, kind,
         await db.refresh(row)
         assert row.name == "Unchanged"
     assert await db.scalar(select(func.count()).select_from(Event)) == 0
+
+
+@pytest.mark.parametrize("xml", [17, True, ["xml"], {"xml": "bad"}])
+@pytest.mark.parametrize("carrier", ["body", "query", "nested"])
+@pytest.mark.parametrize("stored_hidden", [False, True])
+async def test_profile_patch_rejects_nonstring_xml_after_stored_visibility(
+    client, db, xml, carrier, stored_hidden
+):
+    from tests.api.test_diagrams_archimate_kind import linked_xml
+    from tests.conftest import create_card, create_card_type, create_role, create_user
+
+    await create_role(db, key="xml_writer", permissions={"archimatediagrams.business.manage": True})
+    user = await create_user(db, role="xml_writer")
+    await create_card_type(db)
+    await create_card_type(
+        db, key="Private", role_permissions={"xml_writer": {"inventory.view": False}}
+    )
+    card = await create_card(db, card_type="Private" if stored_hidden else "Application")
+    original = {"format": "archimate-exchange-3.1", "xml": linked_xml(card.id)}
+    row = Diagram(name="Unchanged", kind="archimate", archimate_version="3.2", data=original)
+    db.add(row)
+    await db.flush()
+    payload = {"name": "Forbidden", "data": {"format": original["format"], "xml": xml}}
+    path = f"/api/v1/diagrams/{row.id}"
+    if carrier == "body":
+        payload["archimate_version"] = "4.0"
+    elif carrier == "query":
+        path += "?archimate_version=3.2"
+    else:
+        payload["data"]["archimate_version"] = "4.0"
+    response = await client.patch(path, headers=auth_headers(user), json=payload)
+    assert response.status_code == (404 if stored_hidden else 422), response.text
+    if stored_hidden:
+        assert str(card.id) not in response.text
+    await db.refresh(row)
+    assert row.name == "Unchanged" and row.data == original
+    assert row.archimate_version == "3.2"
+    assert await db.scalar(select(func.count()).select_from(Event)) == 0

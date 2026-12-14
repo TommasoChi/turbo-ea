@@ -186,6 +186,8 @@ async def authorize_stored_profile(
     stored_xml = (diagram.data or {}).get("xml", "")
     snapshot = await run_in_threadpool(parse_stored_snapshot, stored_xml)
     await authorize_snapshot(db, user, snapshot)
+    if proposed_xml is not None and not isinstance(proposed_xml, str):
+        raise HTTPException(422, "Invalid ArchiMate XML")
     if proposed_xml is not None and proposed_xml != stored_xml:
         proposed = await run_in_threadpool(parse_proposed_snapshot, proposed_xml)
         await authorize_snapshot(db, user, proposed)

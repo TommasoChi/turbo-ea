@@ -409,6 +409,8 @@ async def export_entity_section(
                 )
             sub = data.get(subkey)
             meta = {k: v for k, v in data.items() if k != subkey}
+            if section.sheet == "Diagrams" and obj.kind == "archimate":
+                meta.pop("archimate_version", None)
             out[f"{col}__meta"] = json.dumps(meta, ensure_ascii=False) if meta else None
             if sub:
                 pk = getattr(obj, pk0)

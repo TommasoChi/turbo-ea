@@ -39,6 +39,7 @@ import { useDateFormat } from "@/hooks/useDateFormat";
 import { api, ApiError } from "@/api/client";
 import { getNativeDiagram } from "@/api/diagrams";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
+import { versionError } from "@/features/archimate/versionError";
 import FilteredArchimateView from "@/features/archimate/FilteredArchimateView";
 import { listViewpoints } from "@/api/archimateViewpoints";
 import type { ViewpointTab } from "@/api/diagrams";
@@ -101,7 +102,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
   const [groups, setGroups] = useState<DiagramGroup[]>([]);
   const [viewerId, setViewerId] = useState<string | null>(null);
   const [projection, setProjection] = useState<{ view: Projection; version: NativeVersion; identity: string } | null>(null);
-  const [viewerError, setViewerError] = useState(false);
+  const [viewerError, setViewerError] = useState<string | false>(false);
   const [verifiedList, setVerifiedList] = useState<string | null>(null);
   const nativeEpoch = useRef(0);
   const { run: runViewer, cancel: cancelViewer } = useLatestRequest();
@@ -282,7 +283,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
       dismissStaleViewer(refresh);
       return;
     }
-    setViewerError(true);
+    setViewerError(versionError(error, t) ?? t("archimate:restricted.verifyFailed"));
   };
   const openFiltered = (id: string, refreshListOnExit = true) => {
     setViewerId(id);
@@ -292,7 +293,12 @@ export default function DiagramsPage({ initialLayer }: Props) {
       const current = () => isCurrent() && permissionIdentity === permissionIdentityRef.current;
       let detail;
       try {
-        detail = await getNativeDiagram(id, { signal });
+        detail = await getNativeDiagram(id, { signal }).then((doc) => {
+          if (doc.kind === "archimate" && doc.native_access === "filtered" && doc.archimate_version !== "3.2") {
+            throw new ApiError("Unsupported native profile", 422, "archimate_version_unavailable");
+          }
+          return doc;
+        });
       } catch (error) {
         viewerFailure(error, current, refreshListOnExit);
         return;
@@ -774,7 +780,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
           <FilteredProfileChip projection={projection} identity={permissionIdentity} />
         </DialogTitle>
         <DialogContent>
-          {viewerError && <Alert severity="warning" action={<Button color="inherit" onClick={() => { if (viewerId) openFiltered(viewerId); }}>{t("archimate:errors.retry")}</Button>}>{t("archimate:restricted.verifyFailed")}</Alert>}
+          {viewerError && <Alert severity="warning" action={<Button color="inherit" onClick={() => { if (viewerId) openFiltered(viewerId); }}>{t("archimate:errors.retry")}</Button>}>{viewerError}</Alert>}
           {projection?.identity === permissionIdentity && <FilteredArchimateView view={projection.view} />}
         </DialogContent>
         <DialogActions><Button onClick={closeViewer}>{t("common:actions.close")}</Button></DialogActions>

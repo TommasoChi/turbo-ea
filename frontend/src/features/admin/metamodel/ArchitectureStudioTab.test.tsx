@@ -87,6 +87,25 @@ describe("ArchitectureStudioTab", () => {
     expect(screen.getByRole("button", { name: "3.2" })).toHaveAttribute("aria-pressed", "true");
   });
 
+  it("focuses the active 4.0 control after keyboard discard of a dirty mapping", async () => {
+    const user = userEvent.setup();
+    const objects = ["Node", "Device"].map((key) => ({ key, name: key, icon: "category", layer: "technology", card_mappings: [{ id: key, card_type_key: "Hardware", card_subtype_key: null }] })) as EnterpriseObject[];
+    vi.mocked(api.get).mockImplementation((path) => Promise.resolve(path.includes("enterprise-objects") ? objects : path.includes("archimate-ldv") ? [{ card_type_key: "Hardware", card_subtype_key: null, default_mapping_id: "Node", candidates: [{ mapping_id: "Node", element_type: "Node" }, { mapping_id: "Device", element_type: "Device" }] }] : []));
+    render(<ArchitectureStudioTab types={[{ key: "Hardware", label: "Hardware" } as CardType]} />);
+    await user.click((await screen.findAllByRole("button", { name: /Edit card mappings/i }))[0]);
+    await user.click(screen.getByRole("button", { name: "Default shape" }));
+    await user.click(await screen.findByLabelText("Default ArchiMate shape"));
+    await user.click(screen.getByRole("option", { name: "Device" }));
+    act(() => screen.getByRole("button", { name: "4.0" }).focus());
+    await user.keyboard("{Enter}");
+    expect(screen.getByRole("button", { name: "Keep editing" })).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Discard and switch" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(screen.getByRole("button", { name: "4.0" })).toHaveFocus());
+    expect(screen.getByRole("button", { name: "4.0" })).toHaveAttribute("aria-pressed", "true");
+  });
+
   it("discards a late registry response after returning from preview", async () => {
     const user = userEvent.setup();
     let finishA!: (value: EnterpriseObject[]) => void;
