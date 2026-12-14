@@ -17,11 +17,21 @@ Den øverste række viser diagramnavnet, **Kortfarver**, **Vis på kort** og **S
 Mens modulet er slået til, oprettes og åbnes ArchiMate-diagrammer fra siden **Diagrammer** og fra fanen **Resources** på ethvert kort, de refererer til. `/admin/architectureStudio` er stadig listen over dine ArchiMate-diagrammer, hvor du kan oprette, åbne og slette dem; det kræver en tilladelse på mindst ét ArchiMate-lag og et slået-til modul. I editoren fører **Tilbage** til den side, du kom fra.
 
 
+### Kontrollér ArchiMate-versionen
+
+Ved siden af diagramnavnet står **ArchiMate 3.2**. Mærket angiver diagrammets modelleringsregler og vises også i en filtreret skrivebeskyttet visning. Eksisterende diagrammer bruger 3.2. Versionen er fast efter oprettelsen, også når en administrator skifter katalog. XML-udvekslingsformatet er fortsat 3.1.
+
+![ArchiMate 3.2](../assets/img/da/archimate_editor_version.png)
+
 ## Dit første diagram
 
 Åbn [afhængighedsrapporten](reports.md) eller et korts afsnit Afhængigheder for at tage udgangspunkt i et eksisterende landskab. **Opret indbygget ArchiMate-diagram** tager de gennemgåede kort og relationer og åbner dem i editoren på deres positioner fra afhængighedsvisningen. En form, du vælger under oprettelsen, gælder kun dette diagram. Senere ændringer i tilknytningerne ændrer ikke de gemte former og relationer.
 
-1. Skriv i Architecture Studio et **Navn** under **Nyt ArchiMate-diagram**, vælg en **Synsvinkel** (se [Synsvinkler](#viewpoints)), og vælg derefter den **tomme** startskabelon eller et af synsvinklens eksempler. Diagrammet oprettes, og editoren åbnes.
+Når du opretter et indbygget diagram fra galleriet, Architecture Studio, et leveranceelement eller afhængigheder, starter **ArchiMate-version** på **3.2**. **4.0** er deaktiveret, indtil 4.0-editoren er tilgængelig.
+
+![ArchiMate 3.2 / 4.0](../assets/img/da/archimate_create_version.png)
+
+1. Vælg **Nyt ArchiMate-diagram** i Architecture Studio, indtast et **Navn**, behold **3.2**, og vælg et [viewpoint](#viewpoints). Vælg den **tomme** skabelon eller et af eksemplerne for at åbne editoren.
 2. **Placér elementer.** Paletten viser elementtyperne grupperet efter lag (Strategi, Forretning, Applikation, Teknologi, Fysisk, Motivation, Implementering og migrering, Andet). Træk en post hen på lærredet, eller brug tastaturet: gå til en post, og tryk på **Enter** eller **Space** for at placere elementet midt i det synlige område. Et nyt element åbner straks sit navn til redigering.
 3. **Tegn en relation.** Markér et element: kontekstpanelet omkring det tilbyder poster af typen **Tegn** *relation*. Vælg en, og klik derefter på målelementet. Kun de par, som ArchiMate-relationstabellen tillader, kan forbindes: en post tilbydes kun, hvis sproget tillader den relation fra dette element til mindst én elementtype, og et mål, som tabellen ikke tillader, afvises. Markér en forbindelse for at ændre dens **adgangstype** (for Access) eller retning (for Association).
 4. **Knyt et element til et kort.** Markér elementet, og brug kontekstpanelet:

@@ -99,11 +99,11 @@ export default function CardMappingRowEditor({ object, types, onChanged, objects
   const handleRemove = (mappingId: string) => mutate(() => removeCardMapping(object.key, mappingId));
 
   return (
-    <Box sx={{ pl: 5, pr: 2, pb: 1.5 }}>
+    <Box sx={{ pl: { xs: 2, sm: 5 }, pr: 2, pb: 1.5, width: { xs: "100cqw", sm: "auto" }, boxSizing: "border-box" }}>
       {error && <Alert severity="error">{error}</Alert>}
       {object.card_mappings.map((mapping) => (
-        <Box key={mapping.id} sx={{ display: "flex", alignItems: "center", gap: 1, py: 0.5 }}>
-          <Typography variant="body2" sx={{ flex: 1 }}>
+        <Box key={mapping.id} sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 1, py: 0.5 }}>
+          <Typography variant="body2" sx={{ flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>
             {resolveTypeLabel(mapping.card_type_key)} — {resolveSubtypeLabel(mapping.card_type_key, mapping.card_subtype_key)}
           </Typography>
           {canEditDefault && <Button size="small" disabled={busy || defaultState.dirty} onClick={() => setDefaultScope(mapping)}>{t("metamodel.ldvEditDefault")}</Button>}
@@ -121,8 +121,8 @@ export default function CardMappingRowEditor({ object, types, onChanged, objects
       {canEditDefault && defaultScope && <LdvMappingDefaultEditor key={defaultScope.id} cardTypeKey={defaultScope.card_type_key}
         cardSubtypeKey={defaultScope.card_subtype_key} objects={objects} onSaved={onChanged} onEditStateChange={setDefaultState} />}
 
-      <Box sx={{ display: "flex", alignItems: "center", gap: 1, pt: object.card_mappings.length > 0 ? 1 : 0 }}>
-        <FormControl size="small" sx={{ minWidth: 180 }}>
+      <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 1, pt: object.card_mappings.length > 0 ? 1 : 0 }}>
+        <FormControl size="small" sx={{ minWidth: { xs: 0, sm: 180 }, width: { xs: "100%", sm: "auto" } }}>
           <InputLabel id={`card-mapping-type-label-${object.key}`}>
             {t("metamodel.cardMappingTypeLabel")}
           </InputLabel>
@@ -145,7 +145,7 @@ export default function CardMappingRowEditor({ object, types, onChanged, objects
         </FormControl>
 
         {hasSubtypes && (
-          <FormControl size="small" sx={{ minWidth: 160 }}>
+          <FormControl size="small" sx={{ minWidth: { xs: 0, sm: 160 }, width: { xs: "100%", sm: "auto" } }}>
             <InputLabel id={`card-mapping-subtype-label-${object.key}`}>
               {t("common:labels.subtype")}
             </InputLabel>

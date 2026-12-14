@@ -2,6 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type React
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
 import Table from "@mui/material/Table";
+import TableContainer from "@mui/material/TableContainer";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
 import TableHead from "@mui/material/TableHead";
@@ -180,6 +181,7 @@ function CardMappingSession({ types = [], versionControl, onEditStateChange }: C
         </Button>
       </Box>
 
+      <TableContainer sx={{ containerType: "inline-size" }}>
       <Table size="small">
         <TableHead>
           <TableRow>
@@ -339,6 +341,7 @@ function CardMappingSession({ types = [], versionControl, onEditStateChange }: C
           })}
         </TableBody>
       </Table>
+      </TableContainer>
 
       <NewArchitectureObjectDialog
         canEdit={canEdit}

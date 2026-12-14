@@ -29,6 +29,12 @@ describe("LdvMappingDefaultEditor", () => {
     invalidateArchimateLdvScopes();
     vi.mocked(api.get).mockResolvedValue([scope]);
   });
+  it("wraps the default save action rather than extending the preference row", async () => {
+    render(<LdvMappingDefaultEditor cardTypeKey="Hardware" cardSubtypeKey={null} objects={[]} />);
+    await screen.findByLabelText("Default ArchiMate shape");
+    expect(screen.getByRole("button", { name: "Save default" }).parentElement).toHaveStyle({ flexWrap: "wrap" });
+  });
+
   it("sets another candidate atomically without deleting mappings", async () => {
     const user = userEvent.setup();
     vi.mocked(api.put).mockResolvedValue({ ...scope, default_mapping_id: "node" });

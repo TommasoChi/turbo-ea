@@ -6,6 +6,8 @@ Il modulo **Diagrammi** consente di creare **diagrammi di architettura visivi** 
 
 Apri la galleria generale da **Architettura → Diagrammi**. Le voci per livello sono **Architettura → Business → Diagramma di Business**, **Architettura → Applicazioni → Diagramma applicativo** e **Architettura → Tecnologia → Diagramma tecnologico**.
 
+Quando il modulo ArchiMate è attivo, la galleria offre anche i [diagrammi ArchiMate nativi](archimate.md). Scegli **ArchiMate** per visualizzare il selettore della versione. **3.2** è disponibile ora. **4.0** richiede il futuro editor. Il diagramma mantiene la propria versione quando lo riapri. I diagrammi DrawIO non hanno un selettore della versione ArchiMate.
+
 ## Galleria diagrammi
 
 La galleria elenca ogni diagramma come una scheda compatta con miniatura, nome, autore e il numero di schede a cui fa riferimento. **Crea**, **Apri**, **Modifica dettagli**, organizza o **Elimina** qualsiasi diagramma. Eliminare un diagramma lo rimuove anche da ogni decisione a cui era allegato (vedi [Collegare i diagrammi alle decisioni](#linking-diagrams-to-decisions)).

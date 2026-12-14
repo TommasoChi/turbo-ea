@@ -13,7 +13,7 @@ export async function captureProfile(page: Page, info: TestInfo, state: string, 
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBe(true);
     const filename = `${state}-${label}-${viewport.width}x${viewport.height}.png`;
     const output = info.outputPath(filename);
-    await page.screenshot({ path: output });
+    await page.screenshot({ path: output, animations: "disabled" });
     await info.attach(filename, { path: output, contentType: "image/png" });
   }
   if (original) await page.setViewportSize(original);
@@ -43,7 +43,6 @@ export async function storedProfile(page: Page) {
   return label;
 }
 
-
 /** Read the real translated labels; missing keys fail rather than falling back to English. */
 export function profileLocale(locale: "de" | "ar", namespace: "admin" | "archimate") {
   const dictionary = JSON.parse(readFileSync(path.resolve("src/i18n/locales", locale, `${namespace}.json`), "utf8")) as Record<string, unknown>;
@@ -53,3 +52,6 @@ export function profileLocale(locale: "de" | "ar", namespace: "admin" | "archima
     return value as string;
   };
 }
+
+// MaterialSymbol glyph text participates in names on existing buttons without aria-label.
+export const profileName = (name: string) => new RegExp(name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "$");

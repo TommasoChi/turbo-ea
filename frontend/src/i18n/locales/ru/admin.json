@@ -187,6 +187,8 @@
   "metamodel.viewpoints.exampleInvalid": "Файл не является корректной моделью ArchiMate:",
   "metamodel.viewpoints.deleteConfirm": "Удалить представление «{{name}}»?",
   "metamodel.viewpoints.deleteFailed": "Не удалось удалить это представление.",
+  "metamodel.viewpoints.loadFailed": "Не удалось загрузить каталог представлений.",
+  "metamodel.viewpoints.objectsLoadFailed": "Не удалось загрузить разрешённые объекты. Повторите попытку.",
   "metamodel.viewpoints.saveFailed": "Не удалось сохранить это представление.",
   "metamodel.tabs.calculations": "Вычисления",
   "metamodel.tabs.tags": "Теги",

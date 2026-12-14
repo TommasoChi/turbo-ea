@@ -348,9 +348,17 @@ Pour que l’[éditeur ArchiMate](../guide/archimate.md) puisse lier les diagram
 
 Lorsque le module ArchiMate est activé, les administrateurs du métamodèle peuvent aussi choisir la forme de la vue de dépendances dans **Types de fiche**. Ouvrez le type ou l’un de ses sous-types, visualisez la forme et enregistrez. Les deux écrans modifient la même préférence. Par exemple, choisissez **Node** pour **Tous** et **Device** pour **Hardware**. Un sous-type Software sans correspondance hérite de Node. Utilisez **Utiliser cette forme par défaut** pour rendre explicite un choix hérité ou automatique. Supprimer une préférence conserve ses associations. Si un autre administrateur modifie d’abord la préférence, vérifiez la valeur actualisée avant de l’enregistrer à nouveau.
 
+**Version ArchiMate** commence à **3.2**. Un sous-type utilise d’abord ses propres correspondances et hérite de **Tous** uniquement s’il n’en a aucune. Une seule forme admissible est choisie automatiquement. S’il y en a plusieurs, choisissez une valeur par défaut. Cliquez sur le nom d’un sous-type pour l’ouvrir. Son sélecteur de version reprend initialement le choix du parent et ne modifie que son formulaire.
+
 ![Sélecteur de forme pour Hardware](../assets/img/fr/archimate_selecteur_forme_type.png)
 
 ![Même valeur par défaut dans le mappage des fiches](../assets/img/fr/archimate_mappage_fiche_partage.png)
+
+**Mappage des fiches** et **Catalogue des points de vue** partagent un sélecteur de version dans Architecture Studio. En quittant Studio, il revient à **3.2**. Sélectionnez **4.0** pour vérifier sa disponibilité. Le catalogue n’est pas encore disponible : vous ne pouvez donc pas modifier les formes, correspondances ou points de vue pour la 4.0. Dans **Types de fiches**, les autres champs restent modifiables. Sélectionnez **Retour à 3.2** pour retrouver vos paramètres.
+
+![ArchiMate 4.0](../assets/img/fr/123_archimate_apercu_catalogue.png)
+
+Si un changement de version ou d’onglet risque de masquer des modifications ArchiMate non enregistrées, choisissez **Continuer la modification** pour les terminer. **Abandonner et changer** supprime uniquement le brouillon ArchiMate concerné. Les autres champs conservent leurs valeurs.
 
 **Les types de relation** portent eux-mêmes leur correspondance. Modifiez-la dans **Relations → Types de relations**, dans la boîte de dialogue de modification du type de relation :
 

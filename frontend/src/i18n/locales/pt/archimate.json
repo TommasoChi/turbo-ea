@@ -1,4 +1,20 @@
 {
+  "version": {
+    "label": "Versão do ArchiMate",
+    "previewTitle": "ArchiMate 4.0",
+    "catalogPending": "O catálogo 4.0 estará disponível em breve. As suas definições 3.2 mantêm-se inalteradas.",
+    "return32": "Voltar à 3.2",
+    "createUnavailable": "A criação de diagramas 4.0 requer o editor 4.0.",
+    "discardTitle": "Descartar as alterações ArchiMate não guardadas?",
+    "keepEditing": "Continuar a editar",
+    "discardSwitch": "Descartar e mudar",
+    "readOnly": "ArchiMate {{version}}",
+    "errors": {
+      "unavailable": "Esta versão do ArchiMate ainda não está disponível.",
+      "invalid": "A versão do ArchiMate é inválida.",
+      "immutable": "A versão do ArchiMate não pode ser alterada após a criação."
+    }
+  },
   "sync": {
     "title": "Sincronizar",
     "intro": "Selecione as alterações a aplicar. O diagrama é só de leitura durante a revisão.",

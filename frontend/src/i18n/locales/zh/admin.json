@@ -185,6 +185,8 @@
   "metamodel.viewpoints.exampleInvalid": "该文件不是有效的 ArchiMate 模型：",
   "metamodel.viewpoints.deleteConfirm": "删除视点“{{name}}”?",
   "metamodel.viewpoints.deleteFailed": "无法删除此视点。",
+  "metamodel.viewpoints.loadFailed": "无法加载视点目录。",
+  "metamodel.viewpoints.objectsLoadFailed": "无法加载允许的对象。请重试。",
   "metamodel.viewpoints.saveFailed": "无法保存此视点。",
   "metamodel.tabs.calculations": "计算",
   "metamodel.tabs.tags": "标签",

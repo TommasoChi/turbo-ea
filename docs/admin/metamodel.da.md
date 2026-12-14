@@ -348,9 +348,17 @@ For at [ArchiMate-editoren](../guide/archimate.md) kan knytte diagrammer til kor
 
 Når ArchiMate-modulet er aktiveret, kan metamodeladministratorer også vælge formen i afhængighedsvisningen under **Korttyper**. Åbn typen eller en af dens undertyper, se formen, og gem. Begge skærmbilleder redigerer samme indstilling. Vælg for eksempel **Node** for **Alle** og **Device** for **Hardware**. En Software-undertype uden mappinger arver Node. Brug **Brug denne form som standard** for at gøre et arvet eller automatisk valg eksplicit. Rydning af en indstilling bevarer dens tilknytninger. Hvis en anden administrator ændrer indstillingen først, skal du kontrollere den opdaterede værdi før du gemmer igen.
 
+**ArchiMate-version** starter på **3.2**. En undertype bruger først sine egne mappinger og arver kun **Alle**, hvis den ingen har. Én egnet form vælges automatisk. Hvis flere er egnede, skal du vælge en standard. Åbn en undertype ved at klikke på dens navn. Versionsvælgeren starter med den overordnede types valg og ændrer kun undertypens formular.
+
 ![Formvælger for Hardware](../assets/img/da/archimate_type_shape_picker.png)
 
 ![Samme standard i kortmapping](../assets/img/da/archimate_shared_card_mapping.png)
+
+**Kortmapping** og **Viewpoint-katalog** deler en versionsvælger i Architecture Studio. Når du forlader Studio, nulstilles den til **3.2**. Vælg **4.0** for at kontrollere tilgængeligheden. Kataloget er endnu ikke klar, så du kan ikke ændre former, mappinger eller viewpoints for 4.0. Under **Korttyper** kan du stadig redigere andre felter. Vælg **Tilbage til 3.2** for at se dine eksisterende indstillinger.
+
+![ArchiMate 4.0](../assets/img/da/archimate_catalog_preview.png)
+
+Hvis skift af version eller fane vil skjule ikke-gemte ArchiMate-ændringer, skal du vælge **Fortsæt redigering** for at afslutte dem. **Kassér og skift** kasserer kun den berørte ArchiMate-klade. Andre formularfelter bevarer deres værdier.
 
 **Relationstyper** bærer selv deres mapping. Rediger den under **Relationer → Relationstyper** i relationstypens redigeringsdialog:
 

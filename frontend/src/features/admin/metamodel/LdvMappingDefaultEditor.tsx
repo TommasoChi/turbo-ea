@@ -119,8 +119,8 @@ function ScopePreference({ scope, selected, objects, disabled, onChange, onSave 
 }) {
   const { t } = useTranslation("admin");
   const labelId = `ldv-default-${scope.card_type_key}-${scope.card_subtype_key ?? "all"}`;
-  return <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-      <FormControl size="small" sx={{ minWidth: 240 }}>
+  return <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 1 }}>
+      <FormControl size="small" sx={{ minWidth: { xs: 0, sm: 240 }, width: { xs: "100%", sm: "auto" } }}>
         <InputLabel id={labelId}>{t("metamodel.ldvDefaultShape")}</InputLabel>
         <Select displayEmpty labelId={labelId} label={t("metamodel.ldvDefaultShape")} value={selected} disabled={disabled}
           onChange={(event) => onChange(event.target.value)}>

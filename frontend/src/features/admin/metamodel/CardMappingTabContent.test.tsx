@@ -86,6 +86,16 @@ describe("CardMappingTabContent", () => {
     );
   });
 
+  it("keeps expanded mapping controls inside a locally scrollable table", async () => {
+    render(<CardMappingTabContent />);
+    const row = await screen.findByTestId("eo-row-BusinessObject");
+    await userEvent.click(within(row).getByRole("button", { name: "Edit card mappings" }));
+    const table = screen.getByRole("table");
+    expect(table.parentElement).toHaveStyle({ overflowX: "auto", width: "100%", containerType: "inline-size" });
+    expect(within(table).getByRole("combobox", { name: "Card type" })).toBeVisible();
+    expect(within(row).getByRole("button", { name: "Hidden" })).toBeEnabled();
+  });
+
   it("lists every Enterprise Object grouped by layer", async () => {
     render(<CardMappingTabContent />);
     expect(await screen.findByText("Business Object")).toBeVisible();

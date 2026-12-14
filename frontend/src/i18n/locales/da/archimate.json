@@ -1,4 +1,20 @@
 {
+  "version": {
+    "label": "ArchiMate-version",
+    "previewTitle": "ArchiMate 4.0",
+    "catalogPending": "4.0-kataloget kommer snart. Dine 3.2-indstillinger er uændrede.",
+    "return32": "Tilbage til 3.2",
+    "createUnavailable": "Oprettelse af 4.0-diagrammer kræver 4.0-editoren.",
+    "discardTitle": "Kassér ikke-gemte ArchiMate-ændringer?",
+    "keepEditing": "Fortsæt redigering",
+    "discardSwitch": "Kassér og skift",
+    "readOnly": "ArchiMate {{version}}",
+    "errors": {
+      "unavailable": "Denne ArchiMate-version er endnu ikke tilgængelig.",
+      "invalid": "ArchiMate-versionen er ugyldig.",
+      "immutable": "ArchiMate-versionen kan ikke ændres efter oprettelse."
+    }
+  },
   "sync": {
     "title": "Synkroniser",
     "intro": "Vælg de ændringer, der skal anvendes. Diagrammet er skrivebeskyttet under gennemgangen.",

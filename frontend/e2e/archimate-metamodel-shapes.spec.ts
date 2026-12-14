@@ -1,4 +1,4 @@
-import { captureProfile, profileLocale, watchVersion4 } from "./archimate-profile-support";
+import { captureProfile, profileLocale, profileName, watchVersion4 } from "./archimate-profile-support";
 import { randomUUID } from "node:crypto";
 import type { APIRequestContext, Locator, Page, Response } from "@playwright/test";
 import type { ArchimateLdvScope, CardType, EnterpriseObject } from "../src/types";
@@ -408,24 +408,34 @@ test("3.2 preferences survive the 4.0 preview", async ({ page, request }, info) 
 
 
 for (const locale of ["de", "ar"] as const) {
-  test(`preview and disabled creator wrap in ${locale}`, async ({ page }, info) => {
-    const archimate = profileLocale(locale, "archimate");
-    const admin = profileLocale(locale, "admin");
-    const version4Requests = watchVersion4(page);
-    await page.addInitScript((language) => localStorage.setItem("turboea-locale", language), locale);
-    await gotoApp(page, "/admin/metamodel?tab=architectureStudio");
-    const version4 = page.getByRole("button", { name: "4.0", exact: true });
-    await version4.focus();
-    await version4.press("Space");
-    await expect(version4).toHaveAttribute("aria-pressed", "true");
-    await page.getByRole("tab", { name: admin("metamodel.tabs.architectureStudioSub.viewpointCatalog"), exact: true }).click();
-    await expect.poll(() => page.evaluate(() => document.documentElement.dir)).toBe(locale === "ar" ? "rtl" : "ltr");
-    await captureProfile(page, info, `M4-${locale}-catalog-4-preview`, page.getByText(archimate("version.catalogPending"), { exact: true }));
-    await gotoApp(page, "/admin/architectureStudio");
-    await page.getByRole("button", { name: archimate("sandbox.newDiagram"), exact: true }).click();
-    const dialog = page.getByRole("dialog");
-    await expect(dialog.getByRole("button", { name: "4.0", exact: true })).toBeDisabled();
-    await captureProfile(page, info, `M5-${locale}-disabled-creator`, dialog.getByText(archimate("version.createUnavailable"), { exact: true }));
-    expect(version4Requests).toHaveLength(0);
+  test(`preview and disabled creator wrap in ${locale}`, async ({ page, request }, info) => {
+    requireDisposableStack();
+    const scratch = new Scratch(request);
+    try {
+      const user = await scratch.user("admin");
+      await json(await request.patch(`/api/v1/users/${user.id}`, { data: { locale } }));
+      await json(await page.request.post("/api/v1/auth/login", { data: { email: user.email, password: user.password } }));
+      const archimate = profileLocale(locale, "archimate");
+      const admin = profileLocale(locale, "admin");
+      const version4Requests = watchVersion4(page);
+      await page.addInitScript((language) => localStorage.setItem("turboea-locale", language), locale);
+      await gotoApp(page, "/admin/metamodel?tab=architectureStudio");
+      await expect.poll(() => page.evaluate(() => document.documentElement.lang)).toBe(locale);
+      const version4 = page.getByRole("button", { name: "4.0", exact: true });
+      await version4.focus();
+      await version4.press("Space");
+      await expect(version4).toHaveAttribute("aria-pressed", "true");
+      await page.getByRole("tab", { name: profileName(admin("metamodel.tabs.architectureStudioSub.viewpointCatalog")) }).click();
+      await expect.poll(() => page.evaluate(() => document.documentElement.dir)).toBe(locale === "ar" ? "rtl" : "ltr");
+      await captureProfile(page, info, `M4-${locale}-catalog-4-preview`, page.getByText(archimate("version.catalogPending"), { exact: true }));
+      await gotoApp(page, "/admin/architectureStudio");
+      await page.getByRole("button", { name: profileName(archimate("sandbox.newDiagram")) }).click();
+      const dialog = page.getByRole("dialog");
+      await expect(dialog.getByRole("button", { name: "4.0", exact: true })).toBeDisabled();
+      await captureProfile(page, info, `M5-${locale}-disabled-creator`, dialog.getByText(archimate("version.createUnavailable"), { exact: true }));
+      expect(version4Requests).toHaveLength(0);
+    } finally {
+      await scratch.dispose();
+    }
   });
 }

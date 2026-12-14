@@ -3,6 +3,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
 import Table from "@mui/material/Table";
+import TableContainer from "@mui/material/TableContainer";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
 import TableHead from "@mui/material/TableHead";
@@ -153,6 +154,7 @@ function ViewpointCatalogSession({ versionControl, onEditStateChange }: Catalogu
         </Button>
       </Box>
 
+      <TableContainer sx={{ containerType: "inline-size" }}>
       <Table size="small">
         <TableHead>
           <TableRow>
@@ -234,6 +236,7 @@ function ViewpointCatalogSession({ versionControl, onEditStateChange }: Catalogu
           ))}
         </TableBody>
       </Table>
+      </TableContainer>
 
       <ViewpointEditDialog
         open={dialogOpen}

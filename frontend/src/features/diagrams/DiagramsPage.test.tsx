@@ -708,3 +708,67 @@ describe("DiagramsPage — sidebar group counts by diagram type", () => {
     expect(screen.getByLabelText("ArchiMate diagrams: 1")).toBeInTheDocument();
   });
 });
+
+
+describe("filtered gallery profile", () => {
+  const row = { ...diagrams[0], kind: "archimate", native_access: "filtered", archimate_version: "3.2", name: "Restricted diagram", viewpoint_key: "vp-tech" };
+  const permissions = { "archimatediagrams.technology.view": true };
+  const detail = { ...row, name: "PRIVATE-TITLE-SENTINEL", card_ids: ["HIDDEN-CARD-ID-SENTINEL"], data: { xml: "PRIVATE-XML-SENTINEL" }, filtered_view: { nodes: [], connections: [] } };
+
+  it("labels only the authorized dialog projection without adding gallery badges or reads", async () => {
+    setupApi([row]);
+    const old = vi.mocked(api.get).getMockImplementation()!;
+    let answer!: (value: unknown) => void;
+    vi.mocked(api.get).mockImplementation((path, options) => path === "/diagrams/d1"
+      ? new Promise(resolve => { answer = resolve; }) as never : old(path, options));
+    renderPage(permissions, "technology");
+    await screen.findByText("Restricted diagram");
+    expect(screen.queryByText("ArchiMate 3.2")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByText("Restricted diagram"));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByText("ArchiMate 3.2")).not.toBeInTheDocument();
+    await act(async () => answer(detail));
+    expect(await within(dialog).findByText("ArchiMate 3.2")).toBeVisible();
+    expect(within(dialog).getByRole("heading", { name: /Restricted diagram/ })).toHaveTextContent("ArchiMate 3.2");
+    expect(document.body.innerHTML).not.toContain("PRIVATE-TITLE-SENTINEL");
+    expect(document.body.innerHTML).not.toContain("PRIVATE-XML-SENTINEL");
+    expect(document.body.innerHTML).not.toContain("HIDDEN-CARD-ID-SENTINEL");
+    expect(within(dialog).getAllByRole("button")).toHaveLength(1);
+    expect(vi.mocked(api.get).mock.calls.filter(([path]) => path === "/diagrams/d1")).toHaveLength(1);
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  it("removes the label immediately on permission recheck and ignores its stale response after close", async () => {
+    setupApi([row]);
+    const old = vi.mocked(api.get).getMockImplementation()!;
+    let answer!: (value: unknown) => void;
+    vi.mocked(api.get).mockImplementation((path, options) => path === "/diagrams/d1"
+      ? Promise.resolve(detail) as never : old(path, options));
+    const page = renderPage(permissions, "technology");
+    await userEvent.click(await screen.findByText("Restricted diagram"));
+    expect(await screen.findByText("ArchiMate 3.2")).toBeVisible();
+    vi.mocked(api.get).mockImplementation((path, options) => path === "/diagrams/d1"
+      ? new Promise(resolve => { answer = resolve; }) as never : old(path, options));
+    page.rerender(pageTree({ "diagrams.view": true }, "technology"));
+    expect(screen.queryByText("ArchiMate 3.2")).not.toBeInTheDocument();
+    await waitFor(() => expect(answer).toBeDefined());
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
+    await act(async () => answer(detail));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.queryByText("ArchiMate 3.2")).not.toBeInTheDocument();
+  });
+
+  it("does not resurrect a closed dialog from its pending detail response", async () => {
+    setupApi([row]);
+    const old = vi.mocked(api.get).getMockImplementation()!;
+    let answer!: (value: unknown) => void;
+    vi.mocked(api.get).mockImplementation((path, options) => path === "/diagrams/d1"
+      ? new Promise(resolve => { answer = resolve; }) as never : old(path, options));
+    renderPage(permissions, "technology");
+    await userEvent.click(await screen.findByText("Restricted diagram"));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
+    await act(async () => answer(detail));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.queryByText("ArchiMate 3.2")).not.toBeInTheDocument();
+  });
+});

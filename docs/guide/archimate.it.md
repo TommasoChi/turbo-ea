@@ -17,11 +17,21 @@ La prima riga mostra il nome del diagramma, **Colori delle card**, **Mostra sull
 Finché il modulo è attivo, i diagrammi ArchiMate si creano e si aprono dalla pagina **Diagrammi** e dalla scheda **Risorse** di ogni card che referenziano. `/admin/architectureStudio` resta l'elenco dei tuoi diagrammi ArchiMate, dove puoi crearli, aprirli ed eliminarli; servono un permesso su almeno un livello ArchiMate e il modulo attivo. Nell'editor, **Indietro** riporta alla pagina da cui sei arrivato.
 
 
+### Controllare la versione ArchiMate
+
+Accanto al nome del diagramma trovi **ArchiMate 3.2**. Questa etichetta indica le regole di modellazione usate dal diagramma ed è visibile anche in una vista filtrata di sola lettura. I diagrammi esistenti usano la 3.2. La versione resta fissa dopo la creazione, anche se un amministratore cambia catalogo. Il formato XML di scambio rimane la versione 3.1.
+
+![ArchiMate 3.2 accanto al nome del diagramma nell’editor](../assets/img/it/122_archimate_editor_versione.png)
+
 ## Il primo diagramma
 
 Per partire da un panorama esistente, apri il [report Dipendenze](reports.md) o la sezione Dipendenze di una scheda. **Crea diagramma ArchiMate nativo** usa le schede e le relazioni verificate e le apre nell’editor nelle posizioni che occupano nella vista delle dipendenze. Una forma scelta durante la creazione si applica solo a questo diagramma. Le successive modifiche alle mappature lasciano intatte le forme e le relazioni salvate.
 
-1. In Architecture Studio scrivi un **Nome** sotto **Nuovo diagramma ArchiMate**, scegli un **Punto di vista** (vedi [Punti di vista](#viewpoints)) e poi il modello **vuoto** o uno degli esempi del punto di vista. Il diagramma viene creato e si apre l'editor.
+Quando crei un diagramma nativo dalla galleria, da Architecture Studio, da un deliverable o dalle Dipendenze, **Versione ArchiMate** parte da **3.2**. **4.0** è disabilitata finché non sarà disponibile l’editor 4.0.
+
+![Nuovo diagramma con 3.2 selezionata e 4.0 non disponibile](../assets/img/it/121_archimate_crea_versione.png)
+
+1. In Architecture Studio seleziona **Nuovo diagramma ArchiMate**, inserisci un **Nome**, mantieni **3.2** e scegli un [punto di vista](#viewpoints). Scegli il modello **vuoto** o uno degli esempi del punto di vista per aprire l’editor.
 2. **Trascina gli elementi.** La tavolozza elenca i tipi di elemento raggruppati per livello (Strategia, Business, Applicazione, Tecnologia, Fisico, Motivazione, Implementazione e migrazione, Altro). Trascina una voce sull'area di disegno, oppure usa la tastiera: spostati su una voce e premi **Enter** o **Space** per inserire l'elemento al centro dell'area visibile. Un nuovo elemento apre subito il proprio nome in modifica.
 3. **Disegna una relazione.** Seleziona un elemento: il riquadro contestuale attorno ad esso offre le voci **Disegna** *relazione*. Scegline una, poi fai clic sull'elemento di destinazione. Si possono collegare solo le coppie che la tabella delle relazioni ArchiMate consente: una voce viene offerta solo se il linguaggio ammette quella relazione da questo elemento verso almeno un tipo di elemento, e una destinazione non ammessa dalla tabella viene rifiutata. Seleziona una connessione per cambiarne il **tipo di accesso** (per Access) o la direzione (per Association).
 4. **Collega un elemento a una scheda.** Seleziona l'elemento e usa il riquadro contestuale:

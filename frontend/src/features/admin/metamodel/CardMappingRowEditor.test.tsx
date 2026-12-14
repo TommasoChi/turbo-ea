@@ -80,6 +80,15 @@ describe("CardMappingRowEditor", () => {
     invalidateArchimateEnabled(true);
   });
 
+  test("wraps the subtype picker and add action within the expanded editor", async () => {
+    render(<CardMappingRowEditor object={sampleWithOneMapping} types={TYPES} onChanged={vi.fn()} canEdit />);
+    await userEvent.click(screen.getByRole("combobox", { name: "Card type" }));
+    await userEvent.click(screen.getByRole("option", { name: "IT Asset" }));
+    expect(screen.getByRole("combobox", { name: "Subtype" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add" }).parentElement).toHaveStyle({ flexWrap: "wrap" });
+    expect(screen.getByRole("button", { name: "Remove mapping" }).parentElement).toHaveStyle({ flexWrap: "wrap" });
+  });
+
   test("hides explicit-default actions while the module is disabled and keeps mapping maintenance", async () => {
     invalidateArchimateEnabled(false);
     render(<CardMappingRowEditor object={sampleWithOneMapping} types={TYPES} onChanged={vi.fn()} canEdit />);

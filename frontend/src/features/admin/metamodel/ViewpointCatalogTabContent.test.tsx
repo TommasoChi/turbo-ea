@@ -41,6 +41,14 @@ describe("ViewpointCatalogTabContent", () => {
     vi.mocked(api.delete).mockReset();
   });
 
+  it("keeps all viewpoint actions inside a locally scrollable table", async () => {
+    renderAsAdmin();
+    const row = (await screen.findByText("Organization")).closest("tr")!;
+    expect(screen.getByRole("table").parentElement).toHaveStyle({ overflowX: "auto", width: "100%", containerType: "inline-size" });
+    expect(within(row).getByRole("button", { name: "Hidden" })).toBeEnabled();
+    expect(within(row).getByRole("button", { name: "Delete" })).toBeEnabled();
+  });
+
   it("lists viewpoints with their layer badge and object count", async () => {
     render(<ViewpointCatalogTabContent />);
     expect(await screen.findByText("Organization")).toBeInTheDocument();

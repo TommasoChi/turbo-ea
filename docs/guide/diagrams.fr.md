@@ -6,6 +6,8 @@ Le module **Diagrammes** vous permet de créer des **diagrammes d'architecture v
 
 Ouvrez la galerie générale depuis **Architecture → Diagrammes**. Les entrées par couche sont **Architecture → Métier → Diagramme métier**, **Architecture → Applications → Diagramme applicatif** et **Architecture → Technologie → Diagramme technologique**.
 
+Lorsque le module ArchiMate est activé, la galerie propose aussi des [diagrammes ArchiMate natifs](archimate.md). Choisissez **ArchiMate** pour afficher le sélecteur de version. **3.2** est disponible. **4.0** nécessite le futur éditeur. Le diagramme conserve sa version à sa réouverture. Les diagrammes DrawIO n’ont pas de sélecteur de version ArchiMate.
+
 ## Galerie de diagrammes
 
 La galerie présente chaque diagramme sous forme de fiche compacte avec une miniature, un nom, un auteur et le nombre de fiches référencées. **Créez**, **Ouvrez**, **Modifiez les détails**, organisez ou **Supprimez** n'importe quel diagramme. Supprimer un diagramme le retire aussi de toutes les décisions auxquelles il était joint (voir [Lier des diagrammes à des décisions](#linking-diagrams-to-decisions)).

@@ -17,7 +17,7 @@ The decision for this increment is **version selection and isolation**. PR 1 sup
 
 **Boundary with later work.** PR 2 supplies the version 4 catalogue, its constraints and viewpoints. PR 3 supplies built-in mapping and explicit remapping. PR 4 enables creation only when the renderer, validation, Sync, imports, exports and examples support the chosen version. PR 5 covers wider design improvements. A future upstream sync owns DrawIO Standard ↔ ArchiMate conversion. No global setting, card data migration, relation direction changes, new permissions or redesign of the editor here.
 
-## Step 0 — What transfers from upstream
+## Step 0. What transfers from upstream
 
 Compared the fork [7b149fb9f](https://github.com/TommasoChi/turbo-ea/tree/7b149fb9fcc344e4cd3e2678419e0bdeb18afa8f) (2.245.0, through #167) with [upstream 46e49c879](https://github.com/vincentmakes/turbo-ea/tree/46e49c8796517314fb3701ed031bfba5de937a02) (2.243.0). Their common ancestor is `aa91cb150`. The same upstream head was used for native Sync. Upstream [#1499](https://github.com/vincentmakes/turbo-ea/pull/1499), [#1501](https://github.com/vincentmakes/turbo-ea/pull/1501) and [#1503](https://github.com/vincentmakes/turbo-ea/pull/1503) are relevant. No upstream commit was merged here.
 
@@ -119,7 +119,7 @@ The Diagrams section in `services/workspace_io/sections.py` carries a plain scal
 
 Use the Step 0 test pairs, `backend/tests/api/test_{metamodel_shape_palette,enterprise_objects_api,archimate_viewpoints_api,archimate_viewpoint_picker_api,archimate_viewpoint_examples_api,diagrams_archimate_kind,archimate_ldv_creation,archimate_ldv_retry,archimate_sync}.py`, the native workspace transfer tests and the migration/model guards as applicable. Include `frontend/src/features/archimate/ArchimateSandboxPage.test.tsx`, `frontend/src/hooks/useArchimateShapeForm.test.tsx` and contract tests on both API clients. Test new behaviour before implementation. Use the existing isolated DB and E2E runners, never the owner's instance.
 
-**Visual acceptance.** Apply [UI guidelines §§1.1–1.4](../../../frontend/UI_GUIDELINES.md#11-when-a-ui-change-needs-approval) and the [component catalogue](../../../frontend/system-design.md). Treat the shared control as level 3, requiring explicit approval of the affected surfaces before implementation. Reuse MUI, project tokens and static labels. Give both options accessible names, keyboard operation, visible focus, selected-state semantics and a visible availability reason, including in long translations and RTL. Stack fields on narrow screens. No colour-only signal, overflow or inaccessible action.
+**Visual acceptance.** Apply [UI guidelines §§1.1–1.4](https://github.com/TommasoChi/turbo-ea/blob/7b149fb9fcc344e4cd3e2678419e0bdeb18afa8f/frontend/UI_GUIDELINES.md#11-when-a-ui-change-needs-approval) and the [component catalogue](https://github.com/TommasoChi/turbo-ea/blob/7b149fb9fcc344e4cd3e2678419e0bdeb18afa8f/frontend/system-design.md). Treat the shared control as level 3, requiring explicit approval of the affected surfaces before implementation. Reuse MUI, project tokens and static labels. Give both options accessible names, keyboard operation, visible focus, selected-state semantics and a visible availability reason, including in long translations and RTL. Stack fields on narrow screens. No colour-only signal, overflow or inaccessible action.
 
 Translate the English strings and manual into all nine other languages, verify rendered links, images and parity. After targeted tests, capture successful real flows on isolated Playwright with synthetic data at 1600 × 1000 and 390 × 844 where applicable. Cover M1–M7, creation and editing of types and subtypes, dirty confirmation, errors, 4.0 empty and disabled states, mobile and filtered reads. Compare previous UI where available, approved mockups and actual renders. Report missing evidence. Fix defects, show the results together and get explicit owner acceptance or waiver **before** simplify. Recheck only affected states after later visual changes. Include model, transfer, permission and API checks in the normal project review chain.
 
@@ -140,7 +140,7 @@ The second independent review clarified LDV authorization on retry, workspace co
 
 ## Feature map coverage
 
-[Capability relationships](../../../.claude/rules/feature-map.md) at the pinned base. Primary changes are 3, 16 and 18. Include hosts 2 and 21 and compatibility surfaces 36, 39, 40, 43 and 45 conservatively. Row order and direction follow §2a, including its grouped card row. The additional platform rows cover §2b. Read the corresponding §3 rules before planning.
+[Capability relationships](https://github.com/TommasoChi/turbo-ea/blob/7b149fb9fcc344e4cd3e2678419e0bdeb18afa8f/.claude/rules/feature-map.md) at the pinned base. Primary changes are 3, 16 and 18. Include hosts 2 and 21 and compatibility surfaces 36, 39, 40, 43 and 45 conservatively. Row order and direction follow §2a, including its grouped card row. The additional platform rows cover §2b. Read the corresponding §3 rules before planning.
 
 | Feature | Related feature | What changes, or why nothing |
 |---|---|---|

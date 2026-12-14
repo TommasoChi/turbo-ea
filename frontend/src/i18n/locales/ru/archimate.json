@@ -1,4 +1,20 @@
 {
+  "version": {
+    "label": "Версия ArchiMate",
+    "previewTitle": "ArchiMate 4.0",
+    "catalogPending": "Каталог 4.0 скоро появится. Ваши настройки 3.2 останутся без изменений.",
+    "return32": "Вернуться к 3.2",
+    "createUnavailable": "Для создания диаграмм 4.0 требуется редактор 4.0.",
+    "discardTitle": "Отменить несохранённые изменения ArchiMate?",
+    "keepEditing": "Продолжить редактирование",
+    "discardSwitch": "Отменить и переключить",
+    "readOnly": "ArchiMate {{version}}",
+    "errors": {
+      "unavailable": "Эта версия ArchiMate пока недоступна.",
+      "invalid": "Недопустимая версия ArchiMate.",
+      "immutable": "Версию ArchiMate нельзя изменить после создания."
+    }
+  },
   "sync": {
     "title": "Синхронизация",
     "intro": "Выберите изменения для применения. Во время проверки диаграмма доступна только для чтения.",

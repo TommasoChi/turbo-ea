@@ -348,9 +348,17 @@ Para que el [editor ArchiMate](../guide/archimate.md) pueda vincular diagramas a
 
 Con el módulo ArchiMate activado, los administradores del metamodelo también pueden elegir la forma de la vista de dependencias en **Tipos de ficha**. Abra el tipo o uno de sus subtipos, previsualice la forma y guarde. Ambas pantallas editan la misma preferencia. Por ejemplo, elija **Node** para **Todos** y **Device** para **Hardware**. Un subtipo Software sin asignaciones hereda Node. Use **Usar esta forma como predeterminada** para hacer explícita una elección heredada o automática. Borrar una preferencia conserva sus asociaciones. Si otro administrador cambia primero la preferencia, compruebe el valor actualizado antes de volver a guardar.
 
+**Versión de ArchiMate** comienza en **3.2**. Un subtipo usa primero sus propias asignaciones y solo hereda **Todos** si no tiene ninguna. Si hay una sola forma válida, se elige automáticamente. Si hay varias, elija una predeterminada. Abra un subtipo haciendo clic en su nombre. Su selector de versión comienza con la selección del padre y solo cambia el formulario del subtipo.
+
 ![Selector de forma para Hardware](../assets/img/es/archimate_selector_forma_tipo.png)
 
 ![El mismo valor predeterminado en el mapeo de fichas](../assets/img/es/archimate_mapeo_ficha_compartido.png)
+
+**Mapeo de fichas** y **Catálogo de vistas** comparten un selector de versión en Architecture Studio. Al salir de Studio vuelve a **3.2**. Seleccione **4.0** para comprobar su disponibilidad. El catálogo aún no está disponible, por lo que no puede cambiar formas, asignaciones ni vistas para 4.0. En **Tipos de ficha** puede editar los demás campos. Seleccione **Volver a 3.2** para ver su configuración existente.
+
+![ArchiMate 4.0](../assets/img/es/123_archimate_vista_catalogo.png)
+
+Si cambiar de versión o pestaña ocultaría cambios de ArchiMate sin guardar, elija **Seguir editando** para terminarlos. **Descartar y cambiar** elimina solo el borrador de ArchiMate afectado. Los demás campos conservan sus valores.
 
 **Los tipos de relación** llevan su propia asignación. Edítela en **Relaciones → Tipos de relación**, en el diálogo de edición del tipo de relación:
 

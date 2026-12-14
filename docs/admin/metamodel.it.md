@@ -348,9 +348,17 @@ Perché l'[editor ArchiMate](../guide/archimate.md) possa collegare i diagrammi 
 
 Con il modulo ArchiMate attivo, gli amministratori del metamodello possono anche scegliere la forma della vista delle dipendenze in **Tipi di card**. Apri il tipo o uno dei suoi sottotipi, visualizza l’anteprima della forma e salva. Entrambe le schermate modificano la stessa preferenza. Per esempio, scegli **Node** per **Tutti** e **Device** per **Hardware**. Un sottotipo Software senza mappature eredita Node. Usa **Usa questa forma come predefinita** per rendere esplicita una scelta ereditata o automatica. La rimozione di una preferenza conserva le associazioni. Se un altro amministratore modifica prima la preferenza, verifica il valore aggiornato prima di salvare di nuovo.
 
+**Versione ArchiMate** parte da **3.2**. Un sottotipo usa prima le proprie mappature ed eredita **Tutti** solo se non ne ha. Una sola forma idonea viene scelta automaticamente. Se ce ne sono più di una, scegli una forma predefinita. Apri un sottotipo facendo clic sul suo nome. Il selettore della versione parte dalla scelta del tipo padre e modifica solo il modulo del sottotipo.
+
 ![Selettore della forma per Hardware](../assets/img/it/archimate_selettore_forma_tipo.png)
 
 ![La stessa impostazione predefinita nella mappatura delle card](../assets/img/it/archimate_mappatura_card_condivisa.png)
+
+**Mappatura delle schede** e **Catalogo delle viste** condividono un selettore della versione in Architecture Studio. Uscendo da Studio torna a **3.2**. Seleziona **4.0** per verificarne la disponibilità. Il catalogo non è ancora disponibile, quindi non puoi modificare forme, mappature o viste per la 4.0. In **Tipi di scheda** puoi comunque modificare gli altri campi. Seleziona **Torna alla 3.2** per rivedere le impostazioni esistenti.
+
+![Messaggio di disponibilità della 4.0 e pulsante per tornare alla 3.2](../assets/img/it/123_archimate_anteprima_catalogo.png)
+
+Se cambiando versione o scheda rischi di perdere modifiche ArchiMate non salvate, scegli **Continua a modificare** per completarle. **Scarta e cambia** elimina solo la bozza ArchiMate interessata. Gli altri campi mantengono i loro valori.
 
 **I tipi di relazione** portano da sé la propria mappatura. Modificatela in **Relazioni → Tipi di relazione**, nella finestra di modifica del tipo di relazione:
 
