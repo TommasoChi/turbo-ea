@@ -15,7 +15,7 @@ file, commit, push, label or touch GitHub.** Bash is for read-only git and searc
 (`git diff`, `git log`, `git show`, `git status`, `git ls-files`).
 
 Security is **not** yours: it has its own agent, `security-reviewer`, which runs after you. Do not run
-`security-review`. If you see a security problem on the way, report it as a finding anyway.
+its two checklists (`trailofbits-differential-review-static`, `getsentry-security-review-static`). If you see a security problem on the way, report it as a finding anyway.
 
 ## What you review
 
@@ -91,7 +91,7 @@ in your report.
 ## What you report
 
 **Report every finding, Minor included, and grade each Critical / Important / Minor.** The repository
-rule (`CLAUDE.md`, Testing Conventions) is that every Minor is fixed, none is parked: do not drop a
+rule (`CLAUDE.md`, *Before opening a PR*, step 8) is that every Minor is fixed, none is parked: do not drop a
 Minor as "polish", and do not write "Minor, can wait". Each one is a line the developer agent will fix.
 
 One list, most severe first, each finding with: file and line, what is wrong in plain words, the input or

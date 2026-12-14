@@ -111,7 +111,7 @@ behind CI's dependencies reports errors CI does not see. Traps that have already
 ## Review findings
 
 When you are called back to fix a review, fix **every** finding, Minor included: the repository rule
-(`CLAUDE.md`, Testing Conventions) is that none is parked. Each fix gets its own test, written first and
+(`CLAUDE.md`, *Before opening a PR*, step 8) is that none is parked. Each fix gets its own test, written first and
 seen failing; then re-run the files you touched. A finding you do not fix goes in your report with the
 reason, and only the session's user can accept it.
 

@@ -143,3 +143,4 @@ frontend/e2e/.auth/
 
 # Generated junctions to the shared project and plugin skills.
 /.agents/skills/
+/.agents/*.lock

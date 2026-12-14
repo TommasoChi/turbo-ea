@@ -88,7 +88,8 @@ colour in code, whatever an example in the skill shows. Their `reference.md` fil
   [Biome PowerShell example](../../SETUP.md#while-editing-typescript) from the repository root using that file's path.
 - Before reporting, run ESLint once on the touched files from `frontend/` with
   `npx eslint -- <changed files>`, then run the project type check once with
-  `npx tsc --noEmit --pretty false -p .`.
+  `npx tsc --noEmit --pretty false -p .`, then `npm run knip` once (CI's frontend job runs it after
+  ESLint and Biome: it fails on unused files, exports and dependencies).
 
 ## Tests: every change owes them
 
@@ -137,7 +138,7 @@ The project's React, Vite, MUI and request conventions take precedence.
 ## Review findings
 
 When you are called back to fix a review, fix **every** finding, Minor included: the repository rule
-(`CLAUDE.md`, Testing Conventions) is that none is parked. Each fix gets its own test, written first and
+(`CLAUDE.md`, *Before opening a PR*, step 8) is that none is parked. Each fix gets its own test, written first and
 seen failing; then re-run the files you touched. A finding you do not fix goes in your report with the
 reason, and only the session's user can accept it.
 

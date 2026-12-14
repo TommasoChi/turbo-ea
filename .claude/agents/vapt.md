@@ -114,8 +114,9 @@ lacks the required evidence. A Viewer result covers only the behavior exercised.
    `healthy`, and say which containers and image tags you left running.
 
 `security-audit` (Skill tool) is the guide for the method and the severity wording; use it, but the
-policy above wins where they differ. The `security-review` skill that the repository hook asks for before
-`gh pr create` is not yours: the `security-reviewer` agent runs it.
+policy above wins where they differ. The static security review that the repository hook asks for before
+`gh pr create` (`trailofbits-differential-review-static` and `getsentry-security-review-static`)
+is not yours: the `security-reviewer` agent runs it.
 
 ## What you write and report
 
