@@ -713,6 +713,7 @@ All project agents use Ponytail at level `ultra` on both hosts. Revisit an agree
 | code-reviewer | Independent, read-only review with ponytail-review and project rules, plus targeted Python, React composition and React performance checks | [.claude/agents/code-reviewer.md](.claude/agents/code-reviewer.md) | opus | high | [.codex/agents/code-reviewer.toml](.codex/agents/code-reviewer.toml) | gpt-6.2-astra | high |
 | security-reviewer | Independent, read-only Trail of Bits and GetSentry static reviews of the same diff, including permissions and CardReadScope | [.claude/agents/security-reviewer.md](.claude/agents/security-reviewer.md) | opus | high | [.codex/agents/security-reviewer.toml](.codex/agents/security-reviewer.toml) | gpt-6.2-astra | high |
 | spec-plan-reviewer | Fresh, read-only review of each spec or plan before presentation | [.claude/agents/spec-plan-reviewer.md](.claude/agents/spec-plan-reviewer.md) | opus | high | [.codex/agents/spec-plan-reviewer.toml](.codex/agents/spec-plan-reviewer.toml) | gpt-6.2-astra | high |
+| guidance-reviewer | Fresh, read-only check of the diff against rules, feature map, Trail learnings and CLAUDE.md = AGENTS.md, before security-reviewer | [.claude/agents/guidance-reviewer.md](.claude/agents/guidance-reviewer.md) | opus | high | [.codex/agents/guidance-reviewer.toml](.codex/agents/guidance-reviewer.toml) | gpt-6.2-astra | high |
 | vapt | Isolated security testing: shared Viewer check, passive traffic analysis and evidence review; full VAPT in Claude | [.claude/agents/vapt.md](.claude/agents/vapt.md) | opus | high | [.codex/agents/vapt.toml](.codex/agents/vapt.toml) | gpt-6.2-astra | high |
 
 To change a role's duties on both hosts, edit the shared definition. To change its Codex model
@@ -784,16 +785,16 @@ For backend PRs with a changed-line mutant selection, the `Mutation progress` li
 job log show assessed and selected mutants and elapsed time. The percentage tracks work
 completed in that run. Read the score and thresholds in the job summary when it finishes.
 
-Start `code-simplifier`, `code-reviewer` and `security-reviewer` in that order, each in a
+Start `code-simplifier`, `code-reviewer`, `guidance-reviewer` and `security-reviewer` in that order, each in a
 fresh context. The simplifier uses `ce-simplify-code` for code and tests and Ponytail for
 project-maintained operational Markdown and configuration. Retest the files it touches.
 The code reviewer uses `ponytail:ponytail-review`. In Codex, start read-only reviewers from a
 read-only parent. Apply review fixes and rerun their tests before collecting fresh security
 evidence.
 
-Review applicable rules and proposed Trail learnings with the user. Route, table, permission,
-auth and session changes also trigger the isolated [VAPT workflow](#run-the-codex-vapt-agent).
-Apply the project's version and changelog rules, then use the PR template. The
+Before the review chain, route, table, permission, auth and session changes trigger the isolated
+[VAPT workflow](#run-the-codex-vapt-agent); then apply the project's version and changelog rules and
+review proposed Trail learnings with the user. `security-reviewer` is the last step: then use the PR template. The
 [release audits](#release-audits-in-codex-and-claude-chat) are a separate step when preparing a tag.
 
 #### Approve and verify the security review before a PR

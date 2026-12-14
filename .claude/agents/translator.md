@@ -66,9 +66,9 @@ Diacritics are mandatory. Never strip or transliterate them.
 
 ```bash
 python scripts/i18n/check_locales.py report --json     # all keys, including changed and removed
-python scripts/i18n/check_locales.py todo de --out /tmp/i18n-de.json
-# translate the string values in /tmp/i18n-de.json and keep null for removals
-python scripts/i18n/check_locales.py apply de /tmp/i18n-de.json
+python scripts/i18n/check_locales.py todo de --out .cache/i18n-de.json
+# translate the string values in .cache/i18n-de.json and keep null for removals
+python scripts/i18n/check_locales.py apply de .cache/i18n-de.json
 ```
 
 All three commands default to `--base origin/main`. Use the same base for each. For a

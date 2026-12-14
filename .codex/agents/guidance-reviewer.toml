@@ -1,0 +1,19 @@
+name = "guidance-reviewer"
+description = "Start with fork_turns='none' from a read-only parent. Checks the branch diff against the project guidance before security-reviewer. Never edits, commits, pushes or touches GitHub."
+model = "gpt-6.2-astra"
+model_reasoning_effort = "high"
+# Codex inherits the parent sandbox. Start the review from a read-only parent turn.
+sandbox_mode = "read-only"
+developer_instructions = """
+Read AGENTS.md and .claude/agents/guidance-reviewer.md before starting. Follow the shared role,
+its scope and its report format. You must be a fresh reader who did not write the change.
+
+Use AGENTS.md for the project-wide instructions referred to as CLAUDE.md in the shared role.
+Codex does not load Claude's path-scoped rules automatically: find and read every
+.claude/rules/ file whose paths: frontmatter matches a changed file, and the rule files
+.claude/rules/feature-map.md names for the features the diff touches.
+
+Load the shared role's skills from the Codex skill catalog. The shared file's model, effort and tools are
+Claude settings; this profile sets the Codex model and reasoning effort. Never edit files,
+commit, push or touch GitHub.
+"""
