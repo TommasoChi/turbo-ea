@@ -64,7 +64,7 @@ const icon=(k='service',size=36)=>'<svg class="icon" aria-hidden="true" width="'
  blank:'<path d="M11 2H25L32 9V27H11ZM25 2V9H32M16 17H27M21.5 11V23" stroke="#3976ab"/>',
  graph:'<g stroke="#3976ab" fill="#ecf6ff"><path d="M21 7V15M8 21V15H34V21"/><rect x="15" y="1" width="12" height="9" rx="1"/><rect x="2" y="18" width="12" height="9" rx="1"/><rect x="28" y="18" width="12" height="9" rx="1"/></g>'
 })[k]+'</svg>';
-let view=0, version=32;
+let view=0, version=32, parentVersion=null;
 const field=(key,value,picker=false)=>'<div class="field '+(picker?'picker':'')+'"><small>'+key+'</small>'+value+'</div>';
 const tag=(text,strong=false)=>'<span class="tag '+(strong?'soft':'')+'">'+text+'</span>';
 const act=(text,css='act')=>'<span class="'+css+'">'+text+'</span>';
@@ -78,7 +78,7 @@ function shapes(sub){
  let form=version===40?empty():'<div class="tight">'+field('ArchiMate shape',sub?icon('stream')+' Value Stream':icon('service')+' Business Service',true)+'<div class="muted">'+(sub?'Preferred shape for Value Stream.':'Applies to subtypes without their own mapping.')+'</div>'+act('Manage mappings ↗','link')+'</div>';
  let content=sub?'<div class="horizontal"><h2>Subtype template</h2>'+tag('Business Context  /  Value Stream',true)+'</div>':'<div class="horizontal"><h2>Business Context</h2>'+tag('Card type')+'</div><div class="pair">'+field('Label (English)','Business Context')+field('Category','Business Architecture',true)+'</div>'+field('Color','<span class="swatch"></span>#D04C7D');
  return '<section class="paper compact"><div class="body gap">'+content+'<div class="sep">'+versions()+'</div>'+form+
- (sub?'<div class="sep tight"><h3>Visible fields</h3><span>☑ &nbsp; Name &nbsp;&nbsp;&nbsp; ☑ &nbsp; Description</span></div>':'<div class="sep tight"><h3>Subtypes</h3><div class="labels">'+tag('Process')+'<button data-view="1">'+tag('Value Stream ↗',true)+'</button>'+tag('Customer Journey')+tag('Business Product')+'</div></div>')+'</div><div class="footer action">'+act('Cancel','link')+act('Save')+'</div></section>';
+ (sub?'<div class="sep tight"><h3>Visible fields</h3><span>☑ &nbsp; Name &nbsp;&nbsp;&nbsp; ☑ &nbsp; Description</span></div>':'<div class="sep tight"><h3>Subtypes</h3><div class="labels">'+tag('Process')+'<button data-subtype>'+tag('Value Stream ↗',true)+'</button>'+tag('Customer Journey')+tag('Business Product')+'</div></div>')+'</div><div class="footer action">'+(sub&&parentVersion!==null?'<button class="link" data-close>Cancel</button>':act('Cancel','link'))+act('Save')+'</div></section>';
 }
 const eye='<svg aria-hidden="true" width="19" height="15" viewBox="0 0 20 15" fill="none" stroke="#627487" stroke-width="1.5"><path d="M1 7.5Q10 -5 19 7.5Q10 20 1 7.5Z"/><circle cx="10" cy="7.5" r="2.8"/></svg>';
 function mapping(){
@@ -95,7 +95,7 @@ function studio(){
 function create(ldv){
  const controls=ldv?'<p class="muted">Review the shapes and relationships from the current dependency view.</p>':'<div class="switch"><span>DrawIO</span><span class="on">✓ &nbsp; ArchiMate</span></div>';
  const choices=ldv?'<div class="gap"><h3>2 cards &nbsp;·&nbsp; 1 relationship</h3>'+field('Shape for Order Portal',icon('component')+' Application Component',true)+field('Shape for Order Processing',icon('process')+' Business Process',true)+'<div class="minor">Order Portal &nbsp; → &nbsp; Order Processing</div></div>':
- '<div class="gap">'+field('Linked cards','<span class="muted">Search cards</span>',true)+'<div class="tight"><h3>Choose a starting point</h3><div class="tiles">'+[['blank','Blank'],['graph','Organization View']].map(([k,t])=>'<div class="tile">'+icon(k,49)+t+'</div>').join('')+'</div></div></div>';
+ '<div class="gap"><div class="tight">'+field('Linked cards',tag('Operations',true),true)+'<div class="muted">Link to one or more cards (optional)</div></div><div class="tight"><h3>Choose a starting point</h3><div class="tiles">'+[['blank','Blank'],['graph','Organization View']].map(([k,t])=>'<div class="tile">'+icon(k,49)+t+'</div>').join('')+'</div></div></div>';
  return '<section class="paper dialog"><div class="body gap"><h2>'+(ldv?'Create native ArchiMate diagram':'New Diagram')+'</h2>'+field(ldv?'Diagram name':'Name',ldv?'Order management':'Operating model')+controls+locked()+field('Viewpoint',ldv?'Layered':'Organization',true)+choices+'</div><div class="footer action">'+act('Cancel','link')+(ldv?'<button data-view="6" class="act">Create diagram</button>':'')+'</div></section>';
 }
 function saved(){
@@ -108,11 +108,14 @@ function render(){
 }
 function route(){
  const [s,v]=location.hash.slice(1).split('-');
- view=Number(s)>=0&&Number(s)<7?Number(s):0;version=view<4&&v==='40'?40:32;render();
+ view=/^[0-6]$/.test(s)?Number(s):0;if(view!==1)parentVersion=null;version=view<4&&v==='40'?40:32;render();
 }
 document.addEventListener('click',e=>{
  let button=e.target.closest('button'); if(!button||button.disabled)return;
  const t=button.dataset;
+ if(t.subtype!==undefined){parentVersion=version;location.hash='1-'+version;return}
+ if(t.close!==undefined){location.hash='0-'+parentVersion;parentVersion=null;return}
+ if(t.view!==undefined)parentVersion=null;
  if(t.view!==undefined)location.hash=t.view+'-'+(view>=2&&view<=3&&Number(t.view)>=2&&Number(t.view)<=3?version:32);
  if(t.version||t.return!==undefined){version=Number(t.version||32);history.replaceState(null,'','#'+view+'-'+version);render();document.querySelector('[data-version="'+version+'"]').focus({preventScroll:true})}
 });
