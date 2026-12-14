@@ -1777,10 +1777,10 @@ class _DiagramArtifactBridge(DiagramArtifactGateway):
                         return None
                     raise
                 await self._require_native_access(diagram, "manage")
-                if diagram.archimate_version != "3.2":
-                    await authorize_snapshot(self._db, self._user, snapshot)
-                    stored_version(diagram)
                 if content_digest(diagram, await native_card_ids(self._db, diagram_id)) == digest:
+                    if diagram.archimate_version != "3.2":
+                        await authorize_snapshot(self._db, self._user, snapshot)
+                        stored_version(diagram)
                     if stale:
                         await authorize_snapshot(self._db, self._user, snapshot)
                         raise HTTPException(409, "diagram_changed")

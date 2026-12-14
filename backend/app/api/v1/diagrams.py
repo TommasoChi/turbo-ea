@@ -1125,23 +1125,22 @@ async def update_diagram(
     user: User = Depends(get_current_user),
 ):
     d = await _diagram_for(db, user, diagram_id, "manage")
-    if d.kind == "archimate" and (
-        d.archimate_version != "3.2"
-        or body._version_supplied
-        or bool(collect_version_query(request))
-        or (isinstance(body.data, dict) and "archimate_version" in body.data)
-    ):
-        await authorize_stored_profile(db, user, d)
-    body.require_profile(
-        immutable=d.kind == "archimate",
-        misplaced=bool(collect_version_query(request))
+    misplaced_version = (
+        bool(collect_version_query(request))
         or (d.kind != "archimate" and body._version_supplied)
         or (
             d.kind == "archimate"
             and isinstance(body.data, dict)
             and "archimate_version" in body.data
-        ),
+        )
     )
+    if d.kind == "archimate" and (
+        d.archimate_version != "3.2" or body._version_supplied or misplaced_version
+    ):
+        await authorize_stored_profile(
+            db, user, d, proposed_xml=_xml_of(body.data) if body.data is not None else None
+        )
+        body.require_profile(immutable=True, misplaced=misplaced_version)
     _check_update_kind(d, body)
     native_state = None
     if d.kind == "archimate":
@@ -1195,6 +1194,7 @@ async def update_diagram(
             raise HTTPException(404, "Card not found")
         # Ids of purged cards (still in the XML) are dropped silently.
         wanted = await _existing_card_ids(db, wanted)
+    body.require_profile(immutable=d.kind == "archimate", misplaced=misplaced_version)
     # Dry-run isolation — the same savepoint pattern as `bpm.save_diagram`.
     dry_run_savepoint = await db.begin_nested() if body.dry_run else None
     try:

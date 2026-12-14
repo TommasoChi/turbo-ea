@@ -407,3 +407,61 @@ async def test_bridge_preserves_profile(db):
     created = await gateway.create_diagram("Standard", {}, (), group.id)
     standard = await db.get(Diagram, created.id)
     assert standard.kind == "drawio" and standard.archimate_version is None
+
+
+async def test_bridge_changed_locked_profile_checks_current_xml(db, monkeypatch):
+    from sqlalchemy import event
+    from sqlalchemy.orm.attributes import set_committed_value
+
+    from tests.api.test_diagrams_archimate_kind import linked_xml
+    from tests.conftest import create_role, create_user
+
+    await create_role(
+        db,
+        key="bridge_profile",
+        permissions={"diagrams.manage": True, "archimatediagrams.business.manage": True},
+    )
+    user = await create_user(db, role="bridge_profile")
+    await create_card_type(db)
+    await create_card_type(
+        db, key="Private", role_permissions={"bridge_profile": {"inventory.view": False}}
+    )
+    visible = await create_card(db)
+    hidden = await create_card(db, card_type="Private")
+    row = Diagram(
+        name="Unchanged",
+        kind="archimate",
+        archimate_version="3.2",
+        data={"format": "archimate-exchange-3.1", "xml": linked_xml(visible.id)},
+    )
+    db.add(row)
+    await db.flush()
+    original_data = row.data
+    changed = False
+    original_lock = bridges.acquire_diagram_lock
+
+    def unsupported_current(target, *_args):
+        if changed and target.id == row.id:
+            set_committed_value(target, "archimate_version", "4.0")
+            set_committed_value(target, "data", original_data | {"xml": linked_xml(hidden.id)})
+
+    async def lock_then_change(session, diagram_id):
+        nonlocal changed
+        locked = await original_lock(session, diagram_id)
+        changed = True
+        unsupported_current(locked)
+        return locked
+
+    event.listen(Diagram, "refresh", unsupported_current)
+    monkeypatch.setattr(bridges, "acquire_diagram_lock", lock_then_change)
+    try:
+        gateway = bridges._DiagramArtifactBridge(db, user)
+        with pytest.raises(HTTPException) as unavailable:
+            await gateway._prepare_native_write(row)
+        assert unavailable.value.status_code == 404
+        assert str(hidden.id) not in str(unavailable.value.detail)
+        assert row.name == "Unchanged" and not db.dirty
+    finally:
+        event.remove(Diagram, "refresh", unsupported_current)
+        set_committed_value(row, "archimate_version", "3.2")
+        set_committed_value(row, "data", original_data)

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import NoReturn, cast
@@ -1056,7 +1056,13 @@ class SyncReadChangedError(Exception):
     """The document changed during its off-transaction parse; reread it."""
 
 
-async def _review_diagram(db: AsyncSession, user: User, diagram_id: UUID) -> Diagram:
+async def _review_diagram(
+    db: AsyncSession,
+    user: User,
+    diagram_id: UUID,
+    *,
+    before_profile_check: Callable[[], Awaitable[None]] | None = None,
+) -> Diagram:
     diagram = await db.scalar(
         select(Diagram)
         .where(Diagram.id == diagram_id, Diagram.kind == "archimate")
@@ -1068,12 +1074,18 @@ async def _review_diagram(db: AsyncSession, user: User, diagram_id: UUID) -> Dia
     await require_archimate_permission(db, user, diagram.viewpoint_key, "view")
     await require_module(db)
     if diagram.archimate_version != "3.2":
-        await authorize_stored_profile(db, user, diagram)
+        await authorize_stored_profile(db, user, diagram, before_profile_check=before_profile_check)
     return diagram
 
 
-async def read_sync_document(db: AsyncSession, user: User, diagram_id: UUID) -> SyncDocument:
-    diagram = await _review_diagram(db, user, diagram_id)
+async def read_sync_document(
+    db: AsyncSession,
+    user: User,
+    diagram_id: UUID,
+    *,
+    before_profile_check: Callable[[], Awaitable[None]] | None = None,
+) -> SyncDocument:
+    diagram = await _review_diagram(db, user, diagram_id, before_profile_check=before_profile_check)
     return SyncDocument(
         (diagram.data or {}).get("xml", ""),
         content_digest(diagram, await native_card_ids(db, diagram_id)),

@@ -410,9 +410,19 @@ class ApplyPreflight:
     has_receipt: bool
 
 
+async def _read_apply_document(db, user, diagram_id, body):
+    async def authorize_receipt():
+        receipt = await receipt_for(db, user, diagram_id, body)
+        if receipt is not None:
+            scope = await CardReadScope.load(db, user, fresh=True, include_subtype_denials=True)
+            await _receipt_references(db, scope, receipt)
+
+    return await read_sync_document(db, user, diagram_id, before_profile_check=authorize_receipt)
+
+
 async def read_apply_preflight(db, user, diagram_id, body) -> ApplyPreflight:
     return ApplyPreflight(
-        await read_sync_document(db, user, diagram_id),
+        await _read_apply_document(db, user, diagram_id, body),
         user.id,
         writer.WriteActor.from_user(user).effective_role,
         await receipt_for(db, user, diagram_id, body) is not None,
@@ -518,17 +528,8 @@ async def _replay(
 ) -> ArchimateSyncApplyResponse:
     scope = await CardReadScope.load(db, user, fresh=True, include_subtype_denials=True)
     await authorize_snapshot(db, user, snapshot, scope=scope)
+    operations, references = await _receipt_references(db, scope, receipt)
     stored_version(diagram)
-    operations = [
-        SyncOperationResult.model_validate(deepcopy(value)) for value in receipt.operation_results
-    ]
-    ids = {op.relation_id for op in operations if op.relation_id is not None}
-    references = await load_snapshot_references(db, [], extra_relation_ids=ids)
-    relations = list(references.relations.values())
-    endpoints = {cid for row in relations for cid in (row.source_id, row.target_id)}
-    readable = await scope.readable_card_ids(db, endpoints, mode="module")
-    if endpoints - readable or len(relations) != len(ids):
-        raise HTTPException(404, "Diagram not found")
     if receipt.request_fingerprint != request_fingerprint(user, diagram.id, body):
         raise HTTPException(409, "sync_submission_changed")
     if current != receipt.result_digest:
@@ -543,6 +544,20 @@ async def _replay(
         operations=operations,
         summary=_summary(operations),
     )
+
+
+async def _receipt_references(db, scope, receipt):
+    operations = [
+        SyncOperationResult.model_validate(deepcopy(value)) for value in receipt.operation_results
+    ]
+    ids = {op.relation_id for op in operations if op.relation_id is not None}
+    references = await load_snapshot_references(db, [], extra_relation_ids=ids)
+    relations = list(references.relations.values())
+    endpoints = {cid for row in relations for cid in (row.source_id, row.target_id)}
+    readable = await scope.readable_card_ids(db, endpoints, mode="module")
+    if endpoints - readable or len(relations) != len(ids):
+        raise HTTPException(404, "Diagram not found")
+    return operations, references
 
 
 async def _shape_replay_costs(db, user, operations, relations):
@@ -627,13 +642,12 @@ async def _write(db, request, diagram_id, body, prepared, messages) -> Archimate
     before_vector = await _dependency_vector(db, user, prepared.review.stored, diagram)
     user = await get_current_user(request, db)
     await _fresh_permissions(db, user)
-    document = await read_sync_document(db, user, diagram_id)
+    document = await _read_apply_document(db, user, diagram_id, body)
     if document.digest != prepared.review.document.digest:
         raise SyncReadChangedError
     user = await get_current_user(request, db)
     await _fresh_permissions(db, user)
     await authorize_snapshot(db, user, prepared.review.stored)
-    stored_version(diagram)
     receipt = await receipt_for(db, user, diagram_id, body)
     if receipt is not None:
         result = await _replay(
@@ -642,6 +656,7 @@ async def _write(db, request, diagram_id, body, prepared, messages) -> Archimate
         if before_vector != await _dependency_vector(db, user, prepared.review.stored, diagram):
             raise SyncReadChangedError
         return result
+    stored_version(diagram)
     if actor.effective_role != prepared.role:
         raise HTTPException(409, "sync_submission_changed")
     if prepared.plan is None:

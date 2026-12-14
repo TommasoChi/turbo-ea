@@ -1,5 +1,6 @@
 """Locked ordinary saves of complete native artifacts."""
 
+from collections.abc import Awaitable, Callable
 from uuid import UUID
 
 from fastapi import HTTPException
@@ -174,7 +175,20 @@ async def validate_locked_save(
     return scope, current, wanted
 
 
-async def authorize_stored_profile(db: AsyncSession, user: User, diagram: Diagram) -> None:
-    snapshot = await run_in_threadpool(parse_stored_snapshot, (diagram.data or {}).get("xml", ""))
+async def authorize_stored_profile(
+    db: AsyncSession,
+    user: User,
+    diagram: Diagram,
+    *,
+    proposed_xml: str | None = None,
+    before_profile_check: Callable[[], Awaitable[None]] | None = None,
+) -> None:
+    stored_xml = (diagram.data or {}).get("xml", "")
+    snapshot = await run_in_threadpool(parse_stored_snapshot, stored_xml)
     await authorize_snapshot(db, user, snapshot)
+    if proposed_xml is not None and proposed_xml != stored_xml:
+        proposed = await run_in_threadpool(parse_proposed_snapshot, proposed_xml)
+        await authorize_snapshot(db, user, proposed)
+    if before_profile_check is not None:
+        await before_profile_check()
     stored_version(diagram)

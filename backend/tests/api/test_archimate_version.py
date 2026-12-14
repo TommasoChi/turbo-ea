@@ -99,8 +99,7 @@ async def test_persisted_version_fails_closed(client, db, monkeypatch):
     from sqlalchemy import event
     from sqlalchemy.orm.attributes import set_committed_value
 
-    from app.api.v1 import diagrams
-    from app.services.archimate import ldv_creation
+    from app.api.v1 import archimate, diagrams
 
     actor, _, review = await setup_ldv_snapshot(db)
     headers = auth_headers(actor)
@@ -123,7 +122,7 @@ async def test_persisted_version_fails_closed(client, db, monkeypatch):
     event.listen(Diagram, "load", unsupported)
     unsupported(row)
     monkeypatch.setattr(diagrams, "ensure_valid_archimate", engine_forbidden)
-    monkeypatch.setattr(ldv_creation, "prepare_ldv_document", engine_forbidden)
+    monkeypatch.setattr(archimate, "prepare_ldv_document", engine_forbidden)
     sync = {
         "snapshot_xml": original_xml,
         "expected_digest": before.json()["content_digest"],
@@ -263,3 +262,59 @@ async def test_ldv_replay_checks_module_once(client, db, monkeypatch):
     replay = await client.post(path, headers=headers, json=review | {"archimate_version": "3.2"})
     assert replay.status_code == 201 and replay.json() == created.json()
     assert len(calls) == 1
+
+
+@pytest.mark.parametrize("kind", ["archimate", "drawio"])
+@pytest.mark.parametrize("carrier", ["body", "query"])
+async def test_patch_profile_errors_follow_proposed_visibility(client, db, kind, carrier):
+    from tests.api.test_diagrams_archimate_kind import linked_xml
+    from tests.conftest import create_card, create_card_type, create_role, create_user
+
+    await create_role(
+        db,
+        key="version_writer",
+        permissions={"diagrams.manage": True, "archimatediagrams.business.manage": True},
+    )
+    user = await create_user(db, role="version_writer")
+    await create_card_type(db)
+    await create_card_type(
+        db, key="Private", role_permissions={"version_writer": {"inventory.view": False}}
+    )
+    visible = await create_card(db)
+    hidden = await create_card(db, card_type="Private")
+    row = Diagram(
+        name="Unchanged",
+        kind=kind,
+        archimate_version="3.2" if kind == "archimate" else None,
+        data={"format": "archimate-exchange-3.1", "xml": linked_xml(visible.id)}
+        if kind == "archimate"
+        else {},
+    )
+    db.add(row)
+    await db.flush()
+    headers = auth_headers(user)
+    path = f"/api/v1/diagrams/{row.id}" + ("?archimate_version=3.2" if carrier == "query" else "")
+    version = {"archimate_version": "4.0"} if carrier == "body" else {}
+    for card, expected in [(visible, 422), (hidden, 404)]:
+        proposed = (
+            {"data": {"format": "archimate-exchange-3.1", "xml": linked_xml(card.id)}}
+            if kind == "archimate"
+            else {"card_ids": [str(card.id)]}
+        )
+        response = await client.patch(
+            path,
+            headers=headers,
+            json=version | proposed | {"name": "Forbidden", "expected_digest": "stale"},
+        )
+        assert response.status_code == expected, response.text
+        if expected == 422:
+            assert response.json()["detail"] == (
+                "archimate_version_immutable"
+                if kind == "archimate" and carrier == "body"
+                else "archimate_version_invalid"
+            )
+        else:
+            assert str(hidden.id) not in response.text
+        await db.refresh(row)
+        assert row.name == "Unchanged"
+    assert await db.scalar(select(func.count()).select_from(Event)) == 0
