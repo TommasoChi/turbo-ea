@@ -40,6 +40,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import APP_VERSION
+from app.core.narrow import not_none
 from app.models.app_settings import AppSettings
 from app.services.app_identity import get_app_title
 from app.services.catalogue_common import now_iso, version_tuple
@@ -208,8 +209,7 @@ async def record_result(
         .values(id="default", email_settings={}, general_settings={})
         .on_conflict_do_nothing(index_elements=["id"])
     )
-    row = await _settings_row(db, for_update=True)
-    assert row is not None
+    row = not_none(await _settings_row(db, for_update=True))
 
     general = dict(row.general_settings or {})
     state = dict(general.get(STATE_SETTING) or {})

@@ -1495,7 +1495,7 @@ approach, key finding>",
       ]
     }}
   ]
-}}"""
+}}"""  # noqa: S608 -- an AI prompt, not SQL
 
 
 def _build_generic_prompt(

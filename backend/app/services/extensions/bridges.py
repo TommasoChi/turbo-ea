@@ -1178,14 +1178,12 @@ class _AuditBridge:
         )
         events: list[AuditEvent] = []
         for row in rows:
-            assert row.entity_type is not None
-            assert row.entity_id is not None
             events.append(
                 AuditEvent(
                     id=row.id,
                     event_type=row.event_type,
-                    entity_type=row.entity_type,
-                    entity_id=row.entity_id,
+                    entity_type=entity_type,
+                    entity_id=entity_id,
                     data=dict(row.data or {}),
                     actor_id=row.user_id,
                     created_at=row.created_at,

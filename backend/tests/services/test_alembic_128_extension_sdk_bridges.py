@@ -159,12 +159,12 @@ async def test_upgrade_runs_on_postgres_and_enforces_owner_shape(db):
             assert f"ck_{table_name}_exactly_one_owner" in constraints
 
             sync_connection.execute(
-                sa.text(f'INSERT INTO "{table_name}" (id, card_id) VALUES (:id, :card_id)'),
+                sa.text(f'INSERT INTO "{table_name}" (id, card_id) VALUES (:id, :card_id)'),  # noqa: S608 -- the table name is a literal of this test
                 {"id": uuid.uuid4(), "card_id": uuid.uuid4()},
             )
             sync_connection.execute(
                 sa.text(
-                    f'INSERT INTO "{table_name}" '
+                    f'INSERT INTO "{table_name}" '  # noqa: S608 -- the table name is a literal of this test
                     "(id, entity_type, entity_id) "
                     "VALUES (:id, :entity_type, :entity_id)"
                 ),
@@ -177,7 +177,7 @@ async def test_upgrade_runs_on_postgres_and_enforces_owner_shape(db):
             with pytest.raises(sa.exc.IntegrityError):
                 with sync_connection.begin_nested():
                     sync_connection.execute(
-                        sa.text(f'INSERT INTO "{table_name}" (id) VALUES (:id)'),
+                        sa.text(f'INSERT INTO "{table_name}" (id) VALUES (:id)'),  # noqa: S608 -- the table name is a literal of this test
                         {"id": uuid.uuid4()},
                     )
 

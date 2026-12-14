@@ -28,7 +28,7 @@ async def _seed(conn):
     await conn.exec_driver_sql("DELETE FROM card_types")
     await conn.execute(
         text(
-            "INSERT INTO card_types "
+            "INSERT INTO card_types "  # noqa: S608 -- the column lists are constants of this test
             f"(id, key, label, subtypes, built_in, archimate_type, {_CT_COLS}) VALUES "
             f"(gen_random_uuid(), 'Application', 'Application', CAST(:sa AS jsonb), "
             f"true, NULL, {_CT_VALS}), "
@@ -92,7 +92,7 @@ async def test_relation_backfill_sets_type_reversed_and_access(db):
     await conn.exec_driver_sql("DELETE FROM relation_types")
     await conn.execute(
         text(
-            f"INSERT INTO relation_types (id, key, label, source_type_key, target_type_key, "
+            f"INSERT INTO relation_types (id, key, label, source_type_key, target_type_key, "  # noqa: S608 -- the column lists are constants of this test
             f"built_in, {_RT_COLS}) VALUES "
             f"(gen_random_uuid(), 'relAppToITC', 'uses', 'Application', 'ITComponent', "
             f"true, {_RT_VALS}), "
@@ -121,7 +121,7 @@ async def test_relation_backfill_keeps_admin_values_and_is_idempotent(db):
     await conn.exec_driver_sql("DELETE FROM relation_types")
     await conn.execute(
         text(
-            f"INSERT INTO relation_types (id, key, label, source_type_key, target_type_key, "
+            f"INSERT INTO relation_types (id, key, label, source_type_key, target_type_key, "  # noqa: S608 -- the column lists are constants of this test
             f"built_in, archimate_type, archimate_reversed, archimate_access, {_RT_COLS}) VALUES "
             f"(gen_random_uuid(), 'relAppToITC', 'uses', 'Application', 'ITComponent', "
             f"true, 'Flow', false, NULL, {_RT_VALS}), "
@@ -147,7 +147,7 @@ async def test_successor_relations_default_to_association(db):
     await conn.exec_driver_sql("DELETE FROM relation_types")
     await conn.execute(
         text(
-            f"INSERT INTO relation_types (id, key, label, source_type_key, target_type_key, "
+            f"INSERT INTO relation_types (id, key, label, source_type_key, target_type_key, "  # noqa: S608 -- the column lists are constants of this test
             f"built_in, {_RT_COLS}) VALUES "
             f"(gen_random_uuid(), 'relAppSuccessor', 'succeeds', 'Application', "
             f"'Application', true, {_RT_VALS})"
@@ -181,7 +181,7 @@ async def test_backfill_leaves_unchanged_subtypes_alone(db):
     await conn.exec_driver_sql("DELETE FROM card_types")
     await conn.execute(
         text(
-            "INSERT INTO card_types "
+            "INSERT INTO card_types "  # noqa: S608 -- the column lists are constants of this test
             f"(id, key, label, subtypes, built_in, archimate_type, {_CT_COLS}) VALUES "
             f"(gen_random_uuid(), 'Application', 'App', NULL, true, NULL, {_CT_VALS}), "
             f"(gen_random_uuid(), 'BusinessCapability', 'BC', CAST(:obj AS jsonb), true, "

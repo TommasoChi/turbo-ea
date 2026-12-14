@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import get_current_user
+from app.core.narrow import not_none
 from app.database import get_db
 from app.models.card import Card
 from app.models.stakeholder import Stakeholder
@@ -351,8 +352,7 @@ async def bulk_stakeholders(
                 parse_errors[i] = "Invalid stakeholder_id"
             continue
         try:
-            assert op.card_id is not None
-            card_ids.add(uuid.UUID(op.card_id))
+            card_ids.add(uuid.UUID(not_none(op.card_id)))
         except ValueError:
             parse_errors[i] = f"Invalid card_id: {op.card_id}"
             continue
@@ -509,8 +509,8 @@ async def bulk_stakeholders(
             failed += 1
             continue
 
-        assert op.card_id is not None and op.role is not None
-        card_uuid = uuid.UUID(op.card_id)
+        card_uuid = uuid.UUID(not_none(op.card_id))
+        role = not_none(op.role)
         type_key = card_type_by_id.get(card_uuid)
         if type_key is None:
             results.append(
@@ -583,7 +583,7 @@ async def bulk_stakeholders(
             failed += 1
             continue
 
-        role_label = labels.get(op.role, op.role)
+        role_label = labels.get(role, role)
         user_name = target.display_name or target.email
 
         existing_result = await db.execute(
@@ -697,8 +697,7 @@ async def bulk_stakeholders(
                 event_type, payload, db=db, card_id=event_card_id, user_id=user.id
             )
 
-    if body.dry_run:
-        assert dry_run_savepoint is not None
+    if dry_run_savepoint is not None:
         await dry_run_savepoint.rollback()
     else:
         # A plain commit is correct even when every op failed: each op ran

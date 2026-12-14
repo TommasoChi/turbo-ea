@@ -1185,13 +1185,12 @@ async def bulk_create_cards(
     created_count = sum(1 for r in results if r.status == "created")
     failed_count = sum(1 for r in results if r.status == "failed")
 
-    if body.dry_run:
+    if dry_run_savepoint is not None:
         # Preview-only mode: every validator and resolver has already run,
         # but the agent expects to confirm before persisting. Roll back the
         # handler-local savepoint so the agent sees the would-be outcome
         # without touching the inventory — and without unwinding any
         # caller-supplied transaction.
-        assert dry_run_savepoint is not None
         await dry_run_savepoint.rollback()
     elif failed_count > 0 and created_count == 0:
         # Nothing succeeded — roll back so we don't half-apply.

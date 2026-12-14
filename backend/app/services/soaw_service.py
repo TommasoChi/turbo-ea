@@ -21,6 +21,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.narrow import not_none
 from app.models.soaw import SoAW
 from app.services import document_collab, review_outcome
 from app.services import revision_chain as rc
@@ -198,7 +199,7 @@ def revise_refusal(chains: SoAWChains, soaw_id: Any) -> tuple[int, Any] | None:
     if reason == "not_locked":
         return 400, "Only signed documents can be revised"
     if reason == "open_revision_exists":
-        assert chain is not None
+        chain = not_none(chain)
         open_node = chain.open_revision or next(
             n for n in chain.nodes if not rc.is_locked(n) and n.id != soaw_id
         )

@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.narrow import not_none
 from app.models.bo_operation_receipt import BoOperationReceipt
 from app.models.card import Card
 from app.models.card_type import CardType
@@ -83,8 +84,7 @@ async def _claim_draft(
     if claimed is not None:
         return claimed, False
     receipt = await _find_receipt(db, user.id, draft_id, kind)
-    assert receipt is not None
-    return receipt, True
+    return not_none(receipt), True
 
 
 def _require_same_request(receipt: BoOperationReceipt, body: BaseModel) -> None:

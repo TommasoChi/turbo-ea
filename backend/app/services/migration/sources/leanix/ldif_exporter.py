@@ -579,7 +579,7 @@ The technical names above are LeanIX's default meta model names as they appear i
 exports. If your workspace uses different technical names (a renamed type, an added
 relation), edit the `type` and `filter.type` values in `processors.json` and the matching
 `type` of the content items in `ldif.json` before running.
-"""
+"""  # noqa: S608 -- a README in Markdown, not SQL
 
 
 def _unknown_section(unknown_types: list[str], unknown_rels: list[str]) -> str:

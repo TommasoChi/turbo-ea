@@ -63,6 +63,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from app.core.narrow import not_none
 from app.models.card import Card
 from app.models.card_type import CardType
 from app.models.relation import Relation
@@ -1188,8 +1189,7 @@ async def _sankey_records(
 ) -> Records:
     dim_1, dim_2 = resolved.dimension, resolved.dimension_2
     phase = resolved.query.lifecycle_phase
-    relation = resolved.relation
-    assert relation is not None  # a sankey always resolves its relation type
+    relation = not_none(resolved.relation)  # a sankey always resolves its relation type
     src, tgt = aliased(Card), aliased(Card)
     stmt = (
         select(

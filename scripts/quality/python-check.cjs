@@ -44,8 +44,7 @@ function runRuff(backend, files, fromHook = false) {
   }
   const report = ['--output-format', 'concise', '--no-fix'];
   const lint = run('check', [
-    '--extend-select', 'B,S,C901,UP', '--extend-per-file-ignores', 'tests/**:S101',
-    ...report,
+    '--extend-select', 'B,S,C901,UP', ...report,
   ]);
   // A syntax error can stop formatting; the final lint gives its concise location.
   if (formatting?.status && lint.status === 0) return formatting;
