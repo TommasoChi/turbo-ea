@@ -311,9 +311,69 @@ describe("TypeDetailDrawer — ArchiMate element", () => {
   beforeEach(() => {
     invalidateArchimateEnabled(true);
     scopes = [{ card_type_key: "Application", card_subtype_key: null, candidates: [{ mapping_id: "node", element_type: "Node" }], default_mapping_id: "node" }];
-    mockApi.on("get", "/metamodel/enterprise-objects?include_hidden=true", objects);
-    mockApi.on("get", "/metamodel/archimate-ldv/scopes", () => scopes);
+    mockApi.on("get", "/metamodel/enterprise-objects?archimate_version=3.2&include_hidden=true", objects);
+    mockApi.on("get", "/metamodel/archimate-ldv/scopes?archimate_version=3.2", () => scopes);
     mockApi.on("patch", "/metamodel/types/Application", writeShape);
+  });
+  it("keeps parent and child previews independent and omits shape metadata on save", async () => {
+    const result = renderDrawer("Application", [mappedType]);
+    await screen.findByRole("combobox", { name: "ArchiMate shape" });
+    const parent40 = screen.getByRole("button", { name: "4.0" });
+    const parentDialog = within(screen.getByRole("dialog"));
+    await result.user.click(parent40);
+    expect(screen.queryByRole("combobox", { name: "ArchiMate shape" })).not.toBeInTheDocument();
+    await result.user.click(screen.getByText("Hardware (Hardware)"));
+    const child = within(await screen.findByRole("dialog", { name: /Subtype Template: Hardware$/ }));
+    expect(child.getByRole("button", { name: "4.0" })).toHaveAttribute("aria-pressed", "true");
+    await result.user.click(child.getByRole("button", { name: "Back to 3.2" }));
+    await child.findByRole("combobox", { name: "ArchiMate shape" });
+    await result.user.click(child.getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: /Subtype Template: Hardware$/ })).not.toBeInTheDocument());
+    expect(parent40).toHaveAttribute("aria-pressed", "true");
+    await result.user.click(await parentDialog.findByRole("button", { name: "Save" }));
+    await waitFor(() => expect(mockApi.callsOf("patch")).toHaveLength(1));
+    expect(lastPatchBody()).not.toHaveProperty("archimate_shape_choice");
+  });
+  it("reopens the same child from the current parent and seeds the add row independently", async () => {
+    const result = renderDrawer("Application", [mappedType]);
+    const parent = within(screen.getByRole("dialog"));
+    const parent32 = parent.getByRole("button", { name: "3.2" });
+    await result.user.click(screen.getByText("Hardware (Hardware)"));
+    let child = within(await screen.findByRole("dialog", { name: /Subtype Template: Hardware$/ }));
+    await result.user.click(child.getByRole("button", { name: "4.0" }));
+    await result.user.click(child.getByRole("button", { name: "Cancel" }));
+    expect(parent32).toHaveAttribute("aria-pressed", "true");
+    await result.user.click(await parent.findByRole("button", { name: "4.0" }));
+    await result.user.click(screen.getByText("Hardware (Hardware)"));
+    child = within(await screen.findByRole("dialog", { name: /Subtype Template: Hardware$/ }));
+    expect(child.getByRole("button", { name: "4.0" })).toHaveAttribute("aria-pressed", "true");
+    await result.user.click(child.getByRole("button", { name: "Cancel" }));
+    await result.user.click(await parent.findByRole("button", { name: /Add Subtype$/ }));
+    const groups = parent.getAllByRole("group", { name: "ArchiMate version" });
+    expect(within(groups[1]).getByRole("button", { name: "4.0" })).toHaveAttribute("aria-pressed", "true");
+    expect(within(groups[0]).getByRole("button", { name: "3.2" })).toBeDisabled();
+    const returns = parent.getAllByRole("button", { name: "Back to 3.2" });
+    expect(returns[0]).toBeDisabled();
+    await result.user.click(returns[1]);
+    expect(within(groups[0]).getByRole("button", { name: "4.0" })).toHaveAttribute("aria-pressed", "true");
+  });
+  it("localizes rejected version writes and retains the native draft for explicit retry", async () => {
+    const { user, onRefresh } = renderDrawer("Application", [mappedType]);
+    const field = await screen.findByRole("combobox", { name: "ArchiMate shape" });
+    await waitFor(() => expect(field).toBeEnabled());
+    await user.clear(field);
+    await user.type(field, "Device");
+    await user.click(await screen.findByRole("option", { name: "Device" }));
+    mockApi.fail("patch", "/metamodel/types/Application", 422, "archimate_version_unavailable");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("This ArchiMate version is not available yet.")).toBeInTheDocument();
+    expect(field).toHaveValue("Device");
+    expect(screen.getByRole("button", { name: "3.2" })).toHaveAttribute("aria-pressed", "true");
+    expect(onRefresh).not.toHaveBeenCalled();
+    mockApi.on("patch", "/metamodel/types/Application", writeShape);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onRefresh).toHaveBeenCalledOnce());
+    expect(lastPatchBody()).toMatchObject({ archimate_shape_choice: { element_key: "Device", archimate_version: "3.2" } });
   });
   async function fieldFor(tier: string | null) {
     if (tier) {
@@ -418,7 +478,7 @@ describe("TypeDetailDrawer — ArchiMate element", () => {
     expect(onRefresh).toHaveBeenCalledTimes(1);
   });
   it("saves ordinary header fields when shape reads fail, preserving the preference by omission", async () => {
-    mockApi.fail("get", "/metamodel/enterprise-objects?include_hidden=true", 500, "offline");
+    mockApi.fail("get", "/metamodel/enterprise-objects?archimate_version=3.2&include_hidden=true", 500, "offline");
     const { user, onRefresh } = renderDrawer("Application", [mappedType]);
     await screen.findByText("ArchiMate mapping defaults could not be loaded.");
     const save = screen.getByRole("button", { name: "Save" });

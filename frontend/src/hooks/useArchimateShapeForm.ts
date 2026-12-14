@@ -8,6 +8,7 @@ import type {
   ArchimateElementOption,
   ArchimateLdvScope,
   ArchimateShapeChoice,
+  ArchimateVersion,
   EnterpriseObject,
 } from "@/types";
 import { useAuthContext } from "./AuthContext";
@@ -56,18 +57,19 @@ function draftChoice(
 ): ArchimateShapeChoice | undefined {
   if (!draft || !ready) return undefined;
   return {
+    archimate_version: "3.2",
     subtype_key: subtypeKey,
     element_key: draft.element,
     expected_default_mapping_id: draft.stale ? currentDefault : draft.expected,
   };
 }
 
-export function useArchimateShapeForm(typeKey: string, subtypeKey: string | null, active: boolean) {
+export function useArchimateShapeForm(typeKey: string, subtypeKey: string | null, active: boolean, version: ArchimateVersion = "3.2") {
   const { user } = useAuthContext();
   const { can } = usePermissions(user);
   const { archimateLoaded, archimateEnabled } = useArchimateEnabled();
   const visible = archimateLoaded && archimateEnabled && can("admin.metamodel");
-  const enabled = visible && active;
+  const enabled = visible && active && version === "3.2";
   const registry = useEnterpriseObjectRegistry(enabled);
   const mapping = useArchimateLdvScopes(enabled);
   const identity = authReadScope(user);
@@ -94,6 +96,7 @@ export function useArchimateShapeForm(typeKey: string, subtypeKey: string | null
     value,
     status,
     choice,
+    dirty: !!currentDraft,
     blocked: !!currentDraft && !ready,
     effectiveElement: effective.element_type,
     identity,

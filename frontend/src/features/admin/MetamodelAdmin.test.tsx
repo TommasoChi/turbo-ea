@@ -243,6 +243,31 @@ describe("MetamodelAdmin — ArchiMate element of a type", () => {
     invalidateArchimateEnabled(true);
     vi.mocked(api.get).mockImplementation(serveNativeTypeCreate);
   });
+  it("guards a dirty version switch, retains labels and saves preview metadata without a shape", async () => {
+    const user = userEvent.setup();
+    renderMetamodel();
+    await user.click(screen.getByRole("button", { name: /New Type/i }));
+    const dialog = within(await screen.findByRole("dialog"));
+    const field = await dialog.findByRole("combobox", { name: "ArchiMate shape" });
+    await waitFor(() => expect(field).toBeEnabled());
+    await user.type(field, "data obj");
+    await user.click(await screen.findByRole("option", { name: "Data Object" }));
+    await user.type(dialog.getByTestId("key-input"), "widget");
+    await user.type(dialog.getByRole("textbox", { name: "Name" }), "Widget");
+    await user.click(await dialog.findByRole("button", { name: "4.0" }));
+    expect(screen.getByRole("button", { name: "Keep editing" })).toHaveFocus();
+    await user.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(field).toHaveValue("Data Object");
+    await user.click(await dialog.findByRole("button", { name: "4.0" }));
+    await user.click(screen.getByRole("button", { name: "Discard and switch" }));
+    expect(dialog.queryByRole("combobox", { name: "ArchiMate shape" })).not.toBeInTheDocument();
+    expect(await dialog.findByRole("textbox", { name: "Name" })).toHaveValue("Widget");
+    await user.click(dialog.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalled());
+    const body = vi.mocked(api.post).mock.calls[0][1];
+    expect(body).toMatchObject({ key: "widget", label: "Widget" });
+    expect(body).not.toHaveProperty("archimate_shape_choice");
+  });
   it("posts the native choice with the new type in one command", async () => {
     const user = userEvent.setup();
     renderMetamodel();
@@ -256,7 +281,7 @@ describe("MetamodelAdmin — ArchiMate element of a type", () => {
     await user.type(within(dialog).getByRole("textbox", { name: "Name" }), "Widget");
     await user.click(within(dialog).getByRole("button", { name: "Create" }));
     await waitFor(() => expect(api.post).toHaveBeenCalled());
-    expect(api.post).toHaveBeenCalledWith("/metamodel/types", expect.objectContaining({ key: "widget", archimate_shape_choice: { subtype_key: null, element_key: "DataObject", expected_default_mapping_id: null } }));
+    expect(api.post).toHaveBeenCalledWith("/metamodel/types", expect.objectContaining({ key: "widget", archimate_shape_choice: { archimate_version: "3.2", subtype_key: null, element_key: "DataObject", expected_default_mapping_id: null } }));
   });
   it("cancels without a write and opens a fresh draft", async () => {
     const user = userEvent.setup();

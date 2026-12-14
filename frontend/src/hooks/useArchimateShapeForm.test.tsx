@@ -14,8 +14,9 @@ vi.mock("@/api/client", async (original) => ({
   ...(await original<typeof import("@/api/client")>()),
   api: { get: vi.fn() },
 }));
+const eligibility = vi.hoisted(() => ({ module: true }));
 vi.mock("./useArchimateEnabled", () => ({
-  useArchimateEnabled: () => ({ archimateEnabled: true, archimateLoaded: true }),
+  useArchimateEnabled: () => ({ archimateEnabled: eligibility.module, archimateLoaded: true }),
 }));
 const objects = ["Device", "Node", "DataObject"].map((key) => ({
   key,
@@ -40,12 +41,47 @@ const wrapper = ({ children }: { children: React.ReactNode }) => (
 describe("useArchimateShapeForm", () => {
   beforeEach(() => {
     user = makeUser();
+    eligibility.module = true;
     invalidateEnterpriseObjectRegistry();
     invalidateArchimateLdvScopes();
     scopes = [parent];
     vi.mocked(api.get).mockImplementation((path) =>
       Promise.resolve(path.includes("enterprise-objects") ? objects : scopes),
     );
+  });
+  it("hides native options and choices in preview and revalidates before accepting late reads", async () => {
+    let finish!: (value: EnterpriseObject[]) => void;
+    vi.mocked(api.get).mockImplementation((path) => path.includes("enterprise-objects") ? new Promise((resolve) => { finish = resolve; }) : Promise.resolve(scopes));
+    const hook = renderHook(({ version }: { version: "3.2" | "4.0" }) => useArchimateShapeForm("ITComponent", null, true, version), { wrapper, initialProps: { version: "3.2" } });
+    hook.rerender({ version: "4.0" });
+    expect(hook.result.current.options).toEqual([]);
+    expect(hook.result.current.choice).toBeUndefined();
+    const count = vi.mocked(api.get).mock.calls.length;
+    await act(async () => finish(objects));
+    expect(hook.result.current.options).toEqual([]);
+    expect(vi.mocked(api.get).mock.calls).toHaveLength(count);
+    vi.mocked(api.get).mockImplementation((path) => Promise.resolve(path.includes("enterprise-objects") ? objects.slice(0, 1) : scopes));
+    hook.rerender({ version: "3.2" });
+    await waitFor(() => expect(hook.result.current.ready).toBe(true));
+    expect(hook.result.current.options.map((o) => o.key)).toEqual(["Device"]);
+    act(() => hook.result.current.onChange(null));
+    expect(hook.result.current.dirty).toBe(true);
+    expect(hook.result.current.choice?.archimate_version).toBe("3.2");
+  });
+  it.each(["module", "permission"])("drops hidden drafts immediately after losing %s eligibility", async (lost) => {
+    const hook = renderHook(() => useArchimateShapeForm("ITComponent", null, true), { wrapper });
+    await waitFor(() => expect(hook.result.current.ready).toBe(true));
+    act(() => hook.result.current.onChange("Device"));
+    expect(hook.result.current.dirty).toBe(true);
+    if (lost === "module") eligibility.module = false;
+    else user = makeUser({ role: "member", permissions: {} });
+    hook.rerender();
+    expect(hook.result.current.visible).toBe(false);
+    expect(hook.result.current.ready).toBe(false);
+    expect(hook.result.current.options).toEqual([]);
+    expect(hook.result.current.choice).toBeUndefined();
+    expect(hook.result.current.dirty).toBe(false);
+    if (lost === "permission") expect(hook.result.current.canEdit).toBe(false);
   });
   it("keeps inherited effective shape separate from the null exact comparison and creates an explicit override", async () => {
     const hook = renderHook(() => useArchimateShapeForm("ITComponent", "Hardware", true), {
@@ -57,6 +93,7 @@ describe("useArchimateShapeForm", () => {
     expect(hook.result.current.choice).toBeUndefined();
     act(() => hook.result.current.onChange("Node"));
     expect(hook.result.current.choice).toEqual({
+      archimate_version: "3.2",
       subtype_key: "Hardware",
       element_key: "Node",
       expected_default_mapping_id: null,
@@ -71,6 +108,7 @@ describe("useArchimateShapeForm", () => {
     expect(hook.result.current.choice).toBeUndefined();
     act(() => hook.result.current.onChange(null));
     expect(hook.result.current.choice).toEqual({
+      archimate_version: "3.2",
       subtype_key: null,
       element_key: null,
       expected_default_mapping_id: "unavailable",
@@ -166,6 +204,7 @@ describe("useArchimateShapeForm", () => {
     expect(hook.result.current.choice).toBeUndefined();
     act(() => hook.result.current.onChange("Device"));
     expect(hook.result.current.choice).toEqual({
+      archimate_version: "3.2",
       subtype_key: "Software",
       element_key: "Device",
       expected_default_mapping_id: null,
@@ -207,6 +246,7 @@ describe("useArchimateShapeForm", () => {
     act(() => hook.result.current.retry());
     await waitFor(() => expect(hook.result.current.ready).toBe(true));
     expect(hook.result.current.choice).toEqual({
+      archimate_version: "3.2",
       subtype_key: null,
       element_key: "Device",
       expected_default_mapping_id: "node",

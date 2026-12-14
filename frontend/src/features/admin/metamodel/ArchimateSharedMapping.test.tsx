@@ -73,13 +73,13 @@ beforeEach(() => {
     })),
     default_mapping_id: `${tier ?? "all"}-Node`,
   }));
-  mockApi.on("get", "/metamodel/enterprise-objects?include_hidden=true", objects);
-  mockApi.on("get", "/metamodel/archimate-ldv/scopes", () => structuredClone(scopes));
+  mockApi.on("get", "/metamodel/enterprise-objects?archimate_version=3.2&include_hidden=true", objects);
+  mockApi.on("get", "/metamodel/archimate-ldv/scopes?archimate_version=3.2", () => structuredClone(scopes));
   mockApi.on("get", "/metamodel/types", [cardType]);
   mockApi.on("get", "/metamodel/relation-types", []);
   mockApi.on("get", "/calculations/calculated-fields", {});
   mockApi.on("get", /\/reference-usage$/, { locked: false, missing: 0 });
-  mockApi.on("put", "/metamodel/archimate-ldv/default", (_path, body) => {
+  mockApi.on("put", "/metamodel/archimate-ldv/default?archimate_version=3.2", (_path, body) => {
     const request = body as ArchimateLdvDefaultUpdate;
     const exact = scopes.find((scope) => scope.card_type_key === request.card_type_key &&
       scope.card_subtype_key === request.card_subtype_key)!;

@@ -82,7 +82,7 @@ describe("CardMappingTabContent", () => {
   it("fetches with include_hidden=true (hidden rows stay visible on this admin screen)", async () => {
     render(<CardMappingTabContent />);
     await waitFor(() =>
-      expect(api.get).toHaveBeenCalledWith("/metamodel/enterprise-objects?include_hidden=true"),
+      expect(api.get).toHaveBeenCalledWith("/metamodel/enterprise-objects?archimate_version=3.2&include_hidden=true"),
     );
   });
 
@@ -118,7 +118,7 @@ describe("CardMappingTabContent", () => {
     await user.click(within(row).getByRole("button", { name: "Hidden" }));
 
     await waitFor(() =>
-      expect(api.patch).toHaveBeenCalledWith("/metamodel/enterprise-objects/BusinessObject", {
+      expect(api.patch).toHaveBeenCalledWith("/metamodel/enterprise-objects/BusinessObject?archimate_version=3.2", {
         is_hidden: true,
       }),
     );
@@ -180,7 +180,7 @@ describe("CardMappingTabContent", () => {
 
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith(
-        "/metamodel/enterprise-objects",
+        "/metamodel/enterprise-objects?archimate_version=3.2",
         expect.objectContaining({ key: "AIModel", name: "AI Model" }),
       ),
     );
@@ -260,7 +260,7 @@ describe("CardMappingTabContent", () => {
     const row = screen.getByTestId("eo-row-BusinessObject");
     await user.click(within(row).getByRole("button", { name: "Passive" }));
     await waitFor(() =>
-      expect(api.patch).toHaveBeenCalledWith("/metamodel/enterprise-objects/BusinessObject", {
+      expect(api.patch).toHaveBeenCalledWith("/metamodel/enterprise-objects/BusinessObject?archimate_version=3.2", {
         aspect: "passive",
       }),
     );
@@ -268,7 +268,7 @@ describe("CardMappingTabContent", () => {
     const dataRow = screen.getByTestId("eo-row-DataObject");
     await user.click(within(dataRow).getByRole("button", { name: "Passive" }));
     await waitFor(() =>
-      expect(api.patch).toHaveBeenCalledWith("/metamodel/enterprise-objects/DataObject", {
+      expect(api.patch).toHaveBeenCalledWith("/metamodel/enterprise-objects/DataObject?archimate_version=3.2", {
         aspect: null,
       }),
     );

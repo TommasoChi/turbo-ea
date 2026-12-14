@@ -425,7 +425,11 @@ export interface ArchimateLdvCandidate {
   element_type: string;
 }
 
+export type ArchimateVersion = "3.2" | "4.0";
+export type NativeVersion = "3.2";
+
 export interface ArchimateShapeChoice {
+  archimate_version?: NativeVersion;
   subtype_key: string | null;
   element_key: string | null;
   expected_default_mapping_id: string | null;

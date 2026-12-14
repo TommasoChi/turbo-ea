@@ -27,6 +27,8 @@ import KeyInput, { isValidKey } from "@/components/KeyInput";
 import CardLayoutEditor from "@/features/admin/CardLayoutEditor";
 import { api } from "@/api/client";
 import { archimateDefaultConflict, invalidateArchimateShapeData } from "@/api/enterpriseObjects";
+import { useArchimateVersion } from "@/hooks/useArchimateVersion";
+import { versionError } from "@/features/archimate/versionError";
 import { useArchimateShapeForm } from "@/hooks/useArchimateShapeForm";
 import ArchimateShapeField from "./ArchimateShapeField";
 import { LOCALE_LABELS } from "@/i18n";
@@ -152,14 +154,24 @@ export default function TypeDetailDrawer({
 
   /* --- Subtype template editor --- */
   const [editingSubtypeKey, setEditingSubtypeKey] = useState<string | null>(null);
-  const headerShape = useArchimateShapeForm(typeKey ?? "", null, open && !!typeKey);
-  const newSubtypeShape = useArchimateShapeForm(typeKey ?? "", "__new_subtype_draft__", open && addSubOpen);
-  const subtypeShape = useArchimateShapeForm(typeKey ?? "", editingSubtypeKey, open && !!editingSubtypeKey);
+  const headerVersion = useArchimateVersion("3.2");
+  const newSubtypeVersion = useArchimateVersion("3.2");
+  const subtypeVersion = useArchimateVersion("3.2");
+  const headerShape = useArchimateShapeForm(typeKey ?? "", null, open && !!typeKey, headerVersion.version);
+  const newSubtypeShape = useArchimateShapeForm(typeKey ?? "", "__new_subtype_draft__", open && addSubOpen, newSubtypeVersion.version);
+  const subtypeShape = useArchimateShapeForm(typeKey ?? "", editingSubtypeKey, open && !!editingSubtypeKey, subtypeVersion.version);
   const requestSession = JSON.stringify([headerShape.identity, typeKey, open]);
   const requestSessionRef = useRef({ key: requestSession });
   if (requestSessionRef.current.key !== requestSession) requestSessionRef.current = { key: requestSession };
+  const resetVersionsRef = useRef(() => {});
+  resetVersionsRef.current = () => {
+    headerVersion.requestVersion("3.2", false, false, headerShape.reset);
+    newSubtypeVersion.requestVersion("3.2", false, false, newSubtypeShape.reset);
+    subtypeVersion.requestVersion("3.2", false, false, subtypeShape.reset);
+  };
   useEffect(() => {
     if (requestSessionRef.current.key !== requestSession) return;
+    resetVersionsRef.current();
     setSaving(false);
     setMutating(false);
     mutatingRef.current = false;
@@ -299,7 +311,7 @@ export default function TypeDetailDrawer({
         shapeForm.conflict();
         return false;
       }
-      onFailure(e instanceof Error ? e.message : t(fallbackMessageKey));
+      onFailure(versionError(e, t) ?? (e instanceof Error ? e.message : t(fallbackMessageKey)));
       return false;
     };
     try {
@@ -363,11 +375,11 @@ export default function TypeDetailDrawer({
       if (requestSessionRef.current !== session) return;
       if (headerShape.choice && archimateDefaultConflict(e)) { headerShape.conflict(); return; }
       setError(
-        categoryErrorCode(e)
+        versionError(e, t) ?? (categoryErrorCode(e)
           ? categoryErrorMessage(e, t)
           : e instanceof Error
             ? e.message
-            : t("metamodel.typeDrawer.failedToSave"),
+            : t("metamodel.typeDrawer.failedToSave")),
       );
     } finally {
       finish();
@@ -494,6 +506,8 @@ export default function TypeDetailDrawer({
     setDraftHiddenFields(new Set(sub?.hidden_fields ?? []));
     setDraftOptionalRelations(new Set(sub?.optional_relations ?? []));
     setSubtypeError(null);
+    subtypeShape.reset();
+    subtypeVersion.requestVersion(headerVersion.version, false, false, subtypeShape.reset);
     setEditingSubtypeKey(subKey);
   };
 
@@ -870,7 +884,7 @@ export default function TypeDetailDrawer({
                   </Tooltip>
                 )}
             </Box>
-            <ArchimateShapeField form={headerShape} disabled={saving || mutating} />
+            <ArchimateShapeField versionState={headerVersion} form={headerShape} disabled={saving || mutating || addSubOpen || !!editingSubtypeKey || translationDialogOpen || deleteDialogOpen || fieldDialogOpen || lifecycleStagesOpen || generateConfirm || !!deleteFieldConfirm || !!deleteSectionConfirm} />
             <FormControlLabel
               control={<Switch checked={hasHierarchy} onChange={(e) => setHasHierarchy(e.target.checked)} />}
               label={t("metamodel.typeDrawer.supportsHierarchy")}
@@ -1160,10 +1174,10 @@ export default function TypeDetailDrawer({
                 <IconButton size="small" disabled={mutating || saving} onClick={() => { setAddSubOpen(false); setNewSubKey(""); setNewSubLabel(""); }} sx={{ mt: "8px" }}>
                   <MaterialSymbol icon="close" size={18} />
                 </IconButton>
-                <Box sx={{ flexBasis: "100%" }}><ArchimateShapeField form={newSubtypeShape} disabled={mutating} /></Box>
+                <Box sx={{ flexBasis: "100%" }}><ArchimateShapeField versionState={newSubtypeVersion} form={newSubtypeShape} disabled={mutating} /></Box>
               </Box>
             ) : (
-              <Button size="small" startIcon={<MaterialSymbol icon="add" size={16} />} onClick={() => setAddSubOpen(true)}>
+              <Button size="small" startIcon={<MaterialSymbol icon="add" size={16} />} onClick={() => { newSubtypeShape.reset(); newSubtypeVersion.requestVersion(headerVersion.version, false, false, newSubtypeShape.reset); setAddSubOpen(true); }}>
                 {t("metamodel.typeDrawer.addSubtype")}
               </Button>
             )}
@@ -1403,7 +1417,7 @@ export default function TypeDetailDrawer({
               {subtypeError}
             </Alert>
           )}
-          <ArchimateShapeField form={subtypeShape} disabled={mutating} />
+          <ArchimateShapeField versionState={subtypeVersion} form={subtypeShape} disabled={mutating} />
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
             {t("metamodel.typeDrawer.subtypeTemplateHelp")}
           </Typography>

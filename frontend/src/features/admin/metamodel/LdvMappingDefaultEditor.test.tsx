@@ -37,7 +37,7 @@ describe("LdvMappingDefaultEditor", () => {
     await user.click(screen.getByRole("option", { name: "Node" }));
     await user.click(screen.getByRole("button", { name: "Save default" }));
     await waitFor(() =>
-      expect(api.put).toHaveBeenCalledWith("/metamodel/archimate-ldv/default", {
+      expect(api.put).toHaveBeenCalledWith("/metamodel/archimate-ldv/default?archimate_version=3.2", {
         card_type_key: "Hardware",
         card_subtype_key: null,
         mapping_id: "node",
@@ -54,7 +54,7 @@ describe("LdvMappingDefaultEditor", () => {
     await user.click(screen.getByRole("button", { name: "Save default" }));
     await waitFor(() =>
       expect(api.put).toHaveBeenCalledWith(
-        "/metamodel/archimate-ldv/default",
+        "/metamodel/archimate-ldv/default?archimate_version=3.2",
         expect.objectContaining({ mapping_id: null, expected_mapping_id: "device" }),
       ),
     );
@@ -81,7 +81,7 @@ describe("LdvMappingDefaultEditor", () => {
     await user.click(screen.getByRole("button", { name: "Save default" }));
     await waitFor(() =>
       expect(api.put).toHaveBeenLastCalledWith(
-        "/metamodel/archimate-ldv/default",
+        "/metamodel/archimate-ldv/default?archimate_version=3.2",
         expect.objectContaining({ mapping_id: "device", expected_mapping_id: "node" }),
       ),
     );
@@ -104,7 +104,7 @@ describe("LdvMappingDefaultEditor", () => {
     await user.click(screen.getByRole("button", { name: "Save default" }));
     await waitFor(() =>
       expect(api.put).toHaveBeenCalledWith(
-        "/metamodel/archimate-ldv/default",
+        "/metamodel/archimate-ldv/default?archimate_version=3.2",
         expect.objectContaining({ mapping_id: null, expected_mapping_id: "hidden" }),
       ),
     );
@@ -174,7 +174,7 @@ describe("LdvMappingDefaultEditor", () => {
     );
     await user.click(screen.getByRole("button", { name: "Save default" }));
     await waitFor(() =>
-      expect(api.put).toHaveBeenCalledWith("/metamodel/archimate-ldv/default", {
+      expect(api.put).toHaveBeenCalledWith("/metamodel/archimate-ldv/default?archimate_version=3.2", {
         card_type_key: "Hardware",
         card_subtype_key: "server",
         mapping_id: "node",

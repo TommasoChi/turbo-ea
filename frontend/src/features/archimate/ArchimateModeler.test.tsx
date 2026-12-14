@@ -156,7 +156,7 @@ beforeEach(() => {
   mockApi.on("get", "/cards?ids=*", { items: [{ id: "c1", name: "CRM" }] });
   // useArchimateBridge fetches the Enterprise Object registry to resolve card<->element
   // mappings. Application <-> ApplicationComponent, ITComponent <-> Node.
-  mockApi.on("get", "/metamodel/enterprise-objects?include_hidden=true", [
+  mockApi.on("get", "/metamodel/enterprise-objects?archimate_version=3.2&include_hidden=true", [
     {
       key: "ApplicationComponent",
       name: "Application Component",
@@ -973,7 +973,7 @@ describe("loading", () => {
 
   it("does not build the engine (no canvas, no onEngine) until the Enterprise Object registry settles, and builds it exactly once -- regression: a registry that arrived AFTER the engine was already built used to force a silent rebuild that discarded any edit made in that window", async () => {
     let release!: (objects: unknown[]) => void;
-    mockApi.on("get", "/metamodel/enterprise-objects?include_hidden=true", () => new Promise((r) => (release = r)));
+    mockApi.on("get", "/metamodel/enterprise-objects?archimate_version=3.2&include_hidden=true", () => new Promise((r) => (release = r)));
     let builds = 0;
     mockApi.on("get", "/diagrams/d1", doc());
     renderWithProviders(<ArchimateModeler diagramId="d1" onEngine={() => { builds += 1; }} />, { theme: true });
@@ -1577,7 +1577,7 @@ describe("create-card dialog", () => {
   const open = () => act(() => handle!.bridge.openCreateCard(APP_SHAPE));
 
   it("creates and links a mapped Data Object only after a declared subtype is chosen", async () => {
-    mockApi.on("get", "/metamodel/enterprise-objects?include_hidden=true", [
+    mockApi.on("get", "/metamodel/enterprise-objects?archimate_version=3.2&include_hidden=true", [
       {
         key: "DataObject",
         name: "Data Object",
@@ -1667,7 +1667,7 @@ describe("object info popover", () => {
 
 describe("hiding a standard Enterprise Object", () => {
   it("omits its palette tile -- regression: the bridge used to fetch the registry WITHOUT include_hidden, so a hidden standard type's row never arrived and stayed indistinguishable from no row at all (which is fail-open/visible)", async () => {
-    mockApi.on("get", "/metamodel/enterprise-objects?include_hidden=true", [
+    mockApi.on("get", "/metamodel/enterprise-objects?archimate_version=3.2&include_hidden=true", [
       {
         key: "ApplicationComponent", name: "Application Component", description: "A modular, deployable part of software.",
         icon: "deployed_code", color: "#99c7ef", is_hidden: true,
@@ -1717,7 +1717,7 @@ describe("custom Enterprise Objects on the canvas", () => {
   beforeEach(() => {
     // Adds a custom row alongside the two standard ones the top-level beforeEach already mocks,
     // so a palette tile for it exists.
-    mockApi.on("get", "/metamodel/enterprise-objects?include_hidden=true", [
+    mockApi.on("get", "/metamodel/enterprise-objects?archimate_version=3.2&include_hidden=true", [
       {
         key: "ApplicationComponent", name: "Application Component", description: "A modular, deployable part of software.",
         icon: "deployed_code", color: "#99c7ef",

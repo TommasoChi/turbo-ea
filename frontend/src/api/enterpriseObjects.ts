@@ -25,7 +25,7 @@ export function subscribeEnterpriseObjectRegistry(listener: () => void) {
   return () => { registryListeners.delete(listener); };
 }
 
-export function loadEnterpriseObjectRegistry(readScope: string | null): Promise<EnterpriseObject[]> {
+export function loadEnterpriseObjectRegistry(readScope: string | null, revalidate: boolean | "reenter" = false): Promise<EnterpriseObject[]> {
   if (registryIdentity !== readScope) {
     registryIdentity = readScope;
     registryGeneration += 1;
@@ -33,7 +33,13 @@ export function loadEnterpriseObjectRegistry(readScope: string | null): Promise<
     registryInflight = null;
   }
   if (!readScope) return Promise.resolve([]);
+  if (revalidate === "reenter") {
+    registryGeneration += 1;
+    registryCache = null;
+    registryInflight = null;
+  }
   if (registryInflight) return registryInflight;
+  if (revalidate) registryCache = null;
   if (registryCache) return Promise.resolve(registryCache);
   const generation = registryGeneration;
   registryInflight = listEnterpriseObjects(true).then((objects) => {
@@ -68,7 +74,7 @@ export function subscribeArchimateLdvScopes(listener: () => void) {
   return () => { scopeListeners.delete(listener); };
 }
 
-export function loadArchimateLdvScopes(readScope: string | null, revalidate = false): Promise<ArchimateLdvScope[]> {
+export function loadArchimateLdvScopes(readScope: string | null, revalidate: boolean | "reenter" = false): Promise<ArchimateLdvScope[]> {
   if (scopeIdentity !== readScope) {
     scopeIdentity = readScope;
     scopeGeneration += 1;
@@ -76,11 +82,16 @@ export function loadArchimateLdvScopes(readScope: string | null, revalidate = fa
     scopeInflight = null;
   }
   if (!readScope) return Promise.resolve([]);
+  if (revalidate === "reenter") {
+    scopeGeneration += 1;
+    scopeCache = null;
+    scopeInflight = null;
+  }
   if (scopeInflight) return scopeInflight;
   if (revalidate) scopeCache = null;
   if (scopeCache) return Promise.resolve(scopeCache);
   const generation = scopeGeneration;
-  scopeInflight = api.get<ArchimateLdvScope[]>("/metamodel/archimate-ldv/scopes").then((scopes) => {
+  scopeInflight = api.get<ArchimateLdvScope[]>("/metamodel/archimate-ldv/scopes?archimate_version=3.2").then((scopes) => {
     if (generation === scopeGeneration) scopeCache = scopes;
     return scopes;
   }).finally(() => {
@@ -90,7 +101,7 @@ export function loadArchimateLdvScopes(readScope: string | null, revalidate = fa
 }
 
 export async function setArchimateLdvDefault(body: ArchimateLdvDefaultUpdate): Promise<ArchimateLdvScope> {
-  const scope = await api.put<ArchimateLdvScope>("/metamodel/archimate-ldv/default", body);
+  const scope = await api.put<ArchimateLdvScope>("/metamodel/archimate-ldv/default?archimate_version=3.2", body);
   invalidateArchimateShapeData();
   return scope;
 }
@@ -99,14 +110,14 @@ export async function setArchimateLdvDefault(body: ArchimateLdvDefaultUpdate): P
  *  returns rows with `is_hidden` set (default: standard list view omits them). */
 export function listEnterpriseObjects(includeHidden?: boolean): Promise<EnterpriseObject[]> {
   return api.get<EnterpriseObject[]>(
-    `/metamodel/enterprise-objects${includeHidden ? "?include_hidden=true" : ""}`,
+    `/metamodel/enterprise-objects?archimate_version=3.2${includeHidden ? "&include_hidden=true" : ""}`,
   );
 }
 
 /** Create a custom Enterprise Object. Always lands with `is_standard: false`
  *  and `is_locked: false` server-side regardless of what `body` sends. */
 export async function createEnterpriseObject(body: Partial<EnterpriseObject>): Promise<EnterpriseObject> {
-  const object = await api.post<EnterpriseObject>("/metamodel/enterprise-objects", body);
+  const object = await api.post<EnterpriseObject>("/metamodel/enterprise-objects?archimate_version=3.2", body);
   invalidateArchimateShapeData();
   return object;
 }
@@ -118,7 +129,7 @@ export async function updateEnterpriseObject(
   key: string,
   body: Partial<EnterpriseObject>,
 ): Promise<EnterpriseObject> {
-  const object = await api.patch<EnterpriseObject>(`/metamodel/enterprise-objects/${key}`, body);
+  const object = await api.patch<EnterpriseObject>(`/metamodel/enterprise-objects/${key}?archimate_version=3.2`, body);
   invalidateArchimateShapeData();
   return object;
 }
@@ -129,7 +140,7 @@ export async function addCardMapping(
   cardTypeKey: string,
   cardSubtypeKey?: string | null,
 ): Promise<EnterpriseObjectCardMapping> {
-  const mapping = await api.post<EnterpriseObjectCardMapping>(`/metamodel/enterprise-objects/${key}/card-mappings`, {
+  const mapping = await api.post<EnterpriseObjectCardMapping>(`/metamodel/enterprise-objects/${key}/card-mappings?archimate_version=3.2`, {
     card_type_key: cardTypeKey,
     card_subtype_key: cardSubtypeKey ?? null,
   });
@@ -139,6 +150,6 @@ export async function addCardMapping(
 
 /** Remove a card-mapping row. 204 No Content. */
 export async function removeCardMapping(key: string, mappingId: string): Promise<void> {
-  await api.delete<void>(`/metamodel/enterprise-objects/${key}/card-mappings/${mappingId}`);
+  await api.delete<void>(`/metamodel/enterprise-objects/${key}/card-mappings/${mappingId}?archimate_version=3.2`);
   invalidateArchimateShapeData();
 }

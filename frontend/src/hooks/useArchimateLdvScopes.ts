@@ -14,7 +14,7 @@ export { invalidateArchimateLdvScopes } from "@/api/enterpriseObjects";
 export function useArchimateLdvScopes(enabled = true) {
   const { user } = useAuthContext();
   const readScope = authReadScope(user);
-  const revalidate = useRef(true);
+  const revalidate = useRef<boolean | "reenter">(true);
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState<{
     readScope: string | null;
@@ -34,7 +34,7 @@ export function useArchimateLdvScopes(enabled = true) {
         await loadArchimateLdvScopes(null);
         return;
       }
-      if (!enabled) return;
+      if (!enabled) { revalidate.current = "reenter"; return; }
       if (isCurrent()) setState({ readScope, scopes: [], loading: true, error: false });
       let scopes: ArchimateLdvScope[] = [];
       let error = false;

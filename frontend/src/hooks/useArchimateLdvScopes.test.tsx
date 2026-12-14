@@ -19,6 +19,7 @@ const scope = {
 describe("useArchimateLdvScopes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(api.get).mockReset();
     invalidateArchimateLdvScopes();
     vi.mocked(useAuthContext).mockReturnValue({
       user: { id: "reader" } as User,
@@ -26,13 +27,28 @@ describe("useArchimateLdvScopes", () => {
     });
     vi.mocked(api.get).mockResolvedValue([scope]);
   });
+  it("keeps fresh B displayed and cached when A resolves after explicit re-entry", async () => {
+    let finishA!: (value: (typeof scope)[]) => void;
+    let finishB!: (value: (typeof scope)[]) => void;
+    vi.mocked(api.get).mockImplementationOnce(() => new Promise((resolve) => { finishA = resolve; })).mockImplementationOnce(() => new Promise((resolve) => { finishB = resolve; }));
+    const hook = renderHook(({ enabled }) => useArchimateLdvScopes(enabled), { initialProps: { enabled: true } });
+    hook.rerender({ enabled: false });
+    hook.rerender({ enabled: true });
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+    const fresh = [{ ...scope, default_mapping_id: "fresh" }];
+    await act(async () => finishB(fresh));
+    expect(hook.result.current.scopes).toEqual(fresh);
+    await act(async () => finishA([scope]));
+    expect(hook.result.current.scopes).toEqual(fresh);
+    expect(await loadArchimateLdvScopes(authReadScope({ id: "reader" } as User))).toEqual(fresh);
+  });
   it("shares the bulk read and caches its result across consumers", async () => {
     const first = renderHook(() => useArchimateLdvScopes());
     const second = renderHook(() => useArchimateLdvScopes());
     await waitFor(() => expect(first.result.current.scopes).toEqual([scope]));
     expect(second.result.current.scopes).toEqual([scope]);
     expect(api.get).toHaveBeenCalledTimes(1);
-    expect(api.get).toHaveBeenCalledWith("/metamodel/archimate-ldv/scopes");
+    expect(api.get).toHaveBeenCalledWith("/metamodel/archimate-ldv/scopes?archimate_version=3.2");
   });
   it("revalidates on a later view entry but reuses data for toggles and rerenders", async () => {
     const first = renderHook(({ enabled }) => useArchimateLdvScopes(enabled), { initialProps: { enabled: true } });
@@ -40,13 +56,13 @@ describe("useArchimateLdvScopes", () => {
     first.rerender({ enabled: false });
     first.rerender({ enabled: true });
     await waitFor(() => expect(first.result.current.scopes).toEqual([scope]));
-    expect(api.get).toHaveBeenCalledTimes(1);
+    expect(api.get).toHaveBeenCalledTimes(2);
     first.unmount();
     vi.mocked(api.get).mockResolvedValue([]);
     const next = renderHook(() => useArchimateLdvScopes());
     await waitFor(() => expect(next.result.current.loading).toBe(false));
     expect(next.result.current.scopes).toEqual([]);
-    expect(api.get).toHaveBeenCalledTimes(2);
+    expect(api.get).toHaveBeenCalledTimes(3);
   });
   it("revalidates a newly entered view even while another consumer remains mounted", async () => {
     const first = renderHook(() => useArchimateLdvScopes());
