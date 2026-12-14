@@ -34,6 +34,9 @@ from app.models.enterprise_object import EnterpriseObject, EnterpriseObjectCardM
 from app.models.user import User
 from app.schemas.archimate_catalogue import has_body_version
 from app.schemas.archimate_version import (
+    IMMUTABLE_VERSION_ERROR_RESPONSE,
+    NATIVE_DIAGRAM_DETAIL_RESPONSE,
+    NATIVE_DIAGRAM_LIST_RESPONSE,
     NATIVE_DIAGRAM_RESPONSE,
     VERSION_ERROR_RESPONSE,
     collect_version_query,
@@ -414,23 +417,7 @@ async def _require_gallery_read(db: AsyncSession, user: User, kind: str) -> None
         await PermissionService.require_permission(db, user, "diagrams.view")
 
 
-@router.get(
-    "",
-    responses={
-        200: {
-            **NATIVE_DIAGRAM_RESPONSE,
-            "content": {
-                "application/json": {
-                    "schema": {
-                        "type": "array",
-                        "items": NATIVE_DIAGRAM_RESPONSE["content"]["application/json"]["schema"],
-                    }
-                }
-            },
-        },
-        422: VERSION_ERROR_RESPONSE,
-    },
-)
+@router.get("", responses={200: NATIVE_DIAGRAM_LIST_RESPONSE, 422: VERSION_ERROR_RESPONSE})
 async def list_diagrams(
     request: Request,
     card_id: str | None = None,
@@ -1069,7 +1056,9 @@ async def get_public_diagram(
     }
 
 
-@router.get("/{diagram_id}", responses={200: NATIVE_DIAGRAM_RESPONSE, 422: VERSION_ERROR_RESPONSE})
+@router.get(
+    "/{diagram_id}", responses={200: NATIVE_DIAGRAM_DETAIL_RESPONSE, 422: VERSION_ERROR_RESPONSE}
+)
 async def get_diagram(
     request: Request,
     diagram_id: str,
@@ -1155,7 +1144,7 @@ def _check_update_kind(diagram: Diagram, body: DiagramUpdate) -> None:
 
 
 @router.patch(
-    "/{diagram_id}", responses={200: NATIVE_DIAGRAM_RESPONSE, 422: VERSION_ERROR_RESPONSE}
+    "/{diagram_id}", responses={200: NATIVE_DIAGRAM_RESPONSE, 422: IMMUTABLE_VERSION_ERROR_RESPONSE}
 )
 async def update_diagram(
     request: Request,

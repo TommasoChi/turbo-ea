@@ -1588,6 +1588,13 @@ def _guard_derived_cost_field(key: str, old: list | None, new: list | None) -> N
         raise HTTPException(400, "use_cost_items")
 
 
+def _require_type_field_permissions(user: User, key: str, body: dict) -> None:
+    if "stakeholder_roles" in body:
+        from app.services.organization_chart import require_organization_admin
+
+        require_organization_admin(user, key)
+
+
 @router.patch(
     "/types/{key}",
     responses={
@@ -1636,6 +1643,7 @@ async def update_type(
     if not t:
         raise HTTPException(404, "Type not found")
 
+    _require_type_field_permissions(user, key, body)
     request.require_shape_profile(misplaced_query=bool(collect_version_query(http_request)))
     if expected_color is not None:
         if (t.color or "").lower() != expected_color.lower():
@@ -1645,9 +1653,6 @@ async def update_type(
 
     # Prevent removing stakeholder roles that are in use
     if "stakeholder_roles" in body:
-        from app.services.organization_chart import require_organization_admin
-
-        require_organization_admin(user, key)
         old_keys = {r["key"] for r in (t.stakeholder_roles or [])}
         new_keys = {r["key"] for r in (body["stakeholder_roles"] or [])}
         removed = old_keys - new_keys
@@ -3070,7 +3075,7 @@ async def create_enterprise_object(
     ``seed_enterprise_objects``."""
     await PermissionService.require_permission(db, user, "admin.metamodel")
     resolve_version_query(versions, misplaced=command._version_supplied)
-    body = command.model_dump(exclude_unset=True)
+    body = command.validated_body()
     key = body.get("key", "")
     if key in taxonomy.ALL_ELEMENT_TYPES:
         # Reject even if no row for this standard key exists yet (e.g. a
@@ -3127,7 +3132,7 @@ async def update_enterprise_object(
     if not o:
         raise HTTPException(404, "Enterprise object not found")
     resolve_version_query(versions, misplaced=command._version_supplied)
-    body = command.model_dump(exclude_unset=True)
+    body = command.validated_body()
     if o.is_locked:
         # Checked before touching the body at all, so a locked row's fields
         # never change even if some of the PATCH body's keys would otherwise
@@ -3191,7 +3196,7 @@ async def add_card_mapping(
         raise HTTPException(404, "Enterprise object not found")
 
     resolve_version_query(versions, misplaced=command._version_supplied)
-    body = command.model_dump(exclude_unset=True)
+    body = command.validated_body()
     card_type_key = body.get("card_type_key")
     if not card_type_key:
         raise HTTPException(400, "card_type_key is required")
@@ -3433,7 +3438,7 @@ async def create_viewpoint(
     registry rows only ever come from ``seed_viewpoints``."""
     await PermissionService.require_permission(db, user, "admin.metamodel")
     resolve_version_query(versions, misplaced=command._version_supplied)
-    body = command.model_dump(exclude_unset=True)
+    body = command.validated_body()
     existing = await db.execute(
         select(ArchimateViewpoint).where(ArchimateViewpoint.key == body.get("key", ""))
     )
@@ -3483,7 +3488,7 @@ async def update_viewpoint(
         raise HTTPException(404, "Viewpoint not found")
 
     resolve_version_query(versions, misplaced=command._version_supplied)
-    body = command.model_dump(exclude_unset=True)
+    body = command.validated_body()
     if "domains" in body:
         body = {**body, "domains": _validate_domains(body["domains"])}
 
@@ -3529,7 +3534,7 @@ async def add_viewpoint_object(
         raise HTTPException(404, "Viewpoint not found")
 
     resolve_version_query(versions, misplaced=command._version_supplied)
-    body = command.model_dump(exclude_unset=True)
+    body = command.validated_body()
     enterprise_object_key = body.get("enterprise_object_key")
     if not enterprise_object_key:
         raise HTTPException(400, "enterprise_object_key is required")
@@ -3674,7 +3679,7 @@ async def upload_viewpoint_example(
         raise HTTPException(404, "Viewpoint not found")
 
     resolve_version_query(versions, misplaced=command._version_supplied)
-    body = command.model_dump(exclude_unset=True)
+    body = command.validated_body()
     name = body.get("name")
     xml = body.get("xml")
     if not name or not isinstance(xml, str) or not xml.strip():

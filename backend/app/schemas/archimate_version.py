@@ -64,7 +64,6 @@ class VersionInput(BaseModel):
 
 VERSION_ERROR_RESPONSE: dict = {
     "description": "After authorization and resource visibility checks: "
-    "archimate_version_immutable for a native PATCH carrier; "
     "archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; "
     "archimate_version_unavailable for correctly placed 4.0. "
     "Existing validation errors retain their response shape.",
@@ -86,7 +85,6 @@ VERSION_ERROR_RESPONSE: dict = {
             "examples": {
                 code: {"value": {"detail": code}}
                 for code in (
-                    "archimate_version_immutable",
                     "archimate_version_invalid",
                     "archimate_version_unavailable",
                 )
@@ -110,4 +108,44 @@ NATIVE_DIAGRAM_RESPONSE: dict = {
             }
         }
     },
+}
+
+
+IMMUTABLE_VERSION_ERROR_RESPONSE: dict = {
+    **VERSION_ERROR_RESPONSE,
+    "description": "A top-level archimate_version on native diagram PATCH returns "
+    "archimate_version_immutable before other version errors. "
+    + VERSION_ERROR_RESPONSE["description"],
+    "content": {
+        "application/json": {
+            **VERSION_ERROR_RESPONSE["content"]["application/json"],
+            "examples": {
+                **VERSION_ERROR_RESPONSE["content"]["application/json"]["examples"],
+                "archimate_version_immutable": {"value": {"detail": "archimate_version_immutable"}},
+            },
+        }
+    },
+}
+
+NATIVE_DIAGRAM_LIST_RESPONSE: dict = {
+    **NATIVE_DIAGRAM_RESPONSE,
+    "description": "Diagram list. Native rows include archimate_version (3.2) and "
+    "native_access (full or filtered). Filtered rows retain their restricted summary. "
+    "Other kinds omit native fields.",
+    "content": {
+        "application/json": {
+            "schema": {
+                "type": "array",
+                "items": NATIVE_DIAGRAM_RESPONSE["content"]["application/json"]["schema"],
+            }
+        }
+    },
+}
+
+NATIVE_DIAGRAM_DETAIL_RESPONSE: dict = {
+    **NATIVE_DIAGRAM_RESPONSE,
+    "description": "Diagram detail. Native results include archimate_version (3.2). "
+    "Full native details include native_access=full, native_can_write and content_digest. "
+    "Filtered native details include native_access=filtered and filtered_view and omit XML, "
+    "hidden cards and write fields. Other kinds omit native fields.",
 }

@@ -32514,11 +32514,6 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "archimate_version_immutable": {
-                    "value": {
-                      "detail": "archimate_version_immutable"
-                    }
-                  },
                   "archimate_version_invalid": {
                     "value": {
                       "detail": "archimate_version_invalid"
@@ -32556,7 +32551,7 @@
                 }
               }
             },
-            "description": "After authorization and resource visibility checks: archimate_version_immutable for a native PATCH carrier; archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Create Dependency View Diagram",
@@ -32607,11 +32602,6 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "archimate_version_immutable": {
-                    "value": {
-                      "detail": "archimate_version_immutable"
-                    }
-                  },
                   "archimate_version_invalid": {
                     "value": {
                       "detail": "archimate_version_invalid"
@@ -32649,7 +32639,7 @@
                 }
               }
             },
-            "description": "After authorization and resource visibility checks: archimate_version_immutable for a native PATCH carrier; archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Dependency View Viewpoints",
@@ -42481,17 +42471,12 @@
                 }
               }
             },
-            "description": "Preserves the existing diagram or dry-run response fields. Native ArchiMate results include top-level archimate_version (3.2); other kinds omit it. Full native details include native_access=full, native_can_write and content_digest. Filtered native details include native_access=filtered and filtered_view and omit XML, hidden cards and write fields."
+            "description": "Diagram list. Native rows include archimate_version (3.2) and native_access (full or filtered). Filtered rows retain their restricted summary. Other kinds omit native fields."
           },
           "422": {
             "content": {
               "application/json": {
                 "examples": {
-                  "archimate_version_immutable": {
-                    "value": {
-                      "detail": "archimate_version_immutable"
-                    }
-                  },
                   "archimate_version_invalid": {
                     "value": {
                       "detail": "archimate_version_invalid"
@@ -42529,7 +42514,7 @@
                 }
               }
             },
-            "description": "After authorization and resource visibility checks: archimate_version_immutable for a native PATCH carrier; archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "List Diagrams",
@@ -42573,11 +42558,6 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "archimate_version_immutable": {
-                    "value": {
-                      "detail": "archimate_version_immutable"
-                    }
-                  },
                   "archimate_version_invalid": {
                     "value": {
                       "detail": "archimate_version_invalid"
@@ -42615,7 +42595,7 @@
                 }
               }
             },
-            "description": "After authorization and resource visibility checks: archimate_version_immutable for a native PATCH carrier; archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Create Diagram",
@@ -42823,11 +42803,6 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "archimate_version_immutable": {
-                    "value": {
-                      "detail": "archimate_version_immutable"
-                    }
-                  },
                   "archimate_version_invalid": {
                     "value": {
                       "detail": "archimate_version_invalid"
@@ -42865,7 +42840,7 @@
                 }
               }
             },
-            "description": "After authorization and resource visibility checks: archimate_version_immutable for a native PATCH carrier; archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "List Viewpoints For Tab",
@@ -42929,11 +42904,6 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "archimate_version_immutable": {
-                    "value": {
-                      "detail": "archimate_version_immutable"
-                    }
-                  },
                   "archimate_version_invalid": {
                     "value": {
                       "detail": "archimate_version_invalid"
@@ -42971,7 +42941,7 @@
                 }
               }
             },
-            "description": "After authorization and resource visibility checks: archimate_version_immutable for a native PATCH carrier; archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Get Viewpoint Tab Example",
@@ -43042,11 +43012,6 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "archimate_version_immutable": {
-                    "value": {
-                      "detail": "archimate_version_immutable"
-                    }
-                  },
                   "archimate_version_invalid": {
                     "value": {
                       "detail": "archimate_version_invalid"
@@ -43084,7 +43049,7 @@
                 }
               }
             },
-            "description": "After authorization and resource visibility checks: archimate_version_immutable for a native PATCH carrier; archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Suggested Cards For Viewpoint Tab",
@@ -43158,17 +43123,12 @@
                 }
               }
             },
-            "description": "Preserves the existing diagram or dry-run response fields. Native ArchiMate results include top-level archimate_version (3.2); other kinds omit it. Full native details include native_access=full, native_can_write and content_digest. Filtered native details include native_access=filtered and filtered_view and omit XML, hidden cards and write fields."
+            "description": "Diagram detail. Native results include archimate_version (3.2). Full native details include native_access=full, native_can_write and content_digest. Filtered native details include native_access=filtered and filtered_view and omit XML, hidden cards and write fields. Other kinds omit native fields."
           },
           "422": {
             "content": {
               "application/json": {
                 "examples": {
-                  "archimate_version_immutable": {
-                    "value": {
-                      "detail": "archimate_version_immutable"
-                    }
-                  },
                   "archimate_version_invalid": {
                     "value": {
                       "detail": "archimate_version_invalid"
@@ -43206,7 +43166,7 @@
                 }
               }
             },
-            "description": "After authorization and resource visibility checks: archimate_version_immutable for a native PATCH carrier; archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Get Diagram",
@@ -43303,7 +43263,7 @@
                 }
               }
             },
-            "description": "After authorization and resource visibility checks: archimate_version_immutable for a native PATCH carrier; archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
+            "description": "A top-level archimate_version on native diagram PATCH returns archimate_version_immutable before other version errors. After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Update Diagram",
@@ -45498,11 +45458,6 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "archimate_version_immutable": {
-                    "value": {
-                      "detail": "archimate_version_immutable"
-                    }
-                  },
                   "archimate_version_invalid": {
                     "value": {
                       "detail": "archimate_version_invalid"
@@ -45541,7 +45496,7 @@
                 }
               }
             },
-            "description": "After authorization and resource visibility checks: archimate_version_immutable for a native PATCH carrier; archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Put Archimate Ldv Default",
@@ -45592,11 +45547,6 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "archimate_version_immutable": {
-                    "value": {
-                      "detail": "archimate_version_immutable"
-                    }
-                  },
                   "archimate_version_invalid": {
                     "value": {
                       "detail": "archimate_version_invalid"
@@ -45634,7 +45584,7 @@
                 }
               }
             },
-            "description": "After authorization and resource visibility checks: archimate_version_immutable for a native PATCH carrier; archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Get Archimate Ldv Scopes",
@@ -46165,11 +46115,6 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "archimate_version_immutable": {
-                    "value": {
-                      "detail": "archimate_version_immutable"
-                    }
-                  },
                   "archimate_version_invalid": {
                     "value": {
                       "detail": "archimate_version_invalid"
@@ -46207,7 +46152,7 @@
                 }
               }
             },
-            "description": "After authorization and resource visibility checks: archimate_version_immutable for a native PATCH carrier; archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "List Enterprise Objects",
@@ -46261,11 +46206,6 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "archimate_version_immutable": {
-                    "value": {
-                      "detail": "archimate_version_immutable"
-                    }
-                  },
                   "archimate_version_invalid": {
                     "value": {
                       "detail": "archimate_version_invalid"
@@ -46303,7 +46243,7 @@
                 }
               }
             },
-            "description": "After authorization and resource visibility checks: archimate_version_immutable for a native PATCH carrier; archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Create Enterprise Object",
@@ -46367,11 +46307,6 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "archimate_version_immutable": {
-                    "value": {
-                      "detail": "archimate_version_immutable"
-                    }
-                  },
                   "archimate_version_invalid": {
                     "value": {
                       "detail": "archimate_version_invalid"
@@ -46409,7 +46344,7 @@
                 }
               }
             },
-            "description": "After authorization and resource visibility checks: archimate_version_immutable for a native PATCH carrier; archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Update Enterprise Object",
@@ -46474,11 +46409,6 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "archimate_version_immutable": {
-                    "value": {
-                      "detail": "archimate_version_immutable"
-                    }
-                  },
                   "archimate_version_invalid": {
                     "value": {
                       "detail": "archimate_version_invalid"
@@ -46516,7 +46446,7 @@
                 }
               }
             },
-            "description": "After authorization and resource visibility checks: archimate_version_immutable for a native PATCH carrier; archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Add Card Mapping",
@@ -46574,11 +46504,6 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "archimate_version_immutable": {
-                    "value": {
-                      "detail": "archimate_version_immutable"
-                    }
-                  },
                   "archimate_version_invalid": {
                     "value": {
                       "detail": "archimate_version_invalid"
@@ -46616,7 +46541,7 @@
                 }
               }
             },
-            "description": "After authorization and resource visibility checks: archimate_version_immutable for a native PATCH carrier; archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Remove Card Mapping",
@@ -47656,11 +47581,6 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "archimate_version_immutable": {
-                    "value": {
-                      "detail": "archimate_version_immutable"
-                    }
-                  },
                   "archimate_version_invalid": {
                     "value": {
                       "detail": "archimate_version_invalid"
@@ -47699,7 +47619,7 @@
                 }
               }
             },
-            "description": "After authorization and resource visibility checks: archimate_version_immutable for a native PATCH carrier; archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Create Type",
@@ -47873,11 +47793,6 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "archimate_version_immutable": {
-                    "value": {
-                      "detail": "archimate_version_immutable"
-                    }
-                  },
                   "archimate_version_invalid": {
                     "value": {
                       "detail": "archimate_version_invalid"
@@ -47916,7 +47831,7 @@
                 }
               }
             },
-            "description": "After authorization and resource visibility checks: archimate_version_immutable for a native PATCH carrier; archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Update Type",
@@ -48855,11 +48770,6 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "archimate_version_immutable": {
-                    "value": {
-                      "detail": "archimate_version_immutable"
-                    }
-                  },
                   "archimate_version_invalid": {
                     "value": {
                       "detail": "archimate_version_invalid"
@@ -48897,7 +48807,7 @@
                 }
               }
             },
-            "description": "After authorization and resource visibility checks: archimate_version_immutable for a native PATCH carrier; archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "List Viewpoints",
@@ -48951,11 +48861,6 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "archimate_version_immutable": {
-                    "value": {
-                      "detail": "archimate_version_immutable"
-                    }
-                  },
                   "archimate_version_invalid": {
                     "value": {
                       "detail": "archimate_version_invalid"
@@ -48993,7 +48898,7 @@
                 }
               }
             },
-            "description": "After authorization and resource visibility checks: archimate_version_immutable for a native PATCH carrier; archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Create Viewpoint",
@@ -49047,11 +48952,6 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "archimate_version_immutable": {
-                    "value": {
-                      "detail": "archimate_version_immutable"
-                    }
-                  },
                   "archimate_version_invalid": {
                     "value": {
                       "detail": "archimate_version_invalid"
@@ -49089,7 +48989,7 @@
                 }
               }
             },
-            "description": "After authorization and resource visibility checks: archimate_version_immutable for a native PATCH carrier; archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Delete Viewpoint",
@@ -49141,11 +49041,6 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "archimate_version_immutable": {
-                    "value": {
-                      "detail": "archimate_version_immutable"
-                    }
-                  },
                   "archimate_version_invalid": {
                     "value": {
                       "detail": "archimate_version_invalid"
@@ -49183,7 +49078,7 @@
                 }
               }
             },
-            "description": "After authorization and resource visibility checks: archimate_version_immutable for a native PATCH carrier; archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Get Viewpoint",
@@ -49245,11 +49140,6 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "archimate_version_immutable": {
-                    "value": {
-                      "detail": "archimate_version_immutable"
-                    }
-                  },
                   "archimate_version_invalid": {
                     "value": {
                       "detail": "archimate_version_invalid"
@@ -49287,7 +49177,7 @@
                 }
               }
             },
-            "description": "After authorization and resource visibility checks: archimate_version_immutable for a native PATCH carrier; archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Update Viewpoint",
@@ -49352,11 +49242,6 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "archimate_version_immutable": {
-                    "value": {
-                      "detail": "archimate_version_immutable"
-                    }
-                  },
                   "archimate_version_invalid": {
                     "value": {
                       "detail": "archimate_version_invalid"
@@ -49394,7 +49279,7 @@
                 }
               }
             },
-            "description": "After authorization and resource visibility checks: archimate_version_immutable for a native PATCH carrier; archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Upload Viewpoint Example",
@@ -49452,11 +49337,6 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "archimate_version_immutable": {
-                    "value": {
-                      "detail": "archimate_version_immutable"
-                    }
-                  },
                   "archimate_version_invalid": {
                     "value": {
                       "detail": "archimate_version_invalid"
@@ -49494,7 +49374,7 @@
                 }
               }
             },
-            "description": "After authorization and resource visibility checks: archimate_version_immutable for a native PATCH carrier; archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Delete Viewpoint Example",
@@ -49559,11 +49439,6 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "archimate_version_immutable": {
-                    "value": {
-                      "detail": "archimate_version_immutable"
-                    }
-                  },
                   "archimate_version_invalid": {
                     "value": {
                       "detail": "archimate_version_invalid"
@@ -49601,7 +49476,7 @@
                 }
               }
             },
-            "description": "After authorization and resource visibility checks: archimate_version_immutable for a native PATCH carrier; archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Add Viewpoint Object",
@@ -49659,11 +49534,6 @@
             "content": {
               "application/json": {
                 "examples": {
-                  "archimate_version_immutable": {
-                    "value": {
-                      "detail": "archimate_version_immutable"
-                    }
-                  },
                   "archimate_version_invalid": {
                     "value": {
                       "detail": "archimate_version_invalid"
@@ -49701,7 +49571,7 @@
                 }
               }
             },
-            "description": "After authorization and resource visibility checks: archimate_version_immutable for a native PATCH carrier; archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Remove Viewpoint Object",

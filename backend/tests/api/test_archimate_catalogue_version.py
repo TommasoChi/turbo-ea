@@ -1,7 +1,7 @@
 """Catalogue profiles preserve authorization, legacy requests and atomic writes."""
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, insert, select
 
 from app.models.app_settings import AppSettings
 from app.models.archimate_viewpoint import (
@@ -10,6 +10,7 @@ from app.models.archimate_viewpoint import (
     ArchimateViewpointObject,
 )
 from app.models.audit_log import AuditLogEntry
+from app.models.card_type import CardType
 from app.models.enterprise_object import EnterpriseObject, EnterpriseObjectCardMapping
 from tests.conftest import auth_headers, create_card_type
 
@@ -24,7 +25,12 @@ XML = (
 async def catalogue(db):
     db.add(AppSettings(id="default", general_settings={"archimateEnabled": True}))
     await create_card_type(db, key="ProfileType", label="Original")
-    db.add(EnterpriseObject(key="Device", name="Device", layer="technology"))
+    db.add_all(
+        [
+            EnterpriseObject(key="Device", name="Device", layer="technology"),
+            EnterpriseObject(key="Node", name="Node", layer="technology"),
+        ]
+    )
     db.add(
         ArchimateViewpoint(key="profile", name="Profile", layer="technology", domains=["business"])
     )
@@ -58,7 +64,7 @@ CASES = [
     ("GET", "/metamodel/viewpoints/profile", None),
     ("POST", "/metamodel/viewpoints", {"key": "custom", "name": "Custom", "layer": "business"}),
     ("PATCH", "/metamodel/viewpoints/profile", {"name": "Changed"}),
-    ("POST", "/metamodel/viewpoints/profile/objects", {"enterprise_object_key": "Device"}),
+    ("POST", "/metamodel/viewpoints/profile/objects", {"enterprise_object_key": "Node"}),
     ("DELETE", "/metamodel/viewpoints/profile/objects/Device", None),
     ("DELETE", "/metamodel/viewpoints/profile", None),
     ("POST", "/metamodel/viewpoints/profile/examples", {"name": "Upload", "xml": XML}),
@@ -81,6 +87,51 @@ CASES = [
 ]
 
 
+CATALOGUE_MODELS = (
+    EnterpriseObject,
+    ArchimateViewpoint,
+    EnterpriseObjectCardMapping,
+    ArchimateViewpointObject,
+    ArchimateViewpointExample,
+    CardType,
+    AuditLogEntry,
+)
+
+
+async def catalogue_snapshot(db):
+    return {
+        model: [dict(row) for row in (await db.execute(select(*model.__table__.c))).mappings()]
+        for model in CATALOGUE_MODELS
+    }
+
+
+def comparable(value):
+    """Generated IDs/timestamps differ; business fields and row multiplicity must agree."""
+    import json
+    from uuid import UUID
+
+    if isinstance(value, dict):
+        return {
+            key: comparable(item)
+            for key, item in value.items()
+            if key not in ("created_at", "updated_at", "occurred_at")
+        }
+    if isinstance(value, list):
+        return sorted(
+            (comparable(item) for item in value),
+            key=lambda item: json.dumps(item, sort_keys=True, default=str),
+        )
+    if isinstance(value, UUID):
+        return "<uuid>"
+    if isinstance(value, str):
+        try:
+            UUID(value)
+        except ValueError:
+            return value
+        return "<uuid>"
+    return value
+
+
 @pytest.mark.parametrize("method,path,body", CASES)
 @pytest.mark.parametrize(
     "query,detail",
@@ -93,7 +144,7 @@ async def test_catalogue_profile_matrix(
     client, db, admin_user, catalogue, method, path, body, query, detail
 ):
     path = path.format(**catalogue)
-    before = await db.scalar(select(func.count()).select_from(AuditLogEntry))
+    before = await catalogue_snapshot(db)
     response = await client.request(
         method,
         BASE + path + ("&" if "?" in path else "?") + query,
@@ -102,7 +153,7 @@ async def test_catalogue_profile_matrix(
     )
     assert response.status_code == 422
     assert response.json()["detail"] == detail
-    assert await db.scalar(select(func.count()).select_from(AuditLogEntry)) == before
+    assert await catalogue_snapshot(db) == before
     result = await client.get(
         BASE + "/metamodel/viewpoints/profile", headers=auth_headers(admin_user)
     )
@@ -135,6 +186,7 @@ async def test_choice_rejects_whole_type_write(
     client, db, admin_user, catalogue, method, version, detail
 ):
     headers = auth_headers(admin_user)
+    persisted = await catalogue_snapshot(db)
     original = (await client.get(BASE + "/metamodel/types/ProfileType", headers=headers)).json()
     shape = dict(
         subtype_key=None,
@@ -151,6 +203,7 @@ async def test_choice_rejects_whole_type_write(
     assert response.json()["detail"] == detail
     current = (await client.get(BASE + "/metamodel/types/ProfileType", headers=headers)).json()
     assert current == original
+    assert await catalogue_snapshot(db) == persisted
     assert (
         await client.get(BASE + "/metamodel/types/NewProfileType", headers=headers)
     ).status_code == 404
@@ -242,7 +295,8 @@ async def test_module_off_and_domains_keep_existing_gates(
 
 
 @pytest.mark.parametrize("method,path,body", CASES)
-async def test_misplaced_catalogue_body(client, admin_user, catalogue, method, path, body):
+async def test_misplaced_catalogue_body(client, db, admin_user, catalogue, method, path, body):
+    before = await catalogue_snapshot(db)
     path = BASE + path.format(**catalogue)
     response = await client.request(
         method,
@@ -252,20 +306,43 @@ async def test_misplaced_catalogue_body(client, admin_user, catalogue, method, p
     )
     assert response.status_code == 422
     assert response.json()["detail"] == "archimate_version_invalid"
+    assert await catalogue_snapshot(db) == before
 
 
-@pytest.mark.parametrize("version", [None, "3.2"])
 @pytest.mark.parametrize("case_index", range(len(CASES)))
-async def test_native_and_legacy_commands(client, admin_user, catalogue, version, case_index):
+async def test_native_and_legacy_commands(client, db, admin_user, catalogue, case_index):
     method, path, body = CASES[case_index]
+    if case_index == 15:
+        body = {**body, "mapping_id": catalogue["mapping"]}
     path = BASE + path.format(**catalogue)
-    if version:
-        path += ("&" if "?" in path else "?") + "archimate_version=" + version
-    response = await client.request(method, path, json=body, headers=auth_headers(admin_user))
-    expected = 204 if method == "DELETE" and case_index != 11 else 201 if method == "POST" else 200
-    if case_index == 9:
-        expected = 409  # Existing association retains its existing conflict response.
-    assert response.status_code == expected, response.text
+    headers = auth_headers(admin_user)
+    await db.commit()
+    original = await catalogue_snapshot(db)
+    outcomes = []
+    for query in ("", ("&" if "?" in path else "?") + "archimate_version=3.2"):
+        response = await client.request(method, path + query, json=body, headers=headers)
+        expected = (
+            204 if method == "DELETE" and case_index != 11 else 201 if method == "POST" else 200
+        )
+        assert response.status_code == expected, response.text
+        state = await catalogue_snapshot(db)
+        outcomes.append(
+            (
+                response.status_code,
+                comparable(response.json()) if response.content else None,
+                {model.__tablename__: comparable(rows) for model, rows in state.items()},
+            )
+        )
+        # Restore the identical fixture through ORM statements before the other carrier.
+        for model in reversed(CATALOGUE_MODELS):
+            if model is not CardType:
+                await db.execute(delete(model))
+        for model in CATALOGUE_MODELS:
+            if model is not CardType and original[model]:
+                await db.execute(insert(model), original[model])
+        await db.commit()
+        db.expire_all()
+    assert outcomes[0] == outcomes[1]
 
 
 @pytest.mark.parametrize("method", ["POST", "PATCH"])
@@ -334,3 +411,86 @@ async def test_disabled_module_blocks_native_creation_defaults_and_dry_run(
             },
         )
         assert response.status_code == 403
+
+
+async def test_organization_field_permission_precedes_profile(client, db, catalogue):
+    from tests.conftest import create_role, create_user
+
+    await create_role(
+        db, key="metamodel-editor", label="Editor", permissions={"admin.metamodel": True}
+    )
+    actor = await create_user(db, email="metamodel-editor@test.com", role="metamodel-editor")
+    await create_card_type(db, key="Organization", label="Organization")
+    result = await client.patch(
+        BASE + "/metamodel/types/Organization",
+        headers=auth_headers(actor),
+        json={
+            "stakeholder_roles": [],
+            "archimate_shape_choice": {
+                "subtype_key": None,
+                "element_key": "Device",
+                "expected_default_mapping_id": None,
+                "archimate_version": "4.0",
+            },
+        },
+    )
+    assert result.status_code == 403
+
+
+@pytest.mark.parametrize(
+    "method,path,body",
+    [
+        ("POST", "/metamodel/viewpoints", {"key": "bad", "name": "Bad"}),
+        ("POST", "/metamodel/enterprise-objects", {"key": "bad"}),
+        ("PATCH", "/metamodel/viewpoints/missing", {"name": []}),
+        ("PATCH", "/metamodel/enterprise-objects/missing", {"name": []}),
+        ("POST", "/metamodel/enterprise-objects/missing/card-mappings", {"card_type_key": []}),
+        ("POST", "/metamodel/viewpoints/missing/objects", {"enterprise_object_key": []}),
+        ("POST", "/metamodel/viewpoints/missing/examples", {"name": []}),
+    ],
+)
+async def test_malformed_commands_preserve_authorization_and_target(
+    client, db, admin_user, viewer_user, catalogue, method, path, body
+):
+    before = await catalogue_snapshot(db)
+    body = {**body, "archimate_version": "4.0"}
+    denied = await client.request(method, BASE + path, json=body, headers=auth_headers(viewer_user))
+    assert denied.status_code == 403
+    authorized = await client.request(
+        method, BASE + path, json=body, headers=auth_headers(admin_user)
+    )
+    assert authorized.status_code == (404 if "missing" in path else 422)
+    body.pop("archimate_version")
+    existing_path = path.replace("missing", "Device" if "enterprise-objects" in path else "profile")
+    validation = await client.request(
+        method, BASE + existing_path, json=body, headers=auth_headers(admin_user)
+    )
+    assert validation.status_code == 422
+    assert isinstance(validation.json()["detail"], list)
+    assert await catalogue_snapshot(db) == before
+
+
+@pytest.mark.parametrize("error", [ValueError("large integer"), RecursionError("deep JSON")])
+async def test_optional_body_inspection_is_non_rejecting(error):
+    from unittest.mock import AsyncMock
+
+    from app.schemas.archimate_catalogue import has_body_version
+
+    request = AsyncMock()
+    request.json.side_effect = error
+    assert await has_body_version(request) is False
+
+
+def test_catalogue_openapi_does_not_advertise_immutable_or_detail_fields_on_lists():
+    from app.main import app
+
+    document = app.openapi()
+    for path in ("/api/v1/metamodel/viewpoints", "/api/v1/diagrams/viewpoints-for-tab"):
+        assert "archimate_version_immutable" not in str(document["paths"][path]["get"]["responses"])
+    for path in ("/api/v1/diagrams", "/api/v1/diagrams/{diagram_id}"):
+        description = document["paths"][path]["get"]["responses"]["200"]["description"]
+        assert "dry-run" not in description
+    assert (
+        "native_can_write"
+        not in document["paths"]["/api/v1/diagrams"]["get"]["responses"]["200"]["description"]
+    )
