@@ -188,6 +188,7 @@ export async function createReviewedDependency(
   request: APIRequestContext,
   graph: Awaited<ReturnType<typeof nativeDependencyGraph>>,
   name: string,
+  beforeSubmit?: () => Promise<void>,
 ) {
   const hardware = page.getByRole("button", { name: new RegExp(graph.hardwareName) });
   await expect(hardware).toBeVisible();
@@ -266,6 +267,7 @@ export async function createReviewedDependency(
     dialog.getByRole("button", { name: t("reports:dependency.nativeCreate.submit"), exact: true }),
   ).toBeDisabled();
   await dialog.getByRole("checkbox").check();
+  await beforeSubmit?.();
   const created = page.waitForResponse(
     (response) =>
       response.url().endsWith("/api/v1/archimate/dependency-view/diagrams") &&
@@ -275,9 +277,11 @@ export async function createReviewedDependency(
     .getByRole("button", { name: t("reports:dependency.nativeCreate.submit"), exact: true })
     .click();
   const response = await created;
-  const result = await json<{ id: string; kind: string }>(response);
+  const result = await json<{ id: string; kind: string; archimate_version: string }>(response);
   graph.trackDiagram(result.id);
   expect(result.kind).toBe("archimate");
+  expect(result.archimate_version).toBe("3.2");
+  expect(response.request().postDataJSON().archimate_version).toBe("3.2");
   await page.waitForURL(new RegExp(`/admin/architectureStudio/${result.id}$`));
   await expect(
     page.getByRole("button", { name: t("archimate:toolbar.exportXml"), exact: true }),

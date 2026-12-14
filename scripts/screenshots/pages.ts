@@ -3544,6 +3544,42 @@ export const DOC_PAGES: PageDef[] = [
       ru: "120_archimate_filtr_vid",
     },
   },
+  {
+    id: "archimate_create_version",
+    route: "/admin/architectureStudio",
+    actions: [
+      { type: "click", selector: buttonSelector(...i18nLabels("archimate:sandbox.newDiagram")) },
+      { type: "requireVisible", selector: '[role="dialog"] button[value="3.2"][aria-pressed="true"]' },
+      { type: "requireVisible", selector: '[role="dialog"] button[value="4.0"]:disabled' },
+    ],
+    filenames: {
+      en: "121_archimate_create_version",
+    },
+  },
+  {
+    id: "archimate_editor_version",
+    route: nativeRoute,
+    viewport: { width: 1500, height: 900 },
+    actions: [
+      { type: "requireVisible", selector: '[data-element-id="id-n1"]' },
+      { type: "requireVisible", selector: '.MuiChip-label:has-text("3.2")' },
+    ],
+    filenames: {
+      en: "122_archimate_editor_version",
+    },
+  },
+  {
+    id: "archimate_catalog_preview",
+    route: "/admin/metamodel?tab=architectureStudio",
+    actions: [
+      { type: "requireVisible", selector: '[data-testid="eo-row-Device"]' },
+      { type: "click", selector: 'button[value="4.0"]' },
+      { type: "requireVisible", selector: buttonSelector(...i18nLabels("archimate:version.return32")) },
+    ],
+    filenames: {
+      en: "123_archimate_catalog_preview",
+    },
+  },
 
 ];
 

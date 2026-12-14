@@ -1,3 +1,4 @@
+import { captureProfile, profileLocale, watchVersion4 } from "./archimate-profile-support";
 import { randomUUID } from "node:crypto";
 import type { APIRequestContext, Locator, Page, Response } from "@playwright/test";
 import type { ArchimateLdvScope, CardType, EnterpriseObject } from "../src/types";
@@ -129,7 +130,7 @@ test("native forms and Card Mapping share exact defaults while siblings, clear a
     await expect(preference).toContainText(objectName("Device"));
     await preference.click();
     await page.getByRole("option", exact(objectName("Node"))).click();
-    const saved = page.waitForResponse((response) => response.url().endsWith("/archimate-ldv/default") && response.request().method() === "PUT");
+    const saved = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/archimate-ldv/default") && response.request().method() === "PUT");
     await page.getByRole("button", exact(t("admin:metamodel.ldvSaveDefault"))).click();
     await savedResponse(saved);
     expect((await scope(request, key, "hardware"))!.default_mapping_id).toBe(nodeMapping.id);
@@ -242,7 +243,7 @@ test("failed shape discovery permits ordinary creation without a shape and recov
   const objects = await json<EnterpriseObject[]>(await request.get("/api/v1/metamodel/enterprise-objects?include_hidden=true"));
   const nodeName = objects.find((object) => object.key === "Node")!.name;
   let created = false;
-  await page.route("**/api/v1/metamodel/archimate-ldv/scopes", (route) => route.fulfill({ status: 503, json: { detail: "Discovery temporarily unavailable" } }));
+  await page.route("**/api/v1/metamodel/archimate-ldv/scopes?*", (route) => route.fulfill({ status: 503, json: { detail: "Discovery temporarily unavailable" } }));
   try {
     await gotoApp(page, "/admin/metamodel");
     await page.getByRole("button", exact(t("admin:metamodel.newType"))).click();
@@ -267,7 +268,7 @@ test("failed shape discovery permits ordinary creation without a shape and recov
     form = page.getByRole("dialog", exact(t("admin:metamodel.createCardType")));
     await expect(form.getByRole("combobox", exact(shapeLabel()))).toBeDisabled();
     await expect(form.getByRole("alert")).toContainText(t("admin:metamodel.ldvDefaultLoadError"));
-    await page.unroute("**/api/v1/metamodel/archimate-ldv/scopes");
+    await page.unroute("**/api/v1/metamodel/archimate-ldv/scopes?*");
     await form.getByRole("button", exact(t("common:actions.retry"))).click();
     await choose(page, form, nodeName);
     await expect(form.getByRole("combobox", exact(shapeLabel()))).toHaveValue(nodeName);
@@ -285,3 +286,146 @@ test.describe("Viewer cannot configure shapes or colours", () => {
     await expect(page.getByRole("combobox", exact(shapeLabel()))).toHaveCount(0);
   });
 });
+
+
+test("3.2 preferences survive the 4.0 preview", async ({ page, request }, info) => {
+  requireDisposableStack();
+  test.setTimeout(240_000);
+  const version4Requests = watchVersion4(page);
+  const key = `E2eProfile${randomUUID().replaceAll("-", "").slice(0, 8)}`;
+  const name = `E2E Profile ${key}`;
+  const objects = await json<EnterpriseObject[]>(await request.get("/api/v1/metamodel/enterprise-objects"));
+  const objectName = (element: string) => objects.find((object) => object.key === element)!.name;
+  const version = (form: Locator, value: string) => form.getByRole("group", exact(t("archimate:version.label"))).getByRole("button", { name: value, exact: true });
+  const pending = () => page.getByRole("dialog", exact(t("archimate:version.discardTitle")));
+  let created = false;
+  try {
+    await gotoApp(page, "/admin/metamodel");
+    await page.getByRole("button", exact(t("admin:metamodel.newType"))).click();
+    const form = page.getByRole("dialog", exact(t("admin:metamodel.createCardType")));
+    await form.getByRole("textbox", exact(t("admin:metamodel.keyLabel"))).fill(key);
+    await form.getByRole("textbox", exact(t("common:labels.name"))).fill(name);
+    await version(form, "4.0").click();
+    await expect(form.getByText(t("archimate:version.catalogPending"), { exact: true })).toBeVisible();
+    await expect(form.getByRole("combobox", exact(shapeLabel()))).toHaveCount(0);
+    await captureProfile(page, info, "M1-new-type-4-preview", form);
+    await version(form, "3.2").click();
+    await choose(page, form, objectName("Node"));
+    const posted = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/metamodel/types") && response.request().method() === "POST");
+    await form.getByRole("button", exact(t("common:actions.create"))).click();
+    await savedResponse(posted);
+    created = true;
+    await expect(form).toBeHidden();
+    let drawer = await openType(page, name);
+    await expect(drawer.getByRole("combobox", exact(shapeLabel()))).toHaveValue(objectName("Node"));
+    await captureProfile(page, info, "M1-type-32-saved", drawer);
+    await choose(page, drawer, objectName("Device"));
+    await version(drawer, "4.0").click();
+    await expect(pending()).toBeVisible();
+    await expect(pending().getByRole("button", exact(t("archimate:version.keepEditing")))).toBeFocused();
+    await captureProfile(page, info, "M1-pending-confirmation", pending());
+    await pending().getByRole("button", exact(t("archimate:version.keepEditing"))).click();
+    await expect(drawer.getByRole("combobox", exact(shapeLabel()))).toHaveValue(objectName("Device"));
+    await version(drawer, "4.0").click();
+    await pending().getByRole("button", exact(t("archimate:version.discardSwitch"))).click();
+    await expect(version(drawer, "4.0")).toHaveAttribute("aria-pressed", "true");
+    await version(drawer, "3.2").click();
+    await expect(drawer.getByRole("combobox", exact(shapeLabel()))).toHaveValue(objectName("Node"));
+    await choose(page, drawer, objectName("Device"));
+    await save(page, drawer, key);
+    drawer = await openType(page, name);
+    await expect(drawer.getByRole("combobox", exact(shapeLabel()))).toHaveValue(objectName("Device"));
+    await drawer.getByRole("button", exact(t("admin:metamodel.typeDrawer.addSubtype"))).click();
+    await drawer.getByRole("textbox", { name: new RegExp(`^${t("admin:metamodel.typeDrawer.key")}`) }).fill("child");
+    await drawer.getByRole("textbox", exact(t("admin:metamodel.typeDrawer.label"))).fill("Profile child");
+    await choose(page, drawer, objectName("Node"));
+    const patched = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith(`/metamodel/types/${key}`) && response.request().method() === "PATCH");
+    await drawer.getByRole("button", exact(t("common:actions.add"))).click();
+    await savedResponse(patched);
+    await version(drawer, "4.0").click();
+    await drawer.getByRole("button", { name: /Profile child \(/ }).click();
+    let child = page.getByRole("dialog", exact(t("admin:metamodel.typeDrawer.subtypeTemplate", { name: "Profile child" })));
+    await expect(version(child, "4.0")).toHaveAttribute("aria-pressed", "true");
+    await captureProfile(page, info, "M2-subtype-inherited-4-preview", child);
+    await version(child, "3.2").click();
+    await expect(child.getByRole("combobox", exact(shapeLabel()))).toHaveValue(objectName("Node"));
+    await choose(page, child, objectName("Device"));
+    await save(page, child, key);
+    await expect(child).toBeHidden();
+    await expect(version(drawer, "4.0")).toHaveAttribute("aria-pressed", "true");
+    await version(drawer, "3.2").click();
+    child = await subtypeForm(page, drawer, "Profile child");
+    await expect(child.getByRole("combobox", exact(shapeLabel()))).toHaveValue(objectName("Device"));
+    await captureProfile(page, info, "M2-subtype-32-saved", child);
+    await version(child, "4.0").click();
+    await child.getByRole("button", exact(t("common:actions.cancel"))).click();
+    await expect(version(drawer, "3.2")).toHaveAttribute("aria-pressed", "true");
+
+    // Both All and exact-subtype preferences written in the form are visible in Mapping,
+    // then edits in Mapping must round-trip back to those same two forms.
+    for (const [subtype, subtypeLabel] of [[null, t("admin:metamodel.cardMappingAllSubtypes")], ["child", "Profile child"]] as const) {
+      await gotoApp(page, "/admin/metamodel?tab=architectureStudio");
+      await page.getByRole("row").filter({ has: page.getByRole("button", exact(objectName("Device"))) })
+        .getByRole("button", exact(t("admin:metamodel.cardMappingExpandLabel"))).click();
+      const cell = page.getByRole("cell").filter({ has: page.getByRole("paragraph").filter({ hasText: `${name} — ${subtypeLabel}` }) });
+      const labels = await cell.getByRole("paragraph").filter({ hasText: " — " }).allTextContents();
+      await cell.getByRole("button", exact(t("admin:metamodel.ldvEditDefault"))).nth(labels.indexOf(`${name} — ${subtypeLabel}`)).click();
+      const select = page.getByRole("combobox", exact(t("admin:metamodel.ldvDefaultShape")));
+      await expect(select).toContainText(objectName("Device"));
+      await select.click();
+      await page.getByRole("option", exact(objectName("Node"))).click();
+      await page.getByRole("button", { name: "4.0", exact: true }).click();
+      await expect(pending()).toBeVisible();
+      await pending().getByRole("button", exact(t("archimate:version.keepEditing"))).click();
+      await expect(select).toContainText(objectName("Node"));
+      const saved = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/archimate-ldv/default") && response.request().method() === "PUT");
+      await page.getByRole("button", exact(t("admin:metamodel.ldvSaveDefault"))).click();
+      await savedResponse(saved);
+      await captureProfile(page, info, `M3-mapping-${subtype ?? "all"}-saved`, page.getByRole("button", { name: "4.0", exact: true }));
+      const row = (await scope(request, key, subtype))!;
+      expect(row.candidates.find((candidate) => candidate.mapping_id === row.default_mapping_id)?.element_type).toBe("Node");
+      drawer = await openType(page, name);
+      const reopened = subtype ? await subtypeForm(page, drawer, "Profile child") : drawer;
+      await expect(reopened.getByRole("combobox", exact(shapeLabel()))).toHaveValue(objectName("Node"));
+    }
+    await gotoApp(page, "/admin/metamodel?tab=architectureStudio");
+    await page.getByRole("button", { name: "4.0", exact: true }).click();
+    await expect(page.getByText(t("archimate:version.catalogPending"), { exact: true })).toBeVisible();
+    await captureProfile(page, info, "M3-mapping-4-preview", page.getByText(t("archimate:version.catalogPending"), { exact: true }));
+    await page.getByRole("tab", exact(t("admin:metamodel.tabs.architectureStudioSub.viewpointCatalog"))).click();
+    await expect(page.getByRole("button", { name: "4.0", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await captureProfile(page, info, "M4-catalog-4-preview", page.getByText(t("archimate:version.catalogPending"), { exact: true }));
+    await page.getByRole("button", exact(t("archimate:version.return32"))).click();
+    await expect(page.getByRole("table")).toBeVisible();
+    await captureProfile(page, info, "M4-catalog-32", page.getByRole("table"));
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await expect(page.getByRole("button", { name: "3.2", exact: true })).toHaveAttribute("aria-pressed", "true");
+    expect(version4Requests).toHaveLength(0);
+  } finally {
+    if (created) expect((await request.delete(`/api/v1/metamodel/types/${key}?delete_cards=true`)).ok()).toBeTruthy();
+  }
+});
+
+
+for (const locale of ["de", "ar"] as const) {
+  test(`preview and disabled creator wrap in ${locale}`, async ({ page }, info) => {
+    const archimate = profileLocale(locale, "archimate");
+    const admin = profileLocale(locale, "admin");
+    const version4Requests = watchVersion4(page);
+    await page.addInitScript((language) => localStorage.setItem("turboea-locale", language), locale);
+    await gotoApp(page, "/admin/metamodel?tab=architectureStudio");
+    const version4 = page.getByRole("button", { name: "4.0", exact: true });
+    await version4.focus();
+    await version4.press("Space");
+    await expect(version4).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("tab", { name: admin("metamodel.tabs.architectureStudioSub.viewpointCatalog"), exact: true }).click();
+    await expect.poll(() => page.evaluate(() => document.documentElement.dir)).toBe(locale === "ar" ? "rtl" : "ltr");
+    await captureProfile(page, info, `M4-${locale}-catalog-4-preview`, page.getByText(archimate("version.catalogPending"), { exact: true }));
+    await gotoApp(page, "/admin/architectureStudio");
+    await page.getByRole("button", { name: archimate("sandbox.newDiagram"), exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("button", { name: "4.0", exact: true })).toBeDisabled();
+    await captureProfile(page, info, `M5-${locale}-disabled-creator`, dialog.getByText(archimate("version.createUnavailable"), { exact: true }));
+    expect(version4Requests).toHaveLength(0);
+  });
+}

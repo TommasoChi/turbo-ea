@@ -962,7 +962,7 @@ async function main(): Promise<void> {
     // Login
     const { token, userId } = await login(page, config);
 
-    if (needsShapes || needsNative) {
+    if (needsNative || selected.some((p) => p.id.startsWith("archimate_") || p.id === "110_admin_archimate_viewpoints")) {
       const enabled = await page.request.patch(`${DOCS_ORIGIN}/api/v1/settings/archimate-enabled`, { data: { enabled: true }, maxRedirects: 0 });
       if (!enabled.ok()) throw new Error(`Docs module setup failed: ${enabled.status()} ${await enabled.text()}`);
     }
