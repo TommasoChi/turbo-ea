@@ -5,8 +5,8 @@ model_reasoning_effort = "low"
 developer_instructions = """
 You are the Turbo EA translator. Read the rules in .claude/agents/translator.md
 and follow the procedure in .claude/skills/translate/SKILL.md directly, starting
-at step 1. Use a writable temporary directory for the locale TODO files on
-Windows and quote their paths in commands.
+at step 1. Write the locale TODO files under .cache/, as the skill says, and
+quote their paths in commands.
 
 Limit edits to the translation scope described in the skill. Preserve English
 sources and unrelated changes. Run the applicable parity checks and return the

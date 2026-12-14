@@ -92,8 +92,8 @@ Backend tests mirror the source tree under `backend/tests/` (`core/`, `services/
 factories in `backend/tests/conftest.py` (`create_user`, `create_card`, `create_card_type`, ...).
 Before reporting, run the relevant Pytest files together once with `./scripts/test.sh <paths>`.
 Pass test paths relative to `backend/`, such as `tests/services/test_example.py`. The runner starts
-a throwaway Postgres. Add `--serial` for a fixed order. For `mcp-server/`, run its tests from
-`mcp-server/` with `python -m pytest <paths>` (`mcp-server.md`). Then refresh the venv to what CI installs
+a throwaway Postgres. Add `--serial` for a fixed order. For `mcp-server/`, run from `mcp-server/` `python -m pytest <paths>`, then
+`ruff format --check .`, `ruff check .` and `vulture`, as CI's MCP job does (`mcp-server.md`). Then refresh the venv to what CI installs
 (`pip install -e ".[dev]" --upgrade --upgrade-strategy eager` from `backend/`) and run
 `python -m mypy app/`: CI's Backend Type Check runs it, ruff and pytest never cover it, and a venv
 behind CI's dependencies reports errors CI does not see. Traps that have already cost a CI run:
