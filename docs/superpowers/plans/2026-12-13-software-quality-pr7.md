@@ -70,7 +70,7 @@
 | `services/mention_service.py:322,332` | `user = not_none(user)` on each of the two lines |
 | `services/soaw_service.py:201` | `chain = not_none(chain)` |
 | `services/workspace_io/entities.py:819` | `current_bo = not_none(await _bo_diagram(db, lock=True))`, then `rewrite = not_none(rewrite)` and `remap = not_none(remap)` on the next two lines |
-| `services/workspace_io/entities.py:892,935` | `pml_config = not_none(pml_config)` and `cost_config = not_none(cost_config)` on the line of each `assert`. If mypy then objects to a later `is not None` test on the loop variable, bind to new local names instead |
+| `services/workspace_io/entities.py:892,935` | `pml_config = not_none(pml_config)` and `cost_config = not_none(cost_config)` on the line of the first `assert`; the second `assert` (line 935) was redundant, since the first one covers every path to it, and is dropped |
 | `services/yearly_rows.py:139` | `assert r is not None` / `return cast("T", r)` become `return cast("T", not_none(r))`: `locked()` is unannotated, so `r` is `Any` and `warn_return_any` refuses a bare `not_none(r)`. The existing `cast` stays (not an added one) |
 
 Where the table's form does not type-check, use the nearest form that does and keep to the Global Constraints.
