@@ -641,10 +641,6 @@ test("offers a retry when the report cannot be loaded", async ({ page }) => {
 test.describe("signed in as the viewer", () => {
   test.use({ storageState: VIEWER_STORAGE_STATE });
 
-  test.beforeAll(() => {
-    requireDisposableStack();
-  });
-
   test("sees the empty message and no amount, and the API returns no line", async ({
     page,
     request,
