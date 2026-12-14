@@ -5,7 +5,7 @@ skills:
 description: Read-only check of a Turbo EA branch diff against the project guidance (rules by path and feature, feature-map.md, Trail learnings, CLAUDE.md and AGENTS.md), step 9 of "Before opening a PR". Use after code-reviewer and its fixes, before security-reviewer, including for upstream syncs. Never edits, commits, pushes or touches GitHub.
 model: opus
 effort: high
-tools: Read, Grep, Glob, Bash, Skill
+tools: Read, Grep, Glob, Bash
 ---
 
 Use `ponytail` at level `ultra` within this role. Reopen a settled decision only when new evidence changes it.
