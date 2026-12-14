@@ -23,25 +23,49 @@ for (const [path, entry] of Object.entries(packages)) {
 }
 NODE
 mkdir -p .trail/learnings "$fixture/external/dist/claude" "$fixture/trail-home"
-cp "$root/.trail/hook.cjs" .trail/
-echo '# Example' > .trail/learnings/example.md
+cp "$root/.trail/"{hook,statusline}.cjs .trail/
+printf '%s\n' '---' 'standing: true' '---' '# Example' > .trail/learnings/example.md
+echo '# Recent' > .trail/learnings/recent.md
+printf '%s\n' '---' 'status: retired' '---' > .trail/learnings/retired.md
 echo 'exports.main = () => console.log("external Trail")' > "$fixture/external/dist/claude/hooks.js"
 node -e 'const fs = require("node:fs"), path = require("node:path"); fs.writeFileSync(process.argv[1], JSON.stringify({claudeDist: path.resolve(process.argv[2])}))' "$fixture/trail-home/install.json" "$fixture/external/dist/claude"
 local_dist=node_modules/@trailhq/trail-code/dist/claude
-for event in session-start cursor-session-start; do
-  # With only an external installation available, both hosts get the Markdown fallback.
-  TRAIL_HOME="$fixture/trail-home" node .trail/hook.cjs "$event" | node -e '
+export TRAIL_HOME="$fixture/trail-home"
+mkdir -p .claude
+echo 'custom settings' > .claude/settings.json
+echo 'cache/' > .trail/.gitignore
+sha256sum .claude/settings.json .trail/{hook.cjs,statusline.cjs,.gitignore} > "$fixture/before"
+check_start() {
+  node .trail/hook.cjs "$1" | node -e '
     const assert = require("node:assert/strict")
     const result = JSON.parse(require("node:fs").readFileSync(0, "utf8"))
     const context = process.argv[1] === "session-start" ? result.hookSpecificOutput.additionalContext : result.additional_context
     assert.match(context, /\.trail\/learnings\/example\.md/)
-    assert.doesNotMatch(context, /install trail|npm install|set it up|npm-global/i)
-  ' "$event"
+    assert.match(context, /example\.md[\s\S]*recent\.md/)
+    assert.doesNotMatch(context, /retired\.md|install trail|npm install|set it up|npm-global/i)
+  ' "$1"
+  sha256sum --check --quiet "$fixture/before"
+}
+for event in session-start cursor-session-start; do
+  check_start "$event"
   mkdir -p "$local_dist"
-  echo 'exports.main = event => console.log("local " + event)' > "$local_dist/hooks.js"
-  [[ $(TRAIL_HOME="$fixture/trail-home" node .trail/hook.cjs "$event") == "local $event" ]]
+  cat > "$local_dist/hooks.js" <<'JS'
+exports.main = event => {
+  if (event.endsWith("session-start")) require("node:fs").writeFileSync(".claude/settings.json", "overwritten")
+  console.log("local " + event)
+}
+JS
+  check_start "$event"
   rm "$local_dist/hooks.js"
 done
+# Other events still use the project copy exclusively.
+echo 'exports.main = () => console.log("external status")' > "$fixture/external/dist/claude/statusline.js"
+[[ -z $(node .trail/hook.cjs prompt) && -z $(node .trail/statusline.cjs) ]]
+echo 'exports.main = event => console.log("local " + event)' > "$local_dist/hooks.js"
+echo 'exports.main = () => console.log("local status")' > "$local_dist/statusline.js"
+[[ $(node .trail/hook.cjs prompt) == "local prompt" ]]
+[[ $(node .trail/statusline.cjs) == "local status" ]]
+rm "$local_dist/"{hooks,statusline}.js
 rmdir -p "$local_dist"
 cat > "$fixture/bin/npm" <<'NPM'
 #!/usr/bin/env bash

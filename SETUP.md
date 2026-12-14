@@ -973,13 +973,11 @@ if ($trailTelemetry.enabled -ne $false) {
 sessions, even without the variable. The name `.graft` is still used by Trail
 for this file. Do not run `telemetry enable`.
 
-The first commands, including `telemetry disable`, and the hook may update
-the configuration automatically: `.trail/hook.cjs`, `.trail/statusline.cjs`,
-`.claude/settings.json`, `.claude/settings.local.json` and the registry under
-`.trail/cache/.cache/`. They may also update the Trail hooks and skill
-under `%USERPROFILE%\.claude\` and create personal state under
-`%USERPROFILE%\.trail\`. The package install itself stays local.
-`--ignore-scripts` does not prevent these writes the next time Trail starts.
+The shared Trail startup hook for Codex and Claude reads Markdown from
+`.trail/learnings/` directly. It skips Trail's automatic configuration refresh,
+which can overwrite project hooks and settings. Other Trail events and the
+status line load only the package in the checkout. Without that package they
+do nothing. Review the working tree after running Trail setup commands manually.
 
 #### Claude Code web sessions
 
@@ -1065,7 +1063,7 @@ All nine Trail handlers use the same `.trail/hook.cjs`:
 
 | Codex event | Matcher | Trail handler | Purpose |
 | --- | --- | --- | --- |
-| `SessionStart` | `startup\|resume\|clear\|compact\|fork` | `session-start` | Load context and standing notes at startup and when the session resumes or its context restarts. |
+| `SessionStart` | `startup\|resume\|clear\|compact\|fork` | `session-start` | List up to 12 active project learnings, with standing notes first. |
 | `UserPromptSubmit` | All prompts | `prompt` | Retrieve notes and code pointers relevant to the request. |
 | `PreToolUse` | `^apply_patch$` | `pre-edit` | Recall relevant notes before a patch. |
 | `PreToolUse` | `^Bash$` | `pre-edit` | Recall notes for files named by a shell command, including PowerShell reads through `exec_command`. |
@@ -1131,7 +1129,7 @@ the warning that only the first 400 KB were analysed.
   the end of a turn. This update makes no LLM calls. In Codex the edit event
   is `apply_patch`; changes made through other tools are still checked by
   the next Trail search.
-- `SessionStart` loads the available context; it is not a full rebuild.
+- `SessionStart` reads the local notes without rebuilding the code map.
 
 `--no-refresh` or `GRAFT_NO_REFRESH=1` turn off the update before the
 search. If an update fails or is already running, Trail may answer
@@ -1154,9 +1152,8 @@ that name a file listed in a note's `touches`. Repeated reads and the
 pre/post pair do not repeat a note already shown in the session. Commands
 that do not name a matching file do not receive file-related notes.
 
-**Automatic note recall with the project settings above.** With
-`TRAIL_INVOKED_AS=trail`, the startup hook can include the project's standing
-notes (`standing: true`). Claude's configured file hooks also recall notes
+**Automatic note recall with the project settings above.**
+Claude's configured file hooks also recall notes
 relevant to a file read or edit. Codex receives file-related notes through
 the file and command hooks above; the environment variable alone would not
 register those events. `UserPromptSubmit` also retrieves notes relevant to
