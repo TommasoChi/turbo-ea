@@ -27,6 +27,25 @@ describe("useArchimateLdvScopes", () => {
     });
     vi.mocked(api.get).mockResolvedValue([scope]);
   });
+  it("updates an already mounted consumer when a second consumer refreshes before A finishes", async () => {
+    let finishA!: (value: (typeof scope)[]) => void;
+    let finishB!: (value: (typeof scope)[]) => void;
+    vi.mocked(api.get).mockImplementationOnce(() => new Promise((resolve) => { finishA = resolve; })).mockImplementationOnce(() => new Promise((resolve) => { finishB = resolve; }));
+    const first = renderHook(() => useArchimateLdvScopes());
+    const oldPromise = loadArchimateLdvScopes(authReadScope({ id: "reader" } as User));
+    const second = renderHook(({ enabled }) => useArchimateLdvScopes(enabled), { initialProps: { enabled: false } });
+    second.rerender({ enabled: true });
+    await waitFor(() => expect(api.get).toHaveBeenCalledTimes(2));
+    const fresh = [{ ...scope, default_mapping_id: "fresh" }];
+    await act(async () => finishB(fresh));
+    await waitFor(() => expect(first.result.current.scopes).toEqual(fresh));
+    await act(async () => finishA([scope]));
+    expect(first.result.current.scopes).toEqual(fresh);
+    expect(second.result.current.scopes).toEqual(fresh);
+    expect(await loadArchimateLdvScopes(authReadScope({ id: "reader" } as User))).toEqual(fresh);
+    expect(await oldPromise).toEqual(fresh);
+    expect(api.get).toHaveBeenCalledTimes(2);
+  });
   it("keeps fresh B displayed and cached when A resolves after explicit re-entry", async () => {
     let finishA!: (value: (typeof scope)[]) => void;
     let finishB!: (value: (typeof scope)[]) => void;

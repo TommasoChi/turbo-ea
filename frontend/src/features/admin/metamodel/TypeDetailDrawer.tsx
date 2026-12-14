@@ -135,6 +135,7 @@ export default function TypeDetailDrawer({
   // state drives the UI.
   const [mutating, setMutating] = useState(false);
   const mutatingRef = useRef(false);
+  const mutationBusy = saving || mutating || generating;
   // Set only while the Stakeholder roles tab is shown. The header Save commits
   // a role form left open there first: the role's own Save sits at the bottom
   // of its expanded form, and a description typed there was otherwise lost.
@@ -173,6 +174,7 @@ export default function TypeDetailDrawer({
     if (requestSessionRef.current.key !== requestSession) return;
     resetVersionsRef.current();
     setSaving(false);
+    setGenerating(false);
     setMutating(false);
     mutatingRef.current = false;
     setAddSubOpen(false);
@@ -396,8 +398,16 @@ export default function TypeDetailDrawer({
         idPadding !== (savedRc.padding ?? 5)));
 
   const handleGenerate = async () => {
+    if (mutatingRef.current || !headerShape.canEdit || !open) return;
+    const session = requestSessionRef.current;
+    mutatingRef.current = true;
     setGenerateConfirm(false);
     setGenerating(true);
+    const finish = () => {
+      if (requestSessionRef.current !== session) return;
+      mutatingRef.current = false;
+      setGenerating(false);
+    };
     try {
       const r = await api.post<{ generated: number }>(
         `/metamodel/types/${cardTypeKey.key}/generate-references`,
@@ -409,7 +419,7 @@ export default function TypeDetailDrawer({
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : t("metamodel.typeDrawer.failedToSave"));
     } finally {
-      setGenerating(false);
+      finish();
     }
   };
 
@@ -502,6 +512,7 @@ export default function TypeDetailDrawer({
     });
 
   const openSubtypeTemplate = (subKey: string) => {
+    if (mutatingRef.current) return;
     const sub = (cardTypeKey.subtypes || []).find((s) => s.key === subKey);
     setDraftHiddenFields(new Set(sub?.hidden_fields ?? []));
     setDraftOptionalRelations(new Set(sub?.optional_relations ?? []));
@@ -784,7 +795,7 @@ export default function TypeDetailDrawer({
             variant="contained"
             size="small"
             onClick={handleSaveHeader}
-            disabled={saving || mutating || !headerShape.canEdit || headerShape.blocked}
+            disabled={mutationBusy || !headerShape.canEdit || headerShape.blocked}
           >
             {saving ? t("metamodel.typeDrawer.saving") : t("common:actions.save")}
           </Button>
@@ -884,7 +895,7 @@ export default function TypeDetailDrawer({
                   </Tooltip>
                 )}
             </Box>
-            <ArchimateShapeField versionState={headerVersion} form={headerShape} disabled={saving || mutating || addSubOpen || !!editingSubtypeKey || translationDialogOpen || deleteDialogOpen || fieldDialogOpen || lifecycleStagesOpen || generateConfirm || !!deleteFieldConfirm || !!deleteSectionConfirm} />
+            <ArchimateShapeField versionState={headerVersion} form={headerShape} disabled={mutationBusy || !!editingSubtypeKey || translationDialogOpen || deleteDialogOpen || fieldDialogOpen || lifecycleStagesOpen || generateConfirm || !!deleteFieldConfirm || !!deleteSectionConfirm} />
             <FormControlLabel
               control={<Switch checked={hasHierarchy} onChange={(e) => setHasHierarchy(e.target.checked)} />}
               label={t("metamodel.typeDrawer.supportsHierarchy")}
@@ -1111,7 +1122,7 @@ export default function TypeDetailDrawer({
                         // An active extension provides it: a save would put it
                         // back, so no delete is offered (the lock says why).
                         onDelete={s.ext_protected ? undefined : () => handleRemoveSubtype(s.key)}
-                        disabled={mutating}
+                        disabled={mutationBusy}
                         variant={editingSubtypeKey === s.key ? "filled" : "outlined"}
                         color={editingSubtypeKey === s.key ? "primary" : "default"}
                         size="small"
@@ -1151,7 +1162,7 @@ export default function TypeDetailDrawer({
               </Typography>
             )}
             {addSubOpen ? (
-              <Box sx={{ display: "flex", gap: 1, alignItems: "flex-start", flexWrap: "wrap" }}>
+              <Box component="fieldset" aria-label={t("metamodel.typeDrawer.addSubtype")} sx={{ border: 0, m: 0, p: 0, minWidth: 0, display: "flex", gap: 1, alignItems: "flex-start", flexWrap: "wrap" }}>
                 <KeyInput
                   size="small"
                   label={t("metamodel.typeDrawer.key")}
@@ -1168,16 +1179,16 @@ export default function TypeDetailDrawer({
                   sx={{ flex: 1 }}
                   error={!newSubLabel.trim()}
                 />
-                <Button size="small" variant="contained" onClick={handleAddSubtype} disabled={mutating || !headerShape.canEdit || newSubtypeShape.blocked || !newSubKey || !newSubLabel || !isValidKey(newSubKey)} sx={{ mt: "8px" }}>
+                <Button size="small" variant="contained" onClick={handleAddSubtype} disabled={mutationBusy || !headerShape.canEdit || newSubtypeShape.blocked || !newSubKey || !newSubLabel || !isValidKey(newSubKey)} sx={{ mt: "8px" }}>
                   {mutating ? t("metamodel.typeDrawer.saving") : t("common:actions.add")}
                 </Button>
-                <IconButton size="small" disabled={mutating || saving} onClick={() => { setAddSubOpen(false); setNewSubKey(""); setNewSubLabel(""); }} sx={{ mt: "8px" }}>
+                <IconButton size="small" disabled={mutationBusy} onClick={() => { setAddSubOpen(false); setNewSubKey(""); setNewSubLabel(""); }} sx={{ mt: "8px" }}>
                   <MaterialSymbol icon="close" size={18} />
                 </IconButton>
-                <Box sx={{ flexBasis: "100%" }}><ArchimateShapeField versionState={newSubtypeVersion} form={newSubtypeShape} disabled={mutating} /></Box>
+                <Box sx={{ flexBasis: "100%" }}><ArchimateShapeField versionState={newSubtypeVersion} form={newSubtypeShape} disabled={mutationBusy} /></Box>
               </Box>
             ) : (
-              <Button size="small" startIcon={<MaterialSymbol icon="add" size={16} />} onClick={() => { newSubtypeShape.reset(); newSubtypeVersion.requestVersion(headerVersion.version, false, false, newSubtypeShape.reset); setAddSubOpen(true); }}>
+              <Button size="small" startIcon={<MaterialSymbol icon="add" size={16} />} disabled={mutationBusy} onClick={() => { if (mutatingRef.current) return; newSubtypeShape.reset(); newSubtypeVersion.requestVersion(headerVersion.version, false, false, newSubtypeShape.reset); setAddSubOpen(true); }}>
                 {t("metamodel.typeDrawer.addSubtype")}
               </Button>
             )}
@@ -1401,7 +1412,7 @@ export default function TypeDetailDrawer({
       <Dialog
         open={!!editingSubtypeKey}
         onClose={() => {
-          if (!mutating) setEditingSubtypeKey(null);
+          if (!mutatingRef.current) setEditingSubtypeKey(null);
         }}
         maxWidth="sm"
         fullWidth
@@ -1417,7 +1428,7 @@ export default function TypeDetailDrawer({
               {subtypeError}
             </Alert>
           )}
-          <ArchimateShapeField versionState={subtypeVersion} form={subtypeShape} disabled={mutating} />
+          <ArchimateShapeField versionState={subtypeVersion} form={subtypeShape} disabled={mutationBusy} />
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
             {t("metamodel.typeDrawer.subtypeTemplateHelp")}
           </Typography>
@@ -1496,10 +1507,10 @@ export default function TypeDetailDrawer({
           </Box>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setEditingSubtypeKey(null)} disabled={mutating}>
+          <Button onClick={() => setEditingSubtypeKey(null)} disabled={mutationBusy}>
             {t("common:actions.cancel")}
           </Button>
-          <Button variant="contained" onClick={handleSaveSubtypeTemplate} disabled={mutating || !headerShape.canEdit || subtypeShape.blocked}>
+          <Button variant="contained" onClick={handleSaveSubtypeTemplate} disabled={mutationBusy || !headerShape.canEdit || subtypeShape.blocked}>
             {mutating ? t("metamodel.typeDrawer.saving") : t("common:actions.save")}
           </Button>
         </DialogActions>

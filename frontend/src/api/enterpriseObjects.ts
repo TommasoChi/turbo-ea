@@ -43,11 +43,13 @@ export function loadEnterpriseObjectRegistry(readScope: string | null, revalidat
   if (registryCache) return Promise.resolve(registryCache);
   const generation = registryGeneration;
   registryInflight = listEnterpriseObjects(true).then((objects) => {
-    if (generation === registryGeneration) registryCache = objects;
+    if (generation !== registryGeneration) return registryIdentity === readScope ? (registryInflight ?? registryCache ?? []) : [];
+    registryCache = objects;
     return objects;
   }).finally(() => {
     if (generation === registryGeneration) registryInflight = null;
   });
+  if (revalidate === "reenter") registryListeners.forEach((listener) => listener());
   return registryInflight;
 }
 
@@ -92,11 +94,13 @@ export function loadArchimateLdvScopes(readScope: string | null, revalidate: boo
   if (scopeCache) return Promise.resolve(scopeCache);
   const generation = scopeGeneration;
   scopeInflight = api.get<ArchimateLdvScope[]>("/metamodel/archimate-ldv/scopes?archimate_version=3.2").then((scopes) => {
-    if (generation === scopeGeneration) scopeCache = scopes;
+    if (generation !== scopeGeneration) return scopeIdentity === readScope ? (scopeInflight ?? scopeCache ?? []) : [];
+    scopeCache = scopes;
     return scopes;
   }).finally(() => {
     if (generation === scopeGeneration) scopeInflight = null;
   });
+  if (revalidate === "reenter") scopeListeners.forEach((listener) => listener());
   return scopeInflight;
 }
 

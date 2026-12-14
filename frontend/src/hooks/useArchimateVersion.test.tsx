@@ -1,4 +1,4 @@
-import { act, renderHook, render, screen } from "@testing-library/react";
+import { act, renderHook, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { useArchimateVersion } from "./useArchimateVersion";
@@ -19,6 +19,28 @@ describe("useArchimateVersion", () => {
     await user.click(screen.getByRole("button", { name: "Discard and switch" }));
     expect(hook.result.current.version).toBe("4.0");
     expect(discard).toHaveBeenCalledOnce();
+  });
+  it("restores keyboard focus to the version trigger after keeping the draft", async () => {
+    function Form() {
+      const version = useArchimateVersion("3.2");
+      return (
+        <>
+          <button onClick={() => version.requestVersion("4.0", true, false, vi.fn())}>4.0</button>
+          <button>Next field</button>
+          {version.confirmation}
+        </>
+      );
+    }
+    const user = userEvent.setup();
+    render(<Form />);
+    const trigger = screen.getByRole("button", { name: "4.0" });
+    await user.tab();
+    await user.keyboard(" ");
+    expect(screen.getByRole("button", { name: "Keep editing" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(trigger).toHaveFocus());
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Next field" })).toHaveFocus();
   });
   it("locks while busy and never deselects or resets a clean same-version draft", () => {
     const discard = vi.fn();

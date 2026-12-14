@@ -2,13 +2,14 @@ import Button from "@mui/material/Button";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogTitle from "@mui/material/DialogTitle";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { ArchimateVersion } from "@/types";
 
 export function useArchimateVersion(initial: ArchimateVersion) {
   const { t } = useTranslation("archimate");
   const [version, setVersion] = useState(initial);
+  const returnFocus = useRef<HTMLElement | null>(null);
   const [pending, setPending] = useState<{ next: ArchimateVersion; discard: () => void } | null>(
     null,
   );
@@ -20,10 +21,12 @@ export function useArchimateVersion(initial: ArchimateVersion) {
   ): void => {
     if (busy) return;
     if (next === version) {
-      if (!dirty) setPending(null);
+      setPending((current) => (dirty ? current : null));
       return;
     }
     if (dirty) {
+      returnFocus.current =
+        document.activeElement instanceof HTMLElement ? document.activeElement : null;
       setPending({ next, discard });
       return;
     }
@@ -36,6 +39,13 @@ export function useArchimateVersion(initial: ArchimateVersion) {
       open={!!pending}
       onClose={() => setPending(null)}
       disableRestoreFocus
+      slotProps={{
+        transition: {
+          onExited: () => {
+            if (returnFocus.current?.isConnected) returnFocus.current.focus();
+          },
+        },
+      }}
       maxWidth="xs"
       fullWidth
     >
