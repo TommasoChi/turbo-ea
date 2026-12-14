@@ -2,7 +2,7 @@
 
 from typing import Literal, Self
 
-from fastapi import HTTPException, Request
+from fastapi import HTTPException, Query, Request
 from pydantic import BaseModel, ModelWrapValidatorHandler, PrivateAttr, model_validator
 
 
@@ -17,7 +17,12 @@ def require_version(value: object, *, supplied: bool) -> Literal["3.2"]:
 
 
 def collect_version_query(
-    request: Request, archimate_version: str | None = None
+    request: Request,
+    archimate_version: str | None = Query(
+        None,
+        description="ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. "
+        "Supply one string query value only. Body carriers are invalid on catalogue routes.",
+    ),
 ) -> tuple[str, ...]:
     return tuple(request.query_params.getlist("archimate_version"))
 
@@ -55,3 +60,54 @@ class VersionInput(BaseModel):
         if misplaced:
             raise HTTPException(422, "archimate_version_invalid")
         return require_version(self._version_value, supplied=self._version_supplied)
+
+
+VERSION_ERROR_RESPONSE: dict = {
+    "description": "After authorization and resource visibility checks: "
+    "archimate_version_immutable for a native PATCH carrier; "
+    "archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; "
+    "archimate_version_unavailable for correctly placed 4.0. "
+    "Existing validation errors retain their response shape.",
+    "content": {
+        "application/json": {
+            "schema": {
+                "type": "object",
+                "required": ["detail"],
+                "properties": {
+                    "detail": {
+                        "oneOf": [
+                            {"type": "string"},
+                            {"type": "array", "items": {"type": "object"}},
+                            {"type": "object"},
+                        ]
+                    }
+                },
+            },
+            "examples": {
+                code: {"value": {"detail": code}}
+                for code in (
+                    "archimate_version_immutable",
+                    "archimate_version_invalid",
+                    "archimate_version_unavailable",
+                )
+            },
+        }
+    },
+}
+
+NATIVE_DIAGRAM_RESPONSE: dict = {
+    "description": "Preserves the existing diagram or dry-run response fields. "
+    "Native ArchiMate results include top-level archimate_version (3.2); "
+    "other kinds omit it. Full native details include native_access=full, "
+    "native_can_write and content_digest. Filtered native details include "
+    "native_access=filtered and filtered_view and omit XML, hidden cards and write fields.",
+    "content": {
+        "application/json": {
+            "schema": {
+                "type": "object",
+                "additionalProperties": True,
+                "properties": {"archimate_version": {"type": "string", "enum": ["3.2"]}},
+            }
+        }
+    },
+}

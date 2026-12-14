@@ -21,7 +21,7 @@ class LdvScope(BaseModel):
     default_mapping_id: str | None
 
 
-class LdvDefaultUpdate(BaseModel):
+class LdvDefaultUpdate(VersionInput):
     model_config = ConfigDict(extra="forbid")
     card_type_key: str = Field(min_length=1, max_length=100)
     card_subtype_key: str | None = Field(max_length=100)

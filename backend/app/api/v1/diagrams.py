@@ -32,7 +32,13 @@ from app.models.diagram_favorite import DiagramFavorite
 from app.models.diagram_group import diagram_group_members
 from app.models.enterprise_object import EnterpriseObject, EnterpriseObjectCardMapping
 from app.models.user import User
-from app.schemas.archimate_version import collect_version_query
+from app.schemas.archimate_catalogue import has_body_version
+from app.schemas.archimate_version import (
+    NATIVE_DIAGRAM_RESPONSE,
+    VERSION_ERROR_RESPONSE,
+    collect_version_query,
+    resolve_version_query,
+)
 from app.schemas.archimate_view import NativeFullDetailAccess
 from app.schemas.diagrams import DiagramCreate, DiagramUpdate
 from app.services import audit_log
@@ -408,7 +414,23 @@ async def _require_gallery_read(db: AsyncSession, user: User, kind: str) -> None
         await PermissionService.require_permission(db, user, "diagrams.view")
 
 
-@router.get("")
+@router.get(
+    "",
+    responses={
+        200: {
+            **NATIVE_DIAGRAM_RESPONSE,
+            "content": {
+                "application/json": {
+                    "schema": {
+                        "type": "array",
+                        "items": NATIVE_DIAGRAM_RESPONSE["content"]["application/json"]["schema"],
+                    }
+                }
+            },
+        },
+        422: VERSION_ERROR_RESPONSE,
+    },
+)
 async def list_diagrams(
     request: Request,
     card_id: str | None = None,
@@ -662,7 +684,9 @@ def _check_create_kind(body: DiagramCreate) -> None:
         raise HTTPException(422, "viewpoint_key is required for archimate diagrams")
 
 
-@router.post("", status_code=201)
+@router.post(
+    "", status_code=201, responses={201: NATIVE_DIAGRAM_RESPONSE, 422: VERSION_ERROR_RESPONSE}
+)
 async def create_diagram(
     request: Request,
     body: DiagramCreate,
@@ -776,11 +800,13 @@ async def create_diagram(
 # ── viewpoint picker (creation dashboard) ──────────────────────────────────────
 
 
-@router.get("/viewpoints-for-tab")
+@router.get("/viewpoints-for-tab", responses={422: VERSION_ERROR_RESPONSE})
 async def list_viewpoints_for_tab(
+    http_request: Request,
     tab: str = Query(...),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
+    versions: tuple[str, ...] = Depends(collect_version_query),
 ):
     """Every non-hidden ArchiMate Viewpoint relevant to one of the three
     diagram-creation dashboard tabs (business/application/technology).
@@ -796,6 +822,7 @@ async def list_viewpoints_for_tab(
     if layers is None:
         raise HTTPException(400, f"Unknown tab {tab!r}")
 
+    resolve_version_query(versions, misplaced=await has_body_version(http_request))
     vp_result = await db.execute(
         select(ArchimateViewpoint)
         .where(ArchimateViewpoint.is_hidden == False)  # noqa: E712
@@ -834,12 +861,16 @@ async def list_viewpoints_for_tab(
     ]
 
 
-@router.get("/viewpoints-for-tab/{viewpoint_key}/suggested-cards")
+@router.get(
+    "/viewpoints-for-tab/{viewpoint_key}/suggested-cards", responses={422: VERSION_ERROR_RESPONSE}
+)
 async def suggested_cards_for_viewpoint_tab(
+    http_request: Request,
     viewpoint_key: str,
     tab: str | None = Query(None),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
+    versions: tuple[str, ...] = Depends(collect_version_query),
 ):
     """Card types to suggest creating from a viewpoint's card-detail tab, each
     paired with the Enterprise Object (ArchiMate element) type it resolves to
@@ -869,6 +900,7 @@ async def suggested_cards_for_viewpoint_tab(
     if not vp_result.scalar_one_or_none():
         raise HTTPException(404, "Viewpoint not found")
 
+    resolve_version_query(versions, misplaced=await has_body_version(http_request))
     card_type_keys: list[str] = []
     if tab is not None:
         override_result = await db.execute(
@@ -920,12 +952,17 @@ async def suggested_cards_for_viewpoint_tab(
     ]
 
 
-@router.get("/viewpoints-for-tab/{viewpoint_key}/examples/{example_id}")
+@router.get(
+    "/viewpoints-for-tab/{viewpoint_key}/examples/{example_id}",
+    responses={422: VERSION_ERROR_RESPONSE},
+)
 async def get_viewpoint_tab_example(
+    http_request: Request,
     viewpoint_key: str,
     example_id: str,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
+    versions: tuple[str, ...] = Depends(collect_version_query),
 ):
     """The full Exchange XML for one example, to seed a new diagram's starting content.
 
@@ -946,6 +983,7 @@ async def get_viewpoint_tab_example(
     example = result.scalar_one_or_none()
     if not example:
         raise HTTPException(404, "Example not found")
+    resolve_version_query(versions, misplaced=await has_body_version(http_request))
     return {"id": str(example.id), "name": example.name, "xml": example.exchange_xml}
 
 
@@ -1031,7 +1069,7 @@ async def get_public_diagram(
     }
 
 
-@router.get("/{diagram_id}")
+@router.get("/{diagram_id}", responses={200: NATIVE_DIAGRAM_RESPONSE, 422: VERSION_ERROR_RESPONSE})
 async def get_diagram(
     request: Request,
     diagram_id: str,
@@ -1116,7 +1154,9 @@ def _check_update_kind(diagram: Diagram, body: DiagramUpdate) -> None:
         check_kind_data(diagram.kind, body.data)
 
 
-@router.patch("/{diagram_id}")
+@router.patch(
+    "/{diagram_id}", responses={200: NATIVE_DIAGRAM_RESPONSE, 422: VERSION_ERROR_RESPONSE}
+)
 async def update_diagram(
     request: Request,
     diagram_id: str,
