@@ -19,8 +19,10 @@ import { ApiError } from "@/api/client";
 import { createArchimateDependencyDiagram } from "@/api/diagrams";
 import LinkifiedText from "@/components/LinkifiedText";
 import MaterialSymbol from "@/components/MaterialSymbol";
+import { ArchimateVersionSelect } from "@/features/archimate/ArchimateVersionSelect";
 import { elementLabel } from "@/features/archimate/engine/elementLabel";
 import { isElementType } from "@/features/archimate/taxonomy/elements";
+import { versionError } from "@/features/archimate/versionError";
 import { useAuthContext } from "@/hooks/AuthContext";
 import { useArchimateLdvScopes } from "@/hooks/useArchimateLdvScopes";
 import { useRelationLabel } from "@/hooks/useResolveLabel";
@@ -62,13 +64,15 @@ function CreationError({
   error,
   onRefresh,
   busy,
+  versionMessage,
 }: {
   error: ReturnType<typeof creationError> | null;
+  versionMessage?: string;
   onRefresh: () => void;
   busy: boolean;
 }) {
   const { t } = useTranslation("reports");
-  if (!error) return null;
+  if (!error && !versionMessage) return null;
   return (
     <Alert
       severity="warning"
@@ -80,7 +84,7 @@ function CreationError({
         ) : undefined
       }
     >
-      {t(`dependency.nativeCreate.${error}`)}
+      {versionMessage ?? t(`dependency.nativeCreate.${error}`)}
     </Alert>
   );
 }
@@ -175,6 +179,7 @@ function LoadedReview({
   const [pendingExclude, setPendingExclude] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ReturnType<typeof creationError> | null>(null);
+  const [versionMessage, setVersionMessage] = useState<string>();
   const submission = useRef<ArchimateLdvCreateBody | null>(null);
   const inFlight = useRef(false);
   const mounted = useRef(true);
@@ -196,6 +201,7 @@ function LoadedReview({
     (r) => r.source === pendingExclude || r.target === pendingExclude,
   );
   const blocked = error === "stale" || error === "unavailable";
+  const reviewDisabled = busy || blocked;
   const nameTooLong = name.trim().length > MAX_NAME_LENGTH;
   const canSubmit =
     review.ready && !!name.trim() && !nameTooLong && !blocked && error !== "invalid";
@@ -215,6 +221,7 @@ function LoadedReview({
   const edited = () => {
     submission.current = null;
     setError(null);
+    setVersionMessage(undefined);
   };
   const changeChoice = (id: string, value: string) => {
     edited();
@@ -226,7 +233,9 @@ function LoadedReview({
     inFlight.current = true;
     setBusy(true);
     setError(null);
+    setVersionMessage(undefined);
     submission.current ??= {
+      archimate_version: "3.2",
       name: name.trim(),
       viewpoint_key: viewpointKey,
       submission_uuid: randomUuid(),
@@ -250,6 +259,7 @@ function LoadedReview({
     inFlight.current = false;
     if (!mounted.current) return;
     setBusy(false);
+    setVersionMessage(versionError(error, t));
     if (created) onCreated(created.id);
     else setError(creationError(error));
   };
@@ -269,24 +279,35 @@ function LoadedReview({
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
             <Typography color="text.secondary">{t("dependency.nativeCreate.hint")}</Typography>
-            <CreationError error={error} onRefresh={refresh} busy={busy} />
+            <CreationError
+              error={error}
+              versionMessage={versionMessage}
+              onRefresh={refresh}
+              busy={busy}
+            />
             <TextField
               label={t("dependency.nativeCreate.name")}
               value={name}
               error={nameTooLong}
               helperText={t("dependency.nativeCreate.nameTooLong", { max: MAX_NAME_LENGTH })}
-              disabled={busy || blocked}
+              disabled={reviewDisabled}
               onChange={(event) => {
                 edited();
                 setName(event.target.value);
               }}
               fullWidth
             />
+            <ArchimateVersionSelect
+              value="3.2"
+              mode="create"
+              busy={reviewDisabled}
+              onChange={() => undefined}
+            />
             <TextField
               select
               label={t("dependency.nativeCreate.viewpoint")}
               value={viewpointKey}
-              disabled={busy || blocked}
+              disabled={reviewDisabled}
               fullWidth
               onChange={(event) => {
                 edited();
@@ -317,7 +338,7 @@ function LoadedReview({
                   fullWidth
                   label={t("dependency.nativeCreate.shapeFor", { name: card.label })}
                   value={choices[card.id] ?? card.element_type ?? ""}
-                  disabled={busy || blocked}
+                  disabled={reviewDisabled}
                   onChange={(event) =>
                     event.target.value === "exclude"
                       ? setPendingExclude(card.id)
@@ -362,7 +383,7 @@ function LoadedReview({
                   control={
                     <Checkbox
                       checked={relation.acknowledged}
-                      disabled={busy || blocked}
+                      disabled={reviewDisabled}
                       onChange={(event) => {
                         edited();
                         setAcknowledged((previous) => {

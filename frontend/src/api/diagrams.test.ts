@@ -48,7 +48,7 @@ describe("diagrams api client", () => {
   });
   it("reads native access with the caller's cancellation signal", async () => {
     const signal = new AbortController().signal;
-    const detail = { id: "d1", kind: "archimate", native_access: "filtered", name: "Restricted diagram", filtered_view: { nodes: [], connections: [] } };
+    const detail = { id: "d1", kind: "archimate", archimate_version: "3.2", native_access: "filtered", name: "Restricted diagram", filtered_view: { nodes: [], connections: [] } };
     mockGet.mockResolvedValue(detail);
     expect(await getNativeDiagram("d1", { signal })).toEqual(detail);
     expect(mockGet).toHaveBeenCalledWith("/diagrams/d1", { signal });

@@ -273,34 +273,38 @@ beforeEach(() => {
 });
 
 const nativeContext = { host: "report" as const, effective_date: "2026-12-10", preview_planned: false, persist_retired: true, timeline_span: null };
-it("creates a native diagram from Standard independently of DrawIO permissions and navigates only on success", async () => {
-  mockApi.on("get", "/archimate/dependency-view/viewpoints", [{ key: "all", name: "All", allowed_object_keys: ["ApplicationComponent"] }]);
+it.each(["standard", "archimate"] as const)("creates a native diagram from %s independently of DrawIO permissions and navigates only on success", async (notation) => {
+  setLdvSettings({ ...LDV_DEFAULT_SETTINGS, notation });
+  mockApi.on("get", "/archimate/dependency-view/viewpoints?archimate_version=3.2", [{ key: "all", name: "All", allowed_object_keys: ["ApplicationComponent"] }]);
   mockApi.on("post", "/archimate/dependency-view/diagrams", { id: "native-1", kind: "archimate" });
   renderView({ nodes: [APP], edges: [], canCreateDiagram: false, nativeCreation: { context: nativeContext, onRefresh: vi.fn() } });
   fireEvent.click(await screen.findByRole("button", { name: "Create native ArchiMate diagram" }));
   expect(screen.getByTestId("location")).toHaveTextContent("/reports/dependencies");
   const dialog = await screen.findByRole("dialog", { name: "Create native ArchiMate diagram" });
   expect(await within(dialog).findByLabelText("Shape for NexaCore ERP")).toHaveTextContent("Application Component");
+  expect(within(dialog).getByRole("button", { name: "3.2" })).toHaveAttribute("aria-pressed", "true");
+  expect(within(dialog).getByRole("button", { name: "4.0" })).toBeDisabled();
   fireEvent.click(within(dialog).getByRole("button", { name: "Create and open" }));
   await waitFor(() => expect(screen.getByTestId("location")).toHaveTextContent("/admin/architectureStudio/native-1"));
+  expect(mockApi.callsOf("post", "/archimate/dependency-view/diagrams")[0].body).toMatchObject({ archimate_version: "3.2", host_context: nativeContext });
 });
 
 it("hides native creation when the catalogue has no viewpoint the reader can manage and view", async () => {
-  mockApi.on("get", "/archimate/dependency-view/viewpoints", []);
+  mockApi.on("get", "/archimate/dependency-view/viewpoints?archimate_version=3.2", []);
   renderView({ nativeCreation: { context: nativeContext, onRefresh: vi.fn() } });
-  await waitFor(() => expect(mockApi.calls.some((call) => call.path === "/archimate/dependency-view/viewpoints")).toBe(true));
+  await waitFor(() => expect(mockApi.calls.some((call) => call.path === "/archimate/dependency-view/viewpoints?archimate_version=3.2")).toBe(true));
   expect(screen.queryByRole("button", { name: "Create native ArchiMate diagram" })).not.toBeInTheDocument();
 });
 
 it("requires detailed mode when native creation would conceal aggregate members", async () => {
-  mockApi.on("get", "/archimate/dependency-view/viewpoints", [{ key: "all", name: "All", allowed_object_keys: ["ApplicationComponent"] }]);
+  mockApi.on("get", "/archimate/dependency-view/viewpoints?archimate_version=3.2", [{ key: "all", name: "All", allowed_object_keys: ["ApplicationComponent"] }]);
   setLdvSettings({ ...LDV_DEFAULT_SETTINGS, aggregateBy: "type" });
   renderView({ nativeCreation: { context: nativeContext, onRefresh: vi.fn() } });
   expect(await screen.findByRole("button", { name: "Create native ArchiMate diagram" })).toBeDisabled();
 });
 
 it("omits hidden relation types between otherwise visible cards from the native submission", async () => {
-  mockApi.on("get", "/archimate/dependency-view/viewpoints", [{ key: "all", name: "All", allowed_object_keys: ["ApplicationComponent", "Capability"] }]);
+  mockApi.on("get", "/archimate/dependency-view/viewpoints?archimate_version=3.2", [{ key: "all", name: "All", allowed_object_keys: ["ApplicationComponent", "Capability"] }]);
   mockApi.on("post", "/archimate/dependency-view/diagrams", { id: "filtered-native", kind: "archimate" });
   setLdvSettings({ ...LDV_DEFAULT_SETTINGS, hiddenRelationTypeKeys: ["hidden"] });
   const visible = { ...EDGES[1], id: "visible" };
@@ -318,7 +322,7 @@ it("omits hidden relation types between otherwise visible cards from the native 
 it("refreshes cached relation mappings before reopening a stale native review", async () => {
   const mapped = { key: "legacy", label: "serves", source_type_key: "Application", target_type_key: "Application", archimate_type: "Serving" } as RelationType;
   withMetamodel(CARD_TYPES, [{ ...mapped, archimate_type: null }]);
-  mockApi.on("get", "/archimate/dependency-view/viewpoints", [{ key: "all", name: "All", allowed_object_keys: ["ApplicationComponent"] }]);
+  mockApi.on("get", "/archimate/dependency-view/viewpoints?archimate_version=3.2", [{ key: "all", name: "All", allowed_object_keys: ["ApplicationComponent"] }]);
   mockApi.fail("post", "/archimate/dependency-view/diagrams", 409, "review_stale");
   const onRefresh = vi.fn();
   renderView({ nodes: [APP, { ...APP, id: "second", name: "Second" }], edges: [{ id: "r", source: APP.id, target: "second", type: mapped.key }], nativeCreation: { context: nativeContext, onRefresh } });

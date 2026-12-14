@@ -20,7 +20,7 @@ export function getNativeDiagram(id: string, options?: GetOptions): Promise<Nati
   return api.get<NativeDiagramDetail>(`/diagrams/${id}`, options);
 }
 
-export function createArchimateDependencyDiagram(body: ArchimateLdvCreateBody): Promise<{ id: string; kind: "archimate" }> {
+export function createArchimateDependencyDiagram(body: ArchimateLdvCreateBody): Promise<{ id: string; kind: "archimate"; archimate_version: NativeVersion }> {
   return api.post("/archimate/dependency-view/diagrams", body);
 }
 
