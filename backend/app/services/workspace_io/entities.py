@@ -935,8 +935,6 @@ async def apply_entity_section(
                 if remap is not None:
                     remap.pml_historical_card_ids = previous_historical
             current_financial = existing_by_pk.get(tuple(kwargs.get(c) for c in pk_cols))
-            pml_config = not_none(pml_config)
-            cost_config = not_none(cost_config)
             historical = row.get("provider_child_historical") in (True, 1, "true", "True", "1")
             error = await validate_financial_row(
                 db,
