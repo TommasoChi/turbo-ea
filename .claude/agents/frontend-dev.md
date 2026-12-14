@@ -89,7 +89,10 @@ colour in code, whatever an example in the skill shows. Their `reference.md` fil
 - Before reporting, run ESLint once on the touched files from `frontend/` with
   `npx eslint -- <changed files>`, then run the project type check once with
   `npx tsc --noEmit --pretty false -p .`, then `npm run knip` once (CI's frontend job runs it after
-  ESLint and Biome: it fails on unused files, exports and dependencies).
+  ESLint and Biome: it fails on unused files, exports and dependencies). Knip loads `playwright.config.ts`,
+  whose destination guard throws without the branch's e2e stack: set `E2E_PROJECT` and
+  `E2E_HOST_PORT` to the values `scripts/e2e/docker-e2e.sh` prints on its first line,
+  `E2E_BASE_URL=http://<project>:8080` and `E2E_PML_DISPOSABLE=1` for that command only.
 
 ## Tests: every change owes them
 
