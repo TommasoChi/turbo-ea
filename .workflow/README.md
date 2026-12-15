@@ -16,15 +16,16 @@ The Owner configures the reader in **AREA-Workflow**. Keep the configuration out
 
 ## Main session only
 
-Work from the root of your own linked AREA worktree. The local environment variable `AREA_WORKFLOW_HOME` points to the host's own AREA-Workflow installation, not an AREA checkout. Never put its machine-specific value in tracked files. Check that the recorder is installed and that Git ignores the journal before the first write.
+Work from the root of your own linked AREA worktree. The local environment variable `AREA_WORKFLOW_HOME` points to the folder containing `recorder.py`. Both assistants can share the software while keeping their worktrees and journals separate. Never put its machine-specific value in tracked files. Check that the recorder is installed and that Git ignores the journal before the first write.
 
 ```powershell
 $recorder = Join-Path $env:AREA_WORKFLOW_HOME 'recorder.py'
-Test-Path -LiteralPath $recorder
-git check-ignore -v -- .workflow/workflow.csv
+if (-not (Test-Path -LiteralPath $recorder -PathType Leaf)) { throw 'Recorder missing' }
+python -B $recorder check
+if ($LASTEXITCODE -ne 0) { throw 'Check worktree registration and Git exclusions' }
 ```
 
-Proceed only if the first check returns true and the second confirms exclusion. Never force-add ignored data. Subagents report results to the main session and do not write the journal. A read-only review stays read-only. Record its dispatch and return from the main session outside that review.
+Proceed only if the recorder reports `{"ignored": true}` for the journal, lock, temporary file and archive. Never force-add ignored data. Subagents report results to the main session and do not write the journal. A read-only review stays read-only. Record its dispatch and return from the main session outside that review.
 
 ## Recover the last receipt
 
@@ -44,6 +45,31 @@ for field in ("journal", "run", "seq", "kind"):
 ```
 
 If validation fails, stop recording and report the problem. A receipt does not authorize taking over another session's run. Only the current writer may continue it at the next sequence. After `pr-opened`, `cancel` or `abandon`, start a new run with the same journal UUID, a fresh run ID and event ID, and sequence 1.
+
+## Specification iterations for Codex and Claude
+
+Keep the same run while refining a specification. Use the current receipt and a fresh event ID for each new action. If either the recorder or the running monitor lacks specification label support, omit `--label` on draft events. After updating AREA-Workflow, restart the monitor and reload the page. The `check` command verifies the linked worktree and Git exclusions. It does not detect label support.
+
+| What actually happened | What to record |
+| --- | --- |
+| Drafting starts | `--kind phase --phase spec --step spec-draft --status running --label "Relation mapping"` starts iteration 1. |
+| The topic changes within this draft | Repeat the running phase with the new label. The iteration stays the same. |
+| The Owner needs to clarify a point | Keep the current step active. Use `--kind wait --decision other`, then `--kind resume --status running` only after a reply. A decision about one topic, a section, a mockup or a technical exception approves only that item. |
+| A review or the Owner requests changes to the draft | If waiting, first record `--kind resume --status correcting` after the Owner replies. Record `--kind retry --phase spec --step spec-draft --label "Access rules"` once per revision. This also corrects a premature move to the plan. Follow with the running draft phase. Keep earlier events and repeat the review on the revised draft. |
+| The whole specification is ready for approval | Finish the draft and its independent review. Start `spec-approval` and use `--kind wait --decision spec` for the whole document. If the reply is partial or requests edits, resume and return to the draft without completing approval. |
+| The Owner explicitly approves the whole specification | Resume the wait and mark `spec-approval` complete. Start `plan-draft` only when planning actually begins. Approval of a single decision never starts the plan. |
+
+Use a short, non-sensitive topic in the Owner's language, up to 100 characters. Start with a letter or digit. Use letters, digits, spaces, commas, periods, parentheses, hyphens, underscores and apostrophes. Omit the label if no safe topic is available. Never copy a prompt, path, personal identifier, provider name, cost or credential into the label.
+
+For example, after a review requests changes, set `$receipt` to the latest successful JSON response parsed with `ConvertFrom-Json`. Replace the example topic with the actual subject.
+
+```powershell
+$next = [int]$receipt.seq + 1
+$event = [guid]::NewGuid().ToString()
+python -B $recorder record --journal $receipt.journal --run $receipt.run --seq $next --event $event --kind retry --phase spec --step spec-draft --label "Regole di accesso"
+```
+
+Keep the returned receipt before sending another event. If delivery is uncertain, retry the same event with the same ID and sequence. A refresh, a reply or resending the same event never starts a new iteration.
 
 ## Recorder commands
 
