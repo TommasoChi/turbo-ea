@@ -473,10 +473,13 @@ async def test_transfer_kind_collision_is_one_conflict(db, incoming_kind, change
     await db.flush()
     current = await diff_bundle(db, source, actor)
     assert (current.total_conflict, current.total_failed) == (1, 0), current.as_dict()
-    with pytest.raises(ValueError, match="conflict"):
+    with pytest.raises(ValueError) as exc:
         await apply_bundle(
             db, source, actor, native_revisions=(preview or current).native_revisions
         )
+    assert str(exc.value) == (
+        "Native destination conflicts with profile or kind; run a new preview"
+    )
     await db.refresh(diagram)
     assert diagram.kind == existing_kind and diagram.name == "Preserve"
 
@@ -655,3 +658,138 @@ async def test_preflight_classifies_only_the_authorized_destination_snapshot(
             db, source, actor, dry_run=dry_run, sheets={"Diagrams"}, expected={}
         )
     assert (exc.value.status_code, exc.value.detail) == (404, "Diagram not found")
+
+
+@pytest.mark.parametrize("dry_run", [False, True])
+async def test_native_preflight_locks_only_apply(db, dry_run):
+    from app.services.workspace_io.applier import _prepare_native_transfer
+
+    actor = await create_user(db)
+    await provision_native_transfer(db)
+    diagram = await native_destination(db, actor)
+    source = native_bundle(diagram.id)
+    preview = await diff_bundle(db, source, actor)
+    with statements(db) as queries:
+        await _prepare_native_transfer(
+            db, source, actor, dry_run=dry_run, sheets=None, expected=preview.native_revisions
+        )
+    destination_reads = [q for q in queries if "FROM diagrams" in q]
+    assert destination_reads
+    assert any("FOR UPDATE" in q for q in destination_reads) is (not dry_run)
+
+
+@pytest.mark.parametrize("lock", [None, False, True])
+async def test_native_association_only_revisions_include_links_and_forward_lock(db, lock):
+    from app.services.archimate.sync_revision import content_digest
+    from app.services.workspace_io.native import destination_revisions
+
+    actor = await create_user(db)
+    await provision_native_transfer(db)
+    await create_card_type(db)
+    card = await create_card(db)
+    diagram = await native_destination(db, actor, card_id=card.id)
+    source = WorkspaceBundle(
+        manifest={},
+        sheets={
+            "DiagramCards": [
+                {"diagram_id": str(diagram.id), "card_id": str(card.id)},
+                {"diagram_id": "", "card_id": str(card.id)},
+            ]
+        },
+    )
+    with statements(db) as queries:
+        revisions = await destination_revisions(
+            db, source, actor, **({} if lock is None else {"lock": lock})
+        )
+    assert revisions == {str(diagram.id): content_digest(diagram, {card.id})}
+    assert any("FOR UPDATE" in q for q in queries) is (lock is True)
+
+
+@pytest.mark.parametrize("raw", ["[]", "null", "1"])
+def test_native_metadata_requires_object_with_exact_error(raw):
+    from app.services.workspace_io.native import _native_metadata
+
+    with pytest.raises(ValueError) as exc:
+        _native_metadata({"data__meta": raw})
+    assert str(exc.value) == "Diagrams: native metadata must be an object"
+
+
+@pytest.mark.parametrize("raw", [None, "", {"legacy": True}])
+def test_native_empty_or_nonserialized_metadata_uses_empty_object(raw):
+    from app.services.workspace_io.native import _native_metadata
+
+    assert _native_metadata({"data__meta": raw}) == {}
+
+
+def test_native_metadata_rejects_profile_carrier_with_exact_error():
+    from app.services.workspace_io.native import _native_metadata
+
+    with pytest.raises(ValueError) as exc:
+        _native_metadata({"data__meta": '{"archimate_version": "3.2"}'})
+    assert str(exc.value) == "Diagrams: archimate_version is not allowed in native metadata"
+
+
+@pytest.mark.parametrize("kind", ["drawio", "boRelationship"])
+def test_non_native_empty_version_is_omitted(kind):
+    from app.services.workspace_io.native import transfer_version
+
+    assert transfer_version({"kind": kind, "archimate_version": ""}) is None
+
+
+@pytest.mark.parametrize("kind,version", [("archimate", "4.0"), ("drawio", "3.2")])
+def test_invalid_native_transfer_version_has_exact_error(kind, version):
+    from app.services.workspace_io.native import transfer_version
+
+    with pytest.raises(ValueError) as exc:
+        transfer_version({"kind": kind, "archimate_version": version})
+    assert str(exc.value) == "Diagrams: archimate_version is invalid or unavailable"
+
+
+async def test_configuration_errors_retain_each_invalid_identity(db):
+    from app.services.bo_relationship_constants import BO_RELATIONSHIP_DIAGRAM_ID
+    from app.services.workspace_io.native import configuration_errors
+
+    await provision_native_transfer(db)
+    ids = [uuid.uuid4() for _ in range(3)]
+    source = native_bundle(ids[0])
+    template = source.rows("Diagrams")[0]
+    source.sheets["Diagrams"] = [
+        dict(template, id=str(ids[0]), archimate_version="4.0"),
+        dict(template, id=str(ids[1]), viewpoint_key="missing"),
+        dict(template, id=str(ids[2]), data__xml__asset="missing.xml"),
+    ]
+    errors, invalid = await configuration_errors(db, source)
+    assert invalid == set(ids)
+    assert len(errors) == 3
+    source.sheets["Diagrams"].append(dict(template, id=str(BO_RELATIONSHIP_DIAGRAM_ID)))
+    errors, invalid = await configuration_errors(db, source)
+    assert invalid == {*ids, BO_RELATIONSHIP_DIAGRAM_ID}
+    assert "Diagrams: reserved BO diagram id" in errors
+
+
+async def test_native_mixed_conflicts_do_not_stop_after_absent_or_ignored_rows(db):
+    from app.services.workspace_io.native import _local_dependency_errors, destination_conflicts
+
+    actor = await create_user(db)
+    await provision_native_transfer(db)
+    absent = uuid.uuid4()
+    ignored_diagram = await native_destination(db, actor)
+    ignored = ignored_diagram.id
+    native = await native_destination(db, actor)
+    drawio = await create_diagram(db, user_id=actor.id)
+    source = WorkspaceBundle(
+        manifest={},
+        sheets={
+            "Diagrams": [
+                {"id": str(absent), "kind": "archimate"},
+                {"id": str(ignored), "kind": "archimate"},
+                {"id": str(drawio.id), "kind": "archimate"},
+                {"id": str(native.id), "kind": "drawio"},
+            ]
+        },
+    )
+    current = {ignored: ignored_diagram, drawio.id: drawio, native.id: native}
+    assert destination_conflicts(source, current, invalid_ids={ignored}) == {drawio.id, native.id}
+    assert _local_dependency_errors(source, current, ignored_ids={ignored}) == [
+        "Diagrams: a native association requires its verified Diagrams row"
+    ]

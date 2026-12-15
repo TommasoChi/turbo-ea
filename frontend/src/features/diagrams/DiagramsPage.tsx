@@ -87,7 +87,7 @@ function FilteredProfileChip({ projection, identity }: {
 }) {
   const { t } = useTranslation("archimate");
   if (projection?.identity !== identity || !projection.version) return null;
-  return <Chip size="small" color="info" label={t("version.readOnly", { version: projection.version })} />;
+  return <Chip size="small" color="info" label={t("archimate:version.readOnly", { version: projection.version })} />;
 }
 
 export default function DiagramsPage({ initialLayer }: Props) {

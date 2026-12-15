@@ -2095,3 +2095,54 @@ async def test_native_gateway_revoked_inactive_view_blocks_read_and_old_digest_r
         assert exc.value.status_code == 404
     await db.refresh(diagram)
     assert diagram.name == "Native"
+
+
+@pytest.mark.parametrize("restricted", [False, True])
+async def test_native_gateway_locked_profile_change_authorizes_before_disclosure(
+    db, monkeypatch, restricted
+):
+    from sqlalchemy.orm.attributes import set_committed_value
+
+    from app.models.diagram import Diagram
+    from tests.api.test_diagrams_archimate_kind import AM, linked_xml
+
+    await create_role(
+        db,
+        key="limited_profile",
+        permissions={
+            "diagrams.manage": True,
+            "archimatediagrams.business.manage": True,
+        },
+    )
+    actor = await create_user(db, role="limited_profile")
+    await create_card_type(
+        db,
+        key="PrivateProfile",
+        role_permissions={
+            "limited_profile": {"inventory.view": False, "inventory.edit": False},
+        },
+    )
+    hidden = await create_card(db, card_type="PrivateProfile")
+    data = AM | {"xml": linked_xml(hidden.id)} if restricted else AM
+    diagram = Diagram(name="Native", kind="archimate", archimate_version="3.2", data=data)
+    db.add(diagram)
+    await db.flush()
+    original = bridges.acquire_diagram_lock
+    before = bridges.content_digest(diagram, set())
+
+    async def change_profile_after_lock(session, identifier):
+        locked = await original(session, identifier)
+        set_committed_value(locked, "archimate_version", "4.0")
+        assert bridges.content_digest(locked, set()) == before
+        return locked
+
+    monkeypatch.setattr(bridges, "acquire_diagram_lock", change_profile_after_lock)
+    gateway = build_request_context("technology-what-if", db, actor).diagrams
+    with pytest.raises(HTTPException) as exc:
+        await gateway.rename_diagram(diagram.id, "Must not change")
+    assert exc.value.status_code == (404 if restricted else 409)
+    assert exc.value.detail == (
+        "Diagram not found" if restricted else "archimate_version_unavailable"
+    )
+    await db.refresh(diagram)
+    assert diagram.name == "Native"

@@ -539,3 +539,39 @@ def test_comparable_preserves_existing_references_and_business_array_order():
     identifiers = generated_identifiers(original, state)
     assert str(first) not in identifiers
     assert identifiers == {str(second): "<enterprise_objects:0>"}
+
+
+@pytest.mark.parametrize("body", [{}, {"name": "Changed"}, [], None, "text"])
+async def test_optional_catalogue_body_without_profile(body):
+    from starlette.requests import Request
+
+    from app.schemas.archimate_catalogue import has_body_version
+
+    async def receive():
+        return {"type": "http.request", "body": json.dumps(body).encode()}
+
+    assert await has_body_version(Request({"type": "http"}, receive)) is False
+
+
+def test_deferred_catalogue_validation_preserves_body_location():
+    from fastapi.exceptions import RequestValidationError
+
+    from app.schemas.archimate_catalogue import EnterpriseObjectCreate
+
+    command = EnterpriseObjectCreate.model_validate({"key": "Custom", "name": []})
+    with pytest.raises(RequestValidationError) as exc:
+        command.validated_body()
+    assert [error["loc"] for error in exc.value.errors()] == [("body", "name")]
+    assert exc.value.errors()[0]["type"] == "string_type"
+
+
+def test_native_version_schema_removes_only_default_idempotently():
+    from app.schemas.diagrams import _native_version_schema
+
+    schema = {"type": "string", "description": "Native profile", "examples": ["3.2"]}
+    expected = dict(schema)
+    schema["default"] = "3.2"
+    _native_version_schema(schema)
+    assert schema == expected
+    _native_version_schema(schema)
+    assert schema == expected
