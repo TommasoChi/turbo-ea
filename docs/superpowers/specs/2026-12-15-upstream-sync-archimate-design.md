@@ -1,6 +1,6 @@
 # ArchiMate and Draw.io in the upstream sync
 
-**Status** · Functional proposal for owner review. No implementation approval. The integration baseline is [AREA c4c58a39a](https://github.com/TommasoChi/turbo-ea/tree/c4c58a39a) and [upstream 44ad51e20](https://github.com/vincentmakes/turbo-ea/tree/44ad51e20). This document covers the ArchiMate part of the sync. Technical conflict resolution and the implementation plan follow separately.
+**Status** · Functional scope approved by the owner on 2026-12-15, including the 3.2 Access exception. Technical decisions and implementation approval remain separate. The integration baseline is [AREA c4c58a39a](https://github.com/TommasoChi/turbo-ea/tree/c4c58a39a) and [upstream 44ad51e20](https://github.com/vincentmakes/turbo-ea/tree/44ad51e20). This document covers the ArchiMate part of the sync. Technical conflict resolution and the implementation plan follow separately.
 
 ## Owner decisions and approaches
 
@@ -42,7 +42,7 @@ Each version keeps its own relationship, access mode when applicable and **Archi
 
 C means create, R read, U update and D delete. Missing flags count as false. These describe what the modeled application does with data. They grant no user permissions.
 
-**Direction policy proposed for approval.** Start from the inventory type's source and target even when traversing an incoming edge. Apply reversal once, independently for each profile, with the following exceptions and examples.
+**Approved direction policy.** Start from the inventory type's source and target even when traversing an incoming edge. Apply reversal once, independently for each profile, with the following exceptions and examples.
 
 - **3.2 Access** preserves the fork's canonical active-to-passive endpoints in Studio, Dependencies and Draw.io 3.2. The current editor shows a switch whose value the [native resolver](../../../frontend/src/features/archimate/mapping/resolveMapping.ts) ignores. Show it disabled and off with an explanation for Access only. Retain any dormant legacy flag during migration without activating it. Editing unrelated fields must not change its behavior. Application reading a Data Object remains the reader. A read indicator pointing back to the reader does not swap the relationship.
 - **4.0 Access** preserves upstream inversion. Reverse changes the modeled source and target before drawing the chosen access mode. CRUD still yields the same mode. Read points from the passive end to the active end, Write the opposite and ReadWrite both ways. Generic Access keeps the version's default drawing. Show the effective endpoints and mode in words even where marker styles look similar.
@@ -88,7 +88,7 @@ A diagram's editor kind, drawing notation and saved revision number are distinct
 
 ## Agent's calls
 
-The proposal keeps native 3.2 Access canonical and shows the disabled explanation. It extends CRUD to 4, keeps Flow precedence, leaves 4 independent of Studio, uses one inventory accent with an explicit source and treats existing upstream drawings as 4. These are reviewable choices. The technical analysis will identify conflicts and test boundaries before the plan. No production code, protected rule, or data change belongs to this document.
+The approved design keeps native 3.2 Access canonical and shows the disabled explanation. It extends CRUD to 4, keeps Flow precedence, leaves 4 independent of Studio, uses one inventory accent with an explicit source and treats existing upstream drawings as 4. The owner confirmed these functional choices on 2026-12-15. The technical analysis will identify conflicts and test boundaries before the plan. No production code, protected rule, or data change belongs to this document.
 
 ## Feature map coverage
 
