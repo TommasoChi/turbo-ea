@@ -637,7 +637,7 @@ The [frontend-dev](.claude/agents/frontend-dev.md) agent loads it to choose how 
 The [frontend-dev](.claude/agents/frontend-dev.md) agent loads it for the MUI theme and design tokens.
 
 - Re-import into the project with `npx skills add mui/material-ui --skill material-ui-theming --agent claude-code --copy`.
-- Source on GitHub. [mui/material-ui](https://github.com/mui/material-ui/blob/80739f32f3ee8fb4e1a6cd29ccb35bac78e28cdf/skills/material-ui-theming/SKILL.md)
+- Source on GitHub. [mui/material-ui](https://github.com/mui/material-ui/blob/05feccdf03ceca4daae2e6809db26bf006eedbce/skills/material-ui-theming/SKILL.md)
 
 ### vercel-composition-patterns
 
@@ -652,7 +652,7 @@ The [frontend-dev](.claude/agents/frontend-dev.md) and [code-reviewer](.claude/a
 Both agents read individual rules when the change affects data requests (`async-*`, `client-*`), initial bundle size (`bundle-*`), or grids, lists and frequent renders (`rerender-*`, `rendering-*`). They use `js-*` and `advanced-*` for identifiable costs only. Turbo EA uses client-side React with Vite, so server, Next.js and hydration rules are outside this scope. The developer applies project conventions during implementation. The reviewer identifies the concrete impact of the diff.
 
 - Refresh using the same project install command as for composition patterns, with `--skill vercel-react-best-practices`. Run `./.agents/restore-skills.ps1` to expose the project copy to Codex.
-- [Vercel source at the installed revision](https://github.com/vercel-labs/agent-skills/tree/5a37a6329fbad3666c3207392a6a7c0110e92efb/skills/react-best-practices).
+- [Vercel source at the installed revision](https://github.com/vercel-labs/agent-skills/tree/18e8440f8e9eebe072fe1617bf19af957e942a97/skills/react-best-practices).
 
 ### web-design-guidelines
 
