@@ -26,6 +26,25 @@ git check-ignore -v -- .workflow/workflow.csv
 
 Proceed only if the first check returns true and the second confirms exclusion. Never force-add ignored data. Subagents report results to the main session and do not write the journal. A read-only review stays read-only. Record its dispatch and return from the main session outside that review.
 
+## Recover the last receipt
+
+If the chat lost the receipt for an existing journal, read its last validated event from your own linked worktree. The following PowerShell command uses the local monitor installation and does not write an event.
+
+```powershell
+@'
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+from discovery import journal_path, linked_checkout
+from journal import read_events
+last = read_events(journal_path(linked_checkout(Path.cwd())))[-1]
+for field in ("journal", "run", "seq", "kind"):
+    print(field, last[field])
+'@ | python -I -B - "$env:AREA_WORKFLOW_HOME"
+```
+
+If validation fails, stop recording and report the problem. A receipt does not authorize taking over another session's run. Only the current writer may continue it at the next sequence. After `pr-opened`, `cancel` or `abandon`, start a new run with the same journal UUID, a fresh run ID and event ID, and sequence 1.
+
 ## Recorder commands
 
 The following example starts a **new journal**. Use fresh run and event IDs. An existing journal requires its UUID even for a new run. Keep the UUID and the accepted sequence from each successful response. For the next event increment the sequence by one. A retry of the same request reuses the event ID, sequence and payload.
