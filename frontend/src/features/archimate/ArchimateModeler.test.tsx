@@ -5,6 +5,7 @@ import userEvent from "@testing-library/user-event";
 import { setViewportWidth } from "@/test/matchMedia";
 import { useLocation, useNavigate, type NavigateFunction } from "react-router";
 import { ApiError } from "@/api/client";
+import { createArchimateDependencyDiagram } from "@/api/diagrams";
 import i18n from "@/i18n";
 import { mockApi } from "@/test/apiMock";
 import { MODEL } from "@/test/archimateModel";
@@ -89,6 +90,7 @@ const doc = (model: ArchimateModel | string = UNLINKED, over: Record<string, unk
   id: "d1",
   kind: "archimate",
   native_access: "full",
+  archimate_version: "3.2",
   native_can_write: true,
   content_digest: "revision-one",
   name: "A",
@@ -156,7 +158,7 @@ beforeEach(() => {
   mockApi.on("get", "/cards?ids=*", { items: [{ id: "c1", name: "CRM" }] });
   // useArchimateBridge fetches the Enterprise Object registry to resolve card<->element
   // mappings. Application <-> ApplicationComponent, ITComponent <-> Node.
-  mockApi.on("get", "/metamodel/enterprise-objects?include_hidden=true", [
+  mockApi.on("get", "/metamodel/enterprise-objects?archimate_version=3.2&include_hidden=true", [
     {
       key: "ApplicationComponent",
       name: "Application Component",
@@ -215,7 +217,7 @@ describe("S6 review fixes", () => {
     expect(lastPatchBody()).toMatchObject({ data: { display: { density: "comfortable" }, custom_setting: ["retained"] } });
     expect(lastPatchBody().data).not.toHaveProperty("showLinkedName");
     const savedXml = lastPatchBody().data.xml;
-    mockApi.on("get", "/diagrams/d1", { id: "d1", kind: "archimate", native_access: "filtered", name: "Restricted diagram", filtered_view: { nodes: [], connections: [] } });
+    mockApi.on("get", "/diagrams/d1", { id: "d1", kind: "archimate", archimate_version: "3.2", native_access: "filtered", name: "Restricted diagram", filtered_view: { nodes: [], connections: [] } });
     fireEvent(document, new Event("visibilitychange"));
     await screen.findByText("No visible content is available in this diagram.");
     handle = null;
@@ -465,7 +467,7 @@ describe("native sync canonical history", () => {
 describe("loading", () => {
   it("refreshes independent inventory and viewpoint inputs after canceling a busy Sync read", async () => {
     const viewpoint = { key: "organization", name: "Organization", objects: ["ApplicationComponent"] };
-    mockApi.on("get", "/metamodel/viewpoints/organization", viewpoint);
+    mockApi.on("get", "/metamodel/viewpoints/organization?archimate_version=3.2", viewpoint);
     await mount(doc(MODEL, { viewpoint_key: "organization" }));
     const original = engine();
     mockApi.on("patch", "/diagrams/d1", (_path, body) => {
@@ -489,7 +491,7 @@ describe("loading", () => {
     await userEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByRole("button", { name: "Sync" })).toBeDisabled();
     mockApi.on("get", "/cards?ids=*", { items: [{ id: "c1", name: "External renamed card", archived_at: "2026-12-13T10:00:00Z", status: "ARCHIVED", type: "Application" }] });
-    mockApi.on("get", "/metamodel/viewpoints/organization", { ...viewpoint, name: "Updated viewpoint", objects: ["Node"] });
+    mockApi.on("get", "/metamodel/viewpoints/organization?archimate_version=3.2", { ...viewpoint, name: "Updated viewpoint", objects: ["Node"] });
     const visibility = vi.spyOn(document, "visibilityState", "get");
     visibility.mockReturnValue("hidden");
     fireEvent(document, new Event("visibilitychange"));
@@ -498,7 +500,7 @@ describe("loading", () => {
     visibility.mockRestore();
     await waitFor(() => expect(screen.getByRole("button", { name: "Sync" })).toBeEnabled());
     await waitFor(() => expect(document.querySelector('[data-action="create.ApplicationComponent"]')).toBeNull());
-    expect(mockApi.callsOf("get", "/metamodel/viewpoints/organization")).toHaveLength(2);
+    expect(mockApi.callsOf("get", "/metamodel/viewpoints/organization?archimate_version=3.2")).toHaveLength(2);
     await waitFor(() => expect(services<{ cardName(id: string): string }>("bridge").cardName("c1")).toBe("External renamed card"));
     expect(document.querySelector('[data-element-id="id-n1"]')?.textContent).toContain(i18n.t("archimate:sync.status.unavailable"));
     expect(document.querySelector('[data-action="create.Node"]')).not.toBeNull();
@@ -516,15 +518,15 @@ describe("loading", () => {
 
   it.each(["full", "filtered", "denied"])("ignores a stale viewpoint refresh after a newer %s access result", async access => {
     const viewpoint = { key: "organization", name: "Organization", objects: ["ApplicationComponent"] };
-    mockApi.on("get", "/metamodel/viewpoints/organization", viewpoint);
+    mockApi.on("get", "/metamodel/viewpoints/organization?archimate_version=3.2", viewpoint);
     await mount(doc(MODEL, { viewpoint_key: "organization" }));
     const original = engine();
     let finishOld!: (value: unknown) => void;
-    mockApi.on("get", "/metamodel/viewpoints/organization", () => new Promise(resolve => { finishOld = resolve; }));
+    mockApi.on("get", "/metamodel/viewpoints/organization?archimate_version=3.2", () => new Promise(resolve => { finishOld = resolve; }));
     fireEvent(document, new Event("visibilitychange"));
     await waitFor(() => expect(finishOld).toBeDefined());
-    mockApi.on("get", "/metamodel/viewpoints/organization", { ...viewpoint, name: "Newest viewpoint", objects: ["Node"] });
-    if (access === "filtered") mockApi.on("get", "/diagrams/d1", { id: "d1", kind: "archimate", native_access: "filtered", filtered_view: { nodes: [], connections: [] } });
+    mockApi.on("get", "/metamodel/viewpoints/organization?archimate_version=3.2", { ...viewpoint, name: "Newest viewpoint", objects: ["Node"] });
+    if (access === "filtered") mockApi.on("get", "/diagrams/d1", { id: "d1", kind: "archimate", archimate_version: "3.2", native_access: "filtered", filtered_view: { nodes: [], connections: [] } });
     if (access === "denied") mockApi.fail("get", "/diagrams/d1", 403);
     fireEvent(document, new Event("visibilitychange"));
     const notice = { full: "Newest viewpoint", filtered: "No visible content is available in this diagram.", denied: "The diagram could not be loaded." };
@@ -756,7 +758,7 @@ describe("loading", () => {
   it("revalidates once when the same user's effective permissions change", async () => {
     const view = await mount();
     const before = mockApi.callsOf("get", "/diagrams/d1").length;
-    mockApi.on("get", "/diagrams/d1", { id: "d1", kind: "archimate", native_access: "filtered", name: "Restricted diagram", filtered_view: { nodes: [], connections: [] } });
+    mockApi.on("get", "/diagrams/d1", { id: "d1", kind: "archimate", archimate_version: "3.2", native_access: "filtered", name: "Restricted diagram", filtered_view: { nodes: [], connections: [] } });
     view.rerender(wrapWithProviders(tree(), { theme: true, user: makeUser({ type_permissions: { Application: { "inventory.view": false } } }) }));
     expect(await screen.findByText("No visible content is available in this diagram.")).toBeInTheDocument();
     expect(mockApi.callsOf("get", "/diagrams/d1")).toHaveLength(before + 1);
@@ -767,7 +769,7 @@ describe("loading", () => {
   it("rechecks a native denial before permitting any further edit or export", async () => {
     await mount();
     mockApi.fail("patch", "/diagrams/d1", 404);
-    mockApi.on("get", "/diagrams/d1", { id: "d1", kind: "archimate", native_access: "filtered", name: "Restricted diagram", filtered_view: { nodes: [], connections: [] } });
+    mockApi.on("get", "/diagrams/d1", { id: "d1", kind: "archimate", archimate_version: "3.2", native_access: "filtered", name: "Restricted diagram", filtered_view: { nodes: [], connections: [] } });
     act(() => engine().setName(APP_SHAPE, "Unsaved"));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(await screen.findByText("No visible content is available in this diagram.")).toBeInTheDocument();
@@ -785,14 +787,14 @@ describe("loading", () => {
     vi.spyOn(engine(), "exportSvg").mockImplementation(() => new Promise((resolve) => { svg = resolve; }));
     act(() => engine().setName(APP_SHAPE, "Unsaved"));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
-    mockApi.on("get", "/diagrams/d1", { id: "d1", kind: "archimate", native_access: "filtered", name: "Restricted diagram", filtered_view: { nodes: [], connections: [] } });
+    mockApi.on("get", "/diagrams/d1", { id: "d1", kind: "archimate", archimate_version: "3.2", native_access: "filtered", name: "Restricted diagram", filtered_view: { nodes: [], connections: [] } });
     fireEvent(document, new Event("visibilitychange"));
     expect(await screen.findByText("No visible content is available in this diagram.")).toBeInTheDocument();
     await act(async () => svg("<svg/>"));
     expect(mockApi.callsOf("patch")).toHaveLength(0);
   });
   it("branches before mounting the engine for a restricted document", async () => {
-    mockApi.on("get", "/diagrams/d1", { id: "d1", kind: "archimate", native_access: "filtered", name: "Restricted diagram", filtered_view: { nodes: [], connections: [] } });
+    mockApi.on("get", "/diagrams/d1", { id: "d1", kind: "archimate", archimate_version: "3.2", native_access: "filtered", name: "Restricted diagram", filtered_view: { nodes: [], connections: [] } });
     renderWithProviders(tree(), { theme: true });
     expect(await screen.findByText("No visible content is available in this diagram.")).toBeInTheDocument();
     expect(handle).toBeNull();
@@ -819,7 +821,7 @@ describe("loading", () => {
     let answer!: (value: unknown) => void;
     mockApi.on("get", "/diagrams/d1", () => new Promise((resolve) => { answer = resolve; }));
     fireEvent(document, new Event("visibilitychange"));
-    mockApi.on("get", "/diagrams/d1", { id: "d1", kind: "archimate", native_access: "filtered", name: "Restricted diagram", filtered_view: { nodes: [], connections: [] } });
+    mockApi.on("get", "/diagrams/d1", { id: "d1", kind: "archimate", archimate_version: "3.2", native_access: "filtered", name: "Restricted diagram", filtered_view: { nodes: [], connections: [] } });
     fireEvent(document, new Event("visibilitychange"));
     expect(await screen.findByText("No visible content is available in this diagram.")).toBeInTheDocument();
     await act(async () => answer(doc()));
@@ -943,7 +945,7 @@ describe("loading", () => {
   });
 
   it("fetches the diagram's viewpoint to filter the palette", async () => {
-    mockApi.on("get", "/metamodel/viewpoints/organization", {
+    mockApi.on("get", "/metamodel/viewpoints/organization?archimate_version=3.2", {
       key: "organization",
       name: "Organization",
       icon: "account_tree",
@@ -957,23 +959,23 @@ describe("loading", () => {
     });
     await mount(doc(UNLINKED, { viewpoint_key: "organization" }));
     await waitFor(() =>
-      expect(mockApi.callsOf("get", "/metamodel/viewpoints/organization")).toHaveLength(1),
+      expect(mockApi.callsOf("get", "/metamodel/viewpoints/organization?archimate_version=3.2")).toHaveLength(1),
     );
     await waitFor(() => expect(screen.getByText("Organization")).toBeInTheDocument());
   });
 
   it("fails open to an unfiltered palette when the viewpoint can't be fetched", async () => {
-    mockApi.fail("get", "/metamodel/viewpoints/organization", 500, "boom");
+    mockApi.fail("get", "/metamodel/viewpoints/organization?archimate_version=3.2", 500, "boom");
     const { container } = await mount(doc(UNLINKED, { viewpoint_key: "organization" }));
     await waitFor(() =>
-      expect(mockApi.callsOf("get", "/metamodel/viewpoints/organization")).toHaveLength(1),
+      expect(mockApi.callsOf("get", "/metamodel/viewpoints/organization?archimate_version=3.2")).toHaveLength(1),
     );
     expect(container.querySelector(".djs-container")).not.toBeNull();
   });
 
   it("does not build the engine (no canvas, no onEngine) until the Enterprise Object registry settles, and builds it exactly once -- regression: a registry that arrived AFTER the engine was already built used to force a silent rebuild that discarded any edit made in that window", async () => {
     let release!: (objects: unknown[]) => void;
-    mockApi.on("get", "/metamodel/enterprise-objects?include_hidden=true", () => new Promise((r) => (release = r)));
+    mockApi.on("get", "/metamodel/enterprise-objects?archimate_version=3.2&include_hidden=true", () => new Promise((r) => (release = r)));
     let builds = 0;
     mockApi.on("get", "/diagrams/d1", doc());
     renderWithProviders(<ArchimateModeler diagramId="d1" onEngine={() => { builds += 1; }} />, { theme: true });
@@ -1577,7 +1579,7 @@ describe("create-card dialog", () => {
   const open = () => act(() => handle!.bridge.openCreateCard(APP_SHAPE));
 
   it("creates and links a mapped Data Object only after a declared subtype is chosen", async () => {
-    mockApi.on("get", "/metamodel/enterprise-objects?include_hidden=true", [
+    mockApi.on("get", "/metamodel/enterprise-objects?archimate_version=3.2&include_hidden=true", [
       {
         key: "DataObject",
         name: "Data Object",
@@ -1667,7 +1669,7 @@ describe("object info popover", () => {
 
 describe("hiding a standard Enterprise Object", () => {
   it("omits its palette tile -- regression: the bridge used to fetch the registry WITHOUT include_hidden, so a hidden standard type's row never arrived and stayed indistinguishable from no row at all (which is fail-open/visible)", async () => {
-    mockApi.on("get", "/metamodel/enterprise-objects?include_hidden=true", [
+    mockApi.on("get", "/metamodel/enterprise-objects?archimate_version=3.2&include_hidden=true", [
       {
         key: "ApplicationComponent", name: "Application Component", description: "A modular, deployable part of software.",
         icon: "deployed_code", color: "#99c7ef", is_hidden: true,
@@ -1717,7 +1719,7 @@ describe("custom Enterprise Objects on the canvas", () => {
   beforeEach(() => {
     // Adds a custom row alongside the two standard ones the top-level beforeEach already mocks,
     // so a palette tile for it exists.
-    mockApi.on("get", "/metamodel/enterprise-objects?include_hidden=true", [
+    mockApi.on("get", "/metamodel/enterprise-objects?archimate_version=3.2&include_hidden=true", [
       {
         key: "ApplicationComponent", name: "Application Component", description: "A modular, deployable part of software.",
         icon: "deployed_code", color: "#99c7ef",
@@ -2000,4 +2002,95 @@ describe("source hygiene", () => {
     expect(sandbox).not.toMatch(/["'`]\/cards/);
     expect(sandbox.match(/api\.post[^(]*\(\s*"([^"]+)"/g)).toEqual(['api.post<{ id: string }>("/diagrams"']);
   });
+});
+
+
+it("labels only the authorized native response", async () => {
+  const view = await mount();
+  expect(await screen.findByText("ArchiMate 3.2")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "4.0" })).not.toBeInTheDocument();
+  view.unmount();
+  handle = null;
+  mockApi.on("get", "/diagrams/d1", doc(UNLINKED, {
+    native_access: "filtered", name: "Private real name",
+    card_ids: ["HIDDEN-CARD-ID-SENTINEL"],
+    data: { xml: "<model>PRIVATE-XML-SENTINEL</model>" },
+    filtered_view: { nodes: [], connections: [] },
+  }));
+  renderWithProviders(tree(), { theme: true });
+  expect(await screen.findByText("ArchiMate 3.2")).toBeVisible();
+  expect(screen.getByText("Restricted diagram")).toBeVisible();
+  expect(screen.queryByText("Private real name")).not.toBeInTheDocument();
+  expect(document.body.innerHTML).not.toContain("HIDDEN-CARD-ID-SENTINEL");
+  expect(document.body.innerHTML).not.toContain("PRIVATE-XML-SENTINEL");
+  const restrictedTitle = screen.getByRole("heading", { name: "Restricted diagram" });
+  expect(restrictedTitle.parentElement).not.toBe(screen.getByRole("banner"));
+  expect(restrictedTitle.parentElement).toBe(screen.getByText("ArchiMate 3.2").closest(".MuiChip-root")?.parentElement);
+  expect(screen.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
+  expect(handle).toBeNull();
+});
+
+it.each(["4.0", "unknown", null])("rejects unsupported response profile %s before initializing the engine", async (archimate_version) => {
+  mockApi.on("get", "/diagrams/d1", doc(UNLINKED, { archimate_version }));
+  renderWithProviders(tree(), { theme: true });
+  expect(await screen.findByText(i18n.t("archimate:version.errors.unavailable"))).toBeVisible();
+  expect(screen.queryByText("ArchiMate 3.2")).not.toBeInTheDocument();
+  expect(handle).toBeNull();
+});
+
+
+it("retains the draft after an immutable profile save error and retries without writing the profile", async () => {
+  await mount();
+  mockApi.fail("patch", "/diagrams/d1", 422, "archimate_version_immutable");
+  act(() => engine().setName(APP_SHAPE, "Retained draft"));
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  const alert = await screen.findByRole("alert");
+  expect(alert).toHaveTextContent(i18n.t("archimate:version.errors.immutable"));
+  expect(engine().toModel().elements[0].name).toBe("Retained draft");
+  expect(screen.getByRole("status")).toHaveTextContent("Unsaved changes");
+  expect(lastPatchBody()).not.toHaveProperty("archimate_version");
+  mockApi.on("patch", "/diagrams/d1", {});
+  fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+  await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  expect(screen.getByRole("status")).toHaveTextContent("Saved");
+  expect(lastPatchBody()).not.toHaveProperty("archimate_version");
+});
+
+it("removes the profile while switching diagrams and after failed access refresh", async () => {
+  const view = await mount();
+  expect(await screen.findByText("ArchiMate 3.2")).toBeVisible();
+  let finish!: (value: unknown) => void;
+  mockApi.on("get", "/diagrams/d2", () => new Promise(resolve => { finish = resolve; }));
+  view.rerender(wrapWithProviders(tree("d2"), { theme: true }));
+  expect(screen.queryByText("ArchiMate 3.2")).not.toBeInTheDocument();
+  await waitFor(() => expect(finish).toBeDefined());
+  await act(async () => finish(doc(UNLINKED, { id: "d2" })));
+  expect(await screen.findByText("ArchiMate 3.2")).toBeVisible();
+  mockApi.fail("get", "/diagrams/d2", 503, "offline");
+  fireEvent(document, new Event("visibilitychange"));
+  await screen.findByText(i18n.t("archimate:restricted.verifyFailed"));
+  expect(screen.queryByText("ArchiMate 3.2")).not.toBeInTheDocument();
+});
+
+
+it("opens the created LDV ID and labels it only after the authorized detail response", async () => {
+  mockApi.on("post", "/archimate/dependency-view/diagrams", { id: "fresh-native", kind: "archimate", archimate_version: "3.2" });
+  const created = await createArchimateDependencyDiagram({
+    name: "Fresh diagram", archimate_version: "3.2", viewpoint_key: "all",
+    submission_uuid: "frozen-submission",
+    host_context: { host: "card", effective_date: "2026-12-14", preview_planned: false, persist_retired: false, timeline_span: null },
+    cards: [], relations: [],
+  });
+  let authorize!: (value: unknown) => void;
+  mockApi.on("get", `/diagrams/${created.id}`, () => new Promise(resolve => { authorize = resolve; }));
+  renderWithProviders(tree(created.id), { theme: true });
+  await waitFor(() => expect(authorize).toBeDefined());
+  expect(screen.queryByText("ArchiMate 3.2")).not.toBeInTheDocument();
+  expect(handle).toBeNull();
+  await act(async () => authorize(doc(UNLINKED, { id: created.id, name: "Fresh diagram" })));
+  expect(await screen.findByText("ArchiMate 3.2")).toBeVisible();
+  const title = screen.getByRole("heading", { name: "Fresh diagram", level: 1 });
+  expect(title.parentElement).not.toBe(screen.getByRole("banner"));
+  expect(title.parentElement).toBe(screen.getByText("ArchiMate 3.2").closest(".MuiChip-root")?.parentElement);
+  expect(mockApi.callsOf("get", "/diagrams/fresh-native")).toHaveLength(1);
 });

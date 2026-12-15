@@ -14,6 +14,7 @@ from uuid import UUID
 
 import pytest
 
+from app.models.app_settings import AppSettings
 from app.models.archimate_viewpoint import ArchimateViewpoint
 from app.services.archimate.validate import validate_exchange
 from tests.conftest import auth_headers, create_card, create_card_type, create_role, create_user
@@ -25,6 +26,7 @@ LINKED_CARD_ID = UUID("11111111-1111-4111-8111-111111111111")
 
 @pytest.fixture
 async def admin(db):
+    db.add(AppSettings(id="default", general_settings={"archimateEnabled": True}))
     await create_role(db, key="admin", label="Admin", permissions={"*": True})
     db.add(ArchimateViewpoint(key="organization", name="Organization", layer="business"))
     await db.flush()

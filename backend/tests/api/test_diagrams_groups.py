@@ -191,8 +191,10 @@ class TestGroups:
     async def test_diagram_count_splits_by_kind(self, client, db, env):
         """The sidebar shows a separate DrawIo and ArchiMate count per group (not one blended
         total), so a group with one of each must report ``1``/``1``, not ``2``/``0``."""
+        from app.models.app_settings import AppSettings
         from app.models.archimate_viewpoint import ArchimateViewpoint
 
+        db.add(AppSettings(id="default", general_settings={"archimateEnabled": True}))
         admin = env["admin"]
         db.add(ArchimateViewpoint(key="organization", name="Organization", layer="business"))
         await db.flush()

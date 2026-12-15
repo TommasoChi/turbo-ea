@@ -3,8 +3,12 @@
 import hashlib
 import hmac
 import json
+from typing import Literal
+
+from fastapi import HTTPException
 
 from app.core.security import derive_key
+from app.models.diagram import Diagram
 
 _THUMBNAIL_XML = "_thumbnail_xml_sha256"
 
@@ -19,6 +23,7 @@ def _xml_digest(data: dict) -> str:
 def native_response_data(data: dict) -> dict:
     result = dict(data)
     result.pop("card_refs", None)
+    result.pop("archimate_version", None)
     attestation = result.pop(_THUMBNAIL_XML, None)
     thumbnail = result.get("thumbnail")
     if (
@@ -50,3 +55,9 @@ def prepare_native_data(data: dict, previous: dict | None = None) -> dict:
     if result.get("thumbnail"):
         result[_THUMBNAIL_XML] = _xml_digest(result)
     return result
+
+
+def stored_version(diagram: Diagram) -> Literal["3.2"]:
+    if diagram.archimate_version != "3.2":
+        raise HTTPException(409, "archimate_version_unavailable")
+    return "3.2"

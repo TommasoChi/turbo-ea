@@ -689,9 +689,12 @@ async def _prepare_native_transfer(
     expected: dict[str, str] | None,
 ) -> ApplyResult:
     from app.services.workspace_io.native import (
+        _local_dependency_errors,
         check_preview,
         configuration_errors,
+        destination_conflicts,
         destination_revisions,
+        destination_rows,
         duplicate_native_ids,
     )
 
@@ -713,12 +716,32 @@ async def _prepare_native_transfer(
             )
         )
         return result
-    result.native_revisions = await destination_revisions(db, bundle, user, lock=not dry_run)
-    errors = await configuration_errors(db, bundle)
-    if errors:
+    current = await destination_rows(db, bundle, user, lock=not dry_run)
+    result.native_revisions = await destination_revisions(
+        db, bundle, user, lock=not dry_run, current=current
+    )
+    errors, invalid_ids = await configuration_errors(db, bundle)
+    conflicts = destination_conflicts(bundle, current, invalid_ids=invalid_ids)
+    errors.extend(_local_dependency_errors(bundle, current, ignored_ids=invalid_ids | conflicts))
+    if errors or conflicts:
         if not dry_run:
-            raise ValueError("Native destination configuration is incompatible; run a new preview")
-        result.sections.append(SectionResult(sheet="Diagrams", failed=len(errors), errors=errors))
+            if errors:
+                raise ValueError(
+                    "Native destination configuration is incompatible; run a new preview"
+                )
+            raise ValueError("Native destination conflicts with profile or kind; run a new preview")
+        result.sections.append(
+            SectionResult(
+                sheet="Diagrams",
+                failed=len(errors),
+                conflict=len(conflicts),
+                errors=errors
+                + [
+                    f"Diagrams: incompatible destination {identifier}"
+                    for identifier in sorted(conflicts)
+                ],
+            )
+        )
     elif not dry_run:
         check_preview(result.native_revisions, expected)
     return result

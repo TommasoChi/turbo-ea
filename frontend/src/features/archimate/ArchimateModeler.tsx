@@ -17,6 +17,7 @@ import Alert from "@mui/material/Alert";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
+import Chip from "@mui/material/Chip";
 import Dialog from "@mui/material/Dialog";
 import DialogActions from "@mui/material/DialogActions";
 import DialogContent from "@mui/material/DialogContent";
@@ -43,7 +44,7 @@ import { useArchimateSync } from "./sync/useArchimateSync";
 import ArchimateSyncPanel from "./sync/ArchimateSyncPanel";
 import { syncStatus } from "./sync/status";
 import { useOptionalAuthUser } from "@/hooks/AuthContext";
-import type { Card, InventoryState, User, NativeFullDiagram, NativeDiagramDetail, FilteredArchimateView as FilteredProjection } from "@/types";
+import type { Card, InventoryState, User, NativeFullDiagram, NativeDiagramDetail, FilteredArchimateView as FilteredProjection, NativeVersion } from "@/types";
 import FilteredArchimateView from "./FilteredArchimateView";
 import { archimateCanvasSx } from "./archimateStyles";
 import { downloadText } from "./download";
@@ -61,6 +62,7 @@ import LinkCardDialog from "./LinkCardDialog";
 import ShortcutsDialog from "./ShortcutsDialog";
 import ConnectorRoutingMenu from "@/components/ConnectorRoutingMenu";
 import ValidationDialog, { type ValidationIssue } from "./ValidationDialog";
+import { versionError } from "./versionError";
 import { describeApiError } from "./saveError";
 import { useUnsavedChangesGuard } from "@/hooks/useUnsavedChangesGuard";
 import { useArchimateBridge } from "./useArchimateBridge";
@@ -78,8 +80,8 @@ export interface ArchimateModelerProps {
 
 type Load =
   | { status: "loading" }
-  | { status: "ready"; model: ArchimateModel }
-  | { status: "filtered"; view: FilteredProjection }
+  | { status: "ready"; model: ArchimateModel; version: NativeVersion }
+  | { status: "filtered"; view: FilteredProjection; version: NativeVersion }
   | { status: "error"; kind: "load" | "notArchimate" | "import"; reason?: string };
 
 /** Everything a file or a stored diagram can do wrong, as ExchangeParseError (or a plain Error). */
@@ -193,7 +195,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
   refreshPanelRef.current = refreshPanel;
 
   const reason = useCallback(
-    (e: unknown) => describeApiError(e, t("common:errors.generic")),
+    (e: unknown) => versionError(e, t) ?? describeApiError(e, t("common:errors.generic")),
     [t],
   );
   const parseFailure = useCallback(
@@ -321,7 +323,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     setName(doc.name);
     setDescription(doc.description ?? "");
     setWarnings(parsed.warnings);
-    setLoad({ status: "ready", model: parsed.model });
+    setLoad({ status: "ready", model: parsed.model, version: doc.archimate_version });
     setViewpointLoaded(false);
     viewpointObjectKeys.current = null;
     setViewpointName(null);
@@ -336,12 +338,15 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
       setLoad({ status: "error", kind: "notArchimate" });
       return;
     }
+    if (doc.archimate_version !== "3.2") {
+      throw new ApiError("Unsupported native profile", 422, "archimate_version_unavailable");
+    }
     setVerifiedIdentity(requestedIdentity);
     verifiedIdentityRef.current = requestedIdentity;
     if (doc.native_access === "filtered") {
       syncDiscard.current();
       discardProtected();
-      setLoad({ status: "filtered", view: doc.filtered_view });
+      setLoad({ status: "filtered", view: doc.filtered_view, version: doc.archimate_version });
       accessRef.current = "filtered";
       setAccess("filtered");
       return;
@@ -349,7 +354,12 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     await acceptFullDocument(doc, initial, current, recoverWrites);
   };
   const rejectAccessRead = (error: unknown, initial: boolean) => {
-    if (isNativeDenial(error)) {
+    const versionMessage = versionError(error, t);
+    if (versionMessage) {
+      syncDiscard.current();
+      discardProtected();
+      setLoad({ status: "error", kind: "load", reason: versionMessage });
+    } else if (isNativeDenial(error)) {
       syncDiscard.current();
       discardProtected();
       setLoad({ status: "error", kind: "load" });
@@ -886,7 +896,7 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
           }
         >
           {error.kind === "load"
-            ? t("archimate:errors.loadFailed")
+            ? error.reason ?? t("archimate:errors.loadFailed")
             : error.kind === "notArchimate"
               ? t("archimate:errors.notArchimate")
               : t("archimate:errors.importFailed", { reason: error.reason ?? "" })}
@@ -899,7 +909,8 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
       case "filtered":
         if (access !== "filtered" || verifiedIdentity !== identity) return accessNotice;
         return <Box sx={{ height: "calc(100vh - 112px)" }}>
-          <DiagramEditorHeader title={t("archimate:restricted.title")} onBack={onBack} />
+          <DiagramEditorHeader title={t("archimate:restricted.title")} onBack={onBack}
+            titleAccessory={<Chip size="small" color="info" label={t("archimate:version.readOnly", { version: load.version })} />} />
           <FilteredArchimateView view={load.view} />
         </Box>;
       case "loading":
@@ -923,7 +934,8 @@ export default function ArchimateModeler({ diagramId, onBack, onEngine }: Archim
     <Box sx={{ position: "relative", height: "calc(100vh - 64px - 48px)" }}>
       {masked && <Box sx={{ position: "absolute", inset: 0, zIndex: 1, bgcolor: "background.paper" }}>{accessNotice}</Box>}
     <Box inert={masked} sx={{ visibility: masked ? "hidden" : "visible", display: "flex", flexDirection: "column", height: "100%" }}>
-      <DiagramEditorHeader title={name} onBack={onBack}>
+      <DiagramEditorHeader title={name} onBack={onBack}
+        titleAccessory={!masked && load.status === "ready" && <Chip size="small" color="info" label={t("archimate:version.readOnly", { version: load.version })} />}>
         <Box component="fieldset" disabled={sync.locked} sx={{ border: 0, m: 0, p: 0, display: "contents" }}>
         <ColorBySelector activeTypeKeys={activeCardTypes} types={types} current={cardView} onChange={next => changeDisplay(() => setCardView(next))} />
         <DiagramDisplayMenu label={t("common:cardDisplay.showOnCard")} icon="label" options={[

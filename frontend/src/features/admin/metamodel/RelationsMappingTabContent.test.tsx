@@ -172,7 +172,7 @@ describe("RelationsMappingTabContent", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(api.get).mockImplementation((url: string) => {
-      if (url.startsWith("/metamodel/enterprise-objects")) {
+      if (url.startsWith("/metamodel/enterprise-objects?archimate_version=3.2")) {
         return Promise.resolve([ACTOR, PROCESS, OBJ, HIDDEN_OBJ]) as never;
       }
       if (url.startsWith("/metamodel/relation-types")) {
@@ -185,7 +185,7 @@ describe("RelationsMappingTabContent", () => {
   it("fetches enterprise objects (including hidden) and relation types", async () => {
     render(<RelationsMappingTabContent types={TYPES} />);
     await screen.findByText("Business Actor");
-    expect(api.get).toHaveBeenCalledWith("/metamodel/enterprise-objects?include_hidden=true");
+    expect(api.get).toHaveBeenCalledWith("/metamodel/enterprise-objects?archimate_version=3.2&include_hidden=true");
     expect(api.get).toHaveBeenCalledWith("/metamodel/relation-types?include_hidden=true");
   });
 
@@ -262,7 +262,7 @@ describe("RelationsMappingTabContent", () => {
 
   it("resolves through the reversed RelationType direction (archimate_reversed: true)", async () => {
     vi.mocked(api.get).mockImplementation((url: string) => {
-      if (url.startsWith("/metamodel/enterprise-objects")) {
+      if (url.startsWith("/metamodel/enterprise-objects?archimate_version=3.2")) {
         return Promise.resolve([ACTOR, PROCESS, OBJ, HIDDEN_OBJ]) as never;
       }
       if (url.startsWith("/metamodel/relation-types")) {

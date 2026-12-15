@@ -315,7 +315,7 @@ describe("DiagramsPage", () => {
     expect(await screen.findByText("Could not verify diagram access.")).toBeInTheDocument();
     expect(screen.getByRole("dialog")).toBeInTheDocument();
     expect(vi.mocked(api.get).mock.calls.filter(([path]) => path.startsWith("/diagrams?"))).toHaveLength(1);
-    vi.mocked(api.get).mockImplementation((path, options) => path === "/diagrams/d1" ? Promise.resolve({ kind: "archimate", native_access: "filtered", filtered_view: { nodes: [], connections: [] } }) as never : old(path, options));
+    vi.mocked(api.get).mockImplementation((path, options) => path === "/diagrams/d1" ? Promise.resolve({ kind: "archimate", native_access: "filtered", archimate_version: "3.2", filtered_view: { nodes: [], connections: [] } }) as never : old(path, options));
     await userEvent.click(screen.getByRole("button", { name: "Try again" }));
     expect(await screen.findByText("No visible content is available in this diagram.")).toBeInTheDocument();
   });
@@ -324,7 +324,7 @@ describe("DiagramsPage", () => {
     const row = { ...diagrams[0], kind: "archimate", native_access: "filtered", name: "Restricted diagram", viewpoint_key: "vp-biz" };
     setupApi([row]);
     const old = vi.mocked(api.get).getMockImplementation()!;
-    vi.mocked(api.get).mockImplementation((path, options) => path === "/diagrams/d1" ? Promise.resolve({ ...row, filtered_view: { nodes: [], connections: [] } }) as never : old(path, options));
+    vi.mocked(api.get).mockImplementation((path, options) => path === "/diagrams/d1" ? Promise.resolve({ ...row, archimate_version: "3.2", filtered_view: { nodes: [], connections: [] } }) as never : old(path, options));
     renderPage({ "archimatediagrams.business.view": true }, "business");
     await userEvent.click(await screen.findByText("Restricted diagram"));
     await screen.findByText("No visible content is available in this diagram.");
@@ -351,7 +351,7 @@ describe("DiagramsPage", () => {
     setupApi([row]);
     const old = vi.mocked(api.get).getMockImplementation()!;
     vi.mocked(api.get).mockImplementation((path, options) => path === "/diagrams/d1"
-      ? Promise.resolve({ ...row, filtered_view: { nodes: [], connections: [] } }) as never
+      ? Promise.resolve({ ...row, archimate_version: "3.2", filtered_view: { nodes: [], connections: [] } }) as never
       : old(path, options));
     renderPage({ [`archimatediagrams.${layer}.view`]: true }, layer);
     await userEvent.click(await screen.findByText("Restricted diagram"));
@@ -706,5 +706,84 @@ describe("DiagramsPage — sidebar group counts by diagram type", () => {
     await screen.findByText("Mixed");
     expect(screen.getByLabelText("Draw.io diagrams: 2")).toBeInTheDocument();
     expect(screen.getByLabelText("ArchiMate diagrams: 1")).toBeInTheDocument();
+  });
+});
+
+
+describe("filtered gallery profile", () => {
+  const row = { ...diagrams[0], kind: "archimate", native_access: "filtered", archimate_version: "3.2", name: "Restricted diagram", viewpoint_key: "vp-tech" };
+  const permissions = { "archimatediagrams.technology.view": true };
+  const detail = { ...row, name: "PRIVATE-TITLE-SENTINEL", card_ids: ["HIDDEN-CARD-ID-SENTINEL"], data: { xml: "PRIVATE-XML-SENTINEL" }, filtered_view: { nodes: [], connections: [] } };
+
+  it.each([undefined, null, "unknown", "4.0"])("rejects filtered detail profile %s before rendering", async (version) => {
+    setupApi([row]);
+    const old = vi.mocked(api.get).getMockImplementation()!;
+    vi.mocked(api.get).mockImplementation((path, options) => path === "/diagrams/d1"
+      ? Promise.resolve({ ...detail, archimate_version: version, filtered_view: { nodes: [{ id: "invalid-node", label: "INVALID-PROFILE-NODE", element_type: "Node", x: 0, y: 0, width: 100, height: 50 }], connections: [] } }) as never : old(path, options));
+    renderPage(permissions, "technology");
+    await userEvent.click(await screen.findByText("Restricted diagram"));
+    const dialog = within(await screen.findByRole("dialog"));
+    expect(await dialog.findByText("This ArchiMate version is not available yet.")).toBeVisible();
+    expect(dialog.queryByText(/ArchiMate (3\.2|4\.0)/)).not.toBeInTheDocument();
+    expect(dialog.queryByRole("img")).not.toBeInTheDocument();
+    expect(dialog.queryByText("INVALID-PROFILE-NODE")).not.toBeInTheDocument();
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  it("labels only the authorized dialog projection without adding gallery badges or reads", async () => {
+    setupApi([row]);
+    const old = vi.mocked(api.get).getMockImplementation()!;
+    let answer!: (value: unknown) => void;
+    vi.mocked(api.get).mockImplementation((path, options) => path === "/diagrams/d1"
+      ? new Promise(resolve => { answer = resolve; }) as never : old(path, options));
+    renderPage(permissions, "technology");
+    await screen.findByText("Restricted diagram");
+    expect(screen.queryByText("ArchiMate 3.2")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByText("Restricted diagram"));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByText("ArchiMate 3.2")).not.toBeInTheDocument();
+    await act(async () => answer(detail));
+    expect(await within(dialog).findByText("ArchiMate 3.2")).toBeVisible();
+    expect(within(dialog).getByRole("heading", { name: /Restricted diagram/ })).toHaveTextContent("ArchiMate 3.2");
+    expect(document.body.innerHTML).not.toContain("PRIVATE-TITLE-SENTINEL");
+    expect(document.body.innerHTML).not.toContain("PRIVATE-XML-SENTINEL");
+    expect(document.body.innerHTML).not.toContain("HIDDEN-CARD-ID-SENTINEL");
+    expect(within(dialog).getAllByRole("button")).toHaveLength(1);
+    expect(vi.mocked(api.get).mock.calls.filter(([path]) => path === "/diagrams/d1")).toHaveLength(1);
+    expect(api.patch).not.toHaveBeenCalled();
+  });
+
+  it("removes the label immediately on permission recheck and ignores its stale response after close", async () => {
+    setupApi([row]);
+    const old = vi.mocked(api.get).getMockImplementation()!;
+    let answer!: (value: unknown) => void;
+    vi.mocked(api.get).mockImplementation((path, options) => path === "/diagrams/d1"
+      ? Promise.resolve(detail) as never : old(path, options));
+    const page = renderPage(permissions, "technology");
+    await userEvent.click(await screen.findByText("Restricted diagram"));
+    expect(await screen.findByText("ArchiMate 3.2")).toBeVisible();
+    vi.mocked(api.get).mockImplementation((path, options) => path === "/diagrams/d1"
+      ? new Promise(resolve => { answer = resolve; }) as never : old(path, options));
+    page.rerender(pageTree({ "diagrams.view": true }, "technology"));
+    expect(screen.queryByText("ArchiMate 3.2")).not.toBeInTheDocument();
+    await waitFor(() => expect(answer).toBeDefined());
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
+    await act(async () => answer(detail));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.queryByText("ArchiMate 3.2")).not.toBeInTheDocument();
+  });
+
+  it("does not resurrect a closed dialog from its pending detail response", async () => {
+    setupApi([row]);
+    const old = vi.mocked(api.get).getMockImplementation()!;
+    let answer!: (value: unknown) => void;
+    vi.mocked(api.get).mockImplementation((path, options) => path === "/diagrams/d1"
+      ? new Promise(resolve => { answer = resolve; }) as never : old(path, options));
+    renderPage(permissions, "technology");
+    await userEvent.click(await screen.findByText("Restricted diagram"));
+    await userEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
+    await act(async () => answer(detail));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(screen.queryByText("ArchiMate 3.2")).not.toBeInTheDocument();
   });
 });

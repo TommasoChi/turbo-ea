@@ -1,7 +1,8 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
 import Table from "@mui/material/Table";
+import TableContainer from "@mui/material/TableContainer";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
 import TableHead from "@mui/material/TableHead";
@@ -14,6 +15,7 @@ import IconButton from "@mui/material/IconButton";
 import Tooltip from "@mui/material/Tooltip";
 import CircularProgress from "@mui/material/CircularProgress";
 import Alert from "@mui/material/Alert";
+import { versionError } from "@/features/archimate/versionError";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { updateEnterpriseObject } from "@/api/enterpriseObjects";
 import { useEnterpriseObjectRegistry } from "@/hooks/useEnterpriseObjectRegistry";
@@ -32,6 +34,8 @@ export interface CardMappingTabContentProps {
    *  so existing callers/tests that render this without wiring the prop
    *  through yet keep working -- the editor just has nothing to offer. */
   types?: CardType[];
+  versionControl?: ReactNode;
+  onEditStateChange?: (state: { dirty: boolean; busy: boolean }) => void;
 }
 
 type Aspect = "passive" | "behavior" | "active";
@@ -62,13 +66,25 @@ const ASPECT_LAYERS = new Set<ArchimateLayer>([
  * no server-side "last collapsed" concept here, unlike GovernanceTab's
  * localStorage-backed sub-tab).
  */
-export default function CardMappingTabContent({ types = [] }: CardMappingTabContentProps) {
+export default function CardMappingTabContent(props: CardMappingTabContentProps) {
+  const { user } = useAuthContext();
+  return <CardMappingSession key={user?.id} {...props} />;
+}
+
+function CardMappingSession({ types = [], versionControl, onEditStateChange }: CardMappingTabContentProps) {
   const { t } = useTranslation(["admin", "archimate", "common"]);
   const { user } = useAuthContext();
   const { can } = usePermissions(user);
   const canEdit = can("admin.metamodel");
   const { objects, loading, error, retry: fetchObjects } = useEnterpriseObjectRegistry();
+  const [mutating, setMutating] = useState(false);
+  const [mutationError, setMutationError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
   const [infoAnchor, setInfoAnchor] = useState<HTMLElement | null>(null);
   // The KEY only, not a snapshot of the object -- `infoObject` below is derived fresh from
   // `objects` on every render, so an already-open popover picks up a refetch (e.g. after it
@@ -77,6 +93,17 @@ export default function CardMappingTabContent({ types = [] }: CardMappingTabCont
   const [infoKey, setInfoKey] = useState<string | null>(null);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
   const [collapsedLayers, setCollapsedLayers] = useState<Set<ArchimateLayer>>(() => new Set());
+
+  const states = useRef(new Map<string, { dirty: boolean; busy: boolean }>());
+  const report = useCallback((key: string, state: { dirty: boolean; busy: boolean }) => {
+    if (state.dirty || state.busy) states.current.set(key, state);
+    else states.current.delete(key);
+    onEditStateChange?.({ dirty: [...states.current.values()].some((row) => row.dirty), busy: [...states.current.values()].some((row) => row.busy) });
+  }, [onEditStateChange]);
+  useEffect(() => {
+    report("dialog", { dirty: false, busy: createOpen || !!infoAnchor || mutating });
+  }, [createOpen, infoAnchor, mutating, report]);
+  useEffect(() => () => onEditStateChange?.({ dirty: false, busy: false }), [onEditStateChange]);
 
   // The four "Other" rows (Grouping, Location, AndJunction, OrJunction) carry
   // layer: null -- they sit outside the normal ArchiMate layer grouping, so
@@ -105,9 +132,16 @@ export default function CardMappingTabContent({ types = [] }: CardMappingTabCont
     });
   };
 
+  const mutate = async (action: () => Promise<unknown>) => {
+    if (!canEdit || mutating) return;
+    setMutating(true);
+    setMutationError(null);
+    try { await action(); fetchObjects(); }
+    catch (failure) { setMutationError(versionError(failure, t) ?? t("metamodel.ldvDefaultSaveError")); }
+    finally { setMutating(false); }
+  };
   const toggleHidden = async (eo: EnterpriseObject) => {
-    await updateEnterpriseObject(eo.key, { is_hidden: !eo.is_hidden });
-    fetchObjects();
+    await mutate(() => updateEnterpriseObject(eo.key, { is_hidden: !eo.is_hidden }));
   };
 
   // Click the aspect a row already has to clear it back to unclassified;
@@ -116,8 +150,7 @@ export default function CardMappingTabContent({ types = [] }: CardMappingTabCont
   // are not otherwise protected from this -- same posture as their name,
   // icon and colour, which an admin can already edit freely.
   const setAspect = async (eo: EnterpriseObject, aspect: Aspect) => {
-    await updateEnterpriseObject(eo.key, { aspect: eo.aspect === aspect ? null : aspect });
-    fetchObjects();
+    await mutate(() => updateEnterpriseObject(eo.key, { aspect: eo.aspect === aspect ? null : aspect }));
   };
 
   const openInfo = (event: React.MouseEvent<HTMLElement>, eo: EnterpriseObject) => {
@@ -130,19 +163,16 @@ export default function CardMappingTabContent({ types = [] }: CardMappingTabCont
   };
   const infoObject = infoKey ? objects.find((o) => o.key === infoKey) ?? null : null;
 
-  if (loading && !objects.length) {
-    return (
-      <Box sx={{ display: "flex", justifyContent: "center", p: 4 }}>
-        <CircularProgress size={28} />
-      </Box>
-    );
-  }
 
   return (
     <Box>
+      {loading && !objects.length && <Box sx={{ display: "flex", justifyContent: "center", p: 4 }}><CircularProgress size={28} /></Box>}
+      {mutationError && <Alert severity="error">{mutationError}</Alert>}
       {error && <Alert severity="error" action={<Button onClick={fetchObjects}>{t("common:actions.retry")}</Button>}>{t("metamodel.ldvDefaultLoadError")}</Alert>}
-      <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 2 }}>
+      <Box sx={{ display: "flex", justifyContent: "space-between", gap: 2, flexWrap: "wrap", mb: 2 }}>
+        {versionControl}
         <Button
+          disabled={!canEdit}
           variant="contained"
           startIcon={<MaterialSymbol icon="add" size={18} />}
           onClick={() => setCreateOpen(true)}
@@ -151,6 +181,7 @@ export default function CardMappingTabContent({ types = [] }: CardMappingTabCont
         </Button>
       </Box>
 
+      <TableContainer sx={{ containerType: "inline-size" }}>
       <Table size="small">
         <TableHead>
           <TableRow>
@@ -217,7 +248,7 @@ export default function CardMappingTabContent({ types = [] }: CardMappingTabCont
                             {showAspects && (
                               <IconButton
                                 size="small"
-                                disabled={eo.is_locked}
+                                disabled={mappingLocked(eo, canEdit, mutating)}
                                 aria-label={t(`metamodel.columns.${aspect}`)}
                                 aria-pressed={eo.aspect === aspect}
                                 onClick={() => setAspect(eo, aspect)}
@@ -278,7 +309,7 @@ export default function CardMappingTabContent({ types = [] }: CardMappingTabCont
                                       ? t("common:actions.restore")
                                       : t("metamodel.hidden")
                                 }
-                                disabled={eo.is_locked}
+                                disabled={mappingLocked(eo, canEdit, mutating)}
                                 onClick={() => toggleHidden(eo)}
                               >
                                 <MaterialSymbol
@@ -295,7 +326,7 @@ export default function CardMappingTabContent({ types = [] }: CardMappingTabCont
                         <TableRow>
                           <TableCell colSpan={8} sx={{ p: 0, border: 0 }}>
                             <Collapse in={expandedKey === eo.key}>
-                              <CardMappingRowEditor object={eo} types={types} objects={objects} canEdit={canEdit} onChanged={() => {
+                              <CardMappingRowEditor onEditStateChange={(state) => report(eo.key, state)} object={eo} types={types} objects={objects} canEdit={canEdit} onChanged={() => {
                                 fetchObjects();
                                 void invalidateCache();
                               }} />
@@ -310,11 +341,13 @@ export default function CardMappingTabContent({ types = [] }: CardMappingTabCont
           })}
         </TableBody>
       </Table>
+      </TableContainer>
 
       <NewArchitectureObjectDialog
+        canEdit={canEdit}
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        onCreated={fetchObjects}
+        onCreated={() => { if (active.current) fetchObjects(); }}
       />
 
       {infoObject && (
@@ -328,4 +361,8 @@ export default function CardMappingTabContent({ types = [] }: CardMappingTabCont
       )}
     </Box>
   );
+}
+
+function mappingLocked(object: EnterpriseObject, canEdit: boolean, mutating: boolean) {
+  return object.is_locked || !canEdit || mutating;
 }

@@ -47,20 +47,20 @@ describe("archimateViewpoints api client", () => {
   it("listViewpoints calls GET /metamodel/viewpoints", async () => {
     mockGet.mockResolvedValue([sampleViewpoint]);
     const result = await listViewpoints();
-    expect(mockGet).toHaveBeenCalledWith("/metamodel/viewpoints");
+    expect(mockGet).toHaveBeenCalledWith("/metamodel/viewpoints?archimate_version=3.2");
     expect(result).toEqual([sampleViewpoint]);
   });
 
   it("listViewpoints(true) includes hidden rows", async () => {
     mockGet.mockResolvedValue([sampleViewpoint]);
     await listViewpoints(true);
-    expect(mockGet).toHaveBeenCalledWith("/metamodel/viewpoints?include_hidden=true");
+    expect(mockGet).toHaveBeenCalledWith("/metamodel/viewpoints?include_hidden=true&archimate_version=3.2");
   });
 
   it("getViewpoint fetches one by key", async () => {
     mockGet.mockResolvedValue(sampleViewpoint);
     const result = await getViewpoint("organization");
-    expect(mockGet).toHaveBeenCalledWith("/metamodel/viewpoints/organization");
+    expect(mockGet).toHaveBeenCalledWith("/metamodel/viewpoints/organization?archimate_version=3.2");
     expect(result).toEqual(sampleViewpoint);
   });
 
@@ -68,7 +68,7 @@ describe("archimateViewpoints api client", () => {
     mockPost.mockResolvedValue(sampleViewpoint);
     const body = { key: "custom", name: "Custom" };
     const result = await createViewpoint(body);
-    expect(mockPost).toHaveBeenCalledWith("/metamodel/viewpoints", body);
+    expect(mockPost).toHaveBeenCalledWith("/metamodel/viewpoints?archimate_version=3.2", body);
     expect(result).toEqual(sampleViewpoint);
   });
 
@@ -76,14 +76,14 @@ describe("archimateViewpoints api client", () => {
     mockPatch.mockResolvedValue(sampleViewpoint);
     const body = { name: "Renamed" };
     const result = await updateViewpoint("organization", body);
-    expect(mockPatch).toHaveBeenCalledWith("/metamodel/viewpoints/organization", body);
+    expect(mockPatch).toHaveBeenCalledWith("/metamodel/viewpoints/organization?archimate_version=3.2", body);
     expect(result).toEqual(sampleViewpoint);
   });
 
   it("deleteViewpoint calls DELETE by key", async () => {
     mockDelete.mockResolvedValue({ status: "deleted", key: "organization" });
     const result = await deleteViewpoint("organization");
-    expect(mockDelete).toHaveBeenCalledWith("/metamodel/viewpoints/organization");
+    expect(mockDelete).toHaveBeenCalledWith("/metamodel/viewpoints/organization?archimate_version=3.2");
     expect(result).toEqual({ status: "deleted", key: "organization" });
   });
 
@@ -91,7 +91,7 @@ describe("archimateViewpoints api client", () => {
     const added = { id: "o1", viewpoint_key: "organization", enterprise_object_key: "BusinessRole" };
     mockPost.mockResolvedValue(added);
     const result = await addViewpointObject("organization", "BusinessRole");
-    expect(mockPost).toHaveBeenCalledWith("/metamodel/viewpoints/organization/objects", {
+    expect(mockPost).toHaveBeenCalledWith("/metamodel/viewpoints/organization/objects?archimate_version=3.2", {
       enterprise_object_key: "BusinessRole",
     });
     expect(result).toEqual(added);
@@ -101,7 +101,7 @@ describe("archimateViewpoints api client", () => {
     mockDelete.mockResolvedValue(undefined);
     await removeViewpointObject("organization", "BusinessRole");
     expect(mockDelete).toHaveBeenCalledWith(
-      "/metamodel/viewpoints/organization/objects/BusinessRole",
+      "/metamodel/viewpoints/organization/objects/BusinessRole?archimate_version=3.2",
     );
   });
 
@@ -109,7 +109,7 @@ describe("archimateViewpoints api client", () => {
     const example = { id: "e1", name: "Starter", viewpoint_key: "organization" };
     mockPost.mockResolvedValue(example);
     const result = await uploadViewpointExample("organization", "Starter", "<xml/>");
-    expect(mockPost).toHaveBeenCalledWith("/metamodel/viewpoints/organization/examples", {
+    expect(mockPost).toHaveBeenCalledWith("/metamodel/viewpoints/organization/examples?archimate_version=3.2", {
       name: "Starter",
       xml: "<xml/>",
     });
@@ -119,6 +119,14 @@ describe("archimateViewpoints api client", () => {
   it("deleteViewpointExample calls DELETE with key and example id", async () => {
     mockDelete.mockResolvedValue(undefined);
     await deleteViewpointExample("organization", "e1");
-    expect(mockDelete).toHaveBeenCalledWith("/metamodel/viewpoints/organization/examples/e1");
+    expect(mockDelete).toHaveBeenCalledWith("/metamodel/viewpoints/organization/examples/e1?archimate_version=3.2");
   });
+  it("encodes resource segments without losing the explicit profile", async () => {
+    mockDelete.mockResolvedValue(undefined);
+    await removeViewpointObject("a/b", "Node & Device");
+    expect(mockDelete).toHaveBeenCalledWith("/metamodel/viewpoints/a%2Fb/objects/Node%20%26%20Device?archimate_version=3.2");
+    await deleteViewpointExample("a/b", "id/1");
+    expect(mockDelete).toHaveBeenLastCalledWith("/metamodel/viewpoints/a%2Fb/examples/id%2F1?archimate_version=3.2");
+  });
+
 });

@@ -35,6 +35,46 @@ NATIVE_REVISIONS_KEY = "_native_revisions_v1"
 ABSENT = "absent"
 
 
+def transfer_version(row: dict) -> str | None:
+    value = row.get("archimate_version")
+    if row.get("kind") == "archimate":
+        if value is None or value == "" or value == "3.2":
+            return "3.2"
+    elif value is None or value == "":
+        return None
+    raise ValueError("Diagrams: archimate_version is invalid or unavailable")
+
+
+def _native_metadata(row: dict) -> dict:
+    raw = row.get("data__meta")
+    data = json.loads(raw) if isinstance(raw, str) and raw else {}
+    if not isinstance(data, dict):
+        raise ValueError("Diagrams: native metadata must be an object")
+    if "archimate_version" in data:
+        raise ValueError("Diagrams: archimate_version is not allowed in native metadata")
+    return data
+
+
+def destination_conflicts(
+    bundle: WorkspaceBundle, current: dict[UUID, Diagram], *, invalid_ids: set[UUID]
+) -> set[UUID]:
+    incoming = {
+        UUID(str(row["id"])): row
+        for row in bundle.rows("Diagrams")
+        if UUID(str(row["id"])) not in invalid_ids
+    }
+    conflicts = set()
+    for identifier, row in incoming.items():
+        diagram = current.get(identifier)
+        if diagram is None:
+            continue
+        if (row.get("kind") == "archimate") != (diagram.kind == "archimate"):
+            conflicts.add(identifier)
+        elif diagram.kind == "archimate" and diagram.archimate_version != transfer_version(row):
+            conflicts.add(identifier)
+    return conflicts
+
+
 def incoming_snapshot(bundle: WorkspaceBundle, row: dict) -> SyncSnapshot:
     path = row.get("data__xml__asset")
     raw = bundle.assets.get(str(path)) if path else None
@@ -48,7 +88,9 @@ def incoming_snapshot(bundle: WorkspaceBundle, row: dict) -> SyncSnapshot:
     return snapshot
 
 
-async def configuration_errors(db: AsyncSession, bundle: WorkspaceBundle) -> list[str]:
+async def configuration_errors(
+    db: AsyncSession, bundle: WorkspaceBundle
+) -> tuple[list[str], set[UUID]]:
     viewpoints = {v.key: v for v in await db.scalars(select(ArchimateViewpoint))}
     objects = {o.key: o for o in await db.scalars(select(EnterpriseObject))}
     memberships = set(
@@ -61,8 +103,22 @@ async def configuration_errors(db: AsyncSession, bundle: WorkspaceBundle) -> lis
             )
         ).all()
     )
-    errors = await _local_dependency_errors(db, bundle)
+    errors = (
+        ["Diagrams: reserved BO diagram id"]
+        if BO_RELATIONSHIP_DIAGRAM_ID in native_ids(bundle)
+        else []
+    )
+    invalid_ids = {BO_RELATIONSHIP_DIAGRAM_ID} if errors else set()
     for row in bundle.rows("Diagrams"):
+        identifier = UUID(str(row["id"]))
+        try:
+            transfer_version(row)
+            if row.get("kind") == "archimate":
+                _native_metadata(row)
+        except ValueError as exc:
+            errors.append(str(exc))
+            invalid_ids.add(identifier)
+            continue
         if row.get("kind") != "archimate":
             continue
         key = row.get("viewpoint_key")
@@ -71,25 +127,29 @@ async def configuration_errors(db: AsyncSession, bundle: WorkspaceBundle) -> lis
             errors.append(
                 f"Diagrams: destination viewpoint configuration {key!r} is missing or incompatible"
             )
+            invalid_ids.add(identifier)
             continue
         try:
             snapshot = incoming_snapshot(bundle, row)
         except ValueError as exc:
             errors.append(str(exc))
+            invalid_ids.add(identifier)
             continue
         for element_type in sorted({element.type for element in snapshot.elements.values()}):
             obj = objects.get(element_type)
             if obj is None or obj.is_hidden or not obj.is_standard:
+                invalid_ids.add(identifier)
                 errors.append(
                     f"Diagrams: destination Enterprise Object configuration {element_type!r} "
                     "is missing or incompatible"
                 )
             elif key and (key, element_type) not in memberships:
+                invalid_ids.add(identifier)
                 errors.append(
                     f"Diagrams: destination viewpoint {key!r} does not permit "
                     f"Enterprise Object {element_type!r}"
                 )
-    return errors
+    return errors, invalid_ids
 
 
 def native_ids(bundle: WorkspaceBundle) -> set[UUID]:
@@ -103,20 +163,14 @@ def duplicate_native_ids(bundle: WorkspaceBundle) -> set[UUID]:
     return {identifier for identifier in native_ids(bundle) if counts[identifier] > 1}
 
 
-async def _local_dependency_errors(db: AsyncSession, bundle: WorkspaceBundle) -> list[str]:
+def _local_dependency_errors(
+    bundle: WorkspaceBundle, current: dict[UUID, Diagram], *, ignored_ids: set[UUID]
+) -> list[str]:
     incoming = {UUID(str(row["id"])): row for row in bundle.rows("Diagrams")}
-    associations = {
-        UUID(str(row["diagram_id"])) for row in bundle.rows("DiagramCards") if row.get("diagram_id")
-    }
-    current = list(
-        await db.scalars(select(Diagram).where(Diagram.id.in_(incoming.keys() | associations)))
-    )
-    errors = (
-        ["Diagrams: reserved BO diagram id"]
-        if BO_RELATIONSHIP_DIAGRAM_ID in native_ids(bundle)
-        else []
-    )
-    for diagram in current:
+    errors = []
+    for identifier, diagram in current.items():
+        if identifier in ignored_ids:
+            continue
         row = incoming.get(diagram.id)
         if diagram.kind == "archimate" and (row is None or row.get("kind") != "archimate"):
             errors.append("Diagrams: a native association requires its verified Diagrams row")
@@ -133,9 +187,9 @@ async def _local_dependency_errors(db: AsyncSession, bundle: WorkspaceBundle) ->
     return errors
 
 
-async def destination_revisions(
+async def destination_rows(
     db: AsyncSession, bundle: WorkspaceBundle, user: User, *, lock: bool = False
-) -> dict[str, str]:
+) -> dict[UUID, Diagram]:
     rows = {UUID(str(row["id"])): row for row in bundle.rows("Diagrams")}
     for row in bundle.rows("DiagramCards"):
         if row.get("diagram_id"):
@@ -147,6 +201,25 @@ async def destination_revisions(
         query = query.with_for_update()
     current = {d.id: d for d in await db.scalars(query.execution_options(populate_existing=True))}
     await _authorize_destinations(db, user, list(current.values()))
+    return current
+
+
+async def destination_revisions(
+    db: AsyncSession,
+    bundle: WorkspaceBundle,
+    user: User,
+    *,
+    lock: bool = False,
+    current: dict[UUID, Diagram] | None = None,
+) -> dict[str, str]:
+    rows = {UUID(str(row["id"])): row for row in bundle.rows("Diagrams")}
+    for row in bundle.rows("DiagramCards"):
+        if row.get("diagram_id"):
+            rows.setdefault(UUID(str(row["diagram_id"])), {})
+    if not rows:
+        return {}
+    if current is None:
+        current = await destination_rows(db, bundle, user, lock=lock)
     cards: dict[UUID, set[UUID]] = defaultdict(set)
     for diagram_id, card_id in await db.execute(
         select(diagram_cards).where(diagram_cards.c.diagram_id.in_(current))
@@ -268,8 +341,8 @@ def _native_values(
     }
     email = row.get("created_by__email")
     values["created_by"] = emails.get(str(email).lower()) if email else None
-    raw = row.get("data__meta")
-    data = json.loads(raw) if isinstance(raw, str) and raw else {}
+    values["archimate_version"] = transfer_version(row)
+    data = _native_metadata(row)
     xml = bundle.assets.get(str(row.get("data__xml__asset")))
     if xml is None:
         raise ValueError("Diagrams: native XML asset is missing")

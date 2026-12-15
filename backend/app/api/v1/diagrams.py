@@ -32,8 +32,18 @@ from app.models.diagram_favorite import DiagramFavorite
 from app.models.diagram_group import diagram_group_members
 from app.models.enterprise_object import EnterpriseObject, EnterpriseObjectCardMapping
 from app.models.user import User
+from app.schemas.archimate_catalogue import has_body_version
+from app.schemas.archimate_version import (
+    IMMUTABLE_VERSION_ERROR_RESPONSE,
+    NATIVE_DIAGRAM_DETAIL_RESPONSE,
+    NATIVE_DIAGRAM_LIST_RESPONSE,
+    NATIVE_DIAGRAM_RESPONSE,
+    VERSION_ERROR_RESPONSE,
+    collect_version_query,
+    resolve_version_query,
+)
 from app.schemas.archimate_view import NativeFullDetailAccess
-from app.schemas.diagrams import DiagramUpdate
+from app.schemas.diagrams import DiagramCreate, DiagramUpdate
 from app.services import audit_log
 from app.services.archimate.filtered_view import (
     RESTRICTED_TITLE,
@@ -41,7 +51,12 @@ from app.services.archimate.filtered_view import (
     classify_native_reads,
     filtered_projection,
 )
-from app.services.archimate.native_data import native_response_data, prepare_native_data
+from app.services.archimate.ldv_creation import require_module
+from app.services.archimate.native_data import (
+    native_response_data,
+    prepare_native_data,
+    stored_version,
+)
 from app.services.archimate.permissions import (
     has_archimate_permission,
     require_archimate_permission,
@@ -51,6 +66,7 @@ from app.services.archimate.sync_access import acquire_diagram_lock, authorize_s
 from app.services.archimate.sync_revision import content_digest
 from app.services.archimate.sync_save import (
     authorize_native_creation,
+    authorize_stored_profile,
     native_card_ids,
     parse_proposed_snapshot,
     parse_save_snapshots,
@@ -205,21 +221,6 @@ async def ensure_valid_archimate(kind: str, data: dict | None) -> None:
             422,
             {"message": "Invalid ArchiMate model", "issues": [asdict(i) for i in issues]},
         )
-
-
-class DiagramCreate(BaseModel):
-    name: str
-    description: str | None = None
-    data: dict | None = None
-    card_ids: list[str] | None = None
-    kind: str = "drawio"
-    viewpoint_key: str | None = None
-    # Validate everything (permission, card ids, read scope), then roll back:
-    # the MCP `create_diagram` preview is verified by the backend, not guessed.
-    dry_run: bool = False
-
-
-# ── helpers ───────────────────────────────────────────────────────────────────
 
 
 def _xml_of(data: dict | None) -> str:
@@ -401,6 +402,7 @@ async def _locked_native_for_write(
         if content_digest(diagram, await native_card_ids(db, native_id)) != digest:
             continue
         await authorize_snapshot(db, user, snapshot)
+        stored_version(diagram)
         return diagram, user
     raise HTTPException(503, "sync_retry_later")
 
@@ -415,7 +417,7 @@ async def _require_gallery_read(db: AsyncSession, user: User, kind: str) -> None
         await PermissionService.require_permission(db, user, "diagrams.view")
 
 
-@router.get("")
+@router.get("", responses={200: NATIVE_DIAGRAM_LIST_RESPONSE, 422: VERSION_ERROR_RESPONSE})
 async def list_diagrams(
     request: Request,
     card_id: str | None = None,
@@ -562,6 +564,7 @@ async def list_diagrams(
                 "kind": d.kind,
                 "viewpoint_key": d.viewpoint_key,
                 "native_access": "filtered",
+                "archimate_version": stored_version(d),
                 "is_favorite": str(d.id) in favorite_ids,
             }
             if d.kind == "archimate" and not native_access[d.id].full
@@ -586,7 +589,11 @@ async def list_diagrams(
                 "is_favorite": str(d.id) in favorite_ids,
                 "created_at": d.created_at.isoformat() if d.created_at else None,
                 "updated_at": d.updated_at.isoformat() if d.updated_at else None,
-                **({"native_access": "full"} if d.kind == "archimate" else {}),
+                **(
+                    {"native_access": "full", "archimate_version": stored_version(d)}
+                    if d.kind == "archimate"
+                    else {}
+                ),
             }
         )
         for d in rows
@@ -664,7 +671,9 @@ def _check_create_kind(body: DiagramCreate) -> None:
         raise HTTPException(422, "viewpoint_key is required for archimate diagrams")
 
 
-@router.post("", status_code=201)
+@router.post(
+    "", status_code=201, responses={201: NATIVE_DIAGRAM_RESPONSE, 422: VERSION_ERROR_RESPONSE}
+)
 async def create_diagram(
     request: Request,
     body: DiagramCreate,
@@ -678,6 +687,7 @@ async def create_diagram(
         await require_creation_viewpoint(db, body.viewpoint_key)
     if body.kind == "archimate":
         await require_archimate_permission(db, user, body.viewpoint_key, "manage")
+        await require_module(db)
     check_kind_data(body.kind, body.data)
     if body.kind == "archimate":
         # XML parsing does not need a pooled connection.
@@ -700,6 +710,15 @@ async def create_diagram(
         # Ids of purged cards are dropped silently (as on PATCH).
         existing = await _existing_card_ids(db, wanted)
         card_ids = [c for c in body.card_ids if uuid.UUID(c) in existing]
+    body.require_profile(
+        misplaced=bool(collect_version_query(request))
+        or (body.kind != "archimate" and body._version_supplied)
+        or (
+            body.kind == "archimate"
+            and isinstance(body.data, dict)
+            and "archimate_version" in body.data
+        )
+    )
     # Dry-run isolation — the same savepoint pattern as `bpm.save_diagram`.
     dry_run_savepoint = await db.begin_nested() if body.dry_run else None
     try:
@@ -725,6 +744,7 @@ async def create_diagram(
             "dry_run": True,
             "id": None,
             "name": body.name,
+            **({"archimate_version": "3.2"} if body.kind == "archimate" else {}),
             "card_ids": card_ids,
             "card_refs": sorted(str(c) for c in snapshot.card_ids)
             if body.kind == "archimate"
@@ -744,6 +764,7 @@ async def create_diagram(
             "name": d.name,
             "kind": d.kind,
             "native_access": "full",
+            "archimate_version": stored_version(d),
             "card_ids": card_ids,
             "created_via": d.created_via,
             "updated_via": d.updated_via,
@@ -766,11 +787,13 @@ async def create_diagram(
 # ── viewpoint picker (creation dashboard) ──────────────────────────────────────
 
 
-@router.get("/viewpoints-for-tab")
+@router.get("/viewpoints-for-tab", responses={422: VERSION_ERROR_RESPONSE})
 async def list_viewpoints_for_tab(
+    http_request: Request,
     tab: str = Query(...),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
+    versions: tuple[str, ...] = Depends(collect_version_query),
 ):
     """Every non-hidden ArchiMate Viewpoint relevant to one of the three
     diagram-creation dashboard tabs (business/application/technology).
@@ -786,6 +809,7 @@ async def list_viewpoints_for_tab(
     if layers is None:
         raise HTTPException(400, f"Unknown tab {tab!r}")
 
+    resolve_version_query(versions, misplaced=await has_body_version(http_request))
     vp_result = await db.execute(
         select(ArchimateViewpoint)
         .where(ArchimateViewpoint.is_hidden == False)  # noqa: E712
@@ -824,12 +848,16 @@ async def list_viewpoints_for_tab(
     ]
 
 
-@router.get("/viewpoints-for-tab/{viewpoint_key}/suggested-cards")
+@router.get(
+    "/viewpoints-for-tab/{viewpoint_key}/suggested-cards", responses={422: VERSION_ERROR_RESPONSE}
+)
 async def suggested_cards_for_viewpoint_tab(
+    http_request: Request,
     viewpoint_key: str,
     tab: str | None = Query(None),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
+    versions: tuple[str, ...] = Depends(collect_version_query),
 ):
     """Card types to suggest creating from a viewpoint's card-detail tab, each
     paired with the Enterprise Object (ArchiMate element) type it resolves to
@@ -859,6 +887,7 @@ async def suggested_cards_for_viewpoint_tab(
     if not vp_result.scalar_one_or_none():
         raise HTTPException(404, "Viewpoint not found")
 
+    resolve_version_query(versions, misplaced=await has_body_version(http_request))
     card_type_keys: list[str] = []
     if tab is not None:
         override_result = await db.execute(
@@ -910,12 +939,17 @@ async def suggested_cards_for_viewpoint_tab(
     ]
 
 
-@router.get("/viewpoints-for-tab/{viewpoint_key}/examples/{example_id}")
+@router.get(
+    "/viewpoints-for-tab/{viewpoint_key}/examples/{example_id}",
+    responses={422: VERSION_ERROR_RESPONSE},
+)
 async def get_viewpoint_tab_example(
+    http_request: Request,
     viewpoint_key: str,
     example_id: str,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
+    versions: tuple[str, ...] = Depends(collect_version_query),
 ):
     """The full Exchange XML for one example, to seed a new diagram's starting content.
 
@@ -936,6 +970,7 @@ async def get_viewpoint_tab_example(
     example = result.scalar_one_or_none()
     if not example:
         raise HTTPException(404, "Example not found")
+    resolve_version_query(versions, misplaced=await has_body_version(http_request))
     return {"id": str(example.id), "name": example.name, "xml": example.exchange_xml}
 
 
@@ -1021,7 +1056,9 @@ async def get_public_diagram(
     }
 
 
-@router.get("/{diagram_id}")
+@router.get(
+    "/{diagram_id}", responses={200: NATIVE_DIAGRAM_DETAIL_RESPONSE, 422: VERSION_ERROR_RESPONSE}
+)
 async def get_diagram(
     request: Request,
     diagram_id: str,
@@ -1041,6 +1078,7 @@ async def get_diagram(
         )
         d = await _diagram_for(db, user, diagram_id, "view")
         access = accesses[d.id]
+        stored_version(d)
         if not access.full:
             return {
                 "id": str(d.id),
@@ -1048,6 +1086,7 @@ async def get_diagram(
                 "viewpoint_key": d.viewpoint_key,
                 "name": RESTRICTED_TITLE,
                 "native_access": "filtered",
+                "archimate_version": stored_version(d),
                 "filtered_view": await filtered_projection(db, access, references, scope),
             }
     linked_card_ids = await _get_card_ids(db, d.id)
@@ -1084,7 +1123,8 @@ async def get_diagram(
         "updated_at": d.updated_at.isoformat() if d.updated_at else None,
         **_publish_state(d),
         **(
-            NativeFullDetailAccess(
+            {"archimate_version": stored_version(d)}
+            | NativeFullDetailAccess(
                 native_can_write=await has_archimate_permission(
                     db, user, d.viewpoint_key, "manage"
                 ),
@@ -1103,7 +1143,9 @@ def _check_update_kind(diagram: Diagram, body: DiagramUpdate) -> None:
         check_kind_data(diagram.kind, body.data)
 
 
-@router.patch("/{diagram_id}")
+@router.patch(
+    "/{diagram_id}", responses={200: NATIVE_DIAGRAM_RESPONSE, 422: IMMUTABLE_VERSION_ERROR_RESPONSE}
+)
 async def update_diagram(
     request: Request,
     diagram_id: str,
@@ -1112,6 +1154,22 @@ async def update_diagram(
     user: User = Depends(get_current_user),
 ):
     d = await _diagram_for(db, user, diagram_id, "manage")
+    misplaced_version = (
+        bool(collect_version_query(request))
+        or (d.kind != "archimate" and body._version_supplied)
+        or (
+            d.kind == "archimate"
+            and isinstance(body.data, dict)
+            and "archimate_version" in body.data
+        )
+    )
+    if d.kind == "archimate" and (
+        d.archimate_version != "3.2" or body._version_supplied or misplaced_version
+    ):
+        await authorize_stored_profile(
+            db, user, d, proposed_xml=_xml_of(body.data) if body.data is not None else None
+        )
+        body.require_profile(immutable=True, misplaced=misplaced_version)
     _check_update_kind(d, body)
     native_state = None
     if d.kind == "archimate":
@@ -1165,6 +1223,7 @@ async def update_diagram(
             raise HTTPException(404, "Card not found")
         # Ids of purged cards (still in the XML) are dropped silently.
         wanted = await _existing_card_ids(db, wanted)
+    body.require_profile(immutable=d.kind == "archimate", misplaced=misplaced_version)
     # Dry-run isolation — the same savepoint pattern as `bpm.save_diagram`.
     dry_run_savepoint = await db.begin_nested() if body.dry_run else None
     try:
@@ -1204,6 +1263,7 @@ async def update_diagram(
             "dry_run": True,
             "id": str(d.id),
             "name": d.name,
+            **({"archimate_version": stored_version(d)} if d.kind == "archimate" else {}),
             "card_ids": await _readable_card_ids(db, user, await _get_card_ids(db, d.id)),
             "card_refs": sorted(str(c) for c in proposed.card_ids)
             if d.kind == "archimate"
@@ -1246,6 +1306,7 @@ async def update_diagram(
             "name": d.name,
             "card_ids": linked_card_ids,
             "native_access": "full",
+            "archimate_version": stored_version(d),
             "created_via": d.created_via,
             "updated_via": d.updated_via,
             "content_digest": content_digest(d, all_card_ids),

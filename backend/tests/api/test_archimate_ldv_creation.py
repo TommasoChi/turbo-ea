@@ -324,6 +324,7 @@ async def test_saved_artifact_read_is_independent_of_current_linked_card_access(
         "viewpoint_key": "ldv",
         "name": "Restricted diagram",
         "native_access": "filtered",
+        "archimate_version": "3.2",
         "filtered_view": {"nodes": [], "connections": []},
     }
     assert card.name not in read.text

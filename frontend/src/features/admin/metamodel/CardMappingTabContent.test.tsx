@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, within, fireEvent } from "@testing-library/react";
+import { act, render, screen, waitFor, within, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { User } from "@/types";
 import CardMappingTabContent from "./CardMappingTabContent";
@@ -82,8 +82,18 @@ describe("CardMappingTabContent", () => {
   it("fetches with include_hidden=true (hidden rows stay visible on this admin screen)", async () => {
     render(<CardMappingTabContent />);
     await waitFor(() =>
-      expect(api.get).toHaveBeenCalledWith("/metamodel/enterprise-objects?include_hidden=true"),
+      expect(api.get).toHaveBeenCalledWith("/metamodel/enterprise-objects?archimate_version=3.2&include_hidden=true"),
     );
+  });
+
+  it("keeps expanded mapping controls inside a locally scrollable table", async () => {
+    render(<CardMappingTabContent />);
+    const row = await screen.findByTestId("eo-row-BusinessObject");
+    await userEvent.click(within(row).getByRole("button", { name: "Edit card mappings" }));
+    const table = screen.getByRole("table");
+    expect(table.parentElement).toHaveStyle({ overflowX: "auto", width: "100%", containerType: "inline-size" });
+    expect(within(table).getByRole("combobox", { name: "Card type" })).toBeVisible();
+    expect(within(row).getByRole("button", { name: "Hidden" })).toBeEnabled();
   });
 
   it("lists every Enterprise Object grouped by layer", async () => {
@@ -118,7 +128,7 @@ describe("CardMappingTabContent", () => {
     await user.click(within(row).getByRole("button", { name: "Hidden" }));
 
     await waitFor(() =>
-      expect(api.patch).toHaveBeenCalledWith("/metamodel/enterprise-objects/BusinessObject", {
+      expect(api.patch).toHaveBeenCalledWith("/metamodel/enterprise-objects/BusinessObject?archimate_version=3.2", {
         is_hidden: true,
       }),
     );
@@ -180,7 +190,7 @@ describe("CardMappingTabContent", () => {
 
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith(
-        "/metamodel/enterprise-objects",
+        "/metamodel/enterprise-objects?archimate_version=3.2",
         expect.objectContaining({ key: "AIModel", name: "AI Model" }),
       ),
     );
@@ -260,7 +270,7 @@ describe("CardMappingTabContent", () => {
     const row = screen.getByTestId("eo-row-BusinessObject");
     await user.click(within(row).getByRole("button", { name: "Passive" }));
     await waitFor(() =>
-      expect(api.patch).toHaveBeenCalledWith("/metamodel/enterprise-objects/BusinessObject", {
+      expect(api.patch).toHaveBeenCalledWith("/metamodel/enterprise-objects/BusinessObject?archimate_version=3.2", {
         aspect: "passive",
       }),
     );
@@ -268,7 +278,7 @@ describe("CardMappingTabContent", () => {
     const dataRow = screen.getByTestId("eo-row-DataObject");
     await user.click(within(dataRow).getByRole("button", { name: "Passive" }));
     await waitFor(() =>
-      expect(api.patch).toHaveBeenCalledWith("/metamodel/enterprise-objects/DataObject", {
+      expect(api.patch).toHaveBeenCalledWith("/metamodel/enterprise-objects/DataObject?archimate_version=3.2", {
         aspect: null,
       }),
     );
@@ -347,4 +357,57 @@ describe("CardMappingTabContent", () => {
 
     expect(screen.queryByLabelText("Edit description")).not.toBeInTheDocument();
   });
+  it("keeps creation disabled when permission is lost during an open draft", async () => {
+    const user = userEvent.setup();
+    const view = render(<CardMappingTabContent />);
+    await user.click(await screen.findByRole("button", { name: /New Architecture Object/ }));
+    await user.type(screen.getByLabelText("Key"), "Custom");
+    await user.type(screen.getByLabelText("Name"), "Retained draft");
+    vi.mocked(useAuthContext).mockReturnValue({ user: { id: "u1", permissions: {} } as User, refreshUser: vi.fn() });
+    vi.mocked(api.get).mockReturnValue(new Promise(() => {}));
+    view.rerender(<CardMappingTabContent />);
+    expect(screen.getByLabelText("Name")).toHaveValue("Retained draft");
+    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it("resets the creation draft when switching between administrator accounts", async () => {
+    const user = userEvent.setup();
+    const view = render(<CardMappingTabContent />);
+    await user.click(await screen.findByRole("button", { name: /New Architecture Object/ }));
+    await user.type(screen.getByLabelText("Key"), "AdminAObject");
+    await user.type(screen.getByLabelText("Name"), "Admin A private draft");
+    vi.mocked(useAuthContext).mockReturnValue({ user: { id: "u2", permissions: { "*": true } } as User, refreshUser: vi.fn() });
+    vi.mocked(api.get).mockReturnValue(new Promise(() => {}));
+    view.rerender(<CardMappingTabContent />);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /New Architecture Object/ }));
+    expect(screen.getByLabelText("Name")).toHaveValue("");
+    expect(screen.getByLabelText("Key")).toHaveValue("");
+    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+    expect(api.post).not.toHaveBeenCalled();
+  });
+
+  it("keeps B's new dialog open after A's pending creation completes", async () => {
+    const user = userEvent.setup();
+    let finish!: (value: unknown) => void;
+    vi.mocked(api.post).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    const view = render(<CardMappingTabContent />);
+    await user.click(await screen.findByRole("button", { name: /New Architecture Object/ }));
+    await user.type(screen.getByLabelText("Key"), "AdminAObject");
+    await user.type(screen.getByLabelText("Name"), "Admin A object");
+    await user.click(screen.getByRole("button", { name: "Create" }));
+    vi.mocked(useAuthContext).mockReturnValue({ user: { id: "u2", permissions: { "*": true } } as User, refreshUser: vi.fn() });
+    view.rerender(<CardMappingTabContent />);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: /New Architecture Object/ }));
+    await user.type(screen.getByLabelText("Key"), "AdminBObject");
+    await user.type(screen.getByLabelText("Name"), "Admin B draft");
+    await act(async () => finish({ ...BUSINESS_OBJECT, key: "AdminAObject" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toHaveValue("Admin B draft");
+    expect(screen.getByLabelText("Key")).toHaveValue("AdminBObject");
+    expect(api.post).toHaveBeenCalledTimes(1);
+  });
+
 });

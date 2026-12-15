@@ -6,6 +6,8 @@ The **Diagrams** module lets you create **visual architecture diagrams** using a
 
 Open the general gallery from **Architecture → Diagrams**. The layer-specific entries are **Architecture → Business → Business Diagram**, **Architecture → Application → Application Diagram** and **Architecture → Technology → Technology Diagram**.
 
+When the ArchiMate module is enabled, the gallery also offers [native ArchiMate diagrams](archimate.md). Choose **ArchiMate** to see the version selector. **3.2** is available now. **4.0** requires the upcoming editor. The diagram keeps its version when you reopen it. DrawIO diagrams have no ArchiMate version selector.
+
 ## Diagram Gallery
 
 The gallery lists every diagram as a compact card with a thumbnail, name, author, and the number of cards it references. **Create**, **Open**, **Edit details**, organise, or **Delete** any diagram. Deleting a diagram also removes it from every decision it was attached to (see [Linking diagrams to decisions](#linking-diagrams-to-decisions)).

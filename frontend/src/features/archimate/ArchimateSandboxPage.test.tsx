@@ -1,10 +1,10 @@
-import { screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { useParams } from "react-router";
 import { ApiError } from "@/api/client";
 import i18n from "@/i18n";
 import { mockApi } from "@/test/apiMock";
 import { hookState } from "@/test/hooks";
-import { renderWithProviders } from "@/test/render";
+import { makeUser, renderWithProviders, wrapWithProviders } from "@/test/render";
 import ArchimateSandboxPage from "./ArchimateSandboxPage";
 import { ARCHIMATE_FORMAT } from "./exchange/exchangeModel";
 import { readExchange } from "./exchange/readExchange";
@@ -45,7 +45,7 @@ beforeEach(() => {
   hookState.reset();
   mockApi.on("get", "/diagrams?kind=archimate", ROWS);
   // ArchimateViewpointPicker (tab=null) lists via the unscoped `listViewpoints()` call.
-  mockApi.on("get", "/metamodel/viewpoints", VIEWPOINTS);
+  mockApi.on("get", "/metamodel/viewpoints?archimate_version=3.2", VIEWPOINTS);
   // ArchimateViewpointPicker's Linked Cards field needs the metamodel for its type icons/labels.
   mockApi.on("get", "/metamodel/types", []);
   mockApi.on("get", "/metamodel/relation-types", []);
@@ -95,9 +95,10 @@ describe("ArchimateSandboxPage", () => {
       viewpoint_key: string;
       data: { format: string; xml: string };
     };
-    expect(Object.keys(body).sort()).toEqual(["data", "kind", "name", "viewpoint_key"]);
+    expect(Object.keys(body).sort()).toEqual(["archimate_version", "data", "kind", "name", "viewpoint_key"]);
     expect(body.name).toBe("My view");
     expect(body.kind).toBe("archimate");
+    expect(body).toHaveProperty("archimate_version", "3.2");
     expect(body.viewpoint_key).toBe("organization");
     expect(Object.keys(body.data).sort()).toEqual(["format", "xml"]);
     expect(body.data.format).toBe(ARCHIMATE_FORMAT);
@@ -110,10 +111,10 @@ describe("ArchimateSandboxPage", () => {
   });
 
   it("shows exampleLoadFailed and does not create a diagram when the example XML can't be fetched", async () => {
-    mockApi.on("get", "/metamodel/viewpoints", [
+    mockApi.on("get", "/metamodel/viewpoints?archimate_version=3.2", [
       { key: "organization", name: "Organization", icon: "hub", examples: [{ id: "ex1", name: "Starter" }] },
     ]);
-    mockApi.fail("get", "/diagrams/viewpoints-for-tab/organization/examples/ex1", 500, "boom");
+    mockApi.fail("get", "/diagrams/viewpoints-for-tab/organization/examples/ex1?archimate_version=3.2", 500, "boom");
     const { user } = renderPage();
     await screen.findByText("Landscape");
     await user.click(screen.getByRole("button", { name: t("sandbox.newDiagram") }));
@@ -126,6 +127,10 @@ describe("ArchimateSandboxPage", () => {
       await screen.findByText("Couldn't load that example. Try again, or start from Blank."),
     ).toBeInTheDocument();
     expect(mockApi.callsOf("post", "/diagrams")).toHaveLength(0);
+    mockApi.on("get", "/diagrams/viewpoints-for-tab/organization/examples/ex1?archimate_version=3.2", { xml: "<model/>" });
+    mockApi.on("post", "/diagrams", { id: "retry" });
+    await user.click(screen.getByText("Starter"));
+    expect(await screen.findByText("editor:retry")).toBeInTheDocument();
   });
 
   it("requires a name before a viewpoint pick does anything, then lets it proceed", async () => {
@@ -287,4 +292,48 @@ describe("ArchimateSandboxPage", () => {
     expect(screen.queryByText("Target")).not.toBeInTheDocument();
     expect(screen.queryByText(t("sandbox.empty"))).not.toBeInTheDocument();
   });
+
+  it("keeps its required name and viewpoint after a localized version failure, then retries", async () => {
+    mockApi.fail("post", "/diagrams", 409, "archimate_version_unavailable");
+    const { user } = renderPage();
+    await screen.findByText("Landscape");
+    await user.click(screen.getByRole("button", { name: t("sandbox.newDiagram") }));
+    expect(screen.getByRole("button", { name: "3.2" })).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "4.0" })).toBeDisabled();
+    await user.type(screen.getByLabelText(t("sandbox.name")), "Keep me");
+    await user.click(screen.getByRole("combobox"));
+    await user.click(await screen.findByRole("option", { name: "Organization" }));
+    await user.click(screen.getByText("Blank"));
+    expect(await screen.findByText("This ArchiMate version is not available yet.")).toBeInTheDocument();
+    expect(screen.getByLabelText(t("sandbox.name"))).toHaveValue("Keep me");
+    expect(screen.getByRole("combobox")).toHaveValue("Organization");
+    mockApi.on("post", "/diagrams", { id: "retry" });
+    await user.click(screen.getByText("Blank"));
+    expect(await screen.findByText("editor:retry")).toBeInTheDocument();
+  });
+
+
+  it("keeps deletion pending during a permission refresh", async () => {
+    let release!: () => void;
+    mockApi.on("delete", "/diagrams/d1", () => new Promise<null>((resolve) => {
+      release = () => resolve(null);
+    }));
+    const account = makeUser();
+    const view = renderWithProviders(<ArchimateSandboxPage />, { user: account });
+    await screen.findByText("Landscape");
+    await view.user.click(screen.getByRole("button", { name: `${t("sandbox.delete")} Landscape` }));
+    const dialog = await screen.findByRole("dialog");
+    const confirm = within(dialog).getByRole("button", { name: t("sandbox.delete") });
+    await view.user.click(confirm);
+    expect(mockApi.callsOf("delete")).toHaveLength(1);
+    view.rerender(wrapWithProviders(<ArchimateSandboxPage />, {
+      user: { ...account, permissions: { "archimatediagrams.business.manage": true } },
+    }));
+    expect(confirm).toBeDisabled();
+    fireEvent.click(confirm);
+    expect(mockApi.callsOf("delete")).toHaveLength(1);
+    await act(async () => release());
+    expect(await screen.findByText(t("sandbox.deleted"))).toBeInTheDocument();
+  });
+
 });

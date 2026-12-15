@@ -6,6 +6,7 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from app.schemas.archimate_ldv import LdvScope
+from app.schemas.archimate_version import VersionInput
 
 ScopeKey = Annotated[str, Field(strict=True, min_length=1, max_length=100)]
 HexColor = Annotated[str, Field(strict=True, pattern=r"^#[0-9A-Fa-f]{6}$")]
@@ -15,20 +16,27 @@ def _omit_default(schema: dict) -> None:
     schema.pop("default", None)
 
 
-class ArchimateShapeChoice(BaseModel):
+class ArchimateShapeChoice(VersionInput):
     model_config = ConfigDict(extra="forbid")
+
+    archimate_version: str = Field(default="3.2", json_schema_extra=_omit_default)
 
     subtype_key: ScopeKey | None
     element_key: ScopeKey | None
     expected_default_mapping_id: UUID | None
 
 
-class _MetamodelTypeRequest(BaseModel):
+class _MetamodelTypeRequest(VersionInput):
     model_config = ConfigDict(extra="allow")
 
     archimate_shape_choice: ArchimateShapeChoice | None = Field(
         default=None, json_schema_extra=_omit_default
     )
+
+    def require_shape_profile(self, *, misplaced_query: bool) -> None:
+        self.require_profile(misplaced=self._version_supplied or misplaced_query)
+        if self.archimate_shape_choice is not None:
+            self.archimate_shape_choice.require_profile()
 
     @field_validator(
         "archimate_shape_choice", mode="before", json_schema_input_type=ArchimateShapeChoice

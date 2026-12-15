@@ -52,7 +52,7 @@ async def test_native_delete_rechecks_after_real_diagram_lock_wait(
             role_permissions={role_key: {"inventory.view": False, "inventory.edit": False}},
         )
         hidden = await create_card(setup, card_type="Private")
-        diagram = Diagram(name="before", kind="archimate", data=AM)
+        diagram = Diagram(name="before", kind="archimate", archimate_version="3.2", data=AM)
         setup.add(diagram)
         await setup.commit()
         diagram_id, actor_id, hidden_id = diagram.id, actor.id, hidden.id

@@ -36,7 +36,7 @@ async def native_gateway(test_engine):
         await create_role(db, key="revoked", permissions={})
         await create_role(db, key="admin", permissions={"*": True})
         actor = await create_user(db, role="native_actor")
-        diagram = Diagram(name="Original", kind="archimate", data=AM)
+        diagram = Diagram(name="Original", kind="archimate", archimate_version="3.2", data=AM)
         db.add(diagram)
         await db.commit()
         env = dict(sessions=sessions, actor_id=actor.id, diagram_id=diagram.id)

@@ -60,6 +60,7 @@ async def concurrent_env(test_engine):
         diagram = Diagram(
             name="Concurrent",
             kind="archimate",
+            archimate_version="3.2",
             data={
                 "format": "archimate-exchange-3.1",
                 "xml": snapshot.to_xml()
@@ -491,7 +492,9 @@ async def test_two_diagrams_compete_for_one_tuple(concurrent_env, monkeypatch):
     body = await reviewed(env)
     async with env["factory"]() as db:
         original = await db.get(Diagram, env["diagram_id"])
-        other = Diagram(name="Other", kind="archimate", data=deepcopy(original.data))
+        other = Diagram(
+            name="Other", kind="archimate", archimate_version="3.2", data=deepcopy(original.data)
+        )
         db.add(other)
         await db.commit()
         other_env = env | {"diagram_id": other.id}

@@ -7,7 +7,7 @@ import uuid
 from dataclasses import asdict
 from xml.etree.ElementTree import ParseError
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 from sqlalchemy import Text, delete, func, literal, or_, select, update
@@ -42,7 +42,22 @@ from app.models.resource_type import ResourceType
 from app.models.role import Role
 from app.models.stakeholder import Stakeholder
 from app.models.user import User
+from app.schemas.archimate_catalogue import (
+    CardMappingCreate,
+    EnterpriseObjectCreate,
+    EnterpriseObjectPatch,
+    ViewpointCreate,
+    ViewpointExampleCreate,
+    ViewpointObjectCreate,
+    ViewpointPatch,
+    has_body_version,
+)
 from app.schemas.archimate_ldv import LdvDefaultUpdate, LdvScope
+from app.schemas.archimate_version import (
+    VERSION_ERROR_RESPONSE,
+    collect_version_query,
+    resolve_version_query,
+)
 from app.schemas.lifecycle_stages import LifecycleStagesResponse, LifecycleStagesUpdate
 from app.schemas.metamodel_type import (
     MetamodelDefaultConflict,
@@ -1443,10 +1458,11 @@ def _strip_subtype_archimate_type(subtypes: object) -> list:
         400: {"model": MetamodelWriteError},
         403: {"model": MetamodelWriteError},
         409: {"model": MetamodelTypeConflict},
-        422: {"model": MetamodelValidationError},
+        422: {"model": MetamodelValidationError, **VERSION_ERROR_RESPONSE},
     },
 )
 async def create_type(
+    http_request: Request,
     request: MetamodelTypeCreateRequest,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1458,6 +1474,7 @@ async def create_type(
     )
     if shape_choice is not None:
         await require_module(db)
+    request.require_shape_profile(misplaced_query=bool(collect_version_query(http_request)))
     _validate_color(body)
     _validate_archimate(body)
     existing = await db.execute(select(CardType).where(CardType.key == body.get("key", "")))
@@ -1571,6 +1588,13 @@ def _guard_derived_cost_field(key: str, old: list | None, new: list | None) -> N
         raise HTTPException(400, "use_cost_items")
 
 
+def _require_type_field_permissions(user: User, key: str, body: dict) -> None:
+    if "stakeholder_roles" in body:
+        from app.services.organization_chart import require_organization_admin
+
+        require_organization_admin(user, key)
+
+
 @router.patch(
     "/types/{key}",
     responses={
@@ -1578,11 +1602,12 @@ def _guard_derived_cost_field(key: str, old: list | None, new: list | None) -> N
         403: {"model": MetamodelWriteError},
         404: {"model": MetamodelWriteError},
         409: {"model": MetamodelTypeConflict},
-        422: {"model": MetamodelValidationError},
+        422: {"model": MetamodelValidationError, **VERSION_ERROR_RESPONSE},
     },
 )
 async def update_type(
     key: str,
+    http_request: Request,
     request: MetamodelTypePatchRequest,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
@@ -1618,6 +1643,8 @@ async def update_type(
     if not t:
         raise HTTPException(404, "Type not found")
 
+    _require_type_field_permissions(user, key, body)
+    request.require_shape_profile(misplaced_query=bool(collect_version_query(http_request)))
     if expected_color is not None:
         if (t.color or "").lower() != expected_color.lower():
             raise HTTPException(409, "type_color_changed")
@@ -1626,9 +1653,6 @@ async def update_type(
 
     # Prevent removing stakeholder roles that are in use
     if "stakeholder_roles" in body:
-        from app.services.organization_chart import require_organization_admin
-
-        require_organization_admin(user, key)
         old_keys = {r["key"] for r in (t.stakeholder_roles or [])}
         new_keys = {r["key"] for r in (body["stakeholder_roles"] or [])}
         removed = old_keys - new_keys
@@ -3005,11 +3029,13 @@ def _serialize_enterprise_object(
     }
 
 
-@router.get("/enterprise-objects")
+@router.get("/enterprise-objects", responses={422: VERSION_ERROR_RESPONSE})
 async def list_enterprise_objects(
+    http_request: Request,
     include_hidden: bool = Query(False),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
+    versions: tuple[str, ...] = Depends(collect_version_query),
 ):
     """List the ArchiMate Enterprise Object registry with their card mappings.
 
@@ -3017,6 +3043,7 @@ async def list_enterprise_objects(
     for any user who can edit a diagram, not just admins who manage the
     metamodel, so there is no ``admin.metamodel`` gate here.
     """
+    resolve_version_query(versions, misplaced=await has_body_version(http_request))
     q = select(EnterpriseObject).order_by(EnterpriseObject.sort_order)
     if not include_hidden:
         q = q.where(EnterpriseObject.is_hidden == False)  # noqa: E712
@@ -3035,14 +3062,19 @@ async def list_enterprise_objects(
     ]
 
 
-@router.post("/enterprise-objects", status_code=201)
+@router.post("/enterprise-objects", status_code=201, responses={422: VERSION_ERROR_RESPONSE})
 async def create_enterprise_object(
-    body: dict, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+    command: EnterpriseObjectCreate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+    versions: tuple[str, ...] = Depends(collect_version_query),
 ):
     """Create a custom Enterprise Object. Always ``is_standard=False`` and
     ``is_locked=False`` — the standard registry rows only ever come from
     ``seed_enterprise_objects``."""
     await PermissionService.require_permission(db, user, "admin.metamodel")
+    resolve_version_query(versions, misplaced=command._version_supplied)
+    body = command.validated_body()
     key = body.get("key", "")
     if key in taxonomy.ALL_ELEMENT_TYPES:
         # Reject even if no row for this standard key exists yet (e.g. a
@@ -3084,15 +3116,21 @@ async def create_enterprise_object(
     return _serialize_enterprise_object(o, [])
 
 
-@router.patch("/enterprise-objects/{key}")
+@router.patch("/enterprise-objects/{key}", responses={422: VERSION_ERROR_RESPONSE})
 async def update_enterprise_object(
-    key: str, body: dict, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+    key: str,
+    command: EnterpriseObjectPatch,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+    versions: tuple[str, ...] = Depends(collect_version_query),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
     result = await db.execute(select(EnterpriseObject).where(EnterpriseObject.key == key))
     o = result.scalar_one_or_none()
     if not o:
         raise HTTPException(404, "Enterprise object not found")
+    resolve_version_query(versions, misplaced=command._version_supplied)
+    body = command.validated_body()
     if o.is_locked:
         # Checked before touching the body at all, so a locked row's fields
         # never change even if some of the PATCH body's keys would otherwise
@@ -3136,9 +3174,17 @@ async def update_enterprise_object(
     return _serialize_enterprise_object(o, mappings_result.scalars().all())
 
 
-@router.post("/enterprise-objects/{key}/card-mappings", status_code=201)
+@router.post(
+    "/enterprise-objects/{key}/card-mappings",
+    status_code=201,
+    responses={422: VERSION_ERROR_RESPONSE},
+)
 async def add_card_mapping(
-    key: str, body: dict, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+    key: str,
+    command: CardMappingCreate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+    versions: tuple[str, ...] = Depends(collect_version_query),
 ):
     """Add one card-type (or card-type+subtype) mapping row to an Enterprise Object."""
     await PermissionService.require_permission(db, user, "admin.metamodel")
@@ -3146,6 +3192,8 @@ async def add_card_mapping(
     if not result.scalar_one_or_none():
         raise HTTPException(404, "Enterprise object not found")
 
+    resolve_version_query(versions, misplaced=command._version_supplied)
+    body = command.validated_body()
     card_type_key = body.get("card_type_key")
     if not card_type_key:
         raise HTTPException(400, "card_type_key is required")
@@ -3191,12 +3239,18 @@ async def add_card_mapping(
     return _serialize_enterprise_object_card_mapping(m)
 
 
-@router.delete("/enterprise-objects/{key}/card-mappings/{mapping_id}", status_code=204)
+@router.delete(
+    "/enterprise-objects/{key}/card-mappings/{mapping_id}",
+    status_code=204,
+    responses={422: VERSION_ERROR_RESPONSE},
+)
 async def remove_card_mapping(
+    http_request: Request,
     key: str,
     mapping_id: str,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
+    versions: tuple[str, ...] = Depends(collect_version_query),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
     result = await db.execute(
@@ -3208,6 +3262,7 @@ async def remove_card_mapping(
     m = result.scalar_one_or_none()
     if not m:
         raise HTTPException(404, "Card mapping not found")
+    resolve_version_query(versions, misplaced=await has_body_version(http_request))
     await audit_log.record(
         db,
         action="admin.metamodel.enterprise_object.card_mapping_removed",
@@ -3291,11 +3346,13 @@ def _exchange_xml_from_upload(xml: str) -> str:
         return xml
 
 
-@router.get("/viewpoints")
+@router.get("/viewpoints", responses={422: VERSION_ERROR_RESPONSE})
 async def list_viewpoints(
+    http_request: Request,
     include_hidden: bool = Query(False),
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
+    versions: tuple[str, ...] = Depends(collect_version_query),
 ):
     """List the ArchiMate Viewpoint catalog with their allowed objects.
 
@@ -3304,6 +3361,7 @@ async def list_viewpoints(
     diagram, not just admins who manage the metamodel, so there is no
     ``admin.metamodel`` gate here.
     """
+    resolve_version_query(versions, misplaced=await has_body_version(http_request))
     q = select(ArchimateViewpoint).order_by(ArchimateViewpoint.sort_order)
     if not include_hidden:
         q = q.where(ArchimateViewpoint.is_hidden == False)  # noqa: E712
@@ -3330,14 +3388,19 @@ async def list_viewpoints(
     ]
 
 
-@router.get("/viewpoints/{key}")
+@router.get("/viewpoints/{key}", responses={422: VERSION_ERROR_RESPONSE})
 async def get_viewpoint(
-    key: str, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+    http_request: Request,
+    key: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+    versions: tuple[str, ...] = Depends(collect_version_query),
 ):
     result = await db.execute(select(ArchimateViewpoint).where(ArchimateViewpoint.key == key))
     v = result.scalar_one_or_none()
     if not v:
         raise HTTPException(404, "Viewpoint not found")
+    resolve_version_query(versions, misplaced=await has_body_version(http_request))
     objects_result = await db.execute(
         select(ArchimateViewpointObject.enterprise_object_key).where(
             ArchimateViewpointObject.viewpoint_key == key
@@ -3360,13 +3423,18 @@ def _validate_domains(domains: object) -> list[str]:
     return [d for d in TAB_LAYERS if d in domains]
 
 
-@router.post("/viewpoints", status_code=201)
+@router.post("/viewpoints", status_code=201, responses={422: VERSION_ERROR_RESPONSE})
 async def create_viewpoint(
-    body: dict, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+    command: ViewpointCreate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+    versions: tuple[str, ...] = Depends(collect_version_query),
 ):
     """Create a custom Viewpoint. Always ``is_standard=False`` — the standard
     registry rows only ever come from ``seed_viewpoints``."""
     await PermissionService.require_permission(db, user, "admin.metamodel")
+    resolve_version_query(versions, misplaced=command._version_supplied)
+    body = command.validated_body()
     existing = await db.execute(
         select(ArchimateViewpoint).where(ArchimateViewpoint.key == body.get("key", ""))
     )
@@ -3400,9 +3468,13 @@ async def create_viewpoint(
     return _serialize_viewpoint(v, [])
 
 
-@router.patch("/viewpoints/{key}")
+@router.patch("/viewpoints/{key}", responses={422: VERSION_ERROR_RESPONSE})
 async def update_viewpoint(
-    key: str, body: dict, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+    key: str,
+    command: ViewpointPatch,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+    versions: tuple[str, ...] = Depends(collect_version_query),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
     result = await db.execute(select(ArchimateViewpoint).where(ArchimateViewpoint.key == key))
@@ -3410,6 +3482,8 @@ async def update_viewpoint(
     if not v:
         raise HTTPException(404, "Viewpoint not found")
 
+    resolve_version_query(versions, misplaced=command._version_supplied)
+    body = command.validated_body()
     if "domains" in body:
         body = {**body, "domains": _validate_domains(body["domains"])}
 
@@ -3439,9 +3513,13 @@ async def update_viewpoint(
     return _serialize_viewpoint(v, objects, await _viewpoint_examples(db, v.key))
 
 
-@router.post("/viewpoints/{key}/objects", status_code=201)
+@router.post("/viewpoints/{key}/objects", status_code=201, responses={422: VERSION_ERROR_RESPONSE})
 async def add_viewpoint_object(
-    key: str, body: dict, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+    key: str,
+    command: ViewpointObjectCreate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+    versions: tuple[str, ...] = Depends(collect_version_query),
 ):
     """Add one allowed Enterprise Object to a Viewpoint's allowed-objects list."""
     await PermissionService.require_permission(db, user, "admin.metamodel")
@@ -3449,6 +3527,8 @@ async def add_viewpoint_object(
     if not result.scalar_one_or_none():
         raise HTTPException(404, "Viewpoint not found")
 
+    resolve_version_query(versions, misplaced=command._version_supplied)
+    body = command.validated_body()
     enterprise_object_key = body.get("enterprise_object_key")
     if not enterprise_object_key:
         raise HTTPException(400, "enterprise_object_key is required")
@@ -3481,12 +3561,18 @@ async def add_viewpoint_object(
     return _serialize_viewpoint_object(o)
 
 
-@router.delete("/viewpoints/{key}/objects/{enterprise_object_key}", status_code=204)
+@router.delete(
+    "/viewpoints/{key}/objects/{enterprise_object_key}",
+    status_code=204,
+    responses={422: VERSION_ERROR_RESPONSE},
+)
 async def remove_viewpoint_object(
+    http_request: Request,
     key: str,
     enterprise_object_key: str,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
+    versions: tuple[str, ...] = Depends(collect_version_query),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
     result = await db.execute(
@@ -3498,6 +3584,7 @@ async def remove_viewpoint_object(
     o = result.scalar_one_or_none()
     if not o:
         raise HTTPException(404, "Allowed object not found")
+    resolve_version_query(versions, misplaced=await has_body_version(http_request))
     await audit_log.record(
         db,
         action="admin.metamodel.viewpoint.object_removed",
@@ -3510,9 +3597,13 @@ async def remove_viewpoint_object(
     await db.commit()
 
 
-@router.delete("/viewpoints/{key}")
+@router.delete("/viewpoints/{key}", responses={422: VERSION_ERROR_RESPONSE})
 async def delete_viewpoint(
-    key: str, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+    http_request: Request,
+    key: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+    versions: tuple[str, ...] = Depends(collect_version_query),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
     result = await db.execute(select(ArchimateViewpoint).where(ArchimateViewpoint.key == key))
@@ -3520,6 +3611,7 @@ async def delete_viewpoint(
     if not v:
         raise HTTPException(404, "Viewpoint not found")
 
+    resolve_version_query(versions, misplaced=await has_body_version(http_request))
     diagram_count = (
         await db.execute(
             select(func.count()).select_from(Diagram).where(Diagram.viewpoint_key == key)
@@ -3558,9 +3650,13 @@ async def delete_viewpoint(
     return {"status": "deleted", "key": key}
 
 
-@router.post("/viewpoints/{key}/examples", status_code=201)
+@router.post("/viewpoints/{key}/examples", status_code=201, responses={422: VERSION_ERROR_RESPONSE})
 async def upload_viewpoint_example(
-    key: str, body: dict, db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+    key: str,
+    command: ViewpointExampleCreate,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+    versions: tuple[str, ...] = Depends(collect_version_query),
 ):
     """Upload an example diagram for a Viewpoint.
 
@@ -3575,6 +3671,8 @@ async def upload_viewpoint_example(
     if not result.scalar_one_or_none():
         raise HTTPException(404, "Viewpoint not found")
 
+    resolve_version_query(versions, misplaced=command._version_supplied)
+    body = command.validated_body()
     name = body.get("name")
     xml = body.get("xml")
     if not name or not isinstance(xml, str) or not xml.strip():
@@ -3602,12 +3700,18 @@ async def upload_viewpoint_example(
     return _serialize_viewpoint_example(example)
 
 
-@router.delete("/viewpoints/{key}/examples/{example_id}", status_code=204)
+@router.delete(
+    "/viewpoints/{key}/examples/{example_id}",
+    status_code=204,
+    responses={422: VERSION_ERROR_RESPONSE},
+)
 async def delete_viewpoint_example(
+    http_request: Request,
     key: str,
     example_id: str,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
+    versions: tuple[str, ...] = Depends(collect_version_query),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
     try:
@@ -3623,6 +3727,7 @@ async def delete_viewpoint_example(
     example = result.scalar_one_or_none()
     if not example:
         raise HTTPException(404, "Example not found")
+    resolve_version_query(versions, misplaced=await has_body_version(http_request))
     await audit_log.record(
         db,
         action="admin.metamodel.viewpoint.example_deleted",
@@ -3925,10 +4030,16 @@ async def delete_card_type_category(
     await db.commit()
 
 
-@router.get("/archimate-ldv/scopes", response_model=list[LdvScope])
+@router.get(
+    "/archimate-ldv/scopes", response_model=list[LdvScope], responses={422: VERSION_ERROR_RESPONSE}
+)
 async def get_archimate_ldv_scopes(
-    db: AsyncSession = Depends(get_db), user: User = Depends(get_current_user)
+    http_request: Request,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(get_current_user),
+    versions: tuple[str, ...] = Depends(collect_version_query),
 ):
+    resolve_version_query(versions, misplaced=await has_body_version(http_request))
     full = await PermissionService.has_app_permission(db, user, "admin.metamodel")
     return await load_ldv_scopes(db, include_ineligible_default=full)
 
@@ -3939,16 +4050,18 @@ async def get_archimate_ldv_scopes(
     responses={
         403: {"model": MetamodelWriteError},
         409: {"model": MetamodelDefaultConflict},
-        422: {"model": MetamodelValidationError},
+        422: {"model": MetamodelValidationError, **VERSION_ERROR_RESPONSE},
     },
 )
 async def put_archimate_ldv_default(
     body: LdvDefaultUpdate,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
+    versions: tuple[str, ...] = Depends(collect_version_query),
 ):
     await PermissionService.require_permission(db, user, "admin.metamodel")
     await require_module(db)
+    resolve_version_query(versions, misplaced=body._version_supplied)
     scope, audit = await replace_ldv_default(db, user, body)
     if audit:
         await audit_log.record(db, **audit)

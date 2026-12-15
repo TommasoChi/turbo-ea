@@ -58,21 +58,21 @@ describe("enterpriseObjects api client", () => {
   it("listEnterpriseObjects calls GET /metamodel/enterprise-objects", async () => {
     mockGet.mockResolvedValue([sampleEnterpriseObject]);
     const result = await listEnterpriseObjects();
-    expect(mockGet).toHaveBeenCalledWith("/metamodel/enterprise-objects");
+    expect(mockGet).toHaveBeenCalledWith("/metamodel/enterprise-objects?archimate_version=3.2");
     expect(result).toEqual([sampleEnterpriseObject]);
   });
 
   it("listEnterpriseObjects(true) includes hidden rows", async () => {
     mockGet.mockResolvedValue([sampleEnterpriseObject]);
     await listEnterpriseObjects(true);
-    expect(mockGet).toHaveBeenCalledWith("/metamodel/enterprise-objects?include_hidden=true");
+    expect(mockGet).toHaveBeenCalledWith("/metamodel/enterprise-objects?archimate_version=3.2&include_hidden=true");
   });
 
   it("createEnterpriseObject posts the body", async () => {
     mockPost.mockResolvedValue(sampleEnterpriseObject);
     const body = { key: "custom", name: "Custom" };
     const result = await createEnterpriseObject(body);
-    expect(mockPost).toHaveBeenCalledWith("/metamodel/enterprise-objects", body);
+    expect(mockPost).toHaveBeenCalledWith("/metamodel/enterprise-objects?archimate_version=3.2", body);
     expect(result).toEqual(sampleEnterpriseObject);
   });
 
@@ -80,7 +80,7 @@ describe("enterpriseObjects api client", () => {
     mockPatch.mockResolvedValue(sampleEnterpriseObject);
     const body = { name: "Renamed" };
     const result = await updateEnterpriseObject("capability", body);
-    expect(mockPatch).toHaveBeenCalledWith("/metamodel/enterprise-objects/capability", body);
+    expect(mockPatch).toHaveBeenCalledWith("/metamodel/enterprise-objects/capability?archimate_version=3.2", body);
     expect(result).toEqual(sampleEnterpriseObject);
   });
 
@@ -88,7 +88,7 @@ describe("enterpriseObjects api client", () => {
     const mapping = sampleEnterpriseObject.card_mappings[0];
     mockPost.mockResolvedValue(mapping);
     const result = await addCardMapping("capability", "Application");
-    expect(mockPost).toHaveBeenCalledWith("/metamodel/enterprise-objects/capability/card-mappings", {
+    expect(mockPost).toHaveBeenCalledWith("/metamodel/enterprise-objects/capability/card-mappings?archimate_version=3.2", {
       card_type_key: "Application",
       card_subtype_key: null,
     });
@@ -98,7 +98,7 @@ describe("enterpriseObjects api client", () => {
   it("addCardMapping forwards an explicit card_subtype_key", async () => {
     mockPost.mockResolvedValue(sampleEnterpriseObject.card_mappings[0]);
     await addCardMapping("capability", "Application", "Microservice");
-    expect(mockPost).toHaveBeenCalledWith("/metamodel/enterprise-objects/capability/card-mappings", {
+    expect(mockPost).toHaveBeenCalledWith("/metamodel/enterprise-objects/capability/card-mappings?archimate_version=3.2", {
       card_type_key: "Application",
       card_subtype_key: "Microservice",
     });
@@ -108,7 +108,7 @@ describe("enterpriseObjects api client", () => {
     mockDelete.mockResolvedValue(undefined);
     await removeCardMapping("capability", "m1");
     expect(mockDelete).toHaveBeenCalledWith(
-      "/metamodel/enterprise-objects/capability/card-mappings/m1",
+      "/metamodel/enterprise-objects/capability/card-mappings/m1?archimate_version=3.2",
     );
   });
 });

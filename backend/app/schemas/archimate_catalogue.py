@@ -1,0 +1,90 @@
+"""Commands for the existing 3.2 catalogue, with deferred carrier validation."""
+
+from typing import Self
+
+from fastapi import Request
+from fastapi.exceptions import RequestValidationError
+from pydantic import ModelWrapValidatorHandler, PrivateAttr, ValidationError, model_validator
+
+from app.schemas.archimate_version import VersionInput
+
+
+async def has_body_version(request: Request) -> bool:
+    """Inspect optional JSON without requiring a body on reads or deletes."""
+    try:
+        body = await request.json()
+    except (ValueError, RecursionError):
+        return False
+    return isinstance(body, dict) and "archimate_version" in body
+
+
+class CatalogueCommand(VersionInput):
+    _command_error: ValidationError | None = PrivateAttr(default=None)
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def defer_command_errors(cls, value: object, handler: ModelWrapValidatorHandler[Self]) -> Self:
+        try:
+            return handler(value)
+        except ValidationError as error:
+            # The controller must authorize and find its target before disclosing body errors.
+            command = cls.model_construct()
+            command._command_error = error
+            command._version_supplied = isinstance(value, dict) and "archimate_version" in value
+            return command
+
+    def validated_body(self) -> dict:
+        if self._command_error is not None:
+            raise RequestValidationError(
+                [
+                    {**error, "loc": ("body", *error["loc"])}
+                    for error in self._command_error.errors()
+                ]
+            )
+        return self.model_dump(exclude_unset=True)
+
+
+class EnterpriseObjectPatch(CatalogueCommand):
+    name: str | None = None
+    description: str | None = None
+    icon: str | None = None
+    color: str | None = None
+    layer: str | None = None
+    aspect: object = None
+    is_hidden: bool | None = None
+    sort_order: int | None = None
+
+
+class EnterpriseObjectCreate(EnterpriseObjectPatch):
+    key: str
+    name: str
+
+
+class CardMappingCreate(CatalogueCommand):
+    card_type_key: str | None = None
+    card_subtype_key: object = None
+
+
+class ViewpointPatch(CatalogueCommand):
+    name: str | None = None
+    icon: str | None = None
+    description: str | None = None
+    layer: str | None = None
+    is_hidden: bool | None = None
+    sort_order: int | None = None
+    domains: object = None
+
+
+class ViewpointCreate(ViewpointPatch):
+    key: str
+    name: str
+    layer: str
+
+
+class ViewpointObjectCreate(CatalogueCommand):
+    enterprise_object_key: str | None = None
+
+
+class ViewpointExampleCreate(CatalogueCommand):
+    name: str | None = None
+    xml: object = None

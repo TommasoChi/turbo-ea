@@ -1,10 +1,13 @@
 """Verify LDV receipts across independent PostgreSQL transactions."""
 
 import asyncio
+import hashlib
+import json
+from uuid import uuid4
 
 import pytest
 from fastapi import HTTPException
-from sqlalchemy import delete, event, select
+from sqlalchemy import delete, event, func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.models.app_settings import AppSettings
@@ -151,9 +154,106 @@ async def test_replay_preserves_model_after_mapping_change_and_scopes_reader_lin
         "viewpoint_key": data["viewpoint_key"],
         "name": "Restricted diagram",
         "native_access": "filtered",
+        "archimate_version": "3.2",
         "filtered_view": {"nodes": [], "connections": []},
     }
     assert card.name not in visible_diagram.text
     assert str(card.id) not in visible_diagram.text
     assert data["name"] not in visible_diagram.text
     assert "xml" not in visible_diagram.text
+
+
+async def test_legacy_profile_retry(client, db):
+    actor, _, review = await setup_ldv_snapshot(db)
+    headers = auth_headers(actor)
+    original_digest = hashlib.sha256(
+        json.dumps(
+            LdvDiagramCreate.model_validate(review).model_dump(
+                mode="json", exclude={"archimate_version"}
+            ),
+            sort_keys=True,
+            separators=(",", ":"),
+        ).encode()
+    ).hexdigest()
+    assert (
+        ldv_creation.submission_fingerprint(
+            LdvDiagramCreate.model_validate(review | {"archimate_version": "3.2"})
+        )
+        == original_digest
+    )
+    path = "/api/v1/archimate/dependency-view/diagrams"
+    original = await client.post(path, headers=headers, json=review)
+    explicit = await client.post(path, headers=headers, json=review | {"archimate_version": "3.2"})
+    assert explicit.status_code == 201, explicit.text
+    assert explicit.json() == original.json()
+    assert explicit.json()["archimate_version"] == "3.2"
+    changed = await client.post(path, headers=headers, json=review | {"name": "Changed"})
+    assert changed.status_code == 409
+    assert (
+        await db.scalar(
+            select(func.count()).select_from(Event).where(Event.event_type == "diagram.created")
+        )
+        == 1
+    )
+    for submission in (review["submission_uuid"], str(uuid4())):
+        unavailable = await client.post(
+            path,
+            headers=headers,
+            json=review | {"submission_uuid": submission, "archimate_version": "4.0"},
+        )
+        assert (unavailable.status_code, unavailable.json()["detail"]) == (
+            422,
+            "archimate_version_unavailable",
+        )
+
+
+async def test_profile_retry_rechecks_view_without_requiring_manage(client, db):
+    from app.services.permission_service import PermissionService
+
+    actor, _, review = await setup_ldv_snapshot(db)
+    headers = auth_headers(actor)
+    path = "/api/v1/archimate/dependency-view/diagrams"
+    created = await client.post(path, headers=headers, json=review)
+    role = await db.scalar(select(Role).where(Role.key == actor.role))
+    role.permissions = {"archimatediagrams.application.view": True}
+    viewpoint = await db.scalar(
+        select(ArchimateViewpoint).where(ArchimateViewpoint.key == review["viewpoint_key"])
+    )
+    viewpoint.is_hidden = True
+    await db.flush()
+    PermissionService.invalidate_role_cache()
+    explicit = await client.post(path, headers=headers, json=review | {"archimate_version": "3.2"})
+    assert explicit.status_code == 201 and explicit.json() == created.json()
+    viewpoint.is_hidden = False
+    await db.flush()
+    fresh = await client.post(
+        path, headers=headers, json=review | {"submission_uuid": str(uuid4())}
+    )
+    assert fresh.status_code == 403
+    receipt_queries = []
+    connection = await db.connection()
+
+    def observe(_conn, _cursor, statement, *_args):
+        if "archimate_ldv_submissions" in statement.lower():
+            receipt_queries.append(statement)
+
+    event.listen(connection.sync_connection, "before_cursor_execute", observe)
+    try:
+        for submission in (review["submission_uuid"], str(uuid4())):
+            unsupported = await client.post(
+                path,
+                headers=headers,
+                json=review | {"submission_uuid": submission, "archimate_version": "4.0"},
+            )
+            assert (unsupported.status_code, unsupported.json()["detail"]) == (
+                422,
+                "archimate_version_unavailable",
+            )
+        assert receipt_queries == []
+    finally:
+        event.remove(connection.sync_connection, "before_cursor_execute", observe)
+    role.permissions = {}
+    await db.flush()
+    PermissionService.invalidate_role_cache()
+    denied = await client.post(path, headers=headers, json=review)
+    assert denied.status_code == 404

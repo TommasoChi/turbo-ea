@@ -8,7 +8,7 @@
  * that file. Unlike BPMN templates, every card here belongs to one specific
  * Viewpoint, so there is a Viewpoint-selection step above the grid.
  */
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Autocomplete from "@mui/material/Autocomplete";
 import Box from "@mui/material/Box";
@@ -33,6 +33,7 @@ import { addCardNode, emptyModel } from "@/features/archimate/exchange/exchangeM
 import { readExchange } from "@/features/archimate/exchange/readExchange";
 import { writeExchange } from "@/features/archimate/exchange/writeExchange";
 import type { ElementType } from "@/features/archimate/taxonomy/elements";
+import { useAbortableEffect, useLatestRequest } from "@/hooks/useLatestRequest";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { useTypeLabel } from "@/hooks/useResolveLabel";
 import type { ArchimateViewpointForPicker, Card as EaCard } from "@/types";
@@ -86,53 +87,76 @@ export default function ArchimateViewpointPicker({ tab, onSelect, disabled }: Pr
     return allCards.filter((c) => eligibleTypes.has(c.type));
   }, [allCards, cardTypeOptions]);
 
-  useEffect(() => {
+  const pickRequest = useLatestRequest();
+  const pendingRef = useRef(false);
+  useAbortableEffect(async ({ signal, isCurrent }) => {
+    pickRequest.cancel();
+    pendingRef.current = false;
+    setPending(null);
     setViewpoint(null);
-    listViewpointsForTab(tab)
-      .then(setViewpoints)
-      .catch(() => setViewpoints([]));
+    setViewpoints([]);
+    try {
+      const result = await listViewpointsForTab(tab, { signal });
+      if (isCurrent()) setViewpoints(result);
+    } catch {
+      if (isCurrent()) setViewpoints([]);
+    }
   }, [tab]);
 
-  useEffect(() => {
+  useAbortableEffect(async ({ signal, isCurrent }) => {
     setCards([]);
-    if (!viewpoint) {
-      setCardTypeOptions([]);
-      return;
+    setCardTypeOptions([]);
+    if (!viewpoint) return;
+    try {
+      const result = await getSuggestedCards(viewpoint.key, tab, { signal });
+      if (isCurrent()) setCardTypeOptions(result);
+    } catch {
+      if (isCurrent()) setCardTypeOptions([]);
     }
-    getSuggestedCards(viewpoint.key, tab)
-      .then(setCardTypeOptions)
-      .catch(() => setCardTypeOptions([]));
   }, [viewpoint, tab]);
 
-  // Lazy-load cards the first time a viewpoint with suggested card types is picked.
-  useEffect(() => {
+  useAbortableEffect(async ({ signal, isCurrent }) => {
     if (cardTypeOptions.length === 0 || allCards.length > 0) return;
-    api
-      .get<{ items: EaCard[] }>("/cards?page_size=500")
-      .then((res) => setAllCards(res.items))
-      .catch(() => {
-        // Linking is optional — silent fall-through is acceptable.
-      });
+    try {
+      const result = await api.get<{ items: EaCard[] }>("/cards?page_size=500", { signal });
+      if (isCurrent()) setAllCards(result.items);
+    } catch {
+      // Linking is optional.
+    }
   }, [cardTypeOptions.length, allCards.length]);
 
-  const handlePick = async (cardKey: string, startingXml: Promise<string | null>) => {
-    if (!viewpoint || pending) return;
-    setPending(cardKey);
-    try {
-      let xml = await startingXml;
-      if (xml !== null && cards.length > 0) {
-        let model = readExchange(xml);
-        for (const c of cards) {
-          const eoKey = eoKeyByCardType[c.type];
-          if (eoKey) model = addCardNode(model, eoKey as ElementType, c.name, c.id);
-        }
-        xml = writeExchange(model);
-      }
-      const suggestedCardIds = cardTypeOptions.map((o) => o.card_type_key);
-      onSelect(viewpoint.key, xml, suggestedCardIds, viewpoint.name, cards.map((c) => c.id));
-    } finally {
-      setPending(null);
+  const withLinkedCards = (xml: string | null) => {
+    if (xml === null || cards.length === 0) return xml;
+    let model = readExchange(xml);
+    for (const card of cards) {
+      const eoKey = eoKeyByCardType[card.type];
+      if (eoKey) model = addCardNode(model, eoKey as ElementType, card.name, card.id);
     }
+    return writeExchange(model);
+  };
+
+  const handlePick = (cardKey: string, startingXml: (signal: AbortSignal) => Promise<string | null>) => {
+    if (!viewpoint || disabled || pendingRef.current) return;
+    pendingRef.current = true;
+    setPending(cardKey);
+    void pickRequest.run(async ({ signal, isCurrent }) => {
+      try {
+        let xml = await startingXml(signal);
+        if (!isCurrent()) return;
+        try {
+          xml = withLinkedCards(xml);
+        } catch {
+          xml = null;
+        }
+        const suggestedCardIds = cardTypeOptions.map((o) => o.card_type_key);
+        onSelect(viewpoint.key, xml, suggestedCardIds, viewpoint.name, cards.map((c) => c.id));
+      } finally {
+        if (isCurrent()) {
+          pendingRef.current = false;
+          setPending(null);
+        }
+      }
+    });
   };
 
   return (
@@ -142,7 +166,15 @@ export default function ArchimateViewpointPicker({ tab, onSelect, disabled }: Pr
         getOptionLabel={(v) => v.name}
         isOptionEqualToValue={(a, b) => a.key === b.key}
         value={viewpoint}
-        onChange={(_, v) => setViewpoint(v)}
+        disabled={disabled}
+        onChange={(_, v) => {
+          pickRequest.cancel();
+          pendingRef.current = false;
+          setPending(null);
+          setCards([]);
+          setCardTypeOptions([]);
+          setViewpoint(v);
+        }}
         renderInput={(params) => (
           <TextField {...params} label={t("archimatePicker.viewpoint")} autoFocus />
         )}
@@ -188,7 +220,7 @@ export default function ArchimateViewpointPicker({ tab, onSelect, disabled }: Pr
                 onClick={() =>
                   handlePick(
                     "blank",
-                    Promise.resolve(writeExchange(emptyModel(viewpoint.name))),
+                    () => Promise.resolve(writeExchange(emptyModel(viewpoint.name))),
                   )
                 }
               >
@@ -213,7 +245,7 @@ export default function ArchimateViewpointPicker({ tab, onSelect, disabled }: Pr
                   onClick={() =>
                     handlePick(
                       ex.id,
-                      getViewpointExampleXml(viewpoint.key, ex.id)
+                      (signal) => getViewpointExampleXml(viewpoint.key, ex.id, { signal })
                         .then((e) => e.xml)
                         .catch(() => null),
                     )

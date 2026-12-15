@@ -8,19 +8,59 @@ import { useTranslation } from "react-i18next";
 import { Link as RouterLink } from "react-router";
 import ArchimateElementIcon from "@/components/ArchimateElementIcon";
 import type { useArchimateShapeForm } from "@/hooks/useArchimateShapeForm";
+import type { useArchimateVersion } from "@/hooks/useArchimateVersion";
+import {
+  ArchimateVersionSelect,
+  ArchimateCatalogPending,
+} from "@/features/archimate/ArchimateVersionSelect";
 import ArchimateElementPicker from "./ArchimateElementPicker";
 
 export default function ArchimateShapeField({
   form,
   disabled = false,
+  versionState,
 }: {
   form: ReturnType<typeof useArchimateShapeForm>;
   disabled?: boolean;
+  versionState?: ReturnType<typeof useArchimateVersion>;
 }) {
-  const { t } = useTranslation(["admin", "common"]);
   if (!form.visible) return null;
   return (
     <Box sx={{ my: 2 }}>
+      {versionState && (
+        <ArchimateVersionSelect
+          value={versionState.version}
+          mode="admin"
+          busy={disabled}
+          onChange={(next) => versionState.requestVersion(next, form.dirty, disabled, form.reset)}
+        />
+      )}
+      {versionState?.confirmation}
+      {versionState?.version === "4.0" ? (
+        <Box component="fieldset" disabled={disabled} sx={{ border: 0, m: 0, p: 0, minWidth: 0 }}>
+          <ArchimateCatalogPending
+            onReturn={() => versionState.requestVersion("3.2", form.dirty, disabled, form.reset)}
+          />
+        </Box>
+      ) : (
+        <>
+          <NativeShapeFields form={form} disabled={disabled} />
+        </>
+      )}
+    </Box>
+  );
+}
+
+function NativeShapeFields({
+  form,
+  disabled,
+}: {
+  form: ReturnType<typeof useArchimateShapeForm>;
+  disabled: boolean;
+}) {
+  const { t } = useTranslation(["admin", "common"]);
+  return (
+    <>
       {form.loading && <CircularProgress size={20} />}
       {form.error && (
         <Alert
@@ -60,7 +100,7 @@ export default function ArchimateShapeField({
       >
         {t("metamodel.archimateShape.manageMappings")}
       </Link>
-    </Box>
+    </>
   );
 }
 

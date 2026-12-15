@@ -47,6 +47,7 @@ async def native_env(db):
         name="Protected stored title",
         description="Protected description",
         kind="archimate",
+        archimate_version="3.2",
         archimate_sync_enabled=True,
         data={
             "format": "archimate-exchange-3.1",
@@ -78,6 +79,7 @@ async def test_scope_loss_native_detail(client, db, native_env):
     assert result.status_code == 200
     payload = result.json()
     assert payload["native_access"] == "filtered"
+    assert payload["archimate_version"] == "3.2"
     assert payload["name"] == "Restricted diagram"
     assert set(payload["filtered_view"]) == {"nodes", "connections"}
     nodes = payload["filtered_view"]["nodes"]

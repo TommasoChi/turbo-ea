@@ -291,7 +291,13 @@ async def test_receipt_replay_reauthorizes_endpoints_and_current_request_before_
     db = object()
     user = User(id=UUID(int=1), display_name="Editor", role="editor")
     body = receipt_request()
-    diagram = Diagram(id=UUID(int=2), name="Native", data={"xml": XML})
+    diagram = Diagram(
+        id=UUID(int=2),
+        name="Native",
+        kind="archimate",
+        archimate_version="3.2",
+        data={"xml": XML},
+    )
     rid = UUID(int=99)
     operation = SyncOperationResult(
         operation_id="c",

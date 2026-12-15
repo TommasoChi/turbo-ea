@@ -348,9 +348,17 @@ Para que o [editor ArchiMate](../guide/archimate.md) possa associar diagramas a 
 
 Com o módulo ArchiMate ativo, os administradores do metamodelo também podem escolher a forma da vista de dependências em **Tipos de cartão**. Abra o tipo ou um dos seus subtipos, pré-visualize a forma e guarde. Ambos os ecrãs editam a mesma preferência. Por exemplo, escolha **Node** para **Todos** e **Device** para **Hardware**. Um subtipo Software sem mapeamentos herda Node. Use **Usar esta forma como predefinição** para tornar explícita uma escolha herdada ou automática. Remover uma preferência mantém as suas associações. Se outro administrador alterar primeiro a preferência, verifique o valor atualizado antes de voltar a guardar.
 
+**Versão do ArchiMate** começa em **3.2**. Um subtipo usa primeiro os seus próprios mapeamentos e só herda **Todos** se não tiver nenhum. Uma única forma elegível é escolhida automaticamente. Se houver várias, escolha uma predefinição. Abra um subtipo clicando no seu nome. O seletor de versão começa com a seleção do tipo principal e altera apenas o formulário do subtipo.
+
 ![Seletor de forma para Hardware](../assets/img/pt/archimate_seletor_forma_tipo.png)
 
 ![A mesma predefinição no mapeamento de cartões](../assets/img/pt/archimate_mapeamento_cartao_partilhado.png)
+
+**Mapeamento de fichas** e **Catálogo de vistas** partilham um seletor de versão no Architecture Studio. Ao sair do Studio, este regressa a **3.2**. Selecione **4.0** para verificar a disponibilidade. O catálogo ainda não está disponível, pelo que não pode alterar formas, mapeamentos ou vistas para 4.0. Em **Tipos de ficha** pode continuar a editar outros campos. Selecione **Voltar à 3.2** para ver as suas definições existentes.
+
+![ArchiMate 4.0](../assets/img/pt/123_archimate_previsualizacao_catalogo.png)
+
+Se mudar de versão ou separador ocultar alterações ArchiMate não guardadas, escolha **Continuar a editar** para as concluir. **Descartar e mudar** elimina apenas o rascunho ArchiMate afetado. Os restantes campos mantêm os seus valores.
 
 **Os tipos de relacionamento** trazem o seu próprio mapeamento. Edite-o em **Relações → Tipos de relação**, no diálogo de edição do tipo de relacionamento:
 

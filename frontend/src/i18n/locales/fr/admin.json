@@ -185,6 +185,8 @@
   "metamodel.viewpoints.exampleInvalid": "Le fichier n'est pas un modèle ArchiMate valide :",
   "metamodel.viewpoints.deleteConfirm": "Supprimer le point de vue « {{name}} » ?",
   "metamodel.viewpoints.deleteFailed": "Impossible de supprimer ce point de vue.",
+  "metamodel.viewpoints.loadFailed": "Impossible de charger le catalogue des points de vue.",
+  "metamodel.viewpoints.objectsLoadFailed": "Impossible de charger les objets autorisés. Réessayez.",
   "metamodel.viewpoints.saveFailed": "Impossible d'enregistrer ce point de vue.",
   "metamodel.tabs.calculations": "Calculs",
   "metamodel.tabs.tags": "Étiquettes",

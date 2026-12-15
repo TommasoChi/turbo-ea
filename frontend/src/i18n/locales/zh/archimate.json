@@ -1,4 +1,20 @@
 {
+  "version": {
+    "label": "ArchiMate 版本",
+    "previewTitle": "ArchiMate 4.0",
+    "catalogPending": "4.0 目录即将推出。您的 3.2 设置保持不变。",
+    "return32": "返回 3.2",
+    "createUnavailable": "创建 4.0 图需要 4.0 编辑器。",
+    "discardTitle": "放弃未保存的 ArchiMate 更改？",
+    "keepEditing": "继续编辑",
+    "discardSwitch": "放弃并切换",
+    "readOnly": "ArchiMate {{version}}",
+    "errors": {
+      "unavailable": "此 ArchiMate 版本尚不可用。",
+      "invalid": "ArchiMate 版本无效。",
+      "immutable": "创建后无法更改 ArchiMate 版本。"
+    }
+  },
   "sync": {
     "title": "同步",
     "intro": "选择要应用的更改。审核期间图表为只读。",

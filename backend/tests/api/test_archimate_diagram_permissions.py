@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from app.models.app_settings import AppSettings
 from app.models.archimate_viewpoint import ArchimateViewpoint, ArchimateViewpointObject
 from app.models.diagram import Diagram
 from app.models.enterprise_object import EnterpriseObject
@@ -20,6 +21,7 @@ AM = {"format": "archimate-exchange-3.1", "xml": XML}
 
 @pytest.fixture
 async def env(db):
+    db.add(AppSettings(id="default", general_settings={"archimateEnabled": True}))
     for key, layer in (
         ("BusinessActor", "business"),
         ("ApplicationComponent", "application"),
@@ -80,7 +82,9 @@ async def test_cross_layer_viewpoint_needs_one_of_its_layers(client, env):
 
 async def test_diagrams_keys_no_longer_grant_archimate_access(client, env, db):
     assert (await _create(client, env["drawio_only"], "vp-business")).status_code == 403
-    d = Diagram(name="x", kind="archimate", viewpoint_key="vp-business", data=AM)
+    d = Diagram(
+        name="x", kind="archimate", archimate_version="3.2", viewpoint_key="vp-business", data=AM
+    )
     db.add(d)
     await db.flush()
     r = await client.get(f"/api/v1/diagrams/{d.id}", headers=auth_headers(env["drawio_only"]))
@@ -88,8 +92,12 @@ async def test_diagrams_keys_no_longer_grant_archimate_access(client, env, db):
 
 
 async def test_open_and_edit_follow_the_diagram_viewpoint_layers(client, env, db):
-    business = Diagram(name="b", kind="archimate", viewpoint_key="vp-business", data=AM)
-    technology = Diagram(name="t", kind="archimate", viewpoint_key="vp-technology", data=AM)
+    business = Diagram(
+        name="b", kind="archimate", archimate_version="3.2", viewpoint_key="vp-business", data=AM
+    )
+    technology = Diagram(
+        name="t", kind="archimate", archimate_version="3.2", viewpoint_key="vp-technology", data=AM
+    )
     db.add_all([business, technology])
     await db.flush()
     viewer = auth_headers(env["business_viewer"])
@@ -136,7 +144,11 @@ async def test_full_native_detail_reports_exact_viewpoint_write_capability(
     card = await create_card(db)
     data = AM | {"xml": linked_xml(card.id)}
     diagram = Diagram(
-        name="Shared readable model", kind="archimate", viewpoint_key=viewpoint, data=data
+        name="Shared readable model",
+        kind="archimate",
+        archimate_version="3.2",
+        viewpoint_key=viewpoint,
+        data=data,
     )
     db.add(diagram)
     await db.flush()
@@ -173,6 +185,7 @@ async def test_native_write_capability_is_absent_outside_full_native_detail(clie
     filtered = Diagram(
         name="Private",
         kind="archimate",
+        archimate_version="3.2",
         viewpoint_key="vp-business",
         data=AM | {"xml": linked_xml(private.id)},
     )
@@ -242,8 +255,12 @@ async def test_all_list_silently_drops_archimate_rows_the_user_cant_see(client, 
     )
     mixed_viewer = await create_user(db, email="mixed@t.com", role="mixed_viewer")
     drawio = Diagram(name="d", kind="drawio", data={"xml": "<m/>"})
-    business = Diagram(name="b", kind="archimate", viewpoint_key="vp-business", data=AM)
-    technology = Diagram(name="t", kind="archimate", viewpoint_key="vp-technology", data=AM)
+    business = Diagram(
+        name="b", kind="archimate", archimate_version="3.2", viewpoint_key="vp-business", data=AM
+    )
+    technology = Diagram(
+        name="t", kind="archimate", archimate_version="3.2", viewpoint_key="vp-technology", data=AM
+    )
     db.add_all([drawio, business, technology])
     await db.flush()
     r = await client.get("/api/v1/diagrams?kind=all", headers=auth_headers(mixed_viewer))
@@ -255,8 +272,12 @@ async def test_all_list_silently_drops_archimate_rows_the_user_cant_see(client, 
 
 
 async def test_list_filters_by_viewpoint_key(client, env, db):
-    business = Diagram(name="b", kind="archimate", viewpoint_key="vp-business", data=AM)
-    technology = Diagram(name="t", kind="archimate", viewpoint_key="vp-technology", data=AM)
+    business = Diagram(
+        name="b", kind="archimate", archimate_version="3.2", viewpoint_key="vp-business", data=AM
+    )
+    technology = Diagram(
+        name="t", kind="archimate", archimate_version="3.2", viewpoint_key="vp-technology", data=AM
+    )
     db.add_all([business, technology])
     await db.flush()
     h = auth_headers(env["business_manager"])
@@ -312,8 +333,16 @@ def test_migration_keeps_explicit_values_and_wildcards():
 
 
 async def test_archimate_list_hides_diagrams_of_layers_the_caller_has_no_key_for(client, env, db):
-    business = Diagram(name="biz", kind="archimate", viewpoint_key="vp-business", data=AM)
-    technology = Diagram(name="tech", kind="archimate", viewpoint_key="vp-technology", data=AM)
+    business = Diagram(
+        name="biz", kind="archimate", archimate_version="3.2", viewpoint_key="vp-business", data=AM
+    )
+    technology = Diagram(
+        name="tech",
+        kind="archimate",
+        archimate_version="3.2",
+        viewpoint_key="vp-technology",
+        data=AM,
+    )
     db.add_all([business, technology])
     await db.flush()
     url = "/api/v1/diagrams?kind=archimate"
@@ -335,7 +364,9 @@ async def test_card_listing_with_kind_all_hides_an_archimate_layer_the_caller_ca
 
     await create_card_type(db, key="Application", label="Application")
     card = await create_card(db, card_type="Application", name="App")
-    tech = Diagram(name="t", kind="archimate", viewpoint_key="vp-technology", data=AM)
+    tech = Diagram(
+        name="t", kind="archimate", archimate_version="3.2", viewpoint_key="vp-technology", data=AM
+    )
     db.add(tech)
     await db.flush()
     await db.execute(insert(diagram_cards).values(diagram_id=tech.id, card_id=card.id))

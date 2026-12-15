@@ -6,6 +6,8 @@
 
 Åbn det generelle galleri via **Arkitektur → Diagrammer**. De lagspecifikke punkter er **Arkitektur → Forretning → Forretningsdiagram**, **Arkitektur → Applikationer → Applikationsdiagram** og **Arkitektur → Teknologi → Teknologidiagram**.
 
+Når ArchiMate-modulet er aktiveret, tilbyder galleriet også [indbyggede ArchiMate-diagrammer](archimate.md). Vælg **ArchiMate** for at se versionsvælgeren. **3.2** er tilgængelig nu. **4.0** kræver den kommende editor. Diagrammet beholder sin version, når det åbnes igen. DrawIO-diagrammer har ingen ArchiMate-versionsvælger.
+
 ## Diagramgalleri
 
 Galleriet viser hvert diagram som et kompakt kort med et miniaturebillede, navn, forfatter og antallet af kort, det refererer til. **Opret**, **Åbn**, **Rediger detaljer**, organisér eller **Slet** ethvert diagram. Sletning af et diagram fjerner det også fra alle beslutninger, det var vedhæftet (se [Tilknytning af diagrammer til beslutninger](#linking-diagrams-to-decisions)).

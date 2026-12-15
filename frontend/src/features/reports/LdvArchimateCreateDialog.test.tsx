@@ -96,16 +96,25 @@ it("reviews a blank-model snapshot and creates structured rows before opening th
   );
 });
 
-it("retries the identical submission after timeout and creates a new UUID after editing", async () => {
+it("freezes the native profile with the reviewed graph", async () => {
   vi.mocked(api.post).mockRejectedValue(new Error("timeout"));
   show();
   const confirm = await screen.findByRole("button", { name: "Create and open" });
   fireEvent.click(confirm);
   await screen.findByText("Creation failed. Retry uses the same submission.");
-  const first = vi.mocked(api.post).mock.calls[0][1];
+  const initialBody = vi.mocked(api.post).mock.calls[0][1];
+  expect(initialBody).toMatchObject({
+    archimate_version: "3.2",
+    submission_uuid: expect.any(String),
+  });
+  expect(screen.getByRole("button", { name: "3.2" })).toHaveAttribute("aria-pressed", "true");
+  expect(screen.getByRole("button", { name: "4.0" })).toBeDisabled();
+  const first = initialBody;
   fireEvent.click(confirm);
   await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2));
-  expect(vi.mocked(api.post).mock.calls[1][1]).toBe(first);
+  const retryBody = vi.mocked(api.post).mock.calls[1][1];
+  expect(retryBody).toEqual(initialBody);
+  expect(retryBody).toBe(first);
   await waitFor(() => expect(confirm).toBeEnabled());
   fireEvent.change(screen.getByLabelText("Diagram name"), { target: { value: "Edited" } });
   fireEvent.click(confirm);
@@ -323,4 +332,21 @@ it("drops a late successful response after the review is unmounted", async () =>
   rendered.unmount();
   await act(async () => finish({ id: "late" }));
   expect(onCreated).not.toHaveBeenCalled();
+});
+
+it.each([
+  "archimate_version_unavailable",
+  "archimate_version_invalid",
+  "archimate_version_immutable",
+])("localizes rejected creation profile %s", async (detail) => {
+  vi.mocked(api.post).mockRejectedValue(new ApiError("private error", 422, detail));
+  show();
+  fireEvent.click(await screen.findByRole("button", { name: "Create and open" }));
+  const messages = {
+    archimate_version_unavailable: "This ArchiMate version is not available yet.",
+    archimate_version_invalid: "The ArchiMate version is invalid.",
+    archimate_version_immutable: "The ArchiMate version cannot be changed after creation.",
+  };
+  expect(await screen.findByText(messages[detail as keyof typeof messages])).toBeVisible();
+  expect(screen.queryByText("private error")).not.toBeInTheDocument();
 });

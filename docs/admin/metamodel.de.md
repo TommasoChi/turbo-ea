@@ -348,9 +348,17 @@ Damit der [ArchiMate-Editor](../guide/archimate.md) Diagramme mit Karten verknü
 
 Bei aktiviertem ArchiMate-Modul können Metamodell-Administratoren die Form der Abhängigkeitsansicht auch unter **Kartentypen** wählen. Öffnen Sie den Typ oder einen seiner Subtypen, prüfen Sie die Form in der Vorschau und speichern Sie. Beide Ansichten bearbeiten dieselbe Einstellung. Wählen Sie zum Beispiel **Node** für **Alle** und **Device** für **Hardware**. Ein Software-Subtyp ohne Zuordnungen erbt Node. Mit **Diese Form als Standard verwenden** legen Sie eine geerbte oder automatische Auswahl ausdrücklich fest. Das Löschen einer Einstellung erhält ihre Zuordnungen. Hat ein anderer Administrator die Einstellung zuerst geändert, prüfen Sie den aktualisierten Wert vor erneutem Speichern.
 
+**ArchiMate-Version** beginnt bei **3.2**. Ein Subtyp verwendet zuerst seine eigenen Zuordnungen und erbt **Alle** nur, wenn er keine hat. Bei einer zulässigen Form wird diese automatisch gewählt. Bei mehreren wählen Sie einen Standard. Öffnen Sie einen Subtyp durch Klicken auf seinen Namen. Seine Versionsauswahl übernimmt zunächst die Auswahl des übergeordneten Typs und ändert nur das Formular des Subtyps.
+
 ![Formauswahl für Hardware](../assets/img/de/archimate_formauswahl_typ.png)
 
 ![Derselbe Standard in der Kartenzuordnung](../assets/img/de/archimate_gemeinsame_kartenzuordnung.png)
+
+**Kartenzuordnung** und **Sichtweisen-Katalog** teilen sich in Architecture Studio eine Versionsauswahl. Beim Verlassen von Studio wird sie auf **3.2** zurückgesetzt. Wählen Sie **4.0**, um die Verfügbarkeit zu prüfen. Der Katalog ist noch nicht verfügbar, daher können Sie Formen, Zuordnungen und Sichtweisen für 4.0 nicht ändern. Unter **Kartentypen** können Sie weiterhin andere Felder bearbeiten. Wählen Sie **Zurück zu 3.2**, um Ihre vorhandenen Einstellungen zu sehen.
+
+![ArchiMate 4.0](../assets/img/de/123_archimate_katalog_vorschau.png)
+
+Wenn ein Versions- oder Tabwechsel ungespeicherte ArchiMate-Änderungen ausblenden würde, wählen Sie **Weiter bearbeiten**, um sie abzuschließen. **Verwerfen und wechseln** verwirft nur den betroffenen ArchiMate-Entwurf. Andere Formularfelder behalten ihre Werte.
 
 **Beziehungstypen** tragen ihre Zuordnung selbst. Bearbeiten Sie sie unter **Beziehungen → Beziehungstypen** im Bearbeitungsdialog des Beziehungstyps:
 

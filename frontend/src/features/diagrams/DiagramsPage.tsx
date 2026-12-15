@@ -39,12 +39,13 @@ import { useDateFormat } from "@/hooks/useDateFormat";
 import { api, ApiError } from "@/api/client";
 import { getNativeDiagram } from "@/api/diagrams";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
+import { versionError } from "@/features/archimate/versionError";
 import FilteredArchimateView from "@/features/archimate/FilteredArchimateView";
 import { listViewpoints } from "@/api/archimateViewpoints";
 import type { ViewpointTab } from "@/api/diagrams";
 import { hasPermission } from "@/components/RequirePermission";
 import { ARCHIMATE_STUDIO_LIST } from "@/lib/routePermissions";
-import type { ArchimateViewpoint, Card, DiagramSummary, DiagramGalleryRow, DiagramGroup, FilteredArchimateView as Projection } from "@/types";
+import type { ArchimateViewpoint, Card, DiagramSummary, DiagramGalleryRow, DiagramGroup, FilteredArchimateView as Projection, NativeVersion } from "@/types";
 import CreateDiagramDialog from "./CreateDiagramDialog";
 import NativeDiagramEditDialog from "./NativeDiagramEditDialog";
 import ManageGroupsDialog from "./ManageGroupsDialog";
@@ -80,6 +81,15 @@ interface Props {
   initialLayer?: ViewpointTab;
 }
 
+function FilteredProfileChip({ projection, identity }: {
+  projection: { version: NativeVersion; identity: string } | null;
+  identity: string;
+}) {
+  const { t } = useTranslation("archimate");
+  if (projection?.identity !== identity || !projection.version) return null;
+  return <Chip size="small" color="info" label={t("archimate:version.readOnly", { version: projection.version })} />;
+}
+
 export default function DiagramsPage({ initialLayer }: Props) {
   const { t } = useTranslation(["diagrams", "nav", "common", "archimate"]);
   const navigate = useNavigate();
@@ -91,8 +101,8 @@ export default function DiagramsPage({ initialLayer }: Props) {
   const [diagrams, setDiagrams] = useState<DiagramGalleryRow[]>([]);
   const [groups, setGroups] = useState<DiagramGroup[]>([]);
   const [viewerId, setViewerId] = useState<string | null>(null);
-  const [projection, setProjection] = useState<{ view: Projection; identity: string } | null>(null);
-  const [viewerError, setViewerError] = useState(false);
+  const [projection, setProjection] = useState<{ view: Projection; version: NativeVersion; identity: string } | null>(null);
+  const [viewerError, setViewerError] = useState<string | false>(false);
   const [verifiedList, setVerifiedList] = useState<string | null>(null);
   const nativeEpoch = useRef(0);
   const { run: runViewer, cancel: cancelViewer } = useLatestRequest();
@@ -273,7 +283,7 @@ export default function DiagramsPage({ initialLayer }: Props) {
       dismissStaleViewer(refresh);
       return;
     }
-    setViewerError(true);
+    setViewerError(versionError(error, t) ?? t("archimate:restricted.verifyFailed"));
   };
   const openFiltered = (id: string, refreshListOnExit = true) => {
     setViewerId(id);
@@ -283,14 +293,19 @@ export default function DiagramsPage({ initialLayer }: Props) {
       const current = () => isCurrent() && permissionIdentity === permissionIdentityRef.current;
       let detail;
       try {
-        detail = await getNativeDiagram(id, { signal });
+        detail = await getNativeDiagram(id, { signal }).then((doc) => {
+          if (doc.kind === "archimate" && doc.native_access === "filtered" && doc.archimate_version !== "3.2") {
+            throw new ApiError("Unsupported native profile", 422, "archimate_version_unavailable");
+          }
+          return doc;
+        });
       } catch (error) {
         viewerFailure(error, current, refreshListOnExit);
         return;
       }
       if (!current()) return;
       if (detail?.kind === "archimate" && detail.native_access === "filtered") {
-        setProjection({ view: detail.filtered_view, identity: permissionIdentity });
+        setProjection({ view: detail.filtered_view, version: detail.archimate_version, identity: permissionIdentity });
         return;
       }
       dismissStaleViewer(refreshListOnExit);
@@ -760,9 +775,12 @@ export default function DiagramsPage({ initialLayer }: Props) {
 
       {/* Edit Dialog */}
       <Dialog open={viewerId !== null} onClose={closeViewer} maxWidth="lg" fullWidth>
-        <DialogTitle>{t("archimate:restricted.title")}</DialogTitle>
+        <DialogTitle sx={{ display: "flex", alignItems: "center", gap: 1, flexWrap: "wrap" }}>
+          {t("archimate:restricted.title")}
+          <FilteredProfileChip projection={projection} identity={permissionIdentity} />
+        </DialogTitle>
         <DialogContent>
-          {viewerError && <Alert severity="warning" action={<Button color="inherit" onClick={() => { if (viewerId) openFiltered(viewerId); }}>{t("archimate:errors.retry")}</Button>}>{t("archimate:restricted.verifyFailed")}</Alert>}
+          {viewerError && <Alert severity="warning" action={<Button color="inherit" onClick={() => { if (viewerId) openFiltered(viewerId); }}>{t("archimate:errors.retry")}</Button>}>{viewerError}</Alert>}
           {projection?.identity === permissionIdentity && <FilteredArchimateView view={projection.view} />}
         </DialogContent>
         <DialogActions><Button onClick={closeViewer}>{t("common:actions.close")}</Button></DialogActions>

@@ -175,7 +175,9 @@ async def test_native_configuration_errors_keep_preview_section_and_block_apply(
     monkeypatch.setattr(native, "duplicate_native_ids", lambda value: set())
     revisions = AsyncMock(return_value={"diagram": "revision"})
     monkeypatch.setattr(native, "destination_revisions", revisions)
-    monkeypatch.setattr(native, "configuration_errors", AsyncMock(return_value=["Bad mapping"]))
+    monkeypatch.setattr(
+        native, "configuration_errors", AsyncMock(return_value=(["Bad mapping"], set()))
+    )
     check = Mock()
     monkeypatch.setattr(native, "check_preview", check)
     result = await applier._prepare_native_transfer(
@@ -186,7 +188,7 @@ async def test_native_configuration_errors_keep_preview_section_and_block_apply(
         sheets={"Diagrams"},
         expected=None,
     )
-    revisions.assert_awaited_once_with(db, bundle, user, lock=False)
+    revisions.assert_awaited_once_with(db, bundle, user, lock=False, current={})
     assert result.native_revisions == {"diagram": "revision"}
     assert [(s.sheet, s.failed, s.errors) for s in result.sections] == [
         ("Diagrams", 1, ["Bad mapping"])
@@ -270,7 +272,7 @@ async def test_native_rename_reports_disappearance_after_preparation(monkeypatch
 
 
 async def test_native_bridge_retry_exhaustion_releases_each_attempt(monkeypatch):
-    diagram = SimpleNamespace(id=uuid4(), data={"xml": "<model/>"})
+    diagram = SimpleNamespace(id=uuid4(), archimate_version="3.2", data={"xml": "<model/>"})
     preparation = SimpleNamespace(rollback=AsyncMock())
     transaction = MagicMock()
     transaction.__aenter__ = AsyncMock(return_value=preparation)
@@ -297,7 +299,7 @@ async def test_native_bridge_retry_exhaustion_releases_each_attempt(monkeypatch)
 
 
 async def test_native_bridge_changed_snapshot_requires_new_review(monkeypatch):
-    diagram = SimpleNamespace(id=uuid4(), data={"xml": "<model/>"})
+    diagram = SimpleNamespace(id=uuid4(), archimate_version="3.2", data={"xml": "<model/>"})
     preparation = SimpleNamespace(rollback=AsyncMock())
     transaction = MagicMock()
     transaction.__aenter__ = AsyncMock(return_value=preparation)
@@ -334,3 +336,132 @@ async def test_non_native_bridge_reference_has_no_native_digest(monkeypatch):
     assert result.group_ids == (UUID(int=9),)
     assert result.content_digest is None
     digest.assert_not_called()
+
+
+async def test_bridge_preserves_profile(db):
+    from sqlalchemy import insert
+    from sqlalchemy.orm.attributes import set_committed_value
+
+    from app.models.diagram import diagram_cards
+    from app.services.archimate.sync_revision import content_digest
+    from tests.api.test_archimate_filtered_view import deny_private
+    from tests.api.test_diagrams_archimate_kind import linked_xml
+    from tests.conftest import create_role, create_user
+
+    await create_role(
+        db,
+        key="reader",
+        permissions={
+            "diagrams.manage": True,
+            "archimatediagrams.business.view": True,
+            "archimatediagrams.business.manage": True,
+        },
+    )
+    user = await create_user(db, role="reader")
+    await create_card_type(db)
+    await create_card_type(db, key="Private")
+    visible = await create_card(db, name="Visible")
+    hidden = await create_card(db, card_type="Private", name="Hidden")
+    row = Diagram(
+        name="Native",
+        kind="archimate",
+        archimate_version="3.2",
+        data={"format": "archimate-exchange-3.1", "xml": linked_xml(visible.id)},
+    )
+    db.add(row)
+    await db.flush()
+    await db.execute(
+        insert(diagram_cards),
+        [{"diagram_id": row.id, "card_id": card.id} for card in (visible, hidden)],
+    )
+    await deny_private(db)
+    gateway = bridges._DiagramArtifactBridge(db, user)
+    before = content_digest(row, {visible.id, hidden.id})
+    reference = await gateway._diagram_ref(row)
+    assert reference.card_ids == (visible.id,)
+    assert reference.content_digest == before
+    renamed = await gateway.rename_diagram(row.id, "Renamed", expected_digest=before)
+    assert row.archimate_version == "3.2" and row.name == "Renamed"
+    assert renamed.content_digest == content_digest(row, {visible.id, hidden.id})
+    assert renamed.content_digest != before
+    with pytest.raises(TypeError):
+        await gateway.rename_diagram(row.id, "Forbidden", archimate_version="4.0")
+    set_committed_value(row, "archimate_version", "4.0")
+    for operation in (gateway._diagram_ref, gateway._prepare_native_write):
+        with pytest.raises(HTTPException) as unavailable:
+            await operation(row)
+        assert (unavailable.value.status_code, unavailable.value.detail) == (
+            409,
+            "archimate_version_unavailable",
+        )
+    original_data = row.data
+    set_committed_value(row, "data", original_data | {"xml": linked_xml(hidden.id)})
+    for operation in (gateway._diagram_ref, gateway._prepare_native_write):
+        with pytest.raises(HTTPException) as concealed:
+            await operation(row)
+        assert concealed.value.status_code == 404
+        assert str(hidden.id) not in str(concealed.value.detail)
+    set_committed_value(row, "archimate_version", "3.2")
+    set_committed_value(row, "data", original_data)
+    group = await gateway.create_group("Extension")
+    created = await gateway.create_diagram("Standard", {}, (), group.id)
+    standard = await db.get(Diagram, created.id)
+    assert standard.kind == "drawio" and standard.archimate_version is None
+
+
+async def test_bridge_changed_locked_profile_checks_current_xml(db, monkeypatch):
+    from sqlalchemy import event
+    from sqlalchemy.orm.attributes import set_committed_value
+
+    from tests.api.test_diagrams_archimate_kind import linked_xml
+    from tests.conftest import create_role, create_user
+
+    await create_role(
+        db,
+        key="bridge_profile",
+        permissions={"diagrams.manage": True, "archimatediagrams.business.manage": True},
+    )
+    user = await create_user(db, role="bridge_profile")
+    await create_card_type(db)
+    await create_card_type(
+        db, key="Private", role_permissions={"bridge_profile": {"inventory.view": False}}
+    )
+    visible = await create_card(db)
+    hidden = await create_card(db, card_type="Private")
+    row = Diagram(
+        name="Unchanged",
+        kind="archimate",
+        archimate_version="3.2",
+        data={"format": "archimate-exchange-3.1", "xml": linked_xml(visible.id)},
+    )
+    db.add(row)
+    await db.flush()
+    original_data = row.data
+    changed = False
+    original_lock = bridges.acquire_diagram_lock
+
+    def unsupported_current(target, *_args):
+        if changed and target.id == row.id:
+            set_committed_value(target, "archimate_version", "4.0")
+            set_committed_value(target, "data", original_data | {"xml": linked_xml(hidden.id)})
+
+    async def lock_then_change(session, diagram_id):
+        nonlocal changed
+        locked = await original_lock(session, diagram_id)
+        changed = True
+        unsupported_current(locked)
+        return locked
+
+    event.listen(Diagram, "refresh", unsupported_current)
+    monkeypatch.setattr(bridges, "acquire_diagram_lock", lock_then_change)
+    try:
+        gateway = bridges._DiagramArtifactBridge(db, user)
+        with pytest.raises(HTTPException) as unavailable:
+            await gateway._prepare_native_write(row)
+        assert unavailable.value.status_code == 404
+        assert str(hidden.id) not in str(unavailable.value.detail)
+        assert row.name == "Unchanged" and not db.dirty
+    finally:
+        event.remove(Diagram, "refresh", unsupported_current)
+        set_committed_value(row, "archimate_version", "3.2")
+        set_committed_value(row, "data", original_data)

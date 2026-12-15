@@ -29,6 +29,12 @@ describe("LdvMappingDefaultEditor", () => {
     invalidateArchimateLdvScopes();
     vi.mocked(api.get).mockResolvedValue([scope]);
   });
+  it("wraps the default save action rather than extending the preference row", async () => {
+    render(<LdvMappingDefaultEditor cardTypeKey="Hardware" cardSubtypeKey={null} objects={[]} />);
+    await screen.findByLabelText("Default ArchiMate shape");
+    expect(screen.getByRole("button", { name: "Save default" }).parentElement).toHaveStyle({ flexWrap: "wrap" });
+  });
+
   it("sets another candidate atomically without deleting mappings", async () => {
     const user = userEvent.setup();
     vi.mocked(api.put).mockResolvedValue({ ...scope, default_mapping_id: "node" });
@@ -37,7 +43,7 @@ describe("LdvMappingDefaultEditor", () => {
     await user.click(screen.getByRole("option", { name: "Node" }));
     await user.click(screen.getByRole("button", { name: "Save default" }));
     await waitFor(() =>
-      expect(api.put).toHaveBeenCalledWith("/metamodel/archimate-ldv/default", {
+      expect(api.put).toHaveBeenCalledWith("/metamodel/archimate-ldv/default?archimate_version=3.2", {
         card_type_key: "Hardware",
         card_subtype_key: null,
         mapping_id: "node",
@@ -54,7 +60,7 @@ describe("LdvMappingDefaultEditor", () => {
     await user.click(screen.getByRole("button", { name: "Save default" }));
     await waitFor(() =>
       expect(api.put).toHaveBeenCalledWith(
-        "/metamodel/archimate-ldv/default",
+        "/metamodel/archimate-ldv/default?archimate_version=3.2",
         expect.objectContaining({ mapping_id: null, expected_mapping_id: "device" }),
       ),
     );
@@ -81,7 +87,7 @@ describe("LdvMappingDefaultEditor", () => {
     await user.click(screen.getByRole("button", { name: "Save default" }));
     await waitFor(() =>
       expect(api.put).toHaveBeenLastCalledWith(
-        "/metamodel/archimate-ldv/default",
+        "/metamodel/archimate-ldv/default?archimate_version=3.2",
         expect.objectContaining({ mapping_id: "device", expected_mapping_id: "node" }),
       ),
     );
@@ -104,7 +110,7 @@ describe("LdvMappingDefaultEditor", () => {
     await user.click(screen.getByRole("button", { name: "Save default" }));
     await waitFor(() =>
       expect(api.put).toHaveBeenCalledWith(
-        "/metamodel/archimate-ldv/default",
+        "/metamodel/archimate-ldv/default?archimate_version=3.2",
         expect.objectContaining({ mapping_id: null, expected_mapping_id: "hidden" }),
       ),
     );
@@ -174,7 +180,7 @@ describe("LdvMappingDefaultEditor", () => {
     );
     await user.click(screen.getByRole("button", { name: "Save default" }));
     await waitFor(() =>
-      expect(api.put).toHaveBeenCalledWith("/metamodel/archimate-ldv/default", {
+      expect(api.put).toHaveBeenCalledWith("/metamodel/archimate-ldv/default?archimate_version=3.2", {
         card_type_key: "Hardware",
         card_subtype_key: "server",
         mapping_id: "node",
@@ -237,4 +243,15 @@ describe("LdvMappingDefaultEditor", () => {
     await act(async () => finish({ ...scope, default_mapping_id: "node" }));
     expect(await screen.findByRole("combobox")).not.toHaveAttribute("aria-disabled", "true");
   });
+  it("clears a version rejection when the edited scope changes", async () => {
+    vi.mocked(api.put).mockRejectedValueOnce(new ApiError("unavailable", 422, "archimate_version_unavailable"));
+    const view = render(<LdvMappingDefaultEditor cardTypeKey="Hardware" cardSubtypeKey={null} objects={[]} />);
+    await userEvent.click(await screen.findByLabelText("Default ArchiMate shape"));
+    await userEvent.click(screen.getByRole("option", { name: "Node" }));
+    await userEvent.click(screen.getByRole("button", { name: "Save default" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("This ArchiMate version is not available");
+    view.rerender(<LdvMappingDefaultEditor cardTypeKey="Other" cardSubtypeKey={null} objects={[]} />);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
 });

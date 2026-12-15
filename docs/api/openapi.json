@@ -1320,6 +1320,10 @@
       "ArchimateShapeChoice": {
         "additionalProperties": false,
         "properties": {
+          "archimate_version": {
+            "title": "Archimate Version",
+            "type": "string"
+          },
           "element_key": {
             "anyOf": [
               {
@@ -5329,6 +5333,26 @@
         "title": "CardListResponse",
         "type": "object"
       },
+      "CardMappingCreate": {
+        "properties": {
+          "card_subtype_key": {
+            "title": "Card Subtype Key"
+          },
+          "card_type_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Card Type Key"
+          }
+        },
+        "title": "CardMappingCreate",
+        "type": "object"
+      },
       "CardPermissionsResponse": {
         "properties": {
           "app_level": {
@@ -8990,6 +9014,11 @@
       },
       "DiagramCreate": {
         "properties": {
+          "archimate_version": {
+            "description": "Native ArchiMate creation only. Omit for all other diagram kinds. Omission on native creation uses the compatible 3.2 profile.",
+            "title": "Archimate Version",
+            "type": "string"
+          },
           "card_ids": {
             "anyOf": [
               {
@@ -9684,6 +9713,179 @@
           "locales"
         ],
         "title": "EnabledLocalesPayload",
+        "type": "object"
+      },
+      "EnterpriseObjectCreate": {
+        "properties": {
+          "aspect": {
+            "title": "Aspect"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "is_hidden": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Hidden"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "layer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Layer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sort_order": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Order"
+          }
+        },
+        "required": [
+          "name",
+          "key"
+        ],
+        "title": "EnterpriseObjectCreate",
+        "type": "object"
+      },
+      "EnterpriseObjectPatch": {
+        "properties": {
+          "aspect": {
+            "title": "Aspect"
+          },
+          "color": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Color"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "is_hidden": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Hidden"
+          },
+          "layer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Layer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "sort_order": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Order"
+          }
+        },
+        "title": "EnterpriseObjectPatch",
         "type": "object"
       },
       "EntitlementOut": {
@@ -11963,6 +12165,11 @@
       "LdvDiagramCreate": {
         "additionalProperties": false,
         "properties": {
+          "archimate_version": {
+            "default": "3.2",
+            "title": "Archimate Version",
+            "type": "string"
+          },
           "cards": {
             "items": {
               "$ref": "#/components/schemas/LdvCreationCard"
@@ -12013,6 +12220,12 @@
       },
       "LdvDiagramCreated": {
         "properties": {
+          "archimate_version": {
+            "const": "3.2",
+            "default": "3.2",
+            "title": "Archimate Version",
+            "type": "string"
+          },
           "id": {
             "format": "uuid",
             "title": "Id",
@@ -27715,6 +27928,188 @@
         "title": "VendorHierarchyOut",
         "type": "object"
       },
+      "ViewpointCreate": {
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "domains": {
+            "title": "Domains"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "is_hidden": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Hidden"
+          },
+          "key": {
+            "title": "Key",
+            "type": "string"
+          },
+          "layer": {
+            "title": "Layer",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "sort_order": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Order"
+          }
+        },
+        "required": [
+          "name",
+          "layer",
+          "key"
+        ],
+        "title": "ViewpointCreate",
+        "type": "object"
+      },
+      "ViewpointExampleCreate": {
+        "properties": {
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "xml": {
+            "title": "Xml"
+          }
+        },
+        "title": "ViewpointExampleCreate",
+        "type": "object"
+      },
+      "ViewpointObjectCreate": {
+        "properties": {
+          "enterprise_object_key": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enterprise Object Key"
+          }
+        },
+        "title": "ViewpointObjectCreate",
+        "type": "object"
+      },
+      "ViewpointPatch": {
+        "properties": {
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "domains": {
+            "title": "Domains"
+          },
+          "icon": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Icon"
+          },
+          "is_hidden": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Hidden"
+          },
+          "layer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Layer"
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Name"
+          },
+          "sort_order": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Sort Order"
+          }
+        },
+        "title": "ViewpointPatch",
+        "type": "object"
+      },
       "WebPortalCreate": {
         "properties": {
           "access_mode": {
@@ -32118,12 +32513,45 @@
           "422": {
             "content": {
               "application/json": {
+                "examples": {
+                  "archimate_version_invalid": {
+                    "value": {
+                      "detail": "archimate_version_invalid"
+                    }
+                  },
+                  "archimate_version_unavailable": {
+                    "value": {
+                      "detail": "archimate_version_unavailable"
+                    }
+                  }
+                },
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Create Dependency View Diagram",
@@ -32135,6 +32563,26 @@
     "/api/v1/archimate/dependency-view/viewpoints": {
       "get": {
         "operationId": "dependency_view_viewpoints_api_v1_archimate_dependency_view_viewpoints_get",
+        "parameters": [
+          {
+            "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+            "in": "query",
+            "name": "archimate_version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+              "title": "Archimate Version"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -32149,6 +32597,49 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "archimate_version_invalid": {
+                    "value": {
+                      "detail": "archimate_version_invalid"
+                    }
+                  },
+                  "archimate_version_unavailable": {
+                    "value": {
+                      "detail": "archimate_version_unavailable"
+                    }
+                  }
+                },
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Dependency View Viewpoints",
@@ -41963,20 +42454,67 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "properties": {
+                      "archimate_version": {
+                        "enum": [
+                          "3.2"
+                        ],
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                }
               }
             },
-            "description": "Successful Response"
+            "description": "Diagram list. Native rows include archimate_version (3.2) and native_access (full or filtered). Filtered rows retain their restricted summary. Other kinds omit native fields."
           },
           "422": {
             "content": {
               "application/json": {
+                "examples": {
+                  "archimate_version_invalid": {
+                    "value": {
+                      "detail": "archimate_version_invalid"
+                    }
+                  },
+                  "archimate_version_unavailable": {
+                    "value": {
+                      "detail": "archimate_version_unavailable"
+                    }
+                  }
+                },
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "List Diagrams",
@@ -42000,20 +42538,64 @@
           "201": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "archimate_version": {
+                      "enum": [
+                        "3.2"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
-            "description": "Successful Response"
+            "description": "Preserves the existing diagram or dry-run response fields. Native ArchiMate results include top-level archimate_version (3.2); other kinds omit it. Full native details include native_access=full, native_can_write and content_digest. Filtered native details include native_access=filtered and filtered_view and omit XML, hidden cards and write fields."
           },
           "422": {
             "content": {
               "application/json": {
+                "examples": {
+                  "archimate_version_invalid": {
+                    "value": {
+                      "detail": "archimate_version_invalid"
+                    }
+                  },
+                  "archimate_version_unavailable": {
+                    "value": {
+                      "detail": "archimate_version_unavailable"
+                    }
+                  }
+                },
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Create Diagram",
@@ -42188,6 +42770,24 @@
               "title": "Tab",
               "type": "string"
             }
+          },
+          {
+            "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+            "in": "query",
+            "name": "archimate_version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+              "title": "Archimate Version"
+            }
           }
         ],
         "responses": {
@@ -42202,12 +42802,45 @@
           "422": {
             "content": {
               "application/json": {
+                "examples": {
+                  "archimate_version_invalid": {
+                    "value": {
+                      "detail": "archimate_version_invalid"
+                    }
+                  },
+                  "archimate_version_unavailable": {
+                    "value": {
+                      "detail": "archimate_version_unavailable"
+                    }
+                  }
+                },
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "List Viewpoints For Tab",
@@ -42238,6 +42871,24 @@
               "title": "Example Id",
               "type": "string"
             }
+          },
+          {
+            "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+            "in": "query",
+            "name": "archimate_version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+              "title": "Archimate Version"
+            }
           }
         ],
         "responses": {
@@ -42252,12 +42903,45 @@
           "422": {
             "content": {
               "application/json": {
+                "examples": {
+                  "archimate_version_invalid": {
+                    "value": {
+                      "detail": "archimate_version_invalid"
+                    }
+                  },
+                  "archimate_version_unavailable": {
+                    "value": {
+                      "detail": "archimate_version_unavailable"
+                    }
+                  }
+                },
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Get Viewpoint Tab Example",
@@ -42295,6 +42979,24 @@
               ],
               "title": "Tab"
             }
+          },
+          {
+            "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+            "in": "query",
+            "name": "archimate_version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+              "title": "Archimate Version"
+            }
           }
         ],
         "responses": {
@@ -42309,12 +43011,45 @@
           "422": {
             "content": {
               "application/json": {
+                "examples": {
+                  "archimate_version_invalid": {
+                    "value": {
+                      "detail": "archimate_version_invalid"
+                    }
+                  },
+                  "archimate_version_unavailable": {
+                    "value": {
+                      "detail": "archimate_version_unavailable"
+                    }
+                  }
+                },
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Suggested Cards For Viewpoint Tab",
@@ -42374,20 +43109,64 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "archimate_version": {
+                      "enum": [
+                        "3.2"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
-            "description": "Successful Response"
+            "description": "Diagram detail. Native results include archimate_version (3.2). Full native details include native_access=full, native_can_write and content_digest. Filtered native details include native_access=filtered and filtered_view and omit XML, hidden cards and write fields. Other kinds omit native fields."
           },
           "422": {
             "content": {
               "application/json": {
+                "examples": {
+                  "archimate_version_invalid": {
+                    "value": {
+                      "detail": "archimate_version_invalid"
+                    }
+                  },
+                  "archimate_version_unavailable": {
+                    "value": {
+                      "detail": "archimate_version_unavailable"
+                    }
+                  }
+                },
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Get Diagram",
@@ -42422,20 +43201,69 @@
           "200": {
             "content": {
               "application/json": {
-                "schema": {}
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "archimate_version": {
+                      "enum": [
+                        "3.2"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
               }
             },
-            "description": "Successful Response"
+            "description": "Preserves the existing diagram or dry-run response fields. Native ArchiMate results include top-level archimate_version (3.2); other kinds omit it. Full native details include native_access=full, native_can_write and content_digest. Filtered native details include native_access=filtered and filtered_view and omit XML, hidden cards and write fields."
           },
           "422": {
             "content": {
               "application/json": {
+                "examples": {
+                  "archimate_version_immutable": {
+                    "value": {
+                      "detail": "archimate_version_immutable"
+                    }
+                  },
+                  "archimate_version_invalid": {
+                    "value": {
+                      "detail": "archimate_version_invalid"
+                    }
+                  },
+                  "archimate_version_unavailable": {
+                    "value": {
+                      "detail": "archimate_version_unavailable"
+                    }
+                  }
+                },
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "A top-level archimate_version on native diagram PATCH returns archimate_version_immutable before other version errors. After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Update Diagram",
@@ -44565,6 +45393,26 @@
     "/api/v1/metamodel/archimate-ldv/default": {
       "put": {
         "operationId": "put_archimate_ldv_default_api_v1_metamodel_archimate_ldv_default_put",
+        "parameters": [
+          {
+            "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+            "in": "query",
+            "name": "archimate_version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+              "title": "Archimate Version"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -44609,12 +45457,46 @@
           "422": {
             "content": {
               "application/json": {
+                "examples": {
+                  "archimate_version_invalid": {
+                    "value": {
+                      "detail": "archimate_version_invalid"
+                    }
+                  },
+                  "archimate_version_unavailable": {
+                    "value": {
+                      "detail": "archimate_version_unavailable"
+                    }
+                  }
+                },
                 "schema": {
-                  "$ref": "#/components/schemas/MetamodelValidationError"
+                  "$ref": "#/components/schemas/MetamodelValidationError",
+                  "properties": {
+                    "detail": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Put Archimate Ldv Default",
@@ -44626,6 +45508,26 @@
     "/api/v1/metamodel/archimate-ldv/scopes": {
       "get": {
         "operationId": "get_archimate_ldv_scopes_api_v1_metamodel_archimate_ldv_scopes_get",
+        "parameters": [
+          {
+            "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+            "in": "query",
+            "name": "archimate_version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+              "title": "Archimate Version"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -44640,6 +45542,49 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "archimate_version_invalid": {
+                    "value": {
+                      "detail": "archimate_version_invalid"
+                    }
+                  },
+                  "archimate_version_unavailable": {
+                    "value": {
+                      "detail": "archimate_version_unavailable"
+                    }
+                  }
+                },
+                "schema": {
+                  "properties": {
+                    "detail": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Get Archimate Ldv Scopes",
@@ -45137,6 +46082,24 @@
               "title": "Include Hidden",
               "type": "boolean"
             }
+          },
+          {
+            "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+            "in": "query",
+            "name": "archimate_version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+              "title": "Archimate Version"
+            }
           }
         ],
         "responses": {
@@ -45151,12 +46114,45 @@
           "422": {
             "content": {
               "application/json": {
+                "examples": {
+                  "archimate_version_invalid": {
+                    "value": {
+                      "detail": "archimate_version_invalid"
+                    }
+                  },
+                  "archimate_version_unavailable": {
+                    "value": {
+                      "detail": "archimate_version_unavailable"
+                    }
+                  }
+                },
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "List Enterprise Objects",
@@ -45167,13 +46163,31 @@
       "post": {
         "description": "Create a custom Enterprise Object. Always ``is_standard=False`` and\n``is_locked=False`` \u2014 the standard registry rows only ever come from\n``seed_enterprise_objects``.",
         "operationId": "create_enterprise_object_api_v1_metamodel_enterprise_objects_post",
+        "parameters": [
+          {
+            "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+            "in": "query",
+            "name": "archimate_version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+              "title": "Archimate Version"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
-                "title": "Body",
-                "type": "object"
+                "$ref": "#/components/schemas/EnterpriseObjectCreate"
               }
             }
           },
@@ -45191,12 +46205,45 @@
           "422": {
             "content": {
               "application/json": {
+                "examples": {
+                  "archimate_version_invalid": {
+                    "value": {
+                      "detail": "archimate_version_invalid"
+                    }
+                  },
+                  "archimate_version_unavailable": {
+                    "value": {
+                      "detail": "archimate_version_unavailable"
+                    }
+                  }
+                },
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Create Enterprise Object",
@@ -45217,15 +46264,31 @@
               "title": "Key",
               "type": "string"
             }
+          },
+          {
+            "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+            "in": "query",
+            "name": "archimate_version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+              "title": "Archimate Version"
+            }
           }
         ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
-                "title": "Body",
-                "type": "object"
+                "$ref": "#/components/schemas/EnterpriseObjectPatch"
               }
             }
           },
@@ -45243,12 +46306,45 @@
           "422": {
             "content": {
               "application/json": {
+                "examples": {
+                  "archimate_version_invalid": {
+                    "value": {
+                      "detail": "archimate_version_invalid"
+                    }
+                  },
+                  "archimate_version_unavailable": {
+                    "value": {
+                      "detail": "archimate_version_unavailable"
+                    }
+                  }
+                },
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Update Enterprise Object",
@@ -45270,15 +46366,31 @@
               "title": "Key",
               "type": "string"
             }
+          },
+          {
+            "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+            "in": "query",
+            "name": "archimate_version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+              "title": "Archimate Version"
+            }
           }
         ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
-                "title": "Body",
-                "type": "object"
+                "$ref": "#/components/schemas/CardMappingCreate"
               }
             }
           },
@@ -45296,12 +46408,45 @@
           "422": {
             "content": {
               "application/json": {
+                "examples": {
+                  "archimate_version_invalid": {
+                    "value": {
+                      "detail": "archimate_version_invalid"
+                    }
+                  },
+                  "archimate_version_unavailable": {
+                    "value": {
+                      "detail": "archimate_version_unavailable"
+                    }
+                  }
+                },
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Add Card Mapping",
@@ -45331,6 +46476,24 @@
               "title": "Mapping Id",
               "type": "string"
             }
+          },
+          {
+            "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+            "in": "query",
+            "name": "archimate_version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+              "title": "Archimate Version"
+            }
           }
         ],
         "responses": {
@@ -45340,12 +46503,45 @@
           "422": {
             "content": {
               "application/json": {
+                "examples": {
+                  "archimate_version_invalid": {
+                    "value": {
+                      "detail": "archimate_version_invalid"
+                    }
+                  },
+                  "archimate_version_unavailable": {
+                    "value": {
+                      "detail": "archimate_version_unavailable"
+                    }
+                  }
+                },
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Remove Card Mapping",
@@ -46384,12 +47580,46 @@
           "422": {
             "content": {
               "application/json": {
+                "examples": {
+                  "archimate_version_invalid": {
+                    "value": {
+                      "detail": "archimate_version_invalid"
+                    }
+                  },
+                  "archimate_version_unavailable": {
+                    "value": {
+                      "detail": "archimate_version_unavailable"
+                    }
+                  }
+                },
                 "schema": {
-                  "$ref": "#/components/schemas/MetamodelValidationError"
+                  "$ref": "#/components/schemas/MetamodelValidationError",
+                  "properties": {
+                    "detail": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Create Type",
@@ -46562,12 +47792,46 @@
           "422": {
             "content": {
               "application/json": {
+                "examples": {
+                  "archimate_version_invalid": {
+                    "value": {
+                      "detail": "archimate_version_invalid"
+                    }
+                  },
+                  "archimate_version_unavailable": {
+                    "value": {
+                      "detail": "archimate_version_unavailable"
+                    }
+                  }
+                },
                 "schema": {
-                  "$ref": "#/components/schemas/MetamodelValidationError"
+                  "$ref": "#/components/schemas/MetamodelValidationError",
+                  "properties": {
+                    "detail": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Unprocessable Entity"
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Update Type",
@@ -47473,6 +48737,24 @@
               "title": "Include Hidden",
               "type": "boolean"
             }
+          },
+          {
+            "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+            "in": "query",
+            "name": "archimate_version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+              "title": "Archimate Version"
+            }
           }
         ],
         "responses": {
@@ -47487,12 +48769,45 @@
           "422": {
             "content": {
               "application/json": {
+                "examples": {
+                  "archimate_version_invalid": {
+                    "value": {
+                      "detail": "archimate_version_invalid"
+                    }
+                  },
+                  "archimate_version_unavailable": {
+                    "value": {
+                      "detail": "archimate_version_unavailable"
+                    }
+                  }
+                },
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "List Viewpoints",
@@ -47503,13 +48818,31 @@
       "post": {
         "description": "Create a custom Viewpoint. Always ``is_standard=False`` \u2014 the standard\nregistry rows only ever come from ``seed_viewpoints``.",
         "operationId": "create_viewpoint_api_v1_metamodel_viewpoints_post",
+        "parameters": [
+          {
+            "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+            "in": "query",
+            "name": "archimate_version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+              "title": "Archimate Version"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
-                "title": "Body",
-                "type": "object"
+                "$ref": "#/components/schemas/ViewpointCreate"
               }
             }
           },
@@ -47527,12 +48860,45 @@
           "422": {
             "content": {
               "application/json": {
+                "examples": {
+                  "archimate_version_invalid": {
+                    "value": {
+                      "detail": "archimate_version_invalid"
+                    }
+                  },
+                  "archimate_version_unavailable": {
+                    "value": {
+                      "detail": "archimate_version_unavailable"
+                    }
+                  }
+                },
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Create Viewpoint",
@@ -47553,6 +48919,24 @@
               "title": "Key",
               "type": "string"
             }
+          },
+          {
+            "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+            "in": "query",
+            "name": "archimate_version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+              "title": "Archimate Version"
+            }
           }
         ],
         "responses": {
@@ -47567,12 +48951,45 @@
           "422": {
             "content": {
               "application/json": {
+                "examples": {
+                  "archimate_version_invalid": {
+                    "value": {
+                      "detail": "archimate_version_invalid"
+                    }
+                  },
+                  "archimate_version_unavailable": {
+                    "value": {
+                      "detail": "archimate_version_unavailable"
+                    }
+                  }
+                },
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Delete Viewpoint",
@@ -47591,6 +49008,24 @@
               "title": "Key",
               "type": "string"
             }
+          },
+          {
+            "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+            "in": "query",
+            "name": "archimate_version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+              "title": "Archimate Version"
+            }
           }
         ],
         "responses": {
@@ -47605,12 +49040,45 @@
           "422": {
             "content": {
               "application/json": {
+                "examples": {
+                  "archimate_version_invalid": {
+                    "value": {
+                      "detail": "archimate_version_invalid"
+                    }
+                  },
+                  "archimate_version_unavailable": {
+                    "value": {
+                      "detail": "archimate_version_unavailable"
+                    }
+                  }
+                },
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Get Viewpoint",
@@ -47629,15 +49097,31 @@
               "title": "Key",
               "type": "string"
             }
+          },
+          {
+            "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+            "in": "query",
+            "name": "archimate_version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+              "title": "Archimate Version"
+            }
           }
         ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
-                "title": "Body",
-                "type": "object"
+                "$ref": "#/components/schemas/ViewpointPatch"
               }
             }
           },
@@ -47655,12 +49139,45 @@
           "422": {
             "content": {
               "application/json": {
+                "examples": {
+                  "archimate_version_invalid": {
+                    "value": {
+                      "detail": "archimate_version_invalid"
+                    }
+                  },
+                  "archimate_version_unavailable": {
+                    "value": {
+                      "detail": "archimate_version_unavailable"
+                    }
+                  }
+                },
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Update Viewpoint",
@@ -47682,15 +49199,31 @@
               "title": "Key",
               "type": "string"
             }
+          },
+          {
+            "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+            "in": "query",
+            "name": "archimate_version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+              "title": "Archimate Version"
+            }
           }
         ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
-                "title": "Body",
-                "type": "object"
+                "$ref": "#/components/schemas/ViewpointExampleCreate"
               }
             }
           },
@@ -47708,12 +49241,45 @@
           "422": {
             "content": {
               "application/json": {
+                "examples": {
+                  "archimate_version_invalid": {
+                    "value": {
+                      "detail": "archimate_version_invalid"
+                    }
+                  },
+                  "archimate_version_unavailable": {
+                    "value": {
+                      "detail": "archimate_version_unavailable"
+                    }
+                  }
+                },
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Upload Viewpoint Example",
@@ -47743,6 +49309,24 @@
               "title": "Example Id",
               "type": "string"
             }
+          },
+          {
+            "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+            "in": "query",
+            "name": "archimate_version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+              "title": "Archimate Version"
+            }
           }
         ],
         "responses": {
@@ -47752,12 +49336,45 @@
           "422": {
             "content": {
               "application/json": {
+                "examples": {
+                  "archimate_version_invalid": {
+                    "value": {
+                      "detail": "archimate_version_invalid"
+                    }
+                  },
+                  "archimate_version_unavailable": {
+                    "value": {
+                      "detail": "archimate_version_unavailable"
+                    }
+                  }
+                },
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Delete Viewpoint Example",
@@ -47779,15 +49396,31 @@
               "title": "Key",
               "type": "string"
             }
+          },
+          {
+            "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+            "in": "query",
+            "name": "archimate_version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+              "title": "Archimate Version"
+            }
           }
         ],
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "additionalProperties": true,
-                "title": "Body",
-                "type": "object"
+                "$ref": "#/components/schemas/ViewpointObjectCreate"
               }
             }
           },
@@ -47805,12 +49438,45 @@
           "422": {
             "content": {
               "application/json": {
+                "examples": {
+                  "archimate_version_invalid": {
+                    "value": {
+                      "detail": "archimate_version_invalid"
+                    }
+                  },
+                  "archimate_version_unavailable": {
+                    "value": {
+                      "detail": "archimate_version_unavailable"
+                    }
+                  }
+                },
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Add Viewpoint Object",
@@ -47840,6 +49506,24 @@
               "title": "Enterprise Object Key",
               "type": "string"
             }
+          },
+          {
+            "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+            "in": "query",
+            "name": "archimate_version",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "ArchiMate language profile. Omission uses 3.2; 4.0 is unavailable. Supply one string query value only. Body carriers are invalid on catalogue routes.",
+              "title": "Archimate Version"
+            }
           }
         ],
         "responses": {
@@ -47849,12 +49533,45 @@
           "422": {
             "content": {
               "application/json": {
+                "examples": {
+                  "archimate_version_invalid": {
+                    "value": {
+                      "detail": "archimate_version_invalid"
+                    }
+                  },
+                  "archimate_version_unavailable": {
+                    "value": {
+                      "detail": "archimate_version_unavailable"
+                    }
+                  }
+                },
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "properties": {
+                    "detail": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "items": {
+                            "type": "object"
+                          },
+                          "type": "array"
+                        },
+                        {
+                          "type": "object"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "detail"
+                  ],
+                  "type": "object"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "After authorization and resource visibility checks: archimate_version_invalid for duplicate, misplaced, conflicting or malformed input; archimate_version_unavailable for correctly placed 4.0. Existing validation errors retain their response shape."
           }
         },
         "summary": "Remove Viewpoint Object",

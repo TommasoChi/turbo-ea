@@ -105,6 +105,7 @@ async def test_native_preview_is_private_and_apply_rechecks_destination(
         id=identifier,
         name="Incoming",
         kind="archimate",
+        archimate_version="3.2",
         viewpoint_key="transfer",
         data={"xml": source.assets["native.xml"].decode()},
         created_by=actor.id,
@@ -113,6 +114,7 @@ async def test_native_preview_is_private_and_apply_rechecks_destination(
         db.add(diagram)
     else:
         existing.kind = diagram.kind
+        existing.archimate_version = diagram.archimate_version
         existing.viewpoint_key = diagram.viewpoint_key
         existing.data = diagram.data
         existing.archimate_sync_enabled = True

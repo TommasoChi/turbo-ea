@@ -1,4 +1,20 @@
 {
+  "version": {
+    "label": "إصدار ArchiMate",
+    "previewTitle": "ArchiMate 4.0",
+    "catalogPending": "سيتوفر كتالوج 4.0 قريبًا. تبقى إعدادات 3.2 دون تغيير.",
+    "return32": "العودة إلى 3.2",
+    "createUnavailable": "يتطلب إنشاء مخططات 4.0 محرّر 4.0.",
+    "discardTitle": "تجاهل تغييرات ArchiMate غير المحفوظة؟",
+    "keepEditing": "متابعة التحرير",
+    "discardSwitch": "تجاهل والتبديل",
+    "readOnly": "ArchiMate {{version}}",
+    "errors": {
+      "unavailable": "إصدار ArchiMate هذا غير متاح بعد.",
+      "invalid": "إصدار ArchiMate غير صالح.",
+      "immutable": "لا يمكن تغيير إصدار ArchiMate بعد الإنشاء."
+    }
+  },
   "sync": {
     "title": "المزامنة",
     "intro": "حدد التغييرات التي تريد تطبيقها. يكون المخطط للقراءة فقط أثناء المراجعة.",

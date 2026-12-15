@@ -48,7 +48,7 @@ describe("diagrams api client", () => {
   });
   it("reads native access with the caller's cancellation signal", async () => {
     const signal = new AbortController().signal;
-    const detail = { id: "d1", kind: "archimate", native_access: "filtered", name: "Restricted diagram", filtered_view: { nodes: [], connections: [] } };
+    const detail = { id: "d1", kind: "archimate", archimate_version: "3.2", native_access: "filtered", name: "Restricted diagram", filtered_view: { nodes: [], connections: [] } };
     mockGet.mockResolvedValue(detail);
     expect(await getNativeDiagram("d1", { signal })).toEqual(detail);
     expect(mockGet).toHaveBeenCalledWith("/diagrams/d1", { signal });
@@ -79,7 +79,7 @@ describe("diagrams api client", () => {
   it("listViewpointsForTab(tab) calls the scoped endpoint", async () => {
     mockGet.mockResolvedValue([picker]);
     const result = await listViewpointsForTab("business");
-    expect(mockGet).toHaveBeenCalledWith("/diagrams/viewpoints-for-tab?tab=business");
+    expect(mockGet).toHaveBeenCalledWith("/diagrams/viewpoints-for-tab?tab=business&archimate_version=3.2", undefined);
     expect(mockListViewpoints).not.toHaveBeenCalled();
     expect(result).toEqual([picker]);
   });
@@ -88,7 +88,8 @@ describe("diagrams api client", () => {
     mockGet.mockResolvedValue(["Application"]);
     const result = await getSuggestedCards("organization", "application");
     expect(mockGet).toHaveBeenCalledWith(
-      "/diagrams/viewpoints-for-tab/organization/suggested-cards?tab=application",
+      "/diagrams/viewpoints-for-tab/organization/suggested-cards?tab=application&archimate_version=3.2",
+      undefined,
     );
     expect(result).toEqual(["Application"]);
   });
@@ -97,7 +98,7 @@ describe("diagrams api client", () => {
     const example = { id: "e1", name: "Starter", xml: "<xml/>" };
     mockGet.mockResolvedValue(example);
     const result = await getViewpointExampleXml("organization", "e1");
-    expect(mockGet).toHaveBeenCalledWith("/diagrams/viewpoints-for-tab/organization/examples/e1");
+    expect(mockGet).toHaveBeenCalledWith("/diagrams/viewpoints-for-tab/organization/examples/e1?archimate_version=3.2", undefined);
     expect(result).toEqual(example);
   });
 });

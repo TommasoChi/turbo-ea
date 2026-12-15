@@ -1417,7 +1417,7 @@ function LayeredDependencyInner({
   const fieldLabel = useFieldLabel();
   const subtypeLabel = useCardSubtypeLabel();
   const navigate = useNavigate();
-  const nativeViewpoints = useApiQuery<ArchimateLdvCreationViewpoint[]>(nativeCreation ? "/archimate/dependency-view/viewpoints" : null, { keepPreviousData: false });
+  const nativeViewpoints = useApiQuery<ArchimateLdvCreationViewpoint[]>(nativeCreation ? "/archimate/dependency-view/viewpoints?archimate_version=3.2" : null, { keepPreviousData: false });
   const [nativeSnapshot, setNativeSnapshot] = useState<LdvArchimateSnapshot | null>(null);
   const nativeCreationEnabled = !!nativeCreation;
   useEffect(() => { if (!nativeCreationEnabled) setNativeSnapshot(null); }, [nativeCreationEnabled]);

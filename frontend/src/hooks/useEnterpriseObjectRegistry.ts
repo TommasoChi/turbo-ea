@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   invalidateEnterpriseObjectRegistry,
   loadEnterpriseObjectRegistry,
@@ -12,6 +12,7 @@ import { useAbortableEffect } from "./useLatestRequest";
 export function useEnterpriseObjectRegistry(enabled = true) {
   const { user } = useAuthContext();
   const identity = authReadScope(user);
+  const revalidate = useRef<boolean | "reenter">(false);
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState<{
     identity: string | null;
@@ -26,7 +27,7 @@ export function useEnterpriseObjectRegistry(enabled = true) {
         await loadEnterpriseObjectRegistry(null);
         return;
       }
-      if (!enabled) return;
+      if (!enabled) { revalidate.current = "reenter"; return; }
       if (isCurrent())
         setState((previous) => ({
           identity,
@@ -37,7 +38,9 @@ export function useEnterpriseObjectRegistry(enabled = true) {
       let objects: EnterpriseObject[] | undefined;
       let error = false;
       try {
-        objects = await loadEnterpriseObjectRegistry(identity);
+        const refresh = revalidate.current;
+        revalidate.current = false;
+        objects = await loadEnterpriseObjectRegistry(identity, refresh);
       } catch {
         error = true;
       }

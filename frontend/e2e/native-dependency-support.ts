@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { APIRequestContext, Page } from "@playwright/test";
 import type { ArchimateLdvScope } from "../src/types";
-import { expect } from "./fixtures";
+import { expect, gotoApp } from "./fixtures";
 import { t } from "./i18n";
 import { json, requireDisposableStack, Scratch } from "./ppm-support";
 
@@ -161,6 +161,9 @@ export async function exportExchange(page: Page) {
 }
 
 export async function reimportExchange(page: Page, xml: string) {
+  const editorUrl = page.url();
+  const diagramId = new URL(editorUrl).pathname.split("/").pop();
+  const diagramPath = "/api/v1/diagrams/" + diagramId;
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("button", { name: t("archimate:toolbar.importXml"), exact: true }).click();
   await (await chooser).setFiles({
@@ -170,14 +173,28 @@ export async function reimportExchange(page: Page, xml: string) {
   });
   const saved = page.waitForResponse(
     (response) =>
-      response.url().includes("/api/v1/diagrams/") && response.request().method() === "PATCH",
+      new URL(response.url()).pathname === diagramPath && response.request().method() === "PATCH",
   );
   await page
     .getByRole("dialog")
     .getByRole("button", { name: t("archimate:import.confirm"), exact: true })
     .click();
   await json(await saved);
-  await page.reload({ waitUntil: "domcontentloaded" });
+  await expect(
+    page.getByRole("status").filter({ hasText: t("archimate:status.saved") }),
+  ).toBeVisible();
+  // Reopen from a blank document on the coverage-recorded page. Reloading directly
+  // after import stalled in CI; leaving first also drops the live model.
+  await gotoApp(page, "about:blank");
+  await expect(page).toHaveURL("about:blank");
+  const loaded = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === diagramPath &&
+      response.request().method() === "GET",
+  );
+  await gotoApp(page, editorUrl);
+  const persisted = await json<{ data: { xml: string } }>(await loaded);
+  expect(await exchangeContents(page, persisted.data.xml)).toEqual(await exchangeContents(page, xml));
   await expect(
     page.getByRole("button", { name: t("archimate:toolbar.exportXml"), exact: true }),
   ).toBeVisible();
@@ -188,6 +205,7 @@ export async function createReviewedDependency(
   request: APIRequestContext,
   graph: Awaited<ReturnType<typeof nativeDependencyGraph>>,
   name: string,
+  beforeSubmit?: () => Promise<void>,
 ) {
   const hardware = page.getByRole("button", { name: new RegExp(graph.hardwareName) });
   await expect(hardware).toBeVisible();
@@ -266,6 +284,7 @@ export async function createReviewedDependency(
     dialog.getByRole("button", { name: t("reports:dependency.nativeCreate.submit"), exact: true }),
   ).toBeDisabled();
   await dialog.getByRole("checkbox").check();
+  await beforeSubmit?.();
   const created = page.waitForResponse(
     (response) =>
       response.url().endsWith("/api/v1/archimate/dependency-view/diagrams") &&
@@ -275,9 +294,11 @@ export async function createReviewedDependency(
     .getByRole("button", { name: t("reports:dependency.nativeCreate.submit"), exact: true })
     .click();
   const response = await created;
-  const result = await json<{ id: string; kind: string }>(response);
+  const result = await json<{ id: string; kind: string; archimate_version: string }>(response);
   graph.trackDiagram(result.id);
   expect(result.kind).toBe("archimate");
+  expect(result.archimate_version).toBe("3.2");
+  expect(response.request().postDataJSON().archimate_version).toBe("3.2");
   await page.waitForURL(new RegExp(`/admin/architectureStudio/${result.id}$`));
   await expect(
     page.getByRole("button", { name: t("archimate:toolbar.exportXml"), exact: true }),

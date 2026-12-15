@@ -1,4 +1,20 @@
 {
+  "version": {
+    "label": "ArchiMate version",
+    "previewTitle": "ArchiMate 4.0",
+    "catalogPending": "The 4.0 catalog is coming soon. Your 3.2 settings are unchanged.",
+    "return32": "Back to 3.2",
+    "createUnavailable": "Creating 4.0 diagrams requires the 4.0 editor.",
+    "discardTitle": "Discard unsaved ArchiMate changes?",
+    "keepEditing": "Keep editing",
+    "discardSwitch": "Discard and switch",
+    "readOnly": "ArchiMate {{version}}",
+    "errors": {
+      "unavailable": "This ArchiMate version is not available yet.",
+      "invalid": "The ArchiMate version is invalid.",
+      "immutable": "The ArchiMate version cannot be changed after creation."
+    }
+  },
   "sync": {
     "title": "Sync",
     "intro": "Select the changes to apply. The diagram is read-only during review.",

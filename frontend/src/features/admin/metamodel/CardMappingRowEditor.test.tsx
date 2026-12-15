@@ -80,6 +80,15 @@ describe("CardMappingRowEditor", () => {
     invalidateArchimateEnabled(true);
   });
 
+  test("wraps the subtype picker and add action within the expanded editor", async () => {
+    render(<CardMappingRowEditor object={sampleWithOneMapping} types={TYPES} onChanged={vi.fn()} canEdit />);
+    await userEvent.click(screen.getByRole("combobox", { name: "Card type" }));
+    await userEvent.click(screen.getByRole("option", { name: "IT Asset" }));
+    expect(screen.getByRole("combobox", { name: "Subtype" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "Add" }).parentElement).toHaveStyle({ flexWrap: "wrap" });
+    expect(screen.getByRole("button", { name: "Remove mapping" }).parentElement).toHaveStyle({ flexWrap: "wrap" });
+  });
+
   test("hides explicit-default actions while the module is disabled and keeps mapping maintenance", async () => {
     invalidateArchimateEnabled(false);
     render(<CardMappingRowEditor object={sampleWithOneMapping} types={TYPES} onChanged={vi.fn()} canEdit />);
@@ -89,7 +98,7 @@ describe("CardMappingRowEditor", () => {
   });
 
   test("adding a mapping with no subtypes posts card_subtype_key: null", async () => {
-    render(<CardMappingRowEditor object={sample} types={TYPES} onChanged={vi.fn()} />);
+    render(<CardMappingRowEditor canEdit object={sample} types={TYPES} onChanged={vi.fn()} />);
 
     await userEvent.click(screen.getByLabelText("Card type"));
     await userEvent.click(screen.getByRole("option", { name: "Data Object" }));
@@ -99,7 +108,7 @@ describe("CardMappingRowEditor", () => {
   });
 
   test("adding a mapping with 'All subtypes' selected posts card_subtype_key: null", async () => {
-    render(<CardMappingRowEditor object={sample} types={TYPES} onChanged={vi.fn()} />);
+    render(<CardMappingRowEditor canEdit object={sample} types={TYPES} onChanged={vi.fn()} />);
 
     await userEvent.click(screen.getByLabelText("Card type"));
     await userEvent.click(screen.getByRole("option", { name: "IT Asset" }));
@@ -110,7 +119,7 @@ describe("CardMappingRowEditor", () => {
   });
 
   test("adding a mapping with a specific subtype selected posts its key", async () => {
-    render(<CardMappingRowEditor object={sample} types={TYPES} onChanged={vi.fn()} />);
+    render(<CardMappingRowEditor canEdit object={sample} types={TYPES} onChanged={vi.fn()} />);
 
     await userEvent.click(screen.getByLabelText("Card type"));
     await userEvent.click(screen.getByRole("option", { name: "IT Asset" }));
@@ -122,7 +131,7 @@ describe("CardMappingRowEditor", () => {
   });
 
   test("the subtype picker only appears once a type with subtypes is selected", async () => {
-    render(<CardMappingRowEditor object={sample} types={TYPES} onChanged={vi.fn()} />);
+    render(<CardMappingRowEditor canEdit object={sample} types={TYPES} onChanged={vi.fn()} />);
 
     expect(screen.queryByLabelText("Subtype")).not.toBeInTheDocument();
 
@@ -133,13 +142,13 @@ describe("CardMappingRowEditor", () => {
   });
 
   test("the Add button is disabled until a card type is selected", () => {
-    render(<CardMappingRowEditor object={sample} types={TYPES} onChanged={vi.fn()} />);
+    render(<CardMappingRowEditor canEdit object={sample} types={TYPES} onChanged={vi.fn()} />);
     expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
   });
 
   test("adding a mapping calls onChanged and resets the pickers", async () => {
     const onChanged = vi.fn();
-    render(<CardMappingRowEditor object={sample} types={TYPES} onChanged={onChanged} />);
+    render(<CardMappingRowEditor canEdit object={sample} types={TYPES} onChanged={onChanged} />);
 
     await userEvent.click(screen.getByLabelText("Card type"));
     await userEvent.click(screen.getByRole("option", { name: "Application" }));
@@ -157,7 +166,7 @@ describe("CardMappingRowEditor", () => {
         { id: "m2", enterprise_object_key: sample.key, card_type_key: "ItAsset", card_subtype_key: "laptop" },
       ],
     };
-    render(<CardMappingRowEditor object={withSubtypeMapping} types={TYPES} onChanged={vi.fn()} />);
+    render(<CardMappingRowEditor canEdit object={withSubtypeMapping} types={TYPES} onChanged={vi.fn()} />);
 
     expect(screen.getByText(/Application/)).toBeInTheDocument();
     expect(screen.getByText(/IT Asset/)).toBeInTheDocument();
@@ -165,7 +174,7 @@ describe("CardMappingRowEditor", () => {
   });
 
   test("removing a row calls removeCardMapping with its id", async () => {
-    render(<CardMappingRowEditor object={sampleWithOneMapping} types={TYPES} onChanged={vi.fn()} />);
+    render(<CardMappingRowEditor canEdit object={sampleWithOneMapping} types={TYPES} onChanged={vi.fn()} />);
 
     await userEvent.click(screen.getByLabelText("Remove mapping"));
 
@@ -177,7 +186,7 @@ describe("CardMappingRowEditor", () => {
 
   test("removing a row calls onChanged", async () => {
     const onChanged = vi.fn();
-    render(<CardMappingRowEditor object={sampleWithOneMapping} types={TYPES} onChanged={onChanged} />);
+    render(<CardMappingRowEditor canEdit object={sampleWithOneMapping} types={TYPES} onChanged={onChanged} />);
 
     await userEvent.click(screen.getByLabelText("Remove mapping"));
 
@@ -195,4 +204,11 @@ describe("CardMappingRowEditor", () => {
     render(<CardMappingRowEditor object={sampleWithOneMapping} types={TYPES} onChanged={vi.fn()} />);
     expect(screen.queryByRole("button", { name: "Default shape" })).not.toBeInTheDocument();
   });
+  test("blocks association actions after edit permission is lost", () => {
+    const { rerender } = render(<CardMappingRowEditor object={sampleWithOneMapping} types={TYPES} canEdit onChanged={vi.fn()} />);
+    rerender(<CardMappingRowEditor object={sampleWithOneMapping} types={TYPES} canEdit={false} onChanged={vi.fn()} />);
+    expect(screen.getByRole("button", { name: /Remove mapping/ })).toBeDisabled();
+    expect(removeCardMapping).not.toHaveBeenCalled();
+  });
+
 });

@@ -3544,6 +3544,64 @@ export const DOC_PAGES: PageDef[] = [
       ru: "120_archimate_filtr_vid",
     },
   },
+  {
+    id: "archimate_create_version",
+    route: "/admin/architectureStudio",
+    actions: [
+      { type: "requireVisible", selector: buttonSelector(...i18nLabels("archimate:sandbox.newDiagram")) },
+      { type: "click", selector: buttonSelector(...i18nLabels("archimate:sandbox.newDiagram")) },
+      { type: "requireVisible", selector: '[role="dialog"] button[value="3.2"][aria-pressed="true"]' },
+      { type: "requireVisible", selector: '[role="dialog"] button[value="4.0"]:disabled' },
+    ],
+    filenames: {
+      en: "121_archimate_create_version",
+      de: "121_archimate_erstellen_version",
+      fr: "121_archimate_creer_version",
+      es: "121_archimate_crear_version",
+      it: "121_archimate_crea_versione",
+      pt: "121_archimate_criar_versao",
+      zh: "121_archimate_chuangjian_banben",
+      ru: "121_archimate_sozdat_versiyu",
+    },
+  },
+  {
+    id: "archimate_editor_version",
+    route: nativeRoute,
+    viewport: { width: 1500, height: 900 },
+    actions: [
+      { type: "requireVisible", selector: '[data-element-id="id-n1"]' },
+      { type: "requireVisible", selector: '.MuiChip-label:has-text("3.2")' },
+    ],
+    filenames: {
+      en: "122_archimate_editor_version",
+      de: "122_archimate_editor_version",
+      fr: "122_archimate_editeur_version",
+      es: "122_archimate_editor_version",
+      it: "122_archimate_editor_versione",
+      pt: "122_archimate_editor_versao",
+      zh: "122_archimate_bianjiqi_banben",
+      ru: "122_archimate_redaktor_versiya",
+    },
+  },
+  {
+    id: "archimate_catalog_preview",
+    route: "/admin/metamodel?tab=architectureStudio",
+    actions: [
+      { type: "requireVisible", selector: '[data-testid="eo-row-Device"]' },
+      { type: "click", selector: 'button[value="4.0"]' },
+      { type: "requireVisible", selector: buttonSelector(...i18nLabels("archimate:version.return32")) },
+    ],
+    filenames: {
+      en: "123_archimate_catalog_preview",
+      de: "123_archimate_katalog_vorschau",
+      fr: "123_archimate_apercu_catalogue",
+      es: "123_archimate_vista_catalogo",
+      it: "123_archimate_anteprima_catalogo",
+      pt: "123_archimate_previsualizacao_catalogo",
+      zh: "123_archimate_mulu_yulan",
+      ru: "123_archimate_predprosmotr_kataloga",
+    },
+  },
 
 ];
 

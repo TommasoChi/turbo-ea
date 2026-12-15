@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import Box from "@mui/material/Box";
 import Table from "@mui/material/Table";
+import TableContainer from "@mui/material/TableContainer";
 import TableBody from "@mui/material/TableBody";
 import TableCell from "@mui/material/TableCell";
 import TableHead from "@mui/material/TableHead";
@@ -14,6 +16,9 @@ import Chip from "@mui/material/Chip";
 import Tooltip from "@mui/material/Tooltip";
 import CircularProgress from "@mui/material/CircularProgress";
 import Alert from "@mui/material/Alert";
+import { useLatestRequest } from "@/hooks/useLatestRequest";
+import { authReadScope } from "@/lib/authReadScope";
+import { versionError } from "@/features/archimate/versionError";
 import MaterialSymbol from "@/components/MaterialSymbol";
 import { apiErrorMessage } from "@/api/client";
 import { deleteViewpoint, listViewpoints, updateViewpoint } from "@/api/archimateViewpoints";
@@ -42,7 +47,14 @@ const DOMAIN_LABEL_KEY: Record<string, string> = {
  * Enterprise Object list -- this admin screen is the one place a hidden row
  * stays visible.
  */
-export default function ViewpointCatalogTabContent() {
+type CatalogueProps = { versionControl?: ReactNode; onEditStateChange?: (state: { dirty: boolean; busy: boolean }) => void };
+
+export default function ViewpointCatalogTabContent(props: CatalogueProps) {
+  const user = useOptionalAuthUser();
+  return <ViewpointCatalogSession key={authReadScope(user)} {...props} />;
+}
+
+function ViewpointCatalogSession({ versionControl, onEditStateChange }: CatalogueProps) {
   const { t } = useTranslation(["admin", "archimate", "common"]);
   const user = useOptionalAuthUser();
   const { can } = usePermissions(user);
@@ -52,19 +64,36 @@ export default function ViewpointCatalogTabContent() {
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState<ArchimateViewpoint | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [mutating, setMutating] = useState(false);
+  const [readError, setReadError] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchViewpoints = useCallback(async () => {
-    try {
-      setViewpoints(await listViewpoints(true));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
+  const active = useRef(true);
   useEffect(() => {
-    fetchViewpoints();
-  }, [fetchViewpoints]);
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
+  const { run } = useLatestRequest();
+  const fetchViewpoints = useCallback(() => {
+    if (!active.current) return Promise.resolve();
+    return run(async ({ isCurrent }) => {
+      if (!isCurrent()) return;
+      setLoading(true);
+      setReadError(false);
+      setError(null);
+      await listViewpoints(true).then((rows) => {
+        if (!isCurrent()) return;
+        setViewpoints(rows);
+      }, (failure: unknown) => {
+        if (!isCurrent()) return;
+        setReadError(true);
+        setError(catalogueError(failure, t));
+      }).finally(() => { if (isCurrent()) setLoading(false); });
+    });
+  }, [run, t]);
+  useEffect(() => { void fetchViewpoints(); }, [fetchViewpoints]);
+  useEffect(() => { onEditStateChange?.({ dirty: false, busy: dialogOpen || mutating }); }, [dialogOpen, mutating, onEditStateChange]);
+  useEffect(() => () => onEditStateChange?.({ dirty: false, busy: false }), [onEditStateChange]);
 
   const openCreate = () => {
     setEditing(null);
@@ -77,39 +106,46 @@ export default function ViewpointCatalogTabContent() {
   const closeDialog = () => setDialogOpen(false);
 
   const toggleHidden = async (vp: ArchimateViewpoint) => {
-    await updateViewpoint(vp.key, { is_hidden: !vp.is_hidden });
-    fetchViewpoints();
+    if (!canEdit || mutating) return;
+    setMutating(true);
+    try {
+      const updated = await updateViewpoint(vp.key, { is_hidden: !vp.is_hidden });
+      setViewpoints((rows) => rows.map((row) => row.key === vp.key ? { ...row, is_hidden: updated.is_hidden } : row));
+      void fetchViewpoints();
+    }
+    catch (failure) { setError(versionError(failure, t) ?? apiErrorMessage(failure, t("metamodel.viewpoints.saveFailed"))); }
+    finally { setMutating(false); }
   };
 
   const handleDelete = async (vp: ArchimateViewpoint) => {
     if (!window.confirm(t("metamodel.viewpoints.deleteConfirm", { name: vp.name }))) return;
+    if (!canEdit || mutating) return;
+    setMutating(true);
     setError(null);
     try {
-      await deleteViewpoint(vp.key);
+      const result = await deleteViewpoint(vp.key);
+      setViewpoints((rows) => applyViewpointDeletion(rows, vp.key, result.status));
       fetchViewpoints();
     } catch (e) {
-      setError(apiErrorMessage(e, t("metamodel.viewpoints.deleteFailed")));
-    }
+      setError(versionError(e, t) ?? apiErrorMessage(e, t("metamodel.viewpoints.deleteFailed")));
+    } finally { setMutating(false); }
   };
 
-  if (loading) {
-    return (
-      <Box sx={{ display: "flex", justifyContent: "center", p: 4 }}>
-        <CircularProgress size={28} />
-      </Box>
-    );
-  }
+  const actionsDisabled = !canEdit || mutating;
 
   return (
     <Box>
+      {loading && <Box sx={{ display: "flex", justifyContent: "center", p: 4 }}><CircularProgress size={28} /></Box>}
       {error && (
-        <Alert severity="error" sx={{ mb: 2 }} onClose={() => setError(null)}>
+        <Alert severity="error" sx={{ mb: 2 }} action={readError ? <Button onClick={fetchViewpoints}>{t("common:actions.retry")}</Button> : undefined} onClose={() => setError(null)}>
           {error}
         </Alert>
       )}
 
-      <Box sx={{ display: "flex", justifyContent: "flex-end", mb: 2 }}>
+      <Box sx={{ display: "flex", justifyContent: "space-between", gap: 2, flexWrap: "wrap", mb: 2 }}>
+        {versionControl}
         <Button
+          disabled={actionsDisabled}
           variant="contained"
           startIcon={<MaterialSymbol icon="add" size={18} />}
           onClick={openCreate}
@@ -118,6 +154,7 @@ export default function ViewpointCatalogTabContent() {
         </Button>
       </Box>
 
+      <TableContainer sx={{ containerType: "inline-size" }}>
       <Table size="small">
         <TableHead>
           <TableRow>
@@ -171,10 +208,10 @@ export default function ViewpointCatalogTabContent() {
               </TableCell>
               <TableCell padding="checkbox">
                 <Tooltip title={vp.is_hidden ? t("common:actions.restore") : t("metamodel.hidden")}>
-                  <IconButton
+                  <span><IconButton
                     size="small"
                     aria-label={vp.is_hidden ? t("common:actions.restore") : t("metamodel.hidden")}
-                    disabled={!canEdit}
+                    disabled={actionsDisabled}
                     onClick={() => toggleHidden(vp)}
                   >
                     <MaterialSymbol
@@ -182,14 +219,14 @@ export default function ViewpointCatalogTabContent() {
                       size={18}
                       color={vp.is_hidden ? RAG_COLORS.amber : MUTED_ICON_COLORS.soft}
                     />
-                  </IconButton>
+                  </IconButton></span>
                 </Tooltip>
               </TableCell>
               <TableCell padding="checkbox">
                 <IconButton
                   size="small"
                   aria-label={t("common:actions.delete")}
-                  disabled={!canEdit}
+                  disabled={actionsDisabled}
                   onClick={() => handleDelete(vp)}
                 >
                   <MaterialSymbol icon="delete" size={18} color={MUTED_ICON_COLORS.soft} />
@@ -199,13 +236,25 @@ export default function ViewpointCatalogTabContent() {
           ))}
         </TableBody>
       </Table>
+      </TableContainer>
 
       <ViewpointEditDialog
         open={dialogOpen}
+        canEdit={canEdit}
         viewpoint={editing}
         onClose={closeDialog}
         onSaved={fetchViewpoints}
       />
     </Box>
   );
+}
+
+function catalogueError(failure: unknown, t: TFunction) {
+  return versionError(failure, t) ?? t("admin:metamodel.viewpoints.loadFailed");
+}
+
+function applyViewpointDeletion(rows: ArchimateViewpoint[], key: string, status: string) {
+  if (status === "deleted") return rows.filter((row) => row.key !== key);
+  if (status === "hidden") return rows.map((row) => row.key === key ? { ...row, is_hidden: true } : row);
+  return rows;
 }

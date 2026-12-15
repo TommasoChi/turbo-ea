@@ -14,12 +14,18 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.api.deps import get_current_user
 from app.database import async_session, get_db
 from app.models.user import User
+from app.schemas.archimate_catalogue import has_body_version
 from app.schemas.archimate_ldv import LdvCreationViewpoint, LdvDiagramCreate, LdvDiagramCreated
 from app.schemas.archimate_sync import (
     ArchimateSyncApplyRequest,
     ArchimateSyncApplyResponse,
     ArchimateSyncPreviewRequest,
     ArchimateSyncPreviewResponse,
+)
+from app.schemas.archimate_version import (
+    VERSION_ERROR_RESPONSE,
+    collect_version_query,
+    resolve_version_query,
 )
 from app.services.archimate.ldv_creation import (
     check_ldv_submission,
@@ -104,22 +110,37 @@ async def preview_archimate_diagram_sync(
     raise HTTPException(503, "sync_retry_later")
 
 
-@router.get("/dependency-view/viewpoints", response_model=list[LdvCreationViewpoint])
+@router.get(
+    "/dependency-view/viewpoints",
+    response_model=list[LdvCreationViewpoint],
+    responses={422: VERSION_ERROR_RESPONSE},
+)
 async def dependency_view_viewpoints(
+    http_request: Request,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
+    versions: tuple[str, ...] = Depends(collect_version_query),
 ):
-    return await creation_viewpoints(db, user)
+    viewpoints = await creation_viewpoints(db, user)
+    resolve_version_query(versions, misplaced=await has_body_version(http_request))
+    return viewpoints
 
 
-@router.post("/dependency-view/diagrams", response_model=LdvDiagramCreated, status_code=201)
+@router.post(
+    "/dependency-view/diagrams",
+    response_model=LdvDiagramCreated,
+    status_code=201,
+    responses={422: VERSION_ERROR_RESPONSE},
+)
 async def create_dependency_view_diagram(
     body: LdvDiagramCreate,
     request: Request,
     db: AsyncSession = Depends(get_db),
     user: User = Depends(get_current_user),
 ):
-    replay = await check_ldv_submission(db, user, body)
+    replay = await check_ldv_submission(
+        db, user, body, misplaced_version=bool(collect_version_query(request))
+    )
     if replay is not None:
         return LdvDiagramCreated(id=replay.id)
     await db.commit()

@@ -185,6 +185,8 @@
   "metamodel.viewpoints.exampleInvalid": "Die Datei ist kein gültiges ArchiMate-Modell:",
   "metamodel.viewpoints.deleteConfirm": "Sichtweise „{{name}}“ löschen?",
   "metamodel.viewpoints.deleteFailed": "Diese Sichtweise konnte nicht gelöscht werden.",
+  "metamodel.viewpoints.loadFailed": "Der Sichtweisenkatalog konnte nicht geladen werden.",
+  "metamodel.viewpoints.objectsLoadFailed": "Die zulässigen Objekte konnten nicht geladen werden. Versuchen Sie es erneut.",
   "metamodel.viewpoints.saveFailed": "Diese Sichtweise konnte nicht gespeichert werden.",
   "metamodel.tabs.calculations": "Berechnungen",
   "metamodel.tabs.tags": "Tags",

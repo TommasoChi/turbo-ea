@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 import pytest
+from starlette.requests import Request
 
 from app.schemas.archimate_ldv import LdvScope
 from app.services.archimate.ldv_mapping import resolve_ldv_shape
@@ -638,10 +639,11 @@ async def test_initiative_combined_edit_serializes_with_timeline_settings(
                 result, timeline_result = await asyncio.wait_for(
                     asyncio.gather(
                         update_type(
-                            "Initiative",
-                            MetamodelTypePatchRequest.model_validate(body),
-                            combined,
-                            actor,
+                            key="Initiative",
+                            http_request=Request({"type": "http", "query_string": b""}),
+                            request=MetamodelTypePatchRequest.model_validate(body),
+                            db=combined,
+                            user=actor,
                         ),
                         settings_writer(),
                         return_exceptions=True,

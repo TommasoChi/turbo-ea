@@ -189,6 +189,8 @@
   "metamodel.viewpoints.exampleInvalid": "الملف ليس نموذج ArchiMate صالحًا:",
   "metamodel.viewpoints.deleteConfirm": "حذف وجهة النظر \"{{name}}\"؟",
   "metamodel.viewpoints.deleteFailed": "تعذّر حذف وجهة النظر هذه.",
+  "metamodel.viewpoints.loadFailed": "تعذّر تحميل كتالوج وجهات النظر.",
+  "metamodel.viewpoints.objectsLoadFailed": "تعذّر تحميل العناصر المسموح بها. حاول مجددًا.",
   "metamodel.viewpoints.saveFailed": "تعذّر حفظ وجهة النظر هذه.",
   "metamodel.tabs.calculations": "الحسابات",
   "metamodel.tabs.tags": "الوسوم",

@@ -17,11 +17,21 @@ The top row shows the diagram name, **Card colors**, **Show on card** and **Sync
 While the module is on, ArchiMate diagrams are created and opened from the **Diagrams** page, and from the **Resources** tab of any card they reference. `/admin/architectureStudio` is still the list of your ArchiMate diagrams, where you can create, open and delete them; it needs a permission on at least one ArchiMate layer and the module switched on. In the editor, **Back** returns to the page you came from.
 
 
+### Check the ArchiMate version
+
+Look beside the diagram name for **ArchiMate 3.2**. This label identifies the modelling rules used by the diagram. It also appears in a filtered, read-only view. Existing diagrams use 3.2. The version stays fixed after creation, even when an administrator switches catalogs. The XML exchange format remains 3.1.
+
+![ArchiMate 3.2 beside the diagram name in the editor](../assets/img/en/122_archimate_editor_version.png)
+
 ## Your first diagram
 
 To start from an existing landscape, open the [Dependencies report](reports.md#dependencies-report) or a card's Dependencies section. **Create native ArchiMate diagram** takes the cards and relationships you review and opens them in the editor at their positions in the dependency view. A shape you choose during creation applies to this diagram only. Later mapping changes leave its saved shapes and relationships intact.
 
-1. In Architecture Studio, use **New ArchiMate diagram**, type a **Name**, then pick a **Viewpoint** (see [Viewpoints](#viewpoints)). Choose the **blank** starter or one of the viewpoint's examples: the diagram is created and the editor opens.
+When you create a native diagram from the gallery, Architecture Studio, a deliverable or Dependencies, **ArchiMate version** starts at **3.2**. **4.0** is disabled until the 4.0 editor is available.
+
+![New diagram with 3.2 selected and 4.0 unavailable](../assets/img/en/121_archimate_create_version.png)
+
+1. In Architecture Studio, select **New ArchiMate diagram**, enter a **Name**, keep **3.2** and pick a [viewpoint](#viewpoints). Choose the **blank** starter or one of the viewpoint's examples to open the editor.
 2. **Drop elements.** The palette lists the element types grouped by layer (Strategy, Business, Application, Technology, Physical, Motivation, Implementation & Migration, Other). Drag an entry onto the canvas, or use the keyboard: move to an entry and press **Enter** or **Space** to drop the element at the centre of the visible area. A new element opens its name for editing straight away.
 3. **Draw a relationship.** Select an element: the context pad around it offers **Draw** *relationship* entries. Pick one, then click the target element. Only the pairs the ArchiMate relationship table allows can be connected: an entry is offered only if the language allows that relationship from this element to some element type, and a target the table does not allow is refused. Select a connection to change its **access type** (for Access) or its direction (for Association).
 4. **Link an element to a card.** Select the element and use the context pad:

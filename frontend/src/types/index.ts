@@ -425,7 +425,11 @@ export interface ArchimateLdvCandidate {
   element_type: string;
 }
 
+export type ArchimateVersion = "3.2" | "4.0";
+export type NativeVersion = "3.2";
+
 export interface ArchimateShapeChoice {
+  archimate_version?: NativeVersion;
   subtype_key: string | null;
   element_key: string | null;
   expected_default_mapping_id: string | null;
@@ -2388,6 +2392,7 @@ export interface MassEolResult {
 }
 
 export interface DiagramSummary {
+  archimate_version?: NativeVersion;
   id: string;
   name: string;
   /** Absent on a backend that predates ArchiMate diagrams: those are all "drawio". */
@@ -2455,6 +2460,7 @@ export interface FilteredArchimateView {
   connections: FilteredArchimateConnection[];
 }
 export interface NativeFilteredDiagram {
+  archimate_version: NativeVersion;
   id: string;
   kind: "archimate";
   native_access: "filtered";
@@ -2463,6 +2469,7 @@ export interface NativeFilteredDiagram {
   filtered_view: FilteredArchimateView;
 }
 export interface NativeFullDiagram {
+  archimate_version: NativeVersion;
   id: string;
   kind: "archimate";
   native_access: "full";
@@ -4962,6 +4969,7 @@ export interface ArchimateLdvReviewedRelation {
 }
 
 export interface ArchimateLdvCreateBody {
+  archimate_version: NativeVersion;
   name: string;
   viewpoint_key: string;
   submission_uuid: string;

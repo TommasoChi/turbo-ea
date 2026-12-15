@@ -261,4 +261,60 @@ describe("ViewpointEditDialog", () => {
     await waitFor(() => expect(deleteViewpointExample).toHaveBeenCalledWith("organization", "ex1"));
     expect(screen.queryByText("Sample")).not.toBeInTheDocument();
   });
+  test("keeps example and viewpoint drafts when cancelling discard and locks during save", async () => {
+    const user = userEvent.setup();
+    const onClose = vi.fn();
+    let finish!: (value: ArchimateViewpoint) => void;
+    vi.mocked(updateViewpoint).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    render(<ViewpointEditDialog open viewpoint={ORGANIZATION} onClose={onClose} onSaved={vi.fn()} />);
+    await user.clear(screen.getByLabelText("Name"));
+    await user.type(screen.getByLabelText("Name"), "Draft name");
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+    await user.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(screen.getByLabelText("Name")).toHaveValue("Draft name");
+    expect(onClose).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: "Save" }));
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    expect(screen.getByLabelText("Name")).toBeDisabled();
+    finish(ORGANIZATION);
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+  });
+
+  test("disables a retained draft when admin permission is lost", async () => {
+    const user = userEvent.setup();
+    const props = { open: true, viewpoint: ORGANIZATION, onClose: vi.fn(), onSaved: vi.fn() };
+    const view = render(<ViewpointEditDialog {...props} />);
+    await user.type(screen.getByLabelText("Name"), " draft");
+    view.rerender(<ViewpointEditDialog {...props} canEdit={false} />);
+    expect(screen.getByLabelText("Name")).toHaveValue("Organization draft");
+    expect(screen.getByLabelText("Name")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+    expect(updateViewpoint).not.toHaveBeenCalled();
+  });
+
+  test("locks all form controls and cancellation while an example is uploading", async () => {
+    const user = userEvent.setup();
+    let finish!: (value: { id: string; name: string; viewpoint_key: string }) => void;
+    vi.mocked(uploadViewpointExample).mockReturnValue(new Promise((resolve) => { finish = resolve; }));
+    render(<ViewpointEditDialog open viewpoint={ORGANIZATION} onClose={vi.fn()} onSaved={vi.fn()} />);
+    await user.type(screen.getByLabelText("Example name"), "Example draft");
+    await user.upload(screen.getByTestId("viewpoint-example-file"), new File(["<xml/>"], "example.xml", { type: "text/xml" }));
+    await waitFor(() => expect(uploadViewpointExample).toHaveBeenCalledOnce());
+    expect(screen.getByRole("button", { name: "Cancel" })).toBeDisabled();
+    expect(screen.getAllByRole("combobox").every((control) => control.getAttribute("aria-disabled") === "true")).toBe(true);
+    finish({ id: "example", name: "Example draft", viewpoint_key: "organization" });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Cancel" })).toBeEnabled());
+  });
+
+  test("retries allowed objects without resetting the viewpoint draft", async () => {
+    vi.mocked(listEnterpriseObjects).mockRejectedValueOnce(new Error("offline")).mockResolvedValue(ENTERPRISE_OBJECTS);
+    render(<ViewpointEditDialog open viewpoint={ORGANIZATION} onClose={vi.fn()} onSaved={vi.fn()} />);
+    await userEvent.type(screen.getByLabelText("Name"), " draft");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Could not load the allowed objects. Try again.");
+    await userEvent.click(await screen.findByRole("button", { name: "Retry" }));
+    await userEvent.click(screen.getByRole("combobox", { name: "Add object" }));
+    expect(await screen.findByRole("option", { name: "Business Actor" })).toBeInTheDocument();
+    expect(screen.getByLabelText("Name")).toHaveValue("Organization draft");
+  });
+
 });

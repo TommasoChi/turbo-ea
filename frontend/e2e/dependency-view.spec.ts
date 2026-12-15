@@ -2,6 +2,7 @@
  * The Layered Dependency View (React Flow): a deep link centres the card, the
  * graph draws its neighbours and edges, and a neighbour opens the card panel.
  */
+import { blockedCreator, captureProfile, storedProfile, watchVersion4 } from "./archimate-profile-support";
 import { expect, gotoApp, test } from "./fixtures";
 import { t } from "./i18n";
 import { json, requireDisposableStack, Scratch } from "./ppm-support";
@@ -158,7 +159,7 @@ test("switches native ArchiMate shapes and lines, drags a card, and shares notat
 });
 
 test("unresolved native shapes keep their cards and expose an accessible reason", async ({ page, demo }) => {
-  await page.route("**/api/v1/metamodel/archimate-ldv/scopes", (route) => route.fulfill({ json: [] }));
+  await page.route("**/api/v1/metamodel/archimate-ldv/scopes?*", (route) => route.fulfill({ json: [] }));
   await gotoApp(page, `/reports/dependencies?center=${demo.sapId}`);
   const centre = page.locator(`.react-flow__node[data-id="${demo.sapId}"]`);
   await expect(centre).toBeVisible();
@@ -203,7 +204,7 @@ test("an administrator's default shape changes the native report rendering", asy
       .nth(component.card_mappings.findIndex((mapping) => mapping.card_type_key === key)).click();
     await page.getByRole("combobox", { name: t("admin:metamodel.ldvDefaultShape") }).click();
     await page.getByRole("option", { name: service.name, exact: true }).click();
-    const saved = page.waitForResponse((response) => response.url().endsWith("/metamodel/archimate-ldv/default") && response.request().method() === "PUT");
+    const saved = page.waitForResponse((response) => new URL(response.url()).pathname.endsWith("/metamodel/archimate-ldv/default") && response.request().method() === "PUT");
     await page.getByRole("button", { name: t("admin:metamodel.ldvSaveDefault") }).click();
     await json(await saved);
     await page.reload();
@@ -307,4 +308,97 @@ test("a layer box's left edge follows a card dragged out of it and back", async 
   expect(Math.abs(back.width - laid.width)).toBeLessThan(2);
   const home = (await centre.boundingBox())!;
   expect(Math.abs(home.x - start.x)).toBeLessThan(3);
+});
+
+
+for (const host of ["report", "card"] as const) {
+  test.describe(`profile from ${host}`, () => {
+    test("creates and reopens a native 3.2 diagram", async ({ page, request }, info) => {
+      requireDisposableStack();
+      test.setTimeout(180_000);
+      const graph = await nativeDependencyGraph(request);
+      const version4Requests = watchVersion4(page);
+      const submissions: unknown[] = [];
+      page.on("request", (request) => {
+        if (new URL(request.url()).pathname === "/api/v1/archimate/dependency-view/diagrams" && request.method() === "POST") submissions.push(request.postDataJSON());
+      });
+      try {
+        await gotoApp(page, host === "report" ? `/reports/dependencies?center=${graph.hardwareId}` : `/cards/${graph.hardwareId}`);
+        await notation(page, t("reports:dependency.createDiagramArchimate"));
+        // Cancel a review before creating; the graph and its selected notation remain intact.
+        await page.getByRole("button", { name: t("reports:dependency.nativeCreate.action"), exact: true }).click();
+        const dialog = page.getByRole("dialog", { name: t("reports:dependency.nativeCreate.title"), exact: true });
+        await blockedCreator(dialog);
+        await dialog.getByRole("button", { name: t("common:actions.cancel"), exact: true }).click();
+        await expect(dialog).toBeHidden();
+        const hardware = page.getByRole("button", { name: new RegExp(graph.hardwareName) });
+        await expect(hardware).toBeVisible();
+        await captureProfile(page, info, `M6-${host}-cancelled`, hardware, {
+          reveal: async () => {
+            const recenter = page.getByRole("button").and(page.getByTitle(t("reports:dependency.recenter"), { exact: true }));
+            await expect(recenter).toBeVisible();
+            await expect(recenter).toBeEnabled();
+            await recenter.click();
+          },
+        });
+        const saved = await createReviewedDependency(page, request, graph, `E2E ${host} 3.2 ${Date.now().toString(36)}`, async () => {
+          await blockedCreator(dialog);
+          await expect(dialog.getByRole("checkbox")).toBeChecked();
+          await captureProfile(page, info, `M6-${host}-review-disabled-4`, dialog);
+          await expect(dialog.getByRole("checkbox")).toBeChecked();
+          if (host === "report") {
+            const endpoint = "**/api/v1/archimate/dependency-view/diagrams";
+            await page.route(endpoint, (route) => route.fulfill({ status: 503, json: { detail: "E2E temporary failure" } }));
+            await dialog.getByRole("button", { name: t("reports:dependency.nativeCreate.submit"), exact: true }).click();
+            await expect(dialog.getByRole("alert").filter({ hasText: t("reports:dependency.nativeCreate.failed") })).toBeVisible();
+            await expect(dialog.getByRole("checkbox")).toBeChecked();
+            await blockedCreator(dialog);
+            await captureProfile(page, info, "M6-report-retry-retained-review", dialog);
+            await page.unroute(endpoint);
+          }
+        });
+        if (host === "report") {
+          expect(submissions).toHaveLength(2);
+          expect(submissions[1]).toEqual(submissions[0]);
+        }
+        const created = await json<{ archimate_version: string }>(await request.get(`/api/v1/diagrams/${saved.id}`));
+        expect(created.archimate_version).toBe("3.2");
+        await page.reload({ waitUntil: "domcontentloaded" });
+        const label = await storedProfile(page);
+        await expect(page.getByRole("img", { name: new RegExp(`^${graph.hardwareName}`) })).toBeVisible();
+        await expect(page.getByRole("img", { name: new RegExp(`^${graph.softwareName}`) })).toBeVisible();
+        await captureProfile(page, info, `M7-${host}-native-reopen`, label);
+        expect(version4Requests).toHaveLength(0);
+      } finally {
+        await graph.dispose();
+      }
+    });
+  });
+}
+
+test("standard dependency creation remains DrawIO and omits the native profile", async ({ page, request }) => {
+  requireDisposableStack();
+  const graph = await nativeDependencyGraph(request);
+  try {
+    await gotoApp(page, `/reports/dependencies?center=${graph.hardwareId}`);
+    await notation(page, t("reports:dependency.createDiagramStandard"));
+    await page.getByRole("button", { name: t("reports:dependency.createDiagram"), exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: t("reports:dependency.createDiagramTitle"), exact: true });
+    await expect(dialog.getByRole("group", { name: t("archimate:version.label"), exact: true })).toHaveCount(0);
+    const name = `E2E DrawIO ${Date.now().toString(36)}`;
+    await dialog.getByRole("textbox", { name: t("reports:dependency.createDiagramNameLabel"), exact: true }).fill(name);
+    const pending = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/v1/diagrams" && response.request().method() === "POST");
+    await dialog.getByRole("button", { name: t("reports:dependency.createDiagramSubmit"), exact: true }).click();
+    const response = await pending;
+    expect(response.ok(), await response.text()).toBeTruthy();
+    const created = await response.json() as { id: string; kind: string };
+    graph.trackDiagram(created.id);
+    expect(created.kind).toBe("drawio");
+    expect(response.request().postDataJSON()).not.toHaveProperty("archimate_version");
+    await page.waitForURL(new RegExp(`/diagrams/${created.id}/edit$`));
+    await expect(page.getByText(name, { exact: true })).toBeVisible();
+    await expect(page.getByText(t("archimate:version.readOnly", { version: "3.2" }), { exact: true })).toHaveCount(0);
+  } finally {
+    await graph.dispose();
+  }
 });

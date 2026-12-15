@@ -17,11 +17,21 @@ Die obere Zeile zeigt den Diagrammnamen, **Kartenfarben**, **Auf Karte anzeigen*
 Solange das Modul aktiv ist, werden ArchiMate-Diagramme über die Seite **Diagramme** und über den Reiter **Ressourcen** jeder Karte erstellt und geöffnet, die sie referenzieren. `/admin/architectureStudio` ist weiterhin die Liste Ihrer ArchiMate-Diagramme, in der Sie sie erstellen, öffnen und löschen können; dafür sind eine Berechtigung auf mindestens einer ArchiMate-Ebene und das aktivierte Modul nötig. Im Editor führt **Zurück** zur Seite, von der Sie gekommen sind.
 
 
+### Version von ArchiMate prüfen
+
+Neben dem Diagrammnamen steht **ArchiMate 3.2**. Diese Angabe bezeichnet die Modellierungsregeln des Diagramms und erscheint auch in einer gefilterten schreibgeschützten Ansicht. Bestehende Diagramme verwenden 3.2. Die Version bleibt nach der Erstellung unverändert, auch wenn ein Administrator den Katalog wechselt. Das XML-Austauschformat bleibt bei 3.1.
+
+![ArchiMate 3.2](../assets/img/de/122_archimate_editor_version.png)
+
 ## Ihr erstes Diagramm
 
 Um von einer bestehenden Landschaft auszugehen, öffnen Sie den [Abhängigkeitsbericht](reports.md) oder den Abschnitt Abhängigkeiten einer Karte. **Natives ArchiMate-Diagramm erstellen** übernimmt die geprüften Karten und Beziehungen und öffnet sie im Editor an ihren Positionen aus der Abhängigkeitsansicht. Eine bei der Erstellung gewählte Form gilt nur für dieses Diagramm. Spätere Änderungen der Zuordnungen lassen seine gespeicherten Formen und Beziehungen unverändert.
 
-1. Geben Sie in Architecture Studio unter **Neues ArchiMate-Diagramm** einen **Namen** ein und wählen Sie eine **Sichtweise** (siehe [Sichtweisen](#viewpoints)). Wählen Sie den **leeren** Startpunkt oder eines der Beispiele der Sichtweise: Das Diagramm wird angelegt und der Editor öffnet sich.
+Wenn Sie ein natives Diagramm aus der Galerie, Architecture Studio, einem Deliverable oder den Abhängigkeiten erstellen, beginnt **ArchiMate-Version** bei **3.2**. **4.0** ist deaktiviert, bis der 4.0-Editor verfügbar ist.
+
+![ArchiMate 3.2 / 4.0](../assets/img/de/121_archimate_erstellen_version.png)
+
+1. Wählen Sie in Architecture Studio **Neues ArchiMate-Diagramm**, geben Sie einen **Namen** ein, behalten Sie **3.2** bei und wählen Sie eine [Sichtweise](#viewpoints). Wählen Sie die **leere** Vorlage oder eines ihrer Beispiele, um den Editor zu öffnen.
 2. **Elemente ablegen.** Die Palette listet die Elementtypen nach Schicht gruppiert auf (Strategie, Geschäft, Anwendung, Technologie, Physisch, Motivation, Implementierung & Migration, Sonstige). Ziehen Sie einen Eintrag auf die Zeichenfläche oder nutzen Sie die Tastatur: Wechseln Sie zu einem Eintrag und drücken Sie **Enter** oder **Space**, um das Element in der Mitte des sichtbaren Bereichs abzulegen. Ein neues Element öffnet seinen Namen sofort zur Bearbeitung.
 3. **Eine Beziehung zeichnen.** Wählen Sie ein Element aus: Das Kontextfeld um das Element bietet Einträge **Zeichnen** *Beziehung* an. Wählen Sie einen aus und klicken Sie dann auf das Zielelement. Verbunden werden können nur Paare, die die ArchiMate-Beziehungstabelle erlaubt: Ein Eintrag wird nur angeboten, wenn die Sprache diese Beziehung von diesem Element zu mindestens einem Elementtyp zulässt, und ein Ziel, das die Tabelle nicht erlaubt, wird abgelehnt. Wählen Sie eine Verbindung aus, um ihre **Zugriffsart** (bei Access) oder ihre Richtung (bei Association) zu ändern.
 4. **Ein Element mit einer Karte verknüpfen.** Wählen Sie das Element aus und nutzen Sie das Kontextfeld:

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import pytest
 
+from app.models.app_settings import AppSettings
 from app.models.archimate_viewpoint import ArchimateViewpoint
 from tests.conftest import auth_headers, create_role, create_user
 
@@ -19,6 +20,7 @@ FMT = "archimate-exchange-3.1"
 
 @pytest.fixture
 async def env(db):
+    db.add(AppSettings(id="default", general_settings={"archimateEnabled": True}))
     await create_role(db, key="admin", label="Admin", permissions={"*": True})
     await create_role(db, key="nobody", label="Nobody", permissions={})
     db.add(ArchimateViewpoint(key="organization", name="Organization", layer="business"))

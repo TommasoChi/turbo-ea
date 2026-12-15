@@ -346,9 +346,17 @@ To let the [ArchiMate editor](../guide/archimate.md) link diagrams to cards, the
 
 With the ArchiMate module enabled, metamodel administrators can also choose the dependency-view shape in **Card Types**. Open the type or one of its subtypes, preview the shape and save. Both screens edit the same preference. For example, choose **Node** for **All** and **Device** for **Hardware**. A Software subtype with no mappings inherits Node. Use **Use this shape as default** to make an inherited or automatic choice explicit. Clearing a preference keeps its associations. If another administrator changes the preference first, check the refreshed value before saving again.
 
+**ArchiMate version** starts at **3.2**. A subtype uses its own mappings first. It inherits **All** only if it has no mappings. One eligible shape is automatic. If several are eligible, choose a default. Open a subtype by clicking its name. Its version selector starts with the parent's selection and changes only the subtype form.
+
 ![Hardware shape picker](../assets/img/en/archimate_type_shape_picker.png)
 
 ![The same default in Card Mapping](../assets/img/en/archimate_shared_card_mapping.png)
+
+**Card Mapping** and **Viewpoint Catalog** share a version selector while you are in Architecture Studio. Leaving Studio resets it to **3.2**. Select **4.0** to check availability. The catalog is still pending, so you cannot change shapes, mappings or viewpoints for 4.0. In **Card Types** you can still edit other fields. Select **Back to 3.2** to see your existing settings.
+
+![The 4.0 availability message and the button to return to 3.2](../assets/img/en/123_archimate_catalog_preview.png)
+
+If switching versions or tabs would hide unsaved ArchiMate changes, choose **Keep editing** to finish them. **Discard and switch** drops only the affected ArchiMate draft. Other form fields keep their values.
 
 **Relation types** carry their mapping themselves. Edit it in **Relations → Relation types**, in the relation type's edit dialog:
 

@@ -5,6 +5,12 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.246.0] - 2026-12-14
+
+### Added
+
+- Native ArchiMate diagrams now show their version at creation and in the editor. New and existing diagrams use 3.2. Administrators can preview 4.0 availability in Card Types, Card Mapping and Viewpoint Catalog without changing their 3.2 settings.
+
 ## [2.245.0] - 2026-12-13
 
 ### Added

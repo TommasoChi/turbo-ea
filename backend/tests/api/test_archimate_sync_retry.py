@@ -205,3 +205,91 @@ async def test_replay_shapes_costs_after_permission_loss(
         for op in operations
         for candidate in op["relation_candidates"]
     )
+
+
+@pytest.mark.parametrize("loss", ["missing", "hidden", "visible"])
+async def test_unavailable_profile_replay_checks_result_relations(
+    client, db, preview_env, sync_sessions, monkeypatch, loss
+):
+    from uuid import UUID
+
+    from sqlalchemy import event
+    from sqlalchemy.orm.attributes import set_committed_value
+
+    from app.models.diagram import Diagram
+    from app.models.relation import Relation
+    from app.services.archimate import sync_apply
+    from tests.conftest import create_card, create_relation_type
+    from tests.services.test_archimate_sync_preview import CARD, relation_env
+
+    _, diagram, card = preview_env
+    await create_role(
+        db,
+        key="receipt_profile",
+        permissions={
+            "archimatediagrams.business.view": True,
+            "archimatediagrams.business.manage": True,
+            "relations.manage": True,
+        },
+    )
+    user = await create_user(db, role="receipt_profile")
+    target = await create_card(db, card_type="ITComponent", name="Receipt-only endpoint")
+    rt = await create_relation_type(
+        db, key="uses", source_type_key="ITComponent", target_type_key="ITComponent"
+    )
+    rt.archimate_type = "Serving"
+    original_data = deepcopy(diagram.data)
+    snapshot, _ = relation_env()
+    diagram.data = diagram.data | {
+        "xml": snapshot.to_xml()
+        .replace(str(CARD), str(card.id))
+        .replace(str(UUID(int=22)), str(target.id))
+    }
+    await db.flush()
+    env = user, diagram, card
+    body = await apply_body(
+        client, env, [{"subject_id": "r", "action": "create_relation", "relation_type_key": "uses"}]
+    )
+    created = await apply_request(client, env, body)
+    assert created.status_code == 200, created.text
+    receipt = (await db.scalars(select(ArchimateSyncSubmission))).one()
+    relation = await db.get(
+        Relation,
+        next(op["relation_id"] for op in receipt.operation_results if op.get("relation_id")),
+    )
+    await db.refresh(diagram)
+    diagram.data = original_data
+    if loss == "missing":
+        await db.delete(relation)
+    elif loss == "hidden":
+        target.subtype = "Private"
+        card_type = await db.scalar(select(CardType).where(CardType.key == target.type))
+        card_type.role_permissions = {
+            "receipt_profile": {"inventory.view": {"value": False, "subtypes": ["Private"]}}
+        }
+    await db.flush()
+    assert str(target.id) not in diagram.data["xml"]
+
+    def unsupported(row, *_args):
+        if row.id == diagram.id:
+            set_committed_value(row, "archimate_version", "4.0")
+
+    def engine_forbidden(*_args, **_kwargs):
+        pytest.fail("Unavailable profile entered Sync preparation")
+
+    event.listen(Diagram, "refresh", unsupported)
+    event.listen(Diagram, "load", unsupported)
+    unsupported(diagram)
+    monkeypatch.setattr(sync_apply, "run_in_threadpool", engine_forbidden)
+    try:
+        response = await apply_request(client, env, body)
+        assert (response.status_code, response.json()["detail"]) == (
+            (409, "archimate_version_unavailable")
+            if loss == "visible"
+            else (404, "Diagram not found")
+        )
+        assert len(list(await db.scalars(select(ArchimateSyncSubmission)))) == 1
+    finally:
+        event.remove(Diagram, "refresh", unsupported)
+        event.remove(Diagram, "load", unsupported)
+        set_committed_value(diagram, "archimate_version", "3.2")

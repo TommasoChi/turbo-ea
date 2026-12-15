@@ -6,6 +6,8 @@ Das Modul **Diagramme** ermöglicht es Ihnen, **visuelle Architekturdiagramme** 
 
 Öffnen Sie die allgemeine Galerie über **Architektur → Diagramme**. Die ebenenspezifischen Einträge sind **Architektur → Geschäft → Business-Diagramm**, **Architektur → Anwendungen → Anwendungsdiagramm** und **Architektur → Technologie → Technologie-Diagramm**.
 
+Ist das ArchiMate-Modul aktiviert, bietet die Galerie auch [native ArchiMate-Diagramme](archimate.md). Wählen Sie **ArchiMate**, um die Versionsauswahl anzuzeigen. **3.2** ist verfügbar. **4.0** erfordert den kommenden Editor. Das Diagramm behält seine Version beim erneuten Öffnen. DrawIO-Diagramme haben keine ArchiMate-Versionsauswahl.
+
 ## Diagramm-Galerie
 
 Die Galerie listet jedes Diagramm als kompakte Karte mit Vorschaubild, Name, Autor und der Anzahl der referenzierten Karten auf. **Erstellen**, **Öffnen**, **Details bearbeiten**, organisieren oder **Löschen** Sie jedes Diagramm. Wird ein Diagramm gelöscht, wird es auch aus jeder Entscheidung entfernt, an die es angehängt war (siehe [Diagramme mit Entscheidungen verknüpfen](#linking-diagrams-to-decisions)).

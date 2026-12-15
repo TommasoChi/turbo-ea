@@ -24,6 +24,8 @@ function fixture(t) {
     export const DOC_PAGES = [
       { id: "01_ok", route: "/ok", filenames: { de: "01_gut" } },
       { id: "02_missing", route: "/cards/{{cardId:absent}}", filenames: {} },
+      { id: "archimate_create_version", route: "/admin/architectureStudio", filenames: {} },
+      { id: "archimate_catalog_preview", route: "/admin/metamodel?tab=architectureStudio", filenames: {} },
       { id: "archimate_type_shape_picker", route: "/shape", filenames: {} },
       { id: "archimate_shared_card_mapping", route: "/mapping", filenames: {} },
       { id: "archimate_type_colour_preview", route: "/colour", filenames: {} },
@@ -160,6 +162,16 @@ test("native editor captures fail before login without the docs runner", (t) => 
     assert.equal(result.status, 1, result.log);
     assert.match(result.log, /requires the isolated docs runner/);
     assert.throws(() => readFileSync(join(root, "launch.log")));
+  }
+});
+
+test("standalone version screenshots enable ArchiMate without changing a shape or creating a diagram", (t) => {
+  for (const id of ["archimate_create_version", "archimate_catalog_preview"]) {
+    const { runWithEnv, root } = fixture(t);
+    const result = runWithEnv(isolated, "--only", id, "--locale", "en");
+    assert.equal(result.status, 0, result.log);
+    const calls = readFileSync(join(root, "fixture.log"), "utf8").trim().split("\n").map(JSON.parse);
+    assert.deepEqual(calls.map(call => call.url), [origin + "/api/v1/settings/archimate-enabled"]);
   }
 });
 

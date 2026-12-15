@@ -42,6 +42,8 @@ import TagsAdmin from "@/features/admin/TagsAdmin";
 import { useMetamodel } from "@/hooks/useMetamodel";
 import { api } from "@/api/client";
 import { archimateDefaultConflict, invalidateArchimateShapeData } from "@/api/enterpriseObjects";
+import { useArchimateVersion } from "@/hooks/useArchimateVersion";
+import { versionError } from "@/features/archimate/versionError";
 import { useArchimateShapeForm } from "@/hooks/useArchimateShapeForm";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import ArchimateShapeField from "./metamodel/ArchimateShapeField";
@@ -118,7 +120,8 @@ export default function MetamodelAdmin() {
   const [manageCostItemsOpen, setManageCostItemsOpen] = useState(false);
   const [manageLicenseTypesOpen, setManageLicenseTypesOpen] = useState(false);
   const [newType, setNewType] = useState<NewTypeDraft>(() => emptyNewType(null));
-  const shape = useArchimateShapeForm("", null, createTypeOpen);
+  const createVersion = useArchimateVersion("3.2");
+  const shape = useArchimateShapeForm("", null, createTypeOpen, createVersion.version);
   const [palettePreset, setPalettePreset] = useState<PalettePreset | null>(null);
   const [paletteMenu, setPaletteMenu] = useState<HTMLElement | null>(null);
   const paletteScopes = useArchimateLdvScopes(shape.visible);
@@ -187,6 +190,7 @@ export default function MetamodelAdmin() {
 
   /* ---- Handlers ---- */
   const openCreateType = () => {
+    createVersion.requestVersion("3.2", false, false, shape.reset);
     setNewType(emptyNewType(defaultCategory));
     setCreateTypeError(null);
     setCreateTypeOpen(true);
@@ -205,7 +209,7 @@ export default function MetamodelAdmin() {
     const failed = (err: unknown) => {
       if (identityRef.current !== savedIdentity) return;
       if (shape.choice && archimateDefaultConflict(err)) { shape.conflict(); return; }
-      setCreateTypeError(categoryErrorMessage(err, t));
+      setCreateTypeError(versionError(err, t) ?? categoryErrorMessage(err, t));
     };
     try {
       await api.post("/metamodel/types", {
@@ -682,7 +686,7 @@ export default function MetamodelAdmin() {
             />
           </Box>
           <Box sx={{ mb: 2 }}>
-            <ArchimateShapeField form={shape} disabled={creating} />
+            <ArchimateShapeField versionState={createVersion} form={shape} disabled={creating} />
             <CategoryCombobox
               label={t("metamodel.category")}
               value={newType.category}

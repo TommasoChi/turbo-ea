@@ -185,6 +185,8 @@
   "metamodel.viewpoints.exampleInvalid": "The file is not a valid ArchiMate model:",
   "metamodel.viewpoints.deleteConfirm": "Delete the viewpoint \"{{name}}\"?",
   "metamodel.viewpoints.deleteFailed": "Could not delete this viewpoint.",
+  "metamodel.viewpoints.loadFailed": "Could not load the viewpoint catalogue.",
+  "metamodel.viewpoints.objectsLoadFailed": "Could not load the allowed objects. Try again.",
   "metamodel.viewpoints.saveFailed": "Could not save this viewpoint.",
   "metamodel.tabs.calculations": "Calculations",
   "metamodel.tabs.tags": "Tags",
