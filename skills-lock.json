@@ -12,8 +12,8 @@
       "source": "EveryInc/compound-engineering-plugin",
       "sourceType": "github",
       "skillPath": "skills/ce-simplify-code/SKILL.md",
-      "computedHash": "6413ae2f594027094b92fcd90f37b83b3665afd00b5d6b2dd4b3a1b8c73c4bd0",
-      "commit": "58d1a83d9207c96c9fb4934589b8b5967849dfdb"
+      "computedHash": "5768639235e594d97fe66478f66ba21d68c44f48093ce8adab3bb92de90cfc62",
+      "commit": "b2fe66d39290a23108a24b97ade6bfbfd746fce7"
     },
     "interface-design": {
       "commit": "2f9be3206855bcb2d1d0af262c8bae25cba6658d",
@@ -84,8 +84,8 @@
       "source": "vercel-labs/agent-skills",
       "sourceType": "github",
       "skillPath": "skills/react-best-practices/SKILL.md",
-      "computedHash": "7991ed4fbecdac23f47c1a40c243e00a212a9e7f3604db93959b3ae11dffe299",
-      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb"
+      "computedHash": "5b2570ca07db182833ba721f0f2c4482370a91a2d4b494050c3388fb8efe6a05",
+      "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97"
     },
     "web-design-guidelines": {
       "commit": "18e8440f8e9eebe072fe1617bf19af957e942a97",
