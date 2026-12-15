@@ -27,6 +27,7 @@ When working on this codebase, follow these conventions:
 - **Use a branch and PR for every repository change.** Never commit directly to `main`. Merge only after review and green CI. This includes syncing `upstream/main`: merge it into a `sync/` branch in its own worktree and open a PR.
 - **Branch from an updated `main` for every PR.** Wait for prerequisite PRs to merge before branching. Before pushing, merge or rebase updated `main` locally and resolve conflicts there. Open the PR against `main`. Choose the branch prefix by the purpose of the change, following [Branch Naming](CONTRIBUTING.md#branch-naming).
 - **Use a dedicated Git worktree and branch for every task that changes the repository.** Edit code and documentation, run tests and commit in that worktree. Keep the primary checkout on `main` for analysis, branch comparisons, coordinating merges, updating `main` and authorized releases. Resolve conflicts and make any edits needed for integration in the target branch's worktree.
+- For AI Factory Monitor reporting, follow [.workflow/README.md](.workflow/README.md) from your own linked worktree. Never commit local configuration or journal data.
 - **The owner's local instance is protected.**
   Its configuration lives in `../turbo-ea-conf/` outside the repository, beside the main checkout.
   Read `COMPOSE_PROJECT_NAME` from its private `.env` file to identify it.

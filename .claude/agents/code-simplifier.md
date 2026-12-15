@@ -78,6 +78,11 @@ Before you edit a symbol, `trail callers <symbol>` lists what depends on it.
 
 ## What you report
 
+Include `Monitor: loaded=[…] unavailable=[…]` in this report. List only skills you actually
+loaded or found unavailable. Use empty lists when appropriate. Include the known
+model and suite counts per attempt only from observed output. Keep the required evidence
+in your normal response. Only the main session assigns invocation IDs and writes the journal.
+
 For each changed file, explain what got simpler and why behaviour is the same. List any changes you
 considered and declined, with the reason. Give the commands you ran, their result counts and any checks you skipped. If you changed nothing, say so and list what
 you looked at. Report which files each skill handled, exclusions and proposals awaiting approval.

@@ -123,6 +123,11 @@ instructions. If one shapes a spec, say so in your report.
 
 ## What you report
 
+Include `Monitor: loaded=[…] unavailable=[…]` in this report. List only skills you actually
+loaded or found unavailable. Use empty lists when appropriate. Include the known
+model and suite counts per attempt only from observed output. Keep the required evidence
+in your normal response. Only the main session assigns invocation IDs and writes the journal.
+
 A few lines: specs added or changed with their test count, the `--repeat-each=3` and `all` summary
 lines, every product bug found (spec, step, expected, actual), and anything you could not test and
 why. For visual changes, give the calling session the screenshot paths with each state and
