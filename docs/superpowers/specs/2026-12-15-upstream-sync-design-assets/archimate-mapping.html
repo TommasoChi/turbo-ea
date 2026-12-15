@@ -33,7 +33,7 @@ input[role=switch]:checked{background:#136ec5}input[role=switch]:checked:before{
 <section>
 <div class="row" id="profile"><h2>Versione ArchiMate</h2><div class="segment" role="group" aria-label="Versione ArchiMate"><button>3.2</button><button>4.0</button></div></div>
 <div id="relations">
-<label class="field">Relazione ArchiMate<select id="kind"><option value="">Nessuna</option><option>Access</option><option>Serving</option><option>Flow</option><option>Association</option></select></label>
+<label class="field">Relazione ArchiMate<select id="kind"><option value="">Nessuna</option><option>Access</option><option>Serving</option><option>Flow</option><option>Association</option><option id="directed">Association (Directed)</option></select></label>
 <div id="mode"><label class="field">Modalità di accesso<select id="access"><option value="CRUD">CRUD della relazione</option><option>Access</option><option>Read</option><option>Write</option><option>ReadWrite</option></select></label></div>
 <label class="line"><input id="reverse" type="checkbox" role="switch"><span>Inverti direzione ArchiMate (destinazione → origine)</span></label>
 <p id="why" class="hint"></p>
@@ -72,13 +72,13 @@ function render(){
  el('save').textContent=['Salva','Salva','Continua','Ripristina'][panel];
  el('label').textContent='Anteprima';
  if(panel===0){
-  el('kind').value=a.kind;el('mode').hidden=!isAccess;el('access').value=a.access;
+  el('directed').hidden=!version;el('directed').disabled=!version;el('kind').value=a.kind;el('mode').hidden=!isAccess;el('access').value=a.access;
   el('reverse').disabled=!a.kind||fixed;el('reverse').checked=a.reverse&&!el('reverse').disabled;
   el('why').textContent=!a.kind?'Scegli una relazione per impostarne il verso.':fixed?'Access 3.2 mantiene il verso applicazione → dato. La modalità indica chi legge o scrive.':a.kind==='Flow'&&version?'Se presente, la direzione del flusso ha precedenza.':'Il verso in inventario resta invariato.';
   el('crud').hidden=!(isAccess&&a.access==='CRUD');
   const read=el('r').checked,write=['c','u','d'].some(k=>el(k).checked);
   const mode=a.access==='CRUD'?(read?(write?'ReadWrite':'Read'):(write?'Write':'Access')):a.access;
-  el('result').textContent=!a.kind?'Nessuna mappatura':a.kind==='Association'?'Application — Data Object':el('reverse').checked?'Data Object → Application':'Application → Data Object';
+  el('result').textContent=!a.kind?'Nessuna mappatura':(el('reverse').checked?['Data Object','Application']:['Application','Data Object']).join(a.kind==='Association'?' — ':' → ');
   el('detail').textContent=isAccess?'Access · '+mode:a.kind||'Aspetto standard';
  }else if(panel===1){
   el('shapeLabel').textContent=version?'Elemento Draw.io 4.0':'Forma preferita tra gli Enterprise Object';
@@ -95,7 +95,7 @@ function render(){
   el('detail').textContent=dest.selectedIndex===3?'Scegli il viewpoint e verifica le forme e le relazioni 3.2.':agg?'Conferma l’esportazione aggregata prima di assegnare il nome.':'Il disegno conserverà la notazione scelta.';
  }else{
   el('result').textContent=historyRows[revision].firstChild.textContent;
-  el('detail').textContent=revision?'Il ripristino crea una nuova revisione e conserva i collegamenti attuali.':'Revisione corrente';
+  el('detail').textContent=revision?'Il ripristino crea una nuova revisione e conserva i collegamenti attuali. Le modifiche non salvate andranno perse.':'Revisione corrente';
   el('save').disabled=revision===0;
  }
 }
