@@ -1,6 +1,6 @@
 # ArchiMate and Draw.io in the upstream sync
 
-**Status** · Functional scope approved by the owner on 2026-12-15, including the 3.2 Access exception. Technical decisions and implementation approval remain separate. The integration baseline is [AREA c4c58a39a](https://github.com/TommasoChi/turbo-ea/tree/c4c58a39a) and [upstream 44ad51e20](https://github.com/vincentmakes/turbo-ea/tree/44ad51e20). This document covers the ArchiMate part of the sync. Technical conflict resolution and the implementation plan follow separately.
+**Status** · Functional scope approved by the owner on 2026-12-15, including the 3.2 Access exception. The owner also approved the shared versioned model below. Key design, migration steps and implementation approval remain open. The integration baseline is [AREA c4c58a39a](https://github.com/TommasoChi/turbo-ea/tree/c4c58a39a) and [upstream 44ad51e20](https://github.com/vincentmakes/turbo-ea/tree/44ad51e20). This document covers the ArchiMate part of the sync. Technical conflict resolution and the implementation plan follow separately.
 
 ## Owner decisions and approaches
 
@@ -10,6 +10,17 @@ Use AREA for **3.2** and upstream for **4.0**, with independent values and no au
 
 **Mockups requested** · The owner confirmed the existing selector design. [Interactive relation, type, dependency and history examples](2026-12-15-upstream-sync-design-assets/archimate-mapping.html) illustrate this proposal with fictitious data. [Capability matrix and deferred features](2026-12-15-upstream-sync-design-assets/archimate-to-be.md). The new mockup supersedes the older unavailable 4.0 state only where this spec enables Draw.io mapping. The old native Studio restrictions remain.
 
+## Architecture decision approved on 2026-12-15
+
+**One versioned AREA model, independent mappings per version.** Reuse the existing Enterprise Object catalogue, card and subtype associations and mapping services. The same card type or relation type can have different mappings in 3.2 and 4.0 without duplicating inventory objects. A future release adds versioned records without a new set of columns or a parallel mapping service.
+
+- Keep every existing 3.2 association, default, explicitly cleared preference, viewpoint and diagram intact. Scope uniqueness and preferred shapes by version, including the all-subtypes case.
+- Load the upstream 4.0 elements and default mappings into this model for Draw.io and Dependencies. The model accommodates multiple associations per version. The 4.0 picker initially exposes one effective choice per scope. The native Studio 4.0 editor remains unavailable.
+- Use one versioned relation mapping per inventory relation type and version, holding relationship, Access mode (including CRUD) and reversal. Preserve canonical 3.2 Access endpoints. Expose upstream field names through compatibility interfaces where needed, with one authoritative store.
+- Adapt upstream migration 186 to the fork's migration chain (head 225 at analysis time). Preserve 3.2 data first, seed 4.0 independently and verify existing installations and clean installs before retiring legacy fields. Do not copy 3.2 preferences into 4.0 or silently convert drawings.
+
+**Still open for technical review.** Decide the primary and foreign keys, migration sequence, compatibility period and rollback checks before implementation. This decision advances the shared catalogue structure from the earlier version roadmap. Native 4.0 viewpoints, validation and editing remain separate work.
+
 ## 1. Configure the metamodel once per profile
 
 An administrator with `admin.metamodel` opens a new or existing card type, subtype or relation type. In the ArchiMate section, the selector changes only that section. The ordinary form fields remain in place. These choices belong to the type and subtype, never to an individual inventory card.
@@ -17,7 +28,7 @@ An administrator with `admin.metamodel` opens a new or existing card type, subty
 - Start at 3.2 when available. Keep both drafts while switching. One Save validates and applies all changed mappings with the parent form, or none. Cancel discards both drafts. On errors, focus the first invalid profile and field, keep both drafts and explain the issue. If data changed elsewhere, refuse a silent overwrite and offer reload. Read-only viewers cannot change either profile.
 - Never overwrite 3.2 settings during upgrade. Preserve explicit blanks, alternative mappings and user preferences. Initialize missing 4 values for eligible built-ins following [upstream defaults](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/backend/alembic/versions/186_archimate_mapping.py). Preserve custom values. The one additional default applies to an unmapped self-relation whose key ends in `Successor`, even on a custom type. Assign Triggering with inversion on. Never overwrite an existing mapping. Exclude extension-owned entries, including subtypes carrying an extension stamp, before applying defaults or this exception. For example, Data Object may use Business Object in 3.2 and Data Object in 4.
 - **3.2 shapes** use the current Enterprise Object links. Card Types and Card Mapping edit the same preference. Use the exact subtype scope first, then the type only when the scope is absent. Choose a sole eligible shape automatically. Several require an administrator preference. An ambiguous or ineligible scope remains visible with its reason and cannot silently fall back. Clearing the preference preserves associations.
-- **4.0 shapes** follow the upstream picker, with a single element per type and optional override per subtype. Clearing the override restores type inheritance. An unmapped card retains its standard appearance. No native 4 Enterprise Object or viewpoint is created.
+- **4.0 shapes** follow the upstream picker, with a single element per type and optional override per subtype. Clearing the override restores type inheritance. An unmapped card retains its standard appearance. The picker reads the shared catalogue’s 4.0 entries. No native 4.0 viewpoint or drawing is created.
 - **Colour** reuses [the existing palette](2026-12-11-archimate-colors-shape-preview-design.md) with preview, optional shades, explicit Apply and Restore defaults. Choose 3.2 or 4 as the source for that preview. Use the type-wide mapping, skip unresolved types and preserve concurrent colour edits. A card type still has one shared accent. Switching the selector never recolours the inventory. Diagram fills follow the selected library.
 
 ## 2. Configure a relationship and read its direction
@@ -75,7 +86,7 @@ A diagram's editor kind, drawing notation and saved revision number are distinct
 - A present, explicitly empty type or relationship clears that mapping. Clearing the relationship also clears inversion and Access mode. A blank inverse cell preserves its value, while explicit false turns it off. A blank Access mode on Access selects generic Access. Removing Access as a relationship clears the mode even if an old sheet omits that column. New records have no implicit inverse or CRUD setting.
 - Report unknown values in the import preview. Skip the invalid mapping as a unit and keep the destination value during apply. Recheck destination permissions and stale previews. The merge must not reset existing local 3.2 selections.
 
-**Deferred.** A separate Studio history PR covers 20 native versions, preview and restore as a new revision, preserving language, viewpoint and Exchange XML, rechecking current access and reconciling inventory links through Sync. The [native version roadmap](2026-12-14-archimate-versions-design.md) still owns version-qualified Enterprise Objects, multiple mappings per type, viewpoints, rules, rendering, creation, imports, exports and Sync for native 4. No automatic 3.2-to-4 migration.
+**Deferred.** A separate Studio history PR covers 20 native versions, preview and restore as a new revision, preserving language, viewpoint and Exchange XML, rechecking current access and reconciling inventory links through Sync. The [native version roadmap](2026-12-14-archimate-versions-design.md) still owns native 4.0 viewpoint content, validation, rendering, creation, imports, exports and Sync. The versioned catalogue and mapping structures are in scope for this sync. No automatic 3.2-to-4 migration.
 
 ## Acceptance and evidence
 
