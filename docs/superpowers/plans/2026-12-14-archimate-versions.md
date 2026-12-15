@@ -151,7 +151,7 @@ Independent review of `d04475cfb` identified ordering, transfer, stored data, ca
 
 ## Feature map coverage
 
-[Capability relationships](https://github.com/TommasoChi/turbo-ea/blob/7b149fb9fcc344e4cd3e2678419e0bdeb18afa8f/.claude/rules/feature-map.md) at the pinned base. Primary changes are 3, 16 and 18. Include hosts 2 and 21 and compatibility surfaces 36, 39, 40, 43 and 45 conservatively. Row order and direction follow §2a, including its grouped card row. The additional platform rows cover §2b. Task references also assign responsibility for unchanged boundaries.
+[Capability relationships](https://github.com/TommasoChi/turbo-ea/blob/7b149fb9fcc344e4cd3e2678419e0bdeb18afa8f/.claude/rules/feature-map.md) at the pinned base, extended here with the three relationships added by this branch (36 → 16, 36 → 18 and 42 → 16). Primary changes are 3, 16 and 18. Include hosts 2 and 21 and compatibility surfaces 36, 39, 40, 43 and 45 conservatively. Row order and direction follow §2a, including its grouped card row. The additional platform rows cover §2b. Task references also assign responsibility for unchanged boundaries.
 
 | Feature | Related feature | What changes, or why nothing | Task |
 |---|---|---|---|
@@ -206,13 +206,16 @@ Independent review of `d04475cfb` identified ordering, transfer, stored data, ca
 | 25 TurboLens & Compliance | 21 Reports | Shared LDV hosts keep their existing creation permissions. | T7 |
 | 30 Live updates | 43 MCP server | No change to token revalidation. | T8 |
 | 33 Users & auth | 40 Custom locales | No change to supported user languages. | T8 |
+| 36 Workspace transfer | 16 ArchiMate | Validate the native version, Exchange XML and destination catalogue on import. | T1 |
+| 36 Workspace transfer | 18 Diagrams | Transfer the version separately from XML. Check legacy rows and destination kind and version conflicts. | T1 |
 | 40 Custom locales | 3 Metamodel admin | Register the new UI strings for custom locales. Keep viewpoint names and existing entity label resolution. | T8 |
 | 40 Custom locales | 41 AI features | No changes to AI translation. | T8 |
 | 42 Extensions | 36 Workspace transfer | Reject the Diagrams sheet at the existing content-pack parser. Workspace transfer alone carries the profile. | T1 |
 | 42 Extensions | 18 Diagrams | The artifact gateway cannot override the profile or bypass filtering. | T2 |
+| 42 Extensions | 16 ArchiMate | Check the stored version on native artifact reads and writes after authorization. | T2 |
 | 42 Extensions | 43 MCP server | No changes to extension grants or tools. | T8 |
 | 34 Module flags | 3, 16, 18, 21 | Suppress new controls when disabled, preserve permission and module enforcement. | T2–T7 |
-| 36 Workspace transfer | 16, 18 | Portable diagram profile, local registry and receipts, explicit compatibility tests. | T1 |
+| 36 Workspace transfer | 16, 18 | Keep the registry and native submission receipts local to the destination. | T1 |
 | 39 REST / OpenAPI | 3, 16, 18 | Document the version parameter, response and errors in the generated contract. | T2, T3 |
 | 43 MCP | 16, 18 | Keep existing 3.2 create and save requests valid. No 4.0 tools. | T8 |
 | 35 Audit and 30 live updates | 16, 18 | Browsing emits nothing. Creation emits once. No payload expansion for events. | T2 |
