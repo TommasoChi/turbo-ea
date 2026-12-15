@@ -144,3 +144,8 @@ frontend/e2e/.auth/
 # Generated junctions to the shared project and plugin skills.
 /.agents/skills/
 /.agents/*.lock
+
+# Local monitoring data stays in its own worktree. Only the guide and diagram travel with Git.
+/.workflow/*
+!/.workflow/README.md
+!/.workflow/spec-to-pr.png

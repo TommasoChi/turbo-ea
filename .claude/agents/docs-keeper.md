@@ -50,5 +50,10 @@ All through `scripts/docs/docker-docs.sh`, from the repository root, in Git Bash
 
 ## Report
 
+Include `Monitor: loaded=[…] unavailable=[…]` in this report. List only skills you actually
+loaded or found unavailable. Use empty lists when appropriate. Include the known
+model and suite counts per attempt only from observed output. Keep the required evidence
+in your normal response. Only the main session assigns invocation IDs and writes the journal.
+
 One short block: what you ran, what you changed (files), what is still red and why, and which
 affected screenshot IDs were retaken in all ten locales. Name every problem the check printed.

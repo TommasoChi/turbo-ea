@@ -1,0 +1,56 @@
+# AREA worktree reporting
+
+[Workflow diagram](spec-to-pr.png) · [Current pre-PR procedure](../AGENTS.md#before-opening-a-pr-in-this-order)
+
+This is the agent command reference for AREA. The general manual, program, design, plan and tests belong to the separate **AREA-Workflow** repository. If the local recorder is unavailable, report its absence and continue the development task without inventing events.
+
+## Locations
+
+| Location | Responsibility | Git |
+| --- | --- | --- |
+| Each linked AREA worktree · `.workflow/workflow.csv` | One journal for this worktree only | Ignored |
+| `.workflow/` locks, temporary files and archives | Local recorder state | Ignored |
+| `.workflow/README.md` and `.workflow/spec-to-pr.png` | Shared agent instructions and diagram | Tracked |
+
+The Owner configures the reader in **AREA-Workflow**. Keep the configuration out of AREA. Each main session writes only its own linked worktree's journal. The primary checkouts are never reporting targets. Do not copy the path of another assistant into a command or inspect its environment.
+
+## Main session only
+
+Work from the root of your own linked AREA worktree. The local environment variable `AREA_WORKFLOW_HOME` points to the host's own AREA-Workflow installation, not an AREA checkout. Never put its machine-specific value in tracked files. Check that the recorder is installed and that Git ignores the journal before the first write.
+
+```powershell
+$recorder = Join-Path $env:AREA_WORKFLOW_HOME 'recorder.py'
+Test-Path -LiteralPath $recorder
+git check-ignore -v -- .workflow/workflow.csv
+```
+
+Proceed only if the first check returns true and the second confirms exclusion. Never force-add ignored data. Subagents report results to the main session and do not write the journal. A read-only review stays read-only. Record its dispatch and return from the main session outside that review.
+
+## Recorder commands
+
+The following example starts a **new journal**. Use fresh run and event IDs. An existing journal requires its UUID even for a new run. Keep the UUID and the accepted sequence from each successful response. For the next event increment the sequence by one. A retry of the same request reuses the event ID, sequence and payload.
+
+```powershell
+$start = python -B $recorder record --run demo3 --seq 1 --event e1 --kind run-start --total 2 | ConvertFrom-Json
+$journal = $start.journal
+python -B $recorder record --journal $journal --run demo3 --seq 2 --event e2 --kind task-start --task t1 --ordinal 1 --label "Report filter" --total 2
+python -B $recorder record --journal $journal --run demo3 --seq 3 --event e3 --kind agent-start --task t1 --invocation fe1 --role frontend-dev --area frontend
+python -B $recorder record --journal $journal --run demo3 --seq 4 --event e4 --kind skill --invocation fe1 --skill material-ui-styling --skill-state reported
+python -B $recorder record --journal $journal --run demo3 --seq 5 --event e5 --kind tests --invocation fe1 --suite vitest --attempt a1 --passed 8 --failed 0
+python -B $recorder record --journal $journal --run demo3 --seq 6 --event e6 --kind agent-stop --invocation fe1 --status complete
+python -B $recorder record --journal $journal --run demo3 --seq 7 --event e7 --kind task-complete --task t1
+```
+
+| Event | When to record | Required context beyond the common fields |
+| --- | --- | --- |
+| `phase` | A step starts or its outcome changes | `--phase`, `--step`, `--status` from the monitor definition |
+| `lane` | An area is planned, active, finished, failed or explicitly skipped | `--task`, `--area`, `--status` |
+| `wait` | The Owner must decide | `--decision` with spec, plan, appearance, protected, learning or other |
+| `resume` | The Owner actually replied | `--status running` or `--status correcting` |
+| `retry` | A correction reopens a step | `--phase`, `--step` and the same `--task` for a task retry |
+| `pr-opened` | The PR has actually opened | No additional fields |
+| `cancel` or `abandon` | An explicit stop or abandonment | After a branch switch only `abandon` can close the previous run. Use its original journal and run ID. |
+
+Use one invocation ID per dispatch. Include `--model` only on `agent-start` if explicitly reported at dispatch. Otherwise leave it unknown, even when a model appears later. Read the `Monitor: loaded=[…] unavailable=[…]` line from the five shared roles (backend-dev, frontend-dev, e2e-tester, code-simplifier and docs-keeper). For each skill use `--kind skill --invocation ID --skill NAME --skill-state reported` for a declared load or `--skill-state unavailable` for a reported failure. Preserve fixed response formats for all other agents. Without an explicit declaration, leave skill usage unknown. Use `--skill-state expected` only for planned skills. Record failed checks faithfully. A blocking failure also needs a failed phase event. Never infer success from stopping an agent or completing the last task.
+
+Never record prompts, paths, credentials, private data, commands or raw output. If recording fails, tell the Owner in chat, preserve existing data and continue normal work. Do not archive, reset or replace a journal automatically.

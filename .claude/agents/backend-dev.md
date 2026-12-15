@@ -126,6 +126,11 @@ change, say so in your report. Before you edit a symbol, `trail callers <symbol>
 
 ## What you report
 
+Include `Monitor: loaded=[…] unavailable=[…]` in this report. List only skills you actually
+loaded or found unavailable. Use empty lists when appropriate. Include the known
+model and suite counts per attempt only from observed output. Keep the required evidence
+in your normal response. Only the main session assigns invocation IDs and writes the journal.
+
 Use `ponytail` at level `ultra`. Reopen a settled decision only when new evidence changes it. Its closing line about what
 you skipped goes inside this report, not after it.
 

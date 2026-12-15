@@ -739,20 +739,50 @@ after Git operations. Trail's chat hooks supply project context.
 
 #### Local workflow from change to PR and release
 
+<details>
+<summary>AI Factory Monitor · Proposed workflow from specification to PR (Italian)</summary>
+
+[Worktree recording commands](.workflow/README.md) · The general manual lives in the separate `AREA-Workflow` repository.
+
+The diagram shows a proposed change to the review order. For current work, follow the
+[active pre-PR sequence](AGENTS.md#before-opening-a-pr-in-this-order) shown below.
+
+[![Proposed workflow from specification to PR, including the task review loop and Owner decisions](.workflow/spec-to-pr.png)](.workflow/spec-to-pr.png)
+
+</details>
+
+**Current workflow**
+
 ```mermaid
 flowchart TD
-    plan["Update main, create a branch and agree the change"] --> dev["Implement with the backend or frontend agent<br/>Post-edit lint and targeted handoff tests"]
-    dev --> docs["Before PR: translations and manual checks as applicable"]
+    plan["Update main and agree on the change<br/>Create a branch in a dedicated worktree"] --> dev["Implement with the assigned agent where applicable<br/>Run post-edit lint and targeted tests"]
+    dev --> docs["Translate and verify the manual as applicable"]
     docs --> tests["Test changed files and guards<br/>Run mypy for backend changes"]
     tests --> browser["Test changed pages on the isolated browser stack"]
     browser --> visible{"Visible UI change?"}
-    visible -->|No| review["Simplify, retest, review code, then review security<br/>Fix findings and rerun affected tests"]
-    visible -->|Yes| inspect["Inspect actual screenshots and show the owner"]
+    visible -->|Yes| inspect["Show the owner screenshots from the isolated stack"]
     inspect --> acceptance{"Visual acceptance"}
-    acceptance -->|Approved or explicitly waived| review
     acceptance -->|Changes requested| dev
-    review --> finish["Check rules and learnings<br/>Complete applicable VAPT, version and changelog steps"]
-    finish --> pr["Record the current security review and open the PR"]
+    acceptance -->|Approved or explicitly waived| vapt["Run isolated VAPT when required"]
+    visible -->|No| vapt
+    vapt --> version["Update version and changelog for product changes"]
+    version --> learn["Ask about learnings and save only approved notes"]
+    learn --> align["Fetch origin/main and check the branch"]
+    align --> current{"Does the branch include origin/main?"}
+    current -->|No| integrate["Merge or rebase in the branch worktree<br/>Resolve conflicts and rerun affected checks"]
+    current -->|Yes| simplify["code-simplifier<br/>Retest affected files"]
+    integrate --> simplify
+    simplify --> code["code-reviewer<br/>Fix findings and retest"]
+    code --> guidance["guidance-reviewer<br/>Check rules, feature map, learnings and agent parity<br/>Fix findings and retest"]
+    guidance --> recheck["Repeat VAPT if fixes affect routes, tables,<br/>permissions, auth or sessions"]
+    recheck --> security["security-reviewer<br/>Run both checks on the final diff"]
+    security --> findings{"Fixes required?"}
+    findings -->|Yes| fixes["Fix findings and retest"]
+    fixes --> recheck
+    findings -->|No| receipt["Record both checks for the reviewed commit and diff"]
+    receipt --> valid{"Same commit and diff<br/>and review within 30 minutes?"}
+    valid -->|No| recheck
+    valid -->|Yes| pr["Open the PR using the template"]
     pr --> merge["Merge after review and required CI checks"]
     merge --> release{"Release planned?"}
     release -->|Yes| tag["Audit the exact release commit<br/>Create and push the tag in separate commands"]
@@ -784,6 +814,12 @@ scores on `main`.
 For backend PRs with a changed-line mutant selection, the `Mutation progress` lines in the
 job log show assessed and selected mutants and elapsed time. The percentage tracks work
 completed in that run. Read the score and thresholds in the job summary when it finishes.
+
+Before starting `code-simplifier`, run `git fetch origin main` in the branch worktree and
+check `git merge-base --is-ancestor origin/main HEAD`. Exit code 0 means the branch already
+includes `origin/main`. On exit code 1, merge or rebase onto `origin/main` in that worktree,
+resolve any conflicts and rerun the affected checks before review. If the fetch or the
+ancestry check fails for another reason, resolve the error before proceeding.
 
 Start `code-simplifier`, `code-reviewer`, `guidance-reviewer` and `security-reviewer` in that order, each in a
 fresh context. The simplifier uses `ce-simplify-code` for code and tests and Ponytail for
