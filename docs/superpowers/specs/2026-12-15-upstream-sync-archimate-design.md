@@ -223,9 +223,24 @@ C means create, R read, U update and D delete. Missing flags count as false. The
 
 **Approved direction policy.** Start from the inventory type's source and target even when traversing an incoming edge. Apply reversal once, independently for each profile, with the following exceptions and examples.
 
-- **3.2 Access** preserves the fork's canonical active-to-passive endpoints in Studio 3.2 and the 3.2 Dependencies view. The current editor shows a switch whose value the [native resolver](../../../frontend/src/features/archimate/mapping/resolveMapping.ts) ignores. Show it disabled and off with an explanation for Access only. Retain any dormant legacy flag during migration without activating it. Editing unrelated fields must not change its behavior. Application reading a Data Object remains the reader. Use the same effective direction for the verb in filtered views and for MCP instructions. Read points to the reader, Write to the data object, ReadWrite to both and generic 3.2 Access has no arrowhead. These markers do not change the stored endpoints.
+- **3.2 Access** runs from the active structure or behavior element to the passive structure element. In AREA, keep the canonical endpoints in Studio 3.2 and Dependencies, even for an incoming traversal. The [native resolver](../../../frontend/src/features/archimate/mapping/resolveMapping.ts) ignores the inventory inversion flag for Access. Show the switch disabled and off with an explanation. Preserve a dormant legacy flag during migration and unrelated edits. Use the same effective direction for the verb in filtered views and for MCP instructions.
 - **4.0 Access** preserves upstream inversion. Reverse changes the modeled source and target before drawing the chosen access mode. CRUD still yields the same mode. Read points from the passive end to the active end, Write the opposite and ReadWrite both ways. Generic Access keeps the version's default drawing. Show the effective endpoints and mode in words even where marker styles look similar.
 - For other directed relationships the two switches work independently. An inverse Serving mapping on Organization uses Application draws Application serving Organization. Sync still records the original inventory orientation. For undirected Association swap the endpoint labels in the preview when reversed and keep the line arrowless. The distinct upstream 4 Association (Directed) displays the arrow toward the effective target.
+
+### Access markers in ArchiMate 3.2
+
+Correct the existing Read and Write markers in Studio 3.2 and both Dependencies hosts (report and card) during this sync. Keep the application as source and the data object as target in this example. The arrow shows the movement of data. It does not change the direction of the relationship.
+
+| Resolved mode | Diagram | Arrowhead |
+| --- | --- | --- |
+| Read | Application ← Data Object | Source only |
+| Write | Application → Data Object | Target only |
+| ReadWrite | Application ↔ Data Object | Both ends |
+| Generic Access | Application — Data Object | Neither end |
+
+Apply the table after resolving a fixed mode or CRUD. Keep the dotted line. Existing diagrams must render correctly when reopened without a save or migration. Do not swap endpoints, rewrite native XML, change stored CRUD flags or alter the Draw.io 4.0 renderer.
+
+**3.2 references.** The normative reference is [The Open Group, ArchiMate 3.2, C226](https://publications.opengroup.org/c226), §5.2.2, Access Relationship. The [online chapter](https://pubs.opengroup.org/architecture/archimate32-doc/ch-Relationships.html) requires sign-in. The [Linked.Archi 3.2 guide](https://meta.linked.archi/docs/guide/archimate/archimate-3.2-modeling-guide/) distinguishes the modes of the same relationship. [Gerben Wierda’s 3.2 notation sheet, page 3, Relations](https://ea.rna.nl/wp-content/uploads/2023/08/archimate-sheets-en-20230805-s.pdf#page=3) explains the arrow direction. [Archi 5.3.0’s renderer](https://github.com/archimatetool/archi/blob/053584561356f7ec82477264178750af49ef78b0/com.archimatetool.editor/src/com/archimatetool/editor/diagram/figures/connections/AccessConnectionFigure.java#L62-L85) provides an independent implementation check for all four modes.
 
 ## 3. View dependencies and create a drawing
 
@@ -279,7 +294,7 @@ Review clarifications for the implementation team:
 - Apply the Successor default at initial backfill or first automatic creation only. Keep the 3.2 MCP wire format and document the effective direction separately.
 - Show logical endpoint labels separately from the Access arrows in the mockup. Cancel discards the export choice and preserves the view.
 
-**Open scope decision.** The current [3.2 renderer](../../../frontend/src/features/archimate/engine/connectionStyle.ts) and [Dependencies test](../../../frontend/src/features/reports/ldvArchimateEdges.test.ts) place the Read marker at the target, contrary to section 2. Confirm whether to correct the existing Studio and Dependencies markers and their tests in this sync. Keep the stored relation, CRUD flags and native XML unchanged.
+**Confirmed 3.2 correction.** Update the [native marker logic](../../../frontend/src/features/archimate/engine/connectionStyle.ts), its [unit tests](../../../frontend/src/features/archimate/engine/connectionStyle.test.ts) and the [Dependencies tests](../../../frontend/src/features/reports/ldvArchimateEdges.test.ts) in this sync. The current tests encode the opposite Read and Write markers. Verify [all four cases](#access-markers-in-archimate-32) against the rendered lines as well as the marker values, including an existing saved drawing and an incoming traversal. Verify that source and target IDs and the original XML remain unchanged.
 
 ## Feature map coverage
 
