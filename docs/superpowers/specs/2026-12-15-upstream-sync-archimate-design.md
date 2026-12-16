@@ -28,6 +28,12 @@ The merge simulation at `f13eeeaba` against `44ad51e20` reported **203 paths wit
 | Card approvals | Start ordinary users as Viewer. The same approvers can reject and reset to draft, except that an Organization Responsible can only approve. | [Approval matrix](#built-in-approval-defaults) |
 | Later releases | Draw.io 3.2 and native Studio 4.0 are deferred along with the other nine ArchiMate epics. Track the configurable approval workflow separately. Keep validation separate by version. | [AM-01 through AM-11](#future-epics-and-follow-up-decisions) |
 
+### Visual review for the sync
+
+**Owner decision.** Prepare mockups only for interfaces customized by AREA. Link each mockup from the relevant specification and plan section before implementing the customization. Reuse unchanged upstream interfaces without creating new mockups. If integration changes the visible design or interaction, treat the affected part as a customization.
+
+For both cases, follow [visual acceptance](../../../frontend/UI_GUIDELINES.md#12-visual-acceptance). Capture the implemented states on the isolated E2E stack with synthetic data. Compare against the approved mockup where applicable. Present the screenshots to the owner for approval before simplification, unless the owner explicitly waives that review. Recheck affected states after visual corrections.
+
 ## Remaining sync analysis
 
 This register covers the [upstream changes](https://github.com/vincentmakes/turbo-ea/compare/aa91cb150...44ad51e20). The numbers below are upstream pull requests. Linked decisions record the agreed scope. Other entries are open questions or checks. This register does not authorize implementation. Add each accepted feature's decisions, affected feature-map rows and acceptance cases before planning.
@@ -38,7 +44,7 @@ This register covers the [upstream changes](https://github.com/vincentmakes/turb
 | Card approvals and lifecycle | #1511, #1513, #1528 | [Approval rules](#card-approvals-and-built-in-defaults) and [mandatory relations](#24-mandatory-relations-over-time-approved) agreed. Verify AREA rescoring, visibility, import and MCP together. |
 | Workspace Transfer | #1509, #1516 | Keep [instance-local settings](#31-workspace-transfer-and-instance-settings-approved) on the destination. Adopt the [upstream warning](#32-missing-extensions-during-workspace-transfer-approved) and preserve the agreed ArchiMate exceptions. |
 | Extension SDK and existing extensions | #1491, #1505, #1508, #1516 | Use [upstream SDKs with AREA functions](#41-extension-sdk-compatibility-and-migration-approved). Verify all three existing packages before release. Migrate each extension into AREA separately after the sync. |
-| PPM | #1529, #1516 | Check external references on work packages and tasks, Gantt, risk tables, permissions, cost visibility and round trips. Cover `external_url` and `external_ref`, including clearing a URL, in `get_ppm_plan`, `save_ppm_work_packages` and `save_ppm_tasks`. |
+| PPM | #1529, #1516 | Review [external links on work packages and tasks](#51-ppm-external-links-on-work-packages-and-tasks-open-proposal). Review risk tables separately, including saved widths and read-only actions. |
 | Files and MCP | #1502, #1504 | Compare browser previews with `get_card_files`, `read_card_file`, `read_adr_file` and `get_document_image`. Verify disabled uploads, authorization on each read, hidden or removed objects, text windows, image limits, unsupported files and resource limits. Treat content as untrusted data. |
 | Dashboards | #1497, #1510, #1512 | Reconcile chart registration, radar, stacked bars, area, bubble, calendar and location maps with existing charts, filters and saved dashboards. Verify headcounts, unknown locations and scrolling. |
 | Inventory, imports and quality recalculation | #1490, #1489, #1516 | Compare workbook rows against the authorized inventory beyond the current grid. Preserve local fields and role assignments. Distinguish a recalculation with no work from a failure. |
@@ -99,7 +105,7 @@ Narrow the [current Organization guard](../../../backend/app/services/organizati
 
 **Separate import decision.** The action matrix applies to existing cards. A request to create a card with an initial status of `REJECTED` or `BROKEN` is a separate import case. Creation rights alone cannot grant either status. Keep its treatment open for the import discussion.
 
-**UI and MCP.** Expose only authorized actions. Check [CardDetail](../../../frontend/src/features/cards/CardDetail.tsx) with an approval-only grant before relying on its shared `canChange` switch. A mockup decision for these actions remains open. Update the description and tests of `transition_card_lifecycle` to reflect action-specific and card-level rights. Distinguish lack of permission from unmet quality requirements. Neither the readiness response nor `gate_checked` authorizes a write.
+**UI and MCP.** Expose only authorized actions. Check [CardDetail](../../../frontend/src/features/cards/CardDetail.tsx) with an approval-only grant before relying on its shared `canChange` switch. Apply the [visual review rule](#visual-review-for-the-sync) to these actions. Reuse the upstream controls unchanged where possible. Prepare mockups for any AREA-specific changes to their presentation or interaction. Update the description and tests of `transition_card_lifecycle` to reflect action-specific and card-level rights. Distinguish lack of permission from unmet quality requirements. Neither the readiness response nor `gate_checked` authorizes a write.
 
 **Identifiers and installation.** The [seed](../../../backend/app/services/seed.py) currently defaults to Member. Align ordinary registration, account creation and fallback defaults with Viewer. Retain trusted identity mappings. AREA currently calls its portfolio role PPM Manager (`ppm_manager`). Treat the owner's `PPM_ADMIN` as the PM application profile pending verification of its deployment key. Keep it separate from the per-initiative assignment. Provide a Business Owner stakeholder definition for Business Context and reuse an existing matching role where available. Never infer Service from Business Product. The built-in metamodel has no Service subtype today. Confirm its key before enabling that row for Service.
 
@@ -148,7 +154,7 @@ Use the existing UTC day boundary. A relation with no lifecycle dates counts as 
 
 Adopt [upstream #1516](https://github.com/vincentmakes/turbo-ea/pull/1516) for full workspace preview and import. Report `missing_extensions` as sorted, distinct extension keys found on contributed card sections, fields and subtypes whose extension is absent or marked `removed` at the destination. Disabled and failed installations still count as present. This warning is advisory. It neither installs extensions nor blocks an otherwise valid transfer. An empty list does not certify that all extension software or data has migrated.
 
-Show the warning in both results and offer the link to extension administration only to authorized users. Accept older responses without the list. Keep the existing content-pack path (`apply_selected`), AREA transaction ownership, native revision checks and section 1.4.11 protections. Reuse [upstream tests](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/backend/tests/services/test_workspace_missing_extensions.py) and the transfer admin tests. Cover repeated keys, removed and disabled installations, unchanged preview state and a successful import with a warning.
+Reuse the upstream alert in both results and offer the link to extension administration only to authorized users. Verify the rendered alert with and without the link under the [visual review rule](#visual-review-for-the-sync). No new mockup is required for this unchanged interface. Accept older responses without the list. Keep the existing content-pack path (`apply_selected`), AREA transaction ownership, native revision checks and section 1.4.11 protections. Reuse [upstream tests](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/backend/tests/services/test_workspace_missing_extensions.py) and the transfer admin tests. Cover repeated keys, removed and disabled installations, unchanged preview state and a successful import with a warning.
 
 ### 4.1 Extension SDK compatibility and migration (approved)
 
@@ -167,6 +173,18 @@ Keep the underlying [AREA bridges](../../../backend/app/services/extensions/brid
 **Acceptance for this sync.** On isolated synthetic data, verify upstream SDK tests and AREA bridge tests. Load the existing packages unchanged, backend and UI, starting with What-if Analysis (open an existing analysis and its scenarios, check AS-IS and scenario diagrams), then Organization (descendant visibility) and SWOT Analysis (resolve permitted application candidates). Check denied access and persistence across reloads. A failing check requires fixing compatibility before release.
 
 **Later migration.** Move functionality and data into AREA one extension at a time. Verify preserved IDs, references, permissions and results against the original before disabling that extension alone. Keep the original enabled if verification fails. Disabling does not authorize uninstalling the package, deleting stored data or shutting down the shared extension system. See [future work](#future-epics-and-follow-up-decisions).
+
+### 5.1 PPM external links on work packages and tasks (open proposal)
+
+[Upstream #1529](https://github.com/vincentmakes/turbo-ea/pull/1529) lets a work package or task point to an item in another tool. For example, clicking `PROJ-123` opens the linked issue in a new tab. AREA would store a URL and an optional label. It would make no API call to the other tool and would not synchronize status, dates, costs or assignments.
+
+- Reuse the [upstream validation](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/backend/app/services/ppm_external_ref.py) and UI. Allow one HTTP(S) URL per item and an optional plain-text label. With only a URL, show the link icon. Reject a label without a resulting URL. Preserve omitted fields on edits. Clearing the URL also clears a stored label unless the request explicitly supplies a non-empty label, which is invalid.
+- Keep the [AREA PPM permissions](../../../.claude/rules/ppm.md). Read links only with access to the initiative and its plan. For writes keep `ppm.view` and `ppm.manage` before lookup and the initiative edit check. Preserve financial permissions, cost redaction, timeline calculations and the rule that a milestone can hold tasks but no child work packages. Exclude both fields from public portal responses.
+- Keep AREA revision 189 for document collaboration. Reassign [upstream revision 189](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/backend/alembic/versions/189_ppm_external_reference.py) after checking the merged migration chain. Add nullable `external_url` and `external_ref` on `ppm_wbs` and `ppm_tasks`. Existing rows need no backfill.
+- Combine both imports in [ppm.py](../../../backend/app/api/v1/ppm.py) and retain both sets of [API tests](../../../backend/tests/api/test_ppm.py). Reconcile the `save_ppm_work_packages` description in [MCP](../../../mcp-server/turbo_ea_mcp/server.py) so both the milestone rules and link behaviour remain visible. Check `get_ppm_plan`, `save_ppm_work_packages` and `save_ppm_tasks` for parity with REST, including preview and confirmation when removing a URL.
+- Verify create, read, rename, unrelated edit, removal and rejected edits on both entities. Check workspace export and import with and without the fields. Test unauthorized access and [public portal exclusion](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/backend/tests/api/test_web_portals_ppm.py). On the Gantt and task board, verify link activation by mouse and keyboard without opening the editor or starting a drag. Apply the [visual review rule](#visual-review-for-the-sync) to the inherited dialogs, Gantt and task cards.
+
+The risk grid and its read-only controls are a separate PPM decision.
 
 ### Migration collisions to resolve
 
@@ -522,7 +540,7 @@ Review clarifications for the implementation team:
 
 ## Feature map coverage
 
-[Capability relationships](../../../.claude/rules/feature-map.md#2a-feature-to-feature) for the affected surfaces 1, 2, 3, 4, 5, 6, 8, 16, 18, 21, 22, 33, 36, 42 and 43. The grouped card-page entry follows the map. The remaining sync analysis is a discussion register. Expand this coverage as decisions are agreed for those features. The platform inventory also requires preserving existing REST permissions, OpenAPI parity, localization, user guides and isolated demo data.
+[Capability relationships](../../../.claude/rules/feature-map.md#2a-feature-to-feature) for the affected surfaces 1, 2, 3, 4, 5, 6, 8, 12, 16, 18, 21, 22, 33, 36, 42 and 43. The grouped card-page entry follows the map. The PPM link rows describe the proposed scope of section 5.1 pending owner agreement. The remaining sync analysis is a discussion register. Expand this coverage as decisions are agreed for those features. The platform inventory also requires preserving existing REST permissions, OpenAPI parity, localization, user guides and isolated demo data.
 
 | Feature | Related feature | What changes, or why nothing |
 | --- | --- | --- |
@@ -597,7 +615,19 @@ Review clarifications for the implementation team:
 | 10 Costs | 4 Relations | Provider links and candidates remain keyed to inventory relations. |
 | 12 PPM / Initiatives | 4 Relations | A reversed marker never swaps the endpoints of a PPM reference. |
 | 12 PPM / Initiatives | 2 Card page | Reuse the card dependency view where present in initiatives. |
-| 12 PPM / Initiatives | 21 Reports | No new PPM filters or changes to report layouts. |
+| 12 PPM / Initiatives | 21 Reports | The link adds no PPM report filters or report layout changes. |
+| 12 PPM / Initiatives | 10 Costs | Keep Build cost filters and per-initiative cost redaction. |
+| 12 PPM / Initiatives | 32 Web portals | Preserve the shared filter evaluator. External URLs are unrelated to card filters. |
+| 12 PPM / Initiatives | 27 Calculations | Link fields are not new formula inputs. Preserve existing refresh behaviour. |
+| 12 PPM / Initiatives | 28 Surveys & Todos | Editing a link does not change the task assignee or create another todo. |
+| 12 PPM / Initiatives | 29 Notifications | A link-only edit is not an assignment and must not send an assignment notification. |
+| 12 PPM / Initiatives | 24 Risk Register | No changes to the shared risk matrix for work item links. |
+| 12 PPM / Initiatives | 34 Settings | Keep field settings and timeline mappings unchanged. |
+| 23 ADR & SoAW | 12 PPM / Initiatives | Initiative identity and SoAW ownership stay unchanged. |
+| 27 Calculations | 12 PPM / Initiatives | Preserve Initiative rollups when a link changes. |
+| 32 Web portals | 12 PPM / Initiatives | Verify that public portfolio responses omit both external fields and their values. |
+| 37 Platform migration | 12 PPM / Initiatives | No changes to timeline mapping in platform imports. |
+| 41 AI & ServiceNow | 12 PPM / Initiatives | External links do not change ServiceNow validation of actual dates. |
 | 13 BPM | 4 Relations | Process links keep inventory direction. |
 | 13 BPM | 3 Metamodel admin | Mappings do not rename BPM relation keys. |
 | 13 BPM | 21 Reports | The process map keeps its own renderer. |
