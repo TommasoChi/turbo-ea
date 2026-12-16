@@ -33,3 +33,37 @@ paths:
 - **The HTTP server takes a request head of up to 64 KB.** `main()` passes `h11_max_incomplete_event_size=MAX_REQUEST_HEAD_BYTES` (64 * 1024) to `uvicorn.run`, because the edge nginx forwards up to four 16 KB header buffers (`large_client_header_buffers 4 16k`) so a sign-in proxy's token headers and cookies fit, and uvicorn's h11 default of 16 KB answered such a request "400 Invalid HTTP request received." ([#1445](https://github.com/vincentmakes/turbo-ea/issues/1445), 2.217.1). Keep it at least the edge's total. Guard: `tests/test_server_entrypoints.py::TestMain` pins the exact `uvicorn.run` kwargs with the literal 65536.
 - **Tests** live in `mcp-server/tests/` and use `pytest` + `pytest-asyncio`. Run with `cd mcp-server && pip install -e ".[dev]" && pytest`.
 - The MCP server shares the `/VERSION` file with backend/frontend for version consistency.
+
+### MCP diagram creation
+
+Ask only for missing choices. If only ArchiMate is specified, ask for the version and show its editor. Offer only combinations supported by the installed tools.
+
+```mermaid
+flowchart TD
+    A["Create one diagram"] --> B{"Which editor?"}
+    B -->|Draw.io| C{"Which notation?"}
+    B -->|ArchiMate Studio| D["ArchiMate 3.2"]
+    C -->|Standard| E["Draw.io Standard"]
+    C -->|ArchiMate| F["Draw.io ArchiMate 4.0 (planned)"]
+    D --> G["Choose an authorized viewpoint"]
+    G --> H["Preview the selected diagram"]
+    E --> H
+    F --> H
+    H --> I{"Confirm creation?"}
+    I -->|Yes| J["Create one diagram and return its ID"]
+    I -->|No| K["Cancel without saving"]
+
+    style B fill:#fff0d6,stroke:#da9200,color:#10243a
+    style C fill:#fff0d6,stroke:#da9200,color:#10243a
+    style I fill:#fff0d6,stroke:#da9200,color:#10243a
+    style J fill:#dcf4df,stroke:#31964b,color:#10243a
+```
+
+#### Editor support and future combinations
+
+| Editor | Standard | ArchiMate 3.2 | ArchiMate 4.0 |
+| --- | --- | --- | --- |
+| Draw.io | Available | Future | Planned for the next upstream sync |
+| ArchiMate Studio | Not applicable | Available | Future |
+
+Preview with the selected tool before the confirmed write. Use `create_diagram` for Draw.io XML and `create_archimate_diagram` for native 3.2 Exchange XML. Never silently substitute an editor or version. See the [MCP guide](../../docs/admin/mcp.md#choosing-a-diagram-editor).

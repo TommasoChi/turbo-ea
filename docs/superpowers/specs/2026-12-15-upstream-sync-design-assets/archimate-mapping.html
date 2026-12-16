@@ -41,13 +41,18 @@ input[role=switch]:checked{background:#136ec5}input[role=switch]:checked:before{
 <div class="flags"><label><input id="c" type="checkbox">Crea</label><label><input id="r" type="checkbox" checked>Legge</label><label><input id="u" type="checkbox" checked>Aggiorna</label><label><input id="d" type="checkbox">Elimina</label></div></div>
 </div>
 <div id="types"><label class="field"><span id="shapeLabel"></span><select id="shape"><option value="">Nessuna preferenza</option><option>Business Object</option><option>Data Object</option></select></label><p class="hint" id="explain"></p></div>
-<div id="dependencies"><label class="field">Vista<select id="view"><option>Standard</option><option>ArchiMate 3.2</option><option>ArchiMate 4.0</option></select></label>
+<div id="dependencies"><label class="field">Vista<select id="view"><option value="standard">Standard</option><option value="native32">ArchiMate 3.2</option><option value="drawio40">ArchiMate 4.0</option></select></label>
 <label class="line"><input type="checkbox" id="aggregate">Vista aggregata</label>
-<label class="field">Crea diagramma<select id="destination"><option>Draw.io Standard</option><option>Draw.io ArchiMate 3.2</option><option>Draw.io ArchiMate 4.0</option><option>ArchiMate Studio 3.2</option><option disabled>ArchiMate Studio 4.0 (in futuro)</option></select></label>
+<label class="field">Crea diagramma<select id="destination" aria-describedby="groupNote">
+<option value="" disabled hidden>Scegli una destinazione</option>
+<option value="standard" selected>Draw.io Standard</option>
+<option value="drawio40">Draw.io ArchiMate 4.0</option>
+<option value="native32">ArchiMate Studio 3.2</option>
+</select></label>
 <p class="hint" id="groupNote"></p></div>
 <div id="history"><div class="versions">
 <button class="version">Revisione 12 · Attuale<small>15 dic · Ada · 3 pagine · ArchiMate 4.0</small></button>
-<button class="version">Revisione 11<small>14 dic · Luca · 2 pagine · ArchiMate 3.2</small></button>
+<button class="version">Revisione 11<small>14 dic · Luca · 2 pagine · ArchiMate 4.0</small></button>
 <button class="version">Revisione 10<small>12 dic · Ada · 2 pagine · Standard</small></button>
 </div></div>
 <div class="preview" aria-live="polite"><span id="label">Anteprima</span><b id="result"></b><span id="detail"></span></div>
@@ -88,11 +93,13 @@ function render(){
   el('detail').textContent=version?'ArchiMate 4.0':'ArchiMate 3.2';
  }else if(panel===2){
   const agg=el('aggregate').checked,dest=el('destination');
-  dest.options[3].disabled=agg;
-  if(agg&&dest.selectedIndex===3)dest.selectedIndex=el('view').selectedIndex;
-  el('groupNote').textContent=agg?'Studio richiede la vista di dettaglio. Draw.io conserva i gruppi e i conteggi.':'Puoi scegliere una destinazione diversa dalla vista.';
-  el('result').textContent=dest.value;
-  el('detail').textContent=dest.selectedIndex===3?'Scegli il viewpoint e verifica le forme e le relazioni 3.2.':agg?'Conferma l’esportazione aggregata prima di assegnare il nome.':'Il disegno conserverà la notazione scelta.';
+  dest.querySelector('[value="native32"]').disabled=agg;
+  if(agg && dest.value==='native32')dest.value='';
+  if(!agg && !dest.value)dest.value=el('view').value;
+  el('save').disabled=!dest.value;
+  el('groupNote').textContent=agg?'Per Studio 3.2 torna al dettaglio. Per esportare i gruppi scegli una destinazione Draw.io.':'La scelta del diagramma non cambia la vista.';
+  el('result').textContent=dest.selectedOptions[0].textContent;
+  el('detail').textContent=!dest.value?'Scegli una notazione Draw.io per continuare.':dest.value==='native32'?'Scegli il viewpoint e verifica le forme e le relazioni 3.2.':agg?'Conferma l’esportazione aggregata prima di assegnare il nome.':'Il disegno conserverà la notazione scelta.';
  }else{
   el('result').textContent=historyRows[revision].firstChild.textContent;
   el('detail').textContent=revision?'Il ripristino crea una nuova revisione e conserva i collegamenti attuali. Le modifiche non salvate andranno perse.':'Revisione corrente';
@@ -107,7 +114,7 @@ document.querySelector('section').onchange=e=>{
  if(id==='kind'){a.kind=e.target.value;if(!a.kind||(a.kind==='Access'&&!version))a.reverse=false;if(a.kind!=='Access')a.access='Access'}
  if(id==='reverse')a.reverse=e.target.checked;
  if(id==='shape'||id==='access')a[id]=e.target.value;
- if(id==='view')el('destination').selectedIndex=e.target.selectedIndex;
+ if(id==='view')el('destination').value=e.target.value;
  el('status').textContent='';render();
 };
 function keep(from,to){
@@ -119,7 +126,7 @@ el('save').onclick=()=>{
 };
 el('cancel').onclick=()=>{
  if(panel<2)keep(saved,state);
- if(panel===2){el('view').selectedIndex=0;el('destination').selectedIndex=0;el('aggregate').checked=false}
+ if(panel===2){el('view').value='standard';el('destination').value='standard';el('aggregate').checked=false}
  revision=1;el('status').textContent='Modifiche annullate';render()
 };
 render();

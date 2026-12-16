@@ -41,6 +41,32 @@ paths:
 3. **Editor**: `DiagramEditor.tsx` loads DrawIO in a same-origin iframe
 4. **Communication**: Direct DOM access to iframe's `mxGraph` API. Graph reference stored on `iframe.contentWindow.__turboGraph`
 
+### Draw.io version history and restore
+
+Keep the latest 20 saved revisions per Draw.io diagram. Require `diagrams.manage` for history, preview and restore. Warn about unsaved edits before confirmation.
+
+```mermaid
+flowchart TD
+    A["Select a revision"] --> B["Preview all pages read-only"]
+    B --> C{"Confirm restore?"}
+    C -->|No| D["Keep the drawing and unsaved edits"]
+    C -->|Yes| E["Restore the drawing as a new revision"]
+    E --> F["Compare with the current inventory"]
+    F --> G{"Visible differences?"}
+    G -->|No| I["Open the restored drawing"]
+    G -->|Yes| H["Show the differences"]
+    H --> J["User chooses which updates to apply or skips them"]
+    J --> I
+
+    style E fill:#dcecff,stroke:#2873c0,color:#10243a
+    style F fill:#fff0d6,stroke:#da9200,color:#10243a
+    style J fill:#fff0d6,stroke:#da9200,color:#10243a
+    style I fill:#dcf4df,stroke:#31964b,color:#10243a
+```
+
+- Restore all pages and drawing settings atomically. Recompute `card_refs` from the restored XML. Keep current `diagram_cards` links, name, description and sharing settings. Discard local drafts only after success.
+- Reuse the editor's inventory comparison. Respect current visibility and distinguish unavailable data from deletion. Never recreate, update or delete inventory records on restore. Sync requires a separate, explicit action.
+
 ### Shape System (`src/features/diagrams/drawio-shapes.ts`)
 Cards are represented as mxGraph cells with custom XML user objects:
 ```xml

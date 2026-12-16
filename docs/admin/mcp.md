@@ -391,9 +391,41 @@ An installed extension can offer some of its own operations to AI assistants —
 - **Not reversible with `rollback_batch`.** An extension keeps its records in its own tables; undo a committed call in the extension itself.
 - **Configuration is never offered.** Extension settings, credentials, connection tests and demo data stay in the web app, and so do file downloads.
 
+### Choosing a diagram editor { #choosing-a-diagram-editor }
+
+Specify the editor or ArchiMate version in your request. The assistant should ask only for missing choices. For example, “Create an ArchiMate 3.2 diagram” selects ArchiMate Studio. The flow includes the planned Draw.io 4.0 option.
+
+```text
+Create one diagram
+  │
+  ├─ Draw.io → Choose a notation
+  │    ├─ Standard ───────────────────┐
+  │    └─ ArchiMate 4.0 (planned) ────┤
+  │                                   │
+  └─ ArchiMate Studio → 3.2           │
+       └─ Choose a viewpoint ─────────┤
+                                      ▼
+                               Preview diagram
+                                      │
+                                Confirm?
+                               /        \
+                            Yes          No
+                             │            │
+                       One diagram     No changes
+```
+
+#### Editor support and future combinations
+
+| Editor | Standard | ArchiMate 3.2 | ArchiMate 4.0 |
+| --- | --- | --- | --- |
+| Draw.io | Available | Future | Planned for the next upstream sync |
+| ArchiMate Studio | Not applicable | Available | Future |
+
+The preview saves nothing. If the combination is unavailable, choose another supported option before proceeding. The assistant must never switch editors or create a second diagram on its own.
+
 ### ArchiMate diagrams
 
-ArchiMate diagrams have their own tools, separate from the free-draw (DrawIO) ones. `create_diagram` and `update_diagram` are **DrawIO-only**: the server refuses an ArchiMate diagram there, and `update_archimate_diagram` refuses a DrawIO one. `list_diagrams` and `get_diagram` serve both, with the `kind` filter and field (`drawio`, `archimate`).
+Native ArchiMate Studio diagrams have their own tools. A Draw.io drawing stays a Draw.io file regardless of its notation. `create_diagram` and `update_diagram` are **DrawIO-only**: the server refuses a native ArchiMate diagram there, and `update_archimate_diagram` refuses a DrawIO one. `list_diagrams` and `get_diagram` serve both, with the `kind` filter and field (`drawio`, `archimate`).
 
 Call `get_archimate_mapping` first so the model knows which ArchiMate element a card type maps to, then send Open Group Exchange Format XML. The dry run validates it on the server and returns `valid` and `issues` without saving anything. Example prompt:
 
