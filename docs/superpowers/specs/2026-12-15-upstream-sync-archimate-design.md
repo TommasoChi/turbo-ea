@@ -40,11 +40,11 @@ This register covers the [upstream changes](https://github.com/vincentmakes/turb
 
 | Topic | Upstream PRs | What remains to check against AREA |
 | --- | --- | --- |
-| ArchiMate and Draw.io | #1499, #1501, #1503, #1518, #1529 | Decisions above apply. Reconcile module and file name collisions, editor routing, saved notation, pending items, history and tests. The PPM and infrastructure parts of #1529 remain open. |
+| ArchiMate and Draw.io | #1499, #1501, #1503, #1518, #1529 | Decisions above apply. Reconcile module and file name collisions, editor routing, saved notation, pending items, history and tests. The PPM links in #1529 are agreed in section 5.1. Infrastructure remains open. |
 | Card approvals and lifecycle | #1511, #1513, #1528 | [Approval rules](#card-approvals-and-built-in-defaults) and [mandatory relations](#24-mandatory-relations-over-time-approved) agreed. Verify AREA rescoring, visibility, import and MCP together. |
 | Workspace Transfer | #1509, #1516 | Keep [instance-local settings](#31-workspace-transfer-and-instance-settings-approved) on the destination. Adopt the [upstream warning](#32-missing-extensions-during-workspace-transfer-approved) and preserve the agreed ArchiMate exceptions. |
 | Extension SDK and existing extensions | #1491, #1505, #1508, #1516 | Use [upstream SDKs with AREA functions](#41-extension-sdk-compatibility-and-migration-approved). Verify all three existing packages before release. Migrate each extension into AREA separately after the sync. |
-| PPM | #1529, #1516 | Review [external links on work packages and tasks](#51-ppm-external-links-on-work-packages-and-tasks-open-proposal). Review risk tables separately, including saved widths and read-only actions. |
+| PPM | #1529, #1516 | Adopt [external links on work packages and tasks](#51-ppm-external-links-on-work-packages-and-tasks-approved) with AREA safeguards. Review [risk grid widths and read-only access](#52-ppm-risk-grid-widths-and-read-only-access-open-proposal). |
 | Files and MCP | #1502, #1504 | Compare browser previews with `get_card_files`, `read_card_file`, `read_adr_file` and `get_document_image`. Verify disabled uploads, authorization on each read, hidden or removed objects, text windows, image limits, unsupported files and resource limits. Treat content as untrusted data. |
 | Dashboards | #1497, #1510, #1512 | Reconcile chart registration, radar, stacked bars, area, bubble, calendar and location maps with existing charts, filters and saved dashboards. Verify headcounts, unknown locations and scrolling. |
 | Inventory, imports and quality recalculation | #1490, #1489, #1516 | Compare workbook rows against the authorized inventory beyond the current grid. Preserve local fields and role assignments. Distinguish a recalculation with no work from a failure. |
@@ -174,9 +174,9 @@ Keep the underlying [AREA bridges](../../../backend/app/services/extensions/brid
 
 **Later migration.** Move functionality and data into AREA one extension at a time. Verify preserved IDs, references, permissions and results against the original before disabling that extension alone. Keep the original enabled if verification fails. Disabling does not authorize uninstalling the package, deleting stored data or shutting down the shared extension system. See [future work](#future-epics-and-follow-up-decisions).
 
-### 5.1 PPM external links on work packages and tasks (open proposal)
+### 5.1 PPM external links on work packages and tasks (approved)
 
-[Upstream #1529](https://github.com/vincentmakes/turbo-ea/pull/1529) lets a work package or task point to an item in another tool. For example, clicking `PROJ-123` opens the linked issue in a new tab. AREA would store a URL and an optional label. It would make no API call to the other tool and would not synchronize status, dates, costs or assignments.
+**Owner decision.** Adopt [upstream #1529](https://github.com/vincentmakes/turbo-ea/pull/1529) for external links on work packages and tasks with the AREA safeguards below. For example, clicking `PROJ-123` opens the linked issue in a new tab. Store the URL and optional label only. Do not call the external API or synchronize status, dates, costs or assignments.
 
 - Reuse the [upstream validation](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/backend/app/services/ppm_external_ref.py) and UI. Allow one HTTP(S) URL per item and an optional plain-text label. With only a URL, show the link icon. Reject a label without a resulting URL. Preserve omitted fields on edits. Clearing the URL also clears a stored label unless the request explicitly supplies a non-empty label, which is invalid.
 - Keep the [AREA PPM permissions](../../../.claude/rules/ppm.md). Read links only with access to the initiative and its plan. For writes keep `ppm.view` and `ppm.manage` before lookup and the initiative edit check. Preserve financial permissions, cost redaction and timeline calculations. Keep current milestone rules per channel. A task may belong to a milestone. REST `create_wbs` and `update_wbs` accept a milestone as the parent of a work package in the same initiative. Gantt drops and MCP reject that parent change. MCP also rejects converting a package with child packages into a milestone. Exclude both fields from public portal responses.
@@ -184,7 +184,16 @@ Keep the underlying [AREA bridges](../../../backend/app/services/extensions/brid
 - Combine both imports in [ppm.py](../../../backend/app/api/v1/ppm.py) and retain both sets of [API tests](../../../backend/tests/api/test_ppm.py). Reconcile the `save_ppm_work_packages` description in [MCP](../../../mcp-server/turbo_ea_mcp/server.py) so both the milestone rules and link behaviour remain visible. Check `get_ppm_plan`, `save_ppm_work_packages` and `save_ppm_tasks` for parity with REST on the two external fields only. Check MCP preview and confirmation when removing a URL.
 - Verify create, read, rename, unrelated edit, removal and rejected edits on both entities. Check workspace export and import with and without the fields. Test unauthorized access and [public portal exclusion](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/backend/tests/api/test_web_portals_ppm.py). On the Gantt and task board, verify link activation by mouse and keyboard without opening the editor or starting a drag. Apply the [visual review rule](#visual-review-for-the-sync) to the inherited dialogs, Gantt and task cards.
 
-The risk grid and its read-only controls are a separate PPM decision.
+### 5.2 PPM risk grid widths and read-only access (open proposal)
+
+Adopt [upstream #1516](https://github.com/vincentmakes/turbo-ea/pull/1516) for the initiative risk grid. Keep AREA's `readOnly` behaviour in [PpmRiskGrid](../../../frontend/src/features/ppm/PpmRiskGrid.tsx) and [PpmRiskFilterSidebar](../../../frontend/src/features/ppm/PpmRiskFilterSidebar.tsx). Both files changed on both branches. A reader can adjust the layout without gaining permission to modify a risk.
+
+- **Remember widths in this browser.** Reuse [useColumnWidths](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/frontend/src/components/grid/useColumnWidths.ts) and the existing [risk preferences](../../../frontend/src/features/ppm/ppmRiskModel.ts) under `turboea.ppmRisks.prefs` in local storage. The preference is shared across initiatives in the same browser profile and origin. It has no account or initiative key. Store completed manual resizes, including header double-click sizing. Ignore automatic layout changes. Read old preferences without widths and discard invalid widths. No server write or database migration is needed for this layout change.
+- **Keep the two resets independent.** Reuse [ColumnsResetMenu](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/frontend/src/components/grid/ColumnsResetMenu.tsx) on desktop and in the mobile drawer. Reset widths restores default sizing without changing column visibility. Reset columns restores default visibility without discarding widths. Neither changes column order, frozen columns, filters, sorting or grouping. Hide the menu if nothing changed. Enable only the applicable choices.
+- **Preserve AREA permissions.** [PpmRiskTab](../../../frontend/src/features/ppm/PpmRiskTab.tsx) supplies `readOnly` from the initiative's `canEdit`. Readers keep the register and export. Omit Add, Import, Edit, Delete and the Actions column, including its chooser entry. Filter column definitions before applying display settings, widths, freeze and order. A saved preference, Select all or either reset must never reveal an unauthorized action. Keep the existing controls for editors.
+- **Correct the existing count.** Use only permitted columns for the visible count, Select all state and comparison with defaults. The default selection includes Actions even when the grid omits it. With the current column set, readers should see five selected out of seven available and editors six out of eight. Keep stored layout preferences intact when switching between initiatives with different access.
+
+**Acceptance if adopted.** Combine [upstream persistence tests](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/frontend/src/features/ppm/PpmRiskGrid.persistence.test.tsx) and grid, sidebar and preference tests with [AREA read-only cases](../../../frontend/src/features/ppm/PpmRiskTab.test.tsx). Cover reload, legacy preferences, both resets, Select all, role changes and an editor's stored layout reopened in read-only mode. Verify the counts, controls and reset menu on the isolated stack under the [visual review rule](#visual-review-for-the-sync). Reuse the upstream menu and existing AREA controls. Correcting a displayed count requires no new layout.
 
 ### Migration collisions to resolve
 
@@ -195,7 +204,7 @@ Preserve the fork's applied revisions. Map each incoming migration to the verifi
 | 186 | Bookmark queries | ArchiMate defaults, adapted to the approved versioned model |
 | 187 | Decision register | Approval policy per card type |
 | 188 | Decision references per revision | Draw.io version history |
-| 189 | Document collaboration | PPM external references, pending PPM review |
+| 189 | Document collaboration | PPM external references, approved in section 5.1. Assign a new revision in AREA. |
 
 ## Owner decisions and approaches
 
@@ -540,7 +549,7 @@ Review clarifications for the implementation team:
 
 ## Feature map coverage
 
-[Capability relationships](../../../.claude/rules/feature-map.md#2a-feature-to-feature) for the affected surfaces 1, 2, 3, 4, 5, 6, 8, 12, 16, 18, 21, 22, 33, 36, 42 and 43. The grouped card-page entry follows the map. The PPM link rows describe the proposed scope of section 5.1 pending owner agreement. The remaining sync analysis is a discussion register. Expand this coverage as decisions are agreed for those features. The platform inventory also requires preserving existing REST permissions, OpenAPI parity, localization, user guides and isolated demo data.
+[Capability relationships](../../../.claude/rules/feature-map.md#2a-feature-to-feature) for the affected surfaces 1, 2, 3, 4, 5, 6, 8, 12, 16, 18, 21, 22, 33, 36, 42 and 43. The grouped card-page entry follows the map. Section 5.1 is agreed. The grid changes in section 5.2 await owner agreement. The remaining sync analysis is a discussion register. Expand this coverage as decisions are agreed for those features. The platform inventory also requires preserving existing REST permissions, OpenAPI parity, localization, user guides and isolated demo data.
 
 | Feature | Related feature | What changes, or why nothing |
 | --- | --- | --- |
@@ -621,8 +630,8 @@ Review clarifications for the implementation team:
 | 12 PPM / Initiatives | 27 Calculations | Link fields are not new formula inputs. Preserve existing refresh behaviour. |
 | 12 PPM / Initiatives | 28 Surveys & Todos | Editing a link does not change the task assignee or create another todo. |
 | 12 PPM / Initiatives | 29 Notifications | A link-only edit is not an assignment and must not send an assignment notification. |
-| 12 PPM / Initiatives | 24 Risk Register | No changes to the shared risk matrix for work item links. |
-| 12 PPM / Initiatives | 34 Settings | Keep field settings and timeline mappings unchanged. |
+| 12 PPM / Initiatives | 24 Risk Register | Work item links and proposed initiative grid widths leave the shared risk matrix unchanged. |
+| 12 PPM / Initiatives | 34 Settings | Keep field settings and timeline mappings unchanged. Proposed grid widths stay in browser storage. |
 | 23 ADR & SoAW | 12 PPM / Initiatives | Initiative identity and SoAW ownership stay unchanged. |
 | 27 Calculations | 12 PPM / Initiatives | Preserve Initiative rollups when a link changes. |
 | 32 Web portals | 12 PPM / Initiatives | Verify that public portfolio responses omit both external fields and their values. |
