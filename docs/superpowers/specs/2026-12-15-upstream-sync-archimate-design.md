@@ -390,6 +390,8 @@ This register tracks work deferred during the upstream sync. Update it whenever 
 | AM-07 · Native 4.0 relationship matrix | Validate allowed endpoint pairs and direction. Explain direct versus derived relationships when proposing choices. |
 | AM-08 · Derivation engine | Explain the paths behind inferred relationships and keep them separate from recorded inventory links. |
 | AM-09 · Review upstream 4.0 shapes and semantics | Compare all adopted shapes, mappings, relationship meanings and directions against the applicable specification and reference examples. Document discrepancies and test cases before native Studio 4.0 uses these decisions. See the [review checklist](2026-12-15-upstream-sync-design-assets/archimate-to-be.md#review-of-upstream-40-shapes-and-semantics-am-09). |
+| AM-10 · Relationship mapping by card subtype | Allow the same inventory relation type to map differently by source subtype, target subtype or both. Verify that unrelated subtypes retain their type default. See the [mapping checklist](2026-12-15-upstream-sync-design-assets/archimate-to-be.md#future-relationship-mapping). |
+| AM-11 · Mapping for a single inventory relation | Allow a mapping on one inventory relation ID. Verify that other records of the same type, including parallel links between the same cards, keep their mappings. See the [mapping checklist](2026-12-15-upstream-sync-design-assets/archimate-to-be.md#future-relationship-mapping). |
 
 ### Checks and decisions after the sync
 

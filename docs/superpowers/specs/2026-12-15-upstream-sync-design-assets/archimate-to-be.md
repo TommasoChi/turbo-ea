@@ -51,6 +51,15 @@ The current sync adds Draw.io notation, direction previews and contextual help. 
 
 When the owner supplies the 4.0 XSDs, use them to verify the exchange format alongside the language specification and native tests. Evaluate API convergence only after the native implementation is available and tested.
 
+### Future relationship mapping
+
+Both items are deferred beyond this sync. For now each ArchiMate version keeps one mapping per inventory relation type. CRUD can still determine the Access mode of each record. Editing a line in Studio does not create an inventory mapping.
+
+- [ ] **AM-10 · Relationship mapping by card subtype.** Support rules for the source subtype, the target subtype or their combination. Test two relations of the same type with different endpoint subtypes and a third with no matching rule.
+- [ ] **AM-11 · Mapping for a single inventory relation.** Allow an explicit choice for one relation ID. Test two links of the same type between the same cards. Changing or clearing one choice must leave the other link and the type default intact.
+
+Before implementation, define precedence when rules overlap and which mapping applies after a choice is cleared. Validate each choice against its own ArchiMate version. Keep the two profiles independent and preserve the underlying inventory links and CRUD flags.
+
 ## Modelling references
 
 Start with the [3.2 vs 4.0 comparison](https://meta.linked.archi/docs/guide/archimate/archimate-3.2-vs-4.0/). For each change, record the 3.2 behaviour, the corresponding 4.0 rule and a test example. Flag concepts with no direct counterpart. Keep existing diagrams unchanged during this review.
