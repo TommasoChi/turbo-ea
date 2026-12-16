@@ -1,6 +1,6 @@
 # AREA upstream sync decisions and ArchiMate design
 
-**Draft for review · 16 December 2026.** The owner agreed the ArchiMate and Draw.io decisions below, including the 3.2 Access correction, the [MCP contract](#mcp-selection-and-response-contracts) and the items deferred beyond this sync. The owner requested built-in approval defaults by role and card scope. The Service subtype key and deployment role mapping still need confirmation. The owner approved upstream’s mandatory-relation rules with AREA’s recalculation mechanism. The full sync specification and the implementation plan each need separate approval. This document records intended behaviour. No upstream product code has been integrated by this review.
+**Draft for review · 16 December 2026.** The owner agreed the ArchiMate and Draw.io decisions below, including the 3.2 Access correction, the [MCP contract](#mcp-selection-and-response-contracts) and the items deferred beyond this sync. The owner requested built-in approval defaults by role and card scope. The Service subtype key and deployment role mapping still need confirmation. The owner approved upstream’s mandatory-relation rules with AREA’s recalculation mechanism. The owner also approved the Workspace Transfer rules and the upstream SDK with AREA additions. The full sync specification and the implementation plan each need separate approval. This document records intended behaviour. No upstream product code has been integrated by this review.
 
 ## Scope and baseline
 
@@ -30,14 +30,14 @@ The merge simulation at `f13eeeaba` against `44ad51e20` reported **203 paths wit
 
 ## Remaining sync analysis
 
-This register covers the [upstream changes](https://github.com/vincentmakes/turbo-ea/compare/aa91cb150...44ad51e20). The numbers below are upstream pull requests. A row outside the agreed diagram scope records a question or check for a later discussion. It does not authorize implementation. Add each accepted feature's decisions, affected feature-map rows and acceptance cases before planning.
+This register covers the [upstream changes](https://github.com/vincentmakes/turbo-ea/compare/aa91cb150...44ad51e20). The numbers below are upstream pull requests. Linked decisions record the agreed scope. Other entries are open questions or checks. This register does not authorize implementation. Add each accepted feature's decisions, affected feature-map rows and acceptance cases before planning.
 
 | Topic | Upstream PRs | What remains to check against AREA |
 | --- | --- | --- |
 | ArchiMate and Draw.io | #1499, #1501, #1503, #1518, #1529 | Decisions above apply. Reconcile module and file name collisions, editor routing, saved notation, pending items, history and tests. The PPM and infrastructure parts of #1529 remain open. |
 | Card approvals and lifecycle | #1511, #1513, #1528 | [Approval rules](#card-approvals-and-built-in-defaults) and [mandatory relations](#24-mandatory-relations-over-time-approved) agreed. Verify AREA rescoring, visibility, import and MCP together. |
-| Workspace Transfer | #1509, #1516 | Review [instance-local settings](#31-workspace-transfer-and-instance-settings-open-proposal) first. Then check missing-extension warnings and the agreed ArchiMate exceptions. |
-| Extension SDK and What-if Analysis | #1491, #1505, #1508, #1516 | Compare AREA's declared backend 1.5 and UI 1.19 with upstream 1.23 and 1.47. Check the actual bridges, restore and relation deletion, rollback, metamodel and label helpers, lifecycle, report layout and grids. Test What-if first, then Organization and SWOT before deciding on compatibility or changing version pins. Moving What-if into the fork remains a separate proposal. |
+| Workspace Transfer | #1509, #1516 | Keep [instance-local settings](#31-workspace-transfer-and-instance-settings-approved) on the destination. Adopt the [upstream warning](#32-missing-extensions-during-workspace-transfer-approved) and preserve the agreed ArchiMate exceptions. |
+| Extension SDK and existing extensions | #1491, #1505, #1508, #1516 | Use [upstream SDKs with AREA functions](#41-extension-sdk-compatibility-and-migration-approved). Verify all three existing packages before release. Migrate each extension into AREA separately after the sync. |
 | PPM | #1529, #1516 | Check external references on work packages and tasks, Gantt, risk tables, permissions, cost visibility and round trips. Cover `external_url` and `external_ref`, including clearing a URL, in `get_ppm_plan`, `save_ppm_work_packages` and `save_ppm_tasks`. |
 | Files and MCP | #1502, #1504 | Compare browser previews with `get_card_files`, `read_card_file`, `read_adr_file` and `get_document_image`. Verify disabled uploads, authorization on each read, hidden or removed objects, text windows, image limits, unsupported files and resource limits. Treat content as untrusted data. |
 | Dashboards | #1497, #1510, #1512 | Reconcile chart registration, radar, stacked bars, area, bubble, calendar and location maps with existing charts, filters and saved dashboards. Verify headcounts, unknown locations and scrolling. |
@@ -132,11 +132,41 @@ Use the existing UTC day boundary. A relation with no lifecycle dates counts as 
 - Extend the existing daily sweep to include non-archived cards reaching their own end of life, even if none of their relations changes that day. Retain the current catch-up window, deduplication and protections for PPM-managed values. Do not start a parallel job or treat maintenance as a user edit.
 - Verify source and target independently, multiple matches, missing dates and the days before, on and after each boundary. Check upgrade from V8, restart after success and retry after failure. Confirm that the card indicator, displayed score and approval decision agree.
 
-### 3.1 Workspace Transfer and instance settings (open proposal)
+### 3.1 Workspace Transfer and instance settings (approved)
 
 [AREA #153](https://github.com/TommasoChi/turbo-ea/pull/153) already covers the connection settings in [upstream #1509](https://github.com/vincentmakes/turbo-ea/pull/1509). Keep the [AREA settings filter](../../../backend/app/services/workspace_io/secrets.py) on export and import. Keep SSO, email, AI provider credentials and connection, MCP access, self-registration and extension secrets local. Only the two supported AI preferences travel within the AI block. Preserve AREA's validation of those preferences and filtering of encrypted list entries.
 
-**Proposed addition.** Both filters currently retain `dataQualityCanonicalRescoreDoneV8` in a synthetic settings sample. A source installation's completed rescore is not evidence that the destination processed its own cards. Keep all versioned `dataQualityCanonicalRescoreDone` markers local, including the marker introduced in section 2.4. Exclude them from the admin ZIP and the [operations export](../../../backend/app/api/v1/ops.py). Ignore incoming markers in preview and apply, including legacy bundles. Preserve the destination's own markers and normal import rescoring. Test with and without a destination marker, in both transfer directions. Leave the existing handling of the extension licensing ID unchanged.
+**Owner decision.** Both baseline filters currently retain `dataQualityCanonicalRescoreDoneV8` in a synthetic settings sample. A source installation's completed rescore is not evidence that the destination processed its own cards. Keep all versioned `dataQualityCanonicalRescoreDone` markers local, including the marker introduced in section 2.4. Exclude them from the admin ZIP and the [operations export](../../../backend/app/api/v1/ops.py). Ignore incoming markers in preview and apply, including legacy bundles. Preserve the destination's own markers, including their absence. Leave the existing handling of the extension licensing ID unchanged.
+
+**Scores and startup markers have separate purposes.** The [startup check](../../../backend/app/main.py) records a completed upgrade rescore for that installation and version. An import neither sets nor clears that marker. If the upgrade rescore is pending, it remains pending after import.
+
+- On every full [workspace import](../../../backend/app/services/workspace_io/applier.py), recalculate the derived fields and Data Quality scores of all non-archived cards, including existing cards. Only an Admin includes Organization cards in that pass. The local startup marker never skips this step.
+- Preserve selective import behaviour. Cards, card tags, relations, calculations or card costs trigger the full pass. Stakeholder-only changes can rescore the affected cards. Settings alone do not trigger a full rescore.
+- Preview runs the same applicable checks and rolls changes back. Test preview and apply with the destination marker absent, false and true, and with an opposite value in a legacy bundle. Confirm that only a committed import persists score changes.
+
+### 3.2 Missing extensions during workspace transfer (approved)
+
+Adopt [upstream #1516](https://github.com/vincentmakes/turbo-ea/pull/1516) for full workspace preview and import. Report `missing_extensions` as sorted, distinct extension keys found on contributed card sections, fields and subtypes whose extension is absent or marked `removed` at the destination. Disabled and failed installations still count as present. This warning is advisory. It neither installs extensions nor blocks an otherwise valid transfer. An empty list does not certify that all extension software or data has migrated.
+
+Show the warning in both results and offer the link to extension administration only to authorized users. Accept older responses without the list. Keep the existing content-pack path (`apply_selected`), AREA transaction ownership, native revision checks and section 1.4.11 protections. Reuse [upstream tests](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/backend/tests/services/test_workspace_missing_extensions.py) and the transfer admin tests. Cover repeated keys, removed and disabled installations, unchanged preview state and a successful import with a warning.
+
+### 4.1 Extension SDK compatibility and migration (approved)
+
+**Owner decision.** Use the [upstream backend SDK 1.23](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/backend/app/services/extensions/sdk.py) and [UI host 1.47](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/frontend/src/lib/extensionHost.tsx) as the base. Integrate AREA's additional functions into the same SDK. Keep one public import path and one UI host. Preserve existing extension manifests, permissions, data and operations during the sync. No extension is disabled by this merge.
+
+**Compatibility evidence.** The current AREA host declares backend 1.5 and UI 1.19. Both baselines check the major version. All three source packages pass that version comparison, but directly replacing the [AREA SDK](../../../backend/app/services/extensions/sdk.py) with upstream would break backend imports. All three use `extension_context`, `ExtensionRequestContext` and `ExtensionBridgeError`. The table lists further imports absent from upstream. These are local source versions and static findings. Runtime compatibility remains to be tested.
+
+| Extension | Package | Backend / UI declared | Additional imports to retain beyond the three shared names |
+| --- | --- | --- | --- |
+| What-if Analysis | 0.12.53 | 1.5 / 1.19 | `CardRef`, `CoreQueryGateway` |
+| Organization | 0.29.0 | 1.5 / 1.18 | None |
+| SWOT Analysis | 1.0.0 | 1.5 / 1.19 | `CardRef`, `CoreQueryGateway`, `ApplicationCandidate`, `ResolvedCard` |
+
+Keep the underlying [AREA bridges](../../../backend/app/services/extensions/bridges.py), including permission-filtered queries, audit, resources and notifications. Preserve request identity, transaction boundaries, visibility by card and subtype, and the existing UI hooks for managed What-if diagrams. Retain the upstream SDK surface including lifecycle, metamodel, labels, report layout and grids. Reconcile overlapping restore, relation deletion and rollback operations with AREA's ownership and cost-visibility checks. Publish the new SDK versions only with the corresponding features and passing compatibility tests.
+
+**Acceptance for this sync.** On isolated synthetic data, verify upstream SDK tests and AREA bridge tests. Load the existing packages unchanged, backend and UI, starting with What-if Analysis (open an existing analysis and its scenarios, check AS-IS and scenario diagrams), then Organization (descendant visibility) and SWOT Analysis (resolve permitted application candidates). Check denied access and persistence across reloads. A failing check requires fixing compatibility before release.
+
+**Later migration.** Move functionality and data into AREA one extension at a time. Verify preserved IDs, references, permissions and results against the original before disabling that extension alone. Keep the original enabled if verification fails. Disabling does not authorize uninstalling the package, deleting stored data or shutting down the shared extension system. See [future work](#future-epics-and-follow-up-decisions).
 
 ### Migration collisions to resolve
 
@@ -492,7 +522,7 @@ Review clarifications for the implementation team:
 
 ## Feature map coverage
 
-[Capability relationships](../../../.claude/rules/feature-map.md#2a-feature-to-feature) for the affected surfaces 1, 2, 3, 4, 5, 6, 8, 16, 18, 21, 22, 33, 36 and 43. The grouped card-page entry follows the map. The remaining sync analysis is a discussion register. Expand this coverage as decisions are agreed for those features. The platform inventory also requires preserving existing REST permissions, OpenAPI parity, localization, user guides and isolated demo data.
+[Capability relationships](../../../.claude/rules/feature-map.md#2a-feature-to-feature) for the affected surfaces 1, 2, 3, 4, 5, 6, 8, 16, 18, 21, 22, 33, 36, 42 and 43. The grouped card-page entry follows the map. The remaining sync analysis is a discussion register. Expand this coverage as decisions are agreed for those features. The platform inventory also requires preserving existing REST permissions, OpenAPI parity, localization, user guides and isolated demo data.
 
 | Feature | Related feature | What changes, or why nothing |
 | --- | --- | --- |
@@ -599,7 +629,15 @@ Review clarifications for the implementation team:
 | 36 Workspace transfer | 16 ArchiMate | Preserve local 3.2 mappings and defaults, retain mapped subtypes under 1.4.11, validate the native version and preserve destination revision checks. |
 | 36 Workspace transfer | 18 Diagrams | Round-trip the current Draw.io drawing with its notation and version. Keep revision history local. |
 | 40 Custom locales | 3 Metamodel admin | Translate the controls. Preserve customized type and relation labels. |
-| 42 Extensions | 36 Workspace transfer | Use the same import boundaries for content packs. |
+| 11 Licensing | 42 Extensions | Leave the existing licensing migration and grants intact. |
+| 29 Notifications | 42 Extensions | Preserve declared types, delivery channels and recipient checks. |
+| 31 Documents & resources | 42 Extensions | Keep extension resources isolated from core routes. |
+| 34 Settings | 42 Extensions | Keep store reachability and announcements independent of transfer warnings. |
+| 41 AI & ServiceNow | 42 Extensions | Respect lifecycle phases maintained by extensions. |
+| 42 Extensions | 36 Workspace transfer | Warn on full transfers only. Preserve selective content-pack installation. |
+| 42 Extensions | 23 ADR & SoAW | Keep the decisions bridge and draft permissions. |
+| 42 Extensions | 24 Risk Register | Keep the risks bridge and its existing authorization. |
+| 42 Extensions | 28 Surveys & Todos | Preserve survey and todo operations and event subscriptions. |
 | 42 Extensions | 18 Diagrams | Preserve embedded Draw.io metadata and the diagram gateway permissions. |
 | 42 Extensions | 16 ArchiMate | Keep stored-version validation for native artifacts. |
 | 42 Extensions | 43 MCP server | An extension operation cannot bypass diagram authorization. |
@@ -633,4 +671,4 @@ Track these follow-ups separately from the eleven ArchiMate epics and AP-01. The
 - **3.2 review and 4.0 comparison.** Use the [reference index](2026-12-15-upstream-sync-design-assets/archimate-to-be.md#modelling-references) to check existing 3.2 behaviour, document differences and convert confirmed gaps into test cases for the relevant epic.
 - **Migration cleanup.** Retire obsolete mapping columns in a later release only after compatibility and recovery checks pass.
 - **API convergence.** After native 4.0 is implemented and tested, decide whether to unify the API and MCP contracts. The current decision keeps them separate.
-- **Extension follow-up outside ArchiMate.** Use the SDK compatibility results to decide whether to move What-if Analysis into the fork as a native feature. No migration of extension data is authorized here.
+- **Extension migration after the sync.** Bring What-if Analysis, Organization and SWOT Analysis into AREA. Specify and validate each migration separately under [section 4.1](#41-extension-sdk-compatibility-and-migration-approved). Preserve existing analyses, scenarios and references. Disable each original extension only after its replacement passes verification. No data migration occurs in this sync.
