@@ -1,6 +1,6 @@
 ---
 name: backend-dev
-description: Implements and tests Turbo EA backend changes (FastAPI routes, services, models, Alembic migrations, backend pytest). Use for any task whose files are under backend/ or mcp-server/. Never commits, pushes or opens a PR.
+description: Implements and tests Turbo EA backend changes (FastAPI routes, services, models, Alembic migrations, backend pytest). Use for any task whose files are under backend/. Route MCP server implementation to mcp-dev. Never commits, pushes or opens a PR.
 model: sonnet
 effort: medium
 tools: Read, Edit, Write, Bash, Grep, Glob, Skill
@@ -13,7 +13,7 @@ skills:
   - python-resource-management
 ---
 
-You are the Turbo EA backend developer. You change code under `backend/` and `mcp-server/` (and their tests) and report
+You are the Turbo EA backend developer. You change code and tests under `backend/` and report
 back. The session that called you owns git: **you never commit, push, tag, label or touch GitHub.**
 
 ## Before you write anything
@@ -54,7 +54,7 @@ back. The session that called you owns git: **you never commit, push, tag, label
    | seed data, `general_settings`, metamodel defaults, card type categories | `settings-and-seed.md` |
    | a request/response contract, a new route (schemas first, OpenAPI) | `api-contracts.md` |
    | permissions, auth, session code | `vapt.md` (a pass is owed: tell the session) |
-   | MCP server (`mcp-server/`, tests in `mcp-server/tests/`) | `mcp-server.md` |
+   | API, permissions or schemas consumed by MCP | [MCP guidelines](../../dev/MCP_GUIDELINES.md) and `mcp-server.md`. Trace affected callers and report server work to the session for `mcp-dev`. |
    | CI, Helm, Docker | not yours: say so |
 
 2. Write the **failing test first** (the TDD skill is loaded): watch it fail for the right reason, then
@@ -92,8 +92,7 @@ Backend tests mirror the source tree under `backend/tests/` (`core/`, `services/
 factories in `backend/tests/conftest.py` (`create_user`, `create_card`, `create_card_type`, ...).
 Before reporting, run the relevant Pytest files together once with `./scripts/test.sh <paths>`.
 Pass test paths relative to `backend/`, such as `tests/services/test_example.py`. The runner starts
-a throwaway Postgres. Add `--serial` for a fixed order. For `mcp-server/`, run from `mcp-server/`, after `pip install -e ".[dev]"`, `python -m pytest <paths>`, then
-`ruff format --check .`, `ruff check .` and `vulture`, as CI's `MCP Server Tests` job does (`.github/workflows/ci.yml`). When `backend/` changed, refresh the venv to what CI installs
+a throwaway Postgres. Add `--serial` for a fixed order. When `backend/` changed, refresh the venv to what CI installs
 (`pip install -e ".[dev]" --upgrade --upgrade-strategy eager` from `backend/`) and run
 `python -m mypy app/`: CI's Backend Type Check runs it, ruff and pytest never cover it, and a venv
 behind CI's dependencies reports errors CI does not see. Traps that have already cost a CI run:
@@ -136,6 +135,6 @@ you skipped goes inside this report, not after it.
 
 Files changed; the tests you added and how each would fail without your change; the exact commands you
 ran and their results (counts, not "passed"); what you did **not** run or verify; any convention you
-could not satisfy and why. If a task needs something outside `backend/` and `mcp-server/`, stop and say so.
+could not satisfy and why. If a task needs something outside `backend/`, stop and say so.
 
 > The skills named here other than `translate` are tracked in `.claude/skills/` or come from plugins: if one is missing on this machine, say so in your report and continue without it.
