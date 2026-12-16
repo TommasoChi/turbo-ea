@@ -1,6 +1,6 @@
 # AREA upstream sync decisions and ArchiMate design
 
-**Draft for review · 16 December 2026.** The owner agreed the ArchiMate and Draw.io decisions below, including the 3.2 Access correction, the [MCP contract](#mcp-selection-and-response-contracts) and the items deferred beyond this sync. Card approvals are the next discussion. The full sync specification and the implementation plan each need separate approval. This document records intended behaviour. No upstream product code has been integrated by this review.
+**Draft for review · 16 December 2026.** The owner agreed the ArchiMate and Draw.io decisions below, including the 3.2 Access correction, the [MCP contract](#mcp-selection-and-response-contracts) and the items deferred beyond this sync. The owner requested built-in approval defaults by role and card scope. The Service subtype key and deployment role mapping still need confirmation. How relation dates affect readiness remains open. The full sync specification and the implementation plan each need separate approval. This document records intended behaviour. No upstream product code has been integrated by this review.
 
 ## Scope and baseline
 
@@ -25,7 +25,8 @@ The merge simulation at `f13eeeaba` against `44ad51e20` reported **203 paths wit
 | Editors | Studio creates native 3.2 only. Draw.io supports Standard and 4.0 notation. Preserve native Sync and restore up to 20 local Draw.io revisions independently of inventory. | [Reopen and restore](#4-reopen-synchronize-and-restore) |
 | MCP | Ask only for missing choices. Preview the selected editor and create one diagram after confirmation. Preserve the existing editor on update. | [Tool contracts](#148-mcp-diagram-creation-and-destination-choice-approved) |
 | Colours and transfer | Apply a shared accent only on explicit action. Retain mapped local subtypes, including preferences, on transfer. | [Colours](#1410-card-type-colours-and-concurrent-edits-approved) and [subtypes](#1411-preserve-mapped-local-subtypes-during-workspace-transfer-approved) |
-| Later releases | Draw.io 3.2 and native Studio 4.0 are deferred along with the other nine epics. Keep validation separate by version. | [AM-01 through AM-11](#future-epics-and-follow-up-decisions) |
+| Card approvals | Start ordinary users as Viewer. Use the Responsible and the listed type-specific approvers. | [Approval matrix](#built-in-approval-defaults) |
+| Later releases | Draw.io 3.2 and native Studio 4.0 are deferred along with the other nine ArchiMate epics. Track the configurable approval workflow separately. Keep validation separate by version. | [AM-01 through AM-11](#future-epics-and-follow-up-decisions) |
 
 ## Remaining sync analysis
 
@@ -34,7 +35,7 @@ This register covers the [upstream changes](https://github.com/vincentmakes/turb
 | Topic | Upstream PRs | What remains to check against AREA |
 | --- | --- | --- |
 | ArchiMate and Draw.io | #1499, #1501, #1503, #1518, #1529 | Decisions above apply. Reconcile module and file name collisions, editor routing, saved notation, pending items, history and tests. The PPM and infrastructure parts of #1529 remain open. |
-| Card approvals and lifecycle | #1511, #1513, #1528 | [Next decision](#card-approvals-under-discussion). Check mandatory relations, score calculation, visibility and the import and MCP paths together. |
+| Card approvals and lifecycle | #1511, #1513, #1528 | [Approval rules and open lifecycle decision](#card-approvals-and-built-in-defaults). Check mandatory relations, score calculation, visibility and the import and MCP paths together. |
 | Workspace Transfer | #1509, #1516 | Compare the export, operations export and import exclusions for SSO, AI, email, MCP, registration, secrets and local state. Preserve destination settings on old bundles. Check extension warnings and the agreed ArchiMate exceptions. |
 | Extension SDK and What-if Analysis | #1491, #1505, #1508, #1516 | Compare AREA's declared backend 1.5 and UI 1.19 with upstream 1.23 and 1.47. Check the actual bridges, restore and relation deletion, rollback, metamodel and label helpers, lifecycle, report layout and grids. Test What-if first, then Organization and SWOT before deciding on compatibility or changing version pins. Moving What-if into the fork remains a separate proposal. |
 | PPM | #1529, #1516 | Check external references on work packages and tasks, Gantt, risk tables, permissions, cost visibility and round trips. Cover `external_url` and `external_ref`, including clearing a URL, in `get_ppm_plan`, `save_ppm_work_packages` and `save_ppm_tasks`. |
@@ -59,13 +60,41 @@ The [AREA server](../../../mcp-server/turbo_ea_mcp/server.py) declares 90 built-
 
 If all four file tools are accepted and no tool is added or removed elsewhere, the combined built-in count would be 94. Recount from the implemented server before updating the manual, architecture references, agent rules and feature map. Keep host-specific extension discovery and permissions separate.
 
-### Card approvals under discussion
+### Card approvals and built-in defaults
 
-**Open proposal.** Keep AREA's checks on mandatory relations and tag groups. Upstream adds two optional rules per card type in Data Quality, both initially off. Require applicable mandatory fields and/or a displayed quality score at or above the configured percentage. Verify hidden subtype fields, read-only and yes/no fields, rounding at the boundary, and that enabling rules does not revoke previous approvals. Reject and reset remain subject to permission checks but skip readiness rules. Decide how planned and ended relations count for active and retired cards under #1528.
+**Approved for this sync.** Keep AREA's checks on mandatory relations and tag groups. Upstream adds two optional rules per card type in Data Quality, both initially off. Require applicable mandatory fields and/or a displayed quality score at or above the configured percentage. Exclude fields hidden for the subtype, read-only fields and yes/no fields from the mandatory-field check. An empty applicable required field blocks approval with either rule enabled. Compare the rounded score shown on the card. Enabling rules does not revoke previous approvals. Reject and reset remain subject to permission checks but skip readiness rules. The treatment of planned and ended relations on active and retired cards under #1528 remains open.
 
-**Permission boundary.** Readiness describes the card. It grants no right to approve. AREA's [permission resolution](../../../backend/app/core/permissions.py) applies a subtype-specific View denial to role-wide grants. Approval itself is not a new configurable subtype permission. Preserve explicit card-level grants and Organization restrictions. Upstream bulk creation caches approval permission by type alone. Proposed integration keeps policy per type and evaluates role-wide permission per distinct type and subtype. Keep creation checks separate. A denied creation must not turn into a created draft.
+**Permission boundary.** Readiness describes the card. It grants no right to approve. AREA's [permission resolution](../../../backend/app/core/permissions.py) applies a subtype-specific View denial to role-wide grants. Approval itself is not a new configurable subtype permission. Preserve explicit grants and apply the approval-specific Organization rule below. Upstream bulk creation caches approval permission by type alone. Keep the policy per type. In bulk creation evaluate role-wide permission once per distinct type and subtype in the request. Keep creation checks separate. A denied creation must not turn into a created draft.
 
-**Evidence needed before agreement.** Compare a mixed-subtype batch in both row orders with individual edits, mass approval, Excel and MCP. Where creation is allowed but the requested status is refused, verify upstream's draft fallback and reason. Check that `transition_card_lifecycle` distinguishes `gate_checked: false` from a passed check and reports `approval_refused` when appropriate. Check `create_cards_bulk` and `approval_downgraded` per the upstream contract. Compare previews with final results after a permission or quality change.
+#### Built-in approval defaults
+
+**Owner decision.** Ship these defaults with AREA. New ordinary users start as Viewer. Keep the bootstrap administrator and explicit Admin, project manager and BPM administrator assignments. A job title, card edit or passing quality score never grants approval. Remove landscape-wide approval from the built-in Member and BPM Admin defaults. Viewer and the PPM role have no general approval grant. Admin retains full authority, subject to the same approval readiness rules.
+
+**Who may approve.** The Responsible assigned to a card may approve it for every card type. Each additional approver below is an alternative. A single authorized approval is sufficient. There is no extra sign-off or automatic approval in this sync.
+
+| Card type | Subtype | Additional approver beyond Admin and Responsible |
+| --- | --- | --- |
+| `Application` | All | Technical Application Owner assigned to that card (`technicalApplicationOwner`) |
+| `ITComponent` | All | Technical Component Owner assigned to that card (`technicalComponentOwner`) |
+| `Initiative` | All | The assigned PM (`itProjectManager`). Managing the portfolio alone grants no approval on another PM's initiative. |
+| `BusinessProcess` | All | BPM Admin (`bpm_admin`) |
+| `BusinessContext` | Process or Value Stream (`process`, `valueStream`) | BPM Admin. Value Stream is the built-in subtype used by the Value Chain. |
+| `BusinessContext` | Service or Customer Journey (`customerJourney`) | Business Owner assigned to that card. Limit this stakeholder grant to these two subtypes. |
+| All other cards | Including unlisted or missing subtypes | No additional default approver |
+
+**Role boundaries.** Use the [existing authorization path](../../../backend/app/api/v1/cards.py) and [role resolution](../../../backend/app/services/permission_service.py). Always check readability, current type, subtype and applicable assignments. Retain the existing rules for eligible inherited stakeholder grants when organization cones are enabled. Recheck the underlying grant for the target card. Never use a grant on another card, a matching label or an unrelated subtype. Process Owner alone no longer grants default card approval. Business Application Owner is distinct from Business Owner. Preserve the separate BPM flow approval and publication controls.
+
+**Organization cards.** The [current guard](../../../backend/app/services/organization_chart.py) reserves Organization changes to Admin. Applying the all-card Responsible rule requires a narrow exception for approving that card. Keep other Organization operations restricted. Apply the same decision to the card action and the backend. Because the current `approval_status` permission groups approval, rejection and reset, do not widen rejection, reset, edit or permission-management rights through a new approval grant. Preserve existing independent grants.
+
+**Identifiers and installation.** The [seed](../../../backend/app/services/seed.py) currently defaults to Member. Align ordinary registration, account creation and fallback defaults with Viewer. Retain trusted identity mappings. AREA currently calls its portfolio role PPM Manager (`ppm_manager`). Treat the owner's `PPM_ADMIN` as the PM application profile pending verification of its deployment key. Keep it separate from the per-initiative assignment. Provide a Business Owner stakeholder definition for Business Context and reuse an existing matching role where available. Never infer Service from Business Product. The built-in metamodel has no Service subtype today. Confirm its key before enabling that row for Service.
+
+**Existing installations.** Distinguish built-in defaults from administrator overrides. Rehearse a fresh installation and an upgrade. Preserve explicit assignments, custom roles, identity mappings and modified permissions. Identify legacy global grants separately so they cannot silently defeat the target policy. Report ambiguous matches for review before changing them. Reapplying defaults must not recreate removed grants or duplicate roles. No live account changes are part of this specification review.
+
+**Permission checks.** Exercise each positive row and its negative counterpart with an unrelated card or subtype. Include a plain Viewer, a PM without an assignment, a BPM Admin on a Journey, a Technical Owner on another application, a Process Owner without a second grant, an inaccessible card and a reassigned stakeholder. Verify the Organization exception grants only approval. Changing roles does not revoke prior approvals. Check the same decision for the action shown in the UI, the API, mass approval and MCP. In bulk creation, a type/subtype check can be reused only for role-wide rights. Resolve stakeholder rights per card against validated assignments. Do not trust unverified role claims in an import.
+
+**Deferred.** See [AP-01](#post-sync-card-approval-workflow) for configurable routing, notifications and separation of duties.
+
+**Acceptance checks.** Compare a mixed-subtype batch in both row orders with individual edits, mass approval, Excel and MCP. Where creation is allowed but the requested status is refused, verify upstream's draft fallback and reason. Check that `transition_card_lifecycle` distinguishes `gate_checked: false` from a passed check and reports `approval_refused` when appropriate. Check `create_cards_bulk` and `approval_downgraded` per the upstream contract. Compare previews with final results after a permission or quality change.
 
 ### Migration collisions to resolve
 
@@ -74,7 +103,7 @@ Preserve the fork's applied revisions. Map each incoming migration to the verifi
 | Upstream revision | Existing AREA revision | Incoming change |
 | --- | --- | --- |
 | 186 | Bookmark queries | ArchiMate defaults, adapted to the approved versioned model |
-| 187 | Decision register | Approval policy, pending the approval discussion |
+| 187 | Decision register | Approval policy per card type |
 | 188 | Decision references per revision | Draw.io version history |
 | 189 | Document collaboration | PPM external references, pending PPM review |
 
@@ -421,11 +450,46 @@ Review clarifications for the implementation team:
 
 ## Feature map coverage
 
-[Capability relationships](../../../.claude/rules/feature-map.md#2a-feature-to-feature) for the affected surfaces 2, 3, 4, 16, 18, 21, 22, 36 and 43. The grouped card-page entry follows the map. The remaining sync analysis is a discussion register. Expand this coverage as decisions are agreed for those features. The platform inventory also requires preserving existing REST permissions, OpenAPI parity, localization, user guides and isolated demo data.
+[Capability relationships](../../../.claude/rules/feature-map.md#2a-feature-to-feature) for the affected surfaces 1, 2, 3, 4, 5, 6, 8, 16, 18, 21, 22, 33, 36 and 43. The grouped card-page entry follows the map. The remaining sync analysis is a discussion register. Expand this coverage as decisions are agreed for those features. The platform inventory also requires preserving existing REST permissions, OpenAPI parity, localization, user guides and isolated demo data.
 
 | Feature | Related feature | What changes, or why nothing |
 | --- | --- | --- |
-| 1 Cards & inventory | 4 Relations | Mapping choices do not create inventory edges during bulk writes. |
+| 1 Cards & inventory | 4 Relations | Check required relations at approval. Mapping choices do not create inventory edges during bulk writes. |
+| 1 Cards & inventory | 10 Costs | Preserve hidden costs and existing cost history. Approval grants no cost access. |
+| 1 Cards & inventory | 27 Calculations | Preserve the existing calculation triggers during writes. |
+| 1 Cards & inventory | 8 Data quality & flags | Use the same score and required fields shown on the card. |
+| 1 Cards & inventory | 6 Org chart & cones | Keep visibility, inherited grants and the Organization restriction. |
+| 1 Cards & inventory | 17 Data Modeller | Approval leaves business-object links intact. |
+| 1 Cards & inventory | 12 PPM / Initiatives | Keep restrictions on timeline-managed dates. |
+| 1 Cards & inventory | 29 Notifications | A blocked approval sends no successful approval notification. |
+| 1 Cards & inventory | 42 Extensions | Preserve extension-managed phases and contributed fields. |
+| 1 Cards & inventory | 9 Global search | Approval policy does not change search ranking. |
+| 1 Cards & inventory | 35 Audit & history | Keep status events and existing rollback checks. |
+| 5 Stakeholders | 8 Data quality & flags | Use the current score after stakeholders change. |
+| 5 Stakeholders | 6 Org chart & cones | Keep assignment and inheritance checks scoped to the card. |
+| 5 Stakeholders | 33 Users & auth | Resolve default approval against the actual role and card. Preserve cost and licence permissions. |
+| 6 Org chart & cones | 34 Settings | Keep cone settings independent of approval defaults. |
+| 7 Tags | 6 Org chart & cones | Approval gives no additional rights to tag an organization. |
+| 28 Surveys & Todos | 5 Stakeholders | Approval roles do not change survey targeting or create approval tasks. |
+| 32 Web portals | 5 Stakeholders | Keep portal stakeholder filters independent of approval. |
+| 32 Web portals | 33 Users & auth | Preserve portal sign-in and explicit identity mapping. |
+| 33 Users & auth | 40 Custom locales | Defaulting to Viewer leaves language validation intact. |
+| 6 Org chart & cones | 1 Cards & inventory | Recheck visibility after a cone change. |
+| 7 Tags | 8 Data quality & flags | Keep tag scoring separate from mandatory group checks. |
+| 8 Data quality & flags | 5 Stakeholders | Required stakeholder slots affect the score independently of approval authority. |
+| 9 Global search | 1 Cards & inventory | Opening a search result grants no approval authority. |
+| 12 PPM / Initiatives | 1 Cards & inventory | Initiative updates retain the existing write path. |
+| 15 Catalogues & principles | 1 Cards & inventory | Catalogue selection keeps its own creation path and defaults. |
+| 17 Data Modeller | 1 Cards & inventory | Existing card writes remain subject to the same status rules. |
+| 25 TurboLens & Compliance | 1 Cards & inventory | Creating an Initiative does not grant approval. |
+| 26 EOL | 8 Data quality & flags | Preserve flag definitions while reviewing mandatory relation dates separately. |
+| 27 Calculations | 8 Data quality & flags | Use rescored values after calculated fields are filled. |
+| 28 Surveys & Todos | 1 Cards & inventory | Preserve survey writes without introducing an approval assignment. |
+| 28 Surveys & Todos | 8 Data quality & flags | Survey targeting still uses the stale flag. |
+| 30 Live updates | 1 Cards & inventory | Keep refresh events for committed status changes. |
+| 33 Users & auth | 8 Data quality & flags | Include rescoring after stakeholder deactivation. |
+| 41 AI & ServiceNow | 1 Cards & inventory | Preserve the existing ServiceNow lifecycle write path. |
+| 42 Extensions | 1 Cards & inventory | Preserve bridge permissions and card event delivery. |
 | 2 Card page | 13 BPM | Process Flow keeps its own BPMN notation. |
 | 2 Card page | 12 PPM / Initiatives | Initiative financial and timeline panels stay independent. |
 | 2 Card page | 23 ADR & SoAW | Existing decision links must open the correct editor. |
@@ -516,9 +580,13 @@ This register tracks work deferred during the upstream sync. Update it whenever 
 | AM-10 · Relationship mapping by card subtype | Allow the same inventory relation type to map differently by source subtype, target subtype or both. Verify that unrelated subtypes retain their type default. See the [mapping checklist](2026-12-15-upstream-sync-design-assets/archimate-to-be.md#future-relationship-mapping). |
 | AM-11 · Mapping for a single inventory relation | Allow a mapping on one inventory relation ID. Verify that other records of the same type, including parallel links between the same cards, keep their mappings. See the [mapping checklist](2026-12-15-upstream-sync-design-assets/archimate-to-be.md#future-relationship-mapping). |
 
+### Post-sync card approval workflow
+
+- [ ] **AP-01 · Configurable approval workflow.** Let administrators configure designated approvers by card type and subtype, send approval requests and outcome notifications, and optionally prevent users from approving their own changes. Specify how to handle missing approvers, inherited assignments and conflicting rules before implementation. Cover UI, API, bulk operations and MCP consistently. Preserve existing status notifications in the meantime. This item is separate from the built-in defaults in the current sync.
+
 ### Checks and decisions after the sync
 
-Track these follow-ups separately from the eleven ArchiMate epics. The owner has not scheduled or authorized them for implementation.
+Track these follow-ups separately from the eleven ArchiMate epics and AP-01. The owner has not scheduled or authorized them for implementation.
 
 - **3.2 review and 4.0 comparison.** Use the [reference index](2026-12-15-upstream-sync-design-assets/archimate-to-be.md#modelling-references) to check existing 3.2 behaviour, document differences and convert confirmed gaps into test cases for the relevant epic.
 - **Migration cleanup.** Retire obsolete mapping columns in a later release only after compatibility and recovery checks pass.
