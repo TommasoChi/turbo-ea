@@ -1,6 +1,6 @@
 # AREA upstream sync decisions and ArchiMate design
 
-**Draft for review · 16 December 2026.** The owner agreed the ArchiMate and Draw.io decisions below, including the 3.2 Access correction, the [MCP contract](#mcp-selection-and-response-contracts) and the items deferred beyond this sync. The owner requested built-in approval defaults by role and card scope. The Service subtype key and deployment role mapping still need confirmation. How relation dates affect readiness remains open. The full sync specification and the implementation plan each need separate approval. This document records intended behaviour. No upstream product code has been integrated by this review.
+**Draft for review · 16 December 2026.** The owner agreed the ArchiMate and Draw.io decisions below, including the 3.2 Access correction, the [MCP contract](#mcp-selection-and-response-contracts) and the items deferred beyond this sync. The owner requested built-in approval defaults by role and card scope. The Service subtype key and deployment role mapping still need confirmation. The owner approved upstream’s mandatory-relation rules with AREA’s recalculation mechanism. The full sync specification and the implementation plan each need separate approval. This document records intended behaviour. No upstream product code has been integrated by this review.
 
 ## Scope and baseline
 
@@ -35,8 +35,8 @@ This register covers the [upstream changes](https://github.com/vincentmakes/turb
 | Topic | Upstream PRs | What remains to check against AREA |
 | --- | --- | --- |
 | ArchiMate and Draw.io | #1499, #1501, #1503, #1518, #1529 | Decisions above apply. Reconcile module and file name collisions, editor routing, saved notation, pending items, history and tests. The PPM and infrastructure parts of #1529 remain open. |
-| Card approvals and lifecycle | #1511, #1513, #1528 | [Approval rules and open lifecycle decision](#card-approvals-and-built-in-defaults). Check mandatory relations, score calculation, visibility and the import and MCP paths together. |
-| Workspace Transfer | #1509, #1516 | Compare the export, operations export and import exclusions for SSO, AI, email, MCP, registration, secrets and local state. Preserve destination settings on old bundles. Check extension warnings and the agreed ArchiMate exceptions. |
+| Card approvals and lifecycle | #1511, #1513, #1528 | [Approval rules](#card-approvals-and-built-in-defaults) and [mandatory relations](#24-mandatory-relations-over-time-approved) agreed. Verify AREA rescoring, visibility, import and MCP together. |
+| Workspace Transfer | #1509, #1516 | Review [instance-local settings](#31-workspace-transfer-and-instance-settings-open-proposal) first. Then check missing-extension warnings and the agreed ArchiMate exceptions. |
 | Extension SDK and What-if Analysis | #1491, #1505, #1508, #1516 | Compare AREA's declared backend 1.5 and UI 1.19 with upstream 1.23 and 1.47. Check the actual bridges, restore and relation deletion, rollback, metamodel and label helpers, lifecycle, report layout and grids. Test What-if first, then Organization and SWOT before deciding on compatibility or changing version pins. Moving What-if into the fork remains a separate proposal. |
 | PPM | #1529, #1516 | Check external references on work packages and tasks, Gantt, risk tables, permissions, cost visibility and round trips. Cover `external_url` and `external_ref`, including clearing a URL, in `get_ppm_plan`, `save_ppm_work_packages` and `save_ppm_tasks`. |
 | Files and MCP | #1502, #1504 | Compare browser previews with `get_card_files`, `read_card_file`, `read_adr_file` and `get_document_image`. Verify disabled uploads, authorization on each read, hidden or removed objects, text windows, image limits, unsupported files and resource limits. Treat content as untrusted data. |
@@ -62,7 +62,7 @@ If all four file tools are accepted and no tool is added or removed elsewhere, t
 
 ### Card approvals and built-in defaults
 
-**Approved for this sync.** Keep AREA's checks on mandatory relations and tag groups. Upstream adds two optional rules per card type in Data Quality, both initially off. Require applicable mandatory fields and/or a displayed quality score at or above the configured percentage. Exclude fields hidden for the subtype, read-only fields and yes/no fields from the mandatory-field check. An empty applicable required field blocks approval with either rule enabled. Compare the rounded score shown on the card. Enabling rules does not revoke previous approvals. Reject and reset remain subject to permission checks but skip readiness rules. The treatment of planned and ended relations on active and retired cards under #1528 remains open.
+**Approved for this sync.** Keep AREA's checks on mandatory relations and tag groups. Upstream adds two optional rules per card type in Data Quality, both initially off. Require applicable mandatory fields and/or a displayed quality score at or above the configured percentage. Exclude fields hidden for the subtype, read-only fields and yes/no fields from the mandatory-field check. An empty applicable required field blocks approval with either rule enabled. Compare the rounded score shown on the card. Enabling rules does not revoke previous approvals. Reject and reset remain subject to permission checks but skip readiness rules. Apply [section 2.4](#24-mandatory-relations-over-time-approved) to planned, active and ended relations.
 
 **Permission boundary.** Readiness describes the card. It grants no right to approve. AREA's [permission resolution](../../../backend/app/core/permissions.py) applies a subtype-specific View denial to role-wide grants. Approval itself is not a new configurable subtype permission. Preserve explicit grants and apply the approval-specific Organization rule below. Upstream bulk creation caches approval permission by type alone. Keep the policy per type. In bulk creation evaluate role-wide permission once per distinct type and subtype in the request. Keep creation checks separate. A denied creation must not turn into a created draft.
 
@@ -111,22 +111,32 @@ Narrow the [current Organization guard](../../../backend/app/services/organizati
 
 **Acceptance checks.** Compare a mixed-subtype batch in both row orders with individual edits, mass approval, Excel and MCP. Where creation is allowed but the requested status is refused, verify upstream's draft fallback and reason. Check that `transition_card_lifecycle` distinguishes `gate_checked: false` from a passed check and reports `approval_refused` when appropriate. Check `create_cards_bulk` and `approval_downgraded` per the upstream contract. Compare previews with final results after a permission or quality change.
 
-#### 2.4 Mandatory relations over time (open proposal)
+#### 2.4 Mandatory relations over time (approved)
 
 Today [AREA](../../../backend/app/services/card_completeness.py) counts only relations in effect on the evaluation date. [Upstream #1528](https://github.com/vincentmakes/turbo-ea/pull/1528) evaluates whether a required relation of the correct type exists on the required side of the card. The following table compares the rules when there is only one matching relation.
 
-| Matching relation | AREA today | Upstream before the card's end of life | Upstream from the card's end of life |
+| Matching relation | AREA before sync | Agreed before the card's end of life | Agreed from the card's end of life |
 | --- | --- | --- | --- |
 | Planned, not yet active | No | Yes | Yes |
 | Active | Yes | Yes | Yes |
 | Ended | No | No | Yes |
 | None | No | No | No |
 
-**Proposed for discussion.** Adopt the upstream rule for approval readiness, the required-relation indicator and the corresponding data quality factor. One qualifying relation satisfies that side. Check each required side independently. An ended relation can count for one endpoint and fail for the other. The deciding date is the end of life of the card being checked. Archiving a card is a separate operation.
+**Owner decision.** Adopt the upstream rule for approval readiness, the required-relation indicator and the corresponding data quality factor. One qualifying relation satisfies that side. Check each required side independently. An ended relation can count for one endpoint and fail for the other. The deciding date is the end of life of the card being checked. Archiving a card is a separate operation.
 
 Use the existing UTC day boundary. A relation with no lifecycle dates counts as active. A relation ends on its own `endOfLife` date, inclusive. A card reaches end of life on its own `endOfLife` date, inclusive. For example, if a relation ends today and the card retires tomorrow, that relation fails today and counts tomorrow for that card. A card that never had the required relation still fails.
 
-Keep formulas and current-state views on their existing active-only semantics. Verify both directions, multiple matches, no dates, the day before, the day of and the day after each boundary. Include the daily rescore when the card itself reaches end of life. A score change alone does not revoke a previous approval.
+**Keep AREA's recalculation mechanism.** Use the [existing startup rescore](../../../backend/app/main.py) and [daily sweep](../../../backend/app/services/relation_lifecycle_sweep.py). Keep formulas and current-state views on their existing active-only semantics. A score change alone does not revoke a previous approval.
+
+- On upgrade, recompute existing scores once with AREA's canonical scorer. Use the next unused AREA marker after V8, verified against the integration head. Upstream's V5 already identifies an unrelated AREA change. Commit the new marker with the successful rescore. A failed run must retry on restart. A completed run must not repeat on every restart.
+- Extend the existing daily sweep to include non-archived cards reaching their own end of life, even if none of their relations changes that day. Retain the current catch-up window, deduplication and protections for PPM-managed values. Do not start a parallel job or treat maintenance as a user edit.
+- Verify source and target independently, multiple matches, missing dates and the days before, on and after each boundary. Check upgrade from V8, restart after success and retry after failure. Confirm that the card indicator, displayed score and approval decision agree.
+
+### 3.1 Workspace Transfer and instance settings (open proposal)
+
+[AREA #153](https://github.com/TommasoChi/turbo-ea/pull/153) already covers the connection settings in [upstream #1509](https://github.com/vincentmakes/turbo-ea/pull/1509). Keep the [AREA settings filter](../../../backend/app/services/workspace_io/secrets.py) on export and import. Keep SSO, email, AI provider credentials and connection, MCP access, self-registration and extension secrets local. Only the two supported AI preferences travel within the AI block. Preserve AREA's validation of those preferences and filtering of encrypted list entries.
+
+**Proposed addition.** Both filters currently retain `dataQualityCanonicalRescoreDoneV8` in a synthetic settings sample. A source installation's completed rescore is not evidence that the destination processed its own cards. Keep all versioned `dataQualityCanonicalRescoreDone` markers local, including the marker introduced in section 2.4. Exclude them from the admin ZIP and the [operations export](../../../backend/app/api/v1/ops.py). Ignore incoming markers in preview and apply, including legacy bundles. Preserve the destination's own markers and normal import rescoring. Test with and without a destination marker, in both transfer directions. Leave the existing handling of the extension licensing ID unchanged.
 
 ### Migration collisions to resolve
 
@@ -514,7 +524,7 @@ Review clarifications for the implementation team:
 | 15 Catalogues & principles | 1 Cards & inventory | Catalogue selection keeps its own creation path and defaults. |
 | 17 Data Modeller | 1 Cards & inventory | Existing card writes remain subject to the same status rules. |
 | 25 TurboLens & Compliance | 1 Cards & inventory | Creating an Initiative does not grant approval. |
-| 26 EOL | 8 Data quality & flags | Preserve flag definitions while reviewing mandatory relation dates separately. |
+| 26 EOL | 8 Data quality & flags | Keep EOL flag definitions. Rescore a card when it reaches its own end of life under section 2.4. |
 | 27 Calculations | 8 Data quality & flags | Use rescored values after calculated fields are filled. |
 | 28 Surveys & Todos | 1 Cards & inventory | Preserve survey writes without introducing an approval assignment. |
 | 28 Surveys & Todos | 8 Data quality & flags | Survey targeting still uses the stale flag. |
