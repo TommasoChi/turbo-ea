@@ -43,7 +43,7 @@ The current sync adds Draw.io notation, direction previews and contextual help. 
 
 | Capability | Expected behaviour |
 | --- | --- |
-| System of Record | Record which application is the authoritative source for a particular data object. Keep this explicit decision independent of CRUD and the type-wide mapping. |
+| System of Record | Check how native modelling should reuse the existing Data Modeller `dataOwnership` master designation for each data object. Keep that decision independent of CRUD and the type-wide mapping. |
 | Multiplicity | Model and validate the allowed cardinality at each end of a relationship. Preserve it through editing and exchange. |
 | Relationship matrix | Determine which relationships a given source and target support under 4.0, including their direction. Validate against the applicable specification. |
 | Direct and derived relationships | Distinguish a directly permitted relationship from one supported through a derivation. Explain the distinction when proposing choices. |

@@ -1,6 +1,69 @@
-# ArchiMate and Draw.io in the upstream sync
+# AREA upstream sync decisions and ArchiMate design
 
-**Status** · Functional scope approved by the owner on 2026-12-15, including the 3.2 Access exception. The owner approved the versioned mapping store, keys and migration strategy. The revised API decision is option A, separate contracts for AREA 3.2 and upstream 4.0, including MCP. The owner approved separate controls for types, subtypes and relationships under one version selector in sections 1.4.1 and 1.4.2. Sections 1.4.3 through 1.4.11 cover the approved Dependencies view, diagram creation, Draw.io notation changes, version history, MCP destination choice, metamodel Save behaviour, card type colours and subtype preservation during transfer. Draw.io 3.2 and native Studio 4.0 are deferred. See the [future epics](#future-epics-and-follow-up-decisions). The complete specification and implementation plan still require separate approval. The integration baseline is [AREA c4c58a39a](https://github.com/TommasoChi/turbo-ea/tree/c4c58a39a) and [upstream 44ad51e20](https://github.com/vincentmakes/turbo-ea/tree/44ad51e20). This document covers the ArchiMate part of the sync. Technical conflict resolution and the implementation plan follow separately.
+**Draft for review · 16 December 2026.** The owner agreed the ArchiMate and Draw.io decisions below, including the 3.2 Access correction and the items deferred beyond this sync. Card approvals are the next discussion. The full sync specification and the implementation plan each need separate approval. This document records intended behaviour. No upstream product code has been integrated by this review.
+
+## Scope and baseline
+
+Integrate upstream into AREA while preserving the fork's capabilities, data, permissions and existing clients. Reuse upstream names, components and tests where compatible. Compare behaviour even where Git merges cleanly. If the two disagree, identify the affected user action and decide it before implementation. Keep the approved approach for each profile instead of copying a second inventory or replacing the native editor.
+
+| Reference | Revision | Scope |
+| --- | --- | --- |
+| AREA | [a14600ebe](https://github.com/TommasoChi/turbo-ea/tree/a14600ebe) · 2.246.0 | Includes PRs #172–175 since the initial review at `c4c58a39a`. Keep the new MCP responsibilities from #175. |
+| Common ancestor | `aa91cb150` | Compare each side with this commit. Version numbers alone do not measure divergence. |
+| Upstream | [44ad51e20](https://github.com/vincentmakes/turbo-ea/tree/44ad51e20) · 2.244.2 | 28 commits affecting 878 files since the common ancestor. Recheck the delta if either revision changes. |
+
+The merge simulation at `f13eeeaba` against `44ad51e20` reported **203 paths with textual conflicts** across 87 documentation files, 75 frontend files, 26 backend files, 9 agent rules, 2 MCP files, the screenshot script and 3 root files. Even a clean merge needs a check of the resulting behaviour. For example, new Alembic files can reuse an existing revision ID without a textual conflict.
+
+## Decisions at a glance
+
+| Subject | Decision for this sync | Detail |
+| --- | --- | --- |
+| Data and APIs | One versioned store, existing UUIDs and independent contracts for AREA 3.2 and Draw.io 4.0, including MCP. | [Storage](#architecture-decision-approved-on-2026-12-15) and [API boundaries](#13-separate-api-contracts-option-a-owner-decision) |
+| Metamodel | One selector, separate controls and drafts. Save all edited settings together. Preserve multiple 3.2 Enterprise Objects, local preferences and the 4.0 subtype override. | [Forms and defaults](#1-configure-the-metamodel-once-per-profile) |
+| Relations | One mapping per inventory relation type per version. Access can use record-level CRUD. Fix the 3.2 arrows without changing endpoints. Defer subtype and record-specific mapping rules. | [Direction](#2-configure-a-relationship-and-read-its-direction) and [3.2 arrows](#access-markers-in-archimate-32) |
+| Dependencies | One graph for report and card. Standard, native 3.2 or upstream 4.0 rendering. Keep the user's choice and one detailed ArchiMate line per record. | [Display and creation](#3-view-dependencies-and-create-a-drawing) |
+| Editors | Studio creates native 3.2 only. Draw.io supports Standard and 4.0 notation. Preserve native Sync and restore up to 20 local Draw.io revisions independently of inventory. | [Reopen and restore](#4-reopen-synchronize-and-restore) |
+| MCP | Ask only for missing choices. Preview the selected editor and create one diagram after confirmation. Preserve the existing editor on update. | [Tool contracts](#148-mcp-diagram-creation-and-destination-choice-approved) |
+| Colours and transfer | Apply a shared accent only on explicit action. Retain mapped local subtypes, including preferences, on transfer. | [Colours](#1410-card-type-colours-and-concurrent-edits-approved) and [subtypes](#1411-preserve-mapped-local-subtypes-during-workspace-transfer-approved) |
+| Later releases | Draw.io 3.2 and native Studio 4.0 are deferred along with the other nine epics. Keep validation separate by version. | [AM-01 through AM-11](#future-epics-and-follow-up-decisions) |
+
+## Remaining sync analysis
+
+This register covers the [upstream changes](https://github.com/vincentmakes/turbo-ea/compare/aa91cb150...44ad51e20). The numbers below are upstream pull requests. A row outside the agreed diagram scope records a question or check for a later discussion. It does not authorize implementation. Add each accepted feature's decisions, affected feature-map rows and acceptance cases before planning.
+
+| Topic | Upstream PRs | What remains to check against AREA |
+| --- | --- | --- |
+| ArchiMate and Draw.io | #1499, #1501, #1503, #1518, #1529 | Decisions above apply. Reconcile module and file name collisions, editor routing, saved notation, pending items, history and tests. The PPM and infrastructure parts of #1529 remain open. |
+| Card approvals and lifecycle | #1511, #1513, #1528 | [Next decision](#card-approvals-under-discussion). Check mandatory relations, score calculation, visibility and the import and MCP paths together. |
+| Workspace Transfer | #1509, #1516 | Compare the export, operations export and import exclusions for SSO, AI, email, MCP, registration, secrets and local state. Preserve destination settings on old bundles. Check extension warnings and the agreed ArchiMate exceptions. |
+| Extension SDK and What-if Analysis | #1491, #1505, #1508, #1516 | Compare AREA's declared backend 1.5 and UI 1.19 with upstream 1.23 and 1.47. Check the actual bridges, restore and relation deletion, rollback, metamodel and label helpers, lifecycle, report layout and grids. Test What-if first, then Organization and SWOT before deciding on compatibility or changing version pins. Moving What-if into the fork remains a separate proposal. |
+| PPM | #1529, #1516 | Check external references on work packages and tasks, Gantt, risk tables, permissions, cost visibility and round trips. Cover `external_url` and `external_ref`, including clearing a URL, in `get_ppm_plan`, `save_ppm_work_packages` and `save_ppm_tasks`. |
+| Files and MCP | #1502, #1504 | Compare browser previews with `get_card_files`, `read_card_file`, `read_adr_file` and `get_document_image`. Verify disabled uploads, authorization on each read, hidden or removed objects, text windows, image limits, unsupported files and resource limits. Treat content as untrusted data. |
+| Dashboards | #1497, #1510, #1512 | Reconcile chart registration, radar, stacked bars, area, bubble, calendar and location maps with existing charts, filters and saved dashboards. Verify headcounts, unknown locations and scrolling. |
+| Inventory, imports and quality recalculation | #1490, #1489, #1516 | Compare workbook rows against the authorized inventory beyond the current grid. Preserve local fields and role assignments. Distinguish a recalculation with no work from a failure. |
+| Tables and appearance | #1516, #1523 | Test saved widths, reset, clipped text, hidden actions, keyboard access and dark-mode contrast across AREA screens, including PPM, risk, reports and extensions. |
+| Process flows and EA Delivery | #1531, #1500 | Check BPMN link indicators in full-size, draft and print views. Preserve extension actions, fork navigation, SoAW positioning and duplication permissions. |
+| Extension marketplace | #1492, #1493 | Check purchase visibility and tests for directly issued licences separately from AREA's licence inventory and costs. |
+| Operations and project guidance | #1496, #1498, #1524, #1529, #1502 | Reconcile contribution and discussion templates, image versions, MCP memory settings, Helm, Compose, translations, documentation, screenshot coverage and protected rules. Keep Codex and Claude guidance in sync. Preserve local deployment safeguards and isolated tests. |
+
+### Card approvals under discussion
+
+**Open proposal.** Keep AREA's checks on mandatory relations and tag groups. Upstream adds two optional rules per card type in Data Quality, both initially off. Require applicable mandatory fields and/or a displayed quality score at or above the configured percentage. Verify hidden subtype fields, read-only and yes/no fields, rounding at the boundary, and that enabling rules does not revoke previous approvals. Reject and reset remain subject to permission checks but skip readiness rules. Decide how planned and ended relations count for active and retired cards under #1528.
+
+**Permission boundary.** Readiness describes the card. It grants no right to approve. AREA's [permission resolution](../../../backend/app/core/permissions.py) applies a subtype-specific View denial to role-wide grants. Approval itself is not a new configurable subtype permission. Preserve explicit card-level grants and Organization restrictions. Upstream bulk creation caches approval permission by type alone. Proposed integration keeps policy per type and evaluates role-wide permission per distinct type and subtype. Keep creation checks separate. A denied creation must not turn into a created draft.
+
+**Evidence needed before agreement.** Compare a mixed-subtype batch in both row orders with individual edits, mass approval, Excel and MCP. Where creation is allowed but the requested status is refused, verify upstream's draft fallback and reason. Check that `transition_card_lifecycle` distinguishes `gate_checked: false` from a passed check and reports `approval_refused` when appropriate. Check `create_cards_bulk` and `approval_downgraded` per the upstream contract. Compare previews with final results after a permission or quality change.
+
+### Migration collisions to resolve
+
+Preserve the fork's applied revisions. Map each incoming migration to the verified AREA chain and update its dependencies and tests. Do not assign new numbers until the head is checked again. The verified fork head at review is 225.
+
+| Upstream revision | Existing AREA revision | Incoming change |
+| --- | --- | --- |
+| 186 | Bookmark queries | ArchiMate defaults, adapted to the approved versioned model |
+| 187 | Decision register | Approval policy, pending the approval discussion |
+| 188 | Decision references per revision | Draw.io version history |
+| 189 | Document collaboration | PPM external references, pending PPM review |
 
 ## Owner decisions and approaches
 
@@ -48,15 +111,15 @@ This decision supersedes the earlier proposal to standardize all clients on upst
 | Concern | AREA 3.2 | ArchiMate 4.0 notation for Draw.io |
 | --- | --- | --- |
 | Types and subtypes | Keep Enterprise Object associations, eligible choices, explicit preferences, resolution status and `archimate_shape_choice`. | Use upstream `archimate_element` for the type and optional subtype override. |
-| Relationships | Preserve `archimate_type`, `archimate_reversed` and `archimate_access`, including CRUD and the 3.2 Access exception. | Preserve upstream `archimate_relationship` and `archimate_inverse`. Keep the AREA Access and CRUD enhancement scoped to this profile, with its own validation. |
+| Relationships | Preserve `archimate_type`, `archimate_reversed` and `archimate_access`, including CRUD and the 3.2 Access exception. | Preserve upstream `archimate_relationship` and `archimate_inverse`. For the AREA enhancement, reserve a distinct 4.0 field (proposed `archimate_access_mode`) for fixed Access modes and CRUD. Keep `archimate_access` exclusive to 3.2. Validate each independently. |
 | Validation | Keep the current native 3.2 taxonomy, relationship matrix, viewpoints, Exchange XML handling and Studio Sync. | Validate supported identifiers against the pinned upstream Draw.io catalogue. This checks notation choices only. It establishes no native model or XML conformance. |
 | Clients | Existing AREA frontend, MCP and extension consumers retain their 3.2 behavior. | Keep 4.0-specific data and client handling separate. Never translate a 3.2 selection into a 4.0 default. |
 
 **Source and limits.** Derive the 4.0 display vocabulary and behavior for Dependencies and Draw.io from [upstream's catalogue](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/backend/app/services/archimate.py) and its pinned Draw.io 32.7.10 library. Keep those validators separate from [AREA's native package](../../../backend/app/services/archimate/). Avoid the Python name collision between that package and upstream's `archimate.py`. Describe this capability as ArchiMate 4.0 notation for Draw.io. Do not infer an XSD, a complete metamodel, allowed relationship pairs or native import and export behavior from shapes.
 
-**Independent writes.** Preserve existing endpoint behavior for each client. An omitted setting leaves stored data unchanged. A clear applies only to its own profile and scope. Reject ambiguous input instead of guessing the version. Editing a shared type, replacing a subtype list or saving a relationship through one contract must preserve the other profile's mapping. The parent form still commits all edited drafts in one transaction. Validate each draft independently and check permissions, extension ownership, stale edits and audit records. Never rely on two successive client saves for atomicity.
+**Independent writes.** Preserve existing endpoint behavior for each client. An omitted mapping setting leaves stored data unchanged in a metamodel edit. A clear applies only to its own profile and scope. Reject ambiguous input instead of guessing the version. Editing a shared type, replacing a subtype list or saving a relationship through one contract must preserve the other profile's mapping. The parent form still commits all edited drafts in one transaction. Validate each draft independently and check permissions, extension ownership, stale edits and audit records. Never rely on two successive client saves for atomicity.
 
-**MCP and extensions.** Preserve the existing `get_archimate_mapping()` 3.2 response, including all eligible associations and subtype sets. Document in the tool description that `archimate_reversed` is the stored flag. For 3.2 Access, consumers must ignore it even if true. Keep explicit 4.0 mapping reads separate from the 3.2 payload. Native creation, update, validation and viewpoints remain 3.2 only. Adopt [upstream's Draw.io update tests](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/mcp-server/tests/test_write_tools_v2.py) and preserve the stored notation, profile and unrelated settings when MCP replaces XML. Keep extension-owned contributions, authorized diagram operations and stored-version checks intact. Check What-if, Organization and SWOT before replacing SDK interfaces.
+**MCP and extensions.** Preserve the existing `get_archimate_mapping()` 3.2 response, including all eligible associations and subtype sets. Keep the MCP response keys `reversed` and `access`, populated from `archimate_reversed` and `archimate_access` in REST. Document that `reversed` reports the stored flag. For 3.2 Access, consumers must ignore it even if true. Keep explicit 4.0 mapping reads separate from the 3.2 payload. Native creation, update, validation and viewpoints remain 3.2 only. Adapt [upstream's Draw.io update tests](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/mcp-server/tests/test_write_tools_v2.py) and preserve the stored notation, profile and unrelated settings when MCP replaces XML. Keep extension-owned contributions, authorized diagram operations and stored-version checks intact. Check What-if, Organization and SWOT before replacing SDK interfaces.
 
 **Future native 4.0.** The owner will supply the XSDs for the native implementation. Use them with the relevant specification to design and test the native model, exchange format and validation rules. Reassess API unification only after that implementation is available and tested. No automatic conversion or commitment to converge the two contracts.
 
@@ -170,7 +233,33 @@ One creation request targets one diagram in one editor. See the [MCP choice flow
 | ArchiMate 4.0 | Use the same Draw.io tool with an explicit 4.0 notation choice and Draw.io XML. Persist the upstream ArchiMate notation. |
 | ArchiMate 3.2 | Use [create_archimate_diagram](../../../mcp-server/turbo_ea_mcp/server.py) with native Exchange XML and an authorized viewpoint. |
 
-The server validates the selected combination. The current Draw.io tool needs explicit notation support. Reject Draw.io 3.2, Studio 4.0 and conflicting choices without writing. Ask for clarification instead of silently substituting another editor. A cancelled request, missing permission or failed validation creates nothing. Preserve the existing dry-run and confirmation safeguards for the selected path. A preview creates no diagram. After confirmation, submit one creation and return its diagram ID. Do not retry in the other editor. Neither the Dependencies preference nor the presence of two configured mappings selects a destination on the user's behalf.
+The server validates the selected combination. The current Draw.io tool needs explicit notation support. Reject Draw.io 3.2, Studio 4.0 and conflicting choices without writing. Ask for clarification instead of silently substituting another editor. Cancelling before submission, missing permission or failed validation creates nothing. Preserve the existing dry-run and confirmation safeguards for the selected path. On a compatible backend, a preview creates no diagram. After confirmation, submit one creation and return its diagram ID. Do not retry in the other editor. Neither the Dependencies preference nor the presence of two configured mappings selects a destination on the user's behalf.
+
+#### MCP selection and response contracts
+
+Follow the [project MCP guidelines](../../../dev/MCP_GUIDELINES.md), [server rules](../../../.claude/rules/mcp-server.md) and [MCP Builder](../../../.claude/skills/mcp-builder/SKILL.md). The functional choice above is agreed. The optional notation argument and the extra 4.0 Access field are proposals for review. Keep upstream's existing element, relationship and inversion fields. Neither baseline has a `notation` argument on `create_diagram`. Keep the existing HTTP client, session identity, SDK, transports and extension tool rules.
+
+| User request | Select | Result and boundary |
+| --- | --- | --- |
+| Find an existing diagram | `list_diagrams(card_id="", kind="drawio")`, then `get_diagram(diagram_id)` | Keep the default Draw.io list. Use `kind="archimate"` for Studio or `"all"` for both. Route an edit by the returned `kind`. Never decide from a title, a dependency preference or the word ArchiMate alone. |
+| Read native mappings | `get_archimate_mapping()` and `list_viewpoints()` | Preserve all eligible associations and subtype sets. A listed viewpoint does not guarantee permission to create there. A filtered native view has no editable XML or digest. |
+| Read the Draw.io 4.0 mappings | `list_card_types()` and `get_relation_types(type_key="")` | Read the authorized type and subtype `archimate_element` and relation `archimate_relationship` and `archimate_inverse` fields. Preserve type filtering and the underlying REST response in `turbo-ea://types` and `turbo-ea://relation-types`. Do not mix 4.0 entries into the native mapping tool. |
+| Create a Draw.io diagram | `create_diagram(name, drawio_xml, …)` | Append optional `notation` after the existing arguments. Accept `standard` or `archimate`. Omission retains legacy Standard behaviour. Only `archimate` selects Draw.io 4.0. Return the resolved notation in the preview and verify it on reopen. |
+| Create a native model | `create_archimate_diagram(name, exchange_xml, viewpoint_key, …)` | Keep the native 3.2 language, authorized viewpoint and existing `archimate-exchange-3.1` format identifier. The exchange format identifier is independent of the language version. |
+| Change an existing diagram | `update_diagram` for Draw.io or `update_archimate_diagram` for Studio | Preserve kind. A metadata edit, canvas replacement, history restore and inventory Sync are distinct actions. The two update tools never switch editors or perform inventory Sync. |
+
+**Storage and compatibility.** For Draw.io keep `kind="drawio"` and the upstream `data.notation` values. During this sync `archimate` resolves to 4.0 without a second version field. Preserve any unrelated stored settings. Only a native diagram has `kind="archimate"` and a native `archimate_version`. Never send that top-level field for Draw.io. The notation selects how to create and reopen the supplied canvas. It does not convert an arbitrary XML document or guarantee that manually drawn shapes conform to a standard.
+
+**Interaction.** A text question works on both hosts. Use a structured choice only when the client supports it. Offer only installed capabilities. If the selected server lacks 4.0 support, report that limitation before creating anything. Keep the distinction between an ambiguous conversation and a legacy, fully formed Draw.io call that omits `notation`. Reject unknown arguments, unsupported notation and wrong XML formats. A cancelled choice requires no tool write. Never ask for secrets.
+
+#### Preview, confirmation and recovery
+
+1. Use the existing `dry_run=True` default for diagram tools. A normal preview records a dry-run batch and persists no diagram or revision. Draw.io uses the backend write path with rollback. If the backend does not echo the dry run, surface `backend_ignored_dry_run` and its batch information as a possible persisted write. Stop and reconcile before any further action.
+2. Native creation previews use `/archimate/validate`. Show `valid`, `issues` and the intended viewpoint. XML validation alone cannot establish creation rights. Reject invalid XML. On commit the backend checks module availability, layer and viewpoint permissions and the referenced cards again. A visible viewpoint or a valid preview can still result in a denied commit.
+3. Confirm the editor, notation, content and links with the user before the single `dry_run=False` submission. A changed request requires a new preview. Preserve the write switch, backend permissions, batch tracking and each tool's existing confirmation policy. Do not add a mandatory bulk confirmation token to a single diagram call. Return the committed diagram ID and available `batch_id`. Do not imply that a preview is a successful save.
+4. Before either update, fetch the current diagram once per invocation, even for a name-only edit. Reject inaccessible, wrong-kind or filtered native updates before opening a write batch. For native edits preserve `content_digest` and the `expected_digest` requirement after Sync. On conflict, read the current version and request a new review. Never retry automatically.
+5. For a Draw.io metadata edit omit `data`. When replacing XML, reuse the authorized read and carry forward every stored data key except `xml` and `card_refs`. Supply the new XML and let the backend recompute references. Keep labels, view settings, notation and existing thumbnail. Show `kept_data_keys` in the preview when present. Explicit linked cards change only when requested.
+6. Cancellation before submission leaves the diagram untouched. An interrupted or uncertain commit requires reconciliation through the returned ID, `get_change_history` where available and an authorized diagram read. Do not resubmit, promise rollback, open the other editor or infer success from the absence of an error. A completed write remains recorded. Any supported recovery needs its own explicit decision.
 
 ### 1.4.9 One Save for independent mapping drafts (approved)
 
@@ -275,6 +364,16 @@ A diagram's editor kind, drawing notation and saved revision number are distinct
 
 **MCP creation.** Exercise generic, editor-only, ArchiMate-only and fully specified requests. Verify the three valid destinations, explicit notation on reopen, one final creation in the selected editor and zero creations on preview, cancellation, incompatible editor/version pairs or permission denial. Saving metamodel settings must never invoke diagram creation.
 
+**MCP contract evidence required at implementation.** Use synthetic fixtures in the [MCP tests](../../../mcp-server/tests/) and separate backend tests. `mcp-dev` owns the server, tools, resources and their tests. `backend-dev` owns authorization, validation, persistence and REST tests. `frontend-dev` checks the affected editor and Dependencies flows. The [independent specification reviewer](../../../.claude/agents/spec-plan-reviewer.md) checks both sides of the contract. No live instance or external model is needed for these checks.
+
+| Scenario | Expected evidence |
+| --- | --- |
+| Discover and select | Check published names, annotations, required inputs, defaults, unsupported fields and text fallback. Rehearse all three destinations, a cancelled choice, conflicting choices and an older server. Count zero or one final create, never two. |
+| Read mappings | Compare [native results](../../../mcp-server/tests/test_archimate_tools.py) with their existing shape. Exercise the metamodel tools and both resources for inherited, cleared, restricted and different 3.2 and 4.0 choices. Test both a true dormant Access flag and an ordinary reversed relation. |
+| Preview and refuse | Test disabled writes, missing authentication, hidden cards, disabled module, invalid XML and an XML-valid Studio preview followed by a denied viewpoint. Check dry-run batches, no new persisted diagram or history revision on the supported backend, and the explicit legacy dry-run warning. |
+| Save and reopen | Inspect kind, notation, native viewpoint where applicable, actual links, diagram ID and batch ID on a confirmed save. Exercise an interrupted response and check that no second create is issued. |
+| Edit and recover | Adapt upstream `TestUpdateDiagramKeepsItsSettings` in [the write-tool suite](../../../mcp-server/tests/test_write_tools_v2.py). Replace the upstream zero-read expectation on rename with one kind check and no `data`. Test XML replacement, recomputed references, retained settings, wrong editor, filtered view and stale native digest. |
+
 **Separate contracts.** Replay existing AREA 3.2 and upstream 4.0 requests against the same type and subtype. Verify each response against its own contract. Check that changing or clearing either mapping leaves the other intact, including subtype list replacement. Cover multiple 3.2 shapes, no preferred shape, inherited 4.0 values, inversion and CRUD. Verify one request for a 3.2-only edit, a 4.0-only edit and a combined edit, and none on Cancel. An invalid or stale change in either draft must leave both profiles and the parent unchanged, with no partial audit of a successful save. Correct the invalid field and verify that both drafts are still available for one retry. Verify the unchanged MCP 3.2 output, independent 4.0 mapping reads and a Draw.io XML edit with its profile and settings intact. No 4.0 notation request may enter native 3.2 XML validation.
 
 1. Save different type, subtype, relationship and reversal choices under both versions. During creation and editing, change a 3.2 shape, switch to 4.0, change its shape, then return to 3.2. Verify the correct picker, preview and retained draft at each step, with no intermediate writes. Test one Save, Cancel, reopen, stale submissions, cleared values and permission denial. Verify that migration preserves existing 3.2 preferences and badges. Preview both palette sources with different mappings and a missing mapping. Verify no writes on source switch. Change one colour from another session after preview, then apply. Confirm that the conflicting type keeps the concurrent colour, other changes succeed and the conflict is reported. Check optional shades and Restore defaults.
@@ -285,6 +384,12 @@ A diagram's editor kind, drawing notation and saved revision number are distinct
 6. In the plan, link these same mockups. Capture previous, proposed and successful implemented states plus validation errors on isolated fixtures at 1600 × 1000 and 390 × 844. Verify labels, line ends, clipping, focus and primary actions. Show actual screenshots to the owner together for acceptance or explicit waiver before simplification. Recheck changed states after corrections.
 
 ## Agent's calls
+
+The following design details are proposals for review. They do not change the agreed set of destinations or authorize a new tool.
+
+- Reuse the two metamodel tools and resources for reading the 4.0 fields and keep the native MCP result stable. Propose `archimate_access_mode` for the extra 4.0 field. Include its final name in the REST schema, MCP descriptions and transfer tests together.
+- Add an optional trailing `notation` to Draw.io creation. Reuse the upstream notation as the 4.0 discriminator in this sync. Keep AREA's kind check when adapting upstream updates.
+- Keep the existing per-editor preview checks and make their limits visible to the caller. A native XML verdict is not a permission check.
 
 The approved design keeps native 3.2 Access canonical and shows the disabled explanation. It extends CRUD to 4, keeps Flow precedence, leaves 4 independent of Studio, uses one inventory accent with an explicit source and treats existing upstream drawings as 4. The owner confirmed these functional choices on 2026-12-15.
 
@@ -298,7 +403,7 @@ Review clarifications for the implementation team:
 
 ## Feature map coverage
 
-[Capability relationships](../../../.claude/rules/feature-map.md#2a-feature-to-feature) for the affected surfaces 2, 3, 4, 16, 18, 21, 22, 36 and 43. The grouped card-page entry follows the map. The platform inventory also requires preserving existing REST permissions, OpenAPI parity, localization, user guides and isolated demo data.
+[Capability relationships](../../../.claude/rules/feature-map.md#2a-feature-to-feature) for the affected surfaces 2, 3, 4, 16, 18, 21, 22, 36 and 43. The grouped card-page entry follows the map. The remaining sync analysis is a discussion register. Expand this coverage as decisions are agreed for those features. The platform inventory also requires preserving existing REST permissions, OpenAPI parity, localization, user guides and isolated demo data.
 
 | Feature | Related feature | What changes, or why nothing |
 | --- | --- | --- |
@@ -385,7 +490,7 @@ This register tracks work deferred during the upstream sync. Update it whenever 
 | AM-02 · Studio history | Keep 20 native revisions with author and date. Reuse the [approved restore flow](#147-drawio-version-history-and-restore-approved), including read-only preview, confirmation, restore as a new revision, current inventory comparison and per-item decisions. Preserve native permissions, language, viewpoint and Exchange XML. Keep explicit links and inventory unchanged. Use Studio Sync only on request. |
 | AM-03 · Native 4.0 catalogue and viewpoints | Verify the metamodel against the specification and owner-supplied schemas. Build native Enterprise Objects, constraints, viewpoint content, built-in mappings and explicit remapping. Preserve existing 3.2 choices. |
 | AM-04 · Native 4.0 editor and exchange | Implement native rendering, validation, creation from Dependencies, editing, import, export, examples, inventory Sync and native MCP operations. Round-trip a 4.0 model without rewriting any 3.2 model. Follow the [version roadmap](2026-12-14-archimate-versions-design.md). |
-| AM-05 · System of Record | Record which application is authoritative for each data object independently of usage, CRUD and generic type mappings. |
+| AM-05 · System of Record | Represent the authoritative application for each data object in native modelling. Check the existing Data Modeller `dataOwnership` master designation first. Keep ownership independent of CRUD and generic type mappings. |
 | AM-06 · Relationship multiplicity | Capture and validate cardinality at both ends and preserve it during editing and exchange. |
 | AM-07 · Native 4.0 relationship matrix | Validate allowed endpoint pairs and direction. Explain direct versus derived relationships when proposing choices. |
 | AM-08 · Derivation engine | Explain the paths behind inferred relationships and keep them separate from recorded inventory links. |
@@ -395,7 +500,9 @@ This register tracks work deferred during the upstream sync. Update it whenever 
 
 ### Checks and decisions after the sync
 
+Track these follow-ups separately from the eleven ArchiMate epics. The owner has not scheduled or authorized them for implementation.
+
 - **3.2 review and 4.0 comparison.** Use the [reference index](2026-12-15-upstream-sync-design-assets/archimate-to-be.md#modelling-references) to check existing 3.2 behaviour, document differences and convert confirmed gaps into test cases for the relevant epic.
 - **Migration cleanup.** Retire obsolete mapping columns in a later release only after compatibility and recovery checks pass.
 - **API convergence.** After native 4.0 is implemented and tested, decide whether to unify the API and MCP contracts. The current decision keeps them separate.
-- **Extension follow-up outside ArchiMate.** Test What-if against the integrated SDK before deciding whether to move it into the fork as a native feature. This remains a separate decision.
+- **Extension follow-up outside ArchiMate.** Use the SDK compatibility results to decide whether to move What-if Analysis into the fork as a native feature. No migration of extension data is authorized here.
