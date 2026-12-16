@@ -39,6 +39,13 @@ the proposed design or implementation tasks against them and the current code.
 If the reference disagrees with the code, flag the outdated section and use the
 code as the baseline.
 
+## MCP contracts
+
+For MCP changes, including APIs consumed by the server, read the matching
+Spec or Plan column of the [MCP guidelines](../../dev/MCP_GUIDELINES.md) as a checklist.
+Check tool selection and contract decisions in the spec. In the plan, verify separate
+server and backend ownership and tests for each affected caller.
+
 ## Frontend guidelines, mockups and diagrams
 
 When a spec or plan affects the frontend, read the relevant sections of

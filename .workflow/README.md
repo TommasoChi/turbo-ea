@@ -2,6 +2,8 @@
 
 [Workflow diagram](spec-to-pr.png) · [Current pre-PR procedure](../AGENTS.md#before-opening-a-pr-in-this-order)
 
+The diagram shows the monitor layout. Follow the project order linked above. Before simplification, complete any required VAPT, update the version and changelog when applicable and ask about learnings. Resolve findings and repeat affected checks after each review before starting the next one, including before guidance review.
+
 This is the agent command reference for AREA. The general manual, program, design, plan and tests belong to the separate **AREA-Workflow** repository. If the local recorder is unavailable, report its absence and continue the development task without inventing events.
 
 ## Locations
@@ -100,6 +102,6 @@ python -B $recorder record --journal $journal --run demo3 --seq 7 --event e7 --k
 | `pr-opened` | The PR has actually opened | No additional fields |
 | `cancel` or `abandon` | An explicit stop or abandonment | After a branch switch only `abandon` can close the previous run. Use its original journal and run ID. |
 
-Use one invocation ID per dispatch. Include `--model` only on `agent-start` if explicitly reported at dispatch. Otherwise leave it unknown, even when a model appears later. Read the `Monitor: loaded=[…] unavailable=[…]` line from the five shared roles (backend-dev, frontend-dev, e2e-tester, code-simplifier and docs-keeper). For each skill use `--kind skill --invocation ID --skill NAME --skill-state reported` for a declared load or `--skill-state unavailable` for a reported failure. Preserve fixed response formats for all other agents. Without an explicit declaration, leave skill usage unknown. Use `--skill-state expected` only for planned skills. Record failed checks faithfully. A blocking failure also needs a failed phase event. Never infer success from stopping an agent or completing the last task.
+Use one invocation ID per dispatch. Include `--model` only on `agent-start` if explicitly reported at dispatch. Otherwise leave it unknown, even when a model appears later. Read the `Monitor: loaded=[…] unavailable=[…]` line from the six shared roles (backend-dev, mcp-dev, frontend-dev, e2e-tester, code-simplifier and docs-keeper). For MCP server work, record `--role mcp-dev --area mcp` on `agent-start`. Keep backend API work under `--role backend-dev --area backend`. For each skill use `--kind skill --invocation ID --skill NAME --skill-state reported` for a declared load or `--skill-state unavailable` for a reported failure. Preserve fixed response formats for all other agents. Without an explicit declaration, leave skill usage unknown. Use `--skill-state expected` only for planned skills. Record failed checks faithfully. A blocking failure also needs a failed phase event. Never infer success from stopping an agent or completing the last task.
 
 Never record prompts, paths, credentials, private data, commands or raw output. If recording fails, tell the Owner in chat, preserve existing data and continue normal work. Do not archive, reset or replace a journal automatically.

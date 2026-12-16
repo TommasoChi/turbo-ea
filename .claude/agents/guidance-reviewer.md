@@ -37,6 +37,10 @@ scope for syncs describes ([code-reviewer](code-reviewer.md#what-you-review)).
    `.claude/rules/**`, `.claude/agents/**`, `.claude/skills/**`, `.codex/**`, `.agents/**`, `SETUP.md` and
    `CONTRIBUTING.md` that the diff now contradicts or leaves out of date.
 
+For MCP changes, including affected APIs and agent instructions, check the
+[MCP guidelines](../../dev/MCP_GUIDELINES.md) against the shared roles, Codex profiles, skill references and
+workflow instructions. Check that the same triggers apply on both hosts.
+
 ## Report to the main chat
 
 - **Matches:** what the diff follows, in one line per rule or learning checked.

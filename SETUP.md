@@ -590,6 +590,15 @@ The pre-PR `security-reviewer` uses both project adaptations in one invocation o
 Each entry includes its source revision and license. The project copies contain the
 instructions needed offline. The PowerShell restore command above exposes them to Codex.
 
+### mcp-builder
+
+Use the [MCP guidelines](dev/MCP_GUIDELINES.md) for specification, planning,
+implementation, tests, simplification and independent reviews for MCP changes, including APIs consumed by the server.
+The [shared skill](.claude/skills/mcp-builder/SKILL.md) includes selected references from
+both Anthropic projects. The restore command above links the same files for Codex.
+Use the role matrix for conditional Python skills. Keep plugin deployment examples and
+evaluation scripts out of the workflow. The MCP agent runs its own package checks.
+
 ### async-python-patterns
 
 The [backend-dev](.claude/agents/backend-dev.md) agent loads it for asynchronous code and concurrency in Python.
@@ -620,7 +629,7 @@ Used on request for annotations, protocols and type checking in Python.
 
 ### python-anti-patterns
 
-The [code-reviewer](.claude/agents/code-reviewer.md) agent uses it during backend review.
+The [code-reviewer](.claude/agents/code-reviewer.md) agent uses it during backend and MCP review.
 
 - Re-import into the project with `npx skills add wshobson/agents --skill python-anti-patterns --agent claude-code --copy`.
 - Source on GitHub. [wshobson/agents](https://github.com/wshobson/agents/blob/9c61ab243def98f72da12abd41cfcf5bcd91af9d/plugins/python-development/skills/python-anti-patterns/SKILL.md)
@@ -705,6 +714,7 @@ All project agents use Ponytail at level `ultra` on both hosts. Revisit an agree
 | Agent | Responsibility | Claude Code definition | Claude model | Claude effort | Codex TOML profile | Codex model | Codex effort |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | backend-dev | Backend implementation and regression tests | [.claude/agents/backend-dev.md](.claude/agents/backend-dev.md) | sonnet | medium | [.codex/agents/backend-dev.toml](.codex/agents/backend-dev.toml) | gpt-6.1-sol | medium |
+| mcp-dev | MCP implementation and tests under `mcp-server/` | [.claude/agents/mcp-dev.md](.claude/agents/mcp-dev.md) | sonnet | high | [.codex/agents/mcp-dev.toml](.codex/agents/mcp-dev.toml) | gpt-6.1-sol | high |
 | frontend-dev | Frontend implementation and regression tests | [.claude/agents/frontend-dev.md](.claude/agents/frontend-dev.md) | sonnet | medium | [.codex/agents/frontend-dev.toml](.codex/agents/frontend-dev.toml) | gpt-6.1-sol | medium |
 | e2e-tester | Playwright specs for changed pages on the isolated tea-e2e stack | [.claude/agents/e2e-tester.md](.claude/agents/e2e-tester.md) | sonnet | medium | [.codex/agents/e2e-tester.toml](.codex/agents/e2e-tester.toml) | gpt-6.1-sol | medium |
 | translator | Nine non-English locales and translation parity checks | [.claude/agents/translator.md](.claude/agents/translator.md) | haiku | medium | [.codex/agents/translator.toml](.codex/agents/translator.toml) | gpt-6.1-terra | low |

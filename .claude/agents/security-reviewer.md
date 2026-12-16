@@ -42,6 +42,10 @@ Read the applicable `.claude/rules/*.md` files.
 When the change affects security controls, read the relevant sections of
 `dev/ARCHITECTURE.md` at the revision under review. Verify the controls in code.
 
+For MCP changes, including APIs consumed by the server, read the Security column
+of the [MCP guidelines](../../dev/MCP_GUIDELINES.md) at the revision under review. Trace the relevant controls
+in both passes. Retain the same static scope, permissions and report format.
+
 ## Apply both checklists in this invocation
 
 1. Read `.claude/skills/trailofbits-differential-review-static/SKILL.md` and its comparison

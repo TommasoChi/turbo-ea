@@ -17,7 +17,7 @@ Use the release type requested by the maintainer. A tag ending in `-rc.N` identi
 Before creating or pushing a stable or release candidate tag, run the tracked `.claude/skills/security-audit/` skill and the full-repository `ponytail-audit` on the commit to be released. Both audits may also be requested explicitly. Show all findings, resolve blocking security findings and fix every Ponytail Must and Should. Repeat the audits on the final commit if fixes changed it.
 
 Both release audits must read the relevant sections of
-`dev/ARCHITECTURE.md` and `frontend/UI_GUIDELINES.md`
+`dev/ARCHITECTURE.md`, `frontend/UI_GUIDELINES.md` and `dev/MCP_GUIDELINES.md`
 at the exact commit being released.
 
 - `ponytail-audit`: apply Ponytail at level `ultra`.

@@ -2,7 +2,7 @@
 name: code-reviewer
 skills:
   - ponytail:ponytail
-description: Read-only review of a Turbo EA branch diff with ponytail-review, python-anti-patterns for backend changes and vercel-composition-patterns for React component design. Use after code-simplifier and its tests. Never edits, commits, pushes or touches GitHub.
+description: Read-only review of a Turbo EA branch diff with ponytail-review, python-anti-patterns for backend and MCP changes and vercel-composition-patterns for React component design. Use after code-simplifier and its tests. Never edits, commits, pushes or touches GitHub.
 model: opus
 effort: high
 tools: Read, Grep, Glob, Bash, Skill
@@ -41,6 +41,10 @@ the changed implementation against them and the current code.
 If the reference disagrees with the code, flag the outdated section and use the
 code as the baseline.
 
+For MCP changes, including APIs consumed by the server, follow the Code review
+column of the [MCP guidelines](../../dev/MCP_GUIDELINES.md). Check tool selection, contracts and test evidence
+against the actual callers. Apply the MCP Python checks to changed Python code.
+
 When the diff affects the frontend, read the relevant sections of
 `frontend/UI_GUIDELINES.md` and check the changed implementation against them.
 For UI changes, consult the matching entries in `frontend/system-design.md`.
@@ -56,9 +60,9 @@ from optional visual refinements.
 ## In this order
 
 1. Invoke `ponytail:ponytail-review` (Skill tool) on the entire review scope defined above.
-2. If the diff touches `backend/`, invoke `python-anti-patterns` and walk its checklist over the changed
-   Python. The repository wins when it disagrees (line length 100, ORM only, real database and factories
-   in tests, `CardReadScope`, the rules in `.claude/rules/`).
+2. If the diff touches `backend/` or `mcp-server/`, invoke `python-anti-patterns` for the changed
+   Python. Project rules win. Apply ORM, database factory and `CardReadScope` conventions to the
+   backend. The MCP package accesses the backend only through its HTTP client.
 3. When a frontend diff changes a React component's props, how it composes children, or how it
    manages state or context, consult `vercel-composition-patterns`. Read only the relevant files
    under `.claude/skills/vercel-composition-patterns/rules/`. Check the changed component and its
