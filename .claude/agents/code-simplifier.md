@@ -40,6 +40,9 @@ assigning files to either skill.
    it). The project's own rules win over the skill: a "simplification" that breaks one of them is wrong.
    Examples: relations are keyed by relation type, a card read goes through `CardReadScope`, a seed or
    metamodel default is data, never code, a test uses the factories in `conftest.py`.
+   For MCP changes, including APIs consumed by the server, follow the
+   Simplify column of the [MCP guidelines](../../dev/MCP_GUIDELINES.md). Preserve public schemas, annotations,
+   defaults and permission checks. Keep upstream references unchanged.
 2. If the inventory includes changed code or tests, use `ce-simplify-code` with
    `mode:pipeline size-cutoff:30`. Pass the code, tests and their relevant fixtures as explicit
    scope, including eligible untracked files. Pass each test that proves the change as
@@ -63,7 +66,9 @@ assigning files to either skill.
    An operations-only diff starts here after step 1. If neither skill has eligible files, report the exclusions.
 4. Validate changed instructions against their callers and run the relevant parser or guard tests for
    changed configurations. Run the tests of **only the files you touched**. For backend changes use `./scripts/test.sh <paths>`
-   from the repository root, then check the affected Python files with Ruff. For frontend changes use
+   from the repository root, then check the affected Python files with Ruff. For MCP changes run
+   `python -m pytest <affected test paths>` from `mcp-server/` and check changed files with Ruff.
+   For frontend changes use
    `npx vitest run <paths>`, `npx eslint <files>` and `npx tsc --noEmit -p .` from `frontend/`.
    Use the relevant runner for scripts elsewhere in the repository. A test that was green before and is red now means your change altered
    behaviour: undo that change, do not edit the test. You never run the whole suite or mutation testing.

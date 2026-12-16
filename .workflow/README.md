@@ -2,6 +2,8 @@
 
 [Workflow diagram](spec-to-pr.png) · [Current pre-PR procedure](../AGENTS.md#before-opening-a-pr-in-this-order)
 
+The diagram shows the monitor layout. Follow the project order linked above. Before simplification, complete any required VAPT, update the version and changelog when applicable and ask about learnings. Resolve findings and repeat affected checks after each review before starting the next one, including before guidance review.
+
 This is the agent command reference for AREA. The general manual, program, design, plan and tests belong to the separate **AREA-Workflow** repository. If the local recorder is unavailable, report its absence and continue the development task without inventing events.
 
 ## Locations
@@ -48,18 +50,21 @@ If validation fails, stop recording and report the problem. A receipt does not a
 
 ## Specification iterations for Codex and Claude
 
-Keep the same run while refining a specification. Use the current receipt and a fresh event ID for each new action. If either the recorder or the running monitor lacks specification label support, omit `--label` on draft events. After updating AREA-Workflow, restart the monitor and reload the page. The `check` command verifies the linked worktree and Git exclusions. It does not detect label support.
+Keep the same run while refining a specification. Use the current receipt and a fresh event ID for each new action. Update the reader and recorder together. Until both support draft topics and Owner questions, omit unsupported labels and events. After updating AREA-Workflow, restart the monitor and reload the page. The `check` command verifies the linked worktree and Git exclusions. It does not detect label support.
 
 | What actually happened | What to record |
 | --- | --- |
 | Drafting starts | `--kind phase --phase spec --step spec-draft --status running --label "Relation mapping"` starts iteration 1. |
-| The topic changes within this draft | Repeat the running phase with the new label. The iteration stays the same. |
-| The Owner needs to clarify a point | Keep the current step active. Use `--kind wait --decision other`, then `--kind resume --status running` only after a reply. A decision about one topic, a section, a mockup or a technical exception approves only that item. |
-| A review or the Owner requests changes to the draft | If waiting, first record `--kind resume --status correcting` after the Owner replies. Record `--kind retry --phase spec --step spec-draft --label "Access rules"` once per revision. This also corrects a premature move to the plan. Follow with the running draft phase. Keep earlier events and repeat the review on the revised draft. |
+| A new topic or a revised proposal | Count each proposal message once, even with multiple decisions. For a new topic, repeat the running draft phase with a new label. The first label on an unnamed draft keeps its number. Changes in case or spacing alone do not count. Use the revision procedure below for a revised proposal or if a new topic cannot be distinguished by its label. |
+| A clarification or progress update | Reuse the exact label to keep the current topic and iteration. |
+| The Owner needs to clarify a point | Keep the current step active. Use `--kind wait --decision other --label "Confermi le regole di accesso?"` with the actual decision, then `--kind resume --status running` only after a reply. A decision about one topic, a section, a mockup or a technical exception approves only that item. |
+| A review or the Owner requests changes to the draft | If waiting, first record `--kind resume --status correcting` after the Owner replies. Record `--kind retry --phase spec --step spec-draft --label "Access rules"` once per revision. This also corrects a premature move to the plan. Follow with the running draft phase using the same label. Keep earlier events and repeat the review on the revised draft. |
 | The whole specification is ready for approval | Finish the draft and its independent review. Start `spec-approval` and use `--kind wait --decision spec` for the whole document. If the reply is partial or requests edits, resume and return to the draft without completing approval. |
 | The Owner explicitly approves the whole specification | Resume the wait and mark `spec-approval` complete. Start `plan-draft` only when planning actually begins. Approval of a single decision never starts the plan. |
 
 Use a short, non-sensitive topic in the Owner's language, up to 100 characters. Start with a letter or digit. Use letters, digits, spaces, commas, periods, parentheses, hyphens, underscores and apostrophes. Omit the label if no safe topic is available. Never copy a prompt, path, personal identifier, provider name, cost or credential into the label.
+
+For any `wait`, keep the correct decision code and include a concise question in the Owner’s language when safe. Use the topic character rules above, with up to 160 characters including an optional final question mark. Combine related decisions from the same message into a single question. If the question was omitted, the writer can supply it once during the same wait with `--kind question --label "Confermi le regole di accesso?"`. Never manufacture a reply to change a question. Resume only after the Owner replies.
 
 For example, after a review requests changes, set `$receipt` to the latest successful JSON response parsed with `ConvertFrom-Json`. Replace the example topic with the actual subject.
 
@@ -69,7 +74,7 @@ $event = [guid]::NewGuid().ToString()
 python -B $recorder record --journal $receipt.journal --run $receipt.run --seq $next --event $event --kind retry --phase spec --step spec-draft --label "Regole di accesso"
 ```
 
-Keep the returned receipt before sending another event. If delivery is uncertain, retry the same event with the same ID and sequence. A refresh, a reply or resending the same event never starts a new iteration.
+Keep the returned receipt before sending another event. If delivery is uncertain, retry the same event with the same ID and sequence. A refresh, a clarification or resending the same event never starts a new iteration.
 
 ## Recorder commands
 
@@ -90,12 +95,13 @@ python -B $recorder record --journal $journal --run demo3 --seq 7 --event e7 --k
 | --- | --- | --- |
 | `phase` | A step starts or its outcome changes | `--phase`, `--step`, `--status` from the monitor definition |
 | `lane` | An area is planned, active, finished, failed or explicitly skipped | `--task`, `--area`, `--status` |
-| `wait` | The Owner must decide | `--decision` with spec, plan, appearance, protected, learning or other |
+| `wait` | The Owner must decide | `--decision` with spec, plan, appearance, protected, learning or other. Add `--label` for the question when safe. |
+| `question` | Supply a missing question once during an open wait | `--label` with the actual question |
 | `resume` | The Owner actually replied | `--status running` or `--status correcting` |
 | `retry` | A correction reopens a step | `--phase`, `--step` and the same `--task` for a task retry |
 | `pr-opened` | The PR has actually opened | No additional fields |
 | `cancel` or `abandon` | An explicit stop or abandonment | After a branch switch only `abandon` can close the previous run. Use its original journal and run ID. |
 
-Use one invocation ID per dispatch. Include `--model` only on `agent-start` if explicitly reported at dispatch. Otherwise leave it unknown, even when a model appears later. Read the `Monitor: loaded=[…] unavailable=[…]` line from the five shared roles (backend-dev, frontend-dev, e2e-tester, code-simplifier and docs-keeper). For each skill use `--kind skill --invocation ID --skill NAME --skill-state reported` for a declared load or `--skill-state unavailable` for a reported failure. Preserve fixed response formats for all other agents. Without an explicit declaration, leave skill usage unknown. Use `--skill-state expected` only for planned skills. Record failed checks faithfully. A blocking failure also needs a failed phase event. Never infer success from stopping an agent or completing the last task.
+Use one invocation ID per dispatch. Include `--model` only on `agent-start` if explicitly reported at dispatch. Otherwise leave it unknown, even when a model appears later. Read the `Monitor: loaded=[…] unavailable=[…]` line from the six shared roles (backend-dev, mcp-dev, frontend-dev, e2e-tester, code-simplifier and docs-keeper). For MCP server work, record `--role mcp-dev --area mcp` on `agent-start`. Keep backend API work under `--role backend-dev --area backend`. For each skill use `--kind skill --invocation ID --skill NAME --skill-state reported` for a declared load or `--skill-state unavailable` for a reported failure. Preserve fixed response formats for all other agents. Without an explicit declaration, leave skill usage unknown. Use `--skill-state expected` only for planned skills. Record failed checks faithfully. A blocking failure also needs a failed phase event. Never infer success from stopping an agent or completing the last task.
 
 Never record prompts, paths, credentials, private data, commands or raw output. If recording fails, tell the Owner in chat, preserve existing data and continue normal work. Do not archive, reset or replace a journal automatically.

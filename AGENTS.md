@@ -66,7 +66,7 @@ When working on this codebase, follow these conventions:
 
 ### Where the rule of your area lives (path-scoped)
 Read the rule file of the area before you change it; each loads on its own when you open a matching file.
-- MCP server (write-tool guardrails, mutation batches, confirm tokens) → `.claude/rules/mcp-server.md`
+- MCP server (write-tool guardrails, mutation batches, confirm tokens) → `.claude/rules/mcp-server.md`. For MCP work, including specs, plans and API changes affecting tools, follow `dev/MCP_GUIDELINES.md`.
 - Platform migration importer / exporter → `.claude/rules/platform-migration.md`
 - **Workspace transfer — any DB schema change may be one; the checklist is mandatory on every model or migration edit** → `.claude/rules/workspace-transfer.md`
 - Extension Store → `.claude/rules/extensions-backend.md`, `.claude/rules/extensions-sdk-bridges.md`, `.claude/rules/extensions-ui.md`
@@ -164,7 +164,7 @@ Author **English only**: `frontend/src/i18n/locales/en/*.json`, the English `lab
 ### Before opening a PR (in this order)
 
 Who does the work:
-- **Use the project's named agents.** Assign backend and `mcp-server/` work to `backend-dev`, frontend work to `frontend-dev`, and browser e2e specs to `e2e-tester`; the calling session makes the other changes under `scripts/`, CI and Helm itself. Run `/translate` for translations. `code-simplifier` edits changed code, operational instructions and configuration. `code-reviewer`, `guidance-reviewer` and `security-reviewer` perform independent, read-only reviews. The agent that wrote the code never reviews it. The calling session owns Git and GitHub. Subagents never commit, push, apply labels or take other actions on GitHub. See [Project agents for Claude Code and Codex](SETUP.md#project-agents-for-claude-code-and-codex) for each role’s model and reasoning effort on each host.
+- **Use the project's named agents.** Assign `backend/` to `backend-dev`, `mcp-server/` to `mcp-dev`, frontend work to `frontend-dev`, and browser e2e specs to `e2e-tester`; the calling session makes the other changes under `scripts/`, CI and Helm itself. Run `/translate` for translations. `code-simplifier` edits changed code, operational instructions and configuration. `code-reviewer`, `guidance-reviewer` and `security-reviewer` perform independent, read-only reviews. The agent that wrote the code never reviews it. The calling session owns Git and GitHub. Subagents never commit, push, apply labels or take other actions on GitHub. See [Project agents for Claude Code and Codex](SETUP.md#project-agents-for-claude-code-and-codex) for each role’s model and reasoning effort on each host.
 - **Reviews and audits (`ponytail-review`, `security-reviewer`, `ponytail-audit`, `security-audit`) read code and tests and skip user docs**: `docs/**` (specs and plans included), `CHANGELOG.md`, `README.md` and the non-English `frontend/src/i18n/locales/*` (parity tests cover them). Never skip `CLAUDE.md`, `AGENTS.md`, `.claude/rules/**`, `.claude/agents/**`, `.claude/skills/**`: agents execute them.
 
 1. **`/translate` runs before the tests**, so the i18n parity tests see every locale; running them first leaves them red until the translation is done.

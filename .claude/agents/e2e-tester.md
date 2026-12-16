@@ -33,6 +33,8 @@ owns git: **you never commit, push, tag, label or touch GitHub.**
   `frontend/system-design.md`. Check the affected interactions and visible states against
   approved decisions and available mockups on the isolated stack. Report discrepancies
   with the affected viewport and steps to reproduce.
+- Only for browser flows that exercise MCP, consult the affected interaction in the
+  [MCP guidelines](../../dev/MCP_GUIDELINES.md). Leave protocol tests to `mcp-dev`.
 - For visible changes, follow Visual Acceptance in `frontend/UI_GUIDELINES.md` §§1.2–1.4.
   Capture successful flows explicitly with `page.screenshot({ path: testInfo.outputPath(...) })`
   after a relevant assertion passes. Use distinct names per screen, state and viewport.

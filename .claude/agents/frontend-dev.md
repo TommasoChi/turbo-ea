@@ -33,6 +33,9 @@ back. The session that called you owns git: **you never commit, push, tag, label
    For changes to API contracts, authentication, the metamodel or integrations,
    read the relevant sections of `dev/ARCHITECTURE.md` before writing code.
 
+   Only for a screen that consumes or changes MCP behaviour, consult the affected
+   interface contract in the [MCP guidelines](../../dev/MCP_GUIDELINES.md) and report server work to the caller.
+
    | You change | Read |
    |---|---|
    | grids, filter sidebars | `frontend-grids.md` |
