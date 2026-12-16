@@ -25,7 +25,7 @@ The merge simulation at `f13eeeaba` against `44ad51e20` reported **203 paths wit
 | Editors | Studio creates native 3.2 only. Draw.io supports Standard and 4.0 notation. Preserve native Sync and restore up to 20 local Draw.io revisions independently of inventory. | [Reopen and restore](#4-reopen-synchronize-and-restore) |
 | MCP | Ask only for missing choices. Preview the selected editor and create one diagram after confirmation. Preserve the existing editor on update. | [Tool contracts](#148-mcp-diagram-creation-and-destination-choice-approved) |
 | Colours and transfer | Apply a shared accent only on explicit action. Retain mapped local subtypes, including preferences, on transfer. | [Colours](#1410-card-type-colours-and-concurrent-edits-approved) and [subtypes](#1411-preserve-mapped-local-subtypes-during-workspace-transfer-approved) |
-| Card approvals | Start ordinary users as Viewer. Use the Responsible and the listed type-specific approvers. | [Approval matrix](#built-in-approval-defaults) |
+| Card approvals | Start ordinary users as Viewer. The same approvers can reject and reset to draft, except that an Organization Responsible can only approve. | [Approval matrix](#built-in-approval-defaults) |
 | Later releases | Draw.io 3.2 and native Studio 4.0 are deferred along with the other nine ArchiMate epics. Track the configurable approval workflow separately. Keep validation separate by version. | [AM-01 through AM-11](#future-epics-and-follow-up-decisions) |
 
 ## Remaining sync analysis
@@ -84,17 +84,49 @@ If all four file tools are accepted and no tool is added or removed elsewhere, t
 
 **Role boundaries.** Use the [existing authorization path](../../../backend/app/api/v1/cards.py) and [role resolution](../../../backend/app/services/permission_service.py). Always check readability, current type, subtype and applicable assignments. Retain the existing rules for eligible inherited stakeholder grants when organization cones are enabled. Recheck the underlying grant for the target card. Never use a grant on another card, a matching label or an unrelated subtype. Process Owner alone no longer grants default card approval. Business Application Owner is distinct from Business Owner. Preserve the separate BPM flow approval and publication controls.
 
-**Organization cards.** The [current guard](../../../backend/app/services/organization_chart.py) reserves Organization changes to Admin. Applying the all-card Responsible rule requires a narrow exception for approving that card. Keep other Organization operations restricted. Apply the same decision to the card action and the backend. Because the current `approval_status` permission groups approval, rejection and reset, do not widen rejection, reset, edit or permission-management rights through a new approval grant. Preserve existing independent grants.
+#### 2.3 Status actions and Organization exception (approved)
+
+Apply the same card and subtype scope to Approve, Reject and Reset to draft. Check the actor's permission for the requested action first. Only Approve requires the card to meet the readiness rules.
+
+| Card | Actor | Approve | Reject | Reset to draft |
+| --- | --- | --- | --- | --- |
+| Any, including Organization | Admin | Yes | Yes | Yes |
+| Other than Organization | Responsible or an additional approver listed for that card in the [matrix](#built-in-approval-defaults) | Yes | Yes | Yes |
+| Organization | Responsible for that Organization without Admin rights | Yes | No | No |
+| Organization | Any other non-admin | No | No | No |
+
+Narrow the [current Organization guard](../../../backend/app/services/organization_chart.py) only for the Responsible approving that Organization. Admin retains all three actions even when also assigned as Responsible. Keep all other Organization operations restricted. Do not grant editing or permission management through a status action. Check the same rules in the UI, API, mass actions and MCP. Test denials through direct requests as well as hidden actions in the UI.
+
+**Separate import decision.** The action matrix applies to existing cards. A request to create a card with an initial status of `REJECTED` or `BROKEN` is a separate import case. Creation rights alone cannot grant either status. Keep its treatment open for the import discussion.
+
+**UI and MCP.** Expose only authorized actions. Check [CardDetail](../../../frontend/src/features/cards/CardDetail.tsx) with an approval-only grant before relying on its shared `canChange` switch. A mockup decision for these actions remains open. Update the description and tests of `transition_card_lifecycle` to reflect action-specific and card-level rights. Distinguish lack of permission from unmet quality requirements. Neither the readiness response nor `gate_checked` authorizes a write.
 
 **Identifiers and installation.** The [seed](../../../backend/app/services/seed.py) currently defaults to Member. Align ordinary registration, account creation and fallback defaults with Viewer. Retain trusted identity mappings. AREA currently calls its portfolio role PPM Manager (`ppm_manager`). Treat the owner's `PPM_ADMIN` as the PM application profile pending verification of its deployment key. Keep it separate from the per-initiative assignment. Provide a Business Owner stakeholder definition for Business Context and reuse an existing matching role where available. Never infer Service from Business Product. The built-in metamodel has no Service subtype today. Confirm its key before enabling that row for Service.
 
 **Existing installations.** Distinguish built-in defaults from administrator overrides. Rehearse a fresh installation and an upgrade. Preserve explicit assignments, custom roles, identity mappings and modified permissions. Identify legacy global grants separately so they cannot silently defeat the target policy. Report ambiguous matches for review before changing them. Reapplying defaults must not recreate removed grants or duplicate roles. No live account changes are part of this specification review.
 
-**Permission checks.** Exercise each positive row and its negative counterpart with an unrelated card or subtype. Include a plain Viewer, a PM without an assignment, a BPM Admin on a Journey, a Technical Owner on another application, a Process Owner without a second grant, an inaccessible card and a reassigned stakeholder. Verify the Organization exception grants only approval. Changing roles does not revoke prior approvals. Check the same decision for the action shown in the UI, the API, mass approval and MCP. In bulk creation, a type/subtype check can be reused only for role-wide rights. Resolve stakeholder rights per card against validated assignments. Do not trust unverified role claims in an import.
+**Permission checks.** Exercise each positive row and its negative counterpart with an unrelated card or subtype. Include a plain Viewer, a PM without an assignment, a BPM Admin on a Journey, a Technical Owner on another application, a Process Owner without a second grant, an inaccessible card and a reassigned stakeholder. Verify the Organization exception grants only approval. Changing roles does not revoke prior approvals. Check the same decision for the action shown in the UI, the API, mass approval and MCP. In bulk creation, a type/subtype check can be reused only for role-wide rights. Resolve stakeholder rights per existing card against validated assignments. Bulk creation currently carries no stakeholder assignments. Never infer card-level rights from an imported role label.
 
 **Deferred.** See [AP-01](#post-sync-card-approval-workflow) for configurable routing, notifications and separation of duties.
 
 **Acceptance checks.** Compare a mixed-subtype batch in both row orders with individual edits, mass approval, Excel and MCP. Where creation is allowed but the requested status is refused, verify upstream's draft fallback and reason. Check that `transition_card_lifecycle` distinguishes `gate_checked: false` from a passed check and reports `approval_refused` when appropriate. Check `create_cards_bulk` and `approval_downgraded` per the upstream contract. Compare previews with final results after a permission or quality change.
+
+#### 2.4 Mandatory relations over time (open proposal)
+
+Today [AREA](../../../backend/app/services/card_completeness.py) counts only relations in effect on the evaluation date. [Upstream #1528](https://github.com/vincentmakes/turbo-ea/pull/1528) evaluates whether a required relation of the correct type exists on the required side of the card. The following table compares the rules when there is only one matching relation.
+
+| Matching relation | AREA today | Upstream before the card's end of life | Upstream from the card's end of life |
+| --- | --- | --- | --- |
+| Planned, not yet active | No | Yes | Yes |
+| Active | Yes | Yes | Yes |
+| Ended | No | No | Yes |
+| None | No | No | No |
+
+**Proposed for discussion.** Adopt the upstream rule for approval readiness, the required-relation indicator and the corresponding data quality factor. One qualifying relation satisfies that side. Check each required side independently. An ended relation can count for one endpoint and fail for the other. The deciding date is the end of life of the card being checked. Archiving a card is a separate operation.
+
+Use the existing UTC day boundary. A relation with no lifecycle dates counts as active. A relation ends on its own `endOfLife` date, inclusive. A card reaches end of life on its own `endOfLife` date, inclusive. For example, if a relation ends today and the card retires tomorrow, that relation fails today and counts tomorrow for that card. A card that never had the required relation still fails.
+
+Keep formulas and current-state views on their existing active-only semantics. Verify both directions, multiple matches, no dates, the day before, the day of and the day after each boundary. Include the daily rescore when the card itself reaches end of life. A score change alone does not revoke a previous approval.
 
 ### Migration collisions to resolve
 
