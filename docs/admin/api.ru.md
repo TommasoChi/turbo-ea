@@ -161,7 +161,7 @@ API применяет **те же правила RBAC, что и веб-инт�
 
 ```bash
 # Скачать схему (запущенный экземпляр не требуется)
-curl https://docs.turbo-ea.org/api/openapi.json -o turbo-ea-openapi.json
+curl https://raw.githubusercontent.com/TommasoChi/turbo-ea/main/docs/api/openapi.json -o turbo-ea-openapi.json
 
 # Сгенерировать клиент на Python
 openapi-generator-cli generate \

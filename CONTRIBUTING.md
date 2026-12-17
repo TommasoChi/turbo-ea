@@ -62,8 +62,8 @@ Examples include `doc/update-bpm-screenshots`, `feat/add-csv-import-validation`,
 
 ### Before You Code
 
-- Check existing [issues](../../issues) and [discussions](../../discussions) to avoid duplicate work.
-- For larger changes, open a discussion or issue first to get feedback on the approach.
+- Check existing [issues](../../issues) to avoid duplicate work.
+- For larger changes, open an issue first to get feedback on the approach.
 - Read the shared project conventions in [AGENTS.md](AGENTS.md) for Codex or [CLAUDE.md](CLAUDE.md) for Claude Code.
 - Area-specific conventions live in path-scoped files under `.claude/rules/` (Claude Code loads each when a matching file is touched); read the one for the area you are changing.
 - Reference tables — environment variables, database schema, metamodel defaults, RBAC registry, security runtime — are in [`dev/ARCHITECTURE.md`](dev/ARCHITECTURE.md).
