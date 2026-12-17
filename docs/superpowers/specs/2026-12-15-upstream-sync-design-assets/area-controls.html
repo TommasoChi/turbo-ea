@@ -171,8 +171,11 @@ td[data-col]::before{content:attr(data-col);display:block;font-size:12px;color:v
 <div class="grid">
 <div class="pad stack"><div class="split"><h2>Tipo e mapping</h2><span class="pill warn" id="typeFlag">Bozza</span></div>
 <label class="field">Nome del tipo<input type="text" id="typeName" value="Applicazione aziendale"></label>
-<label class="field">ArchiMate 3.2 · Enterprise Object<select id="obj"><option>Application Component</option><option>Application Service</option></select></label>
-<label class="field">ArchiMate 4.0 · Draw.io<select id="shape"><option>Data Object</option><option>Business Object</option></select></label>
+<div class="row"><b>ArchiMate</b><div class="segment" role="group" aria-label="Versione del mapping">
+<button id="map32" aria-pressed="true">3.2</button><button id="map40" aria-pressed="false">4.0</button>
+</div></div>
+<label class="field" id="mapping32">Enterprise Object · 3.2<select id="obj"><option>Application Component</option><option>Application Service</option></select></label>
+<label class="field" id="mapping40" hidden>Draw.io · 4.0<select id="shape"><option>Data Object</option><option>Business Object</option></select></label>
 </div>
 <div class="pad"><div class="split"><h2>Ruolo stakeholder</h2><span id="roleFlag" class="pill warn">Bozza</span></div>
 <label class="field gap">Nome del ruolo<input type="text" id="roleName" value="Referente applicativo"></label>
@@ -322,6 +325,14 @@ byId('apply').onclick = () => {
 palette();
 
 const modal = byId('prompt');
+for (const version of ['32','40']) {
+  byId('map'+version).onclick = () => {
+    for (const profile of ['32','40']) {
+      byId('mapping'+profile).hidden = profile !== version;
+      byId('map'+profile).setAttribute('aria-pressed',String(profile === version));
+    }
+  };
+}
 const fields = ['typeName','obj','shape'];
 const typeValues = () => fields.map(id => byId(id).value);
 let typeSaved = ['Applicazione','Application Service','Business Object'];
