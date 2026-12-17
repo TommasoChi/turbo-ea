@@ -350,14 +350,14 @@ async def build_ppm_map(
     delivery = await _build_delivery_map(db, initiative_ids, today)
 
     result: dict[str, dict[str, Any]] = {}
-    for initiative_id, measures in totals.items():
+    for key, measures in totals.items():
         payload: dict[str, Any] = dict(measures)
         payload["currentFiscalYear"] = current_fy
-        payload.update(unscheduled[initiative_id])
+        payload.update(unscheduled[key])
         payload["byYear"] = [
             {"year": year, **year_measures}
-            for year, year_measures in sorted((per_year.get(initiative_id) or {}).items())
+            for year, year_measures in sorted((per_year.get(key) or {}).items())
         ]
-        payload.update(delivery[initiative_id])
-        result[initiative_id] = payload
+        payload.update(delivery[key])
+        result[key] = payload
     return result
