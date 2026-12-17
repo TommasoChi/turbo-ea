@@ -5,6 +5,12 @@ All notable changes to Turbo EA are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [2.246.2] - 2026-12-17
+
+### Security
+
+- Updated nginx in the frontend and edge images to 1.30.9, fixing six nginx advisories published on 2026-12-09 (CVE-2026-137663, CVE-2026-141128, CVE-2026-141132, CVE-2026-141133, CVE-2026-141135, CVE-2026-141138).
+
 ## [2.246.1] - 2026-12-17
 
 ### Security
