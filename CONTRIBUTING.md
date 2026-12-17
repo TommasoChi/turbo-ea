@@ -164,7 +164,7 @@ guide, including how to read a result and run one module, is
 
 ## Maintaining the User Manual
 
-The user manual lives in the `docs/` directory and is built with **MkDocs Material** + **mkdocs-static-i18n**. It deploys automatically to Cloudflare Pages on every push to `main`.
+The user manual lives in the `docs/` directory and is built with **MkDocs Material** + **mkdocs-static-i18n**. It is not published as a website in this fork; read it on GitHub or with `mkdocs serve`.
 
 ### Structure
 

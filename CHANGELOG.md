@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Removed
 
-- The Sponsor button, its admin setting and the consulting notice on the Extensions page.
+- The Sponsor button, its admin setting (`/api/v1/settings/sponsor-button-enabled` and the bootstrap `sponsor_button_enabled` field) and the consulting notice on the Extensions page.
 
 ## [2.246.1] - 2026-12-17
 
