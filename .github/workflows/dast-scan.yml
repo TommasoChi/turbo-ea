@@ -76,7 +76,7 @@ jobs:
           } > .env
           echo "Scanning images tagged :${TAG}" >> "$GITHUB_STEP_SUMMARY"
           # nginx bind-mounts ./certs read-only; the mount fails if the
-          # directory is absent (same as .devcontainer/setup-demo.sh).
+          # directory is absent.
           mkdir -p certs
           docker compose pull --quiet
           docker compose up -d
