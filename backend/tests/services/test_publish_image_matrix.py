@@ -355,7 +355,14 @@ _NGINX_PINNED_RE = re.compile(r"^nginx:(\d+)\.(\d+)\.(\d+)-alpine$")
 # On 2026-11-25 nginx.org published CVE-2026-132779 (excessive CPU usage in
 # TLS 1.3 with ``ssl_early_data``), fixed in 1.30.8 and 1.31.10, which moved
 # both floors. Neither nginx config here turns ``ssl_early_data`` on.
-_NGINX_FIRST_FIXED = {(1, 30): 8, (1, 31): 10}
+#
+# On 2026-12-09 nginx.org published CVE-2026-137663 (use-after-free discarding
+# a request body), CVE-2026-141128 (TLS 1.3 keepalive segfault),
+# CVE-2026-141132 (``underscores_in_headers`` buffer overflow),
+# CVE-2026-141133 (``$document_root`` memory disclosure), CVE-2026-141135
+# (HTTP/3 with OCSP use-after-free) and CVE-2026-141138 (mp4 module buffer
+# overflow), fixed in 1.30.9 and 1.31.11, which moved both floors again.
+_NGINX_FIRST_FIXED = {(1, 30): 9, (1, 31): 11}
 
 
 def _nginx_is_patched(major: int, minor: int, patch: int) -> bool:
@@ -400,18 +407,18 @@ class TestNginxBaseIsPatched:
             version = tuple(int(part) for part in match.groups())
             assert _nginx_is_patched(*version), (
                 f"stage {stage!r} runs {base}; the advisories above are fixed from "
-                "1.30.8 (stable) and 1.31.10 (mainline)"
+                "1.30.9 (stable) and 1.31.11 (mainline)"
             )
 
     def test_the_floor_is_per_branch(self):
         """A mainline release between the two fixes is still vulnerable."""
-        assert _nginx_is_patched(1, 30, 8)
-        assert _nginx_is_patched(1, 31, 10)
+        assert _nginx_is_patched(1, 30, 9)
+        assert _nginx_is_patched(1, 31, 11)
         assert _nginx_is_patched(1, 32, 0)
-        assert not _nginx_is_patched(1, 30, 7)
-        assert not _nginx_is_patched(1, 31, 9)
+        assert not _nginx_is_patched(1, 30, 8)
+        assert not _nginx_is_patched(1, 31, 10)
         assert not _nginx_is_patched(1, 29, 9)
-        assert not _nginx_is_patched(0, 31, 10)
+        assert not _nginx_is_patched(0, 31, 11)
 
 
 class TestCacheUploadCannotFailThePublish:
