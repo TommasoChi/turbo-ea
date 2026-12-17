@@ -30,6 +30,8 @@ The merge simulation repeated at `a14600ebe` against `44ad51e20` confirmed **203
 
 ### Visual review for the sync
 
+[Interactive mockup of the four AREA screens](2026-12-15-upstream-sync-design-assets/area-controls.html) · Each screen uses independent synthetic data. Changes last only until reload. Simulation controls are for review only. Link the same four views in the plan before implementation.
+
 **Owner decision.** Prepare mockups only for interfaces customized by AREA. Link each mockup from the relevant specification and plan section before implementing the customization. Reuse unchanged upstream interfaces without creating new mockups. If integration changes the visible design or interaction, treat the affected part as a customization.
 
 For both cases, follow [visual acceptance](../../../frontend/UI_GUIDELINES.md#12-visual-acceptance). Capture the implemented states on the isolated E2E stack with synthetic data. Compare against the approved mockup where applicable. Present the screenshots to the owner for approval before simplification, unless the owner explicitly waives that review. Recheck affected states after visual corrections.
@@ -117,7 +119,7 @@ Narrow the [current Organization guard](../../../backend/app/services/organizati
 
 **UI and MCP.** Expose only authorized actions. Check [CardDetail](../../../frontend/src/features/cards/CardDetail.tsx) with an approval-only grant before relying on its shared `canChange` switch. Apply the [visual review rule](#visual-review-for-the-sync) to these actions. Reuse the upstream controls unchanged where possible. Prepare mockups for any AREA-specific changes to their presentation or interaction. Update the description and tests of `transition_card_lifecycle` to reflect action-specific and card-level rights. Distinguish lack of permission from unmet quality requirements. Neither the readiness response nor `gate_checked` authorizes a write.
 
-**Approval-only UI.** The current [badge](../../../frontend/src/components/ApprovalStatusBadge.tsx) and [mass editor](../../../frontend/src/features/inventory/InventoryPage.tsx) expose all three actions together. A single boolean cannot express the Organization exception. Check each action independently in both places. Preserve per-card results for mixed selections. Never send a known unauthorized action or report skipped rows as successes. Recheck authorization on the server if the assignment changes. Reconcile the Organization exception in the [read-scope rule](../../../.claude/rules/card-read-scope.md) under the protected-file procedure. Before implementation link mockups here and in the plan for the Responsible's Approve-only state and mixed selection feedback. The existing ArchiMate mockup does not cover these states.
+**Approval-only UI.** The current [badge](../../../frontend/src/components/ApprovalStatusBadge.tsx) and [mass editor](../../../frontend/src/features/inventory/InventoryPage.tsx) expose all three actions together. A single boolean cannot express the Organization exception. Check each action independently in both places. Preserve per-card results for mixed selections. Never send a known unauthorized action or report skipped rows as successes. Recheck authorization on the server if the assignment changes. Reconcile the Organization exception in the [read-scope rule](../../../.claude/rules/card-read-scope.md) under the protected-file procedure. See the [Organization badge](2026-12-15-upstream-sync-design-assets/area-controls.html#organization) and [mixed selection in Inventory](2026-12-15-upstream-sync-design-assets/area-controls.html#inventory). Show the eligible count before confirmation and separate permission, readiness and concurrent authorization failures in the results.
 
 #### Approval identifiers
 
@@ -704,7 +706,7 @@ The approved transaction covers the card or relation type and both mapping draft
 - **Discard role changes** discards only the selected role draft and makes no role request. **Cancel** closes the prompt without writing or discarding anything.
 - After resolving all role drafts, return to the type form. A separate Save submits the type and edited profiles together. A later conflict rolls back only this transaction. Keep any explicitly saved role and never resubmit it on retry.
 
-Preserve the existing behaviour when only one form has changes. Update the linked test and manual and include the prompt in the [visual review](#visual-review-for-the-sync). Cover save, discard, cancel, invalid role, role save failure and a type conflict after a successful role save. Check the requests and retained drafts at each step.
+Preserve the existing behaviour when only one form has changes. Update the linked test and manual and include the [role decision dialog](2026-12-15-upstream-sync-design-assets/area-controls.html#roles) in the [visual review](#visual-review-for-the-sync). Cover save, discard, cancel, invalid role, role save failure and a type conflict after a successful role save. Check the requests and retained drafts at each step.
 
 #### Mapping transaction
 
@@ -718,7 +720,7 @@ Preserve the existing behaviour when only one form has changes. Update the linke
 
 Keep [AREA's palette dialog](../../../frontend/src/features/admin/metamodel/PalettePresetDialog.tsx) and [existing palette behaviour](2026-12-11-archimate-colors-shape-preview-design.md). Add a 3.2 / 4.0 source selector to the preview. Use the same accent colours and optional shades for both sources.
 
-**Visual coverage.** The earlier palette preview predates the source selector. Before implementation link the two-source mockup here and in the plan. Include one type with different colours under the two profiles and one unresolved type. Show that changing the source alone leaves the saved palette untouched.
+**Visual coverage.** Use the [two-source palette preview](2026-12-15-upstream-sync-design-assets/area-controls.html#palette) for the new selector. Include one type with different colours under the two profiles and one unresolved type. Show that changing the source alone leaves the saved palette untouched.
 
 | Preview source | Type-wide mapping used |
 | --- | --- |
