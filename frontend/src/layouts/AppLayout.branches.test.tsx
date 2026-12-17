@@ -27,11 +27,8 @@ vi.mock("@/hooks/useTurboLensReady", () =>
 vi.mock("@/hooks/useThemeMode", () => import("@/test/hooks").then((m) => m.useThemeModeModule()));
 vi.mock("@/hooks/useEventStream", () => import("@/test/hooks").then((m) => m.useEventStreamModule()));
 
-const local = vi.hoisted(() => ({ sponsor: true, locales: ["en", "de"] as string[] }));
+const local = vi.hoisted(() => ({ locales: ["en", "de"] as string[] }));
 
-vi.mock("@/hooks/useSponsorButtonEnabled", () => ({
-  useSponsorButtonEnabled: () => ({ sponsorButtonEnabled: local.sponsor, loaded: true }),
-}));
 vi.mock("@/hooks/useEnabledLocales", () => ({
   useEnabledLocales: () => ({ enabledLocales: local.locales }),
 }));
@@ -57,7 +54,6 @@ vi.mock("@/components/NotificationBell", () => ({
 }));
 vi.mock("@/components/NotificationPreferencesDialog", () => stubDialog("notif"));
 vi.mock("@/components/SearchDialog", () => stubDialog("search"));
-vi.mock("@/components/SponsorshipDialog", () => stubDialog("sponsor"));
 vi.mock("@/features/admin/ImpersonateRoleDialog", () => stubDialog("impersonate"));
 vi.mock("@/components/CreateCardDialog", () => ({
   default: ({
@@ -166,7 +162,6 @@ beforeEach(() => {
   resetExtensionHost();
   onLogout.mockClear();
   refreshUser.mockClear();
-  local.sponsor = true;
   local.locales = ["en", "de"];
   localStorage.removeItem("refCatExpanded");
   document.body.removeAttribute("data-created");
@@ -891,7 +886,7 @@ describe("AppLayout — top-level extension routes honour navPlacement", () => {
 });
 
 describe("AppLayout — user menu", () => {
-  it("opens and closes notification settings, the manual link and the sponsor dialog", async () => {
+  it("opens and closes notification settings, and the manual link", async () => {
     const user = userEvent.setup();
     renderLayout();
 
@@ -903,26 +898,19 @@ describe("AppLayout — user menu", () => {
 
     await openUserMenu(user);
     const manual = screen.getByRole("menuitem", { name: /User Manual/ });
-    expect(manual).toHaveAttribute("href", "https://docs.turbo-ea.org/");
+    expect(manual).toHaveAttribute("href", "https://github.com/TommasoChi/turbo-ea/blob/main/docs/index.md");
     expect(manual).toHaveAttribute("target", "_blank");
     manual.addEventListener("click", (e) => e.preventDefault());
     await user.click(manual);
     await waitFor(() => expect(screen.queryByText("Logout")).not.toBeInTheDocument());
-
-    await openUserMenu(user);
-    // White on the sponsor gradient, never the text button's primary blue.
-    expect(screen.getByRole("button", { name: /Sponsor/ })).toHaveStyle({ color: createTheme().palette.common.white });
-    await user.click(screen.getByRole("button", { name: /Sponsor/ }));
-    expect(await screen.findByTestId("sponsor-dialog")).toBeInTheDocument();
-    await user.click(screen.getByText("close-sponsor"));
-    expect(screen.queryByTestId("sponsor-dialog")).not.toBeInTheDocument();
   });
 
-  it("hides the sponsor button when the setting is off", async () => {
-    local.sponsor = false;
+
+  it("does not offer a Sponsor button in the user menu", async () => {
     const user = userEvent.setup();
     renderLayout();
     await openUserMenu(user);
+    expect(screen.getByRole("menuitem", { name: /User Manual/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Sponsor/ })).not.toBeInTheDocument();
   });
 

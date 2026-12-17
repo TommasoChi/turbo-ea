@@ -4,7 +4,7 @@ The **Settings** page at **Admin → Settings** (`/admin/settings`) is the centr
 
 | Tab | URL | What it controls | Full guide |
 |-----|-----|------------------|------------|
-| **General** | `/admin/settings?tab=general` | Appearance (logo, favicon, currency, date format, enabled languages, fiscal year), email delivery, **module toggles** (BPM, PML, GRC, ArchiMate, TurboLens, Sponsor button, TurboRPG mode) | This page |
+| **General** | `/admin/settings?tab=general` | Appearance (logo, favicon, currency, date format, enabled languages, fiscal year), email delivery, **module toggles** (BPM, PML, GRC, ArchiMate, TurboLens, TurboRPG mode) | This page |
 | **Authentication** | `/admin/settings?tab=authentication` | SSO providers, registration, password policy | [Authentication & SSO](sso.md) |
 | **AI** | `/admin/settings?tab=ai` | LLM provider, model, web search backend, per-card-type AI suggestion toggles | [AI Capabilities](ai.md) |
 | **EOL** | `/admin/settings?tab=eol` | Mass-linking products to endoflife.date entries | [End-of-Life (EOL)](eol.md) |
@@ -250,12 +250,6 @@ Busy release days stay readable: however many extensions changed, each administr
 The very first successful reading of the catalogue announces **no** new extensions: an instance meeting the store for the first time would otherwise report everything in it. Updates to extensions you already have are reported straight away, because there are only ever a handful of them and they are immediately actionable.
 
 Like the release check, this is **notification-only** — nothing is downloaded or installed, and installing stays a deliberate action on the Extensions page. Turning the toggle **off** stops the daily request to the store altogether. Individual administrators can mute the **New Extension Available** and **Extension Update Available** rows separately in their own notification preferences.
-
-## Sponsor Button
-
-Show or hide the **Sponsor** button in the user (avatar) menu. When hidden, users no longer see the Sponsor button in their profile menu. The Sponsor button — and the dialog explaining how to support Turbo EA — always remains available from this settings panel, so administrators can still reach it even when it is hidden from the menu.
-
-If your company sponsors Turbo EA and would like its logo featured on turbo-ea.org, reach out at [sponsorship@turbo-ea.org](mailto:sponsorship@turbo-ea.org).
 
 ## TurboRPG (gamified data quality) { #turborpg-gamified-data-quality }
 

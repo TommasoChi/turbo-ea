@@ -4,7 +4,7 @@ Siden **Indstillinger** under **Admin → Indstillinger** (`/admin/settings`) er
 
 | Faneblad | URL | Hvad det styrer | Fuld vejledning |
 |-----|-----|------------------|------------|
-| **Generelt** | `/admin/settings?tab=general` | Udseende (logo, favicon, valuta, datoformat, aktiverede sprog, regnskabsår), e-mail-afsendelse, **modulkontakter** (BPM, PML, GRC, ArchiMate, TurboLens, Sponsor button, TurboRPG-tilstand) | Denne side |
+| **Generelt** | `/admin/settings?tab=general` | Udseende (logo, favicon, valuta, datoformat, aktiverede sprog, regnskabsår), e-mail-afsendelse, **modulkontakter** (BPM, PML, GRC, ArchiMate, TurboLens, TurboRPG-tilstand) | Denne side |
 | **Autentificering** | `/admin/settings?tab=authentication` | SSO-udbydere, registrering, adgangskodepolitik | [Autentificering og SSO](sso.md) |
 | **AI** | `/admin/settings?tab=ai` | LLM-udbyder, model, websøgningsbackend, AI-forslagskontakter pr. korttype | [AI-funktioner](ai.md) |
 | **EOL** | `/admin/settings?tab=eol` | Massetilknytning af produkter til endoflife.date-poster | [End-of-Life (EOL)](eol.md) |
@@ -258,14 +258,6 @@ Travle udgivelsesdage forbliver overskuelige: uanset hvor mange udvidelser der e
 Den allerførste vellykkede læsning af kataloget annoncerer **ingen** nye udvidelser: en instans, der møder butikken for første gang, ville ellers rapportere hele indholdet. Opdateringer til udvidelser, du allerede har, rapporteres derimod med det samme, fordi de altid er få og kan håndteres straks.
 
 Ligesom versionstjekket er dette **kun en notifikation** — intet hentes eller installeres, og installation er fortsat en bevidst handling på siden Udvidelser. Slås kontakten **fra**, forsvinder den daglige forespørgsel til butikken helt. Den enkelte administrator kan slå rækkerne **Ny udvidelse tilgængelig** og **Udvidelsesopdatering tilgængelig** fra hver for sig i sine egne notifikationsindstillinger.
-
-## Støt-knap
-
-Vis eller skjul **Støt**-knappen i brugermenuen (avatar). Når den er skjult, ser brugerne ikke længere Støt-knappen i deres profilmenu. Støt-knappen — og dialogen, der forklarer, hvordan man støtter Turbo EA — er altid tilgængelig fra dette indstillingspanel, så administratorer stadig kan nå den, selv når den er skjult i menuen.
-
-Hvis din virksomhed sponsorerer Turbo EA og gerne vil have sit logo vist på turbo-ea.org, så kontakt [sponsorship@turbo-ea.org](mailto:sponsorship@turbo-ea.org).
-
-<div id="turborpg-gamificeret-datakvalitet" markdown="1">
 
 ## TurboRPG (gamificeret datakvalitet) { #turborpg-gamified-data-quality }
 

@@ -4,7 +4,7 @@ Die **Einstellungen**-Seite unter **Admin → Einstellungen** (`/admin/settings`
 
 | Reiter | URL | Was er steuert | Vollständige Anleitung |
 |--------|-----|----------------|------------------------|
-| **Allgemein** | `/admin/settings?tab=general` | Erscheinungsbild (Logo, Favicon, Währung, Datumsformat, aktivierte Sprachen, Geschäftsjahr), E-Mail-Versand, **Modul-Schalter** (BPM, PML, GRC, ArchiMate, TurboLens, Sponsor button, TurboRPG-Modus) | Diese Seite |
+| **Allgemein** | `/admin/settings?tab=general` | Erscheinungsbild (Logo, Favicon, Währung, Datumsformat, aktivierte Sprachen, Geschäftsjahr), E-Mail-Versand, **Modul-Schalter** (BPM, PML, GRC, ArchiMate, TurboLens, TurboRPG-Modus) | Diese Seite |
 | **Authentifizierung** | `/admin/settings?tab=authentication` | SSO-Provider, Registrierung, Passwortrichtlinie | [Authentifizierung & SSO](sso.md) |
 | **KI** | `/admin/settings?tab=ai` | LLM-Provider, Modell, Websuch-Backend, Pro-Kartentyp-KI-Suggestionsschalter | [KI-Funktionen](ai.md) |
 | **EOL** | `/admin/settings?tab=eol` | Massen-Verknüpfung von Produkten zu endoflife.date-Einträgen | [End-of-Life (EOL)](eol.md) |
@@ -262,14 +262,6 @@ Auch an ereignisreichen Tagen bleibt es übersichtlich: Egal wie viele Erweiteru
 Beim allerersten erfolgreichen Lesen des Katalogs werden **keine** neuen Erweiterungen angekündigt: Eine Instanz, die den Store zum ersten Mal sieht, würde sonst alles darin melden. Updates für bereits installierte Erweiterungen werden sofort gemeldet, da es davon immer nur wenige gibt und sie unmittelbar umsetzbar sind.
 
 Wie die Release-Prüfung dient dies **nur der Information** — es wird nichts heruntergeladen oder installiert, und die Installation bleibt eine bewusste Aktion auf der Seite «Erweiterungen». Wird der Schalter **deaktiviert**, entfällt die tägliche Anfrage an den Store vollständig. Einzelne Administratoren können die Zeilen **Neue Erweiterung verfügbar** und **Erweiterungs-Update verfügbar** in ihren eigenen Benachrichtigungseinstellungen getrennt stummschalten.
-
-## Sponsor-Schaltfläche
-
-Blenden Sie die **Sponsor**-Schaltfläche im Benutzermenü (Avatar) ein oder aus. Wenn sie ausgeblendet ist, sehen Benutzer die Sponsor-Schaltfläche nicht mehr in ihrem Profilmenü. Die Sponsor-Schaltfläche — und der Dialog, der erklärt, wie man Turbo EA unterstützt — bleibt in diesem Einstellungsbereich immer verfügbar, sodass Administratoren sie auch dann erreichen, wenn sie im Menü ausgeblendet ist.
-
-Wenn Ihr Unternehmen Turbo EA sponsert und sein Logo auf turbo-ea.org präsentieren möchte, wenden Sie sich an [sponsorship@turbo-ea.org](mailto:sponsorship@turbo-ea.org).
-
-<div id="turborpg-gamifizierte-datenqualitat" markdown="1">
 
 ## TurboRPG (gamifizierte Datenqualität) { #turborpg-gamified-data-quality }
 

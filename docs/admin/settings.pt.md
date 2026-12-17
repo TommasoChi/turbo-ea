@@ -4,7 +4,7 @@ A página de **Configurações** em **Admin → Configurações** (`/admin/setti
 
 | Aba | URL | O que controla | Guia completo |
 |-----|-----|----------------|---------------|
-| **Geral** | `/admin/settings?tab=general` | Aparência (logo, favicon, moeda, formato de data, idiomas habilitados, ano fiscal), envio de e-mail, **alternâncias de módulos** (BPM, PML, GRC, ArchiMate, TurboLens, Sponsor button, Modo TurboRPG) | Esta página |
+| **Geral** | `/admin/settings?tab=general` | Aparência (logo, favicon, moeda, formato de data, idiomas habilitados, ano fiscal), envio de e-mail, **alternâncias de módulos** (BPM, PML, GRC, ArchiMate, TurboLens, Modo TurboRPG) | Esta página |
 | **Autenticação** | `/admin/settings?tab=authentication` | Provedores SSO, registro, política de senha | [Autenticação e SSO](sso.md) |
 | **IA** | `/admin/settings?tab=ai` | Provedor LLM, modelo, backend de busca web, alternâncias de sugestão IA por tipo de card | [Capacidades de IA](ai.md) |
 | **EOL** | `/admin/settings?tab=eol` | Vinculação em massa de produtos a entradas de endoflife.date | [Fim de vida (EOL)](eol.md) |
@@ -262,14 +262,6 @@ Os dias de lançamento mais intensos continuam legíveis: por muitas extensões 
 A primeira leitura bem-sucedida do catálogo não anuncia **nenhuma** extensão nova: uma instância que vê a loja pela primeira vez comunicaria todo o seu conteúdo. As atualizações de extensões já instaladas são comunicadas de imediato, porque são sempre poucas e diretamente acionáveis.
 
 Tal como a verificação de versões, isto é **apenas informativo** — nada é descarregado nem instalado, e instalar continua a ser uma ação deliberada na página Extensões. Desativar o interruptor elimina por completo o pedido diário à loja. Cada administrador pode silenciar separadamente as linhas **Nova extensão disponível** e **Atualização de extensão disponível** nas suas próprias preferências de notificação.
-
-## Botão Apoiar
-
-Mostre ou oculte o botão **Apoiar** no menu de utilizador (avatar). Quando está oculto, os utilizadores deixam de ver o botão Apoiar no seu menu de perfil. O botão Apoiar — e a caixa de diálogo que explica como apoiar o Turbo EA — permanece sempre disponível neste painel de definições, pelo que os administradores ainda conseguem aceder-lhe mesmo quando está oculto no menu.
-
-Se a sua empresa apoia o Turbo EA e gostaria que o seu logótipo fosse divulgado em turbo-ea.org, contacte [sponsorship@turbo-ea.org](mailto:sponsorship@turbo-ea.org).
-
-<div id="turborpg-qualidade-dos-dados-gamificada" markdown="1">
 
 ## TurboRPG (qualidade dos dados gamificada) { #turborpg-gamified-data-quality }
 

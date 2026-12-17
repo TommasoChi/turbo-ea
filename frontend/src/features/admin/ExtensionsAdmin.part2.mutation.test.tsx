@@ -180,11 +180,12 @@ describe("ExtensionsAdmin part 2 — page chrome", () => {
     expect(await screen.findByText("This license is bound to another instance.")).toBeInTheDocument();
   });
 
-  it("keeps a space between the consulting pitch and its link", async () => {
-    prime({ license: null });
+  it("no longer pitches consulting or links to turbo-ea.org/consulting", async () => {
+    prime({ instanceId: INSTANCE });
     renderPage("/admin/extensions");
-    const link = await screen.findByRole("link", { name: "More info here" });
-    expect(link.closest("[role=alert]")).toHaveTextContent("specific business needs. More info here.");
+    await screen.findByText(`Instance ID: ${INSTANCE}`);
+    expect(screen.queryByText(/specific business needs/)).not.toBeInTheDocument();
+    expect(document.querySelector('a[href*="turbo-ea.org/consulting"]')).toBeNull();
   });
 
   it("flips the instance-ID chip to a check while the copy is fresh, then back", async () => {
@@ -879,8 +880,6 @@ describe("ExtensionsAdmin part 2 — Spanish locale", () => {
       screen.getByLabelText(/La identidad de licencia de esta instancia/),
     ).toBeInTheDocument();
     expect(screen.getByText(/sin cambiar el núcleo/)).toBeInTheDocument();
-    expect(screen.getByText(/Las extensiones las desarrolla y firma Turbo EA/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Más información aquí" })).toBeInTheDocument();
     expect(screen.getByText(/Reinicie el contenedor del backend/)).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Tienda" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "Instaladas" })).toBeInTheDocument();

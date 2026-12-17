@@ -9,7 +9,6 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { createTheme } from "@mui/material/styles";
 
 import i18n from "@/i18n";
 import { SUPPORTED_LOCALES } from "@/i18n";
@@ -30,7 +29,6 @@ vi.mock("@/hooks/useFileUploadsEnabled", () =>
 const h = vi.hoisted(() => ({
   currencyInvalidate: vi.fn(),
   invalidateAppTitle: vi.fn(),
-  invalidateSponsorButtonEnabled: vi.fn(),
   invalidateGamificationEnabled: vi.fn(),
   invalidateArchiveRetentionDays: vi.fn(),
   invalidateAuditLogRetentionDays: vi.fn(),
@@ -58,12 +56,6 @@ vi.mock("@/hooks/useCurrency", async () => {
 vi.mock("@/hooks/useAppTitle", async () => {
   const actual = await vi.importActual<typeof import("@/hooks/useAppTitle")>("@/hooks/useAppTitle");
   return { ...actual, invalidateAppTitle: h.invalidateAppTitle };
-});
-vi.mock("@/hooks/useSponsorButtonEnabled", async () => {
-  const actual = await vi.importActual<typeof import("@/hooks/useSponsorButtonEnabled")>(
-    "@/hooks/useSponsorButtonEnabled",
-  );
-  return { ...actual, invalidateSponsorButtonEnabled: h.invalidateSponsorButtonEnabled };
 });
 vi.mock("@/hooks/useGamificationEnabled", async () => {
   const actual = await vi.importActual<typeof import("@/hooks/useGamificationEnabled")>(
@@ -129,9 +121,6 @@ vi.mock("./NavbarStyleCard", () => ({
     <button type="button" data-testid="navbar-style-card" onClick={() => onSaved("navbar saved")} />
   ),
 }));
-vi.mock("@/components/SponsorshipDialog", () => ({
-  default: ({ open }: { open: boolean }) => (open ? <div data-testid="sponsor-dialog" /> : null),
-}));
 
 import { invalidateCache as invalidateMetamodel } from "@/hooks/useMetamodel";
 import { invalidateDateFormat, DEFAULT_DATE_FORMAT } from "@/hooks/useDateFormat";
@@ -166,7 +155,6 @@ const BOOTSTRAP = {
   ppm_enabled: false,
   grc_enabled: true,
   archimate_enabled: false,
-  sponsor_button_enabled: true,
   gamification_enabled: false as boolean | undefined,
   update_check_enabled: true,
   announce_upgrades_enabled: true,
@@ -684,23 +672,6 @@ describe("SettingsAdmin — module toggles", () => {
     expect(mockApi.callsOf("patch", "/settings/update-check-enabled")[0].body).toEqual({ enabled: false });
     expect(mockApi.callsOf("patch", "/settings/announce-upgrades-enabled")[0].body).toEqual({ enabled: false });
     expect(mockApi.callsOf("patch", "/settings/extension-notices-enabled")[0].body).toEqual({ enabled: false });
-  });
-
-  it("hides the sponsor button from the menu and opens the sponsorship dialog", async () => {
-    const { user } = await renderGeneral();
-    mockApi.on("patch", "/settings/sponsor-button-enabled", {});
-    const card = section(t("settings.sponsorButton.title"));
-    expect(screen.queryByTestId("sponsor-dialog")).toBeNull();
-    const sponsor = card.getByRole("button", { name: endsWith(i18n.t("nav:userMenu.sponsorship") as string) });
-    // White on the sponsor gradient, never the text button's primary blue.
-    expect(sponsor).toHaveStyle({ color: createTheme().palette.common.white });
-    await user.click(sponsor);
-    expect(screen.getByTestId("sponsor-dialog")).toBeInTheDocument();
-
-    await user.click(card.getByRole("checkbox", { name: t("settings.sponsorButton.visible") }));
-    await screen.findByText(t("settings.sponsorButton.disabledSuccess"));
-    expect(mockApi.callsOf("patch", "/settings/sponsor-button-enabled")[0].body).toEqual({ enabled: false });
-    expect(h.invalidateSponsorButtonEnabled).toHaveBeenCalledWith(false);
   });
 
   it("turns TurboRPG mode (gamified data quality) on and broadcasts the flag", async () => {

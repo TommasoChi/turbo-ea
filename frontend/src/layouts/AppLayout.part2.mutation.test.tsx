@@ -23,9 +23,6 @@ vi.mock("@/hooks/useTurboLensReady", () =>
 vi.mock("@/hooks/useThemeMode", () => import("@/test/hooks").then((m) => m.useThemeModeModule()));
 vi.mock("@/hooks/useEventStream", () => import("@/test/hooks").then((m) => m.useEventStreamModule()));
 
-vi.mock("@/hooks/useSponsorButtonEnabled", () => ({
-  useSponsorButtonEnabled: () => ({ sponsorButtonEnabled: true, loaded: true }),
-}));
 vi.mock("@/hooks/useEnabledLocales", () => ({
   useEnabledLocales: () => ({ enabledLocales: ["en", "de"] }),
 }));
@@ -45,7 +42,6 @@ vi.mock("@/components/NotificationBell", () => ({
 }));
 vi.mock("@/components/NotificationPreferencesDialog", () => stubDialog("notif"));
 vi.mock("@/components/SearchDialog", () => stubDialog("search"));
-vi.mock("@/components/SponsorshipDialog", () => stubDialog("sponsor"));
 vi.mock("@/features/admin/ImpersonateRoleDialog", () => stubDialog("impersonate"));
 vi.mock("@/components/CreateCardDialog", () => stubDialog("create"));
 
@@ -509,15 +505,6 @@ describe("AppLayout — user menu actions close the menu", () => {
     await openUserMenu(user);
     await user.click(await screen.findByRole("menuitem", { name: /Principles Catalogue/ }));
     expect(pathname()).toBe("/principles-catalogue");
-    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
-  });
-
-  it("closes when the sponsor dialog opens", async () => {
-    const user = userEvent.setup();
-    renderLayout();
-    await openUserMenu(user);
-    await user.click(screen.getByRole("button", { name: /Sponsor/ }));
-    expect(await screen.findByTestId("sponsor-dialog")).toBeInTheDocument();
     await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
   });
 

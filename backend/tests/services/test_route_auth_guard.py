@@ -72,7 +72,6 @@ PUBLIC: dict[str, str] = {
     "settings.py:get_ppm_enabled": "module toggle the shell reads at boot",
     "settings.py:get_file_uploads_enabled": "feature toggle the shell reads at boot",
     "settings.py:get_grc_enabled": "module toggle the shell reads at boot",
-    "settings.py:get_sponsor_button_enabled": "user-menu toggle read at boot",
     "settings.py:get_bpm_separate_approver": "a workflow toggle; a boolean with nothing behind it",
     "settings.py:get_turbolens_enabled": "module toggle the shell reads at boot",
     "settings.py:get_bpm_row_order": "display order of BPM process types; no instance data",
