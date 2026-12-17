@@ -9,10 +9,6 @@ The page has two tabs: **Store** browses your vendor's extension catalogue with 
 !!! note "No store in this fork"
     This fork ships with no Extension Store configured: the **Store** tab says so, the daily store check does nothing, and extensions are installed from file (see [Installing an extension](#installing-an-extension)). The sections below about the Store tab, trials, subscriptions and store updates apply only where a store is configured.
 
-## Guides for each extension
-
-Every extension published in the store has its own user guide — what it does, how to set it up, and how to use it day to day. See [Extensions](../extensions/index.md).
-
 ## How trust works
 
 Two independent checks protect your instance:
