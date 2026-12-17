@@ -1,6 +1,6 @@
 # AREA upstream sync decisions and ArchiMate design
 
-**Draft for review · 17 December 2026.** The owner agreed the ArchiMate and Draw.io decisions below, including the 3.2 Access correction, the [MCP contract](#mcp-selection-and-response-contracts) and the items deferred beyond this sync. The owner requested built-in approval defaults by role and card scope. The Service subtype key and deployment role mapping still need confirmation. The owner approved upstream’s mandatory-relation rules with AREA’s recalculation mechanism. The owner also approved the Workspace Transfer rules and the upstream SDK with AREA additions. The owner approved both PPM changes, including AREA permissions and the corrected risk column count. The owner approved browser previews under AREA permissions with uploads kept disabled for the target installation. The owner accepted the four MCP file tools with content disabled by default. The owner accepted radar, horizontal stacked bars, area charts and upstream Overview defaults while preserving existing AREA layouts and chart behaviour. The owner accepted the bubble chart with AREA initiative values and bulk per-card cost checks. The owner accepted the update calendar with AREA subtype and relation visibility. The owner accepted the geographic map with AREA permissions and upstream treatment of incomplete headcounts. The owner accepted the whole-workbook block for explicitly denied Excel references. The full sync specification and the implementation plan each need separate approval. This document records intended behaviour. No upstream product code has been integrated by this review.
+**Draft for review · 17 December 2026.** The owner agreed the ArchiMate and Draw.io decisions below, including the 3.2 Access correction, the [MCP contract](#mcp-selection-and-response-contracts) and the items deferred beyond this sync. The owner requested built-in approval defaults by role and card scope. The Service subtype key and deployment role mapping still need confirmation. The owner approved upstream’s mandatory-relation rules with AREA’s recalculation mechanism. The owner also approved the Workspace Transfer rules and the upstream SDK with AREA additions. The owner approved both PPM changes, including AREA permissions and the corrected risk column count. The owner approved browser previews under AREA permissions with uploads kept disabled for the target installation. The owner accepted the four MCP file tools with content disabled by default. The owner accepted radar, horizontal stacked bars, area charts and upstream Overview defaults while preserving existing AREA layouts and chart behaviour. The owner accepted the bubble chart with AREA initiative values and bulk per-card cost checks. The owner accepted the update calendar with AREA subtype and relation visibility. The owner accepted the geographic map with AREA permissions and upstream treatment of incomplete headcounts. The owner accepted the whole-workbook block for explicitly denied Excel references. The owner accepted the manual result messages, targeted rescoring, Inventory and shared grid changes and theme guidance. Sections 10 through 12 record recommendations for review. The full sync specification and the implementation plan each need separate approval. This document records intended behaviour. No upstream product code has been integrated by this review.
 
 ## Scope and baseline
 
@@ -48,10 +48,10 @@ This register covers the [upstream changes](https://github.com/vincentmakes/turb
 | Files and MCP | #1502, #1504 | Adopt [browser previews](#61-file-previews-in-the-browser-approved). Adopt [MCP access with content disabled by default](#62-reading-files-through-mcp-approved) for `get_card_files`, `read_card_file`, `read_adr_file` and `get_document_image`. Verify disabled uploads, authorization on each read, hidden or removed objects, text windows, image limits, unsupported files and resource limits. Treat content as untrusted data. |
 | Dashboards | #1497, #1510, #1512 | Adopt [radar, horizontal stacked bars and area charts](#71-dashboard-charts-and-saved-layouts-approved) without replacing saved layouts. Adopt the [bubble chart with AREA cost checks](#72-bubble-chart-approved). Adopt the [calendar chart](#73-calendar-chart-approved) with AREA visibility rules. Adopt the [geographic map](#74-geographic-map-approved) with AREA visibility and upstream headcount aggregation. |
 | Inventory, imports and quality recalculation | #1490, #1489, #1516 | Keep the existing workbook lookup and [block denied references](#81-inventory-excel-import-and-restricted-references-approved). Keep [AREA's manual run results](#82-manual-calculation-results-approved) and clarify empty runs. [Rescore cards changed by manual formulas](#83-data-quality-recalculation-approved). Adopt [Inventory widths and clipped text](#84-inventory-column-widths-and-clipped-text-approved) with AREA safeguards. |
-| Tables and appearance | #1516, #1523 | Review [shared grids and contrast in both themes](#9-shared-tables-and-appearance-open-proposal), including the extension host and restricted diagram menus. |
-| Process flows and EA Delivery | #1531, #1500 | Check BPMN link indicators in full-size, draft and print views. Preserve extension actions, fork navigation, SoAW positioning and duplication permissions. |
-| Extension marketplace | #1492, #1493 | Check purchase visibility and tests for directly issued licences separately from AREA's licence inventory and costs. |
-| Operations and project guidance | #1496, #1498, #1524, #1529, #1502 | Reconcile contribution and discussion templates, image versions, MCP memory settings, Helm, Compose, translations, documentation, screenshot coverage and protected rules. Keep Codex and Claude guidance in sync. Preserve local deployment safeguards and isolated tests. |
+| Tables and appearance | #1516, #1523 | Adopt [shared grids and contrast in both themes](#9-shared-tables-and-appearance-approved), including the extension host and restricted diagram menus. |
+| Process flows and EA Delivery | #1531, #1500 | Review [BPMN indicators and SoAW duplication](#10-process-flows-and-ea-delivery-proposal) with AREA actions and permissions. |
+| Extension marketplace | #1492, #1493 | Retain the [existing purchase behaviour](#11-extension-marketplace-proposal) and the AREA extension manifest. |
+| Operations and project guidance | #1496, #1498, #1524, #1529, #1502 | Review [packaging, deployment defaults, fork policy and documentation](#12-operations-and-project-guidance-proposal). |
 
 ### MCP inventory and remaining compatibility checks
 
@@ -350,9 +350,9 @@ Use the existing validation report and a generic message that the reference cann
 
 **Acceptance.** Port [InventoryWidthPersistence tests](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/frontend/src/features/inventory/InventoryWidthPersistence.test.tsx) and shared width and truncation tests. Exercise old and new views, restricted users, both resets, card-type changes, query steps and the AREA controls above. Check the inherited UI with synthetic data under [visual review](#visual-review-for-the-sync).
 
-### 9 Shared tables and appearance (open proposal)
+### 9 Shared tables and appearance (approved)
 
-**Merge choice.** Adopt [upstream #1516](https://github.com/vincentmakes/turbo-ea/pull/1516) for the ten core AG Grid tables and [#1523](https://github.com/vincentmakes/turbo-ea/pull/1523) for contrast in both themes. Reuse the controls and colour helpers. Preserve AREA actions, permissions, filters and stored business values.
+**Owner decision.** Adopt [upstream #1516](https://github.com/vincentmakes/turbo-ea/pull/1516) for the ten core AG Grid tables and [#1523](https://github.com/vincentmakes/turbo-ea/pull/1523) for contrast in both themes. Reuse the controls and colour helpers. Preserve AREA actions, permissions, filters and stored business values.
 
 | Surface | Integration and checks |
 | --- | --- |
@@ -364,9 +364,71 @@ Use the existing validation report and a generic message that the reference cann
 
 - **Shared behaviour.** Keep each grid's own browser preferences. Apply widths before freezing and ordering. Reset widths and reset column selection independently. On hover, show only permitted text that is actually clipped and clear stale titles when a cell is reused. Keep the [upstream wiring check](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/frontend/src/components/grid/useColumnWidths.sourceScan.test.ts) for all ten grids. The same change does not add resizing to ordinary HTML tables.
 - **Colour and controls.** Use the [theme palette](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/frontend/src/theme/index.ts), readable text helpers and [theme-specific heat scales](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/frontend/src/features/reports/heatScale.ts). Preserve heat thresholds, stored colours and ArchiMate notation. In the [diagram gallery](../../../frontend/src/features/diagrams/DiagramsPage.tsx) apply the themed background to AREA's menu and favourite controls. Keep `renderCardMenu` and its `native_access === "filtered"` guard. Do not restore an unconditional menu.
-- **Guidance and acceptance if adopted.** During integration, reconcile [UI guidelines](../../../frontend/UI_GUIDELINES.md), [grid rules](../../../.claude/rules/frontend-grids.md) and [frontend patterns](../../../.claude/rules/frontend-patterns.md) under the protected-file procedure. Keep AREA's native dependency view and free-text link rules. Run the upstream tests with AREA's permission and search cases. On the isolated stack check keyboard focus, clipping, reset and reload. Check the process and capability maps, card avatars, status chips, EOL figures, dependency labels and diagram controls in both themes. Follow the upstream contrast targets of 4.5:1 for normal text and 3:1 for large text and meaningful graphics. Use [visual review](#visual-review-for-the-sync) for the inherited UI.
+- **Guidance and acceptance.** During integration, reconcile [UI guidelines](../../../frontend/UI_GUIDELINES.md), [grid rules](../../../.claude/rules/frontend-grids.md) and [frontend patterns](../../../.claude/rules/frontend-patterns.md) under the protected-file procedure. Keep AREA's native dependency view and free-text link rules. Run the upstream tests with AREA's permission and search cases. On the isolated stack check keyboard focus, clipping, reset and reload. Check the process and capability maps, card avatars, status chips, EOL figures, dependency labels and diagram controls in both themes. Follow the upstream contrast targets of 4.5:1 for normal text and 3:1 for large text and meaningful graphics. Use [visual review](#visual-review-for-the-sync) for the inherited UI.
 
-**Next check.** Review BPMN link indicators and EA Delivery under section 10.
+### 10 Process flows and EA Delivery (proposal)
+
+#### 10.1 BPMN links
+
+Adopt [#1531](https://github.com/vincentmakes/turbo-ea/pull/1531). Reuse the [link renderer](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/frontend/src/features/bpm/linkDots.ts). A step linked to two applications and one data object shows two dots, one per linked card type. Use the existing colours and authorized link data.
+
+| View | Links to show |
+| --- | --- |
+| Published flow and its full-size viewer | Current published links. |
+| Draft or pending revision, inline or full-size | That revision's draft elements only. During loading or on failure, never substitute published links or another draft. |
+| Archived or withdrawn revision | No dots. No historical links are reconstructed from current records. |
+| Print or PDF of the published flow | Draw dots above the flow lines in the exported SVG. Only show a legend for the kinds drawn. Keep printing available if drawing fails. Omit the legend on thumbnail fallback. |
+
+Keep AREA's [Process Flow tab](../../../frontend/src/features/bpm/ProcessFlowTab.tsx), sticky header and `process.flow.actions` slot with the published version ID. Preserve approval and portal access rules. Port viewer, branch, print and link-dot tests. Exercise delayed loads, revision changes, a missing element, a failed print export and a flow without links.
+
+#### 10.2 Statement of Architecture Work
+
+Adopt [#1500](https://github.com/vincentmakes/turbo-ea/pull/1500). Keep the deliverable rows mounted when the menu opens so it stays beside its button. Add Duplicate for SoAW only. Preserve the [AREA editor route](../../../frontend/src/App.tsx) and existing diagram and decision actions.
+
+- Require `soaw.manage` in the [API](../../../backend/app/api/v1/soaw.py) before lookup and show the action only to managers. Retain the fork's ID validation. Accept a source in any status. Use `POST /soaw/{soaw_id}/duplicate` and open the returned draft in the editor after a successful 201 response.
+- Reuse the [upstream copy service](https://github.com/vincentmakes/turbo-ea/blob/44ad51e20/backend/app/services/soaw_service.py). Copy the initiative reference, document information and independent section content. Keep picture references using the collaboration copy path. Append ` (copy)` within the 500-character limit. Start at revision 1 without a parent, inherited history, signatures, signatories or review outcome. Record the copying user in the new timeline. Leave the source untouched.
+- Verify menu anchoring, no access for view-only users, invalid or missing IDs, long names, existing and missing picture references, failure handling and editing the copy independently. Use the [API](../../../backend/tests/api/test_soaw.py) and [service](../../../backend/tests/services/test_soaw_service.py) tests with upstream additions and both EA Delivery UI test surfaces. Check sections 10.1 and 10.2 under the agreed visual review procedure.
+
+### 11 Extension marketplace (proposal)
+
+**Already present in AREA.** At the pinned revisions, the [purchase screen](../../../frontend/src/features/admin/ExtensionsAdmin.tsx), [eligibility rules](../../../frontend/src/features/admin/extensions/storeActionRules.ts), error handling and [purchase tests](../../../frontend/src/features/admin/ExtensionsAdmin.purchase.test.tsx) already match [#1492](https://github.com/vincentmakes/turbo-ea/pull/1492) and [#1493](https://github.com/vincentmakes/turbo-ea/pull/1493). Keep the existing implementation and tests once. Preserve AREA's [MCP manifest endpoint](../../../backend/app/api/v1/extensions.py) and the separate installed-state checks from section 3.2.
+
+| Entitlement for a paid item with a payment link | Behaviour to preserve |
+| --- | --- |
+| Unlicensed or trial | Offer Buy unless the same item is being claimed. |
+| Directly issued, active with an end date and no subscription | Offer Buy before expiry. |
+| Grace period or expired | Offer Buy unless automatic renewal is active. |
+| Active perpetual licence, renewing subscription or active subscription cancelled at period end | No second purchase. Manage an existing subscription where applicable. |
+
+Retain `admin.manage_extensions` for claims. If replacing a licence would drop entitlements, show the affected items and wait for confirmation before retrying. Cancellation preserves the current licence. Resume a pending install or upload application only after a successful claim. Use mocked purchases to verify refusal, cancellation, confirmation, duplicate-click protection and service-only purchases. These actions have no effect on the business licence inventory, quantities or cost reports. No live purchase or extension migration belongs to this check.
+
+### 12 Operations and project guidance (proposal)
+
+#### 12.1 Images and packaging
+
+- Adopt `alpine/git:v2.56.1` for the Draw.io build stage ([#1524](https://github.com/vincentmakes/turbo-ea/pull/1524)) and `nginx:1.30.9-alpine` for both frontend and edge stages ([#1529](https://github.com/vincentmakes/turbo-ea/pull/1529)) in the [Dockerfile](../../../Dockerfile). Keep AREA image names, routing, ports, TLS options and [publication checks](../../../.github/workflows/docker-publish.yml). Promote only the scanned and signature-verified digest.
+- Include `THIRD-PARTY-NOTICES.md` in the build context and both application images. Merge [package data](../../../backend/pyproject.toml) additively. Include the incoming `data/*.gz` city data alongside existing JSON and pack files, `app.services.archimate` JSON and `viewpoint_examples/*.xml`. Keep AREA's existing `opentelemetry-api>=1.44.0,<1.46` constraint once. Verify the built package can load both city data and native ArchiMate examples.
+- Test builds only in isolation. Keep [development isolation](../../../dev/compose.py), the external PostgreSQL Helm contract and the single backend replica. No local release is authorized. A separate authorized release uses [the release script](../../../scripts/release-local.py) from main, the dedicated configuration and a verified pre-build backup. Preserve the local MCP-only profile with AI off. Never use that installation for checks or screenshots.
+
+#### 12.2 MCP and deployment parity
+
+Apply [section 6.2](#62-reading-files-through-mcp-approved) across server defaults, [Compose](../../../docker-compose.yml), [environment examples](../../../.env.example), [Helm values](../../../charts/turbo-ea/values.yaml), schema, deployment template and documentation. Upstream enables file content by default. AREA must default to `false` even when no value is supplied. Preserve explicit opt-in, metadata access under existing permissions and the independent upload setting.
+
+- Adopt the upstream MCP memory ceiling of `768M` for Compose and `768Mi` for Helm, keeping the Helm memory request at `128Mi` and preserving configured overrides. This is a limit, not a reservation. The optional reading worker has its own 512 MiB address-space cap. Keep extraction dependencies in the MCP package.
+- Verify rendered defaults, explicit false and opt-in configurations, including the limits of 50,000 characters per call and 3,145,728 image bytes. Test Helm lint, schema validation and rendered manifests with MCP on and off, and inspect Compose configuration with isolated synthetic values. Confirm existing authentication and extension tools still work. Do not change any running instance.
+
+#### 12.3 Fork contribution rules and assistant guidance
+
+- Keep the fork [contribution process](../../../CONTRIBUTING.md) and [PR template](../../../.github/pull_request_template.md). The introduction forms and external survey in [#1496](https://github.com/vincentmakes/turbo-ea/pull/1496) and automatic PR closure wording in [#1498](https://github.com/vincentmakes/turbo-ea/pull/1498) describe upstream's own community. Omit those forms, redirects and policy changes from the fork. Do not add a closure workflow. Preserve existing issue and discussion guidance for AREA.
+- Reconcile the incoming colour guidance in both `AGENTS.md` and `CLAUDE.md` and verify byte parity. Preserve worktree, isolation, local Trail, monitoring, agent roles and review instructions. Reconcile all affected topic rules with the approved decisions, including MCP authentication and disabled content, diagram history, SDK versions, grids and deployment. Use the existing protected-file approval process before edits. Check for duplicate or superseded learnings and retain the fork's decisions.
+
+#### 12.4 Documentation and release checks
+
+- Preserve the fork's release history and use its release procedure for a product change. Keep upstream records traceable without downgrading the fork version. Update API documentation, configuration examples, translated UI and the ten manual languages together. Keep the approved standalone screenshot and guide checks on isolated fixtures.
+- In the [screenshot registry](../../../scripts/screenshots/pages.ts) retain AREA's `100_value_chain` alongside `99c_diagram_version_history`. Adapt `13d_dependencies_archimate` to explicitly select the imported ArchiMate 4 presentation in the three-mode selector. Keep native 3.2 coverage separate. Check stable IDs and localized filenames, visible controls, dark and light themes where applicable, synthetic data and guide links. Run [the manual checks](../../../scripts/docs/docker-docs.sh) before release.
+- At planning time refresh the merge simulation if either baseline moves. Cover clean textual merges as well as conflict resolutions. Include tests for package contents, effective deployment settings, fork-only permissions and routes, the separate migration collisions below and documentation parity.
+
+**Review boundary.** Sections 10 through 12 are recommendations following the delegated analysis. They do not authorize a release, a purchase, protected-file edits or a change to an installation. Revisit the unresolved role identifiers in section 2 before final approval. Review the complete specification before preparing the implementation plan.
 
 ### Migration collisions to resolve
 
@@ -722,7 +784,7 @@ Review clarifications for the implementation team:
 
 ## Feature map coverage
 
-[Capability relationships](../../../.claude/rules/feature-map.md#2a-feature-to-feature) for the affected surfaces 1, 2, 3, 4, 5, 6, 8, 9, 12, 13, 15, 16, 18, 21, 22, 23, 24, 25, 26, 27, 31, 32, 33, 35, 36, 38, 41, 42 and 43. The grouped card-page entry follows the map. Sections 5.1 through 8.4 are agreed, including the Inventory workbook part of platform feature 38. Section 9 awaits owner agreement. The remaining sync analysis is a discussion register. Expand this coverage as decisions are agreed for those features. The platform inventory also requires preserving existing REST permissions, OpenAPI parity, localization, user guides and isolated demo data.
+[Capability relationships](../../../.claude/rules/feature-map.md#2a-feature-to-feature) for the affected surfaces 1, 2, 3, 4, 5, 6, 8, 9, 12, 13, 15, 16, 18, 21, 22, 23, 24, 25, 26, 27, 31, 32, 33, 34, 35, 36, 38, 39, 40, 41, 42, 43, 44 and 45. The grouped card-page entry follows the map. Sections 5.1 through 9 are agreed, including the Inventory workbook part of platform feature 38. Coverage includes the proposals for sections 10 through 12. The platform inventory also requires preserving existing REST permissions, OpenAPI parity, localization, user guides and isolated demo data.
 
 | Feature | Related feature | What changes, or why nothing |
 | --- | --- | --- |
@@ -764,7 +826,7 @@ Review clarifications for the implementation team:
 | 33 Users & auth | 8 Data quality & flags | Include rescoring after stakeholder deactivation. |
 | 41 AI & ServiceNow | 1 Cards & inventory | Preserve the existing ServiceNow lifecycle write path. |
 | 42 Extensions | 1 Cards & inventory | Preserve bridge permissions and card event delivery. |
-| 2 Card page | 13 BPM | Process Flow keeps its own BPMN notation. |
+| 2 Card page | 13 BPM | Keep BPMN notation, revision-specific dots and the published extension slot. |
 | 2 Card page | 12 PPM / Initiatives | Initiative financial and timeline panels stay independent. |
 | 2 Card page | 23 ADR & SoAW | Existing decision links must open the correct editor. |
 | 2 Card page | 24 Risk Register | The risk tab does not render this graph. |
@@ -807,7 +869,7 @@ Review clarifications for the implementation team:
 | 12 PPM / Initiatives | 29 Notifications | A link-only edit is not an assignment and must not send an assignment notification. |
 | 12 PPM / Initiatives | 24 Risk Register | Work item links and initiative grid widths leave the shared risk matrix unchanged. |
 | 12 PPM / Initiatives | 34 Settings | Keep field settings and timeline mappings unchanged. Grid widths stay in browser storage. |
-| 23 ADR & SoAW | 12 PPM / Initiatives | Initiative identity and SoAW ownership stay unchanged. |
+| 23 ADR & SoAW | 12 PPM / Initiatives | A duplicate keeps the initiative and records the copying user as creator. The source stays unchanged. |
 | 27 Calculations | 12 PPM / Initiatives | Preserve Initiative rollups when a link changes. |
 | 32 Web portals | 12 PPM / Initiatives | Verify that public portfolio responses omit both external fields and their values. |
 | 37 Platform migration | 12 PPM / Initiatives | No changes to timeline mapping in platform imports. |
@@ -835,8 +897,8 @@ Review clarifications for the implementation team:
 | 22 Dashboards | 10 Costs | Preserve fiscal measures and cost visibility. Check each cost axis and bubble size before ranking. Apply the same access checks before geographic aggregation. Calendar counts include no amounts. |
 | 22 Dashboards | 1 Cards & inventory | Preserve saved queries, chart kinds and layout. Apply card scope to bubble labels, relation counts, drill-through, daily and whole-period calendar counts, and all map results, including unmatched location samples. |
 | 23 ADR & SoAW | 18 Diagrams | Open linked diagrams by kind and with current permissions. |
-| 23 ADR & SoAW | 28 Surveys & Todos | Previewing an attachment leaves signature requests and signer tasks unchanged. |
-| 23 ADR & SoAW | 29 Notifications | Preview emits no signature, comment or mention notification. |
+| 23 ADR & SoAW | 28 Surveys & Todos | Neither preview nor duplication copies or creates signature requests or signer tasks. |
+| 23 ADR & SoAW | 29 Notifications | Neither preview nor duplication emits signature, comment or mention notifications. |
 | 25 TurboLens & Compliance | 23 ADR & SoAW | Keep the existing draft creation flow and decision access rules. |
 | 46 Demo data | 23 ADR & SoAW | Use synthetic attachments for isolated checks. Leave collaboration seeding unchanged. |
 | 25 TurboLens & Compliance | 4 Relations | Architect commits keep the existing relation keys. |
@@ -858,7 +920,7 @@ Review clarifications for the implementation team:
 | 42 Extensions | 28 Surveys & Todos | Preserve survey and todo operations and event subscriptions. |
 | 42 Extensions | 18 Diagrams | Preserve embedded Draw.io metadata and the diagram gateway permissions. |
 | 42 Extensions | 16 ArchiMate | Keep stored-version validation for native artifacts. |
-| 42 Extensions | 43 MCP server | An extension operation cannot bypass diagram authorization. Keep extension-owned resources outside the core file tools. |
+| 42 Extensions | 43 MCP server | Keep the AREA MCP manifest and entitlement checks. Preserve diagram authorization and exclude extension-owned resources from core file tools. |
 | 10 Costs | 32 Web portals | Colour and layout changes leave shared cost filters intact. |
 | 13 BPM | 28 Surveys & Todos | Process colours leave approver tasks unchanged. |
 | 13 BPM | 29 Notifications | Preserve flow approval notifications. |
@@ -879,6 +941,9 @@ Review clarifications for the implementation team:
 | 41 AI & ServiceNow | 10 Costs | UI changes leave cost synchronization and recomputation intact. |
 | 46 Demo data | 25 TurboLens & Compliance | Use synthetic fixtures without changing the scanner or seed logic. |
 | 46 Demo data | 13 BPM | Reuse demo processes without modifying the parser. |
+| 30 Live updates | 44 Deploy | Retain a single backend instance for in-process event delivery. |
+| 34 Settings | 10 Costs | MCP settings do not change the fiscal-year start or recompute costs. |
+| 34 Settings | 29 Notifications | Leave mail configuration and test sends unchanged. |
 
 ## Future epics and follow-up decisions
 
